@@ -13,6 +13,7 @@ import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import type { QueueAction } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { UserTextFacts } from '../index.ts'
+import type { TakenBack } from '../service.ts'
 import { NS } from '../locales.ts'
 import { useQueueDrag } from './queue-drag.ts'
 import css from './QueueDock.module.css'
@@ -36,9 +37,9 @@ export interface QueueDockInjected {
   loadImage: (attachment: ImageAttachmentRef) => Promise<string>
   /**
    * Move a queued message into the empty composer to change it there.
-   * @returns `refused` when the composer cannot take it, `sent` when it already left the queue.
+   * @returns what became of it.
    */
-  takeBack: (message: QueueRow) => Promise<'taken' | 'refused' | 'sent'>
+  takeBack: (message: QueueRow) => Promise<TakenBack>
 }
 
 /**
@@ -180,6 +181,7 @@ export function QueueDock({
       const outcome = await takeBack(row)
       if (outcome === 'sent') notify('info', t('queue.alreadySent'))
       if (outcome === 'refused') notify('error', t('queue.editFailed'))
+      if (outcome === 'unconfirmed') notify('error', t('queue.editUnconfirmed'))
     })
   }, [notify, run, t, takeBack])
 

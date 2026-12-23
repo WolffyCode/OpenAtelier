@@ -380,7 +380,7 @@ describe('a queued message moved into the composer', () => {
     expect(b.shell.snapshot.draft).toBe(' and more')
   })
 
-  it('stays in the queue when the composer holds something, or the Host cannot be reached', async () => {
+  it('stays in the queue when the composer holds something, and in the composer when nobody says that the queue kept it', async () => {
     const b = await queued()
     b.shell.setDraft('unsent')
     expect(await b.root.takeBackQueued(b.binding, message)).toBe('refused')
@@ -388,7 +388,7 @@ describe('a queued message moved into the composer', () => {
     expect([b.shell.snapshot.draft, b.root.fileUploads.getSnapshot()]).toEqual(['unsent', {}])
     b.shell.setDraft('')
     b.updateQueue.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'offline', {}) })
-    await expect(b.root.takeBackQueued(b.binding, message)).rejects.toMatchObject({ code: 'gateway/internal' })
-    expect(b.shell.snapshot.draft).toBe('')
+    expect(await b.root.takeBackQueued(b.binding, message)).toBe('unconfirmed')
+    expect([b.shell.snapshot.draft, b.held().length]).toEqual([text, 2])
   })
 })

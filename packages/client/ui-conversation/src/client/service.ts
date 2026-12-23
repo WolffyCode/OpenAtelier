@@ -37,6 +37,12 @@ import type {
 import type { InputSubmitMode } from './contract/composer-submission.ts'
 
 /**
+ * What became of moving a queued message into the composer: `refused` when the composer cannot take it, `sent` when it
+ * already left the queue, `unconfirmed` when the composer holds it and nobody said whether the queue still does.
+ */
+export type TakenBack = 'taken' | 'refused' | 'sent' | 'unconfirmed'
+
+/**
  * The outward conversation face (`ctx.conversation`): the scope-addressed
  * verbs and the input registry other plugins may reach — and exactly what a
  * test fake must supply.
@@ -94,9 +100,9 @@ export interface IConversation {
    * it is never in neither; one that was sent meanwhile is taken out of the composer again.
    * @param binding - its Session.
    * @param message - the queued message.
-   * @returns `refused` when the composer cannot take it, `sent` when it is no longer in the queue.
+   * @returns what became of it.
    */
-  takeBackQueued(binding: SessionBinding, message: InboxState['next-turn'][number]): Promise<'taken' | 'refused' | 'sent'>
+  takeBackQueued(binding: SessionBinding, message: InboxState['next-turn'][number]): Promise<TakenBack>
 }
 
 /** Create one browser-only image draft descriptor; only its id enters input state. */
@@ -176,11 +182,6 @@ export class UnsupportedImageMediaTypeError extends Error {
     this.name = 'UnsupportedImageMediaTypeError'
     this.mediaType = mediaType
   }
-}
-
-/** Whether a queued message could not be removed because it is being sent or was sent. */
-function isNoLongerQueued({ code }: { readonly code: string }): boolean {
-  return code === 'session/queue-item-not-found'
 }
 
 /** Upload concurrency while the Host sends no limit; the value the Client used before the field moved to the Host. */
@@ -445,7 +446,7 @@ export class ConversationController extends Service implements IConversation {
     return true
   }
 
-  async takeBackQueued(binding: SessionBinding, message: InboxState['next-turn'][number]): Promise<'taken' | 'refused' | 'sent'> {
+  async takeBackQueued(binding: SessionBinding, message: InboxState['next-turn'][number]): Promise<TakenBack> {
     const { sessionId, session } = binding
     const input = this.input.for(binding.ctx)
     const drafts = await this.draftsOfQueued(sessionId, message)
@@ -455,9 +456,10 @@ export class ConversationController extends Service implements IConversation {
     }
     const removed = await session.updateQueue(message.id, { kind: 'remove' })
     if (removed.ok) return 'taken'
+    // Any other failure does not say that the Host kept it, and the composer may hold the only copy.
+    if (removed.error.code !== 'session/queue-item-not-found') return 'unconfirmed'
     for (const id of input.dropTakenBack()) this.releaseDraftAttachment(id)
-    if (isNoLongerQueued(removed.error)) return 'sent'
-    throw removed.error
+    return 'sent'
   }
 
   /** Register what a queued message carries as attachments of a draft, in its order. */

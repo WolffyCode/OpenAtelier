@@ -2752,6 +2752,11 @@
 | 0328-H6 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
 | 0328-H6 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
 | 0328-H6 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
+| 0328-H8 | `packages/client/ui-conversation/src/client/locales.ts` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
+| 0328-H8 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
+| 0328-H8 | `packages/client/ui-conversation/src/client/service.ts` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
+| 0328-H8 | `packages/client/ui-conversation/tests/draft-attachment-retention.client.spec.ts` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
+| 0328-H8 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
 
 ## 删除
 
