@@ -1,4 +1,5 @@
 /** Where a text stands in a transcript, and the marks the browser paints over it without changing the document. */
+import './find-marks.css'
 
 /** Elements whose text reads as one line, whatever is bold, linked or colored in it. */
 const BLOCKS = 'p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, summary, button, div'
