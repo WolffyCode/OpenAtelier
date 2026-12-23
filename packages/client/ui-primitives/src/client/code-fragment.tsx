@@ -2,7 +2,8 @@
  * Who draws the text inside a frame. An owner that knows the file editor's viewers supplies them; the frame hands the
  * chosen one the text and keeps the heading, the actions and the folding. Without an owner a frame colors code itself.
  */
-import { createContext, useCallback, useContext, useState, type ReactNode, type RefObject } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import clsx from 'clsx'
 import { CODE_HIGHLIGHT_EXTENSIONS, languageForPath } from '@deepseek-ai/dsh-util-code-language'
 import { CODE_MAX_LINES, MIN_HIDDEN_LINES, foldedLines, keepInPlace, useCodeFold } from './code-fold.tsx'
@@ -126,6 +127,14 @@ export function useCodeBody({ rootRef, text, lang, path, streaming, numbers, can
   const toggleWhole = useCallback(() => {
     keepInPlace(rootRef.current, isWhole ? 'bottom' : 'top', () => { setWhole(!isWhole) })
   }, [isWhole, rootRef])
+  useEffect(() => {
+    const root = rootRef.current
+    if (root === null) return
+    // A find goes to words that may stand below the cut, and scrolls to them as soon as this returns.
+    const uncover = (): void => { flushSync(() => { setWhole(true) }) }
+    root.addEventListener('beforematch', uncover)
+    return () => { root.removeEventListener('beforematch', uncover) }
+  }, [rootRef])
   const showReading = useCallback(() => { setSource(false) }, [])
   const showSource = useCallback(() => { setSource(true) }, [])
 
