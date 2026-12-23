@@ -21,6 +21,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { changesReviewAddress } from '../changes.ts'
 import { ChangesDiffStore } from './changes-diff.ts'
+import { ChangesSources } from './changes-sources.ts'
 import { ChangesSummaryStore } from './changes-summary.ts'
 import { PresentedOpenController } from './present-open.ts'
 import { PresentRow } from './PresentRow.tsx'
@@ -33,6 +34,8 @@ import {
   deliverablesDefinition, presentedForClosing, producedFileMentions, selectProducedFiles,
 } from './turn-deliverables.ts'
 
+export type { ChangesDiff, ChangesHunk, ChangesSummary } from '../changes.ts'
+export type { ChangesSource, ChangesSources } from './changes-sources.ts'
 export type { PresentedOpenOutcome, PresentedOpenFailure } from './present-open.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -51,8 +54,10 @@ export const inject = ['slots', 'locale', 'uiConversation', 'remote', 'remote.se
  */
 export function apply(ctx: ClientContext): void {
   const opener = new PresentedOpenController()
-  const summaries = new ChangesSummaryStore()
-  const diffs = new ChangesDiffStore()
+  const sources = new ChangesSources()
+  ctx.provide('changesSources', sources)
+  const summaries = new ChangesSummaryStore(sources)
+  const diffs = new ChangesDiffStore(sources)
   ctx.effect(() => () => Promise.all([opener.dispose(), summaries.dispose(), diffs.dispose()]))
   ctx.on('connection/reset', () => {
     opener.resetHost()
@@ -95,6 +100,7 @@ export function apply(ctx: ClientContext): void {
         hooks: { changesSummary: summaries.state, changesDiff: diffs.state, presentedOpen: opener.state, presentedHost: opener.host },
         loadChangesSummary: (sessionId, seq) => summaries.load(sessionId, seq),
         loadChangesDiff: (sessionId, seq, index) => diffs.load(sessionId, seq, index),
+        isOnHost: sessionId => sources.of(sessionId) === undefined,
         reloadPresentedHost: () => opener.loadHost(),
         openChanged: (sessionId, seq, index, action, application) => opener.openChanged(sessionId, seq, index, action, application),
       }),

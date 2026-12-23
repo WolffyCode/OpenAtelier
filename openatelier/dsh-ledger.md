@@ -2735,6 +2735,19 @@
 | 0328-H2 | `packages/client/ui-conversation/tests/draft-attachment-retention.client.spec.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
 | 0328-H2 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
 | 0328-H2 | `packages/core/agent/src/types.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H4 | `packages/client/ui-deliverables/src/changes.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/FileDiff.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/ReviewTab.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/changes-diff.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/changes-sources.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/changes-summary.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/host-read-store.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/index.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/tests/changes-diff.client.spec.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/tests/deliverables.client.spec.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/tests/review-tab.client.spec.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-primitives/src/client/DiffBlock.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-primitives/src/client/index.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
 
 ## 删除
 

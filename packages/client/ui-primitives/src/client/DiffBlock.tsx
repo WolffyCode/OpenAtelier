@@ -71,14 +71,31 @@ const ROW_CLASS: Record<DiffRow['kind'], string | undefined> = {
 /** Bound synchronous edit-graph search; one replacement consumes two edits. */
 const MAX_DIFF_EDIT_LENGTH = 256
 
-/** Derive exact local patches or a whole-fragment replacement when search exceeds the limit. */
-function localHunks(diff: DiffHunk) {
+/** Changed lines of a fragment with their context, numbered from the fragment's own first line. */
+export interface FragmentHunk {
+  readonly oldStart: number
+  readonly oldLines: number
+  readonly newStart: number
+  readonly newLines: number
+  /** Each with its `+`, `-` or blank. */
+  readonly lines: string[]
+}
+
+/**
+ * Derive exact local patches or a whole-fragment replacement when search exceeds the limit.
+ * @param diff - the fragment before and after.
+ * @returns its changes in order.
+ */
+export function fragmentHunks(diff: Pick<DiffHunk, 'oldText' | 'newText'>): FragmentHunk[] {
   const oldLines = contentLines(diff.oldText ?? '')
   const newLines = contentLines(diff.newText)
   const normalize = (lines: string[]): string => lines.map(line => `${line}\n`).join('')
   return structuredPatch('', '', normalize(oldLines), normalize(newLines),
     undefined, undefined, { context: 3, maxEditLength: MAX_DIFF_EDIT_LENGTH })?.hunks
-    ?? [{ lines: [...oldLines.map(line => `-${line}`), ...newLines.map(line => `+${line}`)] }]
+    ?? [{
+      oldStart: 1, oldLines: oldLines.length, newStart: 1, newLines: newLines.length,
+      lines: [...oldLines.map(line => `-${line}`), ...newLines.map(line => `+${line}`)],
+    }]
 }
 
 /**
@@ -92,7 +109,7 @@ export function diffTotals(diffs: DiffHunk[]): { added: number; removed: number 
   let added = 0
   let removed = 0
   for (const diff of diffs) {
-    for (const hunk of localHunks(diff)) {
+    for (const hunk of fragmentHunks(diff)) {
       for (const line of hunk.lines) {
         if (line.startsWith('+')) added++
         if (line.startsWith('-')) removed++
@@ -116,7 +133,7 @@ function buildRows(diffs: DiffHunk[]): DiffRow[] {
     if (diff.path !== prevPath) rows.push({ kind: 'path', text: diff.path })
     else rows.push({ kind: 'gap', text: '⋯' })
     prevPath = diff.path
-    for (const [index, hunk] of localHunks(diff).entries()) {
+    for (const [index, hunk] of fragmentHunks(diff).entries()) {
       if (index > 0) rows.push({ kind: 'gap', text: '⋯' })
       for (const line of hunk.lines) {
         const kind = line.startsWith('-') ? 'del' : line.startsWith('+') ? 'add' : 'context'

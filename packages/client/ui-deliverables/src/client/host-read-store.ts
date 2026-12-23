@@ -55,6 +55,15 @@ export class HostReadStore<T> {
     }
   }
 
+  /**
+   * Publish a record that needs no read.
+   * @param url - the address its readers know it by.
+   * @param value - the record's state.
+   */
+  protected publish(url: string, value: T): void {
+    if (!this.lifetime.signal.aborted) this.state.update((state) => { state[url] = value })
+  }
+
   /** Forget every state and abandon in-flight reads; a replaced connection may reach a Host that no longer serves them. */
   reset(): void {
     this.generation.abort()

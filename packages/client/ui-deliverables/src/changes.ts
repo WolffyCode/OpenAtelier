@@ -32,8 +32,15 @@ export const CHANGES_REVIEW_ADDRESS = 'dsh-resource://changes-review/session/'
  */
 export type ChangesSummary = Pick<WorkspaceChangesSummary, 'turn' | 'cwd' | 'files' | 'total' | 'added' | 'deleted'>
 
-/** The comparison the route serves, as the Host computed it. */
-export type ChangesDiff = WorkspaceFileDiff
+/** A hunk to draw. */
+export interface ChangesHunk extends WorkspaceDiffHunk {
+  /** Its place in the file is not known, so its line numbers only count its own lines and are not shown. */
+  readonly unplaced?: true
+}
+
+/** The comparison the route serves, as the Host computed it, or one another source of Sessions gives. */
+export type ChangesDiff = Exclude<WorkspaceFileDiff, { kind: 'text' }>
+  | Omit<Extract<WorkspaceFileDiff, { kind: 'text' }>, 'hunks'> & { hunks: ChangesHunk[] }
 
 /** Coordinates of one turn's review: the viewed Session, the announcing event, and the turn it summarized. */
 export interface ChangesReviewCoordinates {
