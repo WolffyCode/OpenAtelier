@@ -1,7 +1,7 @@
 /** The composer gallery uses the shipped views, without an application or model connection. */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { chromium } from 'playwright'
+import { chromium, type Page } from 'playwright'
 import { build } from 'vite'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { expect, it, onTestFinished } from 'vitest'
@@ -9,7 +9,8 @@ import { expect, it, onTestFinished } from 'vitest'
 const scenes = ['07', '08', '10', '11', '11-missing', '12', '12-model', '12-empty', '13', '17', '19', '19-locked', '20', 'claude1100', 'claude400']
 const shots = process.env.OA_COMPOSER_SHOTS
 
-it('fits every configured path and preserves the selected rows in the composer gallery', async () => {
+/** Build the gallery page. */
+async function gallery() {
   const result = await build({
     configFile: false, root: join(import.meta.dirname, '..'), logLevel: 'error',
     plugins: [tsconfigPaths({ projects: [join(import.meta.dirname, '../../../../tsconfig.base.json')] })],
@@ -27,14 +28,30 @@ it('fits every configured path and preserves the selected rows in the composer g
     if (item.type !== 'asset' || !item.fileName.endsWith('.css')) return []
     return [typeof item.source === 'string' ? item.source : new TextDecoder().decode(item.source)]
   }).join('\n')
+  return { css, script }
+}
+
+/** Shows one scene. The page has an address of its own, without which it has no storage. */
+async function show(page: Page, { css, script }: Awaited<ReturnType<typeof gallery>>, scene: string): Promise<void> {
+  const address = 'http://gallery.test/'
+  await page.unroute(address)
+  await page.route(address, route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: '<html lang="zh-CN"><style>' + css + '</style><body data-scene="' + scene + '" style="margin:0;background:var(--dsw-alias-bg-layer-1)">'
+      + '<div id="root"></div><script>' + script + '</script></body>',
+  }))
+  await page.goto(address)
+}
+
+it('fits every configured path and preserves the selected rows in the composer gallery', async () => {
+  const built = await gallery()
   const browser = await chromium.launch({ headless: true })
   onTestFinished(() => browser.close())
   for (const scene of scenes) {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: 'dark' })
     const errors: string[] = []
     page.on('pageerror', (error) => { errors.push(error.message) })
-    await page.setContent('<html lang="zh-CN"><style>' + css + '</style><body data-scene="' + scene + '" style="margin:0;background:var(--dsw-alias-bg-layer-1)">'
-      + '<div id="root"></div><script>' + script + '</script></body>')
+    await show(page, built, scene)
     expect(errors).toEqual([])
     const cards = page.locator('[data-composer-card]')
     await expect.poll(async () => errors.length || await cards.count()).toBeGreaterThan(0)
@@ -131,4 +148,38 @@ it('fits every configured path and preserves the selected rows in the composer g
     expect(metrics.every(item => !item.overlaps), scene + JSON.stringify(metrics)).toBe(true)
     await page.close()
   }
+})
+
+it('keeps the open picker still, whichever column is the tallest and however little room there is', async () => {
+  const built = await gallery()
+  const browser = await chromium.launch({ headless: true })
+  onTestFinished(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' })
+  page.on('pageerror', (error) => { throw error })
+  const columns = ['1 1 1 1', '3 1 3 4', '8 1 1 1', '1 8 1 1', '1 1 8 1', '1 1 1 8', '4 6 7 5']
+  // The body of the smallest card, of a new one, of one in between and of a large one; the last number is the room above the composer.
+  const bodies = ['260 142 30', '440 322 194.1875', '440 322 60.5', '440 322 240', '660 420 205.5', '1000 682 520']
+  const moving: string[] = []
+  for (const rows of columns) {
+    for (const body of bodies) {
+      const scene = ['steady', rows, body].join(' ')
+      await show(page, built, scene)
+      const menu = page.locator('[role=menu]')
+      await menu.waitFor({ timeout: 3000 })
+      const places = await menu.evaluate(async (element: HTMLElement) => {
+        const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+        // Once it is laid out and its size has been answered to.
+        for (let index = 0; index < 4; index++) await frame()
+        const seen = new Set<string>()
+        for (let index = 0; index < 12; index++) {
+          await frame()
+          const { style, offsetTop, offsetHeight } = element
+          seen.add([offsetTop, offsetHeight, style.getPropertyValue('--choices'), style.getPropertyValue('--shift')].join(' '))
+        }
+        return [...seen]
+      })
+      if (places.length > 1) moving.push(scene + ': ' + places.join(' | '))
+    }
+  }
+  expect(moving).toEqual([])
 })
