@@ -7,7 +7,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { cardSizes, resizeCard } from '../../canvas/tests/support/card-size.ts'
-import { cards, editor, newChat, openCanvas, placeBarButtons, sessionsButton } from '../../canvas/tests/support/composition-window.ts'
+import {
+  addSecondCard, cards, editor, newChat, openCanvas, placeBarButtons, sessionsButton,
+} from '../../canvas/tests/support/composition-window.ts'
 
 const shots = process.env.OA_AGENT_SHOTS
 const support = join(import.meta.dirname, 'support')
@@ -414,11 +416,10 @@ it('goes on over another connection of the agent, on its own model', async () =>
 })
 
 it('starts every new conversation on the connection set as the default, also after another was used, and says what is wrong with it', async () => {
-  const { page, say } = await agentDraft({ standard: true })
+  const { page, card, say } = await agentDraft({ standard: true })
   await say('edit the note')
-  await page.locator(cards).last().getByText('The note now says card.').waitFor()
-  await newChat(page)
-  const next = page.locator(cards).last()
+  await card.getByText('The note now says card.').waitFor()
+  const { second: next } = await addSecondCard(page)
   await next.locator('[data-model-picker]').click()
   await next.getByRole('menuitemradio', { name: 'Fixture' }).click()
   await expect.poll(() => next.getByRole('menuitemradio', { name: /Relay/u }).getAttribute('aria-checked')).toBe('true')
