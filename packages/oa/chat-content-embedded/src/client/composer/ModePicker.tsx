@@ -4,7 +4,7 @@ import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import type { ComposerModel, Mode, Snapshot } from '@openatelier/chat-composer-model'
 import { usePopup, useRoomInCard } from './popup.ts'
-import { useWords } from './locales.ts'
+import { lockReasonOf, useWords } from './locales.ts'
 import css from './Mode.module.css'
 import shared from './Composer.module.css'
 
@@ -88,7 +88,7 @@ export function ModePicker({ snapshot, model }: { snapshot: Snapshot; model: Com
     if (same?.detail === pending.detail && same?.label === pending.label) model.selectMode(pending.id, true)
   }, [model, pending, snapshot.modes])
   if (!current) return null
-  const whyLocked = t(snapshot.isChangingDirectory ? 'changingDirectory' : 'locked')
+  const whyLocked = t(lockReasonOf(snapshot))
   return <div ref={root}>
     <button type="button" className={css.mode} data-mode="" data-draft={snapshot.phase === 'draft'} data-danger={current.dangerous} aria-label={t('mode') + ' ' + current.label}
       disabled={!snapshot.canConfigure || snapshot.isSaving} aria-expanded={open}

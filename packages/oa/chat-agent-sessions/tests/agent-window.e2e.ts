@@ -119,8 +119,11 @@ it('asks one after the other above the input, which takes a message for later me
   await card.locator('[data-queue-dock]').getByText('and then this').waitFor()
   await expect.poll(() => card.locator('[data-queue-dock]').getByRole('button', { name: 'Steer queued message' }).isDisabled()).toBe(true)
   await shoot(page, '61-several-queued')
-  await card.getByRole('button', { name: 'Allow once' }).click()
+  // The second press of a double click falls on the next request, and answers nothing.
+  await card.getByRole('button', { name: 'Allow once' }).dblclick()
   await expect.poll(() => command.innerText()).toBe('run second')
+  await page.waitForTimeout(700)
+  expect(await command.innerText()).toBe('run second')
   await card.getByText('1 more', { exact: true }).waitFor()
   await card.getByRole('button', { name: 'Reject' }).click()
   await expect.poll(() => command.innerText()).toBe('run third')
@@ -983,8 +986,15 @@ it('is found where every conversation is: in the recent list and in search', asy
 
 it('asks before starting in a directory that runs things of its own', async () => {
   const { page, card, say, settled } = await agentDraft({ untrusted: true })
+  const [mode, picker] = [card.locator('button[data-mode]'), card.locator('[data-model-picker]')]
+  const chosen = async () => [await mode.getAttribute('aria-label'), await picker.getAttribute('aria-label')]
+  const before = await chosen()
+  expect(before[1]).toContain('Fixture')
   await say('edit the note')
   await card.getByText('Trust this directory?').waitFor()
+  // What was chosen is on its way with the message: it still shows, and cannot be changed.
+  expect(await chosen()).toEqual(before)
+  expect([await mode.isDisabled(), await picker.isDisabled()]).toEqual([true, true])
   const body = card.locator('[data-approval-scroll]')
   for (const named of [
     'hook PreToolUse: ./check.sh', 'settings command apiKeyHelper: ./key.sh', 'Plugin helper', 'MCP notes: npx notes', 'Plugin far',
@@ -1003,6 +1013,8 @@ it('asks before starting in a directory that runs things of its own', async () =
   await card.getByRole('button', { name: 'Reject' }).click()
   await card.getByText('The directory was not trusted, so the conversation did not start').waitFor()
   await shoot(page, '13-not-trusted')
+  expect(await chosen()).toEqual(before)
+  expect([await mode.isEnabled(), await picker.isEnabled()]).toEqual([true, true])
   // The message is still there to be sent once the user agrees.
   await card.locator(editor).click()
   await page.keyboard.press('Enter')
@@ -1120,7 +1132,7 @@ it('goes on from a message in a new conversation that says where it came from, a
   await page.keyboard.insertText('question about the note')
   await page.keyboard.press('Enter')
   await next.getByText('Pick a color').waitFor()
-  await next.getByRole('button', { name: 'Goes on from “Scripted agent”' }).waitFor()
+  await next.getByRole('group', { name: 'Goes on from “Scripted agent”' }).getByRole('button', { name: 'Open the original' }).waitFor()
   await shoot(page, '74-went-on')
   const further = mkdtempSync(join(tmpdir(), 'further-'))
   await source.locator(editor).click()

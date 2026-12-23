@@ -45,7 +45,7 @@ function OrderedChoice({ name, options, chosen, isLocked, choose }: OrderProps) 
   </div>
 }
 
-function SwitchRow({ entry, model, isBusy }: { entry: AgentSwitch; model: ComposerModel; isBusy: boolean }) {
+function SwitchRow({ entry, model, canSet }: { entry: AgentSwitch; model: ComposerModel; canSet: boolean }) {
   const t = useWords()
   const noteId = useId()
   const { id, description, type, isFixed, asksFirst } = entry
@@ -61,7 +61,7 @@ function SwitchRow({ entry, model, isBusy }: { entry: AgentSwitch; model: Compos
     if (wanted !== undefined) model.setSwitch(id, wanted)
     setWanted(undefined)
   }, [model, id, wanted])
-  const isLocked = isBusy || isFixed === true
+  const isLocked = !canSet || isFixed === true
   const labelOf = ({ value, name: label }: SwitchValue) => value === '' ? t('noPersona') : label
   const { fileMode, unasked } = type === 'select' ? entry : {}
   return <div className={css.entry} data-agent-switch={id}>
@@ -100,14 +100,13 @@ export function Switches({ snapshot, model, showsOfficial }: { snapshot: Snapsho
   const root = useRef<HTMLDivElement>(null)
   useRoomInCard(root)
   const toggleOfficial = useCallback((value: boolean) => { model.showOfficial(value) }, [model])
-  const isBusy = snapshot.isSaving || snapshot.isChangingDirectory
   return <MenuSurface ref={root} data-align-end="" role="dialog" aria-label={t('advanced')} className={[shared.popover, css.panel].join(' ')}>
     <div className={css.entries}>
       <div className={css.row}>
         <span className={css.words}>{t('showOfficial')}</span>
         <Switch checked={showsOfficial} label={t('showOfficial')} onChange={toggleOfficial} />
       </div>
-      {snapshot.switches.filter(entry => entry.category !== 'planning').map(entry => <SwitchRow key={entry.id} entry={entry} model={model} isBusy={isBusy} />)}
+      {snapshot.switches.filter(entry => entry.category !== 'planning').map(entry => <SwitchRow key={entry.id} entry={entry} model={model} canSet={snapshot.canSetSwitches} />)}
       {snapshot.error !== null && <p role="alert" className={css.failure}>{snapshot.error.message}</p>}
     </div>
   </MenuSurface>

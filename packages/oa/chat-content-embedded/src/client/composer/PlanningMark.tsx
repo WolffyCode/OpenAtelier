@@ -17,7 +17,7 @@ export function PlanningMark({ snapshot, model }: { snapshot: Snapshot; model: C
   if (planning === undefined) return null
   const words = t('planningOn', { name: t('planMode') })
   return <button type="button" className={css.mark} data-planning="" aria-label={words} title={words}
-    disabled={snapshot.isSaving || snapshot.isChangingDirectory} onClick={turnOff}>
+    disabled={!snapshot.canSetSwitches} onClick={turnOff}>
     {t('plan')}
   </button>
 }

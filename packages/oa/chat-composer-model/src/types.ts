@@ -201,8 +201,12 @@ export type Snapshot = {
   readonly switches: readonly AgentSwitch[]
   /** The conversation is being given another directory: nothing can be set or sent until that is through. */
   readonly isChangingDirectory: boolean
+  /** The first message is on its way with what was chosen: that shows, and stays as it is. */
+  readonly isStarting: boolean
   /** Includes drafts. False locks all four segments and the mode menu. */
   readonly canConfigure: boolean
+  /** False locks {@link switches}. */
+  readonly canSetSwitches: boolean
   readonly canCarry: boolean
   readonly canRefresh: boolean
   readonly isRefreshing: boolean
