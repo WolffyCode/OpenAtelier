@@ -65,6 +65,39 @@ async function agentDraft(agent: object = {}) {
   return { ...window, card }
 }
 
+it('keeps the hidden official account out of a new path and remembers the explicit choice', async () => {
+  const { page } = await openCanvas('script', 'dark', [directory, {
+    id: 'fixture-scripted-agent', name: scriptedAgent, config: { connected: true, tunable: true, models: 10 },
+  }])
+  await newChat(page)
+  const card = page.locator(cards).last()
+  const open = card.locator('[data-model-picker]')
+  await open.click()
+  await card.getByRole('menuitemradio', { name: 'Fixture' }).click()
+  const official = card.getByRole('menuitemradio', { name: 'Official', exact: true })
+  expect(await official.count()).toBe(0)
+  await expect.poll(() => card.locator('[data-list=model] button').allTextContents()).toEqual(['Far'])
+  const toggle = card.getByRole('button', { name: 'Show official' })
+  await toggle.click()
+  await official.click()
+  expect(await card.getByRole('menu').locator('input').count()).toBe(0)
+  await card.getByRole('menuitemradio', { name: 'Large' }).click()
+  await card.getByRole('menuitemradio', { name: 'High' }).click()
+  await card.getByRole('menu').waitFor({ state: 'hidden' })
+  await expect.poll(() => open.getAttribute('title')).toContain('Official')
+  await open.click()
+  await official.waitFor()
+  await toggle.click()
+  expect(await official.count()).toBe(0)
+  await page.keyboard.press('Escape')
+  expect(await open.getAttribute('title')).toContain('Official')
+  await open.click()
+  await card.locator('[data-agent-switches]').click()
+  await card.getByRole('dialog').waitFor()
+  await page.keyboard.press('Escape')
+  await card.getByRole('dialog').waitFor({ state: 'hidden' })
+})
+
 it('stays read-only and planning in the directory picked', async () => {
   const { page, sandbox } = await openCanvas()
   await newChat(page)

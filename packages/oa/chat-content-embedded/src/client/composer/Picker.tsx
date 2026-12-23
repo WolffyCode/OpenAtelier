@@ -82,7 +82,8 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
           <div className={css.list} data-list={column}>
             {picker.rows[column].map((row, index) => {
               const { name, detail } = namesOf(row, t)
-              const problem = row.problem ?? (row.isDisabled ? t('disabled') : undefined)
+              const unavailable = row.isDisabled ? t('disabled') : undefined
+              const problem = row.problem ?? unavailable
               return <div key={row.id}>
                 <button type="button" role="menuitemradio" tabIndex={-1}
                   className={css.row} aria-current={row.isSelected} aria-checked={row.isSelected} disabled={row.isDisabled}
@@ -140,7 +141,7 @@ export function ModelPicker({ snapshot, model }: Inputs) {
       event.stopPropagation()
     }
   }
-  if (!chosen || snapshot.readiness !== 'ready') return <div className={css.status}
+  if (!chosen || snapshot.readiness === 'loading') return <div className={css.status}
     title={snapshot.clis.map(row => row.problem).filter(Boolean).join('\n')}>
     {snapshot.readiness === 'loading' ? t('loading') : t('empty')}
   </div>
@@ -150,7 +151,7 @@ export function ModelPicker({ snapshot, model }: Inputs) {
   if (supplier.kind === 'missing') supplierLabel = t('missing')
   const name = chosen.isModelLoading ? t('loading') : chosen.model?.label ?? t('model')
   const strength = strengths[level]?.label ?? ''
-  const failed = cli.isDisabled || supplier.kind === 'warning' || supplier.kind === 'missing' || !!snapshot.error
+  const failed = snapshot.readiness === 'none' || cli.isDisabled || supplier.kind === 'warning' || supplier.kind === 'missing' || !!snapshot.error
   return <div ref={root} className={css.segments} data-draft={snapshot.phase === 'draft'} onKeyDown={navigate}>
     <button type="button" className={css.segment} data-model-picker="" aria-expanded={!!picker || advanced}
       aria-haspopup="menu" aria-label={[t('model'), cli.label, supplierLabel, name, strength].join(' ')}

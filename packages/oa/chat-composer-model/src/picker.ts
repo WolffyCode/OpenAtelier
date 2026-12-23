@@ -43,6 +43,29 @@ export function roster(facts: Browse, path: Choice | null) {
   }))
 }
 
+function visibleSuppliers(suppliers: Cli['suppliers'], showsOfficial: boolean) {
+  const canHideOfficial = suppliers.some(entry => entry.official) && suppliers.some(entry => !entry.official)
+  return { canHideOfficial, visible: canHideOfficial && !showsOfficial ? suppliers.filter(entry => !entry.official) : suppliers }
+}
+
+/** Resolve a newly browsed CLI without selecting a hidden connection. */
+function firstPath(cli: Cli, showsOfficial: boolean, facts: Browse) {
+  const { visible } = visibleSuppliers(cli.suppliers, showsOfficial)
+  return facts.recall.restore(facts.host, { ...cli, suppliers: visible })
+}
+
+/** Keep the active account in place even if its row is hidden. */
+export function changeVisibility(cursor: Cursor, showsOfficial: boolean, facts: Browse): Cursor {
+  const { cli, supplier } = resolvePath(facts.clis, cursor.path)
+  const active = facts.current
+  const inUse = active?.cliId === cursor.path.cliId && active.supplierId === cursor.path.supplierId
+  if (!showsOfficial && !inUse && cli && supplier?.official) {
+    const path = firstPath(cli, false, facts)
+    if (path) return { ...cursor, path, showsOfficial }
+  }
+  return { ...cursor, showsOfficial }
+}
+
 /**
  * Derive the four lists, preserving provider scope even for duplicate model IDs.
  * @param cursor - local navigation.
@@ -55,9 +78,7 @@ export function pickerOf(cursor: Cursor, facts: Browse): Picker {
   const active = facts.current
   const sameCli = active?.cliId === path.cliId
   const sameSupplier = sameCli && active.supplierId === path.supplierId
-  const suppliers = cli?.suppliers ?? []
-  const canHideOfficial = suppliers.some(entry => entry.official) && suppliers.some(entry => !entry.official)
-  const visible = suppliers.filter(entry => !entry.official || !canHideOfficial || showsOfficial)
+  const { canHideOfficial, visible } = visibleSuppliers(cli?.suppliers ?? [], showsOfficial)
   const rows = {
     cli: roster(facts, path),
     supplier: visible.map(entry => ({
@@ -82,7 +103,7 @@ function pathThrough(cursor: Cursor, column: Column, id: string, facts: Browse) 
     if (path.cliId === id) return path
     if (facts.current?.cliId === id) return facts.current
     const next = facts.clis.find(cli => cli.id === id)
-    return next ? facts.recall.restore(facts.host, next) : null
+    return next ? firstPath(next, cursor.showsOfficial, facts) : null
   }
   const { cli, supplier } = resolvePath(facts.clis, path)
   if (!cli) return null

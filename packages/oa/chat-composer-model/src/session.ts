@@ -115,7 +115,7 @@ export class ComposerSession {
       canEdit, queueKey: COMPOSER_KEYS.running[1].key, readiness, clis: clisForMenu,
       current, staged: this.staged, chosen, modes, canConfigure, canCarry, isChangingDirectory,
       canRefresh: clisForMenu.some(entry => entry.isDisabled) || readiness === 'none' || !!facts.error
-        || resolvePath(clis, selected).cli?.suppliers.some(({ problem }) => problem !== undefined) === true,
+        || clis.some(entry => entry.suppliers.some(supplier => !!supplier.problem || supplier.status !== 'ready')),
       isRefreshing: this.refreshing, isSaving, switches: facts.switches ?? [],
       error: this.error ?? facts.error,
     }
