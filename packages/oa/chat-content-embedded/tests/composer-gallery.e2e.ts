@@ -90,7 +90,19 @@ it('fits every configured path and preserves the selected rows in the composer g
         await frame.screenshot({ path: file('picker') })
         await page.locator('[data-agent-switches]').click()
         await frame.screenshot({ path: file('off') })
-        await page.getByRole('switch').click({ timeout: 2500 })
+        const toggle = page.getByRole('switch')
+        await toggle.click({ timeout: 2500 })
+        const travel = await toggle.evaluate(async (node) => {
+          const track = node.getBoundingClientRect()
+          const thumb = node.querySelector('span')!
+          const right = () => track.right - thumb.getBoundingClientRect().right
+          const initial = right()
+          const animations = thumb.getAnimations()
+          await Promise.all(animations.map(animation => animation.finished))
+          return { initial, animations: animations.length, final: right() }
+        })
+        writeFileSync(join(shots, scene + '-travel.json'), JSON.stringify(travel))
+        expect(travel.final).toBe(2)
         await frame.screenshot({ path: file('on') })
         await page.keyboard.press('Escape')
         await page.locator('[data-context-ring]').click()
