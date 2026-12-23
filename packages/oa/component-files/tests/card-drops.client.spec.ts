@@ -29,7 +29,8 @@ function setup() {
   const chats: ReferenceChatChoice[] = []
   const refuse = vi.fn()
   const drops = new CardDrops({
-    canvas, drag, trees: { openIn }, chooser: () => ({ choices: () => Promise.resolve(chats) }),
+    canvas, drag, trees: { openIn },
+    chooser: () => ({ choices: (_origin, _signal, _file, id) => Promise.resolve(chats.filter(chat => chat.id === id)) }),
     terminals: () => ({ insertPaths }), refuse, t,
   })
   onTestFinished(drops.follow(window))
@@ -47,7 +48,8 @@ function setup() {
     const heard = vi.fn()
     body.addEventListener(type, heard, { once: true })
     const event = new MouseEvent(type, { bubbles: true, cancelable: true })
-    Object.defineProperty(event, 'dataTransfer', { value: { types, dropEffect: 'none', items: paths.map(path => ({ kind: 'file', getAsFile: () => new File([], path), webkitGetAsEntry: () => null })) } })
+    const items = paths.map(path => ({ kind: 'file', getAsFile: () => new File([], path), webkitGetAsEntry: () => null }))
+    Object.defineProperty(event, 'dataTransfer', { value: { types, dropEffect: 'none', items } })
     body.dispatchEvent(event)
     return heard.mock.calls.length === 0 && event.defaultPrevented
   }

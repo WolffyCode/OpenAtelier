@@ -96,9 +96,10 @@ export class AddToConversation {
   /**
    * The conversations open on the canvas shown, in the order the chooser lists them.
    * @param signal - aborted when the chooser goes away.
+   * @param targetId - a drop names its own tab, even if the menu lists a sibling.
    * @returns the choices; empty when no conversation is open here.
    */
-  async choices(signal: AbortSignal): Promise<readonly ConversationChoice[]> {
+  async choices(signal: AbortSignal, targetId?: string): Promise<readonly ConversationChoice[]> {
     const canvasId = this.ctx.canvas.currentCanvas.getSnapshot()
     const cards = this.ctx.canvas.cards.getSnapshot().filter(card => card.canvasId === canvasId && card.status === 'open')
     const zOf = new Map(cards.map(card => [card.id, card.z]))
@@ -111,7 +112,7 @@ export class AddToConversation {
       return 2
     }
     const ordered = this.sessions.conversationTabs()
-      .filter(tab => tab.isOpen && zOf.has(tab.cardId))
+      .filter(tab => tab.isOpen && zOf.has(tab.cardId) && (targetId === undefined || tab.componentId === targetId))
       .sort((left, right) => rank(left) - rank(right) || (zOf.get(right.cardId) ?? 0) - (zOf.get(left.cardId) ?? 0))
     const shown = new Set<string>()
     const once = ordered.filter((tab) => {

@@ -127,7 +127,7 @@ export class CardDrops {
       refuse(t('menu.unwritablePath'))
       return
     }
-    const choices = await chooser()?.choices(undefined, new AbortController().signal, { label: nameOfAll(items, t) })
+    const choices = await chooser()?.choices(undefined, new AbortController().signal, { label: nameOfAll(items, t) }, tab.id)
     const choice = choices?.find(each => each.id === tab.id)
     if (choice === undefined || choice.disabled === true) refuse(choice?.disabledReason ?? t('drop.notTaken'))
     else await choice.add(references)

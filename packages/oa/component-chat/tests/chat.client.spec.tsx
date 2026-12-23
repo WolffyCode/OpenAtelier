@@ -818,6 +818,21 @@ describe('「添加到对话…」 lists the conversations on the canvas and put
     return { ...b, attach, choices, chooser }
   }
 
+  it('keeps one menu row per conversation but accepts a drop on its other tab', async () => {
+    const { canvas, first, choices, chooser, attach } = await withProvider()
+    const opened = await first()
+    const other = await canvas.createCard({ first: { kind: CHAT_KIND, mode: 'state', state: state('child') }, userInitiated: true })
+    if (other.status !== 'opened') throw new Error('Expected a second tab')
+    await canvas.setState(other.componentId, state('a'))
+    expect((await choices()).map(choice => choice.id)).toEqual([other.componentId, 'new'])
+    const targets = await chooser.choices(undefined, new AbortController().signal, { label: 'a.ts' }, opened.componentId)
+    const target = targets?.find(choice => choice.id === opened.componentId)
+    expect(target).toBeDefined()
+    await target?.add([file])
+    expect(attach).toHaveBeenCalledOnce()
+    expect(canvas.focused.getSnapshot()?.componentId).toBe(opened.componentId)
+  })
+
   it('puts the one the focused card shows first, the rest from the top card down, and 新开一个对话 last', async () => {
     const { canvas, first, choices, chooser } = await withProvider()
     // 「添加到对话…」 itself takes the conversation icon, as the rows under it do.
