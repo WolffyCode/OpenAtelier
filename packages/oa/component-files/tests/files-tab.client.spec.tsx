@@ -198,7 +198,10 @@ it('asks for a directory first, and lists none before any was opened', async () 
 })
 
 it('lists the directories opened last with where they are and when, opens one and forgets one', () => {
-  const now = Date.now()
+  // At noon: ten minutes before is the day before when it runs just after midnight.
+  const now = new Date(2026, 5, 1, 12).getTime()
+  vi.useFakeTimers({ toFake: ['Date'], now })
+  onTestFinished(() => { vi.useRealTimers() })
   const open = vi.fn()
   const forget = vi.fn()
   render(<EmptyTab home="/Users/me" drag={new TreeDrag()} choose={vi.fn()} open={open} forget={forget} refuse={vi.fn()} t={t as never}
