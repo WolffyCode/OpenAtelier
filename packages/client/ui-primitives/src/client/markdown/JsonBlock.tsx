@@ -18,6 +18,7 @@ export interface JsonBlockLabels extends MarkdownCodeLabels {
 function jsonText(payload: unknown): string {
   try {
     // lib typing hides stringify's undefined arm (undefined/function/symbol payloads).
+    // oxlint-disable-next-line typescript/no-unnecessary-condition
     return JSON.stringify(payload, null, 2) ?? String(payload)
   } catch {
     return String(payload)
