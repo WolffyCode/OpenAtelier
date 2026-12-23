@@ -269,15 +269,16 @@ export class Notifications {
     const local = new AbortController()
     const signal = AbortSignal.any([local.signal, this.lifetime.signal])
     const answer = new Answer()
-    let timer: ReturnType<typeof setTimeout> | undefined
+    type Delay = { outcome: 'finished' | 'empty'; timer: ReturnType<typeof setTimeout> }
+    let delay: Delay | undefined
     const stop = () => { local.abort() }
     signal.addEventListener('abort', () => {
-      clearTimeout(timer)
+      clearTimeout(delay?.timer)
       this.listening.delete(key)
     }, { once: true })
 
-    const check = async (frame?: ConversationFrame, expired = false) => {
-      if (signal.aborted) return
+    const check = async (frame?: ConversationFrame, expired?: Delay) => {
+      if (signal.aborted || (expired && expired !== delay)) return
       const group = this.group(task)
       if (frame) answer.apply(frame, group)
       const seen = group.filter(entry => answer.seen.has(entry.messageId))
@@ -285,9 +286,9 @@ export class Notifications {
       if (!last) return
       const observed = answer.outcome()
       const waiting = this.tasks.some(other => other.parent.id === task.child.id)
-      if (observed !== 'empty' || waiting) {
-        clearTimeout(timer)
-        timer = undefined
+      if (observed !== delay?.outcome || waiting) {
+        clearTimeout(delay?.timer)
+        delay = undefined
       }
       if (observed === 'stopped') return this.forget(task, seen)
       if (observed === 'needs-user' && seen.some(entry => entry.toldNeedsInput)) return
@@ -303,12 +304,14 @@ export class Notifications {
       if (!outcome) return
       if (outcome === 'empty' || outcome === 'finished') {
         if (this.tasks.some(other => other.parent.id === task.child.id) || outcome !== answer.outcome()) return
-      }
-      if (outcome === 'empty') {
-        if (!expired) {
-          timer ??= setTimeout(() => { void schedule(undefined, true) }, 30_000)
-          return
+        if (!delay) {
+          const ms = outcome === 'empty' ? 30_000 : 3_000
+          const timer = setTimeout(() => { void schedule(undefined, pending) }, ms)
+          const pending: Delay = { outcome, timer }
+          delay = pending
         }
+        if (expired !== delay) return
+        delay = undefined
         outcome = 'finished'
       }
       const reason = interrupted ? 'The child process closed without a confirmed turn end.\n' : ''
@@ -331,7 +334,7 @@ export class Notifications {
       stop()
     }
     let serial = Promise.resolve()
-    const schedule = (frame?: ConversationFrame, expired = false) => {
+    const schedule = (frame?: ConversationFrame, expired?: Delay) => {
       serial = serial.then(() => check(frame, expired)).catch(fail)
       return serial
     }

@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { Directory } from '@openatelier/agent-contracts/host'
@@ -28,7 +28,10 @@ const answer = item(1, {
 })
 const idle = { cursor, kind: 'state', state: { turn: null } } as const
 
+afterEach(() => { vi.useRealTimers() })
+
 function setup(root: string) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   mkdirSync(join(root, 'oa'), { recursive: true })
   const history = new Feed<ConversationFrame>()
   const nested = new Feed<ConversationFrame>()
@@ -64,6 +67,7 @@ it.for(['finished', 'errored', 'cancelled', 'archived', 'detached', 'parent arch
     if (reason === 'detached') rows[1] = { ...parent, ref: child.ref }
     index.push({ kind: 'baseline', entries: rows })
     history.push(idle)
+    if (reason === 'finished') await vi.advanceTimersByTimeAsync(3_000)
     await vi.waitFor(() => { expect(tasks.waiting(child.ref.id)).toBe(false) })
     if (reason === 'finished' || reason === 'errored') {
       expect(send).toHaveBeenCalledTimes(2)
@@ -96,6 +100,7 @@ it('reports pending input once and resumes the same task across Host restarts', 
     history.push({ cursor, kind: 'pending', requests: [] })
     upsert(answer)
     history.push(idle)
+    await vi.advanceTimersByTimeAsync(3_000)
     await vi.waitFor(() => { expect(readFileSync(path, 'utf8')).toBe('[]') })
     expect(send).toHaveBeenCalledTimes(3)
     expect(JSON.stringify(send.mock.calls[1])).toContain('needs-user')
@@ -135,6 +140,7 @@ it('replays an unknown delivery unchanged after a rename and a parent turn endin
     upsert(message(sent.messageId))
     upsert(answer)
     history.push(idle)
+    await vi.advanceTimersByTimeAsync(3_000)
     await vi.waitFor(() => { expect(send).toHaveBeenCalledTimes(2) })
     const first = send.mock.calls[1]?.[1]
     expect(first?.whenBusy).toBe('steer')
@@ -158,6 +164,32 @@ const finalReply = { ...answer, id: brandString<ItemId>('final'), order: 3, turn
   },
 } } as const
 
+it('discards a stale reply when background work wakes another turn within three seconds', async (context) => {
+  const { make, history, send, upsert } = setup(isolation(context).env.OA_DATA_ROOT)
+  const tasks = make()
+  try {
+    const requested = await tasks.send(parent.ref, child.ref, 'work')
+    const running = { id: brandString<TaskId>('task'), title: 'work', kind: 'command' as const, status: 'running' as const, actions: [], detail: '' }
+    const state = { turn: { id: turn }, tasks: [running] }
+    history.push({ cursor, kind: 'baseline', page: { rows: [message(requested.messageId)], pending: [], hasEarlier: false, state } })
+    history.push({ cursor, kind: 'state', state: { tasks: [] } })
+    upsert(answer)
+    history.push(idle)
+    await vi.advanceTimersByTimeAsync(2_999)
+    history.push({ cursor, kind: 'state', state: { turn: { id: nextTurn } } })
+    await vi.advanceTimersByTimeAsync(1)
+    upsert(finalReply)
+    history.push(idle)
+    await vi.advanceTimersByTimeAsync(2_999)
+    expect(send).toHaveBeenCalledOnce()
+    history.push({ cursor, kind: 'state', state: { tasks: [] } })
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.waitFor(() => { expect(tasks.waiting(child.ref.id)).toBe(false) })
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(JSON.stringify(send.mock.calls[1])).toContain('final result')
+  } finally { tasks.close() }
+})
+
 it.for(['command', 'subagent', 'follow-up'] as const)('waits for background work and the latest reply: %s', async (mode, context) => {
   const kind = mode === 'follow-up' ? 'command' : mode
   const { make, history, send } = setup(isolation(context).env.OA_DATA_ROOT)
@@ -175,6 +207,7 @@ it.for(['command', 'subagent', 'follow-up'] as const)('waits for background work
       history.push({ cursor, kind: 'upsert', row: finalReply })
       history.push(idle)
     }
+    await vi.advanceTimersByTimeAsync(3_000)
     await vi.waitFor(() => { expect(tasks.waiting(child.ref.id)).toBe(false) })
     expect(send).toHaveBeenCalledTimes(2)
     expect(JSON.stringify(send.mock.calls[1])).toContain(mode === 'follow-up' ? 'final result' : 'answer')
@@ -196,6 +229,7 @@ it.for(['cancelled', 'finished'])('rechecks the child after its grandchild is %s
     if (reason === 'cancelled') nested.push({ cursor, kind: 'upsert', row: item(2, { kind: 'turn-end', reason }) })
     else nested.push({ cursor, kind: 'upsert', row: answer })
     nested.push(idle)
+    if (reason === 'finished') await vi.advanceTimersByTimeAsync(3_000)
     await vi.waitFor(() => { expect(tasks.waiting(grandchild.ref.id)).toBe(false) })
     if (reason === 'finished') {
       expect(send.mock.calls.filter(([ref]) => ref.id === parent.ref.id)).toHaveLength(0)
@@ -203,6 +237,7 @@ it.for(['cancelled', 'finished'])('rechecks the child after its grandchild is %s
       upsert(finalReply)
       history.push(idle)
     }
+    await vi.advanceTimersByTimeAsync(3_000)
     await vi.waitFor(() => { expect(tasks.waiting(child.ref.id)).toBe(false) })
     expect(send).toHaveBeenCalledTimes(reason === 'finished' ? 4 : 3)
     expect(send.mock.calls.at(-1)?.[0]).toEqual(parent.ref)
@@ -215,7 +250,6 @@ it.for(['timeout', 'resume'])('waits for 30 continuous idle seconds after an emp
   const tasks = make()
   try {
     const sent = await tasks.send(parent.ref, child.ref, 'work')
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     upsert(message(sent.messageId))
     history.push(idle)
     await vi.advanceTimersByTimeAsync(29_999)
@@ -223,15 +257,15 @@ it.for(['timeout', 'resume'])('waits for 30 continuous idle seconds after an emp
     if (mode === 'resume') history.push({ cursor, kind: 'state', state: { turn: { id: nextTurn } } })
     else history.push({ cursor, kind: 'state', state: { tasks: [] } })
     await vi.advanceTimersByTimeAsync(1)
-    vi.useRealTimers()
     if (mode === 'resume') {
       upsert(finalReply)
       history.push(idle)
+      await vi.advanceTimersByTimeAsync(3_000)
     }
     await vi.waitFor(() => { expect(tasks.waiting(child.ref.id)).toBe(false) })
     expect(send).toHaveBeenCalledTimes(2)
     expect(JSON.stringify(send.mock.calls[1])).toContain(mode === 'resume' ? 'final result' : 'no text reply')
-  } finally { vi.useRealTimers(); tasks.close() }
+  } finally { tasks.close() }
 })
 
 it.for(['finished', 'errored', 'interrupted'])('reports one %s result for all seen requests and keeps the queued request', async (mode, context) => {
@@ -257,6 +291,7 @@ it.for(['finished', 'errored', 'interrupted'])('reports one %s result for all se
       if (mode === 'errored') upsert(item(3, { kind: 'error', code: 'turn-failed', message: 'failed' }))
       history.push(idle)
     }
+    if (mode === 'finished') await vi.advanceTimersByTimeAsync(3_000)
     await vi.waitFor(() => { expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual([expect.objectContaining({ messageId: queued.messageId })]) })
     expect(send).toHaveBeenCalledTimes(4)
     expect(JSON.stringify(send.mock.calls[3])).toContain(mode === 'finished' ? 'finished' : 'errored')
@@ -265,6 +300,7 @@ it.for(['finished', 'errored', 'interrupted'])('reports one %s result for all se
     upsert({ ...message(queued.messageId), id: brandString<ItemId>('queued'), order: 4, turn: nextTurn })
     upsert({ ...finalReply, order: 5 })
     history.push(idle)
+    await vi.advanceTimersByTimeAsync(3_000)
     await vi.waitFor(() => { expect(tasks.waiting(child.ref.id)).toBe(false) })
     expect(send).toHaveBeenCalledTimes(5)
     expect(JSON.stringify(send.mock.calls[4])).toContain('final result')
@@ -281,6 +317,7 @@ it('preserves reply characters and protects only the closing tag and the title a
     const text = '<b class="x">A&B</b> </openatelier-agent-update> tail'
     upsert(item(1, { kind: 'update', update: { ...finalReply.item.update, content: { type: 'text', text } } }))
     history.push(idle)
+    await vi.advanceTimersByTimeAsync(3_000)
     await vi.waitFor(() => { expect(send).toHaveBeenCalledTimes(2) })
     const part = send.mock.calls[1]?.[1].prompt[0]
     const body = part?.type === 'text' ? part.text : ''
