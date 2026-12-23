@@ -1790,6 +1790,9 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0336-D1 | `tsconfig.base.json` | 在宿主登记本地子会话插件及依赖 |
+| 0336-D1 | `tsconfig.host.json` | 在宿主登记本地子会话插件及依赖 |
+| 0336-D1 | `apps/desktop-host/package.json` | 在宿主登记本地子会话插件及依赖 |
 | 0328-E00 | `docs/subsystems/permission-presets.md` | 由 gen-cordis-catalog 更新：权限档和定时任务的新接口 |
 | 0328-E00 | `docs/subsystems/permission-presets.zh.md` | 由 gen-cordis-catalog 更新：权限档和定时任务的新接口 |
 | 0328-E00 | `docs/subsystems/schedule.md` | 由 gen-cordis-catalog 更新：权限档和定时任务的新接口 |
@@ -3343,6 +3346,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 0336-D1 | `pnpm-lock.yaml` | 在宿主登记本地子会话插件及依赖 |
 | 0328-G11 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成：画布组件正文多了定时任务详情 |
 | 0328-G11 | `pnpm-lock.yaml` | 打开桥依赖定时任务的两个包 |
 | 0328-G8 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成：请求插槽、收尾和分隔行的操作位、计划那行 |
