@@ -18,11 +18,11 @@ const PERL_SOURCE = [
   'exit 0;',
 ].join('\n')
 
-/** Tokens of one line, each tagged with its css-variables token class. */
+/** Tokens of one line, each tagged with its theme color. */
 function colored(lines: HighlightSpan[][], index: number): string[] {
-  return (lines[index] ?? []).flatMap(span => span.style.color === 'var(--shiki-foreground)'
+  return (lines[index] ?? []).flatMap(span => span.style.color === 'var(--dsw-code-foreground)'
     ? []
-    : [`${span.text.trim()}:${String(span.style.color).replace('var(--shiki-token-', '').replace(')', '')}`])
+    : [`${span.text.trim()}:${String(span.style.color).replace('var(--dsw-code-', '').replace(')', '')}`])
 }
 
 it('ends bare Perl match patterns in list and expression contexts', async () => {
@@ -36,26 +36,106 @@ it('ends bare Perl match patterns in list and expression contexts', async () => 
     dispose()
   }
   const lines = highlightLines(PERL_SOURCE, 'perl') ?? []
-  expect(colored(lines, 0)).toEqual([
-    'for:keyword', 'my:keyword', 'split:function', '/^---\\s*:string-expression', '$:keyword',
-    '/:string-expression', 'm:keyword',
-  ])
-  expect(colored(lines, 1)).toEqual([
-    'print:function', '"$1\\n":string-expression', 'if:keyword', '/^id:\\s*(\\S+)/:string-expression', 'm:keyword',
-  ])
-  expect(colored(lines, 3)).toEqual(['my:keyword', 'grep:function', '/x/:string-expression'])
-  expect(colored(lines, 4)).toEqual(['my:keyword', 'join:function', '",":string-expression', '/y/:string-expression'])
-  expect(colored(lines, 5)).toEqual(['my:keyword'])
-  expect(colored(lines, 6)).toEqual(['return:keyword', '/done/:string-expression', 'and:keyword', '/ok/:string-expression'])
-  expect(colored(lines, 7)).toEqual(['my:keyword', '/x/:string-expression', '/z/:string-expression'])
-  expect(colored(lines, 8)).toEqual(['my:keyword', '->:keyword'])
-  expect(colored(lines, 9)).toEqual(['my:keyword', 'split:function', '//:string-expression'])
-  expect(colored(lines, 10)).toEqual(['my:keyword', '=>:keyword', '/k/:string-expression'])
-  expect(colored(lines, 11)).toEqual([
-    'or:keyword', '/o/:string-expression', 'not:keyword', '/n/:string-expression',
-    'while:keyword', '/w/:string-expression', 'until:keyword', '/u/:string-expression',
-  ])
-  expect(colored(lines, 12)).toEqual(['exit:keyword'])
+  expect(PERL_SOURCE.split('\n').map((_, index) => colored(lines, index))).toMatchInlineSnapshot(`
+    [
+      [
+        "for:purple",
+        "my:purple",
+        "$doc:red",
+        "split:cyan",
+        "/^---:red",
+        "\\s:cyan",
+        "*:red",
+        "$:purple",
+        "/:red",
+        "m:purple",
+        "$rules:red",
+      ],
+      [
+        "print:cyan",
+        "":green",
+        "$1:red",
+        "\\n:cyan",
+        "":green",
+        "if:purple",
+        "$doc:red",
+        "/^id::red",
+        "\\s:cyan",
+        "*(:red",
+        "\\S:cyan",
+        "+)/:red",
+        "m:purple",
+      ],
+      [],
+      [
+        "my:purple",
+        "@hits:red",
+        "grep:cyan",
+        "/x/:red",
+        "@list:red",
+      ],
+      [
+        "my:purple",
+        "@parts:red",
+        "join:cyan",
+        "",":green",
+        "/y/:red",
+      ],
+      [
+        "my:purple",
+        "$half:red",
+        "$split:red",
+      ],
+      [
+        "return:purple",
+        "/done/:red",
+        "and:cyan",
+        "/ok/:red",
+      ],
+      [
+        "my:purple",
+        "$m:red",
+        "/x/:red",
+        "/z/:red",
+      ],
+      [
+        "my:purple",
+        "$q:red",
+        "$a:red",
+        "$b:red",
+        "$o:red",
+        "->:cyan",
+      ],
+      [
+        "my:purple",
+        "@chars:red",
+        "split:cyan",
+        "//:red",
+        "$w:red",
+      ],
+      [
+        "my:purple",
+        "%re:red",
+        "key:orange",
+        "=>:cyan",
+        "/k/:red",
+      ],
+      [
+        "$a:red",
+        "or:cyan",
+        "/o/:red",
+        "not:cyan",
+        "/n/:red",
+        "while:purple",
+        "/w/:red",
+        "until:purple",
+        "/u/:red",
+      ],
+      [
+        "exit:purple",
+      ],
+    ]
+  `)
 })
 
 it('patches exactly the vendored match rule and rejects a grammar without it', async () => {

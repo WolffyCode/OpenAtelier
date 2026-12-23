@@ -116,6 +116,18 @@ export interface TerminalSnapshot {
   readonly error?: string
 }
 
+/** What {@link TerminalService.insertPaths} came to. */
+export type InsertPathsOutcome =
+  /** They stand at the prompt, not submitted. */
+  | 'inserted'
+  /**
+   * Nothing was written: a program runs in the terminal, Enter was pressed and no new prompt has come, the terminal has
+   * ended, or its shell tells nothing of its prompts.
+   */
+  | 'not-at-prompt'
+  /** Nothing was written: a path has a character that no prompt can hold, such as a line break. */
+  | 'unwritable-path'
+
 /** How {@link TerminalService.close} ended. */
 export type CloseTerminalOutcome =
   /** The process is gone, or nothing of it was left to end. */
@@ -141,6 +153,14 @@ export interface TerminalService {
    * @returns false for more than one line, and for control and invisible characters.
    */
   canPrefill(command: string): boolean
+  /**
+   * Write paths in the command line a terminal's shell reads, after what the user typed there, each as one word, and leave
+   * them for the user to go on with.
+   * @param id - the terminal.
+   * @param paths - the paths, in their order.
+   * @returns whether they are there, or why not.
+   */
+  insertPaths(id: TerminalId, paths: readonly string[]): Promise<InsertPathsOutcome>
   /**
    * Read a terminal as it is now.
    * @param id - the terminal.

@@ -306,6 +306,9 @@ export function HiddenTabsMark({ componentIds, context }: {
   return <span className={css.hiddenTabsMark} data-oa-hidden-mark={kind} data-light={LOOKS[kind].light} />
 }
 
+/** Marks the one control a read-only tab's content keeps: trying to reach its host again. */
+const RECONNECT_ELEMENT = '[data-oa-reconnect]'
+
 /** Elements that send, approve or change the content: what an offline or archived tab may not do (S16 三: 能滚、能复制). */
 const ACTING_ELEMENTS = 'button, [role="button"], a[href], input[type="submit"], input[type="checkbox"], input[type="radio"], select'
 
@@ -316,13 +319,15 @@ const ACTING_ELEMENTS = 'button, [role="button"], a[href], input[type="submit"],
  */
 export function readOnlyGuards() {
   const onClickCapture = (event: ReactMouseEvent<HTMLDivElement>): void => {
-    const isActing = event.target instanceof Element && event.target.closest(ACTING_ELEMENTS) !== null
+    const isActing = event.target instanceof Element
+      && event.target.closest(ACTING_ELEMENTS) !== null && event.target.closest(RECONNECT_ELEMENT) === null
     if (!isActing) return
     event.preventDefault()
     event.stopPropagation()
   }
   const onKeyDownCapture = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    if (event.key !== 'Enter') return
+    const isReconnecting = event.target instanceof Element && event.target.closest(RECONNECT_ELEMENT) !== null
+    if (event.key !== 'Enter' || isReconnecting) return
     event.preventDefault()
     event.stopPropagation()
   }
@@ -377,7 +382,7 @@ function ArchivedStrip({ status, context }: { readonly status: Extract<ReadOnlyS
   if ('ownerTitle' in status) {
     label = status.ownerTitle ? t('archived.owner', { name: status.ownerTitle }) : t('archived.ancestor')
   }
-  return <div className={css.statusStrip} data-oa-status-strip='archived' role='status'>
+  return <div className={`${css.statusStrip} ${css.archivedStrip}`} data-oa-status-strip='archived' role='status'>
     <Icon name='oi/general/archive' size={14} />
     <span className={css.statusStripText}>{label}</span>
     {'restore' in status && <button type='button' className={css.statusStripAction} onClick={onRestore}>{t('archived.restore')}</button>}

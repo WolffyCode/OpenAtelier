@@ -12,15 +12,17 @@ import type {
 } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { SessionSource, SessionSourceCalls } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { MessageId as StripItemId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import { RemoteError, remoteErrorOf, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { AgentEntry, AgentId, AgentInputs, Capability, CommandsQuery, HostId, ItemId, MessageId, Pending, QueuedMessage, Row, SessionEntry, SessionRef, Task } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, AgentId, AgentInputs, Capability, CommandsQuery, HostId, ItemId, MessageId, Pending, QueuedMessage, Row, SessionEntry, SessionRef, Task, TurnUsage } from '@openatelier/agent-contracts/public'
 import { toOaSessionId, toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { AgentCommands, type Speaker } from './directory/commands.ts'
 import { AgentDeliveries } from './directory/deliveries.ts'
 import { AgentHistory } from './directory/history.ts'
 import { imageLimitsOf, refusalOf } from './directory/images.ts'
+import { ConversationMarks, type Mark } from './directory/marks.ts'
 import { AgentQueue, inboxOf, whenBusyOf } from './directory/queue.ts'
 import { AgentReading } from './directory/reading.ts'
 import { AgentStates } from './directory/states.ts'
@@ -28,6 +30,7 @@ import { SessionTrust } from './directory/trust.ts'
 import { explained, type Translate } from './errors.ts'
 import { AgentTasks, isTaskSession } from './tasks/tasks.ts'
 import type { AgentChoice } from './service.ts'
+import { AgentChanges } from './transcript/turn-changes.ts'
 import {
   earlierTurns, FIRST_WINDOW, RowTranscript, type AnsweredTurn, type TranscriptChange, type TranscriptContext, type TranscriptStart,
 } from './transcript/transcript.ts'
@@ -101,6 +104,7 @@ export class AgentSessions implements SessionSource {
   /** Sessions made here that the index has not listed yet. */
   private readonly adopted = new Map<SessionId, SessionEntry>()
   private readonly queue: AgentQueue
+  private readonly marks = new ConversationMarks()
   private readonly plans = new Map<SessionId, readonly TodoItem[]>()
   private readonly told = new Map<SessionId, ToldRow>()
   private mark = Date.now()
@@ -116,9 +120,13 @@ export class AgentSessions implements SessionSource {
   readonly states: AgentStates
   /** The newest answered turn of each followed conversation, unless its sign-in or key was refused since. */
   readonly answered = createSnapshotStore<ReadonlyMap<SessionId, AnsweredTurn>>(new Map())
+  /** What turns used, by the reply that closed each. */
+  readonly usages = createSnapshotStore<ReadonlyMap<string, TurnUsage>>(new Map())
   readonly reading: AgentReading
   /** The user's messages, and going back to one. */
   readonly history: AgentHistory
+  /** What finished turns changed in files. */
+  readonly changes = new AgentChanges(id => this.owns(id))
   /** Subagents and background commands, and the subagents looked at. */
   readonly tasks: AgentTasks
 
@@ -138,13 +146,13 @@ export class AgentSessions implements SessionSource {
     this.deliveries = new AgentDeliveries(ctx, refOf, translate, this.trust)
     this.states = new AgentStates(ctx, refOf, translate, this.trust)
     this.reading = new AgentReading(ctx, refOf)
-    this.history = new AgentHistory(ctx, refOf, translate, this.trust)
+    this.history = new AgentHistory(ctx, refOf, translate, this.trust, this.marks)
     this.tasks = new AgentTasks(ctx, refOf, translate)
     this.commands = new AgentCommands(ctx, {
       queryOf: id => this.queryOf(id), reportedOf: id => this.states.current.getSnapshot().get(id)?.commands,
       say: (id, line) => this.say(id, line),
     }, translate)
-    this.queue = new AgentQueue(ctx, refOf, this.deliveries, translate, this.trust)
+    this.queue = new AgentQueue(ctx, refOf, id => this.states.current.getSnapshot().get(id), translate, this.trust)
   }
 
   /** What an agent takes beyond text, undefined for one the catalog does not list. */
@@ -228,7 +236,7 @@ export class AgentSessions implements SessionSource {
    * @param task - the subagent.
    * @returns its id in `ctx.sessions`.
    */
-  openTask(owner: SessionId, task: Task): SessionId {
+  openTask(owner: SessionId, task: Pick<Task, 'id' | 'title'>): SessionId {
     const id = this.tasks.open(owner, task)
     this.publish()
     return id
@@ -363,10 +371,9 @@ export class AgentSessions implements SessionSource {
       return result.ok ? { ok: true, value: { title, seq: this.nextMark() } } : this.refused(result.error)
     },
     updateQueue: async ({ sessionId, itemId, action }) => {
-      const entry = this.entries.getSnapshot().get(sessionId)
-      if (entry === undefined) return unsupported()
+      if (!this.owns(sessionId)) return unsupported()
       try {
-        await this.queue.update(entry, sessionId, brandString<MessageId>(itemId), action)
+        await this.queue.update(sessionId, itemId, action)
       } catch (error) {
         const failure = remoteErrorOf(error)
         if (failure === undefined) throw error
@@ -385,9 +392,8 @@ export class AgentSessions implements SessionSource {
 
   /** Have the first waiting message go out now, after the turn it waited for was stopped. */
   async sendWaiting(sessionId: SessionId): Promise<void> {
-    const entry = this.entries.getSnapshot().get(sessionId)
     const [first] = this.states.current.getSnapshot().get(sessionId)?.queue ?? []
-    if (entry !== undefined && first !== undefined) await this.queue.update(entry, sessionId, first.messageId, { kind: 'steer' })
+    if (first !== undefined) await this.queue.update(sessionId, brandString<StripItemId>(first.messageId), { kind: 'steer' })
   }
 
   /** Put a Session away or bring it back; the index tells when it happened. */
@@ -416,14 +422,17 @@ export class AgentSessions implements SessionSource {
       model: { provider: entry?.supplierId ?? entry?.agentId ?? '', model: entry?.modelId ?? '' },
       requestOf: message => this.requests.get(message),
       now: () => Date.now(),
+      changed: (seq, turn, changes) => { this.changes.record(sessionId, seq, { turn, cwd: entry?.cwd ?? '', changes }) },
       origin: this.originOf(entry),
+      changesAfter: message => this.marks.after(sessionId, message).map(mark => this.saidOf(mark)),
+      isTask: isTaskSession(sessionId),
       words: {
         truncated: this.translate('tool.truncated'), denied: this.translate('tool.denied'), stopped: this.translate('tool.stopped'),
       },
       failures: {
         'login-required': thenSend('turn.loginRequired'), 'key-refused': thenSend('turn.keyRefused'),
         'rate-limited': this.translate('turn.rateLimited'), 'usage-limit': thenSend('turn.usageLimit'), 'service-error': this.translate('turn.serviceError'),
-        timeout: this.translate('turn.timeout'), disconnected: this.translate('turn.disconnected'),
+        'context-full': this.translate('turn.contextFull'), timeout: this.translate('turn.timeout'), disconnected: this.translate('turn.disconnected'),
         // The row says already that the turn failed, and nothing more is known but the original words.
         'turn-failed': '',
       },
@@ -435,6 +444,31 @@ export class AgentSessions implements SessionSource {
           before: TOKENS.format(before), after: TOKENS.format(after),
         }),
       },
+    }
+  }
+
+  private saidOf(mark: Mark): ReturnType<TranscriptContext['changesAfter']>[number] {
+    if (mark.kind === 'model') return { divider: 'model', title: this.translate('change.model', { model: mark.model }) }
+    const title = this.translate(mark.withFiles ? 'change.rewindFiles' : 'change.rewind', { turns: String(mark.turns) })
+    return { divider: 'rewind', title }
+  }
+
+  /** Give an open conversation other settings; its transcript says from where on it has another model. */
+  async configure(session: SessionId, choice: AgentChoice): Promise<void> {
+    const modelOf = () => {
+      const option = this.states.current.getSnapshot().get(session)?.config?.find(({ category }) => category === 'model')
+      return option?.type === 'select' ? option : undefined
+    }
+    const before = modelOf()
+    const last = this.history.prompts.getSnapshot().get(session)?.at(-1)
+    const chosen = before?.options.find(({ value }) => value === choice.modelId)
+    const isAnother = chosen !== undefined && chosen.value !== before?.currentValue
+    const unmark = isAnother && last !== undefined
+      ? this.marks.add(session, { kind: 'model', after: last.id, model: chosen.name }) : undefined
+    try {
+      await this.states.configure(session, choice)
+    } finally {
+      if (modelOf()?.currentValue !== choice.modelId) unmark?.()
     }
   }
 
@@ -457,7 +491,8 @@ export class AgentSessions implements SessionSource {
     if (!result.ok) return this.refused(result.error)
     const { rows, hasEarlier } = result.value
     this.history.take(sessionId, rows)
-    const { events, start } = earlierTurns(this.contextOf(sessionId), rows, window.start, !hasEarlier)
+    const { events, start, usages } = earlierTurns(this.contextOf(sessionId), rows, window.start, !hasEarlier)
+    this.takeUsages(usages)
     Object.assign(window, { start, hasEarlier, oldest: oldestOf(rows) ?? window.oldest })
     return { ok: true, value: { records: events.map(recordOf), hasMore: hasEarlier } }
   }
@@ -488,6 +523,7 @@ export class AgentSessions implements SessionSource {
             this.takeState(sessionId, () => { this.states.set(sessionId, frame.page.state) })
             this.takePlan(sessionId, rows)
             this.takeAnswered(sessionId, transcript.answeredTurn)
+            this.takeUsages(transcript.usages)
             this.history.take(sessionId, rows, true)
             yield {
               type: 'snapshot', cursor, assistantStream, hasMore: hasEarlier,
@@ -502,6 +538,7 @@ export class AgentSessions implements SessionSource {
             this.history.take(sessionId, [frame.row])
             if (transcript !== undefined) {
               const change = transcript.upsert(frame.row)
+              this.takeUsages(transcript.usages)
               this.takeAnswered(sessionId, transcript.answeredTurn)
               yield* this.tell(sessionId, change)
             }
@@ -522,6 +559,7 @@ export class AgentSessions implements SessionSource {
         }
       }
     } finally {
+      this.changes.forget(sessionId)
       this.publishPending(sessionId, ref, [])
       this.states.set(sessionId, undefined)
       this.takeAnswered(sessionId, undefined)
@@ -536,6 +574,12 @@ export class AgentSessions implements SessionSource {
     if (turn === undefined) answered.delete(sessionId)
     else answered.set(sessionId, { turn, supplierId: this.entries.getSnapshot().get(sessionId)?.supplierId })
     this.answered.set(answered)
+  }
+
+  private takeUsages(usages: ReadonlyMap<string, TurnUsage>): void {
+    const known = this.usages.getSnapshot()
+    const isKnown = [...usages].every(([reply, usage]) => known.get(reply) === usage)
+    if (!isKnown) this.usages.set(new Map([...known, ...usages]))
   }
 
   /** Pass on what changed, or have the conversation opened again when it cannot be told as further events. */

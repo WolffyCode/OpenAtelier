@@ -15,17 +15,6 @@ button.header:disabled { cursor: progress; }
 .title { overflow: hidden; font-size: 13px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .stat { display: inline-flex; font-size: 10px; line-height: 16px; color: var(--dsw-alias-label-tertiary); }
 .statCounts { display: inline-flex; gap: 6px; font-family: var(--ds-font-family-code); }
-.previewHint { display: none; }
-.header:focus-visible .statCounts { display: none; }
-
-@media (hover: hover) {
-  .header:hover .statCounts { display: none; }
-}
-.header:focus-visible .previewHint { display: inline; }
-
-@media (hover: hover) {
-  .header:hover .previewHint { display: inline; }
-}
 .stat[data-error='true'], .counts[data-error='true'] { color: var(--dsw-alias-state-error-primary); }
 .added { color: var(--dsw-alias-state-success-primary); }
 .deleted { color: var(--dsw-alias-state-error-primary); }
@@ -49,7 +38,17 @@ button.header:disabled { cursor: progress; }
   .row, .toggle { min-height: 44px; }
 }
 
+.line { display: flex; align-items: stretch; min-width: 0; }
+.fill { flex: 1; min-width: 0; }
+.open { display: grid; flex: none; place-items: center; width: 32px; margin: 0; padding: 0; border: 0; background: transparent; color: var(--dsw-alias-label-tertiary); cursor: pointer; }
+.open:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); }
+@media (hover: hover) {
+  .open:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+}
+.card[data-single='true'] .open { background: var(--changes-fill); }
+
 .preview { max-height: 100%; overflow: hidden; }
+.below { max-height: 320px; border-top: 0.5px solid var(--dsw-alias-border-l2); border-bottom: 0.5px solid var(--dsw-alias-border-l2); }
 
 .previewPath { flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code); font-size: 12px; line-height: 20px; white-space: nowrap; }
 .preview [data-diff-note='metadata'], .preview [data-diff-hunk-header] { display: none; }

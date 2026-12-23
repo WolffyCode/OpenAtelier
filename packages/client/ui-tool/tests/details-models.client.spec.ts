@@ -103,7 +103,7 @@ describe('control detail adapters', () => {
   it.each([
     [{ timedOut: false }, '等待已结束'],
     [{ timedOut: true }, '等待已超时'],
-    [{ timedOut: false, noProgress: { message: 'No pending work' } }, '没有正在运行的子智能体'],
+    [{ timedOut: false, noProgress: { message: 'No pending work' } }, '没有正在运行的子 agent'],
   ] as const)('renders inbox wait results and historical activity diagnostics (%j)', (value, summary) => {
     const translate = makeTranslate(zh, commonZh)
     expect(translate('tool.title.waitAgent')).toBe('等待消息…')
@@ -181,8 +181,8 @@ describe('control detail adapters', () => {
     expect(detailsCardModel({ ...block, content: [] }, t, 'en')).toEqual(model)
     expect(detailsCardModel({ ...block, isError: true }, t, 'en')).toBeNull()
     expect(detailsCardModel(block, makeTranslate(zh, commonZh), 'zh-CN')?.items[0]?.fields).toEqual([
-      { label: '智能体任务描述', value: args.description },
-      { label: '智能体名称', value: 'reviewer' },
+      { label: 'agent 任务描述', value: args.description },
+      { label: 'agent 名称', value: 'reviewer' },
     ])
   })
 

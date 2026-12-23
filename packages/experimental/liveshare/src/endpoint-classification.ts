@@ -122,6 +122,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'desktopFiles/open': 'owner-only', // owner opens or reveals a Host path on the desktop
   'session/search': 'owner-only', // owner searches across Sessions
   'session/selectModel': 'owner-only', // owner selects a Session model
+  'fileUploads/restage': 'owner-only', // owner takes a queued message with files back to change it
   'session/updateQueue': 'owner-only', // owner edits queued input
   'desktopFiles/applications': 'owner-only', // owner lists a Host file's desktop applications
   'sessionStatus/follow': 'owner-only', // owner reading reminders
@@ -143,6 +144,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'terminal/environment': 'owner-only', // owner terminals
   'terminal/environmentInDirectory': 'owner-only', // owner terminals
   'terminal/handBack': 'owner-only', // owner terminals
+  'terminal/insertInDirectory': 'owner-only', // owner terminals
   'terminal/list': 'owner-only', // owner terminals
   'terminal/rename': 'owner-only', // owner terminals
   'terminal/renameInDirectory': 'owner-only', // owner terminals

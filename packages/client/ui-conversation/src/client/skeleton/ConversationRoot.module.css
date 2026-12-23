@@ -439,6 +439,38 @@
   --dsh-chat-end-inset: initial;
 }
 
+/* The request waiting for the user stands above the composer, and gives way when both are taller than the host. */
+.composerSeat[data-request-waiting] {
+  max-height: 100cqh;
+}
+
+.composerRequest,
+.composerBase {
+  display: flex;
+  flex-direction: column;
+}
+
+.composerRequest {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.composerBase { flex: none; }
+
+/* It has just taken the place of another request, and takes no answer yet. */
+.composerRequest[inert] { opacity: 0.6; }
+
+/* A request with something to read before it is allowed takes the room of the composer in a short host, so what it
+   warns of and what it is about are in sight together. */
+@container (max-height: 440px) {
+  .composerSeat[data-request-waiting='needs-room'] > .composerBase { display: none; }
+}
+
+/* Too short for both: what the decision depends on stays in sight, and the draft is kept until the answer. */
+@container (max-height: 280px) {
+  .composerSeat[data-request-waiting] > .composerBase { display: none; }
+}
+
 /* Active phase: header is ordinary column chrome above the scrollport (not
    sticky). The scroll body holds the transcript and the sticky composer seat
    so wheel over the footer moves the flow. */
@@ -802,9 +834,17 @@
   justify-content: flex-start;
 }
 
+/* The home keeps some height above the seat, so a request there gives way to it, or its buttons end below the host. */
+.root[data-phase='hero'] :where(:scope, *) .composerSeat[data-request-waiting],
+.embeddedBody[data-content-phase='hero'] :where(:scope, *) .composerSeat[data-request-waiting] {
+  flex-shrink: 1;
+  min-height: 0;
+}
+
 .embeddedBody[data-composer-home] .scrollBody::before {
   content: '';
-  flex: 0 1 25%;
+  /* The room above goes before anything of a request waiting below it does. */
+  flex: 0 1000 25%;
   min-height: 36px;
 }
 

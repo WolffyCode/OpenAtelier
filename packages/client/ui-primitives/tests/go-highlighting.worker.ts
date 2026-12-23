@@ -25,7 +25,7 @@ const streamed = stream.update(GO_SOURCE, 'go')
 parentPort?.postMessage({
   text: lines?.map(line => line.map(span => span.text).join('')).join('\n'),
   colored: lines?.map(line => line.flatMap(span =>
-    span.style.color === 'var(--shiki-foreground)' ? [] : [`${span.text}:${String(span.style.color).replace('var(--shiki-token-', '').replace(')', '')}`])),
+    span.style.color === 'var(--dsw-code-foreground)' ? [] : [`${span.text}:${String(span.style.color).replace('var(--dsw-code-', '').replace(')', '')}`])),
   streamingMatchesSettled: JSON.stringify(streamed) === JSON.stringify(new StreamingHighlightSession().update(GO_SOURCE, 'go')),
   html: highlightToHtml(GO_SOURCE, 'go'),
 })

@@ -1,6 +1,8 @@
 import { memo, useCallback } from 'react'
 import type { InjectFace, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ChatNodeViewProps, PerformanceUsageInjected, TurnTailOwnerProps } from '../contract/slots.ts'
+import { formatRunDuration } from './message-chrome.ts'
+import { FlowDivider, IconStopFillRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { MessageIconActions } from './MessageIconActions.tsx'
 import { TurnUsagePanel } from './TurnUsagePanel.tsx'
 import { assistantText } from './turn-assistant.ts'
@@ -10,7 +12,7 @@ import type { ChatSnapshot } from '../contract/snapshot.ts'
 import css from './TurnTailNodeView.module.css'
 
 type TurnTailNodeViewProps = ChatNodeViewProps<'turn-tail'>
-  & PropsRenderSlots<'conversation.chat.turnTail' | 'conversation.chat.assistant-actions'>
+  & PropsRenderSlots<'conversation.chat.turnTail' | 'conversation.chat.assistant-actions' | 'conversation.chat.turn-usage'>
   & InjectFace<PerformanceUsageInjected>
 
 function lastContent(snapshot: ChatSnapshot, turn: number, skipWarning: boolean): ChatNode | undefined {
@@ -22,6 +24,15 @@ function lastContent(snapshot: ChatSnapshot, turn: number, skipWarning: boolean)
     return node
   }
   return undefined
+}
+
+/** Say that the user stopped the Turn, and after how long; the Session's next Turn follows below. */
+function StoppedLine({ turn, t }: { readonly turn: TurnTailOwnerProps['turn']; readonly t: TurnTailNodeViewProps['t'] }) {
+  const { start, end } = turn
+  const reason = end?.data.reason
+  if (start === undefined || end === undefined || reason?.kind !== 'aborted' || reason.reason.kind !== 'user') return null
+  const duration = formatRunDuration(Math.max(1000, end.time - start.time), t).map(part => part.text).join('')
+  return <FlowDivider icon={<IconStopFillRegular size={14} />} label={t('message.stoppedByUser', { duration })} />
 }
 
 /** Turn-local actions and feature tail over the Location index, independent of Assistant placement. */
@@ -48,14 +59,19 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
   const closing = data.closing
   const owner: TurnTailOwnerProps = { turn, seq: closing?.finalNode.seq ?? data.seq, openFile }
   const tail = renderSlot('conversation.chat.turnTail', owner)
-  if (closing === null) return tail === null ? null : <div className={css.root} data-turn-tail={data.turn}>{tail}</div>
+  const stopped = <StoppedLine turn={turn} t={t} />
+  if (closing === null) return <>{tail !== null && <div className={css.root} data-turn-tail={data.turn}>{tail}</div>}{stopped}</>
   // Interruption-frozen partials carry no messageId, so they address no
   // durable message and contribute no per-message actions.
   const messageId = closing.finalNode.messageId
   const assistantActions = messageId === undefined
     ? null
     : renderSlot('conversation.chat.assistant-actions', { messageId })
-  return (
+  // What this Session's log cannot account for, its source may still tell a part of.
+  const toldUsage = !detailed || data.tokenUsage !== undefined || messageId === undefined
+    ? null
+    : renderSlot('conversation.chat.turn-usage', { messageId })
+  return <>
     <div
       className={css.root}
       data-turn-tail={data.turn}
@@ -74,9 +90,10 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
         extraActions={assistantActions}
         usageAction={detailed && data.tokenUsage !== undefined
           ? <TurnUsagePanel usage={data.tokenUsage} t={t} />
-          : null}
+          : toldUsage}
         t={t}
       />
     </div>
-  )
+    {stopped}
+  </>
 })

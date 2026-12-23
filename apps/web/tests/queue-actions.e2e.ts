@@ -327,7 +327,7 @@ describe('web e2e: queue row actions', () => {
     expect(tripwire.warnings).toEqual([])
   }, 120_000)
 
-  it.skipIf(MODE === 'record')('orders Todo before Goal and Queue on one responsive card column', async () => {
+  it.skipIf(MODE === 'record')('lists the messages that wait during a turn above the composer', async () => {
     overrideDir = await mkdtemp(join(tmpdir(), 'dsh-web-context-layout-'))
     const readyFile = join(overrideDir, '.hang-ready')
     const overridePath = join(overrideDir, 'replay.override.json')
@@ -350,18 +350,9 @@ describe('web e2e: queue row actions', () => {
     await input.fill('/goal Keep the composer context panels aligned')
     await input.press('Enter')
     await expect.poll(() => existsSync(readyFile), { timeout: 15_000 }).toBe(true)
-    await page.locator('[data-goal-bar]').waitFor({ timeout: 10_000 })
 
     const sessions = scaffold.ctx.sessions.list()
     expect(sessions).toHaveLength(1)
-    sessions[0]!.append('todo/write', {
-      todos: [
-        { content: 'Confirm the panel order', status: 'completed' },
-        { content: 'Align the panel widths', status: 'in_progress' },
-      ],
-    })
-    await page.locator('[data-testid="todo-panel"]').waitFor({ timeout: 10_000 })
-
     for (const text of ['Layout queue first', 'Layout queue second']) {
       await page.locator('[data-composer-input][contenteditable="true"]').first().waitFor({ timeout: 10_000 })
       await input.fill(text)
@@ -381,29 +372,6 @@ describe('web e2e: queue row actions', () => {
     )
     await compareOrRefreshGolden(LAYOUT_EXPECTED, layoutSnapshot, MODE)
 
-    const expectAlignedContextPanels = async () => {
-      // Sample one layout: the responsive grid can move between separate browser round trips.
-      const [queuePanelBox, todoBox, goalBox] = await page.evaluate(() => [
-        '[data-queue-dock] > div', '[data-testid="todo-panel"]', '[data-goal-bar] > div',
-      ].map((selector) => {
-        const box = document.querySelector(selector)?.getBoundingClientRect()
-        return box === undefined ? null : { x: box.x, y: box.y, width: box.width }
-      }))
-      expect(queuePanelBox).not.toBeNull()
-      expect(todoBox).not.toBeNull()
-      expect(goalBox).not.toBeNull()
-      expect(todoBox!.y).toBeLessThan(goalBox!.y)
-      expect(goalBox!.y).toBeLessThan(queuePanelBox!.y)
-      expect(todoBox!.x).toBeCloseTo(goalBox!.x, 1)
-      expect(todoBox!.x).toBeCloseTo(queuePanelBox!.x, 1)
-      expect(todoBox!.width).toBeCloseTo(goalBox!.width, 1)
-      expect(todoBox!.width).toBeCloseTo(queuePanelBox!.width, 1)
-    }
-    await expectAlignedContextPanels()
-    await page.setViewportSize({ width: 640, height: 1000 })
-    await expectAlignedContextPanels()
-    await page.setViewportSize({ width: 1680, height: 1000 })
-
     await queueHeader.click()
     const removeButtons = page.getByRole('button', { name: 'Remove queued message' })
     await expect.poll(() => removeButtons.count(), { timeout: 10_000 }).toBe(2)
@@ -411,8 +379,6 @@ describe('web e2e: queue row actions', () => {
     await expect.poll(() => removeButtons.count(), { timeout: 10_000 }).toBe(1)
     await removeButtons.first().click()
     await expect.poll(() => page.locator('[data-queue-dock]').count(), { timeout: 10_000 }).toBe(0)
-    await page.getByRole('button', { name: 'Clear goal' }).click()
-    await expect.poll(() => page.locator('[data-goal-bar]').count(), { timeout: 10_000 }).toBe(0)
     await page.getByRole('button', { name: 'Stop generating' }).click()
     await settled
 

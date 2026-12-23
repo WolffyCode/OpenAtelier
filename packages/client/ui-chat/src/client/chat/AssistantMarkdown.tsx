@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useMemo } from 'react'
+import { Fragment, memo, useMemo } from 'react'
 import { fileMediaUrl } from '@deepseek-ai/dsh-util-workspace-path'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ReactNode } from 'react'
@@ -6,7 +6,7 @@ import { JsonBlock, MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives/c
 import type { MarkdownFileMentions, MarkdownPathImages } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ChatNodeOwnerProps, ChatViewSlotProps, UseDisclosure, UsePresentation, UseGroupAction } from '../contract/slots.ts'
 import type { AssistantBlock } from '../contract/snapshot.ts'
-import { markdownLabels } from '../markdown-labels.ts'
+import { jsonBlockLabels, markdownLabels } from '../markdown-labels.ts'
 import { ReasoningRow } from './ReasoningRow.tsx'
 import css from './AssistantMarkdown.module.css'
 
@@ -66,7 +66,7 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
   const pathImages = useMemo<MarkdownPathImages>(() => {
     return { resolve: value => localPathMediaUrl(document.baseURI, value) }
   }, [])
-  const truncatedLabel = useCallback((total: number) => t('json.truncated', { total }), [t])
+  const jsonLabels = useMemo(() => jsonBlockLabels(t), [t])
   const last = blocks.length - 1
   // Tool-call heads render as tool rows in the chat view's grouping pass, so
   // a node that is only those heads (or empty) would paint an empty root
@@ -141,7 +141,7 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
             key={i}
             label={t('message.unknownBlock')}
             payload={block.block}
-            truncatedLabel={truncatedLabel}
+            labels={jsonLabels}
           />,
         )
     }

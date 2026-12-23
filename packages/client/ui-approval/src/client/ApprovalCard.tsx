@@ -1,6 +1,6 @@
 /** Shared approval presentation; each caller retains its decision policy and answer channel. */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { Button, Checkbox, DiffBlock, MarkdownText, Modal, StateDot, Tooltip, type DiffBlockLabels, type MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { codeToolbarLabels, Button, Checkbox, DiffBlock, markdownTableLabels, MarkdownText, Modal, StateDot, Tooltip, type DiffBlockLabels, type MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ApprovalLocation } from './contract/slots.ts'
 import css from './ApprovalPanel.module.css'
@@ -9,8 +9,8 @@ import { ApprovalWarning } from './ApprovalWarning.tsx'
 type Translate = FactoryComponentPropsOf<'conversation.approval.card'>['t']
 
 function markdownLabelsOf(t: Translate): MarkdownLabels {
-  const toolbarLabels = { codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap') }
-  return { code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels }, footnotes: t('markdown.footnotes') }
+  const toolbarLabels = codeToolbarLabels(t)
+  return { code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels }, footnotes: t('markdown.footnotes'), table: markdownTableLabels(t) }
 }
 
 /** Lines of a change drawn at once; the middle of a longer one opens when asked for, and says how much it holds. */
@@ -18,9 +18,7 @@ const CHANGES_MAX_LINES = 200
 
 function diffLabelsOf(t: Translate): DiffBlockLabels {
   return {
-    codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap'), copy: t('copy'), copied: t('copied'),
-    collapse: t('collapse'), collapseAria: t('diff.collapseAria'), expandAria: count => t('diff.expandAria', { count }),
-    expand: count => t('diff.expandRest', { count }),
+    ...codeToolbarLabels(t), copy: t('copy'), copied: t('copied'),
   }
 }
 
@@ -35,7 +33,7 @@ export function ApprovalCard(props: FactoryComponentPropsOf<'conversation.approv
 
 function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card'>) {
   const { requestKey, title, description, caution, command, location, changes, document: markdown, subject, warning } = props
-  const { choices, noteLabel, rejectOnly = false, allowLabel, canAnswer, onAllow, onReject, remember, t } = props
+  const { choices, noteLabel, rejectOnly = false, allowLabel, canAnswer, onAllow, onReject, remember, waitingAfter = 0, t } = props
   const detail = props.callId === undefined ? null : props.renderSlot('conversation.approval.detail', { callId: props.callId })
   const diffLabels = useMemo(() => diffLabelsOf(t), [t])
   const markdownLabels = useMemo(() => markdownLabelsOf(t), [t])
@@ -116,7 +114,9 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
       onCompositionStartCapture={() => { composing.current = true }}
       onCompositionEndCapture={() => { composing.current = false; compositionEnded.current = true }}>
       <div className={[css.card, subject !== undefined && css.withSubject, remember !== undefined && css.withRemember].filter(Boolean).join(' ')}>
-        <div className={css.strip}><StateDot state={answered ? 'ongoing' : 'warning'} />{t('waiting')}</div>
+        <div className={css.strip}><StateDot state={answered ? 'ongoing' : 'idle'} className={css.dot} />{t('waiting')}
+          {waitingAfter > 0 && <span className={css.more} data-approval-more="">{t('more', { count: waitingAfter })}</span>}
+        </div>
         <div
           ref={bodyRef}
           className={[css.body, (markdown !== undefined || caution !== undefined) && css.tall, caution !== undefined && css.cautioned].filter(Boolean).join(' ')}
@@ -169,7 +169,7 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
             {choices.map(choice => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
           </select>}
           <div className={css.actions}>
-            <Button variant="outline" className={css.reject} disabled={answered} onClick={answerReject}>
+            <Button variant="outline" disabled={answered} onClick={answerReject}>
               {t('reject')}
             </Button>
             {!rejectOnly && <Button variant="primary" disabled={answered || !isAllowable}

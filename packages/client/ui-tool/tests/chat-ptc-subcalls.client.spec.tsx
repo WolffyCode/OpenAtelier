@@ -354,7 +354,7 @@ describe('program sub-calls through the real chat machinery', () => {
     openProgramCall(view.container)
     expect(view.container.querySelector('[data-subcalls] [data-tool="cua"]')).not.toBeNull()
     fireEvent.click(view.getByText('Source code'))
-    expect(view.container.querySelector('pre.shiki')?.textContent).toBe(program)
+    expect(view.container.querySelector('[data-variant="code"] pre')?.textContent).toBe(program)
   })
 
   it('renders the code-variant source row and the sub-call rows under the header row', async () => {
@@ -410,7 +410,7 @@ describe('program sub-calls through the real chat machinery', () => {
     expect(nest.querySelector('[data-variant="code"]')).toBeNull()
   })
 
-  it('expanding the code row reveals the program body verbatim (shiki-tokenized)', async () => {
+  it('expanding the code row reveals the program body verbatim, plain without the file editor', async () => {
     const parent = 'call-64'
     const b = await bench(snapshotWith([codeResult(10, parent)], []))
     const view = mountApp(b.runtime)
@@ -419,12 +419,9 @@ describe('program sub-calls through the real chat machinery', () => {
     const toggle = view.container.querySelector('[data-variant="code"] [data-expandable]')
     expect(toggle).not.toBeNull()
     fireEvent.click(toggle!)
-    // Shiki splits the program into token spans inside one <pre class="shiki">:
-    // assert the whole text and the highlighted tree rather than one node.
-    const pre = view.container.querySelector('pre.shiki')
-    expect(pre).not.toBeNull()
-    expect(pre!.textContent).toContain('const listing = await tools.bash')
-    expect(pre!.querySelectorAll('span[style]').length).toBeGreaterThan(3)
+    const pre = view.container.querySelector('[data-variant="code"] pre')
+    expect(pre?.textContent).toContain('const listing = await tools.bash')
+    expect(pre?.querySelector('span[style]')).toBeNull()
   })
 
   it('an isError sub-call renders the same error row state as a failed native row', async () => {

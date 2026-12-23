@@ -4,13 +4,15 @@
  * @module
  */
 import type { FileBrowserEntry, FileBrowserPlace } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
-import type { ComponentId } from '@openatelier/canvas/client/contract'
+import type { CardId, ComponentId } from '@openatelier/canvas/client/contract'
 import type { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import type { EditorService } from '@openatelier/component-editor/client/contract'
 import type { FileIconsService } from '@openatelier/ui-brand/client/file-icons'
+import { relativeDirectoryUnder } from '@deepseek-ai/dsh-util-workspace-path'
 import { FILES_KIND, type FilesTabState, type FilesView } from '../contract.ts'
 import type { KeptThings } from './kept.ts'
 import type { TreeLifetime } from './lifetime.ts'
+import { goTogether } from './links.ts'
 import type { MenuTree } from './menu.ts'
 import type { OpenWith } from './open-with.ts'
 import type { CanvasOfTrees } from './service.ts'
@@ -27,9 +29,11 @@ export interface TreePorts {
   readonly kept: Pick<KeptThings, 'colors' | 'setColor' | 'settings'>
   /** Open the application's settings where the trees' are; undefined while there are none. */
   readonly openSettings: () => (() => void) | undefined
+  /** Open a terminal in a folder; undefined while there are none. */
+  readonly openTerminal: () => ((folder: string) => Promise<void>) | undefined
   readonly programs: Pick<OpenWith, 'applicationsFor' | 'open'>
-  /** Ask whether so many files should open. */
-  readonly mayOpenMany: (count: number, tabId: ComponentId) => Promise<boolean>
+  /** Ask, beside the anchor, whether so many files should open. */
+  readonly mayOpenMany: (count: number, anchor: DOMRect) => Promise<boolean>
 }
 
 /** Opening more files than this at once asks first (目录树规格 3.3). */
@@ -94,7 +98,33 @@ export class FileTrees {
   async open(tabId: ComponentId, paths: readonly string[], how: FileOpening): Promise<void> {
     const editor = this.ports.editor()
     if (editor === undefined) return
-    if (paths.length > OPENS_UNASKED && !await this.ports.mayOpenMany(paths.length, tabId)) return
+    const lifetime = this.ports.trees.get(tabId)
+    if (lifetime === undefined) return
+    if (paths.length > OPENS_UNASKED && !await this.ports.mayOpenMany(paths.length, lifetime.anchor?.() ?? new DOMRect())) return
+    // Its rows are where the user is already; going to each file would let go of what is selected.
+    lifetime.isOpeningFiles = true
+    try {
+      await this.openInOrder(editor, paths, how)
+    } finally {
+      lifetime.isOpeningFiles = false
+      lifetime.followed = { path: editor.current.getSnapshot()?.path }
+    }
+  }
+
+  /**
+   * Open files in a card they were let go on, many of them once the user has said so.
+   * @param cardId - the card.
+   * @param paths - the files, in their order.
+   * @param anchor - where they were let go.
+   */
+  async openIn(cardId: CardId, paths: readonly string[], anchor: DOMRect): Promise<void> {
+    const editor = this.ports.editor()
+    if (editor === undefined) return
+    if (paths.length > OPENS_UNASKED && !await this.ports.mayOpenMany(paths.length, anchor)) return
+    for (const path of paths) await editor.open({ path, cardId })
+  }
+
+  private async openInOrder(editor: EditorService, paths: readonly string[], how: FileOpening): Promise<void> {
     const [first, ...others] = paths
     if (first === undefined) return
     const opened = await editor.open({ path: first, ...how === 'beside' ? { inNewCard: true } : {} })
@@ -103,6 +133,59 @@ export class FileTrees {
       return
     }
     for (const path of others) await editor.open({ path, ...how === 'beside' ? { cardId: opened.cardId } : {} })
+  }
+
+  /**
+   * The file in front is another, or the tree is drawn again: go to it when the tree is to follow, it is in the directory
+   * and the two go together. The keyboard, the camera and a search stay as they are.
+   * @param tabId - the tree's tab.
+   */
+  followFile(tabId: ComponentId): void {
+    const lifetime = this.ports.trees.get(tabId)
+    if (lifetime === undefined || lifetime.isOpeningFiles) return
+    const file = this.ports.editor()?.current.getSnapshot()
+    const before = lifetime.followed
+    lifetime.followed = { path: file?.path }
+    // A tree that has just come stays where it was left.
+    if (file === undefined || before === undefined || before.path === file.path) return
+    const state = this.stateOf(tabId)
+    const isInTree = state?.directory !== undefined && relativeDirectoryUnder(state.directory, file.path) !== undefined
+    if (!isInTree || !viewOf(state, this.ports.kept.settings.getSnapshot().view).isFollowing) return
+    const isBusy = lifetime.controls?.isSearchOpen === true || lifetime.editing.view.getSnapshot().naming !== undefined
+    const tabs = this.ports.canvas.components.getSnapshot()
+    const [tree, shown] = [tabId, file.tabId].map(id => tabs.find(tab => tab.id === id))
+    if (isBusy || tree === undefined || shown === undefined || !goTogether(tree, shown)) return
+    this.show(tabId, file.path, false)
+  }
+
+  /**
+   * Bring an entry into sight in a tree and select it, now or once the tree is there.
+   * @param tabId - the tree's tab.
+   * @param path - the entry's absolute path.
+   * @param takesKeyboard - whether the keyboard goes to it.
+   */
+  show(tabId: ComponentId, path: string, takesKeyboard: boolean): void {
+    const lifetime = this.ports.trees.get(tabId)
+    if (lifetime === undefined) return
+    lifetime.toShow = { path, takesKeyboard }
+    this.showWaiting(tabId)
+  }
+
+  /**
+   * The tree is there: go to what waited for it.
+   * @param tabId - the tree's tab.
+   */
+  showWaiting(tabId: ComponentId): void {
+    const lifetime = this.ports.trees.get(tabId)
+    const waiting = lifetime?.toShow
+    if (lifetime === undefined || waiting === undefined) return
+    const directory = this.stateOf(tabId)?.directory
+    // The tree has gone to another directory since.
+    if (directory !== undefined && relativeDirectoryUnder(directory, waiting.path) === undefined) {
+      lifetime.toShow = undefined
+      return
+    }
+    if (lifetime.controls?.showEntry(waiting.path, waiting.takesKeyboard) === true) lifetime.toShow = undefined
   }
 
   /**
@@ -142,6 +225,7 @@ export class FileTrees {
         ? undefined
         : (paths, isInNewCard) => { this.open(tabId, paths, isInNewCard ? 'beside' : 'open').catch(reportFailedOpening) },
       reveal: this.ports.reveal,
+      openTerminal: this.ports.openTerminal(),
       copied: this.ports.say,
     }
   }

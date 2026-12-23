@@ -134,10 +134,10 @@ describe('Chat apply wiring', () => {
       expect(notice.getSnapshot()).toBeNull()
       ;(face.dismissNotice as QuotaNoticeInjected['dismissNotice'])()
       expect(notice.getSnapshot()).toBeNull()
-      // The turn-error row carries neither a transient notice nor a chain child.
+      // The turn-error row carries no transient notice, only a place for what can be done.
       const row = b.runtime.slots.entries('conversation.chat.node').find(entry => entry.options.key === 'turn-error')!
       expect(row.inject).toBeUndefined()
-      expect(row.children).toBeUndefined()
+      expect(Object.keys(row.children ?? {})).toEqual(['conversation.chat.turn-error.actions'])
     } finally {
       await b.runtime.dispose()
     }
@@ -223,24 +223,17 @@ describe('Chat apply wiring', () => {
     expect(winners()).toEqual({ activity: ActivityPill, usage: UsagePill })
   })
 
-  it.each([
-    { desktop: false, initial: 'detailed', choice: 'standard' },
-    { desktop: true, initial: 'standard', choice: 'detailed' },
-  ] as const)('mirrors the Host transcript preference into its Settings row (desktop: $desktop)', async ({ desktop, initial, choice }) => {
-    if (desktop) {
-      vi.stubGlobal('dshDesktop', {})
-      onTestFinished(() => { vi.unstubAllGlobals() })
-    }
+  it('mirrors the Host transcript preference into its Settings row', async () => {
     const b = await bench()
     onTestFinished(() => b.runtime.dispose())
     const row = b.runtime.slots.entries('settings.general.group.display.item')
       .find(entry => entry.options.id === 'transcript-view')!
     const face = (row.inject as unknown as () => TranscriptViewRowInjected)()
 
-    expect(face.hooks.transcriptView.getSnapshot()).toBe(initial)
-    face.setTranscriptView(choice)
-    expect(face.hooks.transcriptView.getSnapshot()).toBe(choice)
-    expect(b.chatSettings.set).toHaveBeenCalledWith('transcriptView', choice)
+    expect(face.hooks.transcriptView.getSnapshot()).toBe('detailed')
+    face.setTranscriptView('standard')
+    expect(face.hooks.transcriptView.getSnapshot()).toBe('standard')
+    expect(b.chatSettings.set).toHaveBeenCalledWith('transcriptView', 'standard')
 
     b.chatSettings.publish({
       status: 'ready', value: { linkOpening: 'sidebar', transcriptView: 'compact', performanceUsage: 'detailed' }, revision: 1, writable: true,

@@ -17,6 +17,8 @@ import type {
   ISessions, PendingSubmissionRetirement, SessionBinding, SessionFace,
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-file-upload/client'
+import type { InboxState } from '@deepseek-ai/dsh-agent/types'
+import { extractTextContent } from '@deepseek-ai/dsh-llm/message'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { FileAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -33,6 +35,12 @@ import type {
   DraftAttachmentId, DraftAttachmentSerializationResult, SessionInputResolver, SubmitAttachment, SubmitOutcome,
 } from './contract/input.ts'
 import type { InputSubmitMode } from './contract/composer-submission.ts'
+
+/**
+ * What became of moving a queued message into the composer: `refused` when the composer cannot take it, `sent` when it
+ * already left the queue, `unconfirmed` when the composer holds it and nobody said whether the queue still does.
+ */
+export type TakenBack = 'taken' | 'refused' | 'sent' | 'unconfirmed'
 
 /**
  * The outward conversation face (`ctx.conversation`): the scope-addressed
@@ -87,6 +95,14 @@ export interface IConversation {
    * @returns whether its composer took them.
    */
   takeAttachments(binding: SessionBinding, attachments: readonly ComposerAttachment[]): boolean
+  /**
+   * Move a queued message into the empty composer to change it. The composer holds it before it leaves the queue, so
+   * it is never in neither; one that was sent meanwhile is taken out of the composer again.
+   * @param binding - its Session.
+   * @param message - the queued message.
+   * @returns what became of it.
+   */
+  takeBackQueued(binding: SessionBinding, message: InboxState['next-turn'][number]): Promise<TakenBack>
 }
 
 /** Create one browser-only image draft descriptor; only its id enters input state. */
@@ -430,7 +446,56 @@ export class ConversationController extends Service implements IConversation {
     return true
   }
 
+  async takeBackQueued(binding: SessionBinding, message: InboxState['next-turn'][number]): Promise<TakenBack> {
+    const { sessionId, session } = binding
+    const input = this.input.for(binding.ctx)
+    const drafts = await this.draftsOfQueued(sessionId, message)
+    if (!input.takeBack(extractTextContent(message.content), drafts.map(draft => draft.id))) {
+      this.releaseDraftAttachments(drafts)
+      return 'refused'
+    }
+    const removed = await session.updateQueue(message.id, { kind: 'remove' })
+    if (removed.ok) return 'taken'
+    // Any other failure does not say that the Host kept it, and the composer may hold the only copy.
+    if (removed.error.code !== 'session/queue-item-not-found') return 'unconfirmed'
+    for (const id of input.dropTakenBack()) this.releaseDraftAttachment(id)
+    return 'sent'
+  }
+
+  /** Register what a queued message carries as attachments of a draft, in its order. */
+  private async draftsOfQueued(sessionId: SessionId, { id, content }: InboxState['next-turn'][number]): Promise<ComposerAttachment[]> {
+    const hasFiles = content.some(block => block.type === 'file')
+    const staged = hasFiles ? await this.ctx.fileUpload.restage(sessionId, id) : { ok: true as const, value: [] }
+    if (!staged.ok) throw staged.error
+    const images = await Promise.all(content.flatMap((block) => {
+      if (block.type !== 'image') return []
+      const { attachment } = block
+      return [this.ctx.uiConversation.imageUrl(sessionId, attachment).then(async url => (
+        new File([await (await fetch(url)).blob()], attachment.name ?? '', { type: attachment.mediaType })
+      ))]
+    }))
+    const files = [...staged.value]
+    return content.flatMap((block): readonly ComposerAttachment[] => {
+      if (block.type === 'image') return this.createDrafts(sessionId, images.splice(0, 1), this.stagesImages(sessionId))
+      const upload = block.type === 'file' ? files.shift() : undefined
+      if (upload === undefined) return []
+      const { receiptId, file } = upload
+      const attachment: ComposerFileAttachment = {
+        kind: 'file', id: randomUUID() as DraftAttachmentId, file: { name: file.name, size: file.bytes, stored: true },
+      }
+      this.draftAttachments.set(attachment.id, attachment)
+      this.fileUploads.update((uploads) => { uploads[attachment.id] = { status: 'ready', receiptId, file } })
+      return [attachment]
+    })
+  }
+
   private beginFileUpload(sessionId: SessionId, attachment: ComposerAttachment): void {
+    const { file: source } = attachment
+    if ('stored' in source) {
+      // Its receipt is for the Session it was queued in, and only the Host has the bytes.
+      this.fileUploads.update((draft) => { draft[attachment.id] = { status: 'error', message: 'the file is stored for another Session' } })
+      return
+    }
     this.fileUploadOperations.get(attachment.id)?.controller.abort()
     const controller = new AbortController()
     this.fileUploads.update((draft) => {
@@ -441,7 +506,7 @@ export class ConversationController extends Service implements IConversation {
     this.fileUploadOperations.set(attachment.id, { controller, done })
     this.pendingFileUploads.add(done)
     void done.then(() => { this.pendingFileUploads.delete(done) })
-    const name = attachment.file.name === '' ? undefined : attachment.file.name
+    const name = source.name === '' ? undefined : source.name
     const onProgress = (progress: { readonly loaded: number; readonly total?: number }): void => {
       if (this.fileUploadOperations.get(attachment.id)?.controller !== controller) return
       this.fileUploads.update((draft) => {
@@ -459,9 +524,9 @@ export class ConversationController extends Service implements IConversation {
           || this.fileUploadOperations.get(attachment.id)?.controller !== controller) return
         const result = attachment.kind === 'image'
           ? await this.ctx.fileUpload.uploadImage(
-            sessionId, attachment.file, imageMediaType(attachment.file.type), name, controller.signal, onProgress,
+            sessionId, source, imageMediaType(source.type), name, controller.signal, onProgress,
           )
-          : await this.ctx.fileUpload.upload(sessionId, attachment.file, name, controller.signal, onProgress)
+          : await this.ctx.fileUpload.upload(sessionId, source, name, controller.signal, onProgress)
         if (this.fileUploadOperations.get(attachment.id)?.controller !== controller) return
         this.fileUploads.update((draft) => {
           if (!(attachment.id in draft)) return

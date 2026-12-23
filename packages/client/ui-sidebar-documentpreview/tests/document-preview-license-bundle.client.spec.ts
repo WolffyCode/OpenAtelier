@@ -90,7 +90,8 @@ describe('published document preview licenses', () => {
         factory: (resolve: (specifier: string) => unknown) => { SourcePreview: unknown }
       }) => {
         const loaded = registration.factory((specifier) => {
-          if (specifier === '@deepseek-ai/dsh-client-ui-primitives/client') return {}
+          // The editor's colors are looked up while the module loads.
+          if (specifier === '@deepseek-ai/dsh-client-ui-primitives/client') return { codeScopeColor: () => '' }
           if (specifier === 'react' || specifier === 'react/jsx-runtime') return require(specifier)
           throw new Error(`Unexpected browser dependency: ${specifier}`)
         })

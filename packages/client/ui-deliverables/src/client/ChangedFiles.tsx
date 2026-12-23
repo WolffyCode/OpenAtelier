@@ -1,7 +1,9 @@
 /** Turn changes use a compact single-file card or a header with a folded file list. */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
-import { FileTypeIcon, HoverCard, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  FileTypeIcon, HoverCard, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconInspectOutlineRegular, Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, SessionStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { changesDiffUrl, type ChangesSummary } from '../changes.ts'
 import type { DeliverablesInjected } from './Deliverables.tsx'
@@ -28,70 +30,46 @@ function Counts({ added, deleted, t }: { added: number; deleted: number } & Prop
 }
 
 /**
- * Render one turn's changed files. The header opens the turn's review in the
- * right Sidebar on its first file. A single file uses only the header; it and
- * multi-file rows preview their comparison after a 500ms hover.
- * @param props - the recorded summary, the review opener, and localized copy.
+ * Render one turn's changed files. A file shows what changed in it right below its row, and hides it again; a pointer
+ * resting on the row for 500ms previews the same. A single file uses only the header.
+ * @param props - the recorded summary, the file opener, and localized copy.
  * @returns the card.
  */
-export function ChangedFiles({ changes, openReview, t, sessionId, useChangesDiff, loadChangesDiff }: {
+export function ChangedFiles({ changes, openFile, t, sessionId, useChangesDiff, loadChangesDiff }: {
   /** The served summary with the sequence of the event that announced it; paths resolve against its `cwd`. */
   changes: Pick<ChangesSummary, 'cwd' | 'files' | 'total' | 'added' | 'deleted'> & { seq: number }
-  /** Open the turn's review on the file at an original summary index. */
-  openReview: (index: number) => void
+  /** Open a file itself, by its absolute path. */
+  openFile: (path: string) => void
 } & PropsLocale<typeof NS> & PreviewProps) {
   const cardRef = useRef<HTMLDivElement>(null)
-  const pathDescriptionId = useId()
   const [expanded, setExpanded] = useState(false)
   const singleFile = changes.total === 1 ? changes.files[0] : undefined
   const foldable = changes.files.length > COLLAPSED_ROWS
   const rows = foldable && !expanded ? changes.files.slice(0, COLLAPSED_ROWS) : changes.files
-  const header = <button type="button" className={css.header}
-    aria-label={singleFile === undefined ? t('changes.openReview') : t('changes.viewDiff', { name: singleFile.display })}
-    aria-describedby={singleFile === undefined ? undefined : pathDescriptionId}
-    onClick={() => { openReview(0) }}>
-    <span className={css.tile}>
-      {singleFile === undefined ? <FileTypeIcon kind="code" size={20} /> : <FileTypeIcon path={singleFile.path} size={20} />}
-    </span>
+  const shared = { cwd: changes.cwd, seq: changes.seq, cardRef, openFile, t, sessionId, useChangesDiff, loadChangesDiff }
+  const titleOf = (title: string, icon: ReactNode, counts: ReactNode) => <>
+    <span className={css.tile}>{icon}</span>
     <span className={css.titles}>
-      <span className={css.title}>{singleFile === undefined
-        ? t('changes.title', { count: String(changes.total) })
-        : t('changes.singleTitle', { name: basename(singleFile.path) })}</span>
-      <span className={css.stat}>
-        <span className={css.statCounts}>{singleFile?.binary === true ? t('changes.binary')
-          : singleFile?.oversized === true ? t('changes.oversized')
-            : <Counts t={t} added={changes.added} deleted={changes.deleted} />}</span>
-        <span className={css.previewHint}>{t('presented.preview')}</span>
-      </span>
+      <span className={css.title}>{title}</span>
+      <span className={css.stat}><span className={css.statCounts}>{counts}</span></span>
     </span>
-  </button>
+  </>
   return <div ref={cardRef} className={css.card} data-changed-files data-single={singleFile !== undefined || undefined}>
-    {singleFile === undefined ? header : <>
-      <HoverCard variant="preview" widthAnchorRef={cardRef} openDelayMs={500} anchor={header}
-        content={<ChangedFilePreview sessionId={sessionId} seq={changes.seq} index={0}
-          display={resolveWorkspacePath(changes.cwd, singleFile.path)} useChangesDiff={useChangesDiff}
-          loadChangesDiff={loadChangesDiff} t={t} />} />
-      <span id={pathDescriptionId} hidden>{resolveWorkspacePath(changes.cwd, singleFile.path)}</span>
-    </>}
+    {singleFile !== undefined && <ChangedFile {...shared} file={singleFile} index={0} className={css.header}>
+      {titleOf(t('changes.singleTitle', { name: basename(singleFile.path) }), <FileTypeIcon path={singleFile.path} size={20} />,
+        <FileCounts file={singleFile} t={t} />)}
+    </ChangedFile>}
+    {singleFile === undefined && <div className={css.header}>
+      {titleOf(t('changes.title', { count: String(changes.total) }), <FileTypeIcon kind="code" size={20} />,
+        <Counts t={t} added={changes.added} deleted={changes.deleted} />)}
+    </div>}
     {singleFile === undefined && <ul className={css.list}>
       {rows.map((file, index) => (
         <li key={file.display}>
-          <HoverCard variant="preview" widthAnchorRef={cardRef} openDelayMs={500}
-            content={<ChangedFilePreview sessionId={sessionId} seq={changes.seq} index={index}
-              display={resolveWorkspacePath(changes.cwd, file.path)}
-              useChangesDiff={useChangesDiff} loadChangesDiff={loadChangesDiff} t={t} />}
-            anchor={<button type="button" className={css.row}
-              aria-label={t('changes.viewDiff', { name: file.display })}
-              aria-describedby={`${pathDescriptionId}-${index}`}
-              onClick={() => { openReview(index) }}>
-              <span className={css.path}>{file.display}</span>
-              <span className={css.counts}>
-                {file.binary === true ? t('changes.binary')
-                  : file.oversized === true ? t('changes.oversized')
-                    : <Counts t={t} added={file.added} deleted={file.deleted} />}
-              </span>
-            </button>} />
-          <span id={`${pathDescriptionId}-${index}`} hidden>{resolveWorkspacePath(changes.cwd, file.path)}</span>
+          <ChangedFile {...shared} file={file} index={index} className={css.row}>
+            <span className={css.path}>{file.display}</span>
+            <span className={css.counts}><FileCounts file={file} t={t} /></span>
+          </ChangedFile>
         </li>
       ))}
     </ul>}
@@ -105,19 +83,64 @@ export function ChangedFiles({ changes, openReview, t, sessionId, useChangesDiff
   </div>
 }
 
-/** Mounted only while its hover card is open, so passing over a row does not read a comparison. */
-function ChangedFilePreview({ sessionId, seq, index, display, useChangesDiff, loadChangesDiff, t }: PreviewProps & {
+/** What a file's counts say, or why it has none. */
+function FileCounts({ file, t }: { file: ChangesSummary['files'][number] } & PropsLocale<typeof NS>) {
+  if (file.binary === true) return t('changes.binary')
+  if (file.oversized === true) return t('changes.oversized')
+  return <Counts t={t} added={file.added} deleted={file.deleted} />
+}
+
+/** One file: a row that shows and hides its comparison below itself, and a button that opens the file. */
+function ChangedFile({
+  file, index, cwd, seq, cardRef, className, openFile, children, t, ...preview
+}: PreviewProps & PropsLocale<typeof NS> & {
+  file: ChangesSummary['files'][number]
+  /** Its place in the summary. */
+  index: number
+  cwd: string
+  seq: number
+  cardRef: RefObject<HTMLDivElement | null>
+  className: string | undefined
+  openFile: (path: string) => void
+  children: ReactNode
+}) {
+  const descriptionId = useId()
+  const [isOpen, setOpen] = useState(false)
+  const path = resolveWorkspacePath(cwd, file.path)
+  const openLabel = t('changes.openFile', { name: file.display })
+  return <>
+    <div className={css.line}>
+      <div className={css.fill}>
+        <HoverCard variant="preview" widthAnchorRef={cardRef} openDelayMs={500} disabled={isOpen}
+          content={<div className={`${diffCss.root} ${css.preview}`} data-changes-hover-preview>
+            <div className={diffCss.header}><span className={css.previewPath} data-changes-preview-path>{path}</span></div>
+            <ChangedFileDiff {...preview} seq={seq} index={index} t={t} />
+          </div>}
+          anchor={<button type="button" className={className} aria-label={t('changes.viewDiff', { name: file.display })}
+            aria-describedby={descriptionId} aria-expanded={isOpen} onClick={() => { setOpen(!isOpen) }}>{children}</button>} />
+      </div>
+      <Tooltip label={openLabel}>
+        <button type="button" className={css.open} aria-label={openLabel} onClick={() => { openFile(path) }}>
+          <IconInspectOutlineRegular size={14} />
+        </button>
+      </Tooltip>
+      <span id={descriptionId} hidden>{path}</span>
+    </div>
+    {isOpen && <div className={`${diffCss.root} ${css.preview} ${css.below}`} data-changes-below>
+      <ChangedFileDiff {...preview} seq={seq} index={index} t={t} />
+    </div>}
+  </>
+}
+
+/** Mounted only while the comparison shows, so passing over a row does not read one. */
+function ChangedFileDiff({ sessionId, seq, index, useChangesDiff, loadChangesDiff, t }: PreviewProps & {
   seq: number
   index: number
-  display: string
 } & PropsLocale<typeof NS>) {
   const state = useChangesDiff(value => value[changesDiffUrl(sessionId, seq, index)])
   useEffect(() => {
     if (state === undefined) void loadChangesDiff(sessionId, seq, index)
   }, [state, sessionId, seq, index, loadChangesDiff])
   const retry = useCallback((): void => { void loadChangesDiff(sessionId, seq, index) }, [loadChangesDiff, sessionId, seq, index])
-  return <div className={`${diffCss.root} ${css.preview}`} data-changes-hover-preview>
-    <div className={diffCss.header}><span className={css.previewPath} data-changes-preview-path>{display}</span></div>
-    <FileDiff state={state} split={false} wrap={false} t={t} retry={retry} />
-  </div>
+  return <FileDiff state={state} split={false} wrap={false} t={t} retry={retry} />
 }

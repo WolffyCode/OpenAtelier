@@ -1798,6 +1798,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the staged receipt and durable file reference.',
       },
       {
+        signature: '@Remote(\'restage\') restage(agent: Agent, itemId: MessageId): Promise<readonly FileUploadValue[]>',
+        description: 'Stage the files of a queued message anew, so another message can carry them after the queued one is removed.',
+        parameters: [{ name: 'agent', description: 'receiving Agent resolved from the Remote Agent scope.' }, { name: 'itemId', description: 'the queued message.' }],
+        returns: 'a receipt of its own for each file, in the message\'s order.',
+      },
+      {
         signature: 'async uploadStream(request: { readonly sessionId: SessionId readonly data: AsyncIterable<Uint8Array> readonly signal?: AbortSignal readonly name?: string }): Promise<FileUploadValue>',
         description: 'Persist raw chunks for one Session without aggregating the upload.',
         parameters: [{ name: 'request', description: 'Session identity, ordered bytes, cancellation, and optional display name.' }],
@@ -5771,6 +5777,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Rename a terminal kept under a directory that belongs to no Session.',
         parameters: [{ name: 'directory', description: 'the directory the terminal was created in, as it was given.' }, { name: 'id', description: 'terminal identity.' }, { name: 'title', description: 'nonempty display title, at most 120 characters.' }],
         throws: ['RemoteError `terminal/unavailable` when no such terminal is kept under the directory.'],
+      },
+      {
+        signature: '@Remote async insertInDirectory(directory: string, id: WebTerminalId, text: string): Promise<PromptInsertion>',
+        description: 'Leave text at the prompt of a terminal kept under a directory that belongs to no Session, for the person to go on with; nothing is submitted.',
+        parameters: [{ name: 'directory', description: 'the directory the terminal was created in, as it was given.' }, { name: 'id', description: 'terminal identity.' }, { name: 'text', description: 'one line of visible text.' }],
+        returns: '`not-at-prompt` when nothing was written, as while a program runs.',
+        throws: ['RemoteError `terminal/unavailable` when no such terminal is kept under the directory.', 'Error for a text longer than `maxInputBytes`, or with a refused character.'],
       },
       {
         signature: '@Remote handBack(agent: Agent, id: WebTerminalId, confirmed: boolean): Promise<TerminalHandBackOutcome>',
@@ -11727,6 +11740,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PromptFileBinding extends Disposable {\n    commit(): void;\n}',
   },
   {
+    name: 'PromptInsertion',
+    declaration: 'export type PromptInsertion = \'inserted\' | \'not-at-prompt\';',
+  },
+  {
     name: 'PromptOrigin',
     declaration: 'export type PromptOrigin = {\n    kind: \'composer\';\n} | {\n    kind: \'plugin\';\n    name: string;\n};',
   },
@@ -11820,7 +11837,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'QueueAction',
-    declaration: 'export type QueueAction = {\n    readonly kind: \'edit\';\n    readonly content: readonly TextBlock[];\n} | {\n    readonly kind: \'remove\';\n} | {\n    readonly kind: \'steer\';\n};',
+    declaration: 'export type QueueAction = {\n    readonly kind: \'move\';\n    readonly order: readonly MessageId[];\n    readonly to: number;\n} | {\n    readonly kind: \'remove\';\n} | {\n    readonly kind: \'steer\';\n};',
   },
   {
     name: 'ReadAloudStatus',
@@ -13654,7 +13671,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubprocessTerminalActivity',
-    declaration: 'export interface SubprocessTerminalActivity {\n    state: \'idle\' | \'busy\' | \'unknown\';\n    revision: number;\n    atPrompt?: boolean;\n}',
+    declaration: 'export interface SubprocessTerminalActivity {\n    state: \'idle\' | \'busy\' | \'unknown\';\n    revision: number;\n    atPrompt?: boolean;\n    editingCommand?: boolean;\n}',
   },
   {
     name: 'SubprocessTerminalEnvironment',
@@ -14930,7 +14947,7 @@ const TYPE_SOURCES: Readonly<Record<string, Readonly<Record<string, string>>>> =
   'service/approval': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/attachments': { 'PromptContentPart': 'packages/attachment/attachment/src/types.ts' },
   'service/canvasStore': { 'HostId': 'packages/oa/hosts/src/types.ts', 'CanvasView': 'packages/oa/canvas/src/types.ts' },
-  'service/claudeCodeMods': { 'ToolCallResult': 'packages/experimental/claude-code-mods/src/types.ts' },
+  'service/claudeCodeMods': { 'ToolCallResult': 'packages/experimental/claude-code-mods/src/types.ts', 'TurnUsage': 'packages/experimental/claude-code-mods/src/types.ts' },
   'service/cliAccounts': { 'Command': '', 'Failure': '' },
   'service/commands': { 'ImageBlock': 'packages/llm/llm/src/types.ts' },
   'service/compaction': { 'Session': 'packages/core/session/src/session.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
@@ -14938,8 +14955,10 @@ const TYPE_SOURCES: Readonly<Record<string, Readonly<Record<string, string>>>> =
   'service/deepseekChatImport': { 'DeepseekChatImportLimits': 'packages/account/deepseek-chat-import/src/types.ts' },
   'service/execHostOption': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/fileChanges': { 'CreateRequest': 'packages/oa/component-files/src/types.ts' },
+  'service/fileUploads': { 'MessageId': 'packages/llm/llm/src/brand.ts' },
   'service/forgePanel': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/forgeSession': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/goals': { 'GoalPhase': 'packages/goal/goal/src/types.ts' },
   'service/im': { 'Session': 'packages/core/session/src/session.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/imConnector': { 'ImBotId': 'packages/experimental/im-connector/src/types.ts' },
   'service/imConnectorController': { 'ImBotId': 'packages/experimental/client-ui-im-connector/src/types.ts' },
@@ -14955,7 +14974,7 @@ const TYPE_SOURCES: Readonly<Record<string, Readonly<Record<string, string>>>> =
   'service/readAloud': { 'MessageId': 'packages/llm/llm/src/brand.ts' },
   'service/sandboxPolicy': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/schedule': { 'MessageId': 'packages/llm/llm/src/brand.ts' },
-  'service/sessionController': { 'SessionSearchRequest': 'packages/api/session-controller/src/types.ts', 'SessionState': 'packages/api/session-controller/src/types.ts', 'SessionSummary': 'packages/api/session-controller/src/types.ts', 'WorkspaceId': 'packages/workspace/workspace/src/types.ts', 'ModelSelection': 'ambiguous:ModelSelection', 'PromptContentPart': 'packages/api/session-controller/src/types.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'TextBlock': 'packages/llm/llm/src/types.ts' },
+  'service/sessionController': { 'SessionSearchRequest': 'packages/api/session-controller/src/types.ts', 'SessionState': 'packages/api/session-controller/src/types.ts', 'SessionSummary': 'packages/api/session-controller/src/types.ts', 'WorkspaceId': 'packages/workspace/workspace/src/types.ts', 'ModelSelection': 'ambiguous:ModelSelection', 'PromptContentPart': 'packages/api/session-controller/src/types.ts', 'MessageId': 'packages/llm/llm/src/brand.ts' },
   'service/sessionData': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/sessionPersistence': { 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/sessionProjectionCache': { 'CheckpointRows': 'packages/session/session-projection-cache/src/index.ts', 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
@@ -14985,6 +15004,7 @@ const TYPE_SOURCES: Readonly<Record<string, Readonly<Record<string, string>>>> =
   'event/compaction/summary-error': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'event/cordis/request-run': { 'ApprovalRequestId': 'packages/extensions/cordis-host-runner/src/types.ts' },
   'event/cordis/request-run-resolved': { 'ApprovalRequestId': 'packages/extensions/cordis-host-runner/src/types.ts' },
+  'event/goal/changed': { 'GoalPhase': 'packages/goal/goal/src/types.ts' },
   'event/hmr/reload': { 'Runtime': '' },
   'event/llm/stream': { 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'event/llm-pi-ai/request-headers': { 'MessageId': 'packages/llm/llm/src/brand.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts' },

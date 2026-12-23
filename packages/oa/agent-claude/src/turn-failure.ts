@@ -34,6 +34,10 @@ export function turnFailureCode({ code = '', words, isOwnAccount }: TurnFailure)
   if (code === 'rate_limit' && usedUp.some(start => start.test(words))) {
     return 'usage-limit'
   }
+  // Claude Code gives it the code of any request the model refuses, and always says it in these words.
+  if (code === 'invalid_request' && words.startsWith('Prompt is too long')) {
+    return 'context-full'
+  }
   const told = code === 'server_error' ? serverErrors.find(([start]) => words.startsWith(start)) : undefined
   return told?.[1] ?? codes[code] ?? 'turn-failed'
 }

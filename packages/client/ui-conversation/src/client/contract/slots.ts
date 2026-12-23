@@ -52,11 +52,19 @@ export interface ComposerImageAttachment {
   height?: number
 }
 
-/** Browser-owned generic file whose bytes upload to the Host as soon as it is picked. */
+/** Generic file of a draft. */
 export interface ComposerFileAttachment {
   kind: 'file'
   id: DraftAttachmentId
-  file: File
+  /** A browser file, whose bytes upload to the Host as soon as it is picked, or the facts of one the Host already stores. */
+  file: File | StoredDraftFile
+}
+
+/** A file the Host stores, taken back from a queued message. Its bytes are not here, so it cannot upload again. */
+export interface StoredDraftFile {
+  readonly name: string
+  readonly size: number
+  readonly stored: true
 }
 
 /**
@@ -293,6 +301,13 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * portal to the document body because the docked composer contains them.
      */
     'conversation.composer': { kind: 'chain'; scope: 'session'; owner: ComposerChainProps }
+    /**
+     * The request waiting for the user, above the composer, which stays usable below it. In a host too short for both
+     * the composer gives way, and already in a short one while the request `needsRoom`.
+     * A request that takes the place of another one is inert for a moment, so a second press meant for the first does not
+     * answer it. Fixed overlays must portal to the document body because the docked composer contains them.
+     */
+    'conversation.composer.request': { kind: 'chain'; scope: 'session'; owner: ComposerChainProps }
     /** Workspace picker shown by the blank-session Hero. */
     'conversation.hero.workspace': { kind: 'single'; scope: 'root'; owner: EmptyWorkspaceOwnerProps }
     /** Layers wrapping the Conversation scroll body; `hero` reports a blank, standalone home. */
@@ -396,6 +411,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
       children: {
         'conversation.session': { kind: 'single'; scope: 'session' }
         'conversation.composer': { kind: 'chain'; scope: 'session' }
+        'conversation.composer.request': { kind: 'chain'; scope: 'session' }
         'conversation.composer.bar': { kind: 'single'; scope: 'session-maybe' }
         'conversation.input.dock': { kind: 'list'; scope: 'session' }
         'conversation.hero.frame': { kind: 'hoc'; scope: 'root' }
@@ -823,7 +839,7 @@ export interface InputPlaceholderOwnerProps {
   readonly sessionId: SessionId
 }
 
-/** Owner values used to elect a composer takeover. */
+/** Owner values used to elect a composer takeover or the request shown above the composer. */
 export interface ComposerChainProps {
   /** Current Session identity used by temporary business-owned entries. */
   sessionId: SessionId | undefined

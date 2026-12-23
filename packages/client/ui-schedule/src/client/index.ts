@@ -50,7 +50,7 @@ import { SCHEDULE_TASK_ID, SCHEDULE_TASK_KIND, scheduleTaskDefinition } from './
 import { ScheduleCatalogAction } from './ScheduleCatalogAction.tsx'
 import { ScheduleTurnCard, type ScheduleTurnCardInjected } from './ScheduleTurnCard.tsx'
 import { scheduleTurnDefinition } from './schedule-turn.ts'
-import { ScheduleTaskTab, type ScheduleTaskBindingInjected, type ScheduleTaskCatalogInjected, type ScheduleTaskTabInjected } from './ScheduleTaskTab.tsx'
+import { ScheduleTaskTab, ScheduleTaskView, type ScheduleTaskBindingInjected, type ScheduleTaskCatalogInjected, type ScheduleTaskTabInjected } from './ScheduleTaskTab.tsx'
 import { ScheduleTaskTabTitle } from './ScheduleTaskTabTitle.tsx'
 import { SessionScheduleHover } from './SessionScheduleHover.tsx'
 import { SessionScheduleMark } from './SessionScheduleMark.tsx'
@@ -62,6 +62,9 @@ import { TaskManagerIcon } from './TaskManagerIcon.tsx'
 import { sessionLinkState } from './session-link.ts'
 import { en, ja, es, fr, de, ru, pt, NS, zh, type ScheduleCatalogKey } from './locales.ts'
 import { en as managerEn, ja as managerJa, es as managerEs, fr as managerFr, de as managerDe, ru as managerRu, pt as managerPt, zh as managerZh, type TaskManagerKey } from './task-manager-locales.ts'
+
+export type { ScheduleTaskView } from './ScheduleTaskTab.tsx'
+export type { SCHEDULE_TASK_KIND } from './definition.ts'
 
 const MANAGER_NS = 'schedule.manager'
 const PANEL_ID = 'schedules' as MainPanelId
@@ -202,6 +205,9 @@ export function apply(ctx: ClientContext): void {
     const taskBindings = new TaskTabBindings(
       sessionId => ctx.sidebarRight.tabsIn(sessionId).map(tab => tab.id),
     )
+    yield ctx.slots.registerFactory({
+      name: 'schedule.task', scope: 'root', locale: MANAGER_NS, store: createEditorStore(), inject: () => detail,
+    }, ScheduleTaskView)
     yield ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
       name: 'sidebar.right.pane.tab',
       key: SCHEDULE_TASK_ID,

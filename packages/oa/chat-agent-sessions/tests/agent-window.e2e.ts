@@ -8,14 +8,16 @@ import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { cardSizes, resizeCard } from '../../canvas/tests/support/card-size.ts'
 import {
-  addSecondCard, cards, editor, newChat, openCanvas, placeBarButtons, sessionsButton,
+  addSecondCard, cards, editor, newChat, openAnotherWindow, openCanvas, placeBarButtons, sessionsButton,
 } from '../../canvas/tests/support/composition-window.ts'
 
 const shots = process.env.OA_AGENT_SHOTS
+/** ⌘F of the desktop app, as the web has it: the browser keeps the plain one. */
+const findKey = 'Meta+Alt+KeyF'
 const support = join(import.meta.dirname, 'support')
 /** The product's directory listing the scripted agent in place of the installed ones. */
 const directory = { id: 'oa-agent-directory', config: { agents: [
-  { id: 'builtin:deepseek', label: 'Own' }, { id: 'fixture-agent', label: 'Fixture' },
+  { id: 'builtin:deepseek', label: 'Own' }, { id: 'fixture-agent', label: 'Fixture', icon: 'claude' },
 ] } }
 
 type Page = Awaited<ReturnType<typeof openCanvas>>['page']
@@ -25,6 +27,39 @@ async function shoot(page: Page, name: string): Promise<void> {
   if (shots === undefined) return
   mkdirSync(shots, { recursive: true })
   await page.screenshot({ path: join(shots, `${name}.png`) })
+}
+
+/** What a list's arrow takes with its padding; a list no wider than that shows no word. */
+const LIST_ARROW_WIDTH = 36
+
+/** The parts of an answer and the search in it as the product's first language shows them, in a wide and a narrow card. */
+async function shootInChinese(first: Page, id: string): Promise<void> {
+  const page = await openAnotherWindow(first, { width: 1680, height: 1000 }, { locale: 'zh-CN', deviceScaleFactor: 2 })
+  const card = page.locator(`[data-oa-card="${id}"]`)
+  for (const [name, size] of [['宽', { width: 760, height: 640 }], ['窄', { width: 340, height: 480 }]] as const) {
+    await card.getByRole('heading', { name: '做了什么' }).waitFor()
+    await resizeCard(page, card, size)
+    const shootCard = async (what: string) => {
+      await page.waitForTimeout(400)
+      await card.screenshot({ path: join(shots ?? '', `${what}-${name}.png`) })
+    }
+    await card.getByRole('button', { name: '展开全文' }).scrollIntoViewIfNeeded()
+    await shootCard('80-长消息收起和回到底部')
+    await card.getByRole('heading', { name: '还没做的' }).evaluate((heading) => { heading.scrollIntoView({ block: 'center' }) })
+    await shootCard('81-正文')
+    await card.locator(editor).click()
+    await page.keyboard.press(findKey)
+    await shootCard('82-搜-刚打开')
+    await page.keyboard.insertText('过滤')
+    await page.keyboard.press('Enter')
+    await shootCard('83-搜-搜到了')
+    await page.keyboard.press('Meta+a')
+    await page.keyboard.insertText('拼音')
+    await shootCard('84-搜-没搜到')
+    await page.keyboard.press('Escape')
+    // The search opened the message; the next size starts from it cut short.
+    await page.reload()
+  }
 }
 
 /** Whether nothing cuts an element off: no scrolled or clipping ancestor, no other element over it. */
@@ -102,6 +137,70 @@ it('starts the chosen agent with the first message, streams, asks before a comma
   await card.getByText('I left the note unwritten: use another file.').waitFor()
   await settled()
   await shoot(page, '4-rejected')
+})
+
+it('asks one after the other above the input, which takes a message for later meanwhile', async () => {
+  const { page, card, say, settled } = await agentDraft({}, true)
+  await resizeCard(page, card, { width: 560, height: 620 })
+  await say('several at once')
+  const command = card.locator('[data-approval-command]')
+  await expect.poll(() => command.innerText()).toBe('run first')
+  await card.getByText('2 more', { exact: true }).waitFor()
+  await card.getByText('Waiting for your decision below').waitFor()
+  await expect.poll(() => shownWhole(card.locator(editor))).toBe(true)
+  await shoot(page, '60-several')
+  // A message sent now waits for the turn to end: put into the turn, it would have the agent take the request as refused.
+  await say('and then this')
+  await card.locator('[data-queue-dock]').getByText('and then this').waitFor()
+  await expect.poll(() => card.locator('[data-queue-dock]').getByRole('button', { name: 'Steer queued message' }).isDisabled()).toBe(true)
+  await shoot(page, '61-several-queued')
+  // The second press of a double click falls on the next request, and answers nothing.
+  await card.getByRole('button', { name: 'Allow once' }).dblclick()
+  await expect.poll(() => command.innerText()).toBe('run second')
+  await page.waitForTimeout(700)
+  expect(await command.innerText()).toBe('run second')
+  await card.getByText('1 more', { exact: true }).waitFor()
+  await card.getByRole('button', { name: 'Reject' }).click()
+  await expect.poll(() => command.innerText()).toBe('run third')
+  expect(await card.locator('[data-approval-more]').count()).toBe(0)
+  await card.getByRole('button', { name: 'Allow once' }).click()
+  await card.getByText('Decided: yes, no, yes.').waitFor()
+  await settled()
+})
+
+it('takes the mouse on the next request after a double click on the one before', async () => {
+  const { card, page, say } = await agentDraft()
+  await say('several at once')
+  const command = card.locator('[data-approval-command]')
+  await expect.poll(() => command.innerText()).toBe('run first')
+  await card.getByRole('button', { name: 'Allow once' }).dblclick()
+  await expect.poll(() => command.innerText()).toBe('run second')
+  // Text selected by the second press crashed the page once a button inside the selection was clicked.
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('')
+  await card.locator('[data-composer-request]:not([inert])').waitFor()
+  await card.getByRole('button', { name: 'Reject' }).click()
+  await expect.poll(() => command.innerText()).toBe('run third')
+  await card.getByRole('button', { name: 'Allow once' }).click()
+  await card.getByText('Decided: yes, no, yes.').waitFor()
+})
+
+it('takes a key without showing or keeping it', async () => {
+  const { page, card, say, settled } = await agentDraft({}, true)
+  await resizeCard(page, card, { width: 560, height: 620 })
+  await say('key please')
+  const field = card.getByPlaceholder('Enter the key')
+  await field.fill('lin_api_12345678')
+  expect(await field.getAttribute('type')).toBe('password')
+  await shoot(page, '62-key')
+  const stored = () => page.evaluate(() => [localStorage, sessionStorage]
+    .flatMap(kept => Array.from({ length: kept.length }, (_, at) => kept.getItem(kept.key(at) ?? ''))).join('\n'))
+  expect(await stored()).not.toContain('lin_api_12345678')
+  await card.getByRole('button', { name: 'Submit' }).click()
+  await card.getByText('The key has 16 characters.').waitFor()
+  await settled()
+  expect(await stored()).not.toContain('lin_api_12345678')
+  expect(await page.locator('body').innerText()).not.toContain('lin_api_12345678')
+  await shoot(page, '63-key-sent')
 })
 
 it('lets a command run whose directory the agent cannot tell, with everything the decision needs in sight', async () => {
@@ -216,14 +315,16 @@ it('shows what would be written before a file is changed', async () => {
   const allow = card.getByRole('button', { name: 'Allow once' })
   await allow.waitFor()
   const changes = card.locator('[data-approval-changes]')
+  // A line starts with its mark, which is part of its text.
+  const line = (number: number) => changes.getByText(new RegExp(`^\\+line ${String(number)} of the new note$`, 'u'))
   for (const size of cardSizes) {
     await resizeCard(page, card, size)
     await shoot(page, `21-write-${String(size.width)}`)
     const parts = [changes, card.locator('[data-approval-location]').getByText('/note.txt'), card.getByRole('button', { name: 'Reject' }), allow]
     for (const part of parts) await expect.poll(() => shownWhole(part)).toBe(true)
-    await expect.poll(() => shownWhole(changes.getByText('line 1 of the new note', { exact: true }))).toBe(true)
+    await expect.poll(() => shownWhole(line(1))).toBe(true)
     await changes.evaluate((element) => { element.scrollTop = element.scrollHeight })
-    await expect.poll(() => shownWhole(changes.getByText('line 60 of the new note', { exact: true }))).toBe(true)
+    await expect.poll(() => shownWhole(line(60))).toBe(true)
     await changes.evaluate((element) => { element.scrollTop = 0 })
   }
   await allow.click()
@@ -404,10 +505,11 @@ it('keeps an explicitly restricted mode when a running conversation changes conn
   await card.getByRole('menuitem', { name: 'Always ask' }).click()
   await expect.poll(() => mode.getAttribute('aria-label')).toContain('Always ask')
   await page.keyboard.press('Meta+Shift+Enter')
-  await card.locator('[data-column=supplier]').click()
+  const picker = card.locator('[data-model-picker]')
+  await picker.click()
   await card.getByRole('menuitemradio', { name: 'Relay' }).click()
   await card.getByRole('menuitemradio', { name: 'Far' }).click()
-  await expect.poll(() => card.locator('[data-column=supplier]').innerText()).toContain('Relay')
+  await expect.poll(() => picker.getAttribute('title')).toContain('Relay')
   await expect.poll(() => mode.getAttribute('aria-label')).toContain('Always ask')
   await page.keyboard.press('Escape')
   await say('edit the note again')
@@ -532,6 +634,17 @@ it('sends pasted and picked images, shows them again after a reload, and has the
   await dock.getByText('look later').waitFor()
   await dock.locator('img').waitFor()
   await shoot(page, '52-image-queued')
+  // Changed in the composer, with its image, and last in the queue again.
+  await dock.getByRole('button', { name: 'Edit queued message' }).click()
+  await card.getByRole('button', { name: /remove.*(?:image|picture)/iu }).waitFor()
+  await dock.waitFor({ state: 'hidden' })
+  await card.getByText('↩ Queue again · ⌃↩ Steer · Esc Stop').waitFor({ state: 'attached' })
+  await shoot(page, '52-image-taken-back')
+  await page.keyboard.insertText(' and closer')
+  await page.keyboard.press('Enter')
+  await dock.getByText('look later and closer').waitFor()
+  await dock.locator('img').waitFor()
+  await card.getByText('↩ Steer · ⌃↩ Queue · Esc Stop').waitFor({ state: 'attached' })
   await card.locator(editor).click()
   await page.keyboard.press('Escape')
   await card.getByRole('button', { name: 'Send now' }).click()
@@ -546,37 +659,62 @@ it('sends pasted and picked images, shows them again after a reload, and has the
   await settled()
 })
 
-it('lists what runs beside the conversation, opens a subagent to look at, stops it and puts it away', async () => {
+it('shows what runs beside the conversation as pills, opens a subagent to look at, stops it and puts it away', async () => {
   const { page, card, say, settled } = await agentDraft()
   await say('/tasks')
   await card.getByText('There are no subagents or background commands').waitFor()
   await say('delegate it')
   await card.getByText('Two things go on beside this.').waitFor()
   await settled()
-  // The line that started it leads to it as well, folded away with the work of the turn.
+  // The step that started it leads to it as well, folded away with the work of the turn.
   await card.getByText(/^Completed in/u).last().click()
   const call = card.locator('[data-oa-task-call]')
   await card.getByText('Coordinated subagents').click()
-  await call.getByRole('button', { name: 'View' }).waitFor()
+  await call.getByText('Find the notes').waitFor()
   await call.scrollIntoViewIfNeeded()
   await shoot(page, '54-task-call')
-  const strip = card.locator('[data-oa-tasks]')
-  await strip.getByRole('button', { name: '2 running in the background' }).click()
+  const pills = card.locator('[data-oa-pills]')
+  const agents = pills.locator('[data-oa-pill=agents]')
+  const scripts = pills.locator('[data-oa-pill=scripts]')
+  expect(await agents.innerText()).toBe('1 subagents running')
   for (const size of cardSizes) {
     await resizeCard(page, card, size)
-    await shoot(page, `55-tasks-${String(size.width)}`)
+    await agents.click()
+    const panel = pills.locator('[data-oa-pill-panel=agents]')
+    await expect.poll(() => shownWhole(panel)).toBe(true)
+    await shoot(page, `55-agents-${String(size.width)}`)
+    // In the smallest card the panel lies over the pills, so it is closed before the next one is pressed.
+    await page.keyboard.press('Escape')
+    await panel.waitFor({ state: 'hidden' })
+    await scripts.click()
+    await expect.poll(() => shownWhole(pills.locator('[data-oa-pill-panel=scripts]'))).toBe(true)
+    await shoot(page, `55-scripts-${String(size.width)}`)
+    await page.keyboard.press('Escape')
+    await pills.locator('[data-oa-pill-panel]').waitFor({ state: 'hidden' })
   }
   await resizeCard(page, card, { width: 440, height: 360 })
-  const finder = strip.locator('[data-oa-task=subagent]')
-  await strip.locator('[data-oa-task=command]').getByRole('button', { name: 'Stop' }).click()
-  await strip.getByRole('button', { name: '1 running in the background' }).waitFor()
-  await finder.getByRole('button', { name: 'View' }).click()
+  await scripts.click()
+  const command = pills.locator('[data-oa-task=command]')
+  await command.getByText('npm run dev').waitFor()
+  await command.hover()
+  await command.getByRole('button', { name: 'Stop' }).click()
+  await scripts.waitFor({ state: 'hidden' })
+  await agents.click()
+  const finder = pills.locator('[data-oa-task=subagent]')
+  await finder.getByText('Explore · Haiku 5.5 · Medium · 66.5k tokens').waitFor()
+  await finder.getByRole('button', { name: /^Find the notes/u }).click()
   await expect.poll(() => page.locator(cards).count()).toBe(2)
   // The page keeps the cards in the order they were last used, not the order they were opened in.
   const child = page.locator(cards).filter({ has: page.locator('[data-oa-task-bar]') })
   await child.getByText('There are two notes.').waitFor()
+  // What it was given goes across the conversation under a line that says who gave it, without a time or a copy button.
+  const given = child.locator('[data-chat-flow-kind=user]')
+  expect(await given.innerText()).toBe('Given by the main conversation\nFind the notes')
+  const widthOf = (part: Locator) => part.evaluate(element => element.getBoundingClientRect().width)
+  expect(await widthOf(given.locator('[data-message-bubble]'))).toBe(await widthOf(given.locator('[data-oa-task-brief]')))
   const bar = child.locator('[data-oa-task-bar]')
-  await bar.getByText('It can only be read').waitFor()
+  await bar.getByText('Subagent, read only').waitFor()
+  await bar.getByText('Running').waitFor()
   expect(await child.locator(editor).isVisible()).toBe(false)
   await shoot(page, '56-subagent')
   // It is not another conversation of the user's.
@@ -586,13 +724,121 @@ it('lists what runs beside the conversation, opens a subagent to look at, stops 
   expect(await recent.getByText('Find the notes').count()).toBe(0)
   await page.keyboard.press('Escape')
   await bar.getByRole('button', { name: 'Stop' }).click()
-  await bar.getByRole('button', { name: 'Stop' }).waitFor({ state: 'hidden' })
+  await bar.getByText('Stopped').waitFor()
   await page.reload()
   await child.getByText('There are two notes.').waitFor()
   const owner = page.locator(cards).filter({ hasNot: page.locator('[data-oa-task-bar]') })
-  await owner.getByRole('button', { name: '1 finished' }).click()
-  await owner.locator('[data-oa-task=subagent]').getByRole('button', { name: 'Put away' }).click()
-  await owner.locator('[data-oa-tasks]').waitFor({ state: 'hidden' })
+  await owner.locator('[data-oa-pill=agents]').click()
+  await owner.getByRole('button', { name: 'Clear finished subagents' }).click()
+  await owner.locator('[data-oa-pills]').waitFor({ state: 'hidden' })
+})
+
+it('has room for every pill at once, and marks the agent at work by its own mark', async () => {
+  const { page, card, say } = await agentDraft()
+  await say('survey the tree')
+  const pills = card.locator('[data-oa-pills]')
+  await pills.locator('[data-oa-pill=goal]').waitFor()
+  expect(await pills.locator('[data-oa-pill]').evaluateAll(all => all.map(pill => pill.getAttribute('data-oa-pill')))).toEqual(['goal', 'agents', 'scripts', 'todos'])
+  expect(await pills.locator('[data-oa-pill=agents]').innerText()).toMatch(/2 subagents running\s*1 failed/u)
+  await card.getByText('Add the tests failed: fixtures/tree-big.json was not found').waitFor()
+  const running = card.locator('[data-chat-running]')
+  await running.getByText(/^Working for/u).waitFor()
+  expect(await running.locator('[data-oa-icon]').count()).toBe(1)
+  for (const size of [{ width: 1000, height: 720 }, ...cardSizes]) {
+    await resizeCard(page, card, size)
+    await shoot(page, `59-all-${String(size.width)}`)
+    for (const key of ['goal', 'agents', 'scripts', 'todos']) {
+      await pills.locator(`[data-oa-pill=${key}]`).click()
+      const panel = pills.locator(`[data-oa-pill-panel=${key}]`)
+      await expect.poll(() => shownWhole(panel)).toBe(true)
+      await shoot(page, `59-${key}-${String(size.width)}`)
+      await page.keyboard.press('Escape')
+      await panel.waitFor({ state: 'hidden' })
+    }
+  }
+  // The key closed the panel alone: the turn goes on.
+  await running.getByText(/^Working for/u).waitFor()
+})
+
+it('keeps the goal in a pill of its own beside the to-dos, and has it changed, paused and ended there', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await say('edit the note')
+  await card.getByText('The note now says card.').waitFor()
+  await settled()
+  // What the turn used, as far as the agent tells: it gives no whole.
+  const usage = card.getByRole('button', { name: 'Turn usage' })
+  await usage.click()
+  const used = page.getByRole('dialog', { name: 'Turn usage' })
+  await used.waitFor()
+  expect((await used.locator('dd').allInnerTexts()).map(figure => figure.split(' ')[0])).toEqual(['opus-5.6', '93%', '12.4K', '8.3K'])
+  await shoot(page, '60-usage')
+  await usage.click()
+  await used.waitFor({ state: 'hidden' })
+  const pills = card.locator('[data-oa-pills]')
+  const todos = pills.locator('[data-oa-pill=todos]')
+  expect(await todos.innerText()).toBe('To-dos 1/2')
+  await todos.click()
+  const list = pills.locator('[data-oa-pill-panel=todos]')
+  await list.getByText('Change it').waitFor()
+  expect(await list.locator('[data-status=completed]').innerText()).toBe('Read the note')
+  await shoot(page, '57-todos')
+  await say('/goal every note says card')
+  const goal = pills.locator('[data-oa-pill=goal]')
+  await goal.getByText('every note says card').waitFor()
+  await goal.click()
+  const panel = pills.locator('[data-oa-pill-panel=goal]')
+  await panel.getByText('Ongoing goal').waitFor()
+  for (const size of cardSizes) {
+    await resizeCard(page, card, size)
+    await expect.poll(() => shownWhole(panel)).toBe(true)
+    await shoot(page, `58-goal-${String(size.width)}`)
+  }
+  await panel.getByRole('button', { name: 'Pause goal' }).click()
+  await panel.getByText('Paused goal').waitFor()
+  await goal.getByText('Paused').waitFor()
+  await panel.getByRole('button', { name: 'Edit goal' }).click()
+  await expect.poll(() => card.locator(editor).innerText()).toBe('/goal every note says card')
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(' twice')
+  await page.keyboard.press('Enter')
+  await goal.getByText('every note says card twice').waitFor()
+  await goal.click()
+  await panel.getByText('Ongoing goal').waitFor()
+  await panel.getByRole('button', { name: 'Clear goal' }).click()
+  await goal.waitFor({ state: 'hidden' })
+})
+
+it('leaves the goal alone while an approval is open, which a command would refuse', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await say('/goal every note says card')
+  await card.getByText('Understood.').waitFor()
+  await settled()
+  await say('write the note')
+  const allow = card.getByRole('button', { name: 'Allow once' })
+  await allow.waitFor()
+  const goal = card.locator('[data-oa-pill=goal]')
+  const panel = card.locator('[data-oa-pill-panel=goal]')
+  const [pause, end] = [panel.getByRole('button', { name: 'Pause goal' }), panel.getByRole('button', { name: 'Clear goal' })]
+  await goal.click()
+  for (const button of [pause, end]) {
+    expect(await button.getAttribute('aria-disabled')).toBe('true')
+    // A press puts the hint away, so it is read first.
+    await button.hover()
+    const hint = page.getByText('Answer the request above first')
+    await hint.waitFor()
+    if (button === end) await shoot(page, '61-goal-held')
+    // Playwright takes the button for disabled, and the user can press it all the same.
+    await button.click({ force: true })
+  }
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'hidden' })
+  // Nothing was sent: the approval still waits, and carries the command out once it is given.
+  await allow.click()
+  await card.locator('strong', { hasText: 'canvas' }).waitFor()
+  await settled()
+  await goal.click()
+  await end.click()
+  await goal.waitFor({ state: 'hidden' })
 })
 
 it('sends no waiting message along while an approval is open, which would refuse it', async () => {
@@ -609,7 +855,8 @@ it('sends no waiting message along while an approval is open, which would refuse
   await card.getByRole('button', { name: 'Send now' }).click()
   const allow = card.getByRole('button', { name: 'Allow once' })
   await allow.waitFor()
-  await expect.poll(() => card.locator('[data-queue-dock]').isVisible()).toBe(false)
+  // The other one still waits, and nothing can put it into the turn before the request is answered.
+  await expect.poll(() => card.locator('[data-queue-dock]').getByRole('button', { name: 'Steer queued message' }).isDisabled()).toBe(true)
   await allow.click()
   await card.getByText('The note now says card.').waitFor()
 })
@@ -683,6 +930,121 @@ it('queues a message while a turn runs, sends it along or takes it back, and sen
   await card.getByText('See what was kept').click()
   await card.getByText('The note says card.', { exact: true }).waitFor()
   await shoot(page, '32-compacted')
+})
+
+it('sends what waits in the order it was dragged into, and changes a waiting message in the composer', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await say('hold on')
+  await card.getByText('Still working on it').waitFor()
+  const dock = card.locator('[data-queue-dock]')
+  for (const text of ['first one', 'second one', 'third one']) {
+    await card.locator(editor).click()
+    await page.keyboard.insertText(text)
+    await page.keyboard.press('Control+Enter')
+    await expect.poll(async () => (await card.locator(editor).innerText()).trim()).toBe('')
+  }
+  await dock.getByRole('button', { name: '3 queued messages' }).click()
+  const rows = dock.locator('[data-queue-row]')
+  const order = () => rows.allInnerTexts()
+  await shoot(page, '60-queue')
+  const from = await rows.nth(2).boundingBox()
+  const to = await rows.nth(0).boundingBox()
+  assert.ok(from && to)
+  await page.mouse.move(from.x + 80, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(to.x + 80, to.y + to.height / 2, { steps: 6 })
+  await dock.locator('[data-queue-place]').waitFor()
+  await shoot(page, '61-queue-dragged')
+  await page.mouse.up()
+  await expect.poll(order).toEqual(['third one', 'first one', 'second one'])
+  // The strip takes the next change once the Host has the last one.
+  await dock.locator('button[aria-controls]:enabled').waitFor()
+  await rows.nth(2).focus()
+  await page.keyboard.press('Alt+ArrowUp')
+  await expect.poll(order).toEqual(['third one', 'second one', 'first one'])
+  await dock.locator('button[aria-controls]:enabled').waitFor()
+  await rows.nth(1).getByRole('button', { name: 'Edit queued message' }).click()
+  await expect.poll(order).toEqual(['third one', 'first one'])
+  await expect.poll(() => card.locator(editor).innerText()).toBe('second one')
+  expect(await rows.nth(0).getByRole('button', { name: 'Edit queued message' }).isDisabled()).toBe(true)
+  await shoot(page, '62-queue-taken-back')
+  await page.keyboard.insertText(', changed')
+  await page.keyboard.press('Enter')
+  await expect.poll(order).toEqual(['third one', 'first one', 'second one, changed'])
+  // The window goes and comes back: what waits is the Host's.
+  await page.reload()
+  await dock.getByRole('button', { name: '3 queued messages' }).click()
+  await expect.poll(order).toEqual(['third one', 'first one', 'second one, changed'])
+  await card.locator(editor).click()
+  await page.keyboard.press('Escape')
+  await card.getByText('Stopped. The queued messages are waiting').waitFor()
+  await shoot(page, '63-queue-held')
+  await card.getByRole('button', { name: 'Send now' }).click()
+  await dock.waitFor({ state: 'hidden' })
+  await settled()
+  const said = await card.getByText(/^(?:first one|third one|second one, changed)$/u).allInnerTexts()
+  expect(said).toEqual(['third one', 'first one', 'second one, changed'])
+})
+
+it('lists the files a turn changed below its answer, and shows what changed in each', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await say('rework the tree')
+  await card.getByText('The tree can be searched now.').waitFor()
+  await settled()
+  const changed = card.locator('[data-changed-files]')
+  await changed.getByText('Edited 6 files').waitFor()
+  expect(await changed.locator('li').allInnerTexts()).toEqual(['README.md\n+3\n-0', 'src/filter.ts\n+3\n-2', 'src/index.ts\n+6\n-1', 'src/keys.ts\n+3\n-1'])
+  await changed.scrollIntoViewIfNeeded()
+  await shoot(page, '70-changed-files')
+  await changed.getByRole('button', { name: 'View changes to src/filter.ts' }).click()
+  const below = changed.locator('[data-changes-below]')
+  await below.getByText('const isShown = matches(name)').waitFor()
+  await below.scrollIntoViewIfNeeded()
+  await shoot(page, '71-changed-file-below')
+  await changed.getByRole('button', { name: 'View changes to src/filter.ts' }).click()
+  await below.waitFor({ state: 'hidden' })
+  await page.reload()
+  await changed.getByText('Edited 6 files').waitFor()
+})
+
+it('cuts a long message short, and finds words in the whole conversation with ⌘F', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  const wishes = Array.from({ length: 14 }, (_, index) => `${String(index + 1)}. 第 ${String(index + 1)} 个要求`)
+  await say(['explain 给目录树加个搜索', ...wishes, '最后做过滤'].join('\n'))
+  await card.getByRole('heading', { name: '做了什么' }).waitFor()
+  await settled()
+  await card.getByRole('button', { name: 'Show all' }).waitFor()
+  // A block that was written before the reader's eyes stays open until they fold it.
+  await card.locator('[data-code-block-content]').getByRole('button', { name: 'Collapse' }).click()
+  await card.locator(editor).click()
+  await page.keyboard.press(findKey)
+  const bar = card.locator('[data-oa-chat-find]')
+  const count = () => bar.locator('output').innerText()
+  await bar.getByRole('textbox').waitFor()
+  await card.locator('[data-oa-chat-find-room]').waitFor()
+  await page.keyboard.insertText('过滤')
+  await expect.poll(count).toBe('1 / 4')
+  await bar.getByText('Folded code was not searched').waitFor()
+  // The marks are painted, not only counted.
+  expect(await card.locator('[data-chat-flow]').first().evaluate((flow) => {
+    const [first] = CSS.highlights.get('oa-chat-find-current') ?? []
+    const place = first?.startContainer.parentElement
+    return place && flow.contains(place) ? getComputedStyle(place, '::highlight(oa-chat-find-current)').backgroundColor : undefined
+  })).toBe('rgb(209, 154, 102)')
+  // The first stands below the cut of the long message, which opens for it.
+  await card.getByRole('button', { name: 'Show less' }).waitFor()
+  await page.keyboard.press('Shift+Enter')
+  await expect.poll(count).toBe('4 / 4')
+  await page.keyboard.press('Meta+a')
+  await page.keyboard.insertText('拼音')
+  await expect.poll(count).toBe('None')
+  await page.keyboard.press('Escape')
+  await bar.waitFor({ state: 'hidden' })
+  await page.keyboard.insertText('typed again')
+  await expect.poll(async () => (await card.locator(editor).innerText()).trim()).toBe('typed again')
+  await page.keyboard.press('Meta+a')
+  await page.keyboard.press('Backspace')
+  if (shots !== undefined) await shootInChinese(page, await card.getAttribute('data-oa-card') ?? '')
 })
 
 it('offers the commands of the agent before and after the start, and carries out the ones that are ours', async () => {
@@ -776,6 +1138,9 @@ it('lets a command through from now on with the rule in sight, and carries out o
     for (const button of ['Reject', 'Start']) {
       await expect.poll(() => shownWhole(card.getByRole('button', { name: button, exact: true }))).toBe(true)
     }
+    // The mode it would go on in has room for more than the arrow of its list.
+    const ways = await card.getByRole('combobox', { name: 'Ways to allow' }).boundingBox()
+    expect(ways?.width ?? 0).toBeGreaterThan(LIST_ARROW_WIDTH)
   }
   await card.getByRole('button', { name: 'Enlarge' }).click()
   const whole = page.locator('[data-plan-preview]')
@@ -791,12 +1156,15 @@ it('lets a command through from now on with the rule in sight, and carries out o
   await say('plan the change again')
   await card.getByRole('combobox', { name: 'Ways to allow' }).waitFor()
   expect(await card.getByRole('combobox', { name: 'Ways to allow' }).inputValue()).toBe('ask')
+  // A request this soon after the last one takes no answer for a moment.
+  await card.locator('[data-composer-request]:not([inert])').waitFor()
   await card.locator('[data-approval-scroll]').focus()
   await page.keyboard.press('Enter')
   await card.getByText('The plan is carried out in ask.').waitFor()
   await settled()
   // A mode that never asks is confirmed first, and a second Enter does not do that.
   await say('plan the change once more')
+  await card.locator('[data-composer-request]:not([inert])').waitFor()
   await card.getByRole('combobox', { name: 'Ways to allow' }).selectOption('free')
   await card.locator('[data-approval-scroll]').focus()
   await page.keyboard.press('Enter')
@@ -863,7 +1231,7 @@ it('takes the answer to a question, shows an edit with its to-dos, stops a turn 
   await settled()
   await say('edit the note')
   await card.getByText('The note now says card.').waitFor()
-  await card.getByTestId('todo-panel').waitFor()
+  await card.locator('[data-oa-pill=todos]').waitFor()
   await settled()
   await shoot(page, '6-edit')
   await say('hold on')
@@ -937,8 +1305,15 @@ it('is found where every conversation is: in the recent list and in search', asy
 
 it('asks before starting in a directory that runs things of its own', async () => {
   const { page, card, say, settled } = await agentDraft({ untrusted: true })
+  const [mode, picker] = [card.locator('button[data-mode]'), card.locator('[data-model-picker]')]
+  const chosen = async () => [await mode.getAttribute('aria-label'), await picker.getAttribute('aria-label')]
+  const before = await chosen()
+  expect(before[1]).toContain('Fixture')
   await say('edit the note')
   await card.getByText('Trust this directory?').waitFor()
+  // What was chosen is on its way with the message: it still shows, and cannot be changed.
+  expect(await chosen()).toEqual(before)
+  expect([await mode.isDisabled(), await picker.isDisabled()]).toEqual([true, true])
   const body = card.locator('[data-approval-scroll]')
   for (const named of [
     'hook PreToolUse: ./check.sh', 'settings command apiKeyHelper: ./key.sh', 'Plugin helper', 'MCP notes: npx notes', 'Plugin far',
@@ -951,12 +1326,15 @@ it('asks before starting in a directory that runs things of its own', async () =
   const moreBelow = () => body.evaluate(element => getComputedStyle(element).getPropertyValue('--dsh-approval-more'))
   await expect.poll(moreBelow).toBe('28px')
   await expect.poll(() => shownWhole(card.locator('[data-approval-command]'))).toBe(true)
+  for (const name of ['Reject', 'Trust']) expect(await shownWhole(card.getByRole('button', { name, exact: true }))).toBe(true)
   await shoot(page, '12-trust')
   await body.evaluate((element) => { element.scrollTop = element.scrollHeight })
   await expect.poll(moreBelow).toBe('0px')
   await card.getByRole('button', { name: 'Reject' }).click()
   await card.getByText('The directory was not trusted, so the conversation did not start').waitFor()
   await shoot(page, '13-not-trusted')
+  expect(await chosen()).toEqual(before)
+  expect([await mode.isEnabled(), await picker.isEnabled()]).toEqual([true, true])
   // The message is still there to be sent once the user agrees.
   await card.locator(editor).click()
   await page.keyboard.press('Enter')
@@ -1074,7 +1452,7 @@ it('goes on from a message in a new conversation that says where it came from, a
   await page.keyboard.insertText('question about the note')
   await page.keyboard.press('Enter')
   await next.getByText('Pick a color').waitFor()
-  await next.getByRole('button', { name: 'Goes on from “Scripted agent”' }).waitFor()
+  await next.getByRole('group', { name: 'Goes on from “Scripted agent”' }).getByRole('button', { name: 'Open the original' }).waitFor()
   await shoot(page, '74-went-on')
   const further = mkdtempSync(join(tmpdir(), 'further-'))
   await source.locator(editor).click()

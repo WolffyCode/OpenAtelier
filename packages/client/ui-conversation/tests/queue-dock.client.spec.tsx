@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 /**
- * QueueDock rendering and operations: authoritative rows, inline editing,
+ * QueueDock rendering and operations: authoritative rows, editing in the composer, order,
  * collapse state, removal, QueueDock Steer, failure notices, and live retirement.
  */
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -132,7 +132,7 @@ function kitFor(snapshot: SessionSnapshot, injected: Partial<QueueDockInjected> 
     updateQueue: vi.fn(() => Promise.resolve()),
     notify: vi.fn(),
     loadImage: vi.fn(() => Promise.resolve('blob:unused')),
-    appendToDraft: vi.fn(() => true),
+    takeBack: vi.fn(() => Promise.resolve('taken' as const)),
     ...injected,
   }
 }
@@ -254,8 +254,6 @@ describe('QueueDock', () => {
     for (const name of ['编辑排队消息', '删除排队消息', '插话发送']) {
       expect((view.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(false)
     }
-    fireEvent.click(view.getByRole('button', { name: '编辑排队消息' }))
-    expect((view.getByRole('textbox') as HTMLTextAreaElement).value).toBe('等待上传')
   })
 
   it('omits a local Chat submission while keeping other queued rows and queued echoes', () => {
@@ -374,29 +372,6 @@ describe('QueueDock', () => {
     expect(view.queryByText('one')).toBeNull()
   })
 
-  it('keeps an active single-row editor visible when another item arrives', () => {
-    const single = snapshotWith([row('i-edit', 'before')])
-    const source = liveSession(single)
-    const view = render(<QueueDock {...kitFor(single)} useSession={source.useSession} useProjection={source.useProjection} />)
-
-    fireEvent.click(view.getByLabelText('编辑排队消息'))
-    fireEvent.change(view.getByLabelText('编辑排队消息'), { target: { value: 'draft' } })
-    act(() => {
-      source.push(snapshotWith([row('i-edit', 'before'), row('i-2', 'second')]))
-    })
-
-    const header = view.getByRole('button', { name: '2 条排队消息' })
-    expect(header).toHaveProperty('disabled', true)
-    expect(header.getAttribute('aria-expanded')).toBe('true')
-    expect(view.getByRole('textbox', { name: '编辑排队消息' })).toHaveProperty('value', 'draft')
-    expect(view.getByText('second')).toBeTruthy()
-
-    fireEvent.click(view.getByLabelText('取消编辑'))
-    expect(header).toHaveProperty('disabled', false)
-    expect(header.getAttribute('aria-expanded')).toBe('false')
-    expect(view.queryByText('second')).toBeNull()
-  })
-
   it('portals a row action tooltip out of the panel, where the input card cannot cover it', () => {
     vi.useFakeTimers()
     try {
@@ -462,7 +437,7 @@ describe('QueueDock', () => {
     expect(view.queryByText('three')).toBeNull()
   })
 
-  it('displays complete previews with compressed whitespace and CSS ellipsis while preserving editable text', () => {
+  it('displays complete previews with compressed whitespace and CSS ellipsis', () => {
     const text = `  before \n  ${'🙂'.repeat(201)}  after`
     const snap = snapshotWith([row('long-preview', text)])
     const source = liveSession(snap)
@@ -473,39 +448,130 @@ describe('QueueDock', () => {
       text, facts: { collapseWhitespace: true, trimWhitespace: true }, interactive: false, ellipsis: true,
     })
     expect(view.getByRole('listitem').textContent).toBe(`before ${'🙂'.repeat(201)} after`)
-    fireEvent.click(view.getByLabelText('编辑排队消息'))
-    expect((view.getByRole('textbox') as HTMLTextAreaElement).value).toBe(text)
   })
 
-  it('keeps line breaks while re-editing a multiline queued message', async () => {
-    const text = 'line one\n  line two\n\nline four'
-    const snap = snapshotWith([row('i-lines', text)])
+  it('hands a message to the composer to be changed, and says so when it was sent meanwhile or does not fit', async () => {
+    const snap = snapshotWith([imageRow('i-edit', 'att-1', 'before')])
     const source = liveSession(snap)
-    const updateQueue = vi.fn(() => Promise.resolve())
-    const { getByLabelText } = render(
-      <QueueDock {...kitFor(snap, { updateQueue })} useSession={source.useSession} useProjection={source.useProjection} />,
-    )
-
-    fireEvent.click(getByLabelText('编辑排队消息'))
-    const editor = getByLabelText('编辑排队消息') as HTMLTextAreaElement
-    expect(editor.value).toBe(text)
-
-    // Shift+Enter keeps the native line break: the handler must not consume it.
-    expect(fireEvent.keyDown(editor, { key: 'Enter', shiftKey: true })).toBe(true)
-    expect(updateQueue).not.toHaveBeenCalled()
-
-    fireEvent.change(editor, { target: { value: `${text}\nline five` } })
-    fireEvent.keyDown(editor, { key: 'Enter' })
-
-    await waitFor(() => {
-      expect(updateQueue).toHaveBeenCalledWith(iid('i-lines'), {
-        kind: 'edit',
-        content: [{ type: 'text', text: `${text}\nline five` }],
-      })
-    })
+    const takeBack = vi.fn<QueueDockInjected['takeBack']>().mockResolvedValue('taken')
+    const props = kitFor(snap, { takeBack })
+    const view = render(<QueueDock {...props} useSession={source.useSession} useProjection={source.useProjection} />)
+    const edit = async () => {
+      await act(async () => { fireEvent.click(view.getByRole('button', { name: '编辑排队消息' })) })
+    }
+    await edit()
+    expect(takeBack).toHaveBeenCalledExactlyOnceWith(snap.testInbox['next-turn'][0])
+    expect(props.updateQueue).not.toHaveBeenCalled()
+    expect(props.notify).not.toHaveBeenCalled()
+    takeBack.mockResolvedValueOnce('sent')
+    await edit()
+    expect(props.notify).toHaveBeenLastCalledWith('info', '已经发出去了')
+    takeBack.mockResolvedValueOnce('refused')
+    await edit()
+    expect(props.notify).toHaveBeenLastCalledWith('error', '没能放回输入框，请重试')
+    takeBack.mockResolvedValueOnce('unconfirmed')
+    await edit()
+    expect(props.notify).toHaveBeenLastCalledWith('error', '已经放回输入框，但没确认从队列里删掉，队列里可能还有一份')
+    takeBack.mockRejectedValueOnce(new Error('offline'))
+    await edit()
+    expect(props.notify).toHaveBeenLastCalledWith('error', '没能放回输入框，请重试')
+    expect(view.queryByRole('textbox')).toBeNull()
   })
 
-  it('renders active actions and disables editing for mixed-content rows', () => {
+  it.each([
+    ['text', { ...INPUT_STATE, draft: 'unsent' }], ['an attachment', { ...INPUT_STATE, attachmentIds: ['a' as never] }],
+  ])('locks editing while the composer holds %s', (_name, input) => {
+    const snap = snapshotWith([row('i-1', 'one')])
+    const source = liveSession(snap)
+    const view = render(<QueueDock {...kitFor(snap)} input={input} useSession={source.useSession} useProjection={source.useProjection} />)
+    const edit = view.getByRole('button', { name: '编辑排队消息' })
+    expect([(edit as HTMLButtonElement).disabled, edit.getAttribute('title')]).toEqual([true, '输入框里还有没发的'])
+    expect((view.getByRole('button', { name: '删除排队消息' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  /** Three expanded rows of the height the strip gives them. */
+  function openStrip(testInbox: Partial<InboxState> = {}) {
+    const snap = snapshotWith(['a', 'b', 'c'].map(id => row(id, `message ${id}`)))
+    const source = liveSession({ ...snap, testInbox: { ...snap.testInbox, ...testInbox } })
+    const moved = Promise.withResolvers<undefined>()
+    const updateQueue = vi.fn<QueueDockInjected['updateQueue']>(() => moved.promise)
+    const props = kitFor(snap, { updateQueue })
+    const view = render(<QueueDock {...props} useSession={source.useSession} useProjection={source.useProjection} />)
+    fireEvent.click(view.getByRole('button', { name: /3 条排队消息/ }))
+    const rowOf = (id: string) => view.container.querySelector<HTMLElement>(`[data-queue-row="${id}"]`)!
+    for (const id of ['a', 'b', 'c']) {
+      Object.defineProperty(rowOf(id), 'offsetHeight', { value: 36 })
+      rowOf(id).setPointerCapture = vi.fn()
+    }
+    const order = () => [...view.container.querySelectorAll('[data-queue-row]')].map(element => element.getAttribute('data-queue-row')).join('')
+    const press = (target: Element) => { fireEvent.pointerDown(target, { button: 0, pointerId: 1, clientY: 100 }) }
+    const drag = (clientY: number) => { fireEvent.pointerMove(window, { pointerId: 1, clientY }) }
+    return { view, props, updateQueue, moved, rowOf, order, press, drag, source, snap }
+  }
+
+  it('moves a row dragged by anything but its buttons, and shows the new order before the Host has it', async () => {
+    const { view, updateQueue, moved, rowOf, order, press, drag } = openStrip()
+    press(rowOf('c').querySelector('button')!)
+    drag(0)
+    expect(view.container.querySelector('[data-queue-place]')).toBeNull()
+    press(rowOf('c'))
+    drag(98)
+    expect(view.container.querySelector('[data-queue-place]')).toBeNull()
+    drag(20)
+    // Two rows up and no further than the first place.
+    expect(rowOf('c').style.translate).toBe('0 -72px')
+    expect(view.container.querySelector<HTMLElement>('[data-queue-place]')?.style.top).toBe('0px')
+    fireEvent.pointerUp(window, { pointerId: 1 })
+    expect(updateQueue).toHaveBeenCalledExactlyOnceWith('c', { kind: 'move', order: ['a', 'b', 'c'], to: 0 })
+    expect(order()).toBe('cab')
+    await act(async () => { moved.resolve(undefined) })
+    expect(order()).toBe('abc')
+  })
+
+  it('leaves the order alone when a drag is given up or ends where it began', () => {
+    const { view, updateQueue, rowOf, press, drag } = openStrip()
+    press(rowOf('a'))
+    drag(140)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(view.container.querySelector('[data-queue-place]')).toBeNull()
+    fireEvent.pointerUp(window, { pointerId: 1 })
+    press(rowOf('a'))
+    drag(110)
+    fireEvent.pointerUp(window, { pointerId: 1 })
+    press(rowOf('a'))
+    drag(140)
+    fireEvent.pointerCancel(window, { pointerId: 1 })
+    expect(updateQueue).not.toHaveBeenCalled()
+  })
+
+  it('moves the focused row with Alt and an arrow, and says when the order was refused', async () => {
+    const { updateQueue, props, rowOf, moved } = openStrip()
+    fireEvent.keyDown(rowOf('b'), { key: 'ArrowDown' })
+    fireEvent.keyDown(rowOf('a'), { key: 'ArrowUp', altKey: true })
+    fireEvent.keyDown(rowOf('c'), { key: 'ArrowDown', altKey: true })
+    expect(updateQueue).not.toHaveBeenCalled()
+    fireEvent.keyDown(rowOf('b'), { key: 'ArrowDown', altKey: true })
+    expect(updateQueue).toHaveBeenCalledExactlyOnceWith('b', { kind: 'move', order: ['a', 'b', 'c'], to: 2 })
+    await act(async () => { moved.reject(new Error('stale')) })
+    expect(props.notify).toHaveBeenCalledExactlyOnceWith('error', '没换成顺序，队列刚刚变了')
+  })
+
+  it.each([['sending', '发送中…'], ['unclear', '发送结果待核对']] as const)('locks the row that is %s in the first place', (state, status) => {
+    const { view, updateQueue, rowOf, press, drag } = openStrip({ handedOver: { a: state } })
+    expect(rowOf('a').textContent).toContain(status)
+    expect([...rowOf('a').querySelectorAll('button')].every(button => button.disabled)).toBe(true)
+    press(rowOf('a'))
+    drag(140)
+    expect(view.container.querySelector('[data-queue-place]')).toBeNull()
+    fireEvent.pointerUp(window, { pointerId: 1 })
+    fireEvent.keyDown(rowOf('b'), { key: 'ArrowUp', altKey: true })
+    press(rowOf('c'))
+    drag(0)
+    fireEvent.pointerUp(window, { pointerId: 1 })
+    expect(updateQueue).toHaveBeenCalledExactlyOnceWith('c', { kind: 'move', order: ['a', 'b', 'c'], to: 1 })
+  })
+
+  it('renders active actions for text and mixed-content rows', () => {
     const snap = snapshotWith([
       row('i-1', '第一条排队消息'),
       row('i-2', null, 'image [image]'),
@@ -522,9 +588,7 @@ describe('QueueDock', () => {
     expect(container.querySelectorAll('[aria-label="删除排队消息"]')).toHaveLength(2)
     expect(container.querySelectorAll('[aria-label="插话发送"]')).toHaveLength(2)
     expect((container.querySelectorAll('[aria-label="编辑排队消息"]')[0] as HTMLButtonElement).disabled).toBe(false)
-    expect((container.querySelectorAll('[aria-label="编辑排队消息"]')[1] as HTMLButtonElement).disabled).toBe(true)
-    expect(container.querySelectorAll('[aria-label="编辑排队消息"]')[1]?.getAttribute('title'))
-      .toBe('包含非文本内容，暂不支持编辑')
+    expect((container.querySelectorAll('[aria-label="编辑排队消息"]')[1] as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('renders queued image thumbnails from durable references beside the text preview', async () => {
@@ -601,163 +665,6 @@ describe('QueueDock', () => {
     expect(loadImage).toHaveBeenCalledTimes(1)
   })
 
-  it('edits text inline with save and cancel controls, then saves with the same item identity', async () => {
-    const snap = snapshotWith([row('i-edit', 'before')])
-    const source = liveSession(snap)
-    const updateQueue = vi.fn(() => Promise.resolve())
-    const { getByLabelText, queryByLabelText } = render(
-      <QueueDock {...kitFor(snap, { updateQueue })} useSession={source.useSession} useProjection={source.useProjection} />,
-    )
-
-    fireEvent.click(getByLabelText('编辑排队消息'))
-    const editor = getByLabelText('编辑排队消息') as HTMLTextAreaElement
-    expect(getByLabelText('保存排队消息')).toBeTruthy()
-    expect(getByLabelText('取消编辑')).toBeTruthy()
-    expect(queryByLabelText('删除排队消息')).toBeNull()
-    fireEvent.change(editor, { target: { value: 'after' } })
-    fireEvent.keyDown(editor, { key: 'Enter' })
-
-    await waitFor(() => {
-      expect(updateQueue).toHaveBeenCalledWith(iid('i-edit'), {
-        kind: 'edit',
-        content: [{ type: 'text', text: 'after' }],
-      })
-    })
-  })
-
-  it('cancels an edit by button or Escape without mutating the queue', () => {
-    const snap = snapshotWith([row('i-edit', 'before')])
-    const source = liveSession(snap)
-    const updateQueue = vi.fn(() => Promise.resolve())
-    const { getByLabelText, getByText } = render(
-      <QueueDock {...kitFor(snap, { updateQueue })} useSession={source.useSession} useProjection={source.useProjection} />,
-    )
-
-    fireEvent.click(getByLabelText('编辑排队消息'))
-    fireEvent.change(getByLabelText('编辑排队消息'), { target: { value: 'abandoned' } })
-    fireEvent.click(getByLabelText('取消编辑'))
-    expect(getByText('before')).toBeTruthy()
-
-    fireEvent.click(getByLabelText('编辑排队消息'))
-    fireEvent.keyDown(getByLabelText('编辑排队消息'), { key: 'Escape' })
-    expect(getByText('before')).toBeTruthy()
-    expect(updateQueue).not.toHaveBeenCalled()
-  })
-
-  it('keeps editing during IME composition and disables a blank save', () => {
-    const snap = snapshotWith([row('i-edit', 'before')])
-    const source = liveSession(snap)
-    const updateQueue = vi.fn(() => Promise.resolve())
-    const { getByLabelText } = render(
-      <QueueDock {...kitFor(snap, { updateQueue })} useSession={source.useSession} useProjection={source.useProjection} />,
-    )
-
-    fireEvent.click(getByLabelText('编辑排队消息'))
-    const editor = getByLabelText('编辑排队消息')
-    fireEvent.change(editor, { target: { value: '   ' } })
-    expect(getByLabelText('保存排队消息')).toHaveProperty('disabled', true)
-    fireEvent.change(editor, { target: { value: '输入中' } })
-    fireEvent.keyDown(editor, { key: 'Enter', isComposing: true })
-    expect(updateQueue).not.toHaveBeenCalled()
-    expect(getByLabelText('编辑排队消息')).toBeTruthy()
-  })
-
-  it('moves a changed edit into the composer when the row leaves the queue before it is saved', () => {
-    const snap = snapshotWith([row('i-edit', 'before'), row('i-next', 'next')])
-    const source = liveSession(snap)
-    const appendToDraft = vi.fn(() => true)
-    const notify = vi.fn()
-    const view = render(
-      <QueueDock {...kitFor(snap, { appendToDraft, notify })} useSession={source.useSession} useProjection={source.useProjection} />,
-    )
-
-    fireEvent.click(view.getByRole('button', { name: '2 条排队消息' }))
-    fireEvent.click(view.getAllByLabelText('编辑排队消息')[0]!)
-    fireEvent.change(view.getByRole('textbox', { name: '编辑排队消息' }), { target: { value: 'after\nsecond line' } })
-    act(() => { source.push(snapshotWith([row('i-next', 'next')])) })
-
-    expect(appendToDraft).toHaveBeenCalledExactlyOnceWith('after\nsecond line')
-    expect(notify).not.toHaveBeenCalled()
-    expect(view.queryByRole('textbox')).toBeNull()
-    expect(view.getByText('next')).toBeTruthy()
-  })
-
-  it.each([
-    ['unchanged', 'before'],
-    ['blank', '  \n '],
-  ])('drops an %s edit when its row leaves the queue', (_name, value) => {
-    const snap = snapshotWith([row('i-edit', 'before')])
-    const source = liveSession(snap)
-    const appendToDraft = vi.fn(() => true)
-    const view = render(
-      <QueueDock {...kitFor(snap, { appendToDraft })} useSession={source.useSession} useProjection={source.useProjection} />,
-    )
-
-    fireEvent.click(view.getByLabelText('编辑排队消息'))
-    fireEvent.change(view.getByRole('textbox', { name: '编辑排队消息' }), { target: { value } })
-    act(() => { source.push(snapshotWith([])) })
-
-    expect(appendToDraft).not.toHaveBeenCalled()
-    expect(view.container.innerHTML).toBe('')
-  })
-
-  it('reports an edit the composer refuses once its row leaves the queue', () => {
-    const snap = snapshotWith([row('i-edit', 'before')])
-    const source = liveSession(snap)
-    const appendToDraft = vi.fn(() => false)
-    const notify = vi.fn()
-    const view = render(
-      <QueueDock {...kitFor(snap, { appendToDraft, notify })} useSession={source.useSession} useProjection={source.useProjection} />,
-    )
-
-    fireEvent.click(view.getByLabelText('编辑排队消息'))
-    fireEvent.change(view.getByRole('textbox', { name: '编辑排队消息' }), { target: { value: 'after' } })
-    act(() => { source.push(snapshotWith([])) })
-
-    expect(appendToDraft).toHaveBeenCalledExactlyOnceWith('after')
-    expect(notify).toHaveBeenCalledExactlyOnceWith('error', '编辑失败：这条消息可能已经开始发送。')
-  })
-
-  it.each([
-    ['moves the text once a save that lost the race fails', false],
-    ['keeps nothing extra once a racing save succeeds', true],
-  ])('%s', async (_name, saved) => {
-    const snap = snapshotWith([row('i-edit', 'before')])
-    const source = liveSession(snap)
-    const save = Promise.withResolvers<undefined>()
-    const updateQueue = vi.fn(() => save.promise)
-    const appendToDraft = vi.fn(() => true)
-    const notify = vi.fn()
-    const view = render(
-      <QueueDock
-        {...kitFor(snap, { updateQueue, appendToDraft, notify })}
-        useSession={source.useSession}
-        useProjection={source.useProjection}
-      />,
-    )
-
-    fireEvent.click(view.getByLabelText('编辑排队消息'))
-    fireEvent.change(view.getByRole('textbox', { name: '编辑排队消息' }), { target: { value: 'after' } })
-    fireEvent.click(view.getByLabelText('保存排队消息'))
-    act(() => { source.push(snapshotWith([])) })
-    expect(appendToDraft).not.toHaveBeenCalled()
-
-    await act(async () => {
-      if (saved) save.resolve(undefined)
-      else save.reject(new Error('session/queue-item-not-found'))
-      await Promise.resolve()
-    })
-
-    await waitFor(() => { expect(view.container.innerHTML).toBe('') })
-    if (saved) {
-      expect(appendToDraft).not.toHaveBeenCalled()
-      expect(notify).not.toHaveBeenCalled()
-    } else {
-      expect(notify).toHaveBeenCalledExactlyOnceWith('error', '编辑失败：这条消息可能已经开始发送。')
-      expect(appendToDraft).toHaveBeenCalledExactlyOnceWith('after')
-    }
-  })
-
   it('removes the addressed row', async () => {
     const snap = snapshotWith([row('i-1', 'one'), row('i-2', 'two')])
     const source = liveSession(snap)
@@ -791,6 +698,21 @@ describe('QueueDock', () => {
     act(() => { source.push({ ...running, running: false }) })
     expect(rendered.getByLabelText('插话发送')).toHaveProperty('disabled', true)
     expect(rendered.getByLabelText('插话发送').getAttribute('title')).toBe('仅运行中可插话发送')
+  })
+
+  it('steers nothing while a request waits for the user', () => {
+    const running = snapshotWith([row('i-wait', 'later')])
+    const source = liveSession(running)
+    const statuses: SessionStatusSnapshot = new Map([[SID, {
+      running: true, pendingInteraction: { key: 'approval:1', kind: 'approval', sessionId: SID }, completionUnread: false, completionFailed: false,
+    }]])
+    const { getByLabelText } = render(
+      <QueueDock {...kitFor(running)} useSession={source.useSession} useProjection={source.useProjection}
+        useSessionStatus={bindSnapshotSelector(createSnapshotStore(statuses))} />,
+    )
+    const button = getByLabelText('插话发送')
+    expect(button).toHaveProperty('disabled', true)
+    expect(button.getAttribute('title')).toBe('先处理上面等你的那件事，才能插话')
   })
 
   it('renders ordinary queue actions for a continuable child', () => {
@@ -894,24 +816,4 @@ describe('QueueDock', () => {
     )
   })
 
-  it('appends an unsaved edit after the draft of its own retained Session', () => {
-    const binding = { sessionId: SID }
-    const requestDraftInitialization = vi.fn((_binding: unknown, _options: unknown) => 'applied')
-    const conversation = { input: { requestDraftInitialization } }
-    const sessions = {
-      scope: vi.fn(() => ({ get: (name: string) => name === 'conversation' ? conversation : undefined })),
-      binding: vi.fn((sessionId: SessionId) => sessionId === SID ? binding : undefined),
-    }
-    const register = vi.fn((_options: { inject: (sessionId: SessionId) => QueueDockInjected }, _component: unknown) => () => undefined)
-    queueDockEntry.apply({ slots: { inject: (_name: string, callback: () => unknown) => callback(), register }, sessions } as never)
-    const { appendToDraft } = register.mock.calls[0]![0].inject(SID)
-
-    expect(appendToDraft('kept edit')).toBe(true)
-    expect(requestDraftInitialization).toHaveBeenCalledExactlyOnceWith(binding, { prompt: 'kept edit', whenDraftExists: 'append' })
-    requestDraftInitialization.mockReturnValueOnce('blocked')
-    expect(appendToDraft('kept edit')).toBe(false)
-    sessions.binding.mockReturnValueOnce(undefined)
-    expect(appendToDraft('kept edit')).toBe(false)
-    expect(requestDraftInitialization).toHaveBeenCalledTimes(2)
-  })
 })

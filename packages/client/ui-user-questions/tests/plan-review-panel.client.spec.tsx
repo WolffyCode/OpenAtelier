@@ -254,7 +254,7 @@ describe('PlanReviewPanel', () => {
 
     expect(document.querySelector('[data-plan-review-key]')?.getAttribute('data-plan-review-key')).toBe(carrier.key)
     expect(screen.getByText(zh['plan.header'])).toBeTruthy()
-    expect(document.querySelector('[data-plan-review-key] [data-state="warning"]')).not.toBeNull()
+    expect(document.querySelector('[data-plan-review-key] [data-state="idle"]')).not.toBeNull()
     expect(screen.getByRole('heading', { name: 'Ship the picker' })).toBeTruthy()
     expect(screen.getByText('read the store')).toBeTruthy()
     expect(screen.getAllByRole('button')).toHaveLength(2)

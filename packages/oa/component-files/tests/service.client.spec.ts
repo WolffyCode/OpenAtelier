@@ -12,7 +12,8 @@ const WORK = '/work/工作 目录'
 function setup() {
   const canvas = new TreeCanvas()
   const onOpened = vi.fn<(directory: string) => void>()
-  return { canvas, onOpened, files: createFilesService(canvas, onOpened) }
+  const show = vi.fn<(tabId: ComponentId, path: string) => void>()
+  return { canvas, onOpened, show, files: createFilesService(canvas, onOpened, show) }
 }
 
 it('opens empty in a new card, or at a directory, beside the focused card', async () => {
@@ -54,6 +55,27 @@ it('moves one tab to another directory and leaves the other where it was', async
   const second = canvas.addTree(cardId, { directory: '/a' })
   await expect(files.setDirectory(first, WORK)).resolves.toEqual({ status: 'changed' })
   expect([files.getSnapshot(first)?.directory, files.getSnapshot(second)?.directory]).toEqual([WORK, '/a'])
+})
+
+it('shows where a file is in the nearest tree that goes with its tab, and opens one beside without any', async () => {
+  const { canvas, files, show } = setup()
+  const file = `${WORK}/src/a.ts`
+  const editor = canvas.addTab(canvas.addCard(), { kind: 'openatelier.test-note', state: {} })
+  canvas.addTree(canvas.addCard(), { directory: '/elsewhere' })
+  await expect(files.locate({ path: 'a.ts' })).resolves.toEqual({ status: 'rejected', reason: 'relative-path' })
+  const opened = await files.locate({ path: file, from: editor })
+  if (opened.status !== 'opened') throw new Error('It opens beside')
+  expect(files.getSnapshot(opened.tabId)?.directory).toBe(`${WORK}/src`)
+  expect(show).toHaveBeenLastCalledWith(opened.tabId, file)
+  const wide = canvas.addTree(canvas.addCard(), { directory: '/work' })
+  await expect(files.locate({ path: file, from: editor })).resolves.toMatchObject({ status: 'revealed', tabId: opened.tabId })
+  // The nearer one was opened from another conversation than the file.
+  canvas.components.set(canvas.components.getSnapshot().map((tab) => {
+    if (tab.id === opened.tabId) return { ...tab, openedFrom: brandString<ComponentId>('chat-1') }
+    return tab.id === editor ? { ...tab, openedFrom: brandString<ComponentId>('chat-2') } : tab
+  }))
+  await expect(files.locate({ path: file, from: editor })).resolves.toMatchObject({ status: 'revealed', tabId: wide })
+  expect(show).toHaveBeenLastCalledWith(wide, file)
 })
 
 it('says why a tab did not move', async () => {

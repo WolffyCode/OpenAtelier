@@ -1,24 +1,53 @@
-/* User messages align their bubble and action row to the right. */
+/* User messages align their bubble and action row to the right. A row whose `conversation.chat.user.before` entry says that
+   nobody typed the message may lay it out otherwise: --dsh-user-message-align, --dsh-user-message-max-width and
+   --dsh-user-message-actions, set on the row's flow item. */
 
 .userRow {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: var(--dsh-user-message-align, flex-end);
   gap: 6px;
 }
+
+.userRow > .actions { display: var(--dsh-user-message-actions, flex); }
 
 .userStack {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: var(--dsh-user-message-align, flex-end);
   gap: 8px;
   min-width: 0;
   /* The figma 525px cap held as a share of the width axis (525/748 ≈ 0.702):
      resolves to the original 525px on the default column and widens with a
      dragged or adaptive column. The 748px fallback covers mounts outside the
      conversation column, where the axis variable is absent. */
-  max-width: min(calc(var(--dsh-chat-content-width, 748px) * 0.702), 82%);
+  max-width: var(--dsh-user-message-max-width, min(calc(var(--dsh-chat-content-width, 748px) * 0.702), 82%));
 }
+.cutMessage {
+  max-height: 192px;
+  overflow: hidden;
+  mask: linear-gradient(#000 calc(100% - 56px), transparent);
+}
+
+.wholeMessage {
+  display: block;
+  margin-top: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+  user-select: none;
+}
+
+@media (hover: hover) {
+  .wholeMessage:hover {
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
 .referenceSummary {
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsh-content-font-size-secondary, 13px);
@@ -26,53 +55,6 @@
 }
 .contextRow {
   padding: 2px 0;
-}
-
-/* Inherited-history divider: a hairline split by a centered caption. The
-   bottom padding approaches the inter-turn space above it, so the divider
-   does not read as the next message's header. */
-.inheritedHistoryRow {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 2px 0 20px;
-}
-
-.inheritedHistoryLine {
-  flex: 1 1 0;
-  min-width: 16px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
-}
-
-/* Glyph and label share one caption and its tertiary ink. The 6px gap matches
-   a flow row's glyph-to-label gap; without the flow row's 16px leading box the
-   label starts 20px in rather than 22px. */
-.inheritedHistoryCaption {
-  flex: 0 1 auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-/* The 14px flow-row glyph edge shared with DisclosureRow's leading icon: the
-   CSS edge overrides the svg's own width/height so the glyph follows the font
-   delta. */
-.inheritedHistoryIcon {
-  flex: none;
-  width: calc(14px + var(--dsh-content-font-delta, 0px));
-  height: calc(14px + var(--dsh-content-font-delta, 0px));
-}
-
-.inheritedHistoryLabel {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Compaction marker: one 24px row with a context icon at rest and a
@@ -282,6 +264,26 @@
 
 .turnErrorMessage {
   color: var(--dsw-alias-label-secondary);
+}
+
+.turnNoticeActions button {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.turnNoticeActions button:disabled { opacity: 0.5; cursor: default; }
+
+@media (hover: hover) {
+  .turnNoticeActions button:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 .turnErrorOriginal > summary {

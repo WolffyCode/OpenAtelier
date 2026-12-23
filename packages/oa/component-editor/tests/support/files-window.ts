@@ -109,7 +109,7 @@ export class FilesProbe {
   }
 
   /** The open tabs of one kind on the canvas shown. */
-  async tabs(kind: 'openatelier.files' | 'openatelier.editor'): Promise<readonly Tab[]> {
+  async tabs(kind: 'openatelier.files' | 'openatelier.editor' | 'openatelier.terminal'): Promise<readonly Tab[]> {
     return (await this.call<Tab[]>('tabs')).filter(tab => tab.kind === kind)
   }
 

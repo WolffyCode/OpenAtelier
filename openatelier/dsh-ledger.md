@@ -8,6 +8,179 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-E11 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 用户消息那一行开三个样式变量（对齐、最宽、要不要操作行），子 agent 只读卡里“主对话交给它的事”才能整宽排 |
+| 0328-E4 | `packages/client/ui-chat/src/chat-settings.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/src/client/apply.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/src/client/conversation-nodes/README.i18n.yaml` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/src/client/conversation-nodes/README.md` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/src/client/conversation-nodes/README.zh.md` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/src/client/transcript-view.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/tests/chat-apply.client.spec.tsx` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/tests/transcript-view-policy.client.spec.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E3 | `docs/subsystems/slots.md` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E3 | `docs/subsystems/slots.zh.md` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E3 | `packages/client/ui-chat/src/client/chat/TurnTailNodeView.tsx` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E3 | `packages/client/ui-chat/src/client/chat/TurnUsagePanel.tsx` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E3 | `packages/client/ui-chat/src/client/chat/register-node-renderers.ts` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E3 | `packages/client/ui-chat/src/client/contract/slots.ts` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E3 | `packages/client/ui-chat/src/client/index.ts` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E2 | `apps/web/tests/expected/todo-row/parallel-plan.expected.txt` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `apps/web/tests/queue-actions.e2e.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `apps/web/tests/todo-row.expected.client.e2e.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/bundle/web-app/cordis.patch.yml` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-conversation/src/client/apply.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-conversation/src/client/locales.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-conversation/tests/composer-seat-styles.client.spec.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/README.i18n.yaml` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/README.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/README.zh.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/package.json` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/src/client/activation-source.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/src/client/controls.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/src/client/index.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/src/client/locales.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/tests/browser-plugin.client.spec.tsx` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-theme/tests/elevation-styles.client.spec.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-theme/tests/scrollbar-styles.client.spec.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-tool/src/client/index.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-tool/tests/assembly-surfaces.client.spec.tsx` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/experimental/client-ui-sidechat/README.i18n.yaml` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/experimental/client-ui-sidechat/README.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/experimental/client-ui-sidechat/README.zh.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `snapshots/web/queue-actions/layout.expected.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-G17 | `packages/client/ui-approval/src/client/contract/slots.ts` | 要改文件的批准请求也标明要占地方 |
+| 0328-G17 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 有警告或有改动时占地方，光一条命令不占 |
+| 0328-G16 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 新对话上面的留白先缩，等用户处理的那块后缩 |
+| 0328-G14 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 矮到不留输入框的卡里，请求卡用满宽度，档位名写得下 |
+| 0328-G14 | `packages/client/ui-user-questions/src/client/QuestionComposer.module.css` | 提问卡同上 |
+| 0328-G12 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 请求刚换张时按下不选中文字，免得随后点按钮时渲染进程崩掉 |
+| 0328-G12 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 刚换张时按下被拦住，输入框照常 |
+| 0328-G11 | `packages/client/ui-schedule/src/client/ScheduleTaskTab.tsx` | 任务详情抽成可以放进别处的一块，右侧栏页签和画布卡共用 |
+| 0328-G11 | `packages/client/ui-schedule/src/client/index.ts` | 登记任务详情的工厂插槽 schedule.task |
+| 0328-G10 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 批准卡比输入框两边各缩一点，离输入框近一点 |
+| 0328-G10 | `packages/client/ui-user-questions/src/client/PlanReviewPanel.module.css` | 计划卡同上 |
+| 0328-G10 | `packages/client/ui-user-questions/src/client/QuestionComposer.module.css` | 提问卡同上 |
+| 0328-G9 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 新对话里等用户处理的那块按剩下的高度收缩，按钮不被切掉 |
+| 0328-G8 | `packages/client/ui-approval/src/client/contract/slots.ts` | 带警告的批准请求标明要占地方 |
+| 0328-G8 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 写明顶替上一张的请求先不收回答 |
+| 0328-G8 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 请求换张时先锁住，要占地方的告诉样式 |
+| 0328-G8 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 锁住时画淡，矮的对话里带警告的请求占用输入框位置 |
+| 0328-G8 | `packages/client/ui-session/src/client/index.ts` | 等用户处理的事可以标明在矮的对话里不留输入框 |
+| 0328-G8 | `scripts/gen-client-catalog.ts` | 计划那行登记进工具视图后，单条目录上限改成 139 行 |
+| 0328-G8 | `packages/client/ui-conversation/src/client/skeleton/use-request-handover.ts` | 刚顶替上一张的请求半秒内不收回答 |
+| 0328-G8 | `packages/client/ui-conversation/tests/request-handover.client.spec.tsx` | 连点两下不答下一张，单独出现的不等 |
+| 0328-G7 | `packages/client/ui-chat/src/client/chat/ChatFlow.tsx` | 把对话交给停下等用户那一行 |
+| 0328-G7 | `packages/client/ui-chat/src/client/chat/RunningStatus.tsx` | 停下等用户那一行也画所用 CLI 的标 |
+| 0328-G7 | `packages/client/ui-chat/tests/running-status.client.spec.tsx` | 等待行带对话 |
+| 0328-G6 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 拒绝按钮跟跳过一样 |
+| 0328-G6 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 拒绝按钮指着也不变红，红只留给危险的事 |
+| 0328-G6 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 失败行里的按钮照稿子的小按钮 |
+| 0328-G6 | `packages/client/ui-primitives/src/client/FlowDivider.module.css` | 分隔行里的按钮照稿子的小按钮 |
+| 0328-G4 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 矮的地方也留标题 |
+| 0328-G4 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 停下等用户那一行跟正在跑的那一行同一个位置 |
+| 0328-G4 | `packages/client/ui-chat/src/client/chat/RunningStatus.tsx` | 停下等用户那一行跟正在跑的那一行同一个位置 |
+| 0328-G4 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 有没有请求等着写在座位上 |
+| 0328-G4 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 没有请求时输入框不被藏起来 |
+| 0328-G4 | `packages/client/ui-user-questions/src/client/QuestionComposer.module.css` | 矮的地方收间距 |
+| 0328-G3 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 分叉行的样式挪到公用的分隔行 |
+| 0328-G3 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 分叉那行用公用的分隔行，能带打开原来的 |
+| 0328-G3 | `packages/client/ui-chat/src/client/chat/TurnTailNodeView.tsx` | 你停下的那一轮末尾写一行 |
+| 0328-G3 | `packages/client/ui-chat/src/client/chat/register-node-renderers.ts` | 登记继承历史的操作位 |
+| 0328-G3 | `packages/client/ui-chat/src/client/contract/slots.ts` | 继承的历史下面留操作位 |
+| 0328-G3 | `packages/client/ui-chat/src/client/locale.ts` | 你停下了，用时多久 |
+| 0328-G3 | `packages/client/ui-chat/tests/chat-apply.client.spec.tsx` | 核对分隔行 |
+| 0328-G3 | `packages/client/ui-chat/tests/chat-font-axis-styles.client.spec.ts` | 核对分隔行 |
+| 0328-G3 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 核对分隔行 |
+| 0328-G3 | `packages/client/ui-primitives/src/client/index.ts` | 导出分隔行 |
+| 0328-G3 | `packages/client/ui-primitives/src/client/FlowDivider.module.css` | 对话里横贯的一行分隔，图标、一句话、可点的操作 |
+| 0328-G3 | `packages/client/ui-primitives/src/client/FlowDivider.tsx` | 对话里横贯的一行分隔，图标、一句话、可点的操作 |
+| 0328-G2 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 失败行里操作的样子 |
+| 0328-G2 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 最后一次失败才给操作；用量到上限、对话太长用橙色，不算出错 |
+| 0328-G2 | `packages/client/ui-chat/src/client/chat/register-node-renderers.ts` | 登记失败行和截断行的操作位 |
+| 0328-G2 | `packages/client/ui-chat/src/client/contract/slots.ts` | 失败行和截断行给别的插件留操作位 |
+| 0328-G2 | `packages/client/ui-chat/src/client/locale.ts` | 失败、上限、截断的话改得好懂 |
+| 0328-G2 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 核对操作只在最后一次失败、没在跑时出现 |
+| 0328-G1 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 头条换蓝，右边写还有几个 |
+| 0328-G1 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 换成选中页签的蓝，矮的地方先收内容 |
+| 0328-G1 | `packages/client/ui-approval/src/client/ApprovalPanel.tsx` | 批准卡移到输入框上方，带还有几个 |
+| 0328-G1 | `packages/client/ui-approval/src/client/contract/slots.ts` | 批准卡移到输入框上方，带还有几个 |
+| 0328-G1 | `packages/client/ui-approval/src/client/index.ts` | 批准卡移到输入框上方，带还有几个 |
+| 0328-G1 | `packages/client/ui-approval/src/client/locales.ts` | 批准卡移到输入框上方，带还有几个 |
+| 0328-G1 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对还有几个 |
+| 0328-G1 | `packages/client/ui-chat/src/client/chat/ChatFlow.tsx` | 停下等用户时换掉正在跑的那一行 |
+| 0328-G1 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 停下等用户那一行的样式 |
+| 0328-G1 | `packages/client/ui-chat/src/client/chat/RunningStatus.tsx` | 停下等用户时那一行的样子 |
+| 0328-G1 | `packages/client/ui-chat/src/client/locale.ts` | 等你在下面处理、回答 |
+| 0328-G1 | `packages/client/ui-chat/tests/running-status.client.spec.tsx` | 核对停下等用户那一行 |
+| 0328-G1 | `packages/client/ui-conversation/src/client/apply.ts` | 登记输入框上方的请求位 |
+| 0328-G1 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 新增输入框上方的请求位 |
+| 0328-G1 | `packages/client/ui-conversation/src/client/locales.ts` | 排队条不能插话的说明 |
+| 0328-G1 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 有请求等着时排队条不能插话 |
+| 0328-G1 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 请求放在输入框上方，输入框留着 |
+| 0328-G1 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 请求和输入框一起放不下时谁让位 |
+| 0328-G1 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 有请求等着时发出去的只排队，不插进这一轮 |
+| 0328-G1 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 请求在输入框上方；有请求等着时不插话 |
+| 0328-G1 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 请求在输入框上方；有请求等着时不插话 |
+| 0328-G1 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 请求在输入框上方；有请求等着时不插话 |
+| 0328-G1 | `packages/client/ui-session/src/client/index.ts` | 等你处理的事按来的先后一张一张出，正看着的不被后来的顶掉，并给出还有几个 |
+| 0328-G1 | `packages/client/ui-session/tests/ui-session.client.spec.ts` | 核对先后、用户点名要看的先出、个数 |
+| 0328-G1 | `packages/client/ui-theme/src/styles/design-platform.css` | 等你处理的卡自己的一组颜色变量 |
+| 0328-G1 | `packages/client/ui-user-questions/src/client/PlanReviewPanel.module.css` | 计划卡用同一组蓝 |
+| 0328-G1 | `packages/client/ui-user-questions/src/client/PlanReviewPanel.tsx` | 计划卡用同一组蓝 |
+| 0328-G1 | `packages/client/ui-user-questions/src/client/QuestionComposer.module.css` | 提问卡移到输入框上方、蓝边；密钥输入时不显示、不进草稿存储 |
+| 0328-G1 | `packages/client/ui-user-questions/src/client/QuestionComposer.tsx` | 提问卡移到输入框上方、蓝边；密钥输入时不显示、不进草稿存储 |
+| 0328-G1 | `packages/client/ui-user-questions/src/client/contract/slots.ts` | 提问卡移到输入框上方；密钥问题单独标出 |
+| 0328-G1 | `packages/client/ui-user-questions/src/client/index.ts` | 提问卡移到输入框上方；密钥问题单独标出 |
+| 0328-G1 | `packages/client/ui-user-questions/src/client/locales.ts` | 提问卡移到输入框上方；密钥问题单独标出 |
+| 0328-G1 | `packages/client/ui-user-questions/tests/browser-plugin.client.spec.ts` | 密钥不落盘、不回到输入框 |
+| 0328-G1 | `packages/client/ui-user-questions/tests/plan-review-panel.client.spec.tsx` | 计划卡圆点颜色 |
+| 0328-G1 | `packages/client/ui-user-questions/tests/user-questions-composer.client.spec.tsx` | 密钥不落盘、不回到输入框 |
+| 0328-E1 | `apps/web/tests/expected/steer-all/mid-steer.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `apps/web/tests/live-interactions.e2e.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `apps/web/tests/reasoning-preview.e2e.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `apps/web/tests/snapshots/streaming-fence-highlight/mid-stream.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `apps/web/tests/turn-tail-actions.e2e.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/README.i18n.yaml` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/README.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/README.zh.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/chat/ChatFlow.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/chat/ChatGroupSeat.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/chat/RunningStatus.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/conversation-nodes/README.i18n.yaml` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/conversation-nodes/README.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/conversation-nodes/README.zh.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/locale.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/tests/running-status.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/tests/turn-trigger.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-conversation/src/client/locales.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-conversation/tests/input-matrix.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-conversation/tests/input-scenarios.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-primitives/README.i18n.yaml` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-primitives/README.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-primitives/README.zh.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-primitives/src/client/AgentMark.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-primitives/src/client/index.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-primitives/tests/agent-mark.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-subagent/src/client/locales.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-subagent/tests/conversation-ui.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-tool/src/client/tool/toolviews/details-row.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-tool/tests/details-models.client.spec.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-tool/tests/todo-row.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/live-interactions/loading.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/live-interactions/running-draft.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/queue-actions/collapsed.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/queue-actions/editing.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/queue-actions/layout.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/queue-actions/sending.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/queue-actions/ui.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/queued-image/queued.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/steering/mid-steer.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/subagent-interrupt/image-queue.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/subagent-interrupt/offline-composer.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/turn-tail-actions/running.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
 | 0327-DL1 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 对话中的行列位置、行内文件与本地开发链接 |
 | 0327-DL1 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 命令输出的报错位置交给文件链接 |
 | 0327-DL1 | `packages/client/ui-primitives/tests/markdown.client.spec.tsx` | 检查链接携带的路径和行号 |
@@ -1571,6 +1744,47 @@
 | 0327-D27 | `apps/desktop/tests/browser-guests.spec.ts` | 核对好证书撤接受、存不上也照样 |
 | 0327-D27 | `apps/desktop/tests/fixtures/browser-certificates-smoke.mjs` | 上面那条用例的 Electron 程序跟着改 |
 | 0327-D27 | `apps/desktop/tests/keyboard.spec.ts` | 替身跟着改 |
+| 0328-T1 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 控制里加 showEntry：别处要树展开、选中、滚到一个项目，可以不抢键盘 |
+| 0328-T1 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 用例：从别处定位，查找时先退出，键盘不动 |
+| 0328-T3 | `packages/client/ui-reference/src/client/chat-targets.ts` | 选择器的候选标明哪一项是新开对话；文件可以不属于任何 Session |
+| 0328-T3 | `packages/client/ui-reference/README.md` | 说明 isNew 和没有来源的文件 |
+| 0328-T3 | `packages/client/ui-reference/README.zh.md` | 说明 isNew 和没有来源的文件 |
+| 0328-T3 | `packages/client/ui-reference/README.i18n.yaml` | 中英配对记录 |
+| 0328-T4 | `packages/api/terminal-controller/src/client/index.ts` | 浏览器里的 insertAtPrompt |
+| 0328-T4 | `packages/api/terminal-controller/src/index.ts` | 新端点 insertInDirectory：把一行写到开着的终端的提示符后面，不回车 |
+| 0328-T4 | `packages/api/terminal-controller/src/terminal.ts` | 停在提示符上才写，正在运行程序就不写；和 prefill 共用判断和写法 |
+| 0328-T4 | `packages/api/terminal-controller/src/types.ts` | 写入结果的类型 |
+| 0328-T4 | `packages/api/terminal-controller/tests/prefill.spec.ts` | 真 zsh、bash：写到提示符后面，运行程序时不写 |
+| 0328-T4 | `packages/api/terminal-controller/tests/start.client.spec.ts` | 替身补上新端点 |
+| 0328-T4 | `packages/api/terminal-controller/README.md` | 说明 insertInDirectory |
+| 0328-T4 | `packages/api/terminal-controller/README.zh.md` | 说明 insertInDirectory |
+| 0328-T4 | `packages/api/terminal-controller/README.i18n.yaml` | 中英配对记录 |
+| 0328-T4 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 新端点只给主人 |
+| 0328-T4 | `scripts/gen-cordis-catalog.ts` | 登记写入结果的类型归哪篇说明 |
+| 0328-T4 | `docs/subsystems/permission-presets.md` | 重新生成：跟上底里已经合进来的改动 |
+| 0328-T4 | `docs/subsystems/permission-presets.zh.md` | 重新生成：跟上底里已经合进来的改动 |
+| 0328-T4 | `docs/subsystems/schedule.md` | 重新生成：跟上底里已经合进来的改动 |
+| 0328-T4 | `docs/subsystems/schedule.zh.md` | 重新生成：跟上底里已经合进来的改动 |
+| 0328-T4 | `docs/subsystems/workspace.md` | 重新生成：insertInDirectory、lightDrop、目录树的新方法 |
+| 0328-T4 | `docs/subsystems/workspace.zh.md` | 重新生成：insertInDirectory、lightDrop、目录树的新方法 |
+| 0328-T5 | `packages/subprocess/subprocess/src/types.ts` | 终端活动多一项 editingCommand：shell 还在读这一行，敲没敲过字都算 |
+| 0328-T5 | `packages/subprocess/subprocess/README.md` | 说明 editingCommand |
+| 0328-T5 | `packages/subprocess/subprocess/README.zh.md` | 说明 editingCommand |
+| 0328-T5 | `packages/subprocess/subprocess/README.i18n.yaml` | 中英配对记录 |
+| 0328-T5 | `packages/subprocess/subprocess-local/src/shell-activity.ts` | 可能提交或打断这一行的键之后，等新的提示符才算在读；空提示符的判断不变 |
+| 0328-T5 | `packages/subprocess/subprocess-local/src/terminal.ts` | 把输入交给判断；前台是 shell 自己才算 |
+| 0328-T5 | `packages/subprocess/subprocess-local/tests/shell-activity.spec.ts` | 敲过字还算在读 |
+| 0328-T5 | `packages/ssh/ssh/src/schemas.ts` | 远程回答带上 editingCommand |
+| 0328-T5 | `packages/api/terminal-controller/src/terminal.ts` | 往开着的终端写一行改看 editingCommand，prefill 仍等空提示符 |
+| 0328-T5 | `packages/api/terminal-controller/tests/prefill.spec.ts` | 真 zsh、bash：敲了半行再写、连写两次、刚回车就写 |
+| 0328-T5 | `packages/api/terminal-controller/README.md` | 说明接在已经敲的字后面 |
+| 0328-T5 | `packages/api/terminal-controller/README.zh.md` | 说明接在已经敲的字后面 |
+| 0328-T5 | `packages/api/terminal-controller/README.i18n.yaml` | 中英配对记录 |
+| 0328-M2 | `scripts/gen-cordis-catalog.ts` | 客户端服务 changesSources、uiGoal 写进不投影的服务表，文档归各自的包说明 |
+| 0328-M2 | `packages/client/ui-deliverables/README.md` | 说明别的来源怎么登记改动文件 |
+| 0328-M2 | `packages/client/ui-deliverables/README.zh.md` | 说明别的来源怎么登记改动文件 |
+| 0328-M2 | `packages/client/ui-deliverables/README.i18n.yaml` | 中英配对记录 |
+| 0328-T6 | `packages/subprocess/subprocess-local/tests/shell-activity-files.spec.ts` | 哪些键之后要等新的提示符，逐个核对 |
 
 ## 定制
 
@@ -2092,7 +2306,6 @@
 | 0313-D57 | `packages/client/ui-dockkit/src/client/components/FloatLayer.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
 | 0313-D57 | `packages/client/ui-dockkit/src/client/components/TabPanel.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
 | 0313-D57 | `packages/client/ui-entry-customization/src/client/EntryMenuContent.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
-| 0313-D57 | `packages/client/ui-goal/src/client/GoalBar.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
 | 0313-D57 | `packages/client/ui-open-in-app/src/client/OpenTargetButton.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
 | 0313-D57 | `packages/client/ui-plugin-manager/README.i18n.yaml` | 同步刷新按钮说明的翻译记录 |
 | 0313-D57 | `packages/client/ui-plugin-manager/README.md` | 刷新按钮的提示：悬停 0.5 秒出，键盘聚焦马上出 |
@@ -2712,11 +2925,356 @@
 | 0327-D35 | `packages/client/ui-permission-presets/tests/browser-plugin.client.spec.ts` | 核对权限名称和确认框文案 |
 | 0327-D36 | `packages/client/ui-permission-presets/tests/permission-presets-row.client.spec.tsx` | 以完全访问查找默认权限确认框 |
 | 0327-D36 | `packages/client/ui-permission-presets/tests/permission-select.client.spec.tsx` | 核对会话批准方式和确认按钮的新名称 |
+| 0327-D61 | `packages/api/session-controller/src/types.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
+| 0327-D61 | `packages/api/session-controller/src/commands.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
+| 0327-D61 | `packages/api/session-controller/tests/commands-queue-attachment.host.spec.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
+| 0327-D61 | `packages/api/session-controller/tests/inbox-projection.client.spec.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
+| 0327-D61 | `packages/core/agent-loop/src/inbox.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
+| 0327-D61 | `packages/core/agent-loop/tests/inbox.spec.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
+| 0328-H2 | `docs/subsystems/attachment.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `docs/subsystems/attachment.zh.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `docs/subsystems/permission-presets.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `docs/subsystems/permission-presets.zh.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `docs/subsystems/schedule.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `docs/subsystems/schedule.zh.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/api/session-controller/src/commands.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/api/session-controller/src/types.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/api/session-controller/tests/commands-upload-file.host.spec.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/file-upload/src/client/contract.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/file-upload/src/client/runtime.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/file-upload/src/index.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/contract/input.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/input/facade.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/locales.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/queue/QueueDock.module.css` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/queue/queue-drag.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/service.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/tests/draft-attachment-retention.client.spec.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/core/agent/src/types.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H4 | `packages/client/ui-deliverables/src/changes.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/FileDiff.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/ReviewTab.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/changes-diff.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/changes-sources.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/changes-summary.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/host-read-store.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/index.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/tests/changes-diff.client.spec.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/tests/deliverables.client.spec.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/tests/review-tab.client.spec.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-primitives/src/client/DiffBlock.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-primitives/src/client/index.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H6 | `packages/client/ui-conversation/src/client/locales.ts` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
+| 0328-H6 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
+| 0328-H6 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
+| 0328-H6 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
+| 0328-H8 | `packages/client/ui-conversation/src/client/locales.ts` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
+| 0328-H8 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
+| 0328-H8 | `packages/client/ui-conversation/src/client/service.ts` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
+| 0328-H8 | `packages/client/ui-conversation/tests/draft-attachment-retention.client.spec.ts` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
+| 0328-H8 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
+| 0328-H10 | `packages/client/ui-deliverables/src/changes.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/src/client/changes-diff.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/src/client/changes-sources.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/src/client/changes-summary.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/src/client/host-read-store.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/src/client/index.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/tests/changed-files-hover.client.spec.tsx` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/tests/changes-diff.client.spec.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H12 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/src/client/chat/LongMessage.tsx` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/src/client/chat/UserContent.tsx` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/src/client/locale.ts` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/tests/chat-branch-tails.client.spec.tsx` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/tests/user-content.client.spec.tsx` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-primitives/src/client/markdown/MarkdownText.module.css` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-theme/src/styles/gradient-shadow-text.css` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H13 | `packages/client/ui-chat/src/client/chat/LongMessage.tsx` | 对话里搜到收起的长消息里时，把它展开 |
+| 0328-H13 | `packages/client/ui-chat/tests/user-content.client.spec.tsx` | 对话里搜到收起的长消息里时，把它展开 |
+| 0328-H16 | `packages/client/ui-chat/src/client/chat/LongMessage.tsx` | 只长出两行以内的用户消息不收起 |
+| 0328-H17 | `packages/client/ui-deliverables/src/client/ChangedFiles.module.css` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
+| 0328-H17 | `packages/client/ui-deliverables/src/client/ChangedFiles.tsx` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
+| 0328-H17 | `packages/client/ui-deliverables/src/client/Deliverables.tsx` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
+| 0328-H17 | `packages/client/ui-deliverables/src/client/index.ts` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
+| 0328-H17 | `packages/client/ui-deliverables/src/client/locales.ts` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
+| 0328-H17 | `packages/client/ui-deliverables/tests/changed-files-hover.client.spec.tsx` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
+| 0328-H17 | `packages/client/ui-deliverables/tests/deliverables.client.spec.tsx` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
+| 0328-F1 | `apps/web/tests/code-preview.e2e.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `apps/web/tests/snapshots/streaming-fence-highlight/mid-stream.expected.md` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `apps/web/tests/source-preview.perf.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `apps/web/tests/streaming-fence-highlight.e2e.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/src/client/index.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.module.css` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/src/client/markdown/code-theme.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/src/client/markdown/highlight.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/code-block.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/code-theme.client.spec.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/diff-fence.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/code-fences.settled.txt` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/code-fences.streaming.txt` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/fence-trailing-blank-lines.settled.txt` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/fence-trailing-blank-lines.streaming.txt` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/go-highlighting.client.spec.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/go-highlighting.worker.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/perl-highlighting.client.spec.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/read-block.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/streaming-code-block.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-sidebar-documentpreview/src/client/source/SourceBody.module.css` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-sidebar-documentpreview/src/client/source/editor.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-sidebar-documentpreview/tests/code-body.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-sidebar-documentpreview/tests/source-body.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-sidebar-documentpreview/tests/text-preview.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-theme/README.md` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-theme/README.zh.md` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-theme/src/client/styles.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-theme/src/styles/code.css` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F2 | `packages/client/locale/src/locales/de.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/en.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/es.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/fr.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/ja.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/pt.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/ru.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/zh.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-agent-preset/src/client/PresetGuideDialog.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-approval/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-chat/src/client/markdown-labels.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-chat/tests/fence-layers.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-chat/tests/fence-slot.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-chat/tests/reasoning-row.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-conversation/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-jobs/src/client/JobActivityViews.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-jobs/src/client/JobActivityViews.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-jobs/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plan/src/client/PlanPreview.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plugin-manager/src/client/BundleDetailSection.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plugin-manager/src/client/PluginManagerPage.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plugin-manager/src/client/PluginManagerPage.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plugin-manager/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plugin-manager/tests/components.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plugin-market/src/client/PluginDetailSection.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/README.md` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/README.zh.md` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/CodeFrame.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/CodeFrame.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/DetailDocument.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/DiffBlock.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/DiffBlock.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/ReadBlock.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/ReadBlock.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/SearchBlock.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/TerminalBlock.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/code-fold.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/index.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/markdown/diff-fence.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/markdown/diff-lines.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/markdown/diff-lines.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/code-card-controls.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/detail-document.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/diff-block.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/diff-fence.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/labels.client.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/read-block.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/terminal-block-styles.client.spec.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/terminal-block.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-sidebar-documentpreview/src/client/SummaryPreview.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-sidebar-documentpreview/src/client/code/CodeBody.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-sidebar-documentpreview/src/client/code/CodeBody.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-sidebar-documentpreview/src/client/markdown/MarkdownBody.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-sidebar-documentpreview/tests/markdown-body.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/components/QuestionToolRow.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/components/ToolDetails.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/components/ToolIo.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/components/ToolIo.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/components/ToolRow.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/components/ToolRow.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/models/diff-card-model.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/models/primitive-labels.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/models/read-card-model.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/models/terminal-card-model.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/toolviews/bash-sample.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/toolviews/bash-sample.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/ask-question-row.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/diff-card.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/read-card.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/search-card.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/terminal-card.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/tool-row-styles.client.spec.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/tool-row.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-user-questions/src/client/QuestionComposer.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-cot-translation/src/client/TranslationBody.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-cot-translation/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-forge/src/client/ReviewThreads.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-forge/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-forge/src/client/review-page/ReviewDetail.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-stats/src/client/StatsTable.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-stats/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/timeline/src/client/Markdown.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/timeline/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/extensions/ui-cordis/src/client/CordisDefineRow.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F3 | `packages/client/ui-primitives/src/client/TerminalBlock.module.css` | 外壳对稿子：行距、退出码、失败输出的红字、读文件里的粗细 |
+| 0328-F3 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.module.css` | 外壳对稿子：行距、退出码、失败输出的红字、读文件里的粗细 |
+| 0328-F3 | `packages/client/ui-primitives/src/client/markdown/diff-lines.module.css` | 外壳对稿子：行距、退出码、失败输出的红字、读文件里的粗细 |
+| 0328-F3 | `packages/client/ui-primitives/src/client/markdown/highlight.ts` | 外壳对稿子：行距、退出码、失败输出的红字、读文件里的粗细 |
+| 0328-F3 | `packages/client/ui-tool/src/client/tool/components/ToolIo.module.css` | 外壳对稿子：行距、退出码、失败输出的红字、读文件里的粗细 |
+| 0328-F5 | `apps/web/tests/window-drag-coverage.e2e.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/de.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/en.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/es.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/fr.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/ja.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/pt.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/ru.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/zh.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-chat/src/client/chat/AssistantMarkdown.module.css` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-chat/src/client/markdown-labels.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-plan/src/client/PlanPreview.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/icons/artwork.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/icons/index.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/index.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.module.css` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/MarkdownText.module.css` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/TableChart.module.css` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/TableChart.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/plain-text.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/table-data.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/math-edge-cases.settled.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/math-edge-cases.streaming.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-header-only.settled.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-header-only.streaming.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-wide-and-blockquote.settled.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-wide-and-blockquote.streaming.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-with-alignment.settled.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-with-alignment.streaming.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/markdown-table.client.spec.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-sidebar-documentpreview/src/client/SummaryPreview.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-sidebar-documentpreview/src/client/markdown/MarkdownBody.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-theme/src/styles/code.css` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-tool/src/client/tool/models/primitive-labels.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-user-questions/src/client/QuestionComposer.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F4 | `packages/client/locale/src/locales/de.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/locale/src/locales/en.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/locale/src/locales/es.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/locale/src/locales/fr.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/locale/src/locales/ja.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/locale/src/locales/pt.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/locale/src/locales/ru.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/locale/src/locales/zh.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-chat/src/client/apply.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-chat/src/client/contract/slots.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/CodeFrame.module.css` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/CodeFrame.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/ReadBlock.module.css` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/ReadBlock.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/code-fold.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/code-fragment.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/index.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.module.css` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/markdown/CodeLines.module.css` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/markdown/CodeLines.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/markdown/TableChart.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/code-card-controls.client.spec.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/code-fragment.client.spec.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/code-fences.settled.txt` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/code-fences.streaming.txt` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/fence-trailing-blank-lines.settled.txt` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/fence-trailing-blank-lines.streaming.txt` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/lists-tight-loose-nested.settled.txt` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/lists-tight-loose-nested.streaming.txt` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/math-edge-cases.streaming.txt` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/highlight-viewport.client.spec.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/labels.client.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-sidebar-documentpreview/src/client/code/CodeFragment.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-sidebar-documentpreview/src/client/code/index.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-sidebar-documentpreview/src/client/document/contract.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-sidebar-documentpreview/src/client/document/registry.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-sidebar-documentpreview/src/client/index.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-sidebar-documentpreview/src/client/markdown/MarkdownBody.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-sidebar-documentpreview/src/client/markdown/index.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-sidebar-documentpreview/tests/apply.client.spec.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-sidebar-documentpreview/tests/text-preview.client.spec.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-tool/src/client/tool/components/QuestionToolRow.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-tool/src/client/tool/components/ToolRow.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-tool/tests/chat-ptc-subcalls.client.spec.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F7 | `packages/client/ui-primitives/src/client/code-fold.tsx` | 看着写出来的长代码写完保持展开，旧对话里的才先收着 |
+| 0328-F7 | `packages/client/ui-primitives/src/client/code-fragment.tsx` | 看着写出来的长代码写完保持展开，旧对话里的才先收着 |
+| 0328-F7 | `packages/client/ui-primitives/tests/code-card-controls.client.spec.tsx` | 看着写出来的长代码写完保持展开，旧对话里的才先收着 |
+| 0328-F7 | `packages/client/ui-primitives/tests/code-fragment.client.spec.tsx` | 看着写出来的长代码写完保持展开，旧对话里的才先收着 |
+| 0328-F8 | `packages/client/ui-chat/src/client/chat/AssistantMarkdown.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-chat/src/client/chat/ChatNodeSeat.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-chat/src/client/chat/ContextBody.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-chat/src/client/chat/UserContent.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-chat/src/client/markdown-labels.ts` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-chat/tests/user-content.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/CodeFrame.module.css` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/CodeFrame.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/TerminalBlock.module.css` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/index.ts` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/markdown/JsonBlock.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/tests/markdown-test-components.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/tests/markdown.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/src/client/contract/slots.ts` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/src/client/tool/command-actions.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/src/client/tool/toolviews/bash-sample.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/tests/coverage-tails.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/tests/preparing-rows.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/tests/terminal-card.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/tests/toolview-slot.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F9 | `packages/client/ui-primitives/README.md` | 共用外壳的说明跟上：看着写出来的保持展开，命令的操作按钮 |
+| 0328-F9 | `packages/client/ui-primitives/README.zh.md` | 共用外壳的说明跟上：看着写出来的保持展开，命令的操作按钮 |
+| 0328-F9 | `packages/client/ui-primitives/src/client/markdown/JsonBlock.tsx` | 共用外壳的说明跟上：看着写出来的保持展开，命令的操作按钮 |
+| 0328-F10 | `packages/client/ui-primitives/src/client/markdown/JsonBlock.tsx` | 按带类型的检查规则改两处写法 |
+| 0328-F10 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.tsx` | 按带类型的检查规则改两处写法 |
+| 0328-F11 | `packages/client/ui-sidebar-documentpreview/tests/document-preview-license-bundle.client.spec.ts` | 成品包测试的替身补上取代码颜色的函数 |
+| 0328-F12 | `packages/client/ui-primitives/src/client/code-fragment.tsx` | 在对话里搜到盖住的 Markdown 下半截时先展开 |
+| 0328-F12 | `packages/client/ui-primitives/tests/code-fragment.client.spec.tsx` | 在对话里搜到盖住的 Markdown 下半截时先展开 |
+| 0328-F13 | `packages/client/ui-primitives/src/client/code-fragment.tsx` | 搜到盖住的内容时按平常的更新展开，去掉同步刷新 |
+| 0328-F13 | `packages/client/ui-primitives/tests/code-fragment.client.spec.tsx` | 搜到盖住的内容时按平常的更新展开，去掉同步刷新 |
+| 0328-F14 | `packages/experimental/timeline/tests/panel.client.spec.tsx` | 时间线测试的替身用真的界面件打底，词条带上共用的 |
+| 0328-H20 | `packages/client/ui-deliverables/src/client/ChangedFiles.module.css` | 改动文件卡的样式选择器照规矩写 |
+| 0328-F15 | `packages/client/ui-primitives/src/client/TerminalBlock.module.css` | 窄卡里命令单独占一行，不再被目录和按钮挤成一行一个字 |
 
 ## 删除
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-E2 | `apps/web/tests/expected/goal-bar/active.expected.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `apps/web/tests/expected/goal-bar/blocked.expected.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `apps/web/tests/expected/goal-bar/inactive.expected.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `apps/web/tests/goal-bar.e2e.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `apps/web/tests/goal-bar.overlay.yml` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-conversation/src/client/skeleton/TodoPanel.module.css` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-conversation/src/client/skeleton/TodoPanel.tsx` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-conversation/tests/todo-panel.client.spec.tsx` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/src/client/GoalBar.module.css` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/src/client/GoalBar.tsx` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/src/client/slots.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/tests/goalbar.client.spec.tsx` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E1 | `packages/client/ui-chat/src/client/assets/running-whale@2x.png` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/chat/RunningWhaleTail.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/tests/running-whale-tail.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
 | 0307-C1 | `.github/` | 上游 GitHub 自动化与仓库配置 |
 | 0307-C1 | `.gitlab-ci.yml` | 上游 GitLab 流水线 |
 | 0307-C1 | `apps/desktop-publisher/tests/workflow.spec.ts` | 上游桌面发布工作流测试 |
@@ -2748,12 +3306,24 @@
 | 0327-D1 | `apps/web/tests/message-feedback-protocol.snapshot.ts` | 赞踩和 /feedback 的用例、快照 |
 | 0327-D1 | `apps/web/tests/message-feedback.e2e.ts` | 赞踩和 /feedback 的用例、快照 |
 | 0327-D1 | `snapshots/web/seeded-history/feedback-row.expected.md` | 赞踩和 /feedback 的用例、快照 |
+| 0328-F1 | `packages/client/ui-theme/src/styles/shiki.css` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F2 | `packages/client/ui-primitives/src/client/CodeCard.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/CodeToolbar.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/CommandText.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/CommandText.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/command-text.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/markdown/JsonBlock.module.css` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
 
 ## 生成物
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 0328-G11 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成：画布组件正文多了定时任务详情 |
+| 0328-G11 | `pnpm-lock.yaml` | 打开桥依赖定时任务的两个包 |
+| 0328-G8 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成：请求插槽、收尾和分隔行的操作位、计划那行 |
 | 0328-E00 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：权限档和定时任务的新接口 |
+| 0328-E3 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E2 | `pnpm-lock.yaml` | 胶囊读后台任务、目标、子 agent 投影的依赖 |
 | 0307-P1 | `pnpm-lock.yaml` | 私有身份包 |
 | 0307-P1 | `docs/config-catalog.md` | 私有身份包的 ESM 源入口 |
 | 0307-P1 | `docs/config-catalog.zh.md` | 私有身份包的 ESM 源入口 |
@@ -3138,7 +3708,17 @@
 | 0327-DL7 | `docs/subsystems/workspace.zh.md` | 重新生成：createInDirectory 的说明 |
 | 0327-DL7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：prefill 与 atPrompt |
 | 0327-D22 | `pnpm-lock.yaml` | 桌面包加 selfsigned 开发依赖 |
+| 0328-T2 | `pnpm-lock.yaml` | 目录树依赖终端的契约 |
+| 0328-T3 | `pnpm-lock.yaml` | 目录树依赖对话选择器、引用的写法 |
+| 0328-T4 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：insertInDirectory、lightDrop、目录树的新方法 |
+| 0328-T4 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：insertInDirectory、lightDrop、目录树的新方法 |
+| 0328-T5 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：editingCommand |
 | 0327-L12 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：计划页签登记和各登记处的行号 |
+| 0328-H2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：各登记处的行号 |
+| 0328-H2 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：takeBackQueued 与 restage |
+| 0328-H5 | `pnpm-lock.yaml` | 对话接入包加改动文件卡的开发依赖 |
+| 0328-M2 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：几组合到一起后的接口 |
+| 0328-F6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话里显示一小段文件的插槽 |
 
 ## 迁走
 

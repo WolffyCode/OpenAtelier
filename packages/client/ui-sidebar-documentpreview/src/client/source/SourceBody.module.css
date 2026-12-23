@@ -61,7 +61,7 @@
 
 .editor :global(.cm-editor) {
   height: 100%;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-code-foreground);
   background: transparent;
   font: var(--dsw-font-markdown-code-block);
 }
@@ -205,20 +205,6 @@
     background: var(--dsw-alias-interactive-bg-hover);
   }
 }
-
-.editor :global(.tok-keyword) { color: var(--shiki-token-keyword); }
-.editor :global(.tok-comment) { color: var(--shiki-token-comment); }
-.editor :global(.tok-string),
-.editor :global(.tok-string2) { color: var(--shiki-token-string); }
-.editor :global(.tok-number),
-.editor :global(.tok-bool),
-.editor :global(.tok-atom),
-.editor :global(.tok-typeName),
-.editor :global(.tok-className) { color: var(--shiki-token-constant); }
-.editor :global(.tok-punctuation),
-.editor :global(.tok-operator) { color: var(--shiki-token-punctuation); }
-.editor :global(.tok-link) { color: var(--shiki-token-link); }
-.editor :global(.tok-function) { color: var(--shiki-token-function); }
 
 .editor [data-textpreview-mark] {
   animation: reveal-line 2s ease-in forwards;

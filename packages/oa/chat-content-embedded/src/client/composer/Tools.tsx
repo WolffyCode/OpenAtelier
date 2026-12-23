@@ -43,7 +43,7 @@ function Attach({ bar, snapshot, model }: {
         <Icon name="lucide/image" size={15} />{t('images')}</button>
       <button className={css.attachItem} disabled={!picker.enabled} role="menuitem" type="button" onClick={() => { pick(bar.fileInputRef.current) }}><Icon name="lucide/file-text" size={15} />{t('files')}</button>
       {plan && model && <button type="button" className={css.attachItem} role="menuitemcheckbox" aria-checked={plan.currentValue === true}
-        disabled={snapshot?.isSaving || snapshot?.isChangingDirectory} onClick={() => {
+        disabled={!snapshot?.canSetSwitches} onClick={() => {
           model.setSwitch(plan.id, plan.currentValue !== true)
           setOpen(false)
         }}><Icon name="lucide/square-check" size={15} />{t('planMode')}</button>}

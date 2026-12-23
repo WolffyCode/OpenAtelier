@@ -58,7 +58,7 @@ describe('docked composer seat styles', () => {
       expect(base, name).toMatch(new RegExp(`${name}:\\s*initial;`))
     }
     // The seat is the composer's only shared ancestor; no descendant of it reads either measurement.
-    for (const file of ['InputBar.module.css', 'TodoPanel.module.css', 'ContextMeter.module.css', 'ConversationRoot.module.css']) {
+    for (const file of ['InputBar.module.css', 'ContextMeter.module.css', 'ConversationRoot.module.css']) {
       const readers = [...readStyles(`../src/client/skeleton/${file}`).matchAll(/var\(--dsh-(?:composer-height|conversation-viewport-height)/g)]
       expect(readers, file).toEqual([])
     }

@@ -1,4 +1,4 @@
-/** Consumer-local command wrapping and collapsed summary declarations; jsdom has no layout. */
+/** Collapsed summary declarations; jsdom has no layout. */
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -15,22 +15,6 @@ function declarations(selector: string, sheet = declarationText): string[] {
   if (rule === null) throw new Error(`Stylesheet has no \`${selector}\` rule`)
   return (rule[1] ?? '').split(';').map(part => part.trim()).filter(Boolean)
 }
-
-describe('expanded command wrapping', () => {
-  it.each([
-    ['../src/client/tool/toolviews/bash-sample.module.css', '.terminal', '--dsl-terminal-command-whitespace'],
-    ['../src/client/tool/toolviews/bash-sample.module.css', '.commandInput', '--dsl-command-whitespace'],
-    ['../src/client/tool/components/ToolRow.module.css', '.terminalBody', '--dsl-terminal-command-whitespace'],
-  ] as const)('%s opts %s into command wrapping only', (path, selector, property) => {
-    const sheet = readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
-      .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    expect(declarations(selector, sheet)).toContain(`${property}: pre-wrap`)
-    expect(sheet).not.toContain('--dsl-terminal-line-whitespace')
-    expect(declarations('.summary', sheet)).toEqual(expect.arrayContaining([
-      'white-space: nowrap', 'overflow: hidden', 'text-overflow: ellipsis',
-    ]))
-  })
-})
 
 describe('ToolRow.module.css summary line', () => {
   it.each([

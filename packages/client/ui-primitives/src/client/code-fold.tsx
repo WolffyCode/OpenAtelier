@@ -1,0 +1,101 @@
+/** The one rule for long code: the head and tail stay, the middle opens on request, and what is being read stays put. */
+import { useCallback, useState, type ReactNode, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
+import type { CodeToolbarLabels } from './CodeFrame.tsx'
+import css from './CodeFrame.module.css'
+
+/** Lines a long block shows before its middle is opened: half from its head, half from its tail. */
+export const CODE_MAX_LINES = 16
+
+/** Fewer hidden lines than this are shown, since the control that would open them takes a line itself. */
+export const MIN_HIDDEN_LINES = 5
+
+/** Where a block's middle is hidden, and whether the reader opened it. */
+export interface CodeFold {
+  /** Whether the block is long enough to hide its middle. */
+  readonly canFold: boolean
+  readonly expanded: boolean
+  /** Lines between the head and the tail. */
+  readonly hidden: number
+  /** Lines shown before the hidden ones. */
+  readonly headLines: number
+  /** Lines shown after the hidden ones. */
+  readonly tailLines: number
+  readonly toggle: () => void
+}
+
+/** The nearest ancestor that scrolls vertically; undefined when nothing around the element scrolls. */
+function scrollportOf(element: Element): Element | undefined {
+  for (let parent = element.parentElement; parent !== null; parent = parent.parentElement) {
+    const { overflowY } = getComputedStyle(parent)
+    const canScroll = overflowY === 'auto' || overflowY === 'scroll'
+    if (canScroll && parent.scrollHeight > parent.clientHeight) return parent
+  }
+  return undefined
+}
+
+/**
+ * Change a block's height while one of its edges stays where it is on screen.
+ * @param element - the block, or the part of it whose edge is held.
+ * @param edge - the edge the reader is looking at.
+ * @param change - the state change that alters the height.
+ */
+export function keepInPlace(element: Element | null, edge: 'top' | 'bottom', change: () => void): void {
+  if (element === null) {
+    change()
+    return
+  }
+  const before = element.getBoundingClientRect()[edge]
+  flushSync(change)
+  const moved = element.getBoundingClientRect()[edge] - before
+  if (moved === 0) return
+  const scrollport = scrollportOf(element)
+  if (scrollport !== undefined) scrollport.scrollTop += moved
+}
+
+/**
+ * Track whether a block's middle is open. Opening keeps the block's top in place; closing keeps its end. A block that
+ * was read while it was being written stays open when it is finished, so nothing jumps; one met finished starts closed.
+ * @param root - the block.
+ * @param total - lines in the block.
+ * @param isLive - whether it is still being written; its lines are then all shown.
+ * @param maxLines - lines shown while the middle is hidden.
+ * @returns the fold and its toggle.
+ */
+export function useCodeFold(
+  root: RefObject<Element | null>, total: number, isLive: boolean, maxLines: number = CODE_MAX_LINES,
+): CodeFold {
+  const [expanded, setExpanded] = useState(isLive)
+  const toggle = useCallback(() => {
+    keepInPlace(root.current, expanded ? 'bottom' : 'top', () => { setExpanded(!expanded) })
+  }, [expanded, root])
+  const hidden = total - maxLines
+  const headLines = Math.ceil(maxLines / 2)
+  return {
+    canFold: !isLive && hidden >= MIN_HIDDEN_LINES, expanded, hidden, headLines, tailLines: maxLines - headLines, toggle,
+  }
+}
+
+/**
+ * Render a block's lines with the middle hidden or open.
+ * @param fold - the block's fold.
+ * @param total - lines in the block.
+ * @param labels - localized words of the control.
+ * @param renderLines - renders the lines from `start` up to `end`.
+ * @returns the lines and, for a long block, the control between or after them.
+ */
+export function foldedLines(
+  fold: CodeFold,
+  total: number,
+  labels: Pick<CodeToolbarLabels, 'expandRestLabel' | 'collapseRestLabel'>,
+  renderLines: (start: number, end: number) => ReactNode,
+): ReactNode {
+  if (!fold.canFold) return renderLines(0, total)
+  const control = (
+    <button type="button" className={css.rest} aria-expanded={fold.expanded} onClick={fold.toggle}>
+      {fold.expanded ? labels.collapseRestLabel : labels.expandRestLabel(fold.hidden)}
+    </button>
+  )
+  if (fold.expanded) return <>{renderLines(0, total)}{control}</>
+  return <>{renderLines(0, fold.headLines)}{control}{renderLines(total - fold.tailLines, total)}</>
+}

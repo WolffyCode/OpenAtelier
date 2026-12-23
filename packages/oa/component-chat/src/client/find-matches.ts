@@ -1,0 +1,167 @@
+/** Where a text stands in a transcript, and the marks the browser paints over it without changing the document. */
+import './find-marks.css'
+
+/** Elements whose text reads as one line, whatever is bold, linked or colored in it. */
+const BLOCKS = 'p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, summary, button, div'
+/** What stands in a transcript without being part of the conversation: times, the loading of history, the running line. */
+const OUTSIDE = '[data-clock], [data-chat-history], [data-chat-running], [aria-hidden="true"], [hidden]:not([hidden="until-found"]), svg, style, script'
+
+/** One text node and where it starts in the text of its block. */
+interface Piece { readonly node: Text; readonly start: number }
+
+/** Lower case, unless that changes the length and with it every place in the text. */
+function folded(text: string): string {
+  const lower = text.toLowerCase()
+  return lower.length === text.length ? lower : text
+}
+
+/** Add the places of a text in one block. */
+function collect(pieces: readonly Piece[], words: string, ranges: Range[]): void {
+  const text = folded(pieces.map(piece => piece.node.data).join(''))
+  // Matches come in order, so each is looked for from where the one before ended: a long code block has a node per token.
+  let index = 0
+  const pieceAt = (place: number): Piece | undefined => {
+    while ((pieces[index + 1]?.start ?? Infinity) <= place) index += 1
+    return pieces[index]
+  }
+  for (let at = text.indexOf(words); at !== -1; at = text.indexOf(words, at + words.length)) {
+    const end = at + words.length
+    const first = pieceAt(at)
+    const last = pieceAt(end - 1)
+    if (first === undefined || last === undefined) continue
+    const range = document.createRange()
+    range.setStart(first.node, at - first.start)
+    range.setEnd(last.node, end - last.start)
+    ranges.push(range)
+  }
+}
+
+/**
+ * Find a text, without regard to case, also in what is folded away.
+ * @param root - the transcript.
+ * @param query - what to find.
+ * @returns every place it stands in, from the top.
+ */
+export function findMatches(root: Element, query: string): Range[] {
+  const words = folded(query)
+  if (words.trim() === '') return []
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node =>
+    node instanceof Element && node.matches(OUTSIDE) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+  const ranges: Range[] = []
+  let block: Element | null = null
+  let pieces: Piece[] = []
+  let length = 0
+  while (walker.nextNode() !== null) {
+    const node = walker.currentNode
+    if (!(node instanceof Text)) continue
+    const owner = node.parentElement?.closest(BLOCKS) ?? null
+    if (owner !== block) {
+      collect(pieces, words, ranges)
+      block = owner
+      pieces = []
+      length = 0
+    }
+    pieces.push({ node, start: length })
+    length += node.data.length
+  }
+  collect(pieces, words, ranges)
+  return ranges
+}
+
+/**
+ * Code whose text is not in the document until the reader opens it: a whole block, or the middle of a long one, whose
+ * button stands between its head and its tail. A button at the end only uncovers text that is there.
+ */
+const FOLDED_CODE = '[data-code-closed], :is([data-code-block-content], [data-diff]) button[aria-expanded="false"]:not(:last-child)'
+
+/**
+ * Tell whether a transcript has code no search can look into.
+ * @param root - the transcript.
+ * @returns whether some code is folded away.
+ */
+export function hasFoldedCode(root: Element): boolean {
+  return root.querySelector(FOLDED_CODE) !== null
+}
+
+/** Names of the marks in the stylesheet. The browser keeps one set of each for the whole page. */
+const MARKS = { every: 'oa-chat-find', current: 'oa-chat-find-current' } as const
+
+function markOf(name: string, priority: number): Highlight {
+  const known = CSS.highlights.get(name)
+  if (known !== undefined) return known
+  const mark = new Highlight()
+  mark.priority = priority
+  CSS.highlights.set(name, mark)
+  return mark
+}
+
+/**
+ * Mark matches. Other cards may have marks of their own at the same time.
+ * @param matches - every place to mark.
+ * @param current - the one the reader is at.
+ * @returns takes these marks away again.
+ */
+export function markMatches(matches: readonly Range[], current: Range | undefined): () => void {
+  const every = markOf(MARKS.every, 0)
+  const only = markOf(MARKS.current, 1)
+  for (const match of matches) every.add(match)
+  if (current !== undefined) only.add(current)
+  return () => {
+    for (const match of matches) every.delete(match)
+    if (current !== undefined) only.delete(current)
+  }
+}
+
+/**
+ * Tell what folds the match away to open, as the browser's own find does. The transcript also stops following its end.
+ * @param match - where the reader goes.
+ */
+export function revealMatch(match: Range): void {
+  match.startContainer.parentElement?.dispatchEvent(new Event('beforematch', { bubbles: true }))
+}
+
+/** The nearest element that scrolls a part of a transcript, within the card's content. */
+function scrollerOf(part: Element | null, body: Element): HTMLElement | undefined {
+  for (let element = part; element instanceof HTMLElement && element !== body; element = element.parentElement) {
+    if (element.scrollHeight > element.clientHeight && /auto|scroll/u.test(getComputedStyle(element).overflowY)) return element
+  }
+  return undefined
+}
+
+/**
+ * Bring a match to the middle of what scrolls it.
+ * @param match - where the reader goes.
+ * @param body - the card's content around the transcript.
+ */
+export function centerMatch(match: Range, body: Element): void {
+  const scroller = scrollerOf(match.startContainer.parentElement, body)
+  if (scroller === undefined) return
+  const frame = scroller.getBoundingClientRect()
+  const place = match.getBoundingClientRect()
+  // The canvas draws the card at its zoom, and scrolling counts without it.
+  const zoom = frame.height / scroller.offsetHeight
+  scroller.scrollTop += (place.top + place.height / 2 - frame.top - frame.height / 2) / zoom
+}
+
+/** Set on a transcript that leaves room above its first message; the stylesheet has the room. */
+const ROOM = 'data-oa-chat-find-room'
+
+/**
+ * Leave room for the search bar above the first message. What the reader is at stays in place, except at the very top,
+ * where the first message comes down from under the bar.
+ * @param transcript - the messages.
+ * @param body - the card's content around them.
+ * @returns takes the room away again.
+ */
+export function makeRoom(transcript: HTMLElement, body: Element): () => void {
+  const change = (hasRoom: boolean): void => {
+    const scroller = scrollerOf(transcript, body)
+    const before = transcript.offsetHeight
+    const place = scroller?.scrollTop ?? 0
+    transcript.toggleAttribute(ROOM, hasRoom)
+    // From where it was: at the end, the browser has moved it already.
+    if (scroller !== undefined && place > 0) scroller.scrollTop = place + transcript.offsetHeight - before
+  }
+  change(true)
+  return () => { change(false) }
+}

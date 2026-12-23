@@ -80,13 +80,8 @@ export interface Observation {
   release(): Promise<void>
 }
 
-type Queue = ReturnType<Official['agentQueue']>
-
 /** A message in an agent's queue, from the user or from another part of the daemon. */
 export type QueuedItem = Result<'listAgentQueue'>['items'][number]
-
-/** An agent's queue as the client keeps it. */
-export type QueueState = NonNullable<ReturnType<Queue['getSnapshot']>['data']>
 
 /** The switches an agent describes for the model it runs. */
 export type Controls = NonNullable<AgentSnapshot['controls']>
@@ -103,7 +98,7 @@ export type ObservedEvent = 'providers_snapshot_update' | 'agent.provider_subage
 /** A subagent as the daemon lists it. */
 export type Subagent = Pick<
   Result<'listProviderSubagents'>['subagents'][number],
-  'id' | 'parentSubagentId' | 'title' | 'description' | 'status' | 'createdAt' | 'updatedAt' | 'toolCallId'
+  'id' | 'parentSubagentId' | 'title' | 'subtitle' | 'description' | 'status' | 'createdAt' | 'updatedAt' | 'toolCallId'
 >
 
 /** A command an agent left running. */
@@ -162,10 +157,7 @@ export interface PaseoClient {
     images?: { data: string; mimeType: string }[]
     attachments?: ConversationText[]
   }): Promise<unknown>
-  agentQueue(agentId: string): Pick<Queue, 'subscribe' | 'getSnapshot' | 'read'>
   listAgentQueue(agentId: string): Promise<{ readonly items: readonly QueuedItem[]; readonly held: boolean }>
-  withdrawAgentQueueItem(agentId: string, messageId: string): Promise<{ readonly withdrawn: boolean }>
-  promoteAgentQueueItem(agentId: string, messageId: string, activeTurnBehavior: 'steer' | 'interrupt'): Promise<{ readonly promoted: boolean }>
   /** Closes the agent's process and opens it again from its history. */
   refreshAgent(agentId: string): Promise<unknown>
   /** Answers with a notice when the turn that runs goes on in the mode before. */

@@ -1,14 +1,14 @@
 /** Messages waiting for the turn to end, on the queue strip DSH shows for its own. */
-import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Context } from '@deepseek-ai/cordis'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InboxWireState } from '@deepseek-ai/dsh-agent/types'
 import type { QueueAction, SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { MessageId as StripItemId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
-import type { MessageId, QueuedMessage, SessionEntry, SessionRef, WhenBusy } from '@openatelier/agent-contracts/public'
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
+import type { MessageId, QueueChange, QueuedMessage, SessionEntry, SessionRef, SessionState, WhenBusy } from '@openatelier/agent-contracts/public'
 import { explained, type Translate } from '../errors.ts'
 import { jsonOf, messageContent } from '../transcript/message.ts'
-import type { AgentDeliveries } from './deliveries.ts'
 import type { SessionTrust } from './trust.ts'
 
 /**
@@ -30,6 +30,11 @@ export function whenBusyOf(entry: SessionEntry | undefined, mode: 'queue' | 'ste
  * @returns the strip's rows.
  */
 export function inboxOf(queue: readonly QueuedMessage[], requestOf: (message: MessageId) => SessionRequestId | undefined): InboxWireState {
+  const handedOver: Record<string, 'sending' | 'unclear'> = {}
+  for (const { messageId, isSending, isUnclear } of queue) {
+    if (isSending === true) handedOver[messageId] = 'sending'
+    if (isUnclear === true) handedOver[messageId] = 'unclear'
+  }
   return {
     'next-step': [],
     'next-turn': queue.map(({ messageId, prompt }) => {
@@ -39,6 +44,7 @@ export function inboxOf(queue: readonly QueuedMessage[], requestOf: (message: Me
         source: rpcId === undefined ? { kind: 'user' } : { kind: 'user', rpcId },
       }
     }),
+    ...Object.keys(handedOver).length === 0 ? {} : { handedOver },
   }
 }
 
@@ -47,41 +53,40 @@ export class AgentQueue {
   /**
    * @param ctx - scope with the directory's Remote namespaces mounted.
    * @param refOf - a Session's address in the directory.
-   * @param deliveries - sends a changed message.
+   * @param stateOf - the queue as the user sees it.
    * @param translate - copy of this package.
    * @param trust - asks about a directory that brings more than the user agreed to.
    */
   constructor(
     private readonly ctx: Context, private readonly refOf: (session: SessionId) => SessionRef,
-    private readonly deliveries: AgentDeliveries, private readonly translate: Translate,
-    private readonly trust: Pick<SessionTrust, 'retry'>,
+    private readonly stateOf: (session: SessionId) => Pick<SessionState, 'queue' | 'queueRevision'> | undefined,
+    private readonly translate: Translate, private readonly trust: Pick<SessionTrust, 'retry'>,
   ) {}
 
   /**
-   * Take a waiting message back, send it now or change its text. An agent cannot change one that waits, so the changed
-   * one waits behind the others. The strip offers no change of a message with images.
-   * @param entry - its Session.
+   * Take a waiting message back, send it now or give it another place.
    * @param session - the Session's id in `ctx.sessions`.
-   * @param message - the message.
+   * @param itemId - the message.
    * @param action - what to do with it.
-   * @returns once the agent did; rejects with the reason in the user's words.
+   * @returns once the directory did; rejects with `session/queue-item-not-found` when the message is being sent, was sent
+   *   or the order is another one by now, and with the reason in the user's words otherwise.
    */
-  async update(entry: SessionEntry, session: SessionId, message: MessageId, action: QueueAction): Promise<void> {
-    const { oaConversation } = this.ctx.remote
-    const ref = this.refOf(session)
-    if (action.kind === 'steer') {
-      const how = entry.actions.includes('steer') ? 'steer' : 'interrupt'
-      const promoted = await this.trust.retry(session, () => oaConversation.promote(ref, message, how))
-      if (!promoted.ok) throw explained(promoted.error, this.translate)
-      return
+  async update(session: SessionId, itemId: StripItemId, action: QueueAction): Promise<void> {
+    const messageId = brandString<MessageId>(itemId)
+    const gone = (): RemoteError => new RemoteError('session/queue-item-not-found', 'the queue changed', { itemId })
+    const { queue = [], queueRevision: revision } = this.stateOf(session) ?? {}
+    let change: QueueChange = { messageId, kind: 'remove' }
+    if (action.kind === 'steer') change = { messageId, kind: 'steer' }
+    if (action.kind === 'move') {
+      const { order, to } = action
+      const isSameOrder = queue.length === order.length && queue.every((item, index) => item.messageId === String(order[index]))
+      if (!isSameOrder || revision === undefined) throw gone()
+      change = { messageId, kind: 'move', to, revision }
     }
-    const withdrawn = await oaConversation.withdraw(ref, message)
-    if (!withdrawn.ok) throw explained(withdrawn.error, this.translate)
-    if (action.kind === 'remove') return
-    const text = action.content.map(block => block.text).join('\n')
-    const requestId = brandString<SessionRequestId>(randomUUID())
-    const sent = await this.deliveries.send(session, requestId, { text, whenBusy: 'queue', isFromQueue: true }, undefined)
-    // The message was taken back already, so its new text goes to the composer.
-    if (!sent.ok) this.deliveries.giveBack(session, text)
+    // Sending may start the agent, which then runs what its directory brings.
+    const result = await this.trust.retry(session, () => this.ctx.remote.oaConversation.changeQueue(this.refOf(session), change))
+    if (result.ok) return
+    const failure: string = result.error.code
+    throw failure === 'oa/stale' ? gone() : explained(result.error, this.translate)
   }
 }

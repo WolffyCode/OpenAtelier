@@ -6,8 +6,11 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { FileUploadValue } from '@deepseek-ai/dsh-client-file-upload/client'
 import { makeTranslate, SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
+import type { SessionFace } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ComposerBlockRegistry } from '../src/client/input/blocks.ts'
 import { InputHub } from '../src/client/input/hub.ts'
 import { ConversationController } from '../src/client/service.ts'
@@ -314,5 +317,78 @@ describe('submitted attachments', () => {
     } finally {
       await b.runtime.dispose()
     }
+  })
+})
+
+describe('a queued message moved into the composer', () => {
+  const itemId = brandString<MessageId>('queued')
+  const image = { attachmentId: AttachmentId(`sha256:${'c'.repeat(64)}`), mediaType: 'image/png' as const, name: 'pic.png', bytes: 1, width: 1, height: 1 }
+  const { file } = uploadValue('notes.txt')
+  const text = 'line one\n\n> quoted\n@src/a.ts'
+  const message = {
+    id: itemId, role: 'user' as const, source: { kind: 'user' as const },
+    content: [{ type: 'file' as const, attachment: file }, { type: 'image' as const, attachment: image }, { type: 'text' as const, text }],
+  }
+  /** A bench whose Host still has the bytes of what the message carries. */
+  async function queued() {
+    const b = await bench()
+    const updateQueue = vi.fn<SessionFace['updateQueue']>().mockResolvedValue({ ok: true, value: { accepted: true } })
+    const binding = b.runtime.sessions.binding(SESSION)!
+    binding.session.updateQueue = updateQueue
+    b.runtime.fileUpload.restage = vi.fn(() => Promise.resolve({ ok: true as const, value: [uploadValue('notes.txt')] }))
+    b.runtime.ctx.provide('uiConversation', { imageUrl: () => Promise.resolve('blob:pic') } as never)
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(Uint8Array.of(9)))))
+    onTestFinished(async () => {
+      vi.unstubAllGlobals()
+      await b.runtime.dispose()
+    })
+    const held = () => b.root.resolveDraftAttachments(b.shell.snapshot.attachmentIds)
+    return { ...b, binding, updateQueue, held }
+  }
+
+  it('brings its text, files and images in their order before it leaves the queue', async () => {
+    const b = await queued()
+    b.updateQueue.mockImplementationOnce(() => {
+      expect(b.shell.snapshot).toMatchObject({ draft: text, isTakenBack: true })
+      return Promise.resolve({ ok: true, value: { accepted: true } })
+    })
+    expect(await b.root.takeBackQueued(b.binding, message)).toBe('taken')
+    expect(b.updateQueue).toHaveBeenCalledExactlyOnceWith(itemId, { kind: 'remove' })
+    expect(b.held().map(draft => [draft.kind, draft.file.name, draft.file.size])).toEqual([['file', 'notes.txt', 3], ['image', 'pic.png', 1]])
+    // The Host stored the file already, so nothing uploads again and its new receipt goes with the message.
+    expect(b.root.fileUploads.getSnapshot()[b.held()[0]!.id]).toMatchObject({ status: 'ready', receiptId: 'receipt-notes.txt' })
+    expect(b.upload).not.toHaveBeenCalled()
+    b.shell.setDraft('changed')
+    expect(b.shell.snapshot.isTakenBack).toBe(true)
+    b.shell.setDraft('')
+    for (const { id } of b.held()) b.shell.removeAttachment(id)
+    expect(b.shell.snapshot.isTakenBack).toBeUndefined()
+  })
+
+  it('leaves the composer again when it was sent meanwhile, but not what the user added', async () => {
+    const b = await queued()
+    const sent = new RemoteError('session/queue-item-not-found', 'gone', { itemId })
+    b.updateQueue.mockResolvedValueOnce({ ok: false, error: sent })
+    expect(await b.root.takeBackQueued(b.binding, message)).toBe('sent')
+    expect([b.shell.snapshot.draft, b.shell.snapshot.attachmentIds, b.shell.snapshot.isTakenBack]).toEqual(['', [], undefined])
+    expect(b.root.fileUploads.getSnapshot()).toEqual({})
+    b.updateQueue.mockImplementationOnce(() => {
+      b.shell.setDraft(`${text} and more`)
+      return Promise.resolve({ ok: false, error: sent })
+    })
+    expect(await b.root.takeBackQueued(b.binding, message)).toBe('sent')
+    expect(b.shell.snapshot.draft).toBe(' and more')
+  })
+
+  it('stays in the queue when the composer holds something, and in the composer when nobody says that the queue kept it', async () => {
+    const b = await queued()
+    b.shell.setDraft('unsent')
+    expect(await b.root.takeBackQueued(b.binding, message)).toBe('refused')
+    expect(b.updateQueue).not.toHaveBeenCalled()
+    expect([b.shell.snapshot.draft, b.root.fileUploads.getSnapshot()]).toEqual(['unsent', {}])
+    b.shell.setDraft('')
+    b.updateQueue.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'offline', {}) })
+    expect(await b.root.takeBackQueued(b.binding, message)).toBe('unconfirmed')
+    expect([b.shell.snapshot.draft, b.held().length]).toEqual([text, 2])
   })
 })

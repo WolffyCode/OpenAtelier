@@ -12,11 +12,12 @@ import type { LlmAttemptId, MessageId as DshMessageId, ToolCallId } from '@deeps
 import { SessionSeq, type SessionId, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type {
-  ConversationItem, ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, SupplierId, TurnFailureCode, TurnId,
+  ConversationItem, FileChange, ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, SupplierId, TurnFailureCode, TurnId,
+  TurnUsage,
 } from '@openatelier/agent-contracts/public'
 import { NOTICE_CHANGE_EVENT, NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
 import { isImageLink, jsonOf, messageContent, pathOf } from './message.ts'
-import { translateTool, type ToolRow, type ToolWords } from './tool-call.ts'
+import { TODO_CALL, translateTool, type ToolRow, type ToolWords, type TranslatedCall } from './tool-call.ts'
 
 /** What a live change adds to the window; undefined asks for the whole window again. */
 export type TranscriptChange = readonly Exclude<SessionFollowFrame, { type: 'snapshot' }>[] | undefined
@@ -48,12 +49,18 @@ export interface TranscriptContext {
   /** The prompt request a message was sent with, so the composer's own echo of it goes when the row arrives. */
   requestOf(message: MessageId): SessionRequestId | undefined
   now(): number
+  /** Whether the conversation is a subagent's: what it is asked comes from the one it works for. */
+  readonly isTask?: boolean
   readonly words: ToolWords
   readonly compaction: CompactionWords
   /** Said for a failed turn, by what it came from. */
   readonly failures: Readonly<Record<TurnFailureCode, string>>
   /** Said where a model request failed and was made again. */
   readonly retried: string
+  /** What changed after the turn of a message, such as the model, each said as a line across the conversation. */
+  changesAfter(message: MessageId): readonly Pick<AgentNotice, 'title' | 'divider'>[]
+  /** Hears what a finished turn changed in files, with the event that announces it. */
+  changed?(seq: number, turn: number, changes: readonly FileChange[]): void
   /** What the conversation goes on from, said below its first message. */
   readonly origin?: { readonly title: string; readonly session?: SessionId } | undefined
 }
@@ -63,6 +70,18 @@ export interface TranscriptStart { readonly seq: number; readonly turn: number }
 
 /** Where a conversation's first window with rows begins, with room below it for the history loaded later. */
 export const FIRST_WINDOW: TranscriptStart = { seq: 1_000_000_000, turn: 1_000_000 }
+
+/** Source of a message the conversation a subagent works for sent it. */
+const TASK_SOURCE = { kind: 'user', isTask: true } as const
+
+/**
+ * Tell the source of a message a subagent was given by the conversation it works for.
+ * @param source - the source of a user message.
+ * @returns whether it is one.
+ */
+export function isTaskSource(source: unknown): boolean {
+  return typeof source === 'object' && source !== null && 'isTask' in source && source.isTask === true
+}
 
 type TextUpdate = Extract<PublicUpdate, { sessionUpdate: 'agent_message_chunk' | 'agent_thought_chunk' }>
 type CommandRun = Extract<PublicUpdate, { sessionUpdate: 'command_run' }>
@@ -87,6 +106,8 @@ interface OpenTurn {
   /** Steps left open because a tool in them still runs. */
   readonly toolSteps: Map<number, Set<string>>
   hasReply: boolean
+  /** What its tools changed in files, by their row. */
+  readonly changes: Map<ItemId, readonly FileChange[]>
 }
 
 /** Stands for a command whose answer has not come yet. */
@@ -122,6 +143,10 @@ export class RowTranscript {
   private turn: OpenTurn | undefined
   private closedTurn: TurnId | undefined
   private answered: number | undefined
+  /** The newest reply of each turn, which closes it. */
+  private readonly replies = new Map<TurnId, ItemId>()
+  /** What turns used, by the reply that closed each. */
+  readonly usages = new Map<string, TurnUsage>()
   /** The turn the agent is in, as the Session's state says. */
   private running: TurnId | undefined
   private attempt: ReplyAttempt | undefined
@@ -129,6 +154,8 @@ export class RowTranscript {
   private revision = 0
   private nextSeq: number
   private time = 0
+  private lastMessage: MessageId | undefined
+  private readonly toldChanges = new Set<string>()
 
   /**
    * @param context - facts the rows do not carry.
@@ -158,7 +185,10 @@ export class RowTranscript {
   open(page: Pick<Page, 'rows' | 'state'>): TranscriptWindow {
     for (const row of page.rows.toSorted((left, right) => left.order - right.order)) this.apply(row)
     this.running = page.state.turn?.id
-    if (this.running === undefined) this.endTurn(COMPLETED)
+    if (this.running === undefined) {
+      this.endTurn(COMPLETED)
+      this.tellChanges()
+    }
     const events = this.take().flatMap(frame => frame.type === 'event' ? [frame.event] : [])
     const { attempt } = this
     const active = attempt === undefined || this.turn === undefined ? {} : {
@@ -190,6 +220,7 @@ export class RowTranscript {
     const hasEnded = this.running !== undefined && state.turn?.id !== this.running
     this.running = state.turn?.id
     if (hasEnded) this.endTurn(COMPLETED)
+    if (this.running === undefined && this.turn === undefined) this.tellChanges()
     return this.take()
   }
 
@@ -206,9 +237,12 @@ export class RowTranscript {
     switch (item.kind) {
       case 'update':
         return this.applyUpdate(row, item.update)
-      case 'turn-end':
+      case 'turn-end': {
+        const reply = this.replies.get(row.turn)
+        if (item.usage !== undefined && reply !== undefined) this.usages.set(reply, item.usage)
         if (this.turn !== undefined) this.endTurn(item.reason === 'cancelled' ? STOPPED : COMPLETED)
         return true
+      }
       case 'error':
         if (this.settled.has(row.id)) return true
         this.settled.set(row.id, item.message)
@@ -244,8 +278,10 @@ export class RowTranscript {
       case 'model_retry':
         return this.applyNotice(row, { severity: 'info', title: this.context.retried, description: '' })
       case 'plan':
-        // The plan reaches the interface as Session state.
-        return true
+        return this.applyCall(row, `${row.id}/plan`, {
+          name: TODO_CALL, args: { todos: update.entries.map(({ content, status }) => ({ content, status })) },
+          result: { text: '', isError: false, meta: {} },
+        })
       case 'compaction_update':
         return this.applyCompaction(row, update)
     }
@@ -258,18 +294,36 @@ export class RowTranscript {
     if (known !== undefined) return known === material
     this.settled.set(row.id, material)
     const isSteer = this.turn?.id === row.turn
-    if (!isSteer && this.turn !== undefined) this.endTurn(COMPLETED)
+    if (!isSteer) {
+      this.endTurn(COMPLETED)
+      this.tellChanges()
+    }
+    this.lastMessage = messageId
     this.enterTurn(row)
     this.settleReply()
     const step = this.openStep()
     const rpcId = this.context.requestOf(messageId)
+    const own = rpcId === undefined ? { kind: 'user' as const } : { kind: 'user' as const, rpcId }
     this.append('user/message', {
       id: brandString<DshMessageId>(messageId), role: 'user', content,
-      source: rpcId === undefined ? { kind: 'user' } : { kind: 'user', rpcId },
+      source: this.context.isTask === true ? TASK_SOURCE : own,
     }, { surfaceOp: 'append' })
     if (this.turn !== undefined) this.turn.unusedStep = step
     if (this.isUntold) this.tellOrigin()
     return true
+  }
+
+  /** Say what changed since the last turn, once each. */
+  private tellChanges(): void {
+    const { lastMessage } = this
+    if (lastMessage === undefined) return
+    for (const [index, { title, divider }] of this.context.changesAfter(lastMessage).entries()) {
+      const id = `${lastMessage}/change-${String(index)}`
+      const said = this.toldChanges.has(id)
+      this.toldChanges.add(id)
+      const told: AgentNotice = { id, severity: 'info', title, description: '', ...divider === undefined ? {} : { divider } }
+      if (!said) this.push(NOTICE_EVENT, told, { ignorable: true })
+    }
   }
 
   private tellOrigin(): void {
@@ -277,7 +331,7 @@ export class RowTranscript {
     const { origin } = this.context
     if (origin === undefined) return
     const { title, session } = origin
-    const told: AgentNotice = { id: 'origin', severity: 'info', title, description: '', ...session === undefined ? {} : { opens: session } }
+    const told: AgentNotice = { id: 'origin', severity: 'info', divider: 'origin', title, description: '', ...session === undefined ? {} : { opens: session } }
     this.push(NOTICE_EVENT, told, { ignorable: true })
   }
 
@@ -292,6 +346,7 @@ export class RowTranscript {
       this.settleReply()
       this.closeToolSteps()
       attempt = this.startReply(row.id, kind)
+      if (kind === 'text') this.replies.set(row.turn, row.id)
     }
     this.growReply(attempt, text)
     return true
@@ -339,27 +394,32 @@ export class RowTranscript {
   }
 
   private applyTool(row: Row, update: ToolRow): boolean {
-    const call = translateTool(update, this.context.words)
+    const changes = update.detail.kind === 'files' ? update.detail.changes : []
+    return this.applyCall(row, update.toolCallId, translateTool(update, this.context.words), changes)
+  }
+
+  private applyCall(row: Row, id: string, call: TranslatedCall, changes: readonly FileChange[] = []): boolean {
     const material = JSON.stringify(call)
     const known = this.settled.get(row.id)
     if (known === material) return true
     if (known === undefined && !this.enterTurn(row)) return false
-    const callId = brandString<ToolCallId>(update.toolCallId)
-    let step = this.callSteps.get(update.toolCallId)
+    const callId = brandString<ToolCallId>(id)
+    let step = this.callSteps.get(id)
     const turn = this.turn
     // A result already told cannot be told again, and a turn already closed takes no more of its rows.
-    if (turn === undefined || (step !== undefined && turn.toolSteps.get(step)?.has(update.toolCallId) !== true)) return false
+    if (turn === undefined || (step !== undefined && turn.toolSteps.get(step)?.has(id) !== true)) return false
     if (step === undefined) {
       this.settleReply()
       step = this.toolStep(turn)
-      this.callSteps.set(update.toolCallId, step)
-      turn.toolSteps.get(step)?.add(update.toolCallId)
+      this.callSteps.set(id, step)
+      turn.toolSteps.get(step)?.add(id)
     }
     this.settled.set(row.id, material)
     const position = { turn: turn.number, step }
     this.append('tool/call', { ...position, callId, name: call.name, arguments: JSON.stringify(call.args) })
     const { result } = call
     if (result === undefined) return true
+    if (!result.isError && changes.length > 0) turn.changes.set(row.id, changes)
     this.time = row.endedAt ?? this.time
     this.append('tool/result', {
       ...position,
@@ -370,7 +430,7 @@ export class RowTranscript {
       meta: jsonOf(result.meta),
       ...result.error === undefined ? {} : { error: result.error },
     }, { surfaceOp: 'append' })
-    turn.toolSteps.get(step)?.delete(update.toolCallId)
+    turn.toolSteps.get(step)?.delete(id)
     return true
   }
 
@@ -388,7 +448,9 @@ export class RowTranscript {
     if (turn === undefined && this.closedTurn === row.turn) return false
     if (turn !== undefined) this.endTurn(COMPLETED)
     this.turns += 1
-    this.turn = { id: row.turn, number: this.turns, steps: 0, unusedStep: undefined, toolSteps: new Map(), hasReply: false }
+    this.turn = {
+      id: row.turn, number: this.turns, steps: 0, unusedStep: undefined, toolSteps: new Map(), hasReply: false, changes: new Map(),
+    }
     this.append('turn/start', { turn: this.turns })
     return true
   }
@@ -399,10 +461,18 @@ export class RowTranscript {
     this.settleReply()
     if (turn.unusedStep !== undefined) this.append('step/end', { turn: turn.number, step: turn.unusedStep })
     for (const step of turn.toolSteps.keys()) this.append('step/end', { turn: turn.number, step })
+    this.tellFileChanges(turn)
     this.append('turn/end', { turn: turn.number, reason })
     if (reason === COMPLETED && turn.hasReply) this.answered = turn.number
     this.closedTurn = turn.id
     this.turn = undefined
+  }
+
+  private tellFileChanges({ number, changes }: OpenTurn): void {
+    const made = [...changes.values()].flat()
+    if (made.length === 0) return
+    const { seq } = this.push('workspace/changes', { turn: number })
+    this.context.changed?.(seq, number, made)
   }
 
   private openStep(): number {
@@ -518,11 +588,12 @@ export class RowTranscript {
  */
 export function earlierTurns(
   context: TranscriptContext, rows: readonly Row[], window: TranscriptStart, isStart: boolean,
-): { readonly events: readonly SessionWireEvent[]; readonly start: TranscriptStart } {
+): { readonly events: readonly SessionWireEvent[]; readonly start: TranscriptStart; readonly usages: ReadonlyMap<string, TurnUsage> } {
   const page = { rows, state: { turn: null } }
   // A log is numbered forwards, so how far back these turns reach is known only once they were translated.
-  const measured = new RowTranscript(context, { seq: 0, turn: 0 }, isStart)
+  const measured = new RowTranscript({ ...context, changed: () => { /* The numbers are not theirs yet. */ } }, { seq: 0, turn: 0 }, isStart)
   const { length } = measured.open(page).events
   const start = { seq: window.seq - length, turn: window.turn - measured.nextTurn }
-  return { events: new RowTranscript(context, start, isStart).open(page).events, start }
+  const transcript = new RowTranscript(context, start, isStart)
+  return { events: transcript.open(page).events, start, usages: transcript.usages }
 }

@@ -1,0 +1,14 @@
+/* Painted over the transcript by find-matches.ts. Not a CSS module: that would rename the marks. */
+[data-chat-flow] ::highlight(oa-chat-find) {
+  background-color: color-mix(in srgb, var(--oa-attention) 28%, transparent);
+}
+
+[data-chat-flow] ::highlight(oa-chat-find-current) {
+  background-color: var(--oa-attention);
+  color: var(--dsw-alias-bg-base);
+}
+
+/* The search bar and the space around it. */
+[data-chat-flow][data-oa-chat-find-room] {
+  padding-top: 60px;
+}

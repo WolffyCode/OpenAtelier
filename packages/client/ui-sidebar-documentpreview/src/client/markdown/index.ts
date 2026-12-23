@@ -2,7 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '../index.ts'
 import type { DocumentPreviewDefinition } from '../document/registry.ts'
-import { MarkdownBody } from './MarkdownBody.tsx'
+import { MarkdownBody, MarkdownFragment } from './MarkdownBody.tsx'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 
 /** Implementation identity shared by metadata and the document slot. */
@@ -14,7 +14,9 @@ export const MARKDOWN_BODY_ID = '@deepseek-ai/dsh-client-ui-sidebar-documentprev
  * @returns builtin Markdown registration metadata.
  */
 export function markdownDefinition(title: () => string): DocumentPreviewDefinition {
-  return { id: MARKDOWN_BODY_ID, extensions: ['md', 'markdown'], priority: 'builtin', title, loading: 'text-pages', wrap: false }
+  return {
+    id: MARKDOWN_BODY_ID, extensions: ['md', 'markdown'], priority: 'builtin', title, loading: 'text-pages', wrap: false, fragment: 'document',
+  }
 }
 
 /**
@@ -28,4 +30,7 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.slots.inject('sidebar.right.tab.document', () => ctx.slots.register(
     { name: 'sidebar.right.tab.document', key: MARKDOWN_BODY_ID, locale: 'documentMarkdown' }, MarkdownBody,
   )), 'document-markdown: body')
+  ctx.effect(() => ctx.slots.inject('document.fragment', () => ctx.slots.register(
+    { name: 'document.fragment', key: MARKDOWN_BODY_ID, id: MARKDOWN_BODY_ID, locale: 'documentMarkdown' }, MarkdownFragment,
+  )), 'document-markdown: fragment')
 }

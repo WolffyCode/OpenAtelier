@@ -51,6 +51,7 @@ function setup(blank = false) {
     else next.set(id, choice)
     choices.set(next)
   })
+  const statuses = store<ReadonlyMap<string, unknown>>(new Map())
   const session = Object.assign(store({ blank, running: false }), {
     projections: { faceOf: (name: string) => store(name === 'plan' ? { active: false, pending: false } : undefined) },
   })
@@ -68,7 +69,7 @@ function setup(blank = false) {
       blocks: { storeFor: () => block, set },
     },
     sessions: { binding: () => binding }, sessionSources: { commandsRunning },
-    uiSession: { sessionStatus: store(new Map()) }, workspaces: { list: store({ items: [] }) },
+    uiSession: { sessionStatus: statuses }, workspaces: { list: store({ items: [] }) },
     hosts: { local: 'h', list: store([{ id: 'h', name: 'Test host' }]) },
     hostStatus: { of: () => ({ status: store({ state: 'connected' }) }) },
     remote: {
@@ -80,7 +81,7 @@ function setup(blank = false) {
   const registry = createComposerRegistry(ctx as never)
   const left = registry.open(binding as never, 'left')
   const right = registry.open(binding as never, 'right')
-  return { registry, left, right, agents, choose, select, directory, directoryFor, catalog, block, set, initial, commandsRunning }
+  return { registry, left, right, agents, choose, select, directory, directoryFor, catalog, block, set, initial, commandsRunning, statuses }
 }
 
 it('reports an acknowledged plan command that never changed mode', async () => {
@@ -217,5 +218,20 @@ it('blocks sending, not typing, while the directory changes, and does not begin 
   unlock?.()
   expect(block.getSnapshot()).toBeUndefined()
   expect(left.getSnapshot()).toMatchObject({ isChangingDirectory: false, canConfigure: true })
+  registry.dispose()
+})
+
+it('goes on showing the agent that was picked while its first message waits for an answer', () => {
+  const { left, agents, choose, registry, statuses } = setup(true)
+  onTestFinished(left.subscribe(() => {}))
+  agents.set([agent('dsh', { embedded: true, suppliers: [] }), agent('one')])
+  const choice = { agentId: 'one', supplierId: 'own', modelId: 'big' }
+  choose('s', choice)
+  statuses.set(new Map([['s', { running: false, pendingInteraction: 'approval' }]]))
+  expect(left.getSnapshot()).toMatchObject({
+    phase: 'awaiting', current: { cliId: 'one', modelId: 'big' }, isStarting: true, canConfigure: false, canSetSwitches: false,
+  })
+  statuses.set(new Map())
+  expect(left.getSnapshot()).toMatchObject({ phase: 'draft', current: { cliId: 'one', modelId: 'big' }, isStarting: false, canConfigure: true })
   registry.dispose()
 })

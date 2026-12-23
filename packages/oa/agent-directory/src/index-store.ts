@@ -1,11 +1,11 @@
 /** A single Host owns the bidirectional Session index and both operation journals. */
-import { randomUUID } from 'node:crypto'
-import { lstatSync } from 'node:fs'
-import { mkdir, lstat, readFile, open, rename, unlink } from 'node:fs/promises'
-import { isAbsolute, join, normalize } from 'node:path'
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, lstatSync } from 'node:fs'
+import { mkdir, lstat, readdir, readFile, open, rename, unlink } from 'node:fs/promises'
+import { dirname, isAbsolute, join, normalize } from 'node:path'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { brandString, type Branded } from '@deepseek-ai/dsh-brand'
-import type { HostId, AgentId, Capability, OperationId, MessageId, SupplierId } from '@openatelier/agent-contracts/public'
+import type { ImageBlock, PromptBlock, HostId, AgentId, Capability, OperationId, MessageId, SupplierId } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { NativeRef, ProviderKey, InstanceId, NativeId } from '@openatelier/agent-contracts/host'
 import { z } from 'zod'
@@ -52,7 +52,26 @@ const binding = z.strictObject({
   actions: z.array(z.enum(capabilities)), problem: z.literal('supplier-removed').optional(),
 })
 const rejection = z.enum(['invalid', 'unsupported', 'untrusted', 'not-found', 'conflict', 'stale', 'message-first', 'goal-running', 'login-required', 'storage'])
+const storedBlock = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('text'), text: z.string() }),
+  z.strictObject({ type: z.literal('resource_link'), uri: z.string(), name: z.string(), mimeType: z.string().optional() }),
+  z.strictObject({ type: z.literal('resource'), resource: z.strictObject({ uri: z.string(), text: z.string(), mimeType: z.string().optional() }) }),
+  /** Its content is a file of its own, named by the digest. */
+  z.strictObject({ type: z.literal('image'), digest: operation.digest, mimeType: z.string() }),
+])
+/** Messages waiting for a turn to end, in the order they will be sent. What became of one that was sent is told by `sends` alone. */
+const waiting = z.strictObject({
+  id: sessionId, revision: z.number().int().nonnegative(), paused: z.boolean(),
+  /** Why the first one could not be sent. */
+  problem: rejection.optional(),
+  items: z.array(z.strictObject({
+    ...operation, messageId: identifier<MessageId>(), queuedAt: z.number(), blocks: z.array(storedBlock),
+  })),
+})
+type StoredBlock = z.output<typeof storedBlock>
+type StoredImage = Extract<StoredBlock, { type: 'image' }>
 const snapshot = z.strictObject({
+  queues: z.array(waiting).default([]),
   formatVersion: z.literal(formatVersion), hostId,
   /** Directories the user trusts, by their real path. */
   trusted: z.array(cwd).default([]),
@@ -115,6 +134,12 @@ function validate(value: unknown, owner: HostId): Snapshot {
         || match.native.provider !== creation.provider || match.native.instance !== creation.instance) throw failure('conflict')
     } else if (creation.phase === 'bound' || creation.phase === 'ready') throw failure('conflict')
   }
+  unique(state.queues.map(queue => queue.id))
+  for (const queue of state.queues) {
+    if (!byId.has(queue.id)) throw failure('conflict')
+    unique(queue.items.map(item => item.operationId))
+    unique(queue.items.map(item => item.messageId))
+  }
   if (state.sends.some(send => !byId.has(send.id))) throw failure('conflict')
   return state
 }
@@ -122,6 +147,8 @@ function validate(value: unknown, owner: HostId): Snapshot {
 /** Beside the index: the one before its last change, and one that could not be read. */
 const backup = '.previous'
 const damaged = '.damaged'
+/** Beside it as well: images of waiting messages. */
+const imageFolder = 'queue-images'
 
 async function privateDirectory(path: string): Promise<void> {
   await mkdir(path, { recursive: true, mode: directoryMode })
@@ -129,13 +156,13 @@ async function privateDirectory(path: string): Promise<void> {
   if (!stat.isDirectory() || (stat.mode & 0o077) !== 0) throw failure('storage')
 }
 
-async function replace(path: string, content: string): Promise<void> {
+async function replace(path: string, content: string | Buffer): Promise<void> {
   const temporary = path + '.' + randomUUID()
   const file = await open(temporary, 'wx', fileMode)
   try {
     try {
       await file.writeFile(content)
-      if (await readFile(temporary, 'utf8') !== content) throw failure('storage')
+      if (!(await readFile(temporary)).equals(Buffer.from(content))) throw failure('storage')
       await file.sync()
     } finally { await file.close() }
     await rename(temporary, path)
@@ -148,6 +175,7 @@ async function replace(path: string, content: string): Promise<void> {
 /** Transactions publish only after the validated snapshot has replaced its predecessor. */
 export class IndexStore {
   private tail = Promise.resolve()
+  private readonly listeners = new Set<() => void>()
   private readonly release = Promise.withResolvers<undefined>()
   private writer!: Promise<void>
   private closed = false
@@ -162,7 +190,7 @@ export class IndexStore {
     await privateDirectory(join(root, 'oa'))
     await privateDirectory(directory)
     const path = join(directory, 'index.json')
-    const empty = { trusted: [], trustedLayers: [], bindings: [], creates: [], sends: [] }
+    const empty = { queues: [], trusted: [], trustedLayers: [], bindings: [], creates: [], sends: [] }
     const store = new IndexStore(path, { formatVersion, hostId: owner, ...empty })
     const acquired = Promise.withResolvers<undefined>()
     store.writer = withFileLock(path, async () => {
@@ -178,12 +206,15 @@ export class IndexStore {
         const content = parsed(text)
         store.committed = validate(content ?? parsed(await readFile(path + backup, 'utf8')), owner)
         if (content === undefined) {
+          // The lost change may have been that a waiting message was sent, so the user says when these go on.
+          for (const queue of store.committed.queues) queue.paused = queue.items.length > 0
           // Kept to look into. What the last change added is learned again from the agents.
           await rename(path, `${path}${damaged}-${new Date().toISOString().replaceAll(/[:.]/gu, '-')}`)
           await replace(path, JSON.stringify(store.committed))
           store.isRecovered = true
         }
       }
+      await store.sweep()
       return store
     } catch (error) {
       await store.close()
@@ -193,28 +224,96 @@ export class IndexStore {
 
   get state(): Snapshot { return this.committed }
 
+  /** @param listener Told when what waits or what was sent has changed.
+   * @returns The disposer.
+   */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  private get imageDirectory(): string { return join(dirname(this.path), imageFolder) }
+
+  /** @param image An image of a waiting message.
+   * @returns Its content, exactly as it was stored.
+   */
+  async readImage({ digest, mimeType }: StoredImage): Promise<ImageBlock> {
+    const data = await readFile(join(this.imageDirectory, digest))
+    if (createHash('sha256').update(data).digest('hex') !== digest) throw failure('storage')
+    return { type: 'image', mimeType, data: data.toString('base64') }
+  }
+
+  /** Store the images of a message inside the transaction that has it wait, before anything names them.
+   * @param prompt The message.
+   * @returns Its blocks as the index keeps them.
+   */
+  async stage(prompt: readonly PromptBlock[]): Promise<StoredBlock[]> {
+    const blocks: StoredBlock[] = []
+    for (const block of prompt) {
+      if (block.type !== 'image') {
+        blocks.push(storedBlock.parse(block))
+        continue
+      }
+      const data = Buffer.from(block.data, 'base64')
+      if (data.length === 0) throw failure('invalid')
+      const digest = createHash('sha256').update(data).digest('hex')
+      try {
+        await privateDirectory(this.imageDirectory)
+        await replace(join(this.imageDirectory, digest), data)
+      } catch (error) {
+        throw failure('storage', error)
+      }
+      blocks.push({ type: 'image', digest, mimeType: block.mimeType })
+    }
+    return blocks
+  }
+
+  /** Remove the images no waiting message names any more. */
+  private async sweep(): Promise<void> {
+    const blocks = this.committed.queues.flatMap(queue => queue.items).flatMap(item => item.blocks)
+    const kept = new Set(blocks.flatMap(block => (block.type === 'image' ? [block.digest] : [])))
+    const names = existsSync(this.imageDirectory) ? await readdir(this.imageDirectory) : []
+    const unused = names.filter(name => !kept.has(name))
+    // One that stays is found again by the next sweep.
+    await Promise.allSettled(unused.map(name => unlink(join(this.imageDirectory, name))))
+  }
+
   /** Serialize writes without retaining a rejected operation as the next transaction's input. */
-  update<T>(edit: (draft: Snapshot) => T): Promise<T> {
+  update<T>(edit: (draft: Snapshot) => T | Promise<T>): Promise<T> {
     if (this.closed) throw failure('storage')
     const operation = this.tail.then(async () => {
-      const draft = structuredClone(this.committed)
-      const result = edit(draft)
-      const next = validate(draft, this.committed.hostId)
-      const previous = JSON.stringify(this.committed)
-      const content = JSON.stringify(next)
-      if (content !== previous) {
-        try {
-          await replace(this.path + backup, previous)
-          await replace(this.path, content)
-        } catch (error) {
-          throw failure('storage', error)
-        }
-        this.committed = next
+      const before = this.committed
+      const draft = structuredClone(before)
+      try {
+        const result = await edit(draft)
+        await this.commit(validate(draft, before.hostId))
+        return result
+      } catch (error) {
+        // It may have stored images nothing names now.
+        await this.sweep()
+        throw error
       }
-      return result
     })
     this.tail = operation.then(() => {}, () => { /* The caller receives the original rejection. */ })
     return operation
+  }
+
+  private async commit(next: Snapshot): Promise<void> {
+    const before = this.committed
+    const previous = JSON.stringify(before)
+    const content = JSON.stringify(next)
+    if (content === previous) return
+    try {
+      await replace(this.path + backup, previous)
+      await replace(this.path, content)
+    } catch (error) {
+      throw failure('storage', error)
+    }
+    this.committed = next
+    const areQueuesChanged = JSON.stringify(next.queues) !== JSON.stringify(before.queues)
+    if (areQueuesChanged) await this.sweep()
+    const areSendsChanged = JSON.stringify(next.sends) !== JSON.stringify(before.sends)
+    if (areQueuesChanged || areSendsChanged) for (const notify of this.listeners) notify()
   }
 
   async close(): Promise<void> {

@@ -24,8 +24,6 @@ export interface Outgoing {
   readonly attachments?: readonly MessageAttachment[] | undefined
   /** Part of what the directory knows the message by, so another try repeats it. */
   readonly whenBusy?: WhenBusy | undefined
-  /** Changed on the queue strip, so the composer never held it and the same words written there are another message. */
-  readonly isFromQueue?: true | undefined
 }
 
 /** A message that left and whose arrival is not certain. */
@@ -126,11 +124,11 @@ export class AgentDeliveries {
     if (before !== undefined && !isAnotherTry && await this.check(session) === 'unknown') return this.failed('delivery.first')
     const { unsettled } = this.of(session)
     const operationId = unsettled?.operationId ?? brandString<OperationId>(requestId)
-    const { whenBusy, isFromQueue } = unsettled ?? message
+    const { whenBusy } = unsettled ?? message
     const { text, attachments = [] } = message
     this.leaving.add(session)
     try {
-      return await this.deliver(session, { operationId, text, attachments, whenBusy, isFromQueue, isUnclear: false }, signal)
+      return await this.deliver(session, { operationId, text, attachments, whenBusy, isUnclear: false }, signal)
     } finally {
       this.leaving.delete(session)
     }
@@ -139,7 +137,7 @@ export class AgentDeliveries {
   /** Whether the composer sends an unsettled message again. */
   private isSame(before: Unsettled, { text, attachments = [] }: Outgoing): boolean {
     const known = this.attached.get(before.operationId) ?? []
-    return before.text === text && before.isFromQueue !== true && JSON.stringify(known) === JSON.stringify(attachments)
+    return before.text === text && JSON.stringify(known) === JSON.stringify(attachments)
   }
 
   /** Send the unclear message once more; the composer still holding it is cleared when it arrives. */
@@ -330,7 +328,7 @@ export class AgentDeliveries {
   }
 
   /** Have text that did not arrive return to the composer, or wait above it while the user writes something else. */
-  giveBack(session: SessionId, text: string): void {
+  private giveBack(session: SessionId, text: string): void {
     const { lost } = this.of(session)
     this.change(session, { lost: lost === undefined ? text : `${lost}\n${text}` })
   }

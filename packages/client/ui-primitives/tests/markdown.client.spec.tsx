@@ -564,13 +564,14 @@ describe('MarkdownText', () => {
 })
 
 describe('JsonBlock', () => {
-  it('collapsed by default; toggle reveals pretty-printed payload', () => {
-    render(<JsonBlock label="args" payload={{ a: 1 }} />)
-    expect(screen.queryByText(/"a": 1/)).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /args/ }))
-    expect(screen.getByText(/"a": 1/)).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: /args/ }))
-    expect(screen.queryByText(/"a": 1/)).toBeNull()
+  it('is its name and length until it is opened', () => {
+    const { container } = render(<JsonBlock label="args" payload={{ a: 1 }} />)
+    expect(screen.getByText('args')).toBeTruthy()
+    expect(container.querySelector('pre')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '展开' }))
+    expect(container.querySelector('pre')?.textContent).toBe('{\n  "a": 1\n}')
+    fireEvent.click(screen.getByRole('button', { name: '收起' }))
+    expect(container.querySelector('pre')).toBeNull()
   })
 
   it('defaultOpen renders the body immediately', () => {

@@ -44,12 +44,14 @@ export interface FilesView {
   readonly isGitShown: boolean
   /** Whether what a `.gitignore` leaves out is listed. */
   readonly isIgnoredShown: boolean
+  /** Whether the tree goes to the file that comes in front among the files of its links. */
+  readonly isFollowing: boolean
 }
 
 /** What a tab shows its folders like until the user changes it, there or for every tab in the settings. */
 export const DEFAULT_VIEW: FilesView = {
   sortBy: 'name', isReversed: false, foldersFirst: true, letterCase: 'mixed', isCompact: true, isNested: false, isGitShown: true,
-  isIgnoredShown: true,
+  isIgnoredShown: true, isFollowing: true,
 }
 /** How many open folders a tab remembers over a restart. */
 export const EXPANDED_KEPT = 500
@@ -81,6 +83,21 @@ export type OpenFilesResult =
     readonly reason: 'relative-directory' | 'no-card'
   }
 
+/** Options of {@link FilesService.locate}. */
+export interface LocateOptions {
+  /** The absolute path of the file or folder to show. */
+  readonly path: string
+  /** The tab it is asked for from: a tree of the same links goes before another, and a new one opens beside its card. */
+  readonly from?: ComponentId
+}
+
+/** What {@link FilesService.locate} came to. */
+export type LocateResult =
+  /** `revealed`: in a tree that was there. `opened`: in a new one, of the folder it is in. */
+  | { readonly status: 'revealed' | 'opened'; readonly tabId: ComponentId; readonly cardId: CardId }
+  /** `relative-path`: `path` is not absolute. `no-card`: the canvas takes no card now. */
+  | { readonly status: 'rejected'; readonly reason: 'relative-path' | 'no-card' }
+
 /** What {@link FilesService.setDirectory} came to. */
 export type SetDirectoryResult =
   | { readonly status: 'changed' }
@@ -101,6 +118,13 @@ export interface FilesService {
    * @returns the tab and its card, or why nothing opened.
    */
   open(options?: OpenFilesOptions): Promise<OpenFilesResult>
+  /**
+   * Show where a file or a folder is: bring forward a tree whose directory it is in, open the folders on the way and select
+   * it. Without such a tree on the canvas shown, one opens beside.
+   * @param options - the entry, and the tab it is asked for from.
+   * @returns the tree's tab and card, or why nothing showed.
+   */
+  locate(options: LocateOptions): Promise<LocateResult>
   /**
    * Show another directory in a tab, whether or not its card is in sight.
    * @param tabId - the tab.

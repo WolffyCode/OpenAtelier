@@ -5,7 +5,7 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   GoalActivationChanged, GoalProjection, GoalRef, GoalView,
 } from '@deepseek-ai/dsh-goal/client'
-import type { GoalActivationSnapshot } from './slots.ts'
+import type { GoalActivationSnapshot } from './controls.ts'
 
 /** Live inputs for one Session's goal activation source. */
 export interface GoalActivationDeps {
@@ -36,7 +36,7 @@ function activeRef(projection: GoalProjection | null | undefined): GoalRef | und
  * while a framework hook observes it, so unmount releases the Remote event,
  * projection, running-snapshot, and reset listeners.
  * @param deps - projection, session, Remote read, and live-event inputs.
- * @returns stable snapshot source consumed by `useGoalActivation`.
+ * @returns stable snapshot source.
  */
 export function createGoalActivationSource(deps: GoalActivationDeps): HostObservable<GoalActivationSnapshot> {
   let snapshot: GoalActivationSnapshot = {}

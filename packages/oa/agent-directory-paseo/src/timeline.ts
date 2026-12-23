@@ -3,21 +3,20 @@ import { isDeepStrictEqual } from 'node:util'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
 import type {
-  Command, ConversationFrame, Cursor, EarlierPage, ItemId, MessageId, QueuedMessage, SearchInput, SearchPage, SessionState, Task,
+  Command, ConversationFrame, Cursor, EarlierPage, ItemId, SearchInput, SearchPage, SessionState, Task,
   TaskId, TurnId, Usage,
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { SessionOutboundMessage } from '@getpaseo/protocol/messages'
 import type { PaseoAgent, PermissionRequest } from './agent.ts'
-import type { AgentSnapshot, PaseoClient as Client, QueueState, TimelineEntry, TimelineMatches, TimelinePage } from './client.ts'
+import type { AgentSnapshot, PaseoClient as Client, TimelineEntry, TimelineMatches, TimelinePage } from './client.ts'
 import { ProviderFailure } from './failure.ts'
-import { goalPausedAt } from './goals.ts'
+import { goalPausedAt, goalShown } from './goals.ts'
 import { pendingOf } from './interactions.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
 import type { PaseoCommands } from './commands.ts'
 import { type Brought, launchOf, type PaseoLaunches } from './launches.ts'
-import { queuedPrompt } from './message.ts'
 import type { PaseoOptions } from './options.ts'
 import { foreignAgent, requireOwnAgent, stoppedTurn, stoppedTurns } from './sessions.ts'
 import { cursorOf, publicRow, publicRows, TimelineRows } from './rows.ts'
@@ -27,7 +26,7 @@ import { UpdateBuffer } from './update-buffer.ts'
 
 type TimelineMessage = Extract<SessionOutboundMessage, { type: 'agent_stream' | 'agent.timeline.replacement' | 'agent.timeline.rewind' }>
 /** A daemon timeline message for this agent, the end of the subscription, or a hint to read again what is beside the history. */
-type Change = TimelineMessage | { readonly type: 'failed'; readonly error: unknown } | { readonly type: 'queue' } | { readonly type: 'settings' }
+type Change = TimelineMessage | { readonly type: 'failed'; readonly error: unknown } | { readonly type: 'settings' }
   | { readonly type: 'commands'; readonly commands: readonly Command[] } | { readonly type: 'tasks' }
 
 /** How much of a conversation one reader holds. Set by the deployment (§5.2). */
@@ -102,16 +101,6 @@ function usageOf(usage: AgentSnapshot['lastUsage']): Usage | undefined {
   }
 }
 
-/** @param queue The agent's queue in the daemon.
- * @returns The user's messages in it. Reports of other agents wait there as well and are no messages of the user's.
- */
-function queueOf(queue: Pick<QueueState, 'items' | 'meta'>): Required<Pick<SessionState, 'queue' | 'queueHeld'>> {
-  const items = queue.items.filter(({ sender }) => sender.kind === 'user').map((item): QueuedMessage => ({
-    messageId: brandString<MessageId>(item.id), prompt: queuedPrompt(item), queuedAt: Date.parse(item.enqueuedAt),
-  }))
-  return { queue: items, queueHeld: queue.meta.held && items.length > 0 }
-}
-
 /** What one open conversation holds between changes. */
 interface OpenView {
   readonly agentId: string
@@ -119,7 +108,6 @@ interface OpenView {
   readonly pending: Map<string, PermissionRequest>
   /** The agent's modes when it was read. */
   readonly modes: AgentSnapshot['availableModes']
-  readonly queue: ReturnType<Client['agentQueue']>
   /** The settings the reader has. */
   readonly settings: SessionState
   /** Whether a read of the settings is on its way. */
@@ -267,8 +255,6 @@ export class PaseoTimeline {
       },
       error: (error) => { changes.push({ type: 'failed', error }) },
     })
-    const queue = guard.use(client => client.agentQueue(agentId))
-    const leaveQueue = queue.subscribe(() => { changes.push({ type: 'queue' }) })
     // Hints come in bursts, and one read answers all those before it.
     const reading = { isDue: false }
     const hint = () => {
@@ -316,7 +302,6 @@ export class PaseoTimeline {
         const rows = new TimelineRows(page.epoch, page.entries, endSeq, agent.activeTurn?.turnId, stoppedTurns(agent), notes)
         rows.isOwnAccount = hasOwnSignIn(this.agent, supplierIdOf(agent))
         const pending = new Map(page.agent.pendingPermissions.map(request => [request.id, request]))
-        const waiting = queueOf((await guard.run(() => queue.read())).take())
         const settings = await this.settings(guard, agent)
         const { tasks, byCall } = await this.parts.tasks.read(guard, agent)
         started.tasks = tasks
@@ -325,7 +310,7 @@ export class PaseoTimeline {
           cursor: cursorOf(lease.generation, rows),
           kind: 'baseline',
           page: {
-            state: { turn: activeTurn(agent), ...waiting, ...settings, tasks },
+            state: { turn: activeTurn(agent), ...settings, tasks },
             rows: publicRows(this.agent, rows),
             pending: [...pending.values()].map(request => pendingOf(this.agent, request, agent.availableModes)),
             hasEarlier: page.hasOlder,
@@ -342,7 +327,7 @@ export class PaseoTimeline {
             }
           })
         }
-        const view = { agentId, rows, pending, modes: agent.availableModes, queue, settings, reading, hint, started }
+        const view = { agentId, rows, pending, modes: agent.availableModes, settings, reading, hint, started }
         yield* this.apply(changes, view, guard, scope)
       }
     } catch (error) {
@@ -351,7 +336,6 @@ export class PaseoTimeline {
       }
     } finally {
       stop()
-      leaveQueue()
       unwatch()
       leaveUpdates()
       leaveOffers()
@@ -365,10 +349,12 @@ export class PaseoTimeline {
    */
   private async settings(
     guard: Guard<Client>, agent: AgentSnapshot,
-  ): Promise<Pick<SessionState, 'config' | 'usage' | 'modeWaits' | 'goalPausedAt'> & Brought> {
+  ): Promise<Pick<SessionState, 'config' | 'usage' | 'modeWaits' | 'goalPausedAt' | 'goal'> & Brought> {
     const usage = usageOf(agent.lastUsage)
     const { options, launches } = this.parts
-    const goal = this.agent.goals === undefined ? {} : { goalPausedAt: goalPausedAt(agent.metadata) }
+    const goal = this.agent.goals === undefined
+      ? {}
+      : { goalPausedAt: goalPausedAt(agent.metadata), goal: goalShown(this.agent, agent.metadata) }
     const modeWaits = options.modeWaits(agent)
     const config = await options.read(guard, agent)
     return { modeWaits, config, ...await launches.shown(agent.metadata), ...(usage ? { usage } : {}), ...goal }
@@ -411,7 +397,7 @@ export class PaseoTimeline {
   private async *apply(
     changes: UpdateBuffer<Change>, view: OpenView, guard: Guard<Client>, scope: AbortSignal,
   ): AsyncGenerator<Offer<ConversationFrame>> {
-    const { agentId, rows, pending, queue, reading, hint, started } = view
+    const { agentId, rows, pending, reading, hint, started } = view
     let shown = JSON.stringify(view.settings)
     let { modes } = view
     const state = (value: SessionState) => offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'state', state: value }))
@@ -427,13 +413,6 @@ export class PaseoTimeline {
       }
       if (change.type === 'failed') {
         throw new ProviderFailure('offline', 'The timeline subscription failed', { cause: change.error })
-      }
-      if (change.type === 'queue') {
-        const { data } = queue.getSnapshot()
-        if (data) {
-          yield state(queueOf(data))
-        }
-        continue
       }
       if (change.type === 'commands') {
         yield state({ commands: change.commands })
@@ -490,9 +469,9 @@ export class PaseoTimeline {
         if (epoch !== rows.epoch || seq !== rows.endSeq + 1) {
           return
         }
-        const ends = rows.stops()
+        const ends = rows.ends()
         const retired = rows.retire(retireFromSeq, seq).map(row => brandString<ItemId>(`${rows.epoch}:${String(row.anchor)}`))
-        const remaining = new Set(rows.stops().map(row => row.id))
+        const remaining = new Set(rows.ends().map(row => row.id))
         for (const id of [...retired, ...ends.map(row => row.id).filter(end => !remaining.has(end))]) {
           yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'retire', id }))
         }
@@ -541,7 +520,10 @@ export class PaseoTimeline {
         yield state({ turn })
       }
       if (event.type === 'turn_completed') {
-        rows.complete(event.turnId)
+        const end = rows.complete(event.turnId, event.metrics)
+        if (end) {
+          yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row: end }))
+        }
       }
       if (turnEnds.has(event.type)) {
         const stop = event.type === 'turn_canceled' ? rows.stop(event.turnId) : undefined

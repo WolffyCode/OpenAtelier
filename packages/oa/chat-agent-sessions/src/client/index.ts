@@ -4,19 +4,22 @@ import type {} from '@deepseek-ai/dsh-api-remote-access/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { provideAgentMark } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
+import type { PromptContentPart } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import remote from '@openatelier/agent-directory/remote'
 import type { AccountLimit, AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
 import type {} from '@openatelier/hosts/client/contract'
 import type {} from '@openatelier/settings/client'
 import { AgentDock, type AgentDockInjected } from './dock/AgentDock.tsx'
+import { EndingActions, GoOnWriting, type EndingAction, type EndingActionsInjected } from './endings/EndingActions.tsx'
 import { ownCommands } from './directory/actions.ts'
 import { AgentDrafts } from './directory/drafts.ts'
 import { follow } from './directory/follow.ts'
@@ -29,20 +32,27 @@ import { switchDictionaries, SWITCHES_NS } from './switches/locales.ts'
 import { switchWords } from './switches/words.ts'
 import { Extensions } from './extensions/store.ts'
 import { dictionaries, NS, type AgentSessionsKey } from './locales.ts'
-import { NoticeRow } from './notice/NoticeRow.tsx'
+import { NoticeRow, OpenParent } from './notice/NoticeRow.tsx'
 import { noticeDefinition } from './notice/notice.ts'
 import { AgentRequests, type Asker } from './requests.ts'
 import { scopesOf } from './directory/history.ts'
 import { canGoOnFrom, Continuations } from './directory/origins.ts'
 import { UNTRUSTED } from './directory/trust.ts'
 import { MessageActions, type MessageActionsInjected } from './history/MessageActions.tsx'
+import { TurnUsage, type TurnUsageInjected } from './history/TurnUsage.tsx'
 import { RewindDialog, type RewindDialogInjected } from './history/RewindDialog.tsx'
+import { agentMark, cliOf } from './mark.tsx'
 import type { NoticeInjected } from './notice/NoticeRow.tsx'
 import type { AgentSessionsService, ShowSession } from './service.ts'
-import { TaskCall, type TaskCallInjected } from './tasks/TaskCall.tsx'
-import { TASK_CALL } from './transcript/tool-call.ts'
-import { TaskBar, TaskDock, type TaskActions, type TaskBarInjected, type TaskDockInjected } from './tasks/TaskDock.tsx'
-import { isTaskSession } from './tasks/tasks.ts'
+import { PillDock, type PillDockInjected } from './dock/PillDock.tsx'
+import { pillDictionaries, PILLS_NS } from './dock/locales.ts'
+import type { PillKey } from './dock/pills.ts'
+import { PillSources } from './dock/pill-source.ts'
+import { SUBAGENT_CALLS, TaskCall, type TaskCallInjected } from './tasks/TaskCall.tsx'
+import { selectTaskBrief, TaskBrief } from './tasks/TaskBrief.tsx'
+import { selectTask, TaskBar, type TaskBarInjected } from './tasks/TaskBar.tsx'
+import { PlanCall } from './plan/PlanCall.tsx'
+import { PLAN_CALL } from './transcript/tool-call.ts'
 import { AgentSessions } from './source.ts'
 
 export type { AgentChoice, AgentSessionsService, ShowStarted } from './service.ts'
@@ -50,11 +60,13 @@ export type { AgentChoice, AgentSessionsService, ShowStarted } from './service.t
 /** Services of the conversation interface and the Host the directory belongs to. */
 export const inject = [
   'remote', 'sessions', 'sessionSources', 'conversation', 'uiConversation', 'slots', 'approvalRequests', 'questionRequests',
-  'sidebarRight', 'locale', 'hosts', 'remoteAccess', 'uiSession', 'uiWorkspace', 'uiSession.sessionStatus',
+  'sidebarRight', 'locale', 'hosts', 'remoteAccess', 'uiSession', 'uiWorkspace', 'uiSession.sessionStatus', 'jobs', 'uiGoal',
 ]
 
-/** Above an approval, below the card's own takeover of a tab that is read-only as a whole. */
-const TASK_BAR_PRIORITY = 5
+/** Before DSH's own bar of a subagent nobody can write to (ui-subagent's -10). */
+const TASK_BAR_PRIORITY = -11
+/** Before DSH's own line of a call that starts a subagent. */
+const TASK_CALL_PRIORITY = -1
 
 /** Id of the settings page. */
 const EXTENSIONS_SECTION = 'agent-extensions'
@@ -70,12 +82,17 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   ctx.effect(() => ctx.locale.register(EXTENSIONS_NS, extensionDictionaries), 'agent-sessions: extension dictionaries')
   ctx.effect(() => ctx.locale.register(MODES_NS, modeDictionaries), 'agent-sessions: mode dictionaries')
   ctx.effect(() => ctx.locale.register(SWITCHES_NS, switchDictionaries), 'agent-sessions: switch dictionaries')
+  ctx.effect(() => ctx.locale.register(PILLS_NS, pillDictionaries), 'agent-sessions: pill dictionaries')
   ctx.uiConversation.events.register(noticeDefinition)
   let showSession: ShowSession | undefined
   const show: ShowSession = async (session) => { await showSession?.(session) }
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node', key: 'agent-notice', locale: NS, inject: (): NoticeInjected => ({ show }),
   }, NoticeRow))
+  ctx.slots.inject('conversation.chat.inherited-history.actions', () => ctx.slots.register({
+    name: 'conversation.chat.inherited-history.actions', id: 'agent-original', order: 0, locale: NS, inject: (): NoticeInjected => ({ show }),
+  }, OpenParent))
+  ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({ name: 'tool.call.toolview', key: PLAN_CALL, locale: NS }, PlanCall))
   ctx.inject(['remote.oaAgentCatalog', 'remote.oaSessionIndex', 'remote.oaConversation', 'remote.oaAgentExtensions'], (scope) => {
     const hostId = scope.hosts.local
     const agents = createSnapshotStore<readonly AgentEntry[]>([])
@@ -111,6 +128,11 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       if (agents.getSnapshot().length > 0) sessions.update(listed.filter(entry => !embedded.has(entry.agentId)))
     }
     scope.effect(() => () => { drafts.dispose() }, 'agent-sessions: drafts')
+    const markFacts = { entries: sessions.entries, choices: drafts.choices, agents }
+    scope.effect(() => provideAgentMark(agentMark(markFacts)), 'agent-sessions: agent marks')
+    scope.inject(['changesSources'], (reviewed) => {
+      reviewed.effect(() => reviewed.changesSources.register(sessions.changes), 'agent-sessions: changed files')
+    })
     scope.effect(() => ownCommands(sessions, drafts, translate), 'agent-sessions: commands')
     scope.slots.inject('conversation.input.dock', () => scope.slots.register({
       name: 'conversation.input.dock', id: 'agent-dock', order: 5, locale: NS,
@@ -132,32 +154,58 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         putBack: () => { sessions.deliveries.putBack(sessionId) },
       }),
     }, AgentDock))
-    const taskActions: TaskActions = {
+    const pills = new PillSources(scope, sessions, {
       view: (session, task) => show(sessions.openTask(session, task)),
       stop: (session, id) => sessions.tasks.stop(session, id), putAway: (session, id) => sessions.tasks.putAway(session, id),
+    })
+    const openPills = createSnapshotStore<ReadonlyMap<SessionId, PillKey>>(new Map())
+    const openPill = (session: SessionId, key: PillKey | undefined): void => {
+      const next = new Map(openPills.getSnapshot())
+      if (key === undefined) next.delete(session)
+      else next.set(session, key)
+      openPills.set(next)
     }
     scope.slots.inject('conversation.input.dock', () => scope.slots.register({
-      name: 'conversation.input.dock', id: 'agent-tasks', order: 4, locale: NS,
-      inject: (sessionId: SessionId): TaskDockInjected => ({
-        hooks: { states: sessions.states.current, unfolded: sessions.tasks.unfolded }, sessionId, actions: taskActions,
-        fold: (session, isUnfolded) => { sessions.tasks.fold(session, isUnfolded) },
+      name: 'conversation.input.dock', id: 'agent-pills', order: 15, locale: PILLS_NS,
+      inject: (sessionId: SessionId): PillDockInjected => ({
+        hooks: {
+          pills: pills.of(sessionId), open: openPills, cli: cliOf(markFacts, sessionId), status: scope.uiSession.sessionStatus,
+        }, sessionId, setOpen: openPill,
+        editGoal: (draft) => {
+          const binding = scope.sessions.binding(sessionId)
+          if (binding === undefined) return
+          const input = scope.conversation.input.for(binding.ctx)
+          input.setDraft(draft)
+          input.focus()
+        },
       }),
-    }, TaskDock))
-    scope.slots.inject('tool.call.toolview', () => scope.slots.register({
-      name: 'tool.call.toolview', key: TASK_CALL, locale: NS,
-      inject: (): TaskCallInjected => ({ hooks: { states: sessions.states.current }, view: taskActions.view }),
-    }, TaskCall))
+    }, PillDock))
+    scope.slots.inject('tool.call.toolview', function* () {
+      for (const key of SUBAGENT_CALLS) {
+        yield scope.slots.register({
+          name: 'tool.call.toolview', key, priority: TASK_CALL_PRIORITY, locale: 'conversation',
+          inject: (sessionId: SessionId): TaskCallInjected => ({
+            hooks: { pills: pills.of(sessionId) },
+            failed: (title, reason) => {
+              const words = scope.locale.bind(PILLS_NS)
+              return reason === '' ? `${title} ${words('task.failed')}` : words('task.failedFor', { title, reason })
+            },
+          }),
+        }, TaskCall)
+      }
+    })
+    scope.slots.inject('conversation.chat.user.before', () => scope.slots.register({
+      name: 'conversation.chat.user.before', locale: PILLS_NS, select: selectTaskBrief,
+    }, TaskBrief))
     scope.slots.inject('conversation.composer', () => scope.slots.register({
-      name: 'conversation.composer', priority: TASK_BAR_PRIORITY, locale: NS,
-      select: ({ sessionId }: ComposerChainProps) => sessionId !== undefined && isTaskSession(sessionId) ? {} : null,
-      inject: (): TaskBarInjected => ({
-        hooks: { opened: sessions.tasks.opened, states: sessions.states.current }, stop: taskActions.stop,
-      }),
+      name: 'conversation.composer', priority: TASK_BAR_PRIORITY, locale: PILLS_NS,
+      select: selectTask,
+      inject: (): TaskBarInjected => ({ pillsOf: session => pills.of(session), back: owner => pills.show(owner, show) }),
     }, TaskBar))
     scope.effect(() => sessions.commands.register('tasks', (session) => {
       const tasks = sessions.states.current.getSnapshot().get(session)?.tasks ?? []
       if (tasks.length === 0) throw said('tasks.none')
-      sessions.tasks.fold(session, true)
+      openPill(session, tasks.some(({ kind }) => kind === 'subagent') ? 'agents' : 'scripts')
     }), 'agent-sessions: tasks command')
     scope.slots.inject('conversation.chat.user-actions', () => scope.slots.register({
       name: 'conversation.chat.user-actions', id: 'agent-history', order: 10, locale: NS,
@@ -166,6 +214,26 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         goOn: (session, until) => continuations.goOnFrom(session, until),
       }),
     }, MessageActions))
+    scope.slots.inject('conversation.chat.turn-usage', () => scope.slots.register({
+      name: 'conversation.chat.turn-usage', locale: 'chat', inject: (): TurnUsageInjected => ({ hooks: { usages: sessions.usages } }),
+    }, TurnUsage))
+    const helpAfter = async (session: SessionId, action: EndingAction): Promise<void> => {
+      if (action === 'another') {
+        await continuations.goOnFrom(session)
+        return
+      }
+      const words: PromptContentPart[] = [{ type: 'text', text: translate('ending.continue') }]
+      const done = action === 'compact'
+        ? await sessions.commands.execute(session, '/compact') : await scope.sessions.binding(session)?.session.prompt(words, 'queue')
+      if (done?.ok === false) throw done.error
+    }
+    scope.slots.inject('conversation.chat.turn-max-tokens.actions', () => scope.slots.register({
+      name: 'conversation.chat.turn-max-tokens.actions', id: 'agent-ending', order: 0, locale: NS, inject: () => ({ act: helpAfter }),
+    }, GoOnWriting))
+    scope.slots.inject('conversation.chat.turn-error.actions', () => scope.slots.register({
+      name: 'conversation.chat.turn-error.actions', id: 'agent-ending', order: 0, locale: NS,
+      inject: (): EndingActionsInjected => ({ hooks: { entries: sessions.entries, agents }, act: helpAfter }),
+    }, EndingActions))
     scope.slots.inject('shell.overlay', () => scope.slots.register({
       name: 'shell.overlay', id: 'agent-rewind', locale: NS,
       inject: (): RewindDialogInjected => ({
@@ -255,7 +323,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       offers: drafts.offers.current, look: (draft) => { drafts.offers.look(draft) },
       lookAgain: (draft) => { drafts.offers.lookAgain(draft) },
       keepDrafts: (kept) => { drafts.keep(kept) },
-      states: sessions.states.current, configure: (session, choice) => sessions.states.configure(session, choice),
+      states: sessions.states.current, configure: (session, choice) => sessions.configure(session, choice),
       limits, settingsOf: session => sessions.settingsOf(session),
       startingSettingsOf: session => sessions.startingSettingsOf(session),
       change: (session, change) => sessions.states.change(session, change),

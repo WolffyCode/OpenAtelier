@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 
+import type { DocumentViewers } from '../src/client/contract/slots.ts'
 import { ChatViewport } from '../src/client/chat/use-chat-viewport.ts'
 import type { ProcessGroupData } from '../src/client/contract/process-groups.ts'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { GlobalStandardProps, PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import { useMarkdownDelegate, type MarkdownDelegateFenceInfo, type MarkdownMenuTarget } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   AssistantMessageNode, ChatFlowHookContext, ChatFlowOwnerProps, ChatFlowSlotProps,
@@ -353,9 +354,9 @@ function HarnessChatNode({
     case 'model-retry':
       return <RetryNodeView {...nodeProps} node={owner.node} />
     case 'turn-error':
-      return <TurnErrorNodeView {...nodeProps} node={owner.node} />
+      return <TurnErrorNodeView {...nodeProps} node={owner.node} renderSlot={() => <button type="button" data-testid="turn-help" />} />
     case 'turn-max-tokens':
-      return <TurnMaxTokensNodeView {...nodeProps} node={owner.node} />
+      return <TurnMaxTokensNodeView {...nodeProps} node={owner.node} renderSlot={() => null} />
     case 'inherited-history':
       return <InheritedHistoryNodeView {...nodeProps} node={owner.node} />
     case 'turn-process':
@@ -386,6 +387,9 @@ function HarnessChatNode({
       return fallback ?? null
   }
 }
+
+/** The file editor's viewers, none unless a test brings some. */
+const documentViewers = createSnapshotStore<DocumentViewers>({ candidates: () => [] }, { flush: 'sync' })
 
 function makeHarness(
   init: HarnessUpdate = {},
@@ -583,6 +587,7 @@ function makeHarness(
     useStore: bindSnapshotSelector(chat),
     actions: chat.actions,
     useInteractionIds: bindSnapshotSelector(createSnapshotStore<readonly string[]>([])),
+    useDocumentViewers: bindSnapshotSelector(documentViewers),
     dispatchInteraction: () => null,
     usePresentation: bindSnapshotSelector(derivePresentationPolicy(transcriptView, collapseTiming, foldedReplies)),
     // The fixture implements the concrete flow dispatch behind the generic slot signature.
@@ -813,6 +818,29 @@ describe('Chat node rendering', () => {
     const view = render(<h.ChatView {...h.props} />)
     fireEvent.click(view.getByRole('button', { name: 'source' }))
     expect(h.openFile).toHaveBeenCalledWith('src/index.ts', { line: 24 })
+  })
+
+  it('draws code with the viewer the file editor opens such a file with, and plain when the editor goes', () => {
+    const h = makeHarness({ nodes: [user(1, 'show it'), assistant(2, '```ts\nconst a = 1\n```\n\n```html\n<b/>\n```', 1)], turnEnds: new Map([[1, 2]]) })
+    const drawn: unknown[][] = []
+    const renderSlot = h.props.renderSlot
+    h.props.renderSlot = ((name: string, owner: { name: string }, options: { entryKey?: string; children?: ReactNode }) => {
+      if (name !== 'document.fragment') return renderSlot(name as never, owner as never, options as never)
+      drawn.push([owner.name, options.entryKey])
+      return options.children
+    }) as typeof renderSlot
+    const candidates: DocumentViewers['candidates'] = name => name.endsWith('.html')
+      ? [{ id: 'page' }, { id: 'code', fragment: 'lines' }]
+      : [{ id: 'extension', fragment: 'lines' }, { id: 'code', fragment: 'lines' }]
+    documentViewers.set({ candidates })
+    onTestFinished(() => { documentViewers.set({ candidates: () => [] }) })
+    const view = render(<h.ChatView {...h.props} />)
+    // A viewer of whole files alone gives way to the next one that shows fragments.
+    expect(drawn).toEqual([['fragment.ts', 'extension'], ['fragment.html', 'code']])
+    drawn.length = 0
+    act(() => { documentViewers.set({ candidates: () => [] }) })
+    expect(drawn).toEqual([])
+    expect(view.getByText('const a = 1')).toBeTruthy()
   })
 
   it('threads the injected file-mention vocabulary into the closing prose only', () => {
@@ -2200,7 +2228,7 @@ describe('ChatView', () => {
     expect(writeText).toHaveBeenCalledWith('interrupt now')
     expect(within(pendingBubble as HTMLElement).queryByRole('button', { name: '在新对话中分支' })).toBeNull()
     expect(turnProcessControl(view.container)).toBeNull()
-    expect(runningContent(view.container)?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
+    expect(runningContent(view.container)?.textContent).toMatch(/^工作中，用时 \d+秒 ···$/)
     // The status stays on the running Turn's tail; the steering waiting for the next Step follows it.
     expect(view.getByRole('status').compareDocumentPosition(view.getByText('interrupt now'))
       & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
@@ -2799,12 +2827,12 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     const statuses = view.getAllByRole('status')
     expect(statuses.map(status => status.textContent)).toEqual([
-      '本轮运行失败API 密钥无效AUTH',
-      '本轮运行失败plugin exploded',
-      '本轮运行失败当前请求的额度已用尽QUOTA',
-      '本轮运行失败当前请求的额度已用尽ACCOUNT_QUOTA',
+      '这一轮没跑完API 密钥无效AUTH',
+      '这一轮没跑完plugin exploded',
+      '用量到上限了当前请求的额度已用尽QUOTA',
+      '用量到上限了当前请求的额度已用尽ACCOUNT_QUOTA',
       '任务已停止DSH 进程在本轮完成前退出（例如被强制结束、崩溃或关闭超时），重新启动后本轮已中止。未完成的工具调用结果未知。',
-      '本轮运行失败当前模型缺少凭据。请在「设置 → 模型」中配置提供商，或选择已配置的模型。MISSING_CREDENTIAL',
+      '这一轮没跑完当前模型缺少凭据。请在「设置 → 模型」中配置提供商，或选择已配置的模型。MISSING_CREDENTIAL',
     ])
     // The transient notice is the frame-wide host's job; the failure row keeps
     // neither a recharge affordance nor a toast of its own.
@@ -2813,12 +2841,21 @@ describe('ChatView', () => {
     expect(view.queryByRole('button', { name: '去充值' })).toBeNull()
   })
 
+  it('offers help for the last failure alone, and only while nothing runs', () => {
+    const h = makeHarness({ nodes: [user(1, 'try'), turnError(2, 'SERVER'), user(3, 'again'), { ...turnError(4, 'SERVER'), turn: 2 }] })
+    const view = render(<h.ChatView {...h.props} />)
+    const rows = view.getAllByRole('status')
+    expect(rows.map(row => row.querySelector('[data-testid="turn-help"]') !== null)).toEqual([false, true])
+    act(() => { h.setSession({ running: true }) })
+    expect(view.queryByTestId('turn-help')).toBeNull()
+  })
+
   it('keeps the original words of a failure folded below the message, in place of its code', () => {
     const failure = { ...turnError(2, 'rate-limited'), message: '等一会儿再发', original: 'status 429\n\ncode: rate_limit' }
     const h = makeHarness({ nodes: [user(1, 'try'), failure] })
     const view = render(<h.ChatView {...h.props} />)
     const row = view.getByRole('status')
-    expect(row.textContent).toBe('本轮运行失败等一会儿再发查看原文status 429\n\ncode: rate_limit')
+    expect(row.textContent).toBe('这一轮没跑完等一会儿再发查看原文status 429\n\ncode: rate_limit')
     expect(row.querySelector('details')?.open).toBe(false)
     expect(row.querySelector('code')).toBeNull()
     h.setChat({ nodes: [user(1, 'try'), { ...failure, seq: 3, isOriginalOpen: true }] })
@@ -2831,9 +2868,9 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     const statuses = view.getAllByRole('status')
     expect(statuses.map(status => status.textContent)).toEqual([
-      '已达到输出 token 上限回答被截断，已有输出保留在对话中。发送“继续”可让模型接着输出。',
+      '回答太长，被截断了写出来的都留着。',
     ])
-    expect(view.queryByText('本轮运行失败')).toBeNull()
+    expect(view.queryByText('这一轮没跑完')).toBeNull()
   })
 
   it('removes Inspect when trajectory is unavailable and restores it with the view', () => {
@@ -3061,7 +3098,7 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     expect(renderedFlowKinds(view.container)).toEqual(['user', 'turn-process', 'context'])
     expect(turnProcessControl(view.container)).toBeNull()
-    expect(runningContent(view.container)?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
+    expect(runningContent(view.container)?.textContent).toMatch(/^工作中，用时 \d+秒 ···$/)
     expect(view.container.querySelector('[data-chat-flow-kind="system-prompt"]')).toBeNull()
 
     act(() => {
@@ -3208,7 +3245,7 @@ describe('ChatView', () => {
     })
     const view = render(<h.ChatView {...h.props} />)
     expect(turnProcessControl(view.container)).toBeNull()
-    expect(runningContent(view.container)?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
+    expect(runningContent(view.container)?.textContent).toMatch(/^工作中，用时 \d+秒 ···$/)
     const processRow = view.getByText('inspect').closest('[data-chat-flow-kind="assistant-step"]') as HTMLElement
     expect(processRow.getAttribute('hidden')).toBeNull()
 
@@ -3890,6 +3927,7 @@ describe('ChatView', () => {
     const h = makeHarness({}, {}, chat, { [SID]: { id: SID, origin: 'rewind', parentId: 'source' as SessionId } as SessionListState['byId'][SessionId] })
     const view = render(<h.ChatView {...h.props} />)
     expect(view.queryByRole('separator', { name: '以上为继承的历史消息' })).toBeNull()
+    expect(view.queryByRole('group', { name: '以上为继承的历史消息' })).toBeNull()
     view.getByText('inherited question')
     view.getByText('own question')
   })
@@ -4109,9 +4147,9 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     expect(view.getByTestId('tool-seat-r1')).toBeTruthy()
     expect(h.toolOwners[0]?.block).toMatchObject({ callId: 'r1', argsRaw: '{"command":"cmd-r1"}' })
-    expect(view.getByRole('status').textContent).toBe('深度求索中')
+    expect(view.getByRole('status').textContent).toBe('工作中')
     expect(turnProcessControl(view.container)).toBeNull()
-    expect(runningContent(view.container)?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
+    expect(runningContent(view.container)?.textContent).toMatch(/^工作中，用时 \d+秒 ···$/)
   }))
 
   it('keeps the Tool renderer mounted when a running call settles into log order', () => {
@@ -4171,9 +4209,9 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     const status = view.getByRole('status')
     const content = runningContent(view.container)!
-    expect(content.textContent).toMatch(/^深度求索中，用时 \d+分\d+秒 ···$/)
+    expect(content.textContent).toMatch(/^工作中，用时 \d+分\d+秒 ···$/)
     expect(turnProcessControl(view.container)).toBeNull()
-    expect(status.textContent).toBe('深度求索中')
+    expect(status.textContent).toBe('工作中')
     expect(status.getAttribute('aria-live')).toBe('polite')
     expect(status.getAttribute('aria-atomic')).toBe('true')
     expect(content.closest('[aria-live]')).toBeNull()
@@ -4186,23 +4224,23 @@ describe('ChatView', () => {
         role: 'user', source: { kind: 'user' },
       }] } })
     })
-    expect(content.textContent).toMatch(/^深度求索中，用时 \d+分\d+秒 ···$/)
+    expect(content.textContent).toMatch(/^工作中，用时 \d+分\d+秒 ···$/)
     const beforeTick = content.textContent
     act(() => { vi.advanceTimersByTime(2_000) })
-    expect(content.textContent).toMatch(/^深度求索中，用时 \d+分\d+秒 ···$/)
+    expect(content.textContent).toMatch(/^工作中，用时 \d+分\d+秒 ···$/)
     expect(content.textContent).not.toBe(beforeTick)
     expect(view.getByRole('status')).toBe(status)
-    expect(status.textContent).toBe('深度求索中')
+    expect(status.textContent).toBe('工作中')
     act(() => {
       h.setSession({ testInbox: { 'next-turn': [], 'next-step': [] } })
       h.setChat({ nodes: [trigger, { ...steering(2, 'also', 1), time: 128_000 }] })
     })
     expect(runningContent(view.container)).toBe(content)
-    expect(content.textContent).toMatch(/^深度求索中，用时 \d+分\d+秒 ···$/)
+    expect(content.textContent).toMatch(/^工作中，用时 \d+分\d+秒 ···$/)
     expect(view.getByText('also').closest('[data-pending-steering]')).toBeNull()
     act(() => { vi.advanceTimersByTime(1_000) })
-    expect(content.textContent).toMatch(/^深度求索中，用时 \d+分\d+秒 ···$/)
-    expect(status.textContent).toBe('深度求索中')
+    expect(content.textContent).toMatch(/^工作中，用时 \d+分\d+秒 ···$/)
+    expect(status.textContent).toBe('工作中')
     view.unmount()
     expect(vi.getTimerCount()).toBe(0)
   }))
@@ -4214,15 +4252,15 @@ describe('ChatView', () => {
     )
     const view = render(<h.ChatView {...h.props} />)
     const content = runningContent(view.container)!
-    expect(content.textContent).toBe('深度求索中，用时 9秒 ···')
+    expect(content.textContent).toBe('工作中，用时 9秒 ···')
     act(() => { h.setConnection('connecting') })
     act(() => { vi.advanceTimersByTime(5_000) })
-    expect(content.textContent).toBe('深度求索中，用时 9秒 ···')
+    expect(content.textContent).toBe('工作中，用时 9秒 ···')
     act(() => { h.setConnection('disconnected') })
     act(() => { vi.advanceTimersByTime(5_000) })
-    expect(content.textContent).toBe('深度求索中，用时 9秒 ···')
+    expect(content.textContent).toBe('工作中，用时 9秒 ···')
     act(() => { h.setConnection('connected') })
-    expect(content.textContent).toBe('深度求索中，用时 19秒 ···')
+    expect(content.textContent).toBe('工作中，用时 19秒 ···')
   }))
 
   it('the running clock reads hours once the turn passes an hour', withClock(3_600_000, () => {
@@ -4234,14 +4272,14 @@ describe('ChatView', () => {
     )
     const view = render(<h.ChatView {...h.props} />)
     const content = runningContent(view.container)!
-    expect(content.textContent).toMatch(/^深度求索中，用时 \d+分\d+秒 ···$/)
+    expect(content.textContent).toMatch(/^工作中，用时 \d+分\d+秒 ···$/)
     act(() => { vi.advanceTimersByTime(1_000) })
-    expect(content.textContent).toMatch(/^深度求索中，用时 \d+小时\d+分\d+秒 ···$/)
+    expect(content.textContent).toMatch(/^工作中，用时 \d+小时\d+分\d+秒 ···$/)
     const hourlyText = content.textContent
     act(() => { vi.advanceTimersByTime(303_000) })
-    expect(content.textContent).toMatch(/^深度求索中，用时 \d+小时\d+分\d+秒 ···$/)
+    expect(content.textContent).toMatch(/^工作中，用时 \d+小时\d+分\d+秒 ···$/)
     expect(content.textContent).not.toBe(hourlyText)
-    expect(view.getByRole('status').textContent).toBe('深度求索中')
+    expect(view.getByRole('status').textContent).toBe('工作中')
     view.unmount()
     expect(vi.getTimerCount()).toBe(0)
   }))
@@ -4783,8 +4821,9 @@ describe('ChatView', () => {
     Object.defineProperty(scroller, 'scrollHeight', { value: 1_400, writable: true })
     act(() => { notify?.() })
     expect(scroller.scrollTop).toBe(200)
+    // A message the user wrote watches its own height besides.
     expect(observe.mock.calls.map(([element]) => element)).toEqual([
-      view.container.querySelector('[data-chat-flow]'), scroller,
+      view.container.querySelector('[data-message-bubble] > div'), view.container.querySelector('[data-chat-flow]'), scroller,
     ])
   })
 
@@ -5124,13 +5163,11 @@ describe('ChatView', () => {
     const column = view.container.querySelector('[data-chat-flow]')!
     const status = column.querySelector('[data-chat-running]')
     expect([...column.children].filter(child => !child.hasAttribute('data-text-interaction-surface')).at(-1)).toBe(status)
-    expect(within(status as HTMLElement).getByRole('status').textContent).toBe('深度求索中')
-    expect(status?.lastElementChild?.textContent).toBe('深度求索中')
+    expect(within(status as HTMLElement).getByRole('status').textContent).toBe('工作中')
+    expect(status?.lastElementChild?.textContent).toBe('工作中')
     const icon = status?.querySelector('svg')?.parentElement
     expect(icon?.getAttribute('aria-hidden')).toBe('true')
-    expect(icon?.firstElementChild?.tagName).toBe('SPAN')
-    expect(icon?.querySelectorAll('path')).toHaveLength(1)
-    expect(icon?.getAttribute('style')).toBeNull()
+    expect(icon?.childElementCount).toBe(1)
     expect(status?.querySelector('animate')).toBeNull()
     // The running bit clears before the Turn closes: the status keeps its slot unseen and unannounced.
     act(() => { h.setSession({ running: false }) })

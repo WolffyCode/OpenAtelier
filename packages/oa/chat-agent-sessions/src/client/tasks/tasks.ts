@@ -26,15 +26,24 @@ type Opened = ReadonlyMap<SessionId, OpenedTask>
  * @returns whether it can be looked at only.
  */
 export function isTaskSession(session: SessionId): boolean {
-  return session.includes(SEPARATOR)
+  return taskOfSession(session) !== undefined
+}
+
+/**
+ * Tell whose subagent a conversation shows, by its id alone.
+ * @param session - any conversation.
+ * @returns the conversation it belongs to and the subagent, or undefined for one that is no subagent's.
+ */
+export function taskOfSession(session: SessionId): Pick<OpenedTask, 'owner' | 'taskId'> | undefined {
+  const at = session.indexOf(SEPARATOR)
+  if (at < 0) return undefined
+  return { owner: brandString<SessionId>(session.slice(0, at)), taskId: brandString<TaskId>(session.slice(at + SEPARATOR.length)) }
 }
 
 /** What the user does with the tasks of a conversation. */
 export class AgentTasks {
   /** Subagents looked at, by the id their conversation has in `ctx.sessions`. They outlive a reload, as the tabs on them do. */
   readonly opened = createSnapshotStore<Opened>(storedMap(STORAGE_KEY))
-  /** Conversations whose list of tasks is unfolded. */
-  readonly unfolded = createSnapshotStore<ReadonlySet<SessionId>>(new Set())
 
   /**
    * @param ctx - scope with the directory's Remote namespaces mounted.
@@ -89,14 +98,6 @@ export class AgentTasks {
     const result = await this.ctx.remote.oaConversation.archiveTask(this.refOf(owner), taskId)
     if (!result.ok) throw explained(result.error, this.translate)
     this.keep(new Map([...this.opened.getSnapshot()].filter(([, task]) => task.owner !== owner || task.taskId !== taskId)))
-  }
-
-  /** Unfold or fold the list of a conversation's tasks. */
-  fold(session: SessionId, isUnfolded: boolean): void {
-    const next = new Set(this.unfolded.getSnapshot())
-    if (isUnfolded) next.add(session)
-    else next.delete(session)
-    this.unfolded.set(next)
   }
 
   private keep(opened: Opened): void {

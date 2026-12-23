@@ -1,15 +1,24 @@
+/* Gives way to the composer below it: the part between the strip and the answers scrolls. */
 .root {
   display: flex;
+  flex: 0 1 auto;
   flex-direction: column;
   align-items: center;
-  padding: 8px calc(var(--dsh-composer-side-clearance) + 16px) 12px;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 8px calc(var(--dsh-composer-side-clearance) + 16px) 4px;
 }
 
 .card {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 0;
   overflow: hidden;
   width: 100%;
-  max-width: var(--dsh-chat-content-width);
-  border: 1px solid var(--dsw-alias-state-warn-secondary);
+  max-width: calc(var(--dsh-composer-card-max-width) - 32px);
+  border: 1px solid var(--dsw-specific-request-stroke);
   border-radius: var(--dsw-radius-xl);
   background: var(--dsw-specific-input-major);
   box-shadow: var(--dsw-shadow-lv2);
@@ -19,13 +28,21 @@
 
 .strip {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
   padding: 10px 16px;
-  background: var(--dsw-alias-state-warn-tertiary);
-  color: var(--dsw-alias-state-warn-primary);
+  background: var(--dsw-specific-request-fill);
+  color: var(--dsw-specific-request-label);
   font-size: 13px;
   line-height: 18px;
+}
+
+.strip > .dot { color: var(--dsw-specific-request-dot); }
+
+.more {
+  margin-left: auto;
+  font-size: 12px;
 }
 
 /* The lower edge fades while more follows below it. A box that shows everything has no scroll progress and no fade. */
@@ -54,9 +71,11 @@
 
 .body {
   display: flex;
+  flex: 0 1 auto;
   flex-direction: column;
   gap: 6px;
   box-sizing: border-box;
+  min-height: 0;
   max-height: var(--dsh-composer-text-max-height);
   overflow-y: auto;
   padding: 12px 16px 0;
@@ -213,10 +232,10 @@
 
 /* A document is what the decision is about and a caution must be read first, so either takes the room above the answers
    that the host has. */
-.tall { max-height: min(560px, 100cqh - 128px); }
+.tall { max-height: 440px; }
 
 /* As much of the command as the host has room for. */
-.cautioned { max-height: calc(100cqh - 128px); }
+.cautioned { max-height: none; }
 
 .openDocument { margin-left: auto; }
 
@@ -353,6 +372,7 @@
 
 .actionRow {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: flex-end;
   gap: 10px 16px;
@@ -384,14 +404,6 @@
   gap: 8px;
   flex-shrink: 0;
   margin-left: auto;
-}
-
-@media (hover: hover) {
-  .reject:hover:not(:disabled) {
-    background: var(--dsw-alias-interactive-bg-hover-danger);
-    color: var(--dsw-alias-state-error-primary);
-    --dsh-button-outline-color: transparent;
-  }
 }
 
 .subject {
@@ -434,19 +446,26 @@
 .withSubject .actions,
 .withRemember .actions { flex-wrap: wrap; }
 
-/* A host hardly taller than the card's own frame: everything the decision depends on stays in sight without scrolling,
-   so the frame, the spacing and a title that only introduces the command go first. */
-@container (max-height: 240px) {
-  .root { padding: 4px 6px 6px; }
-  .strip { display: none; }
+/* A host short enough to need all its room for the card and the composer: the spacing goes first. */
+@container (max-height: 440px) {
+  .root { padding: 4px calc(var(--dsh-composer-side-clearance) + 6px) 6px; }
+  .strip { padding: 4px 12px; }
 
-  .body,
-  .tall,
-  .cautioned {
+  .body {
     gap: 1px;
-    max-height: calc(100cqh - 52px);
+    max-height: none;
     padding: 4px 12px 0;
   }
+
+  .actionRow { padding: 4px 12px; }
+}
+
+/* A host hardly taller than the card's own frame, which stands there without the composer: everything the decision
+   depends on stays in sight without scrolling, so a title that only introduces the command goes as well. */
+@container (max-height: 280px) {
+  .root { padding: 4px 6px 6px; }
+  .card { max-width: none; }
+  .strip { display: none; }
 
   .heading[data-introduces-subject]:not([data-opens-document]),
   .heading[data-opens-document] .headline { display: none; }
@@ -466,5 +485,4 @@
   .cautioned .commandLine { min-height: calc-size(max-content, min(size, 54px)); }
   .changes { min-height: 40px; }
   .locationLabel { display: none; }
-  .actionRow { padding: 4px 12px; }
 }

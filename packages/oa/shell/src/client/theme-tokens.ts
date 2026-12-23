@@ -217,6 +217,11 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--oa-tab-inactive-stroke': { light: '#d3d5db', dark: '#434b59' },
   '--oa-tab-selected-fill': { light: '#dbe6fb', dark: '#303b53' },
   '--oa-tab-selected-stroke': { light: '#a9c1f3', dark: '#5072ad' },
+  // A request waiting for the user takes the blue of the shown tab; orange is left to what must be read before allowing.
+  '--dsw-specific-request-fill': { light: 'var(--oa-tab-selected-fill)', dark: 'var(--oa-tab-selected-fill)' },
+  '--dsw-specific-request-stroke': { light: 'var(--oa-tab-selected-stroke)', dark: 'var(--oa-tab-selected-stroke)' },
+  '--dsw-specific-request-label': { light: '#3b5f9e', dark: '#a9c3f2' },
+  '--dsw-specific-request-dot': { light: '#3b6fde', dark: '#7aa7f5' },
   // The accent is one fixed blue (主人 12-21): the tone draws lines, checks and focus rings; the fill is pressed darker
   // than One Dark Pro's so that white words keep 4.5:1 on it. Guides, merges and running use the secondary tone.
   '--oa-tone-primary': { light: '#3b6fde', dark: '#528bff' },
@@ -273,17 +278,7 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   // ellipse's radii. Its middle is the shell's --oa-canvas-icon-x (Bars.module.css).
   '--oa-canvas-glow-strength': { light: '18%', dark: '22%' },
   '--oa-canvas-glow-size': { light: '600px 300px', dark: '600px 300px' },
-  // Code: the highlighter's colors, the edit and file diffs, and the JSON tree.
-  '--shiki-foreground': { light: 'var(--dsw-alias-label-primary)', dark: '#abb2bf' },
-  '--shiki-token-constant': { light: '#1c7ed6', dark: '#d19a66' },
-  '--shiki-token-string': { light: '#2f9e44', dark: '#98c379' },
-  '--shiki-token-comment': { light: '#868e96', dark: '#7f848e' },
-  '--shiki-token-keyword': { light: '#d6336c', dark: '#c678dd' },
-  '--shiki-token-parameter': { light: '#e8590c', dark: '#e06c75' },
-  '--shiki-token-function': { light: '#6741d9', dark: '#61afef' },
-  '--shiki-token-string-expression': { light: '#2b8a3e', dark: '#98c379' },
-  '--shiki-token-punctuation': { light: '#495057', dark: '#abb2bf' },
-  '--shiki-token-link': { light: '#1971c2', dark: '#61afef' },
+  // The edit and file diffs, and the JSON tree. The code in them has the one code theme's colors (ui-theme's code.css).
   '--dsw-alias-code-diff-added': { light: 'rgb(34 197 94 / 8%)', dark: 'rgba(140, 194, 101, .16)' },
   '--dsw-alias-code-diff-deleted': { light: 'rgb(236 19 19 / 8%)', dark: 'rgba(224, 85, 97, .16)' },
   '--dsw-alias-file-diff-added-bg': { light: 'rgb(230, 244, 231)', dark: '#364436' },

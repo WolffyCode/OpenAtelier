@@ -2,7 +2,7 @@
 import { useMemo } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import {
-  IconAgentPresetOutlineRegular, IconAgentsOutlineRegular, IconBranchOutlineRegular, IconChecklistOutlineRegular,
+  AgentMark, IconAgentPresetOutlineRegular, IconBranchOutlineRegular, IconChecklistOutlineRegular,
   IconClockOutlineRegular, IconCodeOutlineRegular, IconCordisPluginOutlineRegular, IconGoalOutlineRegular,
   IconSearchOutlineRegular, IconTerminalOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -23,11 +23,11 @@ const LSP_TITLE_KEYS = {
   hover: 'tool.title.hoverSymbol',
 } as const
 
-/** Agent delegation, discovery, and coordination share the dual-bot agents icon. */
+/** Agent delegation, discovery, and coordination share the mark of the agent the conversation runs on. */
 const AGENT_TOOLS = new Set(['subagent', 'subagent_fork', 'list_subagent_models', 'spawn_teammate', 'list_agents', 'send_message', 'session_send_message', 'interrupt_agent', 'wait_agent'])
 
-function detailIcon(toolName: string) {
-  if (AGENT_TOOLS.has(toolName)) return <IconAgentsOutlineRegular size={14} />
+function detailIcon(toolName: string, sessionId: string) {
+  if (AGENT_TOOLS.has(toolName)) return <AgentMark sessionId={sessionId} size={14} />
   if (toolName.startsWith('schedule_')) return <IconClockOutlineRegular size={14} />
   if (toolName.endsWith('_goal')) return <IconGoalOutlineRegular size={14} />
   if (toolName.startsWith('cordis_')) return <IconCordisPluginOutlineRegular />
@@ -52,7 +52,7 @@ function subagentSummary(block: ToolCallViewProps['block']): string {
  * @param props - Tool call, row actions, and locale supplied by the keyed slot.
  * @returns A Tool row with structured details or generic input/output.
  */
-export function DetailsRow({ toolName, block, cwd, home, openFile, inspect, useDisclosure, t }: DetailsRowProps) {
+export function DetailsRow({ sessionId, toolName, block, cwd, home, openFile, inspect, useDisclosure, t }: DetailsRowProps) {
   const model = toolRowModel(toolName, block, cwd, home)
   const locale = document.documentElement.lang
   const taskSummary = toolName === 'subagent' || toolName === 'subagent_fork' ? subagentSummary(block) : undefined
@@ -75,7 +75,7 @@ export function DetailsRow({ toolName, block, cwd, home, openFile, inspect, useD
       t={t}
       variant={model.variant}
       toolName={toolName}
-      icon={detailIcon(toolName)}
+      icon={detailIcon(toolName, sessionId)}
       title={isWait ? details?.summary ?? t(titleKey) : t(titleKey)}
       summary={isWait ? '' : taskSummary ?? details?.summary ?? details?.items[0]?.title ?? details?.empty ?? model.summary}
       details={details}

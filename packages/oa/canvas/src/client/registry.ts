@@ -48,6 +48,8 @@ export interface ErasedComponentType {
   readonly defaultSize: Size
   readonly minSize: Size | undefined
   readonly host: 'per-host' | 'client'
+  /** Whether its body says itself that the host is out of reach. */
+  readonly saysOffline: boolean
   readonly multiple: boolean
   /** Check a state against the kind's schema. */
   parse(state: unknown): ParsedState
@@ -109,6 +111,7 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
     defaultSize: type.defaultSize,
     minSize: type.minSize,
     host: type.host,
+    saysOffline: type.saysOffline === true,
     multiple: type.multiple,
     parse: (state) => {
       const parsed = parse(state)

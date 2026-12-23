@@ -18,10 +18,14 @@ export interface Facts {
   meter: Meter
   draft: string
   attachments: boolean
+  /** The draft is a message taken back from the queue. */
+  isTakenBack: boolean
   busy: boolean
   blocked: boolean
   /** A command sent, by the composer or beside it, is not answered yet: it may still change a setting. */
   isCommandRunning: boolean
+  /** The first message is on its way with what was chosen, also while the user is asked something before it goes. */
+  isStarting: boolean
   canSwitch: boolean
   /** What else the agent lets the user set. */
   switches?: readonly AgentSwitch[]
@@ -85,12 +89,12 @@ export class ComposerSession {
 
   read() {
     const facts = this.source.read()
-    const { current, clis, phase, places } = facts
+    const { current, clis, phase, places, isStarting } = facts
     const draft = phase === 'draft'
     const selected = this.staged ?? current
     const { cli } = resolvePath(clis, current)
     const { isChangingDirectory } = this
-    const canConfigure = !isChangingDirectory && (draft || cli?.capabilities.includes('configure') === true)
+    const canConfigure = !isChangingDirectory && !isStarting && (draft || cli?.capabilities.includes('configure') === true)
     const canCarry = cli?.capabilities.includes('carry') === true
     const browse: Browse = {
       current, clis, draft, modeChosen: this.modeChosen, recall: this.recall, host: places.hostId, canCarry, canSwitch: facts.canSwitch,
@@ -113,10 +117,11 @@ export class ComposerSession {
     const clisForMenu = roster(browse, selected)
     const showStarters = draft && !facts.draft && !facts.attachments
     const base: Omit<Snapshot, 'picker' | 'isModeMenuOpen'> = {
-      phase, location, quickStarts: showStarters ? STARTERS : [], hint: hintOf(phase, canSend ? readiness : 'none'),
+      phase, location, quickStarts: showStarters ? STARTERS : [], hint: hintOf(phase, canSend ? readiness : 'none', facts.isTakenBack),
       context: contextOf(facts.meter, resolvePath(clis, current).model?.label ?? current?.modelId),
       canEdit, queueKey: COMPOSER_KEYS.running[1].key, readiness, clis: clisForMenu,
-      current, staged: this.staged, chosen, modes, canConfigure, canCarry, isChangingDirectory,
+      current, staged: this.staged, chosen, modes, canConfigure, canCarry, isChangingDirectory, isStarting,
+      canSetSwitches: !isChangingDirectory && !isStarting && !isSaving,
       canRefresh: clisForMenu.some(entry => entry.isDisabled) || readiness === 'none' || !!facts.error
         || clis.some(entry => entry.suppliers.some(supplier => !!supplier.problem || supplier.status !== 'ready')),
       isRefreshing: this.refreshing, isSaving, switches: facts.switches ?? [],
@@ -160,7 +165,7 @@ export class ComposerSession {
   }
 
   async setSwitch(id: string, value: SwitchChange) {
-    if (this.disposed || this.saving || this.isChangingDirectory) return
+    if (this.disposed || !this.read().base.canSetSwitches) return
     this.saving = true
     this.error = null
     this.publish()

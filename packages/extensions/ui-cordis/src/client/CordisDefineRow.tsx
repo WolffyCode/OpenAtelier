@@ -1,7 +1,7 @@
 /** Read-only `cordis_define` card with Host and Client source tabs. */
 
 import { useCallback, useId, useState } from 'react'
-import {
+import { codeToolbarLabels,
   CodeBlock, DisclosureRow, IconCodeOutlineRegular, InspectButton,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -144,7 +144,7 @@ function StartedCordisDefineRow({
                 aria-labelledby={`${sourcePanelId}-${activeSource}`}
               >
                 <CodeBlock
-                  toolbarLabels={{ codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap') }}
+                  toolbarLabels={codeToolbarLabels(t)}
                   code={activeCode}
                   lang="javascript"
                   copyLabel={t('body.copy')}

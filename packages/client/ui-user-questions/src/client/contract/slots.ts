@@ -1,6 +1,6 @@
 /** Question composer props and one pending Remote waterfall response. */
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
-// The client module declares the conversation.composer SlotMap entry required by PropsRuntime.
+// The client module declares the conversation.composer.request SlotMap entry required by PropsRuntime.
 import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
@@ -253,6 +253,8 @@ export class PendingQuestion {
    * it ends the request (`cancel`).
    */
   readonly dismissal: 'hide' | 'cancel'
+  /** Ids of the questions whose words are a key: hidden while typed, kept nowhere, and never moved to the composer. */
+  readonly secretIds: ReadonlySet<string>
 
   #state: UserQuestionState = 'open'
   #waterfall: QuestionWaterfallChannel | undefined
@@ -278,6 +280,7 @@ export class PendingQuestion {
    * @param callId - tool call identity when the Host named one.
    * @param siblings - keys of every card currently registered for the Session, for draft pruning.
    * @param review - recorded answers of a settled call, making this a read-only card.
+   * @param secretIds - ids of the questions that ask for a key.
    */
   constructor(
     sessionId: SessionId,
@@ -285,7 +288,9 @@ export class PendingQuestion {
     callId?: ToolCallId,
     siblings?: () => readonly string[],
     review?: readonly AskUserQuestionAnswerItem[],
+    secretIds: readonly string[] = [],
   ) {
+    this.secretIds = new Set(secretIds)
     this.sessionId = sessionId
     this.questions = questions
     this.kind = planReviewOf(questions) === undefined ? 'question' : 'plan-review'
@@ -597,7 +602,7 @@ export type QuestionWait = PendingQuestion
  * whole behavior surface.
  */
 export type QuestionComposerProps =
-  PropsRuntime<'conversation.composer'>
+  PropsRuntime<'conversation.composer.request'>
   & PropsStore<ReturnType<typeof createQuestionDraftStore>>
   & PropsRenderSlots<'conversation.plan-review.actions'>
   & InjectFace<{

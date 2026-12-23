@@ -48,7 +48,6 @@ import { ConversationHeader } from './skeleton/ConversationHeader.tsx'
 import { ConversationSession, ConversationSessionHeader } from './skeleton/ConversationSession.tsx'
 import { InputBar } from './skeleton/InputBar.tsx'
 import { InputBarView } from './skeleton/InputBarView.tsx'
-import { todoDockEntry } from './skeleton/TodoPanel.tsx'
 import { installStopShortcut } from './stop-shortcut.ts'
 import { TRAJECTORY_VIEW_ID, resolveActiveView } from './view-selection.ts'
 import { createViewPins } from './view-pins.ts'
@@ -353,6 +352,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
     children: {
       'conversation.session': { kind: 'single', scope: 'session' },
       'conversation.composer': { kind: 'chain', scope: 'session' },
+      'conversation.composer.request': { kind: 'chain', scope: 'session' },
       'conversation.composer.bar': { kind: 'single', scope: 'session-maybe' },
       'conversation.input.dock': { kind: 'list', scope: 'session' },
       'conversation.hero.frame': { kind: 'hoc', scope: 'root' },
@@ -607,6 +607,5 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
     blocks: composerBlocks,
     maxConcurrentFileUploads: fileUploadLimit,
   })
-  ctx.plugin(todoDockEntry)
   ctx.plugin(queueDockEntry)
 }

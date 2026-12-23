@@ -354,42 +354,42 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The dot of the request it waits for, in the room of the running status. */
+.waitingDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 2px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-specific-request-dot);
+}
+
+.waitingText { color: var(--dsw-alias-label-secondary); }
+
 .runningIcon {
-  position: relative;
   display: inline-flex;
   flex: none;
   width: calc(14px + var(--dsh-content-font-delta, 0px));
   height: calc(14px + var(--dsh-content-font-delta, 0px));
-  /* The fixed footprint contains the animation's layout and paint. */
-  contain: strict;
-  overflow: hidden;
 }
 
-.runningWhaleAnimated {
-  display: none;
-  position: absolute;
-  inset: 0;
+.runningIcon > svg {
+  width: 100%;
+  height: 100%;
 }
 
-.runningWhaleStill {
-  display: initial;
-}
-
-@supports (mask-mode: alpha) and (mask-image: url('')) {
-  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-    .runningWhaleAnimated {
-      display: block;
-      background: currentColor;
-      mask: url('../assets/running-whale@2x.png') center / 100% 100% no-repeat;
-      mask-mode: alpha;
-      /* Keep animated-mask repaints on an icon-sized composited layer. */
-      will-change: transform;
-    }
-
-    .runningWhaleStill {
-      display: none;
-    }
+@media (prefers-reduced-motion: no-preference) {
+  .runningIcon {
+    transform-origin: 35% 100%;
+    animation: running-mark 1.6s ease-in-out infinite;
   }
+}
+
+@keyframes running-mark {
+  0%,
+  100% { transform: rotate(-5deg); }
+  50% { transform: rotate(7deg); }
 }
 
 .openError {
@@ -489,11 +489,8 @@
   z-index: 8;
   height: 0;
   display: flex;
-  justify-content: flex-end;
-  padding-right: max(
-    calc(var(--dsh-composer-side-clearance) + 16px),
-    calc((100% - var(--dsh-chat-content-width)) / 2)
-  );
+  /* In the middle of the column, clear of the user's messages at its right edge. */
+  justify-content: center;
   pointer-events: none;
 }
 

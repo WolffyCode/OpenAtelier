@@ -32,7 +32,7 @@ export function PluginDetailSection(props: PluginDetailSectionProps): ReactNode 
   useEffect(() => { if (missing) loadDetail(request, language) }, [key, missing])
   const labels = useDetailDocumentLabels({
     title: t('detailTitle'), loading: t('detailLoading'), retry: t('retry'), copy: t('copy'), copied: t('copied'),
-    codeBlock: t('codeBlock.title'), wrap: t('codeBlock.wrap'), unwrap: t('codeBlock.unwrap'), footnotes: t('footnotes'),
+    t, footnotes: t('footnotes'),
   })
   const detail = state?.status === 'ready' ? state.detail : undefined
   const document = detail?.status === 'found' ? detail.document : undefined

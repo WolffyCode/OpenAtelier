@@ -17,14 +17,8 @@
 - button "Context injection skill-catalog"
 - button "Context injection time-context"
 - paragraph: partial
-- status: Deep diving
-- text: Deep diving for {{duration}} ···
-- region "To-dos":
-  - button "To-dos 1 completed · 1 in progress"
-- text: Ongoing Goal Keep the composer context panels aligned
-- button "Edit goal"
-- button "Clear goal"
-- button "Pause goal"
+- status: Working
+- text: Working for {{duration}} ···
 - button "2 queued messages"
 - textbox "Cmd/Ctrl+Enter steers all queued messages"
 - button "Add files or run commands"

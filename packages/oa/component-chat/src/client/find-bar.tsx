@@ -1,0 +1,185 @@
+/**
+ * ⌘F in a conversation: a bar at the card's top right that marks every place the words stand in, goes from one to the
+ * next, and reads the earlier history first so that nothing is missed.
+ * @module
+ */
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconSearchOutlineRegular, Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ConversationTarget } from '../contract.ts'
+import { centerMatch, findMatches, hasFoldedCode, makeRoom, markMatches, revealMatch } from './find-matches.ts'
+import css from './FindBar.module.css'
+
+/** Least rest after the transcript changes before it is searched again; a running turn changes it all the time. */
+const CHANGE_REST_MS = 150
+/** The rest is at least this many times what the last search took, so that a long conversation stays usable. */
+const REST_PER_SEARCH = 4
+const TRANSCRIPT = '[data-chat-flow]'
+
+/** What the bar needs of the plugin. */
+export interface FindSeams {
+  /** Take ⌘F of a tab. Returns the disposer. */
+  readonly registerFind: (find: () => void) => () => void
+  /** Read the whole history of a conversation; tells whether all of it is there. */
+  readonly readHistory: (target: ConversationTarget, signal: AbortSignal) => Promise<boolean>
+}
+
+interface Found { readonly matches: readonly Range[]; readonly current: number }
+const NOTHING: Found = { matches: [], current: 0 }
+
+function isSamePlace(left: Range, right: Range): boolean {
+  return left.startContainer === right.startContainer && left.startOffset === right.startOffset
+}
+
+/** Search again and stay at the match the reader is at, whatever came before it meanwhile. */
+function searchedAgain(before: Found, matches: readonly Range[]): Found {
+  const at = before.matches[before.current]
+  const same = at === undefined ? -1 : matches.findIndex(match => isSamePlace(match, at))
+  return { matches, current: same === -1 ? Math.max(0, Math.min(before.current, matches.length - 1)) : same }
+}
+
+type OpenProps = PropsLocale<'oaChat'> & Pick<FindSeams, 'readHistory'> & {
+  readonly target: ConversationTarget
+  /** Counts the presses of ⌘F; each takes the keyboard to the words again. */
+  readonly asked: number
+  readonly close: () => void
+}
+
+function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
+  const [query, setQuery] = useState('')
+  const [found, setFound] = useState(NOTHING)
+  const [isCodeLeftOut, setCodeLeftOut] = useState(false)
+  const [history, setHistory] = useState<'reading' | 'whole' | 'partial'>('reading')
+  // Counts the reader's own moves: only those scroll, not what a running turn adds.
+  const [moves, setMoves] = useState(0)
+  const barRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const isAsking = query.trim() !== ''
+  const current = found.matches[found.current]
+
+  useLayoutEffect(() => { inputRef.current?.select() }, [asked])
+
+  useLayoutEffect(() => {
+    const body = barRef.current?.parentElement
+    const transcript = body?.querySelector<HTMLElement>(TRANSCRIPT)
+    if (body === null || body === undefined || transcript === null || transcript === undefined) return
+    return makeRoom(transcript, body)
+  }, [])
+
+  useEffect(() => {
+    if (!isAsking) return
+    const lifetime = new AbortController()
+    void readHistory(target, lifetime.signal).then((isWhole) => {
+      if (!lifetime.signal.aborted) setHistory(isWhole ? 'whole' : 'partial')
+    })
+    return () => { lifetime.abort() }
+  }, [isAsking, readHistory, target])
+
+  useEffect(() => {
+    const transcript = barRef.current?.parentElement?.querySelector(TRANSCRIPT)
+    if (transcript === null || transcript === undefined) return
+    let searchMs = 0
+    const search = (): Range[] => {
+      const start = performance.now()
+      const matches = findMatches(transcript, query)
+      searchMs = performance.now() - start
+      setCodeLeftOut(hasFoldedCode(transcript))
+      return matches
+    }
+    setFound({ matches: search(), current: 0 })
+    setMoves(count => count + 1)
+    if (query.trim() === '') return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const observer = new MutationObserver(() => {
+      timer ??= setTimeout(() => {
+        timer = undefined
+        const matches = search()
+        setFound(before => searchedAgain(before, matches))
+      }, Math.max(CHANGE_REST_MS, searchMs * REST_PER_SEARCH))
+    })
+    observer.observe(transcript, { subtree: true, childList: true, characterData: true })
+    return () => {
+      observer.disconnect()
+      clearTimeout(timer)
+    }
+  }, [query])
+
+  useLayoutEffect(() => markMatches(found.matches, current), [found, current])
+
+  useEffect(() => {
+    const body = barRef.current?.parentElement
+    if (current === undefined || body === null || body === undefined) return
+    revealMatch(current)
+    // What was folded away takes its place in the next frame.
+    const frame = requestAnimationFrame(() => { centerMatch(current, body) })
+    return () => { cancelAnimationFrame(frame) }
+    // Only the reader's own moves scroll, not a match found again in a changed transcript.
+  }, [moves])
+
+  const go = useCallback((by: 1 | -1) => {
+    setFound(({ matches, current: at }) => ({ matches, current: matches.length === 0 ? 0 : (at + by + matches.length) % matches.length }))
+    setMoves(count => count + 1)
+  }, [])
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.nativeEvent.isComposing) return
+    if (event.key === 'Escape') close()
+    else if (event.key === 'Enter' && event.target === inputRef.current) go(event.shiftKey ? -1 : 1)
+    else return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
+  const isNone = isAsking && found.matches.length === 0 && history !== 'reading'
+  const count = (): string => {
+    if (!isAsking) return ''
+    if (found.matches.length > 0) return `${String(found.current + 1)} / ${String(found.matches.length)}`
+    if (!isNone) return ''
+    return t(history === 'whole' ? 'find.none' : 'find.partial')
+  }
+  const steps = [
+    { by: -1, label: t('find.previous'), Icon: IconChevronUpOutlineRegular },
+    { by: 1, label: t('find.next'), Icon: IconChevronDownOutlineRegular },
+  ] as const
+  return (
+    <div ref={barRef} className={css.bar} role="search" data-oa-chat-find="" onKeyDown={onKeyDown}>
+      <IconSearchOutlineRegular size={14} className={css.sign} />
+      <input ref={inputRef} className={css.words} value={query} placeholder={t('find.placeholder')} aria-label={t('find.placeholder')}
+        spellCheck={false} autoFocus onChange={(event) => { setQuery(event.target.value) }} />
+      <output className={css.count} data-none={isNone ? '' : undefined}>{count()}</output>
+      {steps.map(({ by, label, Icon }) => (
+        <Tooltip key={by} label={label}>
+          <button type="button" className={css.step} aria-label={label} disabled={found.matches.length === 0} onClick={() => { go(by) }}>
+            <Icon size={14} />
+          </button>
+        </Tooltip>
+      ))}
+      <Tooltip label={t('find.close')}>
+        <button type="button" className={css.step} aria-label={t('find.close')} onClick={close}><IconCloseOutlineRegular size={14} /></button>
+      </Tooltip>
+      {isAsking && isCodeLeftOut && <p className={css.note}>{t('find.codeLeftOut')}</p>}
+    </div>
+  )
+}
+
+/**
+ * Hold a tab's ⌘F, and show the bar once it is pressed.
+ * @param props - the conversation shown and the plugin's seams, each stable while the tab is.
+ * @returns the bar while it is open.
+ */
+export function FindBar({ registerFind, ...rest }: Omit<OpenProps, 'asked' | 'close'> & FindSeams) {
+  const [asked, setAsked] = useState(0)
+  // Where the keyboard was, for when the bar closes.
+  const before = useRef<Element | null>(null)
+  useEffect(() => registerFind(() => {
+    if (document.activeElement?.closest('[data-oa-chat-find]') == null) before.current = document.activeElement
+    setAsked(count => count + 1)
+  }), [registerFind])
+  const close = useCallback(() => {
+    setAsked(0)
+    if (before.current instanceof HTMLElement) before.current.focus({ preventScroll: true })
+  }, [])
+  return asked === 0 ? null : <OpenFindBar {...rest} asked={asked} close={close} />
+}

@@ -60,7 +60,7 @@ interface QuestionCard {
   readonly pending: PendingQuestion
   /** Withdraw the panel from the composer seat; the request and its countdown stand. */
   readonly hide: () => void
-  /** Publish the panel last, so it wins the seat against any other pending question. */
+  /** Publish the panel as the foremost, so it takes the seat from any other request. */
   readonly reveal: () => void
   /** Drop the card for good: the projection no longer lists its call. */
   readonly remove: () => void
@@ -106,12 +106,14 @@ class QuestionCards {
    * Return the card of a tool call, creating and publishing it when absent.
    * A request without a call id always gets a fresh card.
    */
-  ensure(sessionId: SessionId, questions: readonly AskUserQuestionItem[], callId: ToolCallId | undefined): QuestionCard {
+  ensure(
+    sessionId: SessionId, questions: readonly AskUserQuestionItem[], callId: ToolCallId | undefined, secretIds: readonly string[] = [],
+  ): QuestionCard {
     if (callId !== undefined) {
       const existing = this.byCallId(sessionId, callId)
       if (existing !== undefined) return existing
     }
-    return this.#create(new PendingQuestion(sessionId, questions, callId, () => this.keysFor(sessionId)))
+    return this.#create(new PendingQuestion(sessionId, questions, callId, () => this.keysFor(sessionId), undefined, secretIds))
   }
 
   /** Publish one carrier into the composer seat and register the card that owns it. */
@@ -121,8 +123,7 @@ class QuestionCards {
       pending.delegate()
       await Promise.all(requests)
     }
-    // Republishing is how a revealed card reaches the seat: the registry keeps
-    // the last entry of equal precedence, and it rejects a duplicate key.
+    // Republishing as the foremost is how a revealed card reaches the seat; the registry rejects a duplicate key.
     let unpublish: (() => void) | undefined = this.publish(pending, delegate)
     const card: QuestionCard = {
       pending,
@@ -132,7 +133,7 @@ class QuestionCards {
       },
       reveal: () => {
         unpublish?.()
-        unpublish = this.publish(pending, delegate)
+        unpublish = this.publish(pending, delegate, 'foremost')
       },
       remove: () => {
         /* v8 ignore next -- a card leaves the registry once; no caller holds a card the registry already replaced. */
@@ -207,6 +208,8 @@ class QuestionCards {
 /** One question batch asked by something other than this Host's Agent. */
 export interface QuestionRequest {
   readonly questions: readonly AskUserQuestionItem[]
+  /** Ids of the questions that ask for a key, which is never shown, stored or logged. */
+  readonly secretIds?: readonly string[]
   /** Tool call whose row shows the panel again after it was closed; closing it without one gives the question up. */
   readonly callId?: ToolCallId
   /** Withdraws the panel. */
@@ -216,7 +219,7 @@ export interface QuestionRequest {
 /** `ctx.questionRequests`: the question panel for a question that does not come from this Host's Agent. */
 export interface QuestionRequests {
   /**
-   * Ask in the Session's composer place, as an Agent's own question does.
+   * Ask above the Session's composer, as an Agent's own question does.
    * @param sessionId - Session whose user answers.
    * @param request - what is asked.
    * @returns the whole answer batch; rejects with code `ASK_CANCELLED` when given up and `ASK_ABORTED` when withdrawn.
@@ -233,9 +236,9 @@ declare module '@deepseek-ai/cordis' {
 
 /** Present one batch on a card of its own until it is answered, given up or withdrawn. */
 async function askQuestion(
-  cards: QuestionCards, sessionId: SessionId, { questions, callId, signal }: QuestionRequest,
+  cards: QuestionCards, sessionId: SessionId, { questions, callId, signal, secretIds }: QuestionRequest,
 ): Promise<QuestionAnswer> {
-  const card = cards.ensure(sessionId, questions, callId)
+  const card = cards.ensure(sessionId, questions, callId, secretIds)
   const completed = Promise.withResolvers<void>()
   const finishRequest = card.trackRequest(completed.promise)
   const { channel, result } = createWaterfallRequest(undefined, signal, (settled, withdrawn) => {
@@ -429,9 +432,9 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => disposePanels, 'ui-user-questions: answer panels')
   ctx.provide('questionRequests', { ask: (sessionId, request) => askQuestion(cards, sessionId, request) } satisfies QuestionRequests)
   ctx.effect(() => publishContinuedQuestions(ctx, cards), 'ui-user-questions: continued questions')
-  ctx.slots.inject('conversation.composer', () => ctx.slots.register(
+  ctx.slots.inject('conversation.composer.request', () => ctx.slots.register(
     {
-      name: 'conversation.composer',
+      name: 'conversation.composer.request',
       select: ({ pendingInteraction }: ComposerChainProps): PendingQuestion | null =>
         pendingInteraction instanceof PendingQuestion ? pendingInteraction : null,
       locale: NS,

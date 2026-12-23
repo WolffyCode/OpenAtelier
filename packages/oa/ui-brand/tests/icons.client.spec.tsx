@@ -3,12 +3,12 @@
 import { FISH_LOGO_PATH, FISH_LOGO_VIEWBOX } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { Icon, ICON_NAMES } from '../src/client/icons.tsx'
+import { CliMark, Icon, ICON_NAMES } from '../src/client/icons.tsx'
 
 /** The expui icons S8 shows in their own colors. */
 const COLORED = new Set([
   'status/warning', 'status/error', 'status/info', 'status/success', 'nodes/folder',
-  'fileTypes/typeScript', 'fileTypes/markdown', 'github/comment', 'oi/database/disconnect', 'nodes/plugin', 'cli/claude',
+  'fileTypes/typeScript', 'fileTypes/markdown', 'github/comment', 'oi/database/disconnect', 'nodes/plugin', 'cli/claude', 'cli/claude-quiet',
 ])
 
 /**
@@ -47,6 +47,15 @@ describe('icon table', () => {
     expect([claude?.getAttribute('stroke'), claude?.getAttribute('stroke-width')]).toEqual(['#d97757', '2.6'])
     const codex = render(<Icon name='cli/codex' size={15} />).container.querySelector('svg')
     expect([codex?.getAttribute('stroke'), codex?.getAttribute('stroke-width')]).toEqual(['currentColor', '2'])
+  })
+
+  it('draws a CLI by its catalog icon, thinner among the steps of a conversation, and a bot for one it does not know', () => {
+    const nameOf = (cliId: string | undefined, isQuiet: boolean) => render(<CliMark cliId={cliId} size={14} isQuiet={isQuiet} />)
+      .container.querySelector('svg')?.getAttribute('data-oa-icon')
+    expect(['claude', 'codex', 'deepseek', 'other', undefined].map(cliId => [nameOf(cliId, false), nameOf(cliId, true)])).toEqual([
+      ['cli/claude', 'cli/claude-quiet'], ['cli/codex', 'cli/codex-quiet'], ['cli/deepseek', 'cli/deepseek'],
+      ['lucide/bot', 'lucide/bot'], ['lucide/bot', 'lucide/bot'],
+    ])
   })
 
   it('draws DeepSeek as the whale DSH has, inside the icon\'s square', () => {

@@ -1,14 +1,20 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Fragment } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { CodeBlock } from '../src/client/markdown/CodeBlock.tsx'
 import { MarkdownText } from '../src/client/markdown/MarkdownText.tsx'
 import { ReadBlock } from '../src/client/ReadBlock.tsx'
 import { DiffBlock } from '../src/client/DiffBlock.tsx'
+import type { CodeToolbarLabels } from '../src/client/CodeFrame.tsx'
 import { diffBlockLabels, readBlockLabels } from './labels.client.ts'
 
-const toolbarLabels = { codeLabel: 'Code block', wrapLabel: 'Wrap lines', unwrapLabel: 'Do not wrap lines' }
+const toolbarLabels: CodeToolbarLabels = {
+  codeLabel: 'Code block', wrapLabel: 'Wrap lines', unwrapLabel: 'Do not wrap lines', closeLabel: 'Collapse', openLabel: 'Expand',
+  linesLabel: count => `${count} lines`, expandRestLabel: count => `Show ${count} more lines`, collapseRestLabel: 'Collapse',
+  expandAllLabel: 'Show all', previewLabel: 'Preview', sourceLabel: 'Source',
+}
 const labels = { copyLabel: 'Copy', copiedLabel: 'Copied', toolbarLabels }
 
 afterEach(() => {
@@ -104,5 +110,42 @@ describe('code-card controls', () => {
       { path: 'example.py', oldText: '', newText: 'print(1)' },
     ]} labels={{ ...diffBlockLabels, ...toolbarLabels }} />)
     expect(screen.getByText('Code block')).toBeTruthy()
+  })
+
+  it('closes to its heading and says how long it is; the heading opens it again', () => {
+    const view = render(<CodeBlock code={'const a = 1\nconst b = 2'} lang="ts" {...labels} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse' }))
+    expect(view.container.querySelector('pre')).toBeNull()
+    expect(screen.getByText('2 lines')).toBeTruthy()
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    fireEvent.click(screen.getByText('ts'))
+    expect(view.container.querySelector('pre')?.textContent).toBe('const a = 1\nconst b = 2')
+  })
+
+  it.each(['ts', 'unregistered', 'diff'])('leaves a long %s fence read while it was written open, and hides its middle when met later', (lang) => {
+    const code = Array.from({ length: 30 }, (_, index) => ` const line${index + 1} = 0`).join('\n')
+    const view = render(<CodeBlock code={code} lang={lang} streaming {...labels} />)
+    const text = () => [...view.container.querySelectorAll('pre')].map(block => block.textContent).join('\n')
+    expect(text()).toBe(code)
+    const settled = <CodeBlock code={code} lang={lang} {...labels} />
+    view.rerender(settled)
+    expect(text()).toBe(code)
+    const lines = code.split('\n')
+    const folded = [...lines.slice(0, 8), ...lines.slice(-8)].join('\n')
+    fireEvent.click(view.container.querySelector('[aria-expanded="true"]')!)
+    expect(text()).toBe(folded)
+    view.rerender(<Fragment key="reopened">{settled}</Fragment>)
+    expect(text()).toBe(folded)
+    fireEvent.click(screen.getByRole('button', { name: 'Show 14 more lines' }))
+    expect(text()).toBe(code)
+  })
+
+  it('keeps a block the reader closed while it is being written closed', () => {
+    const view = render(<CodeBlock code="a" streaming {...labels} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse' }))
+    view.rerender(<CodeBlock code={'a\nb'} streaming {...labels} />)
+    view.rerender(<CodeBlock code={'a\nb'} {...labels} />)
+    expect(view.container.querySelector('pre')).toBeNull()
+    expect(screen.getByText('2 lines')).toBeTruthy()
   })
 })

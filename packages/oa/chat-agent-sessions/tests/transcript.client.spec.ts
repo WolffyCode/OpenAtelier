@@ -3,7 +3,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { ConversationItem, ItemId, MessageId, Page, PublicUpdate, Row, TurnId } from '@openatelier/agent-contracts/public'
 import { describe, expect, it } from 'vitest'
-import { earlierTurns, RowTranscript, type TranscriptChange, type TranscriptContext } from '../src/client/transcript/transcript.ts'
+import { earlierTurns, isTaskSource, RowTranscript, type TranscriptChange, type TranscriptContext } from '../src/client/transcript/transcript.ts'
 
 const request = brandString<SessionRequestId>('request')
 
@@ -12,11 +12,12 @@ const context: TranscriptContext = {
   words: { truncated: 'cut', denied: 'refused', stopped: 'stopped' },
   failures: {
     'login-required': 'Sign in', 'key-refused': 'Check the key', 'rate-limited': 'Wait', 'usage-limit': 'Used up', 'service-error': 'Service', timeout: 'Slow',
-    disconnected: 'Lost', 'turn-failed': '',
+    disconnected: 'Lost', 'context-full': 'Full', 'turn-failed': '',
   },
   retried: 'tried again',
   compaction: { running: 'compacting', done: 'compacted', stopped: 'left', failed: 'failed', sizes: (before, after) => `${String(before)}>${String(after)}` },
   requestOf: message => message === 'sent-here' ? request : undefined,
+  changesAfter: () => [],
 }
 const transcript = (firstSeq = 0) => new RowTranscript(context, { seq: firstSeq, turn: 1 })
 
@@ -49,6 +50,23 @@ function told(change: TranscriptChange): string[] | undefined {
   })
 }
 
+it('says once, between two turns, what changed after the first', () => {
+  const changes: { title: string; divider: 'model' }[] = []
+  const conversation = new RowTranscript({ ...context, changesAfter: message => message === 'one' ? changes : [] }, { seq: 0, turn: 1 })
+  const notices = (change: TranscriptChange) => change?.flatMap(frame =>
+    frame.type === 'event' && frame.event.type === 'oa-agent/notice' ? [frame.event.data] : [])
+  conversation.open(page([user('go', 'one', 'a'), text('ok', 'answer', 'a')]))
+  changes.push({ title: 'Large from here on', divider: 'model' })
+  const said = [{ id: 'one/change-0', severity: 'info', title: 'Large from here on', description: '', divider: 'model' }]
+  expect(notices(conversation.upsert(user('more', 'two', 'b')))).toEqual(said)
+  expect(notices(conversation.upsert(user('and more', 'three', 'c')))).toEqual([])
+  // Opened anew, it stands at the same place.
+  const again = new RowTranscript({ ...context, changesAfter: message => message === 'one' ? changes : [] }, { seq: 0, turn: 1 })
+  const { events } = again.open(page([user('go', 'one', 'a'), user('more', 'two', 'b')]))
+  const at = events.findIndex(event => event.type === 'oa-agent/notice')
+  expect(events.slice(at - 1, at + 2).map(event => event.type)).toEqual(['turn/end', 'oa-agent/notice', 'turn/start'])
+})
+
 it('knows the newest answered turn, until a sign-in is refused', () => {
   const failed = (id: string, code: 'login-required' | 'rate-limited', turn: string) => row(id, { kind: 'error', code, message: 'no' }, turn)
   const conversation = transcript()
@@ -70,6 +88,30 @@ it('knows the newest answered turn, until a sign-in is refused', () => {
   const reopened = transcript()
   reopened.open(page([user('go'), text('ok')]))
   expect(reopened.answeredTurn).toBe(1)
+})
+
+it('tells what a turn used by the reply that closed it, also of the turns before the window', () => {
+  const usage = { input: '12.4K', output: '8.3K', cacheHit: '93%' }
+  const end = (turn: string) => row(`${turn}-end`, { kind: 'turn-end', reason: 'end_turn', usage }, turn)
+  const conversation = transcript()
+  conversation.open(page([user('go', 'one', 'a'), text('Looking', 'first', 'a'), command('completed'), text('Done', 'last', 'a'), end('a')]))
+  expect([...conversation.usages]).toEqual([['last', usage]])
+  // A turn without a reply has nowhere to say it.
+  conversation.upsert(user('more', 'two', 'b'))
+  conversation.upsert(end('b'))
+  expect(conversation.usages.size).toBe(1)
+  const { usages } = earlierTurns(context, [user('go', 'one', 'a'), text('Done', 'last', 'a'), end('a')], { seq: 100, turn: 9 }, true)
+  expect([...usages]).toEqual([['last', usage]])
+})
+
+it('tells each change of the to-do list as a call that writes it', () => {
+  const entries = [{ content: 'Read', priority: 'medium', status: 'completed' }, { content: 'Write', priority: 'medium', status: 'in_progress' }] as const
+  const { events } = transcript().open(page([user('go'), update('plan', { sessionUpdate: 'plan', entries }), text('ok')]))
+  const calls = events.flatMap(({ type, data }) => type === 'tool/call' ? [data] : [])
+  expect(calls).toMatchObject([{
+    name: 'todo_write', arguments: '{"todos":[{"content":"Read","status":"completed"},{"content":"Write","status":"in_progress"}]}',
+  }])
+  expect(events.filter(({ type }) => type === 'tool/result')).toHaveLength(1)
 })
 
 describe('a window', () => {
@@ -97,6 +139,16 @@ describe('a window', () => {
   it('is empty for a conversation without rows', () => {
     expect(transcript().open(page([]))).toMatchObject({ events: [], cursor: -1 })
   })
+})
+
+it('says of what a subagent is asked that the conversation it works for did', () => {
+  const sourceIn = (told: TranscriptContext) => {
+    const { events } = new RowTranscript(told, { seq: 0, turn: 1 }).open(page([user('go')]))
+    const asked = events.find(event => event.type === 'user/message')?.data
+    return asked !== undefined && 'source' in asked ? asked.source : undefined
+  }
+  expect(isTaskSource(sourceIn({ ...context, isTask: true }))).toBe(true)
+  expect(isTaskSource(sourceIn(context))).toBe(false)
 })
 
 it('puts earlier turns right before the window, numbered on from their own start', () => {
@@ -216,6 +268,28 @@ describe('a live change', () => {
     expect(stopped.upsert(row('end', { kind: 'turn-end', reason: 'cancelled' }))?.at(-1))
       .toMatchObject({ event: { type: 'turn/end', data: { reason: { kind: 'aborted', reason: { kind: 'user' } } } } })
   })
+})
+
+it('announces what a turn changed in files when it ends, without the changes that failed', () => {
+  const heard: unknown[] = []
+  const listening = { ...context, changed: (...told: unknown[]) => { heard.push(told) } }
+  const edit = (id: string, status: 'in_progress' | 'completed' | 'failed', turn = 'a') => update(id, {
+    sessionUpdate: 'tool_call', toolCallId: id, name: 'Edit', kind: 'edit', status, detail: { kind: 'files', changes: [{ path: id, before: 'a', after: 'b' }] },
+  }, turn)
+  const conversation = new RowTranscript(listening, { seq: 0, turn: 1 })
+  conversation.open(page([user('go', 'one', 'a')], 'a'))
+  for (const change of [edit('x', 'in_progress'), edit('x', 'completed'), edit('y', 'failed'), edit('z', 'completed')]) conversation.upsert(change)
+  expect(heard).toEqual([])
+  const end = conversation.state({ turn: null })
+  expect(end?.map(frame => frame.type === 'event' && [frame.event.type, frame.event.data])).toContainEqual(['workspace/changes', { turn: 1 }])
+  const [announced] = end?.filter(frame => frame.type === 'event' && frame.event.type === 'workspace/changes') ?? []
+  const change = (path: string) => ({ path, before: 'a', after: 'b' })
+  expect(heard).toEqual([[announced?.type === 'event' && announced.event.seq, 1, [change('x'), change('z')]]])
+  // Turns loaded later announce theirs once, under the numbers they get.
+  heard.length = 0
+  const { events } = earlierTurns(listening, [user('before', 'two', 'b'), edit('w', 'completed', 'b')], { seq: 100, turn: 5 }, true)
+  const seq = events.find(event => event.type === 'workspace/changes')?.seq
+  expect(heard).toEqual([[seq, 4, [change('w')]]])
 })
 
 it('tells a command and its answer once each, and a remark of the agent where it was made', () => {

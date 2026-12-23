@@ -13,7 +13,7 @@ const planning = (currentValue: boolean): AgentSwitch => (
 
 function show(switches: readonly AgentSwitch[]) {
   const setSwitch = vi.fn()
-  const snapshot = { switches, isSaving: false } as Partial<Snapshot> as Snapshot
+  const snapshot = { switches, canSetSwitches: true } as Partial<Snapshot> as Snapshot
   render(<PlanningMark snapshot={snapshot} model={{ setSwitch } as Partial<ComposerModel> as ComposerModel} />)
   return setSwitch
 }

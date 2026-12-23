@@ -4,6 +4,12 @@ import type { Detail, FileChange, PublicUpdate, TaskId, ToolOutput } from '@open
 /** Name of the call that started a subagent; DSH counts tools whose name begins like this as subagents. */
 export const TASK_CALL = 'subagent_task'
 
+/** Name of the call that writes the to-do list. */
+export const TODO_CALL = 'todo_write'
+
+/** Name of the call that handed in a plan. */
+export const PLAN_CALL = 'oa_submitted_plan'
+
 /** A tool row of a conversation. */
 export type ToolRow = Extract<PublicUpdate, { toolCallId: string }>
 
@@ -122,7 +128,7 @@ function headOf(tool: string, detail: Detail, taskId?: TaskId): CallHead {
     case 'files':
       return changeHead(detail.changes)
     case 'plan':
-      return { name: tool, args: { plan: detail.markdown }, meta: {} }
+      return { name: PLAN_CALL, args: { plan: detail.markdown }, meta: {} }
     case 'call':
       return { name: detail.server === undefined ? detail.tool : `${detail.server} · ${detail.tool}`, args: inputOf(detail.input), meta: {} }
     case 'other':

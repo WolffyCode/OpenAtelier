@@ -8,7 +8,7 @@ import { CallNotes } from '../src/call-notes.ts'
 import { usable } from '../src/catalog.ts'
 import { PaseoCommands } from '../src/commands.ts'
 import { PaseoOptions } from '../src/options.ts'
-import type { QueuedItem, TimelineEntry } from '../src/client.ts'
+import type { TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { stoppedTurn } from '../src/sessions.ts'
 import { conversationItem as itemOf, publicRows, TimelineRows } from '../src/rows.ts'
@@ -154,6 +154,20 @@ test('an agent that stops after its turn completed fails no turn that went well'
   // One more failure after a failed turn is another one.
   live.fold(4, reply(failure), undefined, recordedAt)
   assert.deepEqual(told(live).at(-1), ['e:4', 'turn-failed'])
+})
+
+test('the end of a turn tells what it used, live and read later, where the daemon tells its tokens', () => {
+  const done = [entry(1, said('hi', 'm1')), entry(2, reply('Hello', 'a1'))]
+  const metrics = [
+    { label: 'Model', value: 'claude-opus-5-6' }, { label: 'Steps', value: '3' }, { label: 'Tokens', value: '12.4K ↑ · 8.3K ↓' }, { label: 'Cache', value: '93%' },
+  ]
+  const usage = { model: 'claude-opus-5-6', input: '12.4K', output: '8.3K', cacheHit: '93%' }
+  const live = new TimelineRows('e', done, 2, 'turn-1')
+  assert.deepEqual(live.complete('turn-1', metrics)?.item, { kind: 'turn-end', reason: 'end_turn', usage })
+  const read = new TimelineRows('e', [done[0]!, { ...done[1]!, turnMetrics: metrics }], 2)
+  for (const rows of [live, read]) assert.deepEqual(publicRows(scripted, rows).at(-1)?.item, { kind: 'turn-end', reason: 'end_turn', usage })
+  // Codex tells its model alone, which is not worth a line.
+  assert.equal(new TimelineRows('e', done, 2, 'turn-1').complete('turn-1', metrics.slice(0, 1)), undefined)
 })
 
 test('a key an endpoint repeats in its refusal is not shown', () => {
@@ -639,20 +653,15 @@ test('a search that asked says where it looks, for the reader watching and for l
   assert.deepEqual(detailOf({ item: itemOf(command, 'r', { ...scripted, namesCommandDirectory: false, isOwnAccount: true, notes: new Map() }) }), { kind: 'exec', command: 'ls' })
 })
 
-test('the queue, the settings and the context in use follow the daemon, and nothing is sent for a hint that changes nothing', async () => {
-  const { timeline, state, listeners, queue, calls } = setup()
-  const item = (id: string, sender: QueuedItem['sender']): QueuedItem => ({ id, seq: 1, text: id, enqueuedAt: recorded, sender, held: true, state: 'queued' })
-  state.queue = { items: [item('m1', { kind: 'user' }), item('report', { kind: 'agent_message', agentId: 'other' })], held: true }
+test('the settings and the context in use follow the daemon, and nothing is sent for a hint that changes nothing', async () => {
+  const { timeline, state, listeners, calls } = setup()
   state.agents[0]!.lastUsage = { contextWindowUsedTokens: 10, contextWindowMaxTokens: 200, totalCostUsd: 0.5 }
   const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
   const baseline = await next(frames)
   assert.ok(baseline.kind === 'baseline')
-  const { queue: waiting, queueHeld, usage, config } = baseline.page.state
-  assert.deepEqual([waiting, queueHeld], [[{ messageId: 'm1', prompt: [{ type: 'text', text: 'm1' }], queuedAt: recordedAt }], true])
+  const { usage, config } = baseline.page.state
   assert.deepEqual(usage, { used: 10, size: 200, cost: { amount: 0.5, currency: 'USD' } })
   assert.deepEqual(config?.map(({ id, currentValue }) => [id, currentValue]), [['mode', 'default'], ['model', 'opus'], ['plan_mode', false]])
-  queue([])
-  assert.deepEqual(await next(frames).then(frame => frame.kind === 'state' && frame.state), { queue: [], queueHeld: false })
   const update = { type: 'agent_update', agentId: 'agent-1', payload: { kind: 'remove', agentId: 'agent-1' } } as const
   const later = next(frames)
   for (const listener of listeners) listener(update)

@@ -3,20 +3,22 @@
     #text "Trusted commands stay off: $\\href{javascript:alert(1)}{unsafe}$."
   <p class="_paragraph_a633fb">
     #text "A formula that does not parse stays text: $\\frac{$"
-  <div class="_tableScroll_a633fb _tableFill_a633fb">
-    <table>
-      <thead>
-        <tr>
-          <th>
-            #text "Symbol"
-          <th>
-            #text "Value"
-      <tbody>
-        <tr>
-          <td>
-            #text "$\\theta$"
-          <td>
-            #text "(\\frac{1}{5})"
+  <div class="md-table _table_cf572a _atEnd_cf572a" data-table-look="grid" data-table-view="table">
+    <div class="_frame_cf572a">
+      <div class="_scroll_cf572a">
+        <table>
+          <thead>
+            <tr>
+              <th>
+                #text "Symbol"
+              <th>
+                #text "Value"
+          <tbody>
+            <tr>
+              <td class="md-cell-short">
+                #text "$\\theta$"
+              <td class="md-cell-short">
+                #text "(\\frac{1}{5})"
   <div class="_block_3f7d3d md-code-block">
     <div class="_bannerWrap_3f7d3d">
       <div class="_banner_3f7d3d" data-code-block-banner="true">
@@ -26,9 +28,11 @@
           <button class="_copyButton_3f7d3d" type="button">
             #text "复制"
     <div class="_content_3f7d3d" data-code-block-content="true">
-      <pre class="_plain_3f7d3d">
-        <code>
-          #text "\\sqrt{2}"
+      <div>
+        <pre class="_plain_447737">
+          <code>
+            <span class="line">
+              #text "\\sqrt{2}"
   <p class="_paragraph_a633fb">
     #text "A fence that does not parse renders the error arm:"
   <div class="_block_3f7d3d md-code-block">
@@ -40,6 +44,8 @@
           <button class="_copyButton_3f7d3d" type="button">
             #text "复制"
     <div class="_content_3f7d3d" data-code-block-content="true">
-      <pre class="_plain_3f7d3d">
-        <code>
-          #text "\\frac{"
+      <div>
+        <pre class="_plain_447737">
+          <code>
+            <span class="line">
+              #text "\\frac{"

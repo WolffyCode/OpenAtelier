@@ -19,7 +19,7 @@ export function isDiffFenceLanguage(lang: string | undefined): boolean {
 /** One unified-diff line, split so the marker column stays out of the tokenized body. */
 export interface DiffRow {
   /** Row role, which selects the line's diff class. */
-  kind: 'add' | 'del' | 'context' | 'hunk' | 'meta'
+  kind: 'add' | 'del' | 'context' | 'hunk' | 'meta' | 'path'
   /** The marker column, kept verbatim so copy reproduces the source. */
   marker: string
   /** The code after the marker column, or the whole line for chrome rows. */

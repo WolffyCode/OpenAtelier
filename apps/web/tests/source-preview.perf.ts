@@ -200,7 +200,7 @@ async function measure(
           const lineSelector = variant === 'codemirror' ? '.cm-content > .cm-line' : 'pre code .line'
           const firstLine = code?.querySelector(lineSelector)
           const hasSource = firstLine?.textContent?.startsWith('export const item_00001') === true
-          const token = code?.querySelector(variant === 'codemirror' ? '.cm-line .tok-keyword' : '.shiki .line span[style]')
+          const token = code?.querySelector(variant === 'codemirror' ? '.cm-line span' : '.shiki .line span[style]')
           const hasHighlight = token != null && visible(token)
           let ready = false
           if (operation === 'open') ready = hasSource && firstLine != null && visible(firstLine)

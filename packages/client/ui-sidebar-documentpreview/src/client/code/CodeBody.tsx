@@ -1,7 +1,7 @@
 /** Incrementally highlighted source; the document owner supplies the accumulated text and wrap preference. */
 import type { ReactNode } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { CodeBlock, languageForPath } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { codeToolbarLabels, CodeBlock, languageForPath } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { parseFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import type { DocumentPreviewProps } from '../document/contract.ts'
 import type {} from './locales.ts'
@@ -26,9 +26,10 @@ export function CodeBody({ resourceAddress, content, wrap, scrollportRef, t }: C
         streaming={!content.eof}
         wrap={wrap}
         lineNumbers
+        foldable={false}
         copyLabel={t('copy')}
         copiedLabel={t('copied')}
-        toolbarLabels={{ codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap') }}
+        toolbarLabels={codeToolbarLabels(t)}
       />
     </div>
   )

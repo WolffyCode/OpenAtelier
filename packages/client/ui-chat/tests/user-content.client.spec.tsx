@@ -128,13 +128,28 @@ async function bench() {
 }
 
 describe('user Content Factory', () => {
+  it('cuts a long message short until the reader asks for all of it', async () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400)
+    onTestFinished(() => { height.mockRestore() })
+    const b = await bench()
+    const view = b.render(b.factory({ content: { ...empty, text: 'a long message' }, facts: {}, loadImage: b.loadImage }))
+    const isCut = () => view.container.querySelector('[data-message-bubble] > div')?.className !== ''
+    expect(isCut()).toBe(true)
+    fireEvent.click(view.getByRole('button', { name: 'Show all', expanded: false }))
+    expect(isCut()).toBe(false)
+    fireEvent.click(view.getByRole('button', { name: 'Show less', expanded: true }))
+    expect(isCut()).toBe(true)
+    fireEvent(view.getByText('a long message'), new Event('beforematch', { bubbles: true }))
+    expect(isCut()).toBe(false)
+  })
+
   it('renders prepared text directly without a row, admission markers, time, or copy controls', async () => {
     const b = await bench()
     const text = '**literal user text**\nsecond line'
     const view = b.render(b.factory({ content: { ...empty, text }, facts: {}, loadImage: b.loadImage }))
     const textNode = view.getByText('**literal user text** second line')
     expect(textNode.textContent).toBe(text)
-    expect(textNode.closest('div')?.matches(`${USER_STACK} > [data-message-bubble]:only-child`)).toBe(true)
+    expect(textNode.closest('[data-message-bubble]')?.matches(`${USER_STACK} > :only-child`)).toBe(true)
     expect(view.container.querySelector('strong, time, [role="status"], [data-pending-steering], [data-submission-echo]')).toBeNull()
     expect(view.queryAllByRole('button')).toHaveLength(0)
     expect(view.container.querySelector('[data-message-attachments]')).toBeNull()
@@ -207,14 +222,15 @@ describe('user Content Factory', () => {
     const content: UserContentData = { ...empty, extraBlocks: [block], referenceLabels: ['Alpha', 'Beta'] }
     const view = b.render(b.factory({ content, facts: {}, loadImage: b.loadImage }))
     expect(view.getByText('Referenced session · Alpha, Beta')).toBeTruthy()
-    fireEvent.click(view.getByRole('button', { name: '▸ Extra content block' }))
+    expect(view.getByText('Extra content block')).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: 'Expand' }))
     expect(view.container.querySelector('pre')?.textContent).toContain('"type": "future-block"')
     expect(view.container.querySelector('pre')?.textContent).toContain(
       `… truncated, ${JSON.stringify(block, null, 2).length} characters total`,
     )
     act(() => { b.locale.setLocale('zh') })
     expect(view.getByText('引用会话 · Alpha、Beta')).toBeTruthy()
-    expect(view.getByRole('button', { name: '▾ 附加内容块' })).toBeTruthy()
+    expect(view.getByText('附加内容块')).toBeTruthy()
     expect(view.container.querySelector('pre')?.textContent).toContain(
       `… 已截断，共 ${JSON.stringify(block, null, 2).length} 字符`,
     )

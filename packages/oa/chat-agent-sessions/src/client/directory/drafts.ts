@@ -193,7 +193,7 @@ export class AgentDrafts implements DraftSpeaker {
     const dropped = this.dropped(draft, chosen)
     if (dropped !== undefined) return { kind: 'error', text: dropped }
     const choice = chosen
-    const images = message.attachments.map(({ file }) => ({ mediaType: file.type, bytes: file.size }))
+    const images = message.attachments.flatMap(({ kind, file }) => kind === 'image' ? [{ mediaType: file.type, bytes: file.size }] : [])
     const refusal = refusalOf(images, this.sessions.inputsOf(choice.agentId), this.translate)
     if (refusal !== undefined) return { kind: 'error', text: refusal }
     const origin = this.originOf(draft, choice.agentId)

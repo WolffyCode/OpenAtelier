@@ -4,11 +4,11 @@
  * Layout and words follow v1's tree-row.tsx and the v2 draft's t- parts.
  * @module
  */
-import { Icon } from '@openatelier/ui-brand/client/icons'
+import { CliMark, Icon } from '@openatelier/ui-brand/client/icons'
 import { useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Command, Id, TreeKey, TreeSnapshot, Priority, TreeRow, Section } from '@openatelier/chat-tree-model'
-import { CliIcon, TreeIcon, type TreeIconRole } from './icons.tsx'
+import { TreeIcon, type TreeIconRole } from './icons.tsx'
 import { timeLabel } from './time-label.ts'
 import css from './tree.module.css'
 
@@ -320,7 +320,7 @@ function NodeRow({ row, env, isUnderProject }: {
       <div className={`${css.row} ${css.node}`} style={style} data-under-project={isUnderProject} {...rowFlags(row, env)}>
         <Guides level={level} />
         <span className={css.chevronSlot} />
-        <span className={css.icon} data-drag-icon=""><CliIcon cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
+        <span className={css.icon} data-drag-icon=""><CliMark cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
         <NameField env={env} editing={env.editing} />
       </div>
     )
@@ -348,7 +348,7 @@ function NodeRow({ row, env, isUnderProject }: {
         ><TreeIcon role="chevron" size={CHEVRON_PX} /></button>
       )}
       <span className={css.icon} data-logical={logical} data-drag-icon="">
-        <CliIcon cliId={session?.cli?.id} size={logical ? LOGICAL_ICON_PX : ROW_ICON_PX} />
+        <CliMark cliId={session?.cli?.id} size={logical ? LOGICAL_ICON_PX : ROW_ICON_PX} />
       </span>
       <span className={css.title} data-drag-title="" data-untitled={isUntitled}>
         {parent && <span className={css.path}>{parent} › </span>}{marked(title, row.hits)}

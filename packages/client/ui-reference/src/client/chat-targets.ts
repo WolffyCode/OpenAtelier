@@ -15,6 +15,8 @@ import { REFERENCE_CHAT_CHOOSER_ALREADY_EXISTS } from './error-codes.ts'
 export interface ReferenceChatChoice {
   readonly id: string
   readonly label: string
+  /** It is no conversation yet: choosing it starts one. */
+  readonly isNew?: boolean | undefined
   readonly icon?: ContextMenuIcon | undefined
   /** Start a new group with this choice (the last one, 「a new conversation」, usually). */
   readonly separatorBefore?: boolean | undefined
@@ -47,12 +49,12 @@ export interface ReferenceChatChooser {
   readonly icon?: ContextMenuIcon | undefined
   /**
    * The conversations a file of this Session can go into.
-   * @param origin - the Session the file belongs to.
+   * @param origin - the Session the file belongs to; undefined for a file of none, such as one of a file tree.
    * @param signal - aborted when the menu goes away.
    * @param file - the file right-clicked.
    * @returns the choices in order; undefined leaves the item adding to the file's own Session.
    */
-  choices(origin: SessionId, signal: AbortSignal, file: ReferenceChatFile): Promise<readonly ReferenceChatChoice[] | undefined>
+  choices(origin: SessionId | undefined, signal: AbortSignal, file: ReferenceChatFile): Promise<readonly ReferenceChatChoice[] | undefined>
 }
 
 /** `ctx.referenceChatTargets`: holds the one chooser, if any. */

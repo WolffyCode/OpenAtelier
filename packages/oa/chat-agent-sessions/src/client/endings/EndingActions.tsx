@@ -1,0 +1,72 @@
+/** In the line that says the last turn failed or was cut off: the one thing that gets the conversation going again. */
+import { useCallback } from 'react'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { AgentEntry, SessionEntry } from '@openatelier/agent-contracts/public'
+import { canGoOnFrom } from '../directory/origins.ts'
+import { useAction } from '../extensions/action.tsx'
+
+/** What the user can do about the way a turn ended. */
+export type EndingAction = 'again' | 'another' | 'goOn' | 'compact'
+
+/** What the plugin gives the actions of one conversation. */
+export interface EndingActionsInjected {
+  readonly hooks: {
+    readonly entries: HostObservable<ReadonlyMap<SessionId, SessionEntry>>
+    readonly agents: HostObservable<readonly AgentEntry[]>
+  }
+  /** Carry one out; rejects when it could not be. */
+  readonly act: (session: SessionId, action: EndingAction) => Promise<void>
+}
+
+/** Props of the actions. */
+export type EndingActionsProps =
+  PropsRuntime<'conversation.chat.turn-error.actions'> & InjectFace<EndingActionsInjected> & PropsLocale<'oaAgentSessions'>
+
+/** Props of the action after a reply that was cut off. */
+export type GoOnWritingProps =
+  PropsRuntime<'conversation.chat.turn-max-tokens.actions'> & Pick<EndingActionsInjected, 'act'> & PropsLocale<'oaAgentSessions'>
+
+/** Failures that pass by themselves, or may. */
+const PASSING: ReadonlySet<string> = new Set(['rate-limited', 'service-error', 'timeout', 'disconnected', 'turn-failed'])
+
+/**
+ * Tell what helps after a turn failed.
+ * @param code - why it failed.
+ * @param isContinuable - DSH's own record says that its failed turn can be taken up again.
+ * @returns the action, or undefined where only something outside the conversation helps.
+ */
+export function actionFor(code: string | undefined, isContinuable: boolean): EndingAction | undefined {
+  if (code === 'usage-limit') return 'another'
+  if (code === 'context-full') return 'compact'
+  return isContinuable || (code !== undefined && PASSING.has(code)) ? 'again' : undefined
+}
+
+/**
+ * Have a reply that was cut off go on.
+ * @param props - its conversation and what can be done.
+ * @returns the button.
+ */
+export function GoOnWriting({ sessionId, act, t }: GoOnWritingProps) {
+  const { run, isBusy, failure } = useAction()
+  const press = useCallback(() => { run(() => act(sessionId, 'goOn')) }, [run, act, sessionId])
+  return <button type="button" disabled={isBusy} title={failure} data-oa-ending="goOn" onClick={press}>{t('ending.goOn')}</button>
+}
+
+/**
+ * Draw what helps after a failed turn.
+ * @param props - why the turn ended, its conversation and what can be done.
+ * @returns the button, or nothing.
+ */
+export function EndingActions({ sessionId, seq, code, useProjection, useEntries, useAgents, act, t }: EndingActionsProps) {
+  const isContinuable = useProjection('conversationContinuation') === seq
+  const action = actionFor(code, isContinuable)
+  const entry = useEntries(entries => entries.get(sessionId))
+  const hasAnother = useAgents(agents => agents.some(agent => agent.id !== entry?.agentId && canGoOnFrom(agent, entry)))
+  const { run, isBusy, failure } = useAction()
+  const press = useCallback(() => {
+    if (action !== undefined) run(() => act(sessionId, action))
+  }, [run, act, sessionId, action])
+  if (action === undefined || (action === 'another' && !hasAnother)) return null
+  return <button type="button" disabled={isBusy} title={failure} data-oa-ending={action} onClick={press}>{t(`ending.${action}`)}</button>
+}

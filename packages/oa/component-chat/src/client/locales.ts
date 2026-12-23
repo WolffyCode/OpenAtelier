@@ -1,6 +1,11 @@
 /** Copy of the chat component (its card, the Sessions panel and its search tab), in every language the client ships. */
 
 export const zh = {
+  'connection.error': '连接异常，刷新重试',
+  'connection.connecting': '重新连接中',
+  'connection.connected': '连接成功',
+  'connection.reconnect': '连接异常，点击立即重连',
+  'connection.restart': '连接中断，正在重试，点击立即重连',
   'link.class.code': '代码文件',
   'link.class.document': '文档',
   'link.class.image': '图片',
@@ -45,12 +50,24 @@ export const zh = {
   'takeOver.openStill': '终端里还开着它。先在那边关掉，两边一起聊会把历史混在一起；还是要接手就再点一次',
   'takeOver.untitled': '没有标题的对话',
   'takeOver.cancel': '取消',
+  'find.placeholder': '在这个对话里搜',
+  'find.none': '没有',
+  'find.partial': '更早的没读到',
+  'find.codeLeftOut': '收起的代码没有搜',
+  'find.previous': '上一处（⇧↩）',
+  'find.next': '下一处（↩）',
+  'find.close': '关掉（Esc）',
 } satisfies Record<string, string>
 
 /** Keys of the `oaChat` namespace. */
 export type ChatLocaleKey = keyof typeof zh
 
 export const en = {
+  'connection.error': 'Disconnected',
+  'connection.connecting': 'Reconnecting',
+  'connection.connected': 'Connected',
+  'connection.reconnect': 'Disconnected, reconnect now',
+  'connection.restart': 'Reconnecting, reconnect now',
   'link.class.code': 'Code files',
   'link.class.document': 'Documents',
   'link.class.image': 'Images',
@@ -95,9 +112,21 @@ export const en = {
   'takeOver.openStill': 'A terminal still has it open. Close it there first, or both mix into one history. Press again to take it over anyway',
   'takeOver.untitled': 'Untitled conversation',
   'takeOver.cancel': 'Cancel',
+  'find.placeholder': 'Find in this session',
+  'find.none': 'None',
+  'find.partial': 'Earlier history not read',
+  'find.codeLeftOut': 'Folded code was not searched',
+  'find.previous': 'Previous (⇧↩)',
+  'find.next': 'Next (↩)',
+  'find.close': 'Close (Esc)',
 } satisfies Record<ChatLocaleKey, string>
 
 export const ja = {
+  'connection.error': '切断済み',
+  'connection.connecting': '再接続中',
+  'connection.connected': '接続済み',
+  'connection.reconnect': '切断されました。今すぐ再接続',
+  'connection.restart': '再接続中、今すぐ再接続',
   'link.class.code': 'コードファイル',
   'link.class.document': 'ドキュメント',
   'link.class.image': '画像',
@@ -142,9 +171,21 @@ export const ja = {
   'takeOver.openStill': 'まだターミナルで開いています。両方で続けると履歴が混ざるため、先に閉じてください。それでも引き継ぐ場合はもう一度押してください',
   'takeOver.untitled': '無題の会話',
   'takeOver.cancel': 'キャンセル',
+  'find.placeholder': 'このセッション内を検索',
+  'find.none': 'なし',
+  'find.partial': '以前の履歴は未読み込み',
+  'find.codeLeftOut': '折りたたまれたコードは検索していません',
+  'find.previous': '前へ（⇧↩）',
+  'find.next': '次へ（↩）',
+  'find.close': '閉じる（Esc）',
 } satisfies Record<ChatLocaleKey, string>
 
 export const es = {
+  'connection.error': 'Desconectado',
+  'connection.connecting': 'Reconectando',
+  'connection.connected': 'Conectado',
+  'connection.reconnect': 'Desconectado, vuelve a conectarte ahora',
+  'connection.restart': 'Reconectándonos, reconectándonos ahora',
   'link.class.code': 'Archivos de código',
   'link.class.document': 'Documentos',
   'link.class.image': 'Imágenes',
@@ -189,9 +230,21 @@ export const es = {
   'takeOver.openStill': 'Una terminal aún la tiene abierta. Ciérrala allí primero o ambas se mezclarán en un historial. Pulsa otra vez para retomarla igualmente',
   'takeOver.untitled': 'Conversación sin título',
   'takeOver.cancel': 'Cancelar',
+  'find.placeholder': 'Buscar en esta sesión',
+  'find.none': 'Nada',
+  'find.partial': 'Historial anterior sin leer',
+  'find.codeLeftOut': 'No se buscó en el código plegado',
+  'find.previous': 'Anterior (⇧↩)',
+  'find.next': 'Siguiente (↩)',
+  'find.close': 'Cerrar (Esc)',
 } satisfies Record<ChatLocaleKey, string>
 
 export const fr = {
+  'connection.error': 'Déconnecté',
+  'connection.connecting': 'Reconnexion',
+  'connection.connected': 'Connecté',
+  'connection.reconnect': 'Déconnecté, reconnectez-vous maintenant',
+  'connection.restart': 'Reconnexion, reconnectez-vous maintenant',
   'link.class.code': 'Fichiers de code',
   'link.class.document': 'Documents',
   'link.class.image': 'Images',
@@ -236,9 +289,21 @@ export const fr = {
   'takeOver.openStill': 'Un terminal l’a encore ouverte. Fermez-la d’abord, sinon les deux se mêleront. Appuyez encore pour la reprendre quand même',
   'takeOver.untitled': 'Conversation sans titre',
   'takeOver.cancel': 'Annuler',
+  'find.placeholder': 'Rechercher dans cette session',
+  'find.none': 'Aucun',
+  'find.partial': 'Historique antérieur non lu',
+  'find.codeLeftOut': 'Le code replié n’a pas été recherché',
+  'find.previous': 'Précédent (⇧↩)',
+  'find.next': 'Suivant (↩)',
+  'find.close': 'Fermer (Esc)',
 } satisfies Record<ChatLocaleKey, string>
 
 export const de = {
+  'connection.error': 'Nicht verbunden',
+  'connection.connecting': 'Wieder verbinden',
+  'connection.connected': 'Verbunden',
+  'connection.reconnect': 'Verbindung getrennt, jetzt erneut verbinden',
+  'connection.restart': 'Verbindung wiederherstellen, jetzt erneut verbinden',
   'link.class.code': 'Codedateien',
   'link.class.document': 'Dokumente',
   'link.class.image': 'Bilder',
@@ -283,9 +348,21 @@ export const de = {
   'takeOver.openStill': 'Ein Terminal hat sie noch offen. Schließe sie dort zuerst, sonst vermischt sich beides. Zum Übernehmen noch einmal drücken',
   'takeOver.untitled': 'Unterhaltung ohne Titel',
   'takeOver.cancel': 'Abbrechen',
+  'find.placeholder': 'In dieser Sitzung suchen',
+  'find.none': 'Nichts',
+  'find.partial': 'Früherer Verlauf nicht gelesen',
+  'find.codeLeftOut': 'Eingeklappter Code wurde nicht durchsucht',
+  'find.previous': 'Vorheriges (⇧↩)',
+  'find.next': 'Nächstes (↩)',
+  'find.close': 'Schließen (Esc)',
 } satisfies Record<ChatLocaleKey, string>
 
 export const ru = {
+  'connection.error': 'Отключено',
+  'connection.connecting': 'Повторное подключение',
+  'connection.connected': 'Подключено',
+  'connection.reconnect': 'Соединение отключено, подключитесь снова сейчас',
+  'connection.restart': 'Повторное подключение, повторное подключение сейчас',
   'link.class.code': 'Файлы кода',
   'link.class.document': 'Документы',
   'link.class.image': 'Изображения',
@@ -330,9 +407,21 @@ export const ru = {
   'takeOver.openStill': 'Он ещё открыт в терминале. Сначала закройте его там, иначе история смешается. Нажмите ещё раз, чтобы всё равно продолжить здесь',
   'takeOver.untitled': 'Диалог без названия',
   'takeOver.cancel': 'Отмена',
+  'find.placeholder': 'Искать в этом сеансе',
+  'find.none': 'Нет',
+  'find.partial': 'Ранняя история не прочитана',
+  'find.codeLeftOut': 'Свёрнутый код не просматривался',
+  'find.previous': 'Назад (⇧↩)',
+  'find.next': 'Далее (↩)',
+  'find.close': 'Закрыть (Esc)',
 } satisfies Record<ChatLocaleKey, string>
 
 export const pt = {
+  'connection.error': 'Desconectado',
+  'connection.connecting': 'Reconectando',
+  'connection.connected': 'Conectado',
+  'connection.reconnect': 'Desconectado, reconecte agora',
+  'connection.restart': 'Reconectando, reconecte agora',
   'link.class.code': 'Arquivos de código',
   'link.class.document': 'Documentos',
   'link.class.image': 'Imagens',
@@ -377,6 +466,13 @@ export const pt = {
   'takeOver.openStill': 'Um terminal ainda a tem aberta. Feche-a lá primeiro, ou as duas se misturam. Pressione de novo para assumir mesmo assim',
   'takeOver.untitled': 'Conversa sem título',
   'takeOver.cancel': 'Cancelar',
+  'find.placeholder': 'Buscar nesta sessão',
+  'find.none': 'Nada',
+  'find.partial': 'Histórico anterior não lido',
+  'find.codeLeftOut': 'O código recolhido não foi pesquisado',
+  'find.previous': 'Anterior (⇧↩)',
+  'find.next': 'Próximo (↩)',
+  'find.close': 'Fechar (Esc)',
 } satisfies Record<ChatLocaleKey, string>
 
 export const dictionaries = { zh, en, ja, es, fr, de, ru, pt }

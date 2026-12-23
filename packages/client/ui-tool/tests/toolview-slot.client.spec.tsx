@@ -310,7 +310,7 @@ describe('keyed toolview hole through the real machinery', () => {
     const props = {
       sessionId: SID, toolName: 'bash', callId: block.callId, phase: 'result', block, useDisclosure,
       useContextMenu: contextMenuHook((target, point) => { b.runtime.ctx.contextMenus.open(target, point) }),
-      useSessions: () => '/w', t: b.runtime.ctx.locale.bind('conversation'),
+      useSessions: () => '/w', resolveCommandMenu: () => undefined, t: b.runtime.ctx.locale.bind('conversation'),
     } as Parameters<typeof BashRow>[0]
     const view = render(<BashRow {...props} />)
     fireEvent.contextMenu(view.container.querySelector('[data-sample="bash"]')!, { clientX: 10, clientY: 20 })

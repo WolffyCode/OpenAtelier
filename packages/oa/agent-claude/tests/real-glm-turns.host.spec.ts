@@ -66,10 +66,8 @@ async function open(context: TestContext, prepare?: Prepare) {
   const configure = (configId: string, value: string | boolean) => (
     host.act(ref, 'configure', signal, (channel, native, scope) => channel.configure?.(native, { configId, value }, scope))
   )
-  const withdraw = (id: MessageId) => host.act(ref, 'queue', signal, (channel, native, scope) => channel.withdraw?.(native, id, scope))
-  const promote = (id: MessageId) => (
-    host.act(ref, 'queue', signal, (channel, native, scope) => channel.promote?.(native, id, 'interrupt', scope))
-  )
+  const withdraw = (messageId: MessageId) => host.changeQueue(ref, { kind: 'remove', messageId }, signal)
+  const promote = (messageId: MessageId) => host.changeQueue(ref, { kind: 'steer', messageId }, signal)
   /** The user quits in the middle of work, and starts the Host again. */
   const restart = async (session: typeof ref) => {
     await current.host.close()
@@ -268,17 +266,18 @@ test.skipIf(!isEnabled)('images, files and excerpts reach the agent and stay in 
   assert.ok(kept?.type === 'resource_link' && kept.mimeType === 'image/png')
   assert.equal((await host.image(ref, kept.uri, signal)).data, image.data)
   for (const word of [/red/iu, /quillfeather/iu, /marigold/iu]) assert.match(conversation.reply(), word)
-  // An image alone waits in the queue, is taken back and sent again by its link, and one joins the turn.
+  // An image alone waits in the queue and is taken back, and one joins the turn.
   await send(countSlowly)
   await until(() => conversation.reply().includes('\n5'), replyMs, 'the count')
   const taken = await sendAll([image], 'queue')
   await until(() => session().queue?.length === 1, replyMs, 'the image in the queue')
-  const link = session().queue?.[0]?.prompt[0]
   run.record('queued-image', session().queue)
+  const link = session().queue?.[0]?.prompt[0]
   assert.ok(link?.type === 'resource_link')
+  assert.equal((await host.image(ref, link.uri, signal)).data, image.data)
   await withdraw(taken)
   before = conversation.users()
-  await sendAll([{ type: 'text', text: 'Stop counting. Which colour is this image? Reply with one word and use no tools.' }, link], 'steer')
+  await sendAll([{ type: 'text', text: 'Stop counting. Which colour is this image? Reply with one word and use no tools.' }, image], 'steer')
   await settled(before)
   run.record('steered-image', { last: sent().at(-1), reply: conversation.reply() })
   assert.equal(sent().at(-1)?.attachments?.length, 1)
@@ -667,13 +666,13 @@ test.skipIf(!isEnabled)('as a subagent of a Session that asks, only some modes o
         kinds.push(request.detail.kind)
         await host.respond(ref, request.requestId, { kind: 'permission', optionId: `${request.requestId}:allow` }, signal)
       }
-      const task = session().tasks?.find(({ agentName }) => agentName === name)
+      const task = session().tasks?.find(({ detail }) => detail.startsWith(name))
       return conversation.users() > before && task !== undefined && task.status !== 'running' && !session().turn && (await status()) !== 'running'
     }, replyMs, `the work of ${name}`)
     run.record('subagent', { name, kinds, made: existsSync(file), ran: existsSync(ran) })
     if (mode === 'dontAsk') {
       // It did try: that nothing was asked and nothing made would be so without a try as well.
-      const task = session().tasks?.find(({ agentName }) => agentName === name)
+      const task = session().tasks?.find(({ detail }) => detail.startsWith(name))
       const calls = await callsIn(host.followTask(ref, task!.id, undefined, signal))
       run.record('refused', calls)
       assert.ok(calls.some(({ tool, status: outcome }) => tool === 'Write' && outcome === 'failed'))

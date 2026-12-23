@@ -114,6 +114,11 @@ export interface Reservation {
   readonly resources: SessionResources
 }
 
+/** A message as a provider is given it. */
+export interface Delivery extends Omit<OA.SendInput, 'whenBusy'> {
+  readonly whenBusy?: Exclude<OA.WhenBusy, 'queue'>
+}
+
 /** Optional public conversation transport for one provider. */
 export interface SessionChannel {
   follow(native: NativeRef, from: OA.Cursor | undefined, signal: AbortSignal): AsyncIterable<OA.ConversationFrame>
@@ -121,14 +126,15 @@ export interface SessionChannel {
    * Report busy only before dispatch, when this attempt has had no effect.
    * After dispatch, return an unknown receipt if acceptance cannot be confirmed.
    * A busy retry cannot rule out delivery of a previous attempt with the same id.
+   * The directory keeps the queue, so without `whenBusy` a message is refused as busy while a turn runs.
    */
-  send(native: NativeRef, input: OA.SendInput, id: OA.MessageId, signal: AbortSignal): Promise<OA.SendReceipt>
+  send(native: NativeRef, input: Delivery, id: OA.MessageId, signal: AbortSignal): Promise<OA.SendReceipt>
   respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<OA.Responded>
   cancel(native: NativeRef, signal: AbortSignal): Promise<void>
   /** The rest is optional: a provider offers a capability only with the method behind it. */
   configure?(native: NativeRef, change: OA.ConfigChange, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
-  withdraw?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<void>
-  promote?(native: NativeRef, id: OA.MessageId, how: Exclude<OA.WhenBusy, 'queue'>, signal: AbortSignal): Promise<void>
+  /** Whether the agent takes the message during a turn although it was to wait, such as a command about the turn itself. */
+  joinsTurn?(prompt: readonly OA.PromptBlock[]): boolean
   /** Whether the agent ever took the message. `not-delivered` needs evidence that it cannot arrive later. */
   reconcile?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<OA.Reconciled>
   rewind?(native: NativeRef, input: OA.RewindInput, signal: AbortSignal): Promise<void>

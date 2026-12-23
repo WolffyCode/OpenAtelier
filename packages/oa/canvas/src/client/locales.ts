@@ -136,7 +136,7 @@ export const zh = {
   'unavailable.closeTab': '关掉页签',
   'unavailable.closeCard': '关掉卡',
   'unavailable.noView': '这个组件这一版还画不了',
-  'archived.label': '已归档，只能看',
+  'archived.label': '这个对话归档了，只能看',
   'archived.owner': '「{name}」已归档，这个子 agent 发不了消息',
   'archived.ancestor': '上级对话已归档，这个子 agent 发不了消息',
   'archived.restore': '取消归档',

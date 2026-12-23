@@ -13,6 +13,11 @@ import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.tsx'
 import { SearchRow, searchToolview } from '../src/client/tool/toolviews/search-row.tsx'
 
+/** The input and the output an expanded call shows, in that order. */
+function ioTexts(container: HTMLElement): (string | null)[] {
+  return [...container.querySelectorAll('[data-tool-io] pre')].map(block => block.textContent)
+}
+
 type SearchRowProps = Parameters<typeof SearchRow>[0]
 
 afterEach(cleanup)
@@ -240,7 +245,7 @@ describe('chat row search body (GenericToolCard fallback)', () => {
       meta: undefined,
     }), 'grep')} />)
     toggleRow(view)
-    expect(view.getByText(/"pattern"/)).toBeTruthy()
+    expect(ioTexts(view.container)[0]).toContain('"pattern"')
     expect(searchKindOf(view.container)).toBeNull()
   })
 
@@ -315,7 +320,7 @@ describe('SearchRow keyed card', () => {
     expect(view.getByText('grep: invalid regular expression')).toBeTruthy()
     toggleRow(view)
     // Now in ToolRow's Output section too (the kept summary makes it appear twice).
-    expect(view.container.querySelector('[data-error]')?.textContent).toBe('grep: invalid regular expression')
+    expect(ioTexts(view.container).at(-1)).toBe('grep: invalid regular expression')
   })
 
   it('surfaces the result text for a settled non-error call with no card once expanded', () => {

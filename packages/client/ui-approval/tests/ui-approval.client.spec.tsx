@@ -87,7 +87,9 @@ async function setupPlugin(): Promise<PluginBench> {
     },
   } as never)
   ctx.provide('sessions', { scopeOf } as never)
-  ctx.provide('uiSession', { registerPendingInteraction } as never)
+  ctx.provide('uiSession', {
+    registerPendingInteraction, pendingInteractionCounts: { getSnapshot: () => new Map(), subscribe: () => () => {} },
+  } as never)
   ctx.provide('slots', { inject: injectSlot, register, registerFactory: vi.fn() } as never)
   const shortcuts = vi.fn((entry: { label: () => string }) => { entry.label(); return () => {} })
   ctx.provide('shortcuts', { registerFixed: shortcuts, describeBinding: () => ({ keys: ['↩'] }) } as never)
@@ -169,6 +171,14 @@ describe('PendingApproval', () => {
     })
 
     await expect(pending.result).rejects.toBe(reason)
+  })
+
+  it('takes the room of the composer in a short host when it has a caution or changes to read', () => {
+    const { signal } = new AbortController()
+    const needsRoom = (more: object) => new PendingApproval(id('s1'), { toolName: 'edit', signal, ...more }).needsRoom
+    expect(needsRoom({ command: 'ls' })).toBe(false)
+    expect(needsRoom({ caution: 'Leaves the sandbox' })).toBe(true)
+    expect(needsRoom({ changes: [{ path: 'note.txt', oldText: 'canvas', newText: 'card' }] })).toBe(true)
   })
 
   it('uses a stable fallback when an abort signal supplies no reason', async () => {
@@ -347,6 +357,7 @@ describe('approval Remote Event consumer', () => {
 function panelProps(
   pending: PendingApproval,
   renderSlot: FactoryComponentPropsOf<'conversation.approval.card'>['renderSlot'] = vi.fn(() => null),
+  waiting = 1,
 ): ApprovalComposerProps {
   const messages: Record<string, string> = {
     waiting: 'Waiting',
@@ -360,21 +371,31 @@ function panelProps(
   }
   return {
     matched: pending,
+    useWaitingCounts: (select: (counts: ReadonlyMap<SessionId, number>) => number | undefined) =>
+      select(new Map([[pending.sessionId, waiting]])),
     renderFactorySlot: (_name: string, input: ApprovalCardInput) => <ApprovalCard {...{ ...input, renderSlot,
-      t: (key: string) => messages[key] ?? key, useDocumentPortal: () => Portal } as FactoryComponentPropsOf<'conversation.approval.card'>} />,
+      t: (key: string, params?: { count: number }) => messages[key] ?? (params === undefined ? key : `${key} ${String(params.count)}`), useDocumentPortal: () => Portal } as FactoryComponentPropsOf<'conversation.approval.card'>} />,
     resolveReason: (reason: NonNullable<PendingApproval['displayReason']>) => reason.en,
     t: (key: string) => messages[key] ?? key,
   } as ApprovalComposerProps
 }
 
 describe('ApprovalPanel', () => {
+  it('says how many other requests wait behind it, and nothing for the last one', () => {
+    const { unmount } = render(<ApprovalPanel {...panelProps(new PendingApproval(id('s1'), { toolName: 'bash' }), undefined, 3)} />)
+    expect(document.querySelector('[data-approval-more]')?.textContent).toBe('more 2')
+    unmount()
+    render(<ApprovalPanel {...panelProps(new PendingApproval(id('s1'), { toolName: 'bash' }))} />)
+    expect(document.querySelector('[data-approval-more]')).toBeNull()
+  })
+
   it('renders fallback copy without detail and returns rejection', async () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
     const props = panelProps(pending)
     render(<ApprovalPanel {...props} />)
 
     expect(screen.getByText('Tool bash asks')).toBeTruthy()
-    expect(document.querySelector('[data-approval-key] [data-state="warning"]')).not.toBeNull()
+    expect(document.querySelector('[data-approval-key] [data-state="idle"]')).not.toBeNull()
     expect(screen.getByRole('group', { name: 'Approval details' })).toBeTruthy()
     expect(screen.queryByText('pnpm test')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }))

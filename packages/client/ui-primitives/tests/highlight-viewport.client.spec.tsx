@@ -53,6 +53,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/** The lines of a block, which wait for the viewport; the heading does not. */
+function linesOf(block: Element): Element {
+  const lines = block.querySelector('[data-code-block-content] > div')
+  if (lines === null) throw new Error('The block has no lines')
+  return lines
+}
+
 describe('viewport-activated syntax highlighting', () => {
   it('keeps offscreen blocks plain and permanently activates only intersecting blocks', async () => {
     const view = render(
@@ -69,21 +76,21 @@ describe('viewport-activated syntax highlighting', () => {
     expect(observer.observed.size).toBe(3)
     expect(view.container.querySelectorAll('pre.shiki')).toHaveLength(0)
 
-    act(() => { observer.intersect(blocks[0]!, false) })
+    act(() => { observer.intersect(linesOf(blocks[0]!), false) })
     expect(view.container.querySelectorAll('pre.shiki')).toHaveLength(0)
 
     act(() => {
-      observer.intersect(blocks[0]!, true)
-      observer.intersect(blocks[1]!, true)
+      observer.intersect(linesOf(blocks[0]!), true)
+      observer.intersect(linesOf(blocks[1]!), true)
     })
     await waitFor(() => {
       expect(blocks[0]!.querySelector('pre.shiki')).not.toBeNull()
       expect(blocks[1]!.querySelector('pre.shiki')).not.toBeNull()
     })
     expect(blocks[2]!.querySelector('pre.shiki')).toBeNull()
-    expect(observer.unobserved.has(blocks[0]!)).toBe(true)
+    expect(observer.unobserved.has(linesOf(blocks[0]!))).toBe(true)
 
-    act(() => { observer.intersect(blocks[0]!, false) })
+    act(() => { observer.intersect(linesOf(blocks[0]!), false) })
     expect(blocks[0]!.querySelector('pre.shiki')).not.toBeNull()
 
     view.rerender(
@@ -95,7 +102,7 @@ describe('viewport-activated syntax highlighting', () => {
     )
     expect(blocks[0]!.querySelector('pre.shiki')?.textContent).toBe('const first = 10')
 
-    act(() => { observer.intersect(blocks[2]!, true) })
+    act(() => { observer.intersect(linesOf(blocks[2]!), true) })
     await waitFor(() => { expect(blocks[2]!.querySelector('pre.shiki')).not.toBeNull() })
     expect(observer.disconnected).toBe(true)
   })
@@ -110,12 +117,12 @@ describe('viewport-activated syntax highlighting', () => {
 
   it('releases the shared observer when the last pending block unmounts', () => {
     const view = render(<CodeBlock code="const pending = true" lang="ts" {...markdownLabels.code} />)
-    const block = view.container.querySelector('.md-code-block')!
+    const lines = linesOf(view.container)
     const observer = IntersectionObserverStub.instances[0]!
 
     view.unmount()
 
-    expect(observer.unobserved.has(block)).toBe(true)
+    expect(observer.unobserved.has(lines)).toBe(true)
     expect(observer.disconnected).toBe(true)
   })
 
@@ -132,7 +139,7 @@ describe('viewport-activated syntax highlighting', () => {
     const block = view.container.querySelector('.md-code-block')!
     const observer = IntersectionObserverStub.instances[0]!
 
-    act(() => { observer.intersect(block, true) })
+    act(() => { observer.intersect(linesOf(block), true) })
     expect(block.querySelector('pre.shiki')).toBeNull()
 
     await waitFor(() => { expect(block.querySelector('pre.shiki')).not.toBeNull() }, { timeout: 5_000 })
@@ -152,7 +159,7 @@ describe('viewport-activated syntax highlighting', () => {
     expect(block.querySelectorAll('[class^="_content_"] span')).toHaveLength(0)
     const observer = IntersectionObserverStub.instances[0]!
 
-    act(() => { observer.intersect(block, true) })
+    act(() => { observer.intersect(linesOf(block), true) })
     await waitFor(() => {
       expect(block.querySelectorAll('[class^="_content_"] span[style]').length).toBeGreaterThan(1)
     })

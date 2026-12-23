@@ -6,7 +6,7 @@ import css from './SearchBlock.module.css'
 
 /**
  * Result rows shown before the height cap collapses the middle. Matches
- * {@link DEFAULT_TERMINAL_MAX_LINES} so a search card and a terminal card cut a
+ * {@link CODE_MAX_LINES} so a search card and a terminal card cut a
  * long result at the same place.
  */
 export const DEFAULT_SEARCH_MAX_LINES = 16

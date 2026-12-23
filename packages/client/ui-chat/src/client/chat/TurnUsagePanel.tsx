@@ -1,5 +1,6 @@
 /** Completed-Turn token usage action and its accounting details dialog. */
 
+import { Fragment, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { IconDatabaseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TurnTokenUsage } from '../contract/chat-nodes.ts'
@@ -23,20 +24,25 @@ function formatExactCount(value: number, t: ChatViewSlotProps['t']): string {
   return t('message.turnUsage.count', { count: formatExactTokens(value, t) })
 }
 
+/** What the usage pill of one Turn says, and the lines its dialog lists. */
+export interface TurnUsageViewProps {
+  /** Words of the pill. */
+  readonly label: string
+  /** Name of the dialog. */
+  readonly title: string
+  /** The whole at the end of the dialog's title line; left out where it is not known. */
+  readonly total?: string | undefined
+  /** Only what is known, in reading order. */
+  readonly rows: readonly { readonly name: string; readonly value: ReactNode; readonly isRoute?: boolean }[]
+}
+
 /**
- * Turn-usage IconActions pill with a click-open Turn-usage details dialog.
- * @param props - Turn usage buckets and locale seat.
+ * Usage pill of one Turn with a click-open details dialog.
+ * @param props - what the pill says and the lines of the dialog.
  * @returns The trigger and, while open, its portaled dialog anchored above the trigger.
  */
-export function TurnUsagePanel({ usage, t }: TurnUsagePanelProps) {
+export function TurnUsageView({ label, title, total, rows }: TurnUsageViewProps) {
   const { open, setOpen, rootRef, panelRef, anchorName } = useStatDialog()
-
-  const cacheHit = usage.cacheReadTokens === undefined
-    ? null
-    : formatCacheHitPercent(usage.cacheReadTokens, usage.totalTokens - usage.outputTokens, 1)
-  const total = formatCompactCount(usage.totalTokens, t)
-  const routes = usage.routes?.map(route => `${route.provider}/${route.model}`).join(', ') ?? ''
-
   return (
     <span ref={rootRef} style={{ anchorName }} className={css.root}>
       <button
@@ -47,64 +53,75 @@ export function TurnUsagePanel({ usage, t }: TurnUsagePanelProps) {
         onClick={() => { setOpen(!open) }}
       >
         <IconDatabaseOutlineRegular />
-        <span className={css.label}>{t('message.turnUsage.consumed', { total })}</span>
+        <span className={css.label}>{label}</span>
       </button>
       {open && createPortal(
         <div
           ref={panelRef}
           className={dialogCss.panel}
           role="dialog"
-          aria-label={t('message.turnUsage.title')}
+          aria-label={title}
           style={{ positionAnchor: anchorName }}
         >
           <div className={dialogCss.title}>
             <span className={dialogCss.titleLabel}>
               <IconDatabaseOutlineRegular />
-              {t('message.turnUsage.title')}
+              {title}
             </span>
-            <span className={dialogCss.titleValue}>{formatExactCount(usage.totalTokens, t)}</span>
+            {total !== undefined && <span className={dialogCss.titleValue}>{total}</span>}
           </div>
           <div className={dialogCss.titleRule} aria-hidden />
           <dl className={dialogCss.details} data-turn-usage-details>
-            {routes !== '' && (
-              <>
-                <dt>{t('message.turnUsage.model')}</dt>
-                <dd className={dialogCss.route}>{routes}</dd>
-              </>
-            )}
-            {cacheHit !== null && (
-              <>
-                <dt>{t('message.turnUsage.cacheHit')}</dt>
-                <dd>{`${cacheHit}%`}</dd>
-              </>
-            )}
-            <dt>{t('message.turnUsage.input')}</dt>
-            <dd>{formatExactCount(usage.uncachedInputTokens, t)}</dd>
-            {usage.cacheReadTokens !== undefined && (
-              <>
-                <dt>{t('message.turnUsage.cacheRead')}</dt>
-                <dd>{formatExactCount(usage.cacheReadTokens, t)}</dd>
-              </>
-            )}
-            {usage.cacheWriteTokens !== undefined && (
-              <>
-                <dt>{t('message.turnUsage.cacheWrite')}</dt>
-                <dd>{formatExactCount(usage.cacheWriteTokens, t)}</dd>
-              </>
-            )}
-            <dt>{t('message.turnUsage.output')}</dt>
-            <dd>
+            {rows.map(({ name, value, isRoute = false }) => (
+              <Fragment key={name}>
+                <dt>{name}</dt>
+                <dd className={isRoute ? dialogCss.route : undefined}>{value}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        </div>,
+        document.body,
+      )}
+    </span>
+  )
+}
+
+/**
+ * Usage of a Turn whose attempts were all accounted for.
+ * @param props - Turn usage buckets and locale seat.
+ * @returns the pill and its dialog.
+ */
+export function TurnUsagePanel({ usage, t }: TurnUsagePanelProps) {
+  const cacheHit = usage.cacheReadTokens === undefined
+    ? null
+    : formatCacheHitPercent(usage.cacheReadTokens, usage.totalTokens - usage.outputTokens, 1)
+  const routes = usage.routes?.map(route => `${route.provider}/${route.model}`).join(', ') ?? ''
+  const count = (name: string, value: number | undefined) => value === undefined ? [] : [{ name, value: formatExactCount(value, t) }]
+  return (
+    <TurnUsageView
+      label={t('message.turnUsage.consumed', { total: formatCompactCount(usage.totalTokens, t) })}
+      title={t('message.turnUsage.title')}
+      total={formatExactCount(usage.totalTokens, t)}
+      rows={[
+        ...routes === '' ? [] : [{ name: t('message.turnUsage.model'), value: routes, isRoute: true }],
+        ...cacheHit === null ? [] : [{ name: t('message.turnUsage.cacheHit'), value: `${cacheHit}%` }],
+        ...count(t('message.turnUsage.input'), usage.uncachedInputTokens),
+        ...count(t('message.turnUsage.cacheRead'), usage.cacheReadTokens),
+        ...count(t('message.turnUsage.cacheWrite'), usage.cacheWriteTokens),
+        {
+          name: t('message.turnUsage.output'),
+          value: (
+            <>
               {formatExactCount(usage.outputTokens, t)}
               {usage.reasoningTokens !== undefined && (
                 <span className={dialogCss.reasoning}>
                   {t('message.turnUsage.reasoning', { tokens: formatExactCount(usage.reasoningTokens, t) })}
                 </span>
               )}
-            </dd>
-          </dl>
-        </div>,
-        document.body,
-      )}
-    </span>
+            </>
+          ),
+        },
+      ]}
+    />
   )
 }

@@ -2,11 +2,16 @@
  * Cordis-free React primitives styled only through `--dsw-*` tokens.
  */
 
-export type { CodeToolbarLabels } from './CodeToolbar.tsx'
+export { codeToolbarLabels } from './CodeFrame.tsx'
+export { CodeFragmentProvider } from './code-fragment.tsx'
+export type { CodeFragmentInput, CodeFragmentViews, DrawCodeFragment, SelectCodeFragment } from './code-fragment.tsx'
+export type { CodeToolbarLabels } from './CodeFrame.tsx'
 export { UserMessageBubble } from './UserMessageBubble.tsx'
 export type { UserMessageBubbleProps } from './UserMessageBubble.tsx'
 export { StateDot } from './StateDot.tsx'
 export type { StateDotState } from './StateDot.tsx'
+export { FlowDivider } from './FlowDivider.tsx'
+export type { FlowDividerProps } from './FlowDivider.tsx'
 export { DisclosureRow } from './DisclosureRow.tsx'
 export type { DisclosureRowProps } from './DisclosureRow.tsx'
 export { InspectButton } from './InspectButton.tsx'
@@ -72,6 +77,8 @@ export { FileTypeIcon, classifyFileType, fileExtension } from './FileTypeIcon.ts
 export type {
   CodeFileType, FileType, FileTypeIconProps, FileTypeKind, FileTypeProjectContext,
 } from './FileTypeIcon.tsx'
+export { AgentMark, provideAgentMark } from './AgentMark.tsx'
+export type { AgentMarkProps } from './AgentMark.tsx'
 export { provideFileIcons } from './file-icon-source.ts'
 export type { FileIconRequest, FileIconSource, FindFileIcon } from './file-icon-source.ts'
 export { UserTextRun, ReferenceChip, type UserTextRunProps, type ReferenceChipProps } from './user-text.tsx'
@@ -100,20 +107,19 @@ export type {
   SettingsFormScopeSnapshot, SettingsFormShell, SettingsSecretSpec,
 } from './settings-form/form-model.ts'
 export { CODE_HIGHLIGHT_EXTENSIONS, languageForPath, useCodeHighlighter } from './code-highlighting.ts'
+export { codeScopeColor } from './markdown/code-theme.ts'
 export type { CodeHighlighter, HighlightSpan } from './code-highlighting.ts'
 export { relativeTime } from './relative-time.ts'
 export { isDarwinDesktop } from './darwin-desktop.ts'
 export type { RelativeTime, RelativeTimeUnit } from './relative-time.ts'
 export { JsonTree } from './JsonTree.tsx'
 export type { JsonTreeProps, JsonTreeLabels } from './JsonTree.tsx'
-export { TerminalBlock, DEFAULT_TERMINAL_MAX_LINES } from './TerminalBlock.tsx'
-export { CommandText } from './CommandText.tsx'
-export type { CommandTextProps } from './CommandText.tsx'
-export type { TerminalBlockProps, TerminalBlockLabels } from './TerminalBlock.tsx'
-export { ReadBlock, DEFAULT_READ_MAX_LINES } from './ReadBlock.tsx'
+export { TerminalBlock } from './TerminalBlock.tsx'
+export type { TerminalBlockAction, TerminalBlockProps, TerminalBlockLabels } from './TerminalBlock.tsx'
+export { ReadBlock } from './ReadBlock.tsx'
 export type { ReadBlockProps, ReadBlockLine, ReadBlockLabels } from './ReadBlock.tsx'
-export { DiffBlock, DEFAULT_DIFF_MAX_LINES, diffTotals } from './DiffBlock.tsx'
-export type { DiffBlockProps, DiffHunk, DiffBlockLabels } from './DiffBlock.tsx'
+export { DiffBlock, diffTotals, fragmentHunks } from './DiffBlock.tsx'
+export type { DiffBlockProps, DiffHunk, DiffBlockLabels, FragmentHunk } from './DiffBlock.tsx'
 export { SearchBlock, DEFAULT_SEARCH_MAX_LINES } from './SearchBlock.tsx'
 export type {
   SearchBlockProps, SearchMatchesBlockProps, SearchPathsBlockProps, SearchFileGroup, SearchBlockLineMatch,
@@ -124,10 +130,13 @@ export type {
   WebBlockProps, WebSearchBlockProps, WebFetchBlockProps, WebSourceView, WebBlockLabels,
 } from './WebBlock.tsx'
 export { CodeBlock } from './markdown/CodeBlock.tsx'
+export { CodeLines } from './markdown/CodeLines.tsx'
 export type { CodeBlockProps } from './markdown/CodeBlock.tsx'
 export { FenceCodeBlock, FenceMathBlock } from './markdown/FenceBlocks.tsx'
 export type { FenceCodeBlockProps } from './markdown/FenceBlocks.tsx'
+export { markdownTableLabels, type MarkdownTableLabels } from './markdown/MarkdownTable.tsx'
 export { JsonBlock } from './markdown/JsonBlock.tsx'
+export type { JsonBlockLabels } from './markdown/JsonBlock.tsx'
 export { MarkdownDelegateProvider, useMarkdownDelegate } from './markdown/MarkdownDelegate.tsx'
 export { RemoteImagesProvider, type RemoteImages } from './markdown/RemoteImages.tsx'
 export type {

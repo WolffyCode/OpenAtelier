@@ -38,7 +38,7 @@ function bashProps(block: StartedToolCall | ToolResultNode): BashRowProps {
   return {
     useDisclosure, callId: 'c1', toolName: 'bash', ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(),
     sessionId: SID, useContextMenu: () => ({ getTriggerProps: () => ({}) }), useSessions: bindSnapshotSelector(listStore()),
-    t,
+    resolveCommandMenu: () => undefined, t,
   } as BashRowProps
 }
 

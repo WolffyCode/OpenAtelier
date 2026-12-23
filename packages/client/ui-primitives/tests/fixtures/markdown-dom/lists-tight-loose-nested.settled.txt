@@ -40,6 +40,8 @@
               <button class="_copyButton_3f7d3d" type="button">
                 #text "复制"
         <div class="_content_3f7d3d" data-code-block-content="true">
-          <pre class="_plain_3f7d3d">
-            <code>
-              #text "fenced inside list"
+          <div>
+            <pre class="_plain_447737">
+              <code>
+                <span class="line">
+                  #text "fenced inside list"

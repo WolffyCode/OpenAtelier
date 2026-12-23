@@ -64,6 +64,8 @@ export function claudeCode(files: ClaudeFiles, connections: ClaudeConnections = 
     modes,
     planningModeId: 'plan',
     switchCategories: { fast_mode: 'speed' },
+    // Claude Code's own `/goal`, which has no pause; every one of these words ends it. It starts a turn as any message does.
+    goals: { command: 'goal', clear: ['clear', 'stop', 'off', 'reset', 'none', 'cancel'] },
     commands: appCommands,
     hiddenCommands,
     suppliers,

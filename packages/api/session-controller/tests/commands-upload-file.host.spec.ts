@@ -225,6 +225,21 @@ describe('Session file uploads', () => {
     ])
   })
 
+  it('stages the files of a queued message anew, so they outlive its receipts', async () => {
+    const { uploads, agent } = await uploadHarness()
+    const receipt = await uploads.upload(agent, { data: 'AAAA', name: 'notes.pdf' }, new AbortController().signal)
+    uploads.bindPrompt(agent, [receipt.receiptId], 'req-1').commit()
+    const queued = createUserMessage({ source: USER_SOURCE, content: [{ type: 'file', attachment: receipt.file }] })
+    vi.spyOn(agent.inbox, 'nextTurn', 'get').mockReturnValue([queued])
+    const [again] = await uploads.restage(agent, queued.id)
+    expect(again?.file).toEqual(receipt.file)
+    expect(again?.receiptId).not.toBe(receipt.receiptId)
+    uploads.retirePrompt(agent, 'req-1')
+    expect(uploads.resolve(agent, receipt.receiptId)).toBeUndefined()
+    expect(uploads.resolve(agent, again!.receiptId)).toEqual({ type: 'file', attachment: receipt.file })
+    expect(await uploads.restage(agent, 'elsewhere' as never)).toEqual([])
+  })
+
   it('stages a bounded byte stream and forwards cancellation to storage', async () => {
     const { controller, uploads, followup, saveFileStream } = await uploadHarness()
     const abort = new AbortController()

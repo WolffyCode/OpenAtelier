@@ -1,17 +1,17 @@
 /** Model segments and the picker. Rows and navigation belong to the card's model. */
 import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
+import { CliMark, Icon } from '@openatelier/ui-brand/client/icons'
 import type { Column, ComposerModel, Picker, Row, Snapshot } from '@openatelier/chat-composer-model'
 import { Switches } from './Switches.tsx'
 import { Links } from './Links.tsx'
 import { usePopup } from './popup.ts'
-import { useWords } from './locales.ts'
+import { lockReasonOf, useWords } from './locales.ts'
 import css from './Picker.module.css'
 import shared from './Composer.module.css'
 
 const columns: Column[] = ['cli', 'supplier', 'model', 'strength']
-const marks = new Map<string, IconName>([['claude', 'cli/claude'], ['codex', 'cli/codex']])
+const markPx = 14
 const shortest = 4
 const growth = 6.8
 /** Heights of a column's rows, and the space kept around the menu, in unscaled pixels. */
@@ -19,10 +19,6 @@ const tallestChoices = 174
 const shortestChoices = 120
 const gap = 8
 type Inputs = { snapshot: Snapshot; model: ComposerModel }
-
-function Mark({ icon }: { icon: string | undefined }) {
-  return <Icon name={marks.get(icon ?? '') ?? 'lucide/bot'} size={14} />
-}
 
 function Bars({ count, level }: { count: number; level: number }) {
   const step = growth / Math.max(1, count - 1)
@@ -92,7 +88,7 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
                   aria-current={row.isSelected} aria-checked={row.isSelected} disabled={row.isDisabled}
                   title={detail ?? name} onMouseDown={(event) => { event.preventDefault() }}
                   onClick={() => { model.pick(column, row.id) }}>
-                  {column === 'cli' && <Mark icon={row.icon} />}
+                  {column === 'cli' && <CliMark cliId={row.icon} size={markPx} />}
                   <span className={css.name}>{name}</span>
                   {column === 'strength' && <Bars level={index} count={picker.rows.strength.length} />}
                 </button>
@@ -129,7 +125,7 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
 export function ModelPicker({ snapshot, model }: Inputs) {
   const t = useWords()
   const { picker, chosen, canConfigure } = snapshot
-  const whyLocked = t(snapshot.isChangingDirectory ? 'changingDirectory' : 'locked')
+  const whyLocked = t(lockReasonOf(snapshot))
   const root = useRef<HTMLDivElement>(null)
   const [advanced, setAdvanced] = useState(false)
   const more = useCallback(() => { setAdvanced(true) }, [])
@@ -164,7 +160,7 @@ export function ModelPicker({ snapshot, model }: Inputs) {
         if (picker) { setAdvanced(false); model.close() }
         else model.toggle('model')
       }}>
-      <span data-column="cli"><Mark icon={cli.icon} /></span>
+      <span data-column="cli"><CliMark cliId={cli.icon} size={markPx} /></span>
       <b data-column="model" className={css.name} data-failed={failed}>{name}</b>
       {strength && <span data-column="strength" className={css.strength}>{strength}</span>}
       <Icon name="lucide/chevron-down" size={12} />

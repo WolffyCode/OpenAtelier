@@ -89,7 +89,6 @@ class Conversation {
   announced = false
   archived = false
   unread = false
-  queue = []
   strengthId = 'low'
   /** Subagents and commands beside the turn. */
   tasks = []
@@ -131,7 +130,7 @@ class Conversation {
     }
   }
 
-  /** What holds beside the rows: the settings in use, the commands and the messages that wait. */
+  /** What holds beside the rows: the settings in use, and the commands. */
   state() {
     const strengths = this.modelId === 'large' ? ['low', 'high'] : []
     const select = (id, currentValue, values) =>
@@ -139,9 +138,9 @@ class Conversation {
     return {
       ...this.brought,
       ...this.isKeyLost ? { mcpServers: [{ id: 'tickets', name: 'tickets', problem: 'secret-missing' }] } : {},
-      ...this.tasks.length === 0 ? {} : { tasks: this.tasks },
+      ...this.tasks.length === 0 ? {} : { tasks: this.tasks }, goal: this.goal ?? null,
       ...this.directories.length === 0 ? {} : { directories: this.directories },
-      ...this.waitsNow(), turn: this.running(), commands, queue: this.queue, usage: { used: this.used, size: 200_000, cost: { amount: 1.84, currency: 'USD' } },
+      ...this.waitsNow(), turn: this.running(), commands, usage: { used: this.used, size: 200_000, cost: { amount: 1.84, currency: 'USD' } },
       config: [
         select('mode', this.modeId ?? 'ask', ['ask', 'edits', 'free']), ...this.isConnected ? [select('supplier', this.supplierId ?? 'own', ['own', 'relay'])] : [],
         select('model', this.modelId ?? 'large', this.supplierId === 'relay' ? ['far'] : ['large', 'small']),
@@ -202,16 +201,20 @@ class Conversation {
     await new Promise((resolve) => { signal.addEventListener('abort', resolve, { once: true }) })
   }
 
-  setQueue(queue) {
-    this.queue = queue
-    this.emit({ kind: 'state', state: { queue } })
+  /** Do what a `/goal` command says. */
+  takeGoal(input) {
+    const now = Date.now()
+    const { goal } = this
+    const used = (goal?.usedMs ?? 0) + now - (goal?.since ?? now)
+    if (input === 'clear') this.goal = undefined
+    else if (input === 'pause') this.goal = { command: 'goal', text: goal.text, phase: 'paused', usedMs: used, canPause: true }
+    else this.goal = { command: 'goal', text: input === 'resume' ? goal.text : input, phase: 'active', usedMs: used, since: now, canPause: true }
+    this.emit({ kind: 'state', state: { goal: this.goal ?? null } })
   }
 
   /** Put a message in the conversation; `steered` joins the turn that runs. */
   take({ messageId, prompt }, steered) {
     this.lastPromptAt = Date.now()
-    this.stopped = false
-    this.emit({ kind: 'state', state: { queueHeld: false } })
     if (!steered) this.turn += 1
     const typed = prompt.find(block => block.type === 'text') ?? { type: 'text', text: '' }
     const attachments = prompt.filter(block => block !== typed)
@@ -250,16 +253,16 @@ class Conversation {
   }
 
   ask(request) {
-    this.pending = [request]
+    this.pending = [...this.pending, request]
     this.setStatus('needs-input')
     this.emit({ kind: 'pending', requests: this.pending })
     return new Promise((resolve) => { this.answers.set(request.requestId, resolve) })
   }
 
   answer(requestId, answer) {
-    this.pending = []
-    this.emit({ kind: 'pending', requests: [] })
-    this.setStatus('running')
+    this.pending = this.pending.filter(request => request.requestId !== requestId)
+    this.emit({ kind: 'pending', requests: this.pending })
+    this.setStatus(this.pending.length === 0 ? 'running' : 'needs-input')
     this.answers.get(requestId)?.(answer)
   }
 
@@ -337,6 +340,21 @@ class Conversation {
       })
       this.settle(`${id}-tool`, call, { status: 'completed', output: { text: '', truncated: false, exitCode: 0, links: [] } })
       await this.write(`${id}-after`, 'agent_message_chunk', 'The lines are written.')
+    },
+    // Three commands asked about at once.
+    several: async (id) => {
+      const decisions = await Promise.all(['first', 'second', 'third'].map(name => this.ask({
+        kind: 'permission', requestId: `${id}-${name}`, toolCallId: `${id}-${name}-call`, detail: { kind: 'exec', command: `run ${name}`, cwd: this.cwd },
+        options: [{ optionId: 'yes', name: 'Yes', kind: 'allow_once' }, { optionId: 'no', name: 'No', kind: 'reject_once' }],
+      })))
+      await this.write(`${id}-after`, 'agent_message_chunk', `Decided: ${decisions.map(({ optionId }) => optionId).join(', ')}.`)
+    },
+    key: async (id) => {
+      const answer = await this.ask({
+        kind: 'question', requestId: `${id}-request`,
+        questions: [{ id: 'key', header: 'linear', text: 'The key for Linear', multiple: false, allowText: true, secret: true, required: true, choices: [] }],
+      })
+      await this.write(`${id}-after`, 'agent_message_chunk', `The key has ${String(answer.answers[0].text.length)} characters.`)
     },
     question: async (id) => {
       const answer = await this.ask({
@@ -427,6 +445,32 @@ class Conversation {
       const entries = [{ content: 'Read the note', priority: 'medium', status: 'completed' }, { content: 'Change it', priority: 'medium', status: 'in_progress' }]
       this.put(`${id}-plan`, { kind: 'update', update: { sessionUpdate: 'plan', entries } })
       await this.write(`${id}-after`, 'agent_message_chunk', 'The note now says card.')
+      this.put(`${id}-end`, { kind: 'turn-end', reason: 'end_turn', usage: { model: 'opus-5.6', input: '12.4K', output: '8.3K', cacheHit: '93%' } })
+    },
+    // Several files changed by several calls, one of them twice.
+    rework: async (id) => {
+      const lines = (count, sign) => Array.from({ length: count }, (_, index) => `${sign}line ${String(index + 1)}`).join('\n')
+      const changes = [
+        ...['filter.ts', 'keys.ts', 'model.ts', 'view.tsx', 'index.ts'].map((name, index) => (
+          { path: `${this.cwd}/src/${name}`, diff: `@@ -${String(index + 4)},1 +${String(index + 4)},${String(index + 2)} @@\n-old line\n${lines(index + 2, '+')}` }
+        )),
+        { path: `${this.cwd}/src/filter.ts`, before: 'const isShown = true', after: 'const isShown = matches(name)' },
+        { path: `${this.cwd}/README.md`, before: null, after: '# Search\n\nPress the key.\n' },
+      ]
+      for (const [index, change] of changes.entries()) {
+        this.settle(`${id}-tool-${String(index)}`, {
+          sessionUpdate: 'tool_call', toolCallId: `${id}-call-${String(index)}`, name: 'Edit', kind: 'edit', detail: { kind: 'files', changes: [change] },
+        }, { status: 'completed' })
+      }
+      await this.write(`${id}-after`, 'agent_message_chunk', 'The tree can be searched now.')
+    },
+    // An answer with a heading, code in its text and a list of tasks.
+    explain: async (id) => {
+      await this.write(`${id}-after`, 'agent_message_chunk', [
+        '# 目录树能搜了', '按 ⌘F 或点树顶的放大镜，边打边过滤。', '## 做了什么', '- **过滤放在数据层。**`filterTree()` 先算出要留下的节点。', '- **只高亮文件名。**',
+        '### 还没做的', '- [x] 单元测试', '- [ ] 端到端', '', '1 万个节点过滤一次 9 毫秒。',
+        '', '```ts', ...Array.from({ length: 30 }, (_, index) => `const line${String(index)} = ${String(index)}`), '```',
+      ].join('\n'))
     },
     // From now on the directory above brings files as well.
     outgrow: async (id) => {
@@ -448,6 +492,33 @@ class Conversation {
       this.emit({ kind: 'state', state: { usage: this.state().usage } })
       await this.write(`${id}-after`, 'agent_message_chunk', 'The context is fuller.')
     },
+    '/goal': async (id, _attachments, text) => {
+      this.takeGoal(text.slice('/goal'.length).trim())
+      await this.write(`${id}-after`, 'agent_message_chunk', 'Understood.')
+    },
+    // Everything that runs beside a turn at once, while the turn goes on until it is stopped.
+    survey: async (id) => {
+      const step = (name, call) => { this.settle(`${id}-${name}`, { sessionUpdate: 'tool_call', toolCallId: `${id}-${name}`, ...call }, { status: 'completed', output: { text: 'done', truncated: false, links: [] } }) }
+      await this.write(`${id}-text`, 'agent_message_chunk', 'I will split it in four.')
+      step('serve', { name: 'Bash', kind: 'execute', detail: { kind: 'exec', command: 'pnpm dev --filter ui-tree' } })
+      const names = [['vsc', 'See how VS Code does it', 'completed'], ['box', 'Search field and shortcut', 'running'], ['filter', 'Filter and highlight', 'running'], ['test', 'Add the tests', 'failed']]
+      for (const [taskId, description, status] of names) {
+        const call = { sessionUpdate: 'tool_call', toolCallId: `${id}-${taskId}`, name: 'Task', kind: 'other', taskId, detail: { kind: 'task', agentName: 'Explore', description } }
+        const text = status === 'failed' ? 'fixtures/tree-big.json was not found' : 'Started'
+        this.settle(`${id}-${taskId}`, call, { status: status === 'failed' ? 'failed' : 'completed', output: { text, truncated: false, links: [] } })
+      }
+      this.setTasks([
+        ...names.map(([taskId, title, status], index) => ({
+          id: taskId, kind: 'subagent', title, detail: `Opus 5.6 · High · ${String(38 + index)}.2k tokens`, status, startedAt: Date.now(), actions: status === 'running' ? ['follow-task'] : ['follow-task', 'archive-task'],
+        })),
+        { id: 'server', kind: 'command', title: 'Dev server', detail: 'pnpm dev --filter ui-tree', status: 'running', startedAt: Date.now() - 113_000, actions: ['stop-task'] },
+      ])
+      const entries = ['Filter in the data layer', 'Search field', 'Arrow keys', 'Unit tests'].map((content, index) => ({ content, priority: 'medium', status: ['completed', 'completed', 'in_progress', 'pending'][index] }))
+      this.put(`${id}-plan`, { kind: 'update', update: { sessionUpdate: 'plan', entries } })
+      this.takeGoal('every case of the tree search passes, and ten thousand nodes are filtered within 20 ms')
+      await new Promise((resolve) => { this.stop = resolve })
+      this.put(`${id}-end`, { kind: 'turn-end', reason: 'cancelled' })
+    },
     delegate: async (id) => {
       const call = {
         sessionUpdate: 'tool_call', toolCallId: `${id}-call`, name: 'Task', kind: 'other', taskId: 'finder',
@@ -455,8 +526,8 @@ class Conversation {
       }
       this.settle(`${id}-tool`, call, { status: 'completed', output: { text: 'Started', truncated: false, links: [] } })
       this.setTasks([
-        { id: 'finder', kind: 'subagent', title: 'Find the notes', agentName: 'Explore', status: 'running', actions: ['follow-task', 'stop-task'] },
-        { id: 'server', kind: 'command', title: 'npm run dev', agentName: '', status: 'running', actions: ['stop-task'] },
+        { id: 'finder', kind: 'subagent', title: 'Find the notes', detail: 'Explore · Haiku 5.5 · Medium · 66.5k tokens', status: 'running', actions: ['follow-task', 'stop-task'] },
+        { id: 'server', kind: 'command', title: 'Dev server', detail: 'npm run dev', status: 'running', actions: ['stop-task'] },
       ])
       await this.write(`${id}-after`, 'agent_message_chunk', 'Two things go on beside this.')
     },
@@ -468,7 +539,6 @@ class Conversation {
       await this.write(`${id}-text`, 'agent_message_chunk', 'Still working on it')
       await new Promise((resolve) => { this.stop = resolve })
       this.put(`${id}-end`, { kind: 'turn-end', reason: 'cancelled' })
-      this.stopped = true
     },
   }
 
@@ -481,14 +551,6 @@ class Conversation {
     this.setStatus('idle')
     this.emit({ kind: 'state', state: { turn: null } })
     this.save()
-    const [next, ...others] = this.queue
-    if (next === undefined) return
-    if (this.stopped) {
-      this.emit({ kind: 'state', state: { queueHeld: true } })
-      return
-    }
-    this.setQueue(others)
-    this.take(next, false)
   }
 }
 
@@ -627,27 +689,17 @@ export function apply(ctx, config) {
           lost.add(messageId)
           return { operationId: input.operationId, messageId, status: 'unknown' }
         }
+        if (at(native).status !== 'idle' && input.whenBusy === undefined) throw Object.assign(new Error('A turn runs'), { code: 'busy' })
         if (at(native).title === '') at(native).title = 'Scripted agent'
         at(native).unread = false
-        const message = { messageId, prompt: kept(input.prompt), queuedAt: Date.now() }
-        if (at(native).status !== 'idle' && input.whenBusy === 'queue') at(native).setQueue([...at(native).queue, message])
-        else at(native).take(message, at(native).status !== 'idle')
+        const message = { messageId, prompt: kept(input.prompt) }
+        at(native).take(message, at(native).status !== 'idle')
         return { operationId: input.operationId, messageId, status: 'accepted', ...config?.forgetful === true && at(native) === second ? { withoutOrigin: true } : {} }
       },
       respond: (native, requestId, answer) => { at(native).answer(requestId, answer); return Promise.resolve() },
       configure: async (native, change) => {
         if (!isAgreed(at(native))) throw Object.assign(new Error('The directory brings more now'), { code: 'untrusted' })
         return at(native).configure(change)
-      },
-      withdraw: (native, messageId) => {
-        at(native).setQueue(at(native).queue.filter(message => message.messageId !== messageId))
-        return Promise.resolve()
-      },
-      promote: (native, messageId) => {
-        const message = at(native).queue.find(candidate => candidate.messageId === messageId)
-        at(native).setQueue(at(native).queue.filter(candidate => candidate !== message))
-        at(native).take(message, at(native).status !== 'idle')
-        return Promise.resolve()
       },
       followTask: (native, taskId, _from, signal) => at(native).followTask(taskId, signal),
       stopTask: (native, taskId) => {

@@ -244,6 +244,8 @@ export class SessionInputShell implements SessionInput {
   private lastPublishedDraft: DraftSnapshot | undefined
   private draftSnapshotCache: { revision: number; value: DraftSnapshot } | undefined
   private attachmentIds: readonly DraftAttachmentId[] = []
+  /** The message taken back from the queue as it was put into the draft, until the draft is empty again. */
+  private takenBack: { readonly draft: string; readonly attachmentIds: readonly DraftAttachmentId[] } | undefined
   private disposed = false
   /** Conversation store writer for the current semantic document. */
   private persistDraft: ((draft: DraftSnapshot) => void) | undefined
@@ -472,6 +474,27 @@ export class SessionInputShell implements SessionInput {
     if (session !== undefined && (session.removed
       || (session.subagent !== null && session.subagent.address.mode !== 'continuable'))) return false
     return !this.isBlocked()
+  }
+
+  takeBack(text: string, ids: readonly DraftAttachmentId[]): boolean {
+    const isEmpty = this.snapshot.draft.trim() === '' && this.attachmentIds.length === 0
+    if (!isEmpty || this.draftInitializationBlocked() || !this.sessionAcceptsInsertion()) return false
+    this.changeAttachments(ids)
+    this.setDraft(text)
+    this.takenBack = { draft: this.snapshot.draft, attachmentIds: ids }
+    this.publish()
+    this.focus()
+    return true
+  }
+
+  dropTakenBack(): readonly DraftAttachmentId[] {
+    const { takenBack } = this
+    if (takenBack === undefined || this.draftInitializationBlocked()) return []
+    this.takenBack = undefined
+    const { draft } = this.snapshot
+    if (draft.startsWith(takenBack.draft)) this.setDraft(draft.slice(takenBack.draft.length))
+    this.changeAttachments(this.attachmentIds.filter(id => !takenBack.attachmentIds.includes(id)))
+    return takenBack.attachmentIds
   }
 
   /** Append ordered attachment ids unless an admission transaction is locked. */
@@ -1185,11 +1208,13 @@ export class SessionInputShell implements SessionInput {
       phase: core.phase,
       ...(core.claim !== undefined ? { claim: core.claim } : {}),
       occurrences: this.projection.occurrences,
+      ...this.takenBack === undefined ? {} : { isTakenBack: true },
       queue: this.deps.inbox?.getSnapshot()?.['next-turn'] ?? EMPTY_QUEUE,
     }
   }
 
   private publish(): void {
+    if (this.projection.clipboardText.trim() === '' && this.attachmentIds.length === 0) this.takenBack = undefined
     const next = this.compose()
     this.state.set(next)
     const draft = this.draftSnapshot

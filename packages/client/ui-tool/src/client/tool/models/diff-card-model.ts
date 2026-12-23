@@ -4,9 +4,6 @@ import type { ToolCallBlock } from './tool-call-model.ts'
 import { parsedToolCall } from './raw-tool-call.ts'
 import { recordedAbsolutePath } from './recorded-path.ts'
 
-/** Room for a path, one removed/added pair, and three context lines on each side. */
-export const CHAT_DIFF_MAX_LINES = 9
-
 /**
  * The {@link DiffBlock} props this derivation owns. Picked off the primitive's
  * props so the two stay in step; `maxLines`/`className` belong to each render

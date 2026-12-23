@@ -30,6 +30,12 @@ export class TreeLifetime implements TabSession {
   tellAbout: ((path: string) => void) | undefined
   /** Stops opening everything in a folder, while that is going on. */
   stopExpanding: (() => void) | undefined
+  /** The file in front when the tree was last told of it; undefined until then. */
+  followed: { readonly path: string | undefined } | undefined
+  /** The tree itself is opening files, which it does not have to go to. */
+  isOpeningFiles = false
+  /** An entry to go to once the tree is there. */
+  toShow: { readonly path: string; readonly takesKeyboard: boolean } | undefined
   /** How what is in the directory differs from the last commit. */
   readonly git: GitStates
   /** The tab's changes of files; a copy goes on while the tab is out of sight. */

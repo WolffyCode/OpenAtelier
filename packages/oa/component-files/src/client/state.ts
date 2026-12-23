@@ -16,6 +16,7 @@ export const viewSchema: z.ZodType<Partial<FilesView>> = z.object({
   isNested: z.boolean().exactOptional(),
   isGitShown: z.boolean().exactOptional(),
   isIgnoredShown: z.boolean().exactOptional(),
+  isFollowing: z.boolean().exactOptional(),
 })
 
 /** A path that is not absolute is broken state, and the canvas then says it cannot open it; a key nobody knows is left out. */

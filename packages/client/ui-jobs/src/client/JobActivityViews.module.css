@@ -3,22 +3,16 @@
   /* Long commands and output lines wrap in full instead of ellipsizing or
      scrolling sideways, and the output region scrolls within a fixed height
      instead of folding its middle lines. */
-  --dsl-terminal-command-whitespace: pre-wrap;
-  --dsl-terminal-line-whitespace: pre-wrap;
   --dsl-terminal-output-max-height: 288px;
 }
 
 /* The row carries the state dot, so the panel omits its own and reclaims the
-   dot gutter down to an ordinary content inset. It takes the density of a tool
-   call's terminal card. The overrides target the card element itself because
-   these variables are declared on it — a value inherited from this container
-   would lose to that declaration. */
+   dot gutter down to an ordinary content inset. The override targets the card
+   element itself because the variable is declared on it — a value inherited from
+   this container would lose to that declaration. */
 .panel :global([data-terminal]) {
   --dsl-terminal-gutter: 12px;
-  --dsl-terminal-font: var(--dsw-font-markdown-code-block-small);
-  --dsl-terminal-line-height: 18px;
   margin: 0;
-  border: 0.5px solid var(--dsw-alias-border-l1);
 }
 
 .notice {

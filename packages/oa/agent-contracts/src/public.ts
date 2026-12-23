@@ -545,8 +545,7 @@ export interface ExcerptBlock {
 }
 
 /**
- * `image` needs `inputs.prompt.image`, `resource` needs `inputs.prompt.embeddedContext`. An image taken back from the
- * queue is sent again as the link the queue gave for it.
+ * `image` needs `inputs.prompt.image`, `resource` needs `inputs.prompt.embeddedContext`.
  */
 export type PromptBlock = TextBlock | ImageBlock | LinkBlock | ExcerptBlock
 
@@ -793,11 +792,24 @@ export type PublicUpdate =
   | { sessionUpdate: 'model_retry'; attempt?: number; limit?: number; retryAt?: number; reason: string }
   | ({ sessionUpdate: 'notice'; description?: string } & Pick<ACP.Notice, 'title'> & { severity: 'info' | 'warning' | 'error' })
 
+/** What one turn used, as far as the agent tells, in its own rounded figures such as `12.4K`. */
+export interface TurnUsage {
+  readonly model?: string
+  /** Input tokens that were not read from the cache. */
+  readonly input: string
+  readonly output: string
+  /** How much of the input came from the cache, such as `93%`. */
+  readonly cacheHit?: string
+}
+
 /** A visible update, interaction or terminal outcome. */
 export type ConversationItem = Pending
   | { kind: 'update'; update: PublicUpdate }
-  /** Reported for a turn that did not run to its normal end, such as `cancelled` for one the user stopped. */
-  | { kind: 'turn-end'; reason: ACP.StopReason; durationMs?: number; tokens?: { input: number; cached: number; output: number } }
+  /**
+   * Reported for a turn that did not run to its normal end, such as `cancelled` for one the user stopped, and as `end_turn`
+   * for one that did when the agent tells what it used.
+   */
+  | { kind: 'turn-end'; reason: ACP.StopReason; usage?: TurnUsage }
   /** Why a turn failed: what it came from, and the agent's own words. */
   | { kind: 'error'; code: TurnFailureCode; message: string }
 
@@ -815,6 +827,10 @@ export interface Row {
 
 /** A message waiting for the current turn to end, in the order they will be sent. Its images are links. */
 export interface QueuedMessage {
+  /** The agent is being given it, so it can no longer be changed. */
+  readonly isSending?: boolean
+  /** The agent was given it and never answered. It is not sent again by itself, and the others wait until it is settled. */
+  readonly isUnclear?: boolean
   readonly messageId: MessageId
   readonly prompt: readonly PromptBlock[]
   readonly queuedAt: number
@@ -827,6 +843,23 @@ export interface Usage {
   readonly cost?: { readonly amount: number; readonly currency: string }
 }
 
+/**
+ * What the agent keeps working towards, as it was set, changed, paused and ended through this Session. Whether it was
+ * reached the agent does not tell, so it stays until the user ends it.
+ */
+export interface Goal {
+  /** The name of the command that sets another one, or changes this one with `clear`, `pause` and `resume` after it. */
+  readonly command: string
+  readonly text: string
+  readonly phase: 'active' | 'paused'
+  /** Time it was active for before `since`, in milliseconds. */
+  readonly usedMs: number
+  /** Since when it is active, absent while it is paused. */
+  readonly since?: number
+  /** The agent takes `pause` and `resume`. */
+  readonly canPause: boolean
+}
+
 /** A subagent or a command left running in the background. */
 export interface Task {
   readonly id: TaskId
@@ -834,8 +867,11 @@ export interface Task {
   /** The subagent that started it. Absent when the Session itself did. */
   readonly parentId?: TaskId
   readonly title: string
-  /** The kind of subagent, or empty. */
-  readonly agentName: string
+  /**
+   * More about it, in the agent's words: the kind of subagent with its model, strength and tokens, or the command `title`
+   * describes. Empty when there is no more to say.
+   */
+  readonly detail: string
   readonly status: 'running' | 'completed' | 'failed' | 'stopped'
   readonly startedAt?: number
   readonly endedAt?: number
@@ -869,6 +905,10 @@ export interface SessionState {
   readonly queue?: readonly QueuedMessage[]
   /** The user stopped the turn the queue waited for. It stays until another message is sent or one of it is promoted. */
   readonly queueHeld?: boolean
+  /** Grows with every change of the queue. */
+  readonly queueRevision?: number
+  /** Why the first one could not be sent, which holds the others as a stop does. */
+  readonly queueProblem?: FailureCode | undefined
   readonly usage?: Usage
   /**
    * The mode was changed while a turn runs that goes on in the one before, null when none does. `isStricter` says that the
@@ -877,6 +917,8 @@ export interface SessionState {
   readonly modeWaits?: { readonly turn: TurnId; readonly isStricter: boolean } | null
   /** When the agent's goal was paused because the mode changed, null once the user has gone on. */
   readonly goalPausedAt?: number | null
+  /** Null while the Session has none. */
+  readonly goal?: Goal | null
   readonly tasks?: readonly Task[]
   readonly plugins?: readonly SessionPlugin[]
   /** The agent's own servers are not among them. */
@@ -909,6 +951,13 @@ export interface SearchPage {
   readonly next?: number
 }
 
+/** What the user does with a waiting message: take it back, send it now or give it another place. */
+export type QueueChange = { readonly messageId: MessageId } & (
+  | { readonly kind: 'remove' | 'steer' }
+  /** `to` counts from the first in the order the user saw, which `revision` names. */
+  | { readonly kind: 'move'; readonly to: number; readonly revision: number }
+)
+
 /** Each change carries the cursor for subsequent resumption. */
 export type ConversationFrame = { readonly cursor: Cursor } & (
   | { kind: 'baseline'; page: Page }
@@ -932,10 +981,8 @@ export interface Conversation {
   cancel(ref: SessionRef, signal: AbortSignal): Promise<void>
   /** Resolves with every option, since one change may alter the others. */
   configure(ref: SessionRef, change: ConfigChange, signal: AbortSignal): Promise<readonly ConfigOption[]>
-  /** Take a queued message back. `stale` when it was already sent. */
-  withdraw(ref: SessionRef, messageId: MessageId, signal: AbortSignal): Promise<void>
-  /** Send a queued message now. */
-  promote(ref: SessionRef, messageId: MessageId, how: Exclude<WhenBusy, 'queue'>, signal: AbortSignal): Promise<void>
+  /** `stale` when the message is being sent or no longer waits, or when the order is not the one the user saw. */
+  changeQueue(ref: SessionRef, change: QueueChange, signal: AbortSignal): Promise<void>
   /** Establish what became of the message in `SessionEntry.undelivered`. */
   reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled>
   rewind(ref: SessionRef, input: RewindInput, signal: AbortSignal): Promise<void>
@@ -966,9 +1013,10 @@ export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 
 /**
  * What a failed turn came from, as far as the agent tells; `turn-failed` where it does not. `key-refused` is the key of the
  * Session's connection, `login-required` the agent's own account. `usage-limit` is an allowance or a balance
- * used up, and the agent's words tell what brings it back; `rate-limited` passes by itself.
+ * used up, and the agent's words tell what brings it back; `rate-limited` passes by itself. `context-full` is a
+ * conversation the model cannot take in any more until it is compacted.
  */
-export type TurnFailureCode = 'login-required' | 'key-refused' | 'rate-limited' | 'usage-limit' | 'service-error' | 'timeout' | 'disconnected' | 'turn-failed'
+export type TurnFailureCode = 'login-required' | 'key-refused' | 'rate-limited' | 'usage-limit' | 'service-error' | 'timeout' | 'disconnected' | 'context-full' | 'turn-failed'
 
 /** Public error details exclude the underlying provider exception. */
 export interface Failure {

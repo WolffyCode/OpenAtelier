@@ -8,8 +8,8 @@ import type {
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
 import {
-  Button, FenceCodeBlock, IconChevronDownOutlineRegular, MarkdownDelegateProvider, Modal,
-  type MarkdownDelegateFenceInfo, type MarkdownMenuTarget,
+  Button, CodeFragmentProvider, FenceCodeBlock, IconChevronDownOutlineRegular, MarkdownDelegateProvider, Modal,
+  type DrawCodeFragment, type MarkdownDelegateFenceInfo, type MarkdownMenuTarget, type SelectCodeFragment,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { isAtOrOutside } from '../contract/group-tree.ts'
 import type { ChatFlowHookContext, ChatViewSlotProps, OpenFileOptions } from '../contract/slots.ts'
@@ -66,7 +66,7 @@ export function ChatView({
   useSession, useChat, useConversation, useSessions, renderSlot,
   sessionId, openFile, pointFile, openExternalLink, resolveFilePath, useContextMenu,
   loadOlder, consumeOlder, loadThrough, loadImage, inspectCall, inspectRequest, chatScroll, forkAt,
-  usePresentation, useProjection, useInteractionIds, dispatchInteraction, t, fileDrag,
+  usePresentation, useProjection, useInteractionIds, useDocumentViewers, dispatchInteraction, t, fileDrag,
 }: ChatViewSlotProps) {
   const { getTriggerProps } = useContextMenu()
   const getMarkdownTriggerProps = useCallback((target: MarkdownMenuTarget) => getTriggerProps(() => {
@@ -125,6 +125,21 @@ export function ChatView({
       <FenceCodeBlock lang={fence.lang} code={fence.code} streaming={fence.streaming} labels={codeLabels} diff={false} />
     ),
   }), [renderSlot, codeLabels])
+  // Code and Markdown look as they do in the file editor: the viewer it would open the file with draws them here too.
+  const documentViewers = useDocumentViewers(viewers => viewers)
+  const selectFragment = useCallback<SelectCodeFragment>((name) => {
+    const shown = documentViewers.candidates(name).filter(viewer => viewer.fragment !== undefined)
+    const [first] = shown
+    if (first === undefined) return undefined
+    const drawWith = (id: string): DrawCodeFragment => (input, plain) => (
+      renderSlot('document.fragment', input, { entryKey: id, children: plain })
+    )
+    const forLines = shown.find(viewer => viewer.fragment === 'lines')
+    return {
+      document: first.fragment === 'document' ? drawWith(first.id) : undefined,
+      lines: forLines === undefined ? undefined : drawWith(forLines.id),
+    }
+  }, [documentViewers, renderSlot])
   const running = useSession(s => s.running)
   // Fold transitions run while a Turn is live, while an input is pending, and briefly after settling.
   const [motionTail, setMotionTail] = useState(false)
@@ -295,10 +310,12 @@ export function ChatView({
               fileImages={fileImages}
               renderCode={renderCode}
             >
-              {renderSlot('conversation.chat.flow', {
-                entries, pendingInputs, lastInputTurn, deferCollapse,
-                cwd, openFile: requestOpenFile, inspectCall, inspectRequest, forkAt, loadImage,
-              }, { hookContext: flowContext })}
+              <CodeFragmentProvider select={selectFragment}>
+                {renderSlot('conversation.chat.flow', {
+                  entries, pendingInputs, lastInputTurn, deferCollapse,
+                  cwd, openFile: requestOpenFile, inspectCall, inspectRequest, forkAt, loadImage,
+                }, { hookContext: flowContext })}
+              </CodeFragmentProvider>
             </MarkdownDelegateProvider>
             <div ref={interactionSurfaceRef} className={css.textInteraction} data-text-interaction-surface=""
               aria-hidden={textInteraction.active === null}>

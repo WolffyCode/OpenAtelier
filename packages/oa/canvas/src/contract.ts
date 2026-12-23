@@ -199,6 +199,8 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
   readonly defaultSize: Size
   readonly minSize?: Size
   readonly host: 'per-host' | 'client'
+  /** The content says itself, beside its input, that its host is gone; the card then draws no strip over it. */
+  readonly saysOffline?: true
   readonly multiple: boolean
   readonly state: z.ZodType<CanvasComponentStateMap[K]>
   readonly identity?: (state: CanvasComponentStateMap[K]) => string
@@ -613,6 +615,12 @@ export interface CanvasService {
    * @returns whether the tab took them.
    */
   dropFiles(componentId: ComponentId, files: readonly File[]): Promise<boolean>
+  /**
+   * Light a card while something of another plugin's is dragged over it, as for files of the system: with what letting go
+   * does at its foot. Whoever lights it takes the light away, and takes the drop.
+   * @param target - the card and the words; undefined to light none.
+   */
+  lightDrop(target: { readonly cardId: CardId; readonly label: string } | undefined): void
   /**
    * Say which cards of the canvas shown have something, for the dots at the canvas's edges (S11 2.6): a card with less
    * than half of it in sight gets a dot on the edge toward it, colored by the level, and pointing at the dot shows the

@@ -33,7 +33,7 @@ describe('Chat Markdown fence layers', () => {
     const props = { lang: 'diff', code: '@@ -1 +1 @@\n-old\n+new', streaming: false, t } as DiffFenceLayerProps
     const { container } = render(<DiffFenceLayer {...props} />)
     expect(container.querySelector('pre')!.textContent).toBe('@@ -1 +1 @@\n-old\n+new')
-    expect(container.querySelectorAll('[class*="_diffAdd_"]').length).toBe(1)
-    expect(container.querySelectorAll('[class*="_diffDel_"]').length).toBe(1)
+    expect(container.querySelectorAll('[class*="_add_"]').length).toBe(1)
+    expect(container.querySelectorAll('[class*="_del_"]').length).toBe(1)
   })
 })

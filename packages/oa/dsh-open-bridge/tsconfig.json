@@ -6,6 +6,8 @@
     { "path": "../chat-agent-sessions" },
     { "path": "../../client/ui-renderer" },
     { "path": "../../client/ui-plan" },
+    { "path": "../../client/ui-schedule" },
+    { "path": "../../schedule/schedule" },
     { "path": "../../client/ui-tool/tsconfig.client.json" },
     { "path": "../component-terminal" },
     { "path": "../../util/workspace-path" },

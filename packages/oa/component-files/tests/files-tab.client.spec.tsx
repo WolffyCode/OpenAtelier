@@ -15,9 +15,10 @@ import type { ShortcutCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { MenuAction, MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { FileBrowserControls, FileBrowserEntry, FileBrowserInput } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import type { ConfirmService } from '@openatelier/shell/client/contract'
-import type { CanvasComponentType, CardId, ComponentId } from '@openatelier/canvas/client/contract'
+import { CANVAS_TAB_MENU_TARGET, type CanvasComponentType, type CardId, type ComponentId } from '@openatelier/canvas/client/contract'
 import { ValueSource } from '@openatelier/canvas/client/observable'
 import type { EditorService, EditorSnapshot } from '@openatelier/component-editor/client/contract'
+import type { TerminalService } from '@openatelier/component-terminal/client/contract'
 import type { FileIconThemeName } from '@openatelier/ui-brand/client/file-icons'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { componentContractProblems } from '../../canvas/tests/support/component-contract.client.ts'
@@ -106,7 +107,7 @@ async function draw(state: FilesTabState, { hasBrowser = true } = {}) {
   const controls = {
     isSearchOpen: false, toggleSearch: vi.fn(), isShowingHidden: true, showHidden: vi.fn(), refresh: vi.fn(), collapseAll: vi.fn(),
     commandEntries: vi.fn((): readonly FileBrowserEntry[] => []), entryAfter: vi.fn(), searchChanged: vi.fn(), select: vi.fn(),
-    openDirectory: vi.fn(), endSearch: vi.fn(),
+    openDirectory: vi.fn(), endSearch: vi.fn(), showEntry: vi.fn<FileBrowserControls['showEntry']>(() => true),
     expandAll: vi.fn<FileBrowserControls['expandAll']>(() => Promise.resolve('whole')), listedIn: vi.fn<FileBrowserControls['listedIn']>(() => []),
   } satisfies FileBrowserControls
   const pickers: Picker[] = []
@@ -488,12 +489,41 @@ it('stands for its directory on the first row and below the rows, and in the tab
   expect(drawn.pickers.at(-1)?.open).toBe(true)
   const tabMenu = await kinds[0]!.tabMenu?.({ id: tabId } as never)
   expect(tabMenu?.map(item => item.id)).toEqual(['find', 'new-file', 'new-folder', 'undo', 'redo', 'collapse-all', 'refresh', 'sort', 'view'])
-  expect(tabMenu?.at(-1)?.children?.map(item => [item.id, item.checked])).toEqual([['hidden', true], ['compact', true], ['nested', false]])
+  expect(tabMenu?.at(-1)?.children?.map(item => [item.id, item.checked])).toEqual([['hidden', true], ['compact', true], ['nested', false], ['follow', true]])
   // Menus open one level deep, so nothing in a submenu may have one of its own.
   const inSubmenus = [...menu.values()].flatMap(row => row.children ?? [])
   expect(inSubmenus.filter(row => row.children !== undefined)).toEqual([])
   const empty = await draw({})
   expect(await empty.kinds[0]!.tabMenu?.({ id: empty.tabId } as never)).toEqual([])
+})
+
+it('opens a terminal in the folder a right click is about, says why it did not, and offers none without terminals', async () => {
+  const drawn = await draw({ directory: '/work' })
+  expect((await menuOf(drawn, [])).has('terminal')).toBe(false)
+  const open = vi.fn<TerminalService['open']>(() => Promise.resolve({ status: 'opened', componentId: drawn.tabId } as never))
+  drawn.ctx.provide('terminal', { open } as never)
+  await vi.waitFor(async () => { expect((await menuOf(drawn, [])).has('terminal')).toBe(true) })
+  const folder: FileBrowserEntry = { ...entry('/work/src'), type: 'directory' }
+  for (const entries of [[], [entry('/work/src/a.ts')], [folder]]) await (await menuOf(drawn, entries)).get('terminal')?.run?.()
+  expect(open.mock.calls).toEqual([[{ cwd: '/work' }], [{ cwd: '/work/src' }], [{ cwd: '/work/src' }]])
+  expect((await menuOf(drawn, [entry('/work/a'), entry('/work/b')])).has('terminal')).toBe(false)
+  open.mockResolvedValueOnce({ status: 'rejected', message: 'No such folder' } as never)
+  await expect((await menuOf(drawn, [])).get('terminal')?.run?.()).rejects.toThrow('No such folder')
+})
+
+it('says where a file is from its tab, and has nothing to say of other tabs', async () => {
+  const drawn = await draw({ directory: '/work' })
+  const editor = fakeEditor()
+  const file = drawn.canvas.addTab(drawn.canvas.addCard(), { kind: 'openatelier.test-file', state: {} })
+  const getSnapshot = (tabId: ComponentId) => tabId === file ? { tabId, path: '/work/src/a.ts' } as EditorSnapshot : undefined
+  await act(async () => { drawn.ctx.provide('editor', { ...editor.service, getSnapshot }); await Promise.resolve() })
+  const menu = drawn.menus.find(each => (each.target as string) === CANVAS_TAB_MENU_TARGET)
+  const rowsOf = async (tabId: ComponentId) => menu?.resolve({ tabId } as never, new AbortController().signal)
+  await vi.waitFor(async () => { expect((await rowsOf(file))?.map(row => row.label)).toEqual([zh['menu.locate']]) })
+  expect(await rowsOf(drawn.tabId)).toEqual([])
+  await act(async () => { await (await rowsOf(file))?.[0]?.run?.() })
+  expect(drawn.controls.showEntry).toHaveBeenCalledExactlyOnceWith('/work/src/a.ts', true)
+  expect(drawn.canvas.focused.getSnapshot()?.componentId).toBe(drawn.tabId)
 })
 
 it('offers the file icon themes once there is more than one', async () => {

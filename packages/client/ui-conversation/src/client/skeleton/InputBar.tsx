@@ -50,13 +50,15 @@ export const InputBar = memo(function InputBar({
   toggleCommandMenu, stop, retry, t,
   renderSlot, renderSlotChain, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
   useAccess, useMobile, useDocumentPortal,
-  useProjection, sessionId, variant, occurrence, instance = MAIN_COMPOSER_INSTANCE, disabled: inert = false, blocked,
+  useProjection, useSessionStatus, sessionId, variant, occurrence, instance = MAIN_COMPOSER_INSTANCE, disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
   placeholder, accessory, workspace,
 }: InputBarProps) {
   const input = useInput(s => s)
   const notice = useNotices(s => s)
-  const busyEnter = useBusyEnter(s => s)
+  const preferredEnter = useBusyEnter(s => s)
+  // A message taken back from the queue belongs there again, whatever Enter does to a new one.
+  const busyEnter = input?.isTakenBack === true ? 'queue' : preferredEnter
   const stopKeys = useStopShortcut(keys => keys)
   const mobile = useMobile()
   const Portal = useDocumentPortal()
@@ -191,7 +193,11 @@ export const InputBar = memo(function InputBar({
   const workspaceTrigger = inert && !removed && onRequestWorkspace !== undefined
   const editorDisabled = removed || (isTextLocked && !workspaceTrigger)
   const editable = !isTextLocked && !machineBusy
-  const steeringAvailable = subagent === null || subagent.address.mode === 'continuable'
+  const isInterruptible = subagent === null || subagent.address.mode === 'continuable'
+  const awaitsUser = useSessionStatus(statuses =>
+    sessionId !== undefined && statuses.get(sessionId)?.pendingInteraction !== undefined)
+  // An agent takes a message put into its turn as the answer to what it asks, and the request as refused: it waits.
+  const steeringAvailable = isInterruptible && !awaitsUser
   const canSteerQueue = !locked && !machineBusy && !commandMenuOpen && empty && running && steeringAvailable
     && input.queue.length > 0
 
@@ -396,14 +402,14 @@ export const InputBar = memo(function InputBar({
   // pending upload) over a non-empty draft that is neither a claimed command
   // nor a `/` line headed for adjudication — so it never describes a delivery
   // the click cannot or does not perform; every other state keeps plain Send.
-  const primaryStops = running && steeringAvailable && !sending && (empty || blocked !== undefined)
+  const primaryStops = running && isInterruptible && !sending && (empty || blocked !== undefined)
   const primaryRetries = !running && subagent === null && empty && retryableFailure !== undefined
     && !pendingHumanInput && historyOpen && !submissionPending && !disabled && input.queue.length === 0
     && input.phase === 'plain' && retry !== undefined
   // Disabled native buttons may omit mouseleave; their tooltip must close from state.
   const primaryDisabled = primaryStops ? stopAction === undefined
     : (!primaryRetries && empty) || disabled || machineBusy || uploadsPending
-  const interruptible = running && steeringAvailable && sending
+  const interruptible = running && isInterruptible && sending
   // The Host may deny the action the primary button would take now: then it is not drawn.
   const isPrimaryDenied = primaryStops ? cancelDenied : promptDenied
   const primarySubmitMode = resolveSubmitMode(busyEnter, running, 'enter', steeringAvailable)
@@ -414,7 +420,7 @@ export const InputBar = memo(function InputBar({
       ? t('input.sending')
       : primaryRetries
         ? t('input.continue')
-        : running && steeringAvailable && !disabled && !uploadsPending && plainMessageDraft
+        : running && isInterruptible && !disabled && !uploadsPending && plainMessageDraft
           ? t(primarySubmitMode === 'steer' ? 'input.send.steer' : 'input.send.queue')
           : t('input.send')
   const onPrimary = (): void => {

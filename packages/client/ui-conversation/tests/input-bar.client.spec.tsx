@@ -22,6 +22,7 @@ import {
   sessionSnapshot as sessionFixture,
 } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { SessionStatus } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SessionListState, SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ContextPressureProjection } from '@deepseek-ai/dsh-token-meter/client'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
@@ -118,6 +119,8 @@ interface BenchOptions {
   addFiles?: (files: readonly File[], directories?: ReadonlySet<File>) => string | null
   commandMenuOpen?: boolean
   busyEnter?: 'queue' | 'steer'
+  /** The Session waits for the user's answer to a request. */
+  awaitsUser?: boolean
   toggleCommandMenu?: (selection: { start: number; end: number }) => void
   /** The page's `useMobile` answer (absent = a desktop device). */
   mobile?: boolean
@@ -129,6 +132,12 @@ function row(id: string): InboxState['next-turn'][number] {
     id: id as never, role: 'user', source: { kind: 'user' },
     content: [{ type: 'text', text: id }],
   }
+}
+
+/** The status of a Session that waits for an approval. */
+function awaiting(): Map<SessionId, SessionStatus> {
+  const pendingInteraction = { key: 'approval:1', kind: 'approval', sessionId: SID }
+  return new Map([[SID, { running: true, pendingInteraction, completionUnread: false, completionFailed: false }]])
 }
 
 /** Real machine behind the bar entry: sink spy, no slash pipeline (plain text goes straight to the sink). */
@@ -194,7 +203,7 @@ function bench(over?: BenchOptions) {
     SessionProvider: ({ children }) => children,
     useSession: bindSnapshotSelector(session),
     useConversation: bindSnapshotSelector(createSnapshotStore(conversationFixture())),
-    useSessionStatus: bindSnapshotSelector(createSnapshotStore(new Map())),
+    useSessionStatus: bindSnapshotSelector(createSnapshotStore(over?.awaitsUser === true ? awaiting() : new Map())),
     useSessionRetainInfo: () => undefined,
     useResource,
     useSessions: bindSnapshotSelector(createSnapshotStore<SessionListState>({
@@ -992,6 +1001,16 @@ describe('Enter semantics', () => {
     const busyMeta = bench({ running: true, draft: 'steer with cmd' })
     fireEvent.keyDown(busyMeta.textarea, { key: 'Enter', metaKey: true })
     expect(busyMeta.sink).toHaveBeenCalledWith('steer with cmd', [], 'steer', expect.any(AbortSignal), expect.any(Function))
+  })
+
+  it('queues every message while a request waits, which a steered one would have refused', () => {
+    const plain = bench({ running: true, draft: 'later', busyEnter: 'steer', awaitsUser: true })
+    fireEvent.keyDown(plain.textarea, { key: 'Enter' })
+    expect(plain.sink).toHaveBeenCalledWith('later', [], 'queue', expect.any(AbortSignal), expect.any(Function))
+    cleanup()
+    const accelerated = bench({ running: true, draft: 'later too', awaitsUser: true })
+    fireEvent.keyDown(accelerated.textarea, { key: 'Enter', ctrlKey: true })
+    expect(accelerated.sink).toHaveBeenCalledWith('later too', [], 'queue', expect.any(AbortSignal), expect.any(Function))
   })
 
   it('empty-draft Cmd/Ctrl+Enter steers the whole queue instead of submitting', () => {
@@ -1945,7 +1964,7 @@ describe('decorations', () => {
         { start: 0, end: 6, draftRev: shell.snapshot.draftRev },
       )
     })
-    expect(textarea.style.getPropertyValue('--dsh-composer-hint')).toBe(JSON.stringify('输入目标，智能体将持续执行'))
+    expect(textarea.style.getPropertyValue('--dsh-composer-hint')).toBe(JSON.stringify('输入目标，agent 将持续执行'))
   })
 
   it('the hint lookup keys on the claim name, so a localized claim token keeps the locale entry', () => {
@@ -1957,7 +1976,7 @@ describe('decorations', () => {
         { start: 0, end: 4, draftRev: shell.snapshot.draftRev },
       )
     })
-    expect(textarea.style.getPropertyValue('--dsh-composer-hint')).toBe(JSON.stringify('输入目标，智能体将持续执行'))
+    expect(textarea.style.getPropertyValue('--dsh-composer-hint')).toBe(JSON.stringify('输入目标，agent 将持续执行'))
   })
 
   it('suppresses placeholders throughout native composition, including a temporarily empty draft', async () => {
