@@ -14,7 +14,7 @@ const shots = process.env.OA_AGENT_SHOTS
 const TURN_MS = 180_000
 const HOST_MS = 60_000
 
-it.skipIf(!entry)('chats with the real command: trust, approve, refuse, stop, reopen and go on after the Host was away', { timeout: 6 * TURN_MS }, async () => {
+it.skipIf(!entry)('chats with the real command: approve, refuse, stop, reopen and go on after the Host was away', { timeout: 6 * TURN_MS }, async () => {
   if (entry === undefined) return
   let redact = (text: string): string => text
   try {
@@ -36,8 +36,7 @@ it.skipIf(!entry)('chats with the real command: trust, approve, refuse, stop, re
       await card.locator(editor).click()
       await page.keyboard.insertText(text)
       await page.keyboard.press('Enter')
-      // Its turn runs, or, for the first message, the directory is asked about before one starts.
-      await card.getByText('Trust this directory?').or(card.locator('[data-phase=running]')).first().waitFor({ timeout: TURN_MS })
+      await card.locator('[data-phase=running]').waitFor({ timeout: TURN_MS })
     }
     const settled = async () => {
       await card.locator('[data-phase=idle]').waitFor({ timeout: TURN_MS })
@@ -54,10 +53,6 @@ it.skipIf(!entry)('chats with the real command: trust, approve, refuse, stop, re
     await shoot('02-chosen')
 
     await say('Use the Bash tool to run exactly this command and nothing else: echo canvas > note.txt && cat note.txt — then answer in one short sentence.')
-    const trust = card.getByRole('button', { name: 'Trust', exact: true })
-    await trust.waitFor({ timeout: TURN_MS })
-    await shoot('03-trust')
-    await trust.click()
     const allow = card.getByRole('button', { name: 'Allow once' })
     await allow.waitFor({ timeout: TURN_MS })
     expect(await card.locator('[data-approval-command]').innerText()).toContain('echo canvas > note.txt')

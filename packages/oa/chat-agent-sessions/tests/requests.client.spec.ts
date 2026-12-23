@@ -22,7 +22,7 @@ const question: Pending = {
   }],
 }
 
-function setup(modeId?: string) {
+function setup(modeId?: string, addedServers: readonly string[] = []) {
   const openResource = vi.fn()
   const approve = vi.fn((_session: SessionId, _request: ApprovalPresentationRequest) => Promise.resolve<ApprovalAnswer>({ decision: 'allowed-once' }))
   const answer = vi.fn((_session: SessionId, _request: { signal: AbortSignal }) =>
@@ -43,7 +43,7 @@ function setup(modeId?: string) {
       } }),
     } },
   })
-  const requests = new AgentRequests(ctx, translate, () => ({ directory: '/started', agent: 'Fixture', ...modeId === undefined ? {} : { modeId }, modes: [{ id: 'edits', label: 'Accept edits', detail: 'Edits are not asked about', unattended: false }, { id: 'free', label: 'Free', detail: 'Nothing is asked', unattended: true }] }))
+  const requests = new AgentRequests(ctx, translate, () => ({ directory: '/started', agent: 'Fixture', addedServers, ...modeId === undefined ? {} : { modeId }, modes: [{ id: 'edits', label: 'Accept edits', detail: 'Edits are not asked about', unattended: false }, { id: 'free', label: 'Free', detail: 'Nothing is asked', unattended: true }] }))
   const show = (...open: Pending[]): void => { requests.update(sessionId, ref, open) }
   return { approve, openResource, answer, conversation, composer, planReviews: requests.planReviews, show }
 }
@@ -167,7 +167,7 @@ it('offers every way to allow a request with what it lets through, and answers w
     { id: 'yes', label: 'This time only' },
     { id: 'mode', label: 'Allow, then go on in “Accept edits”', detail: 'Edits are not asked about' },
     { id: 'always', label: 'From now on in this project', rule: 'Bash(npm test:*)' },
-    { id: 'all', label: 'From now on everywhere', detail: 'Every later call of Bash runs without asking' },
+    { id: 'all', label: 'From now on', detail: 'Later calls of Bash run without asking, whatever their arguments' },
   ])
   await vi.waitFor(() => { expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'always' }) })
 })
@@ -283,7 +283,7 @@ it('keeps the order the agent gives the ways to go on, and has one that never as
   ])
 })
 
-it('has a plan go on in the mode chosen before it, unless that one may act without asking', () => {
+it('has a plan go on in the mode chosen before it, one that acts without asking as well', () => {
   const way = (modeId: string) => ({ optionId: modeId, name: modeId, kind: 'allow_once' as const, modeId })
   const preselected = (modeId: string | undefined, detail: Detail) => {
     const { approve, show } = setup(modeId)
@@ -292,9 +292,39 @@ it('has a plan go on in the mode chosen before it, unless that one may act witho
   }
   const plan: Detail = { kind: 'plan', markdown: '# Plan' }
   expect(preselected('edits', plan)).toEqual(['edits'])
-  expect(preselected('free', plan)).toEqual([])
+  expect(preselected('free', plan)).toEqual(['free'])
   expect(preselected(undefined, plan)).toEqual([])
   expect(preselected('edits', { kind: 'exec', command: 'ls', cwd: '/there' })).toEqual([])
+})
+
+it('confirms a plan\'s way into a mode that never asks, unless the user works in it already', () => {
+  const way = (modeId: string) => ({ optionId: modeId, name: modeId, kind: 'allow_once' as const, modeId })
+  const confirmed = (modeId: string) => {
+    const { approve, show } = setup(modeId)
+    show({ ...permission({ kind: 'plan', markdown: '# Plan' }), options: [way('edits'), way('free'), no] } as Pending)
+    return approve.mock.lastCall?.[1].choices?.filter(choice => choice.confirmation !== undefined).map(({ id }) => id)
+  }
+  expect([confirmed('edits'), confirmed('free')]).toEqual([['free'], []])
+})
+
+it('offers to keep an MCP tool allowed, and not for good where the agent could only forget it', () => {
+  const call: Detail = { kind: 'call', server: 'docs', tool: 'find', input: '' }
+  const tool = 'docs · find'
+  const keeping = { name: 'Always', kind: 'allow_always' as const, rule: tool, wholeTools: [tool] }
+  const options = [
+    { optionId: 'yes', name: 'Yes', kind: 'allow_once' }, { ...keeping, optionId: 'here', scope: 'session' },
+    { ...keeping, optionId: 'always', scope: 'user', needsOwnServer: true }, no,
+  ]
+  const asked = (addedServers: readonly string[]) => {
+    const { approve, show } = setup(undefined, addedServers)
+    show({ ...permission(call, { unshown: [{ kind: 'input' }] }), options } as Pending)
+    return approve.mock.lastCall![1]
+  }
+  const own = asked(['other'])
+  const detail = `Later calls of ${tool} run without asking, whatever their arguments`
+  expect(own.choices?.map(({ id, detail: said }) => [id, said])).toEqual([['yes', undefined], ['here', detail], ['always', detail]])
+  expect(own.caution).toBe(`The arguments of this call of ${tool} are not shown`)
+  expect(asked(['docs']).choices?.map(({ id }) => id)).toEqual(['yes', 'here'])
 })
 
 it('never opens with a lasting approval chosen, wherever the agent lists it', () => {
@@ -381,5 +411,11 @@ it('shows a request once while it is open, and withdraws the card when it is gon
 it('gives the reason an agent states itself, and the kind of failure without one', () => {
   const failure = (details: object) => ({ code: 'oa/offline', message: 'for the log', details }) as never
   expect(explain(failure({ reason: 'The account is locked' }), translate)).toBe('The account is locked')
+  const keyRisk = { handsOn: [{ file: '/work/.codex/config.toml', settings: ['mcp_servers.x.env_vars', 'features.plugins'] }], unreadable: ['/work/app/.codex/config.toml'] }
+  expect(explain(failure({ keyRisk }), translate).split('\n').slice(1)).toEqual([
+    'mcp_servers.x.env_vars, features.plugins in /work/.codex/config.toml',
+    '/work/app/.codex/config.toml cannot be read, so it is not known whether it does',
+    'Remove or correct these and send again, or switch to your own Codex account',
+  ])
   expect(explain(failure({}), translate)).toContain('cannot be reached')
 })

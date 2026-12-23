@@ -22,8 +22,8 @@ export interface Speaker {
   say(session: SessionId, line: string): Promise<RemoteResult<unknown>>
 }
 
-/** An agent that has none, or cannot be asked before the user trusts the directory, leaves the line to the message. */
-const WITHOUT_COMMANDS: ReadonlySet<string> = new Set(['oa/unsupported', 'oa/untrusted'])
+/** What an agent without commands answers: the line is left to the message. */
+const WITHOUT_COMMANDS = 'oa/unsupported'
 
 /** Without a value these open the list to choose from, or go on without a message. */
 const OPTIONAL_INPUT: ReadonlySet<CommandAction> = new Set(['model', 'effort', 'mode', 'plan', 'add-directory'])
@@ -117,7 +117,8 @@ export class AgentCommands implements SessionSourceCommands {
     // Another connection was chosen meanwhile, which has commands of its own.
     if (!deepEqualJson(this.speaker.queryOf(session), query)) return this.offered(session)
     if (!result.ok) {
-      if (WITHOUT_COMMANDS.has(result.error.code)) return { ok: true, value: [] }
+      const failure: string = result.error.code
+      if (failure === WITHOUT_COMMANDS) return { ok: true, value: [] }
       return { ok: false, error: explained(result.error, this.translate) }
     }
     this.asked.set(session, result.value)

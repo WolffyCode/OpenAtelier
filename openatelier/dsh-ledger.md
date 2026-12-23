@@ -8,6 +8,9 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0332-D1 | `packages/api/session-controller/src/client/contract/session.ts` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
+| 0332-D1 | `packages/api/session-controller/src/client/contract/snapshot.ts` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
+| 0332-D1 | `packages/client/ui-conversation/src/client/contract/input.ts` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
 | 0328-E11 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 用户消息那一行开三个样式变量（对齐、最宽、要不要操作行），子 agent 只读卡里“主对话交给它的事”才能整宽排 |
 | 0328-E4 | `packages/client/ui-chat/src/chat-settings.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
 | 0328-E4 | `packages/client/ui-chat/src/client/apply.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
@@ -1790,6 +1793,27 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0332-D1 | `packages/api/session-controller/README.md` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
+| 0332-D1 | `packages/api/session-controller/README.zh.md` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
+| 0332-D1 | `packages/api/session-controller/src/client/sessions/session.ts` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
+| 0332-D1 | `packages/api/session-controller/tests/session-pending-submissions.client.spec.ts` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
+| 0332-D1 | `packages/client/ui-chat/README.md` | 发送时显示消息，消息入列后到收到运行状态前持续显示工作中 |
+| 0332-D1 | `packages/client/ui-chat/README.zh.md` | 发送时显示消息，消息入列后到收到运行状态前持续显示工作中 |
+| 0332-D1 | `packages/client/ui-chat/src/client/chat/ChatFlow.tsx` | 发送时显示消息，消息入列后到收到运行状态前持续显示工作中 |
+| 0332-D1 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 发送时显示消息，消息入列后到收到运行状态前持续显示工作中 |
+| 0332-D1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 发送时显示消息，消息入列后到收到运行状态前持续显示工作中 |
+| 0332-D1 | `packages/client/ui-conversation/README.md` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/client/ui-conversation/README.zh.md` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/client/ui-conversation/src/client/input/editor/DraftEditor.tsx` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/client/ui-conversation/src/client/input/machine.ts` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/client/ui-conversation/src/client/service.ts` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/client/ui-conversation/src/client/skeleton/InputBar.module.css` | 收起已显示在对话中的草稿，保留一行输入位置 |
+| 0332-D1 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 提前回显期间一并收起草稿、附件和引用，失败后恢复 |
+| 0332-D1 | `packages/client/ui-conversation/tests/conversation-registry.client.spec.ts` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/client/ui-conversation/tests/service-orchestration.client.spec.ts` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/client/ui-conversation/tests/submit-machine.client.spec.ts` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/test-support/client-runtime/src/sessions.ts` | 测试会话提供提前回显方法 |
 | 0328-E00 | `docs/subsystems/permission-presets.md` | 由 gen-cordis-catalog 更新：权限档和定时任务的新接口 |
 | 0328-E00 | `docs/subsystems/permission-presets.zh.md` | 由 gen-cordis-catalog 更新：权限档和定时任务的新接口 |
 | 0328-E00 | `docs/subsystems/schedule.md` | 由 gen-cordis-catalog 更新：权限档和定时任务的新接口 |
@@ -3343,6 +3367,10 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 0332-D1 | `packages/api/session-controller/README.i18n.yaml` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
+| 0332-D1 | `packages/client/ui-chat/README.i18n.yaml` | 发送时显示消息，消息入列后到收到运行状态前持续显示工作中 |
+| 0332-D1 | `packages/client/ui-conversation/README.i18n.yaml` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成提前显示消息的会话接口 |
 | 0328-G11 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成：画布组件正文多了定时任务详情 |
 | 0328-G11 | `pnpm-lock.yaml` | 打开桥依赖定时任务的两个包 |
 | 0328-G8 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成：请求插槽、收尾和分隔行的操作位、计划那行 |

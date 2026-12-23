@@ -34,7 +34,7 @@ function commandsIn(response: Fields): ReportedCommand[] {
 
 /** @param line The connection's command and its first arguments.
  * @param environment Variables of the connection.
- * @param directory Where a Session would start. The user trusts it, since hooks there may run.
+ * @param directory Where a Session would start. Hooks there may run.
  * @param signal Ends the question for a caller who left.
  * @returns Its commands there.
  * @throws When it does not start, or gives no answer in time.

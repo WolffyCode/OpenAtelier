@@ -5,7 +5,7 @@
 import z from '@deepseek-ai/schemastery'
 import type { PaseoAgents } from '@openatelier/agent-directory-paseo'
 import { claudeCode } from './agent.ts'
-import { claudeFiles } from './directory-report.ts'
+import { claudeFiles } from './settings-files.ts'
 import { type KeyStore, ownAccount, type SupplierConfig, suppliersOf } from './suppliers.ts'
 
 export type {

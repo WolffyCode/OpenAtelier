@@ -49,6 +49,12 @@ export interface BeginSubmissionInput {
 export interface SubmissionHandle {
   /** The prompt RPC identity; pass it to {@link ISession.prompt}. */
   readonly requestId: SessionRequestId
+  /**
+   * Publish the echo before the Host accepted the prompt, for one whose acceptance takes long, as when an agent has to
+   * start first. A blank Session counts as engaging meanwhile, and is blank again when the echo retires as failed. Only a
+   * submission that opens a turn is shown early; the call does nothing for any other one or after acceptance.
+   */
+  show(): void
   /** Retire the echo as failed when the caller cannot reach prompt() (serialization failure); no-op after any other settlement. */
   abandon(): void
 }
@@ -73,7 +79,7 @@ export interface ISession {
   /**
    * Register one local submission echo before the caller serializes and sends
    * the prompt. The echo reconciles against Host events from then on, and
-   * enters `snapshot.pendingSubmissions` once the Host accepted the prompt:
+   * enters `snapshot.pendingSubmissions` once the Host accepted the prompt, or on {@link SubmissionHandle.show}:
    * when {@link prompt} reports the receipt or an Inbox row carrying the
    * request id arrives, whichever comes first. The Chat echoes persist until
    * durable admission; transcript identities also wait for the Inbox claim

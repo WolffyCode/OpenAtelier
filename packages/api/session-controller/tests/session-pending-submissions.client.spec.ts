@@ -211,6 +211,35 @@ describe('beginSubmission', () => {
     ])
   })
 
+  it('publishes an echo ahead of the Host where the submitter asks, and leaves a blank Session as it was when it retires', async ({ mock, start }) => {
+    const session = await sessionBench(mock, start, SID)
+    session.handleBlank(true)
+    const input = { mode: 'queue', text: '你好', attachments: [] } as const
+    const untouched = { pendingSubmissions: [], blank: true, promptAttempted: false, awaitingFirstTurn: false }
+    const failed = session.beginSubmission(input)
+    expect(session.getSnapshot()).toMatchObject(untouched)
+    failed.show()
+    const shown = { blank: false, promptAttempted: true, awaitingFirstTurn: true }
+    expect(session.getSnapshot()).toMatchObject({ ...shown, pendingSubmissions: [{ requestId: failed.requestId, text: '你好', isShownAhead: true }] })
+    failed.abandon()
+    failed.show()
+    expect(session.getSnapshot()).toMatchObject(untouched)
+    const sent = session.beginSubmission(input)
+    sent.show()
+    expect((await session.prompt([{ type: 'text', text: '你好' }], 'queue', undefined, sent.requestId)).ok).toBe(true)
+    // It stays marked, so what shows for it does not change as the Host accepts it.
+    expect(session.getSnapshot()).toMatchObject({ ...shown, pendingSubmissions: [{ requestId: sent.requestId, isShownAhead: true }] })
+    sent.show()
+    expect(session.getSnapshot().pendingSubmissions).toHaveLength(1)
+  })
+
+  it('shows neither a message for a running turn nor one that waits ahead of the Host', async ({ mock, start }) => {
+    const session = await sessionBench(mock, start, SID)
+    session.handleRunning(true)
+    for (const mode of ['queue', 'steer'] as const) session.beginSubmission({ mode, text: mode, attachments: [] }).show()
+    expect(session.getSnapshot().pendingSubmissions).toEqual([])
+  })
+
   it('abandon retires the echo as failed exactly once', async ({ mock, start }) => {
     const session = await sessionBench(mock, start, SID)
     const retirements: PendingSubmissionRetirement[] = []
