@@ -47,9 +47,13 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
   const [isNoting, setNoting] = useState(false)
   const startNote = useCallback(() => { setNoting(true) }, [])
   const [isDocumentOpen, setDocumentOpen] = useState(false)
-  const openDocument = useCallback(() => { setDocumentOpen(true) }, [])
-  const closeDocument = useCallback(() => { setDocumentOpen(false) }, [])
   const { ref: documentRef, isCut: isDocumentCut } = useCutOff()
+  const offersDocument = isDocumentCut || (markdown !== undefined && props.onOpenDocument !== undefined)
+  const openDocument = useCallback(() => {
+    if (props.onOpenDocument) props.onOpenDocument()
+    else setDocumentOpen(true)
+  }, [props.onOpenDocument])
+  const closeDocument = useCallback(() => { setDocumentOpen(false) }, [])
   const { boxRef: bodyRef, textRef: cautionRef, isRead: isCautionRead } = useReadToEnd()
   const isAllowable = !rejectOnly && (caution === undefined || isCautionRead)
   const isMostCautious = choiceId === choices?.[0]?.id
@@ -125,10 +129,10 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
             {subject.icon !== undefined && <img src={subject.icon} alt="" width={40} height={40} draggable={false} />}
             <strong>{subject.name}</strong>
           </div>}
-          <div className={css.heading} data-opens-document={isDocumentCut ? '' : undefined}
+          <div className={css.heading} data-opens-document={offersDocument ? '' : undefined}
             data-introduces-subject={[command, changes, markdown, caution].every(part => part === undefined) ? undefined : ''}>
             <div className={css.headline}>{title}</div>
-            {isDocumentCut && <Button size="sm" className={css.openDocument} onClick={openDocument}>{t('document.open')}</Button>}
+            {offersDocument && <Button size="sm" className={css.openDocument} onClick={openDocument}>{t('document.open')}</Button>}
             {warning !== undefined && <ApprovalWarning warning={warning} Portal={Portal} />}
           </div>
           {caution !== undefined && <p ref={cautionRef} className={`${css.description} ${css.caution}`} data-approval-caution="">{caution}</p>}

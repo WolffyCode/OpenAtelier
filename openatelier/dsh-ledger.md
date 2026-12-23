@@ -8,6 +8,12 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0327-DL5 | `packages/client/ui-plan/src/client/PlanPreview.tsx` | 共享计划文档阅读器 |
+| 0327-DL5 | `packages/client/ui-plan/src/client/index.ts` | 登记计划预览工厂 |
+| 0327-DL5 | `packages/client/ui-plan/tests/browser-plugin.client.spec.ts` | 验证工厂登记 |
+| 0327-DL5 | `packages/client/ui-approval/src/client/contract/slots.ts` | 由请求者指定打开完整文档的动作 |
+| 0327-DL5 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 短计划也能从审批里打开 |
+| 0327-DL5 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 打开文档不作答 |
 | 0327-DL4 | `packages/client/ui-tool/src/client/contract/slots.ts` | 对外声明命令菜单目标 |
 | 0327-DL4 | `packages/client/ui-tool/tests/terminal-card.client.spec.tsx` | 独立渲染命令行补齐菜单注入 |
 | 0327-DL4 | `packages/client/ui-tool/tests/coverage-tails.client.spec.tsx` | 命令行独立渲染提供菜单钩子 |
