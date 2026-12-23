@@ -7,6 +7,7 @@ import {
 } from './icons/index.tsx'
 import { Tooltip } from './Tooltip.tsx'
 import { keepInPlace } from './code-fold.tsx'
+import { FoundText, useFoundInFolded } from './folded-find.tsx'
 import { supportsHighlighting } from './markdown/highlight.ts'
 import { useClipboardCopy } from './use-clipboard-copy.ts'
 import css from './CodeFrame.module.css'
@@ -98,6 +99,8 @@ export interface CodeFrameProps {
   copiedLabel: string
   /** What the copy action writes; undefined leaves the action out. */
   copyText?: string | undefined
+  /** The body as it reads, for a find to look through while it is closed; absent, what is copied. */
+  shownText?: string | undefined
   wrapped: boolean
   /** Undefined when the owner decides on wrapping. */
   onWrap?: (() => void) | undefined
@@ -123,13 +126,15 @@ export interface CodeFrameProps {
  * @returns the framed block.
  */
 export function CodeFrame({
-  heading, status, badge, labels, copyLabel, copiedLabel, copyText, wrapped, onWrap, lineCount, canClose = true, startsClosed = false,
-  children, className, style, rootRef, bodyRef, hooks,
+  heading, status, badge, labels, copyLabel, copiedLabel, copyText, shownText = copyText, wrapped, onWrap, lineCount,
+  canClose = true, startsClosed = false, children, className, style, rootRef, bodyRef, hooks,
 }: CodeFrameProps): ReactNode {
   const [isClosed, setClosed] = useState(startsClosed)
   const { copied, onCopy } = useClipboardCopy(copyText ?? '')
   const hasBody = children !== undefined && children !== null
   const isShut = hasBody && isClosed
+  const isFound = useFoundInFolded(rootRef, shownText ?? '', isShut)
+  const open = useCallback(() => { setClosed(false) }, [])
   const toggle = useCallback(() => {
     keepInPlace(rootRef.current?.firstElementChild ?? null, 'top', () => { setClosed(value => !value) })
   }, [rootRef])
@@ -138,6 +143,7 @@ export function CodeFrame({
     const isControl = event.target instanceof Element && event.target.closest('button, a') !== null
     if (!isControl) toggle()
   }
+  const body = hasBody && <div ref={bodyRef} className={css.body} data-code-block-content>{children}</div>
   return (
     <div ref={rootRef} className={clsx(css.card, className)} style={style}
       {...hooks} data-code-wrap={wrapped} data-code-closed={isShut || undefined}>
@@ -164,7 +170,7 @@ export function CodeFrame({
           )}
         </div>
       </div>
-      {hasBody && !isShut && <div ref={bodyRef} className={css.body} data-code-block-content>{children}</div>}
+      {isFound ? <FoundText isHidden={isShut} onFound={open}>{body}</FoundText> : !isShut && body}
     </div>
   )
 }

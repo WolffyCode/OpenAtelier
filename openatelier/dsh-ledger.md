@@ -1330,7 +1330,6 @@
 | 0321-D1202 | `docs/subsystems/workspace.md` | list 的签名跟上 |
 | 0321-D1202 | `docs/subsystems/workspace.zh.md` | list 的签名跟上 |
 | 0321-D1202 | `scripts/gen-cordis-catalog.ts` | 登记列目录的两个类型、文件系统的两个类型和 ctx.fileIcons |
-| 0321-D1202 | `packages/client/ui-deliverables/tests/changes-open.host.spec.ts` | 用例去掉已删的 maxEntries 配置 |
 | 0321-D1202 | `packages/client/ui-deliverables/tests/present-open.host.spec.ts` | 用例去掉已删的 maxEntries 配置 |
 | 0321-D1202 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
 | 0321-D1202 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
@@ -2303,6 +2302,8 @@
 | 0313-D208 | `tsconfig.base.json` | 加通知插件 `@openatelier/notices/client` 子路径的源码路径（官方包清单的产品用途检查要它能解析到源码，E6） |
 | 0313-D47 | `THIRD_PARTY_NOTICES.md` | 由 `gen-third-party-notices` 生成：搜索插件为拼音首字母加了 pinyin-pro（MIT） |
 | 0311-D29 | `THIRD_PARTY_NOTICES.md` | 开发依赖清单加 `@getpaseo/plugin` |
+| 0311-D145 | `patches/@getpaseo__server@0.22.2.patch` | Codex 原生归档和取消归档按读取历史的方式取得对话所属连接的 CODEX_HOME |
+| 0311-D145 | `pnpm-workspace.yaml` | 登记 Paseo server 0.22.2 的补丁 |
 | 0326-D1 | `patches/tsdown@0.22.2.patch` | tsdown 0.22.2 的命令行入口打开了 Node 编译缓存，又每次用带随机参数的新地址加载配置，缓存只增不复用，一次 host 打包多约 2600 个文件；用 pnpm patch 去掉打开缓存的调用 |
 | 0326-D1 | `pnpm-workspace.yaml` | 登记 tsdown 0.22.2 的补丁 |
 | 0326-D1 | `THIRD_PARTY_NOTICES.md` | 重生成：排正 pinyin-pro 一行的顺序 |
@@ -2367,7 +2368,6 @@
 | 0313-D57 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
 | 0313-D57 | `packages/client/ui-conversation/tests/context-meter.client.spec.tsx` | 悬停时间按统一 0.5 秒推 |
 | 0313-D57 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 读视图页签的提示改用键盘聚焦 |
-| 0313-D57 | `packages/client/ui-deliverables/src/client/ReviewTab.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
 | 0313-D57 | `packages/client/ui-dockkit/src/client/components/FloatLayer.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
 | 0313-D57 | `packages/client/ui-dockkit/src/client/components/TabPanel.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
 | 0313-D57 | `packages/client/ui-entry-customization/src/client/EntryMenuContent.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
@@ -2724,7 +2724,6 @@
 | 0323-D3 | `packages/client/ui-sidebar-files/README.zh.md` | 搜索一节的说明 |
 | 0323-D3 | `packages/experimental/liveshare/src/endpoint-classification.ts` | searchListing 只给主人，分享会话被拒 |
 | 0323-D3 | `packages/experimental/liveshare/tests/viewer-access-policy.spec.ts` | searchListing 只给主人，分享会话被拒 |
-| 0323-D3 | `packages/client/ui-deliverables/tests/changes-open.host.spec.ts` | 搜索配置多了几项，用例改用默认值 |
 | 0323-D3 | `packages/client/ui-deliverables/tests/present-open.host.spec.ts` | 搜索配置多了几项，用例改用默认值 |
 | 0323-D5 | `packages/fs/fs/README.i18n.yaml` | watchTree 的约定改成跟实际一致：系统会丢通知，调用方仍要隔一段时间重新看 |
 | 0323-D5 | `packages/fs/fs/README.md` | watchTree 的约定改成跟实际一致：系统会丢通知，调用方仍要隔一段时间重新看 |
@@ -3022,7 +3021,6 @@
 | 0328-H2 | `packages/core/agent/src/types.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
 | 0328-H4 | `packages/client/ui-deliverables/src/changes.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
 | 0328-H4 | `packages/client/ui-deliverables/src/client/FileDiff.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
-| 0328-H4 | `packages/client/ui-deliverables/src/client/ReviewTab.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
 | 0328-H4 | `packages/client/ui-deliverables/src/client/changes-diff.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
 | 0328-H4 | `packages/client/ui-deliverables/src/client/changes-sources.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
 | 0328-H4 | `packages/client/ui-deliverables/src/client/changes-summary.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
@@ -3030,7 +3028,6 @@
 | 0328-H4 | `packages/client/ui-deliverables/src/client/index.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
 | 0328-H4 | `packages/client/ui-deliverables/tests/changes-diff.client.spec.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
 | 0328-H4 | `packages/client/ui-deliverables/tests/deliverables.client.spec.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
-| 0328-H4 | `packages/client/ui-deliverables/tests/review-tab.client.spec.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
 | 0328-H4 | `packages/client/ui-primitives/src/client/DiffBlock.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
 | 0328-H4 | `packages/client/ui-primitives/src/client/index.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
 | 0328-H6 | `packages/client/ui-conversation/src/client/locales.ts` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
@@ -3320,6 +3317,87 @@
 | 0328-F14 | `packages/experimental/timeline/tests/panel.client.spec.tsx` | 时间线测试的替身用真的界面件打底，词条带上共用的 |
 | 0328-H20 | `packages/client/ui-deliverables/src/client/ChangedFiles.module.css` | 改动文件卡的样式选择器照规矩写 |
 | 0328-F15 | `packages/client/ui-primitives/src/client/TerminalBlock.module.css` | 窄卡里命令单独占一行，不再被目录和按钮挤成一行一个字 |
+| 0329-H1 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 排队换顺序一个接一个执行，连着换几次都生效；用键盘换时焦点跟着那一行 |
+| 0329-H1 | `packages/client/ui-conversation/src/client/queue/queue-moves.ts` | 排队换顺序一个接一个执行，连着换几次都生效；用键盘换时焦点跟着那一行 |
+| 0329-H1 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 排队换顺序一个接一个执行，连着换几次都生效；用键盘换时焦点跟着那一行 |
+| 0329-H2 | `packages/client/ui-primitives/src/client/CodeFrame.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
+| 0329-H2 | `packages/client/ui-primitives/src/client/DiffBlock.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
+| 0329-H2 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
+| 0329-H2 | `packages/client/ui-primitives/src/client/code-fold.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
+| 0329-H2 | `packages/client/ui-primitives/src/client/code-fragment.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
+| 0329-H2 | `packages/client/ui-primitives/src/client/folded-find.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
+| 0329-H2 | `packages/client/ui-primitives/src/client/index.ts` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
+| 0329-H2 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
+| 0329-H2 | `packages/client/ui-primitives/tests/folded-find.client.spec.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
+| 0329-H4 | `packages/client/ui-chat/src/client/chat/LongMessage.tsx` | 长消息收起时按钮留在原处；画布缩放时位置也算对 |
+| 0329-H4 | `packages/client/ui-chat/tests/user-content.client.spec.tsx` | 长消息收起时按钮留在原处；画布缩放时位置也算对 |
+| 0329-H4 | `packages/client/ui-primitives/src/client/code-fold.tsx` | 长消息收起时按钮留在原处；画布缩放时位置也算对 |
+| 0329-H5 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 窄卡里对话在“回到底部”上方淡出，按钮不压正文 |
+| 0329-H7 | `packages/client/ui-conversation/src/client/queue/queue-moves.ts` | 换顺序和折叠查找照检查改写法 |
+| 0329-H7 | `packages/client/ui-primitives/tests/folded-find.client.spec.tsx` | 换顺序和折叠查找照检查改写法 |
+| 0329-H6 | `apps/web/tests/changed-files-turn.e2e.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `apps/web/tests/present-svg.e2e.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/README.i18n.yaml` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/README.md` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/README.zh.md` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/package.json` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/src/changes.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/src/client/ChangedFiles.tsx` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/src/client/Deliverables.tsx` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/src/client/FileDiff.module.css` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/src/client/FileDiff.tsx` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/src/client/file-actions.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/src/client/index.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/src/client/locales.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/src/client/present-open.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/src/present-open.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/tests/changes-routes.host.spec.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/tests/deliverables.client.spec.tsx` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/tests/file-actions.tsx` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/tests/file-diff.client.spec.tsx` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/tests/present-open.client.spec.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/tsconfig.client.json` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-open-in-app/README.i18n.yaml` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-open-in-app/README.md` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-open-in-app/README.zh.md` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-open-in-app/src/client/index.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-open-in-app/tests/browser-plugin.client.spec.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `scripts/no-nested-ternary.baseline.json` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `scripts/typed-errors.baseline.json` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H9 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 窄卡里回到底部贴近输入框，淡出连按钮不超过 40 像素 |
+| 0329-H10 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 换不动的那一行不留记号，之后打字时光标不会被抢走 |
+| 0329-H10 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 换不动的那一行不留记号，之后打字时光标不会被抢走 |
+| 0329-H11 | `packages/client/ui-primitives/src/client/CodeFrame.tsx` | 收起的终端和 JSON 按显示出来的字查找，不按带颜色码的原文 |
+| 0329-H11 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 收起的终端和 JSON 按显示出来的字查找，不按带颜色码的原文 |
+| 0329-H11 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.tsx` | 收起的终端和 JSON 按显示出来的字查找，不按带颜色码的原文 |
+| 0329-H11 | `packages/client/ui-primitives/tests/folded-find.client.spec.tsx` | 收起的终端和 JSON 按显示出来的字查找，不按带颜色码的原文 |
+| 0329-H13 | `packages/client/ui-deliverables/tests/file-diff.client.spec.tsx` | 差异各种状态的用例写明类型 |
+| 0329-F1 | `packages/client/ui-theme/src/styles/code.css` | 代码不连字：对话的代码外壳和文件编辑器共用一条规则 |
+| 0329-F2 | `packages/client/ui-primitives/src/client/markdown/TableChart.tsx` | 图表：行多时名字隔着写、太多行不给柱状图，小数写全，同名行分开 |
+| 0329-F2 | `packages/client/ui-primitives/src/client/markdown/table-data.ts` | 图表：行多时名字隔着写、太多行不给柱状图，小数写全，同名行分开 |
+| 0329-F2 | `packages/client/ui-primitives/tests/markdown-table.client.spec.tsx` | 图表：行多时名字隔着写、太多行不给柱状图，小数写全，同名行分开 |
+| 0329-F3 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.module.css` | 横着滚的宽表格，往下滚时表头停在顶上 |
+| 0329-F3 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.tsx` | 横着滚的宽表格，往下滚时表头停在顶上 |
+| 0329-F3 | `packages/client/ui-primitives/tests/markdown-table.client.spec.tsx` | 横着滚的宽表格，往下滚时表头停在顶上 |
+| 0329-F4 | `packages/client/ui-chat/README.md` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/README.zh.md` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/chat-settings.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/client/apply.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/client/contract/slots.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/client/locale.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/client/quote-viewers.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/client/settings/QuoteViewerRows.tsx` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/index.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/tests/chat-apply.client.spec.tsx` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/tests/config.host.spec.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/tests/quote-viewers.client.spec.tsx` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F6 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.module.css` | 打包后宽表格的表头也停得住；很大的数写全 |
+| 0329-F6 | `packages/client/ui-primitives/src/client/markdown/TableChart.tsx` | 打包后宽表格的表头也停得住；很大的数写全 |
+| 0329-F6 | `packages/client/ui-primitives/tests/markdown-table-styles.client.spec.ts` | 打包后宽表格的表头也停得住；很大的数写全 |
+| 0329-F6 | `packages/client/ui-primitives/tests/markdown-table.client.spec.tsx` | 打包后宽表格的表头也停得住；很大的数写全 |
+| 0329-F7 | `packages/client/ui-chat/tests/quote-viewers.client.spec.tsx` | 选用谁显示的用例照规矩写类型 |
 | 0329-M1 | `tsconfig.client.json` | 浏览器卡的三个主进程文件列进客户端项目 |
 | 0329-M1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 用例跟上：继承历史的节点要给插槽 |
 | 0329-M1 | `packages/client/ui-chat/tests/reasoning-content.client.spec.tsx` | 用例跟上代码外壳的全部文字 |
@@ -3403,6 +3481,12 @@
 | 0328-F2 | `packages/client/ui-primitives/src/client/CommandText.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
 | 0328-F2 | `packages/client/ui-primitives/tests/command-text.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
 | 0328-F8 | `packages/client/ui-primitives/src/client/markdown/JsonBlock.module.css` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0329-H6 | `packages/client/ui-deliverables/src/client/ReviewTab.module.css` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/src/client/ReviewTab.tsx` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/src/client/review-definition.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/src/client/review-store.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/tests/changes-open.host.spec.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H6 | `packages/client/ui-deliverables/tests/review-tab.client.spec.tsx` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
 
 ## 生成物
 
@@ -3786,6 +3870,7 @@
 | 0323-P6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡登记的行号变了 |
 | 0323-P7 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：锁输入框的类型、对话卡登记的行号变了 |
 | 0326-P1 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡登记的行号变了 |
+| 0311-D145 | `pnpm-lock.yaml` | Paseo server 0.22.2 带补丁的解析 |
 | 0326-D1 | `pnpm-lock.yaml` | tsdown 0.22.2 带补丁的解析 |
 | 0327-D21 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：列目录和监听带目录版本 |
 | 0327-D21 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：目录树正在列的状态改了 |
@@ -3816,6 +3901,9 @@
 | 0328-H5 | `pnpm-lock.yaml` | 对话接入包加改动文件卡的开发依赖 |
 | 0328-M2 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：几组合到一起后的接口 |
 | 0328-F6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话里显示一小段文件的插槽 |
+| 0329-H6 | `pnpm-lock.yaml` | 改动文件包去掉不再用的两个依赖 |
+| 0329-H6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：去掉审阅页的登记和插槽 |
+| 0329-F5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：谁来画对话里引用的文字 |
 | 0329-M2 | `pnpm-lock.yaml` | 声明用到的 dsh-llm、ui-session 类型 |
 | 0329-M2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：文件动作的参数单独成类型 |
 | 0329-M2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 重新生成：目标组件的说明 |

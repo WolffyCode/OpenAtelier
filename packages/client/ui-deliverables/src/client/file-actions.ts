@@ -1,4 +1,4 @@
-/** Native file-action contribution shared by delivery cards and change review. */
+/** Native file-action contribution of delivery cards. */
 import type { PresentedOpenOutcome } from './present-open.ts'
 import type { PresentedAction } from '../presented.ts'
 
@@ -16,12 +16,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     /** Open one file through its authorized Session event coordinates. */
     'deliverables.file.actions': {
-      kind: 'list'
-      scope: 'session'
-      owner: FileActionsOwner
-    }
-    /** The same file actions owned by a changed-file review tab. */
-    'deliverables.review.file.actions': {
       kind: 'list'
       scope: 'session'
       owner: FileActionsOwner

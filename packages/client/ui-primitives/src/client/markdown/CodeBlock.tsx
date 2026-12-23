@@ -104,7 +104,7 @@ export function CodeBlock({
   const toggleWrapped = useCallback((): void => { setWrapped(value => !value) }, [])
   const canFold = toolbarLabels !== undefined && foldable
   const isStreaming = streaming === true
-  const fold = useCodeFold(rootRef, total, isStreaming || !canFold)
+  const fold = useCodeFold(rootRef, trimmed, total, isStreaming || !canFold)
   const { body: codeBody, modes, hasLines } = useCodeBody({
     rootRef, text: trimmed, lang, streaming: isStreaming, canFold, labels: toolbarLabels,
   })
@@ -124,7 +124,7 @@ export function CodeBlock({
         rootRef={rootRef} bodyRef={contentRef} style={style} hooks={{ 'data-line-numbers': lineNumbers || undefined }}
         className={clsx('md-code-block', css.framed, lineNumbers && css.numbered, className)}
         heading={<>{title}<CodeLanguage lang={lang} codeLabel={title === undefined ? toolbarLabels.codeLabel : ''} /></>}
-        labels={toolbarLabels} copyLabel={copyLabel} copiedLabel={copiedLabel} copyText={copyText ?? trimmed}
+        labels={toolbarLabels} copyLabel={copyLabel} copiedLabel={copiedLabel} copyText={copyText ?? trimmed} shownText={trimmed}
         // An owner-supplied `wrap` hides the toggle, so the frame only offers it when this block owns the state.
         wrapped={wrapped} onWrap={wrap === undefined && hasLines ? toggleWrapped : undefined}
         status={diffRows === undefined ? modes : undefined}

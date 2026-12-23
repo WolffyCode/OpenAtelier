@@ -68,21 +68,6 @@ export function findMatches(root: Element, query: string): Range[] {
   return ranges
 }
 
-/**
- * Code whose text is not in the document until the reader opens it: a whole block, or the middle of a long one, whose
- * button stands between its head and its tail. A button at the end only uncovers text that is there.
- */
-const FOLDED_CODE = '[data-code-closed], :is([data-code-block-content], [data-diff]) button[aria-expanded="false"]:not(:last-child)'
-
-/**
- * Tell whether a transcript has code no search can look into.
- * @param root - the transcript.
- * @returns whether some code is folded away.
- */
-export function hasFoldedCode(root: Element): boolean {
-  return root.querySelector(FOLDED_CODE) !== null
-}
-
 /** Names of the marks in the stylesheet. The browser keeps one set of each for the whole page. */
 const MARKS = { every: 'oa-chat-find', current: 'oa-chat-find-current' } as const
 
@@ -129,18 +114,72 @@ function scrollerOf(part: Element | null, body: Element): HTMLElement | undefine
 }
 
 /**
- * Bring a match to the middle of what scrolls it.
+ * Tell whether a match has a place on screen. One that was folded away has none until its text is drawn.
+ * @param match - the match.
+ * @returns whether it can be scrolled to.
+ */
+export function hasPlace(match: Range): boolean {
+  return match.getBoundingClientRect().height > 0
+}
+
+/** Room over the message input for the control that goes to the end, and for the fade a narrow card has there. */
+const END_CONTROL_HEIGHT = 52
+
+/**
+ * Bring a match to the middle of what is in sight between the search bar and the message input. A match in a part that
+ * scrolls by itself, such as the output of a command, is brought into the middle of that part first.
  * @param match - where the reader goes.
  * @param body - the card's content around the transcript.
+ * @param bar - the search bar.
  */
-export function centerMatch(match: Range, body: Element): void {
-  const scroller = scrollerOf(match.startContainer.parentElement, body)
-  if (scroller === undefined) return
-  const frame = scroller.getBoundingClientRect()
-  const place = match.getBoundingClientRect()
-  // The canvas draws the card at its zoom, and scrolling counts without it.
-  const zoom = frame.height / scroller.offsetHeight
-  scroller.scrollTop += (place.top + place.height / 2 - frame.top - frame.height / 2) / zoom
+export function centerMatch(match: Range, body: Element, bar: Element): void {
+  let scroller = scrollerOf(match.startContainer.parentElement, body)
+  while (scroller !== undefined) {
+    const around = scrollerOf(scroller.parentElement, body)
+    const frame = scroller.getBoundingClientRect()
+    // The canvas draws the card at its zoom, and scrolling counts without it.
+    const zoom = frame.height / scroller.offsetHeight
+    let { top, bottom } = frame
+    if (around === undefined) {
+      top = bar.getBoundingClientRect().bottom
+      const input = body.querySelector('[data-composer-seat]')?.getBoundingClientRect().top ?? frame.bottom
+      bottom = Math.max(top, input - END_CONTROL_HEIGHT * zoom)
+    }
+    const place = match.getBoundingClientRect()
+    scroller.scrollTop += (place.top + place.height / 2 - (top + bottom) / 2) / zoom
+    scroller = around
+  }
+}
+
+/** Where a match ends on screen; one folded away is where its fold is. */
+function bottomOf(match: Range): number {
+  let place: Element | Range = match
+  for (let fold = match.startContainer.parentElement?.closest('[hidden]'); fold; fold = fold.parentElement?.closest('[hidden]')) place = fold
+  return place.getBoundingClientRect().bottom
+}
+
+/**
+ * Choose the match a new search starts at, as browsers do: the first from the one the reader is at, or else from the top
+ * of what is in sight, and the first of all when there is none below.
+ * @param matches - every match, from the top.
+ * @param from - the match the reader is at.
+ * @param transcript - the messages.
+ * @param body - the card's content around them.
+ * @returns the index of the match.
+ */
+export function startingMatch(matches: readonly Range[], from: Range | undefined, transcript: Element, body: Element): number {
+  const top = (scrollerOf(transcript, body) ?? body).getBoundingClientRect().top
+  const isBefore = (match: Range): boolean => from?.startContainer.isConnected
+    ? match.compareBoundaryPoints(Range.START_TO_START, from) < 0
+    : bottomOf(match) <= top
+  let [low, high] = [0, matches.length]
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2)
+    const match = matches[middle]
+    if (match !== undefined && isBefore(match)) low = middle + 1
+    else high = middle
+  }
+  return low === matches.length ? 0 : low
 }
 
 /** Set on a transcript that leaves room above its first message; the stylesheet has the room. */

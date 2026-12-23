@@ -70,6 +70,23 @@ export type LinkOpening = 'sidebar' | 'new-tab'
 /** Preserve the built-in browser for users without an explicit preference. */
 export const DEFAULT_LINK_OPENING: LinkOpening = 'sidebar'
 
+/** The kinds of quoted text a user can choose a viewer for. */
+export const QUOTED_KINDS = ['code', 'markdown', 'json'] as const
+
+/** A kind of quoted text. */
+export type QuotedKind = typeof QUOTED_KINDS[number]
+
+/** Quoted text looks as the file editor shows such a file. */
+export const EDITOR_VIEWER = 'editor'
+
+/** Quoted text has no colors and no layout. */
+export const PLAIN_VIEWER = 'plain'
+
+/** The field carrying each kind's choice. */
+export const QUOTE_VIEWER_FIELDS = {
+  code: 'codeViewer', markdown: 'markdownViewer', json: 'jsonViewer',
+} as const satisfies Record<QuotedKind, keyof ChatSettings>
+
 /** Durable Chat section shared by the Host schema and browser scope. */
 export interface ChatSettings {
   /** Work-details preference; absence uses the client default, and legacy saved values remain accepted. */
@@ -82,6 +99,12 @@ export interface ChatSettings {
   performanceUsage: PerformanceUsageMode
   /** Default destination for Chat HTTP(S) links. */
   linkOpening: LinkOpening
+  /** Who draws quoted code: `editor`, `plain`, or the id of a viewer registered with the file editor. */
+  codeViewer?: string
+  /** Who draws quoted Markdown; the same values. */
+  markdownViewer?: string
+  /** Who draws quoted JSON; the same values. */
+  jsonViewer?: string
 }
 
 /** Durable Chat schema; also the wire envelope the browser scope validates against. */
@@ -90,6 +113,9 @@ export const ChatSettingsFields = {
   [FOLDED_REPLIES_FIELD]: z.union([...FOLDED_REPLIES]).default(DEFAULT_FOLDED_REPLIES),
   linkOpening: z.union(['sidebar', 'new-tab']).default(DEFAULT_LINK_OPENING),
   performanceUsage: z.union([...PERFORMANCE_USAGE_MODES]).default(DEFAULT_PERFORMANCE_USAGE),
+  codeViewer: z.string().default(EDITOR_VIEWER),
+  markdownViewer: z.string().default(EDITOR_VIEWER),
+  jsonViewer: z.string().default(EDITOR_VIEWER),
   // Missing and unrecognized modes defer to the client's default.
   [TRANSCRIPT_VIEW_FIELD]: z.union([...TRANSCRIPT_VIEW_SETTING_VALUES]).loose(),
 }

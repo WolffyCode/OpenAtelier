@@ -1,4 +1,4 @@
-/** Serve change summaries and comparisons, and open declared or changed workspace files verified by the viewed Session's filesystem. */
+/** Serve change summaries and comparisons, and open declared workspace files verified by the viewed Session's filesystem. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-workspace-files'
 import type {} from '@deepseek-ai/dsh-fs'
@@ -7,13 +7,12 @@ import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-session-query'
 import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
-import { CHANGES_DIFF_PATH, CHANGES_OPEN_PATH, CHANGED_FILES_PATH, type ChangesSummary } from './changes.ts'
+import { CHANGES_DIFF_PATH, CHANGED_FILES_PATH, type ChangesSummary } from './changes.ts'
 import { isPresentedData, isPresentedFile, PRESENT_OPEN_PATH, PRESENT_HOST_PATH, type PresentedHost } from './presented.ts'
 
 /**
  * Register the deliverables routes inside Connection's authentication fence:
- * desktop metadata, change summaries and comparisons, declared-file actions,
- * and changed-file opening.
+ * desktop metadata, change summaries and comparisons, and declared-file actions.
  * @param ctx - Session lookup, change summaries, native opener, and route lifetime.
  */
 export function registerPresentOpen(ctx: Context): void {
@@ -33,7 +32,7 @@ export function registerPresentOpen(ctx: Context): void {
     await Promise.allSettled(pending)
   })
   const routes = [
-    [PRESENT_OPEN_PATH, ['GET', 'POST'], handlePresentOpen], [CHANGES_OPEN_PATH, ['GET', 'POST'], handleChangesOpen], [CHANGES_DIFF_PATH, ['GET'], handleChangesDiff],
+    [PRESENT_OPEN_PATH, ['GET', 'POST'], handlePresentOpen], [CHANGES_DIFF_PATH, ['GET'], handleChangesDiff],
   ] as const
   for (const [path, methods, handler] of routes) {
     ctx.connection.fetch.register({
@@ -137,49 +136,19 @@ function handleChangesSummary(ctx: Context, request: Request): Response {
   return Response.json({ turn, cwd, files, total, added, deleted } satisfies ChangesSummary, { headers: { 'cache-control': 'no-store' } })
 }
 
-/** A changed file's coordinates from a route query, or the 400 to answer with. */
-function changedFileCoordinates(request: Request): { id: SessionId; seq: number; index: number } | Response {
+/** One listed file's comparison; 404 once the Host no longer serves the summary or the index names no file. */
+async function handleChangesDiff(ctx: Context, request: Request): Promise<Response> {
   const query = new URL(request.url).searchParams
   const id = query.get('sessionId')
   const seq = coordinate(query.get('seq'))
   const index = coordinate(query.get('index'))
   if (!id || seq === undefined || index === undefined) return new Response('Invalid changed file coordinates.', { status: 400 })
-  return { id: id as SessionId, seq, index }
-}
-
-/** One listed file's comparison; 404 once the Host no longer serves the summary or the index names no file. */
-async function handleChangesDiff(ctx: Context, request: Request): Promise<Response> {
-  const coordinates = changedFileCoordinates(request)
-  if (coordinates instanceof Response) return coordinates
-  const { id, seq, index } = coordinates
   try {
-    const diff = await ctx.workspaceChanges.diff(id, seq, index, request.signal)
+    const diff = await ctx.workspaceChanges.diff(id as SessionId, seq, index, request.signal)
     if (diff === undefined) return new Response('Change comparison unavailable.', { status: 404 })
     return Response.json(diff, { headers: { 'cache-control': 'no-store' } })
   } catch (error: unknown) {
     request.signal.throwIfAborted()
     return new Response('Change comparison unavailable.', { status: failureStatus(error) })
-  }
-}
-
-async function handleChangesOpen(ctx: Context, request: Request): Promise<Response> {
-  const action = new URL(request.url).searchParams.get('action') ?? 'open'
-  if (action !== 'open' && action !== 'reveal') return new Response('Invalid file action.', { status: 400 })
-  const coordinates = changedFileCoordinates(request)
-  if (coordinates instanceof Response) return coordinates
-  const { id, seq, index } = coordinates
-  try {
-    request.signal.throwIfAborted()
-    if (!ctx.desktopFiles.hostDesktop().available) return new Response('Host desktop unavailable.', { status: 409 })
-    const changes = ctx.workspaceChanges.summary(id, seq)
-    if (changes === undefined) return new Response('Change summary unavailable.', { status: 404 })
-    const workspaceRoot = changes.cwd
-    const file = changes.files[index]
-    if (file === undefined) return new Response('Changed file not found in this summary.', { status: 404 })
-    const { absolutePath: path } = await ctx.workspaceFiles.stat({ sessionId: id, workspaceRoot }, file.path, request.signal)
-    return await openVerified(ctx, request, path, action)
-  } catch (error: unknown) {
-    request.signal.throwIfAborted()
-    return new Response('Changed file unavailable.', { status: failureStatus(error) })
   }
 }

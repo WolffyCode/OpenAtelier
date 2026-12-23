@@ -1,5 +1,5 @@
 /** The one frame around a Markdown table: how it is ruled, its numbers as a chart, and copying it. */
-import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import {
@@ -69,17 +69,26 @@ function TableAction<Value extends string>({ label, value, pressed, onPick, chil
   )
 }
 
-/** Whether the table is wider than its place, and whether it is scrolled to its end. */
+/** Whether the table is wider than its place, whether it is scrolled to its end, and how far its heading can move down it. */
 interface TableOverflow {
   readonly isOver: boolean
   readonly isAtEnd: boolean
+  readonly headTravel: number
 }
 
-const FITS: TableOverflow = { isOver: false, isAtEnd: true }
+const FITS: TableOverflow = { isOver: false, isAtEnd: true, headTravel: 0 }
 
 function measureOverflow(frame: HTMLElement): TableOverflow {
   const isOver = frame.scrollWidth > frame.clientWidth + 1
-  return { isOver, isAtEnd: frame.scrollLeft + frame.clientWidth >= frame.scrollWidth - 1 }
+  if (!isOver) return FITS
+  const headHeight = frame.querySelector('thead')?.offsetHeight ?? 0
+  return {
+    isOver, isAtEnd: frame.scrollLeft + frame.clientWidth >= frame.scrollWidth - 1, headTravel: frame.clientHeight - headHeight,
+  }
+}
+
+function isSameOverflow(left: TableOverflow, right: TableOverflow): boolean {
+  return left.isOver === right.isOver && left.isAtEnd === right.isAtEnd && left.headTravel === right.headTravel
 }
 
 /**
@@ -111,7 +120,7 @@ export function MarkdownTable({ chart, copyText, labels, streaming, children }: 
     const element = scroller.current
     if (element === null) return
     const next = measureOverflow(element)
-    setOverflow(current => current.isOver === next.isOver && current.isAtEnd === next.isAtEnd ? current : next)
+    setOverflow(current => isSameOverflow(current, next) ? current : next)
   }, [])
   useLayoutEffect(() => {
     measure()
@@ -127,12 +136,13 @@ export function MarkdownTable({ chart, copyText, labels, streaming, children }: 
     setShownChart(undefined)
     tableLook.set(picked)
   }, [])
+  const headMotion = overflow.isOver ? { '--dsl-table-head-travel': `${overflow.headTravel}px` } as CSSProperties : undefined
   const table = (
     <div ref={scroller} className={css.scroll} tabIndex={overflow.isOver ? 0 : undefined} onScroll={measure}>{children}</div>
   )
   return (
     <div className={clsx('md-table', css.table, overflow.isOver && css.over, overflow.isAtEnd && css.atEnd)}
-      data-table-look={look} data-table-view={drawn ?? 'table'}>
+      data-table-look={look} data-table-view={drawn ?? 'table'} style={headMotion}>
       {labels !== undefined && !streaming && (
         <div className={css.actions}>
           {LOOKS.map(([name, Icon]) => (

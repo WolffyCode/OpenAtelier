@@ -13,6 +13,8 @@ const LAST_HALF_WIDTH_CODE = 255
 const MAX_SERIES = 3
 /** Slices a reader can still compare. */
 const MAX_PIE_ROWS = 6
+/** Bars that stay apart in a narrow card; a longer table is read as a line. */
+const MAX_BAR_ROWS = 40
 
 /** How a column is laid out: numbers to the right, marks in the middle, words as written. */
 export type ColumnKind = 'number' | 'mark' | 'text'
@@ -40,14 +42,23 @@ export function columnKind(cells: readonly string[]): ColumnKind {
 }
 
 /**
+ * About how wide a text is.
+ * @param text - the text.
+ * @returns its width in full-width characters, so times the font size it is in pixels.
+ */
+export function textWidth(text: string): number {
+  let width = 0
+  for (const character of text) width += character.charCodeAt(0) > LAST_HALF_WIDTH_CODE ? 1 : HALF_WIDTH
+  return width
+}
+
+/**
  * Whether a cell's text stays on one line.
  * @param text - the cell's text.
  * @returns whether it is short.
  */
 export function isShortCell(text: string): boolean {
-  let width = 0
-  for (const character of text) width += character.charCodeAt(0) > LAST_HALF_WIDTH_CODE ? 1 : HALF_WIDTH
-  return width <= SHORT_CELL_WIDTH
+  return textWidth(text) <= SHORT_CELL_WIDTH
 }
 
 /** One number column, read cell by cell. */
@@ -99,6 +110,8 @@ export function tableChart(head: readonly string[], rows: readonly (readonly str
  */
 export function chartKinds(chart: TableChart | undefined): readonly ChartKind[] {
   if (chart === undefined) return []
-  const hasOneWhole = chart.series.length === 1 && chart.labels.length <= MAX_PIE_ROWS
+  const rows = chart.labels.length
+  if (rows > MAX_BAR_ROWS) return ['line']
+  const hasOneWhole = chart.series.length === 1 && rows <= MAX_PIE_ROWS
   return hasOneWhole ? ['bar', 'line', 'pie'] : ['bar', 'line']
 }
