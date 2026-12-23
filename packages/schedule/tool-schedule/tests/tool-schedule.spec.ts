@@ -1,3 +1,4 @@
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import * as PtcToolRegistry from '@deepseek-ai/dsh-tool-registry-ptc'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -372,12 +373,47 @@ describe('Schedule model tools', () => {
     expect(test.createSession).not.toHaveBeenCalled()
   })
 
+  it.each(['new', 'new_once'] as const)('captures permission for %s before the caller changes it and caps delivery', async (target) => {
+    const test = await setup()
+    const permissions = test.ctx.permissionPresets
+    permissions.set(test.agent.session, 'read-only')
+    const seen: string[] = []
+    const agents = new Map<string, Agent>()
+    test.createSession.mockImplementation(async ({ sessionId }) => {
+      if (!sessionId) throw new Error('Expected a reserved id')
+      const created = await agentFor(test.ctx, sessionId)
+      permissions.set(created.session, 'danger-full-access')
+      created.followup.mockImplementation(() => { seen.push(permissions.current(created.session)) })
+      agents.set(sessionId, created)
+      return { sessionId }
+    })
+    test.resolve.mockImplementation(async (id) => {
+      const agent = agents.get(id)
+      if (!agent) throw new RemoteError('session/not-found', 'missing', { sessionId: id })
+      return { agent }
+    })
+    const task = await createTask(test, { target })
+    permissions.set(test.agent.session, 'danger-full-access')
+    await vi.advanceTimersByTimeAsync(3_600_000)
+    expect(seen).toEqual(['read-only'])
+    expect(task.target).toMatchObject({ create: { permissionPreset: 'read-only' } })
+  })
+
+  it('cannot edit a privileged reminder from a less privileged session and keep its higher access', async () => {
+    const test = await setup()
+    test.ctx.permissionPresets.set(test.agent.session, 'danger-full-access')
+    const task = await createTask(test, { target: 'new' })
+    test.ctx.permissionPresets.set(test.agent.session, 'read-only')
+    const edited = await call(test, 'schedule_edit', { id: task.id, action: 'update', prompt: 'new instructions' })
+    expect(edited).toMatchObject({ target: { create: { permissionPreset: 'read-only' } } })
+  })
+
   it('targets a new Session per delivery for new, omitting creation values the caller lacks', async () => {
     const test = await setupWithPreset()
     const task = await createTask(test, { target: 'new' })
-    expect(task.target).toEqual({ kind: 'new', create: { cwd: '/work', agentPreset: 'research' } })
+    expect(task.target).toEqual({ kind: 'new', create: { cwd: '/work', agentPreset: 'research', permissionPreset: 'read-only' } })
     const bare = await createTask(await setup(), { target: 'new' })
-    expect(bare.target).toEqual({ kind: 'new', create: {} })
+    expect(bare.target).toEqual({ kind: 'new', create: { permissionPreset: 'read-only' } })
   })
 
   it.each([
@@ -472,7 +508,7 @@ describe('Schedule model tools', () => {
       active: false, expectedUpdatedAt: task.updatedAt,
     })
     expect(updated).toEqual({ ...task, title: 'Weekly check', prompt: 'Check the weekly queue', rrule, scheduledAt: '2026-09-21T00:00:00.000Z',
-      scheduledAtLocal: '2026-09-21T08:00:00+08:00', target: { kind: 'new', create: {} }, status: 'paused',
+      scheduledAtLocal: '2026-09-21T08:00:00+08:00', target: { kind: 'new', create: { permissionPreset: 'read-only' } }, status: 'paused',
       updatedAt: '2026-09-16T00:00:00.001Z',
     })
     expect(await stored(test, task.id)).toEqual(updated)

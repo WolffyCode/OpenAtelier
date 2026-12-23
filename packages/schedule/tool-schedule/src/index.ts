@@ -12,6 +12,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 // Type-only: make `ctx.get('agentPresets')` resolve to the preset roster when
 // composed. A rosterless deployment records no preset for a created Session.
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
+import type {} from '@deepseek-ai/dsh-permission-presets'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import { delegationDepthOf } from '@deepseek-ai/dsh-subagent'
 import type {} from '@deepseek-ai/dsh-system-prompt'
@@ -46,6 +47,7 @@ const SESSION_CREATE_SCHEMA = {
   properties: {
     cwd: { type: 'string' },
     agentPreset: { type: 'string' },
+    permissionPreset: { type: 'string' },
   },
 } as const
 
@@ -337,9 +339,11 @@ function targetFor(agent: Agent, target: typeof TARGET_CHOICES[number]): Schedul
   if (target === 'this_session') return { kind: 'session', sessionId: agent.session.id }
   const cwd = agent.session.header.cwd
   const agentPreset = agent.ctx.get('agentPresets')?.composedPreset(agent.ctx)
+  const permissionPreset = agent.ctx.get('permissionPresets')?.current(agent.session) ?? 'read-only'
   return {
     kind: target,
     create: {
+      permissionPreset,
       ...(cwd === undefined ? {} : { cwd }),
       ...(agentPreset === undefined ? {} : { agentPreset }),
     },
@@ -487,7 +491,8 @@ function registerScheduleTools(ctx: Context): void {
           }
           request = { id, action: 'update', patch, ...expected }
         }
-        return ctx.schedule.edit(request, agent.session.id, exec.signal)
+        const permission = agent.ctx.get('permissionPresets')?.current(agent.session) ?? 'read-only'
+        return ctx.schedule.edit(request, agent.session.id, exec.signal, permission)
           .then(result => 'kind' in result ? modelTask(result) : result)
       })
     },

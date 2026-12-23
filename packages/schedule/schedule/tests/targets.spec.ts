@@ -104,6 +104,25 @@ function keepCreatedSessionsBusy(test: Awaited<ReturnType<typeof setup>>): void 
   })
 }
 
+it.each([
+  [undefined, 'danger-full-access', 'read-only'],
+  ['custom', 'danger-full-access', 'read-only'],
+  ['workspace-write', 'danger-full-access', 'workspace-write'],
+  ['danger-full-access', 'read-only', 'read-only'],
+] as const)('caps a reserved session at %s without raising its current %s', async (preset, current, expected) => {
+  const reserved = brandString<SessionId>('reserved')
+  const create = preset === undefined ? {} : { permissionPreset: preset }
+  const test = await setup([task({ kind: 'new_once', sessionId: reserved, create })])
+  const agent = await agentFor(test.ctx, reserved)
+  test.agents.set(reserved, agent)
+  test.ctx.permissionPresets.set(agent.session, current)
+  const seen: string[] = []
+  agent.followup.mockImplementation(() => { seen.push(test.ctx.permissionPresets.current(agent.session)) })
+  test.runtime.requestDrive()
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(seen).toEqual([expected])
+})
+
 it('delivers to a designated Session and retains an ended receipt', async () => {
   const tasks = [task({ kind: 'session', sessionId: brandString<SessionId>('target') })]
   const test = await setup(tasks)

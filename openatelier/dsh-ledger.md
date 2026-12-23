@@ -1450,6 +1450,19 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0327-A3 | `packages/api/session-controller/package.json` | 登记权限服务与测试依赖 |
+| 0327-A3 | `packages/schedule/schedule/package.json` | 登记权限服务与测试依赖 |
+| 0327-A3 | `packages/schedule/schedule/src/index.ts` | 创建和编辑定时任务时保留发起方的权限上限 |
+| 0327-A3 | `packages/schedule/schedule/src/runtime.ts` | 新建和重试投递前按任务与会话两者较严者限制权限 |
+| 0327-A3 | `packages/schedule/schedule/src/storage.ts` | 持久化定时任务的权限上限 |
+| 0327-A3 | `packages/schedule/schedule/src/types.ts` | 声明创建会话的权限上限 |
+| 0327-A3 | `packages/schedule/schedule/tests/harness.ts` | 用真实权限服务验证投递 |
+| 0327-A3 | `packages/schedule/schedule/tests/targets.spec.ts` | 验证旧任务、未知权限和重试只会收窄 |
+| 0327-A3 | `packages/schedule/schedule/tsconfig.json` | 声明权限服务类型依赖 |
+| 0327-A3 | `packages/schedule/tool-schedule/package.json` | 登记权限服务与测试依赖 |
+| 0327-A3 | `packages/schedule/tool-schedule/src/index.ts` | 创建和编辑定时任务时保留发起方的权限上限 |
+| 0327-A3 | `packages/schedule/tool-schedule/tests/tool-schedule.spec.ts` | 验证只读来源创建和编辑任务到期投递的权限 |
+| 0327-A3 | `packages/schedule/tool-schedule/tsconfig.json` | 声明权限服务类型依赖 |
 | 0327-A2 | `packages/api/session-controller/src/agent.ts` | 脱离后的子对话恢复时不再重设默认权限 |
 | 0327-A2 | `packages/interaction/permission-presets/src/index.ts` | 只解除没有对应预设的委派批准限制，保留沙箱级别 |
 | 0327-A2 | `packages/api/session-controller/tests/inherited-permissions.host.spec.ts` | 验证三种沙箱脱离后及用户改档后的落盘恢复 |
@@ -2958,6 +2971,7 @@
 | 0327-D1 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：去掉反馈界面包、命令和它们的依赖 |
 | 0327-D1 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 重新生成：去掉反馈界面包、命令和它们的依赖 |
 | 0327-D1 | `pnpm-lock.yaml` | 重新生成：去掉反馈界面包、命令和它们的依赖 |
+| 0327-A3 | `pnpm-lock.yaml` | 权限服务和审批测试依赖 |
 
 ## 迁走
 
