@@ -26,7 +26,6 @@ describe.skipIf(MODE === 'record')('web e2e: mention path presence', () => {
       replayFixture: FIXTURE,
       compareReplaySession: true,
       paceMs: 10,
-      extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
     })
     await mkdir(join(scaffold.workspaceCwd, 'workspace', 'docs'), { recursive: true })
     await writeFile(join(scaffold.workspaceCwd, 'workspace', 'LICENSE'), 'Reference fixture license.\n')

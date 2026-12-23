@@ -19,6 +19,7 @@ import type {} from '@openatelier/settings/client'
 import type {} from '@openatelier/shell/client/contract'
 import type { ReferenceChatTargets } from '@deepseek-ai/dsh-client-ui-reference/client'
 import type { TerminalService } from '@openatelier/component-terminal/client/contract'
+import type { FilePickerService } from '@openatelier/file-picker/client/contract'
 import type { SearchService } from '@openatelier/search/client/contract'
 import type { FileIconsService } from '@openatelier/ui-brand/client/file-icons'
 import remote from '@openatelier/component-files/remote'
@@ -174,6 +175,14 @@ export function apply(ctx: Context): void {
       return () => { search.set(undefined) }
     }, 'component-files: search service')
   })
+  // It asks this package's Host half, which is mounted here, so neither can wait for the other.
+  const filePicker = new ValueSource<FilePickerService | undefined>(undefined)
+  ctx.inject(['filePicker'], (withPicker) => {
+    withPicker.effect(() => {
+      filePicker.set(withPicker.filePicker)
+      return () => { filePicker.set(undefined) }
+    }, 'component-files: file picker')
+  })
   const icons = new ValueSource<FileIconsService | undefined>(undefined)
   ctx.inject(['fileIcons'], (withIcons) => {
     withIcons.effect(() => {
@@ -305,7 +314,15 @@ export function apply(ctx: Context): void {
     refuse: (words) => { ctx.contextMenus.notify(words, false) }, t,
   })
   ctx.effect(() => cardDrops.follow(window), 'component-files: drags over other cards')
-  const injected: FilesInjected = { files, trees, tabs, editor, search, clipboard, kept, drag, facts, home: () => ctx.remote.$host.home }
+  const injected: FilesInjected = { files, trees, tabs, editor, search, clipboard, kept, drag, facts,
+    pickFolder: async (startPath) => {
+      const picked = await filePicker.getSnapshot()?.pick({
+        mode: 'directory', title: t('picker.title'), confirmLabel: t('picker.confirm'), rememberKey: 'files',
+        ...startPath === undefined ? {} : { startPath },
+      })
+      return picked?.paths[0]
+    },
+    home: () => ctx.remote.$host.home }
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
     name: 'canvas.component.body', key: FILES_IMPLEMENTATION, locale: LOCALE, inject: () => injected,
   }, FilesTab)), 'component-files: body')

@@ -8,7 +8,6 @@ import { openSettings, ZH_BROWSER_LOCALE } from './support.ts'
 it('recognizes a delivered browser session when the pairing result crosses the local deadline', async () => {
   const scaffold = await launchWebScaffold({
     publicMount: { prefix: '/tools/dsh/' },
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
   })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch()

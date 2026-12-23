@@ -22,7 +22,6 @@ let failedSessionId: string
 
 beforeAll(async () => {
   scaffold = await launchWebScaffold({
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
   })
   const history = await readFile(SEED, 'utf8')
   sessionId = await seedSession(scaffold, history, 'session-reading-web')

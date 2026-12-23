@@ -44,7 +44,7 @@ const binding = {} as SessionBinding
 function bar(occurrence: ComposerBarViewProps['occurrence']) {
   const props: Partial<ComposerBarViewProps> = {
     occurrence, cardRef: { current: null }, draft: {} as ComposerBarViewProps['draft'],
-    filePicker: { enabled: true, accept: undefined, onChange: () => {} }, renderChild: () => null,
+    filePicker: { enabled: true, pick: () => {} }, renderChild: () => null,
     primary: { kind: 'stop', label: '停止', disabled: false, onPress: () => {} },
   }
   return props as ComposerBarViewProps

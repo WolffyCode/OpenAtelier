@@ -12,7 +12,6 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { HostObservable, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type {} from '@deepseek-ai/dsh-host-directory-picker-auto/client'
 import { NEVER_SEARCHED_NAMES } from '@deepseek-ai/dsh-api-workspace-files/never-listed'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { derived, ValueSource } from '@openatelier/canvas/client/observable'
@@ -57,6 +56,12 @@ export interface FilesInjected {
   readonly kept: Pick<KeptThings, 'colors' | 'recent' | 'forget' | 'settings'>
   /** The home directory of the computer the files are on, while it is known. */
   readonly home: () => string | undefined
+  /**
+   * Ask for a folder in the file picker.
+   * @param startPath - where to begin when no folder was chosen for a tree before.
+   * @returns its absolute path; undefined when the user cancelled.
+   */
+  readonly pickFolder: (startPath?: string) => Promise<string | undefined>
   /** What the Host tells of files, while it is there. */
   readonly facts: HostObservable<FileFactsRemote | undefined>
   /** What is dragged from a tree of this window. */
@@ -186,7 +191,7 @@ function ControlsHeld({ lifetime, controls }: {
  */
 export function FilesTab({
   useComponentInfo, useContextMenu, renderFactorySlot, t, files, trees, tabs, clipboard, kept, home, drag, editor: editorSource,
-  search: searchSource, facts,
+  search: searchSource, facts, pickFolder,
 }: Props): ReactNode {
   const { component } = useComponentInfo<FilesKind>()
   const { id: tabId, state } = component
@@ -213,7 +218,6 @@ export function FilesTab({
   )
   const recent = useObserved(kept.recent)
   const forget = useCallback((path: string): void => { kept.forget(path) }, [kept])
-  const [isPicking, setPicking] = useState(false)
   const [notice, setNotice] = useState<string>()
   const root = useRef<HTMLElement>(null)
 
@@ -224,19 +228,18 @@ export function FilesTab({
       if (how === 'keep' && button instanceof HTMLElement && button.isConnected) button.focus({ preventScroll: true })
     }).catch(reportFailedOpening)
   }, [tabs, tabId])
-  const pick = useCallback(() => {
-    setNotice(undefined)
-    setPicking(true)
-  }, [])
   const onPicked = useCallback((path: string): void => {
     setNotice(undefined)
-    setPicking(false)
     if (path === directory) return
     files.setDirectory(tabId, path).then(
       (result) => { if (result.status === 'rejected') setNotice(t('changeFailed')) },
       () => { setNotice(t('changeFailed')) },
     )
   }, [directory, files, tabId, t])
+  const pick = useCallback((): void => {
+    setNotice(undefined)
+    void pickFolder(directory).then((path) => { if (path !== undefined) onPicked(path) })
+  }, [pickFolder, directory, onPicked])
   const menuTarget = useCallback(
     (entries: readonly FileBrowserEntry[]): ContextMenuTarget => ({ kind: FILES_MENU_TARGET, value: { tabId, entries } }), [tabId],
   )
@@ -360,16 +363,6 @@ export function FilesTab({
           </>
         )
         : drawTree(directory)}
-      {renderFactorySlot('directory.browser', {
-        open: isPicking,
-        busy: false,
-        onPicked,
-        onCancel: () => { setPicking(false) },
-        onError: (reason) => {
-          setPicking(false)
-          setNotice(t('chooseFailed', { reason }))
-        },
-      })}
     </section>
   )
 }

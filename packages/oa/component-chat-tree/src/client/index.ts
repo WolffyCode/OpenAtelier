@@ -5,6 +5,7 @@ import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { initialTreeState, type Action, type TreeState } from '@openatelier/chat-tree-model'
+import type {} from '@openatelier/file-picker/client/contract'
 import type { CanvasComponentType, CanvasTabMenuItem, ComponentRef } from '@openatelier/canvas/client/contract'
 import { createTreeRegistry, treeStateSchema, type TreeRegistry } from './adapter/index.ts'
 import { ChatTreeTab, type ChatTreeInjected } from './view/ChatTreeTab.tsx'
@@ -86,13 +87,14 @@ export function apply(ctx: Context): void {
       getSnapshot: () => ctx.slots.entries(legacySlot).length > 0,
       subscribe: listener => ctx.slots.subscribe(legacySlot, listener),
     },
+    pickFolder: async (options) => {
+      const picked = await ctx.get('filePicker')?.pick({ ...options, mode: 'directory', rememberKey: 'project' })
+      return picked?.paths[0]
+    },
   }
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
     name: 'canvas.component.body', key: implementation, locale,
-    children: {
-      'sidebar.session.row.trailing': { kind: 'list', scope: 'root', inline: true },
-      'sidebar.workspaces.directoryFlow': { kind: 'single', scope: 'root' },
-    },
+    children: { 'sidebar.session.row.trailing': { kind: 'list', scope: 'root', inline: true } },
     inject: () => injected,
   }, ChatTreeTab)), 'component-chat-tree: body')
 }

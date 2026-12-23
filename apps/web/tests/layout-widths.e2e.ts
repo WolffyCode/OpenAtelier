@@ -43,7 +43,6 @@ async function openSession(page: Page): Promise<void> {
 
 it('restores dragged sidebar and right panel widths after a reload', async () => {
   const scaffold = await launchWebScaffold({
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
   })
   try {
     await seedSession(scaffold, await readFile(SEED, 'utf8'), 'layout-widths')

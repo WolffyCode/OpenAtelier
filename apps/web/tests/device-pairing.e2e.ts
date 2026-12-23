@@ -109,7 +109,6 @@ async function decideWithDelayedList(page: Page, requests: Locator, code: string
 it('lets a paired mobile browser approve another device and keeps denied or cancelled applicants signed out behind a public mount', async () => {
   const scaffold = await launchWebScaffold({
     publicMount: { prefix: '/tools/dsh/' },
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
   })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch()
@@ -471,7 +470,7 @@ it('shows expiry and lets the applicant start a new request without signing in',
   const overlay = join(root, 'pairing.yml')
   await writeFile(overlay, '- id: remote-connection\n  config:\n    pairing:\n      requestTtlMs: 3000\n      pollIntervalMs: 500\n')
   const scaffold = await launchWebScaffold({
-    extraOverlayPath: [fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)), overlay],
+    extraOverlayPath: overlay,
   })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch()

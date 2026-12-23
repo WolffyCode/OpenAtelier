@@ -12,7 +12,6 @@ it.each([
     publicMount: { prefix: 'nested/devtools-test/' },
     profile: { packages: [{ dir: fileURLToPath(new URL('../../../packages/experimental/inspector-profile', import.meta.url)), enabled: true }], hmr: false },
     extraOverlayPath: [
-      fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
       fileURLToPath(new URL('./fixtures/shared-inspector.patch.yml', import.meta.url)),
     ],
   })

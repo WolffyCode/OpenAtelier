@@ -18,13 +18,6 @@ const shutdownTimeoutMs = 10_000
 const modelKey = 'canvas-fixture-key'
 const webAnnouncement = 'dsh web: '
 const deploymentPatch = 'openatelier.patch.yml'
-/**
- * A trusted authority no browser ever uses: trusting a non-loopback authority makes the directory picker resolve the
- * in-page dialog a page can drive, not the native chooser. Given as `--trusted-host` rather than through the web smoke's
- * `pin-browse-picker.overlay.yml`, because that overlay replaces the connection row's whole Config and so drops the
- * deployment's reconnect timing (`recovery`).
- */
-const browsePickerHost = 'directory-picker.preview.invalid'
 
 /** Create a fresh environment for one test, reusable across its Host restarts.
  * @returns Isolated home, documents and application data with no inherited credentials.
@@ -198,7 +191,7 @@ export async function startCanvasWeb(sandbox: Sandbox, options: {
     '--import', 'tsx/esm', '--import', resolve('apps/desktop/scripts/smoke-network.mjs'),
     'apps/cli/src/bin.ts', '--profile', 'web',
     ...patches.flatMap(path => ['--patch', resolve(path)]),
-    '--host', loopback, '--port', options.port ?? '0', '--trusted-host', browsePickerHost, '--no-open',
+    '--host', loopback, '--port', options.port ?? '0', '--no-open',
   ], line => line.startsWith(webAnnouncement) ? line.slice(webAnnouncement.length) : undefined)
   host.child.on('message', network.attach(host.child))
   const url = await host.url

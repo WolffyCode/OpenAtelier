@@ -78,6 +78,8 @@ function mountBar(shell: SessionInputShell, over?: { running?: boolean; disabled
     inputActions: shell.actions,
     keyboard: shell,
     addFiles: () => null,
+    pickFiles: undefined,
+    useCanPickFiles: bindSnapshotSelector(createSnapshotStore(false)),
     useFileUploads: bindSnapshotSelector(createSnapshotStore({})),
     retryFileUpload: undefined,
     registerFileIntake: createComposerFileIntake(),

@@ -330,6 +330,8 @@ function mount(
           inputActions={inputActions}
           keyboard={wiring}
           addFiles={() => null}
+          pickFiles={undefined}
+          useCanPickFiles={bindSnapshotSelector(createSnapshotStore(false))}
           useFileUploads={bindSnapshotSelector(createSnapshotStore({}))}
           retryFileUpload={undefined}
           registerFileIntake={createComposerFileIntake()}

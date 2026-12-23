@@ -5,6 +5,7 @@ import { $getRoot } from 'lexical'
 import { focusWithoutRing, isMobileDevice } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ComposerKeyboard, ComposerView } from '../../contract/draft-editor.ts'
 import type { BusyEnterBehavior } from '../../contract/composer-submission.ts'
+import type { FileFacts, PickedFileKind } from '../../contract/slots.ts'
 import { resolveSubmitMode } from '../submission-policy.ts'
 import { registerComposerKeymap } from './keymap.ts'
 import { DRAFT_SUBMITTED_TAG } from './runtime.ts'
@@ -44,6 +45,10 @@ interface DraftViewGate {
   uploadsHeldText: string
   refuseAttachments: (text: string) => void
   canAcceptDrop: boolean
+  /** Refuse what breaks the image limits, before any of it is read. */
+  refusalOf: (files: readonly FileFacts[]) => string | null
+  canPickFiles: boolean
+  pickFiles: (kind: PickedFileKind) => void
 }
 
 /**
@@ -108,17 +113,15 @@ export function installDraftWheel(scrollRef: RefObject<HTMLDivElement | null>): 
  * Bind this view's file dialog on its composer view.
  * @param view - this composer's view of the Session's draft.
  * @param gate - live intake availability retained by InputBar.
- * @param fileInputRef - the view's native file input.
  * @returns the picker unbind disposer.
  */
 export function installDraftFilePicker(
   view: Pick<ComposerView, 'bindFilePicker'>,
-  gate: RefObject<Pick<DraftViewGate, 'canAcceptDrop'>>,
-  fileInputRef: RefObject<HTMLInputElement | null>,
+  gate: RefObject<Pick<DraftViewGate, 'canPickFiles' | 'pickFiles'>>,
 ): () => void {
   return view.bindFilePicker({
-    available: () => gate.current.canAcceptDrop && fileInputRef.current !== null && !fileInputRef.current.disabled,
-    open: () => { fileInputRef.current?.click() },
+    available: () => gate.current.canPickFiles,
+    open: () => { gate.current.pickFiles('files') },
   })
 }
 

@@ -33,7 +33,7 @@ import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-
 import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { DirectoryFlowOwnerProps, WorkspaceBrowserProps } from '../contract/slots.ts'
+import type { WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { ArchivedFilter, GroupNode, SessionNode, SessionOrderBy, SessionRowState } from '../tree.ts'
 import {
   currentRowSessionId, deriveFlat, deriveGroups, deriveSearchResults, orderByRecency, sessionSearchIndex, owningGroupKey,
@@ -952,7 +952,8 @@ export function WorkspaceBrowser({
   createWorkspace,
   searchSessions,
   searchResultLimit,
-  useDirectoryFlow,
+  useCanPickFolder,
+  pickFolder,
   useHostInfo,
   useShortcuts,
   useWorkspaceShortcuts,
@@ -983,9 +984,8 @@ export function WorkspaceBrowser({
   const workspaceStreamState = useWorkspaces(state => state.state)
   const archivedSessionIds = useWorkspaces(state => state.archivedSessionIds)
   const pinnedSessionIds = useWorkspaces(state => state.pinnedSessionIds)
-  // Live occupancy of this surface's directory-flow hole (the same source the
-  // flow reads): a composition without a picking affordance can add nothing.
-  const directoryFlowAvailable = useDirectoryFlow(occupied => occupied)
+  // A composition without the file picker can add nothing.
+  const canPickFolder = useCanPickFolder(isThere => isThere)
   const groupBy = useStore(s => s.groupBy)
   const orderBy = useStore(s => s.orderBy)
   // Persisted view blobs written before the archived filter existed rehydrate
@@ -1252,10 +1252,6 @@ export function WorkspaceBrowser({
   const pickOrder = useCallback((mode: SessionOrderBy): void => {
     actions.setOrderBy(mode, activeSessionOrders)
   }, [actions, activeSessionOrders])
-  const renderDirectoryFlow = useCallback(
-    (owner: DirectoryFlowOwnerProps) => renderSlot('sidebar.workspaces.directoryFlow', owner),
-    [renderSlot],
-  )
   const pickWorkspace = useCallback((workspaceId: WorkspaceId): void => {
     closeAddWorkspace()
     startSession(workspaceId, { clearPreviousDraft: false })
@@ -1340,7 +1336,7 @@ export function WorkspaceBrowser({
           {/* Adding is the button's one action, so a composition with no
               picking affordance has nothing to offer here: the region hides the
               button rather than leaving a dead one in the header. */}
-          {directoryFlowAvailable && (
+          {canPickFolder && (
             <Tooltip label={t('workspace.add')} side="bottom" portal>
               <button
                 ref={wsPlusRef}
@@ -1363,8 +1359,8 @@ export function WorkspaceBrowser({
           anchorRef={wsPlusRef}
           useWorkspaces={useWorkspaces}
           createWorkspace={createWorkspace}
-          useDirectoryFlow={useDirectoryFlow}
-          renderDirectoryFlow={renderDirectoryFlow}
+          useCanPickFolder={useCanPickFolder}
+          pickFolder={pickFolder}
           addOnly
           onBusyChange={setDirectoryBusy}
           side="right"

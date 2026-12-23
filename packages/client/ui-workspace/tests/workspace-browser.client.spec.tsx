@@ -15,7 +15,7 @@ import type { SessionPendingInteraction } from '@deepseek-ai/dsh-client-ui-sessi
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
-import type { DirectoryFlowOwnerProps, WorkspaceActionRequest, WorkspaceBrowserProps } from '../src/client/contract/slots.ts'
+import type { WorkspaceActionRequest, WorkspaceBrowserProps } from '../src/client/contract/slots.ts'
 import { createWorkspaceShortcutControls } from '../src/client/shortcuts.ts'
 import { createWorkspaceViewStore, FLAT_SESSION_ORDER_KEY } from '../src/client/stores.ts'
 import { UNGROUPED_KEY } from '../src/client/tree.ts'
@@ -104,13 +104,11 @@ function dragData(): Pick<DataTransfer, 'effectAllowed' | 'dropEffect' | 'setDat
   return { effectAllowed: 'uninitialized', dropEffect: 'none', setData: vi.fn(), setDragImage: vi.fn() }
 }
 
-// The default child stub: an open directory flow shows its marker; the two
-// Session row lists stay empty (their entries have their own spec). A stub
-// satisfies the generic render signature only with an erased owner type.
-const renderDirectoryFlowOnly: WorkspaceBrowserProps['renderSlot'] = (name: string, owner: object) =>
-  name === 'sidebar.workspaces.directoryFlow' && (owner as DirectoryFlowOwnerProps).open
-    ? <div data-testid="directory-flow" />
-    : null
+// The Session row lists stay empty here: their entries have their own spec.
+const renderNoSlot: WorkspaceBrowserProps['renderSlot'] = () => null
+
+/** A folder question nobody has answered yet. */
+const unansweredFolder = () => vi.fn(() => new Promise<string | undefined>(() => {}))
 
 // Mounted outside a sidebar, the browser binds its list area to nothing.
 const SECTION_SCROLLER = { bindScrollerRef: () => {} }
@@ -154,9 +152,10 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
     unarchiveSession: vi.fn(async () => {}),
     insertWorkspaceBefore: vi.fn(async () => {}),
     createWorkspace: vi.fn(async () => workspace('created', [])),
-    useDirectoryFlow: bindSnapshotSelector({ getSnapshot: () => true, subscribe: () => () => {} }),
+    useCanPickFolder: bindSnapshotSelector({ getSnapshot: () => true, subscribe: () => () => {} }),
+    pickFolder: unansweredFolder(),
     useHostInfo: selector => selector({ home: undefined, isLoopback: true }),
-    renderSlot: renderDirectoryFlowOnly,
+    renderSlot: renderNoSlot,
     renderFactorySlot: renderMenuButton,
     t,
     ...overrides,
@@ -332,7 +331,7 @@ describe('WorkspaceBrowser', () => {
     add.focus()
     fireEvent.click(add)
     expect(document.activeElement).toBe(add)
-    expect(screen.getByTestId('directory-flow')).toBeTruthy()
+    expect(b.props.pickFolder).toHaveBeenCalledOnce()
     expect(panelInfo.activePanelId).toBe('panel-a')
     expect(b.props.open).not.toHaveBeenCalled()
     expect(b.props.startSession).not.toHaveBeenCalled()
@@ -1970,15 +1969,18 @@ describe('WorkspaceBrowser', () => {
     }
   })
 
-  it('preserves the add button and its open directory flow across rail layout changes', () => {
+  it('preserves the add button and its folder question across rail layout changes', () => {
     const b = mount({ wide: false })
     const add = screen.getByRole('button', { name: '添加工作区' })
     fireEvent.click(add)
-    const flow = screen.getByTestId('directory-flow')
+    const pickFolder = vi.mocked(b.props.pickFolder)
+    expect(pickFolder).toHaveBeenCalledOnce()
+    const [signal] = pickFolder.mock.calls[0]!
     for (const wide of [true, false, true]) {
       rerender(b, { wide })
       expect(screen.getByRole('button', { name: '添加工作区' })).toBe(add)
-      expect(screen.getByTestId('directory-flow')).toBe(flow)
+      expect(pickFolder).toHaveBeenCalledOnce()
+      expect(signal.aborted).toBe(false)
     }
   })
 
@@ -2079,22 +2081,22 @@ describe('WorkspaceBrowser', () => {
     }
   })
 
-  it('rail add-workspace raises the directory flow in place, with no menu and no expansion', () => {
+  it('rail add-workspace asks for a folder in place, with no menu and no expansion', () => {
     const expandSidebar = vi.fn()
-    mount({ wide: false, expandSidebar, useWorkspaces: hook(workspaceState([workspace('alpha', [])])) })
+    const b = mount({ wide: false, expandSidebar, useWorkspaces: hook(workspaceState([workspace('alpha', [])])) })
     fireEvent.click(screen.getByRole('button', { name: '添加工作区' }))
     expect(expandSidebar).not.toHaveBeenCalled()
     // Adding is the header's only action, so the gesture IS that action: no
     // one-row popover, and existing workspaces stay in the tree below.
     expect(screen.queryByRole('menu')).toBeNull()
     expect(screen.queryByRole('menuitem', { name: 'alpha' })).toBeNull()
-    expect(screen.getByTestId('directory-flow')).toBeTruthy()
+    expect(b.props.pickFolder).toHaveBeenCalledOnce()
   })
 
-  it('hides the add button when no directory-flow occupant is composed', () => {
+  it('hides the add button when there is no file picker', () => {
     mount({
       useWorkspaces: hook(workspaceState([workspace('alpha', [])])),
-      useDirectoryFlow: bindSnapshotSelector({ getSnapshot: () => false, subscribe: () => () => {} }),
+      useCanPickFolder: bindSnapshotSelector({ getSnapshot: () => false, subscribe: () => () => {} }),
     })
     // Nothing to add with, so the header offers no dead button.
     expect(screen.queryByRole('button', { name: '添加工作区' })).toBeNull()
@@ -2692,11 +2694,9 @@ describe('Workspace tree grouping', () => {
     const b = mount({
       useWorkspaces: hook(workspaceState([child])),
       createWorkspace: vi.fn(async () => root),
-      renderSlot: ((_name: string, owner: DirectoryFlowOwnerProps) => owner.open
-        ? <button onClick={() => { owner.onPicked('/projects') }}>Pick directory</button> : null) as WorkspaceBrowserProps['renderSlot'],
+      pickFolder: vi.fn(async () => '/projects'),
     })
     fireEvent.click(screen.getByRole('button', { name: '添加工作区' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Pick directory' }))
     await waitFor(() => { expect(b.props.startSession).toHaveBeenCalledWith(wid('root'), { clearPreviousDraft: false }) })
     expect(b.props.createWorkspace).toHaveBeenCalledWith({ path: '/projects' })
     expect(screen.queryByRole('dialog')).toBeNull()

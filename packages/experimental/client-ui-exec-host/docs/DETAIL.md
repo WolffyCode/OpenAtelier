@@ -1,6 +1,6 @@
 Enable **Host** to run a Session's tool calls on a registered execution host. Open the option at the right of the New Session row, which shows **Local machine** until a host is chosen. The menu states where tool calls run now and lists the local machine and the registered execution hosts.
 
-Choosing an execution host closes the menu and opens the directory browser on that host, starting at that host's home directory. Selecting a folder previews its subdirectories, clicking the path bar lets you jump to another path, and **Open** records the directory the browser shows. A missing directory or an unreachable execution host is reported in the browser's error notice.
+Choosing an execution host closes the menu and asks for a directory path on that host, starting with that host's home directory. **Use this directory** reads the directory first and then records it. A missing directory or an unreachable execution host is reported under the path, and nothing is recorded.
 
 The project in this window does not move: the file tree, terminals, and diffs keep showing the checkout on the local machine, and the Session keeps its local directory. What changes is where tool calls execute. Files, shell commands, and searches then run on the chosen execution host with that host's filesystem and permissions. On a host where the command sandbox cannot start, shell commands run only with **Full access**.
 

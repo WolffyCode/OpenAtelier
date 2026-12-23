@@ -3,10 +3,9 @@
  * The `workspace.picker` Factory as another plugin renders it: a test-owned
  * dialog component inside the primitives Modal calls the standard
  * `renderFactorySlot` seat, while the real ui-workspace apply registers the
- * definition and a probe plugin fills its directory-flow hole the way a
- * picker package does. The menu's own arms stay with
+ * definition and a probe plugin stands in for the file picker. The menu's own arms stay with
  * workspace-picker.client.spec; this spec pins what crosses plugins: the
- * listed Workspaces, the occupancy-gated add entry, and the creation hop
+ * listed Workspaces, the add entry that needs the picker, and the creation hop
  * before `onPick`.
  */
 import { navigationConfig } from './navigation-config.client.ts'
@@ -20,7 +19,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SlotTestRuntime, usePinnedBrowserLanguages } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply as applyMenus, inject as injectMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { apply, inject } from '@deepseek-ai/dsh-client-ui-workspace/client'
@@ -65,19 +64,16 @@ function ImportDialog({ renderFactorySlot, addOnly }: PropsRenderFactories & { r
   )
 }
 
-/** Probe directory-flow occupant: one button that reports a fixed picked path while the flow is open. */
-function ProbeFlow({ open, busy, onPicked }: PropsRuntime<'workspace.picker.directoryFlow'>) {
-  return open ? <button type="button" disabled={busy} onClick={() => { onPicked('/tmp/project') }}>probe pick</button> : null
+/** A file picker that answers with one folder. */
+const probePickerPlugin = {
+  apply(ctx: Context) {
+    ctx.provide('filePicker', { pick: async () => ({ hostId: 'local', paths: ['/tmp/project'], files: [] }) })
+  },
 }
 
-/** A picker package's client half, reduced to the Factory hole it fills. */
-const probeFlowPlugin = {
-  inject: ['slots'],
-  apply(ctx: Context) {
-    ctx.slots.inject('workspace.picker.directoryFlow', () => ctx.slots.register({
-      name: 'workspace.picker.directoryFlow',
-    }, ProbeFlow))
-  },
+/** Choose Add workspace, and let the picker answer. */
+async function addWorkspace(): Promise<void> {
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: ADD })) })
 }
 
 /**
@@ -90,9 +86,6 @@ async function bench(addOnly = false): Promise<SlotTestRuntime> {
   runtime.ctx.provide('shortcuts', { register: () => () => {}, catalog: createSnapshotStore([]) })
   runtime.ctx.provide('layout', { selectPanel: vi.fn(), beginNavigation: () => new AbortController().signal })
   runtime.releaseWorkspaceSource()
-  // Directory picking goes through the probe occupant; the namespace only has
-  // to be there for ui-workspace's inject to settle.
-  runtime.remote.provideNamespaces({ directoryPicker: {} })
   const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
@@ -121,7 +114,7 @@ describe('workspace.picker Factory', () => {
   it('lists the existing Workspaces inside a caller Modal and reports a chosen one through onPick', async () => {
     const runtime = await bench()
     try {
-      await runtime.mount(probeFlowPlugin)
+      await runtime.mount(probePickerPlugin)
       openMenu()
       expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Alpha', ADD])
       fireEvent.click(screen.getByRole('menuitem', { name: 'Alpha' }))
@@ -133,22 +126,19 @@ describe('workspace.picker Factory', () => {
     }
   })
 
-  it('creates the Workspace from the directory flow occupant before reporting it through onPick', async () => {
+  it('creates the Workspace from the picked folder before reporting it through onPick', async () => {
     const runtime = await bench()
     try {
-      await runtime.mount(probeFlowPlugin)
+      await runtime.mount(probePickerPlugin)
       let resolve!: (workspace: WorkspaceView) => void
       runtime.workspaces.stub('create', () => new Promise<WorkspaceView>((settle) => { resolve = settle }))
       openMenu()
-      fireEvent.click(screen.getByRole('menuitem', { name: ADD }))
-      // Raising the flow closes the menu; the occupant's pick starts the adoption.
+      await addWorkspace()
       expect(screen.queryByRole('menu')).toBeNull()
-      fireEvent.click(screen.getByRole('button', { name: 'probe pick' }))
       expect(runtime.workspaces.calls.filter(call => call.method === 'create')).toEqual([
         { method: 'create', args: [{ path: '/tmp/project' }] },
       ])
-      // The occupant sees the adoption in flight, and the caller hears nothing yet.
-      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'probe pick' }).disabled).toBe(true)
+      // The adoption is in flight, and the caller hears nothing yet.
       expect(screen.getByRole('status').textContent).toBe('none')
       expect(screen.getByTestId('adoption').textContent).toBe('under way')
       await act(async () => {
@@ -159,7 +149,6 @@ describe('workspace.picker Factory', () => {
       })
       expect(screen.getByRole('status').textContent).toBe('w-project')
       expect(screen.getByTestId('adoption').textContent).toBe('through')
-      expect(screen.queryByRole('button', { name: 'probe pick' })).toBeNull()
     } finally {
       await runtime.dispose()
     }
@@ -168,11 +157,10 @@ describe('workspace.picker Factory', () => {
   it('tells the caller that a directory is through when no Workspace came of it, without a pick', async () => {
     const runtime = await bench()
     try {
-      await runtime.mount(probeFlowPlugin)
+      await runtime.mount(probePickerPlugin)
       runtime.workspaces.stub('create', () => Promise.reject(new Error('the folder is gone')))
       openMenu()
-      fireEvent.click(screen.getByRole('menuitem', { name: ADD }))
-      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'probe pick' })) })
+      await addWorkspace()
       expect(screen.getByRole('alert').textContent).toBe('the folder is gone')
       expect(screen.getByTestId('adoption').textContent).toBe('through')
       expect(screen.getByRole('status').textContent).toBe('none')
@@ -181,18 +169,17 @@ describe('workspace.picker Factory', () => {
     }
   })
 
-  it('raises the directory flow at once in add-only mode and reports the created Workspace', async () => {
+  it('asks for a folder at once in add-only mode and reports the created Workspace', async () => {
     const runtime = await bench(true)
     try {
-      await runtime.mount(probeFlowPlugin)
+      await runtime.mount(probePickerPlugin)
       runtime.workspaces.stub('create', async () => ({
         workspaceId: 'w-project' as WorkspaceId, title: 'project', path: '/tmp/project',
         sessionIds: [], createdAt: '0', updatedAt: '0',
       }))
-      openMenu()
+      await act(async () => { openMenu() })
       // No menu of the existing Workspaces: the open request is the add action.
       expect(screen.queryByRole('menu')).toBeNull()
-      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'probe pick' })) })
       expect(runtime.workspaces.calls.filter(call => call.method === 'create')).toEqual([
         { method: 'create', args: [{ path: '/tmp/project' }] },
       ])
@@ -202,15 +189,15 @@ describe('workspace.picker Factory', () => {
     }
   })
 
-  it('offers Add workspace only while a directory flow occupies the Factory hole', async () => {
+  it('offers Add workspace only while the file picker is there', async () => {
     const runtime = await bench()
     try {
       openMenu()
       expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Alpha'])
-      // A picker package activating later fills the hole; the open menu follows.
-      const flow = await runtime.mount(probeFlowPlugin)
+      // The picker's plugin may load later; the open menu follows.
+      const picker = await runtime.mount(probePickerPlugin)
       expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Alpha', ADD])
-      await flow.dispose()
+      await picker.dispose()
       expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Alpha'])
     } finally {
       await runtime.dispose()

@@ -12,7 +12,6 @@ export type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 export type {
   SessionActivity, SessionActivityItem, SessionActivityKind, SessionActivityKindMap,
 } from '@deepseek-ai/dsh-workspace/types'
-export type { DirectoryEntry, DirectoryListing } from '@deepseek-ai/dsh-host-directory-picker/types'
 
 /** Shared by the Host validator and the browser batch reader. */
 export const ARCHIVE_TIME_BATCH_SIZE = 128
@@ -86,14 +85,6 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
       readonly sessionId: SessionId
       readonly beforeSessionId?: SessionId
     }
-    /** The verb needs an interaction the composed backend does not serve. */
-    'directory-picker/unavailable': { readonly capability: string }
-    /** The target is not fully qualified, or the backend cannot list it. */
-    'directory-picker/unreadable': { readonly path: string }
-    /** A child of that name is already there. */
-    'directory-picker/exists': { readonly path: string }
-    /** The parent is not fully qualified, the name is not one segment, or creation failed. */
-    'directory-picker/create-failed': { readonly path: string }
   }
 }
 

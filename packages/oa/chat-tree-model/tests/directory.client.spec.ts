@@ -111,15 +111,6 @@ describe('directory tabs', () => {
     expect(ids()).toHaveLength(7)
   })
 
-  it('replaces the previous directory failure and dismisses it once', async () => {
-    const { model } = tree(source([]))
-    await model.dispatch({ type: 'directoryError', reason: 'first' })
-    await model.dispatch({ type: 'directoryError', reason: 'second' })
-    expect(model.getSnapshot().issue).toMatchObject({ action: 'addProject', reason: 'second' })
-    await model.dispatch({ type: 'dismiss' })
-    expect(model.getSnapshot().issue).toBeNull()
-  })
-
   it('routes Enter, modifier clicks and drafts and retains the last list while offline', async () => {
     const catalog = source([session(loose, null)])
     const { model, effects, first, ids } = tree(catalog)

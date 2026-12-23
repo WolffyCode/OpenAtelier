@@ -11,9 +11,7 @@ import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import type {
   IWorkspaces, WorkspaceId, WorkspaceSnapshot, WorkspaceView,
 } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type { ClientRemote, DirectoryListing } from '@deepseek-ai/dsh-api-remotes/client'
 import { RemoteError, SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
-import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { LayoutController } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
@@ -23,7 +21,7 @@ import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-s
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { RowToast } from '../src/client/contract/slots.ts'
 import type { WorkspaceNavigationOwner } from '../src/client/navigation.ts'
-import { DirectoryBrowseError, UiWorkspaceService } from '../src/client/navigation.ts'
+import { UiWorkspaceService } from '../src/client/navigation.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { createWorkspaceViewStore, FLAT_SESSION_ORDER_KEY } from '../src/client/stores.ts'
 import { UNGROUPED_KEY } from '../src/client/tree.ts'
@@ -256,40 +254,6 @@ class FakeWorkspaces implements IWorkspaces {
   }
 }
 
-const listing: DirectoryListing = {
-  path: '/home/u',
-  home: '/home/u',
-  crumbs: [{ name: '/', path: '/', hidden: false }],
-  entries: [{ name: 'project', path: '/home/u/project', hidden: false }],
-  truncated: false,
-}
-
-/** The directory-picking Remote namespace, recorded and scripted per case. */
-class FakeDirectoryPicker {
-  readonly calls: { method: string; payload: unknown }[] = []
-
-  onPick: () => Promise<RemoteResult<string | null>> = () => Promise.resolve({ ok: true, value: null })
-  onList: () => Promise<RemoteResult<DirectoryListing>> = () => Promise.resolve({ ok: true, value: listing })
-  onCreateDirectory: () => Promise<RemoteResult<string>> =
-    () => Promise.resolve({ ok: true, value: '/home/u/new' })
-
-  readonly remote: ClientRemote['directoryPicker'] = {
-    pick: () => this.record('pick', {}, this.onPick()),
-    list: (path?: string) => this.record('list', { path }, this.onList()),
-    createDirectory: (path: string, name: string) =>
-      this.record('createDirectory', { path, name }, this.onCreateDirectory()),
-  }
-
-  callsOf(method: string): unknown[] {
-    return this.calls.filter(call => call.method === method).map(call => call.payload)
-  }
-
-  private record<T>(method: string, payload: unknown, result: Promise<T>): Promise<T> {
-    this.calls.push({ method, payload })
-    return result
-  }
-}
-
 interface BenchOptions {
   readonly mode?: MutableSource<boolean | undefined>
   readonly current?: SessionId
@@ -318,7 +282,6 @@ function bench(options: BenchOptions = {}) {
   const selectPanel = vi.spyOn(layout, 'selectPanel')
   ctx.provide('layout', layout)
   ctx.effect(() => () => { layout.dispose() })
-  const directoryPicker = new FakeDirectoryPicker()
   const workspaces = new FakeWorkspaces(options.workspaces ?? workspaceState([], [], 'pending'))
   const sessions = new FakeSessions(options.sessions ?? sessionState([], 'pending'))
   options.configureWorkspaces?.(workspaces)
@@ -331,7 +294,6 @@ function bench(options: BenchOptions = {}) {
   const mode = options.mode
   const uiWorkspace = new UiWorkspaceService(
     ctx,
-    directoryPicker.remote,
     workspaces,
     sessions,
     view.actions,
@@ -346,7 +308,7 @@ function bench(options: BenchOptions = {}) {
       },
     } : config,
   )
-  return { ctx, directoryPicker, sessions, uiWorkspace, workspaces, layout, selectPanel, view, notify, requestDraftInitialization, status }
+  return { ctx, sessions, uiWorkspace, workspaces, layout, selectPanel, view, notify, requestDraftInitialization, status }
 }
 
 function lastOpening(open: MockInstance<UiWorkspaceService['openWorkspace']>): Promise<void> {
@@ -521,7 +483,7 @@ describe('UiWorkspaceService', () => {
     const owner = runtime.ctx.isolate('uiWorkspace').isolate('uiSession')
     owner.provide('uiSession', { sessionStatus: b.status } as never)
     const uiWorkspace = new UiWorkspaceService(
-      owner, b.directoryPicker.remote, b.workspaces, sessions, b.view.actions, b.notify,
+      owner, b.workspaces, sessions, b.view.actions, b.notify,
       navigationConfig(),
     )
     uiWorkspace.openSession(sid('a'))
@@ -1810,37 +1772,6 @@ describe('UiWorkspaceService', () => {
     b.workspaces.onUnarchive = () => Promise.reject(new Error('unarchive rejected'))
     await expect(b.uiWorkspace.unarchiveSession(idle)).rejects.toThrow('unarchive rejected')
     expect(b.workspaces.unarchiveCalls).toEqual([idle, idle])
-  })
-
-  it('passes directory operations to the Host and preserves structured browse failures', async () => {
-    const b = bench()
-    b.directoryPicker.onPick = () => Promise.resolve({ ok: true, value: '/w/alpha' })
-    await expect(b.uiWorkspace.pickDirectory()).resolves.toBe('/w/alpha')
-    b.directoryPicker.onPick = () => Promise.resolve({ ok: true, value: null })
-    await expect(b.uiWorkspace.pickDirectory()).resolves.toBeNull()
-    expect(b.directoryPicker.callsOf('pick')).toEqual([{}, {}])
-
-    await expect(b.uiWorkspace.listDirectory()).resolves.toEqual(listing)
-    await expect(b.uiWorkspace.listDirectory('/home/u')).resolves.toEqual(listing)
-    expect(b.directoryPicker.callsOf('list')).toEqual([{ path: undefined }, { path: '/home/u' }])
-    await expect(b.uiWorkspace.createDirectory('/home/u', 'new')).resolves.toBe('/home/u/new')
-    expect(b.directoryPicker.callsOf('createDirectory')).toEqual([{ path: '/home/u', name: 'new' }])
-    b.directoryPicker.onPick = () => Promise.resolve({
-      ok: false, error: new RemoteError('gateway/internal', 'no chooser', {}),
-    })
-    await expect(b.uiWorkspace.pickDirectory()).rejects.toThrow('directory picker failed: no chooser')
-    b.directoryPicker.onList = () => Promise.resolve({
-      ok: false, error: new RemoteError('directory-picker/unreadable', 'denied', { path: '/private' }),
-    })
-    const listFailure = b.uiWorkspace.listDirectory('/private')
-    await expect(listFailure).rejects.toBeInstanceOf(DirectoryBrowseError)
-    await expect(listFailure).rejects.toMatchObject({ rpcError: { code: 'directory-picker/unreadable' } })
-    b.directoryPicker.onCreateDirectory = () => Promise.resolve({
-      ok: false, error: new RemoteError('directory-picker/exists', 'taken', { path: '/home/u/new' }),
-    })
-    await expect(b.uiWorkspace.createDirectory('/home/u', 'new')).rejects.toMatchObject({
-      rpcError: { code: 'directory-picker/exists' },
-    })
   })
 })
 
