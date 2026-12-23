@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Seletor de arquivos",
+    "description": "A janela para escolher arquivos e pastas, aberta por ctx.filePicker."
+  }
+}

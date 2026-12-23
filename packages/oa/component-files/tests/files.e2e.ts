@@ -8,8 +8,9 @@ import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
-  ANSWER_TIMEOUT, askForAnother, cardOf, newCardAt, openFilesWindow, pickDirectory, rootRowOf, rowOf, shoot,
+  ANSWER_TIMEOUT, askForAnother, cardOf, newCardAt, openFilesWindow, rootRowOf, rowOf, shoot,
 } from '../../component-editor/tests/support/files-window.ts'
+import { chooseByPath } from '../../file-picker/tests/support/pick.ts'
 
 const TIMEOUT = 180_000
 /** A spot on the empty canvas, clear of the bars. */
@@ -60,7 +61,7 @@ it('opens empty from the grid, which offers no file, and shows the folder chosen
   await card.locator(CHOOSE).click()
   await page.getByRole('dialog').waitFor()
   await shoot(page, '03-选目录')
-  await pickDirectory(page, project)
+  await chooseByPath(page, project)
   await expect.poll(() => rootRowOf(card).innerText()).toBe('工作 目录')
   expect(await rootRowOf(card).getAttribute('title')).toBe(project)
   await rowOf(card, join(project, 'readme.md')).waitFor()
@@ -68,7 +69,7 @@ it('opens empty from the grid, which offers no file, and shows the folder chosen
   const [tab] = await probe.tabs('openatelier.files')
   expect(tab?.state).toEqual({ directory: project })
   await askForAnother(page, card)
-  await pickDirectory(page, other)
+  await chooseByPath(page, other)
   await rowOf(card, join(other, 'only.md')).waitFor()
   expect(await names(card)).toEqual(['only.md'])
   // Neither the canvas's menu nor a card's offers the kind; only the tree does what it says.
@@ -133,7 +134,7 @@ it('opens each file pressed in one card, once, and marks the one in front', { ti
   const { page, probe, project } = await openFilesWindow()
   const tree = await newTree(page)
   await tree.locator(CHOOSE).click()
-  await pickDirectory(page, project)
+  await chooseByPath(page, project)
   await rowOf(tree, join(project, 'readme.md')).click()
   await expect.poll(() => probe.tabs('openatelier.editor'), { timeout: ANSWER_TIMEOUT }).toHaveLength(1)
   const [first] = await probe.tabs('openatelier.editor')
@@ -297,7 +298,7 @@ it('asks before it opens more than ten files, and is told where to look for anot
   expect(await probe.tabs('openatelier.editor')).toHaveLength(1)
   // On the web the key has ⌥ too, as a browser keeps ⌘O.
   await page.keyboard.press('Meta+Alt+KeyO')
-  await page.getByRole('dialog', { name: '选择工作区目录' }).waitFor()
+  await page.locator('[data-oa-file-picker]').waitFor()
 })
 
 it('says what is special about an entry: joined folders, links, hidden, read-only and closed ones', { timeout: TIMEOUT }, async () => {

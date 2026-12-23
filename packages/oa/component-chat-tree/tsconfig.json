@@ -8,6 +8,7 @@
     "src"
   ],
   "references": [
+    { "path": "../file-picker/tsconfig.contract.json" },
     { "path": "../chat-agent-sessions" },
     {
       "path": "../../../vendor/cordis"

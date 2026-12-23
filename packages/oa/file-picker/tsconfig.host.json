@@ -1,0 +1,22 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
+  },
+  "files": [
+    "src/types.ts",
+    "src/host/finder-sidebar.ts",
+    "src/host/places.ts",
+    "src/host/suggest.ts",
+    "src/host/tagged.ts",
+    "src/index.ts"
+  ],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../typert/protocol" },
+    { "path": "../../util/text-search" },
+    { "path": "../component-files/tsconfig.host.json" }
+  ]
+}

@@ -19,6 +19,8 @@ import { CANVAS_TAB_MENU_TARGET, type CanvasComponentType, type CardId, type Com
 import { ValueSource } from '@openatelier/canvas/client/observable'
 import type { EditorService, EditorSnapshot } from '@openatelier/component-editor/client/contract'
 import type { TerminalService } from '@openatelier/component-terminal/client/contract'
+import type { FilePickerService, PickResult } from '@openatelier/file-picker/client/contract'
+import type { HostId } from '@openatelier/hosts/client/contract'
 import type { FileIconThemeName } from '@openatelier/ui-brand/client/file-icons'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { componentContractProblems } from '../../canvas/tests/support/component-contract.client.ts'
@@ -40,12 +42,24 @@ afterEach(() => {
 const { zh } = dictionaries
 const t = (key: FilesLocaleKey, params: Record<string, string> = {}): string => zh[key].replace(/\{(\w+)\}/gu, (_all, name: string) => params[name] ?? '')
 
-/** The picker as the tab last asked for it. */
-interface Picker {
-  readonly open: boolean
-  readonly onPicked: (path: string) => void
-  readonly onCancel: () => void
-  readonly onError: (reason: string) => void
+/** A file picker whose questions the test answers. */
+function folderQuestion() {
+  let waiting: PromiseWithResolvers<PickResult | undefined> | undefined
+  const answer = async (result: PickResult | undefined): Promise<void> => {
+    if (waiting === undefined) throw new Error('no folder is being asked for')
+    const question = waiting
+    waiting = undefined
+    await act(async () => { question.resolve(result); await Promise.resolve() })
+  }
+  return {
+    pick: vi.fn<FilePickerService['pick']>(() => {
+      waiting = Promise.withResolvers()
+      return waiting.promise
+    }),
+    isOpen: () => waiting !== undefined,
+    choose: (path: string) => answer({ hostId: brandString<HostId>('local'), paths: [path] }),
+    cancel: () => answer(undefined),
+  }
 }
 
 async function start() {
@@ -93,12 +107,14 @@ async function start() {
       return () => { bodies.splice(bodies.indexOf(body), 1) }
     },
   } as never)
+  const question = folderQuestion()
+  ctx.provide('filePicker', { pick: question.pick })
   const plugin = ctx.plugin({ inject, apply })
   await plugin.await()
-  return { ctx, plugin, canvas, kinds, bodies, menus, notify, reveal, commands, ask, changes, unmount }
+  return { ctx, plugin, canvas, kinds, bodies, menus, notify, reveal, commands, ask, changes, unmount, question }
 }
 
-/** A tab's body over the started plugin, with stand-ins for DSH's file browser and directory picker. */
+/** A tab's body over the started plugin, with stand-ins for DSH's file browser and the file picker. */
 async function draw(state: FilesTabState, { hasBrowser = true } = {}) {
   const started = await start()
   const { canvas, bodies } = started
@@ -110,12 +126,7 @@ async function draw(state: FilesTabState, { hasBrowser = true } = {}) {
     openDirectory: vi.fn(), endSearch: vi.fn(), showEntry: vi.fn<FileBrowserControls['showEntry']>(() => true),
     expandAll: vi.fn<FileBrowserControls['expandAll']>(() => Promise.resolve('whole')), listedIn: vi.fn<FileBrowserControls['listedIn']>(() => []),
   } satisfies FileBrowserControls
-  const pickers: Picker[] = []
-  const renderFactorySlot = (name: string, props: never, options?: { readonly fallback?: ReactNode }): ReactNode => {
-    if (name === 'directory.browser') {
-      pickers.push(props)
-      return null
-    }
+  const renderFactorySlot = (_name: string, props: never, options?: { readonly fallback?: ReactNode }): ReactNode => {
     if (!hasBrowser) return options?.fallback
     const input: FileBrowserInput = props
     browsers.push(input)
@@ -132,7 +143,7 @@ async function draw(state: FilesTabState, { hasBrowser = true } = {}) {
   }
   const view = render(body())
   return {
-    ...started, tabId, view, browsers, pickers, controls, opened, redraw: () => { view.rerender(body()) },
+    ...started, tabId, view, browsers, controls, opened, redraw: () => { view.rerender(body()) },
     folder: () => view.container.querySelector<HTMLElement>('[data-oa-files-choose]')!,
     askForAnother: () => {
       fireEvent.click(screen.getByRole('button', { name: zh.change }))
@@ -175,13 +186,15 @@ it('offers one kind in the grid, which begins empty, and takes everything back',
 })
 
 it('asks for a directory first, and lists none before any was opened', async () => {
-  const { folder, browsers, pickers } = await draw({})
+  const { folder, browsers, question } = await draw({})
   expect(screen.getByRole('heading', { name: zh.empty })).toBeTruthy()
   expect(folder().textContent).toBe(zh.choose)
   expect(screen.queryByText(zh.recent)).toBeNull()
   expect(browsers).toEqual([])
   fireEvent.click(folder())
-  expect(pickers.at(-1)?.open).toBe(true)
+  expect(question.pick).toHaveBeenCalledExactlyOnceWith({
+    mode: 'directory', title: zh['picker.title'], confirmLabel: zh['picker.confirm'], rememberKey: 'files',
+  })
 })
 
 it('lists the directories opened last with where they are and when, opens one and forgets one', () => {
@@ -201,32 +214,32 @@ it('lists the directories opened last with where they are and when, opens one an
 })
 
 it('shows the directory picked, and moves to another from the button beside it', async () => {
-  const { canvas, tabId, folder, askForAnother, search, pickers, browsers, redraw } = await draw({})
-  expect(pickers.at(-1)?.open).toBe(false)
+  const { canvas, tabId, folder, askForAnother, search, question, browsers, redraw } = await draw({})
+  expect(question.isOpen()).toBe(false)
   fireEvent.click(folder())
-  expect(pickers.at(-1)?.open).toBe(true)
-  await act(async () => { pickers.at(-1)?.onPicked('/work/app'); await Promise.resolve() })
+  expect(question.isOpen()).toBe(true)
+  await question.choose('/work/app')
   redraw()
   expect(canvas.setState).toHaveBeenLastCalledWith(tabId, { directory: '/work/app' })
   expect(browsers.at(-1)).toMatchObject({ id: tabId, directory: '/work/app' })
   expect(browsers.at(-1)?.root).toMatchObject({ name: 'app', title: '/work/app' })
   expect(search().disabled).toBe(false)
   askForAnother()
-  await act(async () => { pickers.at(-1)?.onPicked('/work/other'); await Promise.resolve() })
+  await question.choose('/work/other')
   redraw()
   expect(browsers.at(-1)?.directory).toBe('/work/other')
 })
 
 it('changes to a directory opened before from its menu, and asks for one at once while there is none', async () => {
   localStorage.clear()
-  const { canvas, tabId, browsers, pickers, redraw } = await draw({ directory: '/work/app' })
+  const { ctx, canvas, tabId, browsers, question, redraw } = await draw({ directory: '/work/app' })
   const button = () => screen.getByRole('button', { name: zh.change })
   expect(button().getAttribute('aria-haspopup')).toBe('dialog')
   fireEvent.click(button())
-  expect([pickers.at(-1)?.open, screen.queryByRole('menu')]).toEqual([true, null])
-  await act(async () => { pickers.at(-1)?.onPicked('/work/other'); await Promise.resolve() })
+  expect([question.isOpen(), screen.queryByRole('menu')]).toEqual([true, null])
+  await question.choose('/work/other')
   redraw()
-  await act(async () => { pickers.at(-1)?.onPicked('/work/app'); await Promise.resolve() })
+  await act(async () => { await ctx.files.setDirectory(tabId, '/work/app') })
   redraw()
   fireEvent.click(button())
   // The one that is shown is not offered.
@@ -247,39 +260,37 @@ it('tells directories of one name apart by the folder they are in, or by all of 
 })
 
 it('stays where it is when nothing, or the same directory, is picked', async () => {
-  const { canvas, askForAnother, pickers } = await draw({ directory: '/work/app' })
+  const { canvas, askForAnother, question } = await draw({ directory: '/work/app' })
   askForAnother()
-  act(() => { pickers.at(-1)?.onCancel() })
-  expect(pickers.at(-1)?.open).toBe(false)
+  expect(question.pick.mock.lastCall?.[0].startPath).toBe('/work/app')
+  await question.cancel()
   askForAnother()
-  act(() => { pickers.at(-1)?.onPicked('/work/app') })
+  await question.choose('/work/app')
   expect(canvas.setState).not.toHaveBeenCalled()
 })
 
-it('says why a directory was not chosen or not changed, until the next try', async () => {
-  const { canvas, askForAnother, pickers } = await draw({ directory: '/work/app' })
+it('says that a directory was not changed, until the next try', async () => {
+  const { canvas, askForAnother, question } = await draw({ directory: '/work/app' })
   askForAnother()
-  act(() => { pickers.at(-1)?.onError('no access') })
-  expect(screen.getByRole('alert').textContent).toBe('没能选目录：no access')
-  askForAnother()
-  expect(screen.queryByRole('alert')).toBeNull()
   canvas.setState.mockResolvedValueOnce({ status: 'rejected', reason: 'refused' })
-  await act(async () => { pickers.at(-1)?.onPicked('/work/other'); await Promise.resolve() })
+  await question.choose('/work/other')
   expect(screen.getByRole('alert').textContent).toBe(zh.changeFailed)
   canvas.setState.mockRejectedValueOnce(new Error('away'))
   askForAnother()
-  await act(async () => { pickers.at(-1)?.onPicked('/work/other'); await Promise.resolve() })
+  await question.choose('/work/other')
   expect(screen.getByRole('alert').textContent).toBe(zh.changeFailed)
-  await act(async () => { pickers.at(-1)?.onPicked('/work/other'); await Promise.resolve() })
+  askForAnother()
+  expect(screen.queryByRole('alert')).toBeNull()
+  await question.choose('/work/other')
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
 it('puts away why a directory was not changed when it is told to, and once the tab shows another', async () => {
-  const { canvas, askForAnother, pickers, tabId, redraw } = await draw({ directory: '/work/app' })
+  const { canvas, askForAnother, question, tabId, redraw } = await draw({ directory: '/work/app' })
   const fail = async (): Promise<void> => {
     canvas.setState.mockResolvedValueOnce({ status: 'rejected', reason: 'refused' })
     askForAnother()
-    await act(async () => { pickers.at(-1)?.onPicked('/work/other'); await Promise.resolve() })
+    await question.choose('/work/other')
     expect(screen.getByRole('alert').textContent).toBe(zh.changeFailed)
   }
   await fail()
@@ -450,7 +461,7 @@ it('takes its keys while a tree is the focused tab, for what is selected and els
   await run('reveal')
   await vi.waitFor(() => { expect(notify).toHaveBeenLastCalledWith(zh['menu.revealFailed'], false) })
   await run('chooseFolder')
-  expect(drawn.pickers.at(-1)?.open).toBe(true)
+  expect(drawn.question.isOpen()).toBe(true)
   // Every key a menu shows is one that is there.
   const shown = [...(await menuOf(drawn, [entry('/work/a')])).values(), ...(await menuOf(drawn, [])).values()].flatMap(row => row.commandId ?? [])
   expect(new Set(shown)).toEqual(new Set([...commands.map(command => command.id), 'search.findInTab']))
@@ -486,7 +497,7 @@ it('stands for its directory on the first row and below the rows, and in the tab
   expect([controls.collapseAll, controls.refresh, controls.toggleSearch].map(control => control.mock.calls.length)).toEqual([1, 1, 1])
   expect(controls.showHidden).toHaveBeenCalledExactlyOnceWith(false)
   act(() => { void menu.get('change')?.run?.() })
-  expect(drawn.pickers.at(-1)?.open).toBe(true)
+  expect(drawn.question.isOpen()).toBe(true)
   const tabMenu = await kinds[0]!.tabMenu?.({ id: tabId } as never)
   expect(tabMenu?.map(item => item.id)).toEqual(['find', 'new-file', 'new-folder', 'undo', 'redo', 'collapse-all', 'refresh', 'sort', 'view'])
   expect(tabMenu?.at(-1)?.children?.map(item => [item.id, item.checked])).toEqual([['hidden', true], ['compact', true], ['nested', false], ['follow', true]])

@@ -1,0 +1,13 @@
+{
+  "extends": "../../../tsconfig.base.client.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.contract.tsbuildinfo"
+  },
+  "files": ["src/contract.ts"],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../hosts/tsconfig.client.json" }
+  ]
+}

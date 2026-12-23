@@ -106,6 +106,7 @@
       - '@openatelier/component-editor'
       - '@openatelier/component-files'
       - '@openatelier/component-terminal'
+      - '@openatelier/file-picker'
       - '@openatelier/chat-agent-sessions'
       - '@openatelier/chat-content-embedded'
       - '@openatelier/dsh-open-bridge'
@@ -161,6 +162,8 @@
       name: '@openatelier/component-files'
     - id: oa-component-terminal
       name: '@openatelier/component-terminal'
+    - id: oa-file-picker
+      name: '@openatelier/file-picker'
     - id: oa-chat-agent-sessions
       name: '@openatelier/chat-agent-sessions'
     - id: oa-chat-content-embedded

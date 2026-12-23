@@ -16,6 +16,7 @@ import type { PromptContentPart } from '@deepseek-ai/dsh-api-session-controller/
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import remote from '@openatelier/agent-directory/remote'
 import type { AccountLimit, AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { FilePickerService, PickOptions } from '@openatelier/file-picker/client/contract'
 import type {} from '@openatelier/hosts/client/contract'
 import type {} from '@openatelier/settings/client'
 import { AgentDock, type AgentDockInjected } from './dock/AgentDock.tsx'
@@ -114,8 +115,22 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         directory: entry?.cwd ?? '', agent: entry === undefined ? '' : nameOf(entry.agentId), modes, ...modeId === undefined ? {} : { modeId },
       }
     }
-    // The Host opens its own dialog, which a page elsewhere may not ask for.
     const canPick = createSnapshotStore(false)
+    let filePicker: FilePickerService | undefined
+    scope.inject(['filePicker'], (withPicker) => {
+      withPicker.effect(() => {
+        filePicker = withPicker.filePicker
+        canPick.set(true)
+        return () => {
+          filePicker = undefined
+          canPick.set(false)
+        }
+      }, 'agent-sessions: file picker')
+    })
+    const pickFolder = async (options: Pick<PickOptions, 'title' | 'confirmLabel' | 'rememberKey'>): Promise<string | null> => {
+      const picked = await filePicker?.pick({ ...options, mode: 'directory' })
+      return picked?.paths[0] ?? null
+    }
     const requests = new AgentRequests(scope, translate, askerOf)
     const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate, agentOf)
     const drafts = new AgentDrafts(
@@ -250,11 +265,14 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       if (!agents.getSnapshot().some(agent => canGoOnFrom(agent, entry))) throw said('goOn.notNow')
       await continuations.goOnFrom(session)
     }), 'agent-sessions: fork command')
+    const pickAdded = (): Promise<string | null> => pickFolder({
+      title: translate('directory.pickTitle'), confirmLabel: translate('directory.pickConfirm'), rememberKey: 'conversation-directory',
+    })
     scope.effect(() => sessions.commands.register('add-directory', async (session, input) => {
       const entry = sessions.entries.getSnapshot().get(session)
       if (entry?.actions.includes('add-directory') !== true) throw said('directory.notNow')
       const named = input.trim().replace(/^~(?=\/|$)/u, scope.remote.$host.home ?? '~')
-      const picked = named === '' && canPick.getSnapshot() ? await scope.uiWorkspace.pickDirectory() : named
+      const picked = named === '' && canPick.getSnapshot() ? await pickAdded() : named
       if (picked === null) return
       if (picked === '') throw said('directory.needsPath')
       const adding = () => scope.remote.oaConversation.addDirectory(sessions.refOf(session), picked)
@@ -286,15 +304,14 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     }), 'agent-sessions: index')
     const extensions = new Extensions(scope, hostId, translate)
     scope.effect(() => extensions.follow(), 'agent-sessions: extensions')
-    scope.remoteAccess.whenAccess('directoryPicker/pick', () => {
-      canPick.set(true)
-      return () => { canPick.set(false) }
-    })
+    const extensionWords = scope.locale.bind(EXTENSIONS_NS)
     scope.slots.inject('settings.section', () => scope.slots.register({
-      name: 'settings.section', id: EXTENSIONS_SECTION, order: 22, label: () => scope.locale.bind(EXTENSIONS_NS)('nav'), locale: EXTENSIONS_NS,
+      name: 'settings.section', id: EXTENSIONS_SECTION, order: 22, label: () => extensionWords('nav'), locale: EXTENSIONS_NS,
       inject: (): ExtensionsInjected => ({
         hooks: { extensions: extensions.state, agents, canPick }, actions: extensions,
-        pickDirectory: () => scope.uiWorkspace.pickDirectory(),
+        pickDirectory: () => pickFolder({
+          title: extensionWords('plugins.pickTitle'), confirmLabel: extensionWords('plugins.pickConfirm'), rememberKey: 'agent-plugin',
+        }),
       }),
     }, ExtensionsSection))
     scope.inject(['settingsPanel'], (settings) => {
