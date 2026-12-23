@@ -42,6 +42,8 @@ export interface ClaudeConnections {
   readonly suppliers: readonly PaseoSupplier[]
   /** The id of the one a new Session starts on. */
   readonly defaultSupplier?: string | undefined
+  /** Where the user's own account keeps its files, when the runtime names a place for them. */
+  readonly configDirectory?: string | undefined
 }
 
 /** @param files Claude Code's own files, read for what a directory runs and where the user already trusted it.
@@ -49,7 +51,7 @@ export interface ClaudeConnections {
  * @returns Claude Code for the private daemon.
  */
 export function claudeCode(files: ClaudeFiles, connections: ClaudeConnections = { configs: [], suppliers: [] }): PaseoAgent {
-  const { configs, suppliers, defaultSupplier } = connections
+  const { configs, suppliers, defaultSupplier, configDirectory } = connections
   const defaultId = defaultSupplier === undefined ? undefined : brandString<SupplierId>(defaultSupplier)
   const configOf = (supplierId: SupplierId | undefined) => configs.find(({ id }) => id === supplierId)
   // A command of its own has Claude Code use another configuration directory.
@@ -73,6 +75,8 @@ export function claudeCode(files: ClaudeFiles, connections: ClaudeConnections = 
     pluginParts,
     mcpTransports: { stdio: true, http: true, sse: true },
     rewinds: ['conversation', 'files'],
+    // `claude auth login` (2.1.354), which writes the sign-in where this directory says.
+    signIn: { command: 'claude', arguments: ['auth', 'login'], places: { CLAUDE_CONFIG_DIR: configDirectory } },
     importsSessions: true,
     openSessions: supplierId => openSessions(filesOf(supplierId).sessions),
     keptSessions: (supplierId, query) => keptSessions(filesOf(supplierId).projects, query),

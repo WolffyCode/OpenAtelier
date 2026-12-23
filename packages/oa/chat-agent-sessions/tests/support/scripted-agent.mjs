@@ -547,6 +547,11 @@ class Conversation {
       this.put(`${id}-error`, { kind: 'error', code: 'turn-failed', message: 'The model has no quota left' })
       await delay(20)
     },
+    // Signed out until the user has signed in elsewhere.
+    signin: async (id) => {
+      this.put(`${id}-error`, { kind: 'error', code: 'login-required', message: 'Not logged in' })
+      await delay(20)
+    },
     hold: async (id) => {
       await this.write(`${id}-text`, 'agent_message_chunk', 'Still working on it')
       await new Promise((resolve) => { this.stop = resolve })
@@ -616,7 +621,7 @@ export function apply(ctx, config) {
   const agent = {
     hostId, id: agentId, label: 'Fixture', order: 1, availability: 'ready', login: 'authenticated',
     suppliers: [{
-      id: 'own', label: 'Own', official: true, status: 'ready', defaultModelId: 'large',
+      id: 'own', label: 'Own', official: true, status: 'ready', defaultModelId: 'large', signIn: 'env -u FIXTURE_HOME fixture auth login',
       models: [{ id: 'large', label: 'Large', description: '', strengths: [{ id: 'low', label: 'Low', description: '' }, { id: 'high', label: 'High', description: '' }], defaultStrengthId: 'low' }, { id: 'small', label: 'Small', description: '', strengths: [] },
       ...Array.from({ length: config?.models ?? 0 }, (_, index) => ({ id: `more-${String(index + 1)}`, label: `More ${String(index + 1)}`, description: '', strengths: [] }))],
     }, ...conversation.isConnected ? [{

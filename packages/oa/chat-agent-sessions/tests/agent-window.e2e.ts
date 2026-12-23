@@ -1656,6 +1656,22 @@ async function runAgain(startup: string) {
   return { page, terminal }
 }
 
+it('leaves the sign-in of the account at the prompt of a terminal beside a turn that found nobody signed in', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await say('signin first')
+  await card.getByRole('button', { name: 'Try again' }).waitFor()
+  await settled()
+  await card.getByRole('button', { name: 'Sign in' }).click()
+  const terminal = page.locator('[data-oa-terminal]')
+  // The terminal is narrower than its prompt and the line together, so the line wraps.
+  await expect.poll(async () => (await terminal.innerText()).replaceAll('\n', '')).toContain('env -u FIXTURE_HOME fixture auth login')
+  // The user submits it; until then the shell has not looked for the command.
+  await page.waitForTimeout(800)
+  expect(await terminal.innerText()).not.toContain('No such file')
+  expect(await page.locator(cards).count()).toBe(2)
+  await shoot(page, '96-sign-in')
+})
+
 it('leaves a repeated command at the prompt once, for Enter, and never in answer to a startup question', async () => {
   const { page, terminal } = await runAgain('read -k1 "answer?Update? [y/N] "\necho "answered=$answer"\n')
   await expect.poll(() => terminal.innerText()).toContain('Update?')

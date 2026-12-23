@@ -71,5 +71,5 @@ function homesOf(config: Config): string {
 export function apply(ctx: Host, config: Config): void {
   const configs = config.suppliers ?? []
   const suppliers = configs.length === 0 ? [] : suppliersOf(configs, homesOf(config), ctx.credentials)
-  ctx.effect(() => ctx.oaPaseoAgents.register(codex(codexConfigFile(config.configDirectory), suppliers)))
+  ctx.effect(() => ctx.oaPaseoAgents.register(codex(codexConfigFile(config.configDirectory), suppliers, config.configDirectory)))
 }

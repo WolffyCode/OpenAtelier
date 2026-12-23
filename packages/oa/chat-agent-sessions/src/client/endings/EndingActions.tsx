@@ -27,8 +27,8 @@ export type EndingActionsProps =
 export type GoOnWritingProps =
   PropsRuntime<'conversation.chat.turn-max-tokens.actions'> & Pick<EndingActionsInjected, 'act'> & PropsLocale<'oaAgentSessions'>
 
-/** Failures that pass by themselves, or may. */
-const PASSING: ReadonlySet<string> = new Set(['rate-limited', 'service-error', 'timeout', 'disconnected', 'turn-failed'])
+/** Failures that pass by themselves, or may, and one that is over once the user has signed in. */
+const PASSING: ReadonlySet<string> = new Set(['login-required', 'rate-limited', 'service-error', 'timeout', 'disconnected', 'turn-failed'])
 
 /**
  * Tell what helps after a turn failed.

@@ -68,9 +68,12 @@ function loginOf(): AccountLogin {
 
 /** @param userConfig Codex's own configuration file, read for where the user already trusted a project.
  * @param suppliers Connections besides the user's own account.
+ * @param configDirectory Codex's home, when the runtime names one.
  * @returns Codex for the private daemon.
  */
-export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = []): PaseoAgent {
+export function codex(
+  userConfig: string, suppliers: readonly PaseoSupplier[] = [], configDirectory?: string,
+): PaseoAgent {
   return {
     id: codexId,
     provider: 'codex',
@@ -94,6 +97,8 @@ export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = 
     // Paseo 0.22.2 forks Codex 0.177.4 before the turn gone back to, as Codex has no rollback since 0.156.0: the
     // conversation goes back, the files stay.
     rewinds: ['conversation'],
+    // `codex login` (0.177.4), which writes the sign-in into this home. The other connections run on keys.
+    signIn: { command: 'codex', arguments: ['login'], places: { CODEX_HOME: configDirectory } },
     // Paseo 0.22.2 lists the threads of the Codex home the daemon gives Codex, the user's own account's.
     importsSessions: true,
     launchArguments,
