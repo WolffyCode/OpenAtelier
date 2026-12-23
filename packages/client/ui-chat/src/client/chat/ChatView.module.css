@@ -529,7 +529,8 @@
 }
 
 /* A narrow column has text under the whole width of the control, so the transcript ends above it: a band in the color of
-   the page, soft at its top, down to where the composer seat's own fade has become solid (36px, ConversationRoot). */
+   the page, soft at its top, down to where the composer seat's own fade has become solid (36px, ConversationRoot). A
+   small card has little room for text, so the control stands 6px above the input card and the band ends 40px above it. */
 @container (max-width: 480px) {
   .toBottomSlot::before {
     content: '';
@@ -537,15 +538,15 @@
     right: 0;
     bottom: -52px;
     left: 0;
-    height: 104px;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--dsw-alias-bg-base) 0%, transparent) 0, var(--dsw-alias-bg-base) 16px);
+    height: 70px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--dsw-alias-bg-base) 0%, transparent) 0, var(--dsw-alias-bg-base) 10px);
   }
 
   .toBottom {
     position: relative;
     width: 28px;
     height: 28px;
-    margin-top: -20px;
+    margin-top: -12px;
   }
 }
 

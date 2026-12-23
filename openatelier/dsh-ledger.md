@@ -3297,6 +3297,7 @@
 | 0329-H6 | `packages/client/ui-open-in-app/tests/browser-plugin.client.spec.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
 | 0329-H6 | `scripts/no-nested-ternary.baseline.json` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
 | 0329-H6 | `scripts/typed-errors.baseline.json` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
+| 0329-H9 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 窄卡里回到底部贴近输入框，淡出连按钮不超过 40 像素 |
 
 ## 删除
 
