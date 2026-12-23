@@ -95,7 +95,7 @@ export interface CanvasEnvironment {
 }
 
 /** `ctx.canvas` exposes the service contract only, not the model's view-facing members. */
-function serviceOf(model: CanvasModel): CanvasService {
+function serviceOf(model: CanvasModel, stage: Pick<StageController, 'fileDrops'>): CanvasService {
   return {
     registerType: type => model.registerType(type),
     open: (request, options) => model.open(request, options),
@@ -124,6 +124,7 @@ function serviceOf(model: CanvasModel): CanvasService {
     unfinishedOf: componentId => model.unfinishedOf(componentId),
     pointLink: (pointing) => { model.pointLink(pointing) },
     dropFiles: (componentId, files) => model.dropFiles(componentId, files),
+    lightDrop: (target) => { stage.fileDrops.target.set(target) },
     registerEdgeMarks: source => model.registerEdgeMarks(source),
     view: { visible: model.view.visible, seen: model.view.seen },
     statusOf: cardId => model.statusOf(cardId),
@@ -378,7 +379,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const releases = [
     // The grid kind is the canvas's own, there before any card opens (卡片实现规格 3.1: host.grid).
     registry.register(gridType(() => t('grid.name'))),
-    ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
+    ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model, stage)),
     ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases, modes)),
     ctx.canvasTone.provide(canvasColor),
     // The shown canvas's bars, kept with the canvas; the shell draws them (S11 1.4 第 6 条).

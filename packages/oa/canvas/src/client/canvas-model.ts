@@ -245,7 +245,7 @@ function rectOf(card: CardRecord): WorldRect {
 }
 
 /** The canvas service and the state its view draws. */
-export class CanvasModel implements CanvasService {
+export class CanvasModel implements Omit<CanvasService, 'lightDrop'> {
   private readonly placeholders = new Map<string, Placeholder>()
   /** A placeholder tab the user is looking at, per card; committed tabs are selected in the card record. */
   private readonly placeholderSelection = new Map<CardId, ComponentId>()
