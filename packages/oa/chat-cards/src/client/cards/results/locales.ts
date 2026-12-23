@@ -1,5 +1,6 @@
 /** Labels for results. */
 const zh = {
+  repeat: '再跑一遍', stop: '停', mock: '你重跑的', unavailable: '没有拿到新的测试结果', stopped:'停了',
   passed: '通过', skipped: '跳过', failed: '没过', waiting: '没轮到', running: '正在跑', warning: '建议改', merged: '已合并',
   tests: '{n} 个没过', success: '{n} 个全过', checks: '{n} 处必须改', hints: '{n} 处建议改', clean: '没有问题',
   all: '全部', seeAll: '看每一个', close: '收起', fix: '让它修', fixAll: '全部改', fixOne: '改这一处', sent: '已让它修',
@@ -12,6 +13,7 @@ const zh = {
   rest: '其余 {n} 个通过', more: '还有 {n} 个文件全过',
 }
 const en = {
+  repeat: 'Run again', stop: 'Stop', mock: 'Your run', unavailable: 'No fresh result', stopped:'Stopped',
   passed: 'Passed', skipped: 'Skipped', failed: 'Failed', waiting: 'Waiting', running: 'Running', warning: 'Warning', merged: 'Merged',
   tests: '{n} failed', success: '{n} passed', checks: '{n} required', hints: '{n} suggestions', clean: 'No issues',
   all: 'All', seeAll: 'Show all', close: 'Collapse', fix: 'Fix', fixAll: 'Fix all', fixOne: 'Fix this', sent: 'Requested',

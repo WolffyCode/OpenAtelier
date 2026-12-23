@@ -202,6 +202,18 @@ export class Conversations extends TypertRemoteService implements Conversation {
     return this.host.act(ref, 'search', signal, (channel, native, scope) => channel.search?.(native, input, scope))
   }
 
+  /** Check or repeat a recorded test.
+   * @param ref - owning session.
+   * @param callId - original tool invocation.
+   * @param execute - false to check availability.
+   * @param signal - request lifetime.
+   * @returns test output or null if unavailable.
+   */
+  @Remote
+  async replayTests(ref: SessionRef, callId: string, execute: boolean, signal: AbortSignal): Promise<string | null> {
+    return this.host.replayTests(ref, callId, execute, signal)
+  }
+
   /** Read an image or source lines for a local conversation.
    * @param ref - existing conversation.
    * @param path - project file.
