@@ -130,6 +130,17 @@ it('locks a started session without configure and requires acknowledgement for d
   expect(configure).toHaveBeenCalledWith({ ...initial, modeId: 'full' })
 })
 
+it('goes to another CLI whose new conversations start in a mode that asks for nothing', () => {
+  const { view, facts, configure, update } = setup()
+  facts.phase = 'draft'
+  facts.clis = [local, { ...other, modes: local.modes, defaultModeId: 'full' }]
+  update()
+  view.toggle('cli')
+  view.pick('cli', 'other', true)
+  view.pick('model', 'a', false)
+  expect(configure).toHaveBeenCalledWith(expect.objectContaining({ cliId: 'other', modelId: 'a', modeId: 'full' }))
+})
+
 it('lets a conversation leave a connection that stopped working for another of its CLI', () => {
   const { view, facts, configure, update } = setup()
   const [one, two] = local.suppliers

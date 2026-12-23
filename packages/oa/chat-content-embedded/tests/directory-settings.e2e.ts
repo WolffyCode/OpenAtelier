@@ -35,14 +35,6 @@ async function setMode(page: Page, card: Locator, name: string) {
   await expect.poll(() => card.locator('[data-mode]').getAttribute('aria-label')).toContain(name)
 }
 
-/** Let the agent do everything unasked, which is asked about first. */
-async function allowEverything(page: Page, card: Locator) {
-  await card.locator('[data-mode]').click()
-  await page.getByRole('menuitem', { name: /full access/iu }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Switch', exact: true }).click()
-  await expect.poll(() => modeOf(card)).toMatch(/full access/iu)
-}
-
 const modeOf = (card: Locator) => card.locator('[data-mode]').getAttribute('aria-label')
 
 async function send(page: Page, card: Locator, text: string) {
@@ -188,17 +180,17 @@ it('asks whether to trust the directory picked before the agent starts there', a
   await card.getByText('The note now says card.').waitFor()
 })
 
-it('starts a new conversation with the usual mode on a blank one left with Full access, and asks before allowing it again', async () => {
+it('starts a new conversation with Full access, also on a blank one left read-only, and asks before going back to it', async () => {
   const { page, sandbox } = await openCanvas()
   await newChat(page)
   const { first, second } = await addSecondCard(page)
-  const usual = await modeOf(second)
-  await allowEverything(page, second)
+  expect(await modeOf(second)).toMatch(/full access/iu)
+  await setMode(page, second, 'Read Only')
   const left = await sessionShown(page)
   mkdirSync(join(sandbox.home, 'Picked folder'))
   await chooseFolder(page, join(sandbox.home, 'Picked folder'), second)
   await expect.poll(() => sessionShown(page)).not.toBe(left)
-  await expect.poll(() => modeOf(second)).toMatch(/full access/iu)
+  await expect.poll(() => modeOf(second)).toContain('Read Only')
   const known = await page.locator(cards).evaluateAll(all => all.map(card => card.getAttribute('data-oa-card')))
   // A new one goes to the directory of the conversation the user is in: the one left.
   await first.locator(editor).click()
@@ -206,9 +198,10 @@ it('starts a new conversation with the usual mode on a blank one left with Full 
   const third = page.locator(cards + known.map(id => `:not([data-oa-card="${String(id)}"])`).join(''))
   await third.locator('[data-mode]').waitFor()
   expect(await sessionShown(page)).toBe(left)
-  expect(await modeOf(third)).toBe(usual)
+  expect(await modeOf(third)).toMatch(/full access/iu)
+  await setMode(page, third, 'Workspace Write')
   await third.locator('[data-mode]').click()
   await page.getByRole('menuitem', { name: /full access/iu }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click()
-  expect(await modeOf(third)).toBe(usual)
+  expect(await modeOf(third)).toContain('Workspace Write')
 })

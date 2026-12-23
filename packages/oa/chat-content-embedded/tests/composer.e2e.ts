@@ -169,9 +169,19 @@ it('browses the narrow CLI list and the full model picker without committing una
   await expect.poll(() => lists.count()).toBe(0)
 })
 
+/** Leave the mode new conversations start in, which asks for nothing, for the first one that asks. */
+async function chooseAskingMode(page: Page) {
+  const mode = page.locator('[data-mode]')
+  await mode.click()
+  await page.locator('[role=menuitem][data-danger=false]').first().click()
+  await expect.poll(() => mode.getAttribute('data-danger')).toBe('false')
+}
+
 it('confirms a dangerous mode only after explicit acknowledgement and lets Escape cancel first', async () => {
   const { chat } = await openChat()
   const mode = chat.locator('[data-mode]')
+  expect(await mode.getAttribute('data-danger')).toBe('true')
+  await chooseAskingMode(chat)
   const original = await mode.getAttribute('title')
   await mode.click()
   const danger = chat.locator('[role=menuitem][data-danger=true]').first()
@@ -216,6 +226,7 @@ it('renders the host language on the default English canvas', async () => {
   await checkSingleColumn(page)
   await capture(page, '09-en')
   await page.keyboard.press('Escape')
+  await chooseAskingMode(page)
   await page.locator('[data-mode]').click()
   const danger = page.locator('[role=menuitem][data-danger=true]').first()
   await danger.waitFor()
@@ -243,6 +254,8 @@ it('renders the host language on the default English canvas', async () => {
 
 it('cancels the dangerous confirmation with Escape without interrupting a running reply', async () => {
   const { chat, sandbox } = await openChat()
+  await chooseAskingMode(chat)
+  await chat.locator(editor).click()
   await say(chat, 'scenario-hold 0')
   const reply = chat.getByText('↩ 插话 · ⌃↩ 排队 · Esc 停止')
   await reply.waitFor()

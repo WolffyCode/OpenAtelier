@@ -25,7 +25,7 @@ Load the module after `@openatelier/agent-directory-paseo`, list `codex` among t
 
 ## Understand the implementation
 
-New Sessions start in `read-only`. Codex asks only for what its sandbox does not let through, and this one lets nothing be written and nothing online. Measured on Codex 0.177.4 (`tests/real-codex-modes.host.spec.ts`):
+New Sessions start in `full-access`, which asks for nothing, unless the user chooses another mode. A conversation taken over from the terminal starts in `read-only`. Codex asks only for what its sandbox does not let through, and `read-only` lets nothing be written and nothing online. Measured on Codex 0.177.4 (`tests/real-codex-modes.host.spec.ts`):
 
 | | `read-only` | `auto` |
 | --- | --- | --- |

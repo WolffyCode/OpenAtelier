@@ -107,9 +107,11 @@ export class Surface implements ComposerModel {
   selectMode(id: string, confirmed = false) {
     const { canConfigure, current, staged, modes } = this.getSnapshot()
     const choice = staged ?? current
-    if (this.closed || !canConfigure || !choice || !modes.some(item => item.id === id)) return
+    const mode = modes.find(item => item.id === id)
+    if (this.closed || !canConfigure || !choice || !mode) return
+    if (mode.requiresConfirmation && !mode.isSelected && !confirmed) return
     const next: Choice = { ...choice, modeId: id }
-    this.session.commit(next, confirmed)
+    this.session.commit(next)
   }
 
   cancelSwitch() {

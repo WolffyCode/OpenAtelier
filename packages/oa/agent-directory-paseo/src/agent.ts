@@ -110,9 +110,10 @@ export interface PaseoAgent {
   /** Name of the connection that uses the agent's own sign-in and settings. */
   readonly label: string
   /**
-   * The mode of each level it has, by the daemon's ids, the most cautious first. A new Session starts in the first unless
-   * the user chooses another, whatever the daemon's own default is. A mode of the daemon that is not among them, such as
-   * one a later release adds, is taken for one that may act without asking.
+   * The mode of each level it has, by the daemon's ids, the most cautious first. A new Session starts in the
+   * one that asks for nothing, or in the first without one, unless the user chooses another, whatever the daemon's own
+   * default is. A mode of the daemon that is not among them, such as one a later release adds, is taken for one that may
+   * act without asking.
    */
   readonly modes: readonly [AgentMode, ...AgentMode[]]
   /** The mode in which it plans first, for an agent without a switch for it. It is offered as that switch (planning.ts). */

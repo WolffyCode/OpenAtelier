@@ -342,7 +342,7 @@ it('starts as a definition of the user, with models to fall back on and the agen
   // Told of before one is chosen: any conversation can hand work to it.
   await panel.getByText('reviewer may act without asking you when given work').waitFor()
   await panel.getByRole('combobox', { name: 'Start as' }).selectOption('reviewer')
-  await panel.getByText('Its file asks for “Never ask”').waitFor()
+  await panel.getByText('Its file asks for “Full access”').waitFor()
   await shoot(page, '84-draft-switches')
   await isInCard()
   await panel.getByRole('checkbox', { name: 'Large' }).check()
@@ -765,7 +765,7 @@ it('lets a command through from now on with the rule in sight, and carries out o
   await card.getByRole('combobox', { name: 'Ways to allow' }).selectOption('free')
   await card.locator('[data-approval-scroll]').focus()
   await page.keyboard.press('Enter')
-  const confirmation = page.getByRole('dialog', { name: 'Go on in “Never ask”?' })
+  const confirmation = page.getByRole('dialog', { name: 'Go on in “Full access”?' })
   await confirmation.getByText('From then on it acts without asking').waitFor()
   await confirmation.evaluate(dialog => Promise.all(dialog.getAnimations().map(motion => motion.finished)))
   await shoot(page, '45-confirm-mode')

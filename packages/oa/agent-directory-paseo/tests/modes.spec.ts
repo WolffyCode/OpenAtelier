@@ -8,7 +8,7 @@ import type { CreateInput, OperationId } from '@openatelier/agent-contracts/publ
 import type { PaseoAgent } from '../src/agent.ts'
 import type { AgentSnapshot } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
-import { modeEntries, planModes } from '../src/modes.ts'
+import { defaultModeId, modeEntries, planModes } from '../src/modes.ts'
 import { agentProvider } from '../src/provider.ts'
 import { carriesNothing, noResources } from '../../agent-directory/tests/support/extensions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, hostId, next, providerSnapshot, scripted } from './fake-paseo.ts'
@@ -54,6 +54,14 @@ test('modes come in the order of their levels, one the daemon does not list amon
   assert.deepEqual(planModes(careful), ['careful', 'fast'])
 })
 
+test('a new Session starts in the mode that asks for nothing unless the user chose one, and in the most cautious without such a mode', async () => {
+  const { create, calls } = setup()
+  assert.equal((await create()).modeId, 'root')
+  assert.deepEqual([calls.createAgent.mock.calls[0]![0].modeId, calls.setAgentMode.mock.calls], ['root', []])
+  const [first, ...others] = careful.modes
+  assert.equal(defaultModeId({ ...careful, modes: [first, ...others.filter(({ id }) => id !== 'root')] }), 'careful')
+})
+
 test('a Session is created in the mode the daemon takes and offered only once it is in its own', async () => {
   const { create, calls, state } = setup()
   const seen: unknown[] = []
@@ -62,7 +70,7 @@ test('a Session is created in the mode the daemon takes and offered only once it
     seen.push([agent.currentModeId, agent.metadata?.['oa.startingMode']])
     agent.currentModeId = modeId
   })
-  const session = await create()
+  const session = await create({ modeId: 'careful' })
   assert.deepEqual(seen, [['fast', 'careful']])
   assert.deepEqual([session.claimedId, session.modeId, state.agents[0]!.metadata?.['oa.startingMode']], ['oa-1', 'careful', undefined])
   assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
@@ -77,11 +85,11 @@ test('a mode the daemon takes for a new Session is not set twice', async () => {
 test('one that does not get into its mode is removed and the creation fails', async () => {
   const { create, calls, state } = setup()
   calls.setAgentMode.mockRejectedValueOnce(new Error('Invalid mode'))
-  await assert.rejects(create(), failsWith('unsupported'))
+  await assert.rejects(create({ modeId: 'careful' }), failsWith('unsupported'))
   // The daemon says it did, and it is still in another mode.
   calls.setAgentMode.mockImplementationOnce(async () => {})
   state.creations.clear()
-  await assert.rejects(create(), failsWith('unsupported'))
+  await assert.rejects(create({ modeId: 'careful' }), failsWith('unsupported'))
   assert.deepEqual([state.agents, calls.deleteAgent.mock.calls.length], [[], 2])
 })
 
@@ -90,7 +98,7 @@ test('one that can neither be set nor removed is not offered, and set with the n
   const gone = new Error('socket closed')
   calls.setAgentMode.mockRejectedValueOnce(gone)
   calls.deleteAgent.mockRejectedValueOnce(gone)
-  await assert.rejects(create(), failsWith('unknown-result'))
+  await assert.rejects(create({ modeId: 'careful' }), failsWith('unknown-result'))
   leases.at(-1)!.lost.abort()
   calls.setAgentMode.mockClear()
   const stream = provider.sessions(signal)[Symbol.asyncIterator]()

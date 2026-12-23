@@ -139,12 +139,9 @@ export class ComposerSession {
     }
   }
 
-  commit(choice: Choice, confirmed = false) {
+  commit(choice: Choice) {
     const { base, browse } = this.read()
     if (this.disposed || base.isSaving || !base.canConfigure || !choosable(browse.clis, choice)) return
-    const target = resolvePath(browse.clis, choice).cli
-    const mode = target?.modes.find(entry => entry.id === choice.modeId)
-    if (mode?.requiresConfirmation && !confirmed && base.current?.modeId !== mode.id && this.staged?.modeId !== mode.id) return
     if (!browse.draft && base.current?.cliId !== choice.cliId) {
       this.staged = choice
       this.error = null
