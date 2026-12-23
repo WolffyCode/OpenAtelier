@@ -7,7 +7,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { CodeBlock, codeToolbarLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { FindBar } from '../src/client/find-bar.tsx'
-import { centerMatch, findMatches } from '../src/client/find-matches.ts'
+import { centerMatch, findMatches, hasPlace, type Match } from '../src/client/find-matches.ts'
 import { readWholeHistory } from '../src/client/whole-history.ts'
 import { zh } from '../src/client/locales.ts'
 
@@ -16,7 +16,7 @@ const t = ((key: keyof typeof zh) => zh[key]) as never
 const toolbarLabels = codeToolbarLabels((key: string) => key)
 
 /** jsdom has no marks to paint; the sets the browser would paint from are enough to read them. It lays out nothing either. */
-const highlights = new Map<string, Set<Range>>()
+const highlights = new Map<string, Set<Match>>()
 beforeEach(() => {
   highlights.clear()
   vi.stubGlobal('Highlight', class extends Set { priority = 0 })
@@ -28,7 +28,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const marked = (name: string) => [...highlights.get(name) ?? []].map(String)
+/** The words a match stands for. */
+function wordsOf(match: Match): string {
+  const range = document.createRange()
+  range.setStart(match.startContainer, match.startOffset)
+  range.setEnd(match.endContainer, match.endOffset)
+  return range.toString()
+}
+const marked = (name: string) => [...highlights.get(name) ?? []].map(wordsOf)
 
 function page(html: string, readHistory: () => Promise<boolean> = () => Promise.resolve(true), blocks?: ReactNode) {
   let find = () => {}
@@ -57,7 +64,7 @@ it('finds words across bold and links, whatever their case, also folded away, an
   const root = document.createElement('div')
   root.innerHTML = '<p>Filter <b>the</b> tree</p><p>the</p><p>tree</p><div hidden="until-found">filter THE tree</div>'
     + '<div hidden>filter the tree</div><span data-clock="start">filter the tree</span>'
-  expect(findMatches(root, 'filter the tree').map(String)).toEqual(['Filter the tree', 'filter THE tree'])
+  expect(findMatches(root, 'filter the tree').map(wordsOf)).toEqual(['Filter the tree', 'filter THE tree'])
   expect(findMatches(root, 'the').length).toBe(3)
   expect(findMatches(root, '  ')).toEqual([])
 })
@@ -68,9 +75,9 @@ it('names the right places in a block of many pieces, some of them empty', () =>
   for (let index = 0; index < 300; index += 1) line.append('con', '', 'st ', document.createElement('b'), 'x')
   const matches = findMatches(root, 'const')
   expect(matches).toHaveLength(300)
-  expect(new Set(matches.map(String))).toEqual(new Set(['const']))
+  expect(new Set(matches.map(wordsOf))).toEqual(new Set(['const']))
   expect(findMatches(root, 'xc')).toHaveLength(299)
-  expect(findMatches(root, 't x').map(String).at(-1)).toBe('t x')
+  expect(findMatches(root, 't x').map(wordsOf).at(-1)).toBe('t x')
 })
 
 it('counts and marks what it finds, goes round both ways, and says when there is nothing', async () => {
@@ -197,12 +204,20 @@ it('brings a match into sight through a part of the transcript that scrolls by i
   }
   const bar = body.lastElementChild!
   vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 48))
-  const match = document.createRange()
-  match.selectNodeContents(line)
-  match.getBoundingClientRect = () => new DOMRect(0, topOfLine(), 100, 20)
-  centerMatch(match, body, bar)
+  const [match] = findMatches(line, line.textContent)
+  Range.prototype.getBoundingClientRect = () => new DOMRect(0, topOfLine(), 100, 20)
+  centerMatch(match!, body, bar)
   // In the middle of the part, and that between the bar and the control over the input.
   expect([topOfLine() + 10 - topOfPart(), topOfLine() + 10]).toEqual([100, 298])
+})
+
+it('keeps places the browser does not move at every change of the document, also where the text became shorter', () => {
+  const line = document.createElement('p')
+  line.textContent = 'a long line'
+  const [match] = findMatches(line, 'line')
+  expect(match).toBeInstanceOf(StaticRange)
+  line.firstChild!.textContent = 'a'
+  expect(hasPlace(match!)).toBe(false)
 })
 
 it('finds words in the folded middle of code, and opens it when the reader gets there', async () => {
