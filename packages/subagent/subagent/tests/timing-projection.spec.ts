@@ -61,13 +61,14 @@ describe('subagent timing projection', () => {
     expect(after.subagent).toBeUndefined()
   })
 
-  it('tells a turn an error ended from one that was stopped, until the next begins', () => {
+  it('tells what ended a turn that did not complete, until the next begins', () => {
     const ended = (reason: TurnEndReason) => fold([
       event('subagent/descriptor', 0, 100), event('turn/start', 1, 100), event('turn/end', 2, 300, reason),
     ])
     const failed: TurnEndReason = { kind: 'error', error: { message: 'No quota is left', code: 'QUOTA' } }
-    expect(ended(failed)).toEqual({ settledMs: 200, lastTurnCompleted: false, lastTurnFailed: true, lastTurnEndedAt: 300 })
-    expect(ended({ kind: 'aborted', reason: { kind: 'user' } })).toEqual({ settledMs: 200, lastTurnCompleted: false, lastTurnEndedAt: 300 })
+    expect(ended(failed)).toEqual({ settledMs: 200, lastTurnCompleted: false, lastTurnReason: 'error', lastTurnEndedAt: 300 })
+    expect(ended({ kind: 'aborted', reason: { kind: 'user' } })).toEqual({ settledMs: 200, lastTurnCompleted: false, lastTurnReason: 'aborted', lastTurnEndedAt: 300 })
+    expect(ended({ kind: 'completed' })).toEqual({ settledMs: 200, lastTurnCompleted: true, lastTurnEndedAt: 300 })
     expect(fold([
       event('subagent/descriptor', 0, 100), event('turn/start', 1, 100), event('turn/end', 2, 300, failed), event('turn/start', 3, 400),
     ])).toEqual({ settledMs: 200, active: { since: 400, through: 400 } })
@@ -104,7 +105,7 @@ describe('subagent timing projection', () => {
       event('turn/start', 3, 300),
       event('turn/end', 4, 400, { kind: 'interrupted' }),
     ])
-    expect(closed).toEqual({ settledMs: 200, lastTurnCompleted: false, lastTurnEndedAt: 400 })
+    expect(closed).toEqual({ settledMs: 200, lastTurnCompleted: false, lastTurnReason: 'interrupted', lastTurnEndedAt: 400 })
     expect(subagentTimingProjectionDefinition.wire.viewSchema.parse(closed)).toEqual(closed)
 
     const reopened = fold([
