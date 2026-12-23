@@ -3280,6 +3280,15 @@
 | 0329-M2 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成：排队的动作、文件动作 |
 | 0329-M2 | `scripts/product-package-policy.ts` | 两个反馈包声明为可选：只给加了它们的 Python SDK 组合用 |
 | 0329-M2 | `tsconfig.base.json` | 画布的复数规则对到源码 |
+| 0330-D1 | `packages/client/shortcuts/README.md` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
+| 0330-D1 | `packages/client/shortcuts/README.zh.md` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
+| 0330-D1 | `packages/client/shortcuts/src/client/dom.ts` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
+| 0330-D1 | `packages/client/shortcuts/src/client/index.ts` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
+| 0330-D1 | `packages/client/shortcuts/src/client/registry.ts` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
+| 0330-D1 | `packages/client/shortcuts/src/client/types.ts` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
+| 0330-D1 | `packages/client/shortcuts/tests/dom.client.spec.ts` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
+| 0330-D1 | `packages/client/shortcuts/tests/fixed-input.client.spec.ts` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
+| 0330-D1 | `packages/client/shortcuts/tests/registry.client.spec.ts` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
 
 ## 删除
 

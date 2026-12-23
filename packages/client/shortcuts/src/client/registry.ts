@@ -3,12 +3,14 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { bindingIssue, bindingKey, effectiveShortcuts, initialShortcutConfig, isWebBindingAllowed, normalizeBinding, overlappingBindings, presentBinding, resolveShortcutDefault } from '../protocol.ts'
 import type { SpokenKeyNames } from '../protocol.ts'
 import type { ShortcutCommandId, ShortcutConfigSnapshot, ShortcutDefinition, ShortcutPlatform, ShortcutRuntime } from '../protocol.ts'
-import type { ShortcutCatalogEntry, ShortcutCommand, ShortcutContext, ShortcutGesture,
+import type { ModalKeys, ShortcutCatalogEntry, ShortcutCommand, ShortcutContext, ShortcutGesture,
   ShortcutFixedCommand, ShortcutFixedCatalogEntry, ShortcutRunResult } from './types.ts'
 
 /** Dispatch consumption is independent of later business-operation success. */
 type ShortcutDispatch = { status: 'handled'; commandId: ShortcutCommandId }
   | { status: 'blocked'; commandId: ShortcutCommandId; reason: string }
+  /** The foreground dialog's own keys took it. */
+  | { status: 'modal' }
   | { status: 'pass' }
 
 /** Application command registry; adapters own event listeners, feature plugins own actions. */
@@ -17,6 +19,7 @@ export class ShortcutRegistry {
   private readonly fixedCommands = new Map<ShortcutCommandId, ShortcutFixedCommand>()
   private readonly conflicts = new Map<string, ShortcutCommand>()
   private readonly bindings = new Map<string, ShortcutCommand>()
+  private readonly modalKeys = new Map<string, ModalKeys>()
   private readonly state
   /** Effective localized rows derived from the accepted configuration. */
   readonly catalog
@@ -48,6 +51,34 @@ export class ShortcutRegistry {
   definitions(): readonly ShortcutDefinition[] {
     return [...[...this.commands.values()].map(({ id, defaults }) => ({ id, defaults })),
       ...[...this.fixedCommands.values()].map(({ id, bindings }) => ({ id, defaults: {}, fixed: bindings }))]
+  }
+
+  /**
+   * Give a dialog its own keys.
+   * @param modal - the dialog's `data-shortcut-modal`.
+   * @param keys - takes or leaves each press while it is the foreground modal.
+   * @returns idempotent disposer giving the keys back.
+   */
+  registerModalKeys(modal: string, keys: ModalKeys): () => void {
+    if (this.modalKeys.has(modal)) throw new Error(`Duplicate modal keys: ${modal}`)
+    this.modalKeys.set(modal, keys)
+    return () => { if (this.modalKeys.get(modal) === keys) this.modalKeys.delete(modal) }
+  }
+
+  /**
+   * Offer a press to the foreground modal's own keys.
+   * @param gesture - normalized DOM/native input facts.
+   * @param context - synchronous input and modal owner.
+   * @param consume - adapter's preventDefault, called before the dialog acts.
+   * @returns whether the dialog took it.
+   */
+  dispatchToModal(gesture: ShortcutGesture, context: ShortcutContext, consume: () => void): boolean {
+    if (gesture.defaultPrevented || gesture.composing || context.modal === null) return false
+    const run = this.modalKeys.get(context.modal)?.(gesture, context)
+    if (run === undefined) return false
+    consume()
+    run()
+    return true
   }
 
   /**
@@ -159,7 +190,8 @@ export class ShortcutRegistry {
   }
 
   /**
-   * Windows/macOS Desktop bindings override local regions and modal controls independently of their configuration source.
+   * Windows/macOS Desktop bindings override local regions and modal controls independently of their configuration source,
+   * except those of a dialog with keys of its own.
    * @param gesture - normalized DOM/native input facts.
    * @param context - synchronous input and modal owner.
    * @param consume - adapter's preventDefault, called before business execution.
@@ -167,12 +199,14 @@ export class ShortcutRegistry {
    */
   dispatch(gesture: ShortcutGesture, context: ShortcutContext, consume: () => void): ShortcutDispatch {
     if (gesture.defaultPrevented || gesture.composing) return { status: 'pass' }
+    if (this.dispatchToModal(gesture, context, consume)) return { status: 'modal' }
     const modifiers = (['control', 'alt', 'shift', 'meta'] as const).filter(value => gesture[value])
     const pairKey = bindingKey({ code: gesture.code, modifiers,
       ...(gesture.secondCode === undefined ? {} : { secondCode: gesture.secondCode }) })
     const key = this.bindings.has(pairKey) || this.conflicts.has(pairKey) ? pairKey : bindingKey({ code: gesture.code, modifiers })
     const command = this.bindings.get(key) ?? this.conflicts.get(key)
-    const priority = this.runtime === 'desktop' && (this.platform === 'windows' || this.platform === 'macos')
+    const hasOwnKeys = context.modal !== null && this.modalKeys.has(context.modal)
+    const priority = this.runtime === 'desktop' && (this.platform === 'windows' || this.platform === 'macos') && !hasOwnKeys
     if (command === undefined || (!priority && !command.regions.includes(context.region))) return { status: 'pass' }
     if (!priority && context.region === 'terminal' && gesture.control && !gesture.meta && !gesture.alt && !gesture.shift
       && (gesture.code === 'KeyW' || gesture.code === 'KeyR')) return { status: 'pass' }

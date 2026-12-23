@@ -85,8 +85,24 @@ export interface ShortcutFixedCatalogEntry {
   readonly bindings: readonly NormalizedBinding[]
   readonly group: ShortcutFixedCommand['group']
 }
+/**
+ * Takes the keys of an open dialog before any command does.
+ * @param gesture - the press.
+ * @param context - its input owner; `modal` is the dialog's own identifier.
+ * @returns what to run; undefined leaves the press to commands that name the dialog, and else to the control it was made in.
+ */
+export type ModalKeys = (gesture: ShortcutGesture, context: ShortcutContext) => (() => void) | undefined
 /** Feature-facing keyboard registry. */
 export interface Shortcuts {
+  /**
+   * Give a dialog its own keys while it is the foreground modal, those of application commands included: an open dialog is
+   * the innermost layer, on Desktop too, where native input otherwise reaches a command before the page. For the presses it
+   * leaves, only commands that name the dialog in {@link ShortcutCommand.modals} run.
+   * @param modal - the dialog's `data-shortcut-modal`; a second registration for it throws.
+   * @param keys - takes or leaves each press.
+   * @returns disposer giving the keys back.
+   */
+  registerModalKeys(modal: string, keys: ModalKeys): () => void
   readonly runtime: ShortcutRuntime
   readonly platform: ShortcutPlatform
   readonly catalog: ObservableSnapshot<readonly ShortcutCatalogEntry[]>

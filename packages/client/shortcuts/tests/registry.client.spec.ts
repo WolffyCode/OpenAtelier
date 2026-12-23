@@ -76,6 +76,28 @@ it('carries a command\'s icon into its catalog row, and none when it was registe
   expect(rows.find(row => row.id === 'test.toggle')?.icon).toBe('general/add')
   expect(rows.find(row => row.id === 'test.plain')).not.toHaveProperty('icon')
 })
+it.each(['desktop', 'web'] as const)('gives an open dialog its own keys before any command on %s, and leaves it alone otherwise', (runtime) => {
+  const registry = new ShortcutRegistry(runtime, 'macos')
+  const runCommand = vi.fn(), runKey = vi.fn(), consume = vi.fn()
+  registry.register(command({ defaults: { 'desktop:macos': { code: 'KeyB', modifiers: ['primary'] }, 'web:macos': { code: 'KeyB', modifiers: ['primary', 'alt'] } },
+    resolve: () => ({ status: 'handled', run: runCommand }) }))
+  const pressed = { ...gesture, alt: runtime === 'web' }
+  const inDialog = { ...context, modal: 'dialog' }
+  const takes = vi.fn((): (() => void) | undefined => runKey)
+  const release = registry.registerModalKeys('dialog', takes)
+  expect(() => registry.registerModalKeys('dialog', takes)).toThrow('Duplicate modal keys: dialog')
+  expect(registry.dispatch(pressed, inDialog, consume)).toEqual({ status: 'modal' })
+  expect([runKey.mock.calls.length, runCommand.mock.calls.length, consume.mock.calls.length]).toEqual([1, 0, 1])
+  // A press the dialog leaves runs no command that does not name the dialog.
+  takes.mockReturnValue(undefined)
+  expect(registry.dispatch(pressed, inDialog, consume)).toMatchObject({ status: 'blocked', reason: 'modal' })
+  expect(runCommand).not.toHaveBeenCalled()
+  expect(registry.dispatch(pressed, context, consume).status).toBe('handled')
+  release()
+  takes.mockReturnValue(runKey)
+  registry.dispatch(pressed, inDialog, consume)
+  expect(runKey).toHaveBeenCalledOnce()
+})
 const gesture: ShortcutGesture = { code: 'KeyB', control: false, alt: false, shift: false, meta: true,
   repeat: false, composing: false, defaultPrevented: false }
 function command(overrides: Partial<ShortcutCommand> = {}): ShortcutCommand {
