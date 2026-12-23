@@ -1,14 +1,14 @@
 /** Subagents and background commands of an agent: the list beside its conversation, a subagent's own rows, and stopping one. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
-import type { ConversationFrame, Task, TaskId, TurnId } from '@openatelier/agent-contracts/public'
+import type { ConversationFrame, ConversationItem, ItemId, Row, Task, TaskId, TurnId } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { SessionOutboundMessage } from '@getpaseo/protocol/messages'
 import type { PaseoAgent } from './agent.ts'
 import type { AgentSnapshot, BackgroundItem, PaseoClient as Client, Subagent, SubagentPage } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped, valueOf, withLease } from './leases.ts'
-import { cursorOf, publicRow, publicRows, TimelineRows } from './rows.ts'
+import { cursorOf, publicRow, publicRows, TimelineRows, turnEndOffset } from './rows.ts'
 import { requireOwnAgent } from './sessions.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
@@ -44,6 +44,13 @@ function idOf(id: TaskId, prefix: string): string {
   return id.slice(prefix.length)
 }
 
+/** @param text What a subagent is to do. Codex gives it no name, and tells the whole message as its description.
+ * @returns Its first line.
+ */
+function firstLine(text: string): string {
+  return text.trimStart().split(/\r?\n/u, 1)[0] ?? ''
+}
+
 /** @param subagent A subagent as the daemon describes it.
  * @returns It as the reader sees it.
  */
@@ -51,9 +58,32 @@ function subagentEntry({ id, parentSubagentId, title, subtitle, description, sta
   return {
     id: subagentTask(id), kind: 'subagent', status: statuses[status],
     ...(parentSubagentId == null ? {} : { parentId: subagentTask(parentSubagentId) }),
-    title: description ?? title ?? '', detail: subtitle ?? title ?? '',
+    title: firstLine(description ?? title ?? ''), detail: subtitle ?? title ?? '',
     startedAt: Date.parse(createdAt), ...(status === 'running' ? {} : { endedAt: Date.parse(updatedAt) }),
     actions: status === 'running' ? ['follow-task'] : ['follow-task', 'archive-task'],
+  }
+}
+
+/** How a subagent's work ended, by its status. */
+const endings: Record<Exclude<Subagent['status'], 'running'>, ConversationItem> = {
+  completed: { kind: 'turn-end', reason: 'end_turn' },
+  canceled: { kind: 'turn-end', reason: 'cancelled' },
+  failed: { kind: 'error', code: 'turn-failed', message: 'The agent gave no reason.' },
+}
+
+/** The daemon tells the end of a subagent's work only by its status, and when that was by its last change.
+ * @param subagent The subagent as the daemon describes it now.
+ * @param rows What it said and did.
+ * @returns The end of its one turn, right after its last row, or undefined while it works.
+ */
+function endOf({ id, status, updatedAt }: Pick<Subagent, 'id' | 'status' | 'updatedAt'>, rows: TimelineRows): Row | undefined {
+  if (status === 'running') {
+    return undefined
+  }
+  const at = Date.parse(updatedAt)
+  return {
+    id: brandString<ItemId>(`${rows.epoch}:${id}:end`), turn: brandString<TurnId>(id), order: rows.endSeq + turnEndOffset,
+    startedAt: at, endedAt: at, item: endings[status],
   }
 }
 
@@ -245,10 +275,14 @@ export class PaseoTasks {
     ))
     const rows = new TimelineRows(page.epoch, entries, page.window.maxSeq, isRunning ? turn.id : undefined)
     const cursor = () => cursorOf(guard.lease.generation, rows)
+    const end = page.descriptor && endOf(page.descriptor, rows)
     yield offerFrom<ConversationFrame>(guard, () => ({
       cursor: cursor(), kind: 'baseline',
-      // What came before the window cannot be asked for, so nothing is offered.
-      page: { state: { turn: isRunning ? turn : null }, rows: publicRows(this.agent, rows), pending: [], hasEarlier: false },
+      page: {
+        state: { turn: isRunning ? turn : null }, rows: [...publicRows(this.agent, rows), ...end ? [end] : []], pending: [],
+        // What came before the window cannot be asked for, so nothing is offered.
+        hasEarlier: false,
+      },
     }))
     for await (const change of changes.drain(scope)) {
       if (changes.size > this.limits.backlogLimit) {
@@ -263,6 +297,10 @@ export class PaseoTasks {
       }
       if (change.kind === 'upsert') {
         const state = { turn: change.subagent.status === 'running' ? turn : null }
+        const row = endOf(change.subagent, rows)
+        if (row) {
+          yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row }))
+        }
         yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'state', state }))
         continue
       }

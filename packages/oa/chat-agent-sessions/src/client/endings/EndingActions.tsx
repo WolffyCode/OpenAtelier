@@ -5,6 +5,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentEntry, SessionEntry } from '@openatelier/agent-contracts/public'
 import { canGoOnFrom } from '../directory/origins.ts'
 import { useAction } from '../extensions/action.tsx'
+import { isTaskSession } from '../tasks/tasks.ts'
 
 /** What the user can do about the way a turn ended. */
 export type EndingAction = 'again' | 'another' | 'goOn' | 'compact'
@@ -67,6 +68,7 @@ export function EndingActions({ sessionId, seq, code, useProjection, useEntries,
   const press = useCallback(() => {
     if (action !== undefined) run(() => act(sessionId, action))
   }, [run, act, sessionId, action])
-  if (action === undefined || (action === 'another' && !hasAnother)) return null
+  // Nothing can be said to a subagent that is only looked at.
+  if (action === undefined || isTaskSession(sessionId) || (action === 'another' && !hasAnother)) return null
   return <button type="button" disabled={isBusy} title={failure} data-oa-ending={action} onClick={press}>{t(`ending.${action}`)}</button>
 }
