@@ -8,6 +8,13 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-E3 | `docs/subsystems/slots.md` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E3 | `docs/subsystems/slots.zh.md` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E3 | `packages/client/ui-chat/src/client/chat/TurnTailNodeView.tsx` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E3 | `packages/client/ui-chat/src/client/chat/TurnUsagePanel.tsx` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E3 | `packages/client/ui-chat/src/client/chat/register-node-renderers.ts` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E3 | `packages/client/ui-chat/src/client/contract/slots.ts` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E3 | `packages/client/ui-chat/src/client/index.ts` | 一轮结尾的用量插口，弹层只列知道的行 |
 | 0328-E2 | `apps/web/tests/expected/todo-row/parallel-plan.expected.txt` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
 | 0328-E2 | `apps/web/tests/queue-actions.e2e.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
 | 0328-E2 | `apps/web/tests/todo-row.expected.client.e2e.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
@@ -2830,6 +2837,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 0328-E3 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 一轮结尾的用量插口，弹层只列知道的行 |
 | 0328-E2 | `pnpm-lock.yaml` | 胶囊读后台任务、目标、子 agent 投影的依赖 |
 | 0307-P1 | `pnpm-lock.yaml` | 私有身份包 |
 | 0307-P1 | `docs/config-catalog.md` | 私有身份包的 ESM 源入口 |

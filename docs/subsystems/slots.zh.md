@@ -248,7 +248,8 @@ Factory: conversation.content [ConversationContent]
 │     │        │  └─ conversation.chat.commandview
 │     │        └─ key=turn-tail [TurnTailNodeView]
 │     │           ├─ conversation.chat.turnTail
-│     │           └─ conversation.chat.assistant-actions
+│     │           ├─ conversation.chat.assistant-actions
+│     │           └─ conversation.chat.turn-usage
 │     └─ id=trajectory [TrajectoryView / TrajectoryTable]
 │        └─ conversation.trajectory.images [MessageImages]
 ├─ conversation.composer
