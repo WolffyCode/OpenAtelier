@@ -217,6 +217,11 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--oa-tab-inactive-stroke': { light: '#d3d5db', dark: '#434b59' },
   '--oa-tab-selected-fill': { light: '#dbe6fb', dark: '#303b53' },
   '--oa-tab-selected-stroke': { light: '#a9c1f3', dark: '#5072ad' },
+  // A request waiting for the user takes the blue of the shown tab; orange is left to what must be read before allowing.
+  '--dsw-specific-request-fill': { light: 'var(--oa-tab-selected-fill)', dark: 'var(--oa-tab-selected-fill)' },
+  '--dsw-specific-request-stroke': { light: 'var(--oa-tab-selected-stroke)', dark: 'var(--oa-tab-selected-stroke)' },
+  '--dsw-specific-request-label': { light: '#3b5f9e', dark: '#a9c3f2' },
+  '--dsw-specific-request-dot': { light: '#3b6fde', dark: '#7aa7f5' },
   // The accent is one fixed blue (主人 12-21): the tone draws lines, checks and focus rings; the fill is pressed darker
   // than One Dark Pro's so that white words keep 4.5:1 on it. Guides, merges and running use the secondary tone.
   '--oa-tone-primary': { light: '#3b6fde', dark: '#528bff' },

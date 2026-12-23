@@ -15,9 +15,9 @@ export const COMPOSER_KEYS = {
     { key: { ...enter, ctrl: true }, action: 'queue' },
     { key: escape, action: 'stop' },
   ],
-  pending: [
-    { key: enter, action: 'approve' },
-    { key: escape, action: 'reject' },
+  // A message put into the turn now would have the agent take the waiting request as refused.
+  awaiting: [
+    { key: enter, action: 'queue' },
   ],
 } as const
 
@@ -28,9 +28,7 @@ export const COMPOSER_KEYS = {
  * @returns ordered labels and chords.
  */
 export function hintOf(phase: Phase, readiness: Snapshot['readiness']): Hint {
-  if (phase === 'awaiting') {
-    return { placeholder: 'pending', parts: [...COMPOSER_KEYS.pending, { key: null, action: 'explain' }] }
-  }
+  if (phase === 'awaiting') return { placeholder: 'live', parts: COMPOSER_KEYS.awaiting }
   if (phase === 'idle') return { placeholder: 'live', parts: [] }
   if (phase === 'running') return { placeholder: 'live', parts: COMPOSER_KEYS.running }
   if (readiness === 'ready') return { placeholder: 'draft', parts: COMPOSER_KEYS.draft }
