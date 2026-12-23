@@ -41,7 +41,7 @@ kind: "package-reference"
 
 `RowTranscript`（`transcript/transcript.ts`）把行读成 DSH 会话事件。DSH 只往日志后面追加，而一行可以原地变化，所以后续事件说不清的变化会重开窗口，编号接着被替换的窗口往下排。有内容的窗口从很大的编号开始，给之后加载的更早轮次留出位置。
 
-输入框上方的一排胶囊（`dock/PillDock.tsx`）显示任何一个对话的目标、子 agent、后台命令和待办，不管由谁来跑。目录里的对话从会话状态取（`dock/agent-pills.ts`），DSH 自己的对话从它的子 agent 目录、后台任务和 `uiGoal` 取（`dock/dsh-pills.ts`）；待办两边都用 DSH 的 `todos` 投影。改目标用 agent 自己的命令，当作用户的消息发出去；编辑回到输入框里。有请求等用户处理时不能暂停、恢复、清除：Paseo 会让 Claude 把插话当成拒绝那个请求。没有暂停的 agent 正在跑时也不能清除，它可能只把命令当成一句话。创建子 agent 的那一步（`tasks/TaskCall.tsx`）就是 DSH 的 `ToolRow`，点它打开子 agent 的对话，那里由 `tasks/TaskBar.tsx` 占输入框的位置。`mark.tsx` 提供所用 agent 的标，DSH 把它画在正在跑的那一行和这些步骤上。
+输入框上方的一排胶囊（`dock/PillDock.tsx`）显示任何一个对话的目标、子 agent、后台命令和待办，不管由谁来跑。目录里的对话从会话状态取（`dock/agent-pills.ts`），DSH 自己的对话从它的子 agent 目录、后台任务和 `uiGoal` 取（`dock/dsh-pills.ts`）；待办两边都用 DSH 的 `todos` 投影。改目标用 agent 自己的命令，当作用户的消息发出去；编辑回到输入框里。有请求等用户处理时不能暂停、恢复、清除：Paseo 会让 Claude 把插话当成拒绝那个请求。没有暂停的 agent 正在跑时也不能清除，它可能只把命令当成一句话。创建子 agent 的那一步（`tasks/TaskCall.tsx`）就是 DSH 的 `ToolRow`，点它打开子 agent 的对话，那里由 `tasks/TaskBar.tsx` 占输入框的位置，`tasks/TaskBrief.tsx` 在它收到的每件事上面写明是主对话交给它的。`mark.tsx` 提供所用 agent 的标，DSH 把它画在正在跑的那一行和这些步骤上。
 
 工具的返回按对应 DSH 视图要的形式给：命令带退出码，文件带 agent 给的行号，网页搜索带找到的页面。开头被截掉的输出会说明，被拒绝和被停止分开说。不经过模型就有回答的命令按 DSH 自己的命令来讲，agent 在回复之外的提示用本包的一种行（`notice/`）。
 

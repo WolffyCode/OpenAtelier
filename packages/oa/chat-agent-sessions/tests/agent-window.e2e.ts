@@ -699,6 +699,11 @@ it('shows what runs beside the conversation as pills, opens a subagent to look a
   // The page keeps the cards in the order they were last used, not the order they were opened in.
   const child = page.locator(cards).filter({ has: page.locator('[data-oa-task-bar]') })
   await child.getByText('There are two notes.').waitFor()
+  // What it was given goes across the conversation under a line that says who gave it, without a time or a copy button.
+  const given = child.locator('[data-chat-flow-kind=user]')
+  expect(await given.innerText()).toBe('Given by the main conversation\nFind the notes')
+  const widthOf = (part: Locator) => part.evaluate(element => element.getBoundingClientRect().width)
+  expect(await widthOf(given.locator('[data-message-bubble]'))).toBe(await widthOf(given.locator('[data-oa-task-brief]')))
   const bar = child.locator('[data-oa-task-bar]')
   await bar.getByText('Subagent, read only').waitFor()
   await bar.getByText('Running').waitFor()
@@ -792,6 +797,36 @@ it('keeps the goal in a pill of its own beside the to-dos, and has it changed, p
   await goal.click()
   await panel.getByText('Ongoing goal').waitFor()
   await panel.getByRole('button', { name: 'Clear goal' }).click()
+  await goal.waitFor({ state: 'hidden' })
+})
+
+it('leaves the goal alone while an approval is open, which a command would refuse', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await say('/goal every note says card')
+  await card.getByText('Understood.').waitFor()
+  await settled()
+  await say('write the note')
+  const allow = card.getByRole('button', { name: 'Allow once' })
+  await allow.waitFor()
+  const goal = card.locator('[data-oa-pill=goal]')
+  const panel = card.locator('[data-oa-pill-panel=goal]')
+  const [pause, end] = [panel.getByRole('button', { name: 'Pause goal' }), panel.getByRole('button', { name: 'Clear goal' })]
+  await goal.click()
+  for (const button of [pause, end]) {
+    expect(await button.getAttribute('aria-disabled')).toBe('true')
+    // Playwright takes the button for disabled, and the user can press it all the same.
+    await button.click({ force: true })
+  }
+  await page.getByText('Answer the request above first').waitFor()
+  await shoot(page, '61-goal-held')
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'hidden' })
+  // Nothing was sent: the approval still waits, and carries the command out once it is given.
+  await allow.click()
+  await card.locator('strong', { hasText: 'canvas' }).waitFor()
+  await settled()
+  await goal.click()
+  await end.click()
   await goal.waitFor({ state: 'hidden' })
 })
 

@@ -49,6 +49,7 @@ import { pillDictionaries, PILLS_NS } from './dock/locales.ts'
 import type { PillKey } from './dock/pills.ts'
 import { PillSources } from './dock/pill-source.ts'
 import { SUBAGENT_CALLS, TaskCall, type TaskCallInjected } from './tasks/TaskCall.tsx'
+import { selectTaskBrief, TaskBrief } from './tasks/TaskBrief.tsx'
 import { selectTask, TaskBar, type TaskBarInjected } from './tasks/TaskBar.tsx'
 import { PlanCall } from './plan/PlanCall.tsx'
 import { PLAN_CALL } from './transcript/tool-call.ts'
@@ -193,6 +194,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         }, TaskCall)
       }
     })
+    scope.slots.inject('conversation.chat.user.before', () => scope.slots.register({
+      name: 'conversation.chat.user.before', locale: PILLS_NS, select: selectTaskBrief,
+    }, TaskBrief))
     scope.slots.inject('conversation.composer', () => scope.slots.register({
       name: 'conversation.composer', priority: TASK_BAR_PRIORITY, locale: PILLS_NS,
       select: selectTask,

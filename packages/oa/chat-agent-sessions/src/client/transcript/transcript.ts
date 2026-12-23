@@ -49,6 +49,8 @@ export interface TranscriptContext {
   /** The prompt request a message was sent with, so the composer's own echo of it goes when the row arrives. */
   requestOf(message: MessageId): SessionRequestId | undefined
   now(): number
+  /** Whether the conversation is a subagent's: what it is asked comes from the one it works for. */
+  readonly isTask?: boolean
   readonly words: ToolWords
   readonly compaction: CompactionWords
   /** Said for a failed turn, by what it came from. */
@@ -68,6 +70,18 @@ export interface TranscriptStart { readonly seq: number; readonly turn: number }
 
 /** Where a conversation's first window with rows begins, with room below it for the history loaded later. */
 export const FIRST_WINDOW: TranscriptStart = { seq: 1_000_000_000, turn: 1_000_000 }
+
+/** Source of a message the conversation a subagent works for sent it. */
+const TASK_SOURCE = { kind: 'user', isTask: true } as const
+
+/**
+ * Tell the source of a message a subagent was given by the conversation it works for.
+ * @param source - the source of a user message.
+ * @returns whether it is one.
+ */
+export function isTaskSource(source: unknown): boolean {
+  return typeof source === 'object' && source !== null && 'isTask' in source && source.isTask === true
+}
 
 type TextUpdate = Extract<PublicUpdate, { sessionUpdate: 'agent_message_chunk' | 'agent_thought_chunk' }>
 type CommandRun = Extract<PublicUpdate, { sessionUpdate: 'command_run' }>
@@ -289,9 +303,10 @@ export class RowTranscript {
     this.settleReply()
     const step = this.openStep()
     const rpcId = this.context.requestOf(messageId)
+    const own = rpcId === undefined ? { kind: 'user' as const } : { kind: 'user' as const, rpcId }
     this.append('user/message', {
       id: brandString<DshMessageId>(messageId), role: 'user', content,
-      source: rpcId === undefined ? { kind: 'user' } : { kind: 'user', rpcId },
+      source: this.context.isTask === true ? TASK_SOURCE : own,
     }, { surfaceOp: 'append' })
     if (this.turn !== undefined) this.turn.unusedStep = step
     if (this.isUntold) this.tellOrigin()

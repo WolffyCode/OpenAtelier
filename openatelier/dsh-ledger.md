@@ -8,6 +8,7 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-E11 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 用户消息那一行开三个样式变量（对齐、最宽、要不要操作行），子 agent 只读卡里“主对话交给它的事”才能整宽排 |
 | 0328-E4 | `packages/client/ui-chat/src/chat-settings.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
 | 0328-E4 | `packages/client/ui-chat/src/client/apply.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
 | 0328-E4 | `packages/client/ui-chat/src/client/conversation-nodes/README.i18n.yaml` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |

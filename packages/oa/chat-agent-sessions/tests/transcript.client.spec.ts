@@ -3,7 +3,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { ConversationItem, ItemId, MessageId, Page, PublicUpdate, Row, TurnId } from '@openatelier/agent-contracts/public'
 import { describe, expect, it } from 'vitest'
-import { earlierTurns, RowTranscript, type TranscriptChange, type TranscriptContext } from '../src/client/transcript/transcript.ts'
+import { earlierTurns, isTaskSource, RowTranscript, type TranscriptChange, type TranscriptContext } from '../src/client/transcript/transcript.ts'
 
 const request = brandString<SessionRequestId>('request')
 
@@ -139,6 +139,16 @@ describe('a window', () => {
   it('is empty for a conversation without rows', () => {
     expect(transcript().open(page([]))).toMatchObject({ events: [], cursor: -1 })
   })
+})
+
+it('says of what a subagent is asked that the conversation it works for did', () => {
+  const sourceIn = (told: TranscriptContext) => {
+    const { events } = new RowTranscript(told, { seq: 0, turn: 1 }).open(page([user('go')]))
+    const asked = events.find(event => event.type === 'user/message')?.data
+    return asked !== undefined && 'source' in asked ? asked.source : undefined
+  }
+  expect(isTaskSource(sourceIn({ ...context, isTask: true }))).toBe(true)
+  expect(isTaskSource(sourceIn(context))).toBe(false)
 })
 
 it('puts earlier turns right before the window, numbered on from their own start', () => {

@@ -425,6 +425,7 @@ export class AgentSessions implements SessionSource {
       changed: (seq, turn, changes) => { this.changes.record(sessionId, seq, { turn, cwd: entry?.cwd ?? '', changes }) },
       origin: this.originOf(entry),
       changesAfter: message => this.marks.after(sessionId, message).map(mark => this.saidOf(mark)),
+      isTask: isTaskSession(sessionId),
       words: {
         truncated: this.translate('tool.truncated'), denied: this.translate('tool.denied'), stopped: this.translate('tool.stopped'),
       },
