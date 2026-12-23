@@ -457,6 +457,15 @@
 
 .composerBase { flex: none; }
 
+/* It has just taken the place of another request, and takes no answer yet. */
+.composerRequest[inert] { opacity: 0.6; }
+
+/* A request with something to read before it is allowed takes the room of the composer in a short host, so what it
+   warns of and what it is about are in sight together. */
+@container (max-height: 440px) {
+  .composerSeat[data-request-waiting='needs-room'] > .composerBase { display: none; }
+}
+
 /* Too short for both: what the decision depends on stays in sight, and the draft is kept until the answer. */
 @container (max-height: 280px) {
   .composerSeat[data-request-waiting] > .composerBase { display: none; }

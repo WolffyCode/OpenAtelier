@@ -46,6 +46,8 @@ export interface SessionPendingInteractionBase {
   readonly kind: string
   /** Session whose UI can answer this interaction. */
   readonly sessionId: SessionId
+  /** Something must be read in full before it is answered, so in a short host it is shown without the composer. */
+  readonly needsRoom?: boolean
 }
 
 /** Declaration-merged map of domain keys to their pending-interaction values. */

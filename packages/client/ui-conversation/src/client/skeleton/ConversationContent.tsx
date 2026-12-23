@@ -5,6 +5,7 @@ import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import type { ComposerWorkspacePicker, ConversationContentProps, ConversationViewsProps, InputZone } from '../contract/slots.ts'
 import { HeroShell, WorkspaceChip, workspaceLabel } from './EmptyHero.tsx'
+import { useRequestHandover } from './use-request-handover.ts'
 import css from './ConversationRoot.module.css'
 
 function ConversationSessionView({ renderSlot }: ConversationViewsProps) {
@@ -49,6 +50,7 @@ export function ConversationContent(props: ConversationContentProps) {
   }, [body, sessionId, variant, surfaceInstance, surfaceOnScreen, surfaceViewed, registerSurface])
   const pendingInteraction = useSessionStatus(snapshot =>
     sessionId === undefined ? undefined : snapshot.get(sessionId)?.pendingInteraction)
+  const isHandover = useRequestHandover(pendingInteraction?.key)
   const inputState = useInput(s => s)
   const cwd = useSessions(s => sessionId === undefined ? undefined : s.byId[sessionId]?.cwd)
   const workspaces = useWorkspaces(s => s)
@@ -224,6 +226,9 @@ export function ConversationContent(props: ConversationContentProps) {
     </div>
   )
 
+  const hasRoomyRequest = pendingInteraction !== undefined && 'needsRoom' in pendingInteraction && pendingInteraction.needsRoom
+  const waitingRequest = pendingInteraction === undefined ? undefined : 'waiting'
+  const requestRoom = hasRoomyRequest ? 'needs-room' : waitingRequest
   const chainOwner = { sessionId, session, pendingInteraction }
   const composer = renderSlotChain(
     'conversation.composer', chainOwner, { fallback: composerBar, fallbackOnly: sessionId === undefined, overlay: true },
@@ -236,8 +241,8 @@ export function ConversationContent(props: ConversationContentProps) {
   // end off-screen when the user is not pinned to the floor.
   const composerSeat = (
     <div ref={seatResizeRef} className={css.composerSeat} data-composer-seat="" data-conversation-region="composer"
-      data-request-waiting={pendingInteraction === undefined ? undefined : ''}>
-      <div className={css.composerRequest} data-composer-request="">{request}</div>
+      data-request-waiting={requestRoom}>
+      <div className={css.composerRequest} data-composer-request="" inert={isHandover}>{request}</div>
       <div className={css.composerBase}>{composer}</div>
     </div>
   )

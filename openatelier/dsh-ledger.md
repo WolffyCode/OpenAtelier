@@ -8,6 +8,14 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-G8 | `packages/client/ui-approval/src/client/contract/slots.ts` | 带警告的批准请求标明要占地方 |
+| 0328-G8 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 写明顶替上一张的请求先不收回答 |
+| 0328-G8 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 请求换张时先锁住，要占地方的告诉样式 |
+| 0328-G8 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 锁住时画淡，矮的对话里带警告的请求占用输入框位置 |
+| 0328-G8 | `packages/client/ui-session/src/client/index.ts` | 等用户处理的事可以标明在矮的对话里不留输入框 |
+| 0328-G8 | `scripts/gen-client-catalog.ts` | 计划那行登记进工具视图后，单条目录上限改成 139 行 |
+| 0328-G8 | `packages/client/ui-conversation/src/client/skeleton/use-request-handover.ts` | 刚顶替上一张的请求半秒内不收回答 |
+| 0328-G8 | `packages/client/ui-conversation/tests/request-handover.client.spec.tsx` | 连点两下不答下一张，单独出现的不等 |
 | 0328-G7 | `packages/client/ui-chat/src/client/chat/ChatFlow.tsx` | 把对话交给停下等用户那一行 |
 | 0328-G7 | `packages/client/ui-chat/src/client/chat/RunningStatus.tsx` | 停下等用户那一行也画所用 CLI 的标 |
 | 0328-G7 | `packages/client/ui-chat/tests/running-status.client.spec.tsx` | 等待行带对话 |
@@ -2868,6 +2876,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 0328-G8 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成：请求插槽、收尾和分隔行的操作位、计划那行 |
 | 0328-E00 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：权限档和定时任务的新接口 |
 | 0307-P1 | `pnpm-lock.yaml` | 私有身份包 |
 | 0307-P1 | `docs/config-catalog.md` | 私有身份包的 ESM 源入口 |

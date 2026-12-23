@@ -295,7 +295,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     'conversation.composer': { kind: 'chain'; scope: 'session'; owner: ComposerChainProps }
     /**
      * The request waiting for the user, above the composer, which stays usable below it. In a host too short for both
-     * the composer gives way. Fixed overlays must portal to the document body because the docked composer contains them.
+     * the composer gives way, and already in a short one while the request `needsRoom`.
+     * A request that takes the place of another one is inert for a moment, so a second press meant for the first does not
+     * answer it. Fixed overlays must portal to the document body because the docked composer contains them.
      */
     'conversation.composer.request': { kind: 'chain'; scope: 'session'; owner: ComposerChainProps }
     /** Workspace picker shown by the blank-session Hero. */
