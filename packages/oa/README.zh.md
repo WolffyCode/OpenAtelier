@@ -27,6 +27,7 @@ OpenAtelier 桌面端使用私有包管理应用身份、界面品牌和 agent �
 | [`agent-directory-paseo`](agent-directory-paseo/README.zh.md) | 将 Paseo agent 接入目录。 |
 | [`agent-claude`](agent-claude/README.zh.md) | 向 Paseo 适配层描述 Claude Code。 |
 | [`agent-codex`](agent-codex/README.zh.md) | 向 Paseo 适配层描述 Codex。 |
+| [`change-requests`](change-requests/README.zh.md) | 查对话里的合并请求，合并它们，重跑没过的检查。 |
 | [`identity`](identity/README.zh.md) | 解析渠道名称、数据根目录和 Host 环境变量。 |
 | [`paseo-runtime`](paseo-runtime/README.zh.md) | 管理私有 Paseo 进程资源。 |
 | [`ui-brand`](ui-brand/README.zh.md) | 提供侧栏和空白对话页的图案与产品文案。 |

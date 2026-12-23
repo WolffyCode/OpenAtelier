@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Change requests",
+    "description": "Reads how the pull requests and merge requests in conversations stand, and merges them or reruns failed checks for you."
+  }
+}
