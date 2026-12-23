@@ -1494,6 +1494,10 @@
 | 0327-D22 | `packages/client/ui-sidebar-browser/tests/apply.client.spec.ts` | 替身跟着改 |
 | 0327-D22 | `packages/client/ui-sidebar-browser/tests/electron-frame.client.spec.ts` | 替身跟着改 |
 | 0327-D22 | `packages/client/ui-sidebar-browser/tests/electron-harness.client.ts` | 替身跟着改 |
+| 0327-D23 | `packages/client/ui-sidebar-files/src/client/directory-node.ts` | 列目录失败时监听刚好就位的，再列一次 |
+| 0327-D23 | `packages/client/ui-sidebar-files/tests/directory-node.client.spec.ts` | 核对失败那一瞬的变化不漏、不会一直重列 |
+| 0327-D23 | `packages/client/ui-sidebar-files/tests/face.client.spec.ts` | 用例跟着改 |
+| 0327-D23 | `packages/client/ui-sidebar-files/tests/files-body.client.spec.tsx` | 用例跟着改 |
 
 ## 定制
 
