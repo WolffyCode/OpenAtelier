@@ -273,6 +273,8 @@ export class CanvasModel implements CanvasService {
   readonly maximized = new ValueSource<CardId | undefined>(undefined)
   /** The open waiting for the user to pick a card; the selector draws it. A view of this window only. */
   readonly openChoice = new ValueSource<OpenChoice | undefined>(undefined)
+  /** Tells the opener of the waiting open what became of it. */
+  private tellPicked: ((picked: FocusTarget | undefined) => void) | undefined
   readonly currentCanvas: HostObservable<CanvasId>
   /** The cards to draw, lowest first. */
   readonly drawn: HostObservable<readonly DrawnCard[]>
@@ -656,8 +658,15 @@ export class CanvasModel implements CanvasService {
   pickOpenChoice(componentId: ComponentId): Promise<OpenResult> {
     const isCandidate = this.openChoice.getSnapshot()?.candidates.some(candidate => candidate.componentId === componentId) ?? false
     if (!isCandidate) return Promise.resolve({ status: 'rejected', reason: 'invalid-target' })
+    const tellPicked = this.tellPicked
+    this.tellPicked = undefined
     this.openChoice.set(undefined)
-    return this.reveal(componentId, { userInitiated: true, focus: true })
+    const revealed = this.reveal(componentId, { userInitiated: true, focus: true })
+    void revealed.then(
+      (result) => { tellPicked?.(result.status === 'revealed' ? { cardId: result.cardId, componentId: result.componentId } : undefined) },
+      () => { tellPicked?.(undefined) },
+    )
+    return revealed
   }
 
   /**
@@ -688,6 +697,8 @@ export class CanvasModel implements CanvasService {
   /** Give up the open waiting for a pick: nothing moves. */
   dismissOpenChoice(): void {
     this.openChoice.set(undefined)
+    this.tellPicked?.(undefined)
+    this.tellPicked = undefined
   }
 
   close(target: CardId | ComponentId): Promise<boolean> {
@@ -1281,7 +1292,7 @@ export class CanvasModel implements CanvasService {
     const nearCard = options.near ?? fromCard?.id
     if (options.inNewCard === true) {
       // Asked for a second card of what is open already (S12 5.1): no pick, no link, no reveal of the one open.
-      if (options.userInitiated) this.openChoice.set(undefined)
+      if (options.userInitiated) this.dismissOpenChoice()
       // Beside the focused card, or in the middle of the view when none has the focus (S12 一).
       const placement: Placement = nearCard === undefined ? { isInViewCentre: true } : { nearCard }
       return this.placeAnew(acceptor.type, parsed.state, hostId, { placement }, options.userInitiated)
@@ -1292,7 +1303,7 @@ export class CanvasModel implements CanvasService {
     // A newer open of the user's makes a waiting pick stale. Only the user is asked: a background open (an agent's)
     // reveals one of the cards as before and moves nothing.
     if (options.userInitiated) {
-      this.openChoice.set(undefined)
+      this.dismissOpenChoice()
       const shownInOpenCards = isAlwaysNew ? [] : this.sameComponents(this.currentCanvasId(), acceptor.type, hostId, parsed.state)
         .filter(component => this.openCard(component.cardId) !== undefined)
       if (shownInOpenCards.length > 1) return this.offerChoice(shownInOpenCards)
@@ -1322,7 +1333,8 @@ export class CanvasModel implements CanvasService {
       .sort((left, right) => zOf(right) - zOf(left))
       .map(component => ({ cardId: component.cardId, componentId: component.id }))
     this.openChoice.set({ candidates })
-    return { result: { status: 'choosing', candidates }, written: NOTHING_WRITTEN }
+    const picked = new Promise<FocusTarget | undefined>((resolve) => { this.tellPicked = resolve })
+    return { result: { status: 'choosing', candidates, picked }, written: NOTHING_WRITTEN }
   }
 
   private addNew(target: Destination, erased: ErasedNewComponent, userInitiated: boolean, place: NewTabPlace = {}): Promise<OpenResult> {
@@ -1702,7 +1714,7 @@ export class CanvasModel implements CanvasService {
     this.shownCanvasId = shown
     const held = this.heldOnCanvas.get(shown)
     this.heldOnCanvas.delete(shown)
-    this.openChoice.set(undefined)
+    this.dismissOpenChoice()
     // What this window held there wins; a canvas it has not shown yet comes back to where any window left it.
     const heldFocus = held?.focus !== undefined && this.isShown(held.focus) ? held.focus : undefined
     const focus = held === undefined ? this.leftFocusOn(shown) : heldFocus
@@ -1771,7 +1783,8 @@ export class CanvasModel implements CanvasService {
     const isUnchanged = remaining.length === choice.candidates.length
       && remaining.every((candidate, index) => candidate.cardId === choice.candidates[index]?.cardId)
     if (isUnchanged) return
-    this.openChoice.set(remaining.length > 1 ? { candidates: remaining } : undefined)
+    if (remaining.length > 1) this.openChoice.set({ candidates: remaining })
+    else this.dismissOpenChoice()
   }
 
   /**
