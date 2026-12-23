@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** The one icon table (G4, S8): every icon draws on its own grid, says what it is only when asked, and draws in currentColor. */
+import { FISH_LOGO_PATH, FISH_LOGO_VIEWBOX } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { Icon, ICON_NAMES } from '../src/client/icons.tsx'
@@ -46,6 +47,15 @@ describe('icon table', () => {
     expect([claude?.getAttribute('stroke'), claude?.getAttribute('stroke-width')]).toEqual(['#d97757', '2.6'])
     const codex = render(<Icon name='cli/codex' size={15} />).container.querySelector('svg')
     expect([codex?.getAttribute('stroke'), codex?.getAttribute('stroke-width')]).toEqual(['currentColor', '2'])
+  })
+
+  it('draws DeepSeek as the whale DSH has, inside the icon\'s square', () => {
+    const whale = render(<Icon name='cli/deepseek' size={16} />).container.querySelector('svg')
+    const path = whale?.querySelector('path')
+    expect([whale?.getAttribute('fill'), path?.getAttribute('d')]).toEqual(['currentColor', FISH_LOGO_PATH])
+    const [top = 0, scale = 0] = (path?.getAttribute('transform') ?? '').match(/[\d.]+/gu)?.slice(1).map(Number) ?? []
+    expect(FISH_LOGO_VIEWBOX.width * scale).toBeCloseTo(24, 6)
+    expect(top * 2 + FISH_LOGO_VIEWBOX.height * scale).toBeCloseTo(24, 6)
   })
 
   it('takes a size and a label', () => {

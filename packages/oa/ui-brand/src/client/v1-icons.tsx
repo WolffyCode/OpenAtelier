@@ -3,10 +3,11 @@
  * (`lucide/<lucide name>`, lucide-react 1.86.0, ISC; see packages/oa/NOTICE) on lucide's 24 grid, drawn as v1 drew
  * them before 0272: the line stays 1.25 screen pixels wide at any size, 1.5 from 20 pixels up. The CLI marks
  * (`cli/<cli id>`) are v1's own drawings (views/cli-icon.tsx): Claude's star keeps its brand color, Codex draws in
- * currentColor; any other CLI, the built-in DeepSeek included, takes `lucide/bot`.
+ * currentColor. DeepSeek's whale is DSH's own mark, in currentColor too. Any other CLI takes `lucide/bot`.
  * @module
  */
 import type { SVGProps } from 'react'
+import { FISH_LOGO_PATH, FISH_LOGO_VIEWBOX } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** v1's line: 1.25 screen pixels, 1.5 from 20 pixels up (v1's packages/ui/src/icons.tsx). */
 const V1_LINE_PX = 1.25
@@ -29,6 +30,11 @@ const LUCIDE_ROOT: SVGProps<SVGSVGElement> = { fill: 'none', stroke: 'currentCol
 
 /** Claude's brand color, the same in every theme (v1 cli-icon.tsx). */
 const CLAUDE_MARK_COLOR = '#d97757'
+
+/** The grid of the CLI marks. The whale is as wide as it, with the room above and below shared. */
+const MARK_GRID = 24
+const WHALE_SCALE = MARK_GRID / FISH_LOGO_VIEWBOX.width
+const WHALE_TOP = (MARK_GRID - FISH_LOGO_VIEWBOX.height * WHALE_SCALE) / 2
 
 /* jscpd:ignore-start */
 /** v1's icons by name; spread into the one icon table in icons.tsx. */
@@ -99,6 +105,10 @@ export const V1_DRAWINGS = {
     grid: 24,
     root: { fill: 'none', stroke: CLAUDE_MARK_COLOR, strokeWidth: 2.6, strokeLinecap: 'round', strokeLinejoin: 'round' },
     body: <><path d='M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4' /></>,
+  },
+  'cli/deepseek': {
+    grid: MARK_GRID, root: { fill: 'currentColor' },
+    body: <path transform={`translate(0 ${String(WHALE_TOP)}) scale(${String(WHALE_SCALE)})`} d={FISH_LOGO_PATH} />,
   },
   'cli/codex': {
     grid: 24,

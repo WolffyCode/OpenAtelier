@@ -34,6 +34,7 @@ const DRAWINGS: Readonly<Record<TreeIconRole, IconName>> = {
 const CLI_MARKS: ReadonlyMap<string, IconName> = new Map([
   ['claude', 'cli/claude'],
   ['codex', 'cli/codex'],
+  ['deepseek', 'cli/deepseek'],
 ])
 const UNKNOWN_CLI: IconName = 'lucide/bot'
 
@@ -48,7 +49,7 @@ export function TreeIcon({ role, size }: { readonly role: TreeIconRole; readonly
 }
 
 /**
- * A conversation's CLI at the start of its row: the composer draft's marks for Claude and Codex, a bot for the rest.
+ * A conversation's CLI at the start of its row: its own mark, or a bot for one without.
  * @param props.cliId - the CLI the conversation runs on; undefined while the model does not know it.
  * @param props.size - its square size in px.
  * @returns the drawing.

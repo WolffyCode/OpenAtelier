@@ -138,6 +138,7 @@ it('lists a conversation under its project once its first message is sent, with 
   // A conversation under a project starts its icon in the project name's column (3.2).
   expect(Math.round(icon.x - project.x)).toBe(36)
   await expect.poll(() => row.locator('[data-time]').textContent()).toBe('刚刚')
+  expect(await row.locator('[data-drag-icon] svg').getAttribute('data-oa-icon')).toBe('cli/deepseek')
   expect(await card.getByRole('button', { name: /显示和筛选|搜索/ }).count()).toBe(2)
   expect(await card.getByRole('button', { name: '已归档' }).count()).toBe(0)
   expect(await card.getByRole('button', { name: '新对话', exact: true }).count()).toBe(1)

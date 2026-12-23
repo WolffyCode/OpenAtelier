@@ -123,7 +123,7 @@
         agents:
           - id: builtin:deepseek
             label: DeepSeek
-            icon: bot
+            icon: deepseek
           - id: claude-code
             label: Claude
             icon: claude
