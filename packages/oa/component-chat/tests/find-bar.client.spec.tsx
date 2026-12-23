@@ -95,7 +95,7 @@ it('counts and marks what it finds, goes round both ways, and says when there is
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '下一处（↩）' }).disabled).toBe(true)
 })
 
-it('starts at the first match in sight, goes on from there while the words change, and begins again at the top', async () => {
+it('starts at the first match in sight, goes on from there while the words change, and begins again at the top', () => {
   // Each paragraph is 100 high and the reader has scrolled past two of them; the fourth is folded away.
   const { press, type, count, words, flow } = page('<p>one a</p><p>one b</p><p>one c</p><p hidden="until-found">one d</p><p>one cat</p>')
   const tops = new Map([...flow.querySelectorAll('p')].map((line, index) => [line, index * 100 - 200]))
@@ -122,11 +122,30 @@ it('starts at the first match in sight, goes on from there while the words chang
   tops.forEach((_top, line) => tops.set(line, -100))
   type('one')
   expect(count()).toBe('1 / 5')
-  // What arrives later is gone to as well.
-  type('late')
-  await waitFor(() => { expect(count()).toBe('没有') })
-  flow.insertAdjacentHTML('beforeend', '<p>late</p>')
-  await waitFor(() => { expect(marked('oa-chat-find-current')).toEqual(['late']) })
+})
+
+it('goes to the first match the history brings, and leaves the reader in place for words said later', async () => {
+  const history = Promise.withResolvers<boolean>()
+  const { press, type, count, flow } = page('<p>过滤</p>', () => history.promise)
+  const reveal = vi.fn<() => void>()
+  flow.addEventListener('beforematch', reveal)
+  press()
+  type('early')
+  flow.insertAdjacentHTML('afterbegin', '<p>early</p>')
+  await waitFor(() => { expect(count()).toBe('1 / 1') })
+  expect(reveal).toHaveBeenCalledTimes(1)
+  type('last')
+  // The last page is drawn as the history ends, and words typed meanwhile still wait for it.
+  await act(async () => { history.resolve(true) })
+  type('last page')
+  flow.insertAdjacentHTML('afterbegin', '<p>last page</p>')
+  await waitFor(() => { expect(count()).toBe('1 / 1') })
+  expect(reveal).toHaveBeenCalledTimes(2)
+  type('later')
+  expect(count()).toBe('没有')
+  flow.insertAdjacentHTML('beforeend', '<p>later</p>')
+  await waitFor(() => { expect(count()).toBe('1 / 1') })
+  expect(reveal).toHaveBeenCalledTimes(2)
 })
 
 it('opens what folds a match away, and stays at it when earlier turns arrive', async () => {

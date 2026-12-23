@@ -16,8 +16,8 @@ import css from './FindBar.module.css'
 const CHANGE_REST_MS = 150
 /** The rest is at least this many times what the last search took, so that a long conversation stays usable. */
 const REST_PER_SEARCH = 4
-/** Frames to wait for what folds a match away to open. */
-const REVEAL_FRAMES = 60
+/** How long to wait for what folds a match away to open. */
+const REVEAL_MS = 1000
 /** Frames in which an opened block may still take its place. */
 const SETTLE_FRAMES = 3
 const TRANSCRIPT = '[data-chat-flow]'
@@ -68,11 +68,12 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
     const body = barRef.current?.parentElement
     const transcript = body?.querySelector<HTMLElement>(TRANSCRIPT)
     if (body === null || body === undefined || transcript === null || transcript === undefined) return
-    const leave = makeRoom(transcript, body)
-    return () => {
-      leave()
-      findInFolded(body, '')
-    }
+    return makeRoom(transcript, body)
+  }, [])
+
+  useLayoutEffect(() => {
+    const body = barRef.current?.parentElement
+    return () => { if (body) findInFolded(body, '') }
   }, [])
 
   useEffect(() => {
@@ -81,11 +82,17 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
     void readHistory(target, lifetime.signal).then((isWhole) => {
       if (!lifetime.signal.aborted) setHistory(isWhole ? 'whole' : 'partial')
     })
-    return () => { lifetime.abort() }
+    return () => {
+      lifetime.abort()
+      setHistory('reading')
+    }
   }, [isAsking, readHistory, target])
 
   const latest = useRef(found)
   useEffect(() => { latest.current = found }, [found])
+  // Whether what a search finds may come from the history. Once it is over, new words are what the conversation goes on to say.
+  const arriving = useRef<'history' | 'last page' | 'over'>('history')
+  const searchSoon = useRef<() => void>(undefined)
 
   useEffect(() => {
     const body = barRef.current?.parentElement
@@ -106,21 +113,35 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
     begin(search())
     if (query.trim() === '') return
     let timer: ReturnType<typeof setTimeout> | undefined
-    const observer = new MutationObserver(() => {
-      timer ??= setTimeout(() => {
-        timer = undefined
-        const matches = search()
-        // The first ones, such as from history that was still being read, are gone to like those found at once.
-        if (latest.current.matches.length === 0 && matches.length > 0) begin(matches)
-        else setFound(before => searchedAgain(before, matches))
-      }, Math.max(CHANGE_REST_MS, searchMs * REST_PER_SEARCH))
-    })
+    const searchAgain = (): void => {
+      timer = undefined
+      const matches = search()
+      // The first ones from the history are gone to like those found at once. The reader stays put for any other.
+      if (arriving.current !== 'over' && latest.current.matches.length === 0 && matches.length > 0) begin(matches)
+      else setFound(before => searchedAgain(before, matches))
+      if (arriving.current === 'last page') arriving.current = 'over'
+    }
+    const rest = (): number => Math.max(CHANGE_REST_MS, searchMs * REST_PER_SEARCH)
+    const observer = new MutationObserver(() => { timer ??= setTimeout(searchAgain, rest()) })
     observer.observe(transcript, { subtree: true, childList: true, characterData: true })
+    searchSoon.current = () => {
+      clearTimeout(timer)
+      timer = setTimeout(searchAgain, rest())
+    }
+    // Typing took the place of the search the last page was waiting for.
+    if (arriving.current === 'last page') searchSoon.current()
     return () => {
       observer.disconnect()
       clearTimeout(timer)
+      searchSoon.current = undefined
     }
   }, [query])
+
+  useEffect(() => {
+    arriving.current = history === 'reading' ? 'history' : 'last page'
+    // By the time of this search the last page is drawn and its folded blocks are looked through.
+    if (history !== 'reading') searchSoon.current?.()
+  }, [history])
 
   useLayoutEffect(() => markMatches(found.matches, current), [found, current])
 
@@ -129,7 +150,7 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
     const body = bar?.parentElement
     if (current === undefined || bar === null || body === null || body === undefined) return
     revealMatch(current)
-    let waited = 0
+    const start = performance.now()
     let settled = 0
     const settle = (): void => {
       // Opening may draw the text anew, so the place is that of the match found last.
@@ -139,8 +160,7 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
         centerMatch(match, body, bar)
         settled += 1
       }
-      waited += 1
-      if (settled < SETTLE_FRAMES && waited < REVEAL_FRAMES) frame = requestAnimationFrame(settle)
+      if (settled < SETTLE_FRAMES && performance.now() - start < REVEAL_MS) frame = requestAnimationFrame(settle)
     }
     let frame = requestAnimationFrame(settle)
     return () => { cancelAnimationFrame(frame) }
