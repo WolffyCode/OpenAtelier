@@ -3615,6 +3615,8 @@
 | 0330-D5 | `packages/experimental/client-ui-exec-host/src/client/ExecHostOption.tsx` | 普通错误写明原因，换掉过时的事件类型 |
 | 0330-D5 | `packages/experimental/client-ui-exec-host/src/client/HostPathDialog.tsx` | 普通错误写明原因，换掉过时的事件类型 |
 | 0330-D5 | `scripts/typed-errors.baseline.json` | 去掉不再有的旧登记 |
+| 0330-D6 | `packages/experimental/liveshare/package.json` | 分享页的测试名单补上文件编辑器插件，对话里的代码由它登记的显示插件上色 |
+| 0330-D6 | `packages/experimental/liveshare/tests/viewer-page-roster.client.ts` | 分享页的测试名单补上文件编辑器插件，对话里的代码由它登记的显示插件上色 |
 
 ## 删除
 
@@ -4121,6 +4123,7 @@
 | 0330-D3 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：选附件、filePlaces.fileTarget |
 | 0330-D3 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 重新生成：加上 @openatelier/file-picker |
 | 0330-D3 | `pnpm-lock.yaml` | 对话包加 @openatelier/file-picker 的类型依赖 |
+| 0330-D6 | `pnpm-lock.yaml` | 分享包的测试加文件编辑器插件的开发依赖 |
 
 ## 迁走
 

@@ -35,6 +35,7 @@ import * as uiSession from '@deepseek-ai/dsh-client-ui-session/client'
 import * as uiSessionStatus from '@deepseek-ai/dsh-client-ui-session-status/client'
 import * as uiSettings from '@deepseek-ai/dsh-client-ui-settings/client'
 import * as uiSidebar from '@deepseek-ai/dsh-client-ui-sidebar/client'
+import * as uiSidebarDocumentpreview from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 import * as uiSidebarRight from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import * as uiTheme from '@deepseek-ai/dsh-client-ui-theme/client'
 import * as uiTool from '@deepseek-ai/dsh-client-ui-tool/client'
@@ -82,6 +83,7 @@ export const VIEWER_PAGE_ROSTER: readonly ViewerPageRosterRow[] = [
   { id: '@deepseek-ai/dsh-client-ui-attachment', exports: uiAttachment },
   { id: '@deepseek-ai/dsh-client-ui-file-drag', exports: uiFileDrag },
   { id: '@deepseek-ai/dsh-client-ui-sidebar-right', exports: uiSidebarRight },
+  { id: '@deepseek-ai/dsh-client-ui-sidebar-documentpreview', exports: uiSidebarDocumentpreview },
   { id: '@deepseek-ai/dsh-client-ui-trajectory', exports: uiTrajectory },
   { id: '@deepseek-ai/dsh-client-ui-deliverables', exports: uiDeliverables },
   { id: '@deepseek-ai/dsh-client-ui-workspace', exports: uiWorkspace },
