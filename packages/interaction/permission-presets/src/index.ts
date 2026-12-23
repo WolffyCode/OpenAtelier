@@ -437,6 +437,19 @@ export class PermissionPresetService extends TypertRemoteService {
     return this.derive(this.permissionState(session))
   }
 
+  /**
+   * Remove a delegated approval pin without changing a recognized preset or widening the sandbox.
+   * @param session - a detached child becoming a regular session.
+   */
+  releaseDelegation(session: Session): void {
+    if (this.current(session) !== CUSTOM_PRESET) return
+    const { sandbox, approval } = this.permissionState(session)
+    if (approval !== 'never') return
+    const name = sandbox === 'workspace-write' ? 'workspace-write' : 'read-only'
+    const spec = this.specOf(name)
+    if (spec?.sandbox === name && spec.approval === 'ask') this.set(session, name)
+  }
+
   /** Resolve the preset for one folded knob state (the shared mathematics of `current` and the projection unit). */
   private derive(state: KnobState): string {
     const sandbox = state.sandbox ?? this.ctx.shell.sandboxMode

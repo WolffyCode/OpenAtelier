@@ -1450,6 +1450,9 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0327-A2 | `packages/api/session-controller/src/agent.ts` | 脱离后的子对话恢复时不再重设默认权限 |
+| 0327-A2 | `packages/interaction/permission-presets/src/index.ts` | 只解除没有对应预设的委派批准限制，保留沙箱级别 |
+| 0327-A2 | `packages/api/session-controller/tests/inherited-permissions.host.spec.ts` | 验证三种沙箱脱离后及用户改档后的落盘恢复 |
 | 0307-C1 | `.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.i18n.yaml` | 同步上游 CI 引用翻译记录 |
 | 0307-C1 | `.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.md` | 以文字标明上游 CI 配置已移除 |
 | 0307-C1 | `.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.zh.md` | 以文字标明上游 CI 配置已移除 |
