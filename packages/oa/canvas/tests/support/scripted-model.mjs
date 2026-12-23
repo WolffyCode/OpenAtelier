@@ -11,6 +11,10 @@ const scripts = {
   lost: ['subagent', { name: 'lost-child', description: 'Read the big fixture', prompt: 'Read fixtures/tree-big.json. (scenario-broken)' }],
   // A subagent whose answer is cut off.
   trimmed: ['subagent', { name: 'long-child', description: 'Copy the big fixture', prompt: 'Copy fixtures/tree-big.json. (scenario-limit)' }],
+  // A subagent that works on after its call returned.
+  errand: ['subagent', { name: 'busy-child', description: 'Count the fixtures', prompt: 'Count the fixtures. (scenario-slow)' }],
+  // A subagent that does not come to an end by itself.
+  endless: ['subagent', { name: 'held-child', description: 'Watch the fixtures', prompt: 'Watch the fixtures. (scenario-hold)' }],
   question: ['ask_user_question', { questions: [{
     id: 'choice', question: 'Pick a color', options: [{ label: 'Blue' }, { label: 'Green' }],
   }] }],
@@ -97,6 +101,7 @@ class CanvasModelScript extends LlmAdapter {
       }
     }
     if (text.includes('scenario-broken')) throw new LlmError('No quota is left', 'QUOTA')
+    if (text.includes('scenario-slow')) await delay(2000, undefined, { signal })
     const hold = text.includes('scenario-hold')
     let answer = 'script completed'
     if (text.includes('scenario-check-parent')) {

@@ -51,7 +51,7 @@ it('lists the subagents with their model and use, and opens the one that is aske
   status.set(new Map([['child', { running: true }]]))
   expect(changed).toHaveBeenCalled()
   const { tasks: [child, far] } = pills.getSnapshot()
-  expect(child).toMatchObject({ kind: 'subagent', title: 'Look around', detail: 'scout · deepseek-v4 · high · 41.2K', status: 'running' })
+  expect(child).toMatchObject({ kind: 'subagent', name: 'scout', title: 'Look around', detail: 'scout · deepseek-v4 · high · 41.2K', status: 'running' })
   expect(far).toMatchObject({ title: 'far-one', detail: '', status: 'completed' })
   expect(far?.view).toBeUndefined()
   await child?.view?.()

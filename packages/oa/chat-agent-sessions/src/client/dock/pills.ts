@@ -1,16 +1,21 @@
 /** What the pills above the composer show, the same for a conversation of any agent. */
 
-/** What says why a task ended before it was done though nobody stopped it, by its status. */
-export const CUT_SHORT = { 'output-limit': 'task.outputLimit', 'blocked': 'task.blocked' } as const
+/** What says how a task ended before it was done, by its status. One that failed says so in its own way. */
+export const CUT_SHORT = { 'stopped': 'task.stopped', 'output-limit': 'task.outputLimit', 'blocked': 'task.blocked' } as const
+
+/** How a task ended before it was done. */
+export type CutShort = keyof typeof CUT_SHORT
 
 /** A subagent or a background command. */
 export interface PillTask {
   readonly id: string
+  /** What the model calls a subagent of DSH's, unique in its conversation: the result of the call that started it tells no id. */
+  readonly name?: string
   readonly kind: 'subagent' | 'command'
   readonly title: string
   /** The kind of subagent, its model, strength and use, or the command itself; empty where nothing more is known. */
   readonly detail: string
-  readonly status: 'running' | 'completed' | 'failed' | 'stopped' | keyof typeof CUT_SHORT
+  readonly status: 'running' | 'completed' | 'failed' | CutShort
   readonly startedAt?: number
   readonly endedAt?: number
   /** The end of what it wrote, where that can be read while it is looked at. */
@@ -53,6 +58,15 @@ export interface PillFacts {
 
 /** A pill, by what it opens. */
 export type PillKey = 'goal' | 'agents' | 'scripts' | 'todos'
+
+/**
+ * Tell whether a task ended before it was done.
+ * @param status - how it stands.
+ * @returns whether something cut it short.
+ */
+export function isCutShort(status: PillTask['status']): status is CutShort {
+  return status in CUT_SHORT
+}
 
 /** What a conversation without any of it has. */
 export const NO_FACTS: PillFacts = { tasks: [], goal: undefined }

@@ -40,7 +40,7 @@ export function selectTask({ sessionId, session }: ComposerChainProps): TaskOwne
 }
 
 const DOTS = { running: 'ongoing', completed: 'done', failed: 'error', stopped: 'idle', 'output-limit': 'idle', 'blocked': 'idle' } as const
-const WORDS = { running: 'task.running', completed: 'task.done', failed: 'task.failed', stopped: 'task.stopped', ...CUT_SHORT } as const
+const WORDS = { running: 'task.running', completed: 'task.done', failed: 'task.failed', ...CUT_SHORT } as const
 
 function timeOf({ startedAt, endedAt }: PillTask, now: number): number | undefined {
   return startedAt === undefined ? undefined : (endedAt ?? now) - startedAt

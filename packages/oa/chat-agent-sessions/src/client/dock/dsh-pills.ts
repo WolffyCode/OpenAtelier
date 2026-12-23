@@ -33,6 +33,10 @@ async function carriedOut(change: Promise<GoalActionResult>): Promise<void> {
   if (!result.ok) throw /* plain-error: Shown to the user as it is. */ new Error(result.error.message)
 }
 
+function nameOf(entry: CatalogEntry): string | undefined {
+  return 'name' in entry ? entry.name : undefined
+}
+
 /** The model, strength and use of a subagent, as far as its Session tells. */
 function detailOf(entry: CatalogEntry, summary: SessionSummary | undefined): string {
   const { modelSelection, tokenUsage } = summary?.projectionValues ?? {}
@@ -41,7 +45,7 @@ function detailOf(entry: CatalogEntry, summary: SessionSummary | undefined): str
     ? 0
     : tokenUsage.uncachedInputTokens + tokenUsage.outputTokens + tokenUsage.cacheReadTokens + tokenUsage.cacheWriteTokens
   // Without a label the name is the title already.
-  const name = entry.label && 'name' in entry ? entry.name : undefined
+  const name = entry.label ? nameOf(entry) : undefined
   return [name, selection?.model, selection?.reasoningEffort, tokens === 0 ? undefined : TOKENS.format(tokens)]
     .filter(part => part !== undefined).join(' · ')
 }
@@ -102,9 +106,10 @@ export function dshPills(ctx: Context, session: SessionId): HostObservable<PillF
     const summary = sessions.list.getSnapshot().byId[entry.id]
     const isRunning = (uiSession.sessionStatus.getSnapshot().get(entry.id)?.running ?? summary?.running) === true
     const { mode } = entry
-    const title = entry.label || summary?.title || ('name' in entry ? entry.name : undefined) || entry.id
+    const name = nameOf(entry)
+    const title = entry.label || summary?.title || name || entry.id
     return {
-      id: entry.id, kind: 'subagent', title, detail: detailOf(entry, summary), ...progressOf(entry, summary, isUnsettled(entry.id, summary, isRunning)),
+      id: entry.id, ...name === undefined ? {} : { name }, kind: 'subagent', title, detail: detailOf(entry, summary), ...progressOf(entry, summary, isUnsettled(entry.id, summary, isRunning)),
       ...mode === 'external' ? {} : {
         view: () => {
           uiWorkspace.openSession({ parentSessionId: session, childSessionId: entry.id, mode })

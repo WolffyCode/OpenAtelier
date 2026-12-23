@@ -10,7 +10,7 @@ import { CliMark } from '@openatelier/ui-brand/client/icons'
 import { Failure, useAction } from '../extensions/action.tsx'
 import { durationWords } from './duration.ts'
 import type { OaPillsKey } from './locales.ts'
-import { CUT_SHORT, goalTime, type GoalPhase, type PillGoal, type PillTask } from './pills.ts'
+import { CUT_SHORT, goalTime, isCutShort, type GoalPhase, type PillGoal, type PillTask } from './pills.ts'
 import css from './PillDock.module.css'
 
 /** Copy of the pills. */
@@ -126,7 +126,7 @@ function TaskRow({ task, icon, detail, onPress, t }: {
 function detailOf({ status, detail }: PillTask, t: PillWords): ReactNode {
   const after = detail === '' ? '' : ` · ${detail}`
   if (status === 'failed') return <em>{t('agents.failed')}{after}</em>
-  return status === 'output-limit' || status === 'blocked' ? `${t(CUT_SHORT[status])}${after}` : detail
+  return isCutShort(status) ? `${t(CUT_SHORT[status])}${after}` : detail
 }
 
 /**
