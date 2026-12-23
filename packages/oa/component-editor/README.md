@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private plugin registers the `openatelier.editor` component kind and provides `ctx.editor`. A file tab shows one file of this computer: code, Markdown, images, PDF, HTML, Office documents, tables and plain text. The drawing is DSH's document preview. A file tab comes into being through `ctx.editor.open` alone; no grid, menu or **+** offers the kind.
+This private plugin registers the `openatelier.editor` component kind and provides `ctx.editor`. A file tab shows one file of this computer: code, Markdown, images, PDF, HTML, Office documents, tables and plain text. The drawing is DSH's document preview. A file tab comes into being through `ctx.editor.open` or a file link of a conversation; no grid, menu or **+** offers the kind.
 
 ## Table of Contents
 
@@ -45,6 +45,8 @@ if (opened.status !== 'rejected') {
 - `line` counts from 1, and a file already open goes to it. Anything but a whole number from 1 is refused as `invalid-line`.
 - `cardId` names the open card, on the canvas shown, that takes a file not open yet. When the canvas takes no tab, the answer is `no-card`.
 - `inNewCard` puts a file not open yet in a new card beside the focused one instead. `cardId` wins over it.
+- `goTo(tabId, line)` takes a file tab that is already there to a line, counted from 1. It is for a tab the canvas placed without `open`; a tab that is gone or a wrong line changes nothing.
+- A conversation's `openatelier.chat/code`, `openatelier.chat/document` and `openatelier.chat/image` links open in a file tab when their address holds an absolute path.
 - The answer's `status` is `opened` for a new tab and `revealed` for one that already showed the file.
 - A snapshot tells `tabId`, `path`, `title`, `type`, `status` (`loading`, `ready` or `failed`) and, when it failed, `failure`, whose `reason` is `missing`, `not-a-file` or `unavailable`.
 - `subscribe` calls its listener after each change of the snapshot, the tab's coming and going included, and not at once.

@@ -1,13 +1,15 @@
 /** A directory agent's conversation in the card every conversation is shown in, in the whole canvas window. */
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { cardSizes, resizeCard } from '../../canvas/tests/support/card-size.ts'
-import { cards, editor, focus, newChat, openCanvas, placeBarButtons, sessionsButton } from '../../canvas/tests/support/composition-window.ts'
+import {
+  addSecondCard, cards, editor, newChat, openCanvas, placeBarButtons, sessionsButton,
+} from '../../canvas/tests/support/composition-window.ts'
 
 const shots = process.env.OA_AGENT_SHOTS
 const support = join(import.meta.dirname, 'support')
@@ -37,13 +39,14 @@ function shownWhole(part: Locator): Promise<boolean> {
 }
 
 /** A window with a new conversation left to the scripted agent. */
-async function agentDraft(agent: object = {}, keepFirst = false) {
+async function agentDraft(agent: object = {}) {
   const window = await openCanvas('script', 'dark', [
     directory, { id: 'fixture-scripted-agent', name: join(support, 'scripted-agent.mjs'), config: agent },
   ])
   const { page } = window
   await newChat(page)
-  const card = keepFirst ? page.locator(cards).first() : page.locator(cards).last()
+  // The canvas orders its cards by their random ids, so a place among them stops naming this one once another opens.
+  const card = page.locator(`[data-oa-card="${await page.locator(cards).getAttribute('data-oa-card') ?? ''}"]`)
   const picker = card.locator('[data-model-picker]')
   await picker.click()
   if ('connected' in agent || 'standard' in agent) {
@@ -438,13 +441,10 @@ it('goes on over another connection of the agent, on its own model', async () =>
 })
 
 it('starts every new conversation on the connection set as the default, also after another was used, and says what is wrong with it', async () => {
-  const { page, say } = await agentDraft({ standard: true })
+  const { page, card, say } = await agentDraft({ standard: true })
   await say('edit the note')
-  await page.locator(cards).last().getByText('The note now says card.').waitFor()
-  await newChat(page)
-  // The canvas orders its cards by id, so the new one is known by having the keyboard.
-  const id = await page.locator(cards).filter({ has: page.locator(focus) }).getAttribute('data-oa-card')
-  const next = page.locator(`[data-oa-card="${String(id)}"]`)
+  await card.getByText('The note now says card.').waitFor()
+  const { second: next } = await addSecondCard(page)
   await next.locator('[data-model-picker]').click()
   await next.getByRole('menuitemradio', { name: 'Fixture' }).click()
   await expect.poll(() => next.getByRole('menuitemradio', { name: /Relay/u }).getAttribute('aria-checked')).toBe('true')
@@ -756,7 +756,7 @@ function crowdedIn(card: Parameters<typeof resizeCard>[1]): Promise<string[]> {
 }
 
 it('lets a command through from now on with the rule in sight, and carries out or refuses a plan', async () => {
-  const { page, card, say, settled } = await agentDraft({}, true)
+  const { page, card, say, settled } = await agentDraft()
   await say('lasting permission')
   await card.getByRole('combobox', { name: 'Ways to allow' }).selectOption('project')
   await expect.poll(() => shownWhole(card.getByText('Bash(npm test:*)'))).toBe(true)
@@ -1152,32 +1152,65 @@ it('loads no image of a plan by itself either, though its card takes the place o
   expect(asked).toEqual(['/progress.svg'])
 })
 
+/** The card, told by its id, that something opened from a conversation came into. */
+async function cardOf(page: Page, content: Locator): Promise<Locator> {
+  await content.waitFor()
+  const id = await content.evaluate(element => element.closest('[data-oa-card]')?.getAttribute('data-oa-card'))
+  return page.locator(`[data-oa-card="${id ?? ''}"]`)
+}
+
 it('links file positions, folders and a local web page to one companion card', async () => {
-  const { page, say, settled } = await agentDraft()
+  const { page, card, say, settled } = await agentDraft()
   await page.route('http://localhost:5173/**', route => route.fulfill({ body: 'Local preview', contentType: 'text/html' }))
   await say('links')
-  const source = page.getByText('source', { exact: true }).first()
+  const source = card.getByText('source', { exact: true })
   await source.waitFor({ timeout: 15_000 })
   await settled()
   await source.click()
-  const preview = page.locator('[data-oa-editor]')
-  await preview.waitFor()
-  const tab = preview.locator('xpath=ancestor::*[@data-oa-card]').first()
-  const id = await tab.getAttribute('data-oa-card')
-  await expect.poll(() => shownWhole(preview.getByText('line160', { exact: true }).first())).toBe(true)
+  const linked = await cardOf(page, page.locator('[data-oa-editor]'))
+  await expect.poll(() => linked.getByText('line160', { exact: true }).evaluateAll(lines => lines.length)).toBeGreaterThan(0)
+  await expect.poll(() => shownWhole(linked.locator('[data-oa-editor]').getByText('line160', { exact: true }).last())).toBe(true)
   await shoot(page, 'link-file')
-  await page.getByText('folder', { exact: true }).first().click()
-  const linked = page.locator(`[data-oa-card="${id}"]`)
+  await card.getByText('folder', { exact: true }).click()
   await linked.locator('[data-oa-files-change]').waitFor()
   await shoot(page, 'link-folder')
-  await page.getByText('local', { exact: true }).first().click()
+  await card.getByText('local', { exact: true }).click()
   await linked.locator('[data-oa-browser]').waitFor()
   await shoot(page, 'link-browser')
   expect(await page.locator(cards).count()).toBe(2)
 })
 
-it('leaves a repeated command in the linked terminal for Enter', async () => {
-  const { page, card, say, settled } = await agentDraft()
+it('shows a waiting plan beside its conversation for as long as it waits, and says so once it was handled', async () => {
+  const { page, card, say, settled, restart } = await agentDraft()
+  await say('plan the change')
+  await card.getByRole('button', { name: 'Enlarge' }).click()
+  const beside = await cardOf(page, page.locator('[data-plan-preview]'))
+  const text = beside.getByText('Step 12 of the plan', { exact: false })
+  await text.waitFor()
+  await page.locator('[data-oa-canvas-name]').click()
+  await page.getByRole('option', { name: /^New canvas/u }).click()
+  await page.locator('[data-oa-canvas-naming]').getByRole('textbox').press('Enter')
+  await page.locator('[data-oa-canvas-name]').filter({ hasText: 'Canvas 2' }).waitFor()
+  await beside.waitFor({ state: 'detached' })
+  await page.locator('[data-oa-canvas-name]').click()
+  await page.locator('[data-oa-canvas-row]').filter({ hasText: 'Canvas 1' }).click()
+  await text.waitFor()
+  await page.reload()
+  await text.waitFor()
+  await shoot(page, 'plan-after-reload')
+  await card.getByRole('button', { name: 'Reject' }).click()
+  await settled()
+  const handled = beside.getByText('This plan has already been handled')
+  await handled.waitFor()
+  await shoot(page, 'plan-handled')
+  await restart()
+  await handled.waitFor()
+})
+
+/** Run the recorded `seq 9000` again from its menu, in a home whose shell starts with `startup`. */
+async function runAgain(startup: string) {
+  const { page, card, say, settled, sandbox } = await agentDraft()
+  for (const file of ['.zshrc', '.bashrc']) writeFileSync(join(sandbox.home, file), startup)
   await say('tools')
   await card.getByText('Every tool was tried.').waitFor()
   await settled()
@@ -1191,7 +1224,28 @@ it('leaves a repeated command in the linked terminal for Enter', async () => {
   await again.click()
   const terminal = page.locator('[data-oa-terminal]')
   await terminal.waitFor()
+  return { page, terminal }
+}
+
+it('leaves a repeated command at the prompt once, for Enter, and never in answer to a startup question', async () => {
+  const { page, terminal } = await runAgain('read -k1 "answer?Update? [y/N] "\necho "answered=$answer"\n')
+  await expect.poll(() => terminal.innerText()).toContain('Update?')
+  await terminal.locator('.xterm-screen').click()
+  await page.keyboard.press('n')
   await expect.poll(() => terminal.innerText()).toContain('seq 9000')
-  expect(await terminal.innerText()).not.toContain('8999')
+  const shown = await terminal.innerText()
+  expect(shown).toContain('answered=n')
+  expect(shown.split('seq 9000')).toHaveLength(2)
+  expect(shown).not.toContain('8999')
   await shoot(page, 'link-terminal')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => terminal.innerText()).toContain('8999')
+})
+
+it('offers to copy a repeated command when the shell shows no prompt', async () => {
+  const { page, terminal } = await runAgain('read "answer?Name? "\n')
+  await terminal.getByText('The shell showed no prompt in time').waitFor({ timeout: 20_000 })
+  expect(await terminal.locator('.xterm-screen').innerText()).not.toContain('seq 9000')
+  await terminal.getByRole('button', { name: 'Copy command' }).waitFor()
+  await shoot(page, 'link-terminal-copy')
 })
