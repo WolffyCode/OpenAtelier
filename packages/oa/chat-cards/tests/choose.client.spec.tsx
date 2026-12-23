@@ -66,7 +66,7 @@ describe('taking an option', () => {
   const t = (key: string, params: Record<string, unknown> = {}) => key === 'taking' ? `Use ${String(params.name)}.` : key
   const show = (data = choice(), laterMessages: readonly string[] = [], isTaken = true) => {
     const send = vi.fn(() => Promise.resolve(isTaken))
-    const actions: ChatCardActions = { send, openFile: () => {}, openUrl: () => {} }
+    const actions: ChatCardActions = { projectContent: async () => undefined, send, openFile: () => {}, openUrl: () => {} }
     render(<ChooseCard data={data} actions={actions} sessionId={'test' as SessionId} isLatest isWriting={false} laterMessages={laterMessages} run={undefined} notes={[]} t={t} />)
     return send
   }

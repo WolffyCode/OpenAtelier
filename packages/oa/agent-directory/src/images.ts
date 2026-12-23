@@ -1,5 +1,6 @@
 /** Images of a conversation, read from this Host's files for its owner. */
 import { constants, type FileHandle, open, realpath } from 'node:fs/promises'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ConversationFrame, ImageBlock, PromptBlock, Row } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
@@ -99,4 +100,37 @@ export class ShownImages {
     for (const uri of uris) known.add(uri)
     this.shown.set(id, known)
   }
+}
+
+/**
+ * Read a bounded attachment or source excerpt from the Session's project.
+ * @param cwd - directory from the live host binding.
+ * @param name - absolute or project-relative path.
+ * @param part - image, report, or one-based line number.
+ * @param signal - lifetime of the requesting view.
+ * @returns a raster data URL or plain text.
+ */
+export async function projectContent(cwd: string, name: string, part: 'image' | 'report' | number, signal: AbortSignal): Promise<string> {
+  if (!name || !isAbsolute(cwd) || typeof part === 'number' && (!Number.isSafeInteger(part) || part < 1)) throw failure('invalid')
+  const root = await realpath(cwd)
+  const path = await realpath(resolve(root, name))
+  const local = relative(root, path)
+  if (!local || local === '..' || local.startsWith('..' + sep) || isAbsolute(local)) throw failure('not-found')
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  try {
+    if (await realpath(path) !== path) throw failure('not-found')
+    if (part === 'image') {
+      const image = await read(file, signal)
+      return `data:${image.mimeType};base64,${image.data}`
+    }
+    const stats = await file.stat()
+    if (!stats.isFile() || stats.size > 1_000_000) throw failure('not-found')
+    const buffers: Buffer[] = []
+    for await (const chunk of file.createReadStream({ signal, end: 1_000_000, autoClose: false })) buffers.push(chunk as Buffer)
+    const bytes = Buffer.concat(buffers)
+    if (bytes.length > 1_000_000 || bytes.includes(0)) throw failure('not-found')
+    const body = bytes.toString('utf8')
+    if (part === 'report') return body
+    return body.split(/\r?\n/u).slice(Math.max(0, part - 3), part + 2).map(line => line.slice(0, 600)).join('\n')
+  } finally { await file.close() }
 }

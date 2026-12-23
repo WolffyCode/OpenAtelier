@@ -3,6 +3,7 @@
   "compilerOptions": { "rootDir": "src", "outDir": "lib/types" },
   "include": ["src"],
   "references": [
+    { "path": "../chat-agent-sessions" },
     { "path": "../../../vendor/cordis" },
     { "path": "../../core/session" },
     { "path": "../../util/values" },

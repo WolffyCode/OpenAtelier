@@ -40,6 +40,13 @@ export type FenceReading<Data> =
 
 /** What a card can do besides showing its data. */
 export interface ChatCardActions {
+  /** Load project content.
+   * @param path - file under this Session's directory.
+   * @param part - image, report or source line number.
+   * @param signal - view cancellation.
+   * @returns a raster data URL, text, or nothing if unavailable.
+   */
+  projectContent(path: string, part: 'image' | 'report' | number, signal: AbortSignal): Promise<string | undefined>
   /**
    * Send a message as the user, after the running turn if there is one.
    * @param text - the whole message.

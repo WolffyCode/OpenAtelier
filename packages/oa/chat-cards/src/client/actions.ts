@@ -1,4 +1,5 @@
 /** What cards can do in one conversation: send as the user, open a file, open a page. */
+import type {} from '@openatelier/chat-agent-sessions/client/service'
 import type { Context } from '@deepseek-ai/cordis'
 import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-browser/client'
@@ -14,6 +15,9 @@ import type { ChatCardActions } from '../contract.ts'
  */
 export function cardActions(ctx: Context, sessionId: SessionId): ChatCardActions {
   return {
+    projectContent(path, part, signal) {
+      return ctx.agentSessions.projectContent(sessionId, path, part, signal)
+    },
     async send(text) {
       const session = ctx.sessions.binding(sessionId)?.session
       if (session === undefined) return false

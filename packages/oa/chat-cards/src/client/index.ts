@@ -17,6 +17,8 @@ import { flowCard } from './cards/flow/Flow.tsx'
 import { flowWords } from './cards/flow/locales.ts'
 import { benchCard } from './cards/bench/Bench.tsx'
 import { benchWords } from './cards/bench/locales.ts'
+import { resultsCards } from './cards/results/Results.tsx'
+import { resultsWords } from './cards/results/locales.ts'
 import { chooseCard } from './cards/choose/index.ts'
 import { chooseWords } from './cards/choose/locales.ts'
 import { NOTES_LANGUAGE } from './model/notes.ts'
@@ -27,7 +29,7 @@ import type { CardPlaceInjected } from './view/place.ts'
 import { TurnCards } from './view/TurnCards.tsx'
 
 /** Window services the plugin uses. */
-export const inject = ['slots', 'sessions', 'uiConversation', 'sidebarRight', 'locale']
+export const inject = ['slots', 'agentSessions', 'sessions', 'uiConversation', 'sidebarRight', 'locale']
 
 /** The cards stand before the changed files. */
 const TURN_CARDS_ORDER = -10
@@ -52,6 +54,8 @@ export function apply(ctx: Context): void {
   ctx.effect(() => registry.register(flowCard), 'chat cards: flow')
   ctx.effect(() => ctx.locale.register(benchCard.locale, benchWords), 'chat cards: bench words')
   ctx.effect(() => registry.register(benchCard), 'chat cards: bench')
+  ctx.effect(() => ctx.locale.register('oaResults', resultsWords), 'chat cards: results words')
+  for (const card of resultsCards) ctx.effect(() => registry.register(card), card.id)
   const bindWords = (namespace: string): Translate => ctx.locale.bind(namespace)
   const inject = (sessionId: SessionId): CardPlaceInjected => ({
     sessionId, hooks: { cardReader: registry.reader, language: ctx.locale }, bindWords, actions: cardActions(ctx, sessionId),

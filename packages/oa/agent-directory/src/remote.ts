@@ -202,6 +202,18 @@ export class Conversations extends TypertRemoteService implements Conversation {
     return this.host.act(ref, 'search', signal, (channel, native, scope) => channel.search?.(native, input, scope))
   }
 
+  /** Read an image or source lines for a local conversation.
+   * @param ref - existing conversation.
+   * @param path - project file.
+   * @param part - content to return.
+   * @param signal - request lifetime.
+   * @returns plain text or raster data.
+   */
+  @Remote
+  async projectContent(ref: SessionRef, path: string, part: 'image' | 'report' | number, signal: AbortSignal): Promise<string> {
+    return this.host.projectContent(ref, path, part, signal)
+  }
+
   @Remote
   async image(ref: SessionRef, uri: string, signal: AbortSignal): Promise<ImageBlock> {
     return this.host.image(ref, uri, signal)
