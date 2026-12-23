@@ -1576,6 +1576,13 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-E00 | `docs/subsystems/permission-presets.md` | 由 gen-cordis-catalog 更新：权限档和定时任务的新接口 |
+| 0328-E00 | `docs/subsystems/permission-presets.zh.md` | 由 gen-cordis-catalog 更新：权限档和定时任务的新接口 |
+| 0328-E00 | `docs/subsystems/schedule.md` | 由 gen-cordis-catalog 更新：权限档和定时任务的新接口 |
+| 0328-E00 | `docs/subsystems/schedule.zh.md` | 由 gen-cordis-catalog 更新：权限档和定时任务的新接口 |
+| 0328-E00 | `packages/feedback/README.md` | 摘要控制在 100 个词以内 |
+| 0328-E00 | `packages/feedback/README.i18n.yaml` | 更新双语校验记录 |
+| 0328-E00 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 行内代码里像文件的名字也能点，用例跟上 |
 | 0327-A3T | `packages/schedule/schedule/src/runtime.ts` | 权限不可用时按任务不可用报告并停止投递 |
 | 0327-A4T | `packages/api/session-controller/src/commands.ts` | 引入持久化会话权限投影声明 |
 | 0328-E0 | `packages/api/session-controller/src/commands.ts` | 权限投影声明改从包的主入口引入，构建才认得到 |
@@ -2746,6 +2753,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 0328-E00 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：权限档和定时任务的新接口 |
 | 0307-P1 | `pnpm-lock.yaml` | 私有身份包 |
 | 0307-P1 | `docs/config-catalog.md` | 私有身份包的 ESM 源入口 |
 | 0307-P1 | `docs/config-catalog.zh.md` | 私有身份包的 ESM 源入口 |
