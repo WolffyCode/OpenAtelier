@@ -228,7 +228,7 @@ export class AgentSessions implements SessionSource {
    * @param task - the subagent.
    * @returns its id in `ctx.sessions`.
    */
-  openTask(owner: SessionId, task: Task): SessionId {
+  openTask(owner: SessionId, task: Pick<Task, 'id' | 'title'>): SessionId {
     const id = this.tasks.open(owner, task)
     this.publish()
     return id

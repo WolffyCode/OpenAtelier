@@ -124,6 +124,21 @@
     },
     {
       "path": "../chat-content-embedded/tsconfig.ids.json"
+    },
+    {
+      "path": "../../api/job-controller/tsconfig.client.json"
+    },
+    {
+      "path": "../../client/ui-goal"
+    },
+    {
+      "path": "../../goal/goal"
+    },
+    {
+      "path": "../../subagent/subagent"
+    },
+    {
+      "path": "../../llm/token-meter"
     }
   ]
 }

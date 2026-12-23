@@ -667,13 +667,13 @@ test.skipIf(!isEnabled)('as a subagent of a Session that asks, only some modes o
         kinds.push(request.detail.kind)
         await host.respond(ref, request.requestId, { kind: 'permission', optionId: `${request.requestId}:allow` }, signal)
       }
-      const task = session().tasks?.find(({ agentName }) => agentName === name)
+      const task = session().tasks?.find(({ detail }) => detail.startsWith(name))
       return conversation.users() > before && task !== undefined && task.status !== 'running' && !session().turn && (await status()) !== 'running'
     }, replyMs, `the work of ${name}`)
     run.record('subagent', { name, kinds, made: existsSync(file), ran: existsSync(ran) })
     if (mode === 'dontAsk') {
       // It did try: that nothing was asked and nothing made would be so without a try as well.
-      const task = session().tasks?.find(({ agentName }) => agentName === name)
+      const task = session().tasks?.find(({ detail }) => detail.startsWith(name))
       const calls = await callsIn(host.followTask(ref, task!.id, undefined, signal))
       run.record('refused', calls)
       assert.ok(calls.some(({ tool, status: outcome }) => tool === 'Write' && outcome === 'failed'))

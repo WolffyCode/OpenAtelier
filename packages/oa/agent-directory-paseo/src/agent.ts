@@ -135,15 +135,14 @@ export interface PaseoAgent {
    */
   readonly plansKeepMode?: true
   /**
-   * How it is given a goal, for an agent that then goes on by itself in the mode it was told last (goals.ts): the command,
-   * what follows it to pause or end the goal or to do nothing (`quiet`), and what it answers when it paused, and without a goal.
+   * How it is given a goal (goals.ts): the command, and what follows it to end the goal. With `pauses` its `pause` and
+   * `resume` are understood as well, no such command starts a turn, and the agent goes on by itself in the mode it was told
+   * last. `pauses` tells what it answers when it paused, and when it has no goal.
    */
   readonly goals?: {
     readonly command: string
-    readonly pause: string
-    readonly quiet: readonly string[]
-    readonly paused: string
-    readonly none: RegExp
+    readonly clear: readonly string[]
+    readonly pauses?: { readonly paused: string; readonly none: RegExp }
   }
   /** The parts of an agent plugin it takes. With `converted` MCP servers they are given to it apart from the plugin. */
   readonly pluginParts: readonly PartSupport[]

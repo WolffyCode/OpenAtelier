@@ -47,11 +47,11 @@ function idOf(id: TaskId, prefix: string): string {
 /** @param subagent A subagent as the daemon describes it.
  * @returns It as the reader sees it.
  */
-function subagentEntry({ id, parentSubagentId, title, description, status, createdAt, updatedAt }: Subagent): Task {
+function subagentEntry({ id, parentSubagentId, title, subtitle, description, status, createdAt, updatedAt }: Subagent): Task {
   return {
     id: subagentTask(id), kind: 'subagent', status: statuses[status],
     ...(parentSubagentId == null ? {} : { parentId: subagentTask(parentSubagentId) }),
-    title: description ?? title ?? '', agentName: title ?? '',
+    title: description ?? title ?? '', detail: subtitle ?? title ?? '',
     startedAt: Date.parse(createdAt), ...(status === 'running' ? {} : { endedAt: Date.parse(updatedAt) }),
     actions: status === 'running' ? ['follow-task'] : ['follow-task', 'archive-task'],
   }
@@ -62,7 +62,8 @@ function subagentEntry({ id, parentSubagentId, title, description, status, creat
  */
 function commandEntry({ id, description, command, startedAt, canStop, stopToken }: BackgroundItem): Task {
   return {
-    id: brandString<TaskId>(commandPrefix + id), kind: 'command', title: description ?? command ?? '', agentName: '', status: 'running',
+    id: brandString<TaskId>(commandPrefix + id), kind: 'command', title: description ?? command ?? '',
+    detail: description == null ? '' : command ?? '', status: 'running',
     startedAt: Date.parse(startedAt), actions: canStop === true && stopToken !== undefined ? ['stop-task'] : [],
   }
 }

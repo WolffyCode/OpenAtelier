@@ -13,7 +13,7 @@ const shots = process.env.OA_AGENT_SHOTS
 const support = join(import.meta.dirname, 'support')
 /** The product's directory listing the scripted agent in place of the installed ones. */
 const directory = { id: 'oa-agent-directory', config: { agents: [
-  { id: 'builtin:deepseek', label: 'Own' }, { id: 'fixture-agent', label: 'Fixture' },
+  { id: 'builtin:deepseek', label: 'Own' }, { id: 'fixture-agent', label: 'Fixture', icon: 'claude' },
 ] } }
 
 type Page = Awaited<ReturnType<typeof openCanvas>>['page']
@@ -547,37 +547,55 @@ it('sends pasted and picked images, shows them again after a reload, and has the
   await settled()
 })
 
-it('lists what runs beside the conversation, opens a subagent to look at, stops it and puts it away', async () => {
+it('shows what runs beside the conversation as pills, opens a subagent to look at, stops it and puts it away', async () => {
   const { page, card, say, settled } = await agentDraft()
   await say('/tasks')
   await card.getByText('There are no subagents or background commands').waitFor()
   await say('delegate it')
   await card.getByText('Two things go on beside this.').waitFor()
   await settled()
-  // The line that started it leads to it as well, folded away with the work of the turn.
+  // The step that started it leads to it as well, folded away with the work of the turn.
   await card.getByText(/^Completed in/u).last().click()
   const call = card.locator('[data-oa-task-call]')
   await card.getByText('Coordinated subagents').click()
-  await call.getByRole('button', { name: 'View' }).waitFor()
+  await call.getByText('Find the notes').waitFor()
   await call.scrollIntoViewIfNeeded()
   await shoot(page, '54-task-call')
-  const strip = card.locator('[data-oa-tasks]')
-  await strip.getByRole('button', { name: '2 running in the background' }).click()
+  const pills = card.locator('[data-oa-pills]')
+  const agents = pills.locator('[data-oa-pill=agents]')
+  const scripts = pills.locator('[data-oa-pill=scripts]')
+  expect(await agents.innerText()).toBe('1 subagents running')
   for (const size of cardSizes) {
     await resizeCard(page, card, size)
-    await shoot(page, `55-tasks-${String(size.width)}`)
+    await agents.click()
+    const panel = pills.locator('[data-oa-pill-panel=agents]')
+    await expect.poll(() => shownWhole(panel)).toBe(true)
+    await shoot(page, `55-agents-${String(size.width)}`)
+    await scripts.click()
+    await panel.waitFor({ state: 'hidden' })
+    await expect.poll(() => shownWhole(pills.locator('[data-oa-pill-panel=scripts]'))).toBe(true)
+    await shoot(page, `55-scripts-${String(size.width)}`)
+    await page.keyboard.press('Escape')
+    await pills.locator('[data-oa-pill-panel]').waitFor({ state: 'hidden' })
   }
   await resizeCard(page, card, { width: 440, height: 360 })
-  const finder = strip.locator('[data-oa-task=subagent]')
-  await strip.locator('[data-oa-task=command]').getByRole('button', { name: 'Stop' }).click()
-  await strip.getByRole('button', { name: '1 running in the background' }).waitFor()
-  await finder.getByRole('button', { name: 'View' }).click()
+  await scripts.click()
+  const command = pills.locator('[data-oa-task=command]')
+  await command.getByText('npm run dev').waitFor()
+  await command.hover()
+  await command.getByRole('button', { name: 'Stop' }).click()
+  await scripts.waitFor({ state: 'hidden' })
+  await agents.click()
+  const finder = pills.locator('[data-oa-task=subagent]')
+  await finder.getByText('Explore · Haiku 5.5 · Medium · 66.5k tokens').waitFor()
+  await finder.getByRole('button', { name: /^Find the notes/u }).click()
   await expect.poll(() => page.locator(cards).count()).toBe(2)
   // The page keeps the cards in the order they were last used, not the order they were opened in.
   const child = page.locator(cards).filter({ has: page.locator('[data-oa-task-bar]') })
   await child.getByText('There are two notes.').waitFor()
   const bar = child.locator('[data-oa-task-bar]')
-  await bar.getByText('It can only be read').waitFor()
+  await bar.getByText('Subagent, read only').waitFor()
+  await bar.getByText('Running').waitFor()
   expect(await child.locator(editor).isVisible()).toBe(false)
   await shoot(page, '56-subagent')
   // It is not another conversation of the user's.
@@ -587,13 +605,77 @@ it('lists what runs beside the conversation, opens a subagent to look at, stops 
   expect(await recent.getByText('Find the notes').count()).toBe(0)
   await page.keyboard.press('Escape')
   await bar.getByRole('button', { name: 'Stop' }).click()
-  await bar.getByRole('button', { name: 'Stop' }).waitFor({ state: 'hidden' })
+  await bar.getByText('Stopped').waitFor()
   await page.reload()
   await child.getByText('There are two notes.').waitFor()
   const owner = page.locator(cards).filter({ hasNot: page.locator('[data-oa-task-bar]') })
-  await owner.getByRole('button', { name: '1 finished' }).click()
-  await owner.locator('[data-oa-task=subagent]').getByRole('button', { name: 'Put away' }).click()
-  await owner.locator('[data-oa-tasks]').waitFor({ state: 'hidden' })
+  await owner.locator('[data-oa-pill=agents]').click()
+  await owner.getByRole('button', { name: 'Clear finished subagents' }).click()
+  await owner.locator('[data-oa-pills]').waitFor({ state: 'hidden' })
+})
+
+it('has room for every pill at once, and marks the agent at work by its own mark', async () => {
+  const { page, card, say } = await agentDraft()
+  await say('survey the tree')
+  const pills = card.locator('[data-oa-pills]')
+  await pills.locator('[data-oa-pill=goal]').waitFor()
+  expect(await pills.locator('[data-oa-pill]').evaluateAll(all => all.map(pill => pill.getAttribute('data-oa-pill')))).toEqual(['goal', 'agents', 'scripts', 'todos'])
+  expect(await pills.locator('[data-oa-pill=agents]').innerText()).toMatch(/2 subagents running\s*1 failed/u)
+  await card.getByText('Add the tests failed: fixtures/tree-big.json was not found').waitFor()
+  const running = card.locator('[data-chat-running]')
+  await running.getByText(/^Working for/u).waitFor()
+  expect(await running.locator('[data-oa-icon]').count()).toBe(1)
+  for (const size of [{ width: 1000, height: 720 }, ...cardSizes]) {
+    await resizeCard(page, card, size)
+    await shoot(page, `59-all-${String(size.width)}`)
+    for (const key of ['goal', 'agents', 'scripts', 'todos']) {
+      await pills.locator(`[data-oa-pill=${key}]`).click()
+      await expect.poll(() => shownWhole(pills.locator(`[data-oa-pill-panel=${key}]`))).toBe(true)
+      await shoot(page, `59-${key}-${String(size.width)}`)
+    }
+    await page.keyboard.press('Escape')
+  }
+  // The key closed the panel alone: the turn goes on.
+  await running.getByText(/^Working for/u).waitFor()
+})
+
+it('keeps the goal in a pill of its own beside the to-dos, and has it changed, paused and ended there', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await say('edit the note')
+  await card.getByText('The note now says card.').waitFor()
+  await settled()
+  const pills = card.locator('[data-oa-pills]')
+  const todos = pills.locator('[data-oa-pill=todos]')
+  expect(await todos.innerText()).toBe('To-dos 1/2')
+  await todos.click()
+  const list = pills.locator('[data-oa-pill-panel=todos]')
+  await list.getByText('Change it').waitFor()
+  expect(await list.locator('[data-status=completed]').innerText()).toBe('Read the note')
+  await shoot(page, '57-todos')
+  await say('/goal every note says card')
+  const goal = pills.locator('[data-oa-pill=goal]')
+  await goal.getByText('every note says card').waitFor()
+  await goal.click()
+  const panel = pills.locator('[data-oa-pill-panel=goal]')
+  await panel.getByText('Ongoing goal').waitFor()
+  for (const size of cardSizes) {
+    await resizeCard(page, card, size)
+    await expect.poll(() => shownWhole(panel)).toBe(true)
+    await shoot(page, `58-goal-${String(size.width)}`)
+  }
+  await panel.getByRole('button', { name: 'Pause goal' }).click()
+  await panel.getByText('Paused goal').waitFor()
+  await goal.getByText('Paused').waitFor()
+  await panel.getByRole('button', { name: 'Edit goal' }).click()
+  await expect.poll(() => card.locator(editor).innerText()).toBe('/goal every note says card')
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(' twice')
+  await page.keyboard.press('Enter')
+  await goal.getByText('every note says card twice').waitFor()
+  await goal.click()
+  await panel.getByText('Ongoing goal').waitFor()
+  await panel.getByRole('button', { name: 'Clear goal' }).click()
+  await goal.waitFor({ state: 'hidden' })
 })
 
 it('sends no waiting message along while an approval is open, which would refuse it', async () => {
@@ -864,7 +946,7 @@ it('takes the answer to a question, shows an edit with its to-dos, stops a turn 
   await settled()
   await say('edit the note')
   await card.getByText('The note now says card.').waitFor()
-  await card.getByTestId('todo-panel').waitFor()
+  await card.locator('[data-oa-pill=todos]').waitFor()
   await settled()
   await shoot(page, '6-edit')
   await say('hold on')

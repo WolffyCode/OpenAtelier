@@ -827,6 +827,23 @@ export interface Usage {
   readonly cost?: { readonly amount: number; readonly currency: string }
 }
 
+/**
+ * What the agent keeps working towards, as it was set, changed, paused and ended through this Session. Whether it was
+ * reached the agent does not tell, so it stays until the user ends it.
+ */
+export interface Goal {
+  /** The name of the command that sets another one, or changes this one with `clear`, `pause` and `resume` after it. */
+  readonly command: string
+  readonly text: string
+  readonly phase: 'active' | 'paused'
+  /** Time it was active for before `since`, in milliseconds. */
+  readonly usedMs: number
+  /** Since when it is active, absent while it is paused. */
+  readonly since?: number
+  /** The agent takes `pause` and `resume`. */
+  readonly canPause: boolean
+}
+
 /** A subagent or a command left running in the background. */
 export interface Task {
   readonly id: TaskId
@@ -834,8 +851,11 @@ export interface Task {
   /** The subagent that started it. Absent when the Session itself did. */
   readonly parentId?: TaskId
   readonly title: string
-  /** The kind of subagent, or empty. */
-  readonly agentName: string
+  /**
+   * More about it, in the agent's words: the kind of subagent with its model, strength and tokens, or the command `title`
+   * describes. Empty when there is no more to say.
+   */
+  readonly detail: string
   readonly status: 'running' | 'completed' | 'failed' | 'stopped'
   readonly startedAt?: number
   readonly endedAt?: number
@@ -877,6 +897,8 @@ export interface SessionState {
   readonly modeWaits?: { readonly turn: TurnId; readonly isStricter: boolean } | null
   /** When the agent's goal was paused because the mode changed, null once the user has gone on. */
   readonly goalPausedAt?: number | null
+  /** Null while the Session has none. */
+  readonly goal?: Goal | null
   readonly tasks?: readonly Task[]
   readonly plugins?: readonly SessionPlugin[]
   /** The agent's own servers are not among them. */

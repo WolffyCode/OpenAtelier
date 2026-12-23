@@ -85,7 +85,7 @@ export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = 
     // told the mode with each turn's start (buildTurnStartParams).
     plansKeepMode: true,
     // Paseo 0.22.2 parseGoalSubcommand and executeGoalSubcommand; Codex's own refusal without a goal (ext/goal/src/api.rs).
-    goals: { command: 'goal', pause: 'pause', quiet: ['', 'pause', 'clear'], paused: 'Goal paused.', none: /no goal exists/u },
+    goals: { command: 'goal', clear: ['clear'], pauses: { paused: 'Goal paused.', none: /no goal exists/u } },
     commands: appCommands,
     hiddenCommands: [],
     pluginParts,

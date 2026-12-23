@@ -11,7 +11,7 @@ import type { SessionOutboundMessage } from '@getpaseo/protocol/messages'
 import type { PaseoAgent, PermissionRequest } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, QueueState, TimelineEntry, TimelineMatches, TimelinePage } from './client.ts'
 import { ProviderFailure } from './failure.ts'
-import { goalPausedAt } from './goals.ts'
+import { goalPausedAt, goalShown } from './goals.ts'
 import { pendingOf } from './interactions.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
@@ -365,10 +365,12 @@ export class PaseoTimeline {
    */
   private async settings(
     guard: Guard<Client>, agent: AgentSnapshot,
-  ): Promise<Pick<SessionState, 'config' | 'usage' | 'modeWaits' | 'goalPausedAt'> & Brought> {
+  ): Promise<Pick<SessionState, 'config' | 'usage' | 'modeWaits' | 'goalPausedAt' | 'goal'> & Brought> {
     const usage = usageOf(agent.lastUsage)
     const { options, launches } = this.parts
-    const goal = this.agent.goals === undefined ? {} : { goalPausedAt: goalPausedAt(agent.metadata) }
+    const goal = this.agent.goals === undefined
+      ? {}
+      : { goalPausedAt: goalPausedAt(agent.metadata), goal: goalShown(this.agent, agent.metadata) }
     const modeWaits = options.modeWaits(agent)
     const config = await options.read(guard, agent)
     return { modeWaits, config, ...await launches.shown(agent.metadata), ...(usage ? { usage } : {}), ...goal }

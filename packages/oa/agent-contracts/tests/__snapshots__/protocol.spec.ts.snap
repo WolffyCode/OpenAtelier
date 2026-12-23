@@ -863,12 +863,20 @@ export interface Usage {
         readonly currency: string;
     };
 }
+export interface Goal {
+    readonly command: string;
+    readonly text: string;
+    readonly phase: 'active' | 'paused';
+    readonly usedMs: number;
+    readonly since?: number;
+    readonly canPause: boolean;
+}
 export interface Task {
     readonly id: TaskId;
     readonly kind: 'subagent' | 'command';
     readonly parentId?: TaskId;
     readonly title: string;
-    readonly agentName: string;
+    readonly detail: string;
     readonly status: 'running' | 'completed' | 'failed' | 'stopped';
     readonly startedAt?: number;
     readonly endedAt?: number;
@@ -900,6 +908,7 @@ export interface SessionState {
         readonly isStricter: boolean;
     } | null;
     readonly goalPausedAt?: number | null;
+    readonly goal?: Goal | null;
     readonly tasks?: readonly Task[];
     readonly plugins?: readonly SessionPlugin[];
     readonly mcpServers?: readonly SessionMcpServer[];

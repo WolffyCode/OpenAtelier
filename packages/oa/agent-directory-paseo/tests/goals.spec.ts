@@ -7,7 +7,7 @@ import type { ConfigChange, MessageId, OperationId, SendInput } from '@openateli
 import type { PaseoAgent } from '../src/agent.ts'
 import type { AgentSnapshot, TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
-import { goalCommand } from '../src/goals.ts'
+import { goalCommand, goalNoted, goalShown } from '../src/goals.ts'
 import { agentProvider } from '../src/provider.ts'
 import { newestFailure, publicRows, TimelineRows } from '../src/rows.ts'
 import { noResources } from '../../agent-directory/tests/support/extensions.ts'
@@ -17,7 +17,7 @@ const { signal } = new AbortController()
 const { planningModeId: _plans, ...without } = scripted
 const driven: PaseoAgent = {
   ...without, switchCategories: { think: 'planning' },
-  goals: { command: 'goal', pause: 'pause', quiet: ['', 'pause', 'clear'], paused: 'Goal paused.', none: /no goal exists/u },
+  goals: { command: 'goal', clear: ['clear'], pauses: { paused: 'Goal paused.', none: /no goal exists/u } },
 }
 const modes = [{ id: 'default', label: 'Default' }, { id: 'fast', label: 'Fast' }]
 const failsWith = (code: string) => (error: unknown) => error instanceof ProviderFailure && error.code === code
@@ -30,7 +30,7 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks() })
 
 /** A daemon that answers the goal command as Paseo does for Codex, beside its turns. */
-function setup(agent: Partial<AgentSnapshot> = {}, pauses = 'Goal paused.') {
+function setup(agent: Partial<AgentSnapshot> = {}, pauses = 'Goal paused.', served = driven) {
   const paseo = fakePaseo()
   const { runtime, leases } = fakeRuntime(paseo.client)
   const { calls, state } = paseo
@@ -61,7 +61,7 @@ function setup(agent: Partial<AgentSnapshot> = {}, pauses = 'Goal paused.') {
     events.push(`mode ${modeId}`)
     await set(agentId, modeId)
   })
-  const provider = agentProvider(driven, runtime, { windowRows: 9, backlogLimit: 9, answerTimeoutMs: 99, resources: noResources }, () => {})
+  const provider = agentProvider(served, runtime, { windowRows: 9, backlogLimit: 9, answerTimeoutMs: 99, resources: noResources }, () => {})
   const native: NativeRef = { provider: scriptedKey, instance: provider.instance, id: brandString<NativeId>('agent-1') }
   let sent = 0
   const send = (text: string, how: Partial<SendInput> = {}) => provider.channel!.send(native, {
@@ -82,8 +82,44 @@ test('a goal command is told as the daemon reads it', () => {
     '/goal write it', '  /goal\twrite it ', '/goal resume', '<paseo-message id="1">\n/goal write it</paseo-message>', '/goal PAUSE', '/goal clear', '/goal',
     '/goals write it', 'see /goal write it', '/Goal write it', '/compact',
   ].map(text => goalCommand(driven, text))
-  assert.deepEqual(read, ['starts', 'starts', 'starts', 'starts', 'ends', 'ends', 'ends', undefined, undefined, undefined, undefined])
+  const set = { kind: 'set', text: 'write it' }
+  const kinds = ['resume', 'pause', 'clear', 'show'].map(kind => ({ kind }))
+  assert.deepEqual(read, [set, set, kinds[0], set, ...kinds.slice(1), undefined, undefined, undefined, undefined])
+  // Without a pause of its own the words are a goal like any other, and all of its words for the end are taken.
+  const plain: PaseoAgent = { ...scripted, goals: { command: 'goal', clear: ['clear', 'off'] } }
+  assert.deepEqual(['/goal pause', '/goal OFF'].map(text => goalCommand(plain, text)), [{ kind: 'set', text: 'pause' }, { kind: 'clear' }])
   assert.equal(goalCommand(scripted, '/goal write it'), undefined)
+})
+
+test('the goal is kept as it was set, with the time it was worked on, until it is ended', () => {
+  const now = vi.spyOn(Date, 'now')
+  const plain: PaseoAgent = { ...scripted, goals: { command: 'goal', clear: ['clear'] } }
+  let metadata: NonNullable<AgentSnapshot['metadata']> = {}
+  const say = (text: string, at: number, agent = driven) => {
+    now.mockReturnValue(at)
+    metadata = { ...metadata, ...goalNoted(goalCommand(agent, text), metadata) }
+    return goalShown(agent, metadata)
+  }
+  const goal = { command: 'goal', text: 'write it', canPause: true }
+  assert.deepEqual(say('/goal write it', 100), { ...goal, phase: 'active', usedMs: 0, since: 100 })
+  assert.deepEqual(say('/goal', 150), { ...goal, phase: 'active', usedMs: 0, since: 100 })
+  assert.deepEqual(say('go on', 150), { ...goal, phase: 'active', usedMs: 0, since: 100 })
+  assert.deepEqual(say('/goal pause', 300), { ...goal, phase: 'paused', usedMs: 200 })
+  assert.deepEqual(say('/goal resume', 500), { ...goal, phase: 'active', usedMs: 200, since: 500 })
+  assert.deepEqual(say('/goal test it', 600), { ...goal, text: 'test it', phase: 'active', usedMs: 0, since: 600 })
+  assert.equal(say('/goal clear', 700), null)
+  // One the agent set itself is resumed, but nobody here knows what it is.
+  assert.equal(say('/goal resume', 800), null)
+  assert.deepEqual(say('/goal write it', 900, plain), { ...goal, canPause: false, phase: 'active', usedMs: 0, since: 900 })
+  assert.equal(goalShown(scripted, metadata), null)
+})
+
+test('an agent that takes the goal as a message of its own gets it like any other', async () => {
+  const { provider, send, calls, state } = setup({}, 'Goal paused.', { ...scripted, goals: { command: 'goal', clear: ['clear'] } })
+  assert.ok(provider)
+  await send('/goal write it', { whenBusy: 'queue' })
+  assert.equal(calls.sendAgentMessage.mock.lastCall![2].activeTurnBehavior, 'queue')
+  assert.equal((state.agents[0]!.metadata?.['oa.goal'] as { text?: string }).text, 'write it')
 })
 
 test('a goal starts only once an ordinary turn has told the agent the mode it is in now', async () => {
@@ -130,11 +166,11 @@ test('a running goal is paused before the mode or the switch to plan first chang
     await ask('hello', 'turn-1')
     said('hello', 'turn-1')
     await send('/goal write it')
-    assert.equal(kept('oa.goal'), true)
+    assert.equal(goalShown(driven, { 'oa.goal': kept('oa.goal')! })?.phase, 'active')
     await change(configId, value)
     assert.deepEqual(events.slice(0, 2), ['/goal write it', '/goal pause'])
     assert.ok(calls.sendAgentMessage.mock.invocationCallOrder[1]! < (configId === 'mode' ? calls.setAgentMode : calls.setAgentOptions).mock.invocationCallOrder[0]!)
-    assert.deepEqual([kept('oa.goal'), typeof kept('oa.goalPausedAt')], [undefined, 'number'])
+    assert.deepEqual([goalShown(driven, { 'oa.goal': kept('oa.goal')! })?.phase, typeof kept('oa.goalPausedAt')], ['paused', 'number'])
     // Paused once, not again.
     await change(configId, configId === 'mode' ? 'fast' : false)
     assert.equal(events.filter(event => event === '/goal pause').length, 1)
@@ -149,11 +185,11 @@ test('one the agent set itself is found by its turns, and one that does not paus
   await own.change('mode', 'default')
   assert.deepEqual(own.events, ['/goal pause', 'mode default'])
 
-  const stubborn = setup({ metadata: { 'oa.goal': true } }, 'Failed to update goal: the agent is gone')
+  const stubborn = setup({ metadata: { 'oa.goal': { text: 'write it', usedMs: 0, since: 1 } } }, 'Failed to update goal: the agent is gone')
   await assert.rejects(stubborn.change('mode', 'default'), failsWith('goal-running'))
   assert.deepEqual([stubborn.events, stubborn.state.agents[0]!.currentModeId], [['/goal pause'], 'fast'])
 
-  const ended = setup({ metadata: { 'oa.goal': true } }, 'Failed to update goal: cannot update goal for thread t: no goal exists')
+  const ended = setup({ metadata: { 'oa.goal': { text: 'write it', usedMs: 0, since: 1 } } }, 'Failed to update goal: cannot update goal for thread t: no goal exists')
   await ended.change('mode', 'default')
   assert.deepEqual([ended.events, ended.kept('oa.goal'), ended.kept('oa.goalPausedAt')], [['/goal pause', 'mode default'], undefined, undefined])
 

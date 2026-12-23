@@ -48,15 +48,15 @@ test('lists what the agent started, tells each call its subagent, and follows bo
   state.subagents = []
   const frames = channel.follow(native, undefined, signal)[Symbol.asyncIterator]()
   assert.deepEqual(await tasksIn(frames), [
-    { id: 'command:sh1', kind: 'command', title: 'npm run dev', agentName: '', status: 'running', startedAt: Date.parse(at(2)), actions: ['stop-task'] },
+    { id: 'command:sh1', kind: 'command', title: 'npm run dev', detail: '', status: 'running', startedAt: Date.parse(at(2)), actions: ['stop-task'] },
   ])
   state.subagents = [scout, { ...scout, id: 'deep', parentSubagentId: 'scout', status: 'canceled', createdAt: at(3), updatedAt: at(4), toolCallId: null }]
   state.background = []
   announce({ type: 'agent.provider_subagents.update', payload: { kind: 'upsert', subagent: { ...scout, parentAgentId: 'agent-1', provider: 'scripted' } } })
   assert.deepEqual(await tasksIn(frames), [
-    { id: 'subagent:scout', kind: 'subagent', title: 'Look around', agentName: 'Explore', status: 'running', startedAt: Date.parse(at(1)), actions: ['follow-task'] },
+    { id: 'subagent:scout', kind: 'subagent', title: 'Look around', detail: 'Explore', status: 'running', startedAt: Date.parse(at(1)), actions: ['follow-task'] },
     {
-      id: 'subagent:deep', kind: 'subagent', parentId: 'subagent:scout', title: 'Look around', agentName: 'Explore', status: 'stopped',
+      id: 'subagent:deep', kind: 'subagent', parentId: 'subagent:scout', title: 'Look around', detail: 'Explore', status: 'stopped',
       startedAt: Date.parse(at(3)), endedAt: Date.parse(at(4)), actions: ['follow-task', 'archive-task'],
     },
   ])

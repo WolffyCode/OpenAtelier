@@ -160,7 +160,7 @@ it('lists a subagent looked at under its conversation, reads it by its task and 
   const { sessions, conversation } = setup()
   sessions.update([entryOf(['send', 'follow'])])
   const task: Task = {
-    id: brandString<TaskId>('finder'), kind: 'subagent', title: 'Find it', agentName: 'Explore', status: 'running', actions: ['follow-task'],
+    id: brandString<TaskId>('finder'), kind: 'subagent', title: 'Find it', detail: 'Explore · Haiku 5.5 · 66.5k tokens', status: 'running', actions: ['follow-task'],
   }
   const child = sessions.openTask(sessionId, task)
   expect(sessions.rows.getSnapshot().at(-1)).toMatchObject({ sessionId: child, origin: 'subagent', parentSessionId: sessionId })
