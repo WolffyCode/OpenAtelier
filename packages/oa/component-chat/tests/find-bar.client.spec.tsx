@@ -56,6 +56,17 @@ it('finds words across bold and links, whatever their case, also folded away, an
   expect(findMatches(root, '  ')).toEqual([])
 })
 
+it('names the right places in a block of many pieces, some of them empty', () => {
+  const root = document.createElement('div')
+  const line = root.appendChild(document.createElement('pre'))
+  for (let index = 0; index < 300; index += 1) line.append('con', '', 'st ', document.createElement('b'), 'x')
+  const matches = findMatches(root, 'const')
+  expect(matches).toHaveLength(300)
+  expect(new Set(matches.map(String))).toEqual(new Set(['const']))
+  expect(findMatches(root, 'xc')).toHaveLength(299)
+  expect(findMatches(root, 't x').map(String).at(-1)).toBe('t x')
+})
+
 it('counts and marks what it finds, goes round both ways, and says when there is nothing', async () => {
   const { press, type, count, words } = page('<p>过滤一次，再过滤</p><p>过滤</p>')
   expect(screen.queryByRole('search')).toBeNull()
@@ -112,21 +123,32 @@ it('gives the keyboard back where it was, takes its marks away, and lets go of �
   expect(release).toHaveBeenCalledOnce()
 })
 
-/** A conversation whose history is, after each read, as the next step says. */
-function reading(...steps: readonly (readonly [hasMore: boolean, loadingOlder: boolean])[]) {
+/** A conversation that is, after each page read, as the next step says. */
+function reading(...steps: readonly (readonly [hasMore: boolean, status: 'idle' | 'loading' | 'error', openState?: 'open' | 'error'])[]) {
   let at = 0
-  const session = {
-    getSnapshot: () => ({ hasMore: steps[at]?.[0], loadingOlder: steps[at]?.[1] }),
-    loadThrough: async () => { at = Math.min(at + 1, steps.length - 1) },
+  const loadOlder = vi.fn(async () => { at = Math.min(at + 1, steps.length - 1) })
+  const getSnapshot = () => {
+    const [hasMore, historyLoadStatus, openState = 'open'] = steps[at] ?? []
+    return { hasMore, historyLoadStatus, openState }
   }
-  const sessions = { binding: () => ({ session }) }
-  return (signal = new AbortController().signal) => readWholeHistory({ sessions } as never, target, signal)
+  const sessions = { binding: () => ({ session: { getSnapshot, loadOlder } }) }
+  return { loadOlder, read: (signal = new AbortController().signal) => readWholeHistory({ sessions } as never, target, signal) }
 }
 
-it('reads the history back to its start, past a page somebody else asked for, and gives up on a failure', async () => {
-  expect(await reading([true, false], [false, false])()).toBe(true)
-  expect(await reading([true, true], [true, false], [false, false])()).toBe(true)
-  expect(await reading([true, false], [true, false])()).toBe(false)
-  expect(await reading([true, false], [false, false])(AbortSignal.abort())).toBe(false)
+it('reads the history back to its start, also past a jump that is reading, and gives up on a failure', async () => {
+  expect(await reading([true, 'idle'], [true, 'idle'], [false, 'idle']).read()).toBe(true)
+  expect(await reading([true, 'loading'], [true, 'loading'], [true, 'idle'], [false, 'idle']).read()).toBe(true)
+  expect(await reading([true, 'idle'], [true, 'error']).read()).toBe(false)
+  expect(await reading([true, 'idle'], [true, 'idle', 'error']).read()).toBe(false)
   expect(await readWholeHistory({ sessions: { binding: () => undefined } } as never, target, new AbortController().signal)).toBe(false)
+})
+
+it('reads no further page once the search is closed', async () => {
+  const { loadOlder, read } = reading([true, 'idle'])
+  const closing = new AbortController()
+  const whole = read(closing.signal)
+  await vi.waitFor(() => { expect(loadOlder).toHaveBeenCalledTimes(2) })
+  closing.abort()
+  expect(await whole).toBe(false)
+  expect(loadOlder).toHaveBeenCalledTimes(2)
 })

@@ -17,10 +17,16 @@ function folded(text: string): string {
 function rangesIn(pieces: readonly Piece[], words: string): Range[] {
   const text = folded(pieces.map(piece => piece.node.data).join(''))
   const ranges: Range[] = []
+  // Matches come in order, so each is looked for from where the one before ended: a long code block has a node per token.
+  let index = 0
+  const pieceAt = (place: number): Piece | undefined => {
+    while ((pieces[index + 1]?.start ?? Infinity) <= place) index += 1
+    return pieces[index]
+  }
   for (let at = text.indexOf(words); at !== -1; at = text.indexOf(words, at + words.length)) {
     const end = at + words.length
-    const first = pieces.findLast(piece => piece.start <= at)
-    const last = pieces.findLast(piece => piece.start < end)
+    const first = pieceAt(at)
+    const last = pieceAt(end - 1)
     if (first === undefined || last === undefined) continue
     const range = document.createRange()
     range.setStart(first.node, at - first.start)
