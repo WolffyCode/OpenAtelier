@@ -29,6 +29,16 @@ function connection(key: { value: string | undefined }): PaseoSupplier {
   }
 }
 
+test('Claude connections offer off only for models the runtime can run with thinking disabled', () => {
+  const off = { id: 'off', label: 'Off', description: '' }
+  const relay = connection({ value: 'key' })
+  const models = relay.models.map(model => ({ ...model, strengths: [off, level], defaultStrengthId: 'off' }))
+  const agent = { ...scripted, provider: 'claude', suppliers: [{ ...relay, models }] }
+  const offered = supplierEntries(agent, providerSnapshot()).find(entry => entry.id === relayId)?.models[0]
+  assert.deepEqual(offered?.strengths, [level])
+  assert.equal(offered?.defaultStrengthId, undefined)
+})
+
 function setup(login = 'authenticated') {
   const paseo = fakePaseo()
   const doubles = fakeRuntime(paseo.client)
