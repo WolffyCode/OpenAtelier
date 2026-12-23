@@ -442,6 +442,7 @@ class Conversation {
       await this.write(`${id}-after`, 'agent_message_chunk', [
         '# 目录树能搜了', '按 ⌘F 或点树顶的放大镜，边打边过滤。', '## 做了什么', '- **过滤放在数据层。**`filterTree()` 先算出要留下的节点。', '- **只高亮文件名。**',
         '### 还没做的', '- [x] 单元测试', '- [ ] 端到端', '', '1 万个节点过滤一次 9 毫秒。',
+        '', '```ts', ...Array.from({ length: 30 }, (_, index) => `const line${String(index)} = ${String(index)}`), '```',
       ].join('\n'))
     },
     // From now on the directory above brings files as well.
