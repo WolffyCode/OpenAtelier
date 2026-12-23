@@ -9,7 +9,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConversationTarget } from '../contract.ts'
-import { centerMatch, findMatches, makeRoom, markMatches, revealMatch } from './find-matches.ts'
+import { centerMatch, findMatches, makeRoom, markMatches, revealMatch, startingMatch } from './find-matches.ts'
 import css from './FindBar.module.css'
 
 /** Least rest after the transcript changes before it is searched again; a running turn changes it all the time. */
@@ -82,9 +82,13 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
     return () => { lifetime.abort() }
   }, [isAsking, readHistory, target])
 
+  const latest = useRef(found)
+  useEffect(() => { latest.current = found }, [found])
+
   useEffect(() => {
-    const transcript = barRef.current?.parentElement?.querySelector(TRANSCRIPT)
-    if (transcript === null || transcript === undefined) return
+    const body = barRef.current?.parentElement
+    const transcript = body?.querySelector(TRANSCRIPT)
+    if (body === null || body === undefined || transcript === null || transcript === undefined) return
     let searchMs = 0
     const search = (): Range[] => {
       const start = performance.now()
@@ -92,15 +96,21 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
       searchMs = performance.now() - start
       return matches
     }
-    setFound({ matches: search(), current: 0 })
-    setMoves(count => count + 1)
+    const begin = (matches: readonly Range[]): void => {
+      const { matches: before, current: at } = latest.current
+      setFound({ matches, current: startingMatch(matches, before[at], transcript, body) })
+      setMoves(count => count + 1)
+    }
+    begin(search())
     if (query.trim() === '') return
     let timer: ReturnType<typeof setTimeout> | undefined
     const observer = new MutationObserver(() => {
       timer ??= setTimeout(() => {
         timer = undefined
         const matches = search()
-        setFound(before => searchedAgain(before, matches))
+        // The first ones, such as from history that was still being read, are gone to like those found at once.
+        if (latest.current.matches.length === 0 && matches.length > 0) begin(matches)
+        else setFound(before => searchedAgain(before, matches))
       }, Math.max(CHANGE_REST_MS, searchMs * REST_PER_SEARCH))
     })
     observer.observe(transcript, { subtree: true, childList: true, characterData: true })

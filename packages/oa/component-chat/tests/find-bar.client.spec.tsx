@@ -2,7 +2,7 @@
 /** Finding in a conversation: every place the words stand in, going between them, the history read first, and leaving. */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { CodeBlock, codeToolbarLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
@@ -15,12 +15,13 @@ const target = { type: 'session', session: brandString<OaSessionId>('a') } as co
 const t = ((key: keyof typeof zh) => zh[key]) as never
 const toolbarLabels = codeToolbarLabels(((key: string) => key) as never)
 
-/** jsdom has no marks to paint; the sets the browser would paint from are enough to read them. */
+/** jsdom has no marks to paint; the sets the browser would paint from are enough to read them. It lays out nothing either. */
 const highlights = new Map<string, Set<Range>>()
 beforeEach(() => {
   highlights.clear()
   vi.stubGlobal('Highlight', class extends Set { priority = 0 })
   vi.stubGlobal('CSS', { highlights })
+  Range.prototype.getBoundingClientRect = () => new DOMRect()
 })
 afterEach(() => {
   cleanup()
@@ -92,6 +93,40 @@ it('counts and marks what it finds, goes round both ways, and says when there is
   await waitFor(() => { expect(count()).toBe('没有') })
   expect(marked('oa-chat-find')).toEqual([])
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '下一处（↩）' }).disabled).toBe(true)
+})
+
+it('starts at the first match in sight, goes on from there while the words change, and begins again at the top', async () => {
+  // Each paragraph is 100 high and the reader has scrolled past two of them; the fourth is folded away.
+  const { press, type, count, words, flow } = page('<p>one a</p><p>one b</p><p>one c</p><p hidden="until-found">one d</p><p>one cat</p>')
+  const tops = new Map([...flow.querySelectorAll('p')].map((line, index) => [line, index * 100 - 200]))
+  const boxOf = (line: Element | null | undefined) => new DOMRect(0, tops.get(line as HTMLParagraphElement) ?? 0, 10, line?.hasAttribute('hidden') ? 0 : 20)
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return boxOf(this) })
+  Range.prototype.getBoundingClientRect = function () {
+    const line = this.startContainer.parentElement
+    return line?.hasAttribute('hidden') ? new DOMRect() : boxOf(line)
+  }
+  onTestFinished(() => { vi.restoreAllMocks() })
+  press()
+  type('one')
+  expect(count()).toBe('3 / 5')
+  type('one c')
+  expect(count()).toBe('1 / 2')
+  type('one ca')
+  expect(count()).toBe('1 / 1')
+  type('one')
+  expect(count()).toBe('5 / 5')
+  fireEvent.keyDown(words(), { key: 'Enter' })
+  expect(count()).toBe('1 / 5')
+  // Nothing from the reader's place on.
+  type('')
+  tops.forEach((_top, line) => tops.set(line, -100))
+  type('one')
+  expect(count()).toBe('1 / 5')
+  // What arrives later is gone to as well.
+  type('late')
+  await waitFor(() => { expect(count()).toBe('没有') })
+  flow.insertAdjacentHTML('beforeend', '<p>late</p>')
+  await waitFor(() => { expect(marked('oa-chat-find-current')).toEqual(['late']) })
 })
 
 it('opens what folds a match away, and stays at it when earlier turns arrive', async () => {
