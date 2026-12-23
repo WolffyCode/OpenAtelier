@@ -8,6 +8,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { boundContextSummary, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
+import { RESULT_DELIVERY_GUIDANCE, senderLine } from './agent-message-text.ts'
 import type { SubagentResult } from './types.ts'
 
 /** Durable attribution for one model-authored message between Agents. */
@@ -68,7 +69,7 @@ export function createAgentMessage(
 ): ReturnType<typeof createUserMessage> {
   return createUserMessage({
     content: [
-      { type: 'text' as const, text: `Agent ${senderName} sent a message: ` },
+      { type: 'text' as const, text: senderLine(senderName) },
       ...content,
     ],
     source: agentMessageSource(sender),
@@ -87,10 +88,7 @@ export function withResultDeliveryGuidance(
     ...prompt,
     {
       type: 'text',
-      text: 'Your final answer is delivered automatically if your '
-        + 'parent is still online. Include the result and relevant evidence in that answer; the parent does not '
-        + 'receive your full transcript, tool output, or reasoning. If your last action is a message to your '
-        + 'parent, the completion notice omits your final answer; include the result and relevant evidence in that message.',
+      text: RESULT_DELIVERY_GUIDANCE,
     },
   ]
 }

@@ -25,6 +25,8 @@ export interface TimingState {
   descriptorSeen: boolean
   /** Whether the latest closed post-descriptor turn completed normally; absent while a turn is open or before one closes. */
   lastTurnCompleted?: boolean | undefined
+  /** True when an error ended the latest closed post-descriptor turn; absent otherwise. */
+  lastTurnFailed?: boolean | undefined
   /** Epoch ms when the latest closed post-descriptor turn ended; absent while a turn is open or before one closes. */
   lastTurnEndedAt?: number | undefined
 }
@@ -38,11 +40,13 @@ const projectionSchema: z.ZodType<SubagentTimingProjection> = z.object({
   settledMs: z.number().int().nonnegative(),
   active: activeIntervalSchema.optional(),
   lastTurnCompleted: z.boolean().optional(),
+  lastTurnFailed: z.boolean().optional(),
   lastTurnEndedAt: z.number().int().nonnegative().optional(),
-}).strict().transform(({ settledMs, active, lastTurnCompleted, lastTurnEndedAt }) => ({
+}).strict().transform(({ settledMs, active, lastTurnCompleted, lastTurnFailed, lastTurnEndedAt }) => ({
   settledMs,
   ...active === undefined ? {} : { active },
   ...lastTurnCompleted === undefined ? {} : { lastTurnCompleted },
+  ...lastTurnFailed === undefined ? {} : { lastTurnFailed },
   ...lastTurnEndedAt === undefined ? {} : { lastTurnEndedAt },
 }))
 
@@ -52,6 +56,7 @@ const timingStateSchema: z.ZodType<TimingState> = z.object({
   pendingTurnStart: z.number().int().nonnegative().optional(),
   descriptorSeen: z.boolean(),
   lastTurnCompleted: z.boolean().optional(),
+  lastTurnFailed: z.boolean().optional(),
   lastTurnEndedAt: z.number().int().nonnegative().optional(),
 }).strict()
 
@@ -69,7 +74,7 @@ export const subagentTimingProjectionDefinition = {
   init: () => ({ descriptorSeen: false, settledMs: 0 }),
   apply: (state, event) => {
     if (event.type === 'turn/start') {
-      const { lastTurnCompleted: _closed, lastTurnEndedAt: _endedAt, ...openState } = state
+      const { lastTurnCompleted: _closed, lastTurnFailed: _failed, lastTurnEndedAt: _endedAt, ...openState } = state
       return state.descriptorSeen
         ? { ...openState, active: { since: event.time, through: event.time } }
         : { ...openState, pendingTurnStart: event.time }
@@ -96,6 +101,7 @@ export const subagentTimingProjectionDefinition = {
         ...rest,
         settledMs: state.settledMs + Math.max(0, event.time - active.since),
         lastTurnCompleted: event.data.reason.kind === 'completed',
+        ...event.data.reason.kind === 'error' ? { lastTurnFailed: true } : {},
         lastTurnEndedAt: event.time,
       }
     }
@@ -108,10 +114,11 @@ export const subagentTimingProjectionDefinition = {
       settledMs: state.settledMs,
       ...(state.active === undefined ? {} : { active: state.active }),
       ...(state.lastTurnCompleted === undefined ? {} : { lastTurnCompleted: state.lastTurnCompleted }),
+      ...(state.lastTurnFailed === undefined ? {} : { lastTurnFailed: state.lastTurnFailed }),
       ...(state.lastTurnEndedAt === undefined ? {} : { lastTurnEndedAt: state.lastTurnEndedAt }),
     }),
   },
-  // Keep stateVersion 3: `lastTurnEndedAt` is optional so pre-existing v3 cold
+  // Keep stateVersion 3: `lastTurnEndedAt` and `lastTurnFailed` are optional so pre-existing v3 cold
   // caches keep serving `settledMs` and `lastTurnCompleted` without replay.
   stateVersion: 3,
 } satisfies ProjectionDefinition<'subagentTiming', TimingState>

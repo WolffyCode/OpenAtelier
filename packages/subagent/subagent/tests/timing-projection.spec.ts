@@ -61,6 +61,18 @@ describe('subagent timing projection', () => {
     expect(after.subagent).toBeUndefined()
   })
 
+  it('tells a turn an error ended from one that was stopped, until the next begins', () => {
+    const ended = (reason: TurnEndReason) => fold([
+      event('subagent/descriptor', 0, 100), event('turn/start', 1, 100), event('turn/end', 2, 300, reason),
+    ])
+    const failed: TurnEndReason = { kind: 'error', error: { message: 'No quota is left', code: 'QUOTA' } }
+    expect(ended(failed)).toEqual({ settledMs: 200, lastTurnCompleted: false, lastTurnFailed: true, lastTurnEndedAt: 300 })
+    expect(ended({ kind: 'aborted', reason: { kind: 'user' } })).toEqual({ settledMs: 200, lastTurnCompleted: false, lastTurnEndedAt: 300 })
+    expect(fold([
+      event('subagent/descriptor', 0, 100), event('turn/start', 1, 100), event('turn/end', 2, 300, failed), event('turn/start', 3, 400),
+    ])).toEqual({ settledMs: 200, active: { since: 400, through: 400 } })
+  })
+
   it('resets inherited seed timing at the child descriptor and sums later completed turns', () => {
     expect(fold([
       event('turn/start', 0, 100),

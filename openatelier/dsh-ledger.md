@@ -8,6 +8,16 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0329-E2 | `packages/client/tsdown.client.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/client/ui-chat/src/client/index.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/package.json` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/src/agent-message-text.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/src/continuation-messages.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/src/projection-types.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/src/projection.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/tests/agent-message-text.spec.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/tests/timing-projection.spec.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `tsconfig.base.json` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
 | 0328-E11 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 用户消息那一行开三个样式变量（对齐、最宽、要不要操作行），子 agent 只读卡里“主对话交给它的事”才能整宽排 |
 | 0328-E4 | `packages/client/ui-chat/src/chat-settings.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
 | 0328-E4 | `packages/client/ui-chat/src/client/apply.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
