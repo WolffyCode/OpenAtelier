@@ -26,6 +26,12 @@ export interface Config {
   performanceUsage: Volatile<PerformanceUsageMode>
   /** Default destination for Chat HTTP(S) links. */
   linkOpening: Volatile<LinkOpening>
+  /** Who draws code quoted in a conversation: `editor` (as the file editor does), `plain`, or a registered viewer's id. */
+  codeViewer: Volatile<string>
+  /** Who draws quoted Markdown; the same values. */
+  markdownViewer: Volatile<string>
+  /** Who draws quoted JSON; the same values. */
+  jsonViewer: Volatile<string>
 }
 
 /** Live preferences projected to the browser. */
@@ -35,6 +41,9 @@ export const Config = z.object({
   foldedReplies: ChatSettingsFields.foldedReplies.volatile(),
   performanceUsage: ChatSettingsFields['performanceUsage'].volatile(),
   linkOpening: ChatSettingsFields.linkOpening.volatile(),
+  codeViewer: ChatSettingsFields.codeViewer.volatile(),
+  markdownViewer: ChatSettingsFields.markdownViewer.volatile(),
+  jsonViewer: ChatSettingsFields.jsonViewer.volatile(),
 })
 
 /** Host preferences are consumed through the configuration form projection.

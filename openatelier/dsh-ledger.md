@@ -3317,6 +3317,32 @@
 | 0328-F14 | `packages/experimental/timeline/tests/panel.client.spec.tsx` | 时间线测试的替身用真的界面件打底，词条带上共用的 |
 | 0328-H20 | `packages/client/ui-deliverables/src/client/ChangedFiles.module.css` | 改动文件卡的样式选择器照规矩写 |
 | 0328-F15 | `packages/client/ui-primitives/src/client/TerminalBlock.module.css` | 窄卡里命令单独占一行，不再被目录和按钮挤成一行一个字 |
+| 0329-F1 | `packages/client/ui-theme/src/styles/code.css` | 代码不连字：对话的代码外壳和文件编辑器共用一条规则 |
+| 0329-F2 | `packages/client/ui-primitives/src/client/markdown/TableChart.tsx` | 图表：行多时名字隔着写、太多行不给柱状图，小数写全，同名行分开 |
+| 0329-F2 | `packages/client/ui-primitives/src/client/markdown/table-data.ts` | 图表：行多时名字隔着写、太多行不给柱状图，小数写全，同名行分开 |
+| 0329-F2 | `packages/client/ui-primitives/tests/markdown-table.client.spec.tsx` | 图表：行多时名字隔着写、太多行不给柱状图，小数写全，同名行分开 |
+| 0329-F3 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.module.css` | 横着滚的宽表格，往下滚时表头停在顶上 |
+| 0329-F3 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.tsx` | 横着滚的宽表格，往下滚时表头停在顶上 |
+| 0329-F3 | `packages/client/ui-primitives/tests/markdown-table.client.spec.tsx` | 横着滚的宽表格，往下滚时表头停在顶上 |
+| 0329-F4 | `packages/client/ui-chat/README.md` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/README.zh.md` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/chat-settings.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/client/apply.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/client/contract/slots.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/client/locale.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/client/quote-viewers.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/client/settings/QuoteViewerRows.tsx` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/index.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/tests/chat-apply.client.spec.tsx` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/tests/config.host.spec.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/tests/quote-viewers.client.spec.tsx` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F6 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.module.css` | 打包后宽表格的表头也停得住；很大的数写全 |
+| 0329-F6 | `packages/client/ui-primitives/src/client/markdown/TableChart.tsx` | 打包后宽表格的表头也停得住；很大的数写全 |
+| 0329-F6 | `packages/client/ui-primitives/tests/markdown-table-styles.client.spec.ts` | 打包后宽表格的表头也停得住；很大的数写全 |
+| 0329-F6 | `packages/client/ui-primitives/tests/markdown-table.client.spec.tsx` | 打包后宽表格的表头也停得住；很大的数写全 |
+| 0329-F7 | `packages/client/ui-chat/tests/quote-viewers.client.spec.tsx` | 选用谁显示的用例照规矩写类型 |
 | 0329-M1 | `tsconfig.client.json` | 浏览器卡的三个主进程文件列进客户端项目 |
 | 0329-M1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 用例跟上：继承历史的节点要给插槽 |
 | 0329-M1 | `packages/client/ui-chat/tests/reasoning-content.client.spec.tsx` | 用例跟上代码外壳的全部文字 |
@@ -3812,6 +3838,7 @@
 | 0328-H5 | `pnpm-lock.yaml` | 对话接入包加改动文件卡的开发依赖 |
 | 0328-M2 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：几组合到一起后的接口 |
 | 0328-F6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话里显示一小段文件的插槽 |
+| 0329-F5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：谁来画对话里引用的文字 |
 | 0329-M2 | `pnpm-lock.yaml` | 声明用到的 dsh-llm、ui-session 类型 |
 | 0329-M2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：文件动作的参数单独成类型 |
 | 0329-M2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 重新生成：目标组件的说明 |
