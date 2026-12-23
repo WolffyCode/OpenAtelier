@@ -10,9 +10,6 @@ import css from './ContextRing.module.css'
 import shared from './Composer.module.css'
 
 const RADIUS = 6
-const SECOND = 1000
-const MINUTE = 60
-const HOUR = 3600
 const FULL_PERCENT = 100
 const ALLOWANCE_WARNING = 80
 
@@ -23,35 +20,27 @@ function formats() {
   const { lang } = document.documentElement
   const count = new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: 1 })
   const percent = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 0 })
-  const unit = (value: number, name: 'hour' | 'minute' | 'second') =>
-    new Intl.NumberFormat(lang, { style: 'unit', unit: name, unitDisplay: 'short' }).format(value)
   return {
     count: (value: number) => count.format(value),
     percent: (value: number) => percent.format(value / FULL_PERCENT),
     money: ({ amount, currency }: NonNullable<ContextUsage['session']['cost']>) =>
       new Intl.NumberFormat(lang, { style: 'currency', currency }).format(amount),
     time: (at: number) => new Intl.DateTimeFormat(lang, { weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(at),
-    duration(milliseconds: number) {
-      const seconds = Math.round(milliseconds / SECOND)
-      if (seconds < MINUTE) return unit(seconds, 'second')
-      const minutes = Math.floor(seconds % HOUR / MINUTE)
-      if (seconds < HOUR) return unit(minutes, 'minute') + ' ' + unit(seconds % MINUTE, 'second')
-      return unit(Math.floor(seconds / HOUR), 'hour') + ' ' + unit(minutes, 'minute')
-    },
   }
 }
 
 type Formats = ReturnType<typeof formats>
 
 /** The totals there are figures for, in the order they are read. */
-function totalsOf({ session }: ContextUsage, t: Words, format: Formats): { name: string; value: string; good?: true }[] {
-  const { model, workDurationMs, steps, tokens, cacheHitPercent, cost } = session
+function totalsOf(usage: ContextUsage | null, t: Words, format: Formats): { name: string; value: string }[] {
+  if (!usage) return []
+  const { turns, steps, tokens, cacheHitPercent, tokensPerSecond, cost } = usage.session
   return [
-    ...model === undefined ? [] : [{ name: t('model'), value: model }],
-    ...workDurationMs === undefined ? [] : [{ name: t('workTime'), value: format.duration(workDurationMs) }],
-    ...steps === undefined ? [] : [{ name: t('steps'), value: format.count(steps) }],
-    ...tokens === undefined ? [] : [{ name: t('tokens'), value: format.count(tokens) }],
-    ...cacheHitPercent === undefined ? [] : [{ name: t('cacheHits'), value: format.percent(cacheHitPercent), good: true as const }],
+    { name: t('context'), value: format.count(usage.used) + ' / ' + format.count(usage.max) + ' · ' + format.percent(usage.percent) },
+    ...turns === undefined || steps === undefined ? [] : [{ name: t('wholeChat'), value: t('progress', { turns: format.count(turns), steps: format.count(steps) }) }],
+    ...tokens === undefined ? [] : [{ name: t('tokens'), value: format.count(tokens) + ' tok' }],
+    ...cacheHitPercent === undefined ? [] : [{ name: t('cacheHits'), value: format.percent(cacheHitPercent) }],
+    ...tokensPerSecond === undefined ? [] : [{ name: t('speed'), value: String(tokensPerSecond) + ' tok/s' }],
     ...cost === undefined ? [] : [{ name: t('cost'), value: format.money(cost) }],
   ]
 }
@@ -73,24 +62,20 @@ function useAllowances(model: ComposerModel) {
   return { ...state, askAgain }
 }
 
-function Panel({ usage, model }: { usage: ContextUsage; model: ComposerModel }) {
+function Panel({ usage, model }: { usage: ContextUsage | null; model: ComposerModel }) {
   const t = useWords()
   const format = formats()
   const totals = totalsOf(usage, t, format)
   const { allowances, problem, askAgain } = useAllowances(model)
   const root = useRef<HTMLDivElement>(null)
   useRoomInCard(root)
-  return <MenuSurface role="dialog" ref={root} aria-label={t('contextUsed', { percent: format.percent(usage.percent) })}
+  return <MenuSurface role="dialog" ref={root} aria-label={t('wholeChat')}
     className={[shared.popover, css.panel].join(' ')} data-context-panel="">
     <div className={css.figures}>
-      <div className={css.title}>{t('contextUsed', { percent: format.percent(usage.percent) })}</div>
-      <div className={css.note}>{format.count(usage.used)} / {format.count(usage.max)}</div>
-      {totals.length > 0 && <>
-        <div className={css.section}>{t('wholeChat')}</div>
-        <dl className={css.metrics}>
-          {totals.map(({ name, value, good }) => <div key={name}><dt>{name}</dt><dd data-good={good}>{value}</dd></div>)}
-        </dl>
-      </>}
+      <dl className={css.metrics}>
+        {totals.map(({ name, value }) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+      </dl>
+      {!usage && <div className={css.note}>{t('noUsage')}</div>}
       {(allowances !== undefined || problem !== undefined) && <div className={css.section}>
         <span>{t('limits')}</span>
         <button type="button" className={css.again} aria-label={t('limitsAgain')} title={t('limitsAgain')} onClick={askAgain}>
@@ -114,19 +99,19 @@ function Panel({ usage, model }: { usage: ContextUsage; model: ComposerModel }) 
  * @param props - the usage of the conversation and the model that knows its account.
  * @returns the ring.
  */
-export function ContextRing({ usage, model }: { usage: ContextUsage; model: ComposerModel }) {
+export function ContextRing({ usage, model }: { usage: ContextUsage | null; model: ComposerModel }) {
   const t = useWords()
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   usePopup(root, open, () => { setOpen(false) })
-  const name = t('contextUsed', { percent: formats().percent(usage.percent) })
+  const name = usage ? t('contextUsed', { percent: formats().percent(usage.percent) }) : t('tokens')
   return <div ref={root} className={shared.anchor}>
-    <button type="button" className={css.ring} data-context-ring={usage.level} aria-label={name} title={name}
+    <button type="button" className={css.ring} data-context-ring={usage?.level ?? 'normal'} aria-label={name} title={name}
       aria-haspopup="dialog" aria-expanded={open} onClick={() => { setOpen(!open) }}>
       <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
         <circle className={css.track} cx="8" cy="8" r={RADIUS} />
         <circle className={css.fill} cx="8" cy="8" r={RADIUS} pathLength={FULL_PERCENT}
-          strokeDasharray={String(usage.percent) + ' ' + String(FULL_PERCENT)} />
+          strokeDasharray={String(usage?.percent ?? 0) + ' ' + String(FULL_PERCENT)} />
       </svg>
     </button>
     {open && <Panel usage={usage} model={model} />}

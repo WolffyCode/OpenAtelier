@@ -205,12 +205,12 @@ it('projects only advertised efforts and labels and preserves failures independe
 it('derives occupancy and cumulative totals without charging reasoning twice or inventing cost', () => {
   const meter = {
     pressure: { projectedTokens: 70, pressureTokens: 51, contextWindow: 100 }, breakdown: undefined,
-    stats: { steps: 4, turns: 2, llmMs: 300, toolMs: 150, ttftMs: 0, ttftSteps: 0, decodeMs: 0, decodeTokens: 0 },
+    stats: { steps: 4, turns: 2, llmMs: 300, toolMs: 150, ttftMs: 0, ttftSteps: 0, decodeMs: 200, decodeTokens: 20 },
     usage: { uncachedInputTokens: 10, cacheReadTokens: 50, cacheWriteTokens: 40, outputTokens: 5 },
   }
   const result = contextOf(meter)
   expect(result?.level).toBe('filling')
-  expect(result?.session).toEqual({ tokens: 105, steps: 4, workDurationMs: 450, cacheHitPercent: 50 })
+  expect(result?.session).toEqual({ tokens: 105, turns: 2, tokensPerSecond: 100, steps: 4, workDurationMs: 450, cacheHitPercent: 50 })
   meter.pressure.projectedTokens = 90
   expect(contextOf(meter)?.level).toBe('full')
   expect(contextOf({ ...meter, cost: { amount: 1.5, currency: 'USD' } })?.session.cost).toEqual({ amount: 1.5, currency: 'USD' })

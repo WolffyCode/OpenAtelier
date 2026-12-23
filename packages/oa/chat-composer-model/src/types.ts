@@ -137,6 +137,8 @@ export type ContextUsage = {
     readonly model?: string
     /** Working time only, the sum of model and tool durations. */
     readonly workDurationMs?: number
+    readonly turns?: number
+    readonly tokensPerSecond?: number
     readonly steps?: number
     readonly tokens?: number
     readonly cacheHitPercent?: number
