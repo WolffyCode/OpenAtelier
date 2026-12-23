@@ -225,13 +225,14 @@ describe('ui-permission browser plugin', () => {
     })
     b.locale.setLocale('zh')
     const localized = await b.popup().options(proj, new AbortController().signal)
-    expect(localized.map(option => option.label)).toEqual(['仅可查看', '工作区内修改', '完全权限', '自动审查'])
+    expect(localized.map(option => option.label)).toEqual(['仅可查看', '工作区内修改', '完全访问', '自动审查'])
+    expect(localized.find(option => option.id === 'danger-full-access')?.confirmation?.description).toContain('agent')
     expect(localized.find(option => option.id === 'danger-full-access')?.confirmation).toEqual({
-      title: '确认启用完全权限？',
+      title: '确认启用完全访问？',
       description: accessZh['confirm.description'],
       acknowledgeLabel: '我已了解风险，并愿意继续',
       cancelLabel: '取消',
-      confirmLabel: '启用完全权限',
+      confirmLabel: '启用完全访问',
     })
     b.setCatalog({ ...CATALOG, options: [
       { value: 'workspace-write', name: 'Project Files' },

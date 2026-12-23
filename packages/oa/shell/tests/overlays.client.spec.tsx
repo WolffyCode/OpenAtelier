@@ -246,15 +246,15 @@ describe('the confirmation', () => {
   it('draws a body in paragraphs, its strong runs bold, as a translated template fills them in (S14 图 08)', () => {
     const confirm = new ConfirmModel()
     const view = render(<ConfirmDialog confirm={confirm} t={t} />)
-    const moved = strongValues('有 {count}在范围外：{names}。会挪进来。', { count: '2 张卡', names: '「会话」「周报」' })
+    const moved = strongValues('有 {count}在范围外：{names}。会挪进来。', { count: '2 张卡', names: '「对话」「周报」' })
     expect(moved).toEqual([
-      { text: '有 ' }, { text: '2 张卡', isStrong: true }, { text: '在范围外：' }, { text: '「会话」「周报」', isStrong: true },
+      { text: '有 ' }, { text: '2 张卡', isStrong: true }, { text: '在范围外：' }, { text: '「对话」「周报」', isStrong: true },
       { text: '。会挪进来。' },
     ])
     act(() => { void confirm.ask({ ...question, body: [[{ text: '画布只往右长。' }], moved] }) })
     const paragraphs = [...view.getByRole('alertdialog').querySelectorAll('p')].slice(0, 2)
-    expect(paragraphs.map(paragraph => paragraph.textContent)).toEqual(['画布只往右长。', '有 2 张卡在范围外：「会话」「周报」。会挪进来。'])
-    expect([...paragraphs[1]!.querySelectorAll('b')].map(strong => strong.textContent)).toEqual(['2 张卡', '「会话」「周报」'])
+    expect(paragraphs.map(paragraph => paragraph.textContent)).toEqual(['画布只往右长。', '有 2 张卡在范围外：「对话」「周报」。会挪进来。'])
+    expect([...paragraphs[1]!.querySelectorAll('b')].map(strong => strong.textContent)).toEqual(['2 张卡', '「对话」「周报」'])
     act(() => { confirm.answer(false) })
   })
 

@@ -2597,6 +2597,19 @@
 | 0327-D1 | `tsconfig.base.json` | 不再挂两个反馈远程接口和反馈界面包 |
 | 0327-D1 | `tsconfig.client.json` | 不再挂两个反馈远程接口和反馈界面包 |
 | 0327-D1 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 去掉四个已不在界面上的反馈远程接口的分级 |
+| 0327-D31 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 嵌入对话的消息和输入区共用卡内宽度，滚动条两侧等宽 |
+| 0327-D31 | `packages/client/ui-conversation/tests/end-reserve-styles.client.spec.ts` | 核对嵌入宽度与断点 |
+| 0327-D32 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 工作区交给输入框时也由它提供问候语 |
+| 0327-D32 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 空对话上方预留可收缩的四分之一高度 |
+| 0327-D32 | `packages/client/ui-conversation/tests/composer-bar-view.client.spec.tsx` | 替换输入框不再出现第二份标题 |
+| 0327-D33 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 嵌入时统一用内容列给出留白 |
+| 0327-D33 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 允许嵌入对话去掉消息列表的额外缩进 |
+| 0327-D34 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 在卡内计算一次列宽，嵌套的消息容器继承像素值 |
+| 0327-D34 | `packages/client/ui-conversation/tests/end-reserve-styles.client.spec.ts` | 验证嵌入卡片使用已解析的列宽 |
+| 0327-D35 | `packages/client/ui-permission-presets/src/client/locales.ts` | 中文权限项和确认框统一使用完全访问和 agent |
+| 0327-D35 | `packages/client/ui-permission-presets/tests/browser-plugin.client.spec.ts` | 核对权限名称和确认框文案 |
+| 0327-D36 | `packages/client/ui-permission-presets/tests/permission-presets-row.client.spec.tsx` | 以完全访问查找默认权限确认框 |
+| 0327-D36 | `packages/client/ui-permission-presets/tests/permission-select.client.spec.tsx` | 核对会话批准方式和确认按钮的新名称 |
 
 ## 删除
 

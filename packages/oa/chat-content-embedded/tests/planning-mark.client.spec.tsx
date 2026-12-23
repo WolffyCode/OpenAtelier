@@ -11,25 +11,22 @@ const planning = (currentValue: boolean): AgentSwitch => (
   { id: 'think', kind: 'own', name: 'Plan first', description: '', category: 'planning', type: 'boolean', currentValue }
 )
 
-function show(switches: readonly AgentSwitch[], showName = true) {
+function show(switches: readonly AgentSwitch[]) {
   const setSwitch = vi.fn()
   const snapshot = { switches, isSaving: false } as Partial<Snapshot> as Snapshot
-  render(<PlanningMark snapshot={snapshot} model={{ setSwitch } as Partial<ComposerModel> as ComposerModel} showName={showName} />)
+  render(<PlanningMark snapshot={snapshot} model={{ setSwitch } as Partial<ComposerModel> as ComposerModel} />)
   return setSwitch
 }
 
 it('shows only while planning is on, and turns it off', () => {
   const setSwitch = show([planning(true)])
   const mark = screen.getByRole('button')
-  expect(mark.textContent).toBe('Plan first')
+  expect(mark.textContent).toBe('计划')
   fireEvent.click(mark)
   expect(setSwitch).toHaveBeenCalledExactlyOnceWith('think', false)
 })
 
-it('keeps to its icon where there is no room, and is absent while the agent does not plan', () => {
-  show([planning(true)], false)
-  expect(screen.getByRole('button').textContent).toBe('')
-  cleanup()
+it('is absent while the agent does not plan', () => {
   show([planning(false)])
   show([])
   expect(screen.queryByRole('button')).toBeNull()

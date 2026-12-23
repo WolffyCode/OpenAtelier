@@ -1,13 +1,12 @@
 /** Picker geometry in unscaled CSS pixels, shared by the workspace and model pickers. */
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import css from './Links.module.css'
 
 const EDGE = 8
-const INSET = 2
 const PULL = 0.6
 const FADE = 20
 type Endpoint = { x: number; y: number }
-type Line = { from: Endpoint; to: Endpoint; lit: boolean; key: string }
+type Line = { from: Endpoint; to: Endpoint; key: string }
 
 function geometry(root: HTMLElement, lists: HTMLElement[]) {
   const bounds = root.getBoundingClientRect()
@@ -22,7 +21,7 @@ function geometry(root: HTMLElement, lists: HTMLElement[]) {
       const rect = item.getBoundingClientRect()
       const y = rect.top + rect.height / 2
       if (y < box.top + EDGE * scale || y > box.bottom - EDGE * scale) return []
-      return [{ y: (y - bounds.top) / scale, selected: item.getAttribute('aria-current') === 'true', id: item.textContent }]
+      return [{ y: (y - bounds.top) / scale, selected: item.getAttribute('aria-current') === 'true' }]
     })
     return { rows, left: (box.left - bounds.left) / scale, right: (box.right - bounds.left) / scale }
   })
@@ -31,11 +30,8 @@ function geometry(root: HTMLElement, lists: HTMLElement[]) {
     const selected = left.rows.find(item => item.selected)
     const right = columns[index + 1]
     if (!selected || !right) continue
-    const from = { x: left.right - INSET, y: selected.y }
-    for (const [position, row] of right.rows.entries()) {
-      const key = row.selected ? String(index) : [index, position, row.id].join('/')
-      lines.push({ from, to: { x: right.left + INSET, y: row.y }, lit: row.selected, key })
-    }
+    const row = right.rows.find(item => item.selected)
+    if (row) lines.push({ from: { x: left.right, y: selected.y }, to: { x: right.left, y: row.y }, key: String(index) })
   }
   return lines
 }
@@ -47,7 +43,6 @@ function geometry(root: HTMLElement, lists: HTMLElement[]) {
  */
 export function Links({ selection }: { selection: unknown }) {
   const ref = useRef<SVGSVGElement>(null)
-  const id = useId()
   const [lines, setLines] = useState<Line[]>([])
   useLayoutEffect(() => {
     const grid = ref.current?.parentElement
@@ -71,21 +66,11 @@ export function Links({ selection }: { selection: unknown }) {
       for (const list of lists) list.removeEventListener('scroll', measure)
     }
   }, [selection])
-  const gradient = 'url(#' + id + ')'
   return <svg ref={ref} className={css.links} aria-hidden="true">
-    <defs><linearGradient id={id}>
-      <stop stopColor="var(--v-glow-1)" /><stop offset=".5" stopColor="var(--v-glow-2)" /><stop offset="1" stopColor="var(--v-glow-3)" />
-    </linearGradient></defs>
-    {lines.map(({ from, to, lit, key }) => {
+    {lines.map(({ from, to, key }) => {
       const pull = (to.x - from.x) * PULL
       const d = ['M', from.x, from.y, 'C', from.x + pull, from.y, to.x - pull, to.y, to.x, to.y].join(' ')
-      if (!lit) return <path key={key} d={d} stroke="var(--v-wash-2)" strokeWidth="1.2" />
-      return <g key={key}>
-        <path d={d} className={css.wire} stroke={gradient} />
-        <path d={d} className={css.spark} />
-        <circle cx={from.x} cy={from.y} r="2.7" stroke="var(--v-glow-1)" />
-        <circle cx={to.x} cy={to.y} r="2.7" stroke="var(--v-glow-3)" />
-      </g>
+      return <path key={key} d={d} />
     })}
   </svg>
 }

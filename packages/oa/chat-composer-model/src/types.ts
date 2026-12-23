@@ -29,13 +29,12 @@ export type Choice = {
 /** Display metadata owned by the contributing catalog. */
 export type Item = { readonly id: string; readonly label: string; readonly detail?: string; readonly icon?: string }
 
-/** Selected follows the cursor, in-use marks a different effective row. */
+/** Selection follows the cursor while browsing. */
 export type Row = Item & {
   readonly isSelected: boolean
-  readonly isInUse: boolean
-  readonly isDefault: boolean
   readonly isDisabled: boolean
   readonly isWarning: boolean
+  readonly notConnected?: true
   readonly problem?: string
   readonly official?: boolean
 }
@@ -72,10 +71,7 @@ export type Picker = {
   readonly column: Column
   readonly path: Choice
   readonly rows: Readonly<Record<Column, readonly Row[]>>
-  readonly query: string
-  readonly hasSearch: boolean
-  /** The selected row of every column before this one. */
-  readonly trail: readonly Row[]
+  readonly showsOfficial: boolean
   /** `otherSupplier`: the next turn, and the history goes to a connection that has not seen it. */
   readonly applies: 'draft' | 'nextTurn' | 'otherSupplier' | 'switch' | 'switchWithoutContext'
 }
@@ -104,13 +100,9 @@ export type Location = {
  * Intent handled by the surface that draws the composer, which holds the conversation's Workspace picker (the
  * composer bar's `workspace`, ui-conversation's ComposerWorkspacePicker): `project` calls its `pick(id)`, which shows
  * that Workspace's blank Session and takes the draft along; `other` opens the `workspace.picker` Factory with
- * `addOnly` and picks the Workspace it creates the same way; `host` changes nothing yet, as only this computer is
- * listed. Where the composer is actually placed is read back from DSH.
+ * `addOnly` and picks the Workspace it creates the same way.
  */
 export type LocationRequest = {
-  readonly kind: 'host'
-  readonly id: string
-} | {
   readonly kind: 'project'
   readonly id: WorkspaceId
 } | {
@@ -128,10 +120,7 @@ export type Hint = {
 
 /** Text to insert into an empty project draft without sending. */
 export type QuickStart = {
-  readonly id: 'structure' | 'changes' | 'fix'
-  readonly icon: string
-  readonly label: string
-  readonly prompt: string
+  readonly id: 'structure' | 'changes' | 'fix' | 'tests'
 }
 
 /** Context estimates and durable totals. Missing metrics stay absent. */
@@ -143,8 +132,8 @@ export type ContextUsage = {
   readonly turn: { readonly systemTokens?: number; readonly toolsTokens?: number; readonly messageTokens?: number }
   readonly session: {
     readonly model?: string
-    /** Working time only, the sum of model and tool durations. */
-    readonly workDurationMs?: number
+    readonly turns?: number
+    readonly tokensPerSecond?: number
     readonly steps?: number
     readonly tokens?: number
     readonly cacheHitPercent?: number
@@ -242,18 +231,16 @@ export interface ComposerModel {
   toggle(column: Column): void
   close(): void
   showModes(isOpen: boolean): void
-  back(): void
-  search(query: string): void
-  pick(column: Column, id: string, isSingle: boolean): void
-  pickerKey(key: Key, inSearch: boolean): boolean
+  showOfficial(visible: boolean): void
+  pick(column: Column, id: string): void
+  pickerKey(key: Key): boolean
   selectMode(id: string, confirmed?: boolean): void
   /** Follow this card's pending or committed workspace selection. */
   setWorkspace(id: string | undefined): void
-  selectHost(id: string): void
   selectProject(id: string | null): void
   chooseOtherDirectory(): void
   onLocationRequest(listener: (request: LocationRequest) => void): () => void
-  applyQuickStart(id: string): void
+  applyQuickStart(id: string, prompt: string): void
   cancelSwitch(): void
   refresh(): Promise<void>
   /**
@@ -292,7 +279,7 @@ export type SessionEntry = Choice & SessionRef
 
 /** Agent capabilities and reported options for the model picker. */
 export type AgentEntry = Item & {
-  readonly availability: 'ready' | 'unavailable'
+  readonly availability: 'ready' | 'unavailable' | 'not-connected'
   readonly login: 'authenticated' | 'not-applicable' | 'unknown'
   readonly capabilities: readonly ('configure' | 'carry')[]
   readonly suppliers?: readonly SupplierEntry[]

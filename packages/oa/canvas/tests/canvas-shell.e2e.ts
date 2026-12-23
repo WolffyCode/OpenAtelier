@@ -62,7 +62,7 @@ it('boots the complete graph, sends on the focused card and restores it after re
   await say(page, '你好')
   await page.locator('p').filter({ hasText: reply }).waitFor()
   const { first, second } = await addSecondCard(page)
-  await second.getByRole('button', { name: '/ No project' }).waitFor()
+  await second.getByRole('button', { name: 'Choose a project' }).waitFor()
   // Wait for the editable hero, which can replace the settling composer after the initial focus request.
   await second.locator(focus).hover({ trial: true })
   await page.keyboard.insertText('草稿二')

@@ -67,7 +67,7 @@ async function run(setup: Setup, subject: Subject): Promise<void> {
   const settled = async () => { await card.locator('[data-phase=idle]').waitFor({ timeout: TURN_MS }) }
 
   await card.locator(editor).click()
-  await card.locator('[data-column=cli]').click()
+  await card.locator('[data-model-picker]').click()
   await subject.choose(card)
   await page.keyboard.press('Escape')
 
@@ -76,7 +76,7 @@ async function run(setup: Setup, subject: Subject): Promise<void> {
   const menu = card.getByRole('menu')
   await inBothSizes('1-menu', async () => {
     if (!await menu.isVisible()) await mode.click()
-    const names = await menu.getByRole('menuitem').evaluateAll(rows => rows.map(row => row.firstChild?.textContent))
+    const names = await menu.getByRole('menuitem').evaluateAll(rows => rows.map(row => Array.from(row.childNodes).find(node => node.nodeType === Node.TEXT_NODE)?.textContent))
     expect(names).toEqual(['每次都问', '工作区内不问', '自动审查', '完全访问'])
     await menu.getByText(subject.practice).waitFor()
     // The menu stays inside the card, whose edge would cut it off, and its last row can be reached.
@@ -94,7 +94,7 @@ async function run(setup: Setup, subject: Subject): Promise<void> {
 
   // Planning is chosen beside the mode, before the first message too.
   const switches = card.locator('[data-agent-switches]')
-  const planning = card.getByRole('switch', { name: '先做计划' })
+  const planning = card.getByRole('menuitemcheckbox', { name: '计划模式' })
   const mark = card.locator('[data-planning]')
   const isPlanning = (isOn: boolean) => expect.poll(() => mark.count(), { timeout: HOST_MS }).toBe(isOn ? 1 : 0)
   const inMode = (name: string) => expect.poll(() => mode.getAttribute('aria-label'), { timeout: HOST_MS }).toContain(name)
@@ -103,15 +103,17 @@ async function run(setup: Setup, subject: Subject): Promise<void> {
     await menu.getByRole('menuitem', { name }).click()
   }
   const planFirst = async () => {
-    await switches.click()
+    await card.getByRole('button', { name: '附件', exact: true }).click()
     await planning.click()
-    await expect.poll(() => planning.getAttribute('aria-checked'), { timeout: HOST_MS }).toBe('true')
     await isPlanning(true)
   }
   await planFirst()
   await inBothSizes('4-switches', async () => {
-    if (!await planning.isVisible()) await switches.click()
-    await card.getByText('让它先看、先写计划，不改东西，你同意后才动手；它真要改时，问不问你看你选的那一档').waitFor()
+    if (!await card.getByRole('dialog', { name: '更多设置' }).isVisible()) {
+      await card.locator('[data-model-picker]').click()
+      await switches.click()
+    }
+    await card.getByRole('switch', { name: '显示官方' }).waitFor()
     const shown = (await card.locator('[data-agent-switch]').allInnerTexts()).join('\n')
     for (const name of subject.switches) expect(shown).toContain(name)
   })
@@ -183,7 +185,7 @@ it.skipIf(!entry)('shows the modes of the real claude command', { timeout: 6 * T
       onTestFinished(() => relay.stopDaemon())
       return [relay.patch]
     }, {
-      name: 'claude', switches: ['先做计划'], practice: '读项目外的文件、搜网页，都先问你',
+      name: 'claude', switches: [], practice: '读项目外的文件、搜网页，都先问你',
       choose: async (card) => {
         await card.getByRole('menuitemradio', { name: 'Claude' }).click({ timeout: HOST_MS })
         await card.getByRole('menuitemradio', { name: 'GLM' }).click()
@@ -210,11 +212,11 @@ it.skipIf(!codex)('shows the modes of the real codex command', { timeout: 6 * TU
     onTestFinished(() => offline.stopDaemon())
     return [offline.patch]
   }, {
-    name: 'codex', switches: ['处理速度', '标准', '先做计划'], practice: '命令先在只能看、不能改、不能联网的环境里跑',
+    name: 'codex', switches: ['处理速度', '标准'], practice: '命令先在只能看、不能改、不能联网的环境里跑',
     choose: async (card) => {
       await card.getByRole('menuitemradio', { name: 'Codex' }).click({ timeout: HOST_MS })
       await card.getByRole('menuitemradio', { name: '官方' }).click()
-      await card.getByPlaceholder('搜模型').fill('5.5')
+      expect(await card.getByRole('menu').locator('input').count()).toBe(0)
       await card.getByRole('menuitemradio', { name: /5\.5/u }).first().click()
       await card.getByRole('menuitemradio', { name: /low/iu }).click()
     },

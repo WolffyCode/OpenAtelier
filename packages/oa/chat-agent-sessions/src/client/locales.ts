@@ -171,7 +171,7 @@ const zh = {
   'error.goalRunning': '没能先停下它的目标，所以没换。先用 /goal pause 停下目标，再换',
   'error.login': '这个 CLI 没有登录，请在终端里登录',
   'error.unknownResult': '不确定有没有发出去。再发一次不会重复',
-  'error.storage': '会话记录写不进去，检查磁盘空间',
+  'error.storage': '对话记录写不进去，检查磁盘空间',
   'error.timeout': '这个 CLI 没有按时回应，稍后再试',
   'account.maybeKey': '密钥只填在某个项目的设置里时，可以直接发',
   'turn.loginRequired': '没有登录，或者设置里的密钥不对。请在终端里登录，或检查密钥',

@@ -38,7 +38,7 @@ export class DshSessionSettings {
   /** The Session's models, shared with whatever else shows them. */
   readonly directory
   private readonly permissions
-  private readonly plan
+  readonly plan
 
   /**
    * @param ctx - embedded chat plugin scope.
@@ -48,6 +48,12 @@ export class DshSessionSettings {
     this.directory = ctx.modelDirectories.directoryFor(binding.sessionId)
     this.permissions = binding.session.projections.faceOf('permissions')
     this.plan = binding.session.projections.faceOf('plan')
+  }
+
+  /** Request a change only when the effective plan mode differs. */
+  async setPlanning(enabled: boolean) {
+    if (planningOf(this.plan.getSnapshot()) !== enabled) await this.command(enabled ? '/plan' : '/plan off')
+    return shows(this.plan, value => planningOf(value) === enabled)
   }
 
   /** What the Session is set to now, as far as it is known. */
@@ -111,8 +117,7 @@ export class DshSessionSettings {
       return true
     })
     if (isPlanning !== undefined) await attempt('isPlanning', async () => {
-      if (planningOf(this.plan.getSnapshot()) !== isPlanning) await this.command(isPlanning ? '/plan' : '/plan off')
-      return shows(this.plan, value => planningOf(value) === isPlanning)
+      return this.setPlanning(isPlanning)
     })
     // Last, so a Session that did not take everything is not left behind with more than the usual allowed.
     if (modeId !== undefined && missing.length === 0) await attempt('modeId', async () => {
@@ -140,6 +145,6 @@ export class DshSessionSettings {
   private async command(line: string): Promise<void> {
     const result = await this.binding.session.command(line)
     if (!result.ok) throw result.error
-    if (!result.value.matched) throw new HarnessError('当前会话不支持切换权限', 'OA_COMPOSER_MODE_UNAVAILABLE')
+    if (!result.value.matched) throw new HarnessError('当前对话不支持切换权限', 'OA_COMPOSER_MODE_UNAVAILABLE')
   }
 }

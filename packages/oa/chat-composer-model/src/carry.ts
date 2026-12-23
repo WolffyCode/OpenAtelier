@@ -36,7 +36,7 @@ export function carrySettings(ctx: Context, from: SessionId, to: SessionId): Pro
   return ctx.sessions.using(from, connected, before => ctx.sessions.using(to, connected, async (after) => {
     // Its directory is what the agent is asked about, and later started in.
     if (!await shows(ctx.sessions.list, ({ byId }) => byId[to]?.cwd !== undefined)) {
-      throw new HarnessError('新会话还没有目录', 'OA_COMPOSER_DIRECTORY_UNKNOWN')
+      throw new HarnessError('新对话还没有目录', 'OA_COMPOSER_DIRECTORY_UNKNOWN')
     }
     const refused = await ctx.agentSessions.copyDraft(from, to)
     const options = ctx.agentSessions.offers.getSnapshot().get(from)?.options ?? []

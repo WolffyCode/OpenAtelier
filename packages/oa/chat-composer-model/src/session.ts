@@ -111,14 +111,14 @@ export class ComposerSession {
     // Enter sends nothing on a connection that cannot be used.
     const canSend = !draft || readiness !== 'ready' || available(clis, selected)
     const clisForMenu = roster(browse, selected)
-    const showStarters = draft && location.project && !facts.draft && !facts.attachments
+    const showStarters = draft && !facts.draft && !facts.attachments
     const base: Omit<Snapshot, 'picker' | 'isModeMenuOpen'> = {
       phase, location, quickStarts: showStarters ? STARTERS : [], hint: hintOf(phase, canSend ? readiness : 'none'),
       context: contextOf(facts.meter, resolvePath(clis, current).model?.label ?? current?.modelId),
       canEdit, queueKey: COMPOSER_KEYS.running[1].key, readiness, clis: clisForMenu,
       current, staged: this.staged, chosen, modes, canConfigure, canCarry, isChangingDirectory,
       canRefresh: clisForMenu.some(entry => entry.isDisabled) || readiness === 'none' || !!facts.error
-        || resolvePath(clis, selected).cli?.suppliers.some(({ problem }) => problem !== undefined) === true,
+        || clis.some(entry => entry.suppliers.some(supplier => !!supplier.problem || supplier.status !== 'ready')),
       isRefreshing: this.refreshing, isSaving, switches: facts.switches ?? [],
       error: this.error ?? facts.error,
     }

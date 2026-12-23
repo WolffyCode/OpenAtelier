@@ -596,8 +596,8 @@ describe('recent conversations', () => {
   async function recentBench(real?: ReturnType<typeof canvasHarness>) {
     const b = await bench(3000, real)
     const { runtime, canvas } = b
-    await runtime.sessions.updateSummary('a', { displayTitle: '同名会话', updatedAt: 42 })
-    await runtime.sessions.updateSummary('b', { displayTitle: '同名会话', updatedAt: 20 })
+    await runtime.sessions.updateSummary('a', { displayTitle: '同名对话', updatedAt: 42 })
+    await runtime.sessions.updateSummary('b', { displayTitle: '同名对话', updatedAt: 20 })
     await runtime.workspaces.update((draft) => {
       draft.items = ['北区 工作室', '南区 工作室'].map((title, index) => ({
         title, path: '/中文 目录/' + title, workspaceId: brandString<WorkspaceId>(title),
@@ -729,7 +729,7 @@ describe('recent conversations', () => {
   it('filters identical titles by workspace and opens the chosen id instead of a blank', async () => {
     const { choose, count, connect, canvas } = await recentBench()
     choose()
-    expect(screen.getAllByText('同名会话')).toHaveLength(2)
+    expect(screen.getAllByText('同名对话')).toHaveLength(2)
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '南区' } })
     expect(screen.queryByText('北区 工作室')).toBeNull()
     fireEvent.click(sessionRowIn('南区 工作室'))
@@ -745,10 +745,10 @@ describe('recent conversations', () => {
     const header = within(screen.getByRole('group', { name: '北区 工作室' })).getByRole('button', { expanded: true })
     fireEvent.click(header)
     expect(header.getAttribute('aria-expanded')).toBe('false')
-    expect(within(screen.getByRole('group', { name: '北区 工作室' })).queryByRole('button', { name: /同名会话/ })).toBeNull()
-    expect(within(screen.getByRole('group', { name: '南区 工作室' })).getByRole('button', { name: /同名会话/ })).toBeDefined()
+    expect(within(screen.getByRole('group', { name: '北区 工作室' })).queryByRole('button', { name: /同名对话/ })).toBeNull()
+    expect(within(screen.getByRole('group', { name: '南区 工作室' })).getByRole('button', { name: /同名对话/ })).toBeDefined()
     fireEvent.click(header)
-    expect(within(screen.getByRole('group', { name: '北区 工作室' })).getByRole('button', { name: /同名会话/ })).toBeDefined()
+    expect(within(screen.getByRole('group', { name: '北区 工作室' })).getByRole('button', { name: /同名对话/ })).toBeDefined()
   })
 
   it('reveals a closed card and transfers focus', async () => {
