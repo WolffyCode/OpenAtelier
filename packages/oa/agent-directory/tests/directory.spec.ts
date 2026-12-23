@@ -53,6 +53,84 @@ afterEach(async () => {
   report.mockClear()
 })
 
+it('persists queued content before dispatch, rejects stale changes and does not retry an unknown send', async () => {
+  const ref = await chat.create(fake.input, live)
+  const item = { ...prompt, whenBusy: 'queue' as const }
+  const receipt = await host.send(ref, item, live)
+  expect(fake.channel.send).not.toHaveBeenCalled()
+  expect(await host.send(ref, item, live)).toEqual(receipt)
+  const second = await host.send(ref, { ...item, operationId: brandString<OperationId>('second') }, live)
+  const revision = store.state.queues[0]!.revision
+  await host.changeQueue(ref, { kind: 'move', messageId: second.messageId, revision, to: 0 }, live)
+  await expect(host.changeQueue(ref, { kind: 'remove', messageId: second.messageId, revision }, live)).rejects.toMatchObject({ code: 'oa/stale' })
+  expect(store.state.queues[0]?.items.map(row => row.messageId)).toEqual([second.messageId, receipt.messageId])
+  fake.channel.send.mockImplementation(async (_, input, messageId) => ({ messageId, operationId: input.operationId, status: 'unknown' }))
+  await vi.waitFor(() => expect(fake.conversation.size).toBe(1))
+  const idle = { cursor: brandString<Cursor>('idle'), kind: 'state', state: { turn: null } } as const
+  fake.conversation.push(idle)
+  await vi.waitFor(() => expect(fake.channel.send).toHaveBeenCalledOnce())
+  expect(fake.channel.send.mock.calls[0]?.[2]).toBe(second.messageId)
+  expect(fake.channel.send.mock.calls[0]?.[1].whenBusy).toBeUndefined()
+  fake.conversation.push(idle)
+  await host.send(ref, { ...item, operationId: brandString<OperationId>('second') }, live)
+  expect(fake.channel.send).toHaveBeenCalledOnce()
+  expect(store.state.sends[0]?.status).toBe('unknown')
+  expect(store.state.queues[0]?.items).toHaveLength(2)
+})
+
+it('preserves paused entries, shared images and the binding over restart, then delivers one per completed turn', async () => {
+  const ref = await chat.create(fake.input, live)
+  const image = { type: 'image' as const, mimeType: 'image/png', data: Buffer.from('example').toString('base64') }
+  const add = (key: string) => host.send(ref, {
+    operationId: brandString<OperationId>(key), prompt: [image, ...prompt.prompt], whenBusy: 'queue',
+  }, live)
+  const one = await add('one')
+  const two = await add('two')
+  const revision = store.state.queues[0]!.revision
+  await expect(host.cancel({ ...ref, queueRevision: revision - 1 }, live)).rejects.toMatchObject({ code: 'oa/stale' })
+  expect(fake.channel.cancel).not.toHaveBeenCalled()
+  await host.cancel({ ...ref, queueRevision: revision }, live)
+  expect(readFileSync(path, 'utf8')).not.toContain(image.data)
+  await host.close()
+  store = await IndexStore.open(root, hostId)
+  host = new DirectoryHost(store, roster, 500, report, memoryExtensions().extensions)
+  host.register(fake.adapter)
+  await vi.waitFor(() => expect(fake.conversation.size).toBe(1))
+  const cursor = brandString<Cursor>('turn')
+  const idle = () => fake.conversation.push({ cursor, kind: 'state', state: { turn: null } })
+  const start = (name: string) => fake.conversation.push({ cursor, kind: 'state', state: { turn: { id: brandString<TurnId>(name) } } })
+  idle()
+  expect(store.state.queues[0]?.paused).toBe(true)
+  await host.send(ref, prompt, live)
+  expect(fake.channel.send).toHaveBeenCalledOnce()
+  start('a')
+  idle()
+  idle()
+  await vi.waitFor(() => expect(fake.channel.send).toHaveBeenCalledTimes(2))
+  expect(fake.channel.send.mock.calls[1]?.[1].prompt[0]).toEqual(image)
+  expect(fake.channel.send.mock.calls[1]?.[2]).toBe(one.messageId)
+  start('b')
+  idle()
+  await vi.waitFor(() => expect(fake.channel.send).toHaveBeenCalledTimes(3))
+  expect(fake.channel.send.mock.calls[2]?.[2]).toBe(two.messageId)
+})
+
+it('keeps an entry when an attachment disappeared and admits nothing after a failed write', async () => {
+  const ref = await chat.create(fake.input, live)
+  const input = { ...prompt, whenBusy: 'queue' as const,
+    prompt: [{ type: 'image' as const, mimeType: 'image/png', data: 'YQ==' }] }
+  vi.spyOn(store, 'update').mockRejectedValueOnce(new Error('disk full'))
+  await expect(host.send(ref, input, live)).rejects.toMatchObject({ code: 'oa/storage' })
+  expect(store.state.queues).toHaveLength(0)
+  await host.send(ref, input, live)
+  rmSync(join(root, 'oa/contract/queue-data'), { recursive: true })
+  await vi.waitFor(() => expect(fake.conversation.size).toBe(1))
+  fake.conversation.push({ cursor: brandString<Cursor>('done'), kind: 'state', state: { turn: null } })
+  await vi.waitFor(() => expect(store.state.queues[0]?.paused).toBe(true))
+  expect(store.state.queues[0]?.items).toHaveLength(1)
+  expect(fake.channel.send).not.toHaveBeenCalled()
+})
+
 it('persists a single empty creation before publishing and reuses only the same operation', async () => {
   const { input, adapter, channel } = fake
   const [first, duplicate] = await Promise.all([chat.create(input, live), chat.create(input, live)])

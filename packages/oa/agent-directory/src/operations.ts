@@ -194,7 +194,7 @@ export class Operations implements ActivitySource {
     return ref
   }
 
-  private async serialize(id: OaSessionId, deliver: () => Promise<SendReceipt>): Promise<SendReceipt> {
+  async serialize<T>(id: OaSessionId, deliver: () => Promise<T>): Promise<T> {
     const previous = this.sendTails.get(id)
     const gate = Promise.withResolvers<undefined>()
     this.sendTails.set(id, gate.promise)
@@ -207,28 +207,69 @@ export class Operations implements ActivitySource {
     }
   }
 
+  async enqueue(ref: SessionRef, input: SendInput, prompt: readonly PromptBlock[]): Promise<SendReceipt> {
+    const { id } = ref
+    const { operationId } = input
+    const hash = digest([input.prompt, input.whenBusy])
+    return this.serialize(id, async () => {
+      const previous = this.sent(id, operationId) ?? this.store.state.queues.find(q => q.id === id)?.items
+        .find(item => item.operationId === operationId)
+      if (previous) {
+        if (previous.digest !== hash) throw failure('conflict')
+        return { operationId, messageId: previous.messageId, status: 'accepted' }
+      }
+      const messageId = brandString<MessageId>(randomUUID())
+      try {
+        await this.store.update(async (state) => {
+          const blocks = await this.store.stage(prompt)
+          let queue = state.queues.find(row => row.id === id)
+          if (!queue) {
+            queue = { id, revision: 0, paused: false, items: [] }
+            state.queues.push(queue)
+          }
+          queue.items.push({ operationId, messageId, digest: hash, queuedAt: Date.now(), blocks })
+          queue.revision++
+        })
+      } catch (error) {
+        if (remoteErrorOf(error)) throw error
+        throw failure('storage', error)
+      }
+      return { operationId, messageId, status: 'accepted' }
+    })
+  }
+
   /** @param prompt What the provider is given: the blocks of the input, with the content of images it only names. */
   async send(ref: SessionRef, input: SendInput, prompt: readonly PromptBlock[], select: () => {
     binding: Binding
     channel: SessionChannel
     signal: AbortSignal
-  }): Promise<SendReceipt> {
+  }, queued?: { revision: number; messageId: MessageId; digest: string }): Promise<SendReceipt> {
     const { id } = ref
     const { operationId } = input
-    const hash = digest([input.prompt, input.whenBusy])
+    const hash = queued?.digest ?? digest([input.prompt, input.whenBusy])
     return this.sends.once(JSON.stringify([id, operationId]), hash, () => this.serialize(id, async () => {
+      const waiting = this.store.state.queues.find(q => q.id === id)
+      const item = waiting?.items.find(row => row.operationId === operationId)
+      if (queued && (waiting?.revision !== queued.revision || item?.messageId !== queued.messageId)) throw failure('stale')
+      if (!queued && item) throw failure('conflict')
       const previous = this.store.state.sends.find(row => row.id === id && row.operationId === operationId)
       if (previous) {
         if (previous.digest !== hash) throw failure('conflict')
+        if (queued && previous.status === 'unknown') return { operationId, messageId: previous.messageId, status: 'unknown' }
         if (previous.status === 'failed') throw failure(previous.failure)
         if (previous.status === 'accepted') return { operationId, messageId: previous.messageId, status: previous.status }
       } else if (this.store.state.sends.some(row => row.id === id && row.status === 'unknown')) {
         throw failure('busy')
       }
       const { channel, signal, binding } = select()
-      const messageId = previous?.messageId ?? brandString<MessageId>(randomUUID())
+      const messageId = previous?.messageId ?? queued?.messageId ?? brandString<MessageId>(randomUUID())
       if (!previous) {
         await this.persist(binding.native.provider, 'send', (state) => {
+          if (queued) {
+            const queue = state.queues.find(q => q.id === id)
+            if (!queue || queue.revision !== queued.revision) throw failure('stale')
+            queue.revision++
+          }
           state.sends.push({ id, operationId, digest: hash, messageId, status: 'unknown' })
         })
       }
@@ -251,6 +292,11 @@ export class Operations implements ActivitySource {
             const row = state.sends[index]
             if (!row) throw failure('storage')
             if (row.status === 'accepted') return true
+            const queue = state.queues.find(q => q.id === id)
+            if (queued && queue) {
+              queue.revision++
+              queue.paused = true
+            }
             if (code === 'busy') state.sends.splice(index, 1)
             else state.sends[index] = { ...row, status: 'failed', failure: code }
             return false
@@ -262,6 +308,12 @@ export class Operations implements ActivitySource {
       if (receipt.operationId !== operationId || receipt.messageId !== messageId) throw failure('conflict')
       try {
         const status = await this.confirm(id, messageId, receipt.status)
+        if (!queued && status === 'accepted' && this.store.state.queues.some(q => q.id === id && q.paused)) {
+          await this.store.update((state) => {
+            const queue = state.queues.find(q => q.id === id)
+            if (queue) { queue.paused = false; queue.revision++ }
+          })
+        }
         return { operationId, messageId, status, ...receipt.withoutOrigin ? { withoutOrigin: true } : {} }
       } catch (error) {
         throw providerFailure(error, binding.native.provider, 'send', this.report, signal)

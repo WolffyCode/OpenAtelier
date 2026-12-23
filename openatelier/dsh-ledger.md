@@ -2705,6 +2705,12 @@
 | 0327-D35 | `packages/client/ui-permission-presets/tests/browser-plugin.client.spec.ts` | 核对权限名称和确认框文案 |
 | 0327-D36 | `packages/client/ui-permission-presets/tests/permission-presets-row.client.spec.tsx` | 以完全访问查找默认权限确认框 |
 | 0327-D36 | `packages/client/ui-permission-presets/tests/permission-select.client.spec.tsx` | 核对会话批准方式和确认按钮的新名称 |
+| 0327-D61 | `packages/api/session-controller/src/types.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
+| 0327-D61 | `packages/api/session-controller/src/commands.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
+| 0327-D61 | `packages/api/session-controller/tests/commands-queue-attachment.host.spec.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
+| 0327-D61 | `packages/api/session-controller/tests/inbox-projection.client.spec.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
+| 0327-D61 | `packages/core/agent-loop/src/inbox.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
+| 0327-D61 | `packages/core/agent-loop/tests/inbox.spec.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
 
 ## 删除
 

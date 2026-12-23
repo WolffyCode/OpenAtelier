@@ -1,11 +1,11 @@
 /** A single Host owns the bidirectional Session index and both operation journals. */
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { lstatSync } from 'node:fs'
 import { mkdir, lstat, readFile, open, rename, unlink } from 'node:fs/promises'
-import { isAbsolute, join, normalize } from 'node:path'
+import { dirname, isAbsolute, join, normalize } from 'node:path'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { brandString, type Branded } from '@deepseek-ai/dsh-brand'
-import type { HostId, AgentId, Capability, OperationId, MessageId, SupplierId } from '@openatelier/agent-contracts/public'
+import type { PromptBlock, HostId, AgentId, Capability, OperationId, MessageId, SupplierId } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { NativeRef, ProviderKey, InstanceId, NativeId } from '@openatelier/agent-contracts/host'
 import { z } from 'zod'
@@ -52,7 +52,21 @@ const binding = z.strictObject({
   actions: z.array(z.enum(capabilities)), problem: z.literal('supplier-removed').optional(),
 })
 const rejection = z.enum(['invalid', 'unsupported', 'untrusted', 'not-found', 'conflict', 'stale', 'message-first', 'goal-running', 'login-required', 'storage'])
+const storedBlock = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('text'), text: z.string() }),
+  z.strictObject({ type: z.literal('resource_link'), uri: z.string(), name: z.string(), mimeType: z.string().optional() }),
+  z.strictObject({ type: z.literal('image'), digest: operation.digest, mimeType: z.string() }),
+  z.strictObject({ type: z.literal('resource'), digest: operation.digest, uri: z.string(), mimeType: z.string().optional() }),
+])
+const waiting = z.strictObject({
+  id: sessionId, revision: z.number().int().nonnegative(), paused: z.boolean(),
+  items: z.array(z.strictObject({
+    ...operation, messageId: identifier<MessageId>(), queuedAt: z.number(), blocks: z.array(storedBlock),
+  })),
+})
+type StoredBlock = z.output<typeof storedBlock>
 const snapshot = z.strictObject({
+  queues: z.array(waiting).default([]),
   formatVersion: z.literal(formatVersion), hostId,
   /** Directories the user trusts, by their real path. */
   trusted: z.array(cwd).default([]),
@@ -115,6 +129,12 @@ function validate(value: unknown, owner: HostId): Snapshot {
         || match.native.provider !== creation.provider || match.native.instance !== creation.instance) throw failure('conflict')
     } else if (creation.phase === 'bound' || creation.phase === 'ready') throw failure('conflict')
   }
+  unique(state.queues.map(queue => queue.id))
+  for (const queue of state.queues) {
+    if (!byId.has(queue.id)) throw failure('conflict')
+    unique(queue.items.map(item => item.operationId))
+    unique(queue.items.map(item => item.messageId))
+  }
   if (state.sends.some(send => !byId.has(send.id))) throw failure('conflict')
   return state
 }
@@ -129,13 +149,13 @@ async function privateDirectory(path: string): Promise<void> {
   if (!stat.isDirectory() || (stat.mode & 0o077) !== 0) throw failure('storage')
 }
 
-async function replace(path: string, content: string): Promise<void> {
+async function replace(path: string, content: string | Buffer): Promise<void> {
   const temporary = path + '.' + randomUUID()
   const file = await open(temporary, 'wx', fileMode)
   try {
     try {
       await file.writeFile(content)
-      if (await readFile(temporary, 'utf8') !== content) throw failure('storage')
+      if (!(await readFile(temporary)).equals(Buffer.from(content))) throw failure('storage')
       await file.sync()
     } finally { await file.close() }
     await rename(temporary, path)
@@ -148,6 +168,12 @@ async function replace(path: string, content: string): Promise<void> {
 /** Transactions publish only after the validated snapshot has replaced its predecessor. */
 export class IndexStore {
   private tail = Promise.resolve()
+  private readonly listeners = new Set<() => void>()
+
+  subscribe(listener: () => void) {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
   private readonly release = Promise.withResolvers<undefined>()
   private writer!: Promise<void>
   private closed = false
@@ -162,7 +188,7 @@ export class IndexStore {
     await privateDirectory(join(root, 'oa'))
     await privateDirectory(directory)
     const path = join(directory, 'index.json')
-    const empty = { trusted: [], trustedLayers: [], bindings: [], creates: [], sends: [] }
+    const empty = { queues: [], trusted: [], trustedLayers: [], bindings: [], creates: [], sends: [] }
     const store = new IndexStore(path, { formatVersion, hostId: owner, ...empty })
     const acquired = Promise.withResolvers<undefined>()
     store.writer = withFileLock(path, async () => {
@@ -193,12 +219,50 @@ export class IndexStore {
 
   get state(): Snapshot { return this.committed }
 
+  private blob(hash: string) { return join(dirname(this.path), 'queue-data', hash) }
+
+  /** Read only content originally staged by this host, including after a restart. */
+  async restore(block: StoredBlock): Promise<PromptBlock> {
+    if (block.type === 'text') return block
+    if (block.type === 'resource_link') {
+      return { type: block.type, uri: block.uri, name: block.name, ...block.mimeType ? { mimeType: block.mimeType } : {} }
+    }
+    const data = await readFile(this.blob(block.digest))
+    if (createHash('sha256').update(data).digest('hex') !== block.digest) throw failure('storage')
+    if (block.type === 'image') return { type: 'image', mimeType: block.mimeType, data: data.toString('base64') }
+    return { type: 'resource', resource: {
+      uri: block.uri, text: data.toString(), ...block.mimeType ? { mimeType: block.mimeType } : {},
+    } }
+  }
+
+  /** Commit immutable content before the queue publishes a reference to it. */
+  async stage(prompt: readonly PromptBlock[]): Promise<StoredBlock[]> {
+    const blocks: StoredBlock[] = []
+    let images = 0
+    for (const block of prompt) {
+      if (block.type === 'text' || block.type === 'resource_link') {
+        blocks.push(storedBlock.parse(block))
+        continue
+      }
+      const image = block.type === 'image'
+      const data = image ? Buffer.from(block.data, 'base64') : Buffer.from(block.resource.text)
+      if (image && (++images > 20 || data.length > 10 * 1024 * 1024 || !data.length)) throw failure('invalid')
+      const hash = createHash('sha256').update(data).digest('hex')
+      const path = this.blob(hash)
+      await privateDirectory(dirname(path))
+      await replace(path, data)
+      if (image) blocks.push({ type: block.type, digest: hash, mimeType: block.mimeType })
+      else blocks.push({ type: block.type, digest: hash, uri: block.resource.uri, mimeType: block.resource.mimeType })
+    }
+    return blocks
+  }
+
   /** Serialize writes without retaining a rejected operation as the next transaction's input. */
-  update<T>(edit: (draft: Snapshot) => T): Promise<T> {
+  update<T>(edit: (draft: Snapshot) => T | Promise<T>): Promise<T> {
     if (this.closed) throw failure('storage')
     const operation = this.tail.then(async () => {
       const draft = structuredClone(this.committed)
-      const result = edit(draft)
+      const result = await edit(draft)
       const next = validate(draft, this.committed.hostId)
       const previous = JSON.stringify(this.committed)
       const content = JSON.stringify(next)
@@ -209,7 +273,9 @@ export class IndexStore {
         } catch (error) {
           throw failure('storage', error)
         }
+        const changed = JSON.stringify([next.queues, next.sends]) !== JSON.stringify([this.committed.queues, this.committed.sends])
         this.committed = next
+        if (changed) for (const notify of this.listeners) notify()
       }
       return result
     })

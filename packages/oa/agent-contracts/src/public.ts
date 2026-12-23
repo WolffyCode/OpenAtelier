@@ -38,7 +38,7 @@ export type SupplierId = Branded<'openatelier.supplierId'>
 export type TaskId = Branded<'openatelier.taskId'>
 
 /** A Session is addressed by its owning Host and its OpenAtelier identifier. */
-export interface SessionRef { readonly hostId: HostId; readonly id: OaSessionId }
+export interface SessionRef { readonly hostId: HostId; readonly id: OaSessionId; readonly queueRevision?: number }
 
 /** Local Host description supplied to the directory until the hosts package owns this declaration. */
 export interface HostEntry {
@@ -815,6 +815,9 @@ export interface Row {
 
 /** A message waiting for the current turn to end, in the order they will be sent. Its images are links. */
 export interface QueuedMessage {
+  readonly revision?: number
+  readonly sending?: boolean
+  readonly uncertain?: boolean
   readonly messageId: MessageId
   readonly prompt: readonly PromptBlock[]
   readonly queuedAt: number
@@ -869,6 +872,7 @@ export interface SessionState {
   readonly queue?: readonly QueuedMessage[]
   /** The user stopped the turn the queue waited for. It stays until another message is sent or one of it is promoted. */
   readonly queueHeld?: boolean
+  readonly queueRevision?: number
   readonly usage?: Usage
   /**
    * The mode was changed while a turn runs that goes on in the one before, null when none does. `isStricter` says that the
@@ -909,6 +913,13 @@ export interface SearchPage {
   readonly next?: number
 }
 
+export interface QueueChange {
+  readonly messageId: MessageId
+  readonly revision: number
+  readonly kind: 'remove' | 'move' | 'steer'
+  readonly to?: number
+}
+
 /** Each change carries the cursor for subsequent resumption. */
 export type ConversationFrame = { readonly cursor: Cursor } & (
   | { kind: 'baseline'; page: Page }
@@ -932,6 +943,8 @@ export interface Conversation {
   cancel(ref: SessionRef, signal: AbortSignal): Promise<void>
   /** Resolves with every option, since one change may alter the others. */
   configure(ref: SessionRef, change: ConfigChange, signal: AbortSignal): Promise<readonly ConfigOption[]>
+  /** Change one pending item against the displayed order. */
+  changeQueue(ref: SessionRef, change: QueueChange, signal: AbortSignal): Promise<void>
   /** Take a queued message back. `stale` when it was already sent. */
   withdraw(ref: SessionRef, messageId: MessageId, signal: AbortSignal): Promise<void>
   /** Send a queued message now. */
