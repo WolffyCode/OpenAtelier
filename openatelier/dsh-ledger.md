@@ -8,6 +8,9 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0327-DL1 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 对话中的行列位置、行内文件与本地开发链接 |
+| 0327-DL1 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 命令输出的报错位置交给文件链接 |
+| 0327-DL1 | `packages/client/ui-primitives/tests/markdown.client.spec.tsx` | 检查链接携带的路径和行号 |
 | 0327-DL5 | `packages/client/ui-plan/src/client/PlanPreview.tsx` | 共享计划文档阅读器 |
 | 0327-DL5 | `packages/client/ui-plan/src/client/index.ts` | 登记计划预览工厂 |
 | 0327-DL5 | `packages/client/ui-plan/tests/browser-plugin.client.spec.ts` | 验证工厂登记 |

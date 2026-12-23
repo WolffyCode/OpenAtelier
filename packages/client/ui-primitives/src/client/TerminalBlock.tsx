@@ -6,6 +6,7 @@ import { useClipboardCopy } from './use-clipboard-copy.ts'
 import { Pill } from './Pill.tsx'
 import { StateDot, type StateDotState } from './StateDot.tsx'
 import css from './TerminalBlock.module.css'
+import { linkedText } from './markdown/render.tsx'
 import { CommandText } from './CommandText.tsx'
 
 /** Output lines shown before the height cap collapses the middle. */
@@ -161,8 +162,8 @@ function runState(
  */
 function renderLine(line: AnsiLine) {
   return line.map((span, index) => span.style === undefined
-    ? span.text
-    : <span key={index} style={span.style}>{span.text}</span>)
+    ? linkedText(span.text)
+    : <span key={index} style={span.style}>{linkedText(span.text)}</span>)
 }
 
 /**

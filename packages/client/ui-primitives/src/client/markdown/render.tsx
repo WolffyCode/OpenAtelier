@@ -316,7 +316,7 @@ function renderChildren(
 function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderContext): ReactNode {
   switch (node.type) {
     case 'text':
-      return node.value
+      return context.inLink || context.streaming ? node.value : linkedText(node.value)
     case 'paragraph':
       return <p key={key} className={css.paragraph}>{renderChildren(node.children, context)}</p>
     case 'heading':
@@ -372,7 +372,7 @@ function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderConte
           </code>
         )
       }
-      return <code key={key}>{value}</code>
+      return <code key={key}>{context.inLink || context.streaming ? value : linkedText(value, true)}</code>
     }
     case 'html':
       // No HTML parser enters the pipeline: raw HTML is literal text, or nothing where the owner omits it.
@@ -587,6 +587,43 @@ function renderTableRow(
  */
 function anchorWrapsOnlyImages(children: Md.PhrasingContent[]): boolean {
   return children.length > 0 && children.every(child => child.type === 'image' || child.type === 'imageReference')
+}
+
+// Match complete diagnostic positions and local development links, never a path inside a URL.
+const LOCATION
+  = /(?:^|(?<=[\s(，：]))(?:localhost:\d{1,5}(?:\/[^\s)<>]*)?|(?:[a-z]:)?[\p{L}\p{N}_.@/\\-]+\.[\w-]+:\d+(?::\d+)?)(?=$|[\s),:。，；])/giu
+const FILE_TOKEN
+  = /^(?:\.{0,2}\/|[\p{L}\p{N}_@.-]+\/)[^\s:<>]+$|^[\p{L}\p{N}_-]+\.(?:tsx?|jsx?|py|go|rs|java|json|md|pdf|png|jpe?g|svg|webp)$/iu
+
+/**
+ * Preserve the spelling of file positions and localhost links in prose and command output.
+ * @param text - a literal text run.
+ * @param inline - a complete inline code token may also name a file without a line.
+ * @returns the original text with navigable locations where the surrounding view supports them.
+ */
+export function linkedText(text: string, inline = false): ReactNode {
+  if (inline && FILE_TOKEN.test(text)) {
+    const file = parseFileLink(text)
+    if (file) return <MarkdownFileLink file={file} glyph={false}>{[text]}</MarkdownFileLink>
+  }
+  if (!text.includes(':')) return text
+  const parts: ReactNode[] = []
+  let cursor = 0
+  for (const match of text.matchAll(LOCATION)) {
+    const token = match[0]
+    const start = match.index
+    parts.push(text.slice(cursor, start))
+    if (/^localhost:/iu.test(token)) {
+      parts.push(renderSafeLink('http://' + token, [token], start, false))
+    } else {
+      const file = parseFileLink(token)
+      parts.push(file ? <MarkdownFileLink key={start} file={file} glyph={false}>{[token]}</MarkdownFileLink> : token)
+    }
+    cursor = start + token.length
+  }
+  if (!cursor) return text
+  parts.push(text.slice(cursor))
+  return parts
 }
 
 /** Anchor over a safe absolute href, with optional owner navigation for HTTP(S). */
