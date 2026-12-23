@@ -163,7 +163,7 @@ export class Conversations extends TypertRemoteService implements Conversation {
 
   @Remote
   async send(ref: SessionRef, input: SendInput, signal: AbortSignal): Promise<SendReceipt> {
-    if ('from' in input) throw failure('invalid')
+    if ('from' in input || 'reservedId' in input) throw failure('invalid')
     return this.host.send(ref, input, signal)
   }
 

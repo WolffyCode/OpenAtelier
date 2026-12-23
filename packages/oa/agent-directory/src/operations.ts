@@ -88,6 +88,9 @@ interface Selection {
 /** A new Session, or one made elsewhere that is taken over. */
 type Start = CreateInput | ImportInput
 
+/** The Host may assign an id before a delegated task is sent. */
+export type Outgoing = SendInput & { readonly reservedId?: MessageId }
+
 /** A write persists its reservation before dispatch and never uses a reader's signal. */
 export class Operations implements ActivitySource {
   private readonly writes = new Set<Promise<unknown>>()
@@ -264,7 +267,7 @@ export class Operations implements ActivitySource {
    * @param input The message as the user sent it, which another try repeats.
    * @returns The receipt, the same for another try.
    */
-  async enqueue(ref: SessionRef, input: SendInput): Promise<SendReceipt> {
+  async enqueue(ref: SessionRef, input: Outgoing): Promise<SendReceipt> {
     const { id } = ref
     const { operationId } = input
     const hash = digest([input.prompt, input.whenBusy, input.from])
@@ -276,7 +279,7 @@ export class Operations implements ActivitySource {
         if (previous.digest !== hash) throw failure('conflict')
         return { operationId, messageId: previous.messageId, status: sent?.status === 'unknown' ? 'unknown' : 'accepted' }
       }
-      const messageId = brandString<MessageId>(randomUUID())
+      const messageId = input.reservedId ?? brandString<MessageId>(randomUUID())
       await this.store.update(async (state) => {
         const blocks = await this.store.stage(input.prompt)
         let queue = waitingIn(state, id)
@@ -298,7 +301,7 @@ export class Operations implements ActivitySource {
    * @param waited The message waited in the queue, which it leaves once it was accepted.
    * @returns The receipt.
    */
-  async send(ref: SessionRef, input: SendInput, select: () => SendTarget, waited?: Waited): Promise<SendReceipt> {
+  async send(ref: SessionRef, input: Outgoing, select: () => SendTarget, waited?: Waited): Promise<SendReceipt> {
     const { id } = ref
     const { operationId, prompt, whenBusy } = input
     const hash = waited?.digest ?? digest([prompt, whenBusy, input.from])
@@ -316,7 +319,7 @@ export class Operations implements ActivitySource {
         throw failure('busy')
       }
       const { channel, signal, binding } = select()
-      const messageId = previous?.messageId ?? waited?.messageId ?? brandString<MessageId>(randomUUID())
+      const messageId = previous?.messageId ?? waited?.messageId ?? input.reservedId ?? brandString<MessageId>(randomUUID())
       if (!previous) {
         await this.persist(binding.native.provider, 'send', (state) => {
           // The user may have taken it back, moved it or stopped the queue in a write that was still going on.

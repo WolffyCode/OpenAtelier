@@ -18,6 +18,8 @@ import { PluginCopies } from './plugin-copies.ts'
 import { type AgentConfig, Roster } from './roster.ts'
 import { Trust } from './trust.ts'
 
+export { trackTurn } from './queue.ts'
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     oaHostSource: HostSource

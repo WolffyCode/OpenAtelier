@@ -6,6 +6,7 @@ import { McpServer } from '@modelcontextprotocol/server'
 import type { Directory } from '@openatelier/agent-contracts/host'
 import type { AgentEntry, HostId, ModeLevel, OperationId, Page, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
 import { z } from 'zod'
+import type { Notifications } from './notifications.ts'
 import type { Config } from './index.ts'
 
 type Ports = {
@@ -100,7 +101,8 @@ export class Delegation {
   private readonly tails = new Map<string, Promise<void>>()
   private readonly signal = this.lifetime.signal
 
-  constructor(private readonly directory: Ports, private readonly hostId: HostId, private readonly limits: Config) {}
+  constructor(private readonly directory: Ports, private readonly hostId: HostId, private readonly limits: Config,
+    private readonly tasks: Pick<Notifications, 'send' | 'waiting'>) {}
 
   close(): void { this.lifetime.abort() }
 
@@ -146,14 +148,14 @@ export class Delegation {
     }
   }
 
+  private readonly active = (row: SessionEntry) => running(row) || this.tasks.waiting(row.ref.id)
+
   private check(count: number, key: keyof Config, remedy: string) {
     if (count >= this.limits[key]) failed(`${key}: ${count} of ${this.limits[key]}. ${remedy}`)
   }
 
   private async ask(parent: SessionEntry, child: SessionRef, text: string) {
-    const receipt = await this.directory.delegation.send(child, {
-      from: parent.ref, operationId: operation(), prompt: [{ type: 'text', text }], whenBusy: 'queue',
-    }, this.signal)
+    const receipt = await this.tasks.send(parent.ref, child, text)
     return { agentId: child.id, status: receipt.status, notice }
   }
 
@@ -174,7 +176,7 @@ export class Delegation {
     const all = family(rows, path.at(-1)?.ref.id ?? failed(missing)).filter(row => !row.archived)
     this.check(path.length - 1, 'maxDepth', 'Return the task to your parent.')
     this.check(all.length, 'maxOpen', 'Archive an unused child.')
-    this.check(all.filter(running).length, 'maxRunning', 'Wait for a child to finish.')
+    this.check(all.filter(this.active).length, 'maxRunning', 'Wait for a child to finish.')
     const state = (await this.page(parent.ref)).state
     const config = state.config ?? []
     if (config.some(option => option.category === 'planning' && option.currentValue === true)) failed('Finish the plan first.')
@@ -246,7 +248,7 @@ export class Delegation {
       input => use(async (rows, path) => {
         const target = child(rows, input.agentId)
         if (!lineage(rows, input.agentId)) failed(missing)
-        if (!running(target)) this.check(family(rows, path.at(-1)?.ref.id ?? failed(missing)).filter(running).length, 'maxRunning', 'Wait for a child to finish.')
+        if (!this.active(target)) this.check(family(rows, path.at(-1)?.ref.id ?? failed(missing)).filter(this.active).length, 'maxRunning', 'Wait for a child to finish.')
         return this.ask(path[0] ?? failed(missing), target.ref, input.prompt)
       }))
     server.registerTool('list_agents', { description: 'List your descendants and their statuses.', inputSchema: none, annotations: query },

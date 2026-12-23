@@ -31,7 +31,7 @@ it('checks the caller on every request and serializes concurrent creations acros
     catalog: { list: () => Promise.resolve([agent]) },
     index: { list: () => Promise.resolve(rows), archive: vi.fn(), rename: vi.fn() },
     delegation: {
-      opening: () => false,
+      opening: () => false, accepted: () => false,
       create: async ({ parent }) => {
         const child = ref('child' + String(rows.length))
         await new Promise<void>((resolve) => { setTimeout(resolve, 50) })
@@ -46,7 +46,10 @@ it('checks the caller on every request and serializes concurrent creations acros
         yield { kind: 'baseline', cursor: brandString<Cursor>('a'), page: { rows: [], pending: [], state: {}, hasEarlier: false } }
       },
     },
-  }, hostId, { maxDepth: 2, maxRunning: 1, maxOpen: 3 })
+  }, hostId, { maxDepth: 2, maxRunning: 1, maxOpen: 3 }, {
+    waiting: () => false,
+    send: vi.fn().mockResolvedValue({ status: 'accepted' }),
+  })
   let service = await listen(root, tools)
   const first = service.launch('root')
   const call = async (name: string, args: object, headers: Record<string, string> = first.headers) => {

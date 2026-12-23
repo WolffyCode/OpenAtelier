@@ -3,6 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { DelegationLaunch } from '@openatelier/agent-contracts/host'
 import type {} from '@openatelier/agent-directory'
+import { Notifications } from './notifications.ts'
 import { listen } from './server.ts'
 import { Delegation } from './tools.ts'
 
@@ -37,11 +38,15 @@ export const Config: z<Config> = z.object({
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const root = process.env.OA_DATA_ROOT
   if (!root) throw /* plain-error: Missing deployment root. */ new Error('OA_DATA_ROOT is required')
-  const tools = new Delegation(ctx.oaAgentDirectory, ctx.oaHostSource.local().id, config)
+  const hostId = ctx.oaHostSource.local().id
+  const tasks = new Notifications(root, ctx.oaAgentDirectory, hostId)
+  const tools = new Delegation(ctx.oaAgentDirectory, hostId, config, tasks)
   const service = await listen(root, tools)
   ctx.effect(() => () => {
+    tasks.close()
     tools.close()
     service.close()
   })
+  await tasks.start()
   ctx.provide(name, { launch: service.launch })
 }

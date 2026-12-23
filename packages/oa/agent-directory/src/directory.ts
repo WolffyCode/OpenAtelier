@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, Command, CommandsQuery, ConversationFrame, CreateInput, Cursor,
-  DirectoryTrust, EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, Responded, RewindInput, Row, SendInput,
+  DirectoryTrust, EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, Responded, RewindInput, Row,
   ImportableQuery, ImportableSession, ImportInput, SessionEntry, SessionRef, Capability, OperationId, Reconciled, ShownTrust, TaskId,
   TrustInput, TrustQuery, QueueChange, SendReceipt, SessionState,
 } from '@openatelier/agent-contracts/public'
@@ -21,7 +21,7 @@ import type { Extensions } from './extensions.ts'
 import { callProvider, failure, providerFailure, type Report } from './failures.ts'
 import { readImage, ShownImages } from './images.ts'
 import { Queues } from './queue.ts'
-import { Operations } from './operations.ts'
+import { Operations, type Outgoing } from './operations.ts'
 import { blankReport, type Roster } from './roster.ts'
 import { SharedFeed } from './subscriptions.ts'
 import { holdsHome, Trust } from './trust.ts'
@@ -660,19 +660,28 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     await this.act(ref, 'add-directory', signal, (channel, native, scope) => channel.addDirectory?.(native, directory, scope))
   }
 
-  async send(ref: SessionRef, input: SendInput, signal: AbortSignal) {
+  /** @param ref Target of a delegated message.
+   * @param operation Stable delivery key.
+   * @returns Whether this message already reached the provider or the durable queue.
+   */
+  accepted(ref: SessionRef, operation: OperationId): boolean {
+    this.checkQuery(ref)
+    return this.operations.sent(ref.id, operation)?.status === 'accepted' || this.queues.holds(ref.id, operation)
+  }
+
+  async send(ref: SessionRef, input: Outgoing, signal: AbortSignal) {
     this.checkQuery(ref)
     if (input.from) this.checkOpen(input.from)
     if (!valid(input.operationId) || !input.prompt.length || !input.prompt.every(hasContent)) throw failure('invalid')
     return this.operations.admit(signal, () => input.whenBusy === 'queue' ? this.sendInTurn(ref, input) : this.sendNow(ref, input))
   }
 
-  private sendNow(ref: SessionRef, input: SendInput): Promise<SendReceipt> {
+  private sendNow(ref: SessionRef, input: Outgoing): Promise<SendReceipt> {
     return this.queues.letPass(ref.id, () => this.operations.send(ref, input, () => this.channel(ref, 'send')))
   }
 
   /** Send a message once no turn runs: now, or after those that wait already. */
-  private async sendInTurn(ref: SessionRef, input: SendInput): Promise<SendReceipt> {
+  private async sendInTurn(ref: SessionRef, input: Outgoing): Promise<SendReceipt> {
     const { binding, channel } = this.channel(ref, 'send')
     // One that waits is never given to the agent by a retry, not even when it was given once without an answer.
     if (this.queues.holds(ref.id, input.operationId)) return this.operations.enqueue(ref, input)

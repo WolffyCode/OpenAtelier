@@ -227,7 +227,11 @@ export interface EmbeddedClaim {
 /** Host services shared with providers and the embedded conversation owner. */
 export interface Directory {
   /** Host-only operations with authenticated message and Session origins. */
-  readonly delegation: Pick<OA.Conversation, 'create' | 'send'> & {
+  readonly delegation: Pick<OA.Conversation, 'create'> & {
+    /** A reserved id lets the Host persist a wait before handing over the message. */
+    send(ref: OA.SessionRef, input: OA.SendInput & { reservedId?: OA.MessageId }, signal: AbortSignal): Promise<OA.SendReceipt>
+    /** A prior accepted or queued update must not start another turn on recovery. */
+    accepted(ref: OA.SessionRef, operation: OA.OperationId): boolean
     /** The CLI may initialize MCP before its provider returns the new Session. */
     opening(id: string): boolean
   }
