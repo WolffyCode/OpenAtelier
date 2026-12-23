@@ -12,6 +12,8 @@ import {
 } from '../../canvas/tests/support/composition-window.ts'
 
 const shots = process.env.OA_AGENT_SHOTS
+/** ⌘F of the desktop app, as the web has it: the browser keeps the plain one. */
+const findKey = 'Meta+Alt+KeyF'
 const support = join(import.meta.dirname, 'support')
 /** The product's directory listing the scripted agent in place of the installed ones. */
 const directory = { id: 'oa-agent-directory', config: { agents: [
@@ -46,7 +48,7 @@ async function shootInChinese(first: Page, id: string): Promise<void> {
     await card.getByRole('heading', { name: '做了什么' }).scrollIntoViewIfNeeded()
     await shootCard('81-正文')
     await card.locator(editor).click()
-    await page.keyboard.press('Meta+f')
+    await page.keyboard.press(findKey)
     await shootCard('82-搜-刚打开')
     await page.keyboard.insertText('过滤')
     await page.keyboard.press('Enter')
@@ -952,9 +954,12 @@ it('sends what waits in the order it was dragged into, and changes a waiting mes
   await shoot(page, '61-queue-dragged')
   await page.mouse.up()
   await expect.poll(order).toEqual(['third one', 'first one', 'second one'])
+  // The strip takes the next change once the Host has the last one.
+  await dock.locator('button[aria-controls]:enabled').waitFor()
   await rows.nth(2).focus()
   await page.keyboard.press('Alt+ArrowUp')
   await expect.poll(order).toEqual(['third one', 'second one', 'first one'])
+  await dock.locator('button[aria-controls]:enabled').waitFor()
   await rows.nth(1).getByRole('button', { name: 'Edit queued message' }).click()
   await expect.poll(order).toEqual(['third one', 'first one'])
   await expect.poll(() => card.locator(editor).innerText()).toBe('second one')
@@ -1007,7 +1012,7 @@ it('cuts a long message short, and finds words in the whole conversation with �
   await settled()
   await card.getByRole('button', { name: 'Show all' }).waitFor()
   await card.locator(editor).click()
-  await page.keyboard.press('Meta+f')
+  await page.keyboard.press(findKey)
   const bar = card.locator('[data-oa-chat-find]')
   const count = () => bar.locator('output').innerText()
   await bar.getByRole('textbox').waitFor()

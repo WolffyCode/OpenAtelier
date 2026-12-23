@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { OaSessionId } from '@openatelier/hosts/client/contract'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { FindBar } from '../src/client/find-bar.tsx'
 import { findMatches } from '../src/client/find-matches.ts'
 import { readWholeHistory } from '../src/client/whole-history.ts'
@@ -13,16 +13,18 @@ const target = { type: 'session', session: brandString<OaSessionId>('a') } as co
 const t = ((key: keyof typeof zh) => zh[key]) as never
 
 /** jsdom has no marks to paint; the sets the browser would paint from are enough to read them. */
+const highlights = new Map<string, Set<Range>>()
 beforeEach(() => {
+  highlights.clear()
   vi.stubGlobal('Highlight', class extends Set { priority = 0 })
-  vi.stubGlobal('CSS', { highlights: new Map() })
+  vi.stubGlobal('CSS', { highlights })
 })
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
 
-const marked = (name: string) => [...(CSS.highlights as unknown as Map<string, Set<Range>>).get(name) ?? []].map(String)
+const marked = (name: string) => [...highlights.get(name) ?? []].map(String)
 
 function page(html: string, readHistory: () => Promise<boolean> = () => Promise.resolve(true)) {
   let find = () => {}

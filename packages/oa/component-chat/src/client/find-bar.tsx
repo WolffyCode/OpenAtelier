@@ -108,7 +108,7 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
     // What was folded away takes its place in the next frame.
     const frame = requestAnimationFrame(() => { centerMatch(current, body) })
     return () => { cancelAnimationFrame(frame) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- A match found again in a changed transcript does not scroll.
+    // Only the reader's own moves scroll, not a match found again in a changed transcript.
   }, [moves])
 
   const go = useCallback((by: 1 | -1) => {

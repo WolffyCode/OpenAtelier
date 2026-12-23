@@ -78,14 +78,14 @@ async function turnEnds(count: number): Promise<void> {
 /** What a reader of the conversation is shown. */
 async function shown(): Promise<SessionState> {
   const leaving = new AbortController()
-  const frames: AsyncIterator<ConversationFrame, undefined> = host.follow(ref, undefined, leaving.signal)[Symbol.asyncIterator]()
+  const frames: AsyncIterator<ConversationFrame, unknown> = host.follow(ref, undefined, leaving.signal)[Symbol.asyncIterator]()
   const first = frames.next()
   await vi.waitFor(() => { expect(fake.conversation.size).toBeGreaterThan(waiting().length > 0 ? 1 : 0) })
   fake.conversation.push({ cursor, kind: 'baseline', page: { rows: [], pending: [], hasEarlier: false, state: {} } })
-  const { value } = await first
+  const { value, done } = await first
   leaving.abort()
   await frames.return?.()
-  return value?.kind === 'baseline' ? value.page.state : {}
+  return done !== true && value.kind === 'baseline' ? value.page.state : {}
 }
 
 it('sends at once what is to wait while no turn runs, and never tells the agent of a queue', async () => {
