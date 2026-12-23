@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { changesDiffUrl, changesSummaryUrl, type ChangesDiff } from '../src/changes.ts'
 import { ChangesDiffStore } from '../src/client/changes-diff.ts'
-import { ChangesSources } from '../src/client/changes-sources.ts'
+import { ChangesSources, type ChangesListener } from '../src/client/changes-sources.ts'
 import { ChangesSummaryStore } from '../src/client/changes-summary.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
@@ -71,7 +71,13 @@ describe('ChangesSources', () => {
     vi.stubGlobal('fetch', fetcher)
     const sources = new ChangesSources()
     const summary = { turn: 1, cwd: '/w', files: [{ path: 'a.ts', display: 'a.ts', added: 1, deleted: 1 }], total: 1, added: 1, deleted: 1 }
+    let changed: ChangesListener | undefined
+    const unsubscribe = vi.fn<() => void>()
     const leave = sources.register({
+      subscribe: (listener) => {
+        changed = listener
+        return unsubscribe
+      },
       owns: id => id === SESSION, summary: (_id, seq) => seq === 5 ? summary : undefined,
       diff: (_id, _seq, index) => index === 1 ? text : undefined,
     })
@@ -79,8 +85,15 @@ describe('ChangesSources', () => {
     await Promise.all([summaries.load(SESSION, 5), summaries.load(SESSION, 6), diffs.load(SESSION, 5, 1), diffs.load(SESSION, 5, 0)])
     expect(summaries.state.getSnapshot()).toEqual({ [changesSummaryUrl(SESSION, 5)]: summary, [changesSummaryUrl(SESSION, 6)]: 'missing' })
     expect(diffs.state.getSnapshot()).toEqual({ [URL_]: text, [changesDiffUrl(SESSION, 5, 0)]: 'missing' })
+    changed?.(SESSION, 6)
+    changed?.(brandString<SessionId>('another'))
+    const kept = () => [summaries, diffs].map(store => Object.values(store.state.getSnapshot()).filter(state => state !== undefined).length)
+    expect(kept()).toEqual([1, 2])
+    changed?.(SESSION)
+    expect(kept()).toEqual([0, 0])
     expect(fetcher).not.toHaveBeenCalled()
     leave()
+    expect(unsubscribe).toHaveBeenCalledOnce()
     await diffs.load(SESSION, 5, 2)
     expect(fetcher).toHaveBeenCalledOnce()
   })

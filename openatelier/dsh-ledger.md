@@ -2764,6 +2764,14 @@
 | 0328-H8 | `packages/client/ui-conversation/src/client/service.ts` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
 | 0328-H8 | `packages/client/ui-conversation/tests/draft-attachment-retention.client.spec.ts` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
 | 0328-H8 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
+| 0328-H10 | `packages/client/ui-deliverables/src/changes.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/src/client/changes-diff.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/src/client/changes-sources.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/src/client/changes-summary.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/src/client/host-read-store.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/src/client/index.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/tests/changed-files-hover.client.spec.tsx` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/tests/changes-diff.client.spec.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
 
 ## 删除
 

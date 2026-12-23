@@ -134,6 +134,18 @@ export function changesDiffUrl(sessionId: SessionId, seq: number, index: number)
 }
 
 /**
+ * Tell whether an address names what a Session changed.
+ * @param url - a summary's or a comparison's route, as the builders above write it.
+ * @param sessionId - the Session.
+ * @param seq - the announcing event's sequence; absent for any of the Session's.
+ * @returns whether it does.
+ */
+export function isOfChanges(url: string, sessionId: SessionId, seq?: number): boolean {
+  const query = new URLSearchParams(url.slice(url.indexOf('?')))
+  return query.get('sessionId') === sessionId && (seq === undefined || query.get('seq') === String(seq))
+}
+
+/**
  * Build authenticated coordinates for a changed file's native open.
  * @param sessionId - owning Session.
  * @param seq - workspace/changes event sequence.

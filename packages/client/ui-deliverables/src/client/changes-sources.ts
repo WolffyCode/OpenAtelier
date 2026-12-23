@@ -2,6 +2,13 @@
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ChangesDiff, ChangesSummary } from '../changes.ts'
 
+/**
+ * Hears that what a source said does not hold any more.
+ * @param sessionId - one of the source's Sessions.
+ * @param seq - the event whose turn it is; absent for every turn of the Session.
+ */
+export type ChangesListener = (sessionId: SessionId, seq?: number) => void
+
 /** Answers for the `workspace/changes` events of its own Sessions. */
 export interface ChangesSource {
   /**
@@ -22,6 +29,11 @@ export interface ChangesSource {
    * @returns what changed in the file, or undefined when it is not known any more.
    */
   diff(sessionId: SessionId, seq: number, index: number): ChangesDiff | undefined
+  /**
+   * @param listener - told before a changed answer is asked for; a sequence may come to stand for another turn.
+   * @returns the disposer.
+   */
+  subscribe(listener: ChangesListener): () => void
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -34,6 +46,7 @@ declare module '@deepseek-ai/cordis' {
 /** The registered sources. */
 export class ChangesSources {
   private readonly sources = new Set<ChangesSource>()
+  private readonly listeners = new Set<ChangesListener>()
 
   /**
    * Have a source answer for its Sessions.
@@ -42,7 +55,21 @@ export class ChangesSources {
    */
   register(source: ChangesSource): () => void {
     this.sources.add(source)
-    return () => { this.sources.delete(source) }
+    const unsubscribe = source.subscribe((sessionId, seq) => { for (const listener of this.listeners) listener(sessionId, seq) })
+    return () => {
+      unsubscribe()
+      this.sources.delete(source)
+    }
+  }
+
+  /**
+   * Hear of every source's changed answers.
+   * @param listener - told of each.
+   * @returns the disposer.
+   */
+  subscribe(listener: ChangesListener): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
   }
 
   /**

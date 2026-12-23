@@ -35,7 +35,7 @@ import {
 } from './turn-deliverables.ts'
 
 export type { ChangesDiff, ChangesHunk, ChangesSummary } from '../changes.ts'
-export type { ChangesSource, ChangesSources } from './changes-sources.ts'
+export type { ChangesListener, ChangesSource, ChangesSources } from './changes-sources.ts'
 export type { PresentedOpenOutcome, PresentedOpenFailure } from './present-open.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
