@@ -28,6 +28,7 @@
     "@openatelier/agent-directory-paseo": "workspace:*",
     "@openatelier/canvas": "workspace:*",
     "@openatelier/chat-agent-sessions": "workspace:*",
+    "@openatelier/chat-cards": "workspace:*",
     "@openatelier/chat-content-embedded": "workspace:*",
     "@openatelier/component-browser": "workspace:*",
     "@openatelier/component-chat": "workspace:*",

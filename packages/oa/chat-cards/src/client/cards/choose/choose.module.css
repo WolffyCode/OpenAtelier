@@ -1,0 +1,265 @@
+/* Options side by side; the recommended one stands a head taller. Narrow, they stand in a column and only the picked one
+   is spread out. */
+.heading h3 {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
+  overflow-wrap: anywhere;
+}
+
+.heading p {
+  margin: 2px 0 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.options {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+  margin: 30px 0 24px;
+}
+
+.option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 18px 20px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--card-surface);
+  color: var(--dsw-alias-label-primary-dimmed);
+  outline: 0;
+  cursor: pointer;
+  transition: translate 0.16s, border-color 0.16s, box-shadow 0.16s;
+}
+
+.recommended {
+  margin: -12px 0;
+  padding: 30px 18px 32px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--dsw-alias-border-l2) 60%, var(--card-surface)), var(--card-surface) 46%);
+}
+
+.current {
+  border-color: var(--card-running);
+  box-shadow: 0 0 0 1px var(--card-running), 0 14px 34px color-mix(in srgb, var(--card-running) 16%, transparent);
+}
+
+.option:focus-visible {
+  box-shadow: 0 0 0 1px var(--card-running), 0 0 0 4px color-mix(in srgb, var(--card-running) 28%, transparent);
+}
+
+.growing {
+  gap: 22px;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .options:not(.settled) .option:not(.current, .growing):hover {
+    border-color: var(--dsw-alias-label-caption);
+    translate: 0 -2px;
+  }
+}
+
+.badge {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 11px;
+  background: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-label-primary-foreground);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 22px;
+  white-space: nowrap;
+  translate: -50% 0;
+}
+
+.taken {
+  background: var(--card-passed);
+  color: var(--card-sign);
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.name b {
+  min-width: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+.summary {
+  margin: 12px 0 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.number {
+  margin-top: 14px;
+}
+
+.number p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 5px;
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.number b {
+  min-width: 0;
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 46px;
+  overflow-wrap: anywhere;
+}
+
+.number span {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.number small {
+  display: block;
+  margin-top: 2px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.number .good { color: var(--card-passed); }
+.number .fair { color: var(--card-warning); }
+.number .bad { color: var(--card-failed); }
+
+.take {
+  height: 38px;
+  margin-top: 16px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-sm);
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: 500 14px/20px var(--dsw-font-family);
+  cursor: pointer;
+  transition: background 0.14s;
+}
+
+.current .take {
+  border-color: transparent;
+  background: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-label-primary-foreground);
+}
+
+.take:focus-visible {
+  outline: 1.5px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  .take:hover { background: var(--dsw-alias-interactive-bg-hover); }
+  .current .take:hover { background: var(--dsw-alias-button-primary-hover); }
+}
+
+.points {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 18px 0 0;
+  padding: 18px 0 0;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  list-style: none;
+}
+
+.points li {
+  display: flex;
+  gap: 9px;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 20px;
+}
+
+.points svg { margin-top: 2px; }
+
+.points span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settled .option {
+  box-shadow: none;
+  cursor: default;
+}
+
+.settled .option:not(.current) { opacity: 0.42; }
+
+.settled .current {
+  border-color: var(--card-passed);
+  box-shadow: 0 0 0 1px var(--card-passed);
+}
+
+@container (max-width: 760px) {
+  .options { gap: 9px; }
+  .option { padding-inline: 14px; }
+}
+
+@container (max-width: 560px) {
+  .options {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-top: 22px;
+  }
+
+  .option {
+    margin: 0;
+    padding: 16px 16px 18px;
+  }
+
+  .recommended { padding-top: 24px; }
+
+  .summary { margin-top: 8px; }
+
+  .option:not(.current) :is(.points, .take, .number small) { display: none; }
+
+  .option:not(.current) :is(.name, .summary) { padding-inline-end: 96px; }
+
+  .option:not(.current) .number {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    max-width: 96px;
+    margin: 0;
+  }
+
+  .recommended:not(.current) .number { top: 24px; }
+
+  .option:not(.current) .number b {
+    font-size: 26px;
+    line-height: 32px;
+  }
+
+  .badge {
+    left: 18px;
+    translate: none;
+  }
+}

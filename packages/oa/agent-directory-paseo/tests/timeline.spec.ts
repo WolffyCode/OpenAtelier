@@ -194,6 +194,7 @@ test('a tool row carries what the tool gave back and why it failed', () => {
     return item?.kind === 'update' && item.update.sessionUpdate === 'tool_call' ? [item.update.output, item.update.error] : []
   }
   const plain = (text: string) => ({ text, truncated: false, links: [] })
+  assert.deepEqual(outputOf({ type: 'shell', command: 'x' }, 'Exit code 3\nout'), [{ ...plain('out'), exitCode: 3 }, 'Exit code 3\nout'])
   assert.deepEqual(outputOf({ type: 'shell', command: 'x', output: 'out', exitCode: 2 }, { message: 'exit 2' }), [{ ...plain('out'), exitCode: 2 }, 'exit 2'])
   assert.deepEqual(outputOf({ type: 'shell', command: 'x', exitCode: 0 }), [{ ...plain(''), exitCode: 0 }, undefined])
   assert.deepEqual(outputOf({ type: 'read', filePath: 'a', content: 'text' }, 'gone'), [plain('text'), 'gone'])

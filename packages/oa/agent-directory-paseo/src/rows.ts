@@ -86,7 +86,7 @@ function toolUpdate(call: ToolCall, { notes, tasks, namesCommandDirectory }: Row
   const taskId = tasks?.get(call.callId)
   const detail = withoutSecrets(call)
   const directory = detail.type === 'shell' && namesCommandDirectory ? detail.cwd : undefined
-  const output = toolOutput(call.detail)
+  const output = toolOutput(call.detail, call.status === 'failed', call.error)
   const error = call.status === 'failed' ? errorText(call.error) : undefined
   return {
     sessionUpdate: 'tool_call',
@@ -113,13 +113,16 @@ function tail(text: string): Pick<ToolOutput, 'text' | 'truncated'> {
 /** @param detail Daemon tool detail.
  * @returns What the tool gave back, or undefined while it has given nothing.
  */
-function toolOutput(detail: ToolDetail): ToolOutput | undefined {
+function toolOutput(detail: ToolDetail, failed: boolean, error: unknown): ToolOutput | undefined {
   switch (detail.type) {
     case 'shell': {
-      if (detail.output === undefined && detail.exitCode == null) {
+      const raw = detail.output ?? (failed ? errorText(error) : '')
+      const marker = !failed || detail.exitCode != null ? undefined : /^Exit code (\d+)\r?(?:\n|$)/u.exec(raw)
+      const exitCode = detail.exitCode ?? (marker ? Number(marker[1]) : undefined)
+      if (detail.output === undefined && exitCode == null) {
         return undefined
       }
-      return { ...tail(detail.output ?? ''), ...(detail.exitCode == null ? {} : { exitCode: detail.exitCode }), links: [] }
+      return { ...tail(raw.slice(marker?.[0].length ?? 0)), ...(exitCode == null ? {} : { exitCode }), links: [] }
     }
     case 'read':
       return detail.content === undefined ? undefined : { ...tail(detail.content), links: [] }

@@ -489,10 +489,15 @@ export interface ConfirmRequest {
   readonly confirmLabel: string
   /**
    * Whether the answer closes, deletes or loses something (closing cards and tabs, deleting a canvas): it is drawn in
-   * the danger color and the keyboard starts on Cancel, so ↩ answers no. Otherwise the answer is solid in the primary
-   * tone, has the keyboard and says ↩ (S13 新建画布, S14 图 08). Cancel says Esc either way.
+   * the danger color and neither answer has the keyboard, so ↩ does nothing. Otherwise the answer is solid in the
+   * primary tone, has the keyboard and says ↩, and Cancel says Esc (S13 新建画布, S14 图 08).
    */
   readonly danger: boolean
+  /**
+   * Whether both answers look the same and neither has the keyboard, so ↩ does nothing: for what loses nothing but
+   * cannot be taken back, such as merging. `danger` is false then.
+   */
+  readonly isEven?: boolean
   /** What it grows from, and whether it lines up with its start (left) or its end (right) edge. */
   readonly anchor: ConfirmAnchor
   readonly align: 'start' | 'end'
@@ -503,7 +508,7 @@ export interface ConfirmRequest {
 /** `ctx.confirm`: one question at a time; a new one answers the open one with no. */
 export interface ConfirmService {
   /**
-   * Ask, with Cancel focused.
+   * Ask.
    * @param question - what to ask and where.
    * @returns true when the user confirms; false on Cancel, Escape, or a click outside.
    */

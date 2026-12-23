@@ -47,6 +47,7 @@ The OpenAtelier desktop build uses private packages for application identity, br
 | [`chat-composer-model`](chat-composer-model/README.md) | Provides the model picker, workspace choices and keyboard hints for embedded chats. |
 | [`chat-agent-sessions`](chat-agent-sessions/README.md) | Shows the conversations of the agent directory in the interface every conversation uses; provides `ctx.agentSessions`. |
 | [`chat-content-embedded`](chat-content-embedded/README.md) | Renders DSH conversation content; converts Session ids. |
+| [`chat-cards`](chat-cards/README.md) | Draws command output and agreed code fences as cards; provides `ctx.chatCards`. |
 | [`dsh-open-bridge`](dsh-open-bridge/README.md) | Takes DSH right-sidebar open requests. |
 
 ## Dev Note

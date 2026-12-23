@@ -109,6 +109,7 @@
       - '@openatelier/file-picker'
       - '@openatelier/chat-agent-sessions'
       - '@openatelier/chat-content-embedded'
+      - '@openatelier/chat-cards'
       - '@openatelier/dsh-open-bridge'
       - '@openatelier/search'
       - '@openatelier/notices'
@@ -170,6 +171,8 @@
       name: '@openatelier/chat-agent-sessions'
     - id: oa-chat-content-embedded
       name: '@openatelier/chat-content-embedded'
+    - id: oa-chat-cards
+      name: '@openatelier/chat-cards'
     - id: oa-dsh-open-bridge
       name: '@openatelier/dsh-open-bridge'
     - id: oa-search

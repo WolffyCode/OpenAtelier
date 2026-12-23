@@ -3337,6 +3337,11 @@
 | 0328-F14 | `packages/experimental/timeline/tests/panel.client.spec.tsx` | 时间线测试的替身用真的界面件打底，词条带上共用的 |
 | 0328-H20 | `packages/client/ui-deliverables/src/client/ChangedFiles.module.css` | 改动文件卡的样式选择器照规矩写 |
 | 0328-F15 | `packages/client/ui-primitives/src/client/TerminalBlock.module.css` | 窄卡里命令单独占一行，不再被目录和按钮挤成一行一个字 |
+| 0329-K2 | `apps/desktop-host/package.json` | 接入对话卡片包 @openatelier/chat-cards |
+| 0329-K2 | `apps/desktop/scripts/prepare-package-set.ts` | 接入对话卡片包 @openatelier/chat-cards |
+| 0329-K2 | `scripts/verify-package-readme-model-experience.ts` | 接入对话卡片包 @openatelier/chat-cards |
+| 0329-K2 | `tsconfig.base.json` | 接入对话卡片包 @openatelier/chat-cards |
+| 0329-K2 | `tsconfig.client.json` | 接入对话卡片包 @openatelier/chat-cards |
 | 0329-H1 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 排队换顺序一个接一个执行，连着换几次都生效；用键盘换时焦点跟着那一行 |
 | 0329-H1 | `packages/client/ui-conversation/src/client/queue/queue-moves.ts` | 排队换顺序一个接一个执行，连着换几次都生效；用键盘换时焦点跟着那一行 |
 | 0329-H1 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 排队换顺序一个接一个执行，连着换几次都生效；用键盘换时焦点跟着那一行 |
@@ -3653,6 +3658,9 @@
 | 0330-D7 | `packages/client/ui-workspace/README.i18n.yaml` | 说明和注释不再提已删的系统选择框和目录浏览器 |
 | 0330-D7 | `packages/experimental/client-ui-exec-host/docs/DETAIL.md` | 说明和注释不再提已删的系统选择框和目录浏览器 |
 | 0330-D7 | `packages/experimental/client-ui-exec-host/docs/DETAIL.zh.md` | 说明和注释不再提已删的系统选择框和目录浏览器 |
+
+| 0329-K5 | `packages/client/ui-chat/src/client/index.ts` | 导出回复序号供围栏扩展识别所属消息 |
+| 0329-K5 | `packages/client/ui-chat/src/client/chat/AssistantNodeView.tsx` | 为回复中的扩展提供消息序号 |
 
 ## 删除
 
@@ -4143,6 +4151,11 @@
 | 0328-H5 | `pnpm-lock.yaml` | 对话接入包加改动文件卡的开发依赖 |
 | 0328-M2 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：几组合到一起后的接口 |
 | 0328-F6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话里显示一小段文件的插槽 |
+| 0329-K2 | `docs/config-catalog.md` | 接入对话卡片包 @openatelier/chat-cards |
+| 0329-K2 | `docs/config-catalog.zh.md` | 接入对话卡片包 @openatelier/chat-cards |
+| 0329-K2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 接入对话卡片包 @openatelier/chat-cards |
+| 0329-K2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 接入对话卡片包 @openatelier/chat-cards |
+| 0329-K2 | `pnpm-lock.yaml` | 接入对话卡片包 @openatelier/chat-cards |
 | 0329-H6 | `pnpm-lock.yaml` | 改动文件包去掉不再用的两个依赖 |
 | 0329-H6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：去掉审阅页的登记和插槽 |
 | 0329-F5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：谁来画对话里引用的文字 |
