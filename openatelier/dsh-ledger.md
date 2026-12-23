@@ -2394,6 +2394,8 @@
 | 0327-D33 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 允许嵌入对话去掉消息列表的额外缩进 |
 | 0327-D34 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 在卡内计算一次列宽，嵌套的消息容器继承像素值 |
 | 0327-D34 | `packages/client/ui-conversation/tests/end-reserve-styles.client.spec.ts` | 验证嵌入卡片使用已解析的列宽 |
+| 0327-D35 | `packages/client/ui-permission-presets/src/client/locales.ts` | 中文权限项和确认框统一使用完全访问和 agent |
+| 0327-D35 | `packages/client/ui-permission-presets/tests/browser-plugin.client.spec.ts` | 核对权限名称和确认框文案 |
 
 ## 删除
 
