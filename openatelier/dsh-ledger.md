@@ -3560,6 +3560,11 @@
 | 0330-D4 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 选完附件或取消后键盘回到输入框；用例的替身补全字段 |
 | 0330-D4 | `packages/client/ui-conversation/tests/composer-history.client.spec.ts` | 选完附件或取消后键盘回到输入框；用例的替身补全字段 |
 | 0330-D4 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 选完附件或取消后键盘回到输入框；用例的替身补全字段 |
+| 0330-D5 | `packages/client/shortcuts/src/client/registry.ts` | 重复登记弹窗按键的错误写明为什么是普通错误 |
+| 0330-D5 | `packages/client/ui-theme/tests/menu-surfaces.client.spec.ts` | 文件选择器里的列表是弹窗的内容，不是浮层菜单 |
+| 0330-D5 | `packages/experimental/client-ui-exec-host/src/client/ExecHostOption.tsx` | 普通错误写明原因，换掉过时的事件类型 |
+| 0330-D5 | `packages/experimental/client-ui-exec-host/src/client/HostPathDialog.tsx` | 普通错误写明原因，换掉过时的事件类型 |
+| 0330-D5 | `scripts/typed-errors.baseline.json` | 去掉不再有的旧登记 |
 
 ## 删除
 

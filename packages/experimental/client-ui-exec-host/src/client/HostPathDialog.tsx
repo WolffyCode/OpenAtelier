@@ -1,6 +1,6 @@
 /** The directory tool calls run in on another machine, typed as a path: that machine's folders are not on this one. */
 
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ChangeEvent, type ReactNode, type SubmitEvent } from 'react'
 import { Button, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { RemoteFailure, RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ExecHostOptionListing } from '../types.ts'
@@ -48,7 +48,7 @@ export function HostPathDialog({ host, busy, read, failureText, onUse, onClose, 
     setPath(event.target.value)
     setFailure(undefined)
   }, [])
-  const confirm = useCallback((event: FormEvent): void => {
+  const confirm = useCallback((event: SubmitEvent): void => {
     event.preventDefault()
     const typed = path.trim()
     if (typed === '') return

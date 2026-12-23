@@ -60,7 +60,7 @@ export class ShortcutRegistry {
    * @returns idempotent disposer giving the keys back.
    */
   registerModalKeys(modal: string, keys: ModalKeys): () => void {
-    if (this.modalKeys.has(modal)) throw new Error(`Duplicate modal keys: ${modal}`)
+    if (this.modalKeys.has(modal)) throw /* plain-error: Two dialogs with one identifier are a mistake in the code. */ new Error(`Duplicate modal keys: ${modal}`)
     this.modalKeys.set(modal, keys)
     return () => { if (this.modalKeys.get(modal) === keys) this.modalKeys.delete(modal) }
   }

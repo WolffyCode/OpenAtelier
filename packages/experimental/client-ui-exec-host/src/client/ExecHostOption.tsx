@@ -153,7 +153,7 @@ function ReadyOption({ state, listDirectories, select, clear, t }: ReadyOptionPr
   /** Read one directory of the chosen execution host. */
   const readDirectory = useCallback((path: string | undefined, signal: AbortSignal) => {
     /* v8 ignore next -- the dialog only renders for a chosen execution host */
-    if (pickedHandle === undefined) throw new Error('no execution host is chosen')
+    if (pickedHandle === undefined) throw /* plain-error: The dialog is only drawn for a chosen host. */ new Error('no execution host is chosen')
     return listDirectories(pickedHandle, path, signal)
   }, [pickedHandle, listDirectories])
   const readFailureText = useCallback((failure: RemoteFailure, path: string | undefined): string =>
