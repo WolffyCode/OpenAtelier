@@ -2396,6 +2396,8 @@
 | 0327-D34 | `packages/client/ui-conversation/tests/end-reserve-styles.client.spec.ts` | 验证嵌入卡片使用已解析的列宽 |
 | 0327-D35 | `packages/client/ui-permission-presets/src/client/locales.ts` | 中文权限项和确认框统一使用完全访问和 agent |
 | 0327-D35 | `packages/client/ui-permission-presets/tests/browser-plugin.client.spec.ts` | 核对权限名称和确认框文案 |
+| 0327-D36 | `packages/client/ui-permission-presets/tests/permission-presets-row.client.spec.tsx` | 以完全访问查找默认权限确认框 |
+| 0327-D36 | `packages/client/ui-permission-presets/tests/permission-select.client.spec.tsx` | 核对会话批准方式和确认按钮的新名称 |
 
 ## 删除
 
