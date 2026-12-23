@@ -68,17 +68,19 @@ export function CodeLanguage({ lang, codeLabel }: { lang: string | undefined; co
   return <span className={css.language}>{supportsHighlighting(lang) ? lang : codeLabel}</span>
 }
 
-/** One icon action of the frame's heading. */
-function CodeAction({ label, name = label, pressed, onClick, children }: {
+/** One icon action of the frame's heading; an unavailable one stays focusable, so its tooltip can say why. */
+export function CodeAction({ label, name = label, pressed, unavailable, onClick, children }: {
   label: string
   name?: string
   pressed?: boolean
+  unavailable?: boolean
   onClick: () => void
   children: ReactNode
 }): ReactNode {
   return (
     <Tooltip label={label} side="top" portal>
-      <button type="button" className={css.action} aria-label={name} aria-pressed={pressed} onClick={onClick}>{children}</button>
+      <button type="button" className={css.action} aria-label={name} aria-pressed={pressed}
+        aria-disabled={unavailable} onClick={unavailable ? undefined : onClick}>{children}</button>
     </Tooltip>
   )
 }
@@ -103,6 +105,8 @@ export interface CodeFrameProps {
   lineCount: number
   /** Whether the body can be closed; a file's own card shows it for good. */
   canClose?: boolean | undefined
+  /** Whether the reader first meets the heading alone. */
+  startsClosed?: boolean | undefined
   /** Undefined or null when there is nothing under the heading. */
   children?: ReactNode
   className?: string | undefined
@@ -119,10 +123,10 @@ export interface CodeFrameProps {
  * @returns the framed block.
  */
 export function CodeFrame({
-  heading, status, badge, labels, copyLabel, copiedLabel, copyText, wrapped, onWrap, lineCount, canClose = true,
+  heading, status, badge, labels, copyLabel, copiedLabel, copyText, wrapped, onWrap, lineCount, canClose = true, startsClosed = false,
   children, className, style, rootRef, bodyRef, hooks,
 }: CodeFrameProps): ReactNode {
-  const [isClosed, setClosed] = useState(false)
+  const [isClosed, setClosed] = useState(startsClosed)
   const { copied, onCopy } = useClipboardCopy(copyText ?? '')
   const hasBody = children !== undefined && children !== null
   const isShut = hasBody && isClosed

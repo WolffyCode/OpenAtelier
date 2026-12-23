@@ -52,6 +52,10 @@ export interface CodeBlockProps {
   foldable?: boolean | undefined
   /** With toolbarLabels, what the block is, shown before its language. */
   title?: ReactNode
+  /** With toolbarLabels, whether the reader first meets the heading alone. */
+  startsClosed?: boolean | undefined
+  /** With toolbarLabels, what the copy action writes when the block shows only a part of it. */
+  copyText?: string | undefined
 }
 
 /** Header banner for a block that has no owner toolbar: the language label and the copy action. */
@@ -76,7 +80,7 @@ function CodeBanner({ lang, copied, copyLabel, copiedLabel, onCopy }: {
 
 export function CodeBlock({
   code, lang, diff, streaming, className, contentRef, lineNumbers = false, showHeader = true, copyLabel, copiedLabel,
-  toolbarLabels, wrap, foldable = true, title,
+  toolbarLabels, wrap, foldable = true, title, startsClosed, copyText,
 }: CodeBlockProps) {
   const trimmed = code.endsWith('\n') ? code.slice(0, -1) : code
   const diffRows = useMemo(() => ((diff ?? isDiffFenceLanguage(lang)) ? parseDiffFence(trimmed) : undefined),
@@ -120,11 +124,11 @@ export function CodeBlock({
         rootRef={rootRef} bodyRef={contentRef} style={style} hooks={{ 'data-line-numbers': lineNumbers || undefined }}
         className={clsx('md-code-block', css.framed, lineNumbers && css.numbered, className)}
         heading={<>{title}<CodeLanguage lang={lang} codeLabel={title === undefined ? toolbarLabels.codeLabel : ''} /></>}
-        labels={toolbarLabels} copyLabel={copyLabel} copiedLabel={copiedLabel} copyText={trimmed}
+        labels={toolbarLabels} copyLabel={copyLabel} copiedLabel={copiedLabel} copyText={copyText ?? trimmed}
         // An owner-supplied `wrap` hides the toggle, so the frame only offers it when this block owns the state.
         wrapped={wrapped} onWrap={wrap === undefined && hasLines ? toggleWrapped : undefined}
         status={diffRows === undefined ? modes : undefined}
-        lineCount={total} canClose={canFold}
+        lineCount={total} canClose={canFold} startsClosed={startsClosed}
       >
         {diffBody ?? codeBody}
       </CodeFrame>

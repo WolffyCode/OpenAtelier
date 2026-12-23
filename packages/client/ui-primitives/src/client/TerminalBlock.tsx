@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { isAbsoluteWorkspacePath, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { parseAnsiLines, type AnsiLine } from './ansi.ts'
 import { foldedLines, useCodeFold } from './code-fold.tsx'
-import { CodeFrame, type CodeToolbarLabels } from './CodeFrame.tsx'
+import { CodeAction, CodeFrame, type CodeToolbarLabels } from './CodeFrame.tsx'
 import { Pill } from './Pill.tsx'
 import { StateDot, type StateDotState } from './StateDot.tsx'
 import css from './TerminalBlock.module.css'
@@ -33,6 +33,17 @@ export interface TerminalBlockLabels extends CodeToolbarLabels {
   copied: string
   /** Placeholder when a settled command produced no visible output. */
   noOutput: string
+}
+
+/** Something the owner can do with the command, drawn as an icon in the heading. */
+export interface TerminalBlockAction {
+  readonly id: string
+  /** Localized name. */
+  readonly label: string
+  /** Localized reason it cannot run now; its tooltip then says this. */
+  readonly refusal?: string | undefined
+  readonly icon: ReactNode
+  readonly run: () => void
 }
 
 export interface TerminalBlockProps {
@@ -73,6 +84,8 @@ export interface TerminalBlockProps {
    * state omit both.
    */
   runStateDot?: boolean | undefined
+  /** Shown while the block is pointed at or focused. */
+  actions?: readonly TerminalBlockAction[] | undefined
   /** Extra class merged onto the wrapper (callers position; this component draws). */
   className?: string | undefined
   /** Localized display copy supplied by the owning render site. */
@@ -214,6 +227,7 @@ export function TerminalBlock({
   maxLines,
   copyText,
   runStateDot = true,
+  actions = [],
   className,
   labels,
 }: TerminalBlockProps) {
@@ -272,6 +286,13 @@ export function TerminalBlock({
           {showState && <StateDot state={state.state} className={css.runState} />}
           <span className={css.cwd} data-terminal-prompt="">{cwd === undefined ? '$' : promptLabel(cwd, home)}</span>
           <span className={css.command} data-command-text="">{command.replace(/\n$/u, '')}</span>
+        </div>
+      )}
+      status={actions.length === 0 ? undefined : (
+        <div className={css.actions}>
+          {actions.map(({ id, label, refusal, icon, run }) => (
+            <CodeAction key={id} label={refusal ?? label} name={label} unavailable={refusal !== undefined} onClick={run}>{icon}</CodeAction>
+          ))}
         </div>
       )}
       badge={status === undefined ? undefined : <Pill className={css.status}>{status}</Pill>}

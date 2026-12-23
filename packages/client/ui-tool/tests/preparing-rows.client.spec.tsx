@@ -236,7 +236,7 @@ describe('tool preparation', () => {
   it('shows a streamed Bash description without enabling expansion', () => {
     const args = new PartialArguments()
     args.append('{"description":"List files')
-    const view = render(<BashRow {...preparation('bash', args)} useSessions={vi.fn()} />)
+    const view = render(<BashRow {...preparation('bash', args)} useSessions={vi.fn()} resolveCommandMenu={vi.fn()} />)
     expect(view.container.querySelector('[data-state="preparing"]')).not.toBeNull()
     expect(view.getByText('List files')).toBeTruthy()
     expect(view.queryByRole('button')).toBeNull()

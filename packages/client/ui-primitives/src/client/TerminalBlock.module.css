@@ -8,6 +8,11 @@
   padding: 9px 14px 9px var(--dsl-terminal-gutter);
 }
 
+/* Closed, the command is one line. */
+.block[data-code-closed] > [data-code-block-banner] {
+  align-items: center;
+}
+
 /* The heading takes the space the actions leave, so a long command wraps instead of pushing them out. */
 .block > [data-code-block-banner] > :first-child {
   flex: 1 1 auto;
@@ -66,6 +71,17 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  gap: 4px;
+}
+
+@media (hover: hover) {
+  .block:not(:hover, :focus-within) .actions {
+    opacity: 0;
+  }
 }
 
 .status {

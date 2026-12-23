@@ -2919,6 +2919,29 @@
 | 0328-F7 | `packages/client/ui-primitives/src/client/code-fragment.tsx` | 看着写出来的长代码写完保持展开，旧对话里的才先收着 |
 | 0328-F7 | `packages/client/ui-primitives/tests/code-card-controls.client.spec.tsx` | 看着写出来的长代码写完保持展开，旧对话里的才先收着 |
 | 0328-F7 | `packages/client/ui-primitives/tests/code-fragment.client.spec.tsx` | 看着写出来的长代码写完保持展开，旧对话里的才先收着 |
+| 0328-F8 | `packages/client/ui-chat/src/client/chat/AssistantMarkdown.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-chat/src/client/chat/ChatNodeSeat.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-chat/src/client/chat/ContextBody.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-chat/src/client/chat/UserContent.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-chat/src/client/markdown-labels.ts` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-chat/tests/user-content.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/CodeFrame.module.css` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/CodeFrame.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/TerminalBlock.module.css` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/index.ts` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/markdown/JsonBlock.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/tests/markdown-test-components.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/tests/markdown.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/src/client/contract/slots.ts` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/src/client/tool/command-actions.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/src/client/tool/toolviews/bash-sample.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/tests/coverage-tails.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/tests/preparing-rows.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/tests/terminal-card.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/tests/toolview-slot.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
 
 ## 删除
 
@@ -2961,6 +2984,7 @@
 | 0328-F2 | `packages/client/ui-primitives/src/client/CommandText.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
 | 0328-F2 | `packages/client/ui-primitives/src/client/CommandText.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
 | 0328-F2 | `packages/client/ui-primitives/tests/command-text.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/markdown/JsonBlock.module.css` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
 
 ## 生成物
 

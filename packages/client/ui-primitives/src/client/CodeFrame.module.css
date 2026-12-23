@@ -85,8 +85,13 @@
   cursor: pointer;
 }
 
+.action[aria-disabled='true'] {
+  color: var(--dsw-alias-label-disabled);
+  cursor: default;
+}
+
 @media (hover: hover) {
-  .action:hover {
+  .action:not([aria-disabled='true']):hover {
     background: var(--dsw-alias-interactive-bg-hover);
   }
 

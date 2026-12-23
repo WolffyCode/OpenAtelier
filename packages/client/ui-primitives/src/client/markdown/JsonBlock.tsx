@@ -1,36 +1,46 @@
-// JsonBlock: collapsible JSON block (conversation side; independent from the RPC panel's PayloadJson to avoid cross-panel coupling).
+/** Data a conversation has no view for, shown as JSON in the code frame. */
 
-import { useMemo, useState } from 'react'
-import css from './JsonBlock.module.css'
+import { useMemo } from 'react'
+import type { CodeToolbarLabels } from '../CodeFrame.tsx'
+import { CodeBlock } from './CodeBlock.tsx'
+import type { MarkdownCodeLabels } from './render.tsx'
 
 const MAX_CHARS = 20_000
 
-export function JsonBlock({ label, payload, defaultOpen = false, truncatedLabel }: {
+/** Localized words of a JSON block: those of the code frame, and the note under a payload cut short. */
+export interface JsonBlockLabels extends MarkdownCodeLabels {
+  readonly toolbarLabels: CodeToolbarLabels
+  /** Footer appended when the body exceeds the character cap, given the full length. */
+  readonly truncatedLabel: (total: number) => string
+}
+
+/** The payload as indented JSON; what JSON cannot hold falls back to its string form. */
+function jsonText(payload: unknown): string {
+  try {
+    // lib typing hides stringify's undefined arm (undefined/function/symbol payloads).
+    // oxlint-disable-next-line typescript/no-unnecessary-condition
+    return JSON.stringify(payload, null, 2) ?? String(payload)
+  } catch {
+    return String(payload)
+  }
+}
+
+/**
+ * Show a payload under its name; the reader opens it.
+ * @param props.label - what the payload is.
+ * @param props.payload - the data.
+ * @param props.defaultOpen - whether it starts open.
+ * @param props.labels - localized words.
+ * @returns the framed JSON.
+ */
+export function JsonBlock({ label, payload, defaultOpen = false, labels }: {
   label: string
   payload: unknown
   defaultOpen?: boolean
-  /** Footer appended when the body exceeds the char cap, given the full length (this package is cordis-free, so copy arrives via props). */
-  truncatedLabel: (total: number) => string
+  labels: JsonBlockLabels
 }) {
-  const [open, setOpen] = useState(defaultOpen)
-  const body = useMemo(() => {
-    if (!open) return ''
-    let s: string
-    try {
-      // lib typing hides stringify's undefined arm (undefined/function/symbol payloads).
-      // oxlint-disable-next-line typescript/no-unnecessary-condition
-      s = JSON.stringify(payload, null, 2) ?? String(payload)
-    } catch {
-      s = String(payload)
-    }
-    return s.length > MAX_CHARS ? `${s.slice(0, MAX_CHARS)}\n${truncatedLabel(s.length)}` : s
-  }, [open, payload, truncatedLabel])
-  return (
-    <div className={css.root}>
-      <button type="button" className={css.toggle} onClick={() => { setOpen(v => !v) }}>
-        {open ? '▾' : '▸'} {label}
-      </button>
-      {open && <pre className={css.body}>{body}</pre>}
-    </div>
-  )
+  const { truncatedLabel, ...codeLabels } = labels
+  const text = useMemo(() => jsonText(payload), [payload])
+  const shown = text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS)}\n${truncatedLabel(text.length)}` : text
+  return <CodeBlock {...codeLabels} title={label} lang="json" code={shown} copyText={text} startsClosed={!defaultOpen} />
 }

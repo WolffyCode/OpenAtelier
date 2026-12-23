@@ -5,6 +5,7 @@ import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/u
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { ContextMenuTarget, MenuActionView, MenuResolution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -548,7 +549,7 @@ describe('BashRow terminal card', () => {
   const rowProps = (block: StartedToolCall | ToolResultNode): BashRowProps => ({
     useDisclosure, callId: 'c1', toolName: 'bash', ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(),
     sessionId: SID, useContextMenu: () => ({ getTriggerProps: () => ({}) }), useSessions: bindSnapshotSelector(list()),
-    t,
+    resolveCommandMenu: () => undefined, t,
   } as BashRowProps)
 
   it('collapses to the summary row; the whole row toggles the command output', () => {
@@ -562,6 +563,31 @@ describe('BashRow terminal card', () => {
     fireEvent.click(view.container.querySelector('[data-expandable]')!)
     expect(view.queryByText(/a\.ts/)).toBeNull()
     expect(view.getByText('List files')).toBeTruthy()
+  })
+
+  it('draws what the command menu offers as buttons, only while its output is open', () => {
+    const picked: string[] = []
+    const release = vi.fn()
+    const open = { id: 'openatelier.command/open', label: '在终端里打开' }
+    const again = { id: 'openatelier.command/again', label: '再跑一次' }
+    let offered: readonly MenuActionView[] = [open, again, { id: 'someone/else', label: '别的' }]
+    const resolveCommandMenu = vi.fn((_target: ContextMenuTarget): MenuResolution => ({
+      source: createSnapshotStore(offered), minWidth: undefined, ready: Promise.resolve(),
+      select: (id) => { picked.push(id) }, dispose: release,
+    }))
+    const props = { ...rowProps(settled()), useSessions: () => '/w', resolveCommandMenu } as BashRowProps
+    const view = render(<BashRow {...props} />)
+    expect(resolveCommandMenu).not.toHaveBeenCalled()
+    fireEvent.click(view.container.querySelector('[data-expandable]')!)
+    expect(view.queryByRole('button', { name: '别的' })).toBeNull()
+    offered = [open, { ...again, disabled: true, disabledReason: '多行命令填不进终端' }]
+    // One menu runs one action, so the buttons read a new one after each press.
+    fireEvent.click(view.getByRole('button', { name: '再跑一次' }))
+    fireEvent.click(view.getByRole('button', { name: '再跑一次' }))
+    fireEvent.click(view.getByRole('button', { name: '在终端里打开' }))
+    expect(picked).toEqual([again.id, open.id])
+    view.unmount()
+    expect(release).toHaveBeenCalledTimes(resolveCommandMenu.mock.calls.length)
   })
 
   it('expands a completed command that carries Host-accepted blank escalation fields', () => {
