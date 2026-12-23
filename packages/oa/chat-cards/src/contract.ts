@@ -83,6 +83,8 @@ export interface ChatCardProps<Data, Words extends CardWords> {
   readonly data: Data
   readonly sessionId: SessionId
   readonly isLatest: boolean
+  /** Timing and logs of actual shell calls, keyed by call identity. */
+  readonly activity?: ReadonlyMap<string, { start: number; end?: number; output?: string }>
   readonly actions: ChatCardActions
   /** The fence is still being written; false for a command. */
   readonly isWriting: boolean
