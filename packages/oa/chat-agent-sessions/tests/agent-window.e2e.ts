@@ -817,6 +817,7 @@ it('cuts a long message short, and finds words in the whole conversation with �
   const bar = card.locator('[data-oa-chat-find]')
   const count = () => bar.locator('output').innerText()
   await bar.getByRole('textbox').waitFor()
+  await card.locator('[data-oa-chat-find-room]').waitFor()
   await page.keyboard.insertText('过滤')
   await expect.poll(count).toBe('1 / 4')
   await bar.getByText('Folded code was not searched').waitFor()

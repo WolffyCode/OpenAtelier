@@ -9,7 +9,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConversationTarget } from '../contract.ts'
-import { centerMatch, findMatches, hasFoldedCode, markMatches, revealMatch } from './find-matches.ts'
+import { centerMatch, findMatches, hasFoldedCode, makeRoom, markMatches, revealMatch } from './find-matches.ts'
 import css from './FindBar.module.css'
 
 /** Least rest after the transcript changes before it is searched again; a running turn changes it all the time. */
@@ -60,6 +60,13 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
   const current = found.matches[found.current]
 
   useLayoutEffect(() => { inputRef.current?.select() }, [asked])
+
+  useLayoutEffect(() => {
+    const body = barRef.current?.parentElement
+    const transcript = body?.querySelector<HTMLElement>(TRANSCRIPT)
+    if (body === null || body === undefined || transcript === null || transcript === undefined) return
+    return makeRoom(transcript, body)
+  }, [])
 
   useEffect(() => {
     if (!isAsking) return

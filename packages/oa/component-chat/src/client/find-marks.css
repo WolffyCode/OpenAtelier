@@ -7,3 +7,8 @@
   background-color: var(--oa-attention);
   color: var(--dsw-alias-bg-base);
 }
+
+/* The search bar and the space around it. */
+[data-chat-flow][data-oa-chat-find-room] {
+  padding-top: 60px;
+}
