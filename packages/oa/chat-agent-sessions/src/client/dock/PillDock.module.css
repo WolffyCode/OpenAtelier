@@ -34,6 +34,11 @@
   color: var(--dsw-alias-label-primary);
 }
 
+/* A card lets its text be selected. In a button that puts the caret into the text, and Chromium then drops the ellipsis. */
+.pill,
+.wide,
+button.taskMain { user-select: none; }
+
 .segment {
   display: flex;
   align-items: center;
