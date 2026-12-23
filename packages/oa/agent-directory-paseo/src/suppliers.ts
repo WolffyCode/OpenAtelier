@@ -51,7 +51,7 @@ function standingOf({ isKeyless, problem }: SupplierFindings): Pick<SupplierEntr
  * @returns It as a shell reads it back.
  */
 function quoted(word: string): string {
-  return /^[\w%+,./:=@-]+$/u.test(word) ? word : `'${word.replaceAll("'", String.raw`'\''`)}'`
+  return !word.startsWith('=') && /^[\w%+,./:=@-]+$/u.test(word) ? word : `'${word.replaceAll("'", String.raw`'\''`)}'`
 }
 
 /** @param signIn How the agent's accounts are signed in to.
@@ -92,7 +92,8 @@ export function supplierEntries(
     const { id, label, models: offered, defaultModelId, command } = supplier
     const found = findings.get(id) ?? {}
     const { version, personas, problem } = found
-    const isCertain = command !== undefined && !uncertain.has(problem)
+    // env reads a command containing '=' as another assignment, even when the shell quotes it.
+    const isCertain = command !== undefined && !command[0].includes('=') && !uncertain.has(problem)
     entries.push({
       id, label, official: false, models: offered, ...standingOf(found),
       ...(version === undefined ? {} : { version }), ...(personas === undefined ? {} : { personas }),

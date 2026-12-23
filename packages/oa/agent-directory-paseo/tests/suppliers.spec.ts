@@ -225,6 +225,10 @@ test('the line that signs in reaches the very account a connection runs on, and 
   for (const problem of ['directory-mismatch', 'command-failed'] as const) {
     assert.deepEqual(linesOf(agent, problem), [own, ['relay', undefined], ['second', undefined]])
   }
+  const withCommand = (command: NonNullable<PaseoSupplier['command']>) =>
+    linesOf({ ...agent, suppliers: [{ ...launcher, command }] })[1]?.[1]
+  assert.equal(withCommand(['/opt/a=b/agent']), undefined)
+  assert.equal(withCommand(['agent', '=login']), "env 'AGENT_HOME=/Users/me/second home' agent '=login' auth login")
   const placed = { ...agent, suppliers: [], signIn: { command: 'agent', arguments: ['login'], places: { AGENT_HOME: '/srv/agent' } } }
   assert.deepEqual(linesOf(placed), [['official', 'env AGENT_HOME=/srv/agent agent login']])
   assert.deepEqual(linesOf({ ...scripted, suppliers: agent.suppliers }), [['official', undefined], ['relay', undefined], ['second', undefined]])
