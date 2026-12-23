@@ -3249,6 +3249,7 @@
 | 0328-F12 | `packages/client/ui-primitives/tests/code-fragment.client.spec.tsx` | 在对话里搜到盖住的 Markdown 下半截时先展开 |
 | 0328-F13 | `packages/client/ui-primitives/src/client/code-fragment.tsx` | 搜到盖住的内容时按平常的更新展开，去掉同步刷新 |
 | 0328-F13 | `packages/client/ui-primitives/tests/code-fragment.client.spec.tsx` | 搜到盖住的内容时按平常的更新展开，去掉同步刷新 |
+| 0328-F14 | `packages/experimental/timeline/tests/panel.client.spec.tsx` | 时间线测试的替身用真的界面件打底，词条带上共用的 |
 
 ## 删除
 
