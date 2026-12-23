@@ -4,6 +4,9 @@
   padding: 0 8px; gap: 6px; white-space: nowrap; font: inherit; cursor: pointer; min-width: 0;
 }
 .segment { height: 30px; border-radius: 9px; }
+.segment > span:first-child { display: grid; place-items: center; flex: none; }
+.segment > span:first-child svg, .row > svg { display: block; }
+.segment .name, .row .name, .strength { line-height: 16px; }
 .segment svg, .row svg, .footer svg { flex: none; }
 .segment svg:last-child { color: var(--v-fg-xmuted); }
 .name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
@@ -67,4 +70,8 @@
 }
 @container (max-width: 340px) {
   .bars, .segments .strength { display: none; }
+}
+@container (max-width: 300px) {
+  .segment .name, .segment > svg { display: none; }
+  .segment { width: 30px; justify-content: center; }
 }

@@ -6,7 +6,7 @@ import { build } from 'vite'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { expect, it, onTestFinished } from 'vitest'
 
-const scenes = ['07', '08', '10', '11', '11-missing', '12', '12-model', '12-empty', '13', '17', '19', '19-locked', '20']
+const scenes = ['07', '08', '10', '11', '11-missing', '12', '12-model', '12-empty', '13', '17', '19', '19-locked', '20', 'claude1100', 'claude400']
 const shots = process.env.OA_COMPOSER_SHOTS
 
 it('fits every configured path and preserves the selected rows in the composer gallery', async () => {
@@ -33,23 +33,79 @@ it('fits every configured path and preserves the selected rows in the composer g
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: 'dark' })
     const errors: string[] = []
     page.on('pageerror', (error) => { errors.push(error.message) })
-    await page.setContent('<style>' + css + '</style><body data-scene="' + scene + '" style="margin:0;background:var(--dsw-alias-bg-layer-1)">'
+    await page.setContent('<html lang="zh-CN"><style>' + css + '</style><body data-scene="' + scene + '" style="margin:0;background:var(--dsw-alias-bg-layer-1)">'
       + '<div id="root"></div><script>' + script + '</script></body>')
     expect(errors).toEqual([])
     const cards = page.locator('[data-composer-card]')
-    await cards.first().waitFor()
+    await expect.poll(async () => errors.length || await cards.count()).toBeGreaterThan(0)
+    expect(errors).toEqual([])
     const metrics = await cards.evaluateAll(nodes => nodes.map((node) => {
       const { width, height, x, y } = node.getBoundingClientRect()
       const buttons = Array.from(node.querySelectorAll<HTMLElement>('button')).filter(item => !item.closest('[role=menu]'))
       const rects = buttons.map(item => item.getBoundingClientRect()).filter(rect => rect.width > 0)
       const overlaps = rects.some((rect, index) => rect.right > (rects[index + 1]?.left ?? x + width))
-      return { width, height, x, y, overlaps }
+      const parts = node.querySelectorAll<HTMLElement>('[data-model-picker] [data-column], [data-model-picker] svg')
+      const trigger = node.querySelector('[data-model-picker]')?.getBoundingClientRect()
+      const overflow = Array.from(parts).some((item) => {
+        const part = item.getBoundingClientRect()
+        return trigger && part.width > 0 && (part.right > trigger.right || part.left < trigger.left)
+      })
+      return { width, height, x, y, overlaps, overflow }
     }))
     if (scene.startsWith('12')) {
       expect(await page.getByText('重新检测').count()).toBe(0)
       expect(metrics[0]?.height).toBe(81)
     }
-    if (scene === '17') expect(metrics).toHaveLength(8)
+    if (scene === '17') {
+      expect(metrics).toHaveLength(9)
+      expect.soft(metrics.filter(item => item.overflow)).toEqual([])
+      expect.soft(await cards.last().locator('[data-column=model]').isVisible()).toBe(false)
+      if (shots) {
+        for (const sample of await page.locator('[data-gallery-card]').all()) {
+          const width = await sample.evaluate(node => node.clientWidth)
+          if (width <= 320) await sample.screenshot({ path: join(shots, String(width) + '.png') })
+        }
+      }
+    }
+    if (scene === '11') {
+      const unavailable = page.locator('[data-list=cli] button:disabled').first()
+      expect.soft(await unavailable.locator('..').evaluate(row => row.clientHeight)).toBe(27)
+      const retry = page.locator('[data-list=cli] button[title="未安装"]:enabled')
+      expect.soft(await retry.count()).toBe(1)
+    }
+    if (scene.startsWith('claude')) {
+      const offsets = await page.locator('[data-list=cli] [role=menuitemradio], [data-model-picker]').evaluateAll(nodes =>
+        nodes.map((node) => {
+          const icon = node.querySelector('svg')!.getBoundingClientRect()
+          const text = node.querySelector('b, span:last-child')!.getBoundingClientRect()
+          return (icon.top + icon.bottom - text.top - text.bottom) / 2
+        }))
+      expect.soft(offsets).toEqual([0, 0, 0, 0])
+      expect(await page.locator('[data-list=supplier] button').count()).toBe(4)
+      expect(await page.locator('[data-list=model] button').count()).toBe(5)
+      expect(await page.locator('[data-list=strength] button').count()).toBe(5)
+      const frame = page.locator('[data-gallery-card]')
+      if (shots) {
+        const file = (part: string) => join(shots, scene + '-' + part + '.png')
+        await frame.screenshot({ path: file('picker') })
+        await page.locator('[data-agent-switches]').click()
+        await frame.screenshot({ path: file('off') })
+        await page.getByRole('switch').click({ timeout: 2500 })
+        await frame.screenshot({ path: file('on') })
+        await page.keyboard.press('Escape')
+        await page.locator('[data-context-ring]').click()
+        const panel = page.locator('[data-context-panel]')
+        expect(await panel.innerText()).toContain('3 轮 15 步')
+        const inset = await panel.evaluate((node) => {
+          const bounds = node.closest('[data-gallery-card]')!.getBoundingClientRect()
+          const rect = node.getBoundingClientRect()
+          return Math.min(rect.left - bounds.left, bounds.right - rect.right)
+        })
+        expect(inset).toBeGreaterThanOrEqual(8)
+        await frame.screenshot({ path: file('usage') })
+        writeFileSync(join(shots, scene + '-offsets.json'), JSON.stringify(offsets))
+      }
+    }
     if (scene === '07') expect(await page.locator('[aria-current=true]').count()).toBe(4)
     if (scene === '13') {
       expect(await page.locator('[data-model-picker]').count()).toBe(1)
