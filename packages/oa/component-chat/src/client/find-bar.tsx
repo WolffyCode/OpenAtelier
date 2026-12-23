@@ -5,17 +5,19 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import {
-  IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconSearchOutlineRegular, Tooltip,
+  findInFolded, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconSearchOutlineRegular, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConversationTarget } from '../contract.ts'
-import { centerMatch, findMatches, hasFoldedCode, makeRoom, markMatches, revealMatch } from './find-matches.ts'
+import { centerMatch, findMatches, makeRoom, markMatches, revealMatch } from './find-matches.ts'
 import css from './FindBar.module.css'
 
 /** Least rest after the transcript changes before it is searched again; a running turn changes it all the time. */
 const CHANGE_REST_MS = 150
 /** The rest is at least this many times what the last search took, so that a long conversation stays usable. */
 const REST_PER_SEARCH = 4
+/** Frames in which an opened block may still take its place. */
+const REVEAL_FRAMES = 3
 const TRANSCRIPT = '[data-chat-flow]'
 
 /** What the bar needs of the plugin. */
@@ -50,7 +52,6 @@ type OpenProps = PropsLocale<'oaChat'> & Pick<FindSeams, 'readHistory'> & {
 function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
   const [query, setQuery] = useState('')
   const [found, setFound] = useState(NOTHING)
-  const [isCodeLeftOut, setCodeLeftOut] = useState(false)
   const [history, setHistory] = useState<'reading' | 'whole' | 'partial'>('reading')
   // Counts the reader's own moves: only those scroll, not what a running turn adds.
   const [moves, setMoves] = useState(0)
@@ -65,7 +66,11 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
     const body = barRef.current?.parentElement
     const transcript = body?.querySelector<HTMLElement>(TRANSCRIPT)
     if (body === null || body === undefined || transcript === null || transcript === undefined) return
-    return makeRoom(transcript, body)
+    const leave = makeRoom(transcript, body)
+    return () => {
+      leave()
+      findInFolded(body, '')
+    }
   }, [])
 
   useEffect(() => {
@@ -85,7 +90,6 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
       const start = performance.now()
       const matches = findMatches(transcript, query)
       searchMs = performance.now() - start
-      setCodeLeftOut(hasFoldedCode(transcript))
       return matches
     }
     setFound({ matches: search(), current: 0 })
@@ -112,8 +116,14 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
     const body = barRef.current?.parentElement
     if (current === undefined || body === null || body === undefined) return
     revealMatch(current)
-    // What was folded away takes its place in the next frame.
-    const frame = requestAnimationFrame(() => { centerMatch(current, body) })
+    // What was folded away takes its place in one of the next frames.
+    let frames = 0
+    const settle = (): void => {
+      centerMatch(current, body)
+      frames += 1
+      if (frames < REVEAL_FRAMES) frame = requestAnimationFrame(settle)
+    }
+    let frame = requestAnimationFrame(settle)
     return () => { cancelAnimationFrame(frame) }
     // Only the reader's own moves scroll, not a match found again in a changed transcript.
   }, [moves])
@@ -122,6 +132,13 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
     setFound(({ matches, current: at }) => ({ matches, current: matches.length === 0 ? 0 : (at + by + matches.length) % matches.length }))
     setMoves(count => count + 1)
   }, [])
+
+  const look = (words: string): void => {
+    const body = barRef.current?.parentElement
+    // Folded code that has the words puts them on the page before it is searched.
+    if (body) findInFolded(body, words.trim() === '' ? '' : words)
+    setQuery(words)
+  }
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.nativeEvent.isComposing) return
@@ -147,7 +164,7 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
     <div ref={barRef} className={css.bar} role="search" data-oa-chat-find="" onKeyDown={onKeyDown}>
       <IconSearchOutlineRegular size={14} className={css.sign} />
       <input ref={inputRef} className={css.words} value={query} placeholder={t('find.placeholder')} aria-label={t('find.placeholder')}
-        spellCheck={false} autoFocus onChange={(event) => { setQuery(event.target.value) }} />
+        spellCheck={false} autoFocus onChange={(event) => { look(event.target.value) }} />
       <output className={css.count} data-none={isNone ? '' : undefined}>{count()}</output>
       {steps.map(({ by, label, Icon }) => (
         <Tooltip key={by} label={label}>
@@ -159,7 +176,6 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
       <Tooltip label={t('find.close')}>
         <button type="button" className={css.step} aria-label={t('find.close')} onClick={close}><IconCloseOutlineRegular size={14} /></button>
       </Tooltip>
-      {isAsking && isCodeLeftOut && <p className={css.note}>{t('find.codeLeftOut')}</p>}
     </div>
   )
 }

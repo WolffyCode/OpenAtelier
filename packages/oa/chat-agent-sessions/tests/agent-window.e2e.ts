@@ -1024,7 +1024,6 @@ it('cuts a long message short, and finds words in the whole conversation with �
   await card.locator('[data-oa-chat-find-room]').waitFor()
   await page.keyboard.insertText('过滤')
   await expect.poll(count).toBe('1 / 4')
-  await bar.getByText('Folded code was not searched').waitFor()
   // The marks are painted, not only counted.
   expect(await card.locator('[data-chat-flow]').first().evaluate((flow) => {
     const [first] = CSS.highlights.get('oa-chat-find-current') ?? []
@@ -1035,6 +1034,12 @@ it('cuts a long message short, and finds words in the whole conversation with �
   await card.getByRole('button', { name: 'Show less' }).waitFor()
   await page.keyboard.press('Shift+Enter')
   await expect.poll(count).toBe('4 / 4')
+  // In the folded middle of the code, which opens for it.
+  await page.keyboard.press('Meta+a')
+  await page.keyboard.insertText('line15')
+  await expect.poll(count).toBe('1 / 1')
+  await expect.poll(() => shownWhole(card.locator('[data-code-block-content] .line', { hasText: 'line15' }))).toBe(true)
+  await shoot(page, '85-find-in-folded-code')
   await page.keyboard.press('Meta+a')
   await page.keyboard.insertText('拼音')
   await expect.poll(count).toBe('None')

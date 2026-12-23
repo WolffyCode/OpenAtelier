@@ -68,21 +68,6 @@ export function findMatches(root: Element, query: string): Range[] {
   return ranges
 }
 
-/**
- * Code whose text is not in the document until the reader opens it: a whole block, or the middle of a long one, whose
- * button stands between its head and its tail. A button at the end only uncovers text that is there.
- */
-const FOLDED_CODE = '[data-code-closed], :is([data-code-block-content], [data-diff]) button[aria-expanded="false"]:not(:last-child)'
-
-/**
- * Tell whether a transcript has code no search can look into.
- * @param root - the transcript.
- * @returns whether some code is folded away.
- */
-export function hasFoldedCode(root: Element): boolean {
-  return root.querySelector(FOLDED_CODE) !== null
-}
-
 /** Names of the marks in the stylesheet. The browser keeps one set of each for the whole page. */
 const MARKS = { every: 'oa-chat-find', current: 'oa-chat-find-current' } as const
 
