@@ -51,10 +51,13 @@ export interface ReferenceChatChooser {
    * The conversations a file of this Session can go into.
    * @param origin - the Session the file belongs to; undefined for a file of none, such as one of a file tree.
    * @param signal - aborted when the menu goes away.
-   * @param file - the file right-clicked.
+   * @param file - the file being added.
+   * @param targetId - the exact drop target, before grouping choices for a menu.
    * @returns the choices in order; undefined leaves the item adding to the file's own Session.
    */
-  choices(origin: SessionId | undefined, signal: AbortSignal, file: ReferenceChatFile): Promise<readonly ReferenceChatChoice[] | undefined>
+  choices(
+    origin: SessionId | undefined, signal: AbortSignal, file: ReferenceChatFile, targetId?: string,
+  ): Promise<readonly ReferenceChatChoice[] | undefined>
 }
 
 /** `ctx.referenceChatTargets`: holds the one chooser, if any. */

@@ -4,7 +4,8 @@
  * @module
  */
 import type { TreeItem } from './clipboard.ts'
-import { folderPathOf } from './paths.ts'
+import { incomingFiles } from './host-files.ts'
+import { folderPathOf, haveSamePaths } from './paths.ts'
 
 /** What a drag of this window is told to the page as; its trees know the rest from {@link TreeDrag}. */
 export const DRAG_TYPE = 'application/x-openatelier-files'
@@ -144,4 +145,18 @@ export function followDrag(drag: TreeDrag): () => void {
   // After whatever takes it, which asks what it is.
   window.addEventListener('drop', () => { drag.end() }, { signal: stopping.signal })
   return () => { stopping.abort() }
+}
+
+/**
+ * What was let go: the window's own drag, which the system brings back as files, or another program's files.
+ * @param transfer - what the drop carries.
+ * @param drag - the window's drag.
+ * @returns the files; undefined when nobody tells where they are.
+ */
+export function droppedFiles(transfer: DataTransfer, drag: TreeDrag): Dragged | undefined {
+  if (transfer.types.includes(DRAG_TYPE)) return drag.current
+  const { items, hasUnplaced, picture } = incomingFiles(transfer)
+  const own = drag.current
+  if (own !== undefined && !hasUnplaced && picture === undefined && haveSamePaths(own.items, items)) return own
+  return items.length === 0 ? undefined : { root: undefined, items }
 }

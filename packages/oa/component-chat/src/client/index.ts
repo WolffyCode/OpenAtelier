@@ -277,9 +277,9 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   ctx.inject(['referenceChatTargets'], (chooserCtx) => {
     const chooser: ReferenceChatChooser = {
       icon: CONVERSATION_MENU_ICON,
-      choices: async (origin, signal, file) => {
+      choices: async (origin, signal, file, targetId) => {
         const words = choiceWords(file.label)
-        const choices = await addTo.choices(signal)
+        const choices = await addTo.choices(signal, targetId)
         return [
           ...choices.map((choice, index): ReferenceChatChoice => ({
             id: choice.componentId, label: choice.title, icon: CONVERSATION_MENU_ICON, ...choiceLook(choice, index === 0, words),

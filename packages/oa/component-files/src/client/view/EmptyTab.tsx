@@ -8,11 +8,10 @@ import { FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { abbreviateHomePath, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { relativeTime } from '@openatelier/shell/client/relative-time'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import type { TreeDrag } from '../dragging.ts'
+import { droppedFiles, type TreeDrag } from '../dragging.ts'
 import type { RecentDirectory } from '../kept.ts'
 import type { FilesTranslate } from '../menu.ts'
 import { folderPathOf } from '../paths.ts'
-import { droppedFiles } from './dropping.tsx'
 import css from './empty.module.css'
 
 const ICON_PX = 16

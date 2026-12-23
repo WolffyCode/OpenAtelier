@@ -7,7 +7,7 @@ import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client
 import { TerminalView, type TerminalNamespace, type TerminalRemote } from './model.ts'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
-import { directoryOfPlace } from '@deepseek-ai/dsh-session/directory-place'
+import { directoryOfPlace, directoryPlace } from '@deepseek-ai/dsh-session/directory-place'
 import {
   PREFILL_REFUSED_CHARACTERS, type PromptInsertion, type TerminalShell, type WebTerminalId, type WebTerminalInfo,
 } from '../types.ts'
@@ -190,6 +190,11 @@ export class ClientTerminals extends Service {
    * @returns `not-at-prompt` when nothing was written, as while a program runs.
    */
   async insertAtPrompt(directory: string, id: WebTerminalId, text: string): Promise<PromptInsertion> {
+    // The insert RPC can otherwise pass a Return still travelling on the attachment stream.
+    const views = this.views.get(directoryPlace(directory))
+    if (views !== undefined) {
+      for (const view of views.values()) if (view.id === id && view.hasPendingInput) return 'not-at-prompt'
+    }
     const inserted = await this.remote.insertInDirectory(directory, id, text)
     if (!inserted.ok) throw inserted.error
     return inserted.value

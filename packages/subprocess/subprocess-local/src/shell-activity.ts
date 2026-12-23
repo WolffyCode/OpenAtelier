@@ -93,6 +93,8 @@ export function prepareShellActivity(
       writeFileSync(rc, [
         '[[ ! -r ~/.bashrc ]] || builtin source ~/.bashrc',
         'if (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4) )) && [[ ! $(declare -p PROMPT_COMMAND PS0 2>/dev/null) =~ declare\\ -[^[:space:]]*r ]]; then',
+        // Readline's vi command map otherwise interprets a bracketed paste as editor commands after Escape.
+        '  if [[ $(builtin bind -l) == *bracketed-paste-begin* ]]; then builtin bind -m vi-command \'"\\e[200~": bracketed-paste-begin\'; fi',
         '  __dsh_shell_pid=$BASHPID; __dsh_shell_sequence=0',
         '  __dsh_shell_idle() {',
         '    local result=$?',

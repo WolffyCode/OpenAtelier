@@ -3393,6 +3393,12 @@
 | 0329-H11 | `packages/client/ui-primitives/tests/folded-find.client.spec.tsx` | 收起的终端和 JSON 按显示出来的字查找，不按带颜色码的原文 |
 | 0329-H13 | `packages/client/ui-deliverables/tests/file-diff.client.spec.tsx` | 差异各种状态的用例写明类型 |
 | 0329-F1 | `packages/client/ui-theme/src/styles/code.css` | 代码不连字：对话的代码外壳和文件编辑器共用一条规则 |
+| 1223-odds-D1 | `packages/client/ui-theme/src/styles/code.css` | 对话正文的行内代码也关闭连字 |
+| 1223-odds-D4 | `packages/client/ui-reference/src/client/chat-targets.ts` | 允许拖放指定接收目标，菜单仍按对话列出候选 |
+| 1223-odds-D3 | `packages/subprocess/subprocess-local/src/shell-activity.ts` | Bash vi 命令模式识别括号粘贴，Esc 后拖入路径仍按文本输入 |
+| 1223-odds-D2 | `packages/api/terminal-controller/src/client/index.ts` | 输入流还有按键未确认时不让路径抢先写入 |
+| 1223-odds-D2 | `packages/api/terminal-controller/src/client/model.ts` | 输入流还有按键未确认时不让路径抢先写入 |
+| 1223-odds-D2 | `packages/api/terminal-controller/tests/start.client.spec.ts` | 输入流还有按键未确认时不让路径抢先写入 |
 | 0329-F2 | `packages/client/ui-primitives/src/client/markdown/TableChart.tsx` | 图表：行多时名字隔着写、太多行不给柱状图，小数写全，同名行分开 |
 | 0329-F2 | `packages/client/ui-primitives/src/client/markdown/table-data.ts` | 图表：行多时名字隔着写、太多行不给柱状图，小数写全，同名行分开 |
 | 0329-F2 | `packages/client/ui-primitives/tests/markdown-table.client.spec.tsx` | 图表：行多时名字隔着写、太多行不给柱状图，小数写全，同名行分开 |

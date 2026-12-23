@@ -23,7 +23,7 @@ function fixture(sessions: TreeSession[]) {
   const ports: Ports = {
     catalog: { getSnapshot: () => catalog, subscribe(listener) { observers.add(listener); return () => observers.delete(listener) } },
     state: { getSnapshot: () => ({ ...initialTreeState(), projects: [project] }), subscribe: () => () => {} },
-    save: async () => ({ ok: true }), shortcut: () => undefined, onFirstSend: () => () => {}, pluginActions: () => [],
+    save: async () => ({ ok: true }), onFirstSend: () => () => {}, pluginActions: () => [],
     run: async (effect) => {
       effects.push(effect)
       return replies.shift() ?? { ok: true }
