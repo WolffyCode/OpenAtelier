@@ -26,7 +26,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import type {
-  ChatFlowDataInjected, ChatFlowInjected, ChatNodeInjected, ChatScrollPosition, ChatViewInjected, DocumentViewers,
+  ChatFlowDataInjected, ChatFlowInjected, ChatNodeInjected, ChatScrollPosition, ChatViewInjected,
   QuotaNoticeInjected, QuotaNoticeState,
 } from './contract/slots.ts'
 import type { ChatSnapshot } from './contract/snapshot.ts'
@@ -50,12 +50,14 @@ import { CHAT_SETTINGS_NAMESPACE, DEFAULT_LINK_OPENING, type ChatSettings } from
 import { LinkOpeningRow, type LinkOpeningRowInjected } from './settings/LinkOpeningRow.tsx'
 import { PerformanceUsageRow, type PerformanceUsageRowInjected } from './settings/PerformanceUsageRow.tsx'
 import { PerformanceUsagePolicy } from './performance-usage.ts'
+import { QuoteViewerPolicy, selectQuoteDrawing, type DocumentViewers } from './quote-viewers.ts'
+import { QuoteViewerRows, type QuoteViewerRowsInjected } from './settings/QuoteViewerRows.tsx'
 import { useTurnDataValue } from './chat/use-turn-data.ts'
 import { bindDisclosure } from './chat/use-disclosure.ts'
 import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
 
 /** While the file editor is off. */
-const NO_VIEWERS: DocumentViewers = { candidates: () => [] }
+const NO_VIEWERS: DocumentViewers = { all: [], candidates: () => [] }
 
 /** Bind group and header visibility to the viewport of one flow render. */
 export const CHAT_FLOW_INJECT: ChatFlowInjected = {
@@ -256,7 +258,9 @@ export function apply(ctx: Context): void {
   const documentViewers = createSnapshotStore<DocumentViewers>(NO_VIEWERS, { flush: 'sync' })
   ctx.inject(['documentPreviews'], (scope) => {
     scope.effect(() => {
-      const read = (): void => { documentViewers.set({ candidates: name => scope.documentPreviews.candidates(name) }) }
+      const read = (): void => {
+        documentViewers.set({ all: scope.documentPreviews.getSnapshot(), candidates: name => scope.documentPreviews.candidates(name) })
+      }
       const stop = scope.documentPreviews.subscribe(read)
       read()
       return () => {
@@ -265,6 +269,26 @@ export function apply(ctx: Context): void {
       }
     }, 'ui-chat: the file editor\'s viewers')
   })
+
+  const quoteViewers = new QuoteViewerPolicy(chatSettings)
+  ctx.effect(() => () => { quoteViewers.dispose() })
+  const readDrawing = (): ReturnType<ChatViewInjected['hooks']['quoteDrawing']['getSnapshot']> => ({
+    select: name => selectQuoteDrawing(documentViewers.getSnapshot(), quoteViewers.choices.getSnapshot(), name),
+  })
+  const quoteDrawing = createSnapshotStore(readDrawing(), { flush: 'sync' })
+  for (const source of [documentViewers, quoteViewers.choices]) {
+    ctx.effect(() => source.subscribe(() => { quoteDrawing.set(readDrawing()) }), 'ui-chat: who draws quoted text')
+  }
+  ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
+    name: 'settings.general.group.display.item',
+    id: 'quote-viewers',
+    order: 36,
+    locale: NS,
+    inject: (): QuoteViewerRowsInjected => ({
+      hooks: { quoteViewerChoices: quoteViewers.choices, documentViewers },
+      chooseQuoteViewer: (kind, choice) => { quoteViewers.choose(kind, choice) },
+    }),
+  }, QuoteViewerRows))
 
   ctx.slots.inject('conversation.view', () => {
     const disposeView = ctx.slots.register({
@@ -289,7 +313,7 @@ export function apply(ctx: Context): void {
         return {
           ...nodeSources(binding),
           fileDrag: ctx.fileDrag.actions,
-          hooks: { presentation, interactionIds: ctx.uiConversation.interactions, documentViewers },
+          hooks: { presentation, interactionIds: ctx.uiConversation.interactions, quoteDrawing },
           dispatchInteraction: gesture => ctx.uiConversation.interactions.dispatch(sessionId, gesture),
           // Files open in the right Sidebar, not in a desktop application: the
           // content stays in the product, beside the conversation that produced
