@@ -17,6 +17,7 @@ import type { EditorService } from '@openatelier/component-editor/client/contrac
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@openatelier/settings/client'
 import type {} from '@openatelier/shell/client/contract'
+import type { TerminalService } from '@openatelier/component-terminal/client/contract'
 import type { SearchService } from '@openatelier/search/client/contract'
 import type { FileIconsService } from '@openatelier/ui-brand/client/file-icons'
 import remote from '@openatelier/component-files/remote'
@@ -148,6 +149,13 @@ export function apply(ctx: Context): void {
       return () => { editor.set(undefined) }
     }, 'component-files: file service')
   })
+  const terminal = new ValueSource<TerminalService | undefined>(undefined)
+  ctx.inject(['terminal'], (withTerminal) => {
+    withTerminal.effect(() => {
+      terminal.set(withTerminal.terminal)
+      return () => { terminal.set(undefined) }
+    }, 'component-files: terminals')
+  })
   const search = new ValueSource<SearchService | undefined>(undefined)
   ctx.inject(['search'], (withSearch) => {
     withSearch.effect(() => {
@@ -192,6 +200,14 @@ export function apply(ctx: Context): void {
     reveal: async (path) => {
       const result = await ctx.remote.desktopFiles.open({ path, action: 'reveal' }, closing.signal)
       if (!result.ok) throw result.error
+    },
+    openTerminal: () => {
+      const terminals = terminal.getSnapshot()
+      if (terminals === undefined) return undefined
+      return async (cwd) => {
+        const opened = await terminals.open({ cwd })
+        if (opened.status === 'rejected') throw /* plain-error: The menu shows its row's own failure text for whatever is thrown. */ new Error(opened.message)
+      }
     },
     say: (words) => { ctx.contextMenus.notify(words, true) },
     mayOpenMany: (count, tabId) => ctx.confirm.ask({

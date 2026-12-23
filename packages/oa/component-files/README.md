@@ -39,6 +39,8 @@ Dragging within a tree and between trees moves, and copies with ⌥ held; the wo
 
 In a Git repository names are colored by how they differ from the last commit, with a letter beside them: M changed, U not in Git, A staged as new, R renamed, ! in conflict. A folder has the color of the weightiest in it, and a dot while it is closed. What is ignored is fainter, and can be hidden. **Nest Files** lists tests, styles and lock files under the file they go with. While they are put away, cutting, copying, duplicating, dragging and moving that file to the Trash take them along, and the menu says how many items that is; while they are shown, each is for itself.
 
+The tree goes to the file you switch to, when that is in its directory: it opens the folders on the way, selects the file and scrolls to it. The keyboard and the canvas stay where they are. A tree and a file that were opened from different tabs, as from two conversations, leave each other alone, and so does a tree that is being searched or in which a name is being written. **Always Select Opened File** under **View Options** turns it off. **Reveal in File Tree** in the menu of a file's tab does it once: in the nearest tree that has the file, or in a new one beside of the folder it is in. **Open in Terminal** opens a terminal in the folder, in the folder the file is in, or, beside the rows, in the tree's directory; without [terminals](../component-terminal/README.md) it is not offered.
+
 **Settings › File Tree** says what every tree shows until something else is chosen in its own menu, and the nesting rules.
 
 ### Open a file tree from a plugin
@@ -58,13 +60,14 @@ if (opened.status === 'opened') {
 
 - `directory` is an absolute path. Without it the tab opens empty. Any other path is refused as `relative-directory`. A directory that does not exist still opens, and its tree says so.
 - `cardId` names the open card, on the canvas shown, that takes the tab. Without it a new card opens beside the focused one. When the canvas takes no tab, the answer is `no-card`.
+- `locate({ path, from })` brings forward the tree that has the entry and selects it there; without one it opens a tree of the folder the entry is in. `from` is the tab it is asked for from: a tree that goes with it is taken first, and a new one opens beside its card. It answers `revealed` or `opened`, or refuses with `relative-path` or `no-card`.
 - `setDirectory` moves a tab whether or not its card is in sight. It answers `changed`, or refuses with `relative-directory`, `no-tab` or `not-saved`.
 - A snapshot tells `tabId` and `directory`, which is undefined until one is chosen.
 - `subscribe` calls its listener after each change of the snapshot, the tab's coming and going included, and not at once.
 
 ## Understand the implementation
 
-`src/contract.ts` names the kind, the state of a tab and the service. The state holds the directory, the view options that differ from the defaults, the open folders (at most 500), whether the directory itself is closed, and the scroll position. `src/client/service.ts` is the service: it reads the canvas's record of a tab and writes it through `ctx.canvas.setState`. `src/client/lifetime.ts` holds how long a tab's tree is kept, one per tab through the canvas's `TabSessions`. `src/client/trees.ts` joins a tab's record and its drawn tree for the menus, whose rows `src/client/menu.ts` lists; the keys in `src/client/commands.ts` run the same rows.
+`src/contract.ts` names the kind, the state of a tab and the service. The state holds the directory, the view options that differ from the defaults, the open folders (at most 500), whether the directory itself is closed, and the scroll position. `src/client/service.ts` is the service: it reads the canvas's record of a tab and writes it through `ctx.canvas.setState`. `src/client/lifetime.ts` holds how long a tab's tree is kept, one per tab through the canvas's `TabSessions`. `src/client/links.ts` says which trees go with which tabs. `src/client/trees.ts` joins a tab's record and its drawn tree for the menus, whose rows `src/client/menu.ts` lists; the keys in `src/client/commands.ts` run the same rows.
 
 `src/client/view/FilesTab.tsx` draws the `files.browser` Factory of `@deepseek-ai/dsh-client-ui-sidebar-files`, which lists, watches, searches and draws the directory from its own row on. The two buttons at the end of that row, and the first row where there is no tree, are in `src/client/view/RootRow.tsx`. The picker is the `directory.browser` Factory, which the conversation tree's **Add project** also uses. `ctx.editor` is found when it comes and let go when it goes.
 

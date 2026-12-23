@@ -18,6 +18,7 @@ import type { ConfirmService } from '@openatelier/shell/client/contract'
 import { CANVAS_TAB_MENU_TARGET, type CanvasComponentType, type CardId, type ComponentId } from '@openatelier/canvas/client/contract'
 import { ValueSource } from '@openatelier/canvas/client/observable'
 import type { EditorService, EditorSnapshot } from '@openatelier/component-editor/client/contract'
+import type { TerminalService } from '@openatelier/component-terminal/client/contract'
 import type { FileIconThemeName } from '@openatelier/ui-brand/client/file-icons'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { componentContractProblems } from '../../canvas/tests/support/component-contract.client.ts'
@@ -494,6 +495,20 @@ it('stands for its directory on the first row and below the rows, and in the tab
   expect(inSubmenus.filter(row => row.children !== undefined)).toEqual([])
   const empty = await draw({})
   expect(await empty.kinds[0]!.tabMenu?.({ id: empty.tabId } as never)).toEqual([])
+})
+
+it('opens a terminal in the folder a right click is about, says why it did not, and offers none without terminals', async () => {
+  const drawn = await draw({ directory: '/work' })
+  expect((await menuOf(drawn, [])).has('terminal')).toBe(false)
+  const open = vi.fn<TerminalService['open']>(() => Promise.resolve({ status: 'opened' } as never))
+  drawn.ctx.provide('terminal', { open } as never)
+  await vi.waitFor(async () => { expect((await menuOf(drawn, [])).has('terminal')).toBe(true) })
+  const folder: FileBrowserEntry = { ...entry('/work/src'), type: 'directory' }
+  for (const entries of [[], [entry('/work/src/a.ts')], [folder]]) await (await menuOf(drawn, entries)).get('terminal')?.run?.()
+  expect(open.mock.calls).toEqual([[{ cwd: '/work' }], [{ cwd: '/work/src' }], [{ cwd: '/work/src' }]])
+  expect((await menuOf(drawn, [entry('/work/a'), entry('/work/b')])).has('terminal')).toBe(false)
+  open.mockResolvedValueOnce({ status: 'rejected', message: 'No such folder' } as never)
+  await expect((await menuOf(drawn, [])).get('terminal')?.run?.()).rejects.toThrow('No such folder')
 })
 
 it('says where a file is from its tab, and has nothing to say of other tabs', async () => {

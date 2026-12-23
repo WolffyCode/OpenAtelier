@@ -75,6 +75,9 @@
       "path": "../component-editor"
     },
     {
+      "path": "../component-terminal"
+    },
+    {
       "path": "../ui-brand"
     },
     {

@@ -77,6 +77,7 @@
     "@deepseek-ai/dsh-util-workspace-path": "workspace:*",
     "@openatelier/canvas": "workspace:~",
     "@openatelier/component-editor": "workspace:~",
+    "@openatelier/component-terminal": "workspace:~",
     "@openatelier/settings": "workspace:~",
     "@openatelier/shell": "workspace:~",
     "@openatelier/search": "workspace:~",

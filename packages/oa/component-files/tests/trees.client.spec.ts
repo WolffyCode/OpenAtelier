@@ -46,7 +46,7 @@ function treeOfWork() {
   } satisfies FileBrowserControls
   const trees = new FileTrees({
     canvas, trees: { get: () => lifetime }, kept, editor: () => editor, icons: () => undefined, reveal: vi.fn(), say: vi.fn(),
-    openSettings: () => undefined,
+    openTerminal: () => undefined, openSettings: () => undefined,
     programs: new OpenWith({ applications: vi.fn(), open: vi.fn() }), mayOpenMany: vi.fn(),
   })
   lifetime.controls = controls

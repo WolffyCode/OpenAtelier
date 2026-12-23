@@ -29,6 +29,8 @@ export interface TreePorts {
   readonly kept: Pick<KeptThings, 'colors' | 'setColor' | 'settings'>
   /** Open the application's settings where the trees' are; undefined while there are none. */
   readonly openSettings: () => (() => void) | undefined
+  /** Open a terminal in a folder; undefined while there are none. */
+  readonly openTerminal: () => ((folder: string) => Promise<void>) | undefined
   readonly programs: Pick<OpenWith, 'applicationsFor' | 'open'>
   /** Ask whether so many files should open. */
   readonly mayOpenMany: (count: number, tabId: ComponentId) => Promise<boolean>
@@ -210,6 +212,7 @@ export class FileTrees {
         ? undefined
         : (paths, isInNewCard) => { this.open(tabId, paths, isInNewCard ? 'beside' : 'open').catch(reportFailedOpening) },
       reveal: this.ports.reveal,
+      openTerminal: this.ports.openTerminal(),
       copied: this.ports.say,
     }
   }

@@ -1,0 +1,57 @@
+/** The file tree and the other cards in the whole window (headless, a real Host, real folders): what one does to another. */
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
+import { ANSWER_TIMEOUT, cardOf, openFilesWindow, rowOf, shoot } from '../../component-editor/tests/support/files-window.ts'
+
+const TIMEOUT = 180_000
+
+it('follows the file in front without the keyboard or the camera, and is found from a file\'s tab', { timeout: TIMEOUT }, async () => {
+  const { page, probe, project } = await openFilesWindow()
+  const { cardId } = await probe.openTree({ directory: project })
+  const tree = cardOf(page, cardId)
+  await rowOf(tree, join(project, 'readme.md')).click()
+  await expect.poll(() => probe.currentFile(), { timeout: ANSWER_TIMEOUT }).toBe(join(project, 'readme.md'))
+  await probe.openFile({ path: join(project, 'src', 'main.ts') })
+  const [file] = await probe.tabs('openatelier.editor')
+  const files = cardOf(page, file?.cardId ?? '')
+  await expect.poll(() => rowOf(tree, join(project, 'src', 'main.ts')).getAttribute('aria-selected'), { timeout: ANSWER_TIMEOUT }).toBe('true')
+  const places = async () => Promise.all([tree, files].map(card => card.boundingBox()))
+  const before = await places()
+  await files.getByRole('tab', { name: 'readme.md' }).click()
+  await expect.poll(() => rowOf(tree, join(project, 'readme.md')).getAttribute('aria-selected')).toBe('true')
+  await files.getByRole('tab', { name: 'main.ts' }).click()
+  await expect.poll(() => rowOf(tree, join(project, 'src', 'main.ts')).getAttribute('aria-selected')).toBe('true')
+  expect(await tree.evaluate(card => card.contains(document.activeElement))).toBe(false)
+  expect(await places()).toEqual(before)
+  await shoot(page, '40-树跟着文件走')
+  await rowOf(tree, project).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '显示选项' }).hover()
+  await page.getByRole('menuitemradio', { name: '总是选中打开的文件' }).waitFor()
+  await shoot(page, '41-显示选项')
+  await page.getByRole('menuitemradio', { name: '总是选中打开的文件' }).click()
+  await files.getByRole('tab', { name: 'readme.md' }).click()
+  await expect.poll(() => probe.currentFile()).toBe(join(project, 'readme.md'))
+  expect(await rowOf(tree, join(project, 'src', 'main.ts')).getAttribute('aria-selected')).toBe('true')
+  await files.getByRole('tab', { name: 'readme.md' }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '在目录树里定位' }).waitFor()
+  await shoot(page, '42-页签右键')
+  await page.getByRole('menuitem', { name: '在目录树里定位' }).click()
+  await expect.poll(() => rowOf(tree, join(project, 'readme.md')).getAttribute('aria-selected')).toBe('true')
+  await expect.poll(() => tree.evaluate(card => card.contains(document.activeElement))).toBe(true)
+  await shoot(page, '43-定位后')
+})
+
+it('opens a terminal in the folder of what a right click is on', { timeout: TIMEOUT }, async () => {
+  const { page, probe, project } = await openFilesWindow()
+  const { cardId } = await probe.openTree({ directory: project })
+  const tree = cardOf(page, cardId)
+  await rowOf(tree, join(project, 'src')).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '在终端中打开' }).waitFor()
+  await shoot(page, '44-在终端中打开')
+  await page.getByRole('menuitem', { name: '在终端中打开' }).click()
+  await expect.poll(async () => (await probe.tabs('openatelier.terminal')).length, { timeout: ANSWER_TIMEOUT }).toBe(1)
+  const [terminal] = await probe.tabs('openatelier.terminal')
+  await cardOf(page, terminal?.cardId ?? '').locator('.xterm').waitFor()
+  await page.waitForTimeout(1500)
+  await shoot(page, '45-终端已开')
+})

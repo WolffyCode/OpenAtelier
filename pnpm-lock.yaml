@@ -20271,6 +20271,9 @@ importers:
       '@openatelier/component-editor':
         specifier: workspace:~
         version: link:../component-editor
+      '@openatelier/component-terminal':
+        specifier: workspace:~
+        version: link:../component-terminal
       '@openatelier/search':
         specifier: workspace:~
         version: link:../search
