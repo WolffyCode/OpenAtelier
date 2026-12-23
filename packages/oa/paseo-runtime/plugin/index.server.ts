@@ -48,12 +48,23 @@ function quoted(words: readonly string[]): string {
  * another command in its place with the daemon's own arguments.
  * @param command The command to start, with arguments that go first. Absent for the one the daemon found.
  * @param added Arguments that go after those of the daemon.
- * @returns It, or nothing when there is nothing to change.
+ * @returns A launcher without the private daemon's environment.
  */
 function launcherWith(command: readonly string[] | undefined, added: readonly string[]): Pick<PluginSessionOpenRequest, 'wrap'> {
-  if (command === undefined && added.length === 0) return {}
+  // The daemon also puts its id back into Codex's shell by a command-line override.
+  const clean = [
+    'count=$#',
+    'while [ "$count" -gt 0 ]; do',
+    '  if [ "$count" -ge 3 ] && [ "$1" = app-server ] && [ "$2" = -c ] && [ "$3" = "shell_environment_policy.set.PASEO_AGENT_ID=\\"$PASEO_AGENT_ID\\"" ]; then',
+    '    shift 3; set -- "$@" app-server; count=$((count-3))',
+    '  else',
+    '    word=$1; shift; set -- "$@" "$word"; count=$((count-1))',
+    '  fi',
+    'done',
+    'unset PASEO_HOME PASEO_AGENT_ID PASEO_AGENT_CWD PASEO_WORKSPACE_ID',
+  ].join('\n')
   const start = command === undefined ? 'exec ' : `${dropCommand}exec ${quoted(command)}`
-  return { wrap: ['/bin/sh', '-c', `${start}"$@" ${quoted(added)}`, 'sh'] }
+  return { wrap: ['/bin/sh', '-c', `${clean}\n${start}"$@" ${quoted(added)}`, 'sh'] }
 }
 
 export default function contribute(server: PluginServerContext): () => void {

@@ -95,6 +95,11 @@ export interface ResourceSource {
   readonly trust: TrustedDirectories
 }
 
+/** MCP settings for the Session being launched, never persisted. */
+export interface DelegationLaunch {
+  launch(id: string): { url: string; headers: Record<string, string> }
+}
+
 /** What the directory settled for a new Session. */
 export interface SessionResources {
   readonly carried: Carried
@@ -146,7 +151,7 @@ export interface SessionChannel {
   archiveTask?(native: NativeRef, task: OA.TaskId, signal: AbortSignal): Promise<void>
 }
 
-/** Directory actions forwarded after resolving Session ownership. */
+/** Session actions, including changes local to the directory. */
 export type Mutation = ProviderMutation | { kind: 'detach' }
 
 /** Changes made by the provider itself. */
@@ -221,6 +226,11 @@ export interface EmbeddedClaim {
 
 /** Host services shared with providers and the embedded conversation owner. */
 export interface Directory {
+  /** Host-only operations with authenticated message and Session origins. */
+  readonly delegation: Pick<OA.Conversation, 'create' | 'send'> & {
+    /** The CLI may initialize MCP before its provider returns the new Session. */
+    opening(id: string): boolean
+  }
   readonly catalog: OA.AgentCatalog
   readonly index: OA.SessionIndex
   readonly conversation: OA.Conversation

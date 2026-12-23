@@ -151,7 +151,7 @@ export class Extensions implements ResourceSource {
   async saveMcpServer(input: McpServerInput): Promise<McpServerEntry> {
     checkTransport(input)
     const { id: given, name, enabled, transport } = input
-    if (!serverName.test(name) || this.store.state.mcpServers.some(server => server.name === name && server.id !== given)) throw failure('invalid')
+    if (name === 'openatelier' || !serverName.test(name) || this.store.state.mcpServers.some(server => server.name === name && server.id !== given)) throw failure('invalid')
     if (given !== undefined && !this.store.state.mcpServers.some(server => server.id === given)) throw failure('not-found')
     const id = given ?? brandString<McpServerId>(randomUUID())
     const earlier = await this.secretsOf(id)

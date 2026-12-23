@@ -103,6 +103,8 @@ export interface AgentMode extends NonNullable<ModeEntry['standing']> {
 
 /** One agent that runs in the private daemon. */
 export interface PaseoAgent {
+  /** Added only with the Host's own MCP server. */
+  readonly delegationArguments?: readonly string[]
   /** The id the Host's configuration lists it under. */
   readonly id: AgentId
   /** The daemon's identifier of its provider. */

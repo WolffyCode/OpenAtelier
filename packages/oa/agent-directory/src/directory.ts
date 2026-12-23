@@ -464,6 +464,16 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     return provider.presentation === 'embedded' ? 'mine' as const : 'not-mine' as const
   }
 
+  /** @param id Proposed Session id presented during MCP initialization.
+   * @returns Whether the directory has admitted this creation and its ancestors are still active.
+   */
+  opening(id: string): boolean {
+    const creation = this.store.state.creates.find(row => row.proposedId === id)
+    if (!creation || (creation.phase !== 'reserved' && creation.phase !== 'bound')) return false
+    if (creation.parent) this.checkOpen(creation.parent)
+    return true
+  }
+
   private readonly changing = new Set<OaSessionId>()
 
   private checkOpen(ref: SessionRef): void {
