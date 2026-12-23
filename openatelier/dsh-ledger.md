@@ -3617,6 +3617,12 @@
 | 0330-D5 | `scripts/typed-errors.baseline.json` | 去掉不再有的旧登记 |
 | 0330-D6 | `packages/experimental/liveshare/package.json` | 分享页的测试名单补上文件编辑器插件，对话里的代码由它登记的显示插件上色 |
 | 0330-D6 | `packages/experimental/liveshare/tests/viewer-page-roster.client.ts` | 分享页的测试名单补上文件编辑器插件，对话里的代码由它登记的显示插件上色 |
+| 0330-D7 | `packages/client/ui-conversation/src/client/input/facade.ts` | 说明和注释不再提已删的系统选择框和目录浏览器 |
+| 0330-D7 | `packages/client/ui-workspace/README.md` | 说明和注释不再提已删的系统选择框和目录浏览器 |
+| 0330-D7 | `packages/client/ui-workspace/README.zh.md` | 说明和注释不再提已删的系统选择框和目录浏览器 |
+| 0330-D7 | `packages/client/ui-workspace/README.i18n.yaml` | 说明和注释不再提已删的系统选择框和目录浏览器 |
+| 0330-D7 | `packages/experimental/client-ui-exec-host/docs/DETAIL.md` | 说明和注释不再提已删的系统选择框和目录浏览器 |
+| 0330-D7 | `packages/experimental/client-ui-exec-host/docs/DETAIL.zh.md` | 说明和注释不再提已删的系统选择框和目录浏览器 |
 
 ## 删除
 
