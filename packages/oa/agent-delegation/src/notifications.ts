@@ -1,4 +1,4 @@
-/** Recovery of delegated tasks. The Host keeps only the references needed to re-read the relevant turn. */
+/** Recovery of delegated tasks. The Host stores the exact outgoing notification before its first delivery attempt. */
 import { randomUUID } from 'node:crypto'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -7,7 +7,7 @@ import { trackTurn } from '@openatelier/agent-directory'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { Directory } from '@openatelier/agent-contracts/host'
 import type {
-  ConversationFrame, HostId, MessageId, OperationId, Row, SessionEntry, SessionRef, TurnId,
+  ConversationFrame, HostId, MessageId, OperationId, Row, SessionEntry, SessionRef, Task as BackgroundTask, TurnId,
 } from '@openatelier/agent-contracts/public'
 import { z } from 'zod'
 
@@ -36,7 +36,9 @@ type DirectoryPort = {
 export class Answer {
   private readonly rows = new Map<string, Row>()
   private readonly progress = { hasBegun: false, isIdle: false }
-  private turn?: TurnId
+  private turn: TurnId | undefined
+  private background: readonly BackgroundTask[] = []
+  private requestedAt: number | undefined
   private pending = false
 
   constructor(private readonly messageId: MessageId) {}
@@ -53,19 +55,41 @@ export class Answer {
     if (frame.kind === 'retire') this.rows.delete(frame.id)
     if (frame.kind === 'pending') this.pending = frame.requests.length > 0
     if (frame.kind === 'upsert') this.rows.set(frame.row.id, frame.row)
-    const rows = [...this.rows.values()]
-    const sent = rows.find(({ item }) => item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk'
-      && item.update.messageId === this.messageId)
-    if (sent) this.turn = sent.turn
+    const state = frame.kind === 'state' ? frame.state : undefined
+    const settings = frame.kind === 'baseline' ? frame.page.state : state
+    if (frame.kind === 'baseline' || settings?.tasks) this.background = settings?.tasks ?? []
+    const changed = frame.kind === 'upsert' ? [frame.row] : []
+    const sent = (frame.kind === 'baseline' ? frame.page.rows : changed).find(({ item }) =>
+      item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk' && item.update.messageId === this.messageId)
+    if (sent) this.requestedAt = sent.order
     const idle = trackTurn(this.progress, frame, !!sent)
-    if (!this.turn) return undefined
-    const mine = rows.filter(row => row.turn === this.turn)
-    const end = mine.find(row => row.item.kind === 'turn-end')?.item
-    if (end?.kind === 'turn-end' && end.reason === 'cancelled') return 'stopped'
-    const active = frame.kind === 'baseline' ? frame.page.state.turn : undefined
-    const past = active && active.id !== this.turn && sent && rows.some(row => row.turn === active.id && row.order > sent.order)
-    if (idle || end || past) return mine.some(row => row.item.kind === 'error') ? 'errored' : 'finished'
-    return this.pending ? 'needs-user' : undefined
+    const after = this.requestedAt
+    if (after === undefined) return undefined
+    const active = settings?.turn
+    if (active) this.turn = active.id
+    if (frame.kind === 'upsert' && frame.row.order >= after) {
+      const { item } = frame.row
+      if (item.kind === 'turn-end' && item.reason === 'cancelled') return 'stopped'
+      if (sent || item.kind === 'error' || (item.kind === 'update' && item.update.sessionUpdate === 'agent_message_chunk')) {
+        this.turn = frame.row.turn
+      }
+    }
+    if (this.pending) return 'needs-user'
+    if (!idle) return undefined
+    if (frame.kind === 'baseline') {
+      const latest = frame.page.rows.findLast(row => row.order >= after)
+      this.turn = latest?.turn
+    }
+    const mine = [...this.rows.values()].filter(row => row.turn === this.turn && row.order >= after)
+    if (mine.some(({ item }) => item.kind === 'turn-end' && item.reason === 'cancelled')) return 'stopped'
+    if (mine.some(row => row.item.kind === 'error')) return 'errored'
+    if (this.background.some(task => task.status === 'running')) return undefined
+    return this.text().trim() ? 'finished' : undefined
+  }
+
+  /** @returns Whether a recovered idle turn was abandoned without a terminal event. */
+  interrupted() {
+    return this.requestedAt !== undefined && this.progress.isIdle && !this.hasEnd()
   }
 
   /** @returns Whether the provider recorded a terminal event for this specific turn. */
@@ -75,7 +99,9 @@ export class Answer {
 
   /** @returns Last reply and failure from this turn only. */
   text() {
-    const rows = [...this.rows.values()].filter(row => row.turn === this.turn).sort((a, b) => a.order - b.order)
+    const after = this.requestedAt
+    if (after === undefined) return ''
+    const rows = [...this.rows.values()].filter(row => row.turn === this.turn && row.order >= after).sort((a, b) => a.order - b.order)
     const words = rows.flatMap(({ item }) => item.kind === 'update' && item.update.sessionUpdate === 'agent_message_chunk'
       && item.update.content.type === 'text' ? [item.update.content.text] : [])
     const failures = rows.flatMap(({ item }) => item.kind === 'error' ? [item.message] : [])
@@ -218,19 +244,23 @@ export class Notifications {
       const answer = new Answer(task.messageId)
       for await (const frame of this.directory.conversation.follow(task.child, undefined, signal)) {
         const observed = answer.apply(frame)
-        if (!observed || (observed === 'needs-user' && task.toldNeedsInput)) continue
+        const recovering = frame.kind === 'baseline' && answer.interrupted()
+        if (!observed && !recovering) continue
+        if (observed === 'needs-user' && task.toldNeedsInput) continue
         if (observed === 'stopped') return this.forget(task)
         const rows = await this.directory.index.list({ hostId: this.hostId }, signal)
         const parent = rows.find(entry => entry.ref.id === task.parent.id)
         const child = rows.find(entry => entry.ref.id === task.child.id)
         if (!child || !parent || !connected(rows, task)) return this.forget(task)
-        const interrupted = frame.kind === 'baseline' && child.status === 'closed' && observed === 'finished' && !answer.hasEnd()
+        const interrupted = recovering && child.status === 'closed' && observed !== 'errored'
         const outcome = interrupted ? 'errored' : observed
+        if (!outcome) continue
+        if (outcome === 'finished' && this.tasks.some(other => other.parent.id === child.ref.id)) continue
         const reason = interrupted ? 'The child process closed without a confirmed turn end.\n' : ''
         const text = outcome === 'needs-user' ? 'Waiting for user input.' : reason + answer.text()
         const tag = `<openatelier-agent-update agent="${child.ref.id}" title="${escaped(child.title)}" status="${outcome}">`
         const delivery: NonNullable<Task['delivery']> = {
-          outcome, text: `${tag}\n${escaped(text)}\n</openatelier-agent-update>`,
+          outcome, text: `${tag}\n${text.replaceAll('</openatelier-agent-update>', '&lt;/openatelier-agent-update>')}\n</openatelier-agent-update>`,
           whenBusy: parent.status === 'running' && parent.actions.includes('steer') ? 'steer' : 'queue',
         }
         await this.edit(tasks => tasks.map(entry => entry.messageId === task.messageId ? { ...entry, delivery } : entry))

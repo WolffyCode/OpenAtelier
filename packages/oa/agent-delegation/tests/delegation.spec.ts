@@ -2,7 +2,7 @@ import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { AgentEntry, AgentId, Cursor, HostId, MessageId, SessionEntry, SupplierId } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, AgentId, Cursor, HostId, TaskId, MessageId, SessionEntry, SupplierId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { Delegation } from '../src/tools.ts'
@@ -46,7 +46,10 @@ async function setup(root: string) {
     conversation: {
       cancel,
       follow: async function* () {
-        yield { kind: 'baseline', cursor: brandString<Cursor>('a'), page: { rows: [], pending: [], state: {}, hasEarlier: false } }
+        const task = {
+          kind: 'command', status: 'running', id: brandString<TaskId>('shell'), title: 'Background work', detail: '', actions: [],
+        } as const
+        yield { kind: 'baseline', cursor: brandString<Cursor>('a'), page: { rows: [], pending: [], state: { tasks: [task] }, hasEarlier: false } }
       },
     },
   }, hostId, { maxDepth: 2, maxRunning: 1, maxOpen: 3 }, {
@@ -78,6 +81,7 @@ it('checks the caller on every request and serializes concurrent creations acros
     expect(results.filter(reply => reply.text.includes('maxRunning'))).toHaveLength(1)
     expect(rows).toHaveLength(3)
     const target = { agentId: 'child2' }
+    expect((await call('get_agent_status', target)).text).toContain('Background work')
     expect((await call('cancel_agent', target, service.launch('other').headers)).text).toContain('No such agent')
     expect(cancel).not.toHaveBeenCalled()
     service.close()

@@ -270,7 +270,12 @@ export class Delegation {
     server.registerTool('list_agents', { description: 'List your descendants and their statuses.', inputSchema: none, annotations: query },
       () => use(rows => Promise.resolve(family(rows, caller).map(summary))))
     server.registerTool('get_agent_status', { description: 'Check one descendant’s status, connection and model.', inputSchema: one, annotations: query },
-      input => use(rows => Promise.resolve(summary(child(rows, input.agentId)))))
+      input => use(async (rows) => {
+        const entry = child(rows, input.agentId)
+        const { tasks = [] } = (await this.page(entry.ref)).state
+        const background = tasks.filter(task => task.status === 'running').map(({ id, kind, title, detail }) => ({ id, kind, title, detail }))
+        return { ...summary(entry), background }
+      }))
     server.registerTool('get_agent_activity', { description: 'Read recent replies and tool summaries from one descendant.', inputSchema: activity, annotations: query },
       input => use(rows => this.recent(child(rows, input.agentId), input.limit)))
     server.registerTool('cancel_agent', { description: 'Stop the current turn of a descendant.', inputSchema: one, annotations: edit },

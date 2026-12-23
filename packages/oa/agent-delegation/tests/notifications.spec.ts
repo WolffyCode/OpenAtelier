@@ -5,11 +5,11 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { Directory } from '@openatelier/agent-contracts/host'
 import type {
-  AgentId, ConversationFrame, Cursor, HostId, IndexFrame, ItemId, MessageId, RequestId, Row, SessionEntry, TurnId,
+  AgentId, ConversationFrame, Cursor, HostId, IndexFrame, ItemId, MessageId, RequestId, Row, SessionEntry, TaskId, TurnId,
 } from '@openatelier/agent-contracts/public'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { Feed } from '../../agent-directory/tests/provider.ts'
-import { Notifications } from '../src/notifications.ts'
+import { Answer, Notifications } from '../src/notifications.ts'
 
 const hostId = brandString<HostId>('host')
 const parent: SessionEntry = {
@@ -147,5 +147,73 @@ it('replays an unknown delivery unchanged after a rename and a parent turn endin
     await vi.waitFor(() => { expect(send).toHaveBeenCalledTimes(3) })
     expect(send.mock.calls[2]?.[1]).toEqual(first)
     await vi.waitFor(() => { expect(tasks.waiting(child.ref.id)).toBe(false) })
+  } finally { tasks.close() }
+})
+
+const nextTurn = brandString<TurnId>('next')
+const finalReply = { ...answer, id: brandString<ItemId>('final'), order: 3, turn: nextTurn, item: {
+  kind: 'update', update: {
+    sessionUpdate: 'agent_message_chunk', messageId: brandString<MessageId>('latest'), content: { type: 'text', text: 'final result' },
+  },
+} } as const
+
+it.for(['empty', 'command', 'subagent'] as const)('waits past an %s turn for the final reply', (kind) => {
+  const requested = brandString<MessageId>('asked')
+  const watching = new Answer(requested)
+  const tasks = kind === 'empty' ? [] : [{
+    id: brandString<TaskId>('task'), title: 'work', kind, status: 'running' as const, actions: [], detail: '',
+  }]
+  const rows = kind === 'empty' ? [message(requested)] : [message(requested), answer]
+  const page = { rows, pending: [], hasEarlier: false, state: { turn: null, tasks } }
+  expect(watching.apply({ cursor, kind: 'baseline', page })).toBeUndefined()
+  expect(watching.apply({ cursor, kind: 'state', state: { tasks: [] } })).toBeUndefined()
+  watching.apply({ cursor, kind: 'state', state: { turn: { id: nextTurn } } })
+  watching.apply({ cursor, kind: 'upsert', row: finalReply })
+  expect(watching.apply(idle)).toBe('finished')
+  expect(watching.text()).toBe('final result')
+})
+
+it('keeps the parent waiting for a grandchild and relays only the follow-up answer', async (context) => {
+  const { make, rows, history, send, upsert } = setup(isolation(context).env.OA_DATA_ROOT)
+  const grandchild = { ...child, ref: { ...child.ref, id: brandString<OaSessionId>('grandchild') }, parent: child.ref }
+  rows.push(grandchild)
+  const tasks = make()
+  try {
+    const requested = await tasks.send(parent.ref, child.ref, 'work')
+    const delegated = await tasks.send(child.ref, grandchild.ref, 'nested')
+    upsert(message(requested.messageId))
+    upsert(answer)
+    history.push(idle)
+    await vi.waitFor(() => { expect(history.size).toBe(2) })
+    const last = brandString<TurnId>('nested')
+    upsert({ ...message(delegated.messageId), turn: last, id: brandString<ItemId>('nested'), order: 2 })
+    upsert({ ...answer, turn: last, id: brandString<ItemId>('nested-result'), order: 3 })
+    history.push(idle)
+    await vi.waitFor(() => { expect(tasks.waiting(grandchild.ref.id)).toBe(false) })
+    expect(send.mock.calls.filter(([ref]) => ref.id === parent.ref.id)).toHaveLength(0)
+    history.push({ cursor, kind: 'state', state: { turn: { id: nextTurn } } })
+    upsert({ ...finalReply, order: 4 })
+    history.push(idle)
+    await vi.waitFor(() => { expect(tasks.waiting(child.ref.id)).toBe(false) })
+    expect(JSON.stringify(send.mock.calls.at(-1))).toContain('final result')
+  } finally { tasks.close() }
+})
+
+it('preserves reply characters and protects only the closing tag and the title attribute', async (context) => {
+  const { make, rows, history, send, upsert } = setup(isolation(context).env.OA_DATA_ROOT)
+  rows[1] = { ...child, title: 'A & "B"' }
+  const tasks = make()
+  try {
+    const sent = await tasks.send(parent.ref, child.ref, 'inspect')
+    upsert(message(sent.messageId))
+    const text = '<b class="x">A&B</b> </openatelier-agent-update> tail'
+    upsert(item(1, { kind: 'update', update: { ...finalReply.item.update, content: { type: 'text', text } } }))
+    history.push(idle)
+    await vi.waitFor(() => { expect(send).toHaveBeenCalledTimes(2) })
+    const part = send.mock.calls[1]?.[1].prompt[0]
+    const body = part?.type === 'text' ? part.text : ''
+    expect(body).toContain('title="A &amp; &quot;B&quot;"')
+    expect(body).toContain('<b class="x">A&B</b>')
+    expect(body.match(/<\/openatelier-agent-update>/gu)).toHaveLength(1)
   } finally { tasks.close() }
 })
