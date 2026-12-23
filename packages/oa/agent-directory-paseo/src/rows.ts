@@ -571,10 +571,11 @@ export class TimelineRows {
   ends(): Row[] {
     return [...new Set([...this.stopped, ...this.usages.keys()])].flatMap((turnId) => {
       const usage = this.usages.get(turnId)
+      const reason = this.stopped.has(turnId) ? 'cancelled' : 'end_turn'
       const last = this.rows.findLast(row => row.turnId === turnId)
       return last ? [{
         id: brandString<ItemId>(`${this.epoch}:${turnId}:end`), turn: brandString<TurnId>(turnId), order: last.anchor + turnEndOffset,
-        item: { kind: 'turn-end', reason: this.stopped.has(turnId) ? 'cancelled' : 'end_turn', ...(usage ? { usage } : {}) },
+        item: { kind: 'turn-end', reason, ...(usage ? { usage } : {}) },
       }] : []
     })
   }

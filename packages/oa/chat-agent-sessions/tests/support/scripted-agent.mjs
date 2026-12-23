@@ -206,7 +206,7 @@ class Conversation {
   takeGoal(input) {
     const now = Date.now()
     const { goal } = this
-    const used = goal === undefined ? 0 : goal.usedMs + (goal.since === undefined ? 0 : now - goal.since)
+    const used = (goal?.usedMs ?? 0) + now - (goal?.since ?? now)
     if (input === 'clear') this.goal = undefined
     else if (input === 'pause') this.goal = { command: 'goal', text: goal.text, phase: 'paused', usedMs: used, canPause: true }
     else this.goal = { command: 'goal', text: input === 'resume' ? goal.text : input, phase: 'active', usedMs: used, since: now, canPause: true }

@@ -30,6 +30,8 @@ export type PillDockProps = PropsRuntime<'conversation.input.dock'> & InjectFace
 const NO_TODOS: readonly TodoItem[] = []
 /** Between an open panel and the pills, and between it and the top of the conversation, in px. */
 const PANEL_GAP = 12
+/** Less room than this above the pills shows too little of a panel, in px. */
+const LOWEST_PANEL = 96
 
 const GOAL_STANDS: Readonly<Record<Exclude<GoalPhase, 'active'>, 'goal.resting' | 'goal.paused' | 'goal.blocked'>> = {
   resting: 'goal.resting', paused: 'goal.paused', blocked: 'goal.blocked',
@@ -62,7 +64,7 @@ function TaskSegments({ tasks, words, t }: {
   </>
 }
 
-/** Keep the open panel over its own pill, inside the row, and no taller than the conversation above. */
+/** Keep the open panel over its own pill and inside the conversation; one too low for that has the panel cover the row and the composer. */
 function usePlacement(isOpen: boolean) {
   const row = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -74,8 +76,14 @@ function usePlacement(isOpen: boolean) {
     const view = element.closest('[data-conversation-scroll]')
     if (view === null) return
     const bounds = element.getBoundingClientRect()
+    const around = view.getBoundingClientRect()
     const scale = bounds.height / element.offsetHeight || 1
-    panel.style.setProperty('--oa-pill-room', `${String((bounds.top - view.getBoundingClientRect().top) / scale - 2 * PANEL_GAP)}px`)
+    const above = (bounds.top - around.top) / scale
+    const room = above - 2 * PANEL_GAP
+    const isCovering = room < LOWEST_PANEL
+    panel.style.top = isCovering ? `${String(PANEL_GAP - above)}px` : ''
+    panel.style.bottom = isCovering ? 'auto' : ''
+    panel.style.setProperty('--oa-pill-room', `${String(isCovering ? around.height / scale - 2 * PANEL_GAP : room)}px`)
   })
   return row
 }

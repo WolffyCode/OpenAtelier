@@ -64,10 +64,11 @@ export function TaskCall({ sessionId, toolName, phase, block, usePills, failed, 
   const said = 'kind' in block ? block.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n') : ''
   const called = callState({ phase, block })
   const state = task === undefined || called === 'error' || called === 'stopped' ? called : TASK_STATES[task.status]
+  const reason = called === 'error' ? firstLine(said) : ''
   return <div data-oa-task-call="">
     <ToolRow t={t} variant="others" toolName={toolName} state={state} icon={<AgentMark sessionId={sessionId} size={MARK_PX} />}
       title={t(toolName === 'subagent_fork' ? 'tool.title.subagentFork' : 'tool.title.subagent')} summary={title}
-      errorSummary={state === 'error' ? failed(title, called === 'error' ? firstLine(said) : '') : null}
+      errorSummary={state === 'error' ? failed(title, reason) : null}
       output={said === '' && view === undefined ? null : said} useDisclosure={view === undefined ? useDisclosure : useLink}
       inspect={view === undefined ? inspect : undefined} />
     <Failure text={failure} />

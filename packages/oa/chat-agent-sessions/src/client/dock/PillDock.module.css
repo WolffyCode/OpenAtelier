@@ -5,9 +5,8 @@
   flex-wrap: wrap;
   gap: 4px;
   box-sizing: border-box;
-  width: calc(100% - 2 * var(--dsh-composer-side-clearance));
-  max-width: var(--dsh-composer-card-max-width);
-  margin: 0 auto;
+  width: var(--dsh-chat-content-width);
+  margin: 0 auto calc(10px - var(--dsh-composer-stack-gap));
 }
 
 .pill {
@@ -94,7 +93,7 @@
   width: max-content;
   min-width: min(280px, 100%);
   max-width: min(620px, 100%);
-  max-height: min(440px, max(96px, var(--oa-pill-room, 440px)));
+  max-height: min(440px, var(--oa-pill-room, 440px));
   padding: 4px 0;
   overflow: auto;
   border: 0.5px solid var(--dsw-alias-border-l1);
@@ -168,9 +167,9 @@
 button.taskMain { cursor: pointer; }
 
 /* What can be done with a row shows while it is pointed at. */
-.taskRow > :not(.taskMain) { opacity: 0; }
-.taskRow:hover > *,
-.taskRow:focus-within > * { opacity: 1; }
+.taskRow .iconButton { opacity: 0; }
+.taskRow:hover .iconButton,
+.taskRow:focus-within .iconButton { opacity: 1; }
 
 .icon {
   position: relative;
@@ -254,7 +253,7 @@ button.taskMain { cursor: pointer; }
 }
 
 .iconButton[aria-disabled] {
-  opacity: 0.4;
+  color: var(--dsw-alias-label-dimmed);
   cursor: default;
 }
 

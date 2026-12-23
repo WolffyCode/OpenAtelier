@@ -29,7 +29,7 @@ function dock(state: SessionState, { todos, draft = '' }: Beside = {}) {
   const editGoal = vi.fn()
   const facts = agentPills(session, state, actions, say)
   let open: PillKey | undefined
-  const props = () => ({
+  const props = (): PillDockProps => ({
     sessionId: session, input: { phase: 'plain', draft }, t, editGoal,
     usePills: (select: (value: typeof facts) => unknown) => select(facts), useCli: () => 'claude', useProjection: () => todos,
     useOpen: (select: (value: ReadonlyMap<SessionId, PillKey>) => unknown) => select(new Map(open === undefined ? [] : [[session, open]])),
@@ -37,7 +37,7 @@ function dock(state: SessionState, { todos, draft = '' }: Beside = {}) {
       open = key
       view.rerender(<PillDock {...props()} />)
     },
-  }) as unknown as PillDockProps
+  }) as never
   const view = render(<PillDock {...props()} />)
   const pill = (key: PillKey) => view.container.querySelector<HTMLElement>(`[data-oa-pill=${key}]`)
   const press = (key: PillKey) => { fireEvent.click(pill(key)!) }

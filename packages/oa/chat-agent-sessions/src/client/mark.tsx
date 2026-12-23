@@ -15,13 +15,19 @@ export interface MarkFacts {
   readonly agents: HostObservable<readonly AgentEntry[]>
 }
 
+/** The CLI of one conversation, as it changes; its functions stand on their own. */
+interface FollowedCli {
+  readonly getSnapshot: () => string | undefined
+  readonly subscribe: (listener: () => void) => () => void
+}
+
 /**
  * Follow the CLI of one conversation.
  * @param facts - the directory's conversations and agents.
  * @param session - the conversation, started or not.
  * @returns the CLI's icon in the agent catalog. A conversation the directory does not hold is the embedded agent's.
  */
-export function cliOf({ entries, choices, agents }: MarkFacts, session: SessionId): HostObservable<string | undefined> {
+export function cliOf({ entries, choices, agents }: MarkFacts, session: SessionId): FollowedCli {
   return {
     getSnapshot: () => {
       const chosen = entries.getSnapshot().get(session)?.agentId ?? choices.getSnapshot().get(session)?.agentId
@@ -41,7 +47,7 @@ export function cliOf({ entries, choices, agents }: MarkFacts, session: SessionI
  * @returns the drawing for `provideAgentMark`.
  */
 export function agentMark(facts: MarkFacts): ComponentType<AgentMarkProps> {
-  const followed = new Map<string, HostObservable<string | undefined>>()
+  const followed = new Map<string, FollowedCli>()
   const follow = (sessionId: string) => {
     const known = followed.get(sessionId) ?? cliOf(facts, brandString<SessionId>(sessionId))
     followed.set(sessionId, known)
