@@ -1007,6 +1007,7 @@ it('asks before starting in a directory that runs things of its own', async () =
   const moreBelow = () => body.evaluate(element => getComputedStyle(element).getPropertyValue('--dsh-approval-more'))
   await expect.poll(moreBelow).toBe('28px')
   await expect.poll(() => shownWhole(card.locator('[data-approval-command]'))).toBe(true)
+  for (const name of ['Reject', 'Trust']) expect(await shownWhole(card.getByRole('button', { name, exact: true }))).toBe(true)
   await shoot(page, '12-trust')
   await body.evaluate((element) => { element.scrollTop = element.scrollHeight })
   await expect.poll(moreBelow).toBe('0px')
