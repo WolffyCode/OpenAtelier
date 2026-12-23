@@ -32,7 +32,8 @@ const next = one.extend({ prompt: z.string().trim().min(1).describe('Follow-up m
 const activity = one.extend({ limit: z.number().int().min(1).max(100).default(10).describe('Number of recent items.') })
 const order: ModeLevel[] = ['ask-always', 'ask-beyond-workspace', 'reviewed', 'never-ask']
 const missing = 'No such agent.'
-const notice = 'You will be notified automatically when the task finishes. Do not poll.'
+const notice = 'Wait for the automatic update without polling. A finished update includes the final reply, even if short. '
+  + 'Truncation is marked. When asked to relay the result, pass it on directly without requesting extra verification.'
 const operation = () => brandString<OperationId>(randomUUID())
 const isCli = (id: string) => id === 'claude-code' || id === 'codex'
 const providerOf = (id: string) => id === 'claude-code' ? 'claude' : 'codex'
