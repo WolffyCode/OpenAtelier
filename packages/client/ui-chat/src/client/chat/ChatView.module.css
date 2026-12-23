@@ -354,6 +354,19 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The dot of the request it waits for, in the room of the running status. */
+.waitingDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 2px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-specific-request-dot);
+}
+
+.waitingText { color: var(--dsw-alias-label-secondary); }
+
 .runningIcon {
   display: inline-flex;
   flex: none;

@@ -1,0 +1,60 @@
+/* A hairline split by a centered caption. The bottom padding approaches the inter-turn space above it, so the divider
+   does not read as the next message's header. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 0 20px;
+}
+
+.line {
+  flex: 1 1 0;
+  min-width: 16px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.caption {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 6px;
+  min-width: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
+}
+
+/* The 14px flow-row glyph edge shared with DisclosureRow's leading icon; it follows the font delta. */
+.icon > svg {
+  flex: none;
+  width: calc(14px + var(--dsh-content-font-delta, 0px));
+  height: calc(14px + var(--dsh-content-font-delta, 0px));
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.action button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .action button:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}

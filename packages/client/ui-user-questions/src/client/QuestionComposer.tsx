@@ -188,6 +188,30 @@ function AnswerField(props: AnswerFieldProps) {
   )
 }
 
+/** One line for a key, which the browser draws as dots and offers to nobody. */
+function SecretField({ value, disabled, placeholder, note, onChange, onEnter }: {
+  readonly value: string
+  readonly disabled: boolean
+  readonly placeholder: string
+  readonly note: string
+  readonly onChange: (value: string) => void
+  readonly onEnter: () => void
+}) {
+  const type = useCallback((event: ChangeEvent<HTMLInputElement>): void => { onChange(event.target.value) }, [onChange])
+  const press = useCallback((event: KeyboardEvent<HTMLInputElement>): void => {
+    if (event.key !== 'Enter') return
+    event.preventDefault()
+    onEnter()
+  }, [onEnter])
+  return (
+    <div className={css.secret}>
+      <input type="password" className={css.secretInput} value={value} disabled={disabled} placeholder={placeholder}
+        aria-label={placeholder} autoComplete="off" spellCheck={false} data-question-secret="" onChange={type} onKeyDown={press} />
+      <p className={css.secretNote}>{note}</p>
+    </div>
+  )
+}
+
 /** The custom answer row of a question with options: its selection marker beside the free-text field. */
 function InlineAnswerRow({ custom, selectedCount, multiSelect, locked, onChange, onKeyDown, t }: {
   readonly custom: string
@@ -301,11 +325,12 @@ function submittedAnswer(question: PendingQuestion['questions'][number], draft: 
  * Answers to keep from a request that ended before it was submitted: each question
  * before the current one and each question whose draft the user changed, with the
  * answer a submission would send, written as the copy action of an answered question
- * writes it. Questions without an answer, skipped ones included, and unchanged
- * questions at or after the current index are left out.
+ * writes it. Questions without an answer, skipped ones included, unchanged
+ * questions at or after the current index, and keys are left out.
  * @param questions - the request's questions.
  * @param progress - the current question index and one draft per question.
  * @param initial - the drafts the card started with.
+ * @param secretIds - the questions that ask for a key.
  * @param t - question-namespace translator owning the answer labels.
  * @returns the kept answers separated by blank lines; empty when there are none.
  */
@@ -313,9 +338,11 @@ function keptAnswersText(
   questions: PendingQuestion['questions'],
   progress: Pick<QuestionDraftProgress, 'index' | 'drafts'>,
   initial: readonly QuestionDraftAnswer[],
+  secretIds: ReadonlySet<string>,
   t: QuestionFlowProps['t'],
 ): string {
   return questions.flatMap((question, questionIndex) => {
+    if (secretIds.has(question.id)) return []
     // Drafts mirror questions 1:1.
     const draft = progress.drafts[questionIndex] as QuestionDraftAnswer
     const changed = draft.custom.trim() !== '' || !sameSelection(draft.selected, initial[questionIndex]?.selected)
@@ -366,7 +393,12 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, appendTo
   // behind can never surface as an answer; only the page position is restored.
   const storedProgress = review === undefined ? validStored : undefined
   const index = validStored?.index ?? 0
-  const drafts = storedProgress?.drafts ?? initialDrafts
+  // The store is written to disk, so a key is held here alone and is typed again after the card was away.
+  const [secrets, setSecrets] = useState<ReadonlyMap<string, string>>(new Map())
+  const drafts = useMemo(() => (storedProgress?.drafts ?? initialDrafts).map((item, itemIndex) => {
+    const secret = secrets.get(questions[itemIndex]?.id ?? '')
+    return secret === undefined ? item : { ...item, custom: secret }
+  }), [initialDrafts, questions, secrets, storedProgress?.drafts])
   const restoredWait = storedProgress?.wait
     ?? (storedProgress?.drafts.some((item, itemIndex) =>
       !sameSelection(item.selected, initialDrafts[itemIndex]?.selected) || item.custom !== '' || item.skipped) === true
@@ -401,7 +433,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, appendTo
   useEffect(() => { progressRef.current = { index, drafts } }, [index, drafts])
   useEffect(() => () => {
     if (!pending.snapshot().closed || !movesAnswers(pending) || !pending.markAnswersMoved()) return
-    const text = keptAnswersText(questions, progressRef.current, initialDrafts, t)
+    const text = keptAnswersText(questions, progressRef.current, initialDrafts, pending.secretIds, t)
     if (text !== '') appendToDraft(text)
     actions.clear(pending.key)
   }, [actions, appendToDraft, initialDrafts, pending, questions, t])
@@ -450,12 +482,17 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, appendTo
       if (answerSurface.current !== null) answerSurface.current.scrollTop = 0
       setExpandedCopy({ index: nextIndex, copies: NOTHING_EXPANDED })
     }
+    const isSecret = (itemIndex: number): boolean => pending.secretIds.has(questions[itemIndex]?.id ?? '')
+    if (pending.secretIds.size > 0) {
+      setSecrets(new Map(nextDrafts.flatMap((item, itemIndex) =>
+        isSecret(itemIndex) ? [[questions[itemIndex]?.id ?? '', item.custom] as const] : [])))
+    }
     actions.replace(pending.key, {
       index: nextIndex,
-      drafts: nextDrafts,
+      drafts: nextDrafts.map((item, itemIndex) => isSecret(itemIndex) ? { ...item, custom: '' } : item),
       ...(waitDisposition.current === undefined ? {} : { wait: waitDisposition.current }),
     })
-  }, [actions, index, pending.key])
+  }, [actions, index, pending, questions])
 
   const takeTime = useCallback((): void => {
     waitDisposition.current = 'waiting'
@@ -600,8 +637,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, appendTo
   // Shared by the inline custom field and the optionless one: a multi-select
   // draft retains checked labels, while a single-select custom answer replaces
   // its selection. Enter continues the flow, Shift+Enter breaks a line.
-  const draftCustom = useCallback((event: ChangeEvent<HTMLTextAreaElement>): void => {
-    const value = event.target.value
+  const writeCustom = useCallback((value: string): void => {
     updateDraft(current => ({
       ...current,
       selected: question.multiSelect === true ? current.selected : [],
@@ -609,6 +645,9 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, appendTo
       skipped: false,
     }))
   }, [question.multiSelect, updateDraft])
+  const draftCustom = useCallback((event: ChangeEvent<HTMLTextAreaElement>): void => {
+    writeCustom(event.target.value)
+  }, [writeCustom])
 
   const continueFromCustom = useCallback((event: KeyboardEvent<HTMLTextAreaElement>): void => {
     if (event.key !== 'Enter' || event.shiftKey || isComposing(event)) return
@@ -801,7 +840,9 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, appendTo
                 {/* A review card keeps the free-text field only when the
                     recorded answer used it; an empty disabled box with a
                     placeholder would read as somewhere to type. */}
-                {(review === undefined || draft.custom !== '') && (hasOptions
+                {pending.secretIds.has(question.id) && <SecretField value={draft.custom} disabled={locked}
+                  placeholder={t('secret.placeholder')} note={t('secret.note')} onChange={writeCustom} onEnter={continueFlow} />}
+                {!pending.secretIds.has(question.id) && (review === undefined || draft.custom !== '') && (hasOptions
                   ? <InlineAnswerRow custom={draft.custom} selectedCount={draft.selected.length}
                     multiSelect={question.multiSelect === true} locked={locked} onChange={draftCustom}
                     onKeyDown={continueFromCustom} t={t} />

@@ -1,6 +1,11 @@
 /** Copy of the chat component (its card, the Sessions panel and its search tab), in every language the client ships. */
 
 export const zh = {
+  'connection.error': '连接异常，刷新重试',
+  'connection.connecting': '重新连接中',
+  'connection.connected': '连接成功',
+  'connection.reconnect': '连接异常，点击立即重连',
+  'connection.restart': '连接中断，正在重试，点击立即重连',
   'link.class.code': '代码文件',
   'link.class.document': '文档',
   'link.class.image': '图片',
@@ -51,6 +56,11 @@ export const zh = {
 export type ChatLocaleKey = keyof typeof zh
 
 export const en = {
+  'connection.error': 'Disconnected',
+  'connection.connecting': 'Reconnecting',
+  'connection.connected': 'Connected',
+  'connection.reconnect': 'Disconnected, reconnect now',
+  'connection.restart': 'Reconnecting, reconnect now',
   'link.class.code': 'Code files',
   'link.class.document': 'Documents',
   'link.class.image': 'Images',
@@ -98,6 +108,11 @@ export const en = {
 } satisfies Record<ChatLocaleKey, string>
 
 export const ja = {
+  'connection.error': '切断済み',
+  'connection.connecting': '再接続中',
+  'connection.connected': '接続済み',
+  'connection.reconnect': '切断されました。今すぐ再接続',
+  'connection.restart': '再接続中、今すぐ再接続',
   'link.class.code': 'コードファイル',
   'link.class.document': 'ドキュメント',
   'link.class.image': '画像',
@@ -145,6 +160,11 @@ export const ja = {
 } satisfies Record<ChatLocaleKey, string>
 
 export const es = {
+  'connection.error': 'Desconectado',
+  'connection.connecting': 'Reconectando',
+  'connection.connected': 'Conectado',
+  'connection.reconnect': 'Desconectado, vuelve a conectarte ahora',
+  'connection.restart': 'Reconectándonos, reconectándonos ahora',
   'link.class.code': 'Archivos de código',
   'link.class.document': 'Documentos',
   'link.class.image': 'Imágenes',
@@ -192,6 +212,11 @@ export const es = {
 } satisfies Record<ChatLocaleKey, string>
 
 export const fr = {
+  'connection.error': 'Déconnecté',
+  'connection.connecting': 'Reconnexion',
+  'connection.connected': 'Connecté',
+  'connection.reconnect': 'Déconnecté, reconnectez-vous maintenant',
+  'connection.restart': 'Reconnexion, reconnectez-vous maintenant',
   'link.class.code': 'Fichiers de code',
   'link.class.document': 'Documents',
   'link.class.image': 'Images',
@@ -239,6 +264,11 @@ export const fr = {
 } satisfies Record<ChatLocaleKey, string>
 
 export const de = {
+  'connection.error': 'Nicht verbunden',
+  'connection.connecting': 'Wieder verbinden',
+  'connection.connected': 'Verbunden',
+  'connection.reconnect': 'Verbindung getrennt, jetzt erneut verbinden',
+  'connection.restart': 'Verbindung wiederherstellen, jetzt erneut verbinden',
   'link.class.code': 'Codedateien',
   'link.class.document': 'Dokumente',
   'link.class.image': 'Bilder',
@@ -286,6 +316,11 @@ export const de = {
 } satisfies Record<ChatLocaleKey, string>
 
 export const ru = {
+  'connection.error': 'Отключено',
+  'connection.connecting': 'Повторное подключение',
+  'connection.connected': 'Подключено',
+  'connection.reconnect': 'Соединение отключено, подключитесь снова сейчас',
+  'connection.restart': 'Повторное подключение, повторное подключение сейчас',
   'link.class.code': 'Файлы кода',
   'link.class.document': 'Документы',
   'link.class.image': 'Изображения',
@@ -333,6 +368,11 @@ export const ru = {
 } satisfies Record<ChatLocaleKey, string>
 
 export const pt = {
+  'connection.error': 'Desconectado',
+  'connection.connecting': 'Reconectando',
+  'connection.connected': 'Conectado',
+  'connection.reconnect': 'Desconectado, reconecte agora',
+  'connection.restart': 'Reconectando, reconecte agora',
   'link.class.code': 'Arquivos de código',
   'link.class.document': 'Documentos',
   'link.class.image': 'Imagens',

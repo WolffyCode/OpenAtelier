@@ -7,6 +7,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { LinkBlock, MessageId, RewindInput, Row, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
 import { explained, type Translate } from '../errors.ts'
 import { isImageLink, messageContent } from '../transcript/message.ts'
+import type { ConversationMarks } from './marks.ts'
 import type { SessionTrust } from './trust.ts'
 
 /** A message of the user in the part of the conversation that was loaded. */
@@ -54,10 +55,11 @@ export class AgentHistory {
    * @param refOf - the directory's reference of a conversation.
    * @param translate - copy of this package.
    * @param trust - asks about a directory that brings more than the user agreed to.
+   * @param marks - what changed in a conversation, for its transcript to say.
    */
   constructor(
     private readonly ctx: Context, private readonly refOf: (session: SessionId) => SessionRef, private readonly translate: Translate,
-    private readonly trust: Pick<SessionTrust, 'retry'>,
+    private readonly trust: Pick<SessionTrust, 'retry'>, private readonly marks: ConversationMarks,
   ) {}
 
   /**
@@ -97,8 +99,10 @@ export class AgentHistory {
     const prompt = this.prompts.getSnapshot().get(session)?.find(({ id }) => id === to)
     // The files of its images go with the message.
     const images = scope === 'files' || prompt === undefined ? [] : await this.filesOf(session, prompt.images)
+    const unmark = this.mark(session, to, scope)
     const result = await this.trust.retry(session, () => this.ctx.remote.oaConversation.rewind(this.refOf(session), { to, scope }))
     if (!result.ok) {
+      unmark()
       const code: string = result.error.code
       if (code === 'oa/unsupported') {
         // The conversation can go back, only not to this message; nothing was touched.
@@ -114,6 +118,16 @@ export class AgentHistory {
     if (binding === undefined) return
     if (scope !== 'files' && prompt !== undefined) this.putBack(binding, prompt.text, images)
     this.ctx.conversation.input.for(binding.ctx).notify('info', this.translate(scope === 'files' ? 'rewind.filesDone' : 'rewind.done'))
+  }
+
+  /** Have the transcript say how far it went back; nothing is left to say it below when the first message goes too. */
+  private mark(session: SessionId, to: MessageId, scope: RewindScope): () => void {
+    const prompts = this.prompts.getSnapshot().get(session) ?? []
+    const at = prompts.findIndex(({ id }) => id === to)
+    const last = prompts[at - 1]
+    if (scope === 'files' || last === undefined) return () => {}
+    const gone = prompts.slice(at).map(({ id }) => id)
+    return this.marks.add(session, { kind: 'rewind', after: last.id, turns: gone.length, withFiles: scope === 'both' }, gone)
   }
 
   private putBack(binding: SessionBinding, text: string, images: readonly File[]): void {

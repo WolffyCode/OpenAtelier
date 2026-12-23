@@ -104,6 +104,54 @@ it('starts the chosen agent with the first message, streams, asks before a comma
   await shoot(page, '4-rejected')
 })
 
+it('asks one after the other above the input, which takes a message for later meanwhile', async () => {
+  const { page, card, say, settled } = await agentDraft({}, true)
+  await resizeCard(page, card, { width: 560, height: 620 })
+  await say('several at once')
+  const command = card.locator('[data-approval-command]')
+  await expect.poll(() => command.innerText()).toBe('run first')
+  await card.getByText('2 more', { exact: true }).waitFor()
+  await card.getByText('Waiting for your decision below').waitFor()
+  await expect.poll(() => shownWhole(card.locator(editor))).toBe(true)
+  await shoot(page, '60-several')
+  // A message sent now waits for the turn to end: put into the turn, it would have the agent take the request as refused.
+  await say('and then this')
+  await card.locator('[data-queue-dock]').getByText('and then this').waitFor()
+  await expect.poll(() => card.locator('[data-queue-dock]').getByRole('button', { name: 'Steer queued message' }).isDisabled()).toBe(true)
+  await shoot(page, '61-several-queued')
+  // The second press of a double click falls on the next request, and answers nothing.
+  await card.getByRole('button', { name: 'Allow once' }).dblclick()
+  await expect.poll(() => command.innerText()).toBe('run second')
+  await page.waitForTimeout(700)
+  expect(await command.innerText()).toBe('run second')
+  await card.getByText('1 more', { exact: true }).waitFor()
+  await card.getByRole('button', { name: 'Reject' }).click()
+  await expect.poll(() => command.innerText()).toBe('run third')
+  expect(await card.locator('[data-approval-more]').count()).toBe(0)
+  await card.getByRole('button', { name: 'Allow once' }).click()
+  await card.getByText('Decided: yes, no, yes.').waitFor()
+  await settled()
+})
+
+it('takes a key without showing or keeping it', async () => {
+  const { page, card, say, settled } = await agentDraft({}, true)
+  await resizeCard(page, card, { width: 560, height: 620 })
+  await say('key please')
+  const field = card.getByPlaceholder('Enter the key')
+  await field.fill('lin_api_12345678')
+  expect(await field.getAttribute('type')).toBe('password')
+  await shoot(page, '62-key')
+  const stored = () => page.evaluate(() => [localStorage, sessionStorage]
+    .flatMap(kept => Array.from({ length: kept.length }, (_, at) => kept.getItem(kept.key(at) ?? ''))).join('\n'))
+  expect(await stored()).not.toContain('lin_api_12345678')
+  await card.getByRole('button', { name: 'Submit' }).click()
+  await card.getByText('The key has 16 characters.').waitFor()
+  await settled()
+  expect(await stored()).not.toContain('lin_api_12345678')
+  expect(await page.locator('body').innerText()).not.toContain('lin_api_12345678')
+  await shoot(page, '63-key-sent')
+})
+
 it('lets a command run whose directory the agent cannot tell, with everything the decision needs in sight', async () => {
   const { page, card, say, settled } = await agentDraft()
   await say('move the lines')
@@ -691,7 +739,8 @@ it('sends no waiting message along while an approval is open, which would refuse
   await card.getByRole('button', { name: 'Send now' }).click()
   const allow = card.getByRole('button', { name: 'Allow once' })
   await allow.waitFor()
-  await expect.poll(() => card.locator('[data-queue-dock]').isVisible()).toBe(false)
+  // The other one still waits, and nothing can put it into the turn before the request is answered.
+  await expect.poll(() => card.locator('[data-queue-dock]').getByRole('button', { name: 'Steer queued message' }).isDisabled()).toBe(true)
   await allow.click()
   await card.getByText('The note now says card.').waitFor()
 })
@@ -1019,8 +1068,15 @@ it('is found where every conversation is: in the recent list and in search', asy
 
 it('asks before starting in a directory that runs things of its own', async () => {
   const { page, card, say, settled } = await agentDraft({ untrusted: true })
+  const [mode, picker] = [card.locator('button[data-mode]'), card.locator('[data-model-picker]')]
+  const chosen = async () => [await mode.getAttribute('aria-label'), await picker.getAttribute('aria-label')]
+  const before = await chosen()
+  expect(before[1]).toContain('Fixture')
   await say('edit the note')
   await card.getByText('Trust this directory?').waitFor()
+  // What was chosen is on its way with the message: it still shows, and cannot be changed.
+  expect(await chosen()).toEqual(before)
+  expect([await mode.isDisabled(), await picker.isDisabled()]).toEqual([true, true])
   const body = card.locator('[data-approval-scroll]')
   for (const named of [
     'hook PreToolUse: ./check.sh', 'settings command apiKeyHelper: ./key.sh', 'Plugin helper', 'MCP notes: npx notes', 'Plugin far',
@@ -1039,6 +1095,8 @@ it('asks before starting in a directory that runs things of its own', async () =
   await card.getByRole('button', { name: 'Reject' }).click()
   await card.getByText('The directory was not trusted, so the conversation did not start').waitFor()
   await shoot(page, '13-not-trusted')
+  expect(await chosen()).toEqual(before)
+  expect([await mode.isEnabled(), await picker.isEnabled()]).toEqual([true, true])
   // The message is still there to be sent once the user agrees.
   await card.locator(editor).click()
   await page.keyboard.press('Enter')
@@ -1156,7 +1214,7 @@ it('goes on from a message in a new conversation that says where it came from, a
   await page.keyboard.insertText('question about the note')
   await page.keyboard.press('Enter')
   await next.getByText('Pick a color').waitFor()
-  await next.getByRole('button', { name: 'Goes on from “Scripted agent”' }).waitFor()
+  await next.getByRole('group', { name: 'Goes on from “Scripted agent”' }).getByRole('button', { name: 'Open the original' }).waitFor()
   await shoot(page, '74-went-on')
   const further = mkdtempSync(join(tmpdir(), 'further-'))
   await source.locator(editor).click()

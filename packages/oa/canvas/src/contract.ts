@@ -199,6 +199,8 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
   readonly defaultSize: Size
   readonly minSize?: Size
   readonly host: 'per-host' | 'client'
+  /** The content says itself, beside its input, that its host is gone; the card then draws no strip over it. */
+  readonly saysOffline?: true
   readonly multiple: boolean
   readonly state: z.ZodType<CanvasComponentStateMap[K]>
   readonly identity?: (state: CanvasComponentStateMap[K]) => string

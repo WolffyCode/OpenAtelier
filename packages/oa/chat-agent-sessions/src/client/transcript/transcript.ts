@@ -54,6 +54,8 @@ export interface TranscriptContext {
   readonly failures: Readonly<Record<TurnFailureCode, string>>
   /** Said where a model request failed and was made again. */
   readonly retried: string
+  /** What changed after the turn of a message, such as the model, each said as a line across the conversation. */
+  changesAfter(message: MessageId): readonly Pick<AgentNotice, 'title' | 'divider'>[]
   /** What the conversation goes on from, said below its first message. */
   readonly origin?: { readonly title: string; readonly session?: SessionId } | undefined
 }
@@ -133,6 +135,8 @@ export class RowTranscript {
   private revision = 0
   private nextSeq: number
   private time = 0
+  private lastMessage: MessageId | undefined
+  private readonly toldChanges = new Set<string>()
 
   /**
    * @param context - facts the rows do not carry.
@@ -162,7 +166,10 @@ export class RowTranscript {
   open(page: Pick<Page, 'rows' | 'state'>): TranscriptWindow {
     for (const row of page.rows.toSorted((left, right) => left.order - right.order)) this.apply(row)
     this.running = page.state.turn?.id
-    if (this.running === undefined) this.endTurn(COMPLETED)
+    if (this.running === undefined) {
+      this.endTurn(COMPLETED)
+      this.tellChanges()
+    }
     const events = this.take().flatMap(frame => frame.type === 'event' ? [frame.event] : [])
     const { attempt } = this
     const active = attempt === undefined || this.turn === undefined ? {} : {
@@ -194,6 +201,7 @@ export class RowTranscript {
     const hasEnded = this.running !== undefined && state.turn?.id !== this.running
     this.running = state.turn?.id
     if (hasEnded) this.endTurn(COMPLETED)
+    if (this.running === undefined && this.turn === undefined) this.tellChanges()
     return this.take()
   }
 
@@ -267,7 +275,11 @@ export class RowTranscript {
     if (known !== undefined) return known === material
     this.settled.set(row.id, material)
     const isSteer = this.turn?.id === row.turn
-    if (!isSteer && this.turn !== undefined) this.endTurn(COMPLETED)
+    if (!isSteer) {
+      this.endTurn(COMPLETED)
+      this.tellChanges()
+    }
+    this.lastMessage = messageId
     this.enterTurn(row)
     this.settleReply()
     const step = this.openStep()
@@ -281,12 +293,25 @@ export class RowTranscript {
     return true
   }
 
+  /** Say what changed since the last turn, once each. */
+  private tellChanges(): void {
+    const { lastMessage } = this
+    if (lastMessage === undefined) return
+    for (const [index, { title, divider }] of this.context.changesAfter(lastMessage).entries()) {
+      const id = `${lastMessage}/change-${String(index)}`
+      const said = this.toldChanges.has(id)
+      this.toldChanges.add(id)
+      const told: AgentNotice = { id, severity: 'info', title, description: '', ...divider === undefined ? {} : { divider } }
+      if (!said) this.push(NOTICE_EVENT, told, { ignorable: true })
+    }
+  }
+
   private tellOrigin(): void {
     this.isUntold = false
     const { origin } = this.context
     if (origin === undefined) return
     const { title, session } = origin
-    const told: AgentNotice = { id: 'origin', severity: 'info', title, description: '', ...session === undefined ? {} : { opens: session } }
+    const told: AgentNotice = { id: 'origin', severity: 'info', divider: 'origin', title, description: '', ...session === undefined ? {} : { opens: session } }
     this.push(NOTICE_EVENT, told, { ignorable: true })
   }
 

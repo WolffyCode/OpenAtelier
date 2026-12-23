@@ -31,7 +31,7 @@ const offline: Cli = { ...other, id: 'offline', availability: 'unavailable' }
 
 function setup() {
   const facts: Facts = {
-    current: initial, phase: 'idle', loading: false, saving: false, busy: false, blocked: false, isCommandRunning: false, canSwitch: true, error: null,
+    current: initial, phase: 'idle', loading: false, saving: false, busy: false, blocked: false, isCommandRunning: false, isStarting: false, canSwitch: true, error: null,
     clis: [local, offline, other], draft: 'test', attachments: false,
     meter: { pressure: undefined, breakdown: undefined, stats: undefined, usage: undefined },
     places: { sessionId: 'test' as never, hostId: 'host', hosts: [{ id: 'host', name: 'Device', isLocal: true, online: true }], workspaces: [] },
@@ -431,4 +431,19 @@ it('has nothing set while the directory changes, and changes no directory while 
   expect(setSwitch).not.toHaveBeenCalled()
   unlock?.()
   expect(view.getSnapshot()).toMatchObject({ isChangingDirectory: false, canConfigure: true, location: { canChange: true } })
+})
+
+it('leaves everything as it was chosen while the first message is on its way', async () => {
+  const { view, session, source, facts, configure, update } = setup()
+  const setSwitch = vi.fn(() => Promise.resolve())
+  source.setSwitch = setSwitch
+  Object.assign(facts, { phase: 'awaiting', isStarting: true })
+  update()
+  expect(view.getSnapshot()).toMatchObject({ canConfigure: false, canSetSwitches: false, current: initial })
+  view.toggle('model')
+  view.selectMode('full', true)
+  await session.setSwitch('fast', true)
+  expect(view.getSnapshot().picker).toBeNull()
+  expect(configure).not.toHaveBeenCalled()
+  expect(setSwitch).not.toHaveBeenCalled()
 })

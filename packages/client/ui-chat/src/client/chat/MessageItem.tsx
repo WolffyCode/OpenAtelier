@@ -4,7 +4,7 @@ import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/
 import type { InjectFace, PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { UserTextFacts } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
-  DisclosureRow, IconBranchOutlineRegular, IconWarningOutlineRegular, IconWifiOffOutlineRegular, IconWifiOutlineRegular,
+  DisclosureRow, FlowDivider, IconBranchOutlineRegular, IconWarningOutlineRegular, IconWifiOffOutlineRegular, IconWifiOutlineRegular,
   InspectButton, JsonBlock, StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
@@ -64,6 +64,12 @@ function failureMessage(
   if (code === 'MISSING_CREDENTIAL') return t('message.failure.missingCredential')
   if (code === 'QUOTA' || code === 'ACCOUNT_QUOTA') return t('message.failure.quota')
   return code === 'AUTH' ? t('message.failure.auth') : message
+}
+
+function failureTitle(code: string | undefined): 'message.taskStopped' | 'message.contextFull' | 'message.usageLimit' | 'message.turnError' {
+  if (code === 'ACCOUNT_SIGNED_OUT' || code === 'INTERRUPTED') return 'message.taskStopped'
+  if (code === 'context-full') return 'message.contextFull'
+  return code !== undefined && LIMIT_CODES.has(code) ? 'message.usageLimit' : 'message.turnError'
 }
 
 /** The retry glyph: an empty model answer is a warning; other failures read as connection trouble. */
@@ -159,17 +165,31 @@ function ModelRetryItem({ node, active, inFlight, failed, grouped, inspect, t }:
   )
 }
 
+/** What can be done about the way the last Turn ended; an earlier one is past, and a running Session is at it already. */
+function TurnNoticeActions({ turn, useSession, useChat, children }: {
+  readonly turn: number
+  readonly children: ReactNode
+} & Pick<ChatNodeViewProps<'turn-error'>, 'useSession' | 'useChat'>) {
+  const isRunning = useSession(session => session.running)
+  const isLast = useChat(snapshot => snapshot.timeline.turnOrder.at(-1) === turn)
+  if (isRunning || !isLast) return null
+  return <span className={css.turnNoticeActions}>{children}</span>
+}
+
 /** Persistent, turn-positioned feedback for a terminal failure. */
-function TurnErrorItem({ node, t }: {
+function TurnErrorItem({ node, actions, t }: {
   node: TurnErrorNode
+  actions: ReactNode
   t: ChatViewSlotProps['t']
 }) {
+  const isLimit = node.code !== undefined && LIMIT_CODES.has(node.code)
   return (
     <div className={css.turnErrorRow} role="status">
-      <StateDot state="error" className={css.turnErrorDot} />
+      <StateDot state={isLimit ? 'warning' : 'error'} className={css.turnErrorDot} />
       <div className={css.turnErrorCopy}>
-        <span className={css.turnErrorTitle}>{node.code === 'ACCOUNT_SIGNED_OUT' || node.code === 'INTERRUPTED' ? t('message.taskStopped') : t('message.turnError')}</span>
+        <span className={isLimit ? css.maxTokensTitle : css.turnErrorTitle}>{t(failureTitle(node.code))}</span>
         <span className={css.turnErrorMessage}>{failureMessage(node.message, node.code, t)}</span>
+        {actions}
         {node.original !== undefined && <details className={css.turnErrorOriginal} open={node.isOriginalOpen}>
           <summary>{t('message.turnError.original')}</summary>
           <div>{node.original}</div>
@@ -181,8 +201,12 @@ function TurnErrorItem({ node, t }: {
   )
 }
 
+/** Failures that are a limit reached, not something that went wrong. */
+const LIMIT_CODES: ReadonlySet<string> = new Set(['QUOTA', 'ACCOUNT_QUOTA', 'usage-limit', 'context-full'])
+
 /** Persistent, turn-positioned notice for a turn ended at the output-token cap. */
-function TurnMaxTokensItem({ t }: {
+function TurnMaxTokensItem({ actions, t }: {
+  actions: ReactNode
   t: ChatViewSlotProps['t']
 }) {
   return (
@@ -191,6 +215,7 @@ function TurnMaxTokensItem({ t }: {
       <div className={css.turnErrorCopy}>
         <span className={css.maxTokensTitle}>{t('message.maxTokens')}</span>
         <span className={css.turnErrorMessage}>{t('message.maxTokens.hint')}</span>
+        {actions}
       </div>
     </div>
   )
@@ -440,19 +465,14 @@ export const CompactionNodeView = memo(function CompactionNodeView({
  * Divider between a forked Session's inherited history and its own messages. A rewind child draws none: it
  * takes its source's place, so the inherited history is this conversation's own.
  */
-export const InheritedHistoryNodeView = memo(function InheritedHistoryNodeView({ sessionId, useSessions, t }: ChatNodeViewProps<'inherited-history'>) {
+export const InheritedHistoryNodeView = memo(function InheritedHistoryNodeView({
+  sessionId, useSessions, renderSlot, t,
+}: ChatNodeViewProps<'inherited-history'> & PropsRenderSlots<'conversation.chat.inherited-history.actions'>) {
   const origin = useSessions(s => s.byId[sessionId]?.origin)
+  const parentId = useSessions(s => s.byId[sessionId]?.parentId)
   if (origin === 'rewind') return null
-  return (
-    <div className={css.inheritedHistoryRow} role="separator" aria-label={t('message.inheritedHistory')}>
-      <span className={css.inheritedHistoryLine} aria-hidden />
-      <span className={css.inheritedHistoryCaption} aria-hidden>
-        <IconBranchOutlineRegular className={css.inheritedHistoryIcon} />
-        <span className={css.inheritedHistoryLabel}>{t('message.inheritedHistory')}</span>
-      </span>
-      <span className={css.inheritedHistoryLine} aria-hidden />
-    </div>
-  )
+  return <FlowDivider icon={<IconBranchOutlineRegular size={14} />} label={t('message.inheritedHistory')}
+    action={parentId === undefined ? undefined : renderSlot('conversation.chat.inherited-history.actions', { parentId })} />
 })
 
 /** Correlated retry-chain keyed Chat renderer. */
@@ -465,13 +485,24 @@ export const RetryNodeView = memo(function RetryNodeView({ node, inspectRequest,
 })
 
 /** Terminal turn-error keyed Chat renderer. */
-export const TurnErrorNodeView = memo(function TurnErrorNodeView({ node, t }: ChatNodeViewProps<'turn-error'>) {
-  return <TurnErrorItem node={node.data} t={t} />
+export const TurnErrorNodeView = memo(function TurnErrorNodeView({
+  node, useSession, useChat, renderSlot, t,
+}: ChatNodeViewProps<'turn-error'> & PropsRenderSlots<'conversation.chat.turn-error.actions'>) {
+  const { turn, seq, code } = node.data
+  return <TurnErrorItem node={node.data} t={t}
+    actions={<TurnNoticeActions turn={turn} useSession={useSession} useChat={useChat}>
+      {renderSlot('conversation.chat.turn-error.actions', { seq, code })}
+    </TurnNoticeActions>} />
 })
 
 /** Max-tokens turn-end notice keyed Chat renderer. */
-export const TurnMaxTokensNodeView = memo(function TurnMaxTokensNodeView({ t }: ChatNodeViewProps<'turn-max-tokens'>) {
-  return <TurnMaxTokensItem t={t} />
+export const TurnMaxTokensNodeView = memo(function TurnMaxTokensNodeView({
+  node, useSession, useChat, renderSlot, t,
+}: ChatNodeViewProps<'turn-max-tokens'> & PropsRenderSlots<'conversation.chat.turn-max-tokens.actions'>) {
+  return <TurnMaxTokensItem t={t}
+    actions={<TurnNoticeActions turn={node.data.turn} useSession={useSession} useChat={useChat}>
+      {renderSlot('conversation.chat.turn-max-tokens.actions', {})}
+    </TurnNoticeActions>} />
 })
 
 /** Explicit unknown-surface keyed Chat renderer. */

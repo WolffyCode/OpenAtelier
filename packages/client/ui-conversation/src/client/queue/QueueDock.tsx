@@ -109,7 +109,7 @@ export type QueueDockProps = PropsRuntime<'conversation.input.dock'> & QueueDock
  * show sending status and disabled actions until their Host queue rows arrive.
  */
 export function QueueDock({
-  useSession, useProjection, updateQueue, notify, loadImage, appendToDraft, renderFactorySlot, t,
+  useSession, useSessionStatus, sessionId, useProjection, updateQueue, notify, loadImage, appendToDraft, renderFactorySlot, t,
 }: QueueDockProps) {
   const inbox = useProjection('inbox') as unknown as InboxState | undefined
   const pendingSubmissions = useSession(s => s.pendingSubmissions)
@@ -130,6 +130,10 @@ export function QueueDock({
   }, [pendingSubmissions, queue])
   const rowCount = queue.length + pendingQueue.length
   const running = useSession(s => s.running)
+  // An agent takes a message put into its turn as the answer to what it asks, and the request as refused.
+  const awaitsUser = useSessionStatus(statuses => statuses.get(sessionId)?.pendingInteraction !== undefined)
+  const canSteer = running && !awaitsUser
+  const heldSteerHint = t(running ? 'queue.steer.awaits' : 'queue.steer.unavailable')
   const queueMutable = useSession(s => s.subagent === null || s.subagent.address.mode === 'continuable')
   const [editing, setEditing] = useState<{ id: MessageId; text: string; original: string } | null>(null)
   const [busy, setBusy] = useState<MessageId | null>(null)
@@ -216,7 +220,7 @@ export function QueueDock({
             const text = textOf(row.content)
             // Disabled buttons fire no hover events, so these hints stay native titles.
             const editHint = text === null ? t('queue.edit.unsupported') : undefined
-            const steerHint = running ? undefined : t('queue.steer.unavailable')
+            const steerHint = canSteer ? undefined : heldSteerHint
             return (
               <li key={row.id} className={css.row}>
                 {/* Single-item strip has no count header, so the row itself carries the queue glyph. */}
@@ -321,13 +325,13 @@ export function QueueDock({
                             <IconTrashOutlineRegular size={14} />
                           </button>
                         </Tooltip>
-                        <Tooltip portal label={t('queue.steer')} side="bottom" disabled={!running}>
+                        <Tooltip portal label={t('queue.steer')} side="bottom" disabled={!canSteer}>
                           <button
                             type="button"
                             className={css.action}
                             aria-label={t('queue.steer')}
                             title={steerHint}
-                            disabled={busy !== null || !running}
+                            disabled={busy !== null || !canSteer}
                             onClick={() => {
                               void applyAction(
                                 row.id,

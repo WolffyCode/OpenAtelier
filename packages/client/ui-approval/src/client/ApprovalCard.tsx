@@ -35,7 +35,7 @@ export function ApprovalCard(props: FactoryComponentPropsOf<'conversation.approv
 
 function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card'>) {
   const { requestKey, title, description, caution, command, location, changes, document: markdown, subject, warning } = props
-  const { choices, noteLabel, rejectOnly = false, allowLabel, canAnswer, onAllow, onReject, remember, t } = props
+  const { choices, noteLabel, rejectOnly = false, allowLabel, canAnswer, onAllow, onReject, remember, waitingAfter = 0, t } = props
   const detail = props.callId === undefined ? null : props.renderSlot('conversation.approval.detail', { callId: props.callId })
   const diffLabels = useMemo(() => diffLabelsOf(t), [t])
   const markdownLabels = useMemo(() => markdownLabelsOf(t), [t])
@@ -116,7 +116,9 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
       onCompositionStartCapture={() => { composing.current = true }}
       onCompositionEndCapture={() => { composing.current = false; compositionEnded.current = true }}>
       <div className={[css.card, subject !== undefined && css.withSubject, remember !== undefined && css.withRemember].filter(Boolean).join(' ')}>
-        <div className={css.strip}><StateDot state={answered ? 'ongoing' : 'warning'} />{t('waiting')}</div>
+        <div className={css.strip}><StateDot state={answered ? 'ongoing' : 'idle'} className={css.dot} />{t('waiting')}
+          {waitingAfter > 0 && <span className={css.more} data-approval-more="">{t('more', { count: waitingAfter })}</span>}
+        </div>
         <div
           ref={bodyRef}
           className={[css.body, (markdown !== undefined || caution !== undefined) && css.tall, caution !== undefined && css.cautioned].filter(Boolean).join(' ')}
@@ -169,7 +171,7 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
             {choices.map(choice => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
           </select>}
           <div className={css.actions}>
-            <Button variant="outline" className={css.reject} disabled={answered} onClick={answerReject}>
+            <Button variant="outline" disabled={answered} onClick={answerReject}>
               {t('reject')}
             </Button>
             {!rejectOnly && <Button variant="primary" disabled={answered || !isAllowable}

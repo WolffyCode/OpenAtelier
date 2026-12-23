@@ -6,7 +6,7 @@ import type { Column, ComposerModel, Picker, Row, Snapshot } from '@openatelier/
 import { Switches } from './Switches.tsx'
 import { Links } from './Links.tsx'
 import { usePopup } from './popup.ts'
-import { useWords } from './locales.ts'
+import { lockReasonOf, useWords } from './locales.ts'
 import css from './Picker.module.css'
 import shared from './Composer.module.css'
 
@@ -125,7 +125,7 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
 export function ModelPicker({ snapshot, model }: Inputs) {
   const t = useWords()
   const { picker, chosen, canConfigure } = snapshot
-  const whyLocked = t(snapshot.isChangingDirectory ? 'changingDirectory' : 'locked')
+  const whyLocked = t(lockReasonOf(snapshot))
   const root = useRef<HTMLDivElement>(null)
   const [advanced, setAdvanced] = useState(false)
   const more = useCallback(() => { setAdvanced(true) }, [])

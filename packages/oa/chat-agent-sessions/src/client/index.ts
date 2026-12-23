@@ -12,12 +12,14 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
+import type { PromptContentPart } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import remote from '@openatelier/agent-directory/remote'
 import type { AccountLimit, AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
 import type {} from '@openatelier/hosts/client/contract'
 import type {} from '@openatelier/settings/client'
 import { AgentDock, type AgentDockInjected } from './dock/AgentDock.tsx'
+import { EndingActions, GoOnWriting, type EndingAction, type EndingActionsInjected } from './endings/EndingActions.tsx'
 import { ownCommands } from './directory/actions.ts'
 import { AgentDrafts } from './directory/drafts.ts'
 import { follow } from './directory/follow.ts'
@@ -30,7 +32,7 @@ import { switchDictionaries, SWITCHES_NS } from './switches/locales.ts'
 import { switchWords } from './switches/words.ts'
 import { Extensions } from './extensions/store.ts'
 import { dictionaries, NS, type AgentSessionsKey } from './locales.ts'
-import { NoticeRow } from './notice/NoticeRow.tsx'
+import { NoticeRow, OpenParent } from './notice/NoticeRow.tsx'
 import { noticeDefinition } from './notice/notice.ts'
 import { AgentRequests, type Asker } from './requests.ts'
 import { scopesOf } from './directory/history.ts'
@@ -48,6 +50,8 @@ import type { PillKey } from './dock/pills.ts'
 import { PillSources } from './dock/pill-source.ts'
 import { SUBAGENT_CALLS, TaskCall, type TaskCallInjected } from './tasks/TaskCall.tsx'
 import { selectTask, TaskBar, type TaskBarInjected } from './tasks/TaskBar.tsx'
+import { PlanCall } from './plan/PlanCall.tsx'
+import { PLAN_CALL } from './transcript/tool-call.ts'
 import { AgentSessions } from './source.ts'
 
 export type { AgentChoice, AgentSessionsService, ShowStarted } from './service.ts'
@@ -84,6 +88,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node', key: 'agent-notice', locale: NS, inject: (): NoticeInjected => ({ show }),
   }, NoticeRow))
+  ctx.slots.inject('conversation.chat.inherited-history.actions', () => ctx.slots.register({
+    name: 'conversation.chat.inherited-history.actions', id: 'agent-original', order: 0, locale: NS, inject: (): NoticeInjected => ({ show }),
+  }, OpenParent))
+  ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({ name: 'tool.call.toolview', key: PLAN_CALL, locale: NS }, PlanCall))
   ctx.inject(['remote.oaAgentCatalog', 'remote.oaSessionIndex', 'remote.oaConversation', 'remote.oaAgentExtensions'], (scope) => {
     const hostId = scope.hosts.local
     const agents = createSnapshotStore<readonly AgentEntry[]>([])
@@ -200,6 +208,23 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     scope.slots.inject('conversation.chat.turn-usage', () => scope.slots.register({
       name: 'conversation.chat.turn-usage', locale: 'chat', inject: (): TurnUsageInjected => ({ hooks: { usages: sessions.usages } }),
     }, TurnUsage))
+    const helpAfter = async (session: SessionId, action: EndingAction): Promise<void> => {
+      if (action === 'another') {
+        await continuations.goOnFrom(session)
+        return
+      }
+      const words: PromptContentPart[] = [{ type: 'text', text: translate('ending.continue') }]
+      const done = action === 'compact'
+        ? await sessions.commands.execute(session, '/compact') : await scope.sessions.binding(session)?.session.prompt(words, 'queue')
+      if (done?.ok === false) throw done.error
+    }
+    scope.slots.inject('conversation.chat.turn-max-tokens.actions', () => scope.slots.register({
+      name: 'conversation.chat.turn-max-tokens.actions', id: 'agent-ending', order: 0, locale: NS, inject: () => ({ act: helpAfter }),
+    }, GoOnWriting))
+    scope.slots.inject('conversation.chat.turn-error.actions', () => scope.slots.register({
+      name: 'conversation.chat.turn-error.actions', id: 'agent-ending', order: 0, locale: NS,
+      inject: (): EndingActionsInjected => ({ hooks: { entries: sessions.entries, agents }, act: helpAfter }),
+    }, EndingActions))
     scope.slots.inject('shell.overlay', () => scope.slots.register({
       name: 'shell.overlay', id: 'agent-rewind', locale: NS,
       inject: (): RewindDialogInjected => ({
@@ -289,7 +314,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       offers: drafts.offers.current, look: (draft) => { drafts.offers.look(draft) },
       lookAgain: (draft) => { drafts.offers.lookAgain(draft) },
       keepDrafts: (kept) => { drafts.keep(kept) },
-      states: sessions.states.current, configure: (session, choice) => sessions.states.configure(session, choice),
+      states: sessions.states.current, configure: (session, choice) => sessions.configure(session, choice),
       limits, settingsOf: session => sessions.settingsOf(session),
       startingSettingsOf: session => sessions.startingSettingsOf(session),
       change: (session, change) => sessions.states.change(session, change),

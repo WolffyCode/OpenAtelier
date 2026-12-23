@@ -114,7 +114,7 @@ export function ComponentContent({ record, isOnlyTab, context }: {
     <div ref={followScrolling} className={`${css.content} ${QUIET_SCROLL_CLASS}`} data-stale={readOnly?.kind === 'offline' ? '' : undefined} {...guards}>
       <MountedBody record={record} implementation={type.implementation} context={context} />
     </div>
-    {readOnly !== undefined && <ReadOnlyStrip componentId={record.id} status={readOnly} context={context} />}
+    {readOnly !== undefined && !(readOnly.kind === 'offline' && type.saysOffline === true) && <ReadOnlyStrip componentId={record.id} status={readOnly} context={context} />}
     {status?.kind === 'loading' && <StatusSkeleton tone='loading' />}
   </div>
 }

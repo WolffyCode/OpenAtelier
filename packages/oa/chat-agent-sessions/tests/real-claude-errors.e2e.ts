@@ -73,16 +73,16 @@ it.skipIf(!isEnabled)('says what went wrong when the endpoint refuses the key, l
     expect(fake.seen.slice(before).some(request => request.script === failure)).toBe(true)
   }
   const says = async (sentence: string) => {
-    expect(await scroll.locator('[role=status]', { hasText: 'This turn failed' }).last().innerText()).toContain(sentence)
+    expect(await scroll.locator('[role=status]', { hasText: 'This turn did not finish' }).last().innerText()).toContain(sentence)
   }
   const told = {
     429: 'Requests are being limited', 500: 'The model service had an error', timeout: 'The model did not answer in time',
     drop: 'The connection to the model service was lost', cut: 'The connection to the model service was lost',
   }
   for (const failure of ['429', '500', 'timeout', 'drop', 'cut'] as const) {
-    const before = await scroll.getByText('This turn failed').count()
+    const before = await scroll.getByText('This turn did not finish').count()
     await tell(failure)
-    expect(await scroll.getByText('This turn failed').count()).toBe(before + 1)
+    expect(await scroll.getByText('This turn did not finish').count()).toBe(before + 1)
     await says(told[failure])
   }
   // What came before the connection was lost stays.
@@ -139,7 +139,7 @@ it.skipIf(!isEnabled)('tells that nobody is signed in and holds nothing back: a 
   await newChat(page)
   const without = page.locator(cards)
   await start(without, 'Say hello', false)
-  await without.locator('[role=status]', { hasText: 'This turn failed' }).getByText('Not signed in, or the key in the settings is wrong')
+  await without.locator('[role=status]', { hasText: 'This turn did not finish' }).getByText('Not signed in, or the key in the settings is wrong')
     .waitFor({ timeout: TURN_MS })
   await without.locator('[data-agent-dock]', { hasText: 'This CLI is not signed in' }).waitFor()
   await shoot('failed-turn')

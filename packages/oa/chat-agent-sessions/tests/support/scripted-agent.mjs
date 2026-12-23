@@ -261,16 +261,16 @@ class Conversation {
   }
 
   ask(request) {
-    this.pending = [request]
+    this.pending = [...this.pending, request]
     this.setStatus('needs-input')
     this.emit({ kind: 'pending', requests: this.pending })
     return new Promise((resolve) => { this.answers.set(request.requestId, resolve) })
   }
 
   answer(requestId, answer) {
-    this.pending = []
-    this.emit({ kind: 'pending', requests: [] })
-    this.setStatus('running')
+    this.pending = this.pending.filter(request => request.requestId !== requestId)
+    this.emit({ kind: 'pending', requests: this.pending })
+    this.setStatus(this.pending.length === 0 ? 'running' : 'needs-input')
     this.answers.get(requestId)?.(answer)
   }
 
@@ -348,6 +348,21 @@ class Conversation {
       })
       this.settle(`${id}-tool`, call, { status: 'completed', output: { text: '', truncated: false, exitCode: 0, links: [] } })
       await this.write(`${id}-after`, 'agent_message_chunk', 'The lines are written.')
+    },
+    // Three commands asked about at once.
+    several: async (id) => {
+      const decisions = await Promise.all(['first', 'second', 'third'].map(name => this.ask({
+        kind: 'permission', requestId: `${id}-${name}`, toolCallId: `${id}-${name}-call`, detail: { kind: 'exec', command: `run ${name}`, cwd: this.cwd },
+        options: [{ optionId: 'yes', name: 'Yes', kind: 'allow_once' }, { optionId: 'no', name: 'No', kind: 'reject_once' }],
+      })))
+      await this.write(`${id}-after`, 'agent_message_chunk', `Decided: ${decisions.map(({ optionId }) => optionId).join(', ')}.`)
+    },
+    key: async (id) => {
+      const answer = await this.ask({
+        kind: 'question', requestId: `${id}-request`,
+        questions: [{ id: 'key', header: 'linear', text: 'The key for Linear', multiple: false, allowText: true, secret: true, required: true, choices: [] }],
+      })
+      await this.write(`${id}-after`, 'agent_message_chunk', `The key has ${String(answer.answers[0].text.length)} characters.`)
     },
     question: async (id) => {
       const answer = await this.ask({

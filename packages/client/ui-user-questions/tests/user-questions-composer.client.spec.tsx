@@ -775,6 +775,36 @@ describe('withdrawn request', () => {
     expect(draftInstance.getSnapshot().progressByRequest[carrier.key]).toBeUndefined()
   })
 
+  it('hides a key while it is typed, stores it nowhere and sends it whole', async () => {
+    const carrier = new PendingQuestion(SID, [{ id: 'key', question: 'Linear 的密钥' }], undefined, undefined, undefined, ['key'])
+    const request = createWaterfallRequest(undefined, undefined, (channel) => { carrier.detachWaterfall(channel) })
+    carrier.attachWaterfall(request.channel)
+    render(<QuestionComposer matched={carrier} {...kit} />)
+    const field = screen.getByLabelText('输入密钥') as HTMLInputElement
+    expect(field.type).toBe('password')
+    fireEvent.change(field, { target: { value: 'lin_api_1' } })
+    expect(field.value).toBe('lin_api_1')
+    expect(JSON.stringify(draftInstance.getSnapshot())).not.toContain('lin_api_1')
+    const stored = Array.from({ length: localStorage.length }, (_, at) => localStorage.getItem(localStorage.key(at) ?? ''))
+    expect(stored.join()).not.toContain('lin_api_1')
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await expect(request.result).resolves.toEqual({ answers: [{ id: 'key', selected: [], custom: 'lin_api_1' }] })
+  })
+
+  it('does not move a key to the composer when its request is withdrawn', () => {
+    const carrier = new PendingQuestion(SID, [{ id: 'key', question: '密钥' }, { id: 'why', question: '原因' }], undefined, undefined, undefined, ['key'])
+    const request = createWaterfallRequest(undefined, undefined, (channel) => { carrier.detachWaterfall(channel, true) })
+    void request.result.catch(() => {})
+    carrier.attachWaterfall(request.channel)
+    const view = render(<QuestionComposer matched={carrier} {...kit} />)
+    fireEvent.change(screen.getByLabelText('输入密钥'), { target: { value: 'lin_api_2' } })
+    fireEvent.click(screen.getByText('下一题'))
+    fireEvent.change(screen.getByPlaceholderText('输入你的答案'), { target: { value: '要读问题单' } })
+    act(() => { carrier.detachWaterfall(request.channel, true); carrier.close() })
+    view.unmount()
+    expect(appendToDraft).toHaveBeenCalledExactlyOnceWith('原因\n回答：要读问题单')
+  })
+
   it('drops the draft of a withdrawn call that stayed answerable once its answer closes the card', async () => {
     const controller = new AbortController()
     const carrier = new PendingQuestion(SID, [{ id: 'detail', question: '补充你的要求' }], brandString<ToolCallId>('ask-continued'))

@@ -48,6 +48,7 @@ export interface ErasedComponentType {
   readonly defaultSize: Size
   readonly minSize: Size | undefined
   readonly host: 'per-host' | 'client'
+  readonly saysOffline?: true
   readonly multiple: boolean
   /** Check a state against the kind's schema. */
   parse(state: unknown): ParsedState

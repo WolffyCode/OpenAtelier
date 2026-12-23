@@ -9,6 +9,23 @@ import css from './ChatView.module.css'
 /** Size of the agent's mark before the words, in px. */
 const MARK_PX = 14
 
+/** Say that the Turn stands still until the user answers what is asked above the composer. */
+export const WaitingStatus = memo(function WaitingStatus({ sessionId, kind, t }: {
+  readonly sessionId: string
+  readonly kind: string
+  readonly t: ChatViewSlotProps['t']
+}) {
+  return (
+    <div className={css.running} data-chat-running data-chat-waiting role="status">
+      <span className={css.runningContent}>
+        <span className={css.runningIcon} aria-hidden="true"><AgentMark sessionId={sessionId} size={MARK_PX} /></span>
+        <span className={css.waitingDot} aria-hidden="true" />
+        <span className={css.waitingText}>{t(kind === 'question' ? 'chat.waitingAnswer' : 'chat.waitingDecision')}</span>
+      </span>
+    </div>
+  )
+})
+
 interface RunningStatusProps {
   /** The conversation whose agent is at work. */
   readonly sessionId: string

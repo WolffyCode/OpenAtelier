@@ -1,11 +1,11 @@
 import { createContext, useContext } from 'react'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { Snapshot } from '@openatelier/chat-composer-model'
 
 /** zh composer strings. */
 export const zh = {
   draft: '说说要做什么，用 @ 加文件，用 / 选命令',
   live: '接着聊',
-  pending: '也可以直接说你想怎么做',
   local: '本机',
   host: '电脑',
   project: '目录',
@@ -59,9 +59,6 @@ export const zh = {
   steer: '插话',
   queue: '排队',
   stop: '停止',
-  approve: '同意',
-  reject: '拒绝',
-  explain: '打字发出 = 拒绝并说明',
   cliLoading: 'CLI 加载中，好了就能发',
   cliMissing: '先装好并登录一个 CLI，才能发',
   night: '夜深了，忙完早点休息',
@@ -96,6 +93,7 @@ export const zh = {
   listComma: '、',
   settingsLost: '「{names}」没能带到新文件夹，所以没有换，还在原来的文件夹',
   changingDirectory: '正在换文件夹',
+  starting: '第一条消息已经在发，这时不能改',
   directoryBusy: '还有设置或消息没弄完，文件夹没有换，请再选一次',
   directoryTooLong: '换文件夹等得太久，没有换，还在原来的文件夹，字和设置都没变',
 } satisfies Record<string, string>
@@ -104,7 +102,6 @@ export const zh = {
 export const en = {
   draft: 'What would you like to do?',
   live: 'Continue the conversation',
-  pending: 'Or describe what you want to do',
   local: 'Local',
   host: 'Computer',
   project: 'Directory',
@@ -158,9 +155,6 @@ export const en = {
   steer: 'Steer',
   queue: 'Queue',
   stop: 'Stop',
-  approve: 'Approve',
-  reject: 'Reject',
-  explain: 'Type and send to reject with a reason',
   cliLoading: 'Loading CLI, send when ready',
   cliMissing: 'Install and sign in to a CLI to send',
   night: 'It’s late. Get some rest soon.',
@@ -195,6 +189,7 @@ export const en = {
   listComma: ', ',
   settingsLost: '“{names}” could not be taken to the new directory, so the conversation stays in the one it was in',
   changingDirectory: 'Changing the directory',
+  starting: 'The first message is on its way, so this cannot change now',
   directoryBusy: 'A setting or message is still under way, so the directory was not changed. Choose it again',
   directoryTooLong: 'Changing the directory took too long. The conversation stays in the one it was in, with its text and settings',
 } satisfies Record<keyof typeof zh, string>
@@ -203,7 +198,6 @@ export const en = {
 export const ja = {
   draft: '何をしますか？',
   live: '会話を続ける',
-  pending: '希望する対応を入力することもできます',
   local: 'ローカル',
   host: 'コンピュータ',
   project: 'フォルダ',
@@ -257,9 +251,6 @@ export const ja = {
   steer: '割り込み',
   queue: 'キュー',
   stop: '停止',
-  approve: '承認',
-  reject: '拒否',
-  explain: '入力して送信すると理由付きで拒否',
   cliLoading: 'CLI 読み込み中',
   cliMissing: 'CLI を導入してログインしてください',
   night: '夜も更けました。早めに休みましょう',
@@ -294,6 +285,7 @@ export const ja = {
   listComma: '、',
   settingsLost: '「{names}」を新しいフォルダーに引き継げなかったため、元のフォルダーのままです',
   changingDirectory: 'フォルダーを変更しています',
+  starting: '最初のメッセージを送信中のため変更できません',
   directoryBusy: '設定またはメッセージの処理中のため、フォルダーは変更されていません。もう一度選んでください',
   directoryTooLong: 'フォルダーの変更に時間がかかりすぎました。元のフォルダーのままで、入力内容と設定も変わっていません',
 } satisfies Record<keyof typeof zh, string>
@@ -302,7 +294,6 @@ export const ja = {
 export const es = {
   draft: '¿Qué quieres hacer?',
   live: 'Continúa la conversación',
-  pending: 'O indica qué quieres hacer',
   local: 'Local',
   host: 'Equipo',
   project: 'Carpeta',
@@ -356,9 +347,6 @@ export const es = {
   steer: 'Intervenir',
   queue: 'Encolar',
   stop: 'Detener',
-  approve: 'Aprobar',
-  reject: 'Rechazar',
-  explain: 'Escribe para rechazar con motivo',
   cliLoading: 'Cargando CLI',
   cliMissing: 'Instala una CLI e inicia sesión',
   night: 'Es tarde. Descansa pronto.',
@@ -393,6 +381,7 @@ export const es = {
   listComma: ', ',
   settingsLost: 'No se pudo llevar «{names}» a la nueva carpeta, así que la conversación sigue en la anterior',
   changingDirectory: 'Cambiando de carpeta',
+  starting: 'El primer mensaje se está enviando; ahora no se puede cambiar',
   directoryBusy: 'Hay un ajuste o mensaje en curso, así que no se cambió la carpeta. Vuelve a elegirla',
   directoryTooLong: 'El cambio de carpeta tardó demasiado. La conversación sigue en la anterior, con su texto y sus ajustes',
 } satisfies Record<keyof typeof zh, string>
@@ -401,7 +390,6 @@ export const es = {
 export const fr = {
   draft: 'Que voulez-vous faire ?',
   live: 'Continuer la conversation',
-  pending: 'Ou indiquez ce que vous souhaitez faire',
   local: 'Local',
   host: 'Ordinateur',
   project: 'Dossier',
@@ -455,9 +443,6 @@ export const fr = {
   steer: 'Intervenir',
   queue: 'En attente',
   stop: 'Arrêter',
-  approve: 'Autoriser',
-  reject: 'Refuser',
-  explain: 'Écrire pour refuser avec un motif',
   cliLoading: 'Chargement de la CLI',
   cliMissing: 'Installez une CLI et connectez-vous',
   night: 'Il est tard. Reposez-vous bientôt.',
@@ -492,6 +477,7 @@ export const fr = {
   listComma: ', ',
   settingsLost: '« {names} » n’a pas pu suivre dans le nouveau dossier : la conversation reste dans le précédent',
   changingDirectory: 'Changement de dossier en cours',
+  starting: 'Le premier message part ; ce réglage ne peut pas changer maintenant',
   directoryBusy: 'Un réglage ou un message est en cours : le dossier n’a pas été changé. Choisissez-le à nouveau',
   directoryTooLong: 'Le changement de dossier a pris trop de temps. La conversation reste dans le précédent, avec son texte et ses réglages',
 } satisfies Record<keyof typeof zh, string>
@@ -500,7 +486,6 @@ export const fr = {
 export const de = {
   draft: 'Was möchtest du tun?',
   live: 'Gespräch fortsetzen',
-  pending: 'Oder beschreibe deinen Wunsch',
   local: 'Lokal',
   host: 'Computer',
   project: 'Ordner',
@@ -554,9 +539,6 @@ export const de = {
   steer: 'Eingreifen',
   queue: 'Einreihen',
   stop: 'Stoppen',
-  approve: 'Zustimmen',
-  reject: 'Ablehnen',
-  explain: 'Zum Ablehnen Begründung senden',
   cliLoading: 'CLI wird geladen',
   cliMissing: 'CLI installieren und anmelden',
   night: 'Es ist spät. Ruh dich bald aus.',
@@ -591,6 +573,7 @@ export const de = {
   listComma: ', ',
   settingsLost: '„{names}“ ließ sich nicht in den neuen Ordner mitnehmen; die Unterhaltung bleibt im bisherigen',
   changingDirectory: 'Ordner wird gewechselt',
+  starting: 'Die erste Nachricht wird gesendet, das lässt sich jetzt nicht ändern',
   directoryBusy: 'Eine Einstellung oder Nachricht ist noch unterwegs, der Ordner wurde nicht gewechselt. Bitte erneut wählen',
   directoryTooLong: 'Der Ordnerwechsel dauerte zu lange. Die Unterhaltung bleibt im bisherigen Ordner, mit Text und Einstellungen',
 } satisfies Record<keyof typeof zh, string>
@@ -599,7 +582,6 @@ export const de = {
 export const ru = {
   draft: 'Что вы хотите сделать?',
   live: 'Продолжить разговор',
-  pending: 'Или опишите, как поступить',
   local: 'Здесь',
   host: 'Компьютер',
   project: 'Папка',
@@ -653,9 +635,6 @@ export const ru = {
   steer: 'Вмешаться',
   queue: 'В очередь',
   stop: 'Стоп',
-  approve: 'Одобрить',
-  reject: 'Отклонить',
-  explain: 'Отправьте причину отказа',
   cliLoading: 'Загрузка CLI',
   cliMissing: 'Установите CLI и войдите',
   night: 'Уже поздно. Пора отдохнуть.',
@@ -690,6 +669,7 @@ export const ru = {
   listComma: ', ',
   settingsLost: '«{names}» не удалось перенести в новую папку, поэтому беседа остаётся в прежней',
   changingDirectory: 'Папка меняется',
+  starting: 'Первое сообщение отправляется, сейчас это не изменить',
   directoryBusy: 'Настройка или сообщение ещё обрабатывается, папка не изменена. Выберите её ещё раз',
   directoryTooLong: 'Смена папки заняла слишком много времени. Беседа остаётся в прежней, текст и настройки сохранены',
 } satisfies Record<keyof typeof zh, string>
@@ -698,7 +678,6 @@ export const ru = {
 export const pt = {
   draft: 'O que você quer fazer?',
   live: 'Continuar a conversa',
-  pending: 'Ou diga o que deseja fazer',
   local: 'Local',
   host: 'Computador',
   project: 'Pasta',
@@ -752,9 +731,6 @@ export const pt = {
   steer: 'Intervir',
   queue: 'Enfileirar',
   stop: 'Parar',
-  approve: 'Aprovar',
-  reject: 'Recusar',
-  explain: 'Envie um motivo para recusar',
   cliLoading: 'Carregando CLI',
   cliMissing: 'Instale uma CLI e entre',
   night: 'Está tarde. Descanse logo.',
@@ -789,6 +765,7 @@ export const pt = {
   listComma: ', ',
   settingsLost: 'Não foi possível levar “{names}” para a nova pasta, então a conversa continua na anterior',
   changingDirectory: 'Trocando de pasta',
+  starting: 'A primeira mensagem está sendo enviada; não dá para alterar agora',
   directoryBusy: 'Há um ajuste ou mensagem em andamento, então a pasta não foi trocada. Escolha-a de novo',
   directoryTooLong: 'A troca de pasta demorou demais. A conversa continua na anterior, com o texto e os ajustes',
 } satisfies Record<keyof typeof zh, string>
@@ -814,4 +791,14 @@ export const ComposerLanguage = createContext<ComposerWords>(key => zh[key])
  */
 export function useWords() {
   return useContext(ComposerLanguage)
+}
+
+/**
+ * Tell why neither model nor mode can be changed.
+ * @param snapshot - a conversation that cannot be configured now.
+ * @returns the words for it.
+ */
+export function lockReasonOf({ isChangingDirectory, isStarting }: Snapshot): keyof typeof zh {
+  if (isChangingDirectory) return 'changingDirectory'
+  return isStarting ? 'starting' : 'locked'
 }

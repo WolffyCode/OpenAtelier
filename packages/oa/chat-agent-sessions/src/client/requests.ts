@@ -375,6 +375,7 @@ export class AgentRequests {
         try {
           return questionAnswerOf(request, await this.ctx.questionRequests.ask(session, {
             questions: request.questions.map(questionItem), signal,
+            secretIds: request.questions.filter(({ secret }) => secret).map(({ id }) => id),
           }))
         } catch (error) {
           if (error instanceof Error && 'code' in error && error.code === GIVEN_UP) return { kind: 'dismiss' }

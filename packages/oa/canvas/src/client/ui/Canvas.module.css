@@ -1919,6 +1919,22 @@
   border-top: 1px solid var(--oa-border);
 }
 
+/* In the place of the input, as wide and as round as it is. */
+.archivedStrip {
+  right: 16px;
+  bottom: 12px;
+  left: 16px;
+  height: 48px;
+  max-width: 768px;
+  margin: 0 auto;
+  padding: 0 8px 0 14px;
+  border: 1px solid var(--oa-border);
+  border-radius: 18px;
+  corner-shape: superellipse(1.5);
+  background: var(--dsw-specific-input-major);
+  font-size: 13px;
+}
+
 .statusStrip > svg {
   flex: none;
   filter: grayscale(1);

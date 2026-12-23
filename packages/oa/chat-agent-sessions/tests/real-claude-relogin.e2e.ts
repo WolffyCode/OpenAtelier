@@ -51,7 +51,7 @@ async function openChat(wrongKey?: string) {
     await page.keyboard.press(how)
   }
   const scroll = card.locator('[data-conversation-scroll]')
-  const failures = scroll.locator('[role=status]', { hasText: 'This turn failed' })
+  const failures = scroll.locator('[role=status]', { hasText: 'This turn did not finish' })
   return { key, fake, page, sandbox, card, scroll, failures, write, shoot }
 }
 

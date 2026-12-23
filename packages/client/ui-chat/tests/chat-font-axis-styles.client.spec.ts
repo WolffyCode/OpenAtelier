@@ -76,8 +76,9 @@ describe('chat flow font-size axis', () => {
     ]))
   })
 
-  it('the inherited-history caption glyph scales with its label', () => {
-    expect(declarationsFrom(read('MessageItem.module.css'), '.inheritedHistoryIcon')).toEqual(expect.arrayContaining([
+  it('the glyph of a divider across the flow scales with its label', () => {
+    const divider = readFileSync(fileURLToPath(new URL('../../ui-primitives/src/client/FlowDivider.module.css', import.meta.url)), 'utf8')
+    expect(declarationsFrom(divider, '.icon > svg')).toEqual(expect.arrayContaining([
       'width: calc(14px + var(--dsh-content-font-delta, 0px))',
       'height: calc(14px + var(--dsh-content-font-delta, 0px))',
     ]))

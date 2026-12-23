@@ -18,6 +18,8 @@ test('Claude Code\'s own codes tell what a failed turn came from, and an unknown
   assert.equal(codeOf('server_error', 'Request timed out. If the API is slow to answer'), 'timeout')
   assert.equal(codeOf('server_error', 'API Error: Connection dropped (ECONNRESET).'), 'disconnected')
   assert.equal(codeOf('server_error', 'API Error: Connection to the API was lost (ECONNRESET).'), 'disconnected')
+  assert.equal(codeOf('invalid_request', 'Prompt is too long'), 'context-full')
+  assert.equal(codeOf('invalid_request', 'API Error: 400 messages: at least one message is required'), 'turn-failed')
   assert.equal(codeOf('model_not_found', 'API Error: Connection dropped'), 'turn-failed')
   assert.equal(codeOf(undefined, 'Request timed out.'), 'turn-failed')
 })

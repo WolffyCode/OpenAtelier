@@ -12,7 +12,7 @@ import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client
 import { ApprovalCard } from './ApprovalCard.tsx'
 import { ApprovalPanel } from './ApprovalPanel.tsx'
 import {
-  PendingApproval, type ApprovalDecision, type ApprovalPresentationRequest, type ApprovalRequests,
+  PendingApproval, type ApprovalDecision, type ApprovalInjected, type ApprovalPresentationRequest, type ApprovalRequests,
 } from './contract/slots.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 
@@ -100,13 +100,14 @@ export function apply(ctx: ClientContext): void {
     name: 'conversation.approval.card', scope: 'session', locale: NS,
     children: { 'conversation.approval.detail': { kind: 'single', scope: 'session' } },
   }, ApprovalCard)
-  ctx.slots.inject('conversation.composer', () => ctx.slots.register({
-    name: 'conversation.composer',
+  ctx.slots.inject('conversation.composer.request', () => ctx.slots.register({
+    name: 'conversation.composer.request',
     priority: 1,
     select: ({ pendingInteraction }: ComposerChainProps): PendingApproval | null =>
       pendingInteraction instanceof PendingApproval ? pendingInteraction : null,
     locale: NS,
-    inject: () => ({
+    inject: (): ApprovalInjected => ({
+      hooks: { waitingCounts: ctx.uiSession.pendingInteractionCounts },
       resolveReason: (reason: NonNullable<PendingApproval['displayReason']>) => ctx.locale.resolveText(reason),
     }),
   }, ApprovalPanel))

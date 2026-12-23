@@ -1,13 +1,13 @@
 /**
  * Which conversations can be looked at but not used: those whose open tab is read-only (S16 三 offline, S7 archived).
- * It comes from the canvas's tab states (`tabStatusOf`, `isReadOnly`), not judged again here; the composer takeover
- * and the selection hold both read this one set.
+ * It comes from the canvas's tab states (`tabStatusOf`, `isReadOnly`), not judged again here; the takeover of requests and
+ * the selection hold read them all, the takeover of the composer the archived ones alone.
  * @module
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { isReadOnly, type ComponentId } from '@openatelier/canvas/client/contract'
+import type { ComponentId, TabStatus } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import type { CanvasSessions } from './sessions.ts'
 
@@ -24,15 +24,16 @@ function sameIds(left: ReadOnlySessionIds, right: ReadOnlySessionIds): boolean {
  * @param ctx - the plugin's context: the canvas.
  * @param sessions - the conversation tabs.
  * @param store - where the set is kept.
+ * @param isHeld - whether a tab in this state is one of them.
  * @returns the disposer.
  */
 export function followReadOnlySessions(
-  ctx: Context, sessions: CanvasSessions, store: SnapshotStore<ReadOnlySessionIds>,
+  ctx: Context, sessions: CanvasSessions, store: SnapshotStore<ReadOnlySessionIds>, isHeld: (status: TabStatus | undefined) => boolean,
 ): () => void {
   const statusFollows = new Map<ComponentId, () => void>()
   const update = () => {
     const next = new Set(sessions.conversationTabs()
-      .filter(tab => tab.isOpen && isReadOnly(ctx.canvas.tabStatusOf(tab.componentId).getSnapshot()))
+      .filter(tab => tab.isOpen && isHeld(ctx.canvas.tabStatusOf(tab.componentId).getSnapshot()))
       .map(tab => toDshSessionId(tab.target.session)))
     if (!sameIds(next, store.getSnapshot())) store.set(next)
   }

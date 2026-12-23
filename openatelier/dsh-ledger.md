@@ -47,6 +47,80 @@
 | 0328-E2 | `packages/experimental/client-ui-sidechat/README.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
 | 0328-E2 | `packages/experimental/client-ui-sidechat/README.zh.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
 | 0328-E2 | `snapshots/web/queue-actions/layout.expected.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-G8 | `packages/client/ui-approval/src/client/contract/slots.ts` | 带警告的批准请求标明要占地方 |
+| 0328-G8 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 写明顶替上一张的请求先不收回答 |
+| 0328-G8 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 请求换张时先锁住，要占地方的告诉样式 |
+| 0328-G8 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 锁住时画淡，矮的对话里带警告的请求占用输入框位置 |
+| 0328-G8 | `packages/client/ui-session/src/client/index.ts` | 等用户处理的事可以标明在矮的对话里不留输入框 |
+| 0328-G8 | `scripts/gen-client-catalog.ts` | 计划那行登记进工具视图后，单条目录上限改成 139 行 |
+| 0328-G8 | `packages/client/ui-conversation/src/client/skeleton/use-request-handover.ts` | 刚顶替上一张的请求半秒内不收回答 |
+| 0328-G8 | `packages/client/ui-conversation/tests/request-handover.client.spec.tsx` | 连点两下不答下一张，单独出现的不等 |
+| 0328-G7 | `packages/client/ui-chat/src/client/chat/ChatFlow.tsx` | 把对话交给停下等用户那一行 |
+| 0328-G7 | `packages/client/ui-chat/src/client/chat/RunningStatus.tsx` | 停下等用户那一行也画所用 CLI 的标 |
+| 0328-G7 | `packages/client/ui-chat/tests/running-status.client.spec.tsx` | 等待行带对话 |
+| 0328-G6 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 拒绝按钮跟跳过一样 |
+| 0328-G6 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 拒绝按钮指着也不变红，红只留给危险的事 |
+| 0328-G6 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 失败行里的按钮照稿子的小按钮 |
+| 0328-G6 | `packages/client/ui-primitives/src/client/FlowDivider.module.css` | 分隔行里的按钮照稿子的小按钮 |
+| 0328-G4 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 矮的地方也留标题 |
+| 0328-G4 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 停下等用户那一行跟正在跑的那一行同一个位置 |
+| 0328-G4 | `packages/client/ui-chat/src/client/chat/RunningStatus.tsx` | 停下等用户那一行跟正在跑的那一行同一个位置 |
+| 0328-G4 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 有没有请求等着写在座位上 |
+| 0328-G4 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 没有请求时输入框不被藏起来 |
+| 0328-G4 | `packages/client/ui-user-questions/src/client/QuestionComposer.module.css` | 矮的地方收间距 |
+| 0328-G3 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 分叉行的样式挪到公用的分隔行 |
+| 0328-G3 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 分叉那行用公用的分隔行，能带打开原来的 |
+| 0328-G3 | `packages/client/ui-chat/src/client/chat/TurnTailNodeView.tsx` | 你停下的那一轮末尾写一行 |
+| 0328-G3 | `packages/client/ui-chat/src/client/chat/register-node-renderers.ts` | 登记继承历史的操作位 |
+| 0328-G3 | `packages/client/ui-chat/src/client/contract/slots.ts` | 继承的历史下面留操作位 |
+| 0328-G3 | `packages/client/ui-chat/src/client/locale.ts` | 你停下了，用时多久 |
+| 0328-G3 | `packages/client/ui-chat/tests/chat-apply.client.spec.tsx` | 核对分隔行 |
+| 0328-G3 | `packages/client/ui-chat/tests/chat-font-axis-styles.client.spec.ts` | 核对分隔行 |
+| 0328-G3 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 核对分隔行 |
+| 0328-G3 | `packages/client/ui-primitives/src/client/index.ts` | 导出分隔行 |
+| 0328-G3 | `packages/client/ui-primitives/src/client/FlowDivider.module.css` | 对话里横贯的一行分隔，图标、一句话、可点的操作 |
+| 0328-G3 | `packages/client/ui-primitives/src/client/FlowDivider.tsx` | 对话里横贯的一行分隔，图标、一句话、可点的操作 |
+| 0328-G2 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 失败行里操作的样子 |
+| 0328-G2 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 最后一次失败才给操作；用量到上限、对话太长用橙色，不算出错 |
+| 0328-G2 | `packages/client/ui-chat/src/client/chat/register-node-renderers.ts` | 登记失败行和截断行的操作位 |
+| 0328-G2 | `packages/client/ui-chat/src/client/contract/slots.ts` | 失败行和截断行给别的插件留操作位 |
+| 0328-G2 | `packages/client/ui-chat/src/client/locale.ts` | 失败、上限、截断的话改得好懂 |
+| 0328-G2 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 核对操作只在最后一次失败、没在跑时出现 |
+| 0328-G1 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 头条换蓝，右边写还有几个 |
+| 0328-G1 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 换成选中页签的蓝，矮的地方先收内容 |
+| 0328-G1 | `packages/client/ui-approval/src/client/ApprovalPanel.tsx` | 批准卡移到输入框上方，带还有几个 |
+| 0328-G1 | `packages/client/ui-approval/src/client/contract/slots.ts` | 批准卡移到输入框上方，带还有几个 |
+| 0328-G1 | `packages/client/ui-approval/src/client/index.ts` | 批准卡移到输入框上方，带还有几个 |
+| 0328-G1 | `packages/client/ui-approval/src/client/locales.ts` | 批准卡移到输入框上方，带还有几个 |
+| 0328-G1 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对还有几个 |
+| 0328-G1 | `packages/client/ui-chat/src/client/chat/ChatFlow.tsx` | 停下等用户时换掉正在跑的那一行 |
+| 0328-G1 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 停下等用户那一行的样式 |
+| 0328-G1 | `packages/client/ui-chat/src/client/chat/RunningStatus.tsx` | 停下等用户时那一行的样子 |
+| 0328-G1 | `packages/client/ui-chat/src/client/locale.ts` | 等你在下面处理、回答 |
+| 0328-G1 | `packages/client/ui-chat/tests/running-status.client.spec.tsx` | 核对停下等用户那一行 |
+| 0328-G1 | `packages/client/ui-conversation/src/client/apply.ts` | 登记输入框上方的请求位 |
+| 0328-G1 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 新增输入框上方的请求位 |
+| 0328-G1 | `packages/client/ui-conversation/src/client/locales.ts` | 排队条不能插话的说明 |
+| 0328-G1 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 有请求等着时排队条不能插话 |
+| 0328-G1 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 请求放在输入框上方，输入框留着 |
+| 0328-G1 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 请求和输入框一起放不下时谁让位 |
+| 0328-G1 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 有请求等着时发出去的只排队，不插进这一轮 |
+| 0328-G1 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 请求在输入框上方；有请求等着时不插话 |
+| 0328-G1 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 请求在输入框上方；有请求等着时不插话 |
+| 0328-G1 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 请求在输入框上方；有请求等着时不插话 |
+| 0328-G1 | `packages/client/ui-session/src/client/index.ts` | 等你处理的事按来的先后一张一张出，正看着的不被后来的顶掉，并给出还有几个 |
+| 0328-G1 | `packages/client/ui-session/tests/ui-session.client.spec.ts` | 核对先后、用户点名要看的先出、个数 |
+| 0328-G1 | `packages/client/ui-theme/src/styles/design-platform.css` | 等你处理的卡自己的一组颜色变量 |
+| 0328-G1 | `packages/client/ui-user-questions/src/client/PlanReviewPanel.module.css` | 计划卡用同一组蓝 |
+| 0328-G1 | `packages/client/ui-user-questions/src/client/PlanReviewPanel.tsx` | 计划卡用同一组蓝 |
+| 0328-G1 | `packages/client/ui-user-questions/src/client/QuestionComposer.module.css` | 提问卡移到输入框上方、蓝边；密钥输入时不显示、不进草稿存储 |
+| 0328-G1 | `packages/client/ui-user-questions/src/client/QuestionComposer.tsx` | 提问卡移到输入框上方、蓝边；密钥输入时不显示、不进草稿存储 |
+| 0328-G1 | `packages/client/ui-user-questions/src/client/contract/slots.ts` | 提问卡移到输入框上方；密钥问题单独标出 |
+| 0328-G1 | `packages/client/ui-user-questions/src/client/index.ts` | 提问卡移到输入框上方；密钥问题单独标出 |
+| 0328-G1 | `packages/client/ui-user-questions/src/client/locales.ts` | 提问卡移到输入框上方；密钥问题单独标出 |
+| 0328-G1 | `packages/client/ui-user-questions/tests/browser-plugin.client.spec.ts` | 密钥不落盘、不回到输入框 |
+| 0328-G1 | `packages/client/ui-user-questions/tests/plan-review-panel.client.spec.tsx` | 计划卡圆点颜色 |
+| 0328-G1 | `packages/client/ui-user-questions/tests/user-questions-composer.client.spec.tsx` | 密钥不落盘、不回到输入框 |
 | 0328-E1 | `apps/web/tests/expected/steer-all/mid-steer.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
 | 0328-E1 | `apps/web/tests/live-interactions.e2e.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
 | 0328-E1 | `apps/web/tests/reasoning-preview.e2e.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
@@ -2875,6 +2949,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 0328-G8 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成：请求插槽、收尾和分隔行的操作位、计划那行 |
 | 0328-E00 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：权限档和定时任务的新接口 |
 | 0328-E3 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 一轮结尾的用量插口，弹层只列知道的行 |
 | 0328-E2 | `pnpm-lock.yaml` | 胶囊读后台任务、目标、子 agent 投影的依赖 |

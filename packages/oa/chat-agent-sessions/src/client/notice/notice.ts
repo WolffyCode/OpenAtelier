@@ -14,6 +14,8 @@ export interface AgentNotice {
   readonly description: string
   /** Long text that opens under the line, such as what a compaction kept. */
   readonly detail?: string
+  /** Drawn as a line across the conversation, for what changes from here on. */
+  readonly divider?: 'origin' | 'rewind' | 'model'
   /** The conversation it is about, which it leads to. */
   readonly opens?: SessionId
 }

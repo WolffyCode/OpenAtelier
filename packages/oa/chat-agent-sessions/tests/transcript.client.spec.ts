@@ -12,11 +12,12 @@ const context: TranscriptContext = {
   words: { truncated: 'cut', denied: 'refused', stopped: 'stopped' },
   failures: {
     'login-required': 'Sign in', 'key-refused': 'Check the key', 'rate-limited': 'Wait', 'usage-limit': 'Used up', 'service-error': 'Service', timeout: 'Slow',
-    disconnected: 'Lost', 'turn-failed': '',
+    disconnected: 'Lost', 'context-full': 'Full', 'turn-failed': '',
   },
   retried: 'tried again',
   compaction: { running: 'compacting', done: 'compacted', stopped: 'left', failed: 'failed', sizes: (before, after) => `${String(before)}>${String(after)}` },
   requestOf: message => message === 'sent-here' ? request : undefined,
+  changesAfter: () => [],
 }
 const transcript = (firstSeq = 0) => new RowTranscript(context, { seq: firstSeq, turn: 1 })
 
@@ -48,6 +49,23 @@ function told(change: TranscriptChange): string[] | undefined {
     return frame.frame.type
   })
 }
+
+it('says once, between two turns, what changed after the first', () => {
+  const changes: { title: string; divider: 'model' }[] = []
+  const conversation = new RowTranscript({ ...context, changesAfter: message => message === 'one' ? changes : [] }, { seq: 0, turn: 1 })
+  const notices = (change: TranscriptChange) => change?.flatMap(frame =>
+    frame.type === 'event' && frame.event.type === 'oa-agent/notice' ? [frame.event.data] : [])
+  conversation.open(page([user('go', 'one', 'a'), text('ok', 'answer', 'a')]))
+  changes.push({ title: 'Large from here on', divider: 'model' })
+  const said = [{ id: 'one/change-0', severity: 'info', title: 'Large from here on', description: '', divider: 'model' }]
+  expect(notices(conversation.upsert(user('more', 'two', 'b')))).toEqual(said)
+  expect(notices(conversation.upsert(user('and more', 'three', 'c')))).toEqual([])
+  // Opened anew, it stands at the same place.
+  const again = new RowTranscript({ ...context, changesAfter: message => message === 'one' ? changes : [] }, { seq: 0, turn: 1 })
+  const { events } = again.open(page([user('go', 'one', 'a'), user('more', 'two', 'b')]))
+  const at = events.findIndex(event => event.type === 'oa-agent/notice')
+  expect(events.slice(at - 1, at + 2).map(event => event.type)).toEqual(['turn/end', 'oa-agent/notice', 'turn/start'])
+})
 
 it('knows the newest answered turn, until a sign-in is refused', () => {
   const failed = (id: string, code: 'login-required' | 'rate-limited', turn: string) => row(id, { kind: 'error', code, message: 'no' }, turn)

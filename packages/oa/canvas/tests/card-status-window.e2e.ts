@@ -14,7 +14,7 @@ const HOST_BACK_TIMEOUT_MS = 30_000
 /** Long enough for an Enter that went through to have taken the message out of the input. */
 const SEND_SETTLE_MS = 1500
 
-it('keeps a chat card read only while the Host is down: its input gives way to the strip, and comes back with the draft once the Host is back (S16 三、五)', async () => {
+it('keeps a chat card read only while the Host is down: its input stays with the draft below a line that says so, and sends again once the Host is back (S16 三、五)', async () => {
   const { page, stopHost, startHost } = await openCanvas()
   await newChat(page)
   await say(page, '你好')
@@ -26,14 +26,14 @@ it('keeps a chat card read only while the Host is down: its input gives way to t
   await stopHost()
   await expect.poll(() => card.getAttribute('data-oa-status'), { timeout: HOST_DOWN_TIMEOUT_MS }).toBe('offline')
   expect(await card.locator('[data-oa-status-chip]').getAttribute('title')).toBe('Offline')
-  const strip = card.locator('[data-oa-status-strip="offline"]')
-  expect(await strip.innerText()).toContain('Backend offline')
-  // The input is not there to type in: no editable input shows; the old content still does, under the strip.
-  await expect.poll(() => card.locator(editor).isVisible()).toBe(false)
-  expect(await card.locator('[contenteditable="true"]:visible').count()).toBe(0)
+  const line = card.locator('[data-oa-reconnect]')
+  await line.getByText('Reconnecting').waitFor()
+  expect(await card.locator('[data-oa-status-strip]').count()).toBe(0)
+  // The input keeps what was typed, below the line; the old content still shows as well.
+  expect(await card.locator(editor).textContent()).toContain('断开时打的字')
   expect(await card.locator('p').filter({ hasText: reply }).isVisible()).toBe(true)
-  const [stripBox, cardBox] = [await strip.boundingBox(), await card.boundingBox()]
-  expect(stripBox !== null && cardBox !== null && stripBox.y + stripBox.height <= cardBox.y + cardBox.height).toBe(true)
+  const [lineBox, inputBox] = [await line.boundingBox(), await card.locator(editor).boundingBox()]
+  expect(lineBox !== null && inputBox !== null && lineBox.y + lineBox.height <= inputBox.y).toBe(true)
   await page.keyboard.press('Enter')
   await page.waitForTimeout(SEND_SETTLE_MS)
   expect(await page.locator('p').filter({ hasText: reply }).count()).toBe(1)

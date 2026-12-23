@@ -21,6 +21,7 @@ import { AgentCommands, type Speaker } from './directory/commands.ts'
 import { AgentDeliveries } from './directory/deliveries.ts'
 import { AgentHistory } from './directory/history.ts'
 import { imageLimitsOf, refusalOf } from './directory/images.ts'
+import { ConversationMarks, type Mark } from './directory/marks.ts'
 import { AgentQueue, inboxOf, whenBusyOf } from './directory/queue.ts'
 import { AgentReading } from './directory/reading.ts'
 import { AgentStates } from './directory/states.ts'
@@ -101,6 +102,7 @@ export class AgentSessions implements SessionSource {
   /** Sessions made here that the index has not listed yet. */
   private readonly adopted = new Map<SessionId, SessionEntry>()
   private readonly queue: AgentQueue
+  private readonly marks = new ConversationMarks()
   private readonly plans = new Map<SessionId, readonly TodoItem[]>()
   private readonly told = new Map<SessionId, ToldRow>()
   private mark = Date.now()
@@ -140,7 +142,7 @@ export class AgentSessions implements SessionSource {
     this.deliveries = new AgentDeliveries(ctx, refOf, translate, this.trust)
     this.states = new AgentStates(ctx, refOf, translate, this.trust)
     this.reading = new AgentReading(ctx, refOf)
-    this.history = new AgentHistory(ctx, refOf, translate, this.trust)
+    this.history = new AgentHistory(ctx, refOf, translate, this.trust, this.marks)
     this.tasks = new AgentTasks(ctx, refOf, translate)
     this.commands = new AgentCommands(ctx, {
       queryOf: id => this.queryOf(id), reportedOf: id => this.states.current.getSnapshot().get(id)?.commands,
@@ -419,13 +421,14 @@ export class AgentSessions implements SessionSource {
       requestOf: message => this.requests.get(message),
       now: () => Date.now(),
       origin: this.originOf(entry),
+      changesAfter: message => this.marks.after(sessionId, message).map(mark => this.saidOf(mark)),
       words: {
         truncated: this.translate('tool.truncated'), denied: this.translate('tool.denied'), stopped: this.translate('tool.stopped'),
       },
       failures: {
         'login-required': thenSend('turn.loginRequired'), 'key-refused': thenSend('turn.keyRefused'),
         'rate-limited': this.translate('turn.rateLimited'), 'usage-limit': thenSend('turn.usageLimit'), 'service-error': this.translate('turn.serviceError'),
-        timeout: this.translate('turn.timeout'), disconnected: this.translate('turn.disconnected'),
+        'context-full': this.translate('turn.contextFull'), timeout: this.translate('turn.timeout'), disconnected: this.translate('turn.disconnected'),
         // The row says already that the turn failed, and nothing more is known but the original words.
         'turn-failed': '',
       },
@@ -437,6 +440,31 @@ export class AgentSessions implements SessionSource {
           before: TOKENS.format(before), after: TOKENS.format(after),
         }),
       },
+    }
+  }
+
+  private saidOf(mark: Mark): ReturnType<TranscriptContext['changesAfter']>[number] {
+    if (mark.kind === 'model') return { divider: 'model', title: this.translate('change.model', { model: mark.model }) }
+    const title = this.translate(mark.withFiles ? 'change.rewindFiles' : 'change.rewind', { turns: String(mark.turns) })
+    return { divider: 'rewind', title }
+  }
+
+  /** Give an open conversation other settings; its transcript says from where on it has another model. */
+  async configure(session: SessionId, choice: AgentChoice): Promise<void> {
+    const modelOf = () => {
+      const option = this.states.current.getSnapshot().get(session)?.config?.find(({ category }) => category === 'model')
+      return option?.type === 'select' ? option : undefined
+    }
+    const before = modelOf()
+    const last = this.history.prompts.getSnapshot().get(session)?.at(-1)
+    const chosen = before?.options.find(({ value }) => value === choice.modelId)
+    const isAnother = chosen !== undefined && chosen.value !== before?.currentValue
+    const unmark = isAnother && last !== undefined
+      ? this.marks.add(session, { kind: 'model', after: last.id, model: chosen.name }) : undefined
+    try {
+      await this.states.configure(session, choice)
+    } finally {
+      if (modelOf()?.currentValue !== choice.modelId) unmark?.()
     }
   }
 

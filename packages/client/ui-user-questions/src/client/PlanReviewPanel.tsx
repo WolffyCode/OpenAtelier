@@ -60,7 +60,7 @@ export function PlanReviewPanel({ pending, review, t, renderSlot }: PlanReviewPa
     <div className={css.frame} data-plan-review-key={pending.key}>
       <section className={css.card} aria-label={review.question} aria-busy={busy}>
         <div className={css.strip}>
-          <StateDot state={busy ? 'ongoing' : 'warning'} />
+          <StateDot state={busy ? 'ongoing' : 'idle'} className={css.dot} />
           {t('plan.header')}
           <div className={css.previewActions}>
             {renderSlot('conversation.plan-review.actions', { review, requestKey: pending.key })}

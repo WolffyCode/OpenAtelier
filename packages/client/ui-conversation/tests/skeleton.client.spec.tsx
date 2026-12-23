@@ -155,6 +155,8 @@ function mount(
     unpinnedViews?: readonly string[]
     /** Whether the View actions list has registrations. */
     entryActions?: boolean
+    /** A request waits for the user above the composer. */
+    waitingRequest?: boolean
     /** Isolate header capability checks from the composer's required layout observers. */
     headerOnly?: boolean
     /** Render the content as an embedded occurrence instead of the main one. */
@@ -356,8 +358,9 @@ function mount(
     }
     return <div data-testid={`view-${opts?.only ?? key}`} />
   }) as ConversationContentProps['renderSlot']
-  const renderSlotChain = ((_key, _owner, opts) => (
-    options.overlayTakeover === true
+  const renderSlotChain = ((key, _owner, opts) => {
+    if (key === 'conversation.composer.request') return options.waitingRequest === true ? <div data-testid="waiting-request">REQUEST</div> : null
+    return options.overlayTakeover === true
       ? (
         <>
           <div data-chain-overlay-fallback="conversation.composer" style={{ display: 'none' }}>
@@ -367,7 +370,7 @@ function mount(
         </>
       )
       : (opts?.fallback ?? null)
-  )) as ConversationContentProps['renderSlotChain']
+  }) as ConversationContentProps['renderSlotChain']
   const SessionProvider: ConversationContentProps['SessionProvider'] = ({ children }) => children
   const moveDraft = vi.fn<WorkspaceSessionAdopter>()
   const unregisterSurface = vi.fn<() => void>()
@@ -654,6 +657,15 @@ describe('ConversationRoot resident composer', () => {
     const fallback = b.view.container.querySelector('[data-chain-overlay-fallback="conversation.composer"]')
     expect(seat?.contains(takeover)).toBe(true)
     expect(seat?.contains(fallback)).toBe(true)
+  })
+
+  it('places a waiting request above the composer, which stays drawn', () => {
+    const b = mount(sessionSnapshotOf(), undefined, undefined, { waitingRequest: true })
+    const request = b.view.getByTestId('waiting-request')
+    const input = b.view.container.querySelector('[data-composer-input]')
+    if (input === null) throw new Error('no composer input')
+    expect(request.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    expect(b.view.container.querySelector('[data-composer-seat]')?.contains(request)).toBe(true)
   })
 
   it('hero phase: keeps sidebar controls accessible while hiding conversation chrome', () => {
