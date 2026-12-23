@@ -3,6 +3,8 @@ import type {} from '@openatelier/component-editor/client/contract'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-files/remote'
 import { absoluteFileAddress, isAbsoluteWorkspacePath, parseFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
+import type {} from '@openatelier/component-terminal/client/contract'
+import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
@@ -17,14 +19,14 @@ import { CHAT_KIND, CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 
 const locale = 'oaOpenBridge'
-const zh = { notYet: '这类内容这一版还不能在画布上看' }
-const en = { notYet: 'This version cannot display this content on the canvas yet.' } satisfies typeof zh
-const ja = { notYet: 'この種類の内容は、このバージョンではまだキャンバスに表示できません。' } satisfies typeof zh
-const es = { notYet: 'Esta versión aún no puede mostrar este contenido en el lienzo.' } satisfies typeof zh
-const fr = { notYet: 'Cette version ne peut pas encore afficher ce contenu sur le canevas.' } satisfies typeof zh
-const de = { notYet: 'Diese Version kann diesen Inhalt noch nicht auf der Leinwand anzeigen.' } satisfies typeof zh
-const ru = { notYet: 'Эта версия пока не может показать такое содержимое на холсте.' } satisfies typeof zh
-const pt = { notYet: 'Esta versão ainda não pode mostrar este conteúdo na tela.' } satisfies typeof zh
+const zh = { terminal: '在终端里打开', again: '再跑一次', notYet: '这类内容这一版还不能在画布上看' }
+const en = { terminal: 'Open in terminal', again: 'Run again', notYet: 'This version cannot display this content on the canvas yet.' } satisfies typeof zh
+const ja = { terminal: 'ターミナルで開く', again: '再実行', notYet: 'この種類の内容は、このバージョンではまだキャンバスに表示できません。' } satisfies typeof zh
+const es = { terminal: 'Abrir en terminal', again: 'Volver a ejecutar', notYet: 'Esta versión aún no puede mostrar este contenido en el lienzo.' } satisfies typeof zh
+const fr = { terminal: 'Ouvrir dans le terminal', again: 'Relancer', notYet: 'Cette version ne peut pas encore afficher ce contenu sur le canevas.' } satisfies typeof zh
+const de = { terminal: 'Im Terminal öffnen', again: 'Erneut ausführen', notYet: 'Diese Version kann diesen Inhalt noch nicht auf der Leinwand anzeigen.' } satisfies typeof zh
+const ru = { terminal: 'Открыть в терминале', again: 'Повторить', notYet: 'Эта версия пока не может показать такое содержимое на холсте.' } satisfies typeof zh
+const pt = { terminal: 'Abrir no terminal', again: 'Executar novamente', notYet: 'Esta versão ainda não pode mostrar este conteúdo na tela.' } satisfies typeof zh
 const unavailable = { getSnapshot: () => false, subscribe: () => () => {} }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -81,6 +83,24 @@ export function apply(ctx: Context): void {
   const closing = new AbortController()
   ctx.effect(() => () => { closing.abort() }, 'open bridge: target lookup')
   const t = ctx.locale.bind(locale)
+  ctx.inject(['terminal'], (scope) => {
+    scope.effect(() => scope.contextMenus.register({
+      id: 'openatelier.command', target: 'shell-command', order: 10,
+      resolve({ sessionId, cwd, command }) {
+        const from = originComponent(scope, sessionId)
+        if (from === undefined || !isAbsoluteWorkspacePath(cwd)) return []
+        const run = async (prefill?: string): Promise<void> => {
+          const options = prefill === undefined ? { from, cwd } : { from, cwd, prefill }
+          const result = await scope.terminal.open(options)
+          if (result.status === 'rejected') scope.contextMenus.notify(t('notYet'), false)
+        }
+        return [
+          { id: 'open', label: t('terminal'), run: () => run() },
+          { id: 'again', label: t('again'), disabled: /\p{Cc}/u.test(command), run: () => run(command) },
+        ]
+      },
+    }), 'open bridge: terminal actions')
+  })
   ctx.effect(() => ctx.sidebarRight.registerOpenHandler({
     canOpen: kind => kind === 'browser'
       ? ctx.canvas.canOpen({ scene: CHAT_SCENES.web, target: { address: 'https://example.invalid/' } })
@@ -102,7 +122,7 @@ export function apply(ctx: Context): void {
       // An address goes through the canvas, which routes it by the source tab's link rule for its scene and says
       // itself when no component shows it yet. Asked for beside (⇧-click, middle click), it takes a new card whatever
       // the rule (S9 K10).
-      const isAlwaysNew = request.options.preferNewPane === true
+      const isAlwaysNew = request.entry === 'resource' && request.options.preferNewPane === true
       const line = request.entry === 'resource' ? request.options.params?.line : undefined
       const open = async (): Promise<void> => {
         const target = await destination(ctx, address, request.origin, closing.signal)

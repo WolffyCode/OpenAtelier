@@ -130,13 +130,14 @@ export class TerminalSessions {
    * Start a new terminal and know it. The process starts now, whatever shows the terminal later.
    * @param place - where the Host keeps it: a `directoryPlace` key.
    * @param launch - the shell to start and the command to run first.
+   * @param prefill - input held until the terminal first becomes writable.
    * @returns the terminal.
    */
-  start(place: SessionId, launch: TerminalLaunch): TerminalSession {
+  start(place: SessionId, launch: TerminalLaunch, prefill?: string): TerminalSession {
     const id = brandString<TerminalId>(randomUUID())
     const view = this.terminals.start(place, id, launch)
     const session: TerminalSession = { id, place, view, canvasId: undefined, isAwaitingTab: true, componentId: undefined }
-    this.remember(session)
+    this.remember(session, prefill)
     return session
   }
 
@@ -228,10 +229,21 @@ export class TerminalSessions {
     return this.all().map(session => ({ sessionId: session.place, tabId: session.id, contentId: session.id }))
   }
 
-  private remember(session: TerminalSession): void {
+  private remember(session: TerminalSession, prefill?: string): void {
     this.sessions.set(session.id, session)
     this.snapshots.set(session.id, snapshotOf(session))
-    session.view.state.subscribe(() => { this.refresh(session) })
+    let pending = prefill
+    const fill = (): void => {
+      if (pending === undefined || !session.view.state.getSnapshot().writable || !this.sessions.has(session.id)) return
+      const text = pending
+      pending = undefined
+      session.view.write(text, true)
+    }
+    session.view.state.subscribe(() => {
+      fill()
+      this.refresh(session)
+    })
+    fill()
     this.changes.set(this.changes.getSnapshot() + 1)
   }
 

@@ -135,6 +135,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       { scene: CHAT_SCENES.document, label: () => t('link.class.document'), icon: 'fileTypes/markdown', color: 'paper', rule: 'pin' },
       { scene: CHAT_SCENES.image, label: () => t('link.class.image'), icon: 'image/fitContent', color: 'apricot', rule: 'pin' },
       { scene: CHAT_SCENES.folder, label: () => t('link.class.folder'), icon: 'nodes/folder', color: 'apricot', rule: 'pin' },
+      { scene: CHAT_SCENES.terminal, label: () => t('link.class.terminal'), icon: 'toolwindows/terminal', color: 'apricot', rule: 'pin' },
       { scene: CHAT_SCENES.web, label: () => t('link.class.web'), icon: 'oi/general/web', color: 'orchid', rule: 'pin' },
       { scene: CHAT_SCENES.subagent, label: () => t('link.class.subagent'), icon: 'oi/toolwindows/agents', color: 'sky', rule: 'pin' },
     ],

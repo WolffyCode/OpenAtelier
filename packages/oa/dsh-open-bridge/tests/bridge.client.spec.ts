@@ -94,7 +94,10 @@ it('opens a link asked for beside in a new card, and hands a pointed link to the
   onTestFinished(() => { debug.mockRestore() })
   ctx.provide('locale', new LocaleRuntime(ctx))
   ctx.provide('sidebarRight', controller)
-  ctx.provide('contextMenus', { notify: vi.fn() } as never)
+  const terminal = vi.fn(async () => ({ status: 'opened' }))
+  const register = vi.fn(() => () => {})
+  ctx.provide('terminal', { open: terminal } as never)
+  ctx.provide('contextMenus', { notify: vi.fn(), register } as never)
   ctx.provide('canvas', {
     currentCanvas: { getSnapshot: () => 'first' },
     components: { getSnapshot: () => [{ id: 'source-chat', kind: CHAT_KIND, state: { target: { type: 'session', session: source } } }] },
@@ -104,6 +107,11 @@ it('opens a link asked for beside in a new card, and hands a pointed link to the
   } as never)
   const owner = ctx.plugin({ apply, inject })
   await owner.await()
+  const menu = register.mock.calls[0]?.[0] as import('@deepseek-ai/dsh-client-ui-context-menu/client').MenuContribution<'shell-command'>
+  const actions = await menu.resolve({ sessionId: source, cwd: '/proj', command: 'pwd' }, new AbortController().signal)
+  await actions[0]?.run?.()
+  await actions[1]?.run?.()
+  expect(terminal.mock.calls).toEqual([[{ from: 'source-chat', cwd: '/proj' }], [{ from: 'source-chat', cwd: '/proj', prefill: 'pwd' }]])
   expect(controller.canOpen('browser').getSnapshot()).toBe(true)
   const url = 'http://localhost:5173/app'
   controller.openTab('browser', { origin: source, params: { url } })
@@ -111,7 +119,7 @@ it('opens a link asked for beside in a new card, and hands a pointed link to the
   expect(open).toHaveBeenLastCalledWith({ scene: CHAT_SCENES.web, target: { address: url } }, { from: 'source-chat', userInitiated: true })
   const file = 'dsh-resource://file/session/source//proj/src/a.ts'
   controller.openResource(file, { origin: source, preferNewPane: true })
-  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2))
+  await vi.waitFor(() => { expect(open).toHaveBeenCalledTimes(2) })
   expect(open).toHaveBeenLastCalledWith(
     { scene: CHAT_SCENES.code, target: { address: 'dsh-resource://file/absolute/proj/src/a.ts' } },
     { from: 'source-chat', userInitiated: true, alwaysNew: true },
@@ -119,20 +127,20 @@ it('opens a link asked for beside in a new card, and hands a pointed link to the
   for (const [status, line] of [['opened', 8], ['revealed', 19]] as const) {
     open.mockResolvedValueOnce({ status, componentId: 'file-tab', cardId: 'files' } as never)
     controller.openResource(file, { origin: source, params: { line } })
-    await vi.waitFor(() => expect(goTo).toHaveBeenLastCalledWith('file-tab', line))
+    await vi.waitFor(() => { expect(goTo).toHaveBeenLastCalledWith('file-tab', line) })
   }
   const directory = { ok: false, error: { code: 'workspace-file/not-regular-file', details: { kind: 'directory' } } }
   stat.mockResolvedValueOnce(directory as never)
   controller.openResource('dsh-resource://file/session/source//proj/src', { origin: source })
-  await vi.waitFor(() => expect(open).toHaveBeenLastCalledWith(
+  await vi.waitFor(() => { expect(open).toHaveBeenLastCalledWith(
     { scene: 'openatelier.chat/folder', target: { directory: '/proj/src' } },
     { from: 'source-chat', userInitiated: true },
-  ))
+  ) })
   expect(list).toHaveBeenCalledWith(source, '/proj/src', expect.anything(), expect.anything())
   stat.mockResolvedValueOnce(directory as never)
   list.mockImplementationOnce(async function* () { throw new Error('outside workspace') })
   controller.openResource('dsh-resource://file/session/source//elsewhere', { origin: source })
-  await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+  await vi.waitFor(() => { expect(list).toHaveBeenCalledTimes(2) })
   expect(open).toHaveBeenCalledTimes(5)
   controller.pointResource(file, { origin: source })
   controller.pointResource('dsh-resource://elsewhere/x', { origin: source })

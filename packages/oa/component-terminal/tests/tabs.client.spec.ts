@@ -7,7 +7,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { directoryPlace, HOME_DIRECTORY } from '@deepseek-ai/dsh-session/directory-place'
-import type { CanvasId, CardId, ComponentCreateContext } from '@openatelier/canvas/client/contract'
+import type { CanvasId, CardId, ComponentId, ComponentCreateContext } from '@openatelier/canvas/client/contract'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import { describe, expect, it, vi } from 'vitest'
 import type { OpenedTerminal, OpenTerminalOptions } from '../src/client/contract.ts'
@@ -456,4 +456,22 @@ describe('TerminalTabs.titleOf and unfinishedOf', () => {
     await tabs.close(opened.id)
     expect(unfinished.getSnapshot()).toBeUndefined()
   })
+})
+
+it('routes a conversation terminal and fills the command only once, without Enter or a startup command', async () => {
+  const { tabs, models, canvas } = rig()
+  const from = brandString<ComponentId>('chat')
+  const opened = await openTerminal(tabs, { cwd: '/work', from, prefill: 'echo hello' })
+  expect(models.started[0]?.launch).toEqual({})
+  expect(canvas.open).toHaveBeenCalledWith(
+    { scene: 'openatelier.chat/terminal', target: { terminalId: opened.id, place: directoryPlace('/work') } },
+    { from, userInitiated: true },
+  )
+  const view = runTerminal(models, opened.id)
+  view.state.set(runningState(opened.id))
+  expect(view.write.mock.calls).toEqual([['echo hello', true]])
+  for (const prefill of ['a\rb', 'a\nb', 'a\u001bb', 'a\tb']) {
+    expect((await tabs.open({ from, prefill })).status).toBe('rejected')
+  }
+  expect(models.started).toHaveLength(1)
 })

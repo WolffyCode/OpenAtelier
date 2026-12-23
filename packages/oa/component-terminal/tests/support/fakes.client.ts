@@ -11,6 +11,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   CanvasId, CardId, CardSummary, ComponentId, ComponentSummary, CreateCardOptions, FocusTarget, NewComponent, OpenResult,
 } from '@openatelier/canvas/client/contract'
+import { terminalStateSchema } from '../../src/client/state.ts'
 import type { CanvasOfTabs } from '../../src/client/tabs.ts'
 import type { TerminalLaunch, TerminalModels } from '../../src/client/sessions.ts'
 
@@ -140,6 +141,11 @@ export class FakeCanvas implements CanvasOfTabs {
   /** Set it to make the canvas refuse the next tab or card asked for, as it refuses one for a card that is gone. */
   refuseNext = false
 
+  readonly open = vi.fn<CanvasOfTabs['open']>(async (request) => {
+    if (request.scene !== 'openatelier.chat/terminal') return { status: 'cancelled' }
+    const state = terminalStateSchema.parse(request.target)
+    return this.createCard({ userInitiated: true, first: { kind: 'openatelier.terminal', mode: 'state', state } })
+  })
   readonly addComponent = vi.fn<CanvasOfTabs['addComponent']>(async (cardId, component) => {
     if (this.refuseNext) return this.refused()
     const card = this.cards.getSnapshot().find(item => item.id === cardId)

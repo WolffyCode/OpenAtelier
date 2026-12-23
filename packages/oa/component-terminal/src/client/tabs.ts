@@ -13,6 +13,7 @@ import type {
   CanvasService, CardId, ComponentCreateContext, ComponentId, ComponentSummary, ComponentWriteResult, UnfinishedWork,
 } from '@openatelier/canvas/client/contract'
 import type { HostId } from '@openatelier/hosts/client/contract'
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { derived } from '@openatelier/canvas/client/observable'
 import type {
   CloseTerminalOutcome, OpenTerminalOptions, OpenTerminalRefusal, OpenTerminalResult, TerminalId, TerminalSnapshot,
@@ -27,7 +28,7 @@ import { terminalStateSchema } from './state.ts'
  * What the terminal tabs need of the canvas: the tabs and cards it shows, and the three commands that add a tab, add a
  * card and close a tab.
  */
-export type CanvasOfTabs = Pick<CanvasService, 'components' | 'focused' | 'currentCanvas' | 'addComponent' | 'createCard' | 'close'>
+export type CanvasOfTabs = Pick<CanvasService, 'components' | 'focused' | 'currentCanvas' | 'open' | 'addComponent' | 'createCard' | 'close'>
 
 /** An absolute directory, on any platform: from the root, from a drive letter, or from a network root. */
 const ABSOLUTE_DIRECTORY_PATTERN = /^(?:\/|[a-z]:[/\\]|\\\\)/iu
@@ -38,6 +39,7 @@ export type TabPlacement =
   | { readonly kind: 'card'; readonly cardId: CardId }
   /** A new card beside the focused one. */
   | { readonly kind: 'new-card' }
+  | { readonly kind: 'linked'; readonly from: ComponentId }
   /**
    * The canvas makes the tab itself from the state handed back: a grid tab turning into a terminal, or a tab copied.
    * The signal ends the making, whether or not the tab came to be.
@@ -94,7 +96,12 @@ export class TerminalTabs {
    * @returns the terminal and its tab once the tab is placed, or the refusal; a refusal leaves nothing behind.
    */
   async open(options: OpenTerminalOptions = {}): Promise<OpenTerminalResult> {
-    const placement: TabPlacement = options.cardId === undefined ? { kind: 'new-card' } : { kind: 'card', cardId: options.cardId }
+    let placement: TabPlacement = { kind: 'new-card' }
+    if (options.cardId !== undefined) placement = { kind: 'card', cardId: options.cardId }
+    if (options.from !== undefined) placement = { kind: 'linked', from: options.from }
+    if (options.prefill !== undefined && (options.command !== undefined || /\p{Cc}/u.test(options.prefill))) {
+      return { status: 'rejected', reason: 'no-card' }
+    }
     const outcome = await this.openTerminal(options, placement)
     if (outcome.status === 'handed') return { status: 'rejected', reason: 'no-card' }
     return outcome
@@ -263,7 +270,7 @@ export class TerminalTabs {
       ...shellPath === undefined ? {} : { shellPath },
       ...options.command === undefined ? {} : { command: options.command },
     }
-    const session = this.sessions.start(place, launch)
+    const session = this.sessions.start(place, launch, options.prefill)
     // A process nobody holds is reclaimed once it has been idle for long: this window holds it from the start.
     this.sessions.hold()
     if (placement.kind === 'in-place') return this.handOver(session, placement.signal)
@@ -306,9 +313,17 @@ export class TerminalTabs {
     const first = { kind: TERMINAL_KIND, mode: 'state', state: { terminalId: session.id, place: session.place } } as const
     const focused = this.canvas.focused.getSnapshot()?.cardId
     const near = focused === undefined ? {} : { near: focused }
-    const result = placement.kind === 'card'
-      ? await this.canvas.addComponent(placement.cardId, first, { userInitiated: true })
-      : await this.canvas.createCard({ ...near, userInitiated: true, first })
+    const placeTab = () => {
+      switch (placement.kind) {
+        case 'linked':
+          return this.canvas.open({ scene: CHAT_SCENES.terminal, target: first.state }, { from: placement.from, userInitiated: true })
+        case 'card':
+          return this.canvas.addComponent(placement.cardId, first, { userInitiated: true })
+        case 'new-card':
+          return this.canvas.createCard({ ...near, userInitiated: true, first })
+      }
+    }
+    const result = await placeTab()
     const isShown = result.status === 'opened' || result.status === 'revealed'
     if (!isShown) return undefined
     session.isAwaitingTab = false
