@@ -8,6 +8,8 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-G11 | `packages/client/ui-schedule/src/client/ScheduleTaskTab.tsx` | 任务详情抽成可以放进别处的一块，右侧栏页签和画布卡共用 |
+| 0328-G11 | `packages/client/ui-schedule/src/client/index.ts` | 登记任务详情的工厂插槽 schedule.task |
 | 0328-G10 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 批准卡比输入框两边各缩一点，离输入框近一点 |
 | 0328-G10 | `packages/client/ui-user-questions/src/client/PlanReviewPanel.module.css` | 计划卡同上 |
 | 0328-G10 | `packages/client/ui-user-questions/src/client/QuestionComposer.module.css` | 提问卡同上 |
