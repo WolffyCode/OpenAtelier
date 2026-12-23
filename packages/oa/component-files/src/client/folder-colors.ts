@@ -6,7 +6,7 @@ import { paletteVar, projectColorVar } from '@openatelier/ui-brand/client/palett
 import type { FolderColor } from './kept.ts'
 
 const COLOR_VALUES: Readonly<Record<FolderColor, string>> = {
-  red: 'var(--shiki-token-parameter)', orange: paletteVar('apricot'), yellow: paletteVar('apricot-light'), green: paletteVar('lime'),
+  red: 'var(--dsw-code-red)', orange: paletteVar('apricot'), yellow: paletteVar('apricot-light'), green: paletteVar('lime'),
   cyan: projectColorVar('teal'), blue: paletteVar('sky'), purple: paletteVar('orchid'),
 }
 

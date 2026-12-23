@@ -67,9 +67,7 @@ it('draws only the focused or dragged card\'s edge in the canvas\'s color', () =
   expect(usersOf('--oa-canvas-edge')).toEqual(['--oa-card-shadow-drag'])
 })
 
-it('takes over the code, diff, JSON and conversation colors DSH draws its parts in', () => {
-  expect(dark('--shiki-token-keyword')).toBe('#c678dd')
-  expect(dark('--shiki-token-string')).toBe('#98c379')
+it('takes over the diff, JSON and conversation colors DSH draws its parts in', () => {
   expect(dark('--dsw-alias-file-diff-added-bg')).toBe('#364436')
   expect(dark('--dsw-alias-json-tree-property')).toBe('#e06c75')
   expect(dark('--oa-ansi-red')).toBe('#e05561')
