@@ -88,7 +88,7 @@ it('reports an acknowledged plan command that never changed mode', async () => {
   const { left, registry } = setup(true)
   try {
     left.setSwitch('plan', true)
-    await vi.waitFor(() => expect(left.getSnapshot().error?.message).toContain('计划模式未切换'))
+    await vi.waitFor(() => { expect(left.getSnapshot().error?.message).toContain('计划模式未切换') })
   } finally {
     registry.dispose()
     plan.mockRestore()
