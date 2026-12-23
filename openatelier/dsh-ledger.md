@@ -2947,6 +2947,7 @@
 | 0328-F9 | `packages/client/ui-primitives/src/client/markdown/JsonBlock.tsx` | 共用外壳的说明跟上：看着写出来的保持展开，命令的操作按钮 |
 | 0328-F10 | `packages/client/ui-primitives/src/client/markdown/JsonBlock.tsx` | 按带类型的检查规则改两处写法 |
 | 0328-F10 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.tsx` | 按带类型的检查规则改两处写法 |
+| 0328-F11 | `packages/client/ui-sidebar-documentpreview/tests/document-preview-license-bundle.client.spec.ts` | 成品包测试的替身补上取代码颜色的函数 |
 
 ## 删除
 
