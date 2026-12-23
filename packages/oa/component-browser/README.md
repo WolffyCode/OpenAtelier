@@ -51,6 +51,8 @@ export async function openBeside(ctx: Context, near: CardId, url: string): Promi
 
 Every method except `open` answers `done`, or `rejected` with the reason: `missing-tab` when no browser tab of that id is on the canvas shown, `unavailable` when there is nothing to go back or forward to, when a blank tab is asked to reload, or the rule that refused the address. An address is refused outside HTTP and HTTPS, with a user name or password, or when it is the application itself.
 
+A conversation's `openatelier.chat/web` link opens in a browser tab under the same address rule as `open`, HTTP and HTTPS only.
+
 A command sent to a tab whose page is not shown at the time is not lost: the tab keeps it and carries it out once its page is back.
 
 ## Understand the implementation
