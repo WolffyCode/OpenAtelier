@@ -50,6 +50,7 @@ export type PendingSink = (session: SessionId, ref: SessionRef, requests: readon
  */
 const ENDPOINTS: Partial<Record<Capability, readonly string[]>> = {
   send: ['session/prompt', 'fileUploads/upload'], cancel: ['session/cancel'], rename: ['session/rename'],
+  archive: ['workspace/archiveSession'],
 }
 
 const BUSY: ReadonlySet<SessionEntry['status']> = new Set(['running', 'needs-input'])
@@ -404,10 +405,10 @@ export class AgentSessions implements SessionSource {
     setArchived: (sessionId: SessionId, archived: boolean): Promise<void> => this.setArchived(sessionId, archived),
   }
 
-  /** Put a Session away or bring it back; the index tells when it happened. */
+  /** Put a Session away or bring it back; the index tells when it happened. A subagent is never put away for its owner. */
   async setArchived(sessionId: SessionId, archived: boolean): Promise<void> {
     const { oaSessionIndex } = this.ctx.remote
-    const ref = this.refOf(sessionId)
+    const ref: SessionRef = { hostId: this.hostId, id: toOaSessionId(sessionId) }
     const result = await (archived ? oaSessionIndex.archive(ref) : oaSessionIndex.unarchive(ref))
     if (!result.ok) throw explained(result.error, this.translate)
   }
