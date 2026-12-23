@@ -1,0 +1,24 @@
+/** The cards of the commands a turn ran, after its reply. */
+import { useMemo, type ReactNode } from 'react'
+import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { CardBoundary } from './CardBoundary.tsx'
+import type { CardPlaceInjected } from './FenceCard.tsx'
+
+const NO_MESSAGES: readonly string[] = []
+
+/**
+ * Draw one card for each kind of command the turn ran.
+ * @param props - the turn and the kinds of cards.
+ * @returns the cards; nothing for a turn without such commands.
+ */
+export function TurnCards({ turn, useCardReader, actions }:
+PropsRuntime<'conversation.chat.turnTail'> & InjectFace<CardPlaceInjected>): ReactNode {
+  const reader = useCardReader(value => value)
+  const runs = turn.data.get('oaChatCards')?.runs
+  const cards = useMemo(() => runs === undefined ? [] : reader.readCommands(runs), [reader, runs])
+  return cards.map(card => (
+    <CardBoundary key={card.id} cardId={card.id} fallback={null}>
+      {card.draw({ actions, isWriting: false, laterMessages: NO_MESSAGES })}
+    </CardBoundary>
+  ))
+}
