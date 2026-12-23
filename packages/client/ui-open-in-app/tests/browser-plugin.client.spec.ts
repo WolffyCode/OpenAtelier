@@ -72,7 +72,6 @@ async function bench() {
       'sidebar.right.tab.document.actions': { kind: 'list', scope: 'root' },
       'sidebar.right.tab.document.unpreviewable': { kind: 'list', scope: 'root' },
       'deliverables.file.actions': { kind: 'list', scope: 'session' },
-      'deliverables.review.file.actions': { kind: 'list', scope: 'session' },
       'shell.overlay': { kind: 'list', scope: 'root' },
       'contextMenu.icon': { kind: 'keyed', scope: 'root', inline: true },
     },
@@ -368,15 +367,15 @@ describe('open-in-app browser half', () => {
     expect(refresh?.aborted).toBe(true)
   })
 
-  it('injects the announcement seat into the delivery entries and releases every entry with the fiber', async () => {
+  it('injects the announcement seat into the delivery entry and releases every entry with the fiber', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ apps: [] }), { status: 200 })))
     const { ctx, fiber } = await bench()
-    const entry = ctx.slots.entries('deliverables.review.file.actions')[0]
+    const entry = ctx.slots.entries('deliverables.file.actions')[0]
     const face = (entry?.inject as () => OpenTargetReporter & Record<string, unknown>)()
     face.report({ kind: 'failed', failure: 'revealError' })
     expect(toastSource(ctx).hooks.toast.getSnapshot()).toEqual({ kind: 'failed', failure: 'revealError', seq: 1 })
     await fiber.dispose()
-    expect(ctx.slots.entries('deliverables.review.file.actions')).toHaveLength(0)
+    expect(ctx.slots.entries('deliverables.file.actions')).toHaveLength(0)
     expect(ctx.slots.entries('shell.overlay')).toHaveLength(0)
   })
 
