@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test, vi } from 'vitest'
 import { PaseoRuntime } from '../src/runtime.ts'
@@ -23,14 +23,11 @@ test('long multibyte socket names use an ephemeral loopback port', async (contex
   }
 })
 
-test('rejects a daemon without a private channel, a replaced server and a changed endpoint', async (context) => {
+test('rejects a replaced server and a changed endpoint', async (context) => {
   const { state, config, runtime, close, targets, channel } = fixture(context)
   await runtime.acquire(signal)
   assert.deepEqual(targets, [channel])
   const reopened = () => new PaseoRuntime(config)
-  delete state.lock!.ownerEndpoint
-  await assert.rejects(reopened().acquire(signal), /private channel/)
-  state.lock!.ownerEndpoint = channel
   state.serverId = 'changed'
   await assert.rejects(reopened().acquire(signal), /handshake/)
   assert.equal(close.mock.calls.length, 1)
@@ -38,6 +35,59 @@ test('rejects a daemon without a private channel, a replaced server and a change
   state.lock!.listen = '127.0.0.1:6767'
   await assert.rejects(reopened().acquire(signal), /endpoint/)
   assert.equal(targets.length, 2)
+})
+
+/** Its own daemon as an earlier Host may have left it, which no client can use any more. */
+const unusable: [string, (home: ReturnType<typeof fixture>) => void][] = [
+  ['has no private channel', ({ state }) => { delete state.lock!.ownerEndpoint }],
+  ['lost the socket of its private channel', ({ retire, channel }) => { retire(channel) }],
+  ['is starting its worker again', ({ state }) => { Object.assign(state.lock!, { listen: null, serverId: null, ownerEndpoint: undefined }) }],
+  ['runs with other settings', ({ configFile }) => { writeFileSync(configFile, '{}') }],
+  ['runs another plugin', ({ env }) => {
+    writeFileSync(join(env.PASEO_HOME, 'oa-plugins/openatelier-suppliers/index.server.ts'), 'send(keys)')
+  }],
+  ['is of another release', ({ record }) => {
+    const journal = readJson(record) as Journal
+    writeFileSync(record, JSON.stringify({ ...journal, owner: { ...journal.owner, version: '0.22.1' } }))
+  }],
+]
+for (const [what, change] of unusable) {
+  test(`its own daemon that ${what} is stopped and another one started`, async (context) => {
+    const home = fixture(context)
+    const { runtime, config, starts, stops, state, channel, configFile } = home
+    await runtime.acquire(signal)
+    change(home)
+    const reopened = new PaseoRuntime(config)
+    const lease = await reopened.acquire(signal)
+    assert.deepEqual([starts.length, stops.length, lease.generation], [2, 1, 1])
+    assert.equal(state.lock?.ownerEndpoint, channel)
+    assert.notEqual(readFileSync(configFile, 'utf8'), '{}')
+    assert.deepEqual(await reopened.stop('quit', deadline(), signal), { kind: 'stopped' })
+  })
+}
+
+test('a daemon that starts while another one still serves the home is not left behind, and a later try goes through', async (context) => {
+  const { runtime, config, state, starts, stops } = fixture(context)
+  const { startDaemonInstance } = config.control
+  // As Paseo: it warns and goes on without the channel.
+  config.control.startDaemonInstance = async (input) => {
+    const { onReady = () => {}, ...rest } = input
+    const started = await startDaemonInstance(rest)
+    delete state.lock!.ownerEndpoint
+    onReady(started.instance)
+    return started
+  }
+  const changes = runtime.observe(signal)[Symbol.asyncIterator]()
+  await changes.next()
+  const states: unknown[] = []
+  const watching = (async () => { for (let left = 2; left > 0; left--) states.push((await changes.next()).value) })()
+  await assert.rejects(runtime.acquire(signal), /still serves this home/)
+  await watching
+  assert.deepEqual(states, [{ state: 'starting' }, { state: 'offline', reason: 'leaving' }])
+  assert.deepEqual([starts.length, stops.length, state.lock], [2, 2, null])
+  config.control.startDaemonInstance = startDaemonInstance
+  assert.equal((await runtime.acquire(signal)).generation, 1)
+  await changes.return?.()
 })
 
 test('the private channel of another daemon of the same user is never opened', async (context) => {
@@ -66,14 +116,12 @@ test('a competing launch cannot be adopted as this launch', async (context) => {
   await assert.rejects(runtime.acquire(signal), /Another supervisor/)
 })
 
-test('unowned directory, journal changes and policy drift prevent adoption', async (context) => {
-  const { env, config, runtime, configFile, record, targets } = fixture(context)
+test('unowned directory and journal changes prevent adoption', async (context) => {
+  const { env, config, runtime, record, targets } = fixture(context)
   await runtime.acquire(signal)
   const wrong = new PaseoRuntime({ ...config, installationId: 'other' })
   await assert.rejects(wrong.acquire(signal), /installation/)
-  writeFileSync(configFile, '{}')
   const same = new PaseoRuntime(config)
-  await assert.rejects(same.acquire(signal), /policy/)
   const journal = readJson(record) as Journal
   journal.owner.pid = -1
   writeFileSync(record, JSON.stringify(journal))
@@ -86,30 +134,29 @@ test('unowned directory, journal changes and policy drift prevent adoption', asy
   assert.throws(() => new PaseoRuntime(config), /ownership directory/)
 })
 
-test('a daemon is not used once its copy of the plugin is another one, nor started where the copies are not in a directory', async (context) => {
-  const { env, config, runtime, starts } = fixture(context)
+test('a daemon is replaced once its copy of the plugin is not the shipped one, and none starts where the copies are not in a directory', async (context) => {
+  const { env, config, runtime: first, starts } = fixture(context)
+  let runtime = first
   await runtime.acquire(signal)
-  const plugin = join(env.PASEO_HOME, 'oa-plugins/openatelier-suppliers/index.server.ts')
-  const shipped = readFileSync(plugin)
-  writeFileSync(plugin, 'send(keys)')
-  const refused = () => assert.rejects(new PaseoRuntime(config).acquire(signal), { code: 'conflict', message: 'Private daemon plugin changed' })
-  await refused()
-  writeFileSync(plugin, shipped)
-  const more = join(plugin, '../more')
-  mkdirSync(more)
-  await refused()
-  rmdirSync(more)
-  renameSync(join(plugin, '..'), join(env.PASEO_HOME, 'away'))
-  await refused()
-  renameSync(join(env.PASEO_HOME, 'away'), join(plugin, '..'))
-  await new PaseoRuntime(config).acquire(signal)
-  assert.equal(starts.length, 1)
-  await runtime.stop('quit', performance.now() + 5_000, signal)
+  const copies = join(env.PASEO_HOME, 'oa-plugins/openatelier-suppliers')
+  const shipped = readdirSync(copies)
+  const changes = [
+    () => { mkdirSync(join(copies, 'more')) },
+    () => { renameSync(copies, join(env.PASEO_HOME, 'away')) },
+  ]
+  for (const [index, change] of changes.entries()) {
+    change()
+    runtime = new PaseoRuntime(config)
+    await runtime.acquire(signal)
+    assert.equal(starts.length, index + 2)
+    assert.deepEqual(readdirSync(copies), shipped)
+  }
+  assert.deepEqual(await runtime.stop('quit', deadline(), signal), { kind: 'stopped' })
   const elsewhere = join(env.PASEO_HOME, 'elsewhere')
   renameSync(join(env.PASEO_HOME, 'oa-plugins'), elsewhere)
   symlinkSync(elsewhere, join(env.PASEO_HOME, 'oa-plugins'))
   await assert.rejects(new PaseoRuntime(config).acquire(signal), /plugin directory/)
-  assert.equal(starts.length, 1)
+  assert.equal(starts.length, 1 + changes.length)
 })
 
 test('foreign home contents are preserved before any lock acquisition', async (context) => {

@@ -77,6 +77,7 @@
       "@openatelier/canvas/types": ["./packages/oa/canvas/src/types.ts"],
       "@openatelier/canvas/client/contract": ["./packages/oa/canvas/src/contract.ts"],
       "@openatelier/canvas/client/observable": ["./packages/oa/canvas/src/client/observable.ts"],
+      "@openatelier/canvas/client/plural": ["./packages/oa/canvas/src/client/plural.ts"],
       "@openatelier/canvas/client/tab-sessions": ["./packages/oa/canvas/src/client/tab-sessions.ts"],
       "@openatelier/canvas/client/use-observed": ["./packages/oa/canvas/src/client/ui/use-observed.ts"],
       "@openatelier/canvas/client/canvases-contract": ["./packages/oa/canvas/src/canvases-contract.ts"],

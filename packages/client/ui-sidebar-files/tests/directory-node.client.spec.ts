@@ -125,9 +125,9 @@ describe('DirectoryNode', () => {
     const stream = await script.watches.forPath(ROOT)
     await stream.deliver('ready')
     // Whatever changed until then was told by nobody, and the failed listing cannot tell either.
-    await script.settle({ ok: false, error: new Error('gone for a moment') })
+    await script.settle({ ok: false, error: new RemoteError('gateway/internal', 'gone for a moment', {}) })
     await vi.waitFor(() => { expect(script.list).toHaveBeenCalledTimes(2) })
-    await script.settle({ ok: false, error: new Error('gone for good') })
+    await script.settle({ ok: false, error: new RemoteError('gateway/internal', 'gone for good', {}) })
     expect(script.outstanding()).toEqual([])
     expect(script.list).toHaveBeenCalledTimes(2)
   })

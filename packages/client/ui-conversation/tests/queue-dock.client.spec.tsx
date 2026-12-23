@@ -20,7 +20,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import {
   allowAllAccess, bindSnapshotSelector, conversationSnapshot, makeTranslate,
 } from '@deepseek-ai/dsh-client-test-runtime'
-import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
+import type { SessionStatus, SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { InputState } from '../src/client/contract/input.ts'
 import { zh } from '../src/client/locales.ts'
@@ -703,8 +703,9 @@ describe('QueueDock', () => {
   it('steers nothing while a request waits for the user', () => {
     const running = snapshotWith([row('i-wait', 'later')])
     const source = liveSession(running)
+    const pendingInteraction = { key: 'approval:1', kind: 'approval', sessionId: SID } as SessionStatus['pendingInteraction']
     const statuses: SessionStatusSnapshot = new Map([[SID, {
-      running: true, pendingInteraction: { key: 'approval:1', kind: 'approval', sessionId: SID }, completionUnread: false, completionFailed: false,
+      running: true, pendingInteraction, completionUnread: false, completionFailed: false,
     }]])
     const { getByLabelText } = render(
       <QueueDock {...kitFor(running)} useSession={source.useSession} useProjection={source.useProjection}

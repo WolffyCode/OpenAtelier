@@ -334,6 +334,9 @@ it('says why an agent cannot start, and nothing for one that can', () => {
   expect(problemOf({ ...ready, availability: 'not-connected' }, translate)).toBe('Not connected yet')
   expect(problemOf({ ...ready, availability: 'error', detail: 'broken' }, translate)).toBe('broken')
   expect(problemOf({ ...ready, login: 'signed-out' }, translate)).toBeUndefined()
+  expect(problemOf({ ...ready, availability: 'unreachable' }, translate)).toBe('Cannot be reached')
+  expect(problemOf({ ...ready, availability: 'unreachable', unreachable: 'leaving' }, translate))
+    .toBe('Cannot be reached: the earlier one has not ended yet. Check again in a minute')
 })
 
 it('says what is wrong with a connection, and nothing for one that is fine', () => {

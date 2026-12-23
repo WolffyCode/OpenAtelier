@@ -136,7 +136,7 @@ function row(id: string): InboxState['next-turn'][number] {
 
 /** The status of a Session that waits for an approval. */
 function awaiting(): Map<SessionId, SessionStatus> {
-  const pendingInteraction = { key: 'approval:1', kind: 'approval', sessionId: SID }
+  const pendingInteraction = { key: 'approval:1', kind: 'approval', sessionId: SID } as SessionStatus['pendingInteraction']
   return new Map([[SID, { running: true, pendingInteraction, completionUnread: false, completionFailed: false }]])
 }
 

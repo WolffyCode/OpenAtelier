@@ -12,7 +12,7 @@ import {
   allowAllAccess, bindSnapshotSelector, makeTranslate, RemoteError, sessionSnapshot as sessionFixture,
 } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
+import type { SessionStatus, SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
@@ -672,7 +672,7 @@ describe('ConversationRoot resident composer', () => {
     const seat = b.view.container.querySelector('[data-composer-seat]')
     if (seat === null) throw new Error('no composer seat')
     const ask = (key: string) => {
-      const pendingInteraction = { key, kind: 'approval', sessionId: SID }
+      const pendingInteraction = { key, kind: 'approval', sessionId: SID } as SessionStatus['pendingInteraction']
       const status = { running: true, pendingInteraction, completionUnread: false, completionFailed: false }
       act(() => { b.sessionStatus.set(new Map([[SID, status]])) })
     }

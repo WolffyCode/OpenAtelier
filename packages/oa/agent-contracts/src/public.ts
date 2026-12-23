@@ -158,6 +158,13 @@ export interface PersonaEntry extends Choice {
    */
   readonly mayActUnasked?: true
 }
+/**
+ * Why the background process of an agent cannot be reached. A refresh tries again. `leaving`: an earlier one of the same data
+ * directory has not ended yet, which it does within a minute. `not-ours`: what is in that directory was not made by this
+ * installation, so it was left alone. `failed`: it did not start or did not answer.
+ */
+export type Unreachable = 'leaving' | 'not-ours' | 'failed'
+
 /** Options and capabilities currently available for creation. */
 export interface AgentEntry {
   readonly hostId: HostId
@@ -171,6 +178,8 @@ export interface AgentEntry {
   readonly embedded?: true
   readonly availability: Availability
   readonly version?: string
+  /** Why it is `unreachable`, once an attempt to reach it failed. */
+  readonly unreachable?: Unreachable
   readonly login: Login
   readonly detail?: string
   /** The official connection first. */
