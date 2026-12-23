@@ -1,12 +1,14 @@
-import { useCallback, useMemo, useState } from 'react'
+import { Fragment, useCallback, useMemo, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
+import { isAbsoluteWorkspacePath, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { parseAnsiLines, type AnsiLine } from './ansi.ts'
 import { headTailCap } from './head-tail-cap.ts'
 import { useClipboardCopy } from './use-clipboard-copy.ts'
 import { Pill } from './Pill.tsx'
 import { StateDot, type StateDotState } from './StateDot.tsx'
 import css from './TerminalBlock.module.css'
-import { linkedText } from './markdown/render.tsx'
+import { literalLinks, type LiteralLink } from './markdown/literal-links.ts'
+import { renderLiteralLink } from './markdown/render.tsx'
 import { CommandText } from './CommandText.tsx'
 
 /** Output lines shown before the height cap collapses the middle. */
@@ -154,16 +156,59 @@ function runState(
   return { state: 'done', label: labels.done }
 }
 
+/** Commands that may print paths relative to another directory than the one they were started in. */
+const LEAVES_DIRECTORY = /(?:^|[\s;&|(])(?:cd|pushd|popd|chdir)(?=$|\s)|\s(?:-C|-r|--(?:cwd|dir|prefix|filter|recursive))(?=$|[\s=])/u
+
 /**
- * Render one parsed output line. Runs without SGR state render as bare text,
- * so uncolored output carries no span wrappers.
+ * The directory a command's relative output paths start from.
+ * @param command - the command that ran.
+ * @param cwd - where it was started.
+ * @returns the directory; undefined when it is not known for sure.
+ */
+function outputDirectory(command: string, cwd: string | undefined): string | undefined {
+  const isKnown = cwd !== undefined && isAbsoluteWorkspacePath(cwd) && !LEAVES_DIRECTORY.test(command)
+  return isKnown ? cwd : undefined
+}
+
+/** The file link with its path from the root, so that it names what the command meant; undefined when that is unknown. */
+function rootedLink(link: LiteralLink, directory: string | undefined): LiteralLink | undefined {
+  if (link.kind === 'url' || isAbsoluteWorkspacePath(link.path)) return link
+  return directory === undefined ? undefined : { ...link, path: resolveWorkspacePath(directory, link.path) }
+}
+
+/** The part of a line between two offsets, in its runs' own styles; an unstyled run is bare text. */
+function renderRuns(line: AnsiLine, start: number, end: number): ReactNode[] {
+  const parts: ReactNode[] = []
+  let offset = 0
+  for (const span of line) {
+    const text = span.text.slice(Math.max(0, start - offset), Math.max(0, end - offset))
+    if (text !== '') parts.push(span.style === undefined ? text : <span key={offset} style={span.style}>{text}</span>)
+    offset += span.text.length
+  }
+  return parts
+}
+
+/**
+ * Render one parsed output line. Links are looked for in the line's plain text, since tools color a path and its
+ * position differently, and the colors are kept inside them.
  * @param line - the line's styled runs.
+ * @param directory - what relative paths start from; without it they are not links.
  * @returns the line's children.
  */
-function renderLine(line: AnsiLine) {
-  return line.map((span, index) => span.style === undefined
-    ? linkedText(span.text)
-    : <span key={index} style={span.style}>{linkedText(span.text)}</span>)
+function renderLinkedLine(line: AnsiLine, directory: string | undefined): ReactNode[] {
+  const text = line.map(span => span.text).join('')
+  const parts: ReactNode[] = []
+  let cursor = 0
+  for (const found of literalLinks(text)) {
+    const link = rootedLink(found, directory)
+    if (link === undefined) continue
+    parts.push(
+      <Fragment key={`text-${cursor}`}>{renderRuns(line, cursor, link.start)}</Fragment>,
+      renderLiteralLink(link, renderRuns(line, link.start, link.end), link.start),
+    )
+    cursor = link.end
+  }
+  return [...parts, ...renderRuns(line, cursor, text.length)]
 }
 
 /**
@@ -202,6 +247,8 @@ export function TerminalBlock({
       && last.every(span => span.text === '')
     return terminated ? parsed.slice(0, -1) : parsed
   }, [text])
+  const directory = outputDirectory(command, cwd)
+  const renderLine = (line: AnsiLine) => renderLinkedLine(line, directory)
   const [expanded, setExpanded] = useState(false)
   // The raw output (or the caller's override), never the rendered tree: the
   // prompt line and the status pill are chrome the user did not run.

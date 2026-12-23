@@ -1477,6 +1477,13 @@
 | 0327-DL7 | `packages/api/terminal-controller/README.md` | 说明 prefill |
 | 0327-DL7 | `packages/api/terminal-controller/README.zh.md` | 说明 prefill |
 | 0327-DL7 | `packages/api/terminal-controller/README.i18n.yaml` | 中英配对记录 |
+| 0327-DL8 | `packages/client/ui-primitives/src/client/markdown/literal-links.ts` | 从原文认出完整的网址、IP 加端口和带行号的路径 |
+| 0327-DL8 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 正文和行内代码用同一套识别，不做百分号解码 |
+| 0327-DL8 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 按整行认再套颜色，相对路径按命令目录拼 |
+| 0327-DL8 | `packages/client/ui-primitives/tests/literal-links.client.spec.tsx` | 识别规则、目录、颜色和超长行 |
+| 0327-DL8 | `packages/client/ui-primitives/README.md` | 说明识别规则 |
+| 0327-DL8 | `packages/client/ui-primitives/README.zh.md` | 说明识别规则 |
+| 0327-DL8 | `packages/client/ui-primitives/README.i18n.yaml` | 中英配对记录 |
 
 ## 定制
 

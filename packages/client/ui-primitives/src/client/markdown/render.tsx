@@ -25,6 +25,7 @@ import { normalizeUri } from 'micromark-util-sanitize-uri'
 import type { CodeToolbarLabels } from '../CodeToolbar.tsx'
 import { FenceCodeBlock, FenceMathBlock } from './FenceBlocks.tsx'
 import { isExplicitFilePath, parseFileLink } from './file-link.ts'
+import { isFileName, literalLinks, type LiteralLink } from './literal-links.ts'
 import { renderTexToReact } from './katex.tsx'
 import type {} from './math.ts'
 import { LinkIconMedium, classifyLinkPath } from '../LinkIcon.tsx'
@@ -589,39 +590,31 @@ function anchorWrapsOnlyImages(children: Md.PhrasingContent[]): boolean {
   return children.length > 0 && children.every(child => child.type === 'image' || child.type === 'imageReference')
 }
 
-// Match complete diagnostic positions and local development links, never a path inside a URL.
-const LOCATION
-  = /(?:^|(?<=[\s(，：]))(?:localhost:\d{1,5}(?:\/[^\s)<>]*)?|(?:[a-z]:)?[\p{L}\p{N}_.@/\\-]+\.[\w-]+:\d+(?::\d+)?)(?=$|[\s),:。，；])/giu
-const FILE_TOKEN
-  = /^(?:\.{0,2}\/|[\p{L}\p{N}_@.-]+\/)[^\s:<>]+$|^[\p{L}\p{N}_-]+\.(?:tsx?|jsx?|py|go|rs|java|json|md|pdf|png|jpe?g|svg|webp)$/iu
-
 /**
- * Preserve the spelling of file positions and localhost links in prose and command output.
- * @param text - a literal text run.
- * @param inline - a complete inline code token may also name a file without a line.
- * @returns the original text with navigable locations where the surrounding view supports them.
+ * Render one literal link found in a text.
+ * @param link - where it leads.
+ * @param children - the text it covers, styled as its surroundings are.
+ * @param key - identity among its siblings.
+ * @returns the link, or only its text where the surrounding view cannot open it.
  */
-export function linkedText(text: string, inline = false): ReactNode {
-  if (inline && FILE_TOKEN.test(text)) {
-    const file = parseFileLink(text)
-    if (file) return <MarkdownFileLink file={file} glyph={false}>{[text]}</MarkdownFileLink>
-  }
-  if (!text.includes(':')) return text
+export function renderLiteralLink(link: LiteralLink, children: ReactNode[], key: Key): ReactNode {
+  if (link.kind === 'url') return renderSafeLink(link.href, children, key, false)
+  const file = { path: link.path, ...link.line === undefined ? {} : { line: link.line } }
+  return <MarkdownFileLink key={key} file={file} glyph={false}>{children}</MarkdownFileLink>
+}
+
+/** Keep the spelling of a text while what it names can be opened; a complete inline code token may name a file alone. */
+function linkedText(text: string, inline = false): ReactNode {
+  if (inline && isFileName(text)) return renderLiteralLink({ start: 0, end: text.length, kind: 'file', path: text }, [text], 'file')
+  // In a command written as inline code an address is an argument, so there only a whole token is one to open.
+  const links = literalLinks(text).filter(({ kind, start, end }) => !inline || kind === 'file' || end - start === text.length)
+  if (links.length === 0) return text
   const parts: ReactNode[] = []
   let cursor = 0
-  for (const match of text.matchAll(LOCATION)) {
-    const token = match[0]
-    const start = match.index
-    parts.push(text.slice(cursor, start))
-    if (/^localhost:/iu.test(token)) {
-      parts.push(renderSafeLink('http://' + token, [token], start, false))
-    } else {
-      const file = parseFileLink(token)
-      parts.push(file ? <MarkdownFileLink key={start} file={file} glyph={false}>{[token]}</MarkdownFileLink> : token)
-    }
-    cursor = start + token.length
+  for (const link of links) {
+    parts.push(text.slice(cursor, link.start), renderLiteralLink(link, [text.slice(link.start, link.end)], link.start))
+    cursor = link.end
   }
-  if (!cursor) return text
   parts.push(text.slice(cursor))
   return parts
 }
