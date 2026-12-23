@@ -235,7 +235,7 @@ describe('keyboard (图 24)', () => {
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('ArrowUp')
     await expect.poll(() => row.getAttribute('data-focused')).toBe('true')
-    await expect.poll(() => row.getAttribute('data-opened')).toBe('true')
+    await expect.poll(() => row.getAttribute('data-lit')).toBe('true')
     await shoot(page, '24-键盘')
     await page.close()
   })
@@ -622,7 +622,8 @@ describe('child conversations (28–30e)', () => {
     const expected = [16, 16, '4px', '1px', 'rgb(113, 122, 135)', 12, 12, 2, 2]
     expect(await metrics()).toEqual(expected)
     expect(await rowNamed(page, writer).locator('[data-logical=true]').count()).toBe(0)
-    if (name === '29-打开') expect(await rowNamed(page, '测试员：跑端到端').getAttribute('data-opened')).toBe('true')
+    // One that is open on the canvas looks like the others.
+    if (name === '29-打开') expect(await page.locator('[data-lit=true]').count()).toBe(0)
     await shoot(page, name)
     await icon.hover()
     expect(await metrics()).toEqual(expected)

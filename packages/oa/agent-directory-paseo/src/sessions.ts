@@ -175,6 +175,7 @@ export function nativeSession(definition: PaseoAgent, agent: AgentSnapshot, inst
     title: agent.title ?? '',
     cwd: agent.cwd,
     updatedAt: Date.parse(agent.updatedAt),
+    lastPromptAt: Date.parse(agent.lastUserMessageAt ?? agent.createdAt),
     archived,
     unread,
     reachable,

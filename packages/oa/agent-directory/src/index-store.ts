@@ -44,7 +44,7 @@ const capabilities = Object.keys({
 } satisfies Record<Capability, true>) as [Capability, ...Capability[]]
 const binding = z.strictObject({
   id: sessionId, native: z.strictObject({ ...route, id: identifier<NativeId>() }),
-  agentId, cwd, title: z.string(), updatedAt: z.number(), archived: z.boolean(), unread: z.boolean(),
+  agentId, cwd, title: z.string(), updatedAt: z.number(), lastPromptAt: z.number().optional(), archived: z.boolean(), unread: z.boolean(),
   reachable: z.boolean(), removed: z.boolean(),
   supplierId: identifier<SupplierId>().optional(), modelId: z.string().optional(), modeId: z.string().optional(),
   status: z.enum(['idle', 'running', 'needs-input', 'error', 'closed']),

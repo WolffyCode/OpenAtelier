@@ -212,7 +212,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
           ...(missing.has(id) ? { missingParent: true } : {}),
           ...(owner ? { restoreOwner: { id: owner.id, title: owner.title } } : {}),
           title: session.title, path: pathOf(id), depth, checked: false, hits: titleHits.get(id) ?? [],
-          opened: opened.has(id), pinned: isPinned, aggregate, quick,
+          pinned: isPinned, aggregate, quick,
           priority: unfold ? activityOf(session.status).priority : aggregate.priority,
           ...(children ? { expanded: unfold } : {}),
           ...(time === undefined || (!archive && !preferences.showTime) ? {} : { time }),

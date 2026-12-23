@@ -94,6 +94,8 @@ class Conversation {
   /** Subagents and commands beside the turn. */
   tasks = []
   title = ''
+  /** When it was last sent a message, or was made. */
+  lastPromptAt = Date.now()
   /** Its id at the agent. The second conversation is the one that goes on from the first or from the terminal. */
   native = { provider: key, instance, id: 'one' }
   directories = []
@@ -123,7 +125,7 @@ class Conversation {
 
   entry() {
     return {
-      native: this.native, claimedId: this.id, agentId, title: this.title, cwd: this.cwd, supplierId: this.supplierId ?? 'own', modelId: this.modelId, modeId: this.modeId, updatedAt: Date.now(), archived: this.archived, unread: this.unread,
+      native: this.native, claimedId: this.id, agentId, title: this.title, cwd: this.cwd, supplierId: this.supplierId ?? 'own', modelId: this.modelId, modeId: this.modeId, updatedAt: Date.now(), lastPromptAt: this.lastPromptAt, archived: this.archived, unread: this.unread,
       reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', 'archive', 'unarchive', 'earlier', 'reconcile', 'configure', 'queue', 'follow-task', 'stop-task', 'archive-task',
         ...this.status === 'idle' ? [] : ['steer'], ...this.isReversible && this.status === 'idle' ? ['rewind-conversation', 'rewind-files', 'fork', 'add-directory'] : [], ...this.unread ? ['mark-read'] : []],
     }
@@ -207,6 +209,7 @@ class Conversation {
 
   /** Put a message in the conversation; `steered` joins the turn that runs. */
   take({ messageId, prompt }, steered) {
+    this.lastPromptAt = Date.now()
     this.stopped = false
     this.emit({ kind: 'state', state: { queueHeld: false } })
     if (!steered) this.turn += 1

@@ -272,7 +272,7 @@
     background: var(--v-hover);
   }
 }
-.row[data-opened='true'] {
+.row[data-lit='true'] {
   background: var(--v-wash-4);
 }
 /* The row a menu was opened on gets a ring and keeps its selection (3.2). */

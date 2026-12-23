@@ -28,16 +28,16 @@ const WARN_ICON_PX = 13
 /** What every row needs from the list around it. */
 export interface RowEnv {
   readonly selecting: boolean
-  readonly detaching: string | undefined
   readonly t: Translate
   readonly projects: TreeSnapshot['projects']
   readonly searching: boolean
-  readonly searchSelection: TreeKey | null
   readonly archived: boolean
   readonly showProject: boolean
   readonly now: number
   /** The keyboard's row, while the list has the keyboard. */
   readonly focus: TreeKey | null
+  /** The one lit row: last pressed or reached with the keys, or the one being renamed or taken out of its parent. */
+  readonly lit: TreeKey | null
   /** The row a menu is open on. */
   readonly editing: TreeSnapshot['editing']
   readonly menuOn: TreeKey | null
@@ -172,6 +172,7 @@ function rowFlags(row: TreeRow, env: RowEnv) {
   return {
     'data-key': row.key,
     'data-focused': env.focus === row.key,
+    'data-lit': env.lit === row.key,
     'data-menu-open': env.menuOn === row.key,
     'data-has-actions': !env.selecting && row.quick.length > 0,
     'data-flash': env.flashing === row.key,
@@ -236,7 +237,7 @@ function ProjectRow({ row, env }: { readonly row: RowOf<'project'>; readonly env
   const isOpen = row.expanded === true
   if (env.editing?.key === row.key) {
     return (
-      <div className={css.row} data-opened="true" {...rowFlags(row, env)}>
+      <div className={css.row} {...rowFlags(row, env)}>
         <span className={css.icon} data-drag-icon=""><TreeIcon role={isOpen ? 'folderOpen' : 'folder'} size={ROW_ICON_PX} /></span>
         <NameField env={env} editing={env.editing} />
       </div>
@@ -316,7 +317,7 @@ function NodeRow({ row, env, isUnderProject }: {
   const style = { '--level': level } as CSSProperties
   if (env.editing?.key === row.key) {
     return (
-      <div className={`${css.row} ${css.node}`} style={style} data-under-project={isUnderProject} data-opened="true" {...rowFlags(row, env)}>
+      <div className={`${css.row} ${css.node}`} style={style} data-under-project={isUnderProject} {...rowFlags(row, env)}>
         <Guides level={level} />
         <span className={css.chevronSlot} />
         <span className={css.icon} data-drag-icon=""><CliIcon cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
@@ -330,7 +331,6 @@ function NodeRow({ row, env, isUnderProject }: {
       style={style}
       data-child={child}
       data-checked={row.checked}
-      data-opened={env.searching ? row.key === env.searchSelection : row.opened || (session && session.id === env.detaching)}
       data-under-project={env.archived || isUnderProject}
       onMouseEnter={(event) => { env.rest(row.key, event.currentTarget) }}
       onMouseLeave={() => { env.rest(null, null) }}

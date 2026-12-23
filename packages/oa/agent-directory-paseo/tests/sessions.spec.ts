@@ -53,12 +53,23 @@ test('a daemon agent maps to the native view with its claimed id and recovery st
   })
   assert.deepEqual(nativeSession(scripted, agent, instance), {
     native: ref('agent-1'), claimedId: 'oa-9', agentId: scripted.id, title: 'Fix it', cwd,
-    updatedAt: Date.parse('2026-12-15T00:00:01.000Z'), archived: true, unread: true, reachable: true,
+    updatedAt: Date.parse('2026-12-15T00:00:01.000Z'), lastPromptAt: Date.parse('2026-12-15T00:00:00.000Z'), archived: true, unread: true, reachable: true,
     status: 'idle', supplierId: 'official', modelId: 'opus', modeId: 'default', recovery: 'ready',
     actions: ['follow', 'earlier', 'search', 'follow-task', 'fork', 'rename', 'unarchive', 'mark-read'],
   })
   const bare = nativeSession(scripted, agentSnapshot({ model: null, currentModeId: null, metadata: { 'oa.sessionId': 7 } }), instance)
   assert.deepEqual([bare?.title, 'claimedId' in bare!, 'modelId' in bare!, 'modeId' in bare!], ['', false, false, false])
+})
+
+test('the time of the last message is the user\'s own, whatever else changes the agent', () => {
+  const at = (minute: number) => `2026-12-15T00:0${String(minute)}:00.000Z`
+  const shown = (patch: Parameters<typeof agentSnapshot>[0]) => (
+    nativeSession(scripted, agentSnapshot({ createdAt: at(1), ...patch }), instance)?.lastPromptAt
+  )
+  assert.equal(shown({ lastUserMessageAt: at(3), updatedAt: at(4) }), Date.parse(at(3)))
+  assert.equal(shown({ lastUserMessageAt: at(3), updatedAt: at(9), title: 'Renamed', archivedAt: at(9) }), Date.parse(at(3)))
+  // None sent yet, as in one taken over from the terminal.
+  assert.equal(shown({ lastUserMessageAt: null, updatedAt: at(9) }), Date.parse(at(1)))
 })
 
 const reads = ['follow', 'earlier', 'search', 'follow-task', 'fork']

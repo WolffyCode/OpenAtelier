@@ -177,8 +177,9 @@ export class AgentSessions implements SessionSource {
   adopt(ref: SessionRef, choice: AgentChoice & Pick<SessionEntry, 'origin'>, cwd: string): SessionId {
     const id = toDshSessionId(ref.id)
     if (this.listed.has(id)) return id
+    const now = Date.now()
     const entry: SessionEntry = {
-      ...choice, ref, cwd, title: '', updatedAt: Date.now(), archived: false, unread: false, reachable: true, status: 'idle',
+      ...choice, ref, cwd, title: '', updatedAt: now, lastPromptAt: now, archived: false, unread: false, reachable: true, status: 'idle',
       recovery: 'ready', actions: ['follow', 'send'],
     }
     this.adopted.set(id, entry)
@@ -260,7 +261,9 @@ export class AgentSessions implements SessionSource {
       sessionId, agentAvailable: entry.reachable, updatedAt: entry.updatedAt, running: BUSY.has(entry.status), blank: false, cwd: entry.cwd,
       projections: {
         kind: 'sequenced', asOfSeq: this.nextMark(),
-        values: { ...entry.title === '' ? {} : { title: entry.title }, ...todos === undefined ? {} : { todos },
+        values: {
+          ...entry.title === '' ? {} : { title: entry.title },
+          sessionListMetadata: { blank: false, lastPromptAt: entry.lastPromptAt ?? null }, ...todos === undefined ? {} : { todos },
           ...imageLimits === undefined ? {} : { imageLimits },
           ...queue === undefined ? {} : { inbox: inboxOf(queue, message => this.requests.get(message)) },
         },

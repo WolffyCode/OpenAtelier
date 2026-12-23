@@ -396,6 +396,7 @@ export interface SessionEntry {
     readonly title: string;
     readonly cwd: string;
     readonly updatedAt: number;
+    readonly lastPromptAt?: number;
     readonly archived: boolean;
     readonly unread: boolean;
     readonly reachable: boolean;
