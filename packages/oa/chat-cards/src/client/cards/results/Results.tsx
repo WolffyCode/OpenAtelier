@@ -1,6 +1,8 @@
 /** Grouped tests, diagnostics and traces. */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { AgentSessionsService } from '@openatelier/chat-agent-sessions/client/service'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChatCard, ChatCardProps } from '../../../contract.ts'
+import { plainOutput } from '../../model/command-line.ts'
 import { readJson } from '../../model/json.ts'
 import { CardFrame, CardHead, CardButton, CodeSlice, FlashButton, OnceButton, Panes, PlaceLink, Tag } from '../../view/parts/index.ts'
 import type { CardState, PaneGroup } from '../../view/parts/index.ts'
@@ -9,8 +11,45 @@ import css from './results.module.css'
 
 type Props = ChatCardProps<Report, 'oaResults'>
 
-function Results(props: Props) {
-  const { actions, data } = props
+type Replay = AgentSessionsService['replayTests']
+
+function Results(props: Props & { replay: Replay }) {
+  const { actions, data, replay, run, sessionId, t } = props
+  const running = useRef<AbortController | undefined>(undefined)
+  const [allowed, allow] = useState(false)
+  const [status, setStatus] = useState<'running'|'stopped'|'unavailable'|'mock'>()
+  const [manual, replace] = useState<Report>()
+  const call = data.kind === 'tests' ? run?.callId : undefined
+  useEffect(() => {
+    allow(false)
+    if (!call) return
+    const probe = new AbortController()
+    void replay(sessionId,call,false,probe.signal).then((answer) => {
+      if (!probe.signal.aborted) allow(answer !== null)
+    }, () => { allow(false) })
+    return () => { probe.abort(); running.current?.abort() }
+  }, [sessionId,call,replay])
+  const again = useCallback(() => {
+    if (!call) return
+    if (running.current) { running.current.abort(); return }
+    const scope = new AbortController()
+    running.current = scope
+    setStatus('running')
+    const execute = async () => {
+      const result = await replay(sessionId,call,true,scope.signal)
+      if (scope.signal.aborted || result === null) return undefined
+      if (data.file) return actions.projectContent(data.file,'report',scope.signal)
+      return plainOutput(result)
+    }
+    void execute().catch(() => undefined).then((output) => {
+      running.current = undefined
+      if (scope.signal.aborted) { setStatus('stopped'); return }
+      const next = output && report('tests',output)
+      if (!next) { setStatus('unavailable'); return }
+      replace(next)
+      setStatus('mock')
+    })
+  }, [sessionId,call,replay,data.file,actions])
   const [loaded, load] = useState<Report>()
   useEffect(() => {
     if (!data.file) return
@@ -20,9 +59,11 @@ function Results(props: Props) {
     }, () => { if (!controller.signal.aborted) load(undefined) })
     return () => { controller.abort() }
   }, [actions, data])
-  const result = data.file ? loaded : data
+  const result = manual ?? (data.file ? loaded : data)
   if (!result) return null
-  return <Summary {...props} data={result} key={props.run?.callId} />
+  const button = status === 'running' ? t('stop') : t('repeat')
+  const repeat = allowed && <CardButton label={button} onPress={again} />
+  return <Summary {...props} data={result} repeat={repeat} status={status && t(status)} key={props.run?.callId} />
 }
 
 function Request({ message, label, sent, actions }: { message: string; label: string; sent: string; actions: Props['actions'] }) {
@@ -30,7 +71,7 @@ function Request({ message, label, sent, actions }: { message: string; label: st
   return <OnceButton label={label} kind="primary" sentLabel={sent} onSend={send} />
 }
 
-function Summary(props: Props) {
+function Summary(props: Props & { repeat: React.ReactNode; status: string | undefined }) {
   const { data, actions, t, sessionId, run } = props
   const { rows, kind, counts } = data
   const isTest = kind === 'tests'
@@ -63,6 +104,7 @@ function Summary(props: Props) {
       const bad = entries.some(({ row }) => row.state === 'failed')
       if (isTest && rows.length > 100 && !bad && entries.every(e => e.row.state === 'passed')) { more++; continue }
       const shown = entries.filter(e => !isTest || rows.length <= 100 || e.row.state !== 'passed')
+      if (props.status) facts.push({ state:'running', text:props.status })
       let label = key
       if (isTest) label = key.split('/').at(-1) ?? key
       else if (isStack) label = t(key === 'lib' ? 'lib' : 'ours')
@@ -102,7 +144,8 @@ function Summary(props: Props) {
   if (data.error) title = data.error
   const parts = [{ state:'failed',count:failed },{ state:'warning',count:warnings },
     { state:'passed',count:passed },{ state:'skipped',count:skipped }] as const
-  const facts = parts.filter(p => p.count && p.state !== 'failed').map(p => ({ state:p.state, text:`${p.count} ${t(p.state)}` }))
+  const facts: { state: CardState; text: string }[] = parts.filter(p => p.count && p.state !== 'failed').map(p => ({ state:p.state, text:`${p.count} ${t(p.state)}` }))
+  if (props.status) facts.push({ state:'running', text:props.status })
   let label = t('fixAll')
   let message = t('repairAll',{ n: total })
   if (many && auto) { label = t('auto',{ n:auto }); message = t('autoFix',{ n:auto }) }
@@ -118,6 +161,7 @@ function Summary(props: Props) {
   }, [rows, props, ignored, toggle, many])
   return <CardFrame cardId={`@openatelier/chat-cards/${kind}`}>
     <CardHead state={state} title={title} facts={isStack ? [] : facts} {...isStack ? {} : { parts }} actions={<>
+      {props.repeat}
       {isStack && <FlashButton label={t('copy')} doneLabel={t('copied')} onPress={copy} />}
       {isTest && failed > 0 && <Request label={t('retry')} message={t('again',{ n:failed })} actions={actions} sent={t('asked')} />}
       {(!isTest || failed > 0) && <Request label={label} message={message} actions={actions} sent={t('sent')} />}
@@ -176,14 +220,16 @@ function Detail({ data, actions, notes, t, row, entryId, ignored, toggle, many }
   </div>
 }
 
-/** One registration per command family. */
-export const resultsCards: ChatCard<Report,'oaResults'>[] = (['tests','checks','stack'] as const).map(kind => ({
-  id: `@openatelier/chat-cards/${kind}`, locale: 'oaResults', View: Results,
-  fromCommand: { read: run => fromRun(kind,run) },
-  ...kind === 'checks' ? {
-    fromFence: { language:'oa-review', read(body: string, growing: boolean) {
-      const data = review(readJson(body,growing))
-      return data ? { kind:'card' as const, data } : undefined
-    } },
-  } : {},
-}))
+/** One registration per command family. @param replay - host replay service. @returns the available readers. */
+export function resultsCards(replay: Replay): ChatCard<Report,'oaResults'>[] {
+  return (['tests','checks','stack'] as const).map(kind => ({
+    id: `@openatelier/chat-cards/${kind}`, locale: 'oaResults', View: props => <Results {...props} key={props.run?.callId} replay={replay} />,
+    fromCommand: { read: run => fromRun(kind,run) },
+    ...kind === 'checks' ? {
+      fromFence: { language:'oa-review', read(body: string, growing: boolean) {
+        const data = review(readJson(body,growing))
+        return data ? { kind:'card' as const, data } : undefined
+      } },
+    } : {},
+  }))
+}

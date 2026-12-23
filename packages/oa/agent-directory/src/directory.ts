@@ -1,4 +1,5 @@
 /** One local Host maps public Session references to registered provider generations. */
+import { RecordedTests } from './recorded-tests.ts'
 import { projectContent } from './images.ts'
 import { stat, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -142,6 +143,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   private readonly offline = new Set<Registration>()
   private readonly sessions: SharedFeed<Registration>
   private readonly lifetime = new AbortController()
+  private readonly tests = new RecordedTests()
   private readonly images = new ShownImages()
   private readonly queues: Queues
   readonly operations: Operations
@@ -668,6 +670,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
         cursor = frame.cursor
         this.images.frame(ref.id, frame)
         const rows = frame.kind === 'upsert' ? [frame.row] : []
+        this.tests.observe(ref.id,frame.kind === 'baseline' ? frame.page.rows : rows, frame.kind === 'baseline')
         for (const row of frame.kind === 'baseline' ? frame.page.rows : rows) await this.confirm(ref, row)
         if (frame.kind === 'baseline') {
           shown = this.queues.view(ref.id)
@@ -700,6 +703,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   async earlier(ref: SessionRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage> {
     const page = await this.act(ref, 'earlier', signal, (channel, native, scope) => channel.earlier?.(native, before, scope))
     this.images.rows(ref.id, page.rows)
+    this.tests.observe(ref.id,page.rows)
     return { ...page, rows: page.rows.map(row => this.withSender(ref, row)) }
   }
 
@@ -796,6 +800,11 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     if (input.scope === 'both') this.channel(ref, 'rewind-files')
     const action = input.scope === 'files' ? 'rewind-files' : 'rewind-conversation'
     await this.act(ref, action, signal, (channel, native, scope) => channel.rewind?.(native, input, scope))
+  }
+
+  async replayTests(ref: SessionRef, callId: string, execute: boolean, signal: AbortSignal) {
+    const { binding, signal: provider } = this.channel(ref, 'follow')
+    return this.tests.replay(binding,callId,execute,AbortSignal.any([provider,signal,this.lifetime.signal]))
   }
 
   /** Reading needs no provider, so the images of a Session whose agent is away still show.
