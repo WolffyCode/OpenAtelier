@@ -10,6 +10,8 @@ it('requires a matching program and output and keeps file, failure and skip deta
   expect(report('tests','<testsuite file="a"><testcase name="b"><skipped/></testcase></testsuite>')?.rows[0]?.state).toBe('skipped')
   expect(report('tests','Tests: 1 failed, 3 passed, 4 total')?.counts).toMatchObject({ failed:1, passed:3 })
   expect(report('tests','{"testResults":[{}]}')).toBeUndefined()
+  const incomplete = { testResults:[{ name:'x', assertionResults:[{ title:'ok',status:'passed' },{ status:'failed' }] }] }
+  expect(report('tests',JSON.stringify(incomplete))).toBeUndefined()
 })
 
 it('reads three diagnostic producers and defaults a review to advice', () => {

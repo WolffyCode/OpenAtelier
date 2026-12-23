@@ -47,7 +47,9 @@ function junit(text: string): Entry[] {
   if (typeof DOMParser === 'undefined' || /<!DOCTYPE|<!ENTITY/iu.test(text)) return []
   const document = new DOMParser().parseFromString(text, 'application/xml')
   if (!['testsuite','testsuites'].includes(document.documentElement.tagName)) return []
-  return [...document.querySelectorAll('testcase')].slice(0, 2000).flatMap((test): Entry[] => {
+  const entries = [...document.querySelectorAll('testcase')]
+  if (entries.length > 2000) return []
+  const rows = entries.flatMap((test): Entry[] => {
     const name = lineOf(test.getAttribute('name'))
     const path = lineOf(test.getAttribute('file') ?? test.closest('testsuite')?.getAttribute('file') ?? test.getAttribute('classname'))
     if (!name || !path) return []
@@ -58,26 +60,34 @@ function junit(text: string): Entry[] {
     return [{ name, path, state: result, time: time ? numberOf(Number(time) * 1000) : undefined,
       line: Number(test.getAttribute('line')) || undefined, source: asText(failure?.textContent || failure?.getAttribute('message')) }]
   })
+  return rows.length === entries.length ? rows : []
 }
 
 function tests(text: string): Report | undefined {
   const data = fieldsOf(json(text))
   const rows = text.trimStart().startsWith('<') ? junit(text) : []
+  if (Array.isArray(data.testResults) && data.testResults.length > 2000) return undefined
   for (const raw of listOf(data.testResults)) {
     const file = fieldsOf(raw)
     const path = lineOf(file.name ?? file.testFilePath)
-    if (!path) continue
-    for (const value of listOf(file.assertionResults ?? file.testResults)) {
+    if (!path) return undefined
+    const cases = file.assertionResults ?? file.testResults
+    if (!Array.isArray(cases) || cases.length + rows.length > 2000) return undefined
+    if (!cases.length && file.status === 'failed') return undefined
+    for (const value of listOf(cases)) {
       const test = fieldsOf(value)
       const name = lineOf(test.fullName ?? test.title)
       const result = state(test.status)
-      if (!result || !name) continue
+      if (!result || !name) return undefined
       rows.push({ path, name, state: result, time: numberOf(test.duration), line: numberOf(fieldsOf(test.location).line),
         source: asText(listOf(test.failureMessages).join('\n')) })
-      if (rows.length >= 2000) return undefined
     }
   }
-  if (rows.length) return { kind: 'tests', rows }
+  if (rows.length) {
+    const failed = numberOf(data.numFailedTests)
+    if (failed !== undefined && failed !== rows.filter(row => row.state === 'failed').length) return undefined
+    return { kind: 'tests', rows }
+  }
   const summary = /^(?:\s*Tests\s+|Tests:\s+)([^\n]+)/mu.exec(text)?.[1]
   const count = (label: string) => Number(new RegExp('(\\d+) ' + label,'u').exec(summary ?? '')?.[1] ?? 0)
   const failed = numberOf(data.numFailedTests) ?? count('failed')
