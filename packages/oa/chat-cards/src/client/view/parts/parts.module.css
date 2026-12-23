@@ -512,6 +512,20 @@ button.rowHead { cursor: pointer; }
   button.rowHead:hover { background: var(--dsw-alias-interactive-bg-hover); }
 }
 
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--dsw-alias-border-l3);
+  color: var(--dsw-alias-label-primary);
+  font-size: 11px;
+  font-weight: 600;
+  object-fit: cover;
+}
+
 .rowText {
   display: flex;
   flex: 1;
@@ -593,7 +607,7 @@ button.rowHead { cursor: pointer; }
 .skeleton i {
   height: 12px;
   border-radius: 6px;
-  background: var(--dsw-alias-bg-skeleton);
+  background: var(--dsw-alias-border-l2);
   animation: breathe 1.6s ease-in-out infinite;
 }
 

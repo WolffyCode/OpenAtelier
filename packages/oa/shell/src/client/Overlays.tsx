@@ -141,6 +141,7 @@ const RETURN_KEYCAP = '↩'
  */
 function Question({ question, confirm, t }: { readonly question: OpenQuestion } & Pick<OverlaysProps, 'confirm' | 't'>) {
   const { request } = question
+  const isUndecided = request.danger || request.isEven === true
   const box = useRef<HTMLDivElement>(null)
   const yes = useRef<HTMLButtonElement>(null)
   const [place, setPlace] = useState<ConfirmPlace | undefined>(undefined)
@@ -155,11 +156,11 @@ function Question({ question, confirm, t }: { readonly question: OpenQuestion } 
   const isPlaced = place !== undefined
   useLayoutEffect(() => {
     // A box still hidden for measuring cannot take focus: the keyboard goes in once it shows, to the box itself when the
-    // answer closes, deletes or loses something, so that neither button is picked, else to the answer (S13 新建画布, S14 图 08).
+    // answer loses something or cannot be taken back, so that neither button is picked, else to the answer (S13, S14 图 08).
     if (!isPlaced) return
-    const first = request.danger ? box : yes
+    const first = isUndecided ? box : yes
     first.current?.focus()
-  }, [isPlaced, request.danger])
+  }, [isPlaced, isUndecided])
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (event.key === 'Escape') {
       // The question is the top layer: Escape answers it and goes no further.
@@ -178,6 +179,9 @@ function Question({ question, confirm, t }: { readonly question: OpenQuestion } 
     top: place?.top ?? 0,
     visibility: place === undefined ? 'hidden' : 'visible',
   }
+  let answerClass = `${css.button} ${css.primary}`
+  if (request.danger) answerClass = `${css.button} ${css.danger}`
+  else if (isUndecided) answerClass = css.button
   const titleId = `oa-confirm-${String(question.seq)}`
   return <>
     <div className={css.backdrop} data-oa-confirm-backdrop='' onPointerDown={() => { confirm.answer(false) }} />
@@ -223,16 +227,16 @@ function Question({ question, confirm, t }: { readonly question: OpenQuestion } 
       <div className={css.buttons}>
         <button type='button' className={css.button} onClick={() => { confirm.answer(false) }}>
           {t('confirm.cancel')}
-          {!request.danger && <span className={css.key} aria-hidden>{ESCAPE_KEYCAP}</span>}
+          {!isUndecided && <span className={css.key} aria-hidden>{ESCAPE_KEYCAP}</span>}
         </button>
         <button
           ref={yes}
           type='button'
-          className={request.danger ? `${css.button} ${css.danger}` : `${css.button} ${css.primary}`}
+          className={answerClass}
           onClick={() => { confirm.answer(true) }}
         >
           {request.confirmLabel}
-          {!request.danger && <span className={css.key} aria-hidden>{RETURN_KEYCAP}</span>}
+          {!isUndecided && <span className={css.key} aria-hidden>{RETURN_KEYCAP}</span>}
         </button>
       </div>
     </div>

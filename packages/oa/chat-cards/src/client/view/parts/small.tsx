@@ -1,5 +1,5 @@
-/** A tag, a place in a file, and what stands where something is still being written. */
-import { useCallback, type ReactNode } from 'react'
+/** A tag, a place in a file, a person, and what stands where something is still being written. */
+import { useCallback, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import type { CardState } from './marks.tsx'
 import css from './parts.module.css'
@@ -34,4 +34,17 @@ export function PlaceLink({ path, line, onOpen }: {
 /** @returns three gray bars where text is still to come. */
 export function Skeleton(): ReactNode {
   return <div className={css.skeleton} aria-hidden="true"><i /><i /><i /></div>
+}
+
+/**
+ * Draw a person's round picture.
+ * @param props.name - the person; the first letter stands in for a picture that is missing.
+ * @param props.source - the picture's address.
+ * @returns the picture; the name beside it says the same.
+ */
+export function Avatar({ name, source }: { name: string; source?: string | undefined }): ReactNode {
+  const [isBroken, setBroken] = useState(false)
+  const giveUp = useCallback(() => { setBroken(true) }, [])
+  if (source !== undefined && !isBroken) return <img className={css.avatar} src={source} alt="" onError={giveUp} />
+  return <span className={css.avatar} aria-hidden="true">{Array.from(name)[0]?.toUpperCase()}</span>
 }

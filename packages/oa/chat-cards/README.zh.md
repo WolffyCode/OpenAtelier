@@ -25,18 +25,25 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-契约在 `@openatelier/chat-cards/client/contract`。一种卡片是一条 `ChatCard<Data>`：
+契约在 `@openatelier/chat-cards/client/contract`。一种卡片是一条 `ChatCard<Data, Words>`：
 
 | 字段 | 说明 |
 |---|---|
 | `id` | 唯一，以包名开头 |
+| `locale` | 这种卡自己的词条空间，先用 `ctx.locale` 登记；用到公用零件的，把 `src/client/locales.ts` 的 `partWords` 展开进去 |
 | `fromCommand.read(run)` | 从一条跑完的命令读出数据；不是这种命令就返回 `undefined` |
 | `fromFence.language`、`fromFence.read(text, isWriting)` | 从围栏读出数据，写到一半时也会调用；返回 `text` 就排成普通文字，返回 `undefined` 就显示代码 |
-| `View` | 画数据的组件，拿到 `data`、`actions`、`isWriting`、`laterMessages`、`run`（读自哪条命令）、`notes`（agent 用 `oa-note` 围栏附的一句话） |
+| `View` | 画数据的组件，拿到 `data`、`t`（自己词条空间里的字）、`actions`、`isWriting`、`laterMessages`、`run`（读自哪条命令）、`notes`（agent 用 `oa-note` 围栏附的一句话） |
 
 `ctx.chatCards.register(card)` 返回撤回函数。id 或围栏名重复会抛错，内置的种类不会被悄悄顶掉。`actions` 只能以用户身份发消息、打开文件、打开网页。
 
 数据一律当不可信：用 `src/client/model/fields.ts` 里的读法取字段，缺了、类型不对就当没有。用户后来回了什么，从 `laterMessages` 里推，不另存。
+
+内置的种类各占 `src/client/cards` 下的一个目录，词条也放在里面：
+
+| 种类 | 从哪来 |
+|---|---|
+| `choose`，几个方案挑一个 | `oa-choose` 围栏，JSON：`question`、`detail`、`options`，每个方案有 `name`、`summary`，可以有 `icon`、`value`、`unit`、`caption`、`rating`（good、fair、bad）、`recommended`、`points`（`kind` 是 good、cost、bad，加一句 `text`） |
 
 公用零件在 `src/client/view/parts`：外框、头、进度条、左右两栏、逐行展开、按钮、标签、文件位置、带行号的代码。
 

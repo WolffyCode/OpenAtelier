@@ -4,6 +4,7 @@
  * Both are untrusted: a card gets checked data, never the text it came from.
  */
 import type {} from '@deepseek-ai/cordis'
+import type { LocaleNamespaceMap, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ComponentType } from 'react'
 
 /** The service name of {@link ChatCardService}. */
@@ -63,8 +64,13 @@ export interface CardNote {
   readonly text: string
 }
 
+/** The name of a dictionary registered with `ctx.locale`. */
+export type CardWords = Extract<keyof LocaleNamespaceMap, string>
+
 /** What a card's component is given. */
-export interface ChatCardProps<Data> {
+export interface ChatCardProps<Data, Words extends CardWords> {
+  /** Words of the card's own dictionary, in the language of the window. */
+  readonly t: TranslateNS<Words>
   readonly data: Data
   readonly actions: ChatCardActions
   /** The fence is still being written; false for a command. */
@@ -78,9 +84,11 @@ export interface ChatCardProps<Data> {
 }
 
 /** One kind of card. */
-export interface ChatCard<Data> {
+export interface ChatCard<Data, Words extends CardWords> {
   /** Unique, led by the package's name, such as `@openatelier/chat-cards/tests`. */
   readonly id: string
+  /** The card's own dictionary; register it with `ctx.locale` before the card. */
+  readonly locale: Words
   /** Reads the card from a command. A turn shows the last command of each kind. */
   readonly fromCommand?: {
     /**
@@ -103,7 +111,7 @@ export interface ChatCard<Data> {
     read(text: string, isWriting: boolean): FenceReading<Data> | undefined
   }
   /** Draws the data. When it throws, only its own place goes back to the code or to nothing. */
-  readonly View: ComponentType<ChatCardProps<Data>>
+  readonly View: ComponentType<ChatCardProps<Data, Words>>
 }
 
 /** `ctx.chatCards`: the kinds of cards of this window. */
@@ -113,7 +121,7 @@ export interface ChatCardService {
    * @param card - the kind.
    * @returns takes it away again.
    */
-  register<Data>(card: ChatCard<Data>): () => void
+  register<Data, Words extends CardWords>(card: ChatCard<Data, Words>): () => void
 }
 
 declare module '@deepseek-ai/cordis' {

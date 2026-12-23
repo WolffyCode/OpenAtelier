@@ -1,54 +1,34 @@
-/** Words of the conversation cards. */
-import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
+/** The languages of the cards, and the words of the parts they share. */
 
-/** The dictionary's namespace. */
-export const NS = 'oaChatCards'
+/** A dictionary in every language of the software. */
+export type InEveryLanguage<Words> = Readonly<Record<'zh' | 'en' | 'ja' | 'es' | 'fr' | 'de' | 'ru' | 'pt', Words>>
 
-declare module '@deepseek-ai/dsh-client-ui-slots/client' {
-  interface LocaleNamespaceMap {
-    /** Conversation cards. */
-    oaChatCards: keyof typeof zh
-  }
-}
-
-/** Simplified Chinese dictionary and key source. */
-export const zh = {
+const zh = {
   seeAll: '看每一个', close: '收起', all: '全部', openLine: '打开第 {line} 行', openFile: '打开文件', opened: '已打开',
 }
 
-type Words = Record<keyof typeof zh, string>
-
-/** English dictionary. */
-export const en: Words = {
-  seeAll: 'Show each one', close: 'Collapse', all: 'All', openLine: 'Open line {line}', openFile: 'Open file', opened: 'Opened',
-}
-
-/** Japanese dictionary. */
-export const ja: Words = {
-  seeAll: 'すべて表示', close: '折りたたむ', all: 'すべて', openLine: '{line} 行目を開く', openFile: 'ファイルを開く', opened: '開きました',
-}
-
-/** Spanish dictionary. */
-export const es: Words = {
-  seeAll: 'Ver cada uno', close: 'Contraer', all: 'Todo', openLine: 'Abrir línea {line}', openFile: 'Abrir archivo', opened: 'Abierto',
-}
-
-/** French dictionary. */
-export const fr: Words = {
-  seeAll: 'Tout voir', close: 'Réduire', all: 'Tout', openLine: 'Ouvrir la ligne {line}', openFile: 'Ouvrir le fichier', opened: 'Ouvert',
-}
-
-/** German dictionary. */
-export const de: Words = {
-  seeAll: 'Alle anzeigen', close: 'Einklappen', all: 'Alle', openLine: 'Zeile {line} öffnen', openFile: 'Datei öffnen', opened: 'Geöffnet',
-}
-
-/** Russian dictionary. */
-export const ru: Words = {
-  seeAll: 'Показать все', close: 'Свернуть', all: 'Все', openLine: 'Открыть строку {line}', openFile: 'Открыть файл', opened: 'Открыто',
-}
-
-/** Portuguese dictionary. */
-export const pt: Words = {
-  seeAll: 'Ver cada um', close: 'Recolher', all: 'Tudo', openLine: 'Abrir linha {line}', openFile: 'Abrir arquivo', opened: 'Aberto',
+/** Words of the shared parts. A card that uses the parts spreads them into its own dictionary. */
+export const partWords: InEveryLanguage<Readonly<Record<keyof typeof zh, string>>> = {
+  zh,
+  en: {
+    seeAll: 'Show each one', close: 'Collapse', all: 'All', openLine: 'Open line {line}', openFile: 'Open file', opened: 'Opened',
+  },
+  ja: {
+    seeAll: 'すべて表示', close: '折りたたむ', all: 'すべて', openLine: '{line} 行目を開く', openFile: 'ファイルを開く', opened: '開きました',
+  },
+  es: {
+    seeAll: 'Ver cada uno', close: 'Contraer', all: 'Todo', openLine: 'Abrir línea {line}', openFile: 'Abrir archivo', opened: 'Abierto',
+  },
+  fr: {
+    seeAll: 'Tout voir', close: 'Réduire', all: 'Tout', openLine: 'Ouvrir la ligne {line}', openFile: 'Ouvrir le fichier', opened: 'Ouvert',
+  },
+  de: {
+    seeAll: 'Alle anzeigen', close: 'Einklappen', all: 'Alle', openLine: 'Zeile {line} öffnen', openFile: 'Datei öffnen', opened: 'Geöffnet',
+  },
+  ru: {
+    seeAll: 'Показать все', close: 'Свернуть', all: 'Все', openLine: 'Открыть строку {line}', openFile: 'Открыть файл', opened: 'Открыто',
+  },
+  pt: {
+    seeAll: 'Ver cada um', close: 'Recolher', all: 'Tudo', openLine: 'Abrir linha {line}', openFile: 'Abrir arquivo', opened: 'Aberto',
+  },
 }

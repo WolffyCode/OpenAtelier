@@ -2,7 +2,7 @@
 // The parts of the cards: the two panes with their keys, lines that open, and buttons that work once.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { CardFrame, CardHead, FlashButton, OnceButton, Panes, PlaceLink, Rows, type PaneGroup } from '../src/client/view/parts/index.ts'
+import { Avatar, CardFrame, CardHead, FlashButton, OnceButton, Panes, PlaceLink, Rows, type PaneGroup } from '../src/client/view/parts/index.ts'
 
 afterEach(() => {
   cleanup()
@@ -75,6 +75,15 @@ it('lines open in place and answer to the arrow keys', () => {
   expect(screen.getByText('build log')).toBeTruthy()
   fireEvent.keyDown(build!, { key: 'ArrowDown' })
   expect(document.activeElement).toBe(ship)
+})
+
+it('a line without a body opens a page, and a person without a picture has a letter', () => {
+  const onOpenPage = vi.fn()
+  render(<Rows items={[{ id: '1', state: 'waiting', name: 'lin', lead: <Avatar name="lin" source="https://example.com/a.png" />, onOpenPage }]} />)
+  fireEvent.click(screen.getByRole('button'))
+  expect(onOpenPage).toHaveBeenCalledOnce()
+  fireEvent.error(document.querySelector('img')!)
+  expect(screen.getByText('L')).toBeTruthy()
 })
 
 it('a message is sent once, and can be sent again only when it was not taken', async () => {

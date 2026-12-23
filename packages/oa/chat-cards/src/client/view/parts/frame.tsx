@@ -7,11 +7,12 @@ import css from './parts.module.css'
 /**
  * Frame a card. Everything in it measures its width by the conversation's card, not by the window.
  * @param props.cardId - the kind, for tests and styles of others.
+ * @param props.isBare - whether the card stands in the reply without a border and a surface of its own.
  * @param props.children - the card.
  * @returns the frame.
  */
-export function CardFrame({ cardId, children }: { cardId: string; children: ReactNode }): ReactNode {
-  return <div className={css.place} data-chat-card={cardId}><section className={css.frame}>{children}</section></div>
+export function CardFrame({ cardId, isBare = false, children }: { cardId: string; isBare?: boolean; children: ReactNode }): ReactNode {
+  return <div className={css.place} data-chat-card={cardId}><section className={clsx(!isBare && css.frame)}>{children}</section></div>
 }
 
 /** A number or a word under the title; without a state it is gray. */

@@ -25,18 +25,25 @@ This browser plugin draws two kinds of conversation content as cards, and provid
 <a id="use-this-package"></a>
 ## Use this package
 
-The contract is `@openatelier/chat-cards/client/contract`. A kind of card is one `ChatCard<Data>`:
+The contract is `@openatelier/chat-cards/client/contract`. A kind of card is one `ChatCard<Data, Words>`:
 
 | Field | Meaning |
 |---|---|
 | `id` | Unique, led by the package name |
+| `locale` | The card's own dictionary, registered with `ctx.locale` first; a card that uses the shared parts spreads `partWords` of `src/client/locales.ts` into it |
 | `fromCommand.read(run)` | Reads the data from a finished command; `undefined` when it is not such a command |
 | `fromFence.language`, `fromFence.read(text, isWriting)` | Reads the data from a fence, also while it is being written; `text` shows plain lines, `undefined` shows the code |
-| `View` | Draws the data; it gets `data`, `actions`, `isWriting`, `laterMessages`, `run` (the command it was read from) and `notes` (sentences the agent adds in `oa-note` fences) |
+| `View` | Draws the data; it gets `data`, `t` (words of its own dictionary), `actions`, `isWriting`, `laterMessages`, `run` (the command it was read from) and `notes` (sentences the agent adds in `oa-note` fences) |
 
 `ctx.chatCards.register(card)` returns the function that takes it back. A second card with the same id or fence language throws, so a built-in kind is never replaced unnoticed. `actions` can only send a message as the user, open a file, and open a web page.
 
 Data is untrusted: read fields with `src/client/model/fields.ts`, where a missing field or one of another type is absent. What the user answered is derived from `laterMessages`; nothing else is stored.
+
+Each built-in kind has a directory of its own in `src/client/cards`, its words included:
+
+| Kind | Read from |
+|---|---|
+| `choose`, one of a few options | An `oa-choose` fence with JSON: `question`, `detail` and `options`; an option has `name` and `summary`, and may have `icon`, `value`, `unit`, `caption`, `rating` (good, fair, bad), `recommended` and `points` (`kind` good, cost or bad, with a `text`) |
 
 The shared parts are in `src/client/view/parts`: frame, heading, progress bar, two panes, lines that open, buttons, tag, place in a file, and numbered code.
 

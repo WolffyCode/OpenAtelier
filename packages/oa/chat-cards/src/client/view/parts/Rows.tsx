@@ -2,7 +2,7 @@
 import { useCallback, useState, type KeyboardEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { StateMark, type CardState } from './marks.tsx'
+import { LinkMark, StateMark, type CardState } from './marks.tsx'
 import css from './parts.module.css'
 
 /** One line. */
@@ -10,6 +10,8 @@ export interface RowItem {
   readonly id: string
   readonly state: CardState
   readonly name: string
+  /** Between the sign and the name, such as an {@link Avatar}. */
+  readonly lead?: ReactNode
   /** Beside the name, in the state's color when it needs attention. */
   readonly note?: string
   /** On the right, such as how long it took. */
@@ -18,17 +20,23 @@ export interface RowItem {
   readonly isOpen?: boolean
   /** Shown when the line is open; without it the line does not open. */
   readonly body?: ReactNode
+  /** For a line without a body: pressing it opens a page. */
+  readonly onOpenPage?: () => void
 }
 
 function Row({ item, isOpen, onToggle }: { item: RowItem; isOpen: boolean; onToggle: (id: string, isOpen: boolean) => void }): ReactNode {
-  const { id, state, name, note, side, body } = item
+  const { id, state, name, lead, note, side, body, onOpenPage } = item
   const press = useCallback(() => { onToggle(id, !isOpen) }, [id, isOpen, onToggle])
   const line = (
     <>
       <StateMark state={state} size={20} />
+      {lead}
       <span className={css.rowText}><b>{name}</b>{note !== undefined && <small className={css[`${state}Text`]}>{note}</small>}</span>
       {side !== undefined && <em>{side}</em>}
     </>
+  )
+  if (body === undefined && onOpenPage !== undefined) return (
+    <li data-row-state={state}><button type="button" className={css.rowHead} onClick={onOpenPage}>{line}{LinkMark}</button></li>
   )
   if (body === undefined) return <li data-row-state={state}><div className={css.rowHead}>{line}</div></li>
   return (

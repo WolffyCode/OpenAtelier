@@ -236,6 +236,18 @@ describe('the confirmation', () => {
     act(() => { confirm.answer(false) })
   })
 
+  it('makes both answers alike and picks neither for what cannot be taken back', () => {
+    const confirm = new ConfirmModel()
+    const view = render(<ConfirmDialog confirm={confirm} t={t} />)
+    act(() => { void confirm.ask({ ...question, danger: false, isEven: true }) })
+    const box = view.getByRole('alertdialog')
+    const [cancel, yes] = [...box.querySelectorAll('button')]
+    expect(document.activeElement).toBe(box)
+    expect([cancel?.textContent, yes?.textContent]).toEqual(['confirm.cancel', 'Delete'])
+    expect(yes?.className).toBe(cancel?.className)
+    act(() => { confirm.answer(false) })
+  })
+
   it('draws the asker\'s figure under the title, before the body (S14 图 08)', () => {
     const confirm = new ConfirmModel()
     const view = render(<ConfirmDialog confirm={confirm} t={t} />)

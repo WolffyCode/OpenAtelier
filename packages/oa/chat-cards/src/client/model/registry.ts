@@ -1,10 +1,14 @@
 /** The kinds of cards of this window. A drawn card carries its own component, so its data's type stays inside. */
 import { createElement, type ReactElement } from 'react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { ChatCard, ChatCardProps, ChatCardService, CommandRun } from '../../contract.ts'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { CardWords, ChatCard, ChatCardProps, ChatCardService, CommandRun } from '../../contract.ts'
 
 /** What the place around a card gives it. */
-export type CardSurroundings = Omit<ChatCardProps<unknown>, 'data' | 'run'>
+export type CardSurroundings = Omit<ChatCardProps<unknown, CardWords>, 'data' | 'run' | 't'> & {
+  /** Finds a dictionary's words by its name. */
+  readonly wordsOf: (namespace: string) => Translate
+}
 
 /** A card ready to be drawn. */
 export interface ReadCard {
@@ -22,9 +26,9 @@ interface Kind {
   readonly readFence: (text: string, isWriting: boolean) => ReadFence | undefined
 }
 
-function kindOf<Data>({ id, fromCommand, fromFence, View }: ChatCard<Data>): Kind {
+function kindOf<Data, Words extends CardWords>({ id, locale, fromCommand, fromFence, View }: ChatCard<Data, Words>): Kind {
   const cardOf = (data: Data, run?: CommandRun): ReadCard => ({
-    id, draw: surroundings => createElement(View, { ...surroundings, data, run }),
+    id, draw: ({ wordsOf, ...surroundings }) => createElement(View, { ...surroundings, data, run, t: wordsOf(locale) }),
   })
   return {
     id, language: fromFence?.language,
@@ -83,7 +87,7 @@ export class ChatCardRegistry implements ChatCardService {
   /** The fence languages that have a card. */
   readonly languages = createSnapshotStore<readonly string[]>([], { flush: 'sync' })
 
-  register<Data>(card: ChatCard<Data>): () => void {
+  register<Data, Words extends CardWords>(card: ChatCard<Data, Words>): () => void {
     const kind = kindOf(card)
     if (this.kinds.has(kind.id)) throw /* plain-error: A second registration fails loud at load. */ new Error(`chatCards: "${kind.id}" is registered already`)
     if (kind.language !== undefined && this.languages.getSnapshot().includes(kind.language)) {
