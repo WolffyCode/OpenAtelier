@@ -62,15 +62,16 @@ export function GoalPanel({ goal, now, hasDraft, edit, t }: {
   return <div className={css.goal}>
     <div className={css.goalHead}>
       <b>{t(GOAL_TITLES[phase])}</b>
-      {used !== undefined && <span>{t('goal.used', { time: durationWords(used, t) })}</span>}
-      <i />
-      <IconButton label={t('goal.edit')} isDisabled={hasDraft} hint={hasDraft ? t('goal.hasDraft') : undefined} onPress={change}>
-        <IconEditOutlineRegular size={ICON_PX} />
-      </IconButton>
-      <IconButton label={t('goal.clear')} isDisabled={isBusy} onPress={end}><IconTrashOutlineRegular size={ICON_PX} /></IconButton>
-      {toggle !== undefined && <IconButton label={t(phase === 'active' ? 'goal.pause' : 'goal.resume')} isDisabled={isBusy} onPress={turn}>
-        {phase === 'active' ? <IconPauseOutlineRegular size={ICON_PX} /> : <IconPlayOutlineRegular size={ICON_PX} />}
-      </IconButton>}
+      {used !== undefined && <span className={css.goalUsed}>{t('goal.used', { time: durationWords(used, t) })}</span>}
+      <span className={css.goalActions}>
+        <IconButton label={t('goal.edit')} isDisabled={hasDraft} hint={hasDraft ? t('goal.hasDraft') : undefined} onPress={change}>
+          <IconEditOutlineRegular size={ICON_PX} />
+        </IconButton>
+        <IconButton label={t('goal.clear')} isDisabled={isBusy} onPress={end}><IconTrashOutlineRegular size={ICON_PX} /></IconButton>
+        {toggle !== undefined && <IconButton label={t(phase === 'active' ? 'goal.pause' : 'goal.resume')} isDisabled={isBusy} onPress={turn}>
+          {phase === 'active' ? <IconPauseOutlineRegular size={ICON_PX} /> : <IconPlayOutlineRegular size={ICON_PX} />}
+        </IconButton>}
+      </span>
     </div>
     <p>{text}</p>
     {reason !== undefined && <dl><dt>{t('goal.reason')}</dt><dd>{reason}</dd></dl>}

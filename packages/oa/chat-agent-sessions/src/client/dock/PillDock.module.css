@@ -283,24 +283,31 @@ button.taskMain { cursor: pointer; }
 
 .goalHead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   min-height: 28px;
 }
 
 .goalHead b {
+  white-space: nowrap;
   color: var(--oa-composer-heading);
   font-weight: 500;
 }
 
-.goalHead > span:not(:has(button)) {
+.goalUsed {
   margin-inline-start: 6px;
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
   white-space: nowrap;
 }
 
-.goalHead > i { flex: 1; }
+/* In a narrow card the buttons go below the words. */
+.goalActions {
+  display: flex;
+  gap: 4px;
+  margin-inline-start: auto;
+}
 
 .goal p {
   margin: 2px 0 4px;

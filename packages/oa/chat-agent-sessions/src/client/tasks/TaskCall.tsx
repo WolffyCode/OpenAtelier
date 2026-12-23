@@ -1,5 +1,5 @@
 /** The line of the conversation where the agent started a subagent, which leads to what the subagent does. */
-import { useCallback, useMemo, type ReactNode } from 'react'
+import { useCallback, type ReactNode } from 'react'
 import { AgentMark } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ToolRow, type ToolCallViewProps, type ToolRowState } from '@deepseek-ai/dsh-client-ui-tool/client'
@@ -56,9 +56,12 @@ export function TaskCall({ sessionId, toolName, phase, block, usePills, failed, 
   const task = usePills(facts => facts.tasks.find(({ id }) => id === taskId))
   const view = task?.view
   const { run, failure } = useAction()
-  const look = useCallback(() => { if (view !== undefined) run(view) }, [run, view])
-  // A line that leads elsewhere has nothing to unfold.
-  const useLink = useMemo(() => () => ({ expanded: false, setExpanded: () => {}, toggle: look }), [look])
+  // A line that leads elsewhere has nothing to unfold. The subagent may be listed only after the line is drawn, so the same
+  // hooks run before and after.
+  const useRow = useCallback((): ReturnType<typeof useDisclosure> => {
+    const own = useDisclosure()
+    return view === undefined ? own : { expanded: false, setExpanded: () => {}, toggle: () => { run(view) } }
+  }, [useDisclosure, run, view])
   const described = firstLine(block.args.text('description') ?? '')
   const title = described === '' ? firstLine(block.args.text('prompt') ?? '') || (block.args.text('name') ?? '') : described
   const said = 'kind' in block ? block.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n') : ''
@@ -69,7 +72,7 @@ export function TaskCall({ sessionId, toolName, phase, block, usePills, failed, 
     <ToolRow t={t} variant="others" toolName={toolName} state={state} icon={<AgentMark sessionId={sessionId} size={MARK_PX} />}
       title={t(toolName === 'subagent_fork' ? 'tool.title.subagentFork' : 'tool.title.subagent')} summary={title}
       errorSummary={state === 'error' ? failed(title, reason) : null}
-      output={said === '' && view === undefined ? null : said} useDisclosure={view === undefined ? useDisclosure : useLink}
+      output={said === '' && view === undefined ? null : said} useDisclosure={useRow}
       inspect={view === undefined ? inspect : undefined} />
     <Failure text={failure} />
   </div>
