@@ -1573,6 +1573,10 @@
 | 0327-D27 | `apps/desktop/tests/keyboard.spec.ts` | 替身跟着改 |
 | 0328-T1 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 控制里加 showEntry：别处要树展开、选中、滚到一个项目，可以不抢键盘 |
 | 0328-T1 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 用例：从别处定位，查找时先退出，键盘不动 |
+| 0328-T3 | `packages/client/ui-reference/src/client/chat-targets.ts` | 选择器的候选标明哪一项是新开对话；文件可以不属于任何 Session |
+| 0328-T3 | `packages/client/ui-reference/README.md` | 说明 isNew 和没有来源的文件 |
+| 0328-T3 | `packages/client/ui-reference/README.zh.md` | 说明 isNew 和没有来源的文件 |
+| 0328-T3 | `packages/client/ui-reference/README.i18n.yaml` | 中英配对记录 |
 
 ## 定制
 
@@ -3133,6 +3137,7 @@
 | 0327-DL7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：prefill 与 atPrompt |
 | 0327-D22 | `pnpm-lock.yaml` | 桌面包加 selfsigned 开发依赖 |
 | 0328-T2 | `pnpm-lock.yaml` | 目录树依赖终端的契约 |
+| 0328-T3 | `pnpm-lock.yaml` | 目录树依赖对话选择器、引用的写法 |
 | 0327-L12 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：计划页签登记和各登记处的行号 |
 
 ## 迁走
