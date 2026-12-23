@@ -30,6 +30,11 @@ export interface DocumentPreviewDefinition {
    * without it, a navigation to a line is answered without moving the body.
    */
   readonly sourceLines?: boolean
+  /**
+   * How the implementation also shows a fragment of such a file, as a conversation quotes it: `lines` draws one row
+   * per source line, `document` lays the text out itself. It then registers a `document.fragment` layer under its id.
+   */
+  readonly fragment?: 'lines' | 'document'
 }
 
 /**

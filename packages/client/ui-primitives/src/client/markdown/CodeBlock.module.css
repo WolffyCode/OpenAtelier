@@ -100,10 +100,6 @@
   padding: 0;
 }
 
-.plain {
-  color: var(--dsw-alias-label-primary);
-}
-
 /* In the shared frame the body scrolls and pads top and bottom; a line only keeps its sides. */
 .framed pre {
   margin: 0 !important;

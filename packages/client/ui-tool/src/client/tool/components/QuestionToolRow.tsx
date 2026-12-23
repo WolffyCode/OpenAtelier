@@ -24,6 +24,7 @@ export function QuestionToolRow({
   const { expanded, toggle } = useDisclosure()
   const expandable = bodyRaw != null || output != null || askQuestion != null
   const open = expanded && expandable
+  const input = bodyRaw == null ? null : formatToolBody('others', bodyRaw)
   return (
     <div className={css.root} data-inspect-scope data-variant="others" data-tool="ask_user_question" data-state={state}>
       {state === 'running' && <span className={css.visuallyHidden}>{t('row.running')}</span>}
@@ -46,7 +47,7 @@ export function QuestionToolRow({
       >
         {open && <div className={css.bodyWrap}>
           {askQuestion != null ? <AskQuestionCard card={askQuestion} /> : (
-            <ToolIo input={bodyRaw == null ? null : formatToolBody('others', bodyRaw)} output={output ?? null} isError={state === 'error'} t={t} />
+            <ToolIo input={input} output={output ?? null} isError={state === 'error'} t={t} />
           )}
           {inspect !== undefined && <InspectButton label={t('row.inspect')} onClick={inspect} />}
         </div>}

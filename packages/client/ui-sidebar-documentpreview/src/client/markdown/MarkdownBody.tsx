@@ -3,7 +3,7 @@ import { lazy, Suspense, useMemo } from 'react'
 import type { ReactNode } from 'react'
 import { codeToolbarLabels, markdownTableLabels, MarkdownText, type MarkdownLabels, type MarkdownPathImages } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { DocumentPreviewProps } from '../document/contract.ts'
+import type { DocumentFragmentProps, DocumentPreviewProps } from '../document/contract.ts'
 import { splitFrontmatter } from './frontmatter.ts'
 import type { FrontmatterFieldsProps } from './frontmatter-fields.tsx'
 import { markdownImageUrl } from './path-images.ts'
@@ -21,6 +21,14 @@ const FrontmatterFields = lazy(() => import('./frontmatter-fields.tsx').then(
   () => ({ default: FrontmatterFallback }),
 ))
 
+/** The words around Markdown's parts, stable until the language changes. */
+function useLabels(t: MarkdownBodyProps['t']): MarkdownLabels {
+  return useMemo<MarkdownLabels>(() => ({
+    code: { copyLabel: t('code.copy'), copiedLabel: t('code.copied'), toolbarLabels: codeToolbarLabels(t) }, footnotes: t('footnotes'),
+    table: markdownTableLabels(t),
+  }), [t])
+}
+
 /** Standard document inputs and this implementation's locale. */
 export type MarkdownBodyProps = DocumentPreviewProps & PropsLocale<'documentMarkdown'>
 
@@ -36,10 +44,7 @@ export function MarkdownBody({ content, resourceAddress, useResource, t }: Markd
   const pathImages = useMemo<MarkdownPathImages>(() => ({
     resolve: value => markdownImageUrl(document.baseURI, absolutePath, value),
   }), [absolutePath])
-  const labels = useMemo<MarkdownLabels>(() => ({
-    code: { copyLabel: t('code.copy'), copiedLabel: t('code.copied'), toolbarLabels: codeToolbarLabels(t) }, footnotes: t('footnotes'),
-    table: markdownTableLabels(t),
-  }), [t])
+  const labels = useLabels(t)
   const text = content.kind === 'text' ? content.text : ''
   const split = useMemo(() => splitFrontmatter(text), [text])
   if (content.kind !== 'text') return null
@@ -49,6 +54,15 @@ export function MarkdownBody({ content, resourceAddress, useResource, t }: Markd
       <MarkdownText text={split?.body ?? text} streaming={!content.eof} labels={labels} pathImages={pathImages} />
     </div>
   )
+}
+
+/**
+ * Lay out a quoted piece of Markdown as its file is read.
+ * @param props - the text and this implementation's locale.
+ * @returns the laid-out text.
+ */
+export function MarkdownFragment({ text, streaming, t }: DocumentFragmentProps & PropsLocale<'documentMarkdown'>): ReactNode {
+  return <MarkdownText text={text} streaming={streaming} labels={useLabels(t)} />
 }
 
 /**

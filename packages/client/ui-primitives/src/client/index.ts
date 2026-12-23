@@ -3,6 +3,8 @@
  */
 
 export { codeToolbarLabels } from './CodeFrame.tsx'
+export { CodeFragmentProvider } from './code-fragment.tsx'
+export type { CodeFragmentInput, CodeFragmentViews, DrawCodeFragment, SelectCodeFragment } from './code-fragment.tsx'
 export type { CodeToolbarLabels } from './CodeFrame.tsx'
 export { UserMessageBubble } from './UserMessageBubble.tsx'
 export type { UserMessageBubbleProps } from './UserMessageBubble.tsx'
@@ -124,6 +126,7 @@ export type {
   WebBlockProps, WebSearchBlockProps, WebFetchBlockProps, WebSourceView, WebBlockLabels,
 } from './WebBlock.tsx'
 export { CodeBlock } from './markdown/CodeBlock.tsx'
+export { CodeLines } from './markdown/CodeLines.tsx'
 export type { CodeBlockProps } from './markdown/CodeBlock.tsx'
 export { FenceCodeBlock, FenceMathBlock } from './markdown/FenceBlocks.tsx'
 export type { FenceCodeBlockProps } from './markdown/FenceBlocks.tsx'

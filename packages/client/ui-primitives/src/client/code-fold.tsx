@@ -8,7 +8,7 @@ import css from './CodeFrame.module.css'
 export const CODE_MAX_LINES = 16
 
 /** Fewer hidden lines than this are shown, since the control that would open them takes a line itself. */
-const MIN_HIDDEN_LINES = 5
+export const MIN_HIDDEN_LINES = 5
 
 /** Where a block's middle is hidden, and whether the reader opened it. */
 export interface CodeFold {

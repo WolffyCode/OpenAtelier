@@ -125,8 +125,12 @@ export function MarkdownTable({ chart, copyText, labels, streaming, children }: 
     setShownChart(undefined)
     tableLook.set(picked)
   }, [])
+  const table = (
+    <div ref={scroller} className={css.scroll} tabIndex={overflow.isOver ? 0 : undefined} onScroll={measure}>{children}</div>
+  )
   return (
-    <div className={clsx('md-table', css.table, overflow.isOver && css.over, overflow.isAtEnd && css.atEnd)} data-table-look={look} data-table-view={drawn ?? 'table'}>
+    <div className={clsx('md-table', css.table, overflow.isOver && css.over, overflow.isAtEnd && css.atEnd)}
+      data-table-look={look} data-table-view={drawn ?? 'table'}>
       {labels !== undefined && !streaming && (
         <div className={css.actions}>
           {LOOKS.map(([name, Icon]) => (
@@ -152,7 +156,7 @@ export function MarkdownTable({ chart, copyText, labels, streaming, children }: 
       <div className={css.frame}>
         {drawn !== undefined && chart !== undefined
           ? <div className={css.chart}><TableChart kind={drawn} chart={chart} otherLabel={labels?.other ?? ''} /></div>
-          : <div ref={scroller} className={css.scroll} tabIndex={overflow.isOver ? 0 : undefined} onScroll={measure}>{children}</div>}
+          : table}
       </div>
     </div>
   )

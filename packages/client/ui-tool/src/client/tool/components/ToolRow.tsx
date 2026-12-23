@@ -335,94 +335,95 @@ export const ToolRow = memo(function ToolRow({
     </>
   ), [summaryLinkKeyDown, fileContextMenuProps, urlContextMenuProps, linkHref, openFile, fileTargets, openTarget,
     fileTargetContextMenuProps, state, suffix, totals, summaryText, exitLabel])
-  const expandedContent = useMemo(() => open ? (
-    <div className={clsx(css.bodyWrap, detailsBody !== null && css.detailsBodyWrap)}>
-      {askQuestionBody !== null
-        ? <AskQuestionCard card={askQuestionBody} />
-        : terminalBody !== null
-          ? (
-            <TerminalBlock
-              {...terminalBody.card}
-              labels={terminalLabels}
-              className={css.terminalBody}
-            />
-          )
-          : diffBody !== null
-            ? (
-              <>
-                <DiffBlock {...diffBody.card} labels={diffLabels} className={css.diffBody} />
-                {state === 'error' && outputText !== null && <ToolIo input={null} output={outputText} isError t={t} />}
-              </>
-            )
-            : readBody !== null
-              ? <ReadBlock {...readBody} labels={readLabels} className={css.readBody} />
-              : imageBody !== null
-                ? (
-                  /* Gallery, then the full path and each attached image's size.
-                     These come from the image card model, never from the row's
-                     flattened output, which JSON.stringifies the image block. They
-                     stay visible when the attachment slot renders nothing. */
-                  <div className={css.imageBody}>
-                    {renderSlot !== undefined && loadImage !== undefined && renderSlot('tool.call.images', {
-                      images: imageBody.images,
-                      loadImage,
-                      align: 'start',
+  const expandedContent = useMemo(() => {
+    if (!open) return undefined
+    /** The one card the call has, or its raw input and output. */
+    const drawBody = (): ReactNode => {
+      if (askQuestionBody !== null) return <AskQuestionCard card={askQuestionBody} />
+      if (terminalBody !== null) return <TerminalBlock {...terminalBody.card} labels={terminalLabels} className={css.terminalBody} />
+      if (diffBody !== null) {
+        return (
+          <>
+            <DiffBlock {...diffBody.card} labels={diffLabels} className={css.diffBody} />
+            {state === 'error' && outputText !== null && <ToolIo input={null} output={outputText} isError t={t} />}
+          </>
+        )
+      }
+      if (readBody !== null) return <ReadBlock {...readBody} labels={readLabels} className={css.readBody} />
+      if (imageBody !== null) {
+        return (
+          /* Gallery, then the full path and each attached image's size.
+             These come from the image card model, never from the row's
+             flattened output, which JSON.stringifies the image block. They
+             stay visible when the attachment slot renders nothing. */
+          <div className={css.imageBody}>
+            {renderSlot !== undefined && loadImage !== undefined && renderSlot('tool.call.images', {
+              images: imageBody.images,
+              loadImage,
+              align: 'start',
+            })}
+            <div className={css.imageMeta}>
+              <div>{imageBody.path}</div>
+              {imageBody.images.map(({ attachment }, index) => (
+                <div key={index}>
+                  {attachment.originalDimensions === undefined
+                    ? t('row.imageSize', { width: attachment.width, height: attachment.height, bytes: attachment.bytes })
+                    : t('row.imageSizeDownscaled', {
+                      width: attachment.width,
+                      height: attachment.height,
+                      originalWidth: attachment.originalDimensions.width,
+                      originalHeight: attachment.originalDimensions.height,
+                      bytes: attachment.bytes,
                     })}
-                    <div className={css.imageMeta}>
-                      <div>{imageBody.path}</div>
-                      {imageBody.images.map(({ attachment }, index) => (
-                        <div key={index}>
-                          {attachment.originalDimensions === undefined
-                            ? t('row.imageSize', { width: attachment.width, height: attachment.height, bytes: attachment.bytes })
-                            : t('row.imageSizeDownscaled', {
-                              width: attachment.width,
-                              height: attachment.height,
-                              originalWidth: attachment.originalDimensions.width,
-                              originalHeight: attachment.originalDimensions.height,
-                              bytes: attachment.bytes,
-                            })}
-                        </div>
-                      ))}
-                    </div>
-                    {imageBody.extraText !== null && <div className={css.imageExtra}>{imageBody.extraText}</div>}
-                  </div>
-                )
-                : searchBody !== null
-                  ? (
-                    <>
-                      <SearchBlock
-                        {...searchBody.card}
-                        labels={searchLabels}
-                        maxLines={CHAT_SEARCH_MAX_LINES}
-                        className={css.searchBody}
-                      />
-                      {/* A capped search's recovery locator lives only in the result
-                      text; show it below the card so the dropped rows survive. */}
-                      {searchBody.recovery !== undefined && (
-                        <div className={css.searchRecovery}>{searchBody.recovery}</div>
-                      )}
-                    </>
-                  )
-                  : webBody !== null
-                    ? <WebBlock {...webBody} labels={webLabels} className={css.webBody} />
-                    : detailsBody !== null
-                      ? <ToolDetails model={detailsBody} hasInspect={inspect !== undefined} t={t} onOpenFile={onOpenFile} />
-                      : (
-                        <>
-                          {variant === 'code' && bodyText !== null && (
-                            <CodeBlock code={bodyText} lang="typescript" copyLabel={t('copy')} copiedLabel={t('copied')}
-                              toolbarLabels={codeToolbarLabels(t)} className={css.codeBody} />
-                          )}
-                          {(cardBody !== null || outputText !== null)
-                            && <ToolIo input={cardBody} output={outputText} isError={state === 'error'} t={t} />}
-                        </>
-                      )}
-      {inspect !== undefined && (
-        <InspectButton label={t('row.inspect')} onClick={inspect}
-          className={detailsBody !== null ? css.detailsInspect : undefined} />
-      )}
-    </div>
-  ) : undefined, [
+                </div>
+              ))}
+            </div>
+            {imageBody.extraText !== null && <div className={css.imageExtra}>{imageBody.extraText}</div>}
+          </div>
+        )
+      }
+      if (searchBody !== null) {
+        return (
+          <>
+            <SearchBlock
+              {...searchBody.card}
+              labels={searchLabels}
+              maxLines={CHAT_SEARCH_MAX_LINES}
+              className={css.searchBody}
+            />
+            {/* A capped search's recovery locator lives only in the result
+            text; show it below the card so the dropped rows survive. */}
+            {searchBody.recovery !== undefined && (
+              <div className={css.searchRecovery}>{searchBody.recovery}</div>
+            )}
+          </>
+        )
+      }
+      if (webBody !== null) return <WebBlock {...webBody} labels={webLabels} className={css.webBody} />
+      if (detailsBody !== null) {
+        return <ToolDetails model={detailsBody} hasInspect={inspect !== undefined} t={t} onOpenFile={onOpenFile} />
+      }
+      return (
+        <>
+          {variant === 'code' && bodyText !== null && (
+            <CodeBlock code={bodyText} lang="typescript" copyLabel={t('copy')} copiedLabel={t('copied')}
+              toolbarLabels={codeToolbarLabels(t)} className={css.codeBody} />
+          )}
+          {(cardBody !== null || outputText !== null)
+            && <ToolIo input={cardBody} output={outputText} isError={state === 'error'} t={t} />}
+        </>
+      )
+    }
+    return (
+      <div className={clsx(css.bodyWrap, detailsBody !== null && css.detailsBodyWrap)}>
+        {drawBody()}
+        {inspect !== undefined && (
+          <InspectButton label={t('row.inspect')} onClick={inspect}
+            className={detailsBody !== null ? css.detailsInspect : undefined} />
+        )}
+      </div>
+    )
+  }, [
     open, detailsBody, askQuestionBody, terminalBody, terminalLabels, diffBody, diffLabels, readBody, readLabels,
     imageBody, renderSlot, loadImage, searchBody, searchLabels, webBody, webLabels, inspect, t, onOpenFile,
     variant, bodyText, cardBody, outputText, state,

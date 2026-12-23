@@ -12,6 +12,7 @@ import { diffBlockLabels, readBlockLabels } from './labels.client.ts'
 const toolbarLabels: CodeToolbarLabels = {
   codeLabel: 'Code block', wrapLabel: 'Wrap lines', unwrapLabel: 'Do not wrap lines', closeLabel: 'Collapse', openLabel: 'Expand',
   linesLabel: count => `${count} lines`, expandRestLabel: count => `Show ${count} more lines`, collapseRestLabel: 'Collapse',
+  expandAllLabel: 'Show all', previewLabel: 'Preview', sourceLabel: 'Source',
 }
 const labels = { copyLabel: 'Copy', copiedLabel: 'Copied', toolbarLabels }
 

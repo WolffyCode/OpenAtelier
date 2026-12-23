@@ -21,6 +21,7 @@ import type { FileDragActions, MarkdownDelegateFenceInfo, MarkdownFileMentions, 
 import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { ChatKey } from '../locale.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type { DocumentPreviewDefinition } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 // Type-only: the Session-scope access Hook (`useAccess`) the Chat entries read.
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type { createChatStore } from '../stores.ts'
@@ -331,6 +332,16 @@ export interface PerformanceUsageInjected {
   }
 }
 
+/** The file editor's viewers. */
+export interface DocumentViewers {
+  /**
+   * List the viewers of a file, the one the editor would open it with first.
+   * @param name - file name or path.
+   * @returns the viewers; none for a file the editor does not show.
+   */
+  readonly candidates: (name: string) => readonly Pick<DocumentPreviewDefinition, 'id' | 'fragment'>[]
+}
+
 /** Business callbacks injected into the Chat view. */
 export interface ChatViewInjected {
   /** File preparation and failure callbacks owned by the file-drag plugin. */
@@ -344,6 +355,8 @@ export interface ChatViewInjected {
     interactionIds: ObservableSnapshot<readonly string[]>
     /** Live presentation policy derived from the accepted work-details mode. */
     presentation: ObservableSnapshot<ChatPresentationPolicy>
+    /** The file editor's viewers, which also draw the conversation's code; none while the editor is off. */
+    documentViewers: ObservableSnapshot<DocumentViewers>
   }
   keyedHooks: {
     /** Resolve the stable source for one Chat Node key. */
@@ -406,7 +419,8 @@ export type ChatFlowSlotProps =
 /** Full Chat view props. */
 export type ChatViewSlotProps =
   PropsRuntime<'conversation.view'>
-  & PropsRenderSlots<'conversation.chat.flow' | 'conversation.chat.text-interaction' | 'conversation.chat.markdown.fence' | 'conversation.chat.aside'>
+  & PropsRenderSlots<'conversation.chat.flow' | 'conversation.chat.text-interaction' | 'conversation.chat.markdown.fence' | 'conversation.chat.aside'
+    | 'document.fragment'>
   & PropsStore<ChatStore>
   & InjectFace<ChatViewInjected>
   & PropsLocale<'chat'>

@@ -8,21 +8,22 @@
           <button class="_copyButton_3f7d3d" type="button">
             #text "复制"
     <div class="_content_3f7d3d" data-code-block-content="true">
-      <pre class="shiki one-dark-pro-flat" style="background-color: var(--dsw-alias-markdown-code-block); color: var(--dsw-code-foreground);" tabindex="0">
-        <code>
-          <span class="line">
-            <span style="color: var(--dsw-code-purple);">
-              #text "const"
-            <span style="color: var(--dsw-code-yellow);">
-              #text " answer"
-            <span style="color: var(--dsw-code-foreground);">
-              #text ": "
-            <span style="color: var(--dsw-code-yellow);">
-              #text "number"
-            <span style="color: var(--dsw-code-cyan);">
-              #text " ="
-            <span style="color: var(--dsw-code-orange);">
-              #text " 42"
+      <div>
+        <pre class="shiki one-dark-pro-flat" style="background-color: var(--dsw-alias-markdown-code-block); color: var(--dsw-code-foreground);" tabindex="0">
+          <code>
+            <span class="line">
+              <span style="color: var(--dsw-code-purple);">
+                #text "const"
+              <span style="color: var(--dsw-code-yellow);">
+                #text " answer"
+              <span style="color: var(--dsw-code-foreground);">
+                #text ": "
+              <span style="color: var(--dsw-code-yellow);">
+                #text "number"
+              <span style="color: var(--dsw-code-cyan);">
+                #text " ="
+              <span style="color: var(--dsw-code-orange);">
+                #text " 42"
   <div class="_block_3f7d3d md-code-block">
     <div class="_bannerWrap_3f7d3d">
       <div class="_banner_3f7d3d" data-code-block-banner="true">
@@ -31,9 +32,11 @@
           <button class="_copyButton_3f7d3d" type="button">
             #text "复制"
     <div class="_content_3f7d3d" data-code-block-content="true">
-      <pre class="_plain_3f7d3d">
-        <code>
-          #text "no language"
+      <div>
+        <pre class="_plain_447737">
+          <code>
+            <span class="line">
+              #text "no language"
   <div class="_block_3f7d3d md-code-block">
     <div class="_bannerWrap_3f7d3d">
       <div class="_banner_3f7d3d" data-code-block-banner="true">
@@ -43,9 +46,11 @@
           <button class="_copyButton_3f7d3d" type="button">
             #text "复制"
     <div class="_content_3f7d3d" data-code-block-content="true">
-      <pre class="_plain_3f7d3d">
-        <code>
-          #text "plain fallback"
+      <div>
+        <pre class="_plain_447737">
+          <code>
+            <span class="line">
+              #text "plain fallback"
   <div class="_block_3f7d3d md-code-block">
     <div class="_bannerWrap_3f7d3d">
       <div class="_banner_3f7d3d" data-code-block-banner="true">
@@ -55,17 +60,18 @@
           <button class="_copyButton_3f7d3d" type="button">
             #text "复制"
     <div class="_content_3f7d3d" data-code-block-content="true">
-      <pre class="shiki one-dark-pro-flat" style="background-color: var(--dsw-alias-markdown-code-block); color: var(--dsw-code-foreground);" tabindex="0">
-        <code>
-          <span class="line">
-            <span style="color: var(--dsw-code-purple);">
-              #text "const"
-            <span style="color: var(--dsw-code-yellow);">
-              #text " withMeta"
-            <span style="color: var(--dsw-code-cyan);">
-              #text " ="
-            <span style="color: var(--dsw-code-orange);">
-              #text " true"
+      <div>
+        <pre class="shiki one-dark-pro-flat" style="background-color: var(--dsw-alias-markdown-code-block); color: var(--dsw-code-foreground);" tabindex="0">
+          <code>
+            <span class="line">
+              <span style="color: var(--dsw-code-purple);">
+                #text "const"
+              <span style="color: var(--dsw-code-yellow);">
+                #text " withMeta"
+              <span style="color: var(--dsw-code-cyan);">
+                #text " ="
+              <span style="color: var(--dsw-code-orange);">
+                #text " true"
   <pre>
     <code>
   <div class="_block_3f7d3d md-code-block">
@@ -76,6 +82,11 @@
           <button class="_copyButton_3f7d3d" type="button">
             #text "复制"
     <div class="_content_3f7d3d" data-code-block-content="true">
-      <pre class="_plain_3f7d3d">
-        <code>
-          #text "indented code block\nsecond line"
+      <div>
+        <pre class="_plain_447737">
+          <code>
+            <span class="line">
+              #text "indented code block"
+            #text "\n"
+            <span class="line">
+              #text "second line"

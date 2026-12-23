@@ -120,3 +120,44 @@
   font: 11px/19px var(--dsw-font-family);
   text-align: start;
 }
+
+/* A laid-out text: what a reader sees first, its source one press away. */
+.reading {
+  padding: 2px 22px 0;
+  font: 14px/24px var(--dsw-font-family);
+}
+
+.clamped {
+  max-height: 304px;
+  overflow: hidden;
+  mask: linear-gradient(#000 calc(100% - 48px), transparent);
+}
+
+.modes {
+  display: flex;
+  margin-inline-end: 4px;
+  padding: 2px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.modes button {
+  height: 18px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+  font: 11px/18px var(--dsw-font-family);
+}
+
+.modes button[aria-pressed='true'] {
+  background: var(--dsw-alias-bg-overlay);
+  color: var(--dsw-alias-label-primary);
+}
+
+.modes button:focus-visible {
+  outline: 1px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}

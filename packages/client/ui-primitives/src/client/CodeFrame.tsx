@@ -29,11 +29,17 @@ export interface CodeToolbarLabels {
   expandRestLabel: (hidden: number) => string
   /** Hides the middle of a long body again. */
   collapseRestLabel: string
+  /** Shows the whole of a long laid-out text. */
+  expandAllLabel: string
+  /** Shows a text laid out, as Markdown is read. */
+  previewLabel: string
+  /** Shows the source of a laid-out text. */
+  sourceLabel: string
 }
 
 /** The keys of the shared dictionary the frame's words come from. */
 type CodeToolbarKey = 'codeBlock.title' | 'codeBlock.wrap' | 'codeBlock.unwrap' | 'codeBlock.lines' | 'codeBlock.expandRest'
-  | 'collapse' | 'expand'
+  | 'codeBlock.expandAll' | 'codeBlock.preview' | 'codeBlock.source' | 'collapse' | 'expand'
 
 /** A locale seat that carries the shared dictionary, as every owner's does. */
 export type CodeToolbarTranslate = (key: CodeToolbarKey, params?: Record<string, string | number>) => string
@@ -48,6 +54,7 @@ export function codeToolbarLabels(t: CodeToolbarTranslate): CodeToolbarLabels {
     codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap'),
     closeLabel: t('collapse'), openLabel: t('expand'), linesLabel: count => t('codeBlock.lines', { count }),
     expandRestLabel: count => t('codeBlock.expandRest', { count }), collapseRestLabel: t('collapse'),
+    expandAllLabel: t('codeBlock.expandAll'), previewLabel: t('codeBlock.preview'), sourceLabel: t('codeBlock.source'),
   }
 }
 

@@ -33,8 +33,10 @@ function barPath(x: number, y: number, width: number, height: number): string {
   const radius = Math.min(BAR_RADIUS, height, width / 2)
   const right = x + width
   const bottom = y + height
-  const leftSide = `M${x} ${bottom}V${y + radius}Q${x} ${y} ${x + radius} ${y}`
-  return `${leftSide}H${right - radius}Q${right} ${y} ${right} ${y + radius}V${bottom}Z`
+  return [
+    ['M', x, bottom], ['V', y + radius], ['Q', x, y, x + radius, y], ['H', right - radius],
+    ['Q', right, y, right, y + radius], ['V', bottom], ['Z'],
+  ].map(([command, ...points]) => `${command}${points.join(' ')}`).join('')
 }
 
 /** Where a value and a row are drawn in a plot of one width. */

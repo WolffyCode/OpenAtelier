@@ -1,35 +1,3 @@
-.line {
-  display: flex;
-  box-sizing: border-box;
-  width: max-content;
-  min-width: 100%;
-  min-height: 1lh;
-  padding-inline-end: 22px;
-  white-space: pre;
-}
-
-.gutter {
-  flex: none;
-  width: max(var(--dsl-read-gutter), 40px);
-  margin-inline-end: 12px;
-  text-align: end;
-  color: var(--dsw-alias-label-caption);
-  user-select: none;
-}
-
-.content {
-  min-width: 0;
-}
-
-[data-code-wrap='true'] .line {
-  width: auto;
-  white-space: pre-wrap;
-}
-
-[data-code-wrap='true'] .content {
-  overflow-wrap: anywhere;
-}
-
 /* The control that opens the middle lines up with the text, not the line numbers. */
 .block [aria-expanded] {
   padding-inline-start: 52px;

@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 
+import type { DocumentViewers } from '../src/client/contract/slots.ts'
 import { ChatViewport } from '../src/client/chat/use-chat-viewport.ts'
 import type { ProcessGroupData } from '../src/client/contract/process-groups.ts'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { GlobalStandardProps, PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import { useMarkdownDelegate, type MarkdownDelegateFenceInfo, type MarkdownMenuTarget } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   AssistantMessageNode, ChatFlowHookContext, ChatFlowOwnerProps, ChatFlowSlotProps,
@@ -387,6 +388,9 @@ function HarnessChatNode({
   }
 }
 
+/** The file editor's viewers, none unless a test brings some. */
+const documentViewers = createSnapshotStore<DocumentViewers>({ candidates: () => [] }, { flush: 'sync' })
+
 function makeHarness(
   init: HarnessUpdate = {},
   sessionOverrides: Partial<TestSessionSnapshot> = {},
@@ -583,6 +587,7 @@ function makeHarness(
     useStore: bindSnapshotSelector(chat),
     actions: chat.actions,
     useInteractionIds: bindSnapshotSelector(createSnapshotStore<readonly string[]>([])),
+    useDocumentViewers: bindSnapshotSelector(documentViewers),
     dispatchInteraction: () => null,
     usePresentation: bindSnapshotSelector(derivePresentationPolicy(transcriptView, collapseTiming, foldedReplies)),
     // The fixture implements the concrete flow dispatch behind the generic slot signature.
@@ -813,6 +818,29 @@ describe('Chat node rendering', () => {
     const view = render(<h.ChatView {...h.props} />)
     fireEvent.click(view.getByRole('button', { name: 'source' }))
     expect(h.openFile).toHaveBeenCalledWith('src/index.ts', { line: 24 })
+  })
+
+  it('draws code with the viewer the file editor opens such a file with, and plain when the editor goes', () => {
+    const h = makeHarness({ nodes: [user(1, 'show it'), assistant(2, '```ts\nconst a = 1\n```\n\n```html\n<b/>\n```', 1)], turnEnds: new Map([[1, 2]]) })
+    const drawn: unknown[][] = []
+    const renderSlot = h.props.renderSlot
+    h.props.renderSlot = ((name: string, owner: { name: string }, options: { entryKey?: string; children?: ReactNode }) => {
+      if (name !== 'document.fragment') return renderSlot(name as never, owner as never, options as never)
+      drawn.push([owner.name, options.entryKey])
+      return options.children
+    }) as typeof renderSlot
+    const candidates: DocumentViewers['candidates'] = name => name.endsWith('.html')
+      ? [{ id: 'page' }, { id: 'code', fragment: 'lines' }]
+      : [{ id: 'extension', fragment: 'lines' }, { id: 'code', fragment: 'lines' }]
+    documentViewers.set({ candidates })
+    onTestFinished(() => { documentViewers.set({ candidates: () => [] }) })
+    const view = render(<h.ChatView {...h.props} />)
+    // A viewer of whole files alone gives way to the next one that shows fragments.
+    expect(drawn).toEqual([['fragment.ts', 'extension'], ['fragment.html', 'code']])
+    drawn.length = 0
+    act(() => { documentViewers.set({ candidates: () => [] }) })
+    expect(drawn).toEqual([])
+    expect(view.getByText('const a = 1')).toBeTruthy()
   })
 
   it('threads the injected file-mention vocabulary into the closing prose only', () => {

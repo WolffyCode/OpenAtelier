@@ -12,6 +12,7 @@ import type {
 export const codeToolbarLabels: CodeToolbarLabels = {
   codeLabel: '代码块', wrapLabel: '自动换行', unwrapLabel: '取消自动换行', closeLabel: '收起', openLabel: '展开',
   linesLabel: count => `${count} 行`, expandRestLabel: hidden => `展开其余 ${hidden} 行`, collapseRestLabel: '收起',
+  expandAllLabel: '展开全部', previewLabel: '预览', sourceLabel: '源码',
 }
 
 export const markdownLabels: MarkdownLabels = {
