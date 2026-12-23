@@ -380,7 +380,7 @@ it('settles a message whose delivery is unclear: sent again once, or handed back
   await shoot(page, '23-lost')
   await card.locator(editor).click()
   await page.keyboard.press('Enter')
-  await card.getByText('edit the note once more', { exact: true }).waitFor()
+  await card.locator('[data-chat-flow]').getByText('edit the note once more', { exact: true }).waitFor()
   await expect.poll(() => card.getByText('The note now says card.').count()).toBe(3)
   await settled()
   // An empty composer takes the lost message back by itself.
@@ -1117,6 +1117,28 @@ function crowdedIn(card: Parameters<typeof resizeCard>[1]): Promise<string[]> {
   })
 }
 
+it('makes the scope of MCP approval explicit and takes a separate form only once', async () => {
+  const { card, say, settled } = await agentDraft()
+  const choices = card.getByRole('combobox', { name: 'Ways to allow' })
+  for (const scope of ['session', 'user']) {
+    await say('mcp tool')
+    await card.getByText('The arguments of this call of docs · find are not shown').waitFor()
+    expect(await choices.inputValue()).toBe('once')
+    expect(await choices.locator('option').allInnerTexts()).toEqual(['This time only', 'For this conversation', 'From now on'])
+    await choices.selectOption(scope)
+    await card.getByText('Later calls of docs · find run without asking, whatever their arguments').waitFor()
+    await card.getByRole('button', { name: 'Allow', exact: true }).click()
+    await card.getByText(`Decided: ${scope}.`).waitFor()
+    await settled()
+  }
+  await say('mcp form')
+  await card.getByText(/This is a form from the MCP server docs/u).waitFor()
+  expect(await choices.count()).toBe(0)
+  await card.getByRole('button', { name: 'Allow once', exact: true }).click()
+  await card.getByText('Decided: once.').waitFor()
+  await settled()
+})
+
 it('lets a command through from now on with the rule in sight, and carries out or refuses a plan', async () => {
   const { page, card, say, settled } = await agentDraft()
   await say('lasting permission')
@@ -1124,7 +1146,7 @@ it('lets a command through from now on with the rule in sight, and carries out o
   await expect.poll(() => shownWhole(card.getByText('Bash(npm test:*)'))).toBe(true)
   await shoot(page, '35-lasting')
   await card.getByRole('combobox', { name: 'Ways to allow' }).selectOption('user')
-  await expect.poll(() => shownWhole(card.getByText('Every later call of Bash runs without asking'))).toBe(true)
+  await expect.poll(() => shownWhole(card.getByText('Later calls of Bash run without asking, whatever their arguments'))).toBe(true)
   await shoot(page, '39-whole-tool')
   await card.getByRole('combobox', { name: 'Ways to allow' }).selectOption('project')
   await card.getByRole('button', { name: 'Allow', exact: true }).click()
@@ -1280,7 +1302,7 @@ it('goes on after the Host was away, and shows the turns before the window when 
   }, { timeout: 15_000 }).toEqual(['edit the note', 'write the note', 'edit the note again'])
   await shoot(page, '9-earlier')
   await say('edit the note once more')
-  await card.getByText('edit the note once more', { exact: true }).waitFor()
+  await card.locator('[data-chat-flow]').getByText('edit the note once more', { exact: true }).waitFor()
   await settled()
 })
 
@@ -1308,22 +1330,25 @@ interface Glimpse { readonly at: number; readonly isSaid: boolean; readonly isAt
 
 /** Has the page note every frame of a card until `answer` shows. */
 async function watchFrames(card: Locator, said: string, answer: string): Promise<() => Promise<readonly Glimpse[]>> {
-  await card.evaluate((element, [said, answer]) => {
+  const handle = await card.evaluateHandle((element, [said, answer]) => {
     const frames: Glimpse[] = []
     const start = performance.now()
-    Object.assign(window, { glimpses: frames })
     const look = (): void => {
-      const conversation = element.querySelector('[data-conversation-scroll]')
+      const conversation = element.querySelector('[data-chat-flow]')
       const text = conversation?.textContent ?? ''
       const isAnswered = text.includes(answer!)
       frames.push({
-        at: performance.now() - start, isSaid: text.includes(said!), isAtWork: conversation?.querySelector('[data-chat-running]') != null, isAnswered,
+        at: performance.now() - start, isSaid: text.includes(said!), isAnswered,
+        isAtWork: conversation?.querySelector('[data-chat-running]:not([data-holding])') != null,
       })
       if (!isAnswered) requestAnimationFrame(look)
     }
     look()
+    return frames
   }, [said, answer])
-  return () => card.page().evaluate(() => (window as unknown as { glimpses: Glimpse[] }).glimpses)
+  return async () => {
+    try { return await handle.jsonValue() } finally { await handle.dispose() }
+  }
 }
 
 it('shows a message and that it is worked on as it is sent, and without a break until the slow agent answers', async () => {
@@ -1334,11 +1359,12 @@ it('shows a message and that it is worked on as it is sent, and without a break 
   const before = await chosen()
   const frames = await watchFrames(card, 'edit the note', 'The note now says card.')
   await say('edit the note')
-  await card.locator('[data-conversation-scroll] [data-chat-running]').waitFor()
+  await card.locator('[data-chat-flow] [data-chat-running]').waitFor()
   // What was chosen is on its way with the message: it still shows, and cannot be changed.
   expect(await chosen()).toEqual(before)
   expect([await mode.isDisabled(), await picker.isDisabled()]).toEqual([true, true])
-  const { height } = (await card.locator(editor).boundingBox())!
+  const hiddenDraft = card.locator('[data-draft-away] [data-composer-input]')
+  const { height } = (await hiddenDraft.boundingBox())!
   expect(height).toBe(0)
   await shoot(page, '12-on-its-way')
   await card.getByText('The note now says card.').waitFor()
@@ -1347,13 +1373,13 @@ it('shows a message and that it is worked on as it is sent, and without a break 
   const first = seen.findIndex(({ isSaid }) => isSaid)
   expect(seen[first]!.at).toBeLessThan(slow / 2)
   expect(seen.slice(first, -1).filter(({ isSaid, isAtWork }) => !isSaid || !isAtWork)).toEqual([])
-  expect(await card.locator('[data-conversation-scroll]').getByText('edit the note', { exact: true }).count()).toBe(1)
+  expect(await card.locator('[data-chat-flow]').getByText('edit the note', { exact: true }).count()).toBe(1)
   await expect.poll(() => card.locator(editor).textContent()).toBe('')
 })
 
 it('gives a message back whole when its agent does not start, says why, and sends it with the next try', async () => {
   const { page, card, settled } = await agentDraft({ slow: 1500, refused: 1 })
-  const conversation = card.locator('[data-conversation-scroll]')
+  const conversation = card.locator('[data-chat-flow]')
   await card.locator(editor).click()
   await card.getByRole('button', { name: 'Attach' }).click()
   const chooser = page.waitForEvent('filechooser')

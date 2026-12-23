@@ -29,7 +29,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-新会话没选过时用什么都不问的 `bypassPermissions`。从终端接过来的对话用会来问的 `default`。Paseo 自己的默认是 `auto`，让分类器替用户批准。在 Claude Code 2.1.354 上实测（`tests/real-glm-modes.host.spec.ts`）：`default` 下，改文件、跑会改东西的命令、读目录外的文件（用命令读也算）、搜网页，都先问；读目录里的文件、在目录里跑只看不改的命令，不问。`acceptEdits` 下，改目录里的文件不问，`touch` 这类简单命令也不问；跑其他命令、读目录外的文件，仍先问。在计划里，不管原来选的是哪一档，Claude Code 2.1.354 都把会改东西的命令交给判定器决定，不来问；用户自己的设置关掉 `useAutoModeDuringPlan` 时才问。
+新会话没选过时用什么都不问的 `bypassPermissions`。从终端接过来的对话用会来问的 `default`。Paseo 自己的默认是 `auto`，让分类器替用户批准。在 Claude Code 2.1.354 上实测（`tests/real-glm-modes.host.spec.ts`）：`default` 下，改文件、跑会改东西的命令、读目录外的文件（用命令读也算）、搜网页，都先问；读目录里的文件、在目录里跑只看不改的命令，不问。`acceptEdits` 下，改目录里的文件不问，`touch` 这类简单命令也不问；跑其他命令、读目录外的文件，仍先问。
 
 Paseo 0.22.2 显示的详情丢掉了调用的一部分输入。模块直接从请求里读，子 agent 的请求也一样：在后台或沙箱外运行的 shell 命令、替换全部匹配的 Edit，都会写明。不写会改几处，因为 Claude Code 到执行时才数。模块记着每个工具的画面会显示哪些字段；其他字段，或者值看不懂的字段，都连名字带原值列出来。没有专门画面的工具，整份输入原样显示。MCP 工具的字段是什么意思由它的服务器定，随完整输入一起显示。这些调用都可以单次批准，不能靠规则或切换模式批准。显示的命令和输入里的不一样时，只能拒绝。
 

@@ -393,6 +393,23 @@ class Conversation {
       })
       await this.write(`${id}-after`, 'agent_message_chunk', 'All were decided.')
     },
+    mcp: async (id, _attachments, text) => {
+      const form = text === 'mcp form'
+      const tool = 'docs · find'
+      const { optionId } = await this.ask({
+        kind: 'permission', requestId: `${id}-request`, toolCallId: `${id}-call`,
+        detail: form ? { kind: 'other', description: 'Confirm lookup' } : { kind: 'call', server: 'docs', tool: 'find', input: '' },
+        unshown: form ? [{ kind: 'form', server: 'docs' }] : [{ kind: 'input' }],
+        options: [
+          { optionId: 'once', name: 'Once', kind: 'allow_once' },
+          ...form ? [] : ['session', 'user'].map(scope => ({
+            optionId: scope, name: 'Always', kind: 'allow_always', scope, rule: tool, wholeTools: [tool], needsOwnServer: scope === 'user',
+          })),
+          { optionId: 'no', name: 'No', kind: 'reject_once' },
+        ],
+      })
+      await this.write(`${id}-after`, 'agent_message_chunk', `Decided: ${optionId}.`)
+    },
     // A command that can be allowed from now on.
     lasting: async (id) => {
       const detail = { kind: 'exec', command: 'npm test', cwd: this.cwd }
@@ -622,7 +639,7 @@ export function apply(ctx, config) {
       await delay(config?.slow ?? 0)
       if (refusals > 0) {
         refusals -= 1
-        throw Object.assign(new Error('The command stopped'), { code: 'offline', reason: 'The command stopped as it started' })
+        throw Object.assign(new Error('The command stopped'), { code: 'invalid', reason: 'The command stopped as it started' })
       }
       const made = origin === undefined ? conversation : second
       if (origin?.kind === 'import') {

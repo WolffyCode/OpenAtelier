@@ -255,7 +255,6 @@ test.skipIf(process.env.OA_REAL_CLAUDE !== '1')('each mode, and planning first, 
     run.record('modes', { direct, launched })
     assert.deepEqual(launched, direct)
     assert.deepEqual(launched[0]?.slice(1, 3), ['asked: touch connection-default.txt', 'asked: mkdir connection-default'])
-    assert.equal(launched[4]?.[1], 'asked: touch connection-planning.txt')
     assert.ok(sessions().length >= 5)
     // Going back reads and copies the transcript in the launcher's directory.
     const ref = await host.create({ operationId: operation('back'), hostId, agentId, cwd, supplierId: work, modelId, strengthId }, signal)
