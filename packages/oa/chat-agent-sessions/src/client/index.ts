@@ -379,6 +379,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       },
       importable: () => continuations.importable(), takeOver: found => continuations.takeOver(found),
       onCommand: (action, run) => sessions.commands.register(action, run),
+      async projectContent(session, path, part, signal) {
+        const result = await scope.remote.oaConversation.projectContent(sessions.refOf(session), path, part, signal)
+        return result.ok ? result.value : undefined
+      },
       detach: session => sessions.detach(session),
       setArchived: (session, archived) => sessions.setArchived(session, archived),
       refresh: async () => {

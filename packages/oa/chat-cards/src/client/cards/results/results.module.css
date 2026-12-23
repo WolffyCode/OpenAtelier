@@ -1,0 +1,10 @@
+.detail { display:flex; flex-direction:column; gap:10px; align-items:stretch; overflow-wrap:anywhere; }
+.detail h5 { margin:0; font-size:16px; line-height:24px; }
+.detail p { margin:0; font-size:14px; color:var(--dsw-alias-label-secondary); }
+.detail > span, .detail > button { align-self:flex-start; }
+.pair, .controls { display:flex; gap:10px; }
+.pair div { flex:1; min-width:0; border-radius:10px; background:color-mix(in srgb,currentColor 10%,transparent); padding:10px 12px; }
+.pair div:first-child { color:var(--card-passed); }
+.pair div:last-child { color:var(--card-failed); }
+.pair b { display:block; font-size:16px; }
+.controls { flex-wrap:wrap; margin-top:6px; }

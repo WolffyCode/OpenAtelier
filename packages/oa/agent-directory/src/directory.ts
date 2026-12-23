@@ -1,4 +1,5 @@
 /** One local Host maps public Session references to registered provider generations. */
+import { projectContent } from './images.ts'
 import { stat, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, normalize, sep } from 'node:path'
@@ -803,6 +804,11 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
    * @param signal Caller cancellation.
    * @returns Its content.
    */
+  async projectContent(ref: SessionRef, path: string, part: 'image' | 'report' | number, signal: AbortSignal) {
+    const { binding } = this.route(ref)
+    return projectContent(binding.cwd, path, part, signal)
+  }
+
   async image(ref: SessionRef, uri: string, signal: AbortSignal): Promise<ImageBlock> {
     this.checkQuery(ref)
     const waiting = await this.queues.image(ref.id, uri)

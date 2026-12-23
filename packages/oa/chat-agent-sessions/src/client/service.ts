@@ -191,6 +191,7 @@ export interface AgentSessionsService {
    */
   setArchived(session: SessionId, archived: boolean): Promise<void>
   /** Keep the same Session and history but release it from its parent. */
+  projectContent(session: SessionId, path: string, part: 'image' | 'report' | number, signal: AbortSignal): Promise<string | undefined>
   detach(session: SessionId): Promise<void>
   /**
    * Carry out what a command after `/` stands for. A command whose action nobody carries out is not offered.
