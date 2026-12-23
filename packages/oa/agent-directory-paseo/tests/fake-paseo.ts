@@ -409,6 +409,7 @@ export function fakeRuntime(client: PaseoClient) {
     acquire,
     observe: (signal: AbortSignal) => buffered.drain(signal),
     get health() { return latest },
+    claim: vi.fn(),
     recordProbe: (key, leaseGeneration, phase) => { probes.push([key, leaseGeneration, phase]) },
     inspect: vi.fn(), freeze: vi.fn(), thaw: vi.fn(), stop: vi.fn(),
   }

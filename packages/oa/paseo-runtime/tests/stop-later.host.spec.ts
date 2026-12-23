@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url'
 import { test, type TestContext, vi } from 'vitest'
 import { createHostClient } from '@getpaseo/client/node'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
+import { processStartedAt } from '../src/process-start.ts'
 import { PaseoRuntime } from '../src/runtime.ts'
 import { serverResources } from '../src/resources.ts'
 
@@ -34,7 +35,7 @@ async function real(context: TestContext) {
   const host = () => new PaseoRuntime({
     root: env.OA_DATA_ROOT, channel: 'alpha', installationId: 'stop-later', providers: {},
     control, client: createHostClient, server: serverResources(repository, controlUrl),
-    command: process.execPath, executable: 'node', environment, stopLater: (...request) => { asked.push(request) },
+    command: process.execPath, executable: 'node', environment, stopLater: (...request) => { asked.push(request) }, processStartedAt,
     timeoutMs: startMs, retries: 0, retryDelayMs: 0, report: () => {},
   })
   return { runtime: host(), host, control, environment, asked, home: env.PASEO_HOME, journal: join(env.OA_DATA_ROOT, 'oa', 'contract', 'paseo-instance.json') }
@@ -109,3 +110,26 @@ for (const { budgetMs, result } of [
     assert.throws(() => process.kill(-owner.pid, 0), { code: 'ESRCH' })
   })
 }
+
+test('a process that got the PID of a crashed daemon lives on, and another daemon starts', { timeout: 2 * startMs }, async (context) => {
+  const { runtime, host, control, home, journal } = await real(context)
+  await runtime.acquire(AbortSignal.timeout(startMs))
+  await runtime.freeze(AbortSignal.timeout(startMs))
+  const daemon = await control.readDaemonInstance(home)
+  assert.ok(daemon)
+  process.kill(-daemon.pid, 'SIGKILL')
+  await vi.waitFor(() => { assert.throws(() => process.kill(-daemon.pid, 0), { code: 'ESRCH' }) }, { timeout: startMs, interval: 100 })
+  const other = spawn('/bin/sleep', ['600'], { stdio: 'ignore' })
+  context.onTestFinished(() => { other.kill() })
+  // The records of a daemon that had this PID a minute ago.
+  const earlier = { pid: other.pid, startedAt: new Date(Date.now() - 60_000).toISOString() }
+  const lockFile = join(home, 'paseo.pid')
+  writeFileSync(lockFile, JSON.stringify({ ...daemon, ...earlier }))
+  const { identity, owner } = JSON.parse(readFileSync(journal, 'utf8')) as { identity: object; owner: object }
+  writeFileSync(journal, JSON.stringify({ identity, owner: { ...owner, ...earlier } }))
+  const next = host()
+  await next.acquire(AbortSignal.timeout(startMs))
+  assert.notEqual((await control.readDaemonInstance(home))?.pid, other.pid)
+  assert.deepEqual([other.exitCode, other.signalCode], [null, null])
+  assert.deepEqual(await next.stop('quit', performance.now() + startMs, AbortSignal.timeout(startMs)), { kind: 'stopped' })
+})

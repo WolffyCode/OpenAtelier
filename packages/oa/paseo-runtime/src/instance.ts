@@ -26,12 +26,17 @@ export interface Deployment<C extends Connection> extends PaseoInstallation {
   command: string
   executable: 'node' | 'electron'
   environment: NodeJS.ProcessEnv
+  /** When a running process started, in milliseconds since the epoch, or undefined when that cannot be told. */
+  processStartedAt(pid: number): Promise<number | undefined>
   /** Starts a process that stops the daemon after the wait, unless a Host takes it over first. */
   stopLater(home: string, journal: string, waitMs: number): void
   timeoutMs: number
   retries: number
   retryDelayMs: number
 }
+
+/** `ps` tells whole seconds, and the clock may be set while a daemon starts. No PID comes round again as fast. */
+const startToleranceMs = 5_000
 
 /** An earlier daemon of this home has not gone yet, so another one cannot serve it. Trying again later helps. */
 export class StillLeaving extends /* plain-error: Callers catch the class. */ Error {}
@@ -184,7 +189,8 @@ export class Instance<C extends Connection> {
    */
   async recover(owner: Owner, deadline: number, signal: AbortSignal): Promise<boolean> {
     const { storage, config: { control } } = this
-    if (await this.liveLock()) {
+    const lock = await this.readLock()
+    if (lock && !await this.isPidReused(lock)) {
       return false
     }
     if (storage.released(owner)) {
@@ -195,6 +201,10 @@ export class Instance<C extends Connection> {
     signal.throwIfAborted()
     if (timeoutMs <= 0) {
       return false
+    }
+    if (lock) {
+      // Paseo goes by the PID alone, and would stop the process that has it now.
+      storage.removeAbandonedLock()
     }
     // daemon-control compares pid and startedAt again before touching the lock.
     const expected = {
@@ -252,10 +262,25 @@ export class Instance<C extends Connection> {
     return true
   }
 
-  /** Paseo refuses to read a lock it cannot parse, so neither adoption nor cleanup can prove ownership.
-   * @returns The running supervisor lock, if any.
-   */
+  /** @returns The running supervisor lock, if any. */
   private async liveLock(): Promise<Lock | null> {
+    const lock = await this.readLock()
+    return lock && !await this.isPidReused(lock) ? lock : null
+  }
+
+  /** A supervisor that crashed leaves its lock, and its PID goes to some other process of the user in time.
+   * @param lock Lock whose PID runs.
+   * @returns Whether that process started after the lock was written, and so did not write it.
+   */
+  private async isPidReused(lock: Lock): Promise<boolean> {
+    const startedAt = await this.config.processStartedAt(lock.pid)
+    return startedAt !== undefined && startedAt > Date.parse(lock.startedAt) + startToleranceMs
+  }
+
+  /** Paseo refuses to read a lock it cannot parse, so neither adoption nor cleanup can prove ownership.
+   * @returns The lock, if the process it names runs.
+   */
+  private async readLock(): Promise<Lock | null> {
     try {
       return await this.config.control.readDaemonInstance(this.storage.home)
     } catch (error) {

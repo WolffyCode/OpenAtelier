@@ -174,8 +174,37 @@ test('late cold inspection cannot spend a second stop budget', async (context) =
     clock.mockReturnValue(now + 6000)
     return null
   }
-  assert.deepEqual(await new PaseoRuntime(config).stop('update', now + 1000, signal), { kind: 'pending', reason: 'timeout' })
+  const reopened = new PaseoRuntime(config)
+  reopened.claim()
+  assert.deepEqual(await reopened.stop('update', now + 1000, signal), { kind: 'pending', reason: 'timeout' })
   assert.deepEqual(cleanups, [])
+})
+
+for (const isSocketGone of [false, true]) {
+  test(`a process that got the PID of a crashed daemon is neither used nor stopped, its socket ${isSocketGone ? 'gone' : 'there'}`, async (context) => {
+    const { runtime, config, state, starts, stops, cleanups, retire, channel, lock } = fixture(context)
+    const giveAway = () => { state.processStartedAt = Date.parse(lock.startedAt) + 60_000 }
+    await runtime.acquire(signal)
+    giveAway()
+    if (isSocketGone) retire(channel)
+    await new PaseoRuntime(config).acquire(signal)
+    assert.deepEqual([starts.length, stops.length, cleanups.length], [2, 0, 1])
+    giveAway()
+    assert.deepEqual(await new PaseoRuntime(config).stop('quit', deadline(), signal), stopped)
+    assert.deepEqual([stops.length, cleanups.length], [0, 2])
+  })
+}
+
+test('a Host that does not serve the data directory leaves the daemon of the one that does alone', async (context) => {
+  const { runtime, config, record, stops, stopLater } = fixture(context)
+  await runtime.acquire(signal)
+  const journal = readFileSync(record, 'utf8')
+  assert.deepEqual(await new PaseoRuntime(config).stop('dispose', deadline(), signal), unresolved)
+  // Also while that one's daemon is starting.
+  const starting = JSON.stringify({ ...JSON.parse(journal) as Journal, owner: { ...(JSON.parse(journal) as Journal).owner, stage: 'acquired' } })
+  writeFileSync(record, starting)
+  assert.deepEqual(await new PaseoRuntime(config).stop('dispose', deadline(), signal), unresolved)
+  assert.deepEqual([readFileSync(record, 'utf8'), stops, stopLater.mock.calls], [starting, [], []])
 })
 
 test('a stop of a daemon an earlier Host left running has it stopped once its discovery is over', async (context) => {
@@ -183,6 +212,7 @@ test('a stop of a daemon an earlier Host left running has it stopped once its di
   await runtime.acquire(signal)
   // That Host died here. This one never opened a connection of its own.
   const next = new PaseoRuntime(config)
+  next.claim()
   assert.deepEqual(await next.stop('dispose', deadline(), signal), protectedStop)
   assert.deepEqual([stops, stopLater.mock.calls], [[], [[env.PASEO_HOME, record, 65_000]]])
   assert.equal((readJson(record) as Journal).owner.stage, 'pending')
@@ -191,6 +221,7 @@ test('a stop of a daemon an earlier Host left running has it stopped once its di
 test('a stop of a daemon no client ever reached stops it at once', async (context) => {
   const { runtime, config, state, stops, stopLater } = fixture(context)
   state.connected = Promise.reject(new Error('refused'))
+  runtime.claim()
   await assert.rejects(runtime.acquire(signal), /refused/)
   assert.deepEqual(await runtime.stop('dispose', deadline(), signal), stopped)
   assert.deepEqual([stops.length, stopLater.mock.calls.length, state.lock], [1, 0, null])
@@ -198,7 +229,9 @@ test('a stop of a daemon no client ever reached stops it at once', async (contex
   state.connected = Promise.resolve()
   await runtime.acquire(signal)
   state.lock!.startedAt = 'newer'
-  assert.deepEqual(await new PaseoRuntime(config).stop('dispose', deadline(), signal), conflict)
+  const other = new PaseoRuntime(config)
+  other.claim()
+  assert.deepEqual(await other.stop('dispose', deadline(), signal), conflict)
   assert.equal(stops.length, 1)
 })
 

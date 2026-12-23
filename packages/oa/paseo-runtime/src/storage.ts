@@ -241,6 +241,11 @@ export class ChannelFiles {
     }
   }
 
+  /** Removes the lock `verifyAbandonedLock` just accepted. */
+  removeAbandonedLock(): void {
+    unlinkSync(join(this.home, lockName))
+  }
+
   /** Paseo reads an empty lock as abandoned mid-write and deletes it on its next acquisition
    * (`pid-lock.ts` readPidLock and removeEmptyPidLock), so only a non-empty file names an owner.
    * @returns The lock entry when it can name an owner.

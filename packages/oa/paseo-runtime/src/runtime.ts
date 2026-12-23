@@ -25,6 +25,11 @@ export interface Lease<Client> {
 
 /** Host-only API shared with the directory provider. */
 export interface Runtime<Client> extends ActivitySource {
+  /**
+   * Tells the runtime that its Host is the one that serves the data directory. Only then does a stop also end a daemon
+   * that an earlier Host left running: until then that daemon may be the one another live Host works with.
+   */
+  claim(): void
   acquire(signal: AbortSignal): Promise<Lease<Client>>
   observe(signal: AbortSignal): AsyncIterable<Health>
   /** The latest health, as `observe` tells it. */
@@ -88,6 +93,7 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
   private giveUp = new AbortController()
   private stopping: Promise<StopResult> | undefined
   private frozen = false
+  private isClaimed = false
   private timer: NodeJS.Timeout | undefined
   private readonly config: Deployment<C>
   readonly installationId: string
@@ -100,6 +106,10 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
 
   get health(): Health {
     return this.latest
+  }
+
+  claim() {
+    this.isClaimed = true
   }
 
   private publish(health: Health) {
@@ -328,8 +338,9 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
     if (!owner) {
       return { kind: 'stopped' }
     }
+    const isOurs = this.isClaimed || opening !== undefined
     // Never reached by a client, so it runs no discovery that has to be waited for.
-    const isUnused = owner.stage === 'acquired'
+    const isUnused = isOurs && owner.stage === 'acquired'
     if (session) {
       if (!storage.markPending(owner, reason)) {
         this.detach(session)
@@ -344,7 +355,7 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
       }
     }
     let isReached = opening !== undefined
-    if (!session && !opening && owner.stage === 'online') {
+    if (!session && !opening && isOurs && owner.stage === 'online') {
       // An earlier Host died and left it, or this one lost it and could not get it back.
       try {
         isReached = await this.instance.isRunning(owner)
