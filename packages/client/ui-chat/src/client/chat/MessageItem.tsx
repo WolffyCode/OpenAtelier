@@ -4,7 +4,7 @@ import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/
 import type { InjectFace, PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { UserTextFacts } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
-  DisclosureRow, IconBranchOutlineRegular, IconWarningOutlineRegular, IconWifiOffOutlineRegular, IconWifiOutlineRegular,
+  DisclosureRow, FlowDivider, IconBranchOutlineRegular, IconWarningOutlineRegular, IconWifiOffOutlineRegular, IconWifiOutlineRegular,
   InspectButton, JsonBlock, StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
@@ -465,19 +465,14 @@ export const CompactionNodeView = memo(function CompactionNodeView({
  * Divider between a forked Session's inherited history and its own messages. A rewind child draws none: it
  * takes its source's place, so the inherited history is this conversation's own.
  */
-export const InheritedHistoryNodeView = memo(function InheritedHistoryNodeView({ sessionId, useSessions, t }: ChatNodeViewProps<'inherited-history'>) {
+export const InheritedHistoryNodeView = memo(function InheritedHistoryNodeView({
+  sessionId, useSessions, renderSlot, t,
+}: ChatNodeViewProps<'inherited-history'> & PropsRenderSlots<'conversation.chat.inherited-history.actions'>) {
   const origin = useSessions(s => s.byId[sessionId]?.origin)
+  const parentId = useSessions(s => s.byId[sessionId]?.parentId)
   if (origin === 'rewind') return null
-  return (
-    <div className={css.inheritedHistoryRow} role="separator" aria-label={t('message.inheritedHistory')}>
-      <span className={css.inheritedHistoryLine} aria-hidden />
-      <span className={css.inheritedHistoryCaption} aria-hidden>
-        <IconBranchOutlineRegular className={css.inheritedHistoryIcon} />
-        <span className={css.inheritedHistoryLabel}>{t('message.inheritedHistory')}</span>
-      </span>
-      <span className={css.inheritedHistoryLine} aria-hidden />
-    </div>
-  )
+  return <FlowDivider icon={<IconBranchOutlineRegular size={14} />} label={t('message.inheritedHistory')}
+    action={parentId === undefined ? undefined : renderSlot('conversation.chat.inherited-history.actions', { parentId })} />
 })
 
 /** Correlated retry-chain keyed Chat renderer. */

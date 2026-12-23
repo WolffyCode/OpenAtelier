@@ -3899,6 +3899,7 @@ describe('ChatView', () => {
     const h = makeHarness({}, {}, chat, { [SID]: { id: SID, origin: 'rewind', parentId: 'source' as SessionId } as SessionListState['byId'][SessionId] })
     const view = render(<h.ChatView {...h.props} />)
     expect(view.queryByRole('separator', { name: '以上为继承的历史消息' })).toBeNull()
+    expect(view.queryByRole('group', { name: '以上为继承的历史消息' })).toBeNull()
     view.getByText('inherited question')
     view.getByText('own question')
   })

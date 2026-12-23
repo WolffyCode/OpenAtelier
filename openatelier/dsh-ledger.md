@@ -8,6 +8,18 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-G3 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 分叉行的样式挪到公用的分隔行 |
+| 0328-G3 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 分叉那行用公用的分隔行，能带打开原来的 |
+| 0328-G3 | `packages/client/ui-chat/src/client/chat/TurnTailNodeView.tsx` | 你停下的那一轮末尾写一行 |
+| 0328-G3 | `packages/client/ui-chat/src/client/chat/register-node-renderers.ts` | 登记继承历史的操作位 |
+| 0328-G3 | `packages/client/ui-chat/src/client/contract/slots.ts` | 继承的历史下面留操作位 |
+| 0328-G3 | `packages/client/ui-chat/src/client/locale.ts` | 你停下了，用时多久 |
+| 0328-G3 | `packages/client/ui-chat/tests/chat-apply.client.spec.tsx` | 核对分隔行 |
+| 0328-G3 | `packages/client/ui-chat/tests/chat-font-axis-styles.client.spec.ts` | 核对分隔行 |
+| 0328-G3 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 核对分隔行 |
+| 0328-G3 | `packages/client/ui-primitives/src/client/index.ts` | 导出分隔行 |
+| 0328-G3 | `packages/client/ui-primitives/src/client/FlowDivider.module.css` | 对话里横贯的一行分隔，图标、一句话、可点的操作 |
+| 0328-G3 | `packages/client/ui-primitives/src/client/FlowDivider.tsx` | 对话里横贯的一行分隔，图标、一句话、可点的操作 |
 | 0328-G2 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 失败行里操作的样子 |
 | 0328-G2 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 最后一次失败才给操作；用量到上限、对话太长用橙色，不算出错 |
 | 0328-G2 | `packages/client/ui-chat/src/client/chat/register-node-renderers.ts` | 登记失败行和截断行的操作位 |

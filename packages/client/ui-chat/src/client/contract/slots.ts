@@ -528,6 +528,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * adds an entry; entries without content return null.
      */
     'conversation.chat.turnTail': { kind: 'list'; scope: 'session'; owner: TurnTailOwnerProps }
+    /** Ordered actions in the line below history taken over from another Session, such as the way back to it. */
+    'conversation.chat.inherited-history.actions': { kind: 'list'; scope: 'session'; owner: { readonly parentId: SessionId } }
     /**
      * Ordered actions in the line that says the last Turn failed, once the Session is at rest. An entry that has
      * nothing to offer for the code returns null.
