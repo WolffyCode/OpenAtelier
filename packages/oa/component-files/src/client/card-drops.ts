@@ -11,7 +11,7 @@ import { EDITOR_KIND } from '@openatelier/component-editor/client/contract'
 import { TERMINAL_KIND, type TerminalService, type TerminalState } from '@openatelier/component-terminal/client/contract'
 import { nameOfAll, referencesTo } from './chat.ts'
 import type { TreeItem } from './clipboard.ts'
-import { DRAG_TYPE, type TreeDrag } from './dragging.ts'
+import { DRAG_TYPE, droppedFiles, type TreeDrag } from './dragging.ts'
 import type { FilesLocaleKey } from './locales.ts'
 import type { FilesTranslate } from './menu.ts'
 import type { FileTrees } from './trees.ts'
@@ -96,10 +96,14 @@ export class CardDrops {
   }
 
   /** The card under the pointer, when it takes what is dragged. */
-  private receiverOf({ target, dataTransfer }: DragEvent): Receiver | undefined {
+  private receiverOf({ type, target, dataTransfer }: DragEvent): Receiver | undefined {
     const { canvas, drag, chooser, terminals } = this.ports
-    const isOfTree = drag.current !== undefined && (drag.isSure || dataTransfer?.types.includes(DRAG_TYPE) === true)
-    if (!isOfTree || !(target instanceof Element)) return undefined
+    if (drag.current === undefined || !(target instanceof Element)) return undefined
+    if (!drag.isSure && dataTransfer?.types.includes(DRAG_TYPE) !== true) {
+      // Native transfers disclose paths only at drop. Leave unrelated files to the canvas.
+      if (type !== 'drop' || dataTransfer === null || !dataTransfer.types.includes('Files')) return undefined
+      if (droppedFiles(dataTransfer, drag) !== drag.current) return undefined
+    }
     const cardId = target.closest<HTMLElement>('[data-oa-card]')?.dataset.oaCard
     const card = canvas.cards.getSnapshot().find(each => each.id === cardId && each.status === 'open')
     const tab = canvas.components.getSnapshot().find(each => each.id === card?.selected)
@@ -123,7 +127,7 @@ export class CardDrops {
       refuse(t('menu.unwritablePath'))
       return
     }
-    const choices = await chooser()?.choices(undefined, new AbortController().signal, { label: nameOfAll(items, t) })
+    const choices = await chooser()?.choices(undefined, new AbortController().signal, { label: nameOfAll(items, t) }, tab.id)
     const choice = choices?.find(each => each.id === tab.id)
     if (choice === undefined || choice.disabled === true) refuse(choice?.disabledReason ?? t('drop.notTaken'))
     else await choice.add(references)

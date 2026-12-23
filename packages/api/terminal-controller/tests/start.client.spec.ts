@@ -213,3 +213,18 @@ it('treats a terminal whose directory the Host no longer knows as ended', async 
   h.remote.closeInDirectory.mockResolvedValueOnce({ ok: false, error: new RemoteError('session/not-found', 'no such place', { sessionId: home }) })
   await expect(service.close(home, 'tab', 'gone', 'gone' as WebTerminalId)).resolves.toBe('ended')
 })
+
+it('does not let a drop overtake Return while the input stream has not acknowledged it', async () => {
+  storage()
+  const h = fixture()
+  const service = await h.service()
+  const model = service.start(home, terminalId)
+  await model.refresh()
+  const unmount = model.mount()
+  await vi.waitFor(() => { expect(model.state.getSnapshot().writable).toBe(true) })
+  expect(await service.insertAtPrompt(HOME_DIRECTORY, terminalId, 'first')).toBe('inserted')
+  model.write('\r', true)
+  expect(await service.insertAtPrompt(HOME_DIRECTORY, terminalId, 'second')).toBe('not-at-prompt')
+  expect(h.remote.insertInDirectory).toHaveBeenCalledOnce()
+  unmount()
+})

@@ -1,12 +1,11 @@
 /** Menu eligibility and execution share the same projection of the current target. */
 import type { directory } from './directory.ts'
-import type { CopyField, Invoke, MenuGroup, MenuItem, MenuTarget, PluginAction, Ports, Preferences, TreeRow } from './types.ts'
+import type { CopyField, Invoke, MenuGroup, MenuItem, MenuTarget, PluginAction, Preferences, TreeRow } from './types.ts'
 
 type Direct = Exclude<Invoke['action'], 'plugin' | 'preferences' | 'copy'>
 type Inputs = {
   view: ReturnType<typeof directory>
   canPick: boolean
-  shortcut: Ports['shortcut']
   plugins: readonly PluginAction[]
 }
 
@@ -17,7 +16,7 @@ type Inputs = {
  * @returns Groups containing eligible actions only.
  */
 export function menuFor(key: MenuTarget, row: TreeRow | undefined, inputs: Inputs): readonly MenuGroup[] {
-  const { view, canPick, shortcut, plugins } = inputs
+  const { view, canPick, plugins } = inputs
   const groups: MenuGroup[] = []
   function group(...options: (MenuItem | false | undefined)[]): void {
     const items = options.filter((item): item is MenuItem => !!item)
@@ -25,11 +24,10 @@ export function menuFor(key: MenuTarget, row: TreeRow | undefined, inputs: Input
   }
   function direct(action: Direct, count?: number): MenuItem {
     const command: Invoke = { type: 'invoke', key, action }
-    const commandId = shortcut(command)
     const disabled = action === 'archiveProject' && count === 0
     return {
       action, disabled, ...(disabled ? {} : { command }),
-      ...(commandId ? { commandId } : {}), ...(count === undefined ? {} : { value: String(count) }),
+      ...(count === undefined ? {} : { value: String(count) }),
     }
   }
   function copy(field: CopyField, value: string): MenuItem {

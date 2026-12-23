@@ -44,20 +44,17 @@ function tabMenuOf(ctx: Context, registry: TreeRegistry): (ref: ComponentRef<typ
   const t = ctx.locale.bind(locale)
   return (ref) => {
     const model = registry.treeFor(ref.id)
-    // The canvas writes the keys beside each item itself, from its commandId.
     const look = { t, projects: model.getSnapshot().projects }
-    const { entries, commands, commandIds } = treeMenuOf(model.menu('tab'), 'tab', look)
+    const { entries, commands } = treeMenuOf(model.menu('tab'), 'tab', look)
     return entries.flatMap((entry, index): readonly CanvasTabMenuItem[] => {
       if (entry.kind !== 'item') return []
       const command = commands.get(entry.id)
-      const commandId = commandIds.get(entry.id)
       const icon = command?.type === 'invoke' ? TAB_ICONS[command.action] : undefined
       const isAfterLine = entries[index - 1]?.kind === 'separator'
       return [{
         id: entry.id,
         label: entry.label,
         ...(icon ? { icon } : {}),
-        ...commandId === undefined ? {} : { commandId },
         separatorBefore: isAfterLine,
         enabled: () => entry.isDisabled === true ? '' : true,
         run: () => { if (command !== undefined) void model.dispatch(command) },

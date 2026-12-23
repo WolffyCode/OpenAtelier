@@ -4,7 +4,6 @@
  */
 import type { ReactNode } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { Id, Action, Command, CopyField, MenuGroup, MenuItem, TreeProject, ProjectId, TreeRow } from '@openatelier/chat-tree-model'
 import type { PopupMenuEntry, PopupMenuItem } from './PopupMenu.tsx'
 
@@ -25,8 +24,6 @@ export interface MenuLook {
 export interface TreeMenu {
   readonly entries: readonly PopupMenuEntry[]
   readonly commands: ReadonlyMap<string, Command>
-  /** The shortcut command of each entry that has one, for menus that show keys themselves (the tab menu). */
-  readonly commandIds: ReadonlyMap<string, ShortcutCommandId>
 }
 
 /** A conversation's words, by action (3.5 对话行; 3.13 真子 agent). */
@@ -151,12 +148,10 @@ export function treeMenuOf(groups: readonly MenuGroup[], subject: MenuSubject, l
   const family = familyOf(subject)
   const archived = typeof subject !== 'string' && subject.type === 'node' && 'session' in subject.node && subject.node.session.archived
   const commands = new Map<string, Command>()
-  const commandIds = new Map<string, ShortcutCommandId>()
   const entryOf = (item: MenuItem, id: string): PopupMenuItem[] => {
     const label = archived && item.action === 'open' ? look.t('archive.readOnly') : labelOf(item, family, look)
     if (label === undefined) return []
     if (item.command !== undefined) commands.set(id, item.command)
-    if (item.commandId !== undefined) commandIds.set(id, item.commandId)
     const submenu = item.items?.flatMap((child, index) => entryOf(child, `${id}.${index}`))
     return [{
       kind: 'item',
@@ -184,5 +179,5 @@ export function treeMenuOf(groups: readonly MenuGroup[], subject: MenuSubject, l
   const entries = groupEntries
     .filter(group => group.length > 0)
     .flatMap((group, index): readonly PopupMenuEntry[] => index === 0 ? group : [{ kind: 'separator', id: `line.${index}` }, ...group])
-  return { entries, commands, commandIds }
+  return { entries, commands }
 }

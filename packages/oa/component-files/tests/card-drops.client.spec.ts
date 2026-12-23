@@ -18,7 +18,7 @@ const FILE = { path: '/w/a b.ts', name: 'a b.ts', isFolder: false }
 const NESTED = { path: '/w/a b.spec.ts', name: 'a b.spec.ts', isFolder: false }
 const FOLDER = { path: '/w/src', name: 'src', isFolder: true }
 
-afterEach(() => { document.body.replaceChildren() })
+afterEach(() => { vi.unstubAllGlobals(); document.body.replaceChildren() })
 
 function setup() {
   const canvas = Object.assign(new TreeCanvas(), { lightDrop: vi.fn<CardDropPorts['canvas']['lightDrop']>() })
@@ -29,7 +29,8 @@ function setup() {
   const chats: ReferenceChatChoice[] = []
   const refuse = vi.fn()
   const drops = new CardDrops({
-    canvas, drag, trees: { openIn }, chooser: () => ({ choices: () => Promise.resolve(chats) }),
+    canvas, drag, trees: { openIn },
+    chooser: () => ({ choices: (_origin, _signal, _file, id) => Promise.resolve(chats.filter(chat => chat.id === id)) }),
     terminals: () => ({ insertPaths }), refuse, t,
   })
   onTestFinished(drops.follow(window))
@@ -43,11 +44,12 @@ function setup() {
     return { tabId, cardId, body }
   }
   /** What the page is told of a drag over an element. @returns whether somebody took it before the element heard. */
-  const send = (type: 'dragover' | 'drop', body: HTMLElement, types: readonly string[] = []): boolean => {
+  const send = (type: 'dragover' | 'drop', body: HTMLElement, types: readonly string[] = [], paths: readonly string[] = []): boolean => {
     const heard = vi.fn()
     body.addEventListener(type, heard, { once: true })
     const event = new MouseEvent(type, { bubbles: true, cancelable: true })
-    Object.defineProperty(event, 'dataTransfer', { value: { types, dropEffect: 'none' } })
+    const items = paths.map(path => ({ kind: 'file', getAsFile: () => new File([], path), webkitGetAsEntry: () => null }))
+    Object.defineProperty(event, 'dataTransfer', { value: { types, dropEffect: 'none', items } })
     body.dispatchEvent(event)
     return heard.mock.calls.length === 0 && event.defaultPrevented
   }
@@ -113,4 +115,22 @@ it('writes the path in the terminal and goes there, or says why it was not writt
     await vi.waitFor(() => { expect(refuse).toHaveBeenLastCalledWith(zh[words]) })
   }
   expect(canvas.reveal).toHaveBeenCalledOnce()
+})
+
+it.each([TERMINAL_KIND, EDITOR_KIND])('matches native paths again after leaving the page over %s', (kind) => {
+  const { card, send, drag, openIn, insertPaths } = setup()
+  vi.stubGlobal('__DSH_HOST_PATHS__', { pathFor: (file: File) => file.name })
+  const { body } = card(kind, { terminalId: 'term' })
+  const leave = (): void => {
+    drag.start({ root: '/w', items: [FILE, NESTED] }, true, [FILE])
+    drag.leave()
+    drag.enter()
+  }
+  leave()
+  expect(send('drop', body, ['Files'], ['/other/a b.ts'])).toBe(false)
+  expect(openIn).not.toHaveBeenCalled()
+  expect(insertPaths).not.toHaveBeenCalled()
+  leave()
+  expect(send('drop', body, ['Files'], [NESTED.path, FILE.path])).toBe(true)
+  expect((kind === TERMINAL_KIND ? insertPaths : openIn).mock.calls[0]?.[1]).toEqual([FILE.path])
 })

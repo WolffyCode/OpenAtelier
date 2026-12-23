@@ -238,6 +238,9 @@ export class TerminalView {
     this.pendingRender = undefined
   }
 
+  /** Includes both queued writes and writes still awaiting Host acknowledgement, excluding resizes. */
+  get hasPendingInput(): boolean { return (this.attachment?.bytes ?? 0) > 0 }
+
   /**
    * Queue input within the raw UTF-8 and encoded-frame budgets, waiting for carrier capacity.
    * @param data - input from the terminal emulator; never replayed after disconnection.

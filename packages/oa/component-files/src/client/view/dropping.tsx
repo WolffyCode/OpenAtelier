@@ -8,11 +8,11 @@ import { createPortal } from 'react-dom'
 import type { FileBrowserControls } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
-import { DRAG_TYPE, dropVerdict, UNTOLD, type Dragged, type DropVerdict, type TreeDrag } from '../dragging.ts'
-import { canDragOut, dragOut, incomingFiles, knowsPlaces } from '../host-files.ts'
+import { DRAG_TYPE, droppedFiles, dropVerdict, UNTOLD, type Dragged, type DropVerdict, type TreeDrag } from '../dragging.ts'
+import { canDragOut, dragOut, knowsPlaces } from '../host-files.ts'
 import type { FilesLocaleKey } from '../locales.ts'
 import { itemOf, itemsOf, type FilesTranslate } from '../menu.ts'
-import { folderPathOf, haveSamePaths } from '../paths.ts'
+import { folderPathOf } from '../paths.ts'
 import css from './dropping.module.css'
 
 /** A folder opens once something has rested on it this long. */
@@ -218,18 +218,4 @@ const DOING_KEYS = { move: 'drop.move', copy: 'drop.copy', put: 'drop.put' } as 
 function wordsOf({ folder, verdict }: Hovering, t: FilesTranslate): string {
   if (verdict.type === 'refused') return t(REASON_KEYS[verdict.reason])
   return t(DOING_KEYS[verdict.type], { folder: workspaceTitleOf(folder) || folder })
-}
-
-/**
- * What was let go: the window's own drag, which the system brings back as files, or another program's files.
- * @param transfer - what the drop carries.
- * @param drag - the window's drag.
- * @returns the files; undefined when nobody tells where they are.
- */
-export function droppedFiles(transfer: DataTransfer, drag: TreeDrag): Dragged | undefined {
-  if (transfer.types.includes(DRAG_TYPE)) return drag.current
-  const { items } = incomingFiles(transfer)
-  const own = drag.current
-  if (own !== undefined && haveSamePaths(own.items, items)) return own
-  return items.length === 0 ? undefined : { root: undefined, items }
 }
