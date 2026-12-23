@@ -345,7 +345,6 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
   )
 }
 
-/** The list, once the element it scrolls in is there. */
 /** The row that is lit, as one row at most is. */
 function litRow({ editing, confirmation, focus }: TreeSnapshot, isMenuOpen: boolean): TreeKey | null {
   if (editing) return editing.key
@@ -354,6 +353,7 @@ function litRow({ editing, confirmation, focus }: TreeSnapshot, isMenuOpen: bool
   return isMenuOpen ? null : focus
 }
 
+/** The list, once the element it scrolls in is there. */
 function TreeArea(props: Omit<Parameters<typeof TreeList>[0], 'scroller'> & { readonly scroller: HTMLDivElement | null }) {
   const { scroller, ...rest } = props
   return scroller === null ? null : <TreeList {...rest} scroller={scroller} />
