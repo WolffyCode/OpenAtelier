@@ -2385,6 +2385,8 @@
 | 0323-D14 | `packages/api/workspace-files/README.zh.md` | 搜索一节写明 /dist 和 ** |
 | 0323-D14 | `packages/client/ui-sidebar-files/src/client/FindBar.tsx` | 只写了逗号、没有规则时，… 不亮“有排除在生效” |
 | 0323-D14 | `packages/client/ui-sidebar-files/tests/find-bar.client.spec.tsx` | 只有逗号时不亮 |
+| 0327-D31 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 嵌入对话的消息和输入区共用卡内宽度，滚动条两侧等宽 |
+| 0327-D31 | `packages/client/ui-conversation/tests/end-reserve-styles.client.spec.ts` | 核对嵌入宽度与断点 |
 
 ## 删除
 

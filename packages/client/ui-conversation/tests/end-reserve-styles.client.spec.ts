@@ -102,6 +102,9 @@ describe('Conversation body end reserve', () => {
     // The inset applies at once: the scrollport declares no transition at rest.
     expect(declarationsOf('.scrollBody')['transition']).toBeUndefined()
     const embedded = declarationsOf('.embeddedBody')
+    expect(embedded['--dsh-composer-card-max-width']).toBe('var(--dsh-chat-content-width)')
+    expect(embedded['--dsh-chat-content-width']).toBe('min(calc(100cqw - 32px), 640px)')
+    expect(css).toMatch(/@container \(min-width: 856px\)\s*\{\s*\.embeddedBody\s*\{\s*--dsh-chat-content-width: 768px;/)
     expect([embedded['--dsh-chat-end-reserve-max'], embedded['--dsh-chat-end-inset']]).toEqual(['0px', '0px'])
   })
 
