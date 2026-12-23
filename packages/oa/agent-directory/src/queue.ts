@@ -1,200 +1,295 @@
-/** Pending deliveries belong to the Host even with no window attached. */
+/** Messages that wait for a turn to end. The Host hands them over one at a time, with no window open as well. */
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { ConversationFrame, MessageId, PromptBlock, QueueChange, SessionRef, SessionState } from '@openatelier/agent-contracts/public'
-import type { IndexStore, Snapshot } from './index-store.ts'
-import type { Operations } from './operations.ts'
+import type {
+  ConversationFrame, ImageBlock, MessageId, PromptBlock, QueueChange, QueuedMessage, SessionRef, SessionState,
+} from '@openatelier/agent-contracts/public'
+import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import { failure } from './failures.ts'
+import type { IndexStore, Snapshot } from './index-store.ts'
+import { hold, type Operations, type SendTarget } from './operations.ts'
 
 type Queue = Snapshot['queues'][number]
-type Resolve = Parameters<Operations['send']>[3]
-type Watch = (ref: SessionRef, signal: AbortSignal) => AsyncIterable<ConversationFrame>
+type Waiting = Queue['items'][number]
+type StoredBlock = Waiting['blocks'][number]
 
-function receipt(state: Snapshot, queue: Queue, id: MessageId) {
-  return state.sends.find(row => row.id === queue.id && row.messageId === id)
+/** Address of a waiting image, whose content only {@link Queues.image} gives. */
+const imageScheme = 'oa-queue:'
+
+/** What the queue uses of the directory. */
+export interface QueuePorts {
+  /** Follows a conversation without a reader. */
+  readonly watch: (ref: SessionRef, signal: AbortSignal) => AsyncIterable<ConversationFrame>
+  /** Finds where a Session takes messages, or throws when it takes none now. */
+  readonly select: (ref: SessionRef) => SendTarget
+  /** Time before a Session that could not be followed or was busy is tried again. */
+  readonly retryMs: number
 }
 
-function locked(state: Snapshot, queue: Queue, id: MessageId) {
-  const record = receipt(state, queue, id)
-  return record !== undefined && record.status !== 'failed'
+/** What is known of a Session while messages wait for it. */
+interface Watch {
+  readonly controller: AbortController
+  /** No turn runs, and the one of the message handed over last has ended. */
+  isIdle: boolean
+  /** The message handed over last was seen at work. Until then a report of no turn is about the time before it. */
+  hasBegun: boolean
+  retry?: ReturnType<typeof setTimeout>
 }
 
-/** Serial mutations check the version again where the snapshot is committed. */
+function shownBlock(block: StoredBlock): PromptBlock {
+  if (block.type !== 'image') return block as PromptBlock
+  return { type: 'resource_link', uri: imageScheme + block.digest, mimeType: block.mimeType, name: 'image' }
+}
+
+/** Hands over what waits. Whether a message was sent is only ever read from the journal of sends. */
 export class Queues {
-  private readonly observers = new Map<OaSessionId, AbortController>()
-  private readonly idle = new Set<OaSessionId>()
-  private readonly dispatching = new Set<OaSessionId>()
-  private readonly stop: () => void
+  private readonly watches = new Map<OaSessionId, Watch>()
+  /** The message each Session is being handed now. */
+  private readonly sending = new Map<OaSessionId, MessageId>()
+  private readonly listeners = new Set<() => void>()
+  private readonly leaveStore: () => void
 
-  constructor(private readonly store: IndexStore, private readonly operations: Operations,
-    private readonly watch: Watch, private readonly select: (ref: SessionRef) => ReturnType<Resolve>) {
-    this.stop = store.subscribe(() => this.refresh())
+  constructor(private readonly store: IndexStore, private readonly operations: Operations, private readonly ports: QueuePorts) {
+    this.leaveStore = store.subscribe(() => {
+      this.refresh()
+      this.publish()
+    })
   }
 
-  close() {
-    this.stop()
-    for (const controller of this.observers.values()) controller.abort()
+  close(): void {
+    this.leaveStore()
+    for (const id of [...this.watches.keys()]) this.unwatch(id)
   }
 
-  refresh() {
-    for (const queue of this.store.state.queues) {
-      const { id } = queue
-      const active = this.observers.get(id)
-      if (!queue.items.length) {
-        active?.abort()
-        this.observers.delete(id)
-        this.idle.delete(id)
-        continue
-      }
-      if (active) continue
-      const ref = { id, hostId: this.store.state.hostId }
-      const controller = new AbortController()
-      this.observers.set(id, controller)
-      const finish = () => {
-        if (this.observers.get(id) !== controller) return
-        this.observers.delete(id)
-        this.idle.delete(id)
-      }
-      void this.observe(ref, controller.signal).then(finish, finish)
+  /** @returns The disposer. The listener is told whenever a view may have changed. */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  private publish(): void {
+    for (const listener of this.listeners) listener()
+  }
+
+  /** Follow every Session a message waits for, and no other. */
+  refresh(): void {
+    for (const { id, items } of this.store.state.queues) {
+      if (items.length === 0) this.unwatch(id)
+      else if (this.watches.has(id)) this.wake(id)
+      else this.watch(id)
     }
   }
 
-  private async observe(ref: SessionRef, signal: AbortSignal) {
-    const { id } = ref
-    let running = false
-    for await (const frame of this.watch(ref, signal)) {
-      if (signal.aborted) return
-      const page = frame.kind === 'baseline' ? frame.page : undefined
-      const state = frame.kind === 'state' ? frame.state : page?.state
-      const rows = frame.kind === 'upsert' ? [frame.row] : page?.rows ?? []
-      for (const { item } of rows) {
-        if (item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk') {
-          await this.operations.confirm(id, item.update.messageId, 'accepted')
-        }
-      }
-      if (state?.turn === undefined) continue
-      if (state.turn !== null) {
-        running = true
-        this.idle.delete(id)
-        continue
-      }
-      if (!running && !page && this.idle.has(id)) continue
-      const queue = this.get(id)
-      const head = queue?.items[0]
-      if (!queue || !head) continue
-      const prior = receipt(this.store.state, queue, head.messageId)
-      if (prior?.status === 'accepted' && (running || page)) {
-        await this.complete(id, head.messageId)
-      }
-      running = false
-      this.idle.add(id)
-      this.wake(ref)
-    }
+  isSending(id: OaSessionId, message: MessageId): boolean {
+    return this.sending.get(id) === message
   }
 
-  private get(id: OaSessionId) { return this.store.state.queues.find(queue => queue.id === id) }
-
-  wake(ref: SessionRef) {
-    const { id } = ref
-    if (!this.idle.has(id) || this.dispatching.has(id)) return
-    const queue = this.get(id)
-    const head = queue?.items[0]
-    if (!queue || !head || queue.paused || receipt(this.store.state, queue, head.messageId)) return
-    this.dispatching.add(id)
-    const signal = this.observers.get(id)?.signal
-    if (!signal) { this.dispatching.delete(id); return }
-    void this.operations.admit(signal, () => this.dispatch(ref, queue, head, false)).then(
-      () => { this.dispatching.delete(id) },
-      () => {
-        this.dispatching.delete(id)
-        if (queue.revision !== this.get(id)?.revision) this.wake(ref)
-      },
-    )
+  isWaitedFor(id: OaSessionId): boolean {
+    const queue = this.of(id)
+    return queue !== undefined && queue.items.length > 0 && !queue.paused
   }
 
-  private async dispatch(ref: SessionRef, queue: Queue, item: Queue['items'][number], steer: boolean) {
-    let prompt: PromptBlock[]
+  holds(id: OaSessionId, operationId: Waiting['operationId']): boolean {
+    return this.of(id)?.items.some(item => item.operationId === operationId) === true
+  }
+
+  /** The user's own message starts a turn, which what waits has to let end.
+   * @param id Session the message goes to.
+   * @param send Sends it.
+   * @returns What `send` answered.
+   */
+  async letPass<T>(id: OaSessionId, send: () => Promise<T>): Promise<T> {
+    const watch = this.watches.get(id)
+    if (watch?.isIdle !== true) return send()
+    watch.isIdle = false
+    watch.hasBegun = false
     try {
-      prompt = await Promise.all(item.blocks.map(block => this.store.restore(block)))
+      const sent = await send()
+      this.retryLater(id, watch)
+      return sent
     } catch (error) {
-      await this.pause(ref.id, queue.revision)
-      throw failure('storage', error)
+      watch.isIdle = true
+      this.wake(id)
+      throw error
     }
-    const result = await this.operations.send(ref, {
-      operationId: item.operationId, prompt, ...steer ? { whenBusy: 'steer' as const } : {},
-    }, prompt, () => {
-      if (!steer && !this.idle.has(ref.id)) throw failure('busy')
-      return this.select(ref)
-    }, { revision: queue.revision, messageId: item.messageId, digest: item.digest })
-    if (result.status === 'unknown') throw failure('unknown-result')
-    if (steer) await this.complete(ref.id, item.messageId)
   }
 
-  private async complete(id: OaSessionId, messageId: MessageId) {
+  /** What waits stays until the user sends something. */
+  async pause(id: OaSessionId): Promise<void> {
     await this.store.update((state) => {
-      const queue = state.queues.find(q => q.id === id)
-      if (!queue || receipt(state, queue, messageId)?.status !== 'accepted') return
-      queue.items = queue.items.filter(item => item.messageId !== messageId)
-      queue.revision++
+      const queue = state.queues.find(row => row.id === id)
+      if (queue?.items.length && !queue.paused) hold(state, id)
     })
   }
 
-  async pause(id: OaSessionId, revision: number | undefined) {
-    await this.store.update((state) => {
-      const queue = state.queues.find(q => q.id === id)
-      if (!queue?.items.length) return
-      if (queue.revision !== revision) throw failure('stale')
-      queue.paused = true
-      queue.revision++
-    })
-  }
-
-  async change(ref: SessionRef, change: QueueChange) {
+  async change(ref: SessionRef, change: QueueChange): Promise<void> {
     const { id } = ref
-    const { revision, messageId, kind, to } = change
-    const current = this.get(id)
-    const item = current?.items.find(entry => entry.messageId === messageId)
-    if (!current || !item || current.revision !== revision || locked(this.store.state, current, messageId)) throw failure('stale')
-    if (kind === 'steer') return this.dispatch(ref, current, item, true)
+    const { messageId } = change
+    if (change.kind === 'steer') {
+      const item = this.changeable(this.store.state, id, messageId)
+      await this.letPass(id, () => this.deliver(ref, item, 'user'))
+      return
+    }
     await this.store.update((state) => {
-      const queue = state.queues.find(q => q.id === id)
-      if (!queue || queue.revision !== revision || locked(state, queue, messageId)) throw failure('stale')
-      const from = queue.items.findIndex(entry => entry.messageId === messageId)
-      if (from < 0) throw failure('stale')
-      if (kind === 'move') {
-        if (to === undefined || !Number.isSafeInteger(to) || to < 0 || to >= queue.items.length) throw failure('invalid')
-        const range = queue.items.slice(Math.min(from, to), Math.max(from, to) + 1)
-        if (range.some(entry => locked(state, queue, entry.messageId))) throw failure('busy')
+      this.changeable(state, id, messageId)
+      const queue = state.queues.find(row => row.id === id)
+      if (!queue) throw failure('stale')
+      const from = queue.items.findIndex(item => item.messageId === messageId)
+      if (change.kind === 'move') {
+        const { to, revision } = change
+        const isPlace = Number.isSafeInteger(to) && to >= 0 && to < queue.items.length
+        if (!isPlace) throw failure('invalid')
+        if (revision !== queue.revision) throw failure('stale')
+        // The one being sent stays first.
+        const passed = queue.items.slice(Math.min(from, to), Math.max(from, to) + 1)
+        if (passed.some(item => this.isHandedOver(state, id, item.messageId))) throw failure('stale')
         queue.items.splice(to, 0, ...queue.items.splice(from, 1))
       } else queue.items.splice(from, 1)
       queue.revision++
     })
-    this.wake(ref)
   }
 
-  async view(id: OaSessionId): Promise<SessionState> {
-    const state = this.store.state
-    const queue = state.queues.find(q => q.id === id)
-    if (!queue) return {}
-    const items = await Promise.all(queue.items.map(async (item) => {
-      const record = receipt(state, queue, item.messageId)
-      const prompt = await Promise.all(item.blocks.map(async (block): Promise<PromptBlock> => {
-        if (block.type === 'image') return {
-          type: 'resource_link', uri: 'oa-queue:' + block.digest, mimeType: block.mimeType, name: 'image',
-        }
-        return this.store.restore(block)
-      }))
-      return { messageId: item.messageId, queuedAt: item.queuedAt, prompt, revision: queue.revision,
-        sending: locked(state, queue, item.messageId), uncertain: record?.status === 'unknown' }
-    }))
-    return { queue: items, queueHeld: queue.paused || items.some(item => item.uncertain), queueRevision: queue.revision }
+  view(id: OaSessionId): Pick<SessionState, 'queue' | 'queueHeld' | 'queueRevision' | 'queueProblem'> {
+    const queue = this.of(id)
+    if (!queue) return { queue: [], queueHeld: false }
+    const items = queue.items.map(({ messageId, queuedAt, blocks }): QueuedMessage => {
+      const isSending = this.isSending(id, messageId)
+      const isUnclear = !isSending && this.isHandedOver(this.store.state, id, messageId)
+      return {
+        messageId, queuedAt, prompt: blocks.map(shownBlock), ...isSending ? { isSending } : {}, ...isUnclear ? { isUnclear } : {},
+      }
+    })
+    const { paused, problem, revision } = queue
+    return { queue: items, queueHeld: paused && items.length > 0, queueRevision: revision, queueProblem: problem }
   }
 
-  async image(id: OaSessionId, uri: string) {
-    const block = this.get(id)?.items.flatMap(item => item.blocks)
-      .find(entry => entry.type === 'image' && 'oa-queue:' + entry.digest === uri)
-    if (block?.type !== 'image') throw failure('not-found')
-    const value = await this.store.restore(block)
-    if (value.type !== 'image') throw failure('invalid')
-    return value
+  /** @returns The content of a waiting image, or undefined when the address is of no such image. */
+  async image(id: OaSessionId, uri: string): Promise<ImageBlock | undefined> {
+    if (!uri.startsWith(imageScheme)) return undefined
+    const blocks = this.of(id)?.items.flatMap(item => item.blocks) ?? []
+    const image = blocks.find(block => block.type === 'image' && imageScheme + block.digest === uri)
+    if (image?.type !== 'image') throw failure('not-found')
+    return this.store.readImage(image)
+  }
+
+  private of(id: OaSessionId): Queue | undefined {
+    return this.store.state.queues.find(queue => queue.id === id)
+  }
+
+  private isHandedOver(state: Snapshot, id: OaSessionId, message: MessageId): boolean {
+    return state.sends.some(send => send.id === id && send.messageId === message)
+  }
+
+  /** @throws `stale` when the message no longer waits or is being sent. */
+  private changeable(state: Snapshot, id: OaSessionId, message: MessageId): Waiting {
+    const item = state.queues.find(queue => queue.id === id)?.items.find(({ messageId }) => messageId === message)
+    if (!item || this.isHandedOver(state, id, message)) throw failure('stale')
+    return item
+  }
+
+  private unwatch(id: OaSessionId): void {
+    const watch = this.watches.get(id)
+    if (!watch) return
+    this.watches.delete(id)
+    clearTimeout(watch.retry)
+    watch.controller.abort()
+  }
+
+  private watch(id: OaSessionId): void {
+    const watch: Watch = { controller: new AbortController(), isIdle: false, hasBegun: true }
+    this.watches.set(id, watch)
+    const { signal } = watch.controller
+    const again = (): void => {
+      if (this.watches.get(id) !== watch) return
+      watch.isIdle = false
+      watch.retry = setTimeout(() => {
+        this.watches.delete(id)
+        this.refresh()
+      }, this.ports.retryMs)
+    }
+    // The directory reports a provider that fails. Here it only means to ask again later.
+    this.observe({ id, hostId: this.store.state.hostId }, watch, signal).then(again, again)
+  }
+
+  private async observe(ref: SessionRef, watch: Watch, signal: AbortSignal): Promise<void> {
+    for await (const frame of this.ports.watch(ref, signal)) {
+      const page = frame.kind === 'baseline' ? frame.page : undefined
+      const rows = frame.kind === 'upsert' ? [frame.row] : page?.rows ?? []
+      for (const { item } of rows) {
+        if (item.kind !== 'update' || item.update.sessionUpdate !== 'user_message_chunk') continue
+        // The one waited for shows in a new window as well as by itself.
+        if (!page) watch.hasBegun = true
+        await this.operations.confirm(ref.id, item.update.messageId, 'accepted')
+      }
+      const turn = frame.kind === 'state' ? frame.state.turn : page?.state.turn
+      if (turn) {
+        watch.isIdle = false
+        watch.hasBegun = true
+      }
+      if (turn === null && watch.hasBegun) {
+        watch.isIdle = true
+        this.wake(ref.id)
+      }
+    }
+  }
+
+  /** Hand over the first message when the Session is free for it. */
+  private wake(id: OaSessionId): void {
+    const watch = this.watches.get(id)
+    const queue = this.of(id)
+    const [item] = queue?.items ?? []
+    if (watch?.isIdle !== true || this.sending.has(id) || !item || queue?.paused) return
+    // Nothing goes out behind a message nobody knows the outcome of.
+    if (this.store.state.sends.some(send => send.id === id && send.status === 'unknown')) return
+    watch.isIdle = false
+    watch.hasBegun = false
+    const ref = { id, hostId: this.store.state.hostId }
+    this.operations.admit(watch.controller.signal, () => this.deliver(ref, item, 'turn-end')).catch((error: unknown) => {
+      // Changed by the user just before: what is first now goes instead.
+      if (remoteErrorOf(error)?.code !== 'oa/stale') return
+      watch.isIdle = true
+      this.wake(id)
+    }).finally(() => { this.retryLater(id, watch) })
+  }
+
+  /** A turn too short to be seen, or one the agent was busy with, must not leave the rest waiting. The provider refuses a
+   * message while a turn runs, so asking once too often does no harm. */
+  private retryLater(id: OaSessionId, watch: Watch): void {
+    clearTimeout(watch.retry)
+    if (this.watches.get(id) !== watch || watch.hasBegun) return
+    watch.retry = setTimeout(() => {
+      if (watch.hasBegun) return
+      watch.hasBegun = true
+      watch.isIdle = true
+      this.wake(id)
+    }, this.ports.retryMs)
+  }
+
+  private async deliver(ref: SessionRef, item: Waiting, reason: 'user' | 'turn-end'): Promise<void> {
+    const { id } = ref
+    const { messageId, digest, operationId } = item
+    if (this.sending.has(id)) throw failure('stale')
+    this.sending.set(id, messageId)
+    try {
+      const prompt = await this.restored(id, item)
+      const target = this.ports.select(ref)
+      const { actions } = target.binding
+      const whenBusy = actions.includes('steer') ? 'steer' : 'interrupt'
+      const input = { operationId, prompt, ...reason === 'user' ? { whenBusy } as const : {} }
+      const { status } = await this.operations.send(ref, input, () => target, { messageId, digest, reason })
+      if (status === 'unknown') throw failure('unknown-result')
+    } finally {
+      this.sending.delete(id)
+      this.publish()
+    }
+  }
+
+  /** A message without all that belongs to it is not sent. */
+  private async restored(id: OaSessionId, { blocks }: Waiting): Promise<PromptBlock[]> {
+    try {
+      return await Promise.all(blocks.map(block => block.type === 'image' ? this.store.readImage(block) : block as PromptBlock))
+    } catch (error) {
+      await this.store.update((state) => { hold(state, id, 'storage') })
+      throw failure('storage', error)
+    }
   }
 }

@@ -1,7 +1,7 @@
 /** An agent's open requests as the directory shows them, and the answers, stops and other changes this provider sends. */
-import type { InstanceId, Mutation, NativeRef } from '@openatelier/agent-contracts/host'
+import type { Delivery, InstanceId, Mutation, NativeRef } from '@openatelier/agent-contracts/host'
 import type {
-  Answer, DecisionOption, Detail, FileChange, MessageId, OperationId, Pending, Question, RefusalOnly, RequestId, Responded, SendInput,
+  Answer, DecisionOption, Detail, FileChange, MessageId, OperationId, Pending, Question, RefusalOnly, RequestId, Responded,
   Unshown,
 } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
@@ -401,7 +401,7 @@ export interface InteractionParts {
   /** Host warning for a stop or a note that could not be kept. */
   readonly report: (error: unknown) => void
   /** Sends a message as the user does, for a note the agent is not told otherwise (`dropsPlanNote`). */
-  readonly send: (native: NativeRef, input: SendInput, messageId: MessageId, signal: AbortSignal) => Promise<unknown>
+  readonly send: (native: NativeRef, input: Delivery, messageId: MessageId, signal: AbortSignal) => Promise<unknown>
 }
 
 /** What the agent is sent of a plan the user refused, before the user's own words. */
@@ -442,7 +442,7 @@ export class PaseoInteractions {
 
   /** Sent once, after the refusal is confirmed. A later answer to the same request is stale and sends nothing.
    * It joins the turn that is running, as the user's words reach the agent with the refusal in its own terminal, so it
-   * comes before every queued message. Paseo 0.22.2 keeps a place in the queue to itself.
+   * comes before every waiting message.
    * @param native Agent that proposed the plan.
    * @param note What the user wants changed.
    * @param signal Caller cancellation before the message is sent.
@@ -450,7 +450,7 @@ export class PaseoInteractions {
    */
   private async forward(native: NativeRef, note: string, signal: AbortSignal): Promise<Responded> {
     const id = randomUUID()
-    const input: SendInput = {
+    const input: Delivery = {
       operationId: brandString<OperationId>(id), prompt: [{ type: 'text', text: `${planNoteIntro}\n\n${note}` }], whenBusy: 'steer',
     }
     try {

@@ -4,10 +4,10 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   AccountLimit, AgentCatalog, AgentEntry, AgentQuery, Answer, CatalogFrame, CatalogQuery, Command, CommandsQuery, ConfigChange,
   ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, DirectoryTrust, EarlierPage, ImageBlock,
-  ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, ItemId, LimitsQuery, MessageId, OperationId,
+  ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, ItemId, LimitsQuery, OperationId,
   ListQuery, OptionsQuery, QueueChange,
   HostId, Reconciled, RequestId, Responded, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
-  SessionEntry, SessionIndex, SessionRef, TaskId, TrustInput, TrustQuery, WhenBusy,
+  SessionEntry, SessionIndex, SessionRef, TaskId, TrustInput, TrustQuery,
 } from '@openatelier/agent-contracts/public'
 import type {
   AgentExtensions, ExtensionState, McpServerEntry, McpServerId, McpServerInput, PluginEntry, PluginId, PluginPreview,
@@ -177,16 +177,6 @@ export class Conversations extends TypertRemoteService implements Conversation {
   @Remote
   async changeQueue(ref: SessionRef, change: QueueChange, signal: AbortSignal): Promise<void> {
     await this.host.changeQueue(ref, change, signal)
-  }
-
-  @Remote
-  async withdraw(ref: SessionRef, messageId: MessageId, signal: AbortSignal): Promise<void> {
-    await this.host.act(ref, 'queue', signal, (channel, native, scope) => channel.withdraw?.(native, messageId, scope))
-  }
-
-  @Remote
-  async promote(ref: SessionRef, messageId: MessageId, how: Exclude<WhenBusy, 'queue'>, signal: AbortSignal): Promise<void> {
-    await this.host.act(ref, 'queue', signal, (channel, native, scope) => channel.promote?.(native, messageId, how, scope))
   }
 
   @Remote

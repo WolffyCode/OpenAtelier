@@ -284,12 +284,6 @@ export function fakePaseo() {
       return {}
     }),
   }
-  const queueListeners = new Set<() => void>()
-  const queueState = () => {
-    const { items, held } = state.queue
-    return { items, byId: new Map(items.map(item => [item.id, item])), meta: { held } }
-  }
-  const isWaiting = (messageId: string) => state.queue.items.some(({ id }) => id === messageId)
   const agentCalls = {
     listProviderSubagents: vi.fn(async (_agentId: string) => ({ subagents: state.subagents })),
     fetchProviderSubagentTimeline: vi.fn(async (_agentId: string, subagentId: string, _options: { direction: 'tail'; limit: number }) => {
@@ -307,19 +301,7 @@ export function fakePaseo() {
       return state.background
     }),
     stopAgentBackgroundWork: vi.fn(async (_agentId: string, _item: BackgroundItem) => {}),
-    agentQueue: vi.fn((_agentId: string) => ({
-      read: async () => queueState(),
-      getSnapshot: () => ({ status: 'ready' as const, data: queueState(), hasOlder: false, loadingOlder: false, error: null, pending: new Set<string>() }),
-      subscribe: (listener: () => void) => {
-        queueListeners.add(listener)
-        return () => { queueListeners.delete(listener) }
-      },
-    })),
     listAgentQueue: vi.fn(async (_agentId: string) => ({ items: state.queue.items, held: state.queue.held })),
-    withdrawAgentQueueItem: vi.fn(async (_agentId: string, messageId: string) => ({ withdrawn: isWaiting(messageId) })),
-    promoteAgentQueueItem: vi.fn(async (_agentId: string, messageId: string, _how: 'steer' | 'interrupt') => ({
-      promoted: isWaiting(messageId),
-    })),
     rewindAgent: vi.fn(async (_agentId: string, _messageId: string, _mode: 'conversation' | 'files' | 'both'): Promise<unknown> => ({})),
     buildAgentForkContext: vi.fn(async (_agentId: string, _options: { boundaryCursor?: { epoch: string; seq: number } }) => ({
       attachment: { type: 'text' as const, mimeType: 'text/plain' as const, text: '[User] earlier' },
@@ -359,13 +341,6 @@ export function fakePaseo() {
   const change = (agentId: string, patch: Partial<AgentSnapshot>) => {
     Object.assign(state.agents.find(agent => agent.id === agentId) ?? {}, patch)
   }
-  /** @param items What waits in the queue now.
-   * @param held Whether it waits for another message.
-   */
-  const queue = (items: readonly QueuedItem[], held = false) => {
-    state.queue = { items, held }
-    for (const listener of queueListeners) listener()
-  }
   const client: PaseoClient = { ...calls, ...sessionCalls, ...agentCalls }
   /** @param entries ProviderSnapshot pushed for a directory, or the global one.
    * @param generatedAt When the daemon produced it, defaulting to now.
@@ -392,7 +367,7 @@ export function fakePaseo() {
     for (const observer of timelineObservers) observer.error(error)
   }
   return {
-    client, calls: { ...calls, ...sessionCalls, ...agentCalls }, queue, queueListeners, state, push, announce, listeners, released,
+    client, calls: { ...calls, ...sessionCalls, ...agentCalls }, state, push, announce, listeners, released,
     observers,
     releasedAgents, publish, now,
     timelineObservers, releasedTimeline, stream, failTimeline,

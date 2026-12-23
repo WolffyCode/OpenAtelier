@@ -4,10 +4,10 @@ import { isDeepStrictEqual } from 'node:util'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
-  Carried, InstanceId, NativeFrame, NativeId, NativeRef, NativeSession, Reservation,
+  Carried, Delivery, InstanceId, NativeFrame, NativeId, NativeRef, NativeSession, Reservation,
 } from '@openatelier/agent-contracts/host'
 import type {
-  Capability, ConfigChange, CreateInput, FailureCode, MessageId, Reconciled, RewindInput, SendInput, SendReceipt, SessionEntry,
+  Capability, ConfigChange, CreateInput, FailureCode, MessageId, PromptBlock, Reconciled, RewindInput, SendReceipt, SessionEntry,
   SupplierId, TurnFailureCode,
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
@@ -24,7 +24,7 @@ import { Guard, leases, type Offer, offerFrom, outlet, scoped, type Stake, value
 import { type Launch, launchMetadata, type PaseoLaunches } from './launches.ts'
 import { loadedProvider } from './loaded-provider.ts'
 import { marked } from './marks.ts'
-import { outgoing } from './message.ts'
+import { outgoing, textOf } from './message.ts'
 import { creationMode, defaultModeId, modeEntries, mostCautiousModeId, settled, startingIn, startingMode } from './modes.ts'
 import { checkChange, type PaseoOptions } from './options.ts'
 import { chosenIn, chosenModeId, planningOption } from './planning.ts'
@@ -405,7 +405,7 @@ export class PaseoSessions {
    * @param signal Caller cancellation before delivery starts.
    * @returns The accepted receipt.
    */
-  send(native: NativeRef, input: SendInput, messageId: MessageId, signal: AbortSignal): Promise<SendReceipt> {
+  send(native: NativeRef, input: Delivery, messageId: MessageId, signal: AbortSignal): Promise<SendReceipt> {
     const foreign = foreignAgent(native, this.agent, this.instance)
     if (foreign) {
       return Promise.reject(foreign)
@@ -430,7 +430,7 @@ export class PaseoSessions {
     let claim = 'claim' in start ? start.claim : undefined
     // Set inside the request, read after it: a record keeps the compiler from fixing it at its first value.
     const progress: { attempt: Attempt } = { attempt: 'not-sent' }
-    const goal = goalCommand(this.agent, input.prompt.flatMap(block => (block.type === 'text' ? [block.text] : [])).join('\n\n'))
+    const goal = goalCommand(this.agent, textOf(input.prompt))
     return withLease(this.runtime, signal, async (guard) => {
       if ('verifying' in start) {
         claim = await this.handOver(guard, native.id, start.verifying, messageId)
@@ -447,7 +447,7 @@ export class PaseoSessions {
         const isAnew = await this.makeReady(guard, found.agent)
         // Paseo would interrupt a busy agent, which a plain send never asks for. A retry of the message that started the
         // current turn goes through: the daemon answers it from its receipt without interrupting.
-        const isRefused = input.whenBusy === undefined && isBusy(found.agent)
+        const isRefused = input.whenBusy === undefined && goal === undefined && isBusy(found.agent)
         if (isRefused && !(await guard.run(client => startedLatestTurn(client, native.id, messageId))).take()) {
           throw new ProviderFailure('busy', 'The agent is working on another turn')
         }
@@ -471,7 +471,7 @@ export class PaseoSessions {
             this.options.handed.add(native.id, messageId)
           }
           return client.sendAgentMessage(native.id, text, {
-            // A goal command starts no turn, and in the queue it would wait past a change of the mode.
+            // A goal command starts no turn.
             messageId, activeTurnBehavior: goal === undefined ? input.whenBusy ?? 'interrupt' : 'steer',
             ...(images.length === 0 ? {} : { images }), ...(attachments.length === 0 ? {} : { attachments }),
           })
@@ -526,8 +526,9 @@ export class PaseoSessions {
     })
   }
 
-  /** The queue or the history shows a message that arrived. That it is missing only proves the opposite when this provider holds no
-   * delivery of it: then the Host was started anew, and with it the daemon the message was on its way to.
+  /** The history shows a message that arrived, or the daemon's queue when it could not join the turn at once. That it is missing
+   * only proves the opposite when this provider holds no delivery of it: then the Host was started anew, and with it the daemon
+   * the message was on its way to.
    * @param native Agent the message went to.
    * @param messageId Its delivery key.
    * @param signal Caller cancellation.
@@ -549,57 +550,11 @@ export class PaseoSessions {
     }, ({ outcome }) => valueOf(outcome))
   }
 
-  /** @param native Agent whose queue holds the message.
-   * @param messageId Message to take back.
-   * @param signal Caller cancellation before the request is sent.
+  /** @param prompt A message.
+   * @returns Whether it is a command about the goal, which would only come after the turn it is about if it waited.
    */
-  withdraw(native: NativeRef, messageId: MessageId, signal: AbortSignal): Promise<void> {
-    const call = async (client: Client) => (await client.withdrawAgentQueueItem(native.id, messageId)).withdrawn
-    return this.unqueue(native, signal, call)
-  }
-
-  /** @param native Agent whose queue holds the message.
-   * @param messageId Message to send now. What was queued before it goes along, since the queue keeps its order.
-   * @param how Whether it joins the running turn or replaces it.
-   * @param signal Caller cancellation before the request is sent.
-   */
-  promote(native: NativeRef, messageId: MessageId, how: 'steer' | 'interrupt', signal: AbortSignal): Promise<void> {
-    const call = async (client: Client) => (await client.promoteAgentQueueItem(native.id, messageId, how)).promoted
-    return this.unqueue(native, signal, call, async (guard) => {
-      const found = (await guard.run(client => client.fetchAgent(native.id))).take()
-      if (!found) {
-        throw new ProviderFailure('not-found', 'The daemon has no such agent')
-      }
-      await this.makeReady(guard, found.agent)
-    })
-  }
-
-  /** @param native Agent whose queue holds the message.
-   * @param signal Caller cancellation before the request is sent.
-   * @param call Sends the request, whose answer says whether the message was still waiting.
-   * @param prepare What has to be in place before.
-   */
-  private async unqueue(
-    native: NativeRef, signal: AbortSignal, call: (client: Client) => Promise<boolean>,
-    prepare?: (guard: Guard<Client>) => Promise<void>,
-  ): Promise<void> {
-    const foreign = foreignAgent(native, this.agent, this.instance)
-    if (foreign) {
-      throw foreign
-    }
-    await withLease(this.runtime, signal, guard => this.options.line.run(native.id, async () => {
-      await prepare?.(guard)
-      const sent = guard.write(call)
-      let wasWaiting: boolean
-      try {
-        wasWaiting = await sent
-      } catch (error) {
-        throw delivered(error)
-      }
-      if (!wasWaiting) {
-        throw new ProviderFailure('stale', 'The message no longer waits in the queue')
-      }
-    }), ({ outcome }) => { valueOf(outcome) })
+  joinsTurn(prompt: readonly PromptBlock[]): boolean {
+    return goalCommand(this.agent, textOf(prompt)) !== undefined
   }
 
   /** @param guard The creating request.

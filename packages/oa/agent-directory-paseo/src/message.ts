@@ -3,7 +3,7 @@ import { basename } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Attachment, ImageBlock, LinkBlock, PromptBlock } from '@openatelier/agent-contracts/public'
 import type { PaseoAgent } from './agent.ts'
-import type { QueuedItem, TimelineEntry } from './client.ts'
+import type { TimelineEntry } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 
 type UserMessage = Extract<TimelineEntry['item'], { type: 'user_message' }>
@@ -51,6 +51,11 @@ interface Outgoing {
 }
 
 const mention = /(?<=^|\s)@(?:"[^"\n]+"|\S+)/gu
+
+/** @returns What the user typed in a message, without what came along. */
+export function textOf(prompt: readonly PromptBlock[]): string {
+  return prompt.flatMap(block => (block.type === 'text' ? [block.text] : [])).join('\n\n')
+}
 
 /** @param prompt Blocks of one message.
  * @param agent The agent it goes to.
@@ -144,13 +149,4 @@ function imageLink({ path, fileName, mimeType }: StoredImage): LinkBlock {
 export function messageOf({ text, images = [] }: Pick<UserMessage, 'text' | 'images'>): { typed: string; attachments: Attachment[] } {
   const { typed, references } = received(text)
   return { typed, attachments: [...images.map(imageLink), ...references] }
-}
-
-/** @param item A message in the queue, whose images the daemon keeps as attachments.
- * @returns Its blocks.
- */
-export function queuedPrompt({ text, attachments = [] }: Pick<QueuedItem, 'text' | 'attachments'>): PromptBlock[] {
-  const images = attachments.flatMap(attachment => (attachment.type === 'uploaded_file' && attachment.role === 'image' ? [attachment] : []))
-  const { typed, attachments: rest } = messageOf({ text, images })
-  return [...(typed === '' ? [] : [{ type: 'text' as const, text: typed }]), ...rest]
 }

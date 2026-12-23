@@ -26,13 +26,7 @@ it('gives out images by their content and nothing else', async ({ onTestFinished
   for (const uri of refused) await expect(readImage(uri, signal)).rejects.toMatchObject({ details: { code: 'not-found' } })
 })
 
-it('knows the images a conversation showed, in messages, replies and the queue, and sends one of them again', async ({ onTestFinished }) => {
-  const root = mkdtempSync(join(tmpdir(), 'oa-images-'))
-  onTestFinished(() => { rmSync(root, { recursive: true }) })
-  const png = Buffer.from('\x89PNG\r\n\x1a\nrest', 'latin1')
-  const kept = join(root, 'a (1).png')
-  writeFileSync(kept, png)
-  const { href } = pathToFileURL(kept)
+it('knows the images a conversation showed, in messages and replies', () => {
   const id = brandString<OaSessionId>('one')
   const link = (uri: string): LinkBlock => ({ type: 'resource_link', uri, name: 'a.png', mimeType: 'image/png' })
   const row = (update: PublicUpdate): Row => ({
@@ -41,7 +35,6 @@ it('knows the images a conversation showed, in messages, replies and the queue, 
   const messageId = brandString<MessageId>('m')
   const cursor = brandString<Cursor>('c')
   const images = new ShownImages()
-  images.frame(id, { cursor, kind: 'state', state: { queue: [{ messageId, prompt: [link(href)], queuedAt: 0 }] } })
   images.frame(id, { cursor, kind: 'upsert', row: row({
     sessionUpdate: 'user_message_chunk', messageId, content: { type: 'text', text: 'see' },
     attachments: [link('file:///sent.png'), { type: 'resource_link', uri: 'file:///notes.txt', name: 'notes.txt' }],
@@ -49,10 +42,7 @@ it('knows the images a conversation showed, in messages, replies and the queue, 
   images.rows(id, [row({
     sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text: 'Here: ![Image](file:///made%20(1\\).png) and [text](file:///key)' },
   })])
-  const asked = [href, 'file:///sent.png', 'file:///made%20(1).png', 'file:///notes.txt', 'file:///key']
-  expect(asked.map(uri => images.has(id, uri))).toEqual([true, true, true, false, false])
-  expect(images.has(brandString<OaSessionId>('two'), href)).toBe(false)
-  const text = { type: 'text', text: 'again' } as const
-  expect(await images.resolve(id, [text, link(href)], signal)).toEqual([text, { type: 'image', data: png.toString('base64'), mimeType: 'image/png' }])
-  await expect(images.resolve(id, [link('file:///other.png')], signal)).rejects.toMatchObject({ details: { code: 'invalid' } })
+  const asked = ['file:///sent.png', 'file:///made%20(1).png', 'file:///notes.txt', 'file:///key']
+  expect(asked.map(uri => images.has(id, uri))).toEqual([true, true, false, false])
+  expect(images.has(brandString<OaSessionId>('two'), 'file:///sent.png')).toBe(false)
 })

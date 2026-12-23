@@ -1,0 +1,337 @@
+/** Messages waiting for a turn to end: none is lost, none is sent twice, and one goes out per turn. */
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SessionChannel } from '@openatelier/agent-contracts/host'
+import type {
+  Cursor, ItemId, MessageId, OperationId, PromptBlock, SendReceipt, SessionRef, SessionState, TurnId,
+} from '@openatelier/agent-contracts/public'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
+import { DirectoryHost } from '../src/directory.ts'
+import { failure } from '../src/failures.ts'
+import { IndexStore } from '../src/index-store.ts'
+import { hostId, provider, roster } from './provider.ts'
+import { memoryExtensions } from './support/extensions.ts'
+
+const live = new AbortController().signal
+const cursor = brandString<Cursor>('c')
+const report = vi.fn()
+/** Long enough that no case but the ones about it comes to a second try. */
+const patient = 30_000
+const picture = { type: 'image', mimeType: 'image/png', data: Buffer.from('picture').toString('base64') } as const
+
+let root: string
+let store: IndexStore
+let host: DirectoryHost
+let fake: ReturnType<typeof provider>
+let ref: SessionRef
+
+async function start(retryMs = patient): Promise<void> {
+  store = await IndexStore.open(root, hostId)
+  host = new DirectoryHost(store, roster, retryMs, report, memoryExtensions().extensions)
+  host.register(fake.adapter)
+}
+
+async function restart(retryMs?: number): Promise<void> {
+  await host.close()
+  await start(retryMs)
+}
+
+beforeEach(async (context) => {
+  root = isolation(context).env.OA_DATA_ROOT
+  fake = provider()
+  await start()
+  ref = await host.create(fake.input, live)
+  // A turn runs, so what is to wait does.
+  fake.channel.send.mockRejectedValueOnce(failure('busy'))
+})
+afterEach(async () => {
+  await host.close()
+  report.mockClear()
+})
+
+const text = (value: string): PromptBlock => ({ type: 'text', text: value })
+const inputOf = (name: string, more: readonly PromptBlock[] = []) => (
+  { operationId: brandString<OperationId>(name), prompt: [text(name), ...more] }
+)
+const queue = (name: string, more?: readonly PromptBlock[]) => host.send(ref, { ...inputOf(name, more), whenBusy: 'queue' }, live)
+const waiting = () => store.state.queues.flatMap(({ items }) => items.map(({ operationId }) => String(operationId)))
+const isPaused = () => store.state.queues[0]?.paused === true
+/** What the agent was given, in order, without the message it refused at first. */
+const given = () => fake.channel.send.mock.calls.slice(1).map(([, { operationId }]) => String(operationId))
+const revision = () => store.state.queues[0]?.revision ?? 0
+
+const push = (state: SessionState) => { fake.conversation.push({ cursor, kind: 'state', state }) }
+const begins = (name = 'turn') => { push({ turn: { id: brandString<TurnId>(name) } }) }
+const ends = () => { push({ turn: null }) }
+const watched = () => vi.waitFor(() => { expect(fake.conversation.size).toBe(1) })
+/** Long enough for a message that must not go out to have gone out. */
+const quiet = () => new Promise((resolve) => { setTimeout(resolve, 30) })
+
+async function turnEnds(count: number): Promise<void> {
+  ends()
+  await vi.waitFor(() => { expect(given()).toHaveLength(count) })
+  await vi.waitFor(() => { expect(store.state.sends.some(({ status }) => status === 'unknown')).toBe(false) })
+}
+
+/** What a reader of the conversation is shown. */
+async function shown(): Promise<SessionState> {
+  const leaving = new AbortController()
+  const frames = host.follow(ref, undefined, leaving.signal)[Symbol.asyncIterator]()
+  const first = frames.next()
+  await vi.waitFor(() => { expect(fake.conversation.size).toBeGreaterThan(waiting().length > 0 ? 1 : 0) })
+  fake.conversation.push({ cursor, kind: 'baseline', page: { rows: [], pending: [], hasEarlier: false, state: {} } })
+  const { value } = await first
+  leaving.abort()
+  await frames.return?.()
+  return value?.kind === 'baseline' ? value.page.state : {}
+}
+
+it('sends at once what is to wait while no turn runs, and never tells the agent of a queue', async () => {
+  fake.channel.send.mockReset().mockImplementation(async (_, { operationId }, messageId) => ({ operationId, messageId, status: 'accepted' }))
+  expect((await queue('now')).status).toBe('accepted')
+  expect(waiting()).toEqual([])
+  expect(fake.channel.send.mock.calls[0]?.[1]).toEqual(inputOf('now'))
+})
+
+it('stores a message once before it says that it waits, whoever sends it again', async () => {
+  const receipt = await queue('one')
+  expect(JSON.parse(readFileSync(join(root, 'oa/contract/index.json'), 'utf8'))).toMatchObject({ queues: [{ items: [{ operationId: 'one' }] }] })
+  expect(await queue('one')).toEqual(receipt)
+  await expect(host.send(ref, { ...inputOf('one', [text('other')]), whenBusy: 'queue' }, live)).rejects.toMatchObject({ code: 'oa/conflict' })
+  // Another window that lost the receipt learns that it is kept.
+  expect(await host.reconcile(ref, brandString<OperationId>('one'), live)).toBe('accepted')
+  expect(waiting()).toEqual(['one'])
+})
+
+it('sends one per turn in the order the user gave them, however often the end of a turn is told', async () => {
+  for (const name of ['one', 'two', 'three']) await queue(name)
+  const [, , last] = store.state.queues[0]!.items
+  await host.changeQueue(ref, { kind: 'move', messageId: last!.messageId, to: 0, revision: revision() }, live)
+  expect(waiting()).toEqual(['three', 'one', 'two'])
+  await watched()
+  ends()
+  ends()
+  await turnEnds(1)
+  await quiet()
+  expect(given()).toEqual(['three'])
+  begins()
+  await turnEnds(2)
+  begins()
+  await turnEnds(3)
+  expect(given()).toEqual(['three', 'one', 'two'])
+  expect(waiting()).toEqual([])
+  expect(store.state.sends.map(({ status }) => status)).toEqual(['accepted', 'accepted', 'accepted'])
+})
+
+it('refuses a place chosen in an order that changed, and takes back only the message that was meant', async () => {
+  const one = await queue('one')
+  const two = await queue('two')
+  const seen = revision()
+  await host.changeQueue(ref, { kind: 'move', messageId: two.messageId, to: 0, revision: seen }, live)
+  await expect(host.changeQueue(ref, { kind: 'move', messageId: two.messageId, to: 1, revision: seen }, live)).rejects.toMatchObject({ code: 'oa/stale' })
+  for (const to of [-1, 2, 0.5]) {
+    await expect(host.changeQueue(ref, { kind: 'move', messageId: two.messageId, to, revision: revision() }, live)).rejects.toMatchObject({ code: 'oa/invalid' })
+  }
+  await host.changeQueue(ref, { kind: 'remove', messageId: one.messageId }, live)
+  await expect(host.changeQueue(ref, { kind: 'remove', messageId: one.messageId }, live)).rejects.toMatchObject({ code: 'oa/stale' })
+  expect(waiting()).toEqual(['two'])
+})
+
+it('keeps the one being sent where it is until the agent answered', async () => {
+  const one = await queue('one')
+  const two = await queue('two')
+  const answer = Promise.withResolvers<SendReceipt>()
+  fake.channel.send.mockReturnValueOnce(answer.promise)
+  await watched()
+  ends()
+  await vi.waitFor(() => { expect(given()).toEqual(['one']) })
+  const { queue: rows } = await shown()
+  expect(rows?.map(({ isSending, isUnclear }) => [isSending, isUnclear])).toEqual([[true, undefined], [undefined, undefined]])
+  const refusedChanges = [
+    { kind: 'remove', messageId: one.messageId }, { kind: 'steer', messageId: one.messageId },
+    { kind: 'move', messageId: two.messageId, to: 0, revision: revision() },
+  ] as const
+  for (const change of refusedChanges) await expect(host.changeQueue(ref, change, live)).rejects.toMatchObject({ code: 'oa/stale' })
+  answer.resolve({ operationId: brandString<OperationId>('one'), messageId: one.messageId, status: 'accepted' })
+  await vi.waitFor(() => { expect(waiting()).toEqual(['two']) })
+})
+
+it('stops at a message without an answer, never sends it again by itself, and goes on once it is known to have arrived', async () => {
+  const one = await queue('one')
+  await queue('two')
+  fake.channel.send.mockResolvedValueOnce({ operationId: brandString<OperationId>('one'), messageId: one.messageId, status: 'unknown' })
+  await watched()
+  ends()
+  await vi.waitFor(async () => { expect((await shown()).queue?.[0]?.isUnclear).toBe(true) })
+  ends()
+  await restart()
+  await watched()
+  ends()
+  await quiet()
+  expect(given()).toEqual(['one'])
+  expect(waiting()).toEqual(['one', 'two'])
+  const channel: Partial<SessionChannel> = fake.channel
+  channel.reconcile = vi.fn().mockResolvedValue('accepted')
+  fake.created[0] = { ...fake.created[0]!, actions: [...fake.created[0]!.actions, 'reconcile'] }
+  await restart()
+  await host.listSessions({ hostId }, live)
+  expect(await host.reconcile(ref, brandString<OperationId>('one'), live)).toBe('accepted')
+  expect(waiting()).toEqual(['two'])
+  await watched()
+  begins()
+  await turnEnds(2)
+  expect(given()).toEqual(['one', 'two'])
+})
+
+it('keeps a message known not to have arrived, and leaves sending it again to the user', async () => {
+  const one = await queue('one')
+  fake.channel.send.mockResolvedValueOnce({ operationId: brandString<OperationId>('one'), messageId: one.messageId, status: 'unknown' })
+  await watched()
+  ends()
+  await vi.waitFor(() => { expect(store.state.sends).toHaveLength(1) })
+  await quiet()
+  await host.operations.forget(ref.id, one.messageId)
+  ends()
+  await quiet()
+  expect([given(), waiting(), isPaused()]).toEqual([['one'], ['one'], true])
+  await host.changeQueue(ref, { kind: 'steer', messageId: one.messageId }, live)
+  expect([given(), waiting()]).toEqual([['one', 'one'], []])
+  // The same message under the same id, so an agent that has it after all answers from its receipt.
+  expect(new Set(fake.channel.send.mock.calls.slice(1).map(([, , id]) => id))).toEqual(new Set([one.messageId]))
+})
+
+it('holds what waits before it stops a turn, over a restart too, until the user sends something', async () => {
+  await queue('one')
+  await watched()
+  fake.channel.cancel.mockImplementationOnce(async () => {
+    expect(isPaused()).toBe(true)
+    ends()
+  })
+  await host.cancel(ref, live)
+  await restart()
+  await watched()
+  ends()
+  await quiet()
+  expect(given()).toEqual([])
+  expect((await shown()).queueHeld).toBe(true)
+  // One the agent refuses lets nothing go on.
+  fake.channel.send.mockRejectedValueOnce(failure('login-required'))
+  await expect(host.send(ref, inputOf('refused'), live)).rejects.toMatchObject({ code: 'oa/login-required' })
+  await quiet()
+  expect(isPaused()).toBe(true)
+  await queue('mine')
+  expect(isPaused()).toBe(false)
+  ends()
+  await quiet()
+  expect(given()).toEqual(['refused', 'mine'])
+  begins()
+  await turnEnds(3)
+  expect(given()).toEqual(['refused', 'mine', 'one'])
+})
+
+it('does not stop the turn when what waits cannot be held', async () => {
+  await queue('one')
+  vi.spyOn(store, 'update').mockRejectedValueOnce(failure('storage'))
+  await expect(host.cancel(ref, live)).rejects.toMatchObject({ code: 'oa/storage' })
+  expect(fake.channel.cancel).not.toHaveBeenCalled()
+})
+
+it('holds the rest when the agent refuses a message, says why, and tries the same one when the user goes on', async () => {
+  const one = await queue('one')
+  await queue('two')
+  fake.channel.send.mockRejectedValueOnce(failure('login-required'))
+  await watched()
+  ends()
+  await vi.waitFor(() => { expect(isPaused()).toBe(true) })
+  expect(await shown()).toMatchObject({ queueHeld: true, queueProblem: 'login-required' })
+  expect(waiting()).toEqual(['one', 'two'])
+  await host.changeQueue(ref, { kind: 'steer', messageId: one.messageId }, live)
+  expect(waiting()).toEqual(['two'])
+  expect((await shown()).queueProblem).toBeUndefined()
+})
+
+it('keeps images as files of their own, shared and only as long as a message waits with them', async () => {
+  const images = () => readdirSync(join(root, 'oa/contract/queue-images'))
+  const one = await queue('one', [picture])
+  const two = await queue('two', [picture])
+  expect(images()).toHaveLength(1)
+  expect(readFileSync(join(root, 'oa/contract/index.json'), 'utf8')).not.toContain(picture.data)
+  const link = (await shown()).queue?.[0]?.prompt[1]
+  expect(link).toMatchObject({ type: 'resource_link', mimeType: 'image/png' })
+  expect(await host.image(ref, link?.type === 'resource_link' ? link.uri : '', live)).toEqual(picture)
+  await host.changeQueue(ref, { kind: 'remove', messageId: one.messageId }, live)
+  expect(images()).toHaveLength(1)
+  await restart()
+  await watched()
+  await turnEnds(1)
+  expect(fake.channel.send.mock.lastCall?.[1].prompt).toEqual([text('two'), picture])
+  expect(fake.channel.send.mock.lastCall?.[2]).toBe(two.messageId)
+  expect(images()).toEqual([])
+})
+
+it('sends no message without the image that belongs to it', async () => {
+  await queue('one', [picture])
+  const directory = join(root, 'oa/contract/queue-images')
+  for (const damage of [(path: string) => { writeFileSync(path, 'other') }, (path: string) => { rmSync(path) }]) {
+    damage(join(directory, readdirSync(directory)[0]!))
+    await restart()
+    await watched()
+    ends()
+    await vi.waitFor(() => { expect(store.state.queues[0]?.problem).toBe('storage') })
+    expect([given(), waiting()]).toEqual([[], ['one']])
+  }
+})
+
+it('says that a message does not wait when it cannot be stored, and leaves nothing of it', async () => {
+  const [{ actions }] = store.state.bindings as [{ actions: readonly string[] }]
+  expect(actions).toContain('send')
+  await queue('first')
+  const { stage } = store
+  vi.spyOn(store, 'stage').mockImplementationOnce(async (prompt) => {
+    await stage.call(store, prompt)
+    throw failure('storage')
+  })
+  await expect(queue('one', [picture])).rejects.toMatchObject({ code: 'oa/storage' })
+  await expect(queue('two', [{ ...picture, data: '' }])).rejects.toMatchObject({ code: 'oa/invalid' })
+  expect(waiting()).toEqual(['first'])
+  expect(readdirSync(join(root, 'oa/contract/queue-images'))).toEqual([])
+})
+
+it('tries again after a turn it never saw, and when the agent was busy or could not be followed', async () => {
+  const soon = 40
+  await queue('one')
+  await queue('two')
+  fake.channel.follow.mockImplementationOnce(() => { throw failure('offline') })
+  await restart(soon)
+  await watched()
+  fake.channel.send.mockRejectedValueOnce(failure('busy'))
+  ends()
+  await vi.waitFor(() => { expect(waiting()).toEqual([]) }, { timeout: 5_000 })
+  expect([given(), isPaused()]).toEqual([['one', 'one', 'two'], false])
+})
+
+it('hands the agent at once what it takes during a turn, such as a command about the turn', async () => {
+  await queue('one')
+  const channel: Partial<SessionChannel> = fake.channel
+  channel.joinsTurn = prompt => prompt.some(block => block.type === 'text' && block.text === '/pause')
+  await queue('/pause')
+  expect([given(), waiting()]).toEqual([['/pause'], ['one']])
+})
+
+it('takes a message shown in the conversation as arrived, though its answer was lost', async () => {
+  const one = await queue('one')
+  await queue('two')
+  fake.channel.send.mockResolvedValueOnce({ operationId: brandString<OperationId>('one'), messageId: one.messageId, status: 'unknown' })
+  await watched()
+  ends()
+  await vi.waitFor(() => { expect(store.state.sends).toHaveLength(1) })
+  fake.conversation.push({ cursor, kind: 'upsert', row: {
+    id: brandString<ItemId>('1'), turn: brandString<TurnId>('1'), order: 1,
+    item: { kind: 'update', update: { sessionUpdate: 'user_message_chunk', messageId: brandString<MessageId>(one.messageId), content: { type: 'text', text: 'one' } } },
+  } })
+  await vi.waitFor(() => { expect(waiting()).toEqual(['two']) })
+  await turnEnds(2)
+  expect(given()).toEqual(['one', 'two'])
+})

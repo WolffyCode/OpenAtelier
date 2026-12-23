@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { ActivitySource, ProviderKey, AgentProvider, Reservation, SessionChannel, SessionResources } from '@openatelier/agent-contracts/host'
-import type { CreateInput, ImportInput, MessageId, OperationId, PromptBlock, SendInput, SendReceipt, SessionRef } from '@openatelier/agent-contracts/public'
+import type { CreateInput, ImportInput, MessageId, OperationId, SendInput, SendReceipt, SessionRef } from '@openatelier/agent-contracts/public'
 import { bind } from './bindings.ts'
 import { nativeKey, type Binding, type IndexStore, type Snapshot } from './index-store.ts'
 import { failure, providerFailure, uncertain, type Report } from './failures.ts'
@@ -27,6 +27,46 @@ class Pending<T> {
     this.inFlight.set(key, { digest: hash, result })
     try { return await result } finally { this.inFlight.delete(key) }
   }
+}
+
+/** Where a Session takes messages now. */
+export interface SendTarget {
+  readonly binding: Binding
+  readonly channel: SessionChannel
+  readonly signal: AbortSignal
+}
+
+/** A message that waited, and what has it sent now. */
+interface Waited {
+  readonly messageId: MessageId
+  readonly digest: string
+  readonly reason: 'user' | 'turn-end'
+}
+
+function waitingIn(state: Snapshot, id: OaSessionId): Snapshot['queues'][number] | undefined {
+  return state.queues.find(queue => queue.id === id)
+}
+
+/** Nothing that waits is sent until the user sends something.
+ * @param state Snapshot being edited.
+ * @param id Session the messages wait for.
+ * @param problem Why the first of them could not be sent.
+ */
+export function hold(state: Snapshot, id: OaSessionId, problem?: Snapshot['queues'][number]['problem']): void {
+  const queue = waitingIn(state, id)
+  if (!queue) return
+  queue.paused = true
+  queue.revision++
+  if (problem === undefined) delete queue.problem
+  else queue.problem = problem
+}
+
+function release(state: Snapshot, id: OaSessionId): void {
+  const queue = waitingIn(state, id)
+  if (!queue) return
+  queue.paused = false
+  queue.revision++
+  delete queue.problem
 }
 
 /** What a new Session starts with, once everything about it was checked. */
@@ -194,7 +234,7 @@ export class Operations implements ActivitySource {
     return ref
   }
 
-  async serialize<T>(id: OaSessionId, deliver: () => Promise<T>): Promise<T> {
+  private async serialize<T>(id: OaSessionId, deliver: () => Promise<T>): Promise<T> {
     const previous = this.sendTails.get(id)
     const gate = Promise.withResolvers<undefined>()
     this.sendTails.set(id, gate.promise)
@@ -207,76 +247,77 @@ export class Operations implements ActivitySource {
     }
   }
 
-  async enqueue(ref: SessionRef, input: SendInput, prompt: readonly PromptBlock[]): Promise<SendReceipt> {
+  /** Have a message wait for the turn to end. It is accepted once it is stored.
+   * @param ref Session it is for.
+   * @param input The message as the user sent it, which another try repeats.
+   * @returns The receipt, the same for another try.
+   */
+  async enqueue(ref: SessionRef, input: SendInput): Promise<SendReceipt> {
     const { id } = ref
     const { operationId } = input
     const hash = digest([input.prompt, input.whenBusy])
     return this.serialize(id, async () => {
-      const previous = this.sent(id, operationId) ?? this.store.state.queues.find(q => q.id === id)?.items
-        .find(item => item.operationId === operationId)
+      const waiting = waitingIn(this.store.state, id)?.items ?? []
+      const previous = this.sent(id, operationId) ?? waiting.find(item => item.operationId === operationId)
       if (previous) {
         if (previous.digest !== hash) throw failure('conflict')
         return { operationId, messageId: previous.messageId, status: 'accepted' }
       }
       const messageId = brandString<MessageId>(randomUUID())
-      try {
-        await this.store.update(async (state) => {
-          const blocks = await this.store.stage(prompt)
-          let queue = state.queues.find(row => row.id === id)
-          if (!queue) {
-            queue = { id, revision: 0, paused: false, items: [] }
-            state.queues.push(queue)
-          }
-          queue.items.push({ operationId, messageId, digest: hash, queuedAt: Date.now(), blocks })
-          queue.revision++
-        })
-      } catch (error) {
-        if (remoteErrorOf(error)) throw error
-        throw failure('storage', error)
-      }
+      await this.store.update(async (state) => {
+        const blocks = await this.store.stage(input.prompt)
+        let queue = waitingIn(state, id)
+        if (!queue) {
+          queue = { id, revision: 0, paused: false, items: [] }
+          state.queues.push(queue)
+        }
+        queue.items.push({ operationId, messageId, digest: hash, queuedAt: Date.now(), blocks })
+        queue.revision++
+      })
       return { operationId, messageId, status: 'accepted' }
     })
   }
 
-  /** @param prompt What the provider is given: the blocks of the input, with the content of images it only names. */
-  async send(ref: SessionRef, input: SendInput, prompt: readonly PromptBlock[], select: () => {
-    binding: Binding
-    channel: SessionChannel
-    signal: AbortSignal
-  }, queued?: { revision: number; messageId: MessageId; digest: string }): Promise<SendReceipt> {
+  /** Send a message now.
+   * @param ref Session it is for.
+   * @param input The message.
+   * @param select Finds where the Session takes messages.
+   * @param waited The message waited in the queue, which it leaves once it was accepted.
+   * @returns The receipt.
+   */
+  async send(ref: SessionRef, input: SendInput, select: () => SendTarget, waited?: Waited): Promise<SendReceipt> {
     const { id } = ref
-    const { operationId } = input
-    const hash = queued?.digest ?? digest([input.prompt, input.whenBusy])
+    const { operationId, prompt, whenBusy } = input
+    const hash = waited?.digest ?? digest([prompt, whenBusy])
     return this.sends.once(JSON.stringify([id, operationId]), hash, () => this.serialize(id, async () => {
-      const waiting = this.store.state.queues.find(q => q.id === id)
-      const item = waiting?.items.find(row => row.operationId === operationId)
-      if (queued && (waiting?.revision !== queued.revision || item?.messageId !== queued.messageId)) throw failure('stale')
-      if (!queued && item) throw failure('conflict')
+      const queue = () => waitingIn(this.store.state, id)
+      if (waited && !queue()?.items.some(item => item.messageId === waited.messageId)) throw failure('stale')
+      const wasHeld = queue()?.paused === true
+      // Stopped by the user while this one was made ready.
+      if (wasHeld && waited?.reason === 'turn-end') throw failure('stale')
       const previous = this.store.state.sends.find(row => row.id === id && row.operationId === operationId)
       if (previous) {
         if (previous.digest !== hash) throw failure('conflict')
-        if (queued && previous.status === 'unknown') return { operationId, messageId: previous.messageId, status: 'unknown' }
         if (previous.status === 'failed') throw failure(previous.failure)
         if (previous.status === 'accepted') return { operationId, messageId: previous.messageId, status: previous.status }
+        // Only the user decides what becomes of a message that waited and may have arrived.
+        if (waited) return { operationId, messageId: previous.messageId, status: 'unknown' }
       } else if (this.store.state.sends.some(row => row.id === id && row.status === 'unknown')) {
         throw failure('busy')
       }
       const { channel, signal, binding } = select()
-      const messageId = previous?.messageId ?? queued?.messageId ?? brandString<MessageId>(randomUUID())
+      const messageId = previous?.messageId ?? waited?.messageId ?? brandString<MessageId>(randomUUID())
       if (!previous) {
         await this.persist(binding.native.provider, 'send', (state) => {
-          if (queued) {
-            const queue = state.queues.find(q => q.id === id)
-            if (!queue || queue.revision !== queued.revision) throw failure('stale')
-            queue.revision++
-          }
           state.sends.push({ id, operationId, digest: hash, messageId, status: 'unknown' })
         })
       }
       let receipt: SendReceipt
       try {
         signal.throwIfAborted()
-        receipt = await channel.send(binding.native, { ...input, prompt }, messageId, signal)
+        // The queue is the directory's own, so an agent only ever hears of a message it is to take now.
+        const now = { operationId, prompt, ...whenBusy === undefined || whenBusy === 'queue' ? {} : { whenBusy } }
+        receipt = await channel.send(binding.native, now, messageId, signal)
         signal.throwIfAborted()
       } catch (error) {
         const problem = providerFailure(error, binding.native.provider, 'send', this.report, signal)
@@ -292,13 +333,10 @@ export class Operations implements ActivitySource {
             const row = state.sends[index]
             if (!row) throw failure('storage')
             if (row.status === 'accepted') return true
-            const queue = state.queues.find(q => q.id === id)
-            if (queued && queue) {
-              queue.revision++
-              queue.paused = true
-            }
-            if (code === 'busy') state.sends.splice(index, 1)
+            // One that waited stays where it is, to be sent again under its own id.
+            if (code === 'busy' || waited) state.sends.splice(index, 1)
             else state.sends[index] = { ...row, status: 'failed', failure: code }
+            if (code !== 'busy' && waited?.reason === 'turn-end') hold(state, id, code)
             return false
           })
           if (!accepted) throw problem
@@ -308,12 +346,8 @@ export class Operations implements ActivitySource {
       if (receipt.operationId !== operationId || receipt.messageId !== messageId) throw failure('conflict')
       try {
         const status = await this.confirm(id, messageId, receipt.status)
-        if (!queued && status === 'accepted' && this.store.state.queues.some(q => q.id === id && q.paused)) {
-          await this.store.update((state) => {
-            const queue = state.queues.find(q => q.id === id)
-            if (queue) { queue.paused = false; queue.revision++ }
-          })
-        }
+        // Whatever the user sends themselves lets the rest go on.
+        if (wasHeld && status === 'accepted') await this.store.update((state) => { release(state, id) })
         return { operationId, messageId, status, ...receipt.withoutOrigin ? { withoutOrigin: true } : {} }
       } catch (error) {
         throw providerFailure(error, binding.native.provider, 'send', this.report, signal)
@@ -326,11 +360,14 @@ export class Operations implements ActivitySource {
     return this.store.state.sends.find(send => send.id === id && send.operationId === operationId)
   }
 
-  /** The message is known not to have arrived, so other messages may go out. One confirmed meanwhile stays. */
+  /** The message is known not to have arrived, so other messages may go out. One confirmed meanwhile stays. One that waited
+   * goes on waiting, and the user says when it is sent again. */
   async forget(id: OaSessionId, message: MessageId): Promise<void> {
     await this.store.update((state) => {
       const index = state.sends.findIndex(send => send.id === id && send.messageId === message && send.status === 'unknown')
-      if (index >= 0) state.sends.splice(index, 1)
+      if (index < 0) return
+      state.sends.splice(index, 1)
+      if (waitingIn(state, id)?.items.some(item => item.messageId === message)) hold(state, id)
     })
   }
 
@@ -343,6 +380,10 @@ export class Operations implements ActivitySource {
       const row = state.sends[index]
       if (!row) throw failure('storage')
       state.sends[index] = { id, operationId: row.operationId, messageId: message, digest: row.digest, status }
+      const queue = waitingIn(state, id)
+      if (!queue?.items.some(item => item.messageId === message)) return
+      queue.items = queue.items.filter(item => item.messageId !== message)
+      queue.revision++
     })
     return status
   }

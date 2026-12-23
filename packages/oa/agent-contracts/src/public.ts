@@ -38,7 +38,7 @@ export type SupplierId = Branded<'openatelier.supplierId'>
 export type TaskId = Branded<'openatelier.taskId'>
 
 /** A Session is addressed by its owning Host and its OpenAtelier identifier. */
-export interface SessionRef { readonly hostId: HostId; readonly id: OaSessionId; readonly queueRevision?: number }
+export interface SessionRef { readonly hostId: HostId; readonly id: OaSessionId }
 
 /** Local Host description supplied to the directory until the hosts package owns this declaration. */
 export interface HostEntry {
@@ -545,8 +545,7 @@ export interface ExcerptBlock {
 }
 
 /**
- * `image` needs `inputs.prompt.image`, `resource` needs `inputs.prompt.embeddedContext`. An image taken back from the
- * queue is sent again as the link the queue gave for it.
+ * `image` needs `inputs.prompt.image`, `resource` needs `inputs.prompt.embeddedContext`.
  */
 export type PromptBlock = TextBlock | ImageBlock | LinkBlock | ExcerptBlock
 
@@ -815,9 +814,10 @@ export interface Row {
 
 /** A message waiting for the current turn to end, in the order they will be sent. Its images are links. */
 export interface QueuedMessage {
-  readonly revision?: number
-  readonly sending?: boolean
-  readonly uncertain?: boolean
+  /** The agent is being given it, so it can no longer be changed. */
+  readonly isSending?: boolean
+  /** The agent was given it and never answered. It is not sent again by itself, and the others wait until it is settled. */
+  readonly isUnclear?: boolean
   readonly messageId: MessageId
   readonly prompt: readonly PromptBlock[]
   readonly queuedAt: number
@@ -872,7 +872,10 @@ export interface SessionState {
   readonly queue?: readonly QueuedMessage[]
   /** The user stopped the turn the queue waited for. It stays until another message is sent or one of it is promoted. */
   readonly queueHeld?: boolean
+  /** Grows with every change of the queue. */
   readonly queueRevision?: number
+  /** Why the first one could not be sent, which holds the others as a stop does. */
+  readonly queueProblem?: FailureCode | undefined
   readonly usage?: Usage
   /**
    * The mode was changed while a turn runs that goes on in the one before, null when none does. `isStricter` says that the
@@ -913,12 +916,12 @@ export interface SearchPage {
   readonly next?: number
 }
 
-export interface QueueChange {
-  readonly messageId: MessageId
-  readonly revision: number
-  readonly kind: 'remove' | 'move' | 'steer'
-  readonly to?: number
-}
+/** What the user does with a waiting message: take it back, send it now or give it another place. */
+export type QueueChange = { readonly messageId: MessageId } & (
+  | { readonly kind: 'remove' | 'steer' }
+  /** `to` counts from the first in the order the user saw, which `revision` names. */
+  | { readonly kind: 'move'; readonly to: number; readonly revision: number }
+)
 
 /** Each change carries the cursor for subsequent resumption. */
 export type ConversationFrame = { readonly cursor: Cursor } & (
@@ -943,12 +946,8 @@ export interface Conversation {
   cancel(ref: SessionRef, signal: AbortSignal): Promise<void>
   /** Resolves with every option, since one change may alter the others. */
   configure(ref: SessionRef, change: ConfigChange, signal: AbortSignal): Promise<readonly ConfigOption[]>
-  /** Change one pending item against the displayed order. */
+  /** `stale` when the message is being sent or no longer waits, or when the order is not the one the user saw. */
   changeQueue(ref: SessionRef, change: QueueChange, signal: AbortSignal): Promise<void>
-  /** Take a queued message back. `stale` when it was already sent. */
-  withdraw(ref: SessionRef, messageId: MessageId, signal: AbortSignal): Promise<void>
-  /** Send a queued message now. */
-  promote(ref: SessionRef, messageId: MessageId, how: Exclude<WhenBusy, 'queue'>, signal: AbortSignal): Promise<void>
   /** Establish what became of the message in `SessionEntry.undelivered`. */
   reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled>
   rewind(ref: SessionRef, input: RewindInput, signal: AbortSignal): Promise<void>
