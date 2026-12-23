@@ -120,7 +120,10 @@ export interface TerminalSnapshot {
 export type InsertPathsOutcome =
   /** They stand at the prompt, not submitted. */
   | 'inserted'
-  /** Nothing was written: a program runs in the terminal, it has ended, or its shell tells nothing of its prompts. */
+  /**
+   * Nothing was written: a program runs in the terminal, Enter was pressed and no new prompt has come, the terminal has
+   * ended, or its shell tells nothing of its prompts.
+   */
   | 'not-at-prompt'
   /** Nothing was written: a path has a character that no prompt can hold, such as a line break. */
   | 'unwritable-path'
@@ -151,7 +154,8 @@ export interface TerminalService {
    */
   canPrefill(command: string): boolean
   /**
-   * Write paths at the prompt a terminal shows, each as one word of a command, and leave them for the user to go on with.
+   * Write paths in the command line a terminal's shell reads, after what the user typed there, each as one word, and leave
+   * them for the user to go on with.
    * @param id - the terminal.
    * @param paths - the paths, in their order.
    * @returns whether they are there, or why not.
