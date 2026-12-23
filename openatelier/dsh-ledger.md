@@ -1772,6 +1772,10 @@
 | 0328-T5 | `packages/api/terminal-controller/README.md` | 说明接在已经敲的字后面 |
 | 0328-T5 | `packages/api/terminal-controller/README.zh.md` | 说明接在已经敲的字后面 |
 | 0328-T5 | `packages/api/terminal-controller/README.i18n.yaml` | 中英配对记录 |
+| 0328-M2 | `scripts/gen-cordis-catalog.ts` | 客户端服务 changesSources、uiGoal 写进不投影的服务表，文档归各自的包说明 |
+| 0328-M2 | `packages/client/ui-deliverables/README.md` | 说明别的来源怎么登记改动文件 |
+| 0328-M2 | `packages/client/ui-deliverables/README.zh.md` | 说明别的来源怎么登记改动文件 |
+| 0328-M2 | `packages/client/ui-deliverables/README.i18n.yaml` | 中英配对记录 |
 
 ## 定制
 
@@ -3696,6 +3700,7 @@
 | 0328-H2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：各登记处的行号 |
 | 0328-H2 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：takeBackQueued 与 restage |
 | 0328-H5 | `pnpm-lock.yaml` | 对话接入包加改动文件卡的开发依赖 |
+| 0328-M2 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：几组合到一起后的接口 |
 | 0328-F6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话里显示一小段文件的插槽 |
 
 ## 迁走

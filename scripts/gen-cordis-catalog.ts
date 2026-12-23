@@ -221,6 +221,8 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   approvalRequests: 'Client approval card for other requesters — packages/client/ui-approval/README.md',
   questionRequests: 'Client question panel for other requesters — packages/client/ui-user-questions/README.md',
   agentSessions: 'Agent directory conversations of the private desktop profile — packages/oa/chat-agent-sessions/README.md',
+  changesSources: 'Client registry of changed-file sources beside the Host recorder — packages/client/ui-deliverables/README.md',
+  uiGoal: 'Client goal state and controls for the interface that draws them — packages/client/ui-goal/README.md',
   oaAgentCatalog: 'Agent discovery remote service for the private desktop profile — packages/oa/agent-directory/README.md',
   oaSessionIndex: 'Session index remote service for the private desktop profile — packages/oa/agent-directory/README.md',
   oaConversation: 'Conversation remote service for the private desktop profile — packages/oa/agent-directory/README.md',
