@@ -218,6 +218,8 @@ export function apply(ctx: Context): void {
       return async (cwd) => {
         const opened = await terminals.open({ cwd })
         if (opened.status === 'rejected') throw /* plain-error: The menu shows its row's own failure text for whatever is thrown. */ new Error(opened.message)
+        // The menu gives the keyboard back to the tree; it belongs to what was opened.
+        await ctx.canvas.reveal(opened.componentId, { userInitiated: true, focus: true })
       }
     },
     say: (words) => { ctx.contextMenus.notify(words, true) },

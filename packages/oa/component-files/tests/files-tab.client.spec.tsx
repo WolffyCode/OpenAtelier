@@ -500,7 +500,7 @@ it('stands for its directory on the first row and below the rows, and in the tab
 it('opens a terminal in the folder a right click is about, says why it did not, and offers none without terminals', async () => {
   const drawn = await draw({ directory: '/work' })
   expect((await menuOf(drawn, [])).has('terminal')).toBe(false)
-  const open = vi.fn<TerminalService['open']>(() => Promise.resolve({ status: 'opened' } as never))
+  const open = vi.fn<TerminalService['open']>(() => Promise.resolve({ status: 'opened', componentId: drawn.tabId } as never))
   drawn.ctx.provide('terminal', { open } as never)
   await vi.waitFor(async () => { expect((await menuOf(drawn, [])).has('terminal')).toBe(true) })
   const folder: FileBrowserEntry = { ...entry('/work/src'), type: 'directory' }
