@@ -12,7 +12,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { parseSubagentChatAddress } from '@deepseek-ai/dsh-client-ui-subagent/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ReferenceChatChoice, ReferenceChatChooser } from '@deepseek-ai/dsh-client-ui-reference/client'
-import { CANVAS_EXCERPT_MENU_TARGET, CANVAS_FILES_MENU_TARGET, type Availability, type CanvasComponentType, type TabActivity } from '@openatelier/canvas/client/contract'
+import { CANVAS_EXCERPT_MENU_TARGET, CANVAS_FILES_MENU_TARGET, isReadOnly, type Availability, type CanvasComponentType, type TabActivity } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
@@ -28,6 +28,7 @@ import { chatTabMenu } from './tab-menu.ts'
 import { chatCommands } from './commands.ts'
 import { conversationsTab } from './search-provider.ts'
 import { AddToConversation, choiceLook, type ChoiceWords } from './add-to-conversation.ts'
+import { ConnectionLine, type ConnectionLineInjected } from './connection-line.tsx'
 import { followReadOnlyComposers } from './read-only-composer.tsx'
 import { followReadOnlySessions, type ReadOnlySessionIds } from './read-only-sessions.ts'
 import { holdReadOnlySelections, registerNothingOffered } from './read-only-selection.tsx'
@@ -115,7 +116,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     newCardCommand: NEW_SESSION_COMMAND as ShortcutCommandId,
     kind: CHAT_KIND, implementation, label: () => t('chat'), glyph: CHAT_GLYPH, color: CHAT_COLOR, order: 10,
     defaultSize: { w: 440, h: 360 }, minSize: { w: 260, h: 180 },
-    host: 'per-host', multiple: true,
+    host: 'per-host', saysOffline: true, multiple: true,
     start: context => sessions.start(context),
     state: targets.state,
     identity: state => targets.identity(state),
@@ -211,11 +212,20 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     children: { 'oa.chat.content': { kind: 'keyed', scope: 'root', inject: { hooks: { chatContentInfo: contentHook } } } },
     inject: () => ({ providers, timeout, switching: sessions.switching }),
   }, ChatBody)), 'component-chat: content')
-  // A read-only tab's input gives way to the card's strip (S16 三): its composer is taken over until it can be used, and
-  // a selection in it offers nothing to put there (过目单 157).
+  // An archived conversation's input gives way to the card's bar (S7), and a selection in a tab that can only be looked at
+  // offers nothing to put there (过目单 157).
   const readOnly = createSnapshotStore<ReadOnlySessionIds>(new Set())
-  ctx.effect(() => followReadOnlySessions(ctx, sessions, readOnly), 'component-chat: read-only conversations')
-  ctx.effect(() => ctx.slots.inject('conversation.composer', () => followReadOnlyComposers(ctx, readOnly)), 'component-chat: read-only composer')
+  const archived = createSnapshotStore<ReadOnlySessionIds>(new Set())
+  ctx.effect(() => followReadOnlySessions(ctx, sessions, readOnly, isReadOnly), 'component-chat: read-only conversations')
+  ctx.effect(() => followReadOnlySessions(ctx, sessions, archived, status => status?.kind === 'archived'), 'component-chat: archived conversations')
+  ctx.effect(() => ctx.slots.inject('conversation.composer', () => followReadOnlyComposers(ctx, archived, readOnly)), 'component-chat: read-only composer')
+  // What the user typed stays in sight while the host is gone, with the way back to it above.
+  ctx.effect(() => ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
+    name: 'conversation.input.dock', id: 'oa-connection', order: -10, locale,
+    inject: (): ConnectionLineInjected => ({
+      hooks: { link: ctx.hostStatus.local.status }, reconnect: () => { ctx.hostStatus.local.reconnect() },
+    }),
+  }, ConnectionLine)), 'component-chat: connection line')
   ctx.inject(['uiConversation'], (scope) => {
     scope.effect(() => holdReadOnlySelections(scope.uiConversation.interactions, readOnly), 'component-chat: read-only selection')
   })

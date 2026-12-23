@@ -581,7 +581,7 @@ it('opens archived conversations by project and restores them to the tree (图 1
   await shoot(page, '16-已归档', card)
   await page.getByText('只读打开', { exact: true }).click()
   const chats = chatCardsOf(page)
-  await chats.getByText('已归档，只能看', { exact: true }).waitFor()
+  await chats.getByText('这个对话归档了，只能看', { exact: true }).waitFor()
   expect(await chats.locator(editor).filter({ visible: true }).count()).toBe(0)
   await row.click({ button: 'right' })
   await page.getByText('恢复到原位置', { exact: true }).click()
