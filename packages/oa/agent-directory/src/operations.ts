@@ -96,6 +96,8 @@ export class Operations implements ActivitySource {
   private readonly sendTails = new Map<OaSessionId, Promise<undefined>>()
   /** Queues the user stopped while the index does not say so. They hold all the same. */
   private readonly unstoredHolds = new Set<OaSessionId>()
+  /** How often the user stopped each Session, by which a send knows of a stop while it waited for its answer. */
+  private readonly stops = new Map<OaSessionId, number>()
   private frozen = false
 
   constructor(private readonly store: IndexStore, private readonly publish: () => void,
@@ -301,6 +303,7 @@ export class Operations implements ActivitySource {
     const hash = waited?.digest ?? digest([prompt, whenBusy])
     return this.sends.once(JSON.stringify([id, operationId]), hash, () => this.serialize(id, async () => {
       const wasHeld = this.isHeld(id)
+      const stops = this.stops.get(id)
       const previous = this.store.state.sends.find(row => row.id === id && row.operationId === operationId)
       if (previous) {
         if (previous.digest !== hash) throw failure('conflict')
@@ -355,8 +358,8 @@ export class Operations implements ActivitySource {
       if (receipt.operationId !== operationId || receipt.messageId !== messageId) throw failure('conflict')
       try {
         const status = await this.confirm(id, messageId, receipt.status)
-        // Whatever the user sends themselves lets the rest go on.
-        if (wasHeld && status === 'accepted') {
+        // Whatever the user sends themselves lets the rest go on, unless they stopped it again since.
+        if (wasHeld && status === 'accepted' && this.stops.get(id) === stops) {
           this.unstoredHolds.delete(id)
           await this.store.update((state) => { release(state, id) })
         }
@@ -377,6 +380,7 @@ export class Operations implements ActivitySource {
    * @returns Whether the index says so too. Until it does, a restart forgets it.
    */
   async holdQueue(id: OaSessionId): Promise<boolean> {
+    this.stops.set(id, (this.stops.get(id) ?? 0) + 1)
     if (!waitingIn(this.store.state, id)?.items.length) return true
     this.unstoredHolds.add(id)
     return this.storeHold(id)

@@ -251,6 +251,32 @@ it('stops the turn and holds what waits when that cannot be stored, and stores i
   expect([given(), waiting()]).toEqual([[], ['one']])
 })
 
+it.each([
+  ['a waiting message sent now', 'steer', ['one'], ['two']], ['a message of their own', 'send', ['mine'], ['one', 'two']],
+] as const)('stays held when the user stops again before the agent answered %s', async (_name, what, sent, left) => {
+  const one = await queue('one')
+  await queue('two')
+  await watched()
+  await host.cancel(ref, live)
+  ends()
+  const answer = Promise.withResolvers<undefined>()
+  fake.channel.send.mockImplementationOnce(async (_, { operationId }, messageId) => {
+    await answer.promise
+    return { operationId, messageId, status: 'accepted' }
+  })
+  const sending = what === 'steer'
+    ? host.changeQueue(ref, { kind: 'steer', messageId: one.messageId }, live)
+    : host.send(ref, inputOf('mine'), live)
+  await vi.waitFor(() => { expect(given()).toEqual(sent) })
+  begins()
+  await host.cancel(ref, live)
+  ends()
+  answer.resolve(undefined)
+  await sending
+  await quiet()
+  expect([given(), waiting(), isPaused()]).toEqual([sent, left, true])
+})
+
 it('goes on after a turn that ended before the agent had said it took the message', async () => {
   const one = await queue('one')
   await queue('two')
