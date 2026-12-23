@@ -97,6 +97,7 @@ it('uses the draft and live editor heights, opens only the two file choices and 
   }
   await chat.getByRole('button', { name: '选择项目', exact: true }).waitFor()
   expect(await chat.getByRole('heading').evaluate(node => getComputedStyle(node).color)).toBe('rgb(228, 231, 236)')
+  expect(await chat.locator('[data-oa-card-head]').first().innerText()).toContain('新对话')
   await capture(chat, '01')
   expect(await input.evaluate(node => node.getBoundingClientRect().height)).toBe(66)
   expect(await chat.locator(surface).evaluate(node => node.getBoundingClientRect().height)).toBe(113)

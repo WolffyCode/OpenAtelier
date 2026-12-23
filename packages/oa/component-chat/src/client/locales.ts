@@ -16,7 +16,7 @@ export const zh = {
   pin: '钉到画布', later: '以后',
   back: '返回', close: '关闭',
   search: '搜索', searchHint: '找会话、卡片、画布和命令',
-  chat: '对话', newSession: '新会话',
+  chat: '对话', newSession: '新对话',
   unsupported: '这一版还画不了', conflict: '这个会话有两种画法，出错了',
   loading: '正在加载……', retry: '重试', noWorkspace: '请先选择工作区',
   'starting.placeholder': '描述你想要构建的内容',
