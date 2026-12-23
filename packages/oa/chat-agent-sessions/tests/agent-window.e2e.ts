@@ -27,6 +27,9 @@ async function shoot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: join(shots, `${name}.png`) })
 }
 
+/** What a list's arrow takes with its padding; a list no wider than that shows no word. */
+const LIST_ARROW_WIDTH = 36
+
 /** The parts of an answer and the search in it as the product's first language shows them, in a wide and a narrow card. */
 async function shootInChinese(first: Page, id: string): Promise<void> {
   const page = await openAnotherWindow(first, { width: 1680, height: 1000 }, { locale: 'zh-CN', deviceScaleFactor: 2 })
@@ -1115,6 +1118,9 @@ it('lets a command through from now on with the rule in sight, and carries out o
     for (const button of ['Reject', 'Start']) {
       await expect.poll(() => shownWhole(card.getByRole('button', { name: button, exact: true }))).toBe(true)
     }
+    // The mode it would go on in has room for more than the arrow of its list.
+    const ways = await card.getByRole('combobox', { name: 'Ways to allow' }).boundingBox()
+    expect(ways?.width ?? 0).toBeGreaterThan(LIST_ARROW_WIDTH)
   }
   await card.getByRole('button', { name: 'Enlarge' }).click()
   const whole = page.locator('[data-plan-preview]')

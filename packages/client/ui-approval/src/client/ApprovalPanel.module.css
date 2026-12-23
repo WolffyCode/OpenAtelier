@@ -464,6 +464,7 @@
    depends on stays in sight without scrolling, so a title that only introduces the command goes as well. */
 @container (max-height: 280px) {
   .root { padding: 4px 6px 6px; }
+  .card { max-width: none; }
   .strip { display: none; }
 
   .heading[data-introduces-subject]:not([data-opens-document]),

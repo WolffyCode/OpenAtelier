@@ -48,6 +48,8 @@
 | 0328-E2 | `packages/experimental/client-ui-sidechat/README.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
 | 0328-E2 | `packages/experimental/client-ui-sidechat/README.zh.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
 | 0328-E2 | `snapshots/web/queue-actions/layout.expected.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-G14 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 矮到不留输入框的卡里，请求卡用满宽度，档位名写得下 |
+| 0328-G14 | `packages/client/ui-user-questions/src/client/QuestionComposer.module.css` | 提问卡同上 |
 | 0328-G12 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 请求刚换张时按下不选中文字，免得随后点按钮时渲染进程崩掉 |
 | 0328-G12 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 刚换张时按下被拦住，输入框照常 |
 | 0328-G11 | `packages/client/ui-schedule/src/client/ScheduleTaskTab.tsx` | 任务详情抽成可以放进别处的一块，右侧栏页签和画布卡共用 |
