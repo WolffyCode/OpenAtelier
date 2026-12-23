@@ -24,4 +24,12 @@ export interface DesktopBrowserBridge {
   release(lease: DesktopBrowserLeaseId): Promise<void>
   /** @param lease - originating guest. @param listener - approved URL consumer. @returns unsubscribe callback. */
   onOpenRequested(lease: DesktopBrowserLeaseId, listener: (url: string) => void): () => void
+  /**
+   * Accept the untrusted certificate that keeps a guest from its page, once the user said so. The main process knows
+   * which certificate that is.
+   * @param lease - the caller's reservation.
+   * @param site - `host:port` the user was asked about.
+   * @returns whether it was accepted; false when the guest is not kept from that site any more.
+   */
+  acceptCertificate(lease: DesktopBrowserLeaseId, site: string): Promise<boolean>
 }

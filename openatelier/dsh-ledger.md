@@ -1477,6 +1477,23 @@
 | 0327-D21 | `packages/fs/fs-local/tests/directory-watch.spec.ts` | 核对晚结束、一次一个，期间别的目录照样有通知 |
 | 0327-D21 | `docs/subsystems/workspace.md` | 由 gen-cordis-catalog 生成：列目录和监听带目录版本 |
 | 0327-D21 | `docs/subsystems/workspace.zh.md` | 由 gen-cordis-catalog 生成：列目录和监听带目录版本 |
+| 0327-D22 | `apps/desktop/README.i18n.yaml` | 同步翻译记录 |
+| 0327-D22 | `apps/desktop/README.md` | 说明浏览器页签接受证书的规矩 |
+| 0327-D22 | `apps/desktop/README.zh.md` | 说明浏览器页签接受证书的规矩 |
+| 0327-D22 | `apps/desktop/package.json` | 加测试用的 selfsigned，用来自己签发证书 |
+| 0327-D22 | `apps/desktop/src/browser-certificates.ts` | 新文件：用户接受过的证书，按主机加端口记指纹，存在本机 |
+| 0327-D22 | `apps/desktop/src/browser-guests.ts` | 证书不受信任时拦下，只放行用户为这个网站接受过的那一张 |
+| 0327-D22 | `apps/desktop/src/ipc.ts` | 加接受证书的通道 |
+| 0327-D22 | `apps/desktop/src/main.ts` | 接受证书只听主窗口自己的页面 |
+| 0327-D22 | `apps/desktop/src/preload-browser.ts` | 浏览器桥加接受证书 |
+| 0327-D22 | `apps/desktop/tests/browser-certificates.e2e.ts` | 新文件：真 Electron 里走一遍拦下、接受、换证书、别的主机 |
+| 0327-D22 | `apps/desktop/tests/browser-certificates.spec.ts` | 新文件：核对记录的读写和坏文件 |
+| 0327-D22 | `apps/desktop/tests/fixtures/browser-certificates-smoke.mjs` | 新文件：上面那条用例的 Electron 程序 |
+| 0327-D22 | `apps/desktop/tests/keyboard.spec.ts` | 构造参数跟着改 |
+| 0327-D22 | `packages/client/ui-sidebar-browser/src/types.ts` | 浏览器桥加接受证书 |
+| 0327-D22 | `packages/client/ui-sidebar-browser/tests/apply.client.spec.ts` | 替身跟着改 |
+| 0327-D22 | `packages/client/ui-sidebar-browser/tests/electron-frame.client.spec.ts` | 替身跟着改 |
+| 0327-D22 | `packages/client/ui-sidebar-browser/tests/electron-harness.client.ts` | 替身跟着改 |
 
 ## 定制
 
@@ -2817,6 +2834,7 @@
 | 0326-D1 | `pnpm-lock.yaml` | tsdown 0.22.2 带补丁的解析 |
 | 0327-D21 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：列目录和监听带目录版本 |
 | 0327-D21 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：目录树正在列的状态改了 |
+| 0327-D22 | `pnpm-lock.yaml` | 桌面包加 selfsigned 开发依赖 |
 
 ## 迁走
 
