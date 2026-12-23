@@ -15,7 +15,7 @@ import { hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from
 const draft = brandString<SessionId>('draft')
 const choice = { agentId: brandString<AgentId>('agent'), modelId: 'small' }
 
-function setup() {
+function setup(suppliers: AgentEntry['suppliers'] = []) {
   const senders = new Map<SessionId, ComposerSender>()
   const input = { setDraft: vi.fn(), submit: vi.fn() }
   const takeAttachments = vi.fn(() => true)
@@ -35,7 +35,7 @@ function setup() {
   const sessions = new AgentSessions(ctx, hostId, () => {}, translate, () => ({
     inputs: { prompt: { image: true }, images: { mediaTypes: ['image/png'], maxCount: 1, maxBytes: 10 }, mcp: {}, plugins: [] },
   }) as never)
-  const drafts = new AgentDrafts(ctx, hostId, sessions, translate, () => ({ label: 'Fixture' }) as AgentEntry, ({ name }) => name)
+  const drafts = new AgentDrafts(ctx, hostId, sessions, translate, () => ({ label: 'Fixture', suppliers, defaults: {} }) as AgentEntry, ({ name }) => name)
   const send = async (changes: Partial<ComposerMessage> = {}) => {
     const sender = senders.get(draft)
     if (sender === undefined) throw new Error('The draft is not the agent\'s')
@@ -45,6 +45,14 @@ function setup() {
 }
 
 beforeEach(() => { localStorage.clear() })
+
+it('keeps the draft and explains a missing connection key before starting a session', async () => {
+  const supplierId = brandString<SupplierId>('relay')
+  const { drafts, send, beginSubmission } = setup([{ id: supplierId, label: 'Relay', official: false, status: 'unavailable', problem: 'key-missing', models: [] }])
+  drafts.choose(draft, { ...choice, supplierId })
+  expect(await send()).toMatchObject({ kind: 'error', text: expect.stringContaining('key') as string })
+  expect(beginSubmission).not.toHaveBeenCalled()
+})
 
 it('makes the Session with the first message, shows it in place of the draft and sends from there', async () => {
   const { drafts, sessions, conversation, senders, input, takeAttachments, send } = setup()

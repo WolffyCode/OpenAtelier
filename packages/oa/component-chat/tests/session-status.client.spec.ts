@@ -35,10 +35,24 @@ describe('activityOf', () => {
 })
 
 describe('SessionStatusModel', () => {
+  it('restores a turn that started before the window opened, even if its time arrives later', () => {
+    const id = brandString<SessionId>('a')
+    const store = createSnapshotStore<SessionStatusSnapshot>(table({ a: { running: true } }))
+    const starts = createSnapshotStore<ReadonlyMap<SessionId, number>>(new Map())
+    const model = new SessionStatusModel(store, () => 900, starts)
+    const release = model.follow()
+    const status = model.statusOf(oa('a'))
+    starts.set(new Map([[id, 100]]))
+    expect(status.getSnapshot()).toEqual({ kind: 'running', since: 100 })
+    starts.set(new Map())
+    expect(status.getSnapshot()).toEqual({ kind: 'running', since: 100 })
+    release()
+  })
+
   it('counts a run from when this window first saw it, and starts again for the next run', () => {
     let now = 100
     const store = createSnapshotStore<SessionStatusSnapshot>(table({}))
-    const model = new SessionStatusModel(store, () => now)
+    const model = new SessionStatusModel(store, () => now, createSnapshotStore(new Map<SessionId, number>()))
     const release = model.follow()
     const status = model.statusOf(oa('a'))
     expect(status).toBe(model.statusOf(oa('a')))

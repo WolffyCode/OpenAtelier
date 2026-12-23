@@ -94,7 +94,14 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   const addTo = new AddToConversation(ctx, sessions, providers, () => t('newSession'))
   const recent = recentSessions(ctx, sessions)
   // What each conversation is doing, for its tabs (K9); the chat notices (E6) follow the same DSH table.
-  const sessionStatuses = new SessionStatusModel(ctx.uiSession.sessionStatus, () => Date.now())
+  const starts = observe([ctx.sessions.list, ctx.agentSessions.states], () => {
+    const states = ctx.agentSessions.states.getSnapshot()
+    const { projectionsBySession } = ctx.sessions.list.getSnapshot()
+    return {
+      get: (id: SessionId) => states.get(id)?.turn?.startedAt ?? projectionsBySession[id]?.values.subagentTiming?.active?.since,
+    }
+  })
+  const sessionStatuses = new SessionStatusModel(ctx.uiSession.sessionStatus, () => Date.now(), starts)
   const service: ChatComponentService = {
     sessionsOnCanvas: sessions.sessionsOnCanvas,
     switchWorkspace: sessions.switchWorkspace.bind(sessions),
@@ -166,7 +173,15 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
         const id = toDshSessionId(target.session)
         const ancestor = owner?.getSnapshot()
         if (ancestor) return { kind: 'archived', ownerTitle: ancestor.ownerTitle }
-        const isArchived = ctx.agentSessions.sessions.getSnapshot().get(id)?.archived === true
+        const entries = ctx.agentSessions.sessions.getSnapshot()
+        const session = entries.get(id)
+        let above = session?.parent
+        while (above) {
+          const entry = entries.get(toDshSessionId(above.id))
+          if (entry?.archived) return { kind: 'archived', ownerTitle: entry.title }
+          above = entry?.parent
+        }
+        const isArchived = session?.archived === true
           || ctx.workspaces.list.getSnapshot().archivedSessionIds.includes(id)
         if (isArchived) {
           return { kind: 'archived', restore: () => ctx.uiWorkspace.unarchiveSession(id) }

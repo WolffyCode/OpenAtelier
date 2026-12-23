@@ -24,9 +24,10 @@ function interaction(kind?: string): Pick<Status, 'pending'> {
 }
 
 /** What the tree may do with a Session of a directory agent: what the agent offers for it now. */
-function agentCapabilities({ actions, archived }: SessionEntry): Capability[] {
+function agentCapabilities({ actions, archived, parent }: SessionEntry): Capability[] {
   const can: Capability[] = ['open', 'reveal']
-  if (actions.includes('rename')) can.push('rename')
+  if (parent && !archived) can.push('detach')
+  if (!parent && actions.includes('rename')) can.push('rename')
   if (actions.includes('cancel')) can.push('stop')
   if (!archived && actions.includes('archive')) can.push('archive')
   if (archived && actions.includes('unarchive')) can.push('restore')
@@ -94,17 +95,18 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
     const lastPrompt = lastPromptAt == null ? {} : { lastPromptAt }
     const timing = projections?.subagentTiming
     const lastActiveAt = timing?.active?.through ?? timing?.lastTurnEndedAt
+    const agentSession = agentSessions.get(summary.id)
     const release = detached.get(summary.id)
     if (release?.workspaceId && !membership.has(id)) membership.set(id, brandString<ProjectId>(release.workspaceId))
     if (!release && summary.origin === 'subagent') {
       if (!summary.parentId) continue
-      edges.push({ role: 'agent', parent: toOaSessionId(summary.parentId), child: id, order: Number.MAX_SAFE_INTEGER })
+      const role = agentSession?.parent ? 'logical' : 'agent'
+      edges.push({ role, parent: toOaSessionId(summary.parentId), child: id, order: summary.createdAt ?? Number.MAX_SAFE_INTEGER })
     }
     for (const child of projections?.subagentCatalog ?? []) {
       if (child.mode === 'external' || detached.has(child.id)) continue
       edges.push({ role: 'agent', parent: id, child: toOaSessionId(child.id), order: child.createdAt })
     }
-    const agentSession = agentSessions.get(summary.id)
     if (agentSession !== undefined) {
       const { cwd, archived: isArchived } = agentSession
       sessions.push({
@@ -112,7 +114,8 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
         archived: isArchived, cwd, ...lastPrompt, lastActiveAt: agentSession.updatedAt,
         can: agentCapabilities(agentSession), ...cliOf(agents.find(agent => agent.id === agentSession.agentId)),
         status: {
-          running: flags?.running ?? summary.running, unread: false, failed: false, ...interaction(flags?.pendingInteraction?.kind),
+          running: summary.running, unread: false, failed: agentSession.status === 'error',
+          ...interaction(flags?.pendingInteraction?.kind ?? (agentSession.status === 'needs-input' ? 'approval' : undefined)),
         },
       })
       continue

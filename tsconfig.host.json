@@ -173,6 +173,7 @@
     { "path": "./vendor/logger-console" },
     { "path": "./packages/util/brand" },
     { "path": "./packages/oa/agent-contracts" },
+    { "path": "./packages/oa/agent-delegation" },
     { "path": "./packages/oa/agent-directory" },
     { "path": "./packages/oa/agent-directory-builtin" },
     { "path": "./packages/oa/agent-directory-paseo" },

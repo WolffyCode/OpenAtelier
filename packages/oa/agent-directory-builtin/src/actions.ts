@@ -1,6 +1,6 @@
 /** Commands target one verified native Session and read its state back. */
 import type { Context } from '@deepseek-ai/cordis'
-import type { Mutation, NativeRef, Reservation } from '@openatelier/agent-contracts/host'
+import type { ProviderMutation, NativeRef, Reservation } from '@openatelier/agent-contracts/host'
 import type { CreateInput } from '@openatelier/agent-contracts/public'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -45,7 +45,7 @@ export class BuiltinActions {
     return this.source.read(sessionId, signal)
   }
 
-  async mutate(native: NativeRef, command: Mutation, signal: AbortSignal) {
+  async mutate(native: NativeRef, command: ProviderMutation, signal: AbortSignal) {
     const sessionId = brandString<SessionId>(native.id)
     signal.throwIfAborted()
     try {

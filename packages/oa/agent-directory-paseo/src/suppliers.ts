@@ -88,6 +88,8 @@ export function supplierEntries(
       ...(agent.signIn === undefined ? {} : { signIn: signInLine(agent.signIn) }),
     })
   }
+  // Claude rejects 'off' before starting unless the model is in its own list of models supporting it.
+  const canDisable = new Set(models.filter(model => model.strengths.some(level => level.id === 'off')).map(model => model.id))
   for (const supplier of agent.suppliers) {
     const { id, label, models: offered, defaultModelId, command } = supplier
     const found = findings.get(id) ?? {}
@@ -95,7 +97,15 @@ export function supplierEntries(
     // env reads a command containing '=' as another assignment, even when the shell quotes it.
     const isCertain = command !== undefined && !command[0].includes('=') && !uncertain.has(problem)
     entries.push({
-      id, label, official: false, models: offered, ...standingOf(found),
+      id, label, official: false, ...standingOf(found),
+      models: offered.map((model) => {
+        if (agent.provider !== 'claude' || canDisable.has(model.id)) return model
+        const { defaultStrengthId, strengths, ...rest } = model
+        return {
+          ...rest, strengths: strengths.filter(level => level.id !== 'off'),
+          ...defaultStrengthId === undefined || defaultStrengthId === 'off' ? {} : { defaultStrengthId },
+        }
+      }),
       ...(version === undefined ? {} : { version }), ...(personas === undefined ? {} : { personas }),
       ...(defaultModelId === undefined ? {} : { defaultModelId }),
       ...(agent.signIn === undefined || !isCertain ? {} : { signIn: signInLine(agent.signIn, supplier) }),

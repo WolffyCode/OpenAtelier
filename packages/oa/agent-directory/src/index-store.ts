@@ -31,6 +31,8 @@ const route = {
 }
 const hostId = identifier<HostId>()
 const sessionId = identifier<OaSessionId>()
+const reference = z.strictObject({ hostId, id: sessionId })
+const sender = { from: reference.optional() }
 const agentId = identifier<AgentId>()
 const cwd = z.string().refine(path => isAbsolute(path) && normalize(path) === path && !path.includes('\0'))
 const operation = { operationId: identifier<OperationId>(), digest: z.string().regex(/^[a-f0-9]{64}$/u) }
@@ -43,7 +45,7 @@ const capabilities = Object.keys({
   'follow-task': true, 'stop-task': true, 'archive-task': true,
 } satisfies Record<Capability, true>) as [Capability, ...Capability[]]
 const binding = z.strictObject({
-  id: sessionId, native: z.strictObject({ ...route, id: identifier<NativeId>() }),
+  parent: reference.optional(), id: sessionId, native: z.strictObject({ ...route, id: identifier<NativeId>() }),
   agentId, cwd, title: z.string(), updatedAt: z.number(), lastPromptAt: z.number().optional(), archived: z.boolean(), unread: z.boolean(),
   reachable: z.boolean(), removed: z.boolean(),
   supplierId: identifier<SupplierId>().optional(), modelId: z.string().optional(), modeId: z.string().optional(),
@@ -65,7 +67,7 @@ const waiting = z.strictObject({
   /** Why the first one could not be sent. */
   problem: rejection.optional(),
   items: z.array(z.strictObject({
-    ...operation, messageId: identifier<MessageId>(), queuedAt: z.number(), blocks: z.array(storedBlock),
+    ...operation, ...sender, messageId: identifier<MessageId>(), queuedAt: z.number(), blocks: z.array(storedBlock),
   })),
 })
 type StoredBlock = z.output<typeof storedBlock>
@@ -76,14 +78,14 @@ const snapshot = z.object({
   formatVersion: z.literal(formatVersion), hostId,
   bindings: z.array(binding),
   creates: z.array(z.strictObject({
-    ...operation, ...route, agentId, cwd, proposedId: sessionId, configure: z.literal(true).optional(),
+    ...operation, ...route, parent: reference.optional(), agentId, cwd, proposedId: sessionId, configure: z.literal(true).optional(),
     phase: z.enum(['reserved', 'bound', 'ready', 'unknown', 'failed']), failure: rejection.optional(),
     /** The conversation it continues. */
     origin: z.strictObject({ id: sessionId, until: identifier<MessageId>().optional() }).optional(),
   })),
   sends: z.array(z.discriminatedUnion('status', [
-    z.strictObject({ ...operation, id: sessionId, messageId: identifier<MessageId>(), status: z.enum(['accepted', 'unknown']) }),
-    z.strictObject({ ...operation, id: sessionId, messageId: identifier<MessageId>(), status: z.literal('failed'), failure: rejection }),
+    z.strictObject({ ...operation, ...sender, id: sessionId, messageId: identifier<MessageId>(), status: z.enum(['accepted', 'unknown']) }),
+    z.strictObject({ ...operation, ...sender, id: sessionId, messageId: identifier<MessageId>(), status: z.literal('failed'), failure: rejection }),
   ])),
 })
 
@@ -123,10 +125,23 @@ function validate(value: unknown, owner: HostId): Snapshot {
   unique(state.sends.map(row => JSON.stringify([row.id, row.operationId])))
   unique(state.sends.map(row => row.messageId))
   const byId = new Map(state.bindings.map(row => [row.id, row]))
+  const checkedParents = new Set<OaSessionId>()
+  for (const row of state.bindings) {
+    let current = row
+    const path = new Set<OaSessionId>()
+    while (current.parent && !checkedParents.has(current.id)) {
+      const parent = byId.get(current.parent.id)
+      if (!parent || current.parent.hostId !== owner || path.has(current.id)) throw failure('conflict')
+      path.add(current.id)
+      current = parent
+    }
+    for (const id of path) checkedParents.add(id)
+  }
   for (const creation of state.creates) {
     const match = byId.get(creation.proposedId)
     if ((creation.phase === 'failed') !== !!creation.failure || (creation.failure && match)) throw failure('conflict')
     if (match) {
+      if (match.parent?.id !== creation.parent?.id || match.parent?.hostId !== creation.parent?.hostId) throw failure('conflict')
       if (match.agentId !== creation.agentId || match.cwd !== creation.cwd
         || match.native.provider !== creation.provider || match.native.instance !== creation.instance) throw failure('conflict')
     } else if (creation.phase === 'bound' || creation.phase === 'ready') throw failure('conflict')
@@ -310,7 +325,13 @@ export class IndexStore {
     const areQueuesChanged = JSON.stringify(next.queues) !== JSON.stringify(before.queues)
     if (areQueuesChanged) await this.sweep()
     const areSendsChanged = JSON.stringify(next.sends) !== JSON.stringify(before.sends)
-    if (areQueuesChanged || areSendsChanged) for (const notify of this.listeners) notify()
+    const routesChanged = next.queues.some(({ id, items }) => {
+      if (!items.length) return false
+      const was = before.bindings.find(row => row.id === id)
+      const now = next.bindings.find(row => row.id === id)
+      return was?.reachable !== now?.reachable || was?.removed !== now?.removed
+    })
+    if (areQueuesChanged || areSendsChanged || routesChanged) for (const notify of this.listeners) notify()
   }
 
   async close(): Promise<void> {

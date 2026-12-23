@@ -28,6 +28,7 @@ export function present(row: Binding, hostId: HostId, { online, problem: standin
   const problem = standing ?? row.problem
   return {
     ref: { hostId, id: row.id }, agentId: row.agentId, cwd: row.cwd, title: row.title, updatedAt: row.updatedAt,
+    ...row.parent ? { parent: row.parent } : {},
     archived: row.archived, unread: row.unread, reachable: online && row.reachable, status: row.status,
     recovery: row.recovery, actions: standing === undefined ? row.actions.slice() : [],
     ...problem === undefined ? {} : { problem },
@@ -76,7 +77,10 @@ export function bind(state: Snapshot, provider: AgentProvider, session: NativeSe
     supplierId: session.supplierId, modelId: session.modelId, modeId: session.modeId, problem: session.problem,
   }
   if (existing) Object.assign(existing, binding)
-  else state.bindings.push(binding)
+  else {
+    const parent = state.creates.find(row => row.proposedId === id)?.parent
+    state.bindings.push({ ...binding, parent })
+  }
   return id
 }
 

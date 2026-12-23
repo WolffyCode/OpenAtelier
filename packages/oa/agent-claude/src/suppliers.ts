@@ -165,7 +165,8 @@ function byKey({ id, baseUrl, credential }: SupplierConfig, keys: KeyStore, alia
   return {
     environment: async () => {
       const key = await keys.resolve(reference)
-      return key && { ANTHROPIC_BASE_URL: baseUrl, ANTHROPIC_AUTH_TOKEN: key.value, ...aliases }
+      if (!key?.value.trim()) return undefined
+      return { ANTHROPIC_BASE_URL: baseUrl, ANTHROPIC_AUTH_TOKEN: key.value, ...aliases }
     },
   }
 }

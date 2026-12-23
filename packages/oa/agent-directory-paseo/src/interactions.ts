@@ -1,5 +1,5 @@
 /** An agent's open requests as the directory shows them, and the answers, stops and other changes this provider sends. */
-import type { Delivery, InstanceId, Mutation, NativeRef } from '@openatelier/agent-contracts/host'
+import type { Delivery, InstanceId, ProviderMutation, NativeRef } from '@openatelier/agent-contracts/host'
 import type {
   Answer, DecisionOption, Detail, FileChange, MessageId, OperationId, Pending, Question, RefusalOnly, RequestId, Responded,
   Unshown,
@@ -379,7 +379,7 @@ export function nativeResponse(agent: PaseoAgent, request: PermissionRequest, mo
  * @param change What to change.
  * @returns The daemon's call for it, already sent.
  */
-function applied(client: Client, agentId: string, change: Mutation): Promise<unknown> {
+function applied(client: Client, agentId: string, change: ProviderMutation): Promise<unknown> {
   switch (change.kind) {
     case 'rename':
       return client.updateAgent(agentId, { name: change.title })
@@ -508,7 +508,7 @@ export class PaseoInteractions {
    * @param change What to change.
    * @param signal Caller cancellation before the request is sent.
    */
-  async mutate(native: NativeRef, change: Mutation, signal: AbortSignal): Promise<void> {
+  async mutate(native: NativeRef, change: ProviderMutation, signal: AbortSignal): Promise<void> {
     const foreign = foreignAgent(native, this.agent, this.instance)
     if (foreign) {
       throw foreign
