@@ -1,4 +1,5 @@
 /** One PTY, a bounded terminal emulator and its detachable browser followers. */
+import { setTimeout } from 'node:timers/promises'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { RemoteError, remoteErrorOf, type RemoteUplinkWindow } from '@deepseek-ai/dsh-typert-protocol'
 import type { Terminal as HeadlessTerminal } from '@xterm/headless'
@@ -17,6 +18,14 @@ import type {
 const requireHeadless = createLazyRequire<typeof import('@xterm/headless')>('@xterm/headless', import.meta.url)
 const requireSerialize = createLazyRequire<typeof import('@xterm/addon-serialize')>('@xterm/addon-serialize', import.meta.url)
 
+/** How long a shell may take to show its first prompt before its prefill is given up. */
+const PREFILL_TIMEOUT_MS = 10_000
+/** How often the first prompt is looked for. */
+const PREFILL_POLL_MS = 100
+/** Bracketed-paste marks: the line editor inserts what they enclose as text, running no key binding on it. */
+const PASTE_START = '\x1b[200~'
+const PASTE_END = '\x1b[201~'
+
 /** Process lifetime is independent of follower and component lifetimes. */
 export class BrowserTerminal {
   private readonly screen: HeadlessTerminal
@@ -32,6 +41,8 @@ export class BrowserTerminal {
   private retention: TerminalRetention | undefined
   private controller: TerminalFollower | undefined
   private changes = 0
+  /** Set while a prefill waits; the person's own input at the prompt clears it. */
+  private isPrefillWanted = false
   private readonly waiters = new Set<() => void>()
   private stateListener: (() => void) | undefined
 
@@ -140,6 +151,8 @@ export class BrowserTerminal {
                 this.info = { ...this.info, control: 'user' }
                 this.broadcastState()
               }
+              // The person started a line of their own at the prompt; answers to startup questions come before it.
+              if (command.typed === true && this.isLineEditorReading) this.isPrefillWanted = false
               this.retention?.invalidate()
               await this.handle.write(command.data)
               break
@@ -235,6 +248,43 @@ export class BrowserTerminal {
       await this.handle.write(data)
     })
   }
+
+  /**
+   * Leave one line at the shell's first prompt without submitting it. Startup files may ask questions, and a terminal
+   * not yet read by the line editor drops long lines, so nothing is written before the shell itself is at a prompt.
+   * @param text - one line without {@link PREFILL_REFUSED_CHARACTERS}.
+   * @returns after the line is written, or published as `unwrittenPrefill`; it never writes after that.
+   */
+  async prefill(text: string): Promise<void> {
+    this.isPrefillWanted = true
+    const deadline = performance.now() + PREFILL_TIMEOUT_MS
+    while (this.isRunning && performance.now() < deadline) {
+      const outcome = await this.enqueue(() => this.writeAtPrompt(text))
+      if (outcome === 'written') return
+      if (outcome === 'unwanted') break
+      await setTimeout(PREFILL_POLL_MS, undefined, { ref: false })
+    }
+    this.isPrefillWanted = false
+    if (this.closing !== undefined) return
+    this.info = { ...this.info, unwrittenPrefill: text }
+    this.broadcastState()
+  }
+
+  private async writeAtPrompt(text: string): Promise<'written' | 'too-early' | 'unwanted'> {
+    if (!this.isPrefillWanted || !this.isRunning) return 'unwanted'
+    if (!this.isLineEditorReading) return 'too-early'
+    const { atPrompt } = await this.handle.inspectActivity()
+    if (atPrompt !== true) return 'too-early'
+    this.isPrefillWanted = false
+    this.retention?.invalidate()
+    await this.handle.write(`${PASTE_START}${text}${PASTE_END}`)
+    return 'written'
+  }
+
+  private get isRunning(): boolean { return !this.exited && this.closing === undefined && this.info.state === 'running' }
+
+  /** Line editors request bracketed paste once the terminal is in the mode they read keys in. */
+  private get isLineEditorReading(): boolean { return this.screen.modes.bracketedPasteMode }
 
   /**
    * Write agent input in order with browser input and output.

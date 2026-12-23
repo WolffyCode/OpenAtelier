@@ -18,7 +18,7 @@ import type {} from '@deepseek-ai/dsh-client-resources/client'
 import { extractMarkdownPlainText } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { PlanCards, PlanReviewOpen, type PlanCardsInjected, type PlanOpenInjected, type PlanReviewOpenInjected } from './PlanCard.tsx'
-import { PlanPreview, PlanTitle } from './PlanPreview.tsx'
+import { PlanDocumentView, PlanPreview, PlanTitle } from './PlanPreview.tsx'
 import { planDefinition } from './plan-definition.ts'
 import { planResourceProvider } from './plan-resource.ts'
 import { planAddress, parsePlanAddress } from './plan.ts'
@@ -27,6 +27,8 @@ import { createPlanReviewStore } from './review-store.ts'
 import { PlanChip } from './PlanModeControl.tsx'
 import { en, ja, es, fr, de, ru, pt, zh, type PlanKey } from './locales.ts'
 
+export type { PlanDocumentView } from './PlanPreview.tsx'
+export type { reviewPreviewAddress } from './review-preview.ts'
 export type { PlanKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -58,6 +60,7 @@ export const inject = ['slots', 'remote', 'remote.commands', 'remote.session', '
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-plan: dictionaries')
 
+  ctx.effect(() => ctx.slots.registerFactory({ name: 'plan.preview', scope: 'root', locale: NS }, PlanDocumentView), 'ui-plan: reader')
   const previewId = '@deepseek-ai/dsh-client-ui-plan'
   const t = ctx.locale.bind(NS)
   ctx.effect(() => ctx.uiConversation.events.register(planDefinition), 'ui-plan: conversation definition')

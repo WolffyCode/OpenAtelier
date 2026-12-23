@@ -14,6 +14,7 @@ import {
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SlotTestRuntime, contextMenuHook, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
 import { toolFileInject } from '../src/client/tool/file-menu.ts'
+import { BashRow } from '../src/client/tool/toolviews/bash-sample.tsx'
 import { ReadRow } from '../src/client/tool/toolviews/read-row.tsx'
 import { WebRow } from '../src/client/tool/toolviews/web-row.tsx'
 import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
@@ -297,6 +298,23 @@ describe('keyed toolview hole through the real machinery', () => {
     })
     // Nothing on this path reaches the local machine any more.
     expect(b.open).not.toHaveBeenCalled()
+    await b.runtime.dispose()
+  })
+
+  it('offers the recorded command and its resolved working directory to the context menu', async () => {
+    const b = await bench([])
+    const block = toolResult(3, 'c1', 'bash', '{"command":"echo ok","description":"Check","workdir":"/w/src"}', {
+      content: [{ type: 'text', text: 'ok' }],
+    })
+    const opened = vi.spyOn(b.runtime.ctx.contextMenus, 'open')
+    const props = {
+      sessionId: SID, toolName: 'bash', callId: block.callId, phase: 'result', block, useDisclosure,
+      useContextMenu: contextMenuHook((target, point) => { b.runtime.ctx.contextMenus.open(target, point) }),
+      useSessions: () => '/w', t: b.runtime.ctx.locale.bind('conversation'),
+    } as Parameters<typeof BashRow>[0]
+    const view = render(<BashRow {...props} />)
+    fireEvent.contextMenu(view.container.querySelector('[data-sample="bash"]')!, { clientX: 10, clientY: 20 })
+    expect(opened).toHaveBeenCalledWith({ kind: 'shell-command', value: { sessionId: SID, cwd: '/w/src', command: 'echo ok' } }, { x: 10, y: 20 })
     await b.runtime.dispose()
   })
 

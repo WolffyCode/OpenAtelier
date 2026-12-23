@@ -54,8 +54,11 @@ if (opened.status === 'opened') {
 - `cwd` 是绝对目录。不给时 shell 在用户的主目录里启动。不是绝对路径的会被拒绝，原因是 `relative-directory`。
 - `shell` 是可执行文件的路径，或已装 shell 的名字（如 `bash`）。不给时启动用户的登录 shell。没装的 shell 会被拒绝，原因是 `shell-unavailable`。
 - `command` 在 shell 一起来时就执行，跟用户敲了它再按回车一样。
+- `prefill` 是一行命令，留在 shell 的第一个提示符后面，由用户自己按回车。宿主等到 shell 真的开始读键盘才写进去，所以它不会回答启动脚本的提问，长命令也不会丢。10 秒内没等到提示符就不写，页签上方说明并提供「复制命令」；zsh 和 bash 4.4 以上能认出提示符，其他 shell 都走复制。跟 `command` 一起给、有好几行，或者带控制字符、看不见的字符时会被拒绝，原因是 `invalid-prefill`；`ctx.terminal.canPrefill(text)` 可以事先问。
+- `from` 是发起的页签，比如一个对话。终端按那个页签对命令的联动规则落位，这时不看 `cardId`。
 - `cardId` 指定在哪张卡的新页签里显示终端，这张卡要在当前显示的画布上。不给时在焦点卡片旁新开一张卡。画布放不下页签时，返回 `no-card`。
-- `open` 在页签落位时就返回，这时终端可能还是 `starting`。被拒绝时什么都没启动，也没加页签。
+- `open` 在页签落位时就返回，这时终端可能还是 `starting`。被拒绝时什么都没启动，也没加页签；`message` 用窗口的语言写明原因，可以直接给用户看。
+- 对话里的 `openatelier.chat/terminal` 链接带着终端的身份和宿主存它的键，由终端页签接收。
 - 快照里有 `id`、`title`、`cwd`、`status`、`isRunning`、`exitCode`，终端用不了时还有 `error`。`cwd` 是打开终端时的目录，不跟随 `cd`。
 - `subscribe` 在快照每次变化之后调用回调，订阅时不调用。
 

@@ -23,9 +23,12 @@
     "client": {
       "platform": "web",
       "inject": [
+        "@deepseek-ai/dsh-api-workspace-files",
         "@deepseek-ai/dsh-client-ui-sidebar-right",
         "@deepseek-ai/dsh-client-ui-context-menu",
         "@deepseek-ai/dsh-client-locale",
+        "@openatelier/chat-agent-sessions",
+        "@openatelier/component-editor",
         "@openatelier/canvas"
       ]
     }
@@ -38,6 +41,17 @@
     "@deepseek-ai/cordis": "workspace:~"
   },
   "devDependencies": {
+    "@openatelier/chat-agent-sessions": "workspace:~",
+    "@deepseek-ai/dsh-client-ui-renderer": "workspace:*",
+    "zod": "4.6.6",
+    "@deepseek-ai/dsh-client-ui-plan": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-tool": "workspace:*",
+    "@openatelier/component-terminal": "workspace:~",
+    "@deepseek-ai/dsh-util-workspace-path": "workspace:*",
+    "@deepseek-ai/dsh-api-workspace-files": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-sidebar-browser": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-sidebar-documentpreview": "workspace:*",
+    "@openatelier/component-editor": "workspace:~",
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-session": "workspace:*",
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",

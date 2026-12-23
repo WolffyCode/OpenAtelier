@@ -10,7 +10,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { CanvasComponentType, CanvasId, CardId, ComponentId, ComponentRef } from '@openatelier/canvas/client/contract'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import { describe, expect, it, vi } from 'vitest'
-import { TERMINAL_KIND, TERMINAL_SERVICE, type TerminalState } from '../src/client/contract.ts'
+import { TERMINAL_KIND, TERMINAL_SERVICE, type OpenTerminalOptions, type TerminalState } from '../src/client/contract.ts'
 import { OA_TERMINAL_CANNOT_OPEN } from '../src/client/error-codes.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { dictionaries, type TerminalLocaleKey } from '../src/client/locales.ts'
@@ -168,7 +168,7 @@ describe('component-terminal', () => {
     const started = start()
     await started.plugin.await()
     const { terminal } = started.ctx
-    expect(Object.keys(terminal).toSorted()).toEqual(['close', 'getSnapshot', 'open', 'subscribe'])
+    expect(Object.keys(terminal).toSorted()).toEqual(['canPrefill', 'close', 'getSnapshot', 'open', 'subscribe'])
     const opened = await terminal.open({ cwd: '/users/me/project' })
     if (opened.status !== 'opened') throw new Error('The terminal was not opened')
     expect(started.models.started).toEqual([{ place: 'directory:/users/me/project', id: opened.id, launch: {} }])
@@ -191,7 +191,13 @@ describe('component-terminal', () => {
   it('refuses through the service too, leaving nothing behind', async () => {
     const started = start()
     await started.plugin.await()
-    expect(await started.ctx.terminal.open({ cwd: 'relative' })).toEqual({ status: 'rejected', reason: 'relative-directory' })
+    const messageOf = async (options: OpenTerminalOptions) => {
+      const result = await started.ctx.terminal.open(options)
+      return result.status === 'rejected' ? result.message : undefined
+    }
+    expect(await messageOf({ cwd: 'relative' })).toContain('relative')
+    expect(await messageOf({ shell: 'no-such-shell' })).toContain('no-such-shell')
+    expect(await messageOf({ prefill: 'a\nb' })).toMatch(/several lines|好几行/u)
     expect(started.models.started).toEqual([])
   })
 

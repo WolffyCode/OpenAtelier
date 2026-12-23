@@ -1,7 +1,7 @@
 /**
  * The file plugin's public contract: its kind, the values a caller meets, and the service `ctx.editor`. Types and
- * constants only, so any package can `import type` it. A file tab comes into being through {@link EditorService.open}
- * alone: no grid, menu or 「+」 offers the kind (the owner's rule of 2026-12-21).
+ * constants only, so any package can `import type` it. A file tab comes into being through a conversation link or
+ * {@link EditorService.open}: no grid, menu or 「+」 offers the kind (the owner's rule of 2026-12-21).
  *
  * Files are shown, not edited, for now. Saving is to come as a method of its own; what is here does not change for it.
  * @module @openatelier/component-editor/client/contract
@@ -95,6 +95,12 @@ export interface EditorService {
    * @returns the tab and its card, or why nothing opened.
    */
   open(options: OpenFileOptions): Promise<OpenFileResult>
+  /**
+   * Navigate a tab just placed or revealed by the canvas.
+   * @param tabId - the chosen file tab.
+   * @param line - one-based line to show.
+   */
+  goTo(tabId: ComponentId, line: number): void
   /**
    * A file tab as it is now.
    * @param tabId - the tab.

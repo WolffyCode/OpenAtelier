@@ -74,6 +74,14 @@ async function bench() {
 }
 
 describe('ui-plan browser apply', () => {
+  it('offers the plan reader on surfaces outside the sidebar', async () => {
+    const { ctx, slots } = await bench()
+    const register = vi.spyOn(slots, 'registerFactory')
+    const owner = ctx.plugin({ apply, inject })
+    await owner.await()
+    expect(register).toHaveBeenCalledWith(expect.objectContaining({ name: 'plan.preview' }), expect.any(Function))
+    await owner.dispose()
+  })
   it('binds plan cards to one Turn collection and reports unavailable bindings', async () => {
     const b = await bench()
     const turnDataSource = vi.fn<(turn: number, kind: string) => void>()

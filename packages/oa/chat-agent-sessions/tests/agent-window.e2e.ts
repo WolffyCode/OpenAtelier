@@ -37,13 +37,13 @@ function shownWhole(part: Locator): Promise<boolean> {
 }
 
 /** A window with a new conversation left to the scripted agent. */
-async function agentDraft(agent: object = {}) {
+async function agentDraft(agent: object = {}, keepFirst = false) {
   const window = await openCanvas('script', 'dark', [
     directory, { id: 'fixture-scripted-agent', name: join(support, 'scripted-agent.mjs'), config: agent },
   ])
   const { page } = window
   await newChat(page)
-  const card = page.locator(cards).last()
+  const card = keepFirst ? page.locator(cards).first() : page.locator(cards).last()
   const picker = card.locator('[data-model-picker]')
   await picker.click()
   if ('connected' in agent || 'standard' in agent) {
@@ -756,7 +756,7 @@ function crowdedIn(card: Parameters<typeof resizeCard>[1]): Promise<string[]> {
 }
 
 it('lets a command through from now on with the rule in sight, and carries out or refuses a plan', async () => {
-  const { page, card, say, settled } = await agentDraft()
+  const { page, card, say, settled } = await agentDraft({}, true)
   await say('lasting permission')
   await card.getByRole('combobox', { name: 'Ways to allow' }).selectOption('project')
   await expect.poll(() => shownWhole(card.getByText('Bash(npm test:*)'))).toBe(true)
@@ -778,12 +778,10 @@ it('lets a command through from now on with the rule in sight, and carries out o
     }
   }
   await card.getByRole('button', { name: 'Enlarge' }).click()
-  const whole = page.getByRole('dialog', { name: 'Go ahead with this plan?' })
-  await expect.poll(() => shownWhole(whole.getByText('Step 12 of the plan'))).toBe(true)
-  await whole.evaluate(dialog => Promise.all(dialog.getAnimations().map(motion => motion.finished)))
+  const whole = page.locator('[data-plan-preview]')
+  await whole.getByText('Step 12 of the plan', { exact: false }).first().waitFor()
+  expect(await page.locator('[data-oa-card]').count()).toBe(2)
   await shoot(page, '41-plan-whole')
-  await page.keyboard.press('Escape')
-  await whole.waitFor({ state: 'hidden' })
   await card.getByRole('button', { name: /say what to change/u }).click()
   await card.getByPlaceholder(/say what to change/u).fill('Smaller steps')
   await card.getByRole('button', { name: 'Reject' }).click()
@@ -1152,4 +1150,48 @@ it('loads no image of a plan by itself either, though its card takes the place o
   await waiting.click()
   await expect.poll(() => card.getByRole('img', { name: 'progress' }).evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(120)
   expect(asked).toEqual(['/progress.svg'])
+})
+
+it('links file positions, folders and a local web page to one companion card', async () => {
+  const { page, say, settled } = await agentDraft()
+  await page.route('http://localhost:5173/**', route => route.fulfill({ body: 'Local preview', contentType: 'text/html' }))
+  await say('links')
+  const source = page.getByText('source', { exact: true }).first()
+  await source.waitFor({ timeout: 15_000 })
+  await settled()
+  await source.click()
+  const preview = page.locator('[data-oa-editor]')
+  await preview.waitFor()
+  const tab = preview.locator('xpath=ancestor::*[@data-oa-card]').first()
+  const id = await tab.getAttribute('data-oa-card')
+  await expect.poll(() => shownWhole(preview.getByText('line160', { exact: true }).first())).toBe(true)
+  await shoot(page, 'link-file')
+  await page.getByText('folder', { exact: true }).first().click()
+  const linked = page.locator(`[data-oa-card="${id}"]`)
+  await linked.locator('[data-oa-files-change]').waitFor()
+  await shoot(page, 'link-folder')
+  await page.getByText('local', { exact: true }).first().click()
+  await linked.locator('[data-oa-browser]').waitFor()
+  await shoot(page, 'link-browser')
+  expect(await page.locator(cards).count()).toBe(2)
+})
+
+it('leaves a repeated command in the linked terminal for Enter', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await say('tools')
+  await card.getByText('Every tool was tried.').waitFor()
+  await settled()
+  await card.getByText(/^Completed in/u).click()
+  await card.getByText(/^Ran commands/u).click()
+  await card.getByText('seq 9000', { exact: true }).first().click({ button: 'right' })
+  const again = page.getByText('Run again', { exact: true })
+  await again.waitFor()
+  await again.evaluate(button => Promise.allSettled(button.getAnimations().map(motion => motion.finished)))
+  await shoot(page, 'link-menu')
+  await again.click()
+  const terminal = page.locator('[data-oa-terminal]')
+  await terminal.waitFor()
+  await expect.poll(() => terminal.innerText()).toContain('seq 9000')
+  expect(await terminal.innerText()).not.toContain('8999')
+  await shoot(page, 'link-terminal')
 })

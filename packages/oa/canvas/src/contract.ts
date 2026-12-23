@@ -318,11 +318,16 @@ export interface UnfinishedTab extends FocusTarget {
 
 /**
  * The outcome of opening or adding a component. `choosing`: the user opened something that several open cards of the
- * current canvas show, so nothing moved; the canvas waits for the user to pick one (L5).
+ * current canvas show, so nothing moved; the canvas waits for the user to pick one (L5), and `picked` tells the opener
+ * which, once it is in front of the user, or undefined when nothing was picked.
  */
 export type OpenResult =
   | { readonly status: 'opened' | 'revealed'; readonly cardId: CardId; readonly componentId: ComponentId }
-  | { readonly status: 'choosing'; readonly candidates: readonly FocusTarget[] }
+  | {
+    readonly status: 'choosing'
+    readonly candidates: readonly FocusTarget[]
+    readonly picked: Promise<FocusTarget | undefined>
+  }
   | { readonly status: 'cancelled' }
   | { readonly status: 'rejected'; readonly reason: 'no-acceptor' | 'unsupported' | 'invalid-target' }
 

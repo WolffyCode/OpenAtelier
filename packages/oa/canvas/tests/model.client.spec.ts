@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
-import type { ComponentCreateContext, OpenResult, SceneRequest } from '../src/contract.ts'
+import type { ComponentCreateContext, FocusTarget, OpenResult, SceneRequest } from '../src/contract.ts'
 import { OA_CANVAS_WRITE_REFUSED } from '../src/error-codes.ts'
 import { DEFAULT_MIN_SIZE } from '../src/client/canvas-model.ts'
 import { GRID_CARD_SIZE, GRID_KIND } from '../src/client/grid-kind.ts'
@@ -86,6 +86,12 @@ function placeholderTab(harness: ReturnType<typeof canvasHarness>) {
 
 function cardOf(harness: ReturnType<typeof canvasHarness>, cardId: string): CardRecord | undefined {
   return harness.records.getSnapshot().cards.get(cardId)
+}
+
+/** What the opener of a waiting open is told; fails the test for an open that waits for nothing. */
+function pickedOf(result: OpenResult): Promise<FocusTarget | undefined> {
+  if (result.status !== 'choosing') throw new Error('The open does not wait for a pick')
+  return result.picked
 }
 
 describe('type registry', () => {
@@ -223,12 +229,14 @@ describe('open a scene', () => {
     const { model } = harness
     harness.camera.set({ x: 5000, y: 5000, zoom: 1 })
     const candidates = [upper.target, lower.target]
-    expect(await model.open(openRequest('s1'), { userInitiated: true })).toEqual({ status: 'choosing', candidates })
+    const choosing = await model.open(openRequest('s1'), { userInitiated: true })
+    expect(choosing).toMatchObject({ status: 'choosing', candidates })
     expect(model.openChoice.getSnapshot()).toEqual({ candidates })
     expect(harness.camera.getSnapshot()).toEqual({ x: 5000, y: 5000, zoom: 1 })
     expect(model.focused.getSnapshot()).toBeUndefined()
     expect(await model.pickOpenChoice(closed.component.id)).toEqual({ status: 'rejected', reason: 'invalid-target' })
     expect(await model.pickOpenChoice(lower.component.id)).toEqual({ status: 'revealed', ...lower.target })
+    expect(await pickedOf(choosing)).toEqual(lower.target)
     expect(model.openChoice.getSnapshot()).toBeUndefined()
     expect(model.focused.getSnapshot()).toEqual(lower.target)
     expect(harness.camera.getSnapshot()).not.toEqual({ x: 5000, y: 5000, zoom: 1 })
@@ -243,16 +251,18 @@ describe('open a scene', () => {
       snapshot: { canvases: [], cards: [left.card, right.card], components: [left.component, right.component] },
     })
     const { model } = harness
-    await model.open(openRequest('s1'), { userInitiated: true })
+    const outdated = await model.open(openRequest('s1'), { userInitiated: true })
     expect(await model.open(openRequest('s2'), { userInitiated: true })).toMatchObject({ status: 'opened' })
     expect(model.openChoice.getSnapshot()).toBeUndefined()
-    await model.open(openRequest('s1'), { userInitiated: true })
+    const dismissed = await model.open(openRequest('s1'), { userInitiated: true })
     model.dismissOpenChoice()
     expect(model.openChoice.getSnapshot()).toBeUndefined()
-    await model.open(openRequest('s1'), { userInitiated: true })
+    const decided = await model.open(openRequest('s1'), { userInitiated: true })
     harness.externalWrite([{ type: 'close-card', id: left.card.id }])
     await settle()
     expect(model.openChoice.getSnapshot()).toBeUndefined()
+    // Whoever opened it is told each time that nothing was picked, so none waits for ever.
+    expect(await Promise.all([outdated, dismissed, decided].map(pickedOf))).toEqual([undefined, undefined, undefined])
   })
 
   it('shows another canvas with the same model: its cards only, and each canvas keeps its focus, maximized card and tabs being made (C7)', async () => {

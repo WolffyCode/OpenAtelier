@@ -21,7 +21,9 @@ import type { SearchService } from '@openatelier/search/client/contract'
 import type { FileIconsService } from '@openatelier/ui-brand/client/file-icons'
 import remote from '@openatelier/component-files/remote'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
-import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
+import type {} from '@openatelier/component-chat/client/service'
+import { isAbsoluteWorkspacePath, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { FILES_IMPLEMENTATION, FILES_KIND, FILES_SERVICE, type FilesKind, type FilesTabState } from '../contract.ts'
 import { FilesClipboard } from './clipboard.ts'
 import { filesCommands } from './commands.ts'
@@ -231,6 +233,9 @@ export function apply(ctx: Context): void {
     order: GRID_ORDER, defaultSize: DEFAULT_SIZE, minSize: MIN_SIZE,
     // The directory is on the computer the card is on; the tab records which one, for when cards can be on others.
     host: 'per-host', multiple: true, state: filesStateSchema,
+    accepts: {
+      [CHAT_SCENES.folder]: ({ directory }) => isAbsoluteWorkspacePath(directory) ? { directory } : undefined,
+    },
     start: ({ near }) => stateBeside(ctx.canvas, near),
     title: ({ state }) => derived([ctx.locale], () => state.directory === undefined
       ? t('kind')

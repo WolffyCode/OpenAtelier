@@ -7,7 +7,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { directoryPlace, HOME_DIRECTORY } from '@deepseek-ai/dsh-session/directory-place'
-import type { CanvasId, CardId, ComponentCreateContext } from '@openatelier/canvas/client/contract'
+import type { CanvasId, CardId, ComponentId, ComponentCreateContext } from '@openatelier/canvas/client/contract'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import { describe, expect, it, vi } from 'vitest'
 import type { OpenedTerminal, OpenTerminalOptions } from '../src/client/contract.ts'
@@ -46,7 +46,7 @@ function rig(): Rig {
   // The words tell their reasons apart, and the kind's name carries the number of the language.
   const words: TerminalWords = {
     kind: () => `terminal-${String(language.getSnapshot())}`,
-    refusal: (reason, directory) => `${reason}:${directory ?? ''}`,
+    refusal: (reason, { cwd, shell }) => `${reason}:${cwd ?? shell ?? ''}`,
     revision: language,
   }
   const tabs = new TerminalTabs(sessions, canvas, trash, localHost, words)
@@ -146,7 +146,7 @@ describe('TerminalTabs.open', () => {
     { name: 'a shell that is not installed, by path', options: { shell: '/usr/local/bin/fish' }, reason: 'shell-unavailable' },
   ])('refuses $name, starting nothing and asking the canvas for nothing', async ({ options, reason }) => {
     const { models, canvas, tabs } = rig()
-    expect(await tabs.open(options)).toEqual({ status: 'rejected', reason })
+    expect(await tabs.open(options)).toEqual({ status: 'rejected', reason, message: `${reason}:${options.cwd ?? options.shell ?? ''}` })
     expect(models.started).toEqual([])
     expect(canvas.createCard).not.toHaveBeenCalled()
     expect(canvas.addComponent).not.toHaveBeenCalled()
@@ -154,14 +154,14 @@ describe('TerminalTabs.open', () => {
 
   it('refuses the shell before looking at the card, whichever is wrong with the card', async () => {
     const { canvas, tabs } = rig()
-    expect(await tabs.open({ cardId: brandString<CardId>('no-such-card'), shell: 'fish' })).toEqual({ status: 'rejected', reason: 'shell-unavailable' })
+    expect(await tabs.open({ cardId: brandString<CardId>('no-such-card'), shell: 'fish' })).toEqual({ status: 'rejected', reason: 'shell-unavailable', message: 'shell-unavailable:fish' })
     expect(canvas.addComponent).not.toHaveBeenCalled()
   })
 
   it('ends the terminal it started when the canvas would not make it a card, and answers that there is no card', async () => {
     const { models, sessions, canvas, tabs } = rig()
     canvas.refuseNext = true
-    expect(await tabs.open()).toEqual({ status: 'rejected', reason: 'no-card' })
+    expect(await tabs.open()).toEqual({ status: 'rejected', reason: 'no-card', message: 'no-card:' })
     expect(models.ended).toEqual([{ place: home, id: startedTerminal(models).id }])
     expect(sessions.all()).toEqual([])
     expect(models.held()).toEqual([])
@@ -171,7 +171,7 @@ describe('TerminalTabs.open', () => {
     const { models, sessions, canvas, tabs } = rig()
     const closedCard = canvas.addCard({ note: 'a card' })
     canvas.closeCard(closedCard)
-    expect(await tabs.open({ cardId: closedCard })).toEqual({ status: 'rejected', reason: 'no-card' })
+    expect(await tabs.open({ cardId: closedCard })).toEqual({ status: 'rejected', reason: 'no-card', message: 'no-card:' })
     expect(models.ended).toEqual([{ place: home, id: startedTerminal(models).id }])
     expect(sessions.all()).toEqual([])
     expect(models.held()).toEqual([])
@@ -456,4 +456,29 @@ describe('TerminalTabs.titleOf and unfinishedOf', () => {
     await tabs.close(opened.id)
     expect(unfinished.getSnapshot()).toBeUndefined()
   })
+})
+
+it('places a conversation terminal by its link rule and leaves writing the prefilled command to the Host', async () => {
+  const { tabs, models, canvas } = rig()
+  const from = brandString<ComponentId>('chat')
+  const opened = await openTerminal(tabs, { cwd: '/work', from, prefill: 'echo hello' })
+  expect(models.started[0]?.launch).toEqual({ prefill: 'echo hello' })
+  expect(canvas.open).toHaveBeenCalledWith(
+    { scene: 'openatelier.chat/terminal', target: { terminalId: opened.id, place: directoryPlace('/work') } },
+    { from, userInitiated: true },
+  )
+  const view = runTerminal(models, opened.id)
+  view.state.set(runningState(opened.id))
+  // A writable terminal need not have a shell at its prompt, so the window writes nothing itself.
+  expect(view.write).not.toHaveBeenCalled()
+})
+
+it('refuses a prefill that could submit itself or read as another command, before starting anything', async () => {
+  const { tabs, models } = rig()
+  const refused = { status: 'rejected', reason: 'invalid-prefill', message: 'invalid-prefill:' }
+  for (const prefill of ['a\rb', 'a\nb', 'a\u001bb', 'a\tb', 'a\u200bb', 'a\u202eb', 'a\u2028b']) {
+    expect(await tabs.open({ prefill })).toEqual(refused)
+  }
+  expect(await tabs.open({ prefill: 'ls', command: 'pwd' })).toEqual(refused)
+  expect(models.started).toEqual([])
 })

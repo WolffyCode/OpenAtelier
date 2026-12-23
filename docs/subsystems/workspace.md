@@ -433,11 +433,13 @@ Typed Remote control of transient Session-owned terminal processes.
  * Allocate a user shell once for a caller-generated identity in a directory that belongs to no Session, without
  * Agent sandbox or approval restrictions.
  * @param directory - an absolute directory the shell starts in, or `~` for the user's home directory.
- * @param request - initial dimensions, idempotency identity, an optional shell and the command to run first.
+ * @param request - initial dimensions, idempotency identity, an optional shell and either the command to run first or
+ *   the line to leave at the first prompt.
  * @param signal - allocation cancellation; committed terminals survive disconnection.
- * @returns the existing or newly committed terminal.
+ * @returns the existing or newly committed terminal; a prefill is written later, once the shell is at its prompt.
  * @throws RemoteError `terminal/invalid-directory` for a directory that is neither, and `terminal/limit-reached`
  *   when the directory keeps as many terminals as `maxTerminals`.
+ * @throws Error for a prefill that comes with a command, is longer than `maxInputBytes`, or holds a refused character.
  */
 @Remote async createInDirectory(directory: string, request: DirectoryTerminalCreateRequest, signal: AbortSignal): Promise<WebTerminalInfo>
 

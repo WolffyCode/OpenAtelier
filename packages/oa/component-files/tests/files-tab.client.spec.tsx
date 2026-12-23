@@ -149,7 +149,8 @@ function fakeEditor() {
     await Promise.resolve()
     return { status: 'opened', tabId: brandString<ComponentId>('file'), cardId: brandString<CardId>('card') }
   })
-  return { service: { open, current, getSnapshot: () => undefined, subscribe: () => () => {} } satisfies EditorService, open, current }
+  const service = { open, current, goTo: vi.fn(), getSnapshot: () => undefined, subscribe: () => () => {} } satisfies EditorService
+  return { service, open, current }
 }
 
 it('offers one kind in the grid, which begins empty, and takes everything back', async () => {
@@ -719,4 +720,11 @@ it('offers to paste what is held in any tree, and what can be taken back in the 
   expect(tabMenu?.find(row => row.id === 'redo')?.enabled?.()).toBe('')
   await act(async () => { await tabMenu?.find(row => row.id === 'undo')?.run() })
   await vi.waitFor(() => { expect(existsSync(join(directory, 'a.ts'))).toBe(true) })
+})
+
+it('shows a linked directory as the expanded root', async () => {
+  const { kinds } = await start()
+  const accept = kinds[0]?.accepts?.['openatelier.chat/folder']
+  expect(accept?.({ directory: '/work/src' }, undefined)).toEqual({ directory: '/work/src' })
+  expect(accept?.({ directory: '../outside' }, undefined)).toBeUndefined()
 })

@@ -366,7 +366,7 @@ it('keeps the shell of a canvas that is not shown, and opens nothing into a card
   await expect.poll(() => probe.currentCanvas()).not.toBe(firstCanvas)
   await expect.poll(() => page.locator(TERMINAL).count()).toBe(0)
   // The canvas takes tabs only into cards of the canvas shown: nothing is started for a card of the canvas left.
-  expect(await probe.open({ cardId: first.cardId })).toEqual({ status: 'rejected', reason: 'no-card' })
+  expect(await probe.open({ cardId: first.cardId })).toMatchObject({ status: 'rejected', reason: 'no-card' })
   // Something changes on the canvas shown, which the terminals are brought in step with.
   await newCardAt(page, BLANK)
   expect(isAlive(pid)).toBe(true)
@@ -445,8 +445,8 @@ it('opens terminals through the service, as another plugin would', { timeout: 24
   expect((await probe.snapshot(atHome))?.isRunning).toBe(true)
   await expect.poll(() => screenOf(page, homeCard), { timeout: SHELL_TIMEOUT }).toContain('pwd')
   // Refusals: a directory that is not absolute, and a shell that is not installed; nothing is opened for either.
-  expect(await probe.open({ cwd: 'relative/path' })).toEqual({ status: 'rejected', reason: 'relative-directory' })
-  expect(await probe.open({ shell: 'no-such-shell' })).toEqual({ status: 'rejected', reason: 'shell-unavailable' })
+  expect(await probe.open({ cwd: 'relative/path' })).toMatchObject({ status: 'rejected', reason: 'relative-directory' })
+  expect(await probe.open({ shell: 'no-such-shell' })).toMatchObject({ status: 'rejected', reason: 'shell-unavailable' })
   expect((await probe.tabs()).length).toBe(before)
   // Following: a listener hears of each change of the snapshot, as here when the terminal ends by itself.
   const exiting = opened(await probe.open({ command: 'sleep 1; exit 7' }))

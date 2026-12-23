@@ -7,7 +7,7 @@
  * @module
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, IconPlusOutlineRegular, useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { TERMINAL_KIND, type TerminalId, type TerminalState } from '../contract.ts'
 import type { TerminalTabs } from '../tabs.ts'
@@ -30,6 +30,18 @@ function NewTerminalButton({ size, onClick, label }: { readonly size: 'md' | 'sm
     icon={<span className={css.actionIcon} aria-hidden="true"><IconPlusOutlineRegular /></span>} onClick={onClick}>
     {label}
   </Button>
+}
+
+/** The command the shell showed no prompt for, offered to be copied; copied once, the line has served and goes. */
+function UnwrittenPrefill({ command, t }: { readonly command: string } & PropsLocale<'oaTerminal'>): ReactNode {
+  const { copied, onCopy } = useClipboardCopy(command)
+  const [wasCopied, setWasCopied] = useState(false)
+  useEffect(() => { if (copied) setWasCopied(true) }, [copied])
+  if (wasCopied && !copied) return null
+  return <div className={css.status} role="status" data-oa-unwritten-prefill>
+    {t('prefill.unwritten')}
+    <Button variant="outline" size="sm" onClick={onCopy}>{t(copied ? 'prefill.copied' : 'prefill.copy')}</Button>
+  </div>
 }
 
 /**
@@ -104,6 +116,8 @@ export function TerminalTab({ useComponentInfo, useTheme, tabs, t }: Props): Rea
           : <Button variant="outline" size="sm" onClick={connectTerminal}>{t('reconnect')}</Button>)}
         {ended && <NewTerminalButton size="sm" onClick={newTerminal} label={t('new')} />}
       </div>}
+      {state.info?.unwrittenPrefill !== undefined
+        && <UnwrittenPrefill key={state.info.id} command={state.info.unwrittenPrefill} t={t} />}
       {state.info !== undefined && <Suspense fallback={null}><TerminalScreen state={state} model={model} visible={visible} label={t('kind')}
         theme={theme} focusRequest={focusRequest} focusTaken={focusTaken} claimFocus={claimFocus}
         wantsKeyboard={keyboardFor === stateOfTab.terminalId} /></Suspense>}

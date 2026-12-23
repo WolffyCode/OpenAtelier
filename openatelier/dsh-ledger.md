@@ -8,6 +8,20 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0327-DL1 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 对话中的行列位置、行内文件与本地开发链接 |
+| 0327-DL1 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 命令输出的报错位置交给文件链接 |
+| 0327-DL1 | `packages/client/ui-primitives/tests/markdown.client.spec.tsx` | 检查链接携带的路径和行号 |
+| 0327-DL5 | `packages/client/ui-plan/src/client/PlanPreview.tsx` | 共享计划文档阅读器 |
+| 0327-DL5 | `packages/client/ui-plan/src/client/index.ts` | 登记计划预览工厂 |
+| 0327-DL5 | `packages/client/ui-plan/tests/browser-plugin.client.spec.ts` | 验证工厂登记 |
+| 0327-DL5 | `packages/client/ui-approval/src/client/contract/slots.ts` | 由请求者指定打开完整文档的动作 |
+| 0327-DL5 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 短计划也能从审批里打开 |
+| 0327-DL5 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 打开文档不作答 |
+| 0327-DL4 | `packages/client/ui-tool/src/client/contract/slots.ts` | 对外声明命令菜单目标 |
+| 0327-DL4 | `packages/client/ui-tool/tests/terminal-card.client.spec.tsx` | 独立渲染命令行补齐菜单注入 |
+| 0327-DL4 | `packages/client/ui-tool/tests/coverage-tails.client.spec.tsx` | 命令行独立渲染提供菜单钩子 |
+| 0327-DL4 | `packages/client/ui-tool/src/client/tool/toolviews/bash-sample.tsx` | 命令行右键提供会话、工作目录和原始命令 |
+| 0327-DL4 | `packages/client/ui-tool/tests/toolview-slot.client.spec.tsx` | 核对命令菜单上下文 |
 | 0307-D1 | `packages/api/workspace-controller/src/index.ts` | 校验产品目录名，默认 deepseek-harness |
 | 0307-D1 | `packages/api/workspace-controller/src/default-directory.ts` | 按产品目录名拼出首个工作区路径 |
 | 0307-D1 | `packages/api/workspace-controller/src/default-workspace.ts` | 说明默认工作区的父目录 |
@@ -1477,6 +1491,33 @@
 | 0327-D21 | `packages/fs/fs-local/tests/directory-watch.spec.ts` | 核对晚结束、一次一个，期间别的目录照样有通知 |
 | 0327-D21 | `docs/subsystems/workspace.md` | 由 gen-cordis-catalog 生成：列目录和监听带目录版本 |
 | 0327-D21 | `docs/subsystems/workspace.zh.md` | 由 gen-cordis-catalog 生成：列目录和监听带目录版本 |
+| 0327-DL7 | `packages/subprocess/subprocess/src/types.ts` | 说明 shell 是否正停在空提示符前 |
+| 0327-DL7 | `packages/subprocess/subprocess/README.md` | 说明 atPrompt |
+| 0327-DL7 | `packages/subprocess/subprocess/README.zh.md` | 说明 atPrompt |
+| 0327-DL7 | `packages/subprocess/subprocess/README.i18n.yaml` | 中英配对记录 |
+| 0327-DL7 | `packages/subprocess/subprocess-local/src/shell-activity.ts` | 从 shell 自己的记录认出空提示符 |
+| 0327-DL7 | `packages/subprocess/subprocess-local/src/terminal.ts` | 前台是 shell 自己时才算停在提示符前 |
+| 0327-DL7 | `packages/subprocess/subprocess-local/tests/shell-activity.spec.ts` | 有信号处理函数时仍认得出提示符，输入后失效 |
+| 0327-DL7 | `packages/ssh/ssh/src/schemas.ts` | 远程终端的观察结果带上提示符事实 |
+| 0327-DL7 | `packages/api/terminal-controller/src/types.ts` | 创建请求可带待确认的一行，终端信息给出没写进去的原文 |
+| 0327-DL7 | `packages/api/terminal-controller/src/terminal.ts` | 等提示符、以粘贴写入、10 秒后放弃 |
+| 0327-DL7 | `packages/api/terminal-controller/src/index.ts` | 校验并交给终端 |
+| 0327-DL7 | `packages/api/terminal-controller/src/client/index.ts` | 启动参数带上这一行，并回答哪些文字能填 |
+| 0327-DL7 | `packages/api/terminal-controller/src/client/model.ts` | 随创建请求发送这一行 |
+| 0327-DL7 | `packages/api/terminal-controller/tests/prefill.spec.ts` | 真 zsh、bash：启动提问、长命令、没有提示符 |
+| 0327-DL7 | `packages/api/terminal-controller/tests/start.client.spec.ts` | 这一行随创建请求送到，拒绝的字符 |
+| 0327-DL7 | `packages/api/terminal-controller/README.md` | 说明 prefill |
+| 0327-DL7 | `packages/api/terminal-controller/README.zh.md` | 说明 prefill |
+| 0327-DL7 | `packages/api/terminal-controller/README.i18n.yaml` | 中英配对记录 |
+| 0327-DL8 | `packages/client/ui-primitives/src/client/markdown/literal-links.ts` | 从原文认出完整的网址、IP 加端口和带行号的路径 |
+| 0327-DL8 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 正文和行内代码用同一套识别，不做百分号解码 |
+| 0327-DL8 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 按整行认再套颜色，相对路径按命令目录拼 |
+| 0327-DL8 | `packages/client/ui-primitives/tests/literal-links.client.spec.tsx` | 识别规则、目录、颜色和超长行 |
+| 0327-DL8 | `packages/client/ui-primitives/README.md` | 说明识别规则 |
+| 0327-DL8 | `packages/client/ui-primitives/README.zh.md` | 说明识别规则 |
+| 0327-DL8 | `packages/client/ui-primitives/README.i18n.yaml` | 中英配对记录 |
+| 0327-DL9 | `packages/client/ui-plan/src/client/PlanPreview.tsx` | 接收没有正文时的说明 |
+| 0327-DL9 | `packages/client/ui-plan/tests/plan-preview.client.spec.tsx` | 没有正文时显示放它的一方给的说明 |
 
 ## 定制
 
@@ -3025,6 +3066,15 @@
 | 0327-D1 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 重新生成：去掉反馈界面包、命令和它们的依赖 |
 | 0327-D1 | `pnpm-lock.yaml` | 重新生成：去掉反馈界面包、命令和它们的依赖 |
 | 0327-A3 | `pnpm-lock.yaml` | 权限服务和审批测试依赖 |
+| 0327-L1 | `pnpm-lock.yaml` | 文件卡接收对话的文件联动，转交行号 |
+| 0327-L2 | `pnpm-lock.yaml` | 浏览器卡接收对话网页和浏览器导航参数 |
+| 0327-L3 | `pnpm-lock.yaml` | 对话用工作区文件服务核实目录，目录树接收文件夹联动 |
+| 0327-L4 | `pnpm-lock.yaml` | 终端接收命令联动，使用命令行菜单契约 |
+| 0327-L5 | `pnpm-lock.yaml` | 会话计划交给画布中的计划阅读器 |
+| 0327-L31 | `pnpm-lock.yaml` | 目录代理会话按登记目录检查文件与目录 |
+| 0327-DL7 | `docs/subsystems/workspace.md` | 重新生成：createInDirectory 的说明 |
+| 0327-DL7 | `docs/subsystems/workspace.zh.md` | 重新生成：createInDirectory 的说明 |
+| 0327-DL7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：prefill 与 atPrompt |
 
 ## 迁走
 

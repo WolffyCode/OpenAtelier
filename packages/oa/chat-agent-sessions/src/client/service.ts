@@ -57,6 +57,12 @@ export type AskTrust = (question: TrustPresentation) => Promise<boolean>
 /** Carries out an action of the interface for a conversation; `input` is what followed the command. */
 export type RunAction = (session: SessionId, input: string) => Promise<void> | void
 
+/** A plan an agent waits to have approved. */
+export interface WaitingPlan {
+  readonly title: string
+  readonly markdown: string
+}
+
 /** `ctx.agentSessions`. */
 export interface AgentSessionsService {
   /** Every agent the Host offers, in its order. Empty until the directory answered, and without a directory. */
@@ -87,6 +93,11 @@ export interface AgentSessionsService {
   switchWords(option: Pick<ConfigOption, 'id' | 'category'>): SwitchWords | undefined
   /** The Sessions of agents DSH does not open itself, by the id they have in `ctx.sessions`. */
   readonly sessions: HostObservable<ReadonlyMap<SessionId, SessionEntry>>
+  /**
+   * The plans that wait for the user in open conversations, by the address their approval card opens them under. One that
+   * was answered is not here any more, and neither is one of a conversation no tab shows.
+   */
+  readonly planReviews: HostObservable<ReadonlyMap<string, WaitingPlan>>
   /** What holds now for those of {@link sessions} that are open. */
   readonly states: HostObservable<ReadonlyMap<SessionId, SessionState>>
   /**
