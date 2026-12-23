@@ -445,6 +445,7 @@ class Conversation {
       const entries = [{ content: 'Read the note', priority: 'medium', status: 'completed' }, { content: 'Change it', priority: 'medium', status: 'in_progress' }]
       this.put(`${id}-plan`, { kind: 'update', update: { sessionUpdate: 'plan', entries } })
       await this.write(`${id}-after`, 'agent_message_chunk', 'The note now says card.')
+      this.put(`${id}-end`, { kind: 'turn-end', reason: 'end_turn', usage: { model: 'opus-5.6', input: '12.4K', output: '8.3K', cacheHit: '93%' } })
     },
     // Several files changed by several calls, one of them twice.
     rework: async (id) => {
