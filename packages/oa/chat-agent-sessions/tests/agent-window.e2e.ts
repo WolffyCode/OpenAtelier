@@ -27,6 +27,9 @@ async function shoot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: join(shots, `${name}.png`) })
 }
 
+/** What a list's arrow takes with its padding; a list no wider than that shows no word. */
+const LIST_ARROW_WIDTH = 36
+
 /** Whether nothing cuts an element off: no scrolled or clipping ancestor, no other element over it. */
 function shownWhole(part: Locator): Promise<boolean> {
   return part.evaluate((element) => {
@@ -841,6 +844,9 @@ it('lets a command through from now on with the rule in sight, and carries out o
     for (const button of ['Reject', 'Start']) {
       await expect.poll(() => shownWhole(card.getByRole('button', { name: button, exact: true }))).toBe(true)
     }
+    // The mode it would go on in has room for more than the arrow of its list.
+    const ways = await card.getByRole('combobox', { name: 'Ways to allow' }).boundingBox()
+    expect(ways?.width ?? 0).toBeGreaterThan(LIST_ARROW_WIDTH)
   }
   await card.getByRole('button', { name: 'Enlarge' }).click()
   const whole = page.locator('[data-plan-preview]')
