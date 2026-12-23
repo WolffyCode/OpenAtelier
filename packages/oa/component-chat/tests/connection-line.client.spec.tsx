@@ -13,8 +13,8 @@ afterEach(() => { cleanup(); vi.useRealTimers() })
 it('says that it tries again, takes a press to try now, and tells for a moment that the host is back', () => {
   const link = createSnapshotStore<HostLinkStatus>({ state: 'connected', since: 0 })
   const reconnect = vi.fn()
-  const props = { useLink: bindSnapshotSelector(link), reconnect, t: (key: string) => key } as unknown as ConnectionLineProps
-  render(<ConnectionLine {...props} />)
+  const props: Pick<ConnectionLineProps, 'useLink' | 'reconnect' | 't'> = { useLink: bindSnapshotSelector(link), reconnect, t: key => key }
+  render(<ConnectionLine {...props as ConnectionLineProps} />)
   expect(screen.queryByRole('button')).toBeNull()
   act(() => { link.set({ state: 'reconnecting', since: 1, attempt: 1 }) })
   fireEvent.click(screen.getByRole('button', { name: 'connection.restart' }))
