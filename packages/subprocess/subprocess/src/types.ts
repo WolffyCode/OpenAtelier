@@ -251,6 +251,12 @@ export interface SubprocessTerminalActivity {
    * input since. Unlike `idle` it holds beside background jobs and shell handlers; absent means it could not be observed.
    */
   atPrompt?: boolean
+  /**
+   * True only while the top-level shell owns the foreground and reads a command line, whether or not something was typed
+   * there. Input that may have submitted or interrupted the line ends it until the shell reports a new one; absent means
+   * it could not be observed.
+   */
+  editingCommand?: boolean
 }
 
 /**

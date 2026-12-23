@@ -140,7 +140,7 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
   // oxlint-disable-next-line typescript/require-await -- Preserve promise rejection semantics at the async provider contract.
   async write(data: string): Promise<void> {
     if (this.exited) throw new Error('terminal process has exited')
-    this.shellActivity?.invalidate()
+    this.shellActivity?.invalidate(data)
     this.terminal.write(data)
   }
 
@@ -167,11 +167,14 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
     let state: SubprocessTerminalActivity['state'] = this.quiescent ? 'idle' : 'unknown'
     let revision = 0
     let atPrompt = false
+    let editingCommand = false
     if (!this.quiescent) {
       try {
         const shell: SubprocessTerminalActivity = this.shellActivity?.inspect(this.pid) ?? { state: 'unknown', revision: 0 }
         revision = shell.revision
-        atPrompt = !this.exited && shell.atPrompt === true && this.inspector.foregroundPgid(this.pid) === this.pid
+        const isShellInFront = !this.exited && this.inspector.foregroundPgid(this.pid) === this.pid
+        atPrompt = isShellInFront && shell.atPrompt === true
+        editingCommand = isShellInFront && shell.editingCommand === true
         const observed = this.inspector.snapshot()
         const descendants = this.descendants(observed)
         const root = observed.tree(this.pid).find(member => member.pid === this.pid)
@@ -192,7 +195,7 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
     }
     const key = `${revision}:${state}`
     if (key !== this.activityKey) { this.activityKey = key; this.activityRevision++ }
-    return { state, revision: this.activityRevision, ...atPrompt ? { atPrompt } : {} }
+    return { state, revision: this.activityRevision, ...atPrompt ? { atPrompt } : {}, ...editingCommand ? { editingCommand } : {} }
   }
 
   async signalForeground(signal: SubprocessTerminalSignal): Promise<number> {

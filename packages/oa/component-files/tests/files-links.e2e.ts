@@ -119,6 +119,13 @@ it('writes the path of what is dragged to a terminal at its prompt, and nothing 
   await page.mouse.up()
   await expect.poll(() => terminal.locator('.xterm').innerText(), { timeout: ANSWER_TIMEOUT }).toContain('readme.md')
   await shoot(page, '51-路径已写')
+  // What was typed before stays, and the next path goes after it.
+  await page.keyboard.press('Control+KeyU')
+  await page.keyboard.type('ls ')
+  await dragOver(page, row('data.csv'), terminal)
+  await page.mouse.up()
+  await expect.poll(() => terminal.locator('.xterm').innerText(), { timeout: ANSWER_TIMEOUT }).toMatch(/ls '[^']*data\.csv'/u)
+  await shoot(page, '53-敲半行再拖')
   // A program that reads the keys gets none of it.
   await page.keyboard.press('Control+KeyU')
   await page.keyboard.type('cat\n')

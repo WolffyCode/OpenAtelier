@@ -126,7 +126,10 @@ describe.skipIf(process.platform === 'win32' || !existsSync('/bin/zsh'))('Zsh te
     expect(await h.activity()).toBe('unknown')
     await h.handle.write('partial')
     expect(await h.handle.inspectActivity()).not.toHaveProperty('atPrompt')
+    // The line is still being written, until a key may have ended it.
+    expect(await h.handle.inspectActivity()).toHaveProperty('editingCommand', true)
     await h.handle.write('\x15')
+    expect(await h.handle.inspectActivity()).toHaveProperty('editingCommand', true)
     await h.handle.write('trap - USR1\r')
     await expectActivity(h, 'idle')
   })
