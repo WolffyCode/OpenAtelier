@@ -207,6 +207,11 @@ it('browses the narrow CLI list and the full model picker without committing una
   expect(await rows.filter({ hasText: 'Codex' }).isDisabled()).toBe(true)
   const refresh = chat.locator('[data-list=cli] button[title="没接上，点一下重新检测"]')
   expect(await refresh.count()).toBe(2)
+  const centers = await rows.locator('svg').evaluateAll(icons => icons.map((icon) => {
+    const rect = icon.getBoundingClientRect()
+    return rect.left + rect.width / 2
+  }))
+  expect.soft(new Set(centers).size, JSON.stringify(centers)).toBe(1)
   await refresh.first().click()
   await chat.keyboard.press('ArrowDown')
   expect(await chat.locator('[data-list=cli] [aria-current=true]').textContent()).toContain('DeepSeek')
