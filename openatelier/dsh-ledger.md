@@ -3740,6 +3740,7 @@
 | 0328-H5 | `pnpm-lock.yaml` | 对话接入包加改动文件卡的开发依赖 |
 | 0328-M2 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：几组合到一起后的接口 |
 | 0328-F6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话里显示一小段文件的插槽 |
+| 0329-F5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：谁来画对话里引用的文字 |
 
 ## 迁走
 
