@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { DiffBlock, TerminalBlock, codeToolbarLabels, findInFolded } from '../src/client/index.ts'
 
-const labels = codeToolbarLabels(((key: string) => key) as never)
+const labels = codeToolbarLabels((key: string) => key)
 const lines = Array.from({ length: 40 }, (_, index) => index === 20 ? 'the Needle' : `row ${String(index)}`)
 
 afterEach(cleanup)

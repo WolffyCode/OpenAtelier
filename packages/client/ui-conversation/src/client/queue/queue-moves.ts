@@ -30,10 +30,11 @@ function isSameOrder(left: readonly MessageId[], right: readonly MessageId[]): b
  * @param options - the Host's order and how to change it.
  * @returns the order to show while it is not the Host's yet, and what moves a message.
  */
-export function useQueueMoves({ stored, send, onRefused }: QueueMovesOptions): {
+export function useQueueMoves(options: QueueMovesOptions): {
   readonly order: readonly MessageId[] | undefined
   readonly move: (id: MessageId, target: MessageId) => void
 } {
+  const { stored, send, onRefused } = options
   const [moves, setMoves] = useState<readonly QueueMove[]>([])
   const sent = useRef<QueueMove>(undefined)
   const [first] = moves
