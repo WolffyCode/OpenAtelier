@@ -30,6 +30,8 @@
   border-radius: var(--dsw-radius-panel);
   outline: 0;
   background: var(--dsw-alias-bg-layer-2);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   box-shadow: var(--dsw-elevation-prominent);
   color: var(--v-fg);
   font-size: var(--v-text-sm);
@@ -132,6 +134,7 @@
   margin: 0 2px;
   border: 1px solid var(--v-fg-xmuted);
   border-radius: 50%;
+  corner-shape: round;
 }
 
 .tagDot[data-colored] {
@@ -269,6 +272,7 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
+  corner-shape: round;
   background: none;
   color: inherit;
   cursor: default;
@@ -409,6 +413,7 @@
   place-items: center;
   padding: 1px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--dsw-alias-bg-layer-2);
   color: var(--v-fg-muted);
 }

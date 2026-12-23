@@ -2,7 +2,6 @@
 import type { ShortcutGesture } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { expect, it, vi } from 'vitest'
 import { capsOf, pickerKeyFor, type DialogControls } from '../src/client/keys.ts'
-import type { Picker } from '../src/client/model/picker.ts'
 
 const pressed = (code: string, held: Partial<ShortcutGesture> = {}): ShortcutGesture =>
   ({ code, alt: false, control: false, meta: true, shift: false, ...held }) as ShortcutGesture
@@ -13,7 +12,7 @@ it('goes home, makes a folder and searches from anywhere in the dialog', () => {
   const picker = { goTo: vi.fn(), startPath: vi.fn() }
   const controls = { focusSearch: vi.fn(), newFolder: vi.fn(), openMenu: vi.fn() } satisfies DialogControls
   const press = (gesture: ShortcutGesture, context = content) => {
-    pickerKeyFor(gesture, context, 'macos')?.(picker as unknown as Picker, controls)
+    pickerKeyFor(gesture, context, 'macos')?.(picker as never, controls)
   }
   press(pressed('KeyD', { shift: true }), field)
   expect(picker.goTo).toHaveBeenCalledExactlyOnceWith('desktop')

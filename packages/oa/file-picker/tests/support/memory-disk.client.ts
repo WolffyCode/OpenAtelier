@@ -120,7 +120,7 @@ export class MemoryDisk {
         this.revealed.push(path)
         return Promise.resolve()
       },
-    } as unknown as PickerRemotes
+    } as never
   }
 
 }
