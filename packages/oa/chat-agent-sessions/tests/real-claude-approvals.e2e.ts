@@ -25,7 +25,7 @@ it.skipIf(!entry)('warns of what a call does beyond the usual, and carries it ou
   const card = page.locator(cards).last()
   await card.locator('[data-column=cli]').click()
   await card.getByRole('menuitemradio', { name: 'Claude' }).click({ timeout: HOST_MS })
-  await card.getByRole('menuitemradio', { name: 'GLM' }).click()
+  await card.getByRole('menuitemradio', { name: 'GLM', exact: true }).click()
   await card.getByRole('menuitemradio', { name: /flash/iu }).click()
   await card.getByRole('menuitemradio', { name: /low/iu }).click()
   await page.keyboard.press('Escape')
@@ -59,7 +59,6 @@ it.skipIf(!entry)('warns of what a call does beyond the usual, and carries it ou
 
   // Claude Code does not ask for a command that only sleeps.
   await say('Use the Bash tool with run_in_background set to true to run exactly: touch begun.txt && sleep 300 — then reply with the single word: started')
-  await card.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: TURN_MS })
   await warned('background', 'The command keeps running in the background until it ends or you stop it')
   await allow.click()
   const strip = card.locator('[data-oa-tasks]')

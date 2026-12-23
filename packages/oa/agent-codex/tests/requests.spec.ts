@@ -164,11 +164,35 @@ test('a command to approve runs outside the sandbox, with the reason Codex gives
   assert.deepEqual([question(asked), form(asCall)].map(wideningIn), [{}, {}])
 })
 
-test('a plan is approved together with the mode it is carried out in, and nothing is approved for good', () => {
+test('a plan is approved together with the mode it is carried out in, whichever that is', () => {
   const plan = request({ name: 'CodexPlan', kind: 'plan', input: { plan: 'Do it' }, metadata })
   const pending = pendingOf(agent, plan, modes)
   assert.deepEqual(pending.kind === 'permission' && pending.options.map(option => [option.kind, 'modeId' in option ? option.modeId : undefined]), [
-    ['allow_once', 'read-only'], ['allow_once', 'auto'], ['reject_once', undefined],
+    ['allow_once', 'read-only'], ['allow_once', 'auto'], ['allow_once', 'auto-review'], ['allow_once', 'full-access'], ['reject_once', undefined],
   ])
-  assert.ok(!decisions(request({ input: { command: 'ls', cwd: '/p' }, detail: { type: 'shell', command: 'ls', cwd: '/p' }, metadata }))?.includes('allow_always'))
+})
+
+test('an MCP tool is approved from then on as far as Codex offers it, although its arguments are not shown', () => {
+  const action = (id: string) => ({ id, label: id, behavior: 'allow' as const })
+  const both = [action('mcp_persist_session'), action('mcp_persist_always')]
+  const lasting = (asked: PermissionRequest) => {
+    const pending = pendingOf(agent, asked, modes)
+    assert.ok(pending.kind === 'permission')
+    return pending.options.filter(option => option.kind === 'allow_always')
+  }
+  const called = form({ ...asCall, actions: both })
+  const tool = 'docs · find'
+  assert.deepEqual(lasting(called), [
+    { optionId: 'p1:always:session', name: 'Allow from now on', kind: 'allow_always', scope: 'session', rule: tool, wholeTools: [tool] },
+    { optionId: 'p1:always:user', name: 'Allow from now on', kind: 'allow_always', scope: 'user', rule: tool, wholeTools: [tool], needsOwnServer: true },
+  ])
+  assert.deepEqual(nativeResponse(agent, called, modes, { kind: 'permission', optionId: 'p1:always:user' }), {
+    response: { behavior: 'allow', selectedActionId: 'mcp_persist_always' },
+  })
+  assert.deepEqual(lasting(form({ ...asCall, actions: both.slice(0, 1) })).map(({ optionId }) => optionId), ['p1:always:session'])
+  // Neither a form of the server nor a command has one, whatever the daemon offers with it.
+  const command = request({ input: { command: 'ls', cwd: '/p' }, detail: { type: 'shell', command: 'ls', cwd: '/p' }, metadata, actions: both })
+  for (const asked of [form({ actions: both }), form({ ...asCall, actions: both }, { origin: { type: 'string' } }), command]) {
+    assert.deepEqual(lasting(asked), [], asked.name)
+  }
 })

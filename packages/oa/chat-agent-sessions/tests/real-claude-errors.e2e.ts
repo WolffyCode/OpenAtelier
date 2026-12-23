@@ -56,7 +56,6 @@ it.skipIf(!isEnabled)('says what went wrong when the endpoint refuses the key, l
   await card.getByRole('menuitemradio', { name: 'Fake model' }).click()
   await page.keyboard.press('Escape')
   await write('Say hello')
-  await card.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: TURN_MS })
   const scroll = card.locator('[data-conversation-scroll]')
   await scroll.getByText(/^ok$/u).waitFor({ timeout: TURN_MS })
   await settled()
@@ -119,7 +118,7 @@ it.skipIf(!isEnabled)('tells that nobody is signed in and holds nothing back: a 
   }
   onTestFailed(() => shoot('failed'))
   /** Puts the conversation of a new card on the user's own account and sends its first message. */
-  const start = async (card: ReturnType<typeof page.locator>, text: string, isTrusted: boolean) => {
+  const start = async (card: ReturnType<typeof page.locator>, text: string) => {
     await card.locator('[data-column=cli]').click()
     await card.getByRole('menuitemradio', { name: 'Claude' }).click({ timeout: HOST_MS })
     const own = card.getByRole('menuitemradio', { name: /Official/u })
@@ -133,12 +132,11 @@ it.skipIf(!isEnabled)('tells that nobody is signed in and holds nothing back: a 
     await card.locator(editor).click()
     await page.keyboard.insertText(text)
     await page.keyboard.press('Enter')
-    if (!isTrusted) await card.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: TURN_MS })
   }
   // Without any key it fails, and the conversation says what to do. Nothing was sent anywhere.
   await newChat(page)
   const without = page.locator(cards)
-  await start(without, 'Say hello', false)
+  await start(without, 'Say hello')
   await without.locator('[role=status]', { hasText: 'This turn did not finish' }).getByText('Not signed in, or the key in the settings is wrong')
     .waitFor({ timeout: TURN_MS })
   await without.locator('[data-agent-dock]', { hasText: 'This CLI is not signed in' }).waitFor()
@@ -151,7 +149,7 @@ it.skipIf(!isEnabled)('tells that nobody is signed in and holds nothing back: a 
     env: { ANTHROPIC_AUTH_TOKEN: key, ANTHROPIC_BASE_URL: `http://127.0.0.1:${String(fake.port)}` },
   }))
   const { first, second: keyed } = await addSecondCard(page)
-  await start(keyed, 'Say hello with the key', true)
+  await start(keyed, 'Say hello with the key')
   await keyed.locator('[data-conversation-scroll]').getByText(/^ok$/u).waitFor({ timeout: TURN_MS })
   await keyed.locator('[data-agent-dock]').waitFor({ state: 'hidden', timeout: TURN_MS })
   // Told once, the user can put it away for good.

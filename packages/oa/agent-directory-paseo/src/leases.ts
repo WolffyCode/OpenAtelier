@@ -7,12 +7,20 @@ import { ProviderFailure } from './failure.ts'
  * @param runtime Shared private daemon.
  * @param signal Ends the wait quietly.
  * @param cause Failure that made the runtime unavailable.
+ * @yields Undefined now, and again whenever another caller's attempt failed for another reason.
  */
-async function online<C>(runtime: Runtime<C>, signal: AbortSignal, cause: unknown): Promise<void> {
+async function* unavailable<C>(runtime: Runtime<C>, signal: AbortSignal, cause: unknown): AsyncGenerator<undefined> {
+  let told = runtime.health
+  yield undefined
   try {
     for await (const health of runtime.observe(signal)) {
       if (health.state === 'online') {
         return
+      }
+      const isTold = told.state === 'offline' && health.state === 'offline' && told.reason === health.reason
+      if (health.state === 'offline' && !isTold) {
+        told = health
+        yield undefined
       }
     }
   } catch (error) {
@@ -27,7 +35,7 @@ async function online<C>(runtime: Runtime<C>, signal: AbortSignal, cause: unknow
  * its `lost` signal fires.
  * @param runtime Shared private daemon.
  * @param signal Ends the sequence.
- * @yields A lease, or undefined while the daemon is unavailable.
+ * @yields A lease, or undefined while the daemon is unavailable, again when the reason in its health changes.
  */
 export async function* leases<C>(runtime: Runtime<C>, signal: AbortSignal): AsyncGenerator<Lease<C> | undefined> {
   // Awaits below can cancel the sequence, so read the flag afresh instead of relying on the loop condition.
@@ -47,8 +55,7 @@ export async function* leases<C>(runtime: Runtime<C>, signal: AbortSignal): Asyn
     // A lease lost before its first use means the daemon is unavailable, as much as a failed acquisition does.
     if (!lease || lease.lost.aborted) {
       lease?.release()
-      yield undefined
-      await online(runtime, signal, failure ?? new ProviderFailure('offline', 'The lease was lost before use'))
+      yield* unavailable(runtime, signal, failure ?? new ProviderFailure('offline', 'The lease was lost before use'))
       continue
     }
     yield* held(lease, signal)

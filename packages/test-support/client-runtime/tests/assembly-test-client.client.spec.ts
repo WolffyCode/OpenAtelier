@@ -36,6 +36,7 @@ describe('TestClient (jsdom)', () => {
     vi.stubGlobal('ResizeObserver', undefined)
     vi.stubGlobal('matchMedia', undefined)
     onTestFinished(() => { vi.unstubAllGlobals() })
+    Reflect.deleteProperty(document, 'fonts')
     const mock = RemoteMock.create().load(remoteDefaultResponses)
     const client = await TestClient.start({ roster: webApp }, mock, { mount: true })
     expect(client.connection.state.getSnapshot()).toBe('connected')
@@ -95,6 +96,7 @@ describe('TestClient (jsdom)', () => {
   })
 
   it('boots separate client instances against their own mocks and keeps shared shims until the last dispose', async () => {
+    Reflect.deleteProperty(document, 'fonts')
     const mockA = RemoteMock.create().load(remoteDefaultResponses).unary('session/rename', ok({ title: 'a', seq: 1 }))
     const mockB = RemoteMock.create().load(remoteDefaultResponses).unary('session/rename', ok({ title: 'b', seq: 1 }))
     const [a, b] = await Promise.all([

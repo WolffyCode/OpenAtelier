@@ -91,8 +91,6 @@ export interface EarlierConversations {
 export interface ResourceSource {
   resolve(carried: Carried): Promise<Resources>
   readonly earlier: EarlierConversations
-  /** Asked before each start as well, since an agent may take more from around its directory than when it was created. */
-  readonly trust: TrustedDirectories
 }
 
 /** What the directory settled for a new Session. */
@@ -151,26 +149,6 @@ export type Mutation =
   | { kind: 'rename'; title: string }
   | { kind: 'archive' | 'unarchive' | 'mark-read' }
 
-/** What an agent's own files say about a directory. They are only read. */
-export interface DirectoryReport extends Pick<OA.DirectoryTrust, 'runs' | 'plugins' | 'widens' | 'unreadable'> {
-  /** Directories the user already trusted in the agent's own interface. */
-  readonly trusted: readonly string[]
-  /**
-   * Real paths of the directories, the one asked about and those above it, that hold files the agent takes when it starts
-   * there. One that holds none is left out, so that it is new once it does.
-   */
-  readonly layers: readonly string[]
-}
-
-/** What the user trusts, with the directories above that an agent took files from when the user was asked. */
-export interface TrustedDirectories {
-  /**
-   * @returns Whether the user's trust covers a directory for an agent as the report has it. A directory above is only
-   * covered when the user was shown it for this very agent.
-   */
-  covers(agentId: OA.AgentId, directory: string, report: Pick<DirectoryReport, 'trusted' | 'layers'>): boolean
-}
-
 /** One registration supplies discovery, Session updates and optional messaging. */
 export interface AgentProvider {
   readonly key: ProviderKey
@@ -192,11 +170,6 @@ export interface AgentProvider {
   /** After binding, read the actual selections, apply only missing choices and return the confirmed Session. */
   configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>
   mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>
-  /**
-   * Present when the agent runs hooks or MCP servers a directory brings. The directory then asks the user before the
-   * provider is asked to start anything there. The connection is the one a new Session starts on when undefined.
-   */
-  inspectDirectory?(cwd: string, supplierId: OA.SupplierId | undefined, signal: AbortSignal): Promise<DirectoryReport>
   /** Starts looking again at what was wrong with its connections (`AgentCatalog.recheck`). */
   recheck?(): void
   options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
@@ -233,4 +206,12 @@ export type { Activity, ActivityRegistry, ActivitySource, ShutdownReason, StopRe
 export type Health =
   | { state: 'idle' | 'starting' | 'stopping' }
   | { state: 'online'; generation: number }
-  | { state: 'offline' | 'pending-cleanup'; reason: string }
+  | { state: 'offline'; reason: OfflineReason }
+  | { state: 'pending-cleanup'; reason: string }
+
+/**
+ * Why a runtime cannot be reached. `disconnect`: the connection dropped and is being made again. `connection`: it did
+ * not start or did not answer. `leaving`: an earlier one of the same directory has not ended yet. `identity`: what runs
+ * or lies in its directory is not this installation's, so it was left alone.
+ */
+export type OfflineReason = 'disconnect' | 'connection' | 'leaving' | 'identity'

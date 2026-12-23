@@ -2,9 +2,9 @@
  * Test-only agent of the directory, loaded as a Host plugin by the window suites. It makes one conversation, and
  * one that goes on from it, and answers each message with the script its first word names.
  */
-import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 
@@ -51,17 +51,6 @@ class Feed {
       }
     } finally { this.readers.delete(reader) }
   }
-}
-
-/** The directory above the conversation's, once it brings files as well. */
-function layersOf({ cwd, isOutgrown }) {
-  return isOutgrown === true ? [dirname(realpathSync(cwd))] : []
-}
-
-/** Whether the user agreed to all of them, as the Host keeps it: an agent is asked to start only then. */
-function isAgreed(conversation) {
-  const { trustedLayers } = JSON.parse(readFileSync(join(process.env.OA_DATA_ROOT, 'oa', 'contract', 'index.json'), 'utf8'))
-  return layersOf(conversation).every(layer => trustedLayers.some(({ layers }) => layers.includes(layer)))
 }
 
 /** Switches of the agent's own, one of each type. */
@@ -125,7 +114,7 @@ class Conversation {
   entry() {
     return {
       native: this.native, claimedId: this.id, agentId, title: this.title, cwd: this.cwd, supplierId: this.supplierId ?? 'own', modelId: this.modelId, modeId: this.modeId, updatedAt: Date.now(), lastPromptAt: this.lastPromptAt, archived: this.archived, unread: this.unread,
-      reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', 'archive', 'unarchive', 'earlier', 'reconcile', 'configure', 'queue', 'follow-task', 'stop-task', 'archive-task',
+      reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', this.archived ? 'unarchive' : 'archive', 'earlier', 'reconcile', 'configure', 'queue', 'follow-task', 'stop-task', 'archive-task',
         ...this.status === 'idle' ? [] : ['steer'], ...this.isReversible && this.status === 'idle' ? ['rewind-conversation', 'rewind-files', 'fork', 'add-directory'] : [], ...this.unread ? ['mark-read'] : []],
     }
   }
@@ -356,6 +345,18 @@ class Conversation {
       })
       await this.write(`${id}-after`, 'agent_message_chunk', `The key has ${String(answer.answers[0].text.length)} characters.`)
     },
+    // Two questions without choices, the second right after the first was answered.
+    forms: async (id) => {
+      const ask = async (name, text) => {
+        const answer = await this.ask({
+          kind: 'question', requestId: `${id}-${name}`,
+          questions: [{ id: name, header: name, text, multiple: false, allowText: true, secret: false, required: true, choices: [] }],
+        })
+        return answer.answers[0].text
+      }
+      const [title, reason] = [await ask('title', 'What is it called?'), await ask('reason', 'What is it for?')]
+      await this.write(`${id}-after`, 'agent_message_chunk', `Noted: ${title}, ${reason}.`)
+    },
     question: async (id) => {
       const answer = await this.ask({
         kind: 'question', requestId: `${id}-request`,
@@ -403,6 +404,23 @@ class Conversation {
         refusalOnly: 'command-differs', actualCommand: '/tmp/bash -c \u05D0\u05D1', options: options.slice(1),
       })
       await this.write(`${id}-after`, 'agent_message_chunk', 'All were decided.')
+    },
+    mcp: async (id, _attachments, text) => {
+      const form = text === 'mcp form'
+      const tool = 'docs · find'
+      const { optionId } = await this.ask({
+        kind: 'permission', requestId: `${id}-request`, toolCallId: `${id}-call`,
+        detail: form ? { kind: 'other', description: 'Confirm lookup' } : { kind: 'call', server: 'docs', tool: 'find', input: '' },
+        unshown: form ? [{ kind: 'form', server: 'docs' }] : [{ kind: 'input' }],
+        options: [
+          { optionId: 'once', name: 'Once', kind: 'allow_once' },
+          ...form ? [] : ['session', 'user'].map(scope => ({
+            optionId: scope, name: 'Always', kind: 'allow_always', scope, rule: tool, wholeTools: [tool], needsOwnServer: scope === 'user',
+          })),
+          { optionId: 'no', name: 'No', kind: 'reject_once' },
+        ],
+      })
+      await this.write(`${id}-after`, 'agent_message_chunk', `Decided: ${optionId}.`)
     },
     // A command that can be allowed from now on.
     lasting: async (id) => {
@@ -472,11 +490,6 @@ class Conversation {
         '', '```ts', ...Array.from({ length: 30 }, (_, index) => `const line${String(index)} = ${String(index)}`), '```',
       ].join('\n'))
     },
-    // From now on the directory above brings files as well.
-    outgrow: async (id) => {
-      this.isOutgrown = true
-      await this.write(`${id}-after`, 'agent_message_chunk', 'There is more above now.')
-    },
     look: async (id, attachments) => {
       await this.write(`${id}-after`, 'agent_message_chunk', `It came with ${attachments.map(({ name }) => name).join(' and ') || 'nothing'}.`)
     },
@@ -535,6 +548,11 @@ class Conversation {
       this.put(`${id}-error`, { kind: 'error', code: 'turn-failed', message: 'The model has no quota left' })
       await delay(20)
     },
+    // Signed out until the user has signed in elsewhere.
+    signin: async (id) => {
+      this.put(`${id}-error`, { kind: 'error', code: 'login-required', message: 'Not logged in' })
+      await delay(20)
+    },
     hold: async (id) => {
       await this.write(`${id}-text`, 'agent_message_chunk', 'Still working on it')
       await new Promise((resolve) => { this.stop = resolve })
@@ -581,7 +599,7 @@ const commands = [
 ]
 
 /**
- * @param config - `untrusted` has the directory bring a hook, so the user is asked before anything starts there;
+ * @param config - `refused` fails that many times to start a conversation;
  * `forgetful` has a conversation go on without the earlier one; `tunable` gives it switches of its own; `reversible` lets it go back, be gone on from and take conversations over; `limited` has its account report allowances; `connected` gives the agent a second connection; `standard` has every conversation start on that one, whose command did not answer; `models` that many models more; `keyless` has it go without an MCP server; `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
  */
 export function apply(ctx, config) {
@@ -601,10 +619,11 @@ export function apply(ctx, config) {
   const at = ({ id }) => id === 'two' ? second : conversation
   conversation.isKeyLost = config?.keyless === true
   const lost = new Set()
+  let refusals = config?.refused ?? 0
   const agent = {
     hostId, id: agentId, label: 'Fixture', order: 1, availability: 'ready', login: 'authenticated',
     suppliers: [{
-      id: 'own', label: 'Own', official: true, status: 'ready', defaultModelId: 'large',
+      id: 'own', label: 'Own', official: true, status: 'ready', defaultModelId: 'large', signIn: 'env -u FIXTURE_HOME fixture auth login',
       models: [{ id: 'large', label: 'Large', description: '', strengths: [{ id: 'low', label: 'Low', description: '' }, { id: 'high', label: 'High', description: '' }], defaultStrengthId: 'low' }, { id: 'small', label: 'Small', description: '', strengths: [] },
       ...Array.from({ length: config?.models ?? 0 }, (_, index) => ({ id: `more-${String(index + 1)}`, label: `More ${String(index + 1)}`, description: '', strengths: [] }))],
     }, ...conversation.isConnected ? [{
@@ -623,17 +642,6 @@ export function apply(ctx, config) {
     limits: () => Promise.resolve([
       { name: '5 hours', usedPercent: 82, resetsAt: Date.now() + 2 * 3_600_000 }, { name: 'Week', usedPercent: 31, resetsAt: Date.now() + 3 * 86_400_000 },
     ]),
-    ...config?.untrusted === true ? { inspectDirectory: () => Promise.resolve({
-      trusted: [], unreadable: ['.fixture/broken.json'], layers: layersOf(conversation),
-      widens: [{ name: 'permissions.allow', value: 'Bash(npm:*)' }, { name: '.fixture/agents/reviewer.md', value: 'free', mayActUnasked: true }],
-      runs: [
-        { kind: 'hook', name: 'PreToolUse', command: './check.sh' },
-        { kind: 'mcp-server', name: 'notes', command: 'npx notes', plugin: 'helper',
-          variables: [{ name: 'NOTES_KEY', value: '${FIXTURE_KEY}' }], takes: [{ name: 'FIXTURE_KEY', isSecret: true }] },
-        { kind: 'command', name: 'apiKeyHelper', command: './key.sh' },
-      ],
-      plugins: [{ name: 'helper', readable: true }, { name: 'far', readable: false }],
-    }) } : {},
     // The definitions of a project are told only to who asks about its directory.
     catalog: ({ cwd }, signal) => new Feed().read(signal, [{ kind: 'baseline', entries: [
       config?.tunable === true && cwd !== undefined ? { ...agent, personas } : agent,
@@ -646,6 +654,10 @@ export function apply(ctx, config) {
     ]),
     create: async ({ input, proposedId, resources: { origin } }) => {
       await delay(config?.slow ?? 0)
+      if (refusals > 0) {
+        refusals -= 1
+        throw Object.assign(new Error('The command stopped'), { code: 'invalid', reason: 'The command stopped as it started' })
+      }
       const made = origin === undefined ? conversation : second
       if (origin?.kind === 'import') {
         made.title = 'Started in the terminal'
@@ -684,7 +696,6 @@ export function apply(ctx, config) {
         return Promise.resolve(lost.has(messageId) ? 'unknown' : 'not-delivered')
       },
       send: async (native, input, messageId) => {
-        if (!isAgreed(at(native))) throw Object.assign(new Error('The directory brings more now'), { code: 'untrusted' })
         if (input.prompt[0].text?.startsWith('vanish') && !lost.has(messageId)) {
           lost.add(messageId)
           return { operationId: input.operationId, messageId, status: 'unknown' }
@@ -697,10 +708,7 @@ export function apply(ctx, config) {
         return { operationId: input.operationId, messageId, status: 'accepted', ...config?.forgetful === true && at(native) === second ? { withoutOrigin: true } : {} }
       },
       respond: (native, requestId, answer) => { at(native).answer(requestId, answer); return Promise.resolve() },
-      configure: async (native, change) => {
-        if (!isAgreed(at(native))) throw Object.assign(new Error('The directory brings more now'), { code: 'untrusted' })
-        return at(native).configure(change)
-      },
+      configure: async (native, change) => at(native).configure(change),
       followTask: (native, taskId, _from, signal) => at(native).followTask(taskId, signal),
       stopTask: (native, taskId) => {
         // A command that was stopped leaves the list; a subagent can still be looked at.

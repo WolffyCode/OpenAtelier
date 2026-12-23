@@ -2,7 +2,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentId, Capability, ConversationFrame, TrustInput, HostId, QueueChange, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
+import type { AgentId, Capability, ConversationFrame, HostId, QueueChange, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { onTestFinished, vi } from 'vitest'
@@ -17,9 +17,6 @@ export const translate: Translate = (key, params = {}) =>
 
 export const succeeded = <T>(value: T) => Promise.resolve({ ok: true as const, value })
 export const refused = (code: string) => Promise.resolve({ ok: false as const, error: { code, message: 'for the log', details: {} } })
-
-/** Nothing asks about a directory. */
-export const trusting = { ask: () => Promise.resolve(true), retry: <T>(_session: SessionId, call: () => Promise<T>) => call() }
 
 /** A Session as the directory lists it. */
 export function entryOf(actions: readonly Capability[], changes: Partial<SessionEntry> = {}): SessionEntry {
@@ -64,7 +61,7 @@ export function scopeWith(services: Readonly<Record<string, unknown>>) {
   }
   const done = () => vi.fn(() => succeeded(undefined))
   const index = { rename: done(), archive: done(), unarchive: done(), markRead: done() }
-  const catalog = { trust: remoteCall(), commands: remoteCall(), trustDirectory: vi.fn((_input: TrustInput) => succeeded(undefined)) }
+  const catalog = { commands: remoteCall() }
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   ctx.provide('remote', { oaConversation: conversation, oaSessionIndex: index, oaAgentCatalog: catalog } as never)

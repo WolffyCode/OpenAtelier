@@ -224,7 +224,7 @@ it('disables the action and refuses direct insertion after the draft editor is d
 it('offers the chooser\'s conversations as a submenu when one decides where references go, and goes back when it leaves', async () => {
   const b = await bench()
   const added = vi.fn(async () => {})
-  const origins: SessionId[] = []
+  const origins: (SessionId | undefined)[] = []
   const files: string[] = []
   const withdraw = b.chatTargets.register({
     icon: { key: 'host.conversation', value: 'chat' },

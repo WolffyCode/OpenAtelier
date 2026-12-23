@@ -2,9 +2,9 @@
 import { EventEmitter, on } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Activity, ActivitySource, ShutdownReason, StopResult } from '@deepseek-ai/dsh-workspace'
-import type { Health } from '@openatelier/agent-contracts/host'
+import type { Health, OfflineReason } from '@openatelier/agent-contracts/host'
 import { ProbeWindow, protectionMs } from './activity.ts'
-import { Instance, type Connection, type Deployment } from './instance.ts'
+import { Instance, StillLeaving, type Connection, type Deployment } from './instance.ts'
 import { IdentityConflict, type Owner } from './storage.ts'
 
 /** Milliseconds one shutdown may take. */
@@ -25,8 +25,15 @@ export interface Lease<Client> {
 
 /** Host-only API shared with the directory provider. */
 export interface Runtime<Client> extends ActivitySource {
+  /**
+   * Tells the runtime that its Host is the one that serves the data directory. Only then does a stop also end a daemon
+   * that an earlier Host left running: until then that daemon may be the one another live Host works with.
+   */
+  claim(): void
   acquire(signal: AbortSignal): Promise<Lease<Client>>
   observe(signal: AbortSignal): AsyncIterable<Health>
+  /** The latest health, as `observe` tells it. */
+  readonly health: Health
   recordProbe(key: string, generation: number, phase: 'start' | 'finish'): void
   /** Stable identity of this installation's daemon, unchanged across restarts and generations. */
   readonly installationId: string
@@ -43,6 +50,16 @@ interface Session<C> {
   unsubscribe: () => void
   leases: number
   recovering: boolean
+}
+
+/** @param error Why the daemon could not be reached.
+ * @returns The same as the health tells it.
+ */
+function offlineReason(error: unknown): OfflineReason {
+  if (error instanceof IdentityConflict) {
+    return 'identity'
+  }
+  return error instanceof StillLeaving ? 'leaving' : 'connection'
 }
 
 async function until<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -68,7 +85,7 @@ async function until<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> 
 export class PaseoRuntime<C extends Connection> implements Runtime<C> {
   private readonly instance: Instance<C>
   private readonly events = new EventEmitter()
-  private health: Health = { state: 'idle' }
+  private latest: Health = { state: 'idle' }
   private generation = 0
   private current: Session<C> | undefined
   private opening: Promise<Session<C>> | undefined
@@ -76,6 +93,7 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
   private giveUp = new AbortController()
   private stopping: Promise<StopResult> | undefined
   private frozen = false
+  private isClaimed = false
   private timer: NodeJS.Timeout | undefined
   private readonly config: Deployment<C>
   readonly installationId: string
@@ -86,8 +104,16 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
     this.instance = new Instance(config)
   }
 
+  get health(): Health {
+    return this.latest
+  }
+
+  claim() {
+    this.isClaimed = true
+  }
+
   private publish(health: Health) {
-    this.health = health
+    this.latest = health
     this.events.emit(healthEvent, health)
   }
 
@@ -158,9 +184,9 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
         this.publish({ state: 'online', generation: session.generation })
         return session
       } catch (error) {
-        const conflict = error instanceof IdentityConflict
-        if (conflict || attempt >= retries || this.frozen || given.signal.aborted) {
-          this.publish({ state: 'offline', reason: conflict ? 'identity' : 'connection' })
+        const reason = offlineReason(error)
+        if (reason === 'identity' || attempt >= retries || this.frozen || given.signal.aborted) {
+          this.publish({ state: 'offline', reason })
           throw error
         }
         await delay(retryDelayMs)
@@ -227,18 +253,35 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
     if (session !== this.current || !session.recovering || this.frozen || session.leases) {
       return
     }
-    clearTimeout(this.timer)
     const remaining = session.probes.remaining
+    clearTimeout(this.timer)
     if (Number.isFinite(remaining)) {
-      this.timer = setTimeout(() => {
-        if (this.current === session && !session.leases && !this.frozen) {
-          void this.stop('dispose', performance.now() + stopBudgetMs, new AbortController().signal)
-            .catch((error: unknown) => {
-              this.config.report(error)
-            })
-        }
-      }, remaining)
+      this.stopUnneeded(session, remaining)
     }
+  }
+
+  private stopUnneeded(session: Session<C>, waitMs: number) {
+    const isNeeded = () => this.current !== session || session.leases > 0 || this.frozen
+    const stop = async () => {
+      if (isNeeded()) {
+        return
+      }
+      const activity = await this.inspect(AbortSignal.timeout(stopBudgetMs))
+      if (isNeeded()) {
+        return
+      }
+      if (activity === 'active') {
+        // The user closed the window on an agent that still works.
+        this.stopUnneeded(session, protectionMs)
+        return
+      }
+      await this.stop('dispose', performance.now() + stopBudgetMs, new AbortController().signal)
+    }
+    this.timer = setTimeout(() => {
+      stop().catch((error: unknown) => {
+        this.config.report(error)
+      })
+    }, waitMs)
   }
 
   async inspect(signal: AbortSignal): Promise<Activity> {
@@ -295,8 +338,9 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
     if (!owner) {
       return { kind: 'stopped' }
     }
+    const isOurs = this.isClaimed || opening !== undefined
     // Never reached by a client, so it runs no discovery that has to be waited for.
-    const isUnused = opening !== undefined && owner.stage === 'acquired'
+    const isUnused = isOurs && owner.stage === 'acquired'
     if (session) {
       if (!storage.markPending(owner, reason)) {
         this.detach(session)
@@ -310,9 +354,19 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
         return this.pending('refresh')
       }
     }
+    let isReached = opening !== undefined
+    if (!session && !opening && isOurs && owner.stage === 'online') {
+      // An earlier Host died and left it, or this one lost it and could not get it back.
+      try {
+        isReached = await this.instance.isRunning(owner)
+      } catch (error) {
+        this.config.report(error)
+        return this.pending('identity')
+      }
+    }
     const remaining = Math.floor(deadline - performance.now())
     const isLate = remaining <= 0 || signal.aborted || isWaitedOut
-    const isLeft = opening !== undefined && !session && owner.stage !== 'stopped' && (isLate || !isUnused)
+    const isLeft = !session && owner.stage !== 'stopped' && (isUnused ? isLate : isReached)
     if (isLeft && !storage.markPending(owner, reason)) {
       return this.pending('identity')
     }

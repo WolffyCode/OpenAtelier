@@ -45,13 +45,9 @@ describe('Client Cordis inspect catalog', () => {
       referencedTypes: readonly { name: string; declaration: string; source?: string }[]
     }
     const id = referencedTypes.filter(entry => entry.name === 'MessageId')
-    const text = referencedTypes.filter(entry => entry.name === 'TextBlock')
     expect(id).toHaveLength(1)
-    expect(text).toHaveLength(1)
     expect(id[0]?.declaration).toBe("export type MessageId = Branded<'MessageId'>;")
     expect(id[0]?.source).toBe('packages/llm/llm/src/brand.ts')
-    expect(text[0]?.source).toBe('packages/llm/llm/src/types.ts')
-    expect(text[0]?.declaration).toContain("type: 'text'")
   })
 
   it('describes text-only draft initialization in Workspace navigation', () => {

@@ -358,7 +358,7 @@ function HarnessChatNode({
     case 'turn-max-tokens':
       return <TurnMaxTokensNodeView {...nodeProps} node={owner.node} renderSlot={() => null} />
     case 'inherited-history':
-      return <InheritedHistoryNodeView {...nodeProps} node={owner.node} />
+      return <InheritedHistoryNodeView {...nodeProps} node={owner.node} renderSlot={() => null} />
     case 'turn-process':
       return <TurnProcessNodeView {...nodeProps} node={owner.node} />
     case 'system-prompt':
@@ -2476,6 +2476,34 @@ describe('ChatView', () => {
     expect(flow()).toEqual(['s1', 's2', 'next', 'status'])
     act(() => { h.setChat({ turnTimings: new Map([[1, { startTime: 1_000 }]]) }) })
     expect(flow()).toEqual(['s1', 's2', 'next', 'title', 'status'])
+  })
+
+  it('shows work when the opening message replaces its echo before the running signal', () => {
+    const h = makeHarness({
+      nodes: [userInTurn(1, 'first', 1)], turnTimings: new Map([[1, { startTime: 1_000 }]]),
+    }, { running: false })
+    const view = render(<h.ChatView {...h.props} />)
+    const working = () => view.container.querySelector('[data-chat-running]:not([data-holding])')
+    expect(working()).not.toBeNull()
+    act(() => { h.setSession({ running: true }) })
+    expect(working()).not.toBeNull()
+    act(() => { h.setChat({ turnEnds: new Map([[1, 2]]) }); h.setSession({ running: false }) })
+    expect(working()).toBeNull()
+  })
+
+  it('counts a message shown ahead of the Host as work, before a turn runs and while the history opens', () => {
+    const echo = { requestId: 'next' as never, placement: 'transcript' as const, time: 1_000, text: 'next prompt', attachments: [] }
+    const h = makeHarness({}, { openState: 'loading', pendingSubmissions: [echo] })
+    const view = render(<h.ChatView {...h.props} />)
+    const working = () => view.container.querySelectorAll('[data-chat-running]').length
+    expect(working()).toBe(0)
+    act(() => { h.setSession({ pendingSubmissions: [{ ...echo, isShownAhead: true }] }) })
+    expect(working()).toBe(1)
+    expect(view.queryByText('载入历史…')).toBeNull()
+    act(() => { h.setSession({ running: true }) })
+    expect(working()).toBe(1)
+    act(() => { h.setSession({ running: false, pendingSubmissions: [] }) })
+    expect(working()).toBe(0)
   })
 
   it('keeps the rest of a stopped Turn\'s claim as echoes after the empty control as its rows become durable', () => {

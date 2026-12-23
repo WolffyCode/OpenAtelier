@@ -10,7 +10,6 @@ import { holdMethod, launchMetadataKey, prepareMethod, releaseMethod, renewMetho
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import type { PaseoAgent } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client } from './client.ts'
-import { ProviderFailure } from './failure.ts'
 import type { Guard } from './leases.ts'
 import { supplierIdOf } from './suppliers.ts'
 
@@ -125,8 +124,6 @@ export class PaseoLaunches {
   /** Goes before anything that may start the agent's process.
    * @param guard The request that needs it.
    * @param agent The agent, or one about to be created.
-   * @throws When it would take files from a directory the user has not trusted for it, such as one above its own that held
-   * none when the user was asked.
    */
   async prepare(guard: Guard<Client>, agent: { readonly cwd: string; readonly metadata?: Metadata | undefined }): Promise<void> {
     const { cwd, metadata } = agent
@@ -136,16 +133,12 @@ export class PaseoLaunches {
       return
     }
     const supplierId = supplierIdOf({ metadata })
-    const layers = await this.trustedLayers(cwd, supplierId)
-    for (const directory of launch.directories) {
-      await this.trustedLayers(directory, supplierId)
-    }
     const { plugins, mcpServers, instructions } = await this.resources.resolve(launch)
     const loaded = plugins.flatMap(({ directory }) => (directory === undefined ? [] : [directory]))
     const input = {
       sessionId, instructions,
       arguments: [...this.agent.launchArguments?.({
-        cwd, supplierId, layers, plugins: loaded, directories: launch.directories, fallbackModelIds: fallbackModels(metadata),
+        cwd, supplierId, plugins: loaded, directories: launch.directories, fallbackModelIds: fallbackModels(metadata),
         ...(launch.personaId === undefined ? {} : { personaId: launch.personaId }),
       }) ?? []],
       mcpServers: {
@@ -224,21 +217,6 @@ export class PaseoLaunches {
     lost.addEventListener('abort', forget, { once: true })
     this.holds.set(generation, ready)
     return ready
-  }
-
-  /** @param directory Real path of a directory the agent works in.
-   * @param supplierId Connection it runs on.
-   * @returns The directories it takes files from there. The very ones the trust was checked for are handed to it.
-   */
-  private async trustedLayers(directory: string, supplierId: SupplierId): Promise<readonly string[]> {
-    const report = await this.agent.inspectDirectory?.(directory, supplierId)
-    if (!report) {
-      return []
-    }
-    if (!this.resources.trust.covers(this.agent.id, directory, report)) {
-      throw new ProviderFailure('untrusted', 'The agent would take files the user has not trusted')
-    }
-    return report.layers
   }
 
   /** @param metadata The agent's metadata.
