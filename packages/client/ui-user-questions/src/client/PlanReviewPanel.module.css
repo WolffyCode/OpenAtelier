@@ -1,5 +1,8 @@
 .frame {
   display: flex;
+  flex: 0 1 auto;
+  box-sizing: border-box;
+  min-height: 0;
   justify-content: center;
   /* Sides = clearance + 16px: the card lands on the shared content width
      (input card - 32) at every viewport. */
@@ -12,11 +15,10 @@
   flex-direction: column;
   width: 100%;
   max-width: var(--dsh-chat-content-width);
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
-  border: 0;
+  border: 1px solid var(--dsw-specific-request-stroke);
   border-radius: var(--dsw-radius-xl);
   background: var(--dsw-specific-input-major);
-  box-shadow: var(--dsw-elevation-panel);
+  box-shadow: var(--dsw-shadow-lv2);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -32,11 +34,13 @@
   flex-shrink: 0;
   gap: 8px;
   padding: 12px 16px;
-  background: var(--dsw-alias-state-warn-tertiary);
-  color: var(--dsw-alias-state-warn-primary);
+  background: var(--dsw-specific-request-fill);
+  color: var(--dsw-specific-request-label);
   font-size: 14px;
   line-height: 20px;
 }
+
+.dot { color: var(--dsw-specific-request-dot); }
 
 .footer {
   display: flex;

@@ -236,7 +236,25 @@
 
 /* A completed Turn's actions row owns the tail slot; the status can trail it
    for one frame before the Session stops running, or between queued Turns. */
-.flowItem[data-chat-flow-kind="turn-tail"] + .running {
+.flowItem[data-chat-flow-kind="turn-tail"] + .waiting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
+}
+
+.waitingDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-specific-request-dot);
+}
+
+.running {
   display: none;
 }
 

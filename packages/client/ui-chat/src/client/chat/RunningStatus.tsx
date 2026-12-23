@@ -7,6 +7,19 @@ import { RunningWhaleTail } from './RunningWhaleTail.tsx'
 import a11yCss from './accessibility.module.css'
 import css from './ChatView.module.css'
 
+/** Say that the Turn stands still until the user answers what is asked above the composer. */
+export const WaitingStatus = memo(function WaitingStatus({ kind, t }: {
+  readonly kind: string
+  readonly t: ChatViewSlotProps['t']
+}) {
+  return (
+    <div className={css.waiting} data-chat-waiting role="status">
+      <span className={css.waitingDot} aria-hidden="true" />
+      {t(kind === 'question' ? 'chat.waitingAnswer' : 'chat.waitingDecision')}
+    </div>
+  )
+})
+
 interface RunningStatusProps {
   readonly startTime: number | undefined
   /** Freeze the shown duration while the Client cannot observe the Session. */

@@ -67,7 +67,7 @@ async function bench(
       {
         name: 'root',
         children: {
-          'conversation.composer': { kind: 'chain', scope: 'session' },
+          'conversation.composer.request': { kind: 'chain', scope: 'session' },
           'conversation.chat.node': { kind: 'keyed', scope: 'session' },
         },
       } as never,
@@ -362,7 +362,7 @@ describe('apply', () => {
 
     expect(b.on).toHaveBeenCalledOnce()
     expect(next).toHaveBeenCalledOnce()
-    expect(b.slots.entries('conversation.composer')).toHaveLength(0)
+    expect(b.slots.entries('conversation.composer.request')).toHaveLength(0)
     expect(b.pending.getSnapshot()).toEqual([])
   })
 
@@ -398,7 +398,7 @@ describe('apply', () => {
     const result = b.invoke(b.agent, { questions: QUESTIONS }, next)
     await Promise.resolve()
 
-    const entry = b.slots.entries('conversation.composer')[0]!
+    const entry = b.slots.entries('conversation.composer.request')[0]!
     expect(entry.component).toBe(QuestionComposer)
     expect(entry.locale).toBe('question')
     const store = entry.store as ReturnType<typeof createQuestionDraftStore>
@@ -427,7 +427,7 @@ describe('apply', () => {
     await expect(result).resolves.toBe(ANSWER)
     expect(next).not.toHaveBeenCalled()
     expect(b.pending.getSnapshot()).toEqual([])
-    expect(b.slots.entries('conversation.composer')).toHaveLength(1)
+    expect(b.slots.entries('conversation.composer.request')).toHaveLength(1)
   })
 
   it('a request the Host never named ends with ASK_CANCELLED when the user closes its panel', async () => {
@@ -482,7 +482,7 @@ describe('apply', () => {
     expect(b.pending.getSnapshot()).toEqual([])
     expect(pending.snapshot()).toMatchObject({ channel: 'none', closed: true })
     expect(pending.withdrawn()).toBe(true)
-    expect(b.slots.entries('conversation.composer')).toHaveLength(1)
+    expect(b.slots.entries('conversation.composer.request')).toHaveLength(1)
   })
 
   it('appends typed answers after the Session composer draft through its conversation input', async () => {
@@ -492,7 +492,7 @@ describe('apply', () => {
     const session = b.binding(SESSION_ID)!
     const retained = { ...session, ctx: { get: (name: string) => name === 'conversation' ? services.conversation : undefined } }
     b.binding.mockImplementation((sessionId: SessionId) => sessionId === SESSION_ID ? retained : undefined)
-    const entry = b.slots.entries('conversation.composer')[0]!
+    const entry = b.slots.entries('conversation.composer.request')[0]!
     const appendToDraft = (sessionId: SessionId) =>
       (entry.inject as (sessionId: SessionId) => { appendToDraft: (text: string) => void })(sessionId).appendToDraft
 
@@ -829,13 +829,13 @@ describe('apply', () => {
   it('stops following the projection with the plugin lifetime', async () => {
     const b = await bench(true, [CONTINUED])
     const card = b.pending.getSnapshot()[0]!
-    expect(b.slots.entries('conversation.composer')).toHaveLength(1)
+    expect(b.slots.entries('conversation.composer.request')).toHaveLength(1)
 
     await b.fiber.dispose()
 
     // Teardown drops every card, hidden ones included: a hidden card is not in
     // the pending-interaction registry, so nothing else would end its request.
-    expect(b.slots.entries('conversation.composer')).toHaveLength(0)
+    expect(b.slots.entries('conversation.composer.request')).toHaveLength(0)
     expect(b.pending.getSnapshot()).toEqual([])
     expect(card.snapshot().closed).toBe(true)
 

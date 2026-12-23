@@ -224,11 +224,11 @@ export function ConversationContent(props: ConversationContentProps) {
     </div>
   )
 
+  const chainOwner = { sessionId, session, pendingInteraction }
   const composer = renderSlotChain(
-    'conversation.composer',
-    { sessionId, session, pendingInteraction },
-    { fallback: composerBar, fallbackOnly: sessionId === undefined, overlay: true },
+    'conversation.composer', chainOwner, { fallback: composerBar, fallbackOnly: sessionId === undefined, overlay: true },
   )
+  const request = sessionId === undefined ? null : renderSlotChain('conversation.composer.request', chainOwner)
 
   // Sticky wraps the whole chain output (fallback + elected overlay), not
   // only `.composerStack`: overlay:true renders those as siblings, and sticky
@@ -236,7 +236,8 @@ export function ConversationContent(props: ConversationContentProps) {
   // end off-screen when the user is not pinned to the floor.
   const composerSeat = (
     <div ref={seatResizeRef} className={css.composerSeat} data-composer-seat="" data-conversation-region="composer">
-      {composer}
+      <div className={css.composerRequest} data-composer-request="">{request}</div>
+      <div className={css.composerBase}>{composer}</div>
     </div>
   )
 

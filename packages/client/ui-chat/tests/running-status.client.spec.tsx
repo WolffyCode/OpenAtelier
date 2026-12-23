@@ -4,7 +4,7 @@ import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
-import { RunningStatus } from '../src/client/chat/RunningStatus.tsx'
+import { RunningStatus, WaitingStatus } from '../src/client/chat/RunningStatus.tsx'
 import { zh } from '../src/client/locale.ts'
 
 const t = makeTranslate(zh, commonZh)
@@ -24,6 +24,13 @@ function statusHarness(startTime?: number) {
 }
 
 describe('RunningStatus', () => {
+  it('says what a Turn that stands still waits for', () => {
+    const view = render(<WaitingStatus kind="approval" t={t} />)
+    expect(view.getByRole('status').textContent).toBe('等你在下面处理')
+    view.rerender(<WaitingStatus kind="question" t={t} />)
+    expect(view.getByRole('status').textContent).toBe('等你在下面回答')
+  })
+
   it('waits for an open Turn start before allocating its clock', () => {
     const view = statusHarness()
     expect(view.content()?.textContent).toBe('深度求索中')

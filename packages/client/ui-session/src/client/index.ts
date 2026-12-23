@@ -89,15 +89,22 @@ export interface UseSessionRetainInfo {
   ): Selected
 }
 
-/** Publish one pending interaction and define how plugin teardown delegates it. */
+/**
+ * Publish one pending interaction and define how plugin teardown delegates it. It waits behind the interaction the user
+ * is looking at, except with `'foremost'`, for one the user asked to see.
+ */
 export type PendingInteractionPublisher<T extends SessionPendingInteractionBase> = (
   interaction: T,
   delegate: () => Promise<void>,
+  place?: 'foremost',
 ) => () => void
 
 interface PendingInteractionEntry<T> {
   readonly interaction: T
   readonly delegate: () => Promise<void>
+  /** Position among everything published, counted up; a later foremost entry goes before an earlier one. */
+  readonly order: number
+  readonly isForemost: boolean
 }
 
 class PendingInteractionDomain<T extends SessionPendingInteractionBase> {
@@ -106,17 +113,18 @@ class PendingInteractionDomain<T extends SessionPendingInteractionBase> {
   constructor(
     readonly precedence: (interaction: T) => number,
     private readonly changed: () => void,
+    private readonly nextOrder: () => number,
   ) {}
 
-  valuesSnapshot(): readonly T[] {
-    return [...this.values.values()].map(entry => entry.interaction)
+  entriesSnapshot(): readonly PendingInteractionEntry<T>[] {
+    return [...this.values.values()]
   }
 
-  publish(interaction: T, delegate: () => Promise<void>): () => void {
+  publish(interaction: T, delegate: () => Promise<void>, place?: 'foremost'): () => void {
     if (this.values.has(interaction.key)) {
       throw new Error(`ui-session: duplicate pending interaction key '${interaction.key}'`)
     }
-    this.values.set(interaction.key, { interaction, delegate })
+    this.values.set(interaction.key, { interaction, delegate, order: this.nextOrder(), isForemost: place === 'foremost' })
     this.changed()
     let active = true
     return () => {
@@ -281,12 +289,16 @@ export class UiSession extends Service {
   private readonly pendingDomains: RuntimePendingDomain[] = []
   private pendingSnapshot: ReadonlyMap<SessionId, SessionPendingInteractionBase> = new Map()
   private readonly pendingListeners = new Set<() => void>()
+  private pendingCounts: ReadonlyMap<SessionId, number> = new Map()
+  private pendingOrder = 0
   private mainRetainId: SessionId | undefined
   private disposeMainRetain = (): void => {}
   private active = true
   /**
-   * Read-only view of every Session's highest-precedence pending interaction. The snapshot keeps its
-   * reference until an effective request changes; a throwing listener is reported without stopping later listeners.
+   * Read-only view of the pending interaction each Session shows. One stays until it is settled or the user asks for
+   * another, so a later request never takes its place under the user's hand; then the highest precedence follows, and
+   * the earliest among equals. The snapshot keeps its reference until an effective request changes; a throwing listener
+   * is reported without stopping later listeners.
    */
   readonly pendingInteractions: HostObservable<ReadonlyMap<SessionId, SessionPendingInteraction>> = {
     getSnapshot: () => this.pendingSnapshot,
@@ -294,6 +306,11 @@ export class UiSession extends Service {
       this.pendingListeners.add(listener)
       return () => { this.pendingListeners.delete(listener) }
     },
+  }
+  /** How many interactions wait for the user in each Session, the shown one included. */
+  readonly pendingInteractionCounts: HostObservable<ReadonlyMap<SessionId, number>> = {
+    getSnapshot: () => this.pendingCounts,
+    subscribe: listener => this.pendingInteractions.subscribe(listener),
   }
   /** Renderer-facing adapter for `session` and `session-maybe` scopes. */
   readonly adapter: SlotScopeAdapter
@@ -408,6 +425,9 @@ export class UiSession extends Service {
   ): PendingInteractionPublisher<T> {
     const domain = new PendingInteractionDomain(precedence, () => {
       this.publishPendingInteractions()
+    }, () => {
+      this.pendingOrder += 1
+      return this.pendingOrder
     })
     const runtimeDomain = domain as unknown as RuntimePendingDomain
     this.ctx.effect(() => {
@@ -421,7 +441,7 @@ export class UiSession extends Service {
         await Promise.allSettled(delegates.map(delegate => Promise.resolve().then(delegate)))
       }
     }, 'uiSession.registerPendingInteraction()')
-    return (interaction, delegate) => domain.publish(interaction, delegate)
+    return (interaction, delegate, place) => domain.publish(interaction, delegate, place)
   }
 
   private rebuildBindings(): void {
@@ -474,24 +494,26 @@ export class UiSession extends Service {
   }
 
   private publishPendingInteractions(): void {
-    const next = new Map<SessionId, {
-      interaction: SessionPendingInteractionBase
-      precedence: number
-    }>()
+    const waiting = new Map<SessionId, PendingCandidate[]>()
     for (const domain of this.pendingDomains) {
-      for (const interaction of domain.valuesSnapshot()) {
-        const precedence = domain.precedence(interaction)
-        const previous = next.get(interaction.sessionId)
-        if (previous === undefined || precedence >= previous.precedence) {
-          next.set(interaction.sessionId, { interaction, precedence })
-        }
+      for (const entry of domain.entriesSnapshot()) {
+        const { sessionId } = entry.interaction
+        const candidates = waiting.get(sessionId) ?? []
+        candidates.push({ ...entry, precedence: domain.precedence(entry.interaction) })
+        waiting.set(sessionId, candidates)
       }
     }
-    const projected = new Map(
-      [...next].map(([sessionId, value]) => [sessionId, value.interaction] as const),
-    )
-    if (samePendingInteractions(this.pendingSnapshot, projected)) return
-    this.pendingSnapshot = projected
+    const projected = new Map<SessionId, SessionPendingInteractionBase>()
+    const counts = new Map<SessionId, number>()
+    for (const [sessionId, candidates] of waiting) {
+      const shown = shownAmong(candidates, this.pendingSnapshot.get(sessionId))
+      if (shown !== undefined) projected.set(sessionId, shown)
+      counts.set(sessionId, candidates.length)
+    }
+    const isUnchanged = sameValues(this.pendingSnapshot, projected) && sameValues(this.pendingCounts, counts)
+    if (isUnchanged) return
+    if (!sameValues(this.pendingSnapshot, projected)) this.pendingSnapshot = projected
+    this.pendingCounts = counts
     notifySubscribers(this.pendingListeners, '[ui-session] pending interactions')
   }
 
@@ -647,13 +669,18 @@ export function apply(ctx: Context): void {
   })
 }
 
-function samePendingInteractions(
-  left: ReadonlyMap<SessionId, SessionPendingInteractionBase>,
-  right: ReadonlyMap<SessionId, SessionPendingInteractionBase>,
-): boolean {
-  if (left.size !== right.size) return false
-  for (const [sessionId, interaction] of left) {
-    if (right.get(sessionId) !== interaction) return false
-  }
-  return true
+type PendingCandidate = PendingInteractionEntry<SessionPendingInteractionBase> & { readonly precedence: number }
+
+/** The interaction a Session shows: the last one the user asked for, else the one shown already, else the next in line. */
+function shownAmong(
+  candidates: readonly PendingCandidate[], current: SessionPendingInteractionBase | undefined,
+): SessionPendingInteractionBase | undefined {
+  const asked = candidates.filter(({ isForemost }) => isForemost).toSorted((left, right) => right.order - left.order)
+  const kept = candidates.filter(({ interaction }) => interaction === current)
+  const inLine = candidates.toSorted((left, right) => right.precedence - left.precedence || left.order - right.order)
+  return [...asked, ...kept, ...inLine][0]?.interaction
+}
+
+function sameValues<Value>(left: ReadonlyMap<SessionId, Value>, right: ReadonlyMap<SessionId, Value>): boolean {
+  return left.size === right.size && [...left].every(([sessionId, value]) => right.get(sessionId) === value)
 }

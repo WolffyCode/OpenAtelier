@@ -1,9 +1,9 @@
-/** Approval composer and optional correlated-detail contracts. */
+/** Approval card above the composer and optional correlated-detail contracts. */
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { DiffHunk } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
-  PropsLocale, PropsRenderFactories, PropsRuntime,
+  HostObservable, InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ApprovalKey } from '../locales.ts'
 
@@ -122,7 +122,7 @@ export interface ApprovalPresentationRequest {
 /** `ctx.approvalRequests`: the approval card for a decision that does not come from this Host's Agent. */
 export interface ApprovalRequests {
   /**
-   * Ask in the Session's composer place, as an Agent's own approval does.
+   * Ask above the Session's composer, as an Agent's own approval does.
    * @param sessionId - Session whose user decides.
    * @param request - what is asked; its signal withdraws the card.
    * @returns the user's answer; rejects with the signal's reason, or when the card's plugin goes away.
@@ -277,8 +277,12 @@ export class PendingApproval {
   }
 }
 
-/** Locale lookup supplied by the approval registration. */
+/** Locale lookup and the number of waiting requests, supplied by the approval registration. */
 export interface ApprovalInjected {
+  readonly hooks: {
+    /** How many requests wait for the user in each Session, the shown one included. */
+    readonly waitingCounts: HostObservable<ReadonlyMap<SessionId, number>>
+  }
   /**
    * Resolve requester-owned copy in the current UI language.
    * @param reason - localized presentation text with an English fallback.
@@ -287,13 +291,13 @@ export interface ApprovalInjected {
   resolveReason(reason: NonNullable<ApprovalPresentationRequest['displayReason']>): string
 }
 
-/** Full props of the approval composer takeover. */
+/** Full props of the approval above the composer. */
 export type ApprovalComposerProps =
-  PropsRuntime<'conversation.composer'>
+  PropsRuntime<'conversation.composer.request'>
   & PropsRenderFactories
   & { matched: PendingApproval }
   & PropsLocale<'approval'>
-  & ApprovalInjected
+  & InjectFace<ApprovalInjected>
 
 /** Data and decisions accepted by the shared approval card. */
 export interface ApprovalCardInput {
@@ -332,6 +336,8 @@ export interface ApprovalCardInput {
   callId?: ToolCallId
   /** Caller-specific scope label; ordinary approvals use Allow once and rememberable approvals use Allow. */
   allowLabel?: string
+  /** How many other requests wait behind this one. */
+  waitingAfter?: number
   /** Whether the caller still accepts an answer. */
   canAnswer: () => boolean
   /** Grant this request with the caller's stated scope. */
