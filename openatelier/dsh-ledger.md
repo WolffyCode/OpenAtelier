@@ -3256,6 +3256,9 @@
 | 0328-H20 | `packages/client/ui-deliverables/src/client/ChangedFiles.module.css` | 改动文件卡的样式选择器照规矩写 |
 | 0328-F15 | `packages/client/ui-primitives/src/client/TerminalBlock.module.css` | 窄卡里命令单独占一行，不再被目录和按钮挤成一行一个字 |
 | 0329-F1 | `packages/client/ui-theme/src/styles/code.css` | 代码不连字：对话的代码外壳和文件编辑器共用一条规则 |
+| 0329-F2 | `packages/client/ui-primitives/src/client/markdown/TableChart.tsx` | 图表：行多时名字隔着写、太多行不给柱状图，小数写全，同名行分开 |
+| 0329-F2 | `packages/client/ui-primitives/src/client/markdown/table-data.ts` | 图表：行多时名字隔着写、太多行不给柱状图，小数写全，同名行分开 |
+| 0329-F2 | `packages/client/ui-primitives/tests/markdown-table.client.spec.tsx` | 图表：行多时名字隔着写、太多行不给柱状图，小数写全，同名行分开 |
 
 ## 删除
 

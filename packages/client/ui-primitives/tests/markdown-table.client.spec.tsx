@@ -55,6 +55,51 @@ describe('a Markdown table', () => {
     expect(within(chart).getByText('40%')).toBeTruthy()
   })
 
+  const chartOf = (head: string, rows: readonly string[]) => {
+    const { container } = render(<MarkdownText text={[head, '|---|---|', ...rows].join('\n')} labels={labels} />)
+    const words = () => [...container.querySelectorAll('[data-table-chart] text')].map(node => node.textContent)
+    return { container, words }
+  }
+
+  it('names every few rows where the names would run together, and offers no bars for a long table', () => {
+    const rows = (count: number) => Array.from({ length: count }, (_, row) => `| commit ${row} | ${row + 1} 秒 |`)
+    const long = chartOf('| 提交 | 用时 |', rows(40))
+    press('Bar chart')
+    const names = long.words().filter(word => word?.startsWith('commit'))
+    expect(names.slice(0, 2)).toEqual(['commit 0', 'commit 6'])
+    expect([...long.container.querySelectorAll('path')].every(path => !/[A-Z]-/u.test(path.getAttribute('d') ?? ''))).toBe(true)
+    cleanup()
+    const longer = chartOf('| 提交 | 用时 |', rows(41))
+    expect(screen.queryByRole('button', { name: 'Bar chart' })).toBeNull()
+    press('Line chart')
+    expect(longer.container.querySelectorAll('circle')).toHaveLength(41)
+  })
+
+  it('cuts a long row name short under the plot', () => {
+    const { words } = chartOf('| 文件 | 行 |', ['| packages/client/ui-tree/src/tree-model.ts | 12 行 |', '| b.ts | 3 行 |'])
+    press('Bar chart')
+    expect(words()).toContain('packages/clie…')
+    expect(words()).toContain('b.ts')
+  })
+
+  it('writes small numbers in full, and no digits that adding up made', () => {
+    const { words } = chartOf('| 步骤 | 用时 |', ['| a | 0.0005 秒 |', '| b | 0.001 秒 |'])
+    press('Bar chart')
+    expect(words()).toEqual(expect.arrayContaining(['0', '0.0005', '0.001']))
+    cleanup()
+    const pie = chartOf('| 步骤 | 用时 |', ['| a | 0.9 秒 |', '| b | 0.8 秒 |', '| c | 0.7 秒 |', '| d | 0.1 秒 |', '| e | 0.2 秒 |'])
+    press('Pie chart')
+    expect(pie.container.querySelector('dl')?.textContent).toContain('Other0.3 秒')
+  })
+
+  it('keeps rows of one name apart in a pie', () => {
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { container } = chartOf('| 步骤 | 用时 |', ['| 重试 | 4 秒 |', '| 重试 | 2 秒 |', '| 完成 | 1 秒 |'])
+    press('Pie chart')
+    expect(container.querySelectorAll('[data-table-chart="pie"] path')).toHaveLength(3)
+    expect(report).not.toHaveBeenCalled()
+  })
+
   it('has no actions while it is written, nor without words for them', () => {
     const view = render(<MarkdownText text={SPEED} labels={labels} streaming />)
     expect(screen.queryByRole('button')).toBeNull()
