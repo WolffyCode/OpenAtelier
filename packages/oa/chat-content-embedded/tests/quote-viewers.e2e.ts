@@ -15,7 +15,11 @@ const shots = process.env.OA_FILES_SHOTS
 const shoot = async (page: Page, name: string): Promise<void> => {
   if (shots) await page.screenshot({ path: join(shots, `选用谁-${name}.png`) })
 }
-const isColored = async (block: Locator): Promise<boolean> => await block.locator('[style*="--dsw-code-"]').count() > 0
+/** Whether a block has colors; it takes them on once it is in sight. */
+const isColored = async (block: Locator): Promise<boolean> => {
+  await block.scrollIntoViewIfNeeded()
+  return await block.locator('[style*="--dsw-code-"]').count() > 0
+}
 
 async function choose(page: Page, row: string, option: string): Promise<void> {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
