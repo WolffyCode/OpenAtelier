@@ -19,6 +19,9 @@ interface ChangedFile {
   readonly hunks: ChangesHunk[]
 }
 
+/** One turn's changes and what they add up to. */
+interface KnownTurn { readonly turn: TurnChanges; readonly files: readonly ChangedFile[] }
+
 const HUNK_HEAD = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u
 const NOTHING = '/dev/null'
 
@@ -90,7 +93,7 @@ function count(hunks: readonly ChangesHunk[], sign: '+' | '-'): number {
 
 /** Keeps what the turns of the open conversations changed. */
 export class AgentChanges implements ChangesSource {
-  private readonly turns = new Map<SessionId, Map<number, { readonly turn: TurnChanges; readonly files: readonly ChangedFile[] }>>()
+  private readonly turns = new Map<SessionId, Map<number, KnownTurn>>()
   private readonly listeners = new Set<ChangesListener>()
 
   /** @param owns - whether a Session is an agent's. */
@@ -103,7 +106,7 @@ export class AgentChanges implements ChangesSource {
    * @param turn - the changes.
    */
   record(sessionId: SessionId, seq: number, turn: TurnChanges): void {
-    const known: NonNullable<ReturnType<typeof this.turns.get>> = this.turns.get(sessionId) ?? new Map()
+    const known = this.turns.get(sessionId) ?? new Map<number, KnownTurn>()
     known.set(seq, { turn, files: changedFiles(turn) })
     this.turns.set(sessionId, known)
     this.tell(sessionId, seq)
