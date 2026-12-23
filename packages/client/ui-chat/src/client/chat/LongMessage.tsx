@@ -22,7 +22,13 @@ export function LongMessage({ children, t }: { readonly children: ReactNode; rea
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(text)
-    return () => { observer.disconnect() }
+    // A find goes to words that may stand below the cut.
+    const open = (): void => { setOpen(true) }
+    text.addEventListener('beforematch', open)
+    return () => {
+      observer.disconnect()
+      text.removeEventListener('beforematch', open)
+    }
   }, [])
   const isCut = isLong && !isOpen
   return (

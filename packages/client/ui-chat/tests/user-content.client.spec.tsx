@@ -139,6 +139,8 @@ describe('user Content Factory', () => {
     expect(isCut()).toBe(false)
     fireEvent.click(view.getByRole('button', { name: 'Show less', expanded: true }))
     expect(isCut()).toBe(true)
+    fireEvent(view.getByText('a long message'), new Event('beforematch', { bubbles: true }))
+    expect(isCut()).toBe(false)
   })
 
   it('renders prepared text directly without a row, admission markers, time, or copy controls', async () => {
