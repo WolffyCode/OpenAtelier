@@ -163,6 +163,22 @@ it('asks one after the other above the input, which takes a message for later me
   await settled()
 })
 
+it('takes the mouse on the next request after a double click on the one before', async () => {
+  const { card, page, say } = await agentDraft()
+  await say('several at once')
+  const command = card.locator('[data-approval-command]')
+  await expect.poll(() => command.innerText()).toBe('run first')
+  await card.getByRole('button', { name: 'Allow once' }).dblclick()
+  await expect.poll(() => command.innerText()).toBe('run second')
+  // Text selected by the second press crashed the page once a button inside the selection was clicked.
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('')
+  await card.locator('[data-composer-request]:not([inert])').waitFor()
+  await card.getByRole('button', { name: 'Reject' }).click()
+  await expect.poll(() => command.innerText()).toBe('run third')
+  await card.getByRole('button', { name: 'Allow once' }).click()
+  await card.getByText('Decided: yes, no, yes.').waitFor()
+})
+
 it('takes a key without showing or keeping it', async () => {
   const { page, card, say, settled } = await agentDraft({}, true)
   await resizeCard(page, card, { width: 560, height: 620 })

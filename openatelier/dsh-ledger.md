@@ -47,6 +47,8 @@
 | 0328-E2 | `packages/experimental/client-ui-sidechat/README.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
 | 0328-E2 | `packages/experimental/client-ui-sidechat/README.zh.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
 | 0328-E2 | `snapshots/web/queue-actions/layout.expected.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-G12 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 请求刚换张时按下不选中文字，免得随后点按钮时渲染进程崩掉 |
+| 0328-G12 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 刚换张时按下被拦住，输入框照常 |
 | 0328-G11 | `packages/client/ui-schedule/src/client/ScheduleTaskTab.tsx` | 任务详情抽成可以放进别处的一块，右侧栏页签和画布卡共用 |
 | 0328-G11 | `packages/client/ui-schedule/src/client/index.ts` | 登记任务详情的工厂插槽 schedule.task |
 | 0328-G10 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 批准卡比输入框两边各缩一点，离输入框近一点 |
