@@ -27,6 +27,7 @@ The OpenAtelier desktop build uses private packages for application identity, br
 | [`agent-directory-paseo`](agent-directory-paseo/README.md) | Adapts Paseo agents to the directory. |
 | [`agent-claude`](agent-claude/README.md) | Describes Claude Code to the Paseo adapter. |
 | [`agent-codex`](agent-codex/README.md) | Describes Codex to the Paseo adapter. |
+| [`change-requests`](change-requests/README.md) | Reads, merges and reruns checks of the change requests in conversations. |
 | [`identity`](identity/README.md) | Resolves channel names, data roots and the Host environment. |
 | [`paseo-runtime`](paseo-runtime/README.md) | Manages private Paseo process resources. |
 | [`ui-brand`](ui-brand/README.md) | Supplies the sidebar and blank conversation artwork and product copy. |

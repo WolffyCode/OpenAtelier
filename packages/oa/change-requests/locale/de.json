@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Merge-Anfragen",
+    "description": "Liest den Stand der Merge-Anfragen in Unterhaltungen und führt sie zusammen oder wiederholt fehlgeschlagene Prüfungen für dich."
+  }
+}
