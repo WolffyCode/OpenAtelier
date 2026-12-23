@@ -1518,6 +1518,10 @@
 | 0327-D24 | `packages/client/ui-sidebar-browser/tests/electron-frame.client.spec.ts` | 替身跟着改 |
 | 0327-D24 | `packages/client/ui-sidebar-browser/tests/electron-harness.client.ts` | 替身跟着改 |
 | 0327-D25 | `packages/client/ui-theme/tests/color-tokens.client.spec.ts` | 颜色字面量检查放行一个文件：浏览器卡照 Chrome 画的说明页的颜色 |
+| 0327-D26 | `apps/desktop/src/browser-certificates.ts` | 清过期只留一处，放行别的不再顺手清掉，连接才会照关 |
+| 0327-D26 | `apps/desktop/src/browser-guests.ts` | 同时来的请求等同一次过期检查 |
+| 0327-D26 | `apps/desktop/tests/browser-certificates.spec.ts` | 核对放行别的以后仍说得出有过期的；收尾等写盘结束 |
+| 0327-D26 | `apps/desktop/tests/browser-guests.spec.ts` | 新文件：核对关连接时请求都等着 |
 
 ## 定制
 

@@ -11,13 +11,24 @@ const TWO: CertificateCase = { ...ONE, fingerprint: 'sha256/two' }
 
 let userData: string
 let now: number
-const certificatesOf = (): BrowserCertificates => new BrowserCertificates(userData, () => now)
+let made: BrowserCertificates[]
+const certificatesOf = (): BrowserCertificates => {
+  const certificates = new BrowserCertificates(userData, () => now)
+  made.push(certificates)
+  return certificates
+}
 const recordFile = (): string => join(userData, 'desktop', 'browser-certificates.json')
 
 beforeEach(async () => {
   now = NOW
+  made = []
   userData = await mkdtemp(join(tmpdir(), 'dsh-browser-certificates-'))
-  return () => rm(userData, { recursive: true, force: true })
+  return async () => {
+    // What is over is taken out of the file behind the caller's back. Changes are saved in turn, so one more ends after it;
+    // whether it can be saved is of no concern here.
+    await Promise.allSettled(made.map(each => each.revoke('nobody.example')))
+    await rm(userData, { recursive: true, force: true })
+  }
 })
 
 it.each([
@@ -58,6 +69,18 @@ it('accepts each for a week, counted again when it is accepted again', async () 
   expect(await certificates.dropExpired()).toBe(false)
   now = NOW + ACCEPTED_FOR_MS + 1000
   expect(await certificates.hasAny(ONE.host)).toBe(false)
+})
+
+it('still tells that one is over after another was accepted', async () => {
+  const certificates = certificatesOf()
+  await certificates.accept(ONE)
+  now = NOW + ACCEPTED_FOR_MS
+  const later = { ...TWO, host: 'other.example' }
+  await certificates.accept(later)
+  expect(await certificates.isAccepted(ONE)).toBe(false)
+  // Whoever asks closes the connections made under it.
+  expect(await certificates.dropExpired()).toBe(true)
+  expect(await certificates.isAccepted(later)).toBe(true)
 })
 
 it('does not accept for longer than a week when the clock is set back', async () => {

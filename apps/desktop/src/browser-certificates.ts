@@ -122,10 +122,13 @@ export class BrowserCertificates {
     return ((await this.read()).get(host) ?? []).filter(each => this.isValid(each))
   }
 
-  /** Change the record, without what is over, and save it; the changes come one after the other. */
+  /**
+   * Change the record and save it; the changes come one after the other. What is over stays in it: only
+   * {@link dropExpired} takes that out, as it alone has the connections made under it closed.
+   */
   private change(edit: (known: Map<string, readonly Accepted[]>) => void): Promise<void> {
     const save = async (): Promise<void> => {
-      const next = this.valid(await this.read())
+      const next = new Map(await this.read())
       edit(next)
       await mkdir(dirname(this.path), { recursive: true, mode: 0o700 })
       await writeFileAtomic(this.path, `${JSON.stringify({ version: 2, hosts: Object.fromEntries(next) }, null, 2)}\n`, { mode: 0o600 })

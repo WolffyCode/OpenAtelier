@@ -45,6 +45,8 @@ export class DesktopBrowserGuests {
   private readonly leases = new Map<DesktopBrowserLeaseId, GuestLease>()
   /** When each application window was last pressed, by the clock of `performance.now()`. */
   private readonly pressedAt = new WeakMap<WebContents, number>()
+  /** While what is over is being ended: every request made meanwhile waits for it. */
+  private ending: Promise<void> | undefined
 
   /**
    * @param hostUrl - current authenticated DSH Host, which guests cannot request.
@@ -299,13 +301,20 @@ export class DesktopBrowserGuests {
     return guest === undefined || guest.isDestroyed() ? undefined : certificateHostOf(guest.getURL())
   }
 
-  /** A connection made under an acceptance is used again without asking, so it must not outlive the acceptance. */
+  /**
+   * A connection made under an acceptance is used again without asking, so it must not outlive the acceptance. One that
+   * is in use stays until its page is left, as in Chrome.
+   */
   private async endConnections(): Promise<void> {
     await Promise.all([...this.partitions.values()].map(partition => partition.session.closeAllConnections()))
   }
 
-  private async endExpired(): Promise<void> {
-    if (await this.certificates.dropExpired()) await this.endConnections()
+  private endExpired(): Promise<void> {
+    const end = async (): Promise<void> => {
+      if (await this.certificates.dropExpired()) await this.endConnections()
+    }
+    this.ending ??= end().finally(() => { this.ending = undefined })
+    return this.ending
   }
 
   private configureSession(browserSession: Session): void {
