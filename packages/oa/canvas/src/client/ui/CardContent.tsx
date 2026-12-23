@@ -110,11 +110,14 @@ export function ComponentContent({ record, isOnlyTab, context }: {
   }
   const readOnly = isReadOnly(status) ? status : undefined
   const guards = readOnly === undefined ? {} : readOnlyGuards()
+  const isOffline = readOnly?.kind === 'offline'
+  // A body that says so itself keeps its look: what was typed in it stays to be read.
+  const isStale = isOffline && !type.saysOffline
   return <div className={css.body} data-oa-card-body='' data-oa-read-only={readOnly?.kind}>
-    <div ref={followScrolling} className={`${css.content} ${QUIET_SCROLL_CLASS}`} data-stale={readOnly?.kind === 'offline' ? '' : undefined} {...guards}>
+    <div ref={followScrolling} className={`${css.content} ${QUIET_SCROLL_CLASS}`} data-stale={isStale ? '' : undefined} {...guards}>
       <MountedBody record={record} implementation={type.implementation} context={context} />
     </div>
-    {readOnly !== undefined && !(readOnly.kind === 'offline' && type.saysOffline === true) && <ReadOnlyStrip componentId={record.id} status={readOnly} context={context} />}
+    {readOnly !== undefined && (!isOffline || isStale) && <ReadOnlyStrip componentId={record.id} status={readOnly} context={context} />}
     {status?.kind === 'loading' && <StatusSkeleton tone='loading' />}
   </div>
 }

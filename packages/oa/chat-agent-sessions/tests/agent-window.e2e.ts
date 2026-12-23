@@ -840,12 +840,15 @@ it('lets a command through from now on with the rule in sight, and carries out o
   await say('plan the change again')
   await card.getByRole('combobox', { name: 'Ways to allow' }).waitFor()
   expect(await card.getByRole('combobox', { name: 'Ways to allow' }).inputValue()).toBe('ask')
+  // A request this soon after the last one takes no answer for a moment.
+  await card.locator('[data-composer-request]:not([inert])').waitFor()
   await card.locator('[data-approval-scroll]').focus()
   await page.keyboard.press('Enter')
   await card.getByText('The plan is carried out in ask.').waitFor()
   await settled()
   // A mode that never asks is confirmed first, and a second Enter does not do that.
   await say('plan the change once more')
+  await card.locator('[data-composer-request]:not([inert])').waitFor()
   await card.getByRole('combobox', { name: 'Ways to allow' }).selectOption('free')
   await card.locator('[data-approval-scroll]').focus()
   await page.keyboard.press('Enter')
