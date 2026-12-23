@@ -1,6 +1,8 @@
 /* The code frame with a command for its heading: the run state sits in a gutter the output lines up with. */
 .block {
   --dsl-terminal-gutter: 30px;
+
+  container-type: inline-size;
 }
 
 .block > [data-code-block-banner] {
@@ -110,6 +112,35 @@
 
 .block [aria-expanded] {
   padding-inline-start: var(--dsl-terminal-gutter);
+}
+
+/* In a narrow card the directory and the actions leave the command no room, so it gets a line of its own. */
+@container (max-width: 520px) {
+  .block:not([data-code-closed]) > [data-code-block-banner] {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .block:not([data-code-closed]) > [data-code-block-banner] > :first-child,
+  .block:not([data-code-closed]) .prompt {
+    display: contents;
+  }
+
+  .block:not([data-code-closed]) .cwd {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 3px 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .block:not([data-code-closed]) .command {
+    flex: 1 0 100%;
+    order: 1;
+    max-height: 126px;
+    overflow: auto;
+  }
 }
 
 .empty {
