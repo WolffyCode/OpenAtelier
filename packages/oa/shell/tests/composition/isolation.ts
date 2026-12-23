@@ -1,9 +1,9 @@
 /** Offline web-profile fixture for headless canvas tests. */
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve, sep } from 'node:path'
+import { delimiter, join, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { initProfile, loadOverlayPatches, PROFILES_DIR } from '@deepseek-ai/dsh-app-boot'
 import { PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
@@ -19,6 +19,23 @@ const modelKey = 'canvas-fixture-key'
 const webAnnouncement = 'dsh web: '
 const deploymentPatch = 'openatelier.patch.yml'
 
+/**
+ * Stand in for the command-line tools of the code hosts, found before any that are installed, so no suite uses the
+ * sign-ins of whoever runs it. They say that nobody is signed in; a suite that shows change requests writes its own there.
+ * @param home - the isolated home.
+ * @returns their folder.
+ */
+function codeHostTools(home: string): string {
+  const folder = join(home, 'code-host-tools')
+  mkdirSync(folder)
+  for (const tool of ['gh', 'glab']) {
+    const path = join(folder, tool)
+    writeFileSync(path, `#!/bin/sh\necho "To get started, please run: ${tool} auth login" >&2\nexit 4\n`)
+    chmodSync(path, 0o755)
+  }
+  return folder
+}
+
 /** Create a fresh environment for one test, reusable across its Host restarts.
  * @returns Isolated home, documents and application data with no inherited credentials.
  */
@@ -30,7 +47,7 @@ export function isolatedEnvironment() {
   const paths = desktopPaths(identity, home, join(home, 'data'))
   const branding = localClientBranding({})
   const env: NodeJS.ProcessEnv = {
-    HOME: home, PATH: process.env.PATH, DSH_AGENTS_HOME: join(home, 'agents'), ...branding,
+    HOME: home, PATH: [codeHostTools(home), process.env.PATH].join(delimiter), DSH_AGENTS_HOME: join(home, 'agents'), ...branding,
   }
   // As the application does before anything writes there: the private root and its channel marker.
   initializeDesktopRoot(identity, paths, branding.DSH_CLIENT_PRODUCT_VERSION)

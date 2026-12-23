@@ -70,6 +70,13 @@
 | 0332-D1 | `packages/api/session-controller/src/client/contract/session.ts` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
 | 0332-D1 | `packages/api/session-controller/src/client/contract/snapshot.ts` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
 | 0332-D1 | `packages/client/ui-conversation/src/client/contract/input.ts` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0329-R2 | `apps/desktop-host/package.json` | 装上合并请求的主机包和 forge 查、写的三个包 |
+| 0329-R2 | `apps/desktop/scripts/prepare-package-set.ts` | 打包带上合并请求的主机包 |
+| 0329-R2 | `scripts/verify-default-product-isolation.ts` | 合并请求卡要用 forge 查和合并，主人定过规矩冲突按我们的来，所以点名放行 forge 三个包和它们的可选依赖 forge-session；实验包里其他的、forge 的界面包照旧拦 |
+| 0329-R2 | `scripts/gen-cordis-catalog.ts` | 登记合并请求服务的说明在哪 |
+| 0329-R2 | `scripts/verify-package-readme-model-experience.ts` | 登记合并请求包不碰模型输入 |
+| 0329-R2 | `tsconfig.base.json` | 合并请求包的类型路径 |
+| 0329-R2 | `tsconfig.host.json` | 合并请求包进主机类型检查 |
 | 0328-E11 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 用户消息那一行开三个样式变量（对齐、最宽、要不要操作行），子 agent 只读卡里“主对话交给它的事”才能整宽排 |
 | 0328-E4 | `packages/client/ui-chat/src/chat-settings.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
 | 0328-E4 | `packages/client/ui-chat/src/client/apply.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
@@ -3750,6 +3757,10 @@
 | 0332-D1 | `packages/client/ui-conversation/README.i18n.yaml` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
 | 0332-D1 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成提前显示消息的会话接口 |
 | 0329-W1 | `pnpm-lock.yaml` | 流程图卡排位置用的 @dagrejs/dagre 3.1.5（带 @dagrejs/graphlib 4.1.0） |
+| 0329-R2 | `docs/config-catalog.md` | 重新生成：合并请求包 |
+| 0329-R2 | `docs/config-catalog.zh.md` | 重新生成：合并请求包 |
+| 0329-R2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 重新生成：合并请求包 |
+| 0329-R2 | `pnpm-lock.yaml` | 合并请求包的依赖 |
 | 0328-G11 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成：画布组件正文多了定时任务详情 |
 | 0328-G11 | `pnpm-lock.yaml` | 打开桥依赖定时任务的两个包 |
 | 0328-G8 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成：请求插槽、收尾和分隔行的操作位、计划那行 |

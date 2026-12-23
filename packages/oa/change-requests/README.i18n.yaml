@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/oa/change-requests/README.md
+/:
+  en: b0ea15bc01299174
+  zh: a29b5c73ef5a93f3
+/openatelier-change-requests:
+  en: 8fe16c2bbaaf5283
+  zh: 1273faa9dad74eb0
+/openatelier-change-requests/summary:
+  en: cb81c9b90867361c
+  zh: ad33f3f484fed7af
+/openatelier-change-requests/table-of-contents:
+  en: 122f0d41696980b1
+  zh: 7f47415caa2bfd4d
+/openatelier-change-requests/use-this-package:
+  en: d1730224f3146e49
+  zh: 9df77e8c1cf9861e
+/openatelier-change-requests/understand-the-implementation:
+  en: 4f66dbe49629fed1
+  zh: 78bbee69804c0966
+/openatelier-change-requests/model-experience:
+  en: 42bd45a8226a7381
+  zh: 4f192fbcc3d95e8e
+/openatelier-change-requests/model-experience/kv-cache-effect:
+  en: 60835eca1cee4e0e
+  zh: 3b5579ceccd5b5e7
+/openatelier-change-requests/known-limitations-and-deferred-work:
+  en: 1fce2caff03a2cfa
+  zh: 3559a3ebeaf362ab
+/openatelier-change-requests/known-limitations-and-deferred-work/dev-note:
+  en: bf4c23234b8950aa
+  zh: 80e2029bad92623d

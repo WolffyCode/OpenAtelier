@@ -147,6 +147,15 @@
       name: '@openatelier/agent-claude'
     - id: oa-agent-codex
       name: '@openatelier/agent-codex'
+    # 对话里的合并请求：只要 forge 查和写的那三个包，不要它们的界面，也不要按 DeepSeek 对话记合并请求的那个。
+    - id: oa-forge
+      name: '@deepseek-ai/dsh-experimental-forge'
+    - id: oa-forge-github
+      name: '@deepseek-ai/dsh-experimental-forge-github'
+    - id: oa-forge-gitlab
+      name: '@deepseek-ai/dsh-forge-gitlab'
+    - id: oa-change-requests
+      name: '@openatelier/change-requests'
     - id: oa-shell
       name: '@openatelier/shell'
     - id: oa-canvas
