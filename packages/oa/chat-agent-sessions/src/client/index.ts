@@ -18,7 +18,7 @@ import remote from '@openatelier/agent-directory/remote'
 import type { AccountLimit, AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
 import type { FilePickerService, PickOptions } from '@openatelier/file-picker/client/contract'
 import type {} from '@openatelier/hosts/client/contract'
-import type {} from '@openatelier/settings/client'
+import { SETTINGS_PAGES } from '@openatelier/settings/client/contract'
 import { AgentDock, type AgentDockInjected } from './dock/AgentDock.tsx'
 import { EndingActions, GoOnWriting, type EndingAction, type EndingActionsInjected } from './endings/EndingActions.tsx'
 import { ownCommands } from './directory/actions.ts'
@@ -337,9 +337,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       }),
     }, ExtensionsSection))
     scope.inject(['settingsPanel'], (settings) => {
-      const open = (): void => { settings.settingsPanel.open(EXTENSIONS_SECTION) }
+      const pages = { plugins: SETTINGS_PAGES.agentPluginsInstalled, memory: SETTINGS_PAGES.models } as const
       for (const action of ['plugins', 'memory'] as const) {
-        settings.effect(() => sessions.commands.register(action, open), `agent-sessions: ${action} command`)
+        settings.effect(() => sessions.commands.register(action, () => { settings.settingsPanel.open(pages[action]) }),
+          `agent-sessions: ${action} command`)
       }
     })
     const limits = async (session: SessionId): Promise<readonly AccountLimit[] | undefined> => {

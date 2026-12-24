@@ -1,11 +1,24 @@
 // @vitest-environment jsdom
-import { act, fireEvent, screen, within } from '@testing-library/react'
-import { expect, it, onTestFinished, vi } from 'vitest'
+/** The settings as the user has them: the gear, the keys, the tree, the page shown and the first-run steps. */
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
-import type { ShortcutCatalogEntry, ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import type { ShortcutCatalogEntry, ShortcutCommand, ShortcutCommandId, ShortcutGesture } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { HostLinkStatus } from '@openatelier/hosts/client/contract'
+import { SETTINGS_PAGES } from '../src/contract.ts'
 import { apply, inject } from '../src/client/index.ts'
+
+const HOST_ID = 'host-1'
+
+type ModalKeys = (gesture: ShortcutGesture) => (() => void) | undefined
+
+beforeEach(() => {
+  window.localStorage.clear()
+  // jsdom plays no animations: the panel has none to wait for as it leaves.
+  Element.prototype.getAnimations = () => []
+})
 
 async function mountPanel(allowed = true) {
   const runtime = await SlotTestRuntime.create()
@@ -14,30 +27,24 @@ async function mountPanel(allowed = true) {
   const locale = new LocaleRuntime(ctx)
   ctx.provide('locale', locale)
   slots.installLocale(locale)
-  const copy = { title: 'Settings', close: 'Close', 'shortcut.open': 'Open settings' }
-  locale.register('settings', 'en', copy)
   const unregister = vi.fn()
   const register = vi.fn((_command: ShortcutCommand) => unregister)
+  const registerModalKeys = vi.fn((_modal: string, _keys: ModalKeys) => () => {})
   const catalog = createSnapshotStore<readonly ShortcutCatalogEntry[]>([openEntry(['⌘', ','])])
-  ctx.provide('shortcuts', { register, catalog } as never)
+  ctx.provide('shortcuts', { register, registerModalKeys, catalog, platform: 'macos' } as never)
+  const status = createSnapshotStore<HostLinkStatus>({ state: 'connected', since: 0 })
+  ctx.provide('hosts', { local: HOST_ID, list: createSnapshotStore([{ id: HOST_ID, name: 'Studio Mac', isLocal: true }]) } as never)
+  ctx.provide('hostStatus', { local: { status, reconnect: () => {} }, of: () => undefined } as never)
   const grant = vi.spyOn(ctx.remoteAccess, 'whenAccess')
   if (!allowed) grant.mockImplementation(() => () => {})
   await runtime.declare({
     'oa.shell.bar.button': { kind: 'list', scope: 'root' },
     'shell.overlay': { kind: 'list', scope: 'root' },
   })
-  slots.registerFactory({
-    name: 'settings.section.view', scope: 'root',
-    children: { 'settings.section': { kind: 'list', scope: 'root' } },
-  }, ({ id, close, renderSlot }) => renderSlot('settings.section', { close }, { only: id }))
-  slots.register({ name: 'settings.section', id: 'models', label: 'Models', order: 10 },
-    ({ close }) => <button onClick={close}>Save model</button>)
-  slots.register({ name: 'settings.section', id: 'general', label: 'General', order: 0 },
-    () => <p>Preferences</p>)
   const plugin = await runtime.mount({ apply, inject })
   runtime.renderSlot('oa.shell.bar.button', { edge: 'top' })
   runtime.renderSlot('shell.overlay', {})
-  return { ctx, runtime, plugin, register, unregister, grant, catalog }
+  return { ctx, runtime, plugin, register, registerModalKeys, unregister, grant, catalog, status }
 }
 
 /** The catalog row of the open command, bound to the given keys. */
@@ -47,6 +54,16 @@ function openEntry(keys: readonly string[]): ShortcutCatalogEntry {
     binding: null, modified: false, conflicts: [], issue: null,
   }
 }
+
+const openPanel = () => { fireEvent.click(screen.getByRole('button', { name: 'Settings' })) }
+const panel = () => screen.getByRole('dialog', { name: 'Settings' })
+const row = (name: string) => within(panel()).getByRole('treeitem', { name })
+const isShown = (name: string) => within(panel()).queryByRole('treeitem', { name }) !== null
+/** The path over the page, without the arrows between its steps. */
+const path = () => within(panel()).getAllByRole('listitem').map(step => step.textContent)
+const content = () => panel().querySelector('[data-oa-settings-page]')
+const gone = () => waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+const press = (key: string) => { fireEvent.keyDown(document.activeElement ?? document.body, { key }) }
 
 it('names the gear and its effective keys in a tooltip, following a rebinding', async () => {
   const { catalog } = await mountPanel()
@@ -59,25 +76,106 @@ it('names the gear and its effective keys in a tooltip, following a rebinding', 
   expect(screen.getByRole('tooltip', { name: 'Settings ⌘ ⇧ S' })).toBeTruthy()
 })
 
-it('opens general first, renders the selected plugin, resumes it and allows direct navigation', async () => {
-  const { ctx } = await mountPanel()
-  const gear = screen.getByRole('button', { name: 'Settings' })
-  fireEvent.click(gear)
-  const dialog = screen.getByRole('dialog', { name: 'Settings' })
-  expect(dialog.getAttribute('aria-modal')).toBe('true')
-  expect(dialog.dataset.shortcutModal).toBe('settings')
-  expect(within(dialog).getByText('Preferences')).toBeTruthy()
-  const rows = within(dialog).getByRole('navigation')
-  expect(within(rows).getAllByRole('button').map(row => row.textContent)).toEqual(['General', 'Models'])
-  fireEvent.click(within(rows).getByText('Models'))
-  fireEvent.click(screen.getByText('Save model'))
-  expect(screen.queryByRole('dialog')).toBeNull()
-  fireEvent.click(gear)
-  expect(screen.getByText('Save model')).toBeTruthy()
-  act(() => { ctx.settingsPanel.open('general') })
-  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-  act(() => { ctx.settingsPanel.open('models') })
-  expect(screen.getByText('Save model')).toBeTruthy()
+it('opens on a blank general page, turns pages, and comes back to the last one', async () => {
+  await mountPanel()
+  openPanel()
+  expect(panel().getAttribute('aria-modal')).toBe('true')
+  expect(panel().dataset.shortcutModal).toBe('settings')
+  expect(document.activeElement).toBe(row('General'))
+  expect(path()).toEqual(['System', 'General'])
+  expect(content()?.textContent).toBe('')
+  fireEvent.click(row('Fonts'))
+  expect(row('Fonts').getAttribute('aria-selected')).toBe('true')
+  expect(path()).toEqual(['System', 'Appearance', 'Fonts'])
+  fireEvent.click(within(panel()).getByRole('button', { name: 'Appearance' }))
+  expect(path()).toEqual(['System', 'Appearance'])
+  fireEvent.click(within(panel()).getByRole('button', { name: 'Back to canvas' }))
+  await gone()
+  openPanel()
+  expect(row('Appearance').getAttribute('aria-selected')).toBe('true')
+})
+
+it('names the host in the tree and the path, and says how its link is doing', async () => {
+  const { status } = await mountPanel()
+  openPanel()
+  fireEvent.click(row('Overview'))
+  expect(path()).toEqual(['Host · Studio Mac', 'Overview'])
+  expect(within(panel()).getByText('On this host')).toBeTruthy()
+  expect(isShown('Host, Studio Mac, connected')).toBe(true)
+  act(() => { status.set({ state: 'failed', since: 0, atStart: false }) })
+  expect(isShown('Host, Studio Mac, unreachable')).toBe(true)
+})
+
+it('folds by the arrow of a page and by a group, and keeps the page shown', async () => {
+  await mountPanel()
+  openPanel()
+  const arrow = row('Appearance').firstElementChild
+  if (arrow === null) throw new Error('no arrow')
+  fireEvent.click(arrow)
+  expect(row('Appearance').getAttribute('aria-expanded')).toBe('false')
+  expect(isShown('Fonts')).toBe(false)
+  fireEvent.click(row('Components'))
+  expect(isShown('File tree')).toBe(false)
+  expect(path()).toEqual(['System', 'General'])
+})
+
+it('walks the tree by the keyboard', async () => {
+  await mountPanel()
+  openPanel()
+  press('ArrowDown')
+  expect(document.activeElement).toBe(row('New canvas mode'))
+  press('ArrowLeft')
+  expect(document.activeElement).toBe(row('General'))
+  press('ArrowLeft')
+  expect(isShown('New canvas mode')).toBe(false)
+  press('ArrowRight')
+  press('ArrowRight')
+  press('Enter')
+  expect(path()).toEqual(['System', 'General', 'New canvas mode'])
+  press('Home')
+  press(' ')
+  expect(isShown('General')).toBe(false)
+  press('End')
+  expect(document.activeElement).toBe(within(panel()).getAllByRole('treeitem').at(-1))
+})
+
+it('finds a page by its name, and lets Escape clear the search before it closes', async () => {
+  const { registerModalKeys } = await mountPanel()
+  openPanel()
+  const [modal, keys] = registerModalKeys.mock.calls[0]!
+  expect(modal).toBe('settings')
+  const gesture = {
+    code: 'KeyF', meta: true, control: false, alt: false, shift: false, repeat: false, composing: false, defaultPrevented: false,
+  }
+  expect(keys({ ...gesture, shift: true })).toBeUndefined()
+  act(() => { keys(gesture)?.() })
+  const field = within(panel()).getByRole('searchbox', { name: 'Search settings' })
+  expect(document.activeElement).toBe(field)
+  fireEvent.change(field, { target: { value: 'model' } })
+  expect(within(panel()).getAllByRole('treeitem').map(item => item.getAttribute('aria-label'))).toEqual(['Host, Studio Mac, connected', 'Models and CLIs'])
+  expect(row('Models and CLIs').querySelector('mark')?.textContent).toBe('Model')
+  press('Enter')
+  expect(path()).toEqual(['Host · Studio Mac', 'Models and CLIs'])
+  expect(document.activeElement).toBe(row('Models and CLIs'))
+  expect(isShown('About')).toBe(true)
+  fireEvent.change(field, { target: { value: 'proxy' } })
+  expect(within(panel()).getByRole('status').textContent).toBe('No results for “proxy”')
+  field.focus()
+  press('Escape')
+  expect((field as HTMLInputElement).value).toBe('')
+  press('Escape')
+  await gone()
+})
+
+it('draws the page a plugin lists and fills, with the host shown and the way to close', async () => {
+  const { ctx, runtime } = await mountPanel()
+  act(() => {
+    ctx.settingsPanel.registerPage({ id: 'fixture', group: 'components', icon: 'g-note', label: () => 'Fixture' })
+    runtime.slots.register({ name: 'oa.settings.page', key: 'fixture' }, ({ hostId, close }) => <button onClick={close}>{hostId}</button>)
+    ctx.settingsPanel.open('fixture')
+  })
+  fireEvent.click(within(content() as HTMLElement).getByText(HOST_ID))
+  await gone()
 })
 
 it('publishes no panel or commands without settings access', async () => {
@@ -99,17 +197,32 @@ it('routes the menu and shortcuts through the same modal and releases registrati
   const open = resolve(null)
   if (open.status !== 'handled') throw new Error('Menu command unavailable')
   act(() => { open.run() })
-  expect(screen.getByRole('dialog')).toBeTruthy()
+  expect(panel()).toBeTruthy()
   const toggle = resolve('settings')
   if (toggle.status !== 'handled') throw new Error('Settings toggle unavailable')
   act(() => { toggle.run() })
-  expect(screen.queryByRole('dialog')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+  await gone()
+  openPanel()
   await plugin.dispose()
   expect(unregister).toHaveBeenCalledTimes(1)
   expect(ctx.get('settingsPanel')).toBeUndefined()
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.queryByRole('button')).toBeNull()
+})
+
+it('takes neither presses nor keys while it leaves', async () => {
+  let finish = () => {}
+  const finished = new Promise<void>((resolve) => { finish = resolve })
+  await mountPanel()
+  openPanel()
+  Element.prototype.getAnimations = () => [{ finished } as never]
+  press('Escape')
+  const leaving = screen.getByRole('dialog', { name: 'Settings' })
+  expect(leaving.closest('[inert]')).not.toBeNull()
+  expect(leaving.getAttribute('aria-modal')).toBeNull()
+  expect(leaving.dataset.shortcutModal).toBeUndefined()
+  finish()
+  await gone()
 })
 
 it('shows onboarding in order only when ready with no command target or a blank target', async () => {
@@ -133,12 +246,12 @@ it('shows onboarding in order only when ready with no command target or a blank 
       }}>Configure</button>)
   })
   expect(screen.queryByText('Configure')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+  openPanel()
   await sessions.updateSummary(sessionId, { blank: true })
-  expect(screen.queryByRole('dialog')).toBeNull()
+  await gone()
   fireEvent.click(screen.getByText('Configure'))
   expect(screen.getByText('Last')).toBeTruthy()
-  fireEvent.click(screen.getByText('Save model'))
+  expect(content()?.getAttribute('data-oa-settings-page')).toBe(SETTINGS_PAGES.models)
   await sessions.updateSummary(sessionId, { blank: false })
   expect(screen.queryByText('Last')).toBeNull()
   const ready = sessions.list.getSnapshot()

@@ -1,0 +1,110 @@
+/**
+ * Browser contract of the settings: the pages listed at the left of the panel, and the slot a page's content is drawn
+ * in. A page is listed by {@link SettingsPanelService.registerPage}; whoever owns its settings then fills it by
+ * registering `oa.settings.page` under the same id. A listed page nobody fills is blank.
+ * @module @openatelier/settings/client/contract
+ */
+import type { HostId } from '@openatelier/hosts/client/contract'
+import type { IconName } from '@openatelier/ui-brand/client/icons'
+
+/** The slot of a page's content, keyed by the page's id. */
+export const SETTINGS_PAGE_SLOT = 'oa.settings.page'
+
+/** The ids of the built-in pages, for whoever fills one or opens the settings on it. */
+export const SETTINGS_PAGES = {
+  general: 'general',
+  newCanvasMode: 'general.new-canvas-mode',
+  reminders: 'general.reminders',
+  appearance: 'appearance',
+  fonts: 'appearance.fonts',
+  barIcons: 'appearance.bar-icons',
+  shortcuts: 'shortcuts',
+  uiPlugins: 'ui-plugins',
+  uiPluginsInstalled: 'ui-plugins.installed',
+  uiPluginsMarket: 'ui-plugins.market',
+  about: 'about',
+  chat: 'chat',
+  files: 'files',
+  chatCards: 'chat-cards',
+  hostOverview: 'host-overview',
+  models: 'models',
+  agentPlugins: 'agent-plugins',
+  agentPluginsInstalled: 'agent-plugins.installed',
+  agentPluginsMarket: 'agent-plugins.market',
+} as const
+
+/** The three groups of pages, in the order they are listed. Pages of plugins belong to `components`. */
+export const SETTINGS_GROUPS = ['system', 'components', 'host'] as const
+/** One group of pages. */
+export type SettingsGroup = typeof SETTINGS_GROUPS[number]
+
+/** Where what a page sets is kept: on this computer, once for every host, or on the host shown. */
+export type SettingsScope = 'device' | 'everywhere' | 'host'
+
+interface ListedPage {
+  /** Unique among all pages; the key its content is registered under. */
+  readonly id: string
+  /** The page's name in the interface language, read again when the language changes. */
+  readonly label: () => string
+  /** Pages under the same one are listed by this, then as they were registered; 0 when left out. */
+  readonly order?: number
+}
+
+/** A page listed right under a group. */
+export interface SettingsTopPage extends ListedPage {
+  readonly group: SettingsGroup
+  readonly parent?: undefined
+  readonly icon: IconName
+  /** Where the page and those under it keep what they set; the host for the `host` group, else this computer. */
+  readonly scope?: SettingsScope
+  /** The page has nothing of its own: opening it opens the first page under it. */
+  readonly opensFirstChild?: boolean
+}
+
+/** A page listed under another one, which is not listed itself until that one is. */
+export interface SettingsSubPage extends ListedPage {
+  readonly parent: string
+}
+
+/** One page of the settings. */
+export type SettingsPage = SettingsTopPage | SettingsSubPage
+
+/** What the panel hands the content of a page. */
+export interface SettingsPageProps {
+  /** The host whose settings the panel shows; a page of the `host` group reads and writes that host's. */
+  readonly hostId: HostId
+  /** Close the settings. */
+  readonly close: () => void
+}
+
+/** `ctx.settingsPanel`, there while this window may read the settings. */
+export interface SettingsPanelService {
+  /**
+   * Open the settings, or turn the open panel to a page.
+   * @param pageId - the page; the one shown last when left out. A page not listed yet is shown once it is.
+   */
+  open(pageId?: string): void
+  /**
+   * List a page.
+   * @param page - what is listed; an id that is there already throws `OA_SETTINGS_PAGE_EXISTS`.
+   * @returns take it away again.
+   */
+  registerPage(page: SettingsPage): () => void
+}
+
+/** The service name of {@link SettingsPanelService}. */
+export const SETTINGS_PANEL_SERVICE = 'settingsPanel'
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** The settings panel, provided by `@openatelier/settings`. */
+    settingsPanel: SettingsPanelService
+  }
+}
+
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+  interface SlotMap {
+    /** The content of one settings page. Register under the page's id; without a registration the page is blank. */
+    'oa.settings.page': { kind: 'keyed'; scope: 'root'; owner: SettingsPageProps }
+  }
+}

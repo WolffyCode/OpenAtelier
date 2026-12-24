@@ -7,7 +7,7 @@ import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
   cards, editor, focus, reply, verifyBoot, openCanvas, newChat, addSecondCard, say, headerPoint, storedRecord, VIEW_SAVED_TIMEOUT_MS,
-  sessionsButton, placeBarButtons, type ProbeCanvasCommand,
+  sessionsButton, placeBarButtons, openSettingsSection, type ProbeCanvasCommand,
 } from './support/composition-window.ts'
 
 /** A beat after the rows stop sliding, for the browser to hit-test the row now under a resting pointer. */
@@ -314,9 +314,7 @@ it('routes the first credential through Settings to the keyed loopback model', a
   await newChat(page)
   await say(page, 'before credentials')
   await page.getByText(/This model needs credentials/).first().waitFor()
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  const panel = page.locator('[data-shortcut-modal=settings]')
-  await panel.getByText('Models', { exact: true }).click()
+  const panel = await openSettingsSection(page, 'models')
   expect(model.requests()).toEqual([])
   await panel.getByLabel('API key', { exact: true }).waitFor()
   await panel.getByLabel('API key', { exact: true }).fill('wrong-key')

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-这个私有浏览器插件在画布上方的对话框里显示各插件登记的设置分区。
+这个私有浏览器插件在画布上方的面板里列出设置的各页。每一页的内容由管那些设置的插件来画。
 
 ## 目录
 
@@ -22,14 +22,32 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-本包提供浏览器服务 `ctx.settingsPanel`。注入 `settingsPanel` 后调用 `open('models')` 可直接配置模型。栏上的齿轮和 `settings.open` 命令打开本窗口上次查看的分区，首次打开「常规」。服务、命令和齿轮都需要 `settings/describe` 权限。
+本包提供浏览器服务 `ctx.settingsPanel`，类型和页的编号从 `./client/contract` 引入。注入 `settingsPanel` 后调用 `open(SETTINGS_PAGES.models)` 可打开某一页。栏上的齿轮和 `settings.open` 命令回到本窗口上次看的那一页，首次打开「通用」。服务、命令和齿轮都需要 `settings/describe` 权限。
+
+给内置的页填内容，用页的编号作 `key` 登记插槽 `oa.settings.page`。要加一页，再把它列出来：
+
+```ts ignore-check
+export const inject = ['slots', 'settingsPanel']
+
+export function apply(ctx: Context): void {
+  ctx.effect(() => ctx.settingsPanel.registerPage({
+    id: 'example.browser', group: 'components', icon: 'g-globe', label: () => t('settings.title'),
+  }), 'browser: settings page')
+  ctx.slots.inject('oa.settings.page', () => ctx.slots.register({ name: 'oa.settings.page', key: 'example.browser' }, BrowserSettings))
+}
+```
+
+- 页归一个组（`group`），或归组下面的某一页（`parent`）。插件的页放进 `components`。
+- 组件收到 `hostId`（正在看哪台主机的设置）和 `close`。
+- `scope` 说明这一页的设置存在哪：`device`、`everywhere` 或 `host`。`host` 组的页默认 `host`，其余默认 `device`；子页跟着上一级。
+- `opensFirstChild` 标明这一页自己没有内容。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-对话框按 `settings.section` 登记的顺序值排列分区，通过 `settings.section.view` 展示选中的编辑器。各插件自行绘制编辑器并保存修改。关闭命令优先收起设置对话框。
+`SettingsModel` 管着有哪些页、正在看哪一页、哪些行收着、在搜什么，对外只给一份视图，面板照着画。内置的页跟插件的页用同一个办法登记（`pages.ts`）。没人填的页是空白的。收着的行记在这个浏览器的存储里。
 
-会话列表就绪后，如果命令没有目标或目标是空白会话，外壳按顺序展示 `settings.onboarding` 中的引导步骤。各步骤自行决定何时显示和完成。
+会话列表就绪后，如果命令没有目标或目标是空白会话，本包按顺序展示 `settings.onboarding` 中的引导步骤。各步骤自行决定何时显示和完成，要打开某一页时用 DSH 的分区编号。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -43,7 +61,10 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 分区选择只保留到权限撤销或插件卸载。
+- 内置的页都还是空白。登记在 `settings.section` 的编辑器仍然加载，但在对应的页接手之前没有入口。
+- 面板只显示本机。
+- 窗口窄于 900 像素时，树只剩页的图标，子页要放宽窗口才能打开。
+- 正在看哪一页只保留到权限撤销或插件卸载。
 
 <a id="dev-note"></a>
 ### 开发备注

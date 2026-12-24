@@ -589,6 +589,7 @@ const commands = [
   { name: 'context', aliases: [], description: 'Show what fills the context', kind: 'command', runner: 'agent' },
   { name: 'effort', aliases: [], description: 'Set how much the model thinks', input: { hint: '<level>' }, kind: 'command', runner: 'app', action: 'effort' },
   { name: 'export', aliases: [], description: 'Nobody carries this out', kind: 'command', runner: 'app', action: 'export' },
+  { name: 'memory', aliases: [], description: 'Edit the instructions', kind: 'command', runner: 'app', action: 'memory' },
   { name: 'model', aliases: [], description: 'Choose the model', input: { hint: '<model>' }, kind: 'command', runner: 'app', action: 'model' },
   { name: 'plugins', aliases: [], description: 'Manage plugins', kind: 'command', runner: 'app', action: 'plugins' },
   { name: 'plan', aliases: [], description: 'Plan first', input: { hint: '[what]' }, kind: 'command', runner: 'app', action: 'plan' },

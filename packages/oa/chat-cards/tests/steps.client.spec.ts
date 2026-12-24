@@ -1,4 +1,5 @@
 import { it, expect } from 'vitest'
+import type {} from '../src/client/cards/steps/locales.ts'
 import { readSteps } from '../src/client/cards/steps/Steps.tsx'
 import { readPair } from '../src/client/cards/compare/Compare.tsx'
 import { ChatCardRegistry } from '../src/client/model/registry.ts'

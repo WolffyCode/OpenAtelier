@@ -1858,6 +1858,8 @@
 | 变更号 | 路径 | 用途 |
 |---|---|---|
 | 0336-D1 | `tsconfig.base.json` | 在宿主登记本地子会话插件及依赖 |
+| 1224-settings-D1 | `tsdown.config.ts` | 打包跳过网页宿主和它的部署包：两个都按仓库里的源码用，没有编译出来的入口 |
+| 1224-settings-D2 | `tsconfig.base.json` | 设置包的契约 `@openatelier/settings/client/contract` 指到源码 |
 | 0337-W1 | `tsconfig.host.json` | 源码网页宿主和配置升级纳入 Host 类型检查 |
 | 0336-D1 | `tsconfig.host.json` | 在宿主登记本地子会话插件及依赖 |
 | 0336-D1 | `apps/desktop-host/package.json` | 在宿主登记本地子会话插件及依赖 |
@@ -3750,6 +3752,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1224-settings-D3 | `pnpm-lock.yaml` | 设置包用主机包、搜索索引和错误类型，不再用底座的通用设置包 |
 | 0337-W1 | `pnpm-lock.yaml` | 网页宿主随工作区安装内置界面包 |
 | 0336-D1 | `pnpm-lock.yaml` | 在宿主登记本地子会话插件及依赖 |
 | 0329-G3 | `pnpm-lock.yaml` | 打开桥的登录按钮用到 react 和对话的插槽类型 |

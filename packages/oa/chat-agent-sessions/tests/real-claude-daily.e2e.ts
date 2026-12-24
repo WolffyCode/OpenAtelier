@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { claudeEnvironment, relayChoice, relayEntry, useRelay } from '../../agent-claude/tests/support/glm-relay.ts'
-import { cards, editor, newChat, openCanvas, sessionsButton } from '../../canvas/tests/support/composition-window.ts'
+import { cards, editor, newChat, openCanvas, openSettingsSection, sessionsButton } from '../../canvas/tests/support/composition-window.ts'
 
 const entry = process.env.OA_REAL_CLAUDE_GLM === '1' ? relayEntry() : undefined
 const shots = process.env.OA_AGENT_SHOTS
@@ -153,8 +153,7 @@ async function addExtensions(page: Page): Promise<void> {
   const root = join(mkdtempSync(join(tmpdir(), 'agent-kit-')), 'kit')
   cpSync(kit, root, { recursive: true })
   await page.waitForLoadState('networkidle')
-  await page.getByRole('button', { name: 'Settings' }).first().click()
-  await page.getByRole('button', { name: 'Agent extensions' }).click()
+  await openSettingsSection(page, 'agent-extensions')
   const section = page.locator('[data-oa-extensions]')
   await section.getByRole('textbox', { name: /Full path/u }).fill(root)
   await section.getByRole('button', { name: 'Look inside' }).click()

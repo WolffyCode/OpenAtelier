@@ -96,6 +96,7 @@
       "@openatelier/shell/client/place-chooser": ["./packages/oa/shell/src/client/place-chooser.tsx"],
       "@openatelier/settings": ["./packages/oa/settings/src/index.ts"],
       "@openatelier/settings/client": ["./packages/oa/settings/src/client/index.ts"],
+      "@openatelier/settings/client/contract": ["./packages/oa/settings/src/contract.ts"],
       "@openatelier/component-browser": ["./packages/oa/component-browser/src/index.ts"],
       "@openatelier/component-browser/client": ["./packages/oa/component-browser/src/client/index.ts"],
       "@openatelier/component-browser/client/contract": ["./packages/oa/component-browser/src/contract.ts"],
