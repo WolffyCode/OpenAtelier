@@ -1858,6 +1858,7 @@
 | 变更号 | 路径 | 用途 |
 |---|---|---|
 | 0336-D1 | `tsconfig.base.json` | 在宿主登记本地子会话插件及依赖 |
+| 0337-W1 | `tsconfig.host.json` | 源码网页宿主和配置升级纳入 Host 类型检查 |
 | 0336-D1 | `tsconfig.host.json` | 在宿主登记本地子会话插件及依赖 |
 | 0336-D1 | `apps/desktop-host/package.json` | 在宿主登记本地子会话插件及依赖 |
 | 0332-D1 | `packages/api/session-controller/README.md` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
