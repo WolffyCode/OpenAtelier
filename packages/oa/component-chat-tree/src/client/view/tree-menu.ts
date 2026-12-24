@@ -5,6 +5,10 @@
 import type { ReactNode } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Id, Action, Command, CopyField, MenuGroup, MenuItem, TreeProject, ProjectId, TreeRow } from '@openatelier/chat-tree-model'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { CardChoice, LinkDestination } from '@openatelier/canvas/client/contract'
+import { openTargetOf, type OpenTarget, type TreeCardId, type TreeKey } from '@openatelier/chat-tree-model'
+import type { PendingOpen, TreeLinks } from '../adapter/links.ts'
 import type { PopupMenuEntry, PopupMenuItem } from './PopupMenu.tsx'
 
 type Translate = TranslateNS<'oaChatTree'>
@@ -17,6 +21,8 @@ export type MenuSubject = TreeRow | 'tab' | 'display'
 export interface MenuLook {
   readonly t: Translate
   readonly projects: readonly TreeProject[]
+  /** Where conversations open; a menu that opens none leaves it out. */
+  readonly links?: TreeLinks
   readonly legacy?: (id: Id) => ReactNode
 }
 
@@ -24,12 +30,14 @@ export interface MenuLook {
 export interface TreeMenu {
   readonly entries: readonly PopupMenuEntry[]
   readonly commands: ReadonlyMap<string, Command>
+  /** The open each item of 「打开对话」 makes, to light where it goes while the item is hot. */
+  readonly opens: ReadonlyMap<string, PendingOpen>
 }
 
 /** A conversation's words, by action (3.5 对话行; 3.13 真子 agent). */
 const CONVERSATION_LABELS = {
   detach: 'menu.detach',
-  open: 'menu.open',
+  open: 'menu.openDefault',
   openNew: 'menu.openNew',
   pin: 'menu.pin',
   unpin: 'menu.unpin',
@@ -137,6 +145,59 @@ function labelOf(item: MenuItem, family: Family, look: MenuLook): string | undef
   return key === undefined ? undefined : look.t(key, { count: item.value ?? '' })
 }
 
+/** What 「默认打开」 does this time (「→ 新开一张」). */
+function destinationNote(destination: LinkDestination | undefined, t: Translate): string | undefined {
+  switch (destination?.kind) {
+    case undefined: return undefined
+    case 'choose': return t('open.noteChoose', { count: destination.places.length })
+    case 'new-card': return t('open.noteNew')
+    case 'switch':
+    case 'into': return t('open.noteCard', { name: destination.cardName })
+  }
+}
+
+/** A conversation card in the list: its name, how many tabs it has, where it is when another has the same name. */
+function cardItem(card: CardChoice, id: string, isOpenThere: boolean, t: Translate): PopupMenuItem {
+  const tail = [card.tabCount > 1 ? t('open.tabs', { count: card.tabCount }) : undefined, card.where].filter(Boolean).join(' · ')
+  return {
+    kind: 'item', id, label: card.name,
+    ...tail === '' ? {} : { tail },
+    ...isOpenThere ? { note: t('open.here') } : {},
+  }
+}
+
+/** The submenu of 「打开对话」: where the tab's rule says, a new card, then every conversation card of the canvas. */
+function openSubmenu(
+  { key, target, items, links, t }: {
+    readonly key: TreeKey
+    readonly target: OpenTarget
+    readonly items: readonly PopupMenuItem[]
+    readonly links: TreeLinks
+    readonly t: Translate
+  },
+  commands: Map<string, Command>, opens: Map<string, PendingOpen>,
+): PopupMenuEntry[] {
+  const [byRule, inNewCard] = items
+  const entries: PopupMenuEntry[] = []
+  if (byRule !== undefined) {
+    opens.set(byRule.id, { target })
+    entries.push({ ...byRule, note: destinationNote(links.destinationOf({ target }), t) })
+  }
+  if (inNewCard !== undefined) {
+    opens.set(inNewCard.id, { target, into: 'new-card' })
+    entries.push(inNewCard)
+  }
+  const cards = links.cards().map((card) => {
+    const id = `open.${card.cardId}`
+    const open = { target, into: card.cardId }
+    commands.set(id, { type: 'openIn', key, card: brandString<TreeCardId>(card.cardId) })
+    opens.set(id, open)
+    return cardItem(card, id, links.destinationOf(open)?.kind === 'switch', t)
+  })
+  if (cards.length > 0) entries.push({ kind: 'separator', id: 'open.line' }, { kind: 'list', id: 'open.cards', items: cards })
+  return entries
+}
+
 /**
  * Turn the model's groups into the popup menu's entries.
  * @param groups - the model's menu for the subject.
@@ -146,13 +207,18 @@ function labelOf(item: MenuItem, family: Family, look: MenuLook): string | undef
  */
 export function treeMenuOf(groups: readonly MenuGroup[], subject: MenuSubject, look: MenuLook): TreeMenu {
   const family = familyOf(subject)
-  const archived = typeof subject !== 'string' && subject.type === 'node' && 'session' in subject.node && subject.node.session.archived
   const commands = new Map<string, Command>()
+  const opens = new Map<string, PendingOpen>()
+  const target = typeof subject === 'string' ? undefined : openTargetOf(subject)
   const entryOf = (item: MenuItem, id: string): PopupMenuItem[] => {
-    const label = archived && item.action === 'open' ? look.t('archive.readOnly') : labelOf(item, family, look)
+    const isOpenMenu = item.action === 'open' && item.items !== undefined
+    const label = isOpenMenu ? look.t('menu.open') : labelOf(item, family, look)
     if (label === undefined) return []
     if (item.command !== undefined) commands.set(id, item.command)
-    const submenu = item.items?.flatMap((child, index) => entryOf(child, `${id}.${index}`))
+    const items = item.items?.flatMap((child, index) => entryOf(child, `${id}.${index}`))
+    const { links, t } = look
+    const hasCards = isOpenMenu && items !== undefined && links !== undefined && target !== undefined && typeof subject !== 'string'
+    const submenu = hasCards ? openSubmenu({ key: subject.key, target, items, links, t }, commands, opens) : items
     return [{
       kind: 'item',
       id,
@@ -161,6 +227,7 @@ export function treeMenuOf(groups: readonly MenuGroup[], subject: MenuSubject, l
       isDisabled: item.disabled,
       isChecked: item.checked,
       submenu,
+      ...isOpenMenu ? { picksItself: true } : {},
     }]
   }
   const groupEntries = groups.map((group, groupIndex): readonly PopupMenuEntry[] => {
@@ -179,5 +246,5 @@ export function treeMenuOf(groups: readonly MenuGroup[], subject: MenuSubject, l
   const entries = groupEntries
     .filter(group => group.length > 0)
     .flatMap((group, index): readonly PopupMenuEntry[] => index === 0 ? group : [{ kind: 'separator', id: `line.${index}` }, ...group])
-  return { entries, commands }
+  return { entries, commands, opens }
 }

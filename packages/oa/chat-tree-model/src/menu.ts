@@ -30,6 +30,9 @@ export function menuFor(key: MenuTarget, row: TreeRow | undefined, inputs: Input
       ...(count === undefined ? {} : { value: String(count) }),
     }
   }
+  function open(): MenuItem {
+    return { ...direct('open'), items: [direct('open'), direct('openNew')] }
+  }
   function copy(field: CopyField, value: string): MenuItem {
     return { action: 'copy', field, value, disabled: false, command: { type: 'invoke', key, action: 'copy', field } }
   }
@@ -90,7 +93,7 @@ export function menuFor(key: MenuTarget, row: TreeRow | undefined, inputs: Input
     const child = row.node.edge?.role === 'agent' || row.node.edge?.role === 'logical'
     const reveal = !!session.project && !!session.cwd && can.includes('reveal') && direct('reveal')
     if (session.archived || row.restoreOwner) {
-      if (can.includes('open')) group(direct('open'))
+      if (can.includes('open')) group(open())
       if (!row.restoreOwner && session.archived && can.includes('restore')) group(direct('restore'))
       if (row.restoreOwner) {
         const items = [copy('id', session.id)]
@@ -102,7 +105,7 @@ export function menuFor(key: MenuTarget, row: TreeRow | undefined, inputs: Input
       return groups
     }
     if (child) {
-      if (can.includes('open')) group(direct('open'), direct('openNew'))
+      if (can.includes('open')) group(open())
       const items = [copy('id', session.id)]
       if (session.title) items.unshift(copy('title', session.title))
       const parent = view.sessions.get(row.node.edge.parent)
@@ -115,7 +118,7 @@ export function menuFor(key: MenuTarget, row: TreeRow | undefined, inputs: Input
       return groups
     }
     if (row.node.edge || view.forest.nodes.get(session.id)?.isCycleAnchor) return groups
-    if (can.includes('open')) group(direct('open'), direct('openNew'))
+    if (can.includes('open')) group(open())
     const pin = row.pinned ? 'unpin' : 'pin'
     const mark = session.status.unread ? 'read' : 'unread'
     const canMark = can.includes(mark) && (mark === 'read' || (!row.aggregate.running && !session.status.pending))

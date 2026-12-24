@@ -120,14 +120,15 @@ describe('directory tabs', () => {
       key: 'Enter', shift: true, alt: false, primary: false, composing: false, scope: 'row',
     }, model.getSnapshot())).toEqual({ type: 'invoke', key, action: 'openNew' })
     await model.dispatch({ type: 'activate', key, shift: false, middle: true, at: { x: 20, y: 21 } })
-    await model.dispatch({ type: 'invoke', key: 'tab', action: 'new' })
+    await model.dispatch({ type: 'invoke', key: 'tab', action: 'new', inNewCard: false })
+    await model.dispatch({ type: 'invoke', key: 'tab', action: 'new', inNewCard: true })
     expect(effects).toEqual([
-      { type: 'open', id: loose, mode: 'new' }, { type: 'draft', project: null },
+      { type: 'open', id: loose, mode: 'new' }, { type: 'draft', project: null }, { type: 'draft', project: null, inNewCard: true },
     ])
     catalog.set({ ...catalog.getSnapshot(), connection: { phase: 'offline' }, sessions: [] })
     expect(ids()).toEqual([loose])
     expect(await model.dispatch({ type: 'invoke', key, action: 'open' })).toMatchObject({ ok: false, code: 'offline' })
-    expect(effects).toHaveLength(2)
+    expect(effects).toHaveLength(3)
     model.dispose()
     expect(catalog.listeners.size).toBe(0)
   })

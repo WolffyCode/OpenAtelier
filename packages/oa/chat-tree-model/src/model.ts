@@ -3,12 +3,16 @@ import { menuFor, enabledItem } from './menu.ts'
 import type { Id, MenuTarget, MenuGroup, Invoke, PluginAction, TreeSession } from './types.ts'
 import { required } from './required.ts'
 import type {
-  Catalog, Command, Drag, Detail, DetailField, TreeKey, Ports, ProjectId, Result, TreeRow, TreeSnapshot, TreeEvent, TreeModel, TreeState,
+  Catalog, Command, Drag, Detail, DetailField, Effect, Priority, TreeKey,
+  Ports, ProjectId, Result, TreeRow, TreeSnapshot, TreeEvent, TreeModel, TreeState,
 } from './types.ts'
+import { activityOf, byUrgency } from './aggregate.ts'
 import { directory, projectKey } from './directory.ts'
+import { openTargetOf } from './open-target.ts'
 
 const ARCHIVE_PAGE = 12
 const ok = { ok: true } as const
+type OpenMode = Extract<Effect, { type: 'open' }>['mode']
 const unavailable = { ok: false, code: 'unavailable' } as const
 
 /** Start with no local project membership.
@@ -141,6 +145,23 @@ export function createTreeModel(ports: Ports): TreeModel {
     return rowAt(view.positions.get(key) ?? -1)
   }
 
+  function descendantsOf(id: Id): Detail['descendants'] {
+    const count = view.totals.get(id)?.descendants ?? 0
+    if (count === 0) return undefined
+    const busy: { title: string | null; priority: Priority }[] = []
+    const pending = [id]
+    while (pending.length) {
+      for (const child of view.forest.nodes.get(required(pending.pop()))?.children ?? []) {
+        if (child.type !== 'session') continue
+        pending.push(child.id)
+        const session = view.sessions.get(child.id)
+        const { priority } = activityOf(session?.status)
+        if (priority !== 'done') busy.push({ title: session?.title ?? null, priority })
+      }
+    }
+    return { count, busy: busy.toSorted((left, right) => byUrgency(left.priority, right.priority)) }
+  }
+
   function detail(key: TreeKey): Detail | undefined {
     const row = find(key)
     if (!row) return undefined
@@ -158,8 +179,10 @@ export function createTreeModel(ports: Ports): TreeModel {
     if (session.forkOf && !fork) unknown.push('forkOf')
     const parent = row.node.edge && view.sessions.get(row.node.edge.parent)
     const origin = session.detached
+    const descendants = descendantsOf(session.id)
     const detachedFrom = origin && { id: origin.parent, title: view.sessions.get(origin.parent)?.title ?? null, at: origin.at }
     return { ...basic, ...(detachedFrom ? { detachedFrom } : {}), ...(parent ? { parent } : {}),
+      ...(descendants ? { descendants } : {}),
       ...(row.restoreOwner ? { restoreOwner: row.restoreOwner } : {}),
       ...(project ? { project } : {}), ...(fork?.title ? { forkTitle: fork.title } : {}) }
   }
@@ -356,7 +379,7 @@ export function createTreeModel(ports: Ports): TreeModel {
     return ok
   }
 
-  function activate(row: TreeRow, forceNew: boolean): Promise<Result> | Result {
+  function activate(row: TreeRow, openMode: OpenMode): Promise<Result> | Result {
     if (row.type === 'reference') {
       const target = view.branchKeys.get(row.target)
       return target ? revealSession(target, row.target) : unavailable
@@ -376,9 +399,9 @@ export function createTreeModel(ports: Ports): TreeModel {
       emit({ type: 'notice', reason: 'openUnsupported' })
       return ok
     }
-    if (!session.can.includes('open')) return unavailable
-    const parent = row.node.edge?.role === 'agent' ? row.node.edge.parent : undefined
-    const opening = ports.run({ type: 'open', id: session.id, mode: forceNew ? 'new' : 'reuse', ...(parent ? { parent } : {}) })
+    const target = openTargetOf(row)
+    if (!target) return unavailable
+    const opening = ports.run({ type: 'open', ...target, mode: openMode })
     if (mode.query === null) return opening
     return opening.then(result => result.ok ? revealSession(session.id, row.key) : result)
   }
@@ -590,7 +613,7 @@ export function createTreeModel(ports: Ports): TreeModel {
     const row = rowOf(key)
     if (row && (action === 'open' || action === 'openNew')) {
       if (selectedIds && row.type === 'node') return toggle(row, action === 'openNew')
-      return activate(row, action === 'openNew')
+      return activate(row, action === 'openNew' ? 'new' : 'reuse')
     }
     if (action === 'preferences' && key === 'display') return preferences(command.value)
     if (action === 'plugin') {
@@ -635,7 +658,8 @@ export function createTreeModel(ports: Ports): TreeModel {
         return ok
       }
       const project = row?.type === 'project' ? row.project.id : null
-      return ports.run({ type: 'draft', project })
+      const inNewCard = command.action === 'new' && command.inNewCard === true
+      return ports.run({ type: 'draft', project, ...(inNewCard ? { inNewCard } : {}) })
     }
     if (action === 'addProject') {
       emit({ type: 'pickDirectory' })
@@ -764,7 +788,12 @@ export function createTreeModel(ports: Ports): TreeModel {
       case 'activate': {
         const row = find(command.key)
         if (selectedIds && row?.type === 'node') return toggle(row, command.shift)
-        return row ? activate(row, command.shift || command.middle) : unavailable
+        if (!row) return unavailable
+        return activate(row, command.shift || command.middle ? 'new' : 'reuse')
+      }
+      case 'openIn': {
+        const row = find(command.key)
+        return row && !selectedIds ? activate(row, { card: command.card }) : unavailable
       }
       case 'toggleRead': {
         const row = find(command.key)

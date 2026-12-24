@@ -9,7 +9,10 @@ import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
-import type { Detail, DetailField, Priority } from '@openatelier/chat-tree-model'
+import { Icon } from '@openatelier/ui-brand/client/icons'
+import type { LinkDestination } from '@openatelier/canvas/client/contract'
+import { openTargetOf, type Detail, type DetailField, type Priority } from '@openatelier/chat-tree-model'
+import type { TreeLinks } from '../adapter/links.ts'
 import { clockLabel, timeLabel } from './time-label.ts'
 import css from './tree.module.css'
 
@@ -43,12 +46,41 @@ function lineOf(label: string, value: string | undefined, field: DetailField, de
   return [label, value]
 }
 
+/** At most this many conversations under a row are named; the rest are counted. */
+const NAMED_DESCENDANTS_MAX = 3
+
+/** Who under this conversation is not done, as the row's own icon says only the most pressing state of them all. */
+function descendantsLine(detail: Detail, t: Translate): Line | undefined {
+  const { descendants, row } = detail
+  if (descendants === undefined) return undefined
+  const { count, busy } = descendants
+  const isWorthSaying = row.expanded === false || busy.length > 0
+  if (!isWorthSaying) return undefined
+  if (busy.length === 0) return [t('detail.descendants'), t('detail.descendantsDone', { count })]
+  const named = busy.slice(0, NAMED_DESCENDANTS_MAX)
+    .map(({ title, priority }) => t('detail.descendantState', { name: title ?? t('row.untitled'), state: t(STATE_WORDS[priority]) }))
+  const more = busy.length > named.length ? [t('detail.descendantsMore', { count: busy.length - named.length })] : []
+  return [t('detail.descendants'), [...named, ...more].join(t('detach.sep'))]
+}
+
+/** What pressing the row does this time (「点开进「目录树加搜索」」). */
+function destinationWords(destination: LinkDestination, t: Translate): string {
+  switch (destination.kind) {
+    case 'choose': return t('open.choose', { count: destination.places.length })
+    case 'switch': return t('open.switch', { name: destination.cardName })
+    case 'into': return t('open.into', { name: destination.cardName })
+    case 'new-card': return t('open.new')
+  }
+}
+
 /** The lines of a conversation's card, in v1's order: CLI · 模型 · 位置 · 状态 · 你最后发 · 对话 ID · 分叉自 (3.4). */
 function linesOf(detail: Detail, now: number, t: Translate): readonly Line[] {
   const { row } = detail
   if (row.type !== 'node' || !('session' in row.node)) return []
   const { session } = row.node
   const role = row.node.edge?.role
+  const under = descendantsLine(detail, t)
+  const underLines = under === undefined ? [] : [under]
   const cli = [session.cli?.name, session.model].filter(Boolean).join(' · ') || t('detail.unknown')
   if (role === 'agent' || role === 'logical') {
     const parent = detail.parent?.title ?? t('row.untitled')
@@ -57,6 +89,7 @@ function linesOf(detail: Detail, now: number, t: Translate): readonly Line[] {
       [t('child.parent'), row.missingParent ? t('row.missingParent') : t('child.name', { name: parent })],
       [t('detail.cli'), cli],
       [t('detail.status'), t(STATE_WORDS[row.priority])],
+      ...underLines,
       [t('child.last'), session.lastActiveAt === undefined ? t('detail.unknown') : timeLabel(session.lastActiveAt, now, t, 'detail')],
       [t('detail.id'), session.id],
     ]
@@ -69,6 +102,7 @@ function linesOf(detail: Detail, now: number, t: Translate): readonly Line[] {
       [t('detail.cli'), cli],
       [t('detail.location'), detail.project?.title ?? t('detail.unassigned')],
       [t('detail.status'), t(STATE_WORDS[row.priority])],
+      ...underLines,
       [t('detail.lastPrompt'), session.lastPromptAt === undefined ? t('child.never') : clockLabel(session.lastPromptAt, now, t)],
       [t('detail.id'), session.id, t('child.sameId')],
     ]
@@ -83,6 +117,7 @@ function linesOf(detail: Detail, now: number, t: Translate): readonly Line[] {
     lineOf(t('detail.model'), session.model, 'model', detail, t),
     [t('detail.location'), location] as const,
     [t('detail.status'), t(STATE_WORDS[row.priority])] as const,
+    under,
     lineOf(t('detail.lastPrompt'), lastPrompt, 'lastPromptAt', detail, t),
     session.archived ? lineOf(t('detail.archivedAt'), archivedAt, 'archivedAt', detail, t) : undefined,
     [t('detail.id'), session.id] as const,
@@ -98,10 +133,12 @@ function linesOf(detail: Detail, now: number, t: Translate): readonly Line[] {
  * @param props.title - the row's title as the row shows it.
  * @param props.now - epoch ms now.
  * @param props.t - the tab's dictionary.
+ * @param props.links - where the row opens.
  * @returns the card, or null for a row with nothing to show.
  */
-export function DetailCard({ detail, row, title, now, t, searching }: {
+export function DetailCard({ detail, row, title, now, t, searching, links }: {
   readonly searching: boolean
+  readonly links: TreeLinks
   readonly detail: Detail
   readonly row: HTMLElement
   readonly title: string
@@ -160,6 +197,8 @@ export function DetailCard({ detail, row, title, now, t, searching }: {
     )
   }
   if (!lines.length) return null
+  const target = openTargetOf(detail.row)
+  const destination = target && links.destinationOf({ target })
   return (
     <MenuSurface ref={card} popover="manual" className={`${V1_TOKENS_CLASS} ${css.detail}`} style={style} role="tooltip"
       data-child={!!detail.detachedFrom || (detail.row.type === 'node' && !!detail.row.node.edge)}>
@@ -170,6 +209,11 @@ export function DetailCard({ detail, row, title, now, t, searching }: {
           <span className={css.detailValue}><span>{value}</span>{suffix}</span>
         </div>
       ))}
+      {destination && <div className={css.detailOpen} data-tree-destination={destination.kind}>
+        <Icon name="link-chain" size={14} />
+        <span>{destinationWords(destination, t)}</span>
+        <em>{t('open.shift')}</em>
+      </div>}
     </MenuSurface>
   )
 }

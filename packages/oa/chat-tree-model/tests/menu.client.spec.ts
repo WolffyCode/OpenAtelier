@@ -1,7 +1,7 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { expect, it } from 'vitest'
 import { createTreeModel, initialTreeState } from '../src/index.ts'
-import type { Catalog, Effect, Id, Ports, ProjectId, Receipt, TreeSession } from '../src/types.ts'
+import type { Catalog, Effect, Id, Ports, ProjectId, Receipt, TreeCardId, TreeSession } from '../src/types.ts'
 
 const project = brandString<ProjectId>('repo')
 const id = brandString<Id>('one')
@@ -46,11 +46,42 @@ it('rechecks menu permission and hides the draft fork until first-send support l
   const { model, key, effects, update } = fixture([{ ...first, can: [...first.can, 'fork'] }])
   const node = key('node')
   const items = model.menu(node).flatMap(group => group.type === 'actions' ? group.items : [])
-  expect(items.map(item => item.action)).toEqual(['open', 'openNew', 'pin', 'unread', 'select', 'copy', 'rename', 'archive'])
+  expect(items.map(item => item.action)).toEqual(['open', 'pin', 'unread', 'select', 'copy', 'rename', 'archive'])
+  expect(items[0]?.items?.map(item => item.action)).toEqual(['open', 'openNew'])
   expect(items.find(item => item.action === 'copy')?.items?.map(item => item.value)).toEqual(['first', 'one', '/repo'])
   update({ sessions: [{ ...first, can: [] }] })
   expect(await model.dispatch({ type: 'invoke', action: 'pin', key: node })).toMatchObject({ ok: false })
   expect(effects).toEqual([])
+})
+
+it('offers an archived conversation the same ways to open, and opens one in the card named', async () => {
+  const { model, key, effects, update } = fixture([first])
+  const card = brandString<TreeCardId>('card')
+  await model.dispatch({ type: 'openIn', key: key('node'), card })
+  await model.dispatch({ type: 'invoke', key: key('project'), action: 'archiveProject' })
+  expect(effects).toEqual([{ type: 'open', id, mode: { card } }])
+  update({ sessions: [{ ...first, archived: true }] })
+  await model.dispatch({ type: 'invoke', key: 'tab', action: 'showArchive' })
+  const [open] = model.menu(key('node'))
+  expect(open?.type === 'actions' && open.items[0]?.items?.map(item => item.action)).toEqual(['open', 'openNew'])
+})
+
+it('names who under a conversation is not done, the most pressing first', () => {
+  const child = (name: string, status: Partial<TreeSession['status']>): TreeSession =>
+    ({ ...first, id: brandString<Id>(name), title: name, status: { ...idle, ...status } })
+  const { model, key, update } = fixture([first])
+  expect(model.detail(key('node'))).not.toHaveProperty('descendants')
+  update({
+    sessions: [first, child('runs', { running: true }), child('failed', { failed: true }), child('done', {})],
+    edges: [
+      { parent: id, child: brandString<Id>('runs'), role: 'agent', order: 1 },
+      { parent: brandString<Id>('runs'), child: brandString<Id>('failed'), role: 'agent', order: 1 },
+      { parent: id, child: brandString<Id>('done'), role: 'agent', order: 2 },
+    ],
+  })
+  expect(model.detail(key('node'))?.descendants).toEqual({
+    count: 3, busy: [{ title: 'failed', priority: 'failed' }, { title: 'runs', priority: 'running' }],
+  })
 })
 
 it('does not unarchive an id that another writer already archived', async () => {

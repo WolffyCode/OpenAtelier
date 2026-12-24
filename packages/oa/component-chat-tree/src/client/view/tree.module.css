@@ -24,9 +24,9 @@
   --tree-mini-icon: 14px;
   --tree-hover-ms: 120ms;
   --tree-fold-ms: 220ms;
-  --tree-spin-ms: 900ms;
-  /* The forest (3.13): each level steps 22 right until the fifth; a narrow tree steps 11 until the third. */
-  --tree-step: 22px;
+  --tree-pulse-ms: 1600ms;
+  /* The forest (3.13): each level steps 14 right until the eighth; a narrow tree steps 8 until the fourth. */
+  --tree-step: 14px;
   --tree-chevron: 12px;
   --tree-chevron-gap: 6px;
   --tree-child-icon-margin: calc(var(--tree-gap) - var(--tree-chevron-gap));
@@ -344,17 +344,26 @@ button.chevron {
   transform: none;
 }
 
-.icon[data-logical='true'] {
+.icon {
+  position: relative;
+  flex: none;
+  width: var(--tree-icon);
   height: var(--tree-icon);
+  color: var(--v-icon);
+}
+.drawing {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+.drawing[data-logical='true'] {
   border: 1px solid var(--v-fg-xmuted);
   border-radius: 4px;
 }
-.icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: var(--tree-icon);
-  color: var(--v-icon);
+/* 1.5px around the dot is cut out of the drawing: the dot's centre is 15.5 across and 14.5 down the 16px icon. */
+.drawing[data-marked='true'] {
+  mask: radial-gradient(circle at 15.5px 14.5px, transparent 4.75px, black 5.25px);
 }
 .title {
   flex: 1;
@@ -368,6 +377,10 @@ button.chevron {
 }
 .title[data-untitled='true'] {
   color: var(--v-fg-muted);
+}
+.title[data-unread='true'] {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
 }
 .meta {
   flex: none;
@@ -442,42 +455,59 @@ button.chevron {
   }
 }
 
-/* The state, before the time: a 7px dot, or a 10px ring turning while it runs (3.3). */
-.state {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 12px;
-  height: 12px;
-}
+/* A state: a 7px dot, spreading while it runs. On an icon it hangs over the bottom right corner. */
 .dot {
+  position: relative;
+  flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   corner-shape: round;
+  background: var(--dot-color);
   transition: background 0.3s;
 }
+.icon > .dot {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+}
 .dot[data-state='attention'] {
-  background: var(--v-st-needs);
+  --dot-color: var(--v-st-needs);
 }
 .dot[data-state='failed'] {
-  background: var(--v-st-failed);
+  --dot-color: var(--v-st-failed);
 }
 .dot[data-state='unread'] {
-  background: var(--v-st-unseen);
+  --dot-color: var(--v-st-unseen);
 }
-.spinner {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
+.dot[data-state='running'] {
+  --dot-color: var(--v-st-running);
+}
+.dot[data-state='running']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   corner-shape: round;
-  border: 1.5px solid color-mix(in srgb, var(--v-st-running) 25%, transparent);
-  border-top-color: var(--v-st-running);
-  animation: spin var(--tree-spin-ms) linear infinite;
+  background: inherit;
+  animation: pulse var(--tree-pulse-ms) ease-out infinite;
 }
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
+@keyframes pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  70%,
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot[data-state='running']::after {
+    animation: none;
+    transform: scale(1.7);
+    opacity: 0.35;
   }
 }
 
@@ -530,14 +560,9 @@ button.chevron {
   width: var(--tree-chevron);
 }
 .descendants {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
   flex: none;
   color: var(--v-fg-xmuted);
   font-size: var(--v-text-xs);
-}
-.descendants > span:last-child {
   min-width: 16px;
   height: 16px;
   padding: 0 5px;
@@ -555,7 +580,7 @@ button.chevron {
   width: 1px;
   background: var(--v-wash-4);
 }
-/* Past the fifth level the rows stop moving right; one thin line more per level (at most three) tells them apart. */
+/* Past the last level that steps, the rows stop moving right; one thin line more per level (at most three) tells them apart. */
 .guide[data-deep='true'] {
   left: calc(var(--node-icon-x) - 12px + (var(--tree-step-cap) - 1) * var(--tree-step) + 4px + var(--deep) * 3px);
 }
@@ -646,6 +671,31 @@ button.chevron {
   text-overflow: ellipsis;
 }
 
+/* Where pressing the row opens it, under a line of its own at the card's foot. */
+.detailOpen {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px -12px -10px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--v-menu-border);
+}
+.detailOpen > svg {
+  flex: none;
+  color: var(--oa-hue-sky);
+}
+.detailOpen > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.detailOpen > em {
+  flex: none;
+  margin-left: auto;
+  color: var(--v-fg-xmuted);
+  font-style: normal;
+}
+
 /* A narrow tree (3.2, 3.13: ≤ 260, set by the lead 12-20; v1 0169 was ≤ 240, which a 2.0 card never reaches): the
    time gives way to the title, only 「⋯」 stays on hover, and the forest steps less. */
 @container chat-tree (max-width: 260px) {
@@ -657,8 +707,8 @@ button.chevron {
     display: none;
   }
   .node {
-    --tree-step: 11px;
-    --tree-step-cap: 3;
+    --tree-step: 8px;
+    --tree-step-cap: 4;
   }
 }
 

@@ -6,8 +6,10 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { initialTreeState, type Action, type TreeState } from '@openatelier/chat-tree-model'
 import type {} from '@openatelier/file-picker/client/contract'
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import type { CanvasComponentType, CanvasTabMenuItem, ComponentRef } from '@openatelier/canvas/client/contract'
 import { createTreeRegistry, treeStateSchema, type TreeRegistry } from './adapter/index.ts'
+import { treeLinks } from './adapter/links.ts'
 import { ChatTreeTab, type ChatTreeInjected } from './view/ChatTreeTab.tsx'
 import { dictionaries } from './view/locales.ts'
 import { treeMenuOf } from './view/tree-menu.ts'
@@ -24,7 +26,7 @@ declare module '@openatelier/canvas/client/contract' {
 
 /** Services required to offer the tree in the grid. */
 export const inject = [
-  'agentSessions',
+  'agentSessions', 'chatComponent',
   'canvas', 'slots', 'locale', 'shortcuts', 'uiWorkspace', 'sessions', 'workspaces', 'uiSession', 'uiSession.sessionStatus',
   'hosts', 'hostStatus', 'contextMenus', 'remoteAccess', 'search',
 ]
@@ -78,11 +80,16 @@ export function apply(ctx: Context): void {
     host: 'client', multiple: true, state: treeStateSchema, start: initialTreeState,
     title: () => ({ getSnapshot: () => t('tab'), subscribe: listener => ctx.locale.subscribe(listener) }),
     tabMenu: tabMenuOf(ctx, registry),
+    // A tree keeps one conversation card of its own out of the box: made by the first open, then opened into.
+    opens: [{
+      scene: CHAT_SCENES.conversation, label: () => t('link.conversation'), icon: 'g-chat', color: 'sky', rule: 'pin',
+      listing: { pickHint: () => t('link.pickHint') },
+    }],
   }
   ctx.effect(() => ctx.canvas.registerType(type), 'component-chat-tree: kind')
   const legacySlot = 'sidebar.workspaces.session.menu.item'
   const injected: ChatTreeInjected = {
-    registry, shortcutCatalog: ctx.shortcuts.catalog,
+    registry, linksOf: id => treeLinks(ctx, id), shortcutCatalog: ctx.shortcuts.catalog,
     legacyItems: {
       getSnapshot: () => ctx.slots.entries(legacySlot).length > 0,
       subscribe: listener => ctx.slots.subscribe(legacySlot, listener),

@@ -3,8 +3,9 @@ import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type { CanvasComponentInfo, ComponentId } from '@openatelier/canvas/client/contract'
-import { createTreeModel, type Effect, type Ports, type ProjectId, type Receipt, type TreeModel } from '@openatelier/chat-tree-model'
+import type { CanvasComponentInfo, CardId, ComponentId, OpenOptions, SceneRequest } from '@openatelier/canvas/client/contract'
+import { createTreeModel, type Effect, type OpenTarget, type Ports, type ProjectId, type Receipt, type TreeModel } from '@openatelier/chat-tree-model'
+import { isUnassignedWorkspace } from '@openatelier/chat-composer-model/unassigned-workspace'
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import type {} from '@openatelier/component-chat/client/service'
 import type {} from '@openatelier/search/client/contract'
@@ -58,26 +59,56 @@ function builtin(ctx: Context): DirectorySource {
   }
 }
 
-async function navigate(ctx: Context, id: ComponentId, effect: Extract<Effect, { type: 'draft' | 'open' }>): Promise<Receipt> {
-  const tab = ctx.canvas.components.getSnapshot().find(item => item.id === id)
-  if (!tab) return { ok: false, code: 'stale' }
-  if (effect.type === 'draft' && effect.forkOf) return { ok: false, code: 'unavailable' }
-  let session
-  if (effect.type === 'open') {
-    session = effect.id
-  } else {
-    const location = effect.project === null ? {} : { workspaceId: brandString<WorkspaceId>(effect.project) }
-    session = toOaSessionId(await ctx.sessions.create(location))
-  }
-  const parent = effect.type === 'open' ? effect.parent : undefined
-  const result = await ctx.canvas.open({
-    scene: CHAT_SCENES.conversation, target: { target: { type: 'session', session, ...(parent ? { parent } : {}) } },
-  }, {
-    near: tab.cardId, userInitiated: true, inNewCard: effect.type === 'draft',
-    alwaysNew: effect.type === 'open' && effect.mode === 'new',
-  })
+/**
+ * The canvas request that opens a conversation.
+ * @param target - the conversation.
+ * @returns the request.
+ */
+export function conversationRequest({ id, parent }: OpenTarget): SceneRequest {
+  return { scene: CHAT_SCENES.conversation, target: { target: { type: 'session', session: id, ...(parent ? { parent } : {}) } } }
+}
+
+/** The options that put a conversation in one card, whatever the tab's rule and wherever else it is open. */
+function inCard(card: CardId): Pick<OpenOptions, 'card' | 'alwaysNew'> {
+  return { card, alwaysNew: true }
+}
+
+function placeOf(mode: Extract<Effect, { type: 'open' }>['mode']): Pick<OpenOptions, 'card' | 'alwaysNew'> {
+  if (mode === 'reuse') return {}
+  return mode === 'new' ? { alwaysNew: true } : inCard(brandString<CardId>(mode.card))
+}
+
+async function openFrom(
+  ctx: Context, from: ComponentId, target: OpenTarget, place: Pick<OpenOptions, 'card' | 'alwaysNew'>,
+): Promise<Receipt> {
+  const result = await ctx.canvas.open(conversationRequest(target), { from, userInitiated: true, ...place })
   if (result.status === 'rejected') return { ok: false, code: 'actionFailed', reason: result.reason }
   return { ok: true }
+}
+
+/** Start a conversation where the tab's rule says, in the one there that nothing is written in yet when there is one. */
+async function startDraft(ctx: Context, from: ComponentId, effect: Extract<Effect, { type: 'draft' }>): Promise<Receipt> {
+  if (effect.forkOf) return { ok: false, code: 'unavailable' }
+  const { items } = ctx.workspaces.list.getSnapshot()
+  const project = effect.project === null ? undefined : brandString<WorkspaceId>(effect.project)
+  const create = () => ctx.sessions.create(project === undefined ? {} : { workspaceId: project })
+  const destination = effect.inNewCard
+    ? undefined
+    : ctx.canvas.linkDestination({ from, scene: CHAT_SCENES.conversation, open: {} })
+  if (destination?.kind === 'into') {
+    const { cardId } = destination
+    const workspaceId = project ?? items.find(isUnassignedWorkspace)?.workspaceId
+    const unwritten = await ctx.chatComponent.reuseUnwritten({ cardId, workspaceId, create })
+    if (unwritten !== undefined) return openFrom(ctx, from, { id: unwritten }, inCard(cardId))
+  }
+  return openFrom(ctx, from, { id: toOaSessionId(await create()) }, placeOf(effect.inNewCard ? 'new' : 'reuse'))
+}
+
+function navigate(ctx: Context, id: ComponentId, effect: Extract<Effect, { type: 'draft' | 'open' }>): Promise<Receipt> {
+  const tab = ctx.canvas.components.getSnapshot().find(item => item.id === id)
+  if (!tab) return Promise.resolve({ ok: false, code: 'stale' })
+  if (effect.type === 'draft') return startDraft(ctx, id, effect)
+  return openFrom(ctx, id, effect, placeOf(effect.mode))
 }
 
 /** Attach the directory to the canvas component list and a shared source.
