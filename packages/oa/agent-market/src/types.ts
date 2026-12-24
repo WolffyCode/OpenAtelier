@@ -109,8 +109,6 @@ export interface AgentMarketState {
   /** Those of the application the user removed. */
   readonly removedSources: readonly { readonly id: string; readonly name: LocalizedText }[]
   readonly isChecking: boolean
-  /** When the sources were last looked at, in ms. */
-  readonly checkedAt?: number
   readonly jobs: readonly MarketJob[]
   readonly news: readonly MarketNews[]
   readonly lastDone?: MarketDone

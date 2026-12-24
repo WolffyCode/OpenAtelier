@@ -53,7 +53,6 @@ export class AgentMarket {
   /** The newest revision of what no listing tells it of. */
   private readonly newest = new Map<AddedId, ListedItem | null>()
   private checking: Promise<void> | undefined
-  private checkedAt: number | undefined
   private lastDone: MarketDone | undefined
 
   /** @param options - what it works with. */
@@ -72,7 +71,8 @@ export class AgentMarket {
   }
 
   /**
-   * Follow the market. Sources that were not looked at for long are read.
+   * Follow the market. While nothing came from it no source is asked before the user looks at it; what did come may have a
+   * newer version, which is told without that.
    * @param signal - ends it.
    * @returns everything, then what changes.
    */
@@ -81,7 +81,7 @@ export class AgentMarket {
     // Asked for before the state is read, so no change falls between them.
     let next = changes.next()
     yield { type: 'baseline', value: this.state() }
-    void this.check(false)
+    if (this.hasAdded()) void this.check(false)
     for (let change = await next; change.done !== true; change = await next) {
       next = changes.next()
       yield { type: 'change', value: change.value }
@@ -109,8 +109,7 @@ export class AgentMarket {
       await this.askForNewest(isAsked, signal)
     })().catch((error: unknown) => { log('Looking for newer versions failed', error) }).finally(() => {
       this.checking = undefined
-      this.checkedAt = now()
-      this.show({ isChecking: false, checkedAt: this.checkedAt, ...this.sourceState() })
+      this.show({ isChecking: false, ...this.sourceState() })
     })
     this.show({ isChecking: true })
     await this.checking
@@ -255,10 +254,10 @@ export class AgentMarket {
   }
 
   private state(): AgentMarketState {
-    const { checkedAt, lastDone } = this
+    const { lastDone } = this
     return {
       ...this.sourceState(), isChecking: this.checking !== undefined, jobs: this.jobs.list(),
-      ...checkedAt === undefined ? {} : { checkedAt }, ...lastDone === undefined ? {} : { lastDone },
+      ...lastDone === undefined ? {} : { lastDone },
     }
   }
 

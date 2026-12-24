@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises'
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -47,6 +48,17 @@ it('lists what sources of each kind have, and leaves out what cannot be fetched 
   await market.check(true)
   expect(shop.requests.slice(before).filter(request => request.includes('git-upload-pack') && request.startsWith('POST') && request.includes('claude')).length).toBeLessThanOrEqual(1)
   expect(existsSync('/tmp/oa-market-ran')).toBe(false)
+})
+
+it('asks no source for anything before the user looks', async () => {
+  const shop = await openShop()
+  shop.repository('claude', plugins())
+  const { market, state } = await openMarket(shop, [['claude', 'git/claude', 'plugin']], undefined, false)
+  await setTimeout(100)
+  expect(shop.requests).toEqual([])
+  expect(state.current.sources).toMatchObject([{ state: 'loading' }])
+  await market.check(false)
+  expect((await told(state)).sources).toMatchObject([{ state: 'fresh', count: 2 }])
 })
 
 it('keeps the last listing while a source is out of reach, also over a restart', async () => {

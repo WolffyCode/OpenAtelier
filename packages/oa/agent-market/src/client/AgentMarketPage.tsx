@@ -327,7 +327,10 @@ PropsRuntime<'oa.settings.page'> & PropsLocale<'oaAgentMarket'> & InjectFace<Age
   const [sourceId, setSourceId] = useState(narrowed.current.sourceId)
   const [kind, setKind] = useState(narrowed.current.kind as KindFilter)
   useEffect(() => { narrowed.current = { sourceId, kind } }, [narrowed, sourceId, kind])
-  useEffect(() => model.leave, [model])
+  useEffect(() => {
+    model.arrive()
+    return model.leave
+  }, [model])
   const narrowing = useMemo((): Narrowing => (
     { query, sourceId, kind, find: setQuery, pickSource: setSourceId, pickKind: setKind }
   ), [query, sourceId, kind])

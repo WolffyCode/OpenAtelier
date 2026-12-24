@@ -33,6 +33,7 @@ export function isFetchable(address: string): boolean {
 
 /** Follow redirections by hand: one from elsewhere never leads to this computer. */
 async function answerOf(address: string, signal: AbortSignal): Promise<Response> {
+  if (!isFetchable(address)) throw new HarnessError(`${address} is not fetched from`, OA_PLUGIN_DOWNLOAD_REFUSED)
   const startsHere = new URL(address).protocol === 'http:'
   let target = address
   for (let hop = 0; hop <= MOST_REDIRECTIONS; hop++) {

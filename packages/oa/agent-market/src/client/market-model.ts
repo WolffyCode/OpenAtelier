@@ -23,7 +23,7 @@ type Asked<T> = Promise<RemoteResult<T>>
 
 /** The Host's methods, for the Host whose page it is. */
 export interface MarketRemote {
-  check(): Asked<void>
+  check(isAsked: boolean): Asked<void>
   items(sourceId: string): Asked<readonly MarketItem[]>
   servers(sourceId: string, search: string, from: string | null, signal: AbortSignal): Asked<ServerPage>
   picture(sourceId: string, id: string): Asked<string | null>
@@ -177,10 +177,13 @@ export class AgentMarketModel {
     }
   }
 
+  /** The page was opened: read the sources that were not looked at for long. Until then none is asked for anything. */
+  readonly arrive = (): void => { void this.ask(this.options.market.check(false)) }
+
   /** Read the sources again because the user asked. */
   readonly checkNow = (): void => {
     this.feeds.forget()
-    void this.ask(this.options.market.check())
+    void this.ask(this.options.market.check(true))
   }
 
   /** Look at a search in some registries. @param sourceIds - the registries. @param search - what is typed. */
@@ -470,7 +473,7 @@ export class AgentMarketModel {
 
   private draw(): AgentMarketView {
     const { link, agents, resolve } = this.options
-    const { sources, removedSources, isChecking, checkedAt, jobs, news } = this.state ?? NOTHING
+    const { sources, removedSources, isChecking, jobs, news } = this.state ?? NOTHING
     const linkState = link.getSnapshot().state
     const added = addedThings(this.kept ?? NONE_ADDED, news)
     const listed = new Map(sources.filter(({ isOn }) => isOn).flatMap(({ id, state }) => {
@@ -479,13 +482,14 @@ export class AgentMarketModel {
     }))
     const opened = this.openedNow(added, listed)
     const removing = added.find(thing => thing.key === this.removingId)
+    const readAt = sources.flatMap(source => (source.isOn && source.readAt !== undefined ? [source.readAt] : []))
     return {
       isLoading: this.state === undefined || this.kept === undefined, isOffline: linkState === 'reconnecting' || linkState === 'failed',
       sources: sources.map(source => ({ ...source, name: resolve(source.name) })),
       removedSources: removedSources.map(({ id, name }) => ({ id, name: resolve(name) })),
       isChecking, listed, feeds: this.feeds.all(), added, agents: agents.getSnapshot(), jobs: new Map(jobs.map(job => [job.id, job])),
       areSourcesOpen: this.areSourcesOpen,
-      ...checkedAt === undefined ? {} : { checkedAt }, ...opened === undefined ? {} : { opened },
+      ...readAt.length === 0 ? {} : { checkedAt: Math.max(...readAt) }, ...opened === undefined ? {} : { opened },
       ...this.openedDirectory === undefined ? {} : { openedDirectory: this.openedDirectory },
       ...this.refused === undefined ? {} : { refused: this.refused },
       ...removing === undefined ? {} : { removing }, ...this.writing === undefined ? {} : { writing: this.writing },

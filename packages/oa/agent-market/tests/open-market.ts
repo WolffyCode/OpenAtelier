@@ -28,8 +28,10 @@ async function subprocesses() {
   return ctx.subprocess
 }
 
-/** @returns a market over sources of the shop, given as `[id, place, kind]`, once it has read them. */
-export async function openMarket(shop: Shop, given: readonly (readonly [string, string, MarketKind])[], maxBytes = MEGABYTE) {
+/** @returns a market over sources of the shop, given as `[id, place, kind]`, once it has read them, or unread when nobody looks. */
+export async function openMarket(
+  shop: Shop, given: readonly (readonly [string, string, MarketKind])[], maxBytes = MEGABYTE, isLooking = true,
+) {
   const root = scratchFolder()
   const library = memoryExtensions(join(root, 'added')).extensions
   const subprocess = await subprocesses()
@@ -56,7 +58,9 @@ export async function openMarket(shop: Shop, given: readonly (readonly [string, 
       for await (const frame of market.follow(never)) state.current = frame.type === 'baseline' ? frame.value : { ...state.current, ...frame.value }
     })()
     void following
-    await vi.waitFor(() => { expect(state.current.checkedAt).toBeDefined() }, 10_000)
+    // As the page does when it opens.
+    if (isLooking) await market.check(false)
+    await setImmediate()
     return { market, state }
   }
   const added = async (): Promise<ExtensionState> => {

@@ -56,6 +56,8 @@ Fetching a repository needs `git` on the Host. A private one is read with the lo
 
 Nothing of a package runs while it is listed, fetched or unpacked. `git` only brings the contents of files to a bare repository, with hooks off and no address of the user's settings put in place of the one asked for; this package writes the files itself. Paths and links that lead out of the package, more than 20,000 files and packages over `maxBytes` are refused before anything is written. Only `https` addresses are fetched, and a redirection to anything else or to the Host itself ends the fetching. A source on the Host itself may use `http`.
 
+No source is asked for anything before the user opens the page, except for newer versions of what was added.
+
 Adding leaves a package turned off. A newer version is fetched aside and compared with the one in use. It takes its place at once when it runs, reaches and allows the same; otherwise the user sees the difference first.
 
 An entry that cannot be used is not listed: a plugin that is fetched by a command, a plugin with nothing but account connections of ChatGPT, and a server that comes only as a container image or an `mcpb` file.

@@ -72,7 +72,8 @@ function install(ctx: Context): void {
   const library = ctx.remote.oaAgentExtensions
   const model = new AgentMarketModel({
     market: {
-      check: () => market.check(hostId), items: id => market.items(hostId, id), servers: (...asked) => market.servers(hostId, ...asked),
+      check: isAsked => market.check(hostId, isAsked),
+      items: id => market.items(hostId, id), servers: (...asked) => market.servers(hostId, ...asked),
       picture: (sourceId, id) => market.picture(hostId, sourceId, id), add: (sourceId, id) => market.add(hostId, sourceId, id),
       update: (id, agreed) => market.update(hostId, id, agreed),
       retry: id => market.retry(hostId, id), cancel: id => market.cancel(hostId, id),

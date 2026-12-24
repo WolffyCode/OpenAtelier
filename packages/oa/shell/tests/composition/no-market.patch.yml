@@ -1,0 +1,6 @@
+- id: oa-agent-market
+  config:
+    sources: []
+- id: oa-plugin-market
+  config:
+    officialListUrl: 'none:'

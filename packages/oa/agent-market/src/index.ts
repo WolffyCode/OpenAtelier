@@ -133,12 +133,13 @@ export default class AgentMarketService extends TypertRemoteService {
   }
 
   /**
-   * Read the sources again because the user asked.
+   * Read the sources, as the user looks at them.
    * @param hostId - the Host.
+   * @param isAsked - the user asked for it; else only those not read for long are read.
    */
   @Remote
-  async check(hostId: HostId): Promise<void> {
-    await this.of(hostId).check(true)
+  async check(hostId: HostId, isAsked: boolean): Promise<void> {
+    await this.of(hostId).check(isAsked)
   }
 
   /**
