@@ -24,6 +24,8 @@ export interface SettingsRestore {
 
 /** One setting. */
 export interface SettingsRowProps {
+  /** A picture before the name, 48 px wide; such a row stands a little higher. */
+  readonly picture?: ReactNode
   readonly name: string
   /** One sentence under the name, there for as long as the row is. */
   readonly description?: string | undefined
@@ -64,7 +66,7 @@ function RestoreMenu({ restore, at, onClose }: { readonly restore: SettingsResto
  * @param props - what the row says, its control and what a press on it does.
  * @returns the row.
  */
-export function SettingsRow({ name, description, note, restore, state, columns = 'control', onOpen, children, marks }: SettingsRowProps) {
+export function SettingsRow({ picture, name, description, note, restore, state, columns = 'control', onOpen, children, marks }: SettingsRowProps) {
   const [menuAt, setMenuAt] = useState<Point>()
   const closeMenu = useCallback((): void => { setMenuAt(undefined) }, [])
   const openMenu = (event: MouseEvent): void => {
@@ -73,7 +75,8 @@ export function SettingsRow({ name, description, note, restore, state, columns =
     setMenuAt({ x: event.clientX, y: event.clientY })
   }
   return <li className={css.row} data-columns={columns} data-modified={restore === undefined ? undefined : ''} data-state={state}
-    onContextMenu={openMenu} {...marks}>
+    data-picture={picture === undefined ? undefined : ''} onContextMenu={openMenu} {...marks}>
+    {picture}
     <div className={css.words}>
       <div className={css.name}>
         {onOpen === undefined ? <span>{name}</span> : <button type="button" className={css.open} onClick={onOpen}>{name}</button>}

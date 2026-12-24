@@ -1,9 +1,8 @@
 /** User-authorized downloads and separate installation of one version-bound Desktop release. */
 
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import { app } from 'electron'
 import electronUpdater, { type AppUpdater, type ProgressInfo, type UpdateInfo, type UpdateCheckResult } from 'electron-updater'
+import { CancellationToken } from 'electron-updater/out/types.js'
 import { gt, valid } from 'semver'
 import type { DesktopUpdateState } from './ipc.ts'
 import { DesktopUpdateHttpExecutor } from './updates/electron-updater/http-executor.ts'
@@ -12,13 +11,33 @@ import { DesktopUpdatePreparationError, downloadFailureDetails } from './update-
 import type { DesktopUpdateChannel } from './update-channel.ts'
 import type { DesktopUpdateConfigVersion } from './update-settings.ts'
 import { selectUpdateChannel } from './updates/electron-updater/channel.ts'
+import { hasPackagedFeed } from './update-source.ts'
 import { discardDesktopUpdate } from './updates/electron-updater/discard.ts'
 
 const { autoUpdater } = electronUpdater
 
+/** What the feed tells of a version besides its number. */
+type ReleaseDetails = Pick<DesktopUpdateState, 'notes' | 'bytes'>
+
+/** The user's agreement to a restart, given in the page instead of the native dialog. */
+export interface DesktopRestartConsent {
+  /** Running work may be stopped. */
+  readonly mayInterrupt: boolean
+}
+
+function releaseDetails(info: UpdateInfo): ReleaseDetails {
+  const { releaseNotes } = info
+  const notes = (typeof releaseNotes === 'string' ? releaseNotes : releaseNotes?.map(({ note }) => note ?? '').join('\n'))?.trim()
+  // Beside the zip macOS installs from, a feed may list the disk image. The YAML is not checked for the list.
+  const files = (info as Partial<UpdateInfo>).files ?? []
+  const bytes = (files.find(({ url }) => url.endsWith('.zip')) ?? files[0])?.size
+  return { ...notes ? { notes } : {}, ...bytes === undefined ? {} : { bytes } }
+}
+
 /** Owns one updater target until its download and installation settle. */
 export class DesktopUpdateCoordinator {
   private current: DesktopUpdateState = { phase: 'idle' }
+  private details: ReleaseDetails = {}
   private release: { kind: 'none' } | { kind: 'checked' | 'downloaded' | 'handed-off'; version: string } = { kind: 'none' }
   private disposed = false
   private generation = 0
@@ -26,6 +45,7 @@ export class DesktopUpdateCoordinator {
   private downloadGeneration = 0
   private switchTail: Promise<void> = Promise.resolve()
   private cancellation: UpdateCheckResult['cancellationToken']
+  private isCancelled = false
   private configurationError: 'startup' | 'cleanup' | undefined
   private checkOperation: Promise<DesktopUpdateState> | undefined
   private downloadOperation: Promise<DesktopUpdateState> | undefined
@@ -62,9 +82,9 @@ export class DesktopUpdateCoordinator {
    */
   constructor(
     private readonly publish: (state: DesktopUpdateState) => DesktopUpdateState,
-    private readonly beforeRestart: () => Promise<boolean>,
+    private readonly beforeRestart: (consent?: DesktopRestartConsent) => Promise<boolean>,
     private readonly updater: AppUpdater = autoUpdater,
-    private readonly enabled: () => boolean = () => app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml')),
+    private readonly enabled: () => boolean = hasPackagedFeed,
     private readonly currentVersion: () => string = () => app.getVersion(),
     private readonly downloadResult?: (success: boolean, reason?: string) => void,
     private channel: DesktopUpdateChannel = 'nightly',
@@ -203,16 +223,22 @@ export class DesktopUpdateCoordinator {
       this.assertLive()
       if (this.candidate === undefined) throw new Error('desktop update: no checked update is available')
       if (version !== this.candidate) throw new Error('desktop update: download confirmation is stale')
-      this.setState({ phase: 'downloading', version, percent: 0 })
+      this.isCancelled = false
+      this.setState({ phase: 'downloading', ...this.target(), percent: 0 })
       try {
         await this.updater.downloadUpdate(this.cancellation)
         if (generation !== this.generation || this.disposed) return this.current
         if (!this.downloaded) throw new Error('desktop update: platform preparation did not report readiness')
         this.downloadResult?.(true)
-        return this.setState({ phase: 'ready', version })
+        return this.setState({ phase: 'ready', ...this.target() })
       } catch (error) {
         if (generation !== this.generation || this.disposed) return this.current
         this.release = { kind: 'checked', version }
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cancelDownload can run while the download is awaited.
+        if (this.isCancelled) {
+          this.cancellation = new CancellationToken()
+          return this.setState({ phase: 'available', ...this.target() })
+        }
         this.downloadResult?.(false, error instanceof DesktopUpdatePreparationError ? error.kind : 'download_failed')
         return this.setState(this.failure(error, 'download'))
       }
@@ -221,20 +247,32 @@ export class DesktopUpdateCoordinator {
   }
 
   /**
+   * Give up the running download and keep its version available. A package that has already arrived is kept.
+   * @returns The state once the download has stopped.
+   */
+  async cancelDownload(): Promise<DesktopUpdateState> {
+    if (this.downloadOperation === undefined || this.downloaded || this.cancellation === undefined) return this.current
+    this.isCancelled = true
+    this.cancellation.cancel()
+    return this.downloadOperation
+  }
+
+  /**
    * Install a prepared target after a separate user confirmation.
    * @param version - Exact version displayed in the confirmation, never a renderer-selected URL.
    * @param revision - Revision captured when the confirmation began; omitted uses the current target.
+   * @param consent - The user's agreement in the page; omitted, the native dialog asks for it.
    * @returns Installation handoff or a recoverable preparation error.
    */
-  async install(version: string, revision = this.generation): Promise<DesktopUpdateState> {
+  async install(version: string, revision = this.generation, consent?: DesktopRestartConsent): Promise<DesktopUpdateState> {
     this.assertLive()
     if (revision !== this.generation) return this.current
     if (this.configurationError !== undefined || this.switching > 0) throw new Error('desktop update: channel selection is not ready')
     if (!this.downloaded || this.downloadOperation !== undefined || version !== this.candidate) throw new Error('desktop update: confirmed target is not ready')
     this.installOperation ??= Promise.resolve().then(async () => {
-      this.setState({ phase: 'installing', version })
+      this.setState({ phase: 'installing', ...this.target() })
       try {
-        if (!await this.beforeRestart()) return this.setState({ phase: 'ready', version })
+        if (!await this.beforeRestart(consent)) return this.setState({ phase: 'ready', ...this.target() })
         this.assertLive()
         this.release = { kind: 'handed-off', version }
         this.updater.quitAndInstall(true, true)
@@ -283,8 +321,8 @@ export class DesktopUpdateCoordinator {
       } : {}) }
   }
 
-  private target(): { version?: string } {
-    return this.candidate === undefined ? {} : { version: this.candidate }
+  private target(): Pick<DesktopUpdateState, 'version' | 'notes' | 'bytes'> {
+    return this.candidate === undefined ? {} : { version: this.candidate, ...this.details }
   }
 
   private async doCheck(): Promise<DesktopUpdateState> {
@@ -300,7 +338,8 @@ export class DesktopUpdateCoordinator {
       if (valid(version) === null) throw new Error('desktop update: feed version is invalid')
       this.release = result.isUpdateAvailable && gt(version, this.currentVersion())
         ? { kind: 'checked', version } : { kind: 'none' }
-      return this.setState(this.candidate === undefined ? { phase: 'idle' } : { phase: 'available', version })
+      this.details = releaseDetails(result.updateInfo)
+      return this.setState(this.candidate === undefined ? { phase: 'idle' } : { phase: 'available', ...this.target() })
     } catch (error) {
       if (generation !== this.generation || this.disposed) return this.current
       return this.failure(error, 'check')

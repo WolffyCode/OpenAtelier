@@ -38,6 +38,19 @@ describe('TerminalSessions', () => {
     release()
   })
 
+  it('lists the terminals whose shell is alive', () => {
+    const models = new FakeTerminalModels()
+    const sessions = new TerminalSessions(models)
+    expect(sessions.running.getSnapshot()).toBe(sessions.running.getSnapshot())
+    const session = sessions.start(project, {})
+    const changes = vi.fn()
+    const release = sessions.running.subscribe(changes)
+    viewOf(models, session.id).state.set(runningState(session.id, '/users/me/project'))
+    expect(sessions.running.getSnapshot().map(({ id, title }) => ({ id, title }))).toEqual([{ id: session.id, title: 'zsh' }])
+    expect(changes).toHaveBeenCalledOnce()
+    release()
+  })
+
   it('writes paths as words of a command, only in a running terminal and only what a prompt holds', async () => {
     const models = new FakeTerminalModels()
     const sessions = new TerminalSessions(models)

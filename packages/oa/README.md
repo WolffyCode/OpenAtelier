@@ -36,6 +36,7 @@ The OpenAtelier desktop build uses private packages for application identity, br
 | [`canvas`](canvas/README.md) | Draws the canvas and cards; owns the component contract. |
 | [`settings`](settings/README.md) | Shows the settings panel over the canvas. |
 | [`settings-shortcuts`](settings-shortcuts/README.md) | Fills the Shortcuts page of the settings. |
+| [`settings-about`](settings-about/README.md) | Fills the About page of the settings: the version, updates and the works used. |
 | [`search`](search/README.md) | Opens the search panel over the canvas, one tab per provider. |
 | [`notices`](notices/README.md) | Takes every notice and keeps what the notice center and the bell draw. |
 | [`component-browser`](component-browser/README.md) | Registers the browser component kind and provides the `ctx.browser` service. |

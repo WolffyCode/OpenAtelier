@@ -41,6 +41,7 @@ export function apply(ctx: Context): void {
     insertPaths: (id, paths) => sessions.insertPaths(id, paths),
     getSnapshot: id => sessions.snapshotOf(id),
     subscribe: (id, listener) => sessions.subscribe(id, listener),
+    running: sessions.running,
     close: id => tabs.close(id),
   }
   ctx.effect(() => tabs.watch(), 'component-terminal: tabs')

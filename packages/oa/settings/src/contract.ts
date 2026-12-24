@@ -59,6 +59,8 @@ export interface SettingsTopPage extends ListedPage {
 /** A page listed under another one, which is not listed itself until that one is. */
 export interface SettingsSubPage extends ListedPage {
   readonly parent: string
+  /** The page over it leads to it, and so does the search; the tree does not list it and keeps the page over it current. */
+  readonly isUnlisted?: boolean
 }
 
 /** One page of the settings. */
@@ -85,6 +87,13 @@ export interface SettingsPanelService {
    * @returns take it away again.
    */
   registerPage(page: SettingsPage): () => void
+  /**
+   * Put a dot on a page in the tree and on the gear: something new waits there.
+   * @param pageId - the page.
+   * @param label - what waits, in the interface language, read again when the language changes.
+   * @returns take it away again.
+   */
+  markPage(pageId: string, label: () => string): () => void
 }
 
 /** The service name of {@link SettingsPanelService}. */

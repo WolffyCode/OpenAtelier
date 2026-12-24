@@ -37,6 +37,20 @@ export function desktopIdentity(channel = 'alpha', appRoot) {
   }
 }
 
+/** The page of the source code and of its releases. */
+export const REPOSITORY_URL = 'https://github.com/WolffyCode/OpenAtelier'
+
+/** Address of the folder a package reads its updates from: the files of one GitHub release that carries this line's
+ * packages of one channel for one platform. Its tag names the line, the channel and the platform. The repository's
+ * other releases belong to OpenAtelier 1, the one GitHub calls the latest included, so nothing here reads that one.
+ * @param channel Packaged channel.
+ * @param target Platform and architecture of the package, such as mac-arm64.
+ * @returns The address, ending in a slash.
+ */
+export function desktopUpdateFeedUrl(channel, target) {
+  return `${REPOSITORY_URL}/releases/download/openatelier-2.0-${desktopIdentity(channel).channel}-${target}/`
+}
+
 /** Resolve paths without creating files.
  * @param identity Resolved channel.
  * @param home User home directory.
@@ -88,7 +102,7 @@ export function configureDesktopEnvironment(environment, identity, paths, versio
     DSH_DESKTOP_STARTUP_WELCOME: 'off',
     DSH_PRODUCT_NAME: identity.appName, DSH_PRODUCT_COPYRIGHT: identity.copyright,
     DSH_USER_AGENT_PRODUCT: 'openatelier', DSH_USER_AGENT_VERSION: version,
-    DSH_USER_AGENT_URL: 'https://github.com/WolffyCode/OpenAtelier', DSH_USER_AGENT_SUFFIX: `oa-channel/${identity.channel}`,
+    DSH_USER_AGENT_URL: REPOSITORY_URL, DSH_USER_AGENT_SUFFIX: `oa-channel/${identity.channel}`,
   })
   if (paths.documents) environment.OA_DOCUMENTS_DIRECTORY = paths.documents
   else delete environment.OA_DOCUMENTS_DIRECTORY

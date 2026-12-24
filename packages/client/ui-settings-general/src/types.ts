@@ -34,6 +34,37 @@ export interface DesktopUpdateBridge {
   subscribe(listener: (state: DesktopUpdatePresentation) => void): () => void
 }
 
+/** The updater's state for a page that acts on updates itself. */
+export interface DesktopUpdateDetails extends DesktopUpdatePresentation {
+  /** The packaged feed; none for a build without one; or a feed the application cannot use from the folder it runs in. */
+  readonly source: 'feed' | 'none' | 'misplaced'
+  /** What the feed says changed in that version, as it was published. */
+  readonly notes?: string
+  /** Size of that version's package. */
+  readonly bytes?: number
+}
+
+/** The carrier for a page that acts on updates itself; it names only the version the user saw and cannot select artifacts. */
+export interface DesktopUpdateControls extends DesktopUpdateBridge {
+  status(): Promise<DesktopUpdateDetails>
+  /** Ask the feed now. @returns the state after the answer. */
+  check(): Promise<DesktopUpdateDetails>
+  /** Download a checked version, without installing it or asking to. @param version - the version the user saw. */
+  download(version: string): Promise<void>
+  /** Give up the running download; the version stays available. */
+  cancelDownload(): Promise<void>
+  /**
+   * Restart into a downloaded version.
+   * @param version - the version the user saw.
+   * @param mayInterrupt - the user agreed to stop what is running.
+   * @returns `interrupts` when work is running that the user has not agreed to stop.
+   */
+  install(version: string, mayInterrupt: boolean): Promise<'interrupts' | 'settled'>
+  /** Show the application in the file manager. */
+  revealApplication(): Promise<void>
+  subscribe(listener: (state: DesktopUpdateDetails) => void): () => void
+}
+
 /** Shared carrier status for the account row and collapsed sidebar badge. */
 export interface DesktopUpdateView {
   readonly presentation?: DesktopUpdatePresentation
