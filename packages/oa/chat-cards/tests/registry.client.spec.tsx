@@ -2,7 +2,7 @@
 // The kinds of cards: what they are read from, what is drawn, and what stands in when they cannot be.
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ChatCard, ChatCardActions } from '../src/contract.ts'
 import { ChatCardRegistry, type CardSurroundings } from '../src/client/model/registry.ts'
 import { commandRun } from '../src/client/model/turn-commands.ts'
@@ -13,7 +13,7 @@ afterEach(cleanup)
 const actions: ChatCardActions = {
   projectContent: async () => undefined, send: () => Promise.resolve(true), openFile: () => {}, openUrl: () => {},
 }
-const surroundings: CardSurroundings = { wordsOf: () => key => key, actions, sessionId: 'test' as SessionId, isLatest: true, isWriting: false, laterMessages: [], notes: [] }
+const surroundings: CardSurroundings = { wordsOf: () => key => key, actions, sessionId: SessionId('test'), isLatest: true, isWriting: false, laterMessages: [], notes: [] }
 const counter: ChatCard<number, 'common'> = {
   id: 'test/count', locale: 'common', View: ({ data }) => <b>{data} counted</b>,
   fromCommand: { read: ({ output }) => /^\d+$/u.test(output) ? Number(output) : undefined },
