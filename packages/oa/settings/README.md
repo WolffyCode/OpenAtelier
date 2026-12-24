@@ -37,7 +37,10 @@ export function apply(ctx: Context): void {
 ```
 
 - A page belongs to a `group`, or to a `parent` page right under a group. Pages of plugins go into `components`.
-- Build the component from the parts in `./client/parts`: `SettingsGroup`, `SettingsRow`, `SettingsButton`, `SettingsTextButton` and `SettingsNotice`. The look of groups, titles and rows is in their stylesheet only.
+- Build the component from the parts in `./client/parts`; their look is in their stylesheet only. `SettingsGroup` is a card of `SettingsRow`s, with a title only where the cards alone do not tell the rows apart.
+- A row's `columns` sets the width of its end: `control` for one control, `wide` for a link or a sentence with a button, `own` for whatever stands there. A row of its own width keeps its height when a `note` comes or goes. `onOpen` makes the whole row lead to the next page, and `restore` offers the default while the setting differs from it.
+- At the end of a row stand `SettingsSelect`, `SettingsSwitch`, `SettingsNumber`, `SettingsButton` or, for a value that is only read, `SettingsValue`. `SettingsTextButton` is for words within a line.
+- `SettingsNotice` stands over the cards, `SettingsFailure` under the card that was not saved, and `SettingsQuestion` asks over the whole panel.
 - The component receives `hostId`, the host whose settings are shown, and `close`.
 - `opensFirstChild` marks a page with nothing of its own.
 

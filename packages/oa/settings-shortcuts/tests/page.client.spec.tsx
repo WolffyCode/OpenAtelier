@@ -200,7 +200,7 @@ it('finds by name, by typed keys and by pressing them', async () => {
   expect(screen.getByRole('status').textContent).toBe('Nothing uses ⌘J')
 })
 
-it('restores every default after asking, with neither answer picked', async () => {
+it('restores every default after asking, starting on the answer that changes nothing', async () => {
   await mountPage()
   expect(screen.queryByRole('button', { name: 'Restore all' })).toBeNull()
   await change('test.card', 'KeyK', { meta: true, shift: true })
@@ -210,7 +210,7 @@ it('restores every default after asking, with neither answer picked', async () =
   const restoreAll = screen.getByRole('button', { name: 'Restore all' })
   fireEvent.click(restoreAll)
   const question = screen.getByRole('alertdialog')
-  expect(document.activeElement?.tagName).not.toBe('BUTTON')
+  expect(document.activeElement).toBe(within(question).getByRole('button', { name: 'Cancel' }))
   fireEvent.keyDown(question, { key: 'Escape' })
   expect(screen.queryByRole('alertdialog')).toBeNull()
   fireEvent.click(restoreAll)

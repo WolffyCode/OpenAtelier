@@ -12,6 +12,13 @@ import css from './SettingsPanel.module.css'
 /** The `data-shortcut-modal` of the panel; only commands that name it run while it is open. */
 export const SETTINGS_MODAL = 'settings'
 
+/** The page's name, for a page right under a group; the way to it, for one under another page. */
+function Heading({ path, ...actions }: PathProps) {
+  const [, page, ...below] = path
+  if (page !== undefined && below.length === 0) return <h2 className={css.title}>{page.label}</h2>
+  return <Path path={path} {...actions} />
+}
+
 interface PathProps {
   readonly path: readonly SettingsPathStep[]
   readonly host: ShownHost
@@ -79,9 +86,9 @@ export function SettingsPanel({ children, onGone, ...nav }: SettingsPanelProps) 
       <SettingsNav {...nav} />
       <section className={css.main}>
         <header className={css.head}>
-          <Path path={view.path} host={host} t={t} open={open} />
+          <Heading path={view.path} host={host} t={t} open={open} />
         </header>
-        <div className={css.content} data-oa-settings-page={view.pageId}>{children}</div>
+        <div key={view.pageId} className={css.content} data-oa-settings-page={view.pageId}>{children}</div>
       </section>
     </div>
   </div>

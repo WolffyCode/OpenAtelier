@@ -191,12 +191,15 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   // What lies beside a panel's content, as the settings' tree of pages, and the shade behind a panel over the canvas.
   '--oa-bg-side': { light: '#f7f8fa', dark: '#23272e' },
   '--oa-bg-scrim': { light: 'rgba(12, 14, 18, .32)', dark: 'rgba(12, 14, 18, .58)' },
+  // Behind a question asked over a panel that has the scrim behind it already.
+  '--oa-bg-question-scrim': { light: 'rgba(0, 0, 0, .4)', dark: 'rgba(0, 0, 0, .6)' },
   '--oa-card-strip': { light: 'var(--dsw-alias-bg-layer-1)', dark: '#282c34' },
   '--oa-composer-heading': { light: 'var(--dsw-alias-label-primary)', dark: '#e4e7ec' },
   '--oa-bg-field': { light: '#ffffff', dark: '#21252b' },
   '--oa-border-strong': { light: '#c9ccd6', dark: '#4b5362' },
   // The composer's queue, hint and quick-start surfaces: a little lighter than the card they lie on.
   '--oa-bg-elev': { light: '#f7f8fa', dark: '#2f343e' },
+  '--oa-bg-group': { light: '#f7f8fa', dark: '#2d323b' },
   // The composer field's edge: a little lighter than a popup's, as the field lies on a card.
   '--oa-border-field': { light: 'var(--oa-border-popup)', dark: '#404754' },
   // The composer's failed-send strip and danger mode (令牌.css: --danger mixed 62 : 38 with white): danger text on a

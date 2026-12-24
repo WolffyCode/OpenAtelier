@@ -1,9 +1,8 @@
 /** The shortcuts page of the settings: search over it, the groups at the left, the rows at the right. */
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@openatelier/settings/client/contract'
-import { SettingsButton, SettingsGroup, SettingsNotice } from '@openatelier/settings/client/parts'
+import { SettingsButton, SettingsGroup, SettingsNotice, SettingsQuestion } from '@openatelier/settings/client/parts'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { heldModifiers, keyPressOf } from './key-press.ts'
 import { Row } from './ShortcutRow.tsx'
@@ -61,27 +60,16 @@ function Find({ view, model, t }: PartProps) {
       <input type="text" role="searchbox" aria-label={words} placeholder={words} value={view.query}
         onChange={(event) => { model.search(event.target.value) }} onKeyDown={onKeyDown} />
     </label>
-    <SettingsButton icon="lucide/keyboard" size="field" aria-pressed={view.isFinding} data-oa-shortcut-find=""
+    <SettingsButton icon="lucide/keyboard" aria-pressed={view.isFinding} data-oa-shortcut-find=""
       onClick={model.toggleFinding}>{t(view.isFinding ? 'find.press' : 'find.byKey')}</SettingsButton>
   </div>
 }
 
-/** The question before every default is restored: both answers look the same, and neither has the keyboard. */
 function ResetQuestion({ view, model, t }: PartProps) {
-  const box = useRef<HTMLDivElement>(null)
-  useModalLayer(box, true, model.dismissReset)
-  return <div className={css.question}>
-    <div ref={box} role="alertdialog" aria-modal="true" aria-label={t('reset.title')}>
-      <div tabIndex={-1} data-modal-autofocus="">
-        <b>{t('reset.title')}</b>
-        <p>{t('reset.body', { count: view.modifiedCount })}</p>
-      </div>
-      <div className={css.two}>
-        <SettingsButton size="answer" onClick={model.dismissReset}>{t('cancel')}</SettingsButton>
-        <SettingsButton size="answer" onClick={model.confirmReset}>{t('reset.confirm')}</SettingsButton>
-      </div>
-    </div>
-  </div>
+  return <SettingsQuestion title={t('reset.title')} cancelLabel={t('cancel')} confirmLabel={t('reset.confirm')}
+    onCancel={model.dismissReset} onConfirm={model.confirmReset}>
+    <p>{t('reset.body', { count: view.modifiedCount })}</p>
+  </SettingsQuestion>
 }
 
 function Rows({ view, model, t }: PartProps) {
@@ -99,7 +87,7 @@ function Rows({ view, model, t }: PartProps) {
       </div>
       {view.modifiedCount > 0 && <div className={css.reset}>
         <span>{t('modified.count', { count: view.modifiedCount })}</span>
-        <SettingsButton size="small" onClick={model.askReset}>{t('reset')}</SettingsButton>
+        <SettingsButton onClick={model.askReset}>{t('reset')}</SettingsButton>
         {view.hasResetFailed && <p role="status">{t('save.failed')}</p>}
       </div>}
     </nav>

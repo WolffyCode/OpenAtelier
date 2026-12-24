@@ -1,0 +1,35 @@
+/** The buttons of the settings pages: one with an edge, and one that is only words. */
+import type { ButtonHTMLAttributes, Ref } from 'react'
+import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
+import css from './SettingsParts.module.css'
+
+/** A button of a page. */
+export interface SettingsButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className' | 'type'> {
+  readonly icon?: IconName
+  /** The one thing to do here: filled. At most one in a place. */
+  readonly isPrimary?: boolean
+  /** For giving it the keyboard. */
+  readonly ref?: Ref<HTMLButtonElement>
+}
+
+/**
+ * Draw a button.
+ * @param props - the button's own attributes, its icon and whether it is the main one.
+ * @returns the button.
+ */
+export function SettingsButton({ icon, isPrimary = false, children, ...button }: SettingsButtonProps) {
+  return <button type="button" className={css.button} data-primary={isPrimary ? '' : undefined} {...button}>
+    {icon !== undefined && <Icon name={icon} size={16} />}{children}
+  </button>
+}
+
+/**
+ * Draw a button that is only words, for what can be done within a line.
+ * @param props - the button's own attributes; `ref` for giving it the keyboard.
+ * @returns the button.
+ */
+export function SettingsTextButton(props: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className' | 'type'> & {
+  readonly ref?: Ref<HTMLButtonElement>
+}) {
+  return <button type="button" className={css.textButton} {...props} />
+}

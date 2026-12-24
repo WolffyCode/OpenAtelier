@@ -59,8 +59,11 @@ const openPanel = () => { fireEvent.click(screen.getByRole('button', { name: 'Se
 const panel = () => screen.getByRole('dialog', { name: 'Settings' })
 const row = (name: string) => within(panel()).getByRole('treeitem', { name })
 const isShown = (name: string) => within(panel()).queryByRole('treeitem', { name }) !== null
-/** The path over the page, without the arrows between its steps. */
-const path = () => within(panel()).getAllByRole('listitem').map(step => step.textContent)
+/** What stands over the page: its name alone, or the steps of the path to it without the arrows between them. */
+const heading = () => {
+  const title = within(panel()).queryByRole('heading', { level: 2 })
+  return title === null ? within(panel()).getAllByRole('listitem').map(step => step.textContent) : title.textContent
+}
 const content = () => panel().querySelector('[data-oa-settings-page]')
 const gone = () => waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
 const press = (key: string) => { fireEvent.keyDown(document.activeElement ?? document.body, { key }) }
@@ -82,13 +85,13 @@ it('opens on a blank general page, turns pages, and comes back to the last one',
   expect(panel().getAttribute('aria-modal')).toBe('true')
   expect(panel().dataset.shortcutModal).toBe('settings')
   expect(document.activeElement).toBe(row('General'))
-  expect(path()).toEqual(['System', 'General'])
+  expect(heading()).toBe('General')
   expect(content()?.textContent).toBe('')
   fireEvent.click(row('Fonts'))
   expect(row('Fonts').getAttribute('aria-selected')).toBe('true')
-  expect(path()).toEqual(['System', 'Appearance', 'Fonts'])
+  expect(heading()).toEqual(['System', 'Appearance', 'Fonts'])
   fireEvent.click(within(panel()).getByRole('button', { name: 'Appearance' }))
-  expect(path()).toEqual(['System', 'Appearance'])
+  expect(heading()).toBe('Appearance')
   fireEvent.click(within(panel()).getByRole('button', { name: 'Back to canvas' }))
   await gone()
   openPanel()
@@ -99,7 +102,9 @@ it('names the host in the tree and the path, and says how its link is doing', as
   const { status } = await mountPanel()
   openPanel()
   fireEvent.click(row('Overview'))
-  expect(path()).toEqual(['Host · Studio Mac', 'Overview'])
+  expect(heading()).toBe('Overview')
+  fireEvent.click(row('Agent plugins'))
+  expect(heading()).toEqual(['Host · Studio Mac', 'Agent plugins', 'Installed'])
   expect(isShown('Host, Studio Mac, connected')).toBe(true)
   act(() => { status.set({ state: 'failed', since: 0, atStart: false }) })
   expect(isShown('Host, Studio Mac, unreachable')).toBe(true)
@@ -115,7 +120,7 @@ it('folds by the arrow of a page and by a group, and keeps the page shown', asyn
   expect(isShown('Fonts')).toBe(false)
   fireEvent.click(row('Components'))
   expect(isShown('File tree')).toBe(false)
-  expect(path()).toEqual(['System', 'General'])
+  expect(heading()).toBe('General')
 })
 
 it('walks the tree by the keyboard', async () => {
@@ -130,7 +135,7 @@ it('walks the tree by the keyboard', async () => {
   press('ArrowRight')
   press('ArrowRight')
   press('Enter')
-  expect(path()).toEqual(['System', 'General', 'New canvas mode'])
+  expect(heading()).toEqual(['System', 'General', 'New canvas mode'])
   press('Home')
   press(' ')
   expect(isShown('General')).toBe(false)
@@ -154,7 +159,7 @@ it('finds a page by its name, and lets Escape clear the search before it closes'
   expect(within(panel()).getAllByRole('treeitem').map(item => item.getAttribute('aria-label'))).toEqual(['Host, Studio Mac, connected', 'Models and CLIs'])
   expect(row('Models and CLIs').querySelector('mark')?.textContent).toBe('Model')
   press('Enter')
-  expect(path()).toEqual(['Host · Studio Mac', 'Models and CLIs'])
+  expect(heading()).toBe('Models and CLIs')
   expect(document.activeElement).toBe(row('Models and CLIs'))
   expect(isShown('About')).toBe(true)
   fireEvent.change(field, { target: { value: 'proxy' } })
