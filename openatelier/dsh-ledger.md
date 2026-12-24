@@ -8,6 +8,13 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-small-D2 | `apps/web/tests/support.ts` | 先悬停工作区行，再查找此时才显示的新会话按钮 |
+| 1224-small-D3 | `apps/web/tests/home-whale.e2e.ts` | 首页保留窄窗和草稿编辑验证，移除已下线的鲸鱼动画断言 |
+| 1224-small-D2 | `apps/web/tests/access-confirmation.e2e.ts` | 权限选择和确认弹窗用现行的完全访问文案 |
+| 1224-small-D2 | `apps/web/tests/expected/access-confirmation/current-session-picker.expected.md` | 权限选择和确认弹窗用现行的完全访问文案 |
+| 1224-small-D2 | `apps/web/tests/expected/access-confirmation/slash-picker.expected.md` | 权限选择和确认弹窗用现行的完全访问文案 |
+| 1224-small-D2 | `apps/web/tests/expected/access-confirmation/ui.expected.md` | 权限选择和确认弹窗用现行的完全访问文案 |
+| 1224-small-D2 | `apps/web/tests/forge-panel.e2e.ts` | 权限选择和确认弹窗用现行的完全访问文案 |
 | 1224-small-D1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 验证同一轮只显示一次失败原因 |
 | 1224-small-D1 | `packages/client/ui-chat/src/client/chat/TurnProcessNodeView.tsx` | 失败的轮次保持展开，由说明原因的错误行报告一次 |
 | 1224-small-D1 | `packages/client/ui-chat/src/client/locale.ts` | 失败的轮次保持展开，由说明原因的错误行报告一次 |

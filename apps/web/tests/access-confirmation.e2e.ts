@@ -64,7 +64,7 @@ describe('web e2e: experimental Auto and Full access confirmation', () => {
     const currentMenu = page.getByRole('menu')
     await currentMenu.waitFor({ timeout: 10_000 })
     expect(await currentMenu.getByRole('menuitem').allTextContents())
-      .toEqual(['仅可查看', '工作区内修改', '完全权限', '自动审查EXP'])
+      .toEqual(['仅可查看', '工作区内修改', '完全访问', '自动审查EXP'])
     await captureAutoReviewState(page, 'experimental-current-session-picker')
     const currentSnapshot = await captureStableAria(page, '[role="menu"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(CURRENT_SESSION_PICKER_EXPECTED, currentSnapshot, MODE)
@@ -73,7 +73,7 @@ describe('web e2e: experimental Auto and Full access confirmation', () => {
     const currentMenuBox = await currentMenu.boundingBox()
     expect(currentTriggerBox).not.toBeNull()
     expect(currentMenuBox).not.toBeNull()
-    expect(Math.abs(currentMenuBox!.width - 144)).toBeLessThan(1)
+    expect(Math.abs(currentMenuBox!.width - 200)).toBeLessThan(1)
     expect(currentMenuBox!.width).toBeGreaterThan(currentTriggerBox!.width)
     expect(Math.abs(currentTriggerBox!.y - currentMenuBox!.y - currentMenuBox!.height - 4)).toBeLessThan(1)
 
@@ -151,11 +151,11 @@ describe('web e2e: experimental Auto and Full access confirmation', () => {
     expect(await access.getAttribute('aria-label')).toBe('访问模式，当前：工作区内修改')
 
     await access.click()
-    await page.getByRole('menuitem', { name: '完全权限' }).click()
-    const dialog = page.getByRole('dialog', { name: '确认启用完全权限？' })
+    await page.getByRole('menuitem', { name: '完全访问' }).click()
+    const dialog = page.getByRole('dialog', { name: '确认启用完全访问？' })
     await dialog.waitFor({ timeout: 10_000 })
     await assertWarningDialogLayout(dialog)
-    const enable = dialog.getByRole('button', { name: '启用完全权限' })
+    const enable = dialog.getByRole('button', { name: '启用完全访问' })
     expect(await enable.isDisabled()).toBe(true)
 
     // The modal is in this page's body (not a native/new window) and escapes
@@ -179,7 +179,7 @@ describe('web e2e: experimental Auto and Full access confirmation', () => {
     expect(await enable.isEnabled()).toBe(true)
     await enable.click()
     await expect.poll(() => access.getAttribute('aria-label'), { timeout: 10_000 })
-      .toBe('访问模式，当前：完全权限')
+      .toBe('访问模式，当前：完全访问')
     expect(await dialog.count()).toBe(0)
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
@@ -200,7 +200,7 @@ describe('web e2e: experimental Auto and Full access confirmation', () => {
     expect(menuBox.width).toBeLessThanOrEqual(360)
     expect(menuBox.x).toBeGreaterThanOrEqual(0)
     expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(420)
-    for (const name of ['仅可查看', '工作区内修改', '完全权限', '自动审查']) {
+    for (const name of ['仅可查看', '工作区内修改', '完全访问', '自动审查']) {
       expect(await menu.getByText(name, { exact: true }).evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
     }
     await page.keyboard.press('Escape')
@@ -224,13 +224,13 @@ describe('web e2e: experimental Auto and Full access confirmation', () => {
     expect(slashBox.x + slashBox.width).toBeLessThanOrEqual(420)
     expect(await slash.evaluate(node => getComputedStyle(node).minWidth)).toBe('min(220px, 100%)')
     expect(await slash.evaluate(node => getComputedStyle(node).maxWidth)).toBe('100%')
-    for (const name of ['仅可查看', '工作区内修改', '完全权限', '自动审查']) {
+    for (const name of ['仅可查看', '工作区内修改', '完全访问', '自动审查']) {
       expect(await slash.getByText(name, { exact: true }).evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
     }
     await page.keyboard.press('Escape')
     await writeComposerDraft(page, input, '/permission danger-full-access')
     await input.press('Enter')
-    await expect.poll(() => access.getAttribute('aria-label')).toBe('访问模式，当前：完全权限')
+    await expect.poll(() => access.getAttribute('aria-label')).toBe('访问模式，当前：完全访问')
     expect(tripwire.pageErrors).toEqual([])
   })
 
@@ -252,7 +252,7 @@ describe('web e2e: experimental Auto and Full access confirmation', () => {
     if (entry === undefined) throw new Error('experimental Auto integration is absent')
     await entry.update({ disabled: true })
     await scaffold.ctx.loader.await()
-    await expect.poll(() => access.getAttribute('aria-label')).toBe('访问模式，当前：完全权限')
+    await expect.poll(() => access.getAttribute('aria-label')).toBe('访问模式，当前：完全访问')
     await expect.poll(() => slash.count()).toBe(0)
     expect(await input.textContent()).toBe('/permission')
     await input.press('Enter')
@@ -262,15 +262,15 @@ describe('web e2e: experimental Auto and Full access confirmation', () => {
     await page.keyboard.press('Escape')
     await access.click()
     await expect.poll(() => page.getByRole('menuitem').allTextContents())
-      .toEqual(['仅可查看', '工作区内修改', '完全权限'])
+      .toEqual(['仅可查看', '工作区内修改', '完全访问'])
     await captureAutoReviewState(page, 'uninstalled-current-session-picker')
     await page.keyboard.press('Escape')
     await entry.update({ disabled: false })
     await scaffold.ctx.loader.await()
     await access.click()
     await expect.poll(() => page.getByRole('menuitem').allTextContents())
-      .toEqual(['仅可查看', '工作区内修改', '完全权限', '自动审查EXP'])
-    expect(await access.getAttribute('aria-label')).toBe('访问模式，当前：完全权限')
+      .toEqual(['仅可查看', '工作区内修改', '完全访问', '自动审查EXP'])
+    expect(await access.getAttribute('aria-label')).toBe('访问模式，当前：完全访问')
     await captureAutoReviewState(page, 'reinstalled-current-session-picker')
     await page.keyboard.press('Escape')
     await writeComposerDraft(page, input, '/permission')
@@ -313,7 +313,7 @@ describe('web e2e: default permission choices', () => {
     const access = page.locator('button[aria-label^="访问模式"]').first()
     await access.click()
     await expect.poll(() => page.getByRole('menuitem').allTextContents())
-      .toEqual(['仅可查看', '工作区内修改', '完全权限'])
+      .toEqual(['仅可查看', '工作区内修改', '完全访问'])
     await captureAutoReviewState(page, 'default-current-session-picker')
     await page.keyboard.press('Escape')
     const input = page.locator('[data-composer-input]').first()
