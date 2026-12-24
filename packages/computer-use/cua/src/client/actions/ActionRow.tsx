@@ -210,7 +210,7 @@ function PreparingActionRow({ toolName, block, useCuaHost, t }: Extract<CuaActio
 function StartedActionRow({
   toolName, block, inspect, loadImage, useDisclosure, useCuaHost, renderFactorySlot, t,
 }: StartedProps) {
-  const { expanded, toggle } = useDisclosure()
+  const { expanded, toggle, setExpanded } = useDisclosure()
   const model = cuaActionModel(block.args)
   const { kind, detail } = model
   const platform = keyPlatform(model, useCuaHost(host => host.platform))
@@ -261,24 +261,26 @@ function StartedActionRow({
             </span>
           </>
         )}
-      >
-        {open && (
-          <div className={css.bodyWrap}>
-            <div className={css.body}>
-              {screenshots.length > 0 && loadable
-                // A composition without the gallery keeps the logged call.
-                ? renderFactorySlot('conversation.images.content', { images: screenshots, loadImage, align: 'start' }, { fallback: io })
-                : io}
+        foldedContent={{
+          readText: () => [formatArguments(argsRaw), output].join('\n'), open: () => { setExpanded(true) },
+          draw: () => (
+            <div className={css.bodyWrap}>
+              <div className={css.body}>
+                {screenshots.length > 0 && loadable
+                  // A composition without the gallery keeps the logged call.
+                  ? renderFactorySlot('conversation.images.content', { images: screenshots, loadImage, align: 'start' }, { fallback: io })
+                  : io}
+              </div>
+              {inspect !== undefined && (
+                <button type="button" className={css.inspectButton} onClick={inspect}>
+                  <IconInspectOutlineRegular />
+                  {t('row.inspect')}
+                </button>
+              )}
             </div>
-            {inspect !== undefined && (
-              <button type="button" className={css.inspectButton} onClick={inspect}>
-                <IconInspectOutlineRegular />
-                {t('row.inspect')}
-              </button>
-            )}
-          </div>
-        )}
-      </DisclosureRow>
+          ),
+        }}
+      />
     </div>
   )
 }

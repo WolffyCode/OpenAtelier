@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** The `cua` row names the action in every state, states a failed or stopped outcome, and opens to the logged call or the screenshot. */
+import { findInFolded } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
@@ -311,4 +312,16 @@ it('names the action as soon as the streamed method is complete', () => {
   view.rerender(<CuaActionRow {...props(preparing(PartialArguments.fromText('{"method":"click","params":{"modifiers":["command"]}}')))} useDisclosure={unused} />)
   expect(root(view).textContent).toBe('Preparing computer action⌘ Click')
   expect(unused).not.toHaveBeenCalled()
+})
+
+it('finds folded text and keeps the match mounted when opened', () => {
+  const { container } = render(<CuaActionRow {...props(settled(), vi.fn())} />)
+  expect(container.textContent).not.toContain('dispatched')
+  act(() => { findInFolded(container, 'dispatched') })
+  const match = container.querySelector('[hidden="until-found"]')!
+  expect(match?.textContent).toContain('dispatched')
+  fireEvent(match, new Event('beforematch', { bubbles: true }))
+  act(() => { findInFolded(container, '') })
+  expect(match.isConnected).toBe(true)
+  expect(match.hasAttribute('hidden')).toBe(false)
 })

@@ -395,7 +395,7 @@ export async function openWorkspace(page: Page, path: string): Promise<void> {
   }, path)
   const create = page.getByRole('button', { name: `New session in ${title}`, exact: true })
     .or(page.getByRole('button', { name: `在“${title}”中新建会话`, exact: true })).first()
-  await create.locator('xpath=ancestor::*[@role="treeitem"][1]').hover()
+  await page.getByRole('treeitem').filter({ has: page.getByText(title, { exact: true }) }).first().hover()
   await create.click()
 }
 

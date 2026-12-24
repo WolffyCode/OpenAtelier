@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { DEFAULT_SEARCH_MAX_LINES, SearchBlock as LocalizedSearchBlock } from '../src/client/index.ts'
+import { findInFolded, DEFAULT_SEARCH_MAX_LINES, SearchBlock as LocalizedSearchBlock } from '../src/client/index.ts'
 import type {
   SearchFileGroup, SearchMatchesBlockProps, SearchPathsBlockProps,
 } from '../src/client/index.ts'
@@ -224,4 +224,16 @@ describe('SearchBlock copy', () => {
     expect(view.container.firstElementChild?.classList.contains('x')).toBe(true)
     expect(view.container.firstElementChild?.getAttribute('data-search')).toBe('paths')
   })
+})
+
+it('finds folded text and keeps the match mounted when opened', () => {
+  const { container } = render(<SearchBlock kind="matches" files={[group('a.ts', 3), group('b.ts', 12, 7)]} total={15} truncated={false} maxLines={6} />)
+  expect(container.textContent).not.toContain('hit 16')
+  act(() => { findInFolded(container, 'hit 16') })
+  const match = container.querySelector('[hidden="until-found"]')!
+  expect(match?.textContent).toContain('hit 16')
+  fireEvent(match, new Event('beforematch', { bubbles: true }))
+  act(() => { findInFolded(container, '') })
+  expect(match.isConnected).toBe(true)
+  expect(match.hasAttribute('hidden')).toBe(false)
 })
