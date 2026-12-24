@@ -92,8 +92,6 @@ export interface LocaleSnapshot {
   active: LocaleId
   /** The user's explicit choice; absent while the interface follows the system. */
   preference?: LocaleId
-  /** What following the system comes to: the first registered language it asks for, or English. */
-  system: LocaleId
   /** Selectable locales in display order. */
   locales: readonly LocaleDefinition[]
   /** Monotonic change counter (registry or active changes). */
@@ -201,6 +199,10 @@ export class LocaleRuntime {
   private provisional: LocaleId
   /** Last explicit selection, including one awaiting an external registration. */
   private preference: LocaleId | undefined
+  /** What the Host is known to hold; a choice it does not take gives way to this. */
+  private stored: LocaleId | undefined
+  /** Choices the Host has not answered yet. While there are any, what it tells is older than what is shown. */
+  private pendingWrites = 0
 
   /**
    * @param ctx - owning context (change events are emitted on it; the scope
@@ -215,7 +217,8 @@ export class LocaleRuntime {
     for (const locale of BUILT_IN_LOCALES) this.catalog.set(localeKey(locale.id), locale)
     const locales = this.localeList()
     this.provisional = resolveInitialLocale(locales, bootstrap?.languages)
-    this.preference = bootstrap?.preference ?? undefined
+    this.stored = bootstrap?.preference ?? undefined
+    this.preference = this.stored
     this.snapshot = Object.freeze({ ...this.choice(), active: this.resolveActive(), locales, revision: 0 })
     if (host !== undefined) {
       ctx.effect(() => host.subscribe(() => { this.adopt(host) }), 'locale: settings scope adoption')
@@ -267,6 +270,14 @@ export class LocaleRuntime {
   }
 
   /**
+   * Tell what following the system comes to, whatever is chosen now.
+   * @returns the first registered language the system asks for, or English.
+   */
+  systemLocale(): LocaleId {
+    return this.provisional
+  }
+
+  /**
    * Switch the active locale and keep it as the user's choice.
    *
    * The durable write happens even when the id already matches the active
@@ -291,20 +302,22 @@ export class LocaleRuntime {
   choose(id: string | undefined): Promise<boolean> {
     const match = id === undefined ? undefined : this.catalog.get(localeKey(id))
     if (id !== undefined && match === undefined) throw new Error(`locale "${id}" is not registered`)
-    const previous = this.preference
     this.prefer(match?.id)
-    return this.store(match?.id, previous)
+    return this.store(match?.id)
   }
 
-  /** Write a choice, and show the previous one again when the Host does not take it. */
-  private async store(preference: LocaleId | undefined, previous: LocaleId | undefined): Promise<boolean> {
+  /** Write a choice, and show the stored one again when the Host does not take the last one made. */
+  private async store(preference: LocaleId | undefined): Promise<boolean> {
     if (this.host === undefined) return true
+    this.pendingWrites += 1
     const write = preference === undefined
       ? this.host.unset(LOCALE_PREFERENCE_FIELD)
       : this.host.set(LOCALE_PREFERENCE_FIELD, preference)
     const isStored = await write.catch((_unreachable: unknown) => false)
+    this.pendingWrites -= 1
+    if (isStored) this.stored = preference
     // A later choice stands on its own write.
-    if (!isStored && this.preference === preference) this.prefer(previous)
+    else if (this.pendingWrites === 0) this.prefer(this.stored)
     return isStored
   }
 
@@ -317,8 +330,8 @@ export class LocaleRuntime {
   }
 
   /** What a snapshot says of the choice. */
-  private choice(): Pick<LocaleSnapshot, 'preference' | 'system'> {
-    return { ...this.preference === undefined ? {} : { preference: this.preference }, system: this.provisional }
+  private choice(): Pick<LocaleSnapshot, 'preference'> {
+    return this.preference === undefined ? {} : { preference: this.preference }
   }
 
   /**
@@ -365,7 +378,8 @@ export class LocaleRuntime {
   private adopt(host: ConfigForm<LocaleSettings>): void {
     const section = host.getSnapshot().value
     if (section === undefined) return
-    this.prefer(section.preference)
+    this.stored = section.preference
+    if (this.pendingWrites === 0) this.prefer(section.preference)
   }
 
   /** Recompute browser fallback and publish the current catalog. */

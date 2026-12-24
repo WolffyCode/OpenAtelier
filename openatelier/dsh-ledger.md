@@ -35,15 +35,15 @@
 | 1224-general-D1 | `apps/web/tests/expected/settings-chrome/dialog.expected.md` | 用例和快照跟上“简体中文” |
 | 1224-general-D1 | `apps/web/tests/plugin-manager.e2e.ts` | 用例和快照跟上“简体中文” |
 | 1224-general-D1 | `apps/web/tests/settings-chrome.e2e.ts` | 用例和快照跟上“简体中文” |
-| 1224-general-D1 | `packages/client/locale/README.i18n.yaml` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回原来的，并告诉调用方；中文的名字写成“简体中文” |
-| 1224-general-D1 | `packages/client/locale/README.md` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回原来的，并告诉调用方；中文的名字写成“简体中文” |
-| 1224-general-D1 | `packages/client/locale/README.zh.md` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回原来的，并告诉调用方；中文的名字写成“简体中文” |
-| 1224-general-D1 | `packages/client/locale/src/client/index.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回原来的，并告诉调用方；中文的名字写成“简体中文” |
-| 1224-general-D1 | `packages/client/locale/src/client/settings-store.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回原来的，并告诉调用方；中文的名字写成“简体中文” |
-| 1224-general-D1 | `packages/client/locale/tests/apply.client.spec.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回原来的，并告诉调用方；中文的名字写成“简体中文” |
-| 1224-general-D1 | `packages/client/locale/tests/language-row.client.spec.tsx` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回原来的，并告诉调用方；中文的名字写成“简体中文” |
-| 1224-general-D1 | `packages/client/locale/tests/locale.client.spec.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回原来的，并告诉调用方；中文的名字写成“简体中文” |
-| 1224-general-D1 | `packages/client/locale/tests/settings-store.client.spec.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回原来的，并告诉调用方；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/README.i18n.yaml` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回后台存着的，并告诉调用方；连着换几次时不被前面的回声拉回去；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/README.md` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回后台存着的，并告诉调用方；连着换几次时不被前面的回声拉回去；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/README.zh.md` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回后台存着的，并告诉调用方；连着换几次时不被前面的回声拉回去；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/src/client/index.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回后台存着的，并告诉调用方；连着换几次时不被前面的回声拉回去；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/src/client/settings-store.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回后台存着的，并告诉调用方；连着换几次时不被前面的回声拉回去；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/tests/apply.client.spec.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回后台存着的，并告诉调用方；连着换几次时不被前面的回声拉回去；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/tests/language-row.client.spec.tsx` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回后台存着的，并告诉调用方；连着换几次时不被前面的回声拉回去；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/tests/locale.client.spec.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回后台存着的，并告诉调用方；连着换几次时不被前面的回声拉回去；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/tests/settings-store.client.spec.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回后台存着的，并告诉调用方；连着换几次时不被前面的回声拉回去；中文的名字写成“简体中文” |
 | 1224-about-D2 | `apps/desktop/scripts/electron-builder-config.mjs` | 签名的安装包从 OpenAtelier 自己的 GitHub 发布读更新，不读 DeepSeek 的下载站 |
 | 1224-about-D2 | `apps/desktop/scripts/package-macos.ts` | 签名的安装包从 OpenAtelier 自己的 GitHub 发布读更新，不读 DeepSeek 的下载站 |
 | 1224-about-D2 | `apps/desktop/scripts/packaged-update-feed.d.mts` | 签名的安装包从 OpenAtelier 自己的 GitHub 发布读更新，不读 DeepSeek 的下载站 |

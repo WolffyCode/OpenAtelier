@@ -83,7 +83,7 @@ This section explains how the locale service is built; observable behavior is co
 
 ### Design concept
 
-One `LocaleRuntime` owns the preference and the dictionary registry, and is itself the slot system's `LocaleFace`: `getSnapshot`/`subscribe` back the framework-injected `t` seat through `ctx.slots.installLocale`. The immutable snapshot carries the active locale, the explicit preference if there is one, the locale the system asks for, the selectable locales, and a monotonic revision; dictionary registration and locale switches both advance the revision, but only a switch emits the `locale/change` event. Product-authored Client UI text must enter through these typed dictionaries or an already-localized primitive prop; [`verify-client-ui-i18n`](../../../scripts/verify-client-ui-i18n.ts) enforces that source ownership.
+One `LocaleRuntime` owns the preference and the dictionary registry, and is itself the slot system's `LocaleFace`: `getSnapshot`/`subscribe` back the framework-injected `t` seat through `ctx.slots.installLocale`. The immutable snapshot carries the active locale, the explicit preference if there is one, the selectable locales, and a monotonic revision; dictionary registration and locale switches both advance the revision, but only a switch emits the `locale/change` event. Product-authored Client UI text must enter through these typed dictionaries or an already-localized primitive prop; [`verify-client-ui-i18n`](../../../scripts/verify-client-ui-i18n.ts) enforces that source ownership.
 
 ### Preference resolution
 
