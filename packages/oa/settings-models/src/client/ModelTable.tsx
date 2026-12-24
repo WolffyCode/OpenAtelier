@@ -6,6 +6,7 @@ import { DEEPSEEK_OWN, tokensOf } from '../rules.ts'
 import type { ProviderIssue } from '../types.ts'
 import { type ModelRow, type ProviderForm, withDefaultStrength, withStrength } from './form.ts'
 import { Strengths } from './looks.tsx'
+import { ModelMenu } from './ModelMenu.tsx'
 import type { ModelsModel } from './models-model.ts'
 import type { Words } from './part-props.ts'
 import { ORDER_ID, type OrderHandle, useOrdering } from './use-ordering.ts'
@@ -82,6 +83,10 @@ function Row({ row, form, model, t, isDefault, issues, handle, isDragged }: RowP
     model.fill({ rows: rows.map(other => (other.key === row.key ? { ...other, ...change } : other)) })
   }
   const { key: rowKey } = row
+  const { listing } = form
+  const listed = listing === undefined || listing === 'asking' ? [] : listing.ids
+  const taken = new Set(rows.flatMap(other => (other.key === rowKey ? [] : [other.id])))
+  const pickModel = useCallback((id: string): void => { model.pickModel(rowKey, id) }, [model, rowKey])
   const remove = useCallback((): void => { model.fill({ rows: rows.filter(other => other.key !== rowKey) }) }, [model, rows, rowKey])
   const { strengths, defaultStrength } = row
   const levels = { strengths, ...defaultStrength === undefined ? {} : { defaultStrength } }
@@ -109,9 +114,10 @@ function Row({ row, form, model, t, isDefault, issues, handle, isDragged }: RowP
       <span className={css.cell}>
         <input type="text" aria-label={t('model.name')} placeholder={t('model.name.same')} value={row.name} spellCheck={false} autoComplete="off" onChange={(event) => { patch({ name: event.target.value }) }} />{badge}
       </span>
-      <span className={css.cell} data-bad={isBad('model-id') ? '' : undefined}>
+      <span className={css.cell} data-bad={isBad('model-id') ? '' : undefined} data-menu={listed.length === 0 ? undefined : ''}>
         <input type="text" data-code="" aria-label={t('model.id')} aria-invalid={isBad('model-id')} placeholder={t('example', { text: EXAMPLES[form.kind] })} value={row.id} spellCheck={false} autoComplete="off"
           onChange={(event) => { patch({ id: event.target.value }) }} />
+        {listed.length > 0 && <ModelMenu label={t('listing.pick', { name })} ids={listed} picked={row.id} taken={taken} onPick={pickModel} t={t} />}
       </span>
     </>}
     {way !== 'own' && <span className={css.cell} data-bad={isBad('context') ? '' : undefined}>

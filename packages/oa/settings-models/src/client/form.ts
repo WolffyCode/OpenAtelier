@@ -1,8 +1,10 @@
 /** A provider as it is being filled in, and what each thing the user does makes of it. @module */
 import type { ModelEntry, SupplierEntry } from '@openatelier/agent-contracts/public'
 import { DEEPSEEK_OWN, inOrder, issuesOf, OWN_ACCOUNT, strengthsOf, tokensOf, waysOf } from '../rules.ts'
+import { type Preset, presetModel } from './presets.ts'
 import type {
-  CliKind, CliSettings, KeyChange, KeyState, ProviderInput, ProviderIssue, ProviderModel, ProviderSettings, ProviderVariable, Protocol,
+  AddressCheck, CliKind, CliSettings, KeyChange, KeyState, ModelListing, ProviderInput,
+  ProviderIssue, ProviderModel, ProviderSettings, ProviderVariable, Protocol,
 } from '../types.ts'
 
 /** A model in the table, with its window as it is typed. */
@@ -23,11 +25,13 @@ export interface ModelRow {
 }
 
 /** What is filled in. */
-export interface Draft extends Omit<ProviderInput, 'models' | 'key'> {
+export interface Draft extends Omit<ProviderInput, 'models' | 'key' | 'fallbackModel'> {
   readonly rows: readonly ModelRow[]
   /** The stored key is being replaced by this one; undefined while it is left alone. */
   readonly newKey: string | undefined
   readonly isKeyCleared: boolean
+  /** Empty for the first model. */
+  readonly fallbackModel: string
 }
 
 /** Which provider is filled in, and how far that is. */
@@ -45,6 +49,12 @@ export interface ProviderForm {
   readonly isSaving: boolean
   /** It was not saved, for this reason. */
   readonly failure: string | undefined
+  /** The endpoint a new one was filled in from. */
+  readonly presetId: string | undefined
+  /** What the address answered, for as long as it is not changed. */
+  readonly check: 'asking' | AddressCheck | undefined
+  /** The models the endpoint lists; kept only while the form is open. */
+  readonly listing: 'asking' | ModelListing | undefined
 }
 
 let lastKey = 0
@@ -99,22 +109,25 @@ function commandRows(kind: CliKind, account: SupplierEntry | undefined): ModelRo
  */
 export function openForm(cli: CliSettings, provider: ProviderSettings | undefined, account: SupplierEntry | undefined): ProviderForm {
   const { id: cliId, kind } = cli
-  const shell = { cliId, kind, issues: [], isSaving: false, isChanged: false, failure: undefined } as const
+  const shell = {
+    cliId, kind, issues: [], isSaving: false, isChanged: false, failure: undefined,
+    presetId: undefined, check: undefined, listing: undefined,
+  } as const
   if (provider === undefined) {
     return {
       ...shell, providerId: undefined, key: { isStored: false }, isFixed: false, draft: {
         name: '', note: '', way: waysOf(kind)[0] ?? 'address', address: '', command: '', directory: '', variables: [], rows: [],
-        newKey: '', isKeyCleared: false, ...kind === 'deepseek' ? { protocol: 'openai-completions' } : {},
+        newKey: '', isKeyCleared: false, fallbackModel: '', ...kind === 'deepseek' ? { protocol: 'openai-completions' } : {},
       },
     }
   }
-  const { id, name, note, way, address, protocol, command, directory, variables, models, key, isFixed } = provider
+  const { id, name, note, way, address, protocol, command, directory, variables, models, key, isFixed, fallbackModel = '' } = provider
   const isDeepSeekOwn = id === DEEPSEEK_OWN
   const rows = way === 'own' ? ownRows(kind, provider, account)
     : models.map(model => rowOf(kind, model, isDeepSeekOwn ? { offered: strengthsOf(kind, id), strengths: strengthsOf(kind, id) } : {}))
   return {
     ...shell, providerId: id, key, isFixed, draft: {
-      name, note, way, address, command, directory, variables, rows, newKey: key.isStored ? undefined : '', isKeyCleared: false,
+      name, note, way, address, command, directory, variables, rows, newKey: key.isStored ? undefined : '', isKeyCleared: false, fallbackModel,
       ...protocol === undefined ? {} : { protocol },
     },
   }
@@ -154,10 +167,10 @@ function keyChange({ newKey = '', isKeyCleared }: Draft): KeyChange {
  * @returns the provider as the user filled it in.
  */
 export function inputOf({ draft, isChanged }: ProviderForm): ProviderInput {
-  const { rows, newKey: _newKey, isKeyCleared: _isKeyCleared, ...rest } = draft
+  const { rows, newKey: _newKey, isKeyCleared: _isKeyCleared, fallbackModel, ...rest } = draft
   // An account nothing was picked of goes on offering whatever the CLI reports.
   const isWhole = draft.way === 'own' && !isChanged && rows.every(isAsReported)
-  return { ...rest, key: keyChange(draft), models: isWhole ? [] : rows.filter(({ isOn }) => isOn).map(modelOf) }
+  return { ...rest, ...fallbackModel === '' ? {} : { fallbackModel }, key: keyChange(draft), models: isWhole ? [] : rows.filter(({ isOn }) => isOn).map(modelOf) }
 }
 
 /**
@@ -192,6 +205,57 @@ export function withRow({ kind, draft, providerId }: ProviderForm): readonly Mod
 export function withWay({ draft, kind }: ProviderForm, way: Draft['way'], account: SupplierEntry | undefined): Draft {
   if (draft.way === way) return draft
   return { ...draft, way, rows: way === 'command' ? commandRows(kind, account) : [] }
+}
+
+/**
+ * Fill in a new provider from an endpoint many use, or go back to an empty one. A key that was typed stays.
+ * @param form - the form.
+ * @param preset - the endpoint; undefined to fill everything in oneself.
+ * @returns the form with it.
+ */
+export function withPreset(form: ProviderForm, preset: Preset | undefined): ProviderForm {
+  const { draft, kind } = form
+  const { name = '', address = '', models = [], protocol = draft.protocol } = preset ?? {}
+  return {
+    ...form, presetId: preset?.id, check: undefined, listing: undefined, issues: [],
+    draft: { ...draft, name, address, rows: models.map(model => rowOf(kind, model)), ...protocol === undefined ? {} : { protocol } },
+  }
+}
+
+/**
+ * Pick a model the endpoint lists for a row. What is known of it is filled in, and nothing of the model before stays, but
+ * for a name the user gave it.
+ * @param form - the form.
+ * @param key - the row.
+ * @param id - the model.
+ * @param account - the CLI's own account, whose models are known as well.
+ * @returns the rows with it.
+ */
+export function withPickedModel(form: ProviderForm, key: number, id: string, account: SupplierEntry | undefined): readonly ModelRow[] {
+  const { kind, draft } = form
+  const told = account?.models.find(model => model.id === id)
+  const known = presetModel(kind, id) ?? (told === undefined ? undefined : toldModel(told)) ?? { id, name: '', strengths: [] }
+  return draft.rows.map((row) => {
+    if (row.key !== key) return row
+    const isOwnName = row.name !== '' && row.name !== row.id && row.name !== presetModel(kind, row.id)?.name
+    return { ...rowOf(kind, known), key, name: isOwnName ? row.name : known.name }
+  })
+}
+
+const GPT = /(?:^|[^a-z0-9])gpt-(?!oss)/i
+/** What Codex's own catalog says of the ones that hold more than the others (codex-rs/models-manager/models.json, c320b5c69e). */
+const GPT_WINDOWS: Readonly<Record<string, number>> = { 'gpt-6.1-terra': 500_000 }
+const GPT_WINDOW = 272_000
+
+/**
+ * The GPT models written with more than Codex says they hold. An endpoint mostly gives them no more than that.
+ * @param form - the form.
+ * @returns their names.
+ */
+export function tooWideModels({ kind, draft: { way, rows } }: ProviderForm): string[] {
+  if (kind !== 'codex' || way !== 'address') return []
+  const isTooWide = ({ id, window }: ModelRow): boolean => GPT.test(id) && (tokensOf(window) ?? 0) > (GPT_WINDOWS[id] ?? GPT_WINDOW)
+  return rows.filter(isTooWide).map(({ id, name }) => name || id)
 }
 
 /**

@@ -33,6 +33,11 @@ export interface CliProviders {
   turn(id: string, isOn: boolean): Promise<void>
   /** @param id - the provider new conversations start on; undefined for the one used last. */
   setDefault(id: string | undefined): Promise<void>
+  /**
+   * @param id - a provider.
+   * @returns the name of its key; undefined for one without.
+   */
+  keyNameOf(id: string): string | undefined
   /** @returns the names of the keys its settings hold. */
   keyNames(): readonly string[]
 }

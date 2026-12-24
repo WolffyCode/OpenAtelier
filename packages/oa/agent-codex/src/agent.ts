@@ -2,7 +2,7 @@
 import { realpathSync } from 'node:fs'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
-import type { AgentId } from '@openatelier/agent-contracts/public'
+import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
 import type { AccountLogin, AgentMode, Configured, PaseoAgent } from '@openatelier/agent-directory-paseo'
 import { appCommands } from './commands.ts'
 import { settingsLayers } from './project-settings.ts'
@@ -73,7 +73,14 @@ function loginOf(): AccountLogin {
  * @param configDirectory Codex's home, when the runtime names a place.
  * @returns Codex for the private daemon.
  */
-export function codex(userConfig: string, { offered }: Configured<SupplierConfig>, configDirectory?: string): PaseoAgent {
+export function codex(userConfig: string, { connections, offered }: Configured<SupplierConfig>, configDirectory?: string): PaseoAgent {
+  // For this start only: Codex keeps the number when the Session goes on with another model. For a model it has no entry of,
+  // it takes at most 272000 (codex-rs/models-manager/src/model_info.rs, c320b5c69e).
+  const windowArguments = (supplierId: SupplierId, modelId: string | undefined): readonly string[] => {
+    const models = connections.configOf(supplierId)?.models ?? []
+    const window = (modelId === undefined ? models[0] : models.find(({ id }) => id === modelId))?.contextWindow
+    return window === undefined ? [] : ['-c', `model_context_window=${String(window)}`]
+  }
   return {
     id: codexId,
     provider: 'codex',
@@ -101,7 +108,7 @@ export function codex(userConfig: string, { offered }: Configured<SupplierConfig
     signIn: { command: 'codex', arguments: ['login'], places: { CODEX_HOME: configDirectory } },
     // Paseo 0.22.2 lists the threads of the Codex home the daemon gives Codex, the user's own account's.
     importsSessions: true,
-    launchArguments: ({ cwd }) => launchArguments(cwd, userConfig),
+    launchArguments: ({ cwd, supplierId, modelId }) => [...launchArguments(cwd, userConfig), ...windowArguments(supplierId, modelId)],
     get suppliers() { return offered.suppliers },
     get ownAccount() { return offered.ownAccount },
     get defaultSupplierId() { return offered.defaultSupplierId },

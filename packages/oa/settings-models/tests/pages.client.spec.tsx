@@ -9,7 +9,7 @@ import type { AgentEntry, SupplierEntry } from '@openatelier/agent-contracts/pub
 import type { HostId, HostLinkStatus } from '@openatelier/hosts/client/contract'
 import { PluginIconRegistry } from '@openatelier/ui-brand/client/plugin-icons'
 import * as settingsModels from '../src/client/index.ts'
-import type { CliSettings, ModelsSettings, ProviderSettings, SaveResult } from '../src/types.ts'
+import type { AddressCheck, CliSettings, ModelsSettings, ProviderSettings, SaveResult } from '../src/types.ts'
 
 vi.mock('@openatelier/settings-models/remote', () => ({ default: {} }))
 
@@ -47,6 +47,8 @@ async function openPages(clis: readonly CliSettings[] = [deepseek, claude()], ag
   const done = (..._asked: unknown[]) => Promise.resolve({ ok: true as const, value: undefined })
   const asked = {
     save: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: SaveResult }> => Promise.resolve({ ok: true, value: { kind: 'saved', id: 'x' } })),
+    checkAddress: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: AddressCheck }> => Promise.resolve({ ok: true, value: { kind: 'reached', milliseconds: 7 } })),
+    listModels: vi.fn((..._asked: unknown[]) => Promise.resolve({ ok: true as const, value: { ids: ['glm-5.4', 'glm-new'] } })),
     removeProvider: vi.fn(done), order: vi.fn(done), turn: vi.fn(done), setDefault: vi.fn(done),
   }
   vi.spyOn(remote, '$mount').mockResolvedValue(() => Promise.resolve())
@@ -289,4 +291,49 @@ it('copies a provider without its key, and asks before what is filled in is thro
   act(() => { leave()?.(go) })
   press('Leave', screen.getByRole('alertdialog'))
   expect(go).toHaveBeenCalledOnce()
+})
+
+it('fills a new provider in from an endpoint many use, and leaves the key to the user', async () => {
+  const { show, save } = await openPages()
+  show('models.claude-code.new')
+  fireEvent.click(screen.getByRole('radio', { name: 'Kimi' }))
+  fireEvent.change(screen.getByLabelText('Key', { selector: 'input' }), { target: { value: 'k-1' } })
+  press('Add')
+  expect(save.mock.lastCall?.[3]).toMatchObject({
+    name: 'Kimi', address: 'https://api.moonshot.cn/anthropic', key: { kind: 'set', value: 'k-1' }, models: [{ id: 'kimi-k3.1-pro', contextWindow: 1_048_576 }, { id: 'kimi-k3' }],
+  })
+})
+
+it('tests the address alone, and forgets the answer once it is changed', async () => {
+  const { show, checkAddress } = await openPages()
+  show('models.claude-code.new')
+  type('Address', 'https://ai.example')
+  press('Test the address')
+  expect(await screen.findByText('It answers, in 7 ms. Only the address was tested, not the key or a model')).toBeTruthy()
+  expect(checkAddress).toHaveBeenCalledWith('host', 'https://ai.example')
+  type('Address', 'https://ai.example/v2')
+  expect(screen.queryByText(/It answers/)).toBeNull()
+})
+
+it('gets the models of the endpoint, and fills in what is known of the one picked', async () => {
+  const { show, listModels } = await openPages()
+  show('models.claude-code.new')
+  type('Address', 'https://ai.example')
+  press('Get from the address')
+  fireEvent.click(await screen.findByRole('button', { name: /^Pick a model for/ }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'glm-5.4' }))
+  expect(listModels).toHaveBeenCalledWith('host', 'claude-code', null, { address: 'https://ai.example', key: { kind: 'keep' } })
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Name in conversations' }).value).toBe('GLM 5.4')
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Context window' }).value).toBe('1000000')
+})
+
+it('keeps the fallback model of Claude, which the first model stands in for', async () => {
+  const { show, save } = await openPages()
+  show('models.claude-code.new')
+  fireEvent.click(screen.getByRole('radio', { name: 'GLM' }))
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Fallback model' }).placeholder).toBe('Empty: the default, glm-5.4')
+  type('Fallback model', 'glm-5.3-flash')
+  fireEvent.change(screen.getByLabelText('Key', { selector: 'input' }), { target: { value: 'k-1' } })
+  press('Add')
+  expect(save.mock.lastCall?.[3]).toMatchObject({ fallbackModel: 'glm-5.3-flash' })
 })

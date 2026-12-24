@@ -41,6 +41,8 @@ The Host half offers the Remote `oaModels`. `CliRegistry` reads one description 
 
 A key never goes to the browser; the page gets its ends to show. A new key is stored under a name of its own before the entry names it, and is removed once nothing names it. A command to start a CLI with is checked on the Host: it has to be there, and so has its directory, which no two providers may share.
 
+`endpoint.ts` looks at an endpoint before it is saved. Testing an address sends one request without a key, and any answer within 8 seconds counts. Getting its models sends the key to that address only and follows no redirect. Both go out from the Host, by its proxy. `presets.ts` lists endpoints many use; what is picked becomes an ordinary provider.
+
 `rules.ts` holds what both halves decide alike: the levels of each CLI, how a command line is split, and which addresses are taken. The browser half has one `ModelsModel` for all pages. It says at the first attempt to save what is wrong with a form, asks before a changed form is left, and shows a switch, an order or a removal at once, taking it back when the Host does not.
 
 <a id="model-experience"></a>
@@ -57,7 +59,8 @@ Prompt content and cache keys stay unchanged.
 <a id="known-limitations-and-deferred-work"></a>
 
 - The level a new conversation starts with is one for all models of a DeepSeek provider, since its adapters keep one for the route.
-- The context window of a Codex model is shown, but Codex is not told.
+- Codex takes at most 272000 as the context window of a model it has no entry of, whatever is written.
+- The presets are those of another application (cc-switch) and were not tried against their endpoints.
 - A CLI cannot be turned off, removed or added here.
 
 <a id="dev-note"></a>

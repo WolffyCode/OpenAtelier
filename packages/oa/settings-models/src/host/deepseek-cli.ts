@@ -142,6 +142,11 @@ export class DeepSeekProviders implements CliProviders {
     ))
   }
 
+  keyNameOf(id: string): string | undefined {
+    if (id === DEEPSEEK_OWN) return textIn(this.rows.own.read(), 'apiKeyEnv') ?? DEFAULT_KEY
+    return textIn(profilesIn(this.rows.others.read())[id] ?? {}, 'apiKeyEnv')
+  }
+
   keyNames(): readonly string[] {
     const own = textIn(this.rows.own.read(), 'apiKeyEnv') ?? DEFAULT_KEY
     return [own, ...Object.values(profilesIn(this.rows.others.read())).flatMap(profile => textIn(profile, 'apiKeyEnv') ?? [])]

@@ -47,7 +47,10 @@ test('a connection offers its models and gives Claude Code the address and the k
     { id: 'fast', label: 'Fast', description: '', strengths: [{ id: 'low', label: 'Low', description: '' }] },
     { id: 'big', label: 'Big', description: 'Slow', strengths: [] },
   ]])
-  assert.deepEqual(await supplier.environment(), { ANTHROPIC_BASE_URL: relay.baseUrl, ANTHROPIC_AUTH_TOKEN: 'one' })
+  assert.deepEqual(await supplier.environment(), {
+    ANTHROPIC_BASE_URL: relay.baseUrl, ANTHROPIC_AUTH_TOKEN: 'one', ANTHROPIC_DEFAULT_OPUS_MODEL: 'fast', ANTHROPIC_DEFAULT_SONNET_MODEL: 'fast',
+    ANTHROPIC_DEFAULT_FABLE_MODEL: 'fast', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'fast',
+  })
   stored.set('RELAY_KEY', 'two')
   assert.equal((await supplier.environment())?.['ANTHROPIC_AUTH_TOKEN'], 'two')
   stored.set('RELAY_KEY', '  ')
@@ -167,7 +170,7 @@ test('the models Claude Code picks by family, the level it starts with and the t
   const [supplier] = suppliersOf([config], { resolve: () => Promise.resolve({ value: 'k' }) })
   assert.deepEqual(await supplier?.environment(), {
     ANTHROPIC_BASE_URL: relay.baseUrl, ANTHROPIC_AUTH_TOKEN: 'k', ANTHROPIC_DEFAULT_OPUS_MODEL: 'big', ANTHROPIC_DEFAULT_SONNET_MODEL: 'big',
-    ANTHROPIC_DEFAULT_HAIKU_MODEL: 'fast', CLAUDE_CODE_SUBAGENT_MODEL: 'fast',
+    ANTHROPIC_DEFAULT_FABLE_MODEL: 'fast', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'fast', CLAUDE_CODE_SUBAGENT_MODEL: 'fast',
   })
   assert.equal(supplier?.models[0]?.defaultStrengthId, 'low')
   assert.match(faultsOf([{ ...config, models: [{ ...fast, defaultStrength: 'high' }] }])[0] ?? '', /no level high for its model fast/u)
@@ -232,4 +235,16 @@ test('Claude Code is told how much a model holds that is not one of its own', as
   const windowOn = async (model?: string) => (await supplier?.environment(model))?.['CLAUDE_CODE_MAX_CONTEXT_TOKENS']
   assert.deepEqual([await windowOn(), await windowOn('big'), await windowOn('claude-opus-5-6')], ['1000000', undefined, undefined])
   assert.equal(supplier?.models[0]?.contextWindow, 1_000_000)
+})
+
+test('the families Claude Code names get a model the endpoint has', async () => {
+  const keys: KeyStore = { resolve: () => Promise.resolve({ value: 'k' }) }
+  const familiesOf = async (config: SupplierConfig) => {
+    const found = await suppliersOf([config], keys)[0]?.environment() ?? {}
+    return ['OPUS', 'SONNET', 'HAIKU'].map(family => found[`ANTHROPIC_DEFAULT_${family}_MODEL`])
+  }
+  assert.deepEqual(await familiesOf(relay), ['fast', 'fast', 'fast'])
+  assert.deepEqual(await familiesOf({ ...relay, fallbackModel: 'big', aliases: { haiku: 'fast' } }), ['big', 'big', 'fast'])
+  const own = [{ id: 'claude-opus-5-6', label: 'Opus' }, { id: 'claude-haiku-5-5', label: 'Haiku' }]
+  assert.deepEqual(await familiesOf({ ...relay, models: own }), ['claude-opus-5-6', 'claude-opus-5-6', 'claude-haiku-5-5'])
 })

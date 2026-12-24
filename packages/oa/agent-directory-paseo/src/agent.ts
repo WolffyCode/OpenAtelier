@@ -224,6 +224,8 @@ export interface PaseoAgent {
   launchArguments?(brought: {
     readonly cwd: string
     readonly supplierId: SupplierId
+    /** The model it starts on, as far as that is known. */
+    readonly modelId?: string
     /** Directories to load plugins from. */
     readonly plugins: readonly string[]
     /** Further directories to work in. */

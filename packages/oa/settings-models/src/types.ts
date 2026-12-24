@@ -63,6 +63,8 @@ export interface ProviderSettings {
   /** Where the command keeps its sign-in and settings. */
   readonly directory: string
   readonly variables: readonly ProviderVariable[]
+  /** Claude by an address: the model for the ones Claude Code names itself; the first one when absent. */
+  readonly fallbackModel?: string
   /** The ones offered, the default first. Empty for the own account while all the CLI reports are offered. */
   readonly models: readonly ProviderModel[]
   /** It cannot be used as it is written, in words for the log. */
@@ -111,3 +113,23 @@ export interface ProviderIssue {
 
 /** What became of saving a provider. */
 export type SaveResult = { readonly kind: 'saved'; readonly id: string } | { readonly kind: 'refused'; readonly issues: readonly ProviderIssue[] }
+
+/** An endpoint as it is filled in, saved or not. */
+export interface EndpointInput {
+  readonly address: string
+  /** Only for DeepSeek's agent. */
+  readonly protocol?: Protocol
+  /** `keep` stands for the key stored for the provider. */
+  readonly key: KeyChange
+}
+
+/** What came of asking an address for anything. */
+export type AddressCheck =
+  | { readonly kind: 'reached'; readonly milliseconds: number }
+  | { readonly kind: 'malformed' | 'no-such-host' | 'timed-out' | 'unreachable' }
+
+/** The models an endpoint lists. */
+export interface ModelListing {
+  /** Their ids, as the endpoint gives them; empty when it does not say. */
+  readonly ids: readonly string[]
+}

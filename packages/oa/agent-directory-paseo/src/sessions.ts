@@ -368,7 +368,7 @@ export class PaseoSessions {
         ...launchMetadata({ ...resources.carried, ...ownChoices(input, supplier?.id ?? officialSupplier) }),
         ...(origin ? { [originKey]: true } : {}),
       }
-      await this.parts.launches.prepare(guard, { cwd: input.cwd, metadata })
+      await this.parts.launches.prepare(guard, { cwd: input.cwd, metadata, model: options.model })
       if (text !== undefined) {
         await earlier.keep(proposedId, text)
       }

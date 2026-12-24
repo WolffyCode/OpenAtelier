@@ -4,7 +4,7 @@ import { type CredentialProvider, credentialRef, isCredentialRefName } from '@de
 import type { KeyChange, KeyState } from '../types.ts'
 
 /** The part of the credential store the providers use. */
-export type KeyStore = Pick<CredentialProvider, 'describe' | 'set' | 'unset'>
+export type KeyStore = Pick<CredentialProvider, 'describe' | 'resolve' | 'set' | 'unset'>
 
 /** The keys of every provider of every CLI. */
 export class Keys {
@@ -22,6 +22,15 @@ export class Keys {
     if (name === undefined || !isCredentialRefName(name)) return { isStored: false }
     const { configured, masked } = await this.store.describe(credentialRef(name))
     return { isStored: configured, ...masked === undefined ? {} : { preview: masked } }
+  }
+
+  /**
+   * @param name - the name of a key.
+   * @returns the key, for asking its own endpoint; it is never told to a window.
+   */
+  async read(name: string | undefined): Promise<string | undefined> {
+    if (name === undefined || !isCredentialRefName(name)) return undefined
+    return (await this.store.resolve(credentialRef(name)))?.value
   }
 
   /**
