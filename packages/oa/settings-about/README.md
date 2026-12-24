@@ -24,7 +24,7 @@ This private browser plugin fills the About page of the settings and the page un
 
 The page needs no configuration. In the desktop application it follows the updater of the main process through `dshDesktop.updates`; in a browser it says that the page updates with its host, and offers to reload once the host runs another build. The gear and the About row carry a dot while a version can be downloaded or is ready.
 
-A restart first names what it stops: the conversations at work and the terminals this window knows. With nothing to stop it restarts at once. The application checks again before it restarts; when it finds work that the user has not agreed to stop, nothing happens and the page asks again.
+A restart first names what it stops, as [`@openatelier/settings-host`](../settings-host/README.md) tells it: the conversations at work and the terminals this window knows. With nothing to stop it restarts at once. The application checks again before it restarts; when it finds work that the user has not agreed to stop, nothing happens and the page asks again.
 
 After changing `packages/oa/NOTICE`, a license file, the product version or an application icon, run `npx tsx openatelier/scripts/build-about-page.ts`. A test fails while the generated files differ.
 

@@ -1,0 +1,14 @@
+/* The Overview page. Cards, rows, buttons and the question are the settings' own parts. */
+
+.notice {
+  margin-top: 16px;
+}
+
+.rows {
+  margin-top: 24px;
+  transition: opacity .16s;
+}
+
+.rows[inert] {
+  opacity: .5;
+}

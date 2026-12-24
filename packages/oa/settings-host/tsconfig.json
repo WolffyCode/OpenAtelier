@@ -1,0 +1,23 @@
+{
+  "extends": "../../../tsconfig.base.client.json",
+  "compilerOptions": { "rootDir": "src", "outDir": "lib/types" },
+  "include": ["src"],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../api/remotes/tsconfig.client.json" },
+    { "path": "../../api/session-controller/tsconfig.client.json" },
+    { "path": "../../client/locale/tsconfig.client.json" },
+    { "path": "../../client/ui-primitives" },
+    { "path": "../../client/ui-renderer" },
+    { "path": "../../client/ui-session" },
+    { "path": "../../client/ui-session-status/tsconfig.client.json" },
+    { "path": "../../client/ui-slots" },
+    { "path": "../../util/error" },
+    { "path": "../../util/workspace-path" },
+    { "path": "../canvas/tsconfig.client.json" },
+    { "path": "../component-terminal" },
+    { "path": "../hosts/tsconfig.client.json" },
+    { "path": "../settings" },
+    { "path": "../ui-brand" }
+  ]
+}

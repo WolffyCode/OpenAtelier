@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { Context } from '@deepseek-ai/cordis'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -14,17 +15,21 @@ function connection() {
     return reply.promise
   }
   const localHostIdentity = { describe }
+  const computer = { system: 'macos', dataFolder: '/data', homeFolder: '/Users/me' }
+  const localHostComputer = {
+    describe: () => Promise.resolve({ ok: true, value: computer }), diagnostics: () => Promise.resolve({ ok: false, error: 'offline' }),
+  }
   const unmount = vi.fn()
   const idle = { getSnapshot: () => undefined, subscribe: () => () => {} }
   const connection = { state: idle, retry: idle, reconnect: vi.fn() }
   ctx.provide('connection', connection as never)
   ctx.provide('remote', {
-    localHostIdentity,
+    localHostIdentity, localHostComputer,
     async $mount() {
-      const release = ctx.provide('remote.localHostIdentity', localHostIdentity)
+      const releases = [ctx.provide('remote.localHostIdentity', localHostIdentity), ctx.provide('remote.localHostComputer' as never, localHostComputer as never)]
       return async () => {
         unmount()
-        release()
+        for (const release of releases) release()
       }
     },
   } as never)
@@ -45,8 +50,15 @@ it('keeps hosts unavailable until the identity arrives, gives the local link fro
   expect(ctx.hosts.local).toBe(identity.id)
   expect(ctx.hostStatus.of(ctx.hosts.local)).toBe(link)
   const list = ctx.hosts.list
-  expect(list.getSnapshot()).toEqual([{ ...identity, isLocal: true }])
+  expect(list.getSnapshot()).toEqual([{
+    ...identity, isLocal: true, icon: 'laptop', color: 'sky', way: { kind: 'page', address: window.location.host },
+  }])
   expect(list.getSnapshot()).toBe(list.getSnapshot())
+  expect(ctx.hosts.connectable).toEqual([])
+  expect(ctx.hosts.sshNames.getSnapshot()).toEqual([])
+  expect((await ctx.hosts.describe(ctx.hosts.local)).dataFolder).toBe('/data')
+  await expect(ctx.hosts.diagnostics(ctx.hosts.local)).rejects.toMatchObject({ code: 'OA_HOST_UNANSWERED' })
+  await expect(ctx.hosts.describe(brandString<HostId>('another'))).rejects.toMatchObject({ code: 'OA_HOST_UNANSWERED' })
   await plugin.dispose()
   expect(ctx.get('hosts')).toBeUndefined()
   expect(ctx.get('hostStatus')).toBeUndefined()

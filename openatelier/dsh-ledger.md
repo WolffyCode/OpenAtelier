@@ -3899,6 +3899,7 @@
 | 1224-notices-D2 | `pnpm-lock.yaml` | 通知包用配置、设置表单和设置页的共用件 |
 | 1224-canvas-D1 | `pnpm-lock.yaml` | 画布包用设置包的共用件填“画布设计”页 |
 | 1224-general-D4 | `pnpm-lock.yaml` | 两个新包进锁文件 |
+| 1224-host-D2 | `pnpm-lock.yaml` | 新包 @openatelier/settings-host 和主机包的新依赖进锁文件 |
 | 1224-about-D4 | `pnpm-lock.yaml` | 新包 @openatelier/settings-about 进锁文件 |
 | 1224-keys-D3 | `pnpm-lock.yaml` | 新包 @openatelier/settings-shortcuts 进锁文件 |
 | 1224-settings-D3 | `pnpm-lock.yaml` | 设置包用主机包、搜索索引和错误类型，不再用底座的通用设置包 |
