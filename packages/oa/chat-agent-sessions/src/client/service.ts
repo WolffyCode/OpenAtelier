@@ -184,12 +184,36 @@ export interface AgentSessionsService {
    * @returns once the Host stored it; rejects with the reason in the user's words.
    */
   setArchived(session: SessionId, archived: boolean): Promise<void>
-  /** Stop only a command the provider still reports as running and individually stoppable. */
+  /**
+   * Stop only a command the provider still reports as running and individually stoppable.
+   * @param session - one of {@link sessions}.
+   * @param taskId - the command's task.
+   * @returns whether it was asked to stop; false when it no longer can be.
+   */
   stopCommand(session: SessionId, taskId: string): Promise<boolean>
-  /** Check or repeat one recorded test command. */
+  /**
+   * Check or repeat one recorded test command.
+   * @param session - one of {@link sessions}.
+   * @param callId - the call that ran the tests.
+   * @param execute - whether to run it again; otherwise it is only checked whether it can be.
+   * @param signal - the caller's lifetime.
+   * @returns the output of a run, or empty text for a check that passed; null when it cannot be repeated.
+   */
   replayTests(session: SessionId, callId: string, execute: boolean, signal: AbortSignal): Promise<string | null>
+  /**
+   * Read a picture, a test report or one line of a file of a Session's project.
+   * @param session - one of {@link sessions}.
+   * @param path - the file, absolute or within the project.
+   * @param part - `image`, `report`, or the number of the line, from 1.
+   * @param signal - the caller's lifetime.
+   * @returns a data URL for a picture, or else text; undefined when it cannot be read.
+   */
   projectContent(session: SessionId, path: string, part: 'image' | 'report' | number, signal: AbortSignal): Promise<string | undefined>
-  /** Release a session from its parent, keeping all messages. */
+  /**
+   * Release a Session from its parent, keeping all messages.
+   * @param session - one of {@link sessions}.
+   * @returns once the Host stored it; rejects with the reason in the user's words.
+   */
   detach(session: SessionId): Promise<void>
   /**
    * Carry out what a command after `/` stands for. A command whose action nobody carries out is not offered.

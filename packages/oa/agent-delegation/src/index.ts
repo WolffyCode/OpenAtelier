@@ -20,8 +20,11 @@ export const inject = ['oaAgentDirectory', 'oaHostSource']
 
 /** Per-root limits, excluding the root itself. */
 export interface Config {
+  /** How many levels of children a root Session may have under it. */
   maxDepth: number
+  /** How many children of one root may work at the same time. */
   maxRunning: number
+  /** How many children one root may have that are not archived. */
   maxOpen: number
 }
 

@@ -17,7 +17,7 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { closeTopModal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@openatelier/hosts/client/contract'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
-import { SETTINGS_PAGE_SLOT, SETTINGS_PANEL_SERVICE, type SettingsPanelService } from '../contract.ts'
+import { SETTINGS_PANEL_SERVICE, type SettingsPanelService } from '../contract.ts'
 import { FontRow } from './FontRow.tsx'
 import { browserFontAccess, InstalledFonts } from './fonts.ts'
 import { InheritedRows } from './InheritedRows.tsx'
@@ -111,7 +111,7 @@ export function apply(ctx: Context): void {
       name: 'shell.overlay', id: registrationId, locale: SETTINGS_LOCALE,
       children: {
         'settings.onboarding': { kind: 'list', scope: 'root' },
-        [SETTINGS_PAGE_SLOT]: { kind: 'keyed', scope: 'root' },
+        'oa.settings.page': { kind: 'keyed', scope: 'root' },
       },
       inject: () => ({
         actions,
