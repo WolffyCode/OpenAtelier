@@ -10,6 +10,8 @@ export const zh = {
   'host.retry': '重试',
   'host.restart': '重启后台',
   'host.back': '重新连上了',
+  'host.listed': '后台断开',
+  'outside.body': '{event}：{summary}',
 }
 
 /** Keys of the `oaNotices` namespace. */
@@ -35,6 +37,8 @@ export const en = {
   'host.retry': 'Retry',
   'host.restart': 'Restart backend',
   'host.back': 'Reconnected',
+  'host.listed': 'Backend disconnected',
+  'outside.body': '{event}: {summary}',
 } satisfies Record<NoticesLocaleKey, string>
 
 export const ja = {
@@ -47,6 +51,8 @@ export const ja = {
   'host.retry': '再試行',
   'host.restart': 'バックエンドを再起動',
   'host.back': '再接続しました',
+  'host.listed': 'バックエンドの切断',
+  'outside.body': '{event}：{summary}',
 } satisfies Record<NoticesLocaleKey, string>
 
 export const es = {
@@ -59,6 +65,8 @@ export const es = {
   'host.retry': 'Reintentar',
   'host.restart': 'Reiniciar servidor',
   'host.back': 'Conexión recuperada',
+  'host.listed': 'Servidor desconectado',
+  'outside.body': '{event}: {summary}',
 } satisfies Record<NoticesLocaleKey, string>
 
 export const fr = {
@@ -71,6 +79,8 @@ export const fr = {
   'host.retry': 'Réessayer',
   'host.restart': 'Redémarrer le serveur',
   'host.back': 'Reconnecté',
+  'host.listed': 'Serveur déconnecté',
+  'outside.body': '{event} : {summary}',
 } satisfies Record<NoticesLocaleKey, string>
 
 export const de = {
@@ -83,6 +93,8 @@ export const de = {
   'host.retry': 'Erneut versuchen',
   'host.restart': 'Backend neu starten',
   'host.back': 'Wieder verbunden',
+  'host.listed': 'Backend getrennt',
+  'outside.body': '{event}: {summary}',
 } satisfies Record<NoticesLocaleKey, string>
 
 export const ru = {
@@ -95,6 +107,8 @@ export const ru = {
   'host.retry': 'Повторить',
   'host.restart': 'Перезапустить сервер',
   'host.back': 'Соединение восстановлено',
+  'host.listed': 'Сервер отключён',
+  'outside.body': '{event}: {summary}',
 } satisfies Record<NoticesLocaleKey, string>
 
 export const pt = {
@@ -107,6 +121,8 @@ export const pt = {
   'host.retry': 'Tentar de novo',
   'host.restart': 'Reiniciar servidor',
   'host.back': 'Reconectado',
+  'host.listed': 'Servidor desligado',
+  'outside.body': '{event}: {summary}',
 } satisfies Record<NoticesLocaleKey, string>
 
 export const dictionaries = { zh, en, ja, es, fr, de, ru, pt }

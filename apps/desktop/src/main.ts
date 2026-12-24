@@ -36,6 +36,7 @@ import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError 
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
 import { installDesktopFileDrag } from './file-drag.ts'
 import { installDesktopHostFiles } from './host-files.ts'
+import { installDesktopNotices } from './notices.ts'
 import { installMicrophonePermissions } from './microphone-permissions.ts'
 import { DesktopBackendController } from './backend-controller.ts'
 import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateInstallAnswer, type DesktopUpdateState } from './ipc.ts'
@@ -445,6 +446,7 @@ async function main(): Promise<void> {
   )
   const fileDragCleanups = new Set([installFileDrag()])
   installDesktopHostFiles(event => assertProductSender(event))
+  installDesktopNotices({ owner: event => assertProductSender(event), focus: () => { focusPrimaryWindow() } })
   let fileDragStopped = false
   const disposeFileDrag = async (): Promise<void> => {
     fileDragStopped = true

@@ -80,6 +80,8 @@ export interface SettingsPanelService {
    * @param pageId - the page; the one shown last when left out. A page not listed yet is shown once it is.
    */
   open(pageId?: string): void
+  /** Close the settings, for what is under them; nothing while they are closed. */
+  close(): void
   /**
    * List a page.
    * @param page - what is listed; an id that is there already throws `OA_SETTINGS_PAGE_EXISTS`.

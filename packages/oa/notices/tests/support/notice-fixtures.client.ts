@@ -5,10 +5,12 @@ import type { ContentPlace } from '@openatelier/canvas/client/contract'
 import { ValueSource } from '@openatelier/canvas/client/observable'
 import type { CanvasId, CardId, ComponentId } from '@openatelier/canvas/types'
 import type { HostId } from '@openatelier/hosts/client/contract'
-import type { NoticeCanvas, NoticeKind } from '../../src/contract.ts'
+import type { NoticeCanvas, NoticeKey, NoticeKind } from '../../src/contract.ts'
 import type { NoticePlaces } from '../../src/client/canvas-places.ts'
 import type { NoticeStorage } from '../../src/client/kept.ts'
 import { NoticeModel } from '../../src/client/model.ts'
+import { OutsideNotices, type OutsideNotice } from '../../src/client/outside.ts'
+import type { OutsideMode } from '../../src/settings.ts'
 
 /** @returns storage kept in a map. */
 export function memoryStorage(): NoticeStorage & { readonly values: Map<string, string> } {
@@ -93,12 +95,22 @@ export const SYNCED: NoticeKind = { kind: 'chat.synced', level: 'quiet', icon: '
 
 /**
  * @param storage - this device's storage; a fresh one when not given.
- * @returns a model over fake canvases, with the chat plugin's channel and its three kinds registered.
+ * @returns a model over fake canvases, the kinds turned off and what goes outside the window; it has
+ * the chat plugin's channel with its three kinds registered.
  */
 export function noticeModel(storage: NoticeStorage = memoryStorage()) {
   const canvases = new FakeCanvases()
-  const model = new NoticeModel({ storage, places: canvases, host: brandString<HostId>('local') })
+  const muted = new Set<string>()
+  const outside = {
+    mode: 'action' as OutsideMode,
+    show: vi.fn((_notice: OutsideNotice) => {}),
+    close: vi.fn((_key: NoticeKey) => {}),
+  }
+  const model = new NoticeModel({
+    storage, places: canvases, host: brandString<HostId>('local'), isMuted: kind => muted.has(kind),
+    outside: new OutsideNotices(outside, () => outside.mode, (event, summary) => `${event}：${summary}`),
+  })
   const chat = model.channel('chat')
   for (const kind of [REPLIED, APPROVAL, SYNCED]) chat.registerKind(kind)
-  return { model, canvases, chat, storage }
+  return { model, canvases, chat, storage, muted, outside }
 }

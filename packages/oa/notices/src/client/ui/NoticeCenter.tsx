@@ -63,6 +63,8 @@ export type NoticeCenterInjected = {
   readonly whereChooserWords: (name: string, count: number) => WhereChooserWords
   readonly setDoNotDisturb: (isOn: boolean) => void
   readonly hooks: {
+    /** Opens the notifications page of the settings; undefined while this window may not read the settings. */
+    readonly settingsPage: HostObservable<(() => void) | undefined>
     readonly notices: HostObservable<readonly NoticeView[]>
     readonly unread: HostObservable<UnreadCount>
     readonly doNotDisturb: HostObservable<boolean>
@@ -110,7 +112,7 @@ function useUndoBar() {
 export function NoticeCenter({
   t, close, markRead, markAllRead, clear, clearRead, runAction, open, openPlace, describePlace, placeWords, whereChooserWords,
   setDoNotDisturb,
-  useNotices, useUnread, useDoNotDisturb, useCenterPanel, useCanvasList, useCanvasShown,
+  useNotices, useUnread, useDoNotDisturb, useCenterPanel, useCanvasList, useCanvasShown, useSettingsPage,
 }: Copy & InjectFace<NoticeCenterInjected>) {
   const state = useCenterPanel(value => value)
   const notices = useNotices(value => value)
@@ -118,6 +120,7 @@ export function NoticeCenter({
   const isDoNotDisturb = useDoNotDisturb(value => value)
   const canvases = useCanvasList(value => value)
   const shown = useCanvasShown(value => value)
+  const openSettingsPage = useSettingsPage(value => value)
   const root = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLElement>(null)
   const [asking, setAsking] = useState<WhereAsking & { readonly key: NoticeKey }>()
@@ -246,10 +249,9 @@ export function NoticeCenter({
       <Tooltip label={t('center.markAllRead')} side='bottom'>
         <button type='button' aria-label={t('center.markAllRead')} onClick={markAllRead}><Icon name='actions/checked' size={HEAD_ICON_SIZE} /></button>
       </Tooltip>
-      {/* Turning notices off by kind is a settings page this round does not make (需求清单一·11): shown, not clickable. */}
-      <Tooltip label={t('center.later')} side='bottom'>
-        <button type='button' aria-label={t('center.byKind')} aria-disabled='true'><Icon name='general/settings' size={HEAD_ICON_SIZE} /></button>
-      </Tooltip>
+      {openSettingsPage !== undefined && <Tooltip label={t('center.byKind')} side='bottom'>
+        <button type='button' aria-label={t('center.byKind')} onClick={openSettingsPage}><Icon name='general/settings' size={HEAD_ICON_SIZE} /></button>
+      </Tooltip>}
       <button type='button' aria-label={t('center.close')} onClick={close}><Icon name='general/close' size={HEAD_ICON_SIZE} /></button>
     </header>
     <div className={css.filters}>
@@ -309,9 +311,9 @@ export function NoticeCenter({
         const cleared = clearRead()
         if (cleared.count > 0) undo.show(cleared)
       }}>{t('center.clearRead')}</button>
-      <Tooltip label={t('center.later')} side='top'>
-        <button type='button' className={css.footerEnd} aria-disabled='true'>{t('center.byKind.more')}</button>
-      </Tooltip>
+      {openSettingsPage !== undefined && <button type='button' className={css.footerEnd} onClick={openSettingsPage}>
+        {t('center.byKind.more')}
+      </button>}
     </footer>
   </section>
   {asking !== undefined && <WhereChooser asking={asking} panel={panel.current} pick={pickPlace} dismiss={stopAsking} />}

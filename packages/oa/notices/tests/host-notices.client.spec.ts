@@ -10,7 +10,7 @@ const START = new Date(2026, 11, 18, 10, 0).getTime()
 const COPY: HostNoticeCopy = {
   title: '后台', lost: '后台断开了', retrying: '正在重连',
   nextAttempt: (attempt, seconds) => `第 ${String(attempt)} 次 · ${String(seconds)} 秒后再试`,
-  unreachable: '连不上后台', unreachableFor: '试了 2 分钟', retry: '重试', restart: '重启后台', back: '重新连上了',
+  unreachable: '连不上后台', unreachableFor: '试了 2 分钟', retry: '重试', restart: '重启后台', back: '重新连上了', listed: '后台断开',
 }
 
 beforeEach(() => {

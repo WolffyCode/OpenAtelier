@@ -18,6 +18,7 @@ import {
 } from '../contract.ts'
 import type { NoticePlaces } from './canvas-places.ts'
 import { isWaiting, keptByRules, KeptNotices, readKept, writeKept, type NoticeRecord, type NoticeStorage } from './kept.ts'
+import type { OutsideNotices } from './outside.ts'
 import { RollingLine } from './rolling.ts'
 
 /** A resolved `action` notice stays with the ones needing the user this long, showing what came of it (S11 2.7). */
@@ -35,12 +36,24 @@ export interface NoticeModelOptions {
   readonly places: NoticePlaces
   /** The host notices are recorded from; this window has only its own for now. */
   readonly host: HostId
+  /** The notices that also go to the system. */
+  readonly outside: Pick<OutsideNotices, 'offer' | 'prune'>
+  /** @returns whether the user turned the kind off. */
+  readonly isMuted: (kind: string) => boolean
 }
 
-interface RegisteredKind {
+/** A kind as its plugin registered it. */
+export interface RegisteredKind {
   readonly pluginId: string
+  /** Undefined when the plugin gave none. */
+  readonly pluginName: (() => string) | undefined
+  /** Registered by the application itself, not by a plugin. */
+  readonly isFromApp: boolean
   readonly kind: NoticeKind
 }
+
+/** Who posts through a channel. */
+type Poster = Omit<RegisteredKind, 'kind'>
 
 /** A notice's records as one row of the center: the newest first, then the older ones of its group. */
 interface NoticeGroup {
@@ -158,6 +171,7 @@ function cardTargetOf(post: NoticePost): { readonly cardId: CardId; readonly tab
 export class NoticeModel implements NoticeCenterService {
   private records = new Map<NoticeKey, NoticeRecord>()
   private readonly kinds = new Map<string, RegisteredKind>()
+  private readonly kindList = new ValueSource<readonly RegisteredKind[]>([])
   private readonly actionHandlers = new Map<string, Set<(event: NoticeActionEvent) => void>>()
   /** When each card of the canvas shown was last looked at, for the canvas a Session's notice names. */
   private readonly lastSeenAt = new Map<CardId, number>()
@@ -180,6 +194,8 @@ export class NoticeModel implements NoticeCenterService {
 
   /** Every notice kept, newest first, merged by group. */
   readonly notices: HostObservable<readonly NoticeView[]> = this.views
+  /** The kinds registered now, in the order they were. */
+  readonly registeredKinds: HostObservable<readonly RegisteredKind[]> = this.kindList
   readonly unread: HostObservable<UnreadCount> = this.unreadCount
   /** The line rolling out of the bell now. */
   readonly rolling: HostObservable<NoticeRoll | undefined> = this.roll
@@ -202,10 +218,11 @@ export class NoticeModel implements NoticeCenterService {
 
   /**
    * @param pluginId - the plugin posting.
+   * @param pluginName - its name in the settings, localized.
    * @returns its channel.
    */
-  channel(pluginId: string): NoticeChannel {
-    return this.channelOf(pluginId, false)
+  channel(pluginId: string, pluginName?: () => string): NoticeChannel {
+    return this.channelOf({ pluginId, pluginName, isFromApp: false })
   }
 
   /**
@@ -213,12 +230,13 @@ export class NoticeModel implements NoticeCenterService {
    * @returns its channel; what it posts groups under 「软件和后台」.
    */
   appChannel(pluginId: string): NoticeChannel {
-    return this.channelOf(pluginId, true)
+    return this.channelOf({ pluginId, pluginName: undefined, isFromApp: true })
   }
 
-  private channelOf(pluginId: string, isFromApp: boolean): NoticeChannel {
+  private channelOf(poster: Poster): NoticeChannel {
+    const { pluginId, isFromApp } = poster
     return {
-      registerKind: kind => this.registerKind(pluginId, kind),
+      registerKind: kind => this.registerKind(poster, kind),
       post: (notice) => { this.post(pluginId, notice, isFromApp) },
       update: (id, patch) => { this.update(pluginId, id, patch) },
       withdraw: (id) => { this.withdraw(pluginId, id) },
@@ -337,20 +355,32 @@ export class NoticeModel implements NoticeCenterService {
     this.kept.flush()
   }
 
-  private registerKind(pluginId: string, kind: NoticeKind): () => void {
+  private registerKind(poster: Poster, kind: NoticeKind): () => void {
+    const { pluginId } = poster
     const registered = this.kinds.get(kind.kind)
     if (registered !== undefined && registered.pluginId !== pluginId) {
       console.error(`notices: ${pluginId} cannot register the kind ${kind.kind}, which ${registered.pluginId} has`)
       return () => {}
     }
-    const entry: RegisteredKind = { pluginId, kind }
+    const entry: RegisteredKind = { ...poster, kind }
     this.kinds.set(kind.kind, entry)
-    this.refresh()
+    this.kindsChanged()
     return () => {
       if (this.kinds.get(kind.kind) !== entry) return
       this.kinds.delete(kind.kind)
-      this.refresh()
+      this.kindsChanged()
     }
+  }
+
+  private kindsChanged(): void {
+    this.kindList.set([...this.kinds.values()])
+    this.refresh()
+  }
+
+  /** The level a notice gets: only recorded when the user turned its kind off, which one needing the user never is. */
+  private levelOf(post: NoticePost, kind: NoticeKind): NoticeLevel {
+    const level = levelWithin(post.level, kind)
+    return level === 'info' && this.options.isMuted(kind.kind) ? 'quiet' : level
   }
 
   private post(pluginId: string, posted: NoticePost, isFromApp: boolean): void {
@@ -364,7 +394,7 @@ export class NoticeModel implements NoticeCenterService {
     const existing = this.records.get(key)
     // A plugin posts what still holds again when it starts; the same notice again changes nothing.
     if (existing !== undefined && deepEqualJson(existing.post, notice)) return
-    const level = levelWithin(notice.level, registered.kind)
+    const level = this.levelOf(notice, registered.kind)
     const fresh: NoticeRecord = {
       key, pluginId, hostId: this.options.host, post: notice, level, time: Date.now(), isRead: false, isFromApp,
     }
@@ -373,9 +403,10 @@ export class NoticeModel implements NoticeCenterService {
     const isReadOnArrival = level === 'quiet' || (level !== 'action' && this.isLookedAt(this.spotOf(fresh)))
     const record = isReadOnArrival ? { ...fresh, isRead: true } : fresh
     this.records.set(key, record)
-    this.rollingLine.offer({
-      key, level, source: groupOf(record), isRead: record.isRead, isDoNotDisturb: this.isDoNotDisturb.getSnapshot(),
-    })
+    const arrival = { key, level, isRead: record.isRead, isDoNotDisturb: this.isDoNotDisturb.getSnapshot() }
+    this.rollingLine.offer({ ...arrival, source: groupOf(record) })
+    const { summary, event = registered.kind.defaultEvent() } = notice
+    this.options.outside.offer({ ...arrival, title: cutTitle(notice.title), event, ...summary === undefined ? {} : { summary } })
     this.refresh()
   }
 
@@ -384,7 +415,7 @@ export class NoticeModel implements NoticeCenterService {
     const registered = this.kinds.get(record?.post.kind ?? '')
     if (record === undefined || registered === undefined) return
     const post = withinActions(pluginId, { ...record.post, ...patch })
-    const level = levelWithin(post.level, registered.kind)
+    const level = this.levelOf(post, registered.kind)
     // Turned quiet, it is read as a quiet one coming is (S11 2.4).
     const isRead = record.isRead || level === 'quiet'
     this.change([{ ...record, post, level, isRead, time: Date.now() }])
@@ -518,10 +549,12 @@ export class NoticeModel implements NoticeCenterService {
     const current = places.currentCanvas()
     const cardsShown = (row: NoticeRow) => row.spot.cards.filter(card => card.canvasId === current).map(card => card.cardId)
     this.cardMarks.set(highestMarks(rows.map(row => ({ keys: cardsShown(row), mark: row.mark }))))
-    this.rollingLine.prune((key) => {
+    const isStillNew = (key: NoticeKey) => {
       const record = this.records.get(key)
       return record !== undefined && !record.isRead && record.resolvedAt === undefined
-    })
+    }
+    this.rollingLine.prune(isStillNew)
+    this.options.outside.prune(isStillNew)
     this.publishRoll()
     this.scheduleSettling(now)
     this.kept.write([...this.records.values()])

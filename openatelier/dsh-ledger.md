@@ -8,6 +8,11 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-notices-D1 | `apps/desktop/src/ipc.ts` | 通知发成系统通知：显示、收走、点了回到那条、没放行时告诉页面、打开系统设置 |
+| 1224-notices-D1 | `apps/desktop/src/main.ts` | 通知发成系统通知：显示、收走、点了回到那条、没放行时告诉页面、打开系统设置 |
+| 1224-notices-D1 | `apps/desktop/src/notices.ts` | 通知发成系统通知：显示、收走、点了回到那条、没放行时告诉页面、打开系统设置 |
+| 1224-notices-D1 | `apps/desktop/src/preload-app.ts` | 通知发成系统通知：显示、收走、点了回到那条、没放行时告诉页面、打开系统设置 |
+| 1224-notices-D1 | `apps/desktop/tests/notices.spec.ts` | 通知发成系统通知：显示、收走、点了回到那条、没放行时告诉页面、打开系统设置 |
 | 1224-general-D2 | `apps/desktop/tests/macos-signature.spec.ts` | Mac 包带上菜单栏图标 |
 | 1224-general-D2 | `apps/desktop/tests/welcome-startup.spec.ts` | 桌面版的设置文件多存一项“关掉窗口后继续在后台运行” |
 | 1224-general-D2 | `apps/desktop-host/src/quit-inspection.ts` | 退出前的查询带上有几个对话在跑，给菜单栏图标用 |
@@ -3889,6 +3894,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1224-notices-D2 | `pnpm-lock.yaml` | 通知包用配置、设置表单和设置页的共用件 |
 | 1224-canvas-D1 | `pnpm-lock.yaml` | 画布包用设置包的共用件填“画布设计”页 |
 | 1224-general-D4 | `pnpm-lock.yaml` | 两个新包进锁文件 |
 | 1224-about-D4 | `pnpm-lock.yaml` | 新包 @openatelier/settings-about 进锁文件 |
