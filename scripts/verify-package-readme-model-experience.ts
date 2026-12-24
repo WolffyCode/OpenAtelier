@@ -208,6 +208,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/oa/component-editor': { kind: 'none', reason: 'Browser presentation of local files and the browser service other plugins open them through. No model input or Session events.' },
   'packages/oa/component-files': { kind: 'none', reason: 'Browser presentation of local directories and the browser service over it. No model input or Session events.' },
   'packages/oa/component-terminal': { kind: 'none', reason: 'Desktop browser presentation of interactive shells and the browser service other plugins open them through. No model input or Session events.' },
+  'packages/oa/plugin-market': { kind: 'none', reason: 'Desktop browser pages and Host installation of interface plugins. No model input or Session events.' },
   'packages/oa/file-picker': { kind: 'none', reason: 'Desktop browser dialog for choosing files and folders. No model input or Session events.' },
   'packages/oa/dsh-open-bridge': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/hosts': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
