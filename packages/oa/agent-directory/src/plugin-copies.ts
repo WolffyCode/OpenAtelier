@@ -98,7 +98,7 @@ class Copies {
   private readonly sources = new Map<string, { readonly look: string; readonly fingerprint: string }>()
 
   /** @param root The private directory, which need not exist. */
-  constructor(protected readonly root: string) {}
+  constructor(readonly root: string) {}
 
   /** Copies a source and gives the copy away for as long as it is looked at, unless it is kept meanwhile.
    * @param source Real path of the directory the user chose.

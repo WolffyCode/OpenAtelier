@@ -51,7 +51,7 @@ A Session may continue another one (`origin`). Its own agent must offer `fork` o
 
 A plugin or MCP server that is turned off cannot be chosen for a Session, and a Session created with it before does not get it the next time its agent starts. An agent that runs keeps it until then. The instructions are the user's current ones at each start of an agent, in every Session.
 
-The extensions are stored in `oa/contract/extensions.json`, the secrets of MCP servers in the credential store alone. A new Session settles the ids it carries: the ones chosen, or everything enabled the agent can take. The provider keeps the ids and asks what they stand for before each start of the agent.
+The extensions are stored in `oa/contract/extensions.json`, the secrets of MCP servers in the credential store alone. `ExtensionState` gives the absolute path of every copy (`directory`), and in `places` the directories the copies go to and that file, so no client puts a path together. A new Session settles the ids it carries: the ones chosen, or everything enabled the agent can take. The provider keeps the ids and asks what they stand for before each start of the agent.
 
 Before retrying an unconfirmed creation, the Host requests a fresh Session baseline from the original installation. A later matching Session claim supersedes an earlier creation rejection. Cancellation leaves the result unconfirmed. After fixing the cause of a rejection, retry with the same operation id and input first. Use a new id only if a terminal rejection is replayed. Prompt and title text keep their whitespace. Blank text and NUL characters are invalid.
 

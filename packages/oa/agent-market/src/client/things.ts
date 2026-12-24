@@ -11,6 +11,8 @@ export interface AddedThing {
   readonly name: string
   readonly status: 'ready' | 'invalid' | 'missing'
   readonly problem?: string
+  /** Absolute path on the Host of its copy, or of the file a server is written in. */
+  readonly keptIn: string
   /** The directory it was copied from. */
   readonly path?: string
   /** That directory holds something else now. */
@@ -65,19 +67,19 @@ function base(kind: MarketKind, entry: Entry, description: string, added: AddedT
 }
 
 function packageThing(kind: 'skill' | 'plugin', entry: PluginEntry | SkillEntry, news: MarketNews | undefined): Thing {
-  const { id, name, status, problem, path, hasUpdate, runs, allows = [], description } = entry
+  const { id, name, status, problem, path, directory, hasUpdate, runs, allows = [], description } = entry
   return base(kind, entry, description, {
-    id, name, status, runs, allows, hasNewContent: hasUpdate === true, missing: [],
+    id, name, status, runs, allows, keptIn: directory, hasNewContent: hasUpdate === true, missing: [],
     ...problem === undefined ? {} : { problem }, ...path === undefined ? {} : { path }, ...news === undefined ? {} : { news },
     ...'contents' in entry ? { contents: entry.contents, reach: entry.reach } : {},
   })
 }
 
-function serverThing(server: McpServerEntry, news: MarketNews | undefined): Thing {
+function serverThing(server: McpServerEntry, keptIn: string, news: MarketNews | undefined): Thing {
   const { id, name, needs = [], missing = [], transport } = server
   const kind = transport.type === 'stdio' ? 'command' : 'mcp-server'
   return base('mcp', server, targetOf(server), {
-    id, name, status: 'ready', hasNewContent: false, server, missing: needs.filter(need => missing.includes(need.name)), allows: [],
+    id, name, status: 'ready', keptIn, hasNewContent: false, server, missing: needs.filter(need => missing.includes(need.name)), allows: [],
     runs: [{ kind, name, command: targetOf(server) }], ...news === undefined ? {} : { news },
   })
 }
@@ -88,11 +90,11 @@ function serverThing(server: McpServerEntry, news: MarketNews | undefined): Thin
  * @param news - what the sources have newer.
  * @returns a thing for each.
  */
-export function addedThings({ plugins, skills, mcpServers }: ExtensionState, news: readonly MarketNews[]): Thing[] {
+export function addedThings({ plugins, skills, mcpServers, places }: ExtensionState, news: readonly MarketNews[]): Thing[] {
   const newsOf = (id: AddedId): MarketNews | undefined => news.find(entry => entry.id === id)
   return [
     ...plugins.map(entry => packageThing('plugin', entry, newsOf(entry.id))), ...skills.map(entry => packageThing('skill', entry, newsOf(entry.id))),
-    ...mcpServers.map(entry => serverThing(entry, newsOf(entry.id))),
+    ...mcpServers.map(entry => serverThing(entry, places.mcp, newsOf(entry.id))),
   ]
 }
 

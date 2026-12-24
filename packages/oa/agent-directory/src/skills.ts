@@ -102,7 +102,7 @@ export class Skills {
   private async entry({ id, name, path, market }: StoredSkill): Promise<SkillEntry> {
     const directory = this.copies.directoryOf(name)
     const base = {
-      id, name, description: market?.description ?? '', runs: [], ...path === undefined ? {} : { path }, ...market === undefined ? {} : { market },
+      id, name, directory, description: market?.description ?? '', runs: [], ...path === undefined ? {} : { path }, ...market === undefined ? {} : { market },
       ...this.outdated.has(id) ? { hasUpdate: true as const } : {},
     }
     try {

@@ -7,6 +7,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { RemoteStreamCarrierError } from '@deepseek-ai/dsh-api-gateway/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ExtensionState } from '@openatelier/agent-contracts/extensions'
 import type {} from '@openatelier/agent-directory/remote'
@@ -96,6 +97,7 @@ function install(ctx: Context): void {
       return picked?.paths[0]
     },
     goToAdded: () => { ctx.settingsPanel.open(SETTINGS_PAGES.agentMarketInstalled) },
+    copy: writeClipboard,
     report: (message, error) => { console.error(`agent-market: ${message}`, error) },
   })
   const follow = <Value>(name: string, open: (signal: AbortSignal) => AsyncIterable<Value>, take: (value: Value) => void): void => {

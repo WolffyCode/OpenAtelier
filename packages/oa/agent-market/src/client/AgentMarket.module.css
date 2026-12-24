@@ -514,6 +514,15 @@
   font: 12px/18px var(--ds-font-family-code);
 }
 
+/* On the path, so that a button that goes to the next line begins where the path does. */
+.facts code:not(:only-child) {
+  margin-inline-end: 8px;
+}
+
+.facts button {
+  white-space: nowrap;
+}
+
 .facts small {
   margin-inline-start: 8px;
   color: var(--dsw-alias-label-tertiary);

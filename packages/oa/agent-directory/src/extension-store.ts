@@ -58,7 +58,7 @@ export type StoredExtensions = z.output<typeof content>
 export class ExtensionStore {
   private tail = Promise.resolve()
 
-  private constructor(private readonly path: string, private committed: StoredExtensions) {}
+  private constructor(readonly path: string, private committed: StoredExtensions) {}
 
   /**
    * @param root Private desktop root.

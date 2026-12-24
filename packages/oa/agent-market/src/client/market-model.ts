@@ -7,7 +7,8 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 import type {
-  ExtensionState, McpServerEntry, McpServerId, McpServerInput, PluginEntry, PluginId, PluginPreview, SkillEntry, SkillId, SkillPreview,
+  ExtensionPlaces, ExtensionState, McpServerEntry, McpServerId, McpServerInput, PluginEntry, PluginId, PluginPreview, SkillEntry, SkillId,
+  SkillPreview,
 } from '@openatelier/agent-contracts/extensions'
 import type { AgentEntry } from '@openatelier/agent-contracts/public'
 import { ValueSource } from '@openatelier/canvas/client/observable'
@@ -84,6 +85,8 @@ export interface AgentMarketView {
   readonly listed: ReadonlyMap<string, readonly Thing[]>
   readonly feeds: ReadonlyMap<string, Feed>
   readonly added: readonly Thing[]
+  /** Where on the Host things go; absent while it is not known. */
+  readonly places?: ExtensionPlaces
   readonly agents: readonly AgentEntry[]
   readonly jobs: ReadonlyMap<string, MarketJob>
   /** The thing opened over the page. */
@@ -111,11 +114,11 @@ export interface AgentMarketModelOptions {
   readonly pickDirectory: (kind: 'plugin' | 'skill') => Promise<string | undefined>
   /** Show what was added. */
   readonly goToAdded: () => void
+  readonly copy: (text: string) => Promise<boolean>
   readonly report: (message: string, error: unknown) => void
 }
 
 const NOTHING: AgentMarketState = { sources: [], removedSources: [], isChecking: false, jobs: [], news: [] }
-const NONE_ADDED: ExtensionState = { plugins: [], skills: [], mcpServers: [], instructions: '' }
 const SAID_MS = 4000
 
 /** The Host's own words for why it did not do something, only in English. */
@@ -212,6 +215,12 @@ export class AgentMarketModel {
     this.openedKey = key
     this.openedThing = this.find(key)
     this.refresh()
+  }
+
+  /** Copy where something is on the Host. @param path - the path. */
+  readonly copyPath = async (path: string): Promise<void> => {
+    const { copy, t } = this.options
+    this.say(t(await copy(path) ? 'said.pathCopied' : 'said.pathNotCopied'))
   }
 
   /** Fetch and add the thing that is open. */
@@ -475,7 +484,7 @@ export class AgentMarketModel {
     const { link, agents, resolve } = this.options
     const { sources, removedSources, isChecking, jobs, news } = this.state ?? NOTHING
     const linkState = link.getSnapshot().state
-    const added = addedThings(this.kept ?? NONE_ADDED, news)
+    const added = this.kept === undefined ? [] : addedThings(this.kept, news)
     const listed = new Map(sources.filter(({ isOn }) => isOn).flatMap(({ id, state }) => {
       const items = this.items.get(id)?.items
       return items === undefined || state === 'loading' || state === 'none' ? [] : [[id, listedThings(items, added)] as const]
@@ -488,7 +497,7 @@ export class AgentMarketModel {
       sources: sources.map(source => ({ ...source, name: resolve(source.name) })),
       removedSources: removedSources.map(({ id, name }) => ({ id, name: resolve(name) })),
       isChecking, listed, feeds: this.feeds.all(), added, agents: agents.getSnapshot(), jobs: new Map(jobs.map(job => [job.id, job])),
-      areSourcesOpen: this.areSourcesOpen,
+      areSourcesOpen: this.areSourcesOpen, ...this.kept === undefined ? {} : { places: this.kept.places },
       ...readAt.length === 0 ? {} : { checkedAt: Math.max(...readAt) }, ...opened === undefined ? {} : { opened },
       ...this.openedDirectory === undefined ? {} : { openedDirectory: this.openedDirectory },
       ...this.refused === undefined ? {} : { refused: this.refused },

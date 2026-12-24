@@ -78,8 +78,8 @@ export class Extensions implements ResourceSource, ExtensionLibrary {
   private readonly skills: Skills
 
   constructor(
-    private readonly store: Pick<ExtensionStore, 'state' | 'update'>, private readonly secrets: SecretStore,
-    private readonly copies: PluginCopies, skillCopies: SkillCopies, readonly earlier: EarlierStore,
+    private readonly store: Pick<ExtensionStore, 'path' | 'state' | 'update'>, private readonly secrets: SecretStore,
+    private readonly copies: PluginCopies, private readonly skillCopies: SkillCopies, readonly earlier: EarlierStore,
   ) {
     this.skills = new Skills(store, skillCopies)
   }
@@ -310,6 +310,7 @@ export class Extensions implements ResourceSource, ExtensionLibrary {
     ))
     return {
       plugins: await Promise.all(shown), skills: await this.skills.entries(), mcpServers: mcpServers.map(serverEntry), instructions,
+      places: { plugin: this.copies.root, skill: this.skillCopies.root, mcp: this.store.path },
     }
   }
 
@@ -386,7 +387,7 @@ export class Extensions implements ResourceSource, ExtensionLibrary {
     const { id, name, path, market, enabled } = plugin
     const directory = this.copies.directoryOf(plugin)
     const base = {
-      id, name, enabled, description: market?.description ?? '', contents: emptyContents, reach: [], runs: [],
+      id, name, enabled, directory, description: market?.description ?? '', contents: emptyContents, reach: [], runs: [],
       ...path === undefined ? {} : { path }, ...market === undefined ? {} : { market },
     }
     try {

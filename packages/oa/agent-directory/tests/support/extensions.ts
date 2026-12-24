@@ -57,6 +57,7 @@ export function memoryExtensions(copies = '/nowhere') {
   const records = new Map<string, CredentialRecord>()
   const secrets = memorySecrets(records)
   const store = {
+    path: join(copies, 'extensions.json'),
     get state() { return state },
     update: <T>(edit: (draft: StoredExtensions) => T): Promise<T> => {
       const draft = structuredClone(state)
