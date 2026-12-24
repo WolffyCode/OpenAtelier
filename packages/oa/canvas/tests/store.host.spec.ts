@@ -84,6 +84,21 @@ function nextTicket(): WriteTicket {
 }
 
 describe('canvas store', () => {
+  it('keeps the defaults over a restart in the store there was before them, tells every window, and drops them once as shipped', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-'))
+    const canvasId = brandString<CanvasId>('before')
+    await seedCanvases(root, [{ id: canvasId, name: 'Before', color: 'purple', order: 0, status: 'open' }])
+    const { ctx, store } = await startHost(root)
+    expect(await baselineOf(store)).not.toHaveProperty('defaults')
+    await store.write([{ type: 'defaults-patch', fields: { mode: 'right' } }], nextTicket())
+    const reopened = await restart(ctx, root)
+    const baseline = await baselineOf(reopened)
+    expect(baseline.defaults).toEqual({ id: 'new-canvas', mode: 'right' })
+    expect(baseline.canvases.map(canvas => canvas.id)).toEqual([canvasId])
+    await reopened.write([{ type: 'defaults-patch', fields: { mode: null } }], nextTicket())
+    expect(await baselineOf(reopened)).not.toHaveProperty('defaults')
+  })
+
   it('creates one first canvas however many windows ask at once', async () => {
     const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
     const { store } = await startHost(root)

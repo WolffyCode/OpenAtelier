@@ -1,6 +1,7 @@
 /** The grid and bars offer the same card kinds in the same order. @module */
 import type { Context } from '@deepseek-ai/cordis'
 import { BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
+import { COMPONENT_BODY_SLOT } from '../contract.ts'
 import type { CanvasModel } from './canvas-model.ts'
 import { derived } from './observable.ts'
 import type { ErasedComponentType, TypeRegistry } from './registry.ts'
@@ -10,6 +11,31 @@ interface RegisteredButton {
   readonly type: ErasedComponentType
   readonly order: number
   readonly release: () => void
+}
+
+/**
+ * Keep something for as long as one package draws an implementation's body, and make it anew when another one does. The
+ * plugin of a kind registers the kind and its body, and the slot knows which package the body is from.
+ * @param ctx - the canvas plugin scope.
+ * @param implementation - the implementation, as its body is registered.
+ * @param make - makes it for the package, undefined while the body is not registered or its package cannot be told.
+ * @returns the disposer of both.
+ */
+function followPackage(ctx: Context, implementation: string, make: (owner: string | undefined) => () => void): () => void {
+  const ownerOf = () => ctx.slots.entriesOfSlot(COMPONENT_BODY_SLOT).find(entry => entry.options.key === implementation)?.module
+  let owner = ownerOf()
+  let release = make(owner)
+  const stop = ctx.slots.subscribe(COMPONENT_BODY_SLOT, () => {
+    const next = ownerOf()
+    if (next === owner) return
+    owner = next
+    release()
+    release = make(owner)
+  })
+  return () => {
+    stop()
+    release()
+  }
 }
 
 /**
@@ -35,10 +61,10 @@ export function followKindBarButtons(ctx: Context, registry: TypeRegistry, model
         model.openNewCardOf(type.kind).catch((error: unknown) => { console.error('canvas: opening card failed', error) })
       }
       const kind = derived([ctx.locale], () => ({ label: type.label(), glyph: type.glyph, color: type.color }))
-      const releaseInfo = ctx.barButtons.describe({
-        id, group: 'cards', order, icon: type.glyph, color: type.color, press: open,
+      const releaseInfo = followPackage(ctx, type.implementation, owner => ctx.barButtons.describe({
+        id, icon: type.glyph, color: type.color, press: open, cardKind: { package: owner, order },
         ...type.newCardCommand ? { command: type.newCardCommand } : {},
-      })
+      }))
       const releaseSlot = ctx.slots.inject(BAR_BUTTON_SLOT, () => ctx.slots.register({
         name: BAR_BUTTON_SLOT, id, label: type.label, order, locale: 'oaCanvas',
         inject: () => ({ open, hooks: { kind } }),

@@ -9,10 +9,9 @@ type Named<Page extends SettingsPage> = Omit<Page, 'label' | 'order'> & { readon
 
 const PAGES: readonly (Named<SettingsTopPage> | Named<SettingsSubPage>)[] = [
   { id: SETTINGS_PAGES.general, group: 'system', icon: 'lucide/settings', name: 'page.general' },
-  { id: SETTINGS_PAGES.newCanvasMode, parent: SETTINGS_PAGES.general, name: 'page.newCanvasMode' },
-  { id: SETTINGS_PAGES.reminders, parent: SETTINGS_PAGES.general, name: 'page.reminders' },
+  { id: SETTINGS_PAGES.notices, group: 'system', icon: 'toolwindows/notifications', name: 'page.notices' },
+  { id: SETTINGS_PAGES.canvases, group: 'system', icon: 'canvas-default', name: 'page.canvases' },
   { id: SETTINGS_PAGES.appearance, group: 'system', icon: 'lucide/contrast', name: 'page.appearance' },
-  { id: SETTINGS_PAGES.barIcons, parent: SETTINGS_PAGES.appearance, name: 'page.barIcons' },
   { id: SETTINGS_PAGES.shortcuts, group: 'system', icon: 'lucide/keyboard', name: 'page.shortcuts' },
   { id: SETTINGS_PAGES.uiPlugins, group: 'system', icon: 'lucide/puzzle', name: 'page.uiPlugins', opensFirstChild: true },
   { id: SETTINGS_PAGES.uiPluginsInstalled, parent: SETTINGS_PAGES.uiPlugins, name: 'page.installed' },

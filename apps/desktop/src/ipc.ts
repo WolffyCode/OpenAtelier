@@ -45,6 +45,13 @@ export const DESKTOP_IPC = {
   fileDragRelease: 'dsh-desktop:file-drag-release',
   hostFilesDrag: 'dsh-desktop:host-files-drag',
   hostFilesPaste: 'dsh-desktop:host-files-paste',
+  noticesShow: 'dsh-desktop:notices-show',
+  noticesClose: 'dsh-desktop:notices-close',
+  noticesAsk: 'dsh-desktop:notices-ask',
+  noticesIsRefused: 'dsh-desktop:notices-is-refused',
+  noticesOpenSettings: 'dsh-desktop:notices-open-settings',
+  noticesRefused: 'dsh-desktop:notices-refused',
+  noticesOpened: 'dsh-desktop:notices-opened',
   deviceInfo: 'dsh-desktop:device-info',
   localeBootstrap: 'dsh-desktop:locale-bootstrap',
   localeChanged: 'dsh-desktop:locale-changed',
@@ -142,6 +149,26 @@ export interface DshDesktopProductApi {
     startDrag(paths: readonly string[]): void
     /** Paste as the Edit menu does: whatever has the keyboard gets a `paste`. */
     paste(): void
+  }
+  /** Notices as notifications of the system. */
+  readonly notices: {
+    /**
+     * Show one, unless a window of the application is in front.
+     * @param notice - replaces the one shown under its id when it says something else.
+     */
+    show(notice: { readonly id: string; readonly title: string; readonly body: string }): void
+    /** @param id - a notice shown; it goes. */
+    close(id: string): void
+    /** Have the system ask the user to allow notifications, if it never has. */
+    ask(): void
+    /** Open the system's settings of notifications. */
+    openSettings(): void
+    /** @returns whether the system refused the last notification. */
+    isRefused(): Promise<boolean>
+    /** @param listener - called when that changes. @returns the disposer. */
+    onRefused(listener: (isRefused: boolean) => void): () => void
+    /** @param listener - called with the id of a notification pressed, the window already in front. @returns the disposer. */
+    onOpened(listener: (id: string) => void): () => void
   }
   readonly keyboard: DesktopKeyboardApi
   readonly shortcuts: DesktopShortcutsApi

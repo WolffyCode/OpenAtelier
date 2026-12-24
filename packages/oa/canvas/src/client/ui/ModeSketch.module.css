@@ -4,7 +4,18 @@
 .sketches {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
+}
+
+.labelled {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(18px + var(--oa-shell-font-delta));
 }
 
 .sketch {

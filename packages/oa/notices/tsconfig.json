@@ -4,7 +4,11 @@
   "include": ["src"],
   "references": [
     { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/schemastery" },
+    { "path": "../../client/config" },
     { "path": "../../client/locale/tsconfig.client.json" },
+    { "path": "../../client/ui-settings/tsconfig.client.json" },
+    { "path": "../../settings/settings" },
     { "path": "../../client/store" },
     { "path": "../../client/ui-primitives" },
     { "path": "../../client/ui-layout" },
@@ -15,6 +19,7 @@
     { "path": "../component-chat/tsconfig.contract.json" },
     { "path": "../component-chat/tsconfig.service.json" },
     { "path": "../hosts/tsconfig.client.json" },
+    { "path": "../settings" },
     { "path": "../shell" },
     { "path": "../ui-brand" }
   ]

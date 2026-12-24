@@ -461,7 +461,7 @@ it('draws the top row 40 high: the canvas button from 84 alone in it; settings a
 
 it('names a top-row button after the pointer rests 0.5 s, below it as the S6 tip, and swaps to the next button at once (G3)', async () => {
   const { page } = await openCanvas()
-  await placeBarButtons(page, [['Sessions', 'Top'], ['Settings', 'Top']])
+  await placeBarButtons(page, [['Sessions', 'top.start'], ['Settings', 'top.start']])
   const top = page.locator('[data-oa-bar="top"]')
   const sessions = top.getByRole('button', { name: 'Sessions', exact: true })
   const gear = top.getByRole('button', { name: 'Settings', exact: true })
@@ -945,7 +945,7 @@ it('opens and closes search from its bar button, closes it on Esc and outside, a
   const { page } = await openCanvas()
   // The search is on no bar by default (S11 1.1, 主人 12-19): put it on the top row first.
   await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).waitFor()
-  await placeBarButtons(page, [['Search', 'Top']])
+  await placeBarButtons(page, [['Search', 'top.start']])
   await page.evaluate(() => { window.__OA_PROBE__.searchTab('Files', ['登录页']) })
   const panel = page.locator('[data-oa-search]')
   const button = page.locator('[data-oa-search-opener]')

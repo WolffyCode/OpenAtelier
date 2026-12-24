@@ -1,6 +1,6 @@
 /** The `openatelier_canvas` domain declaration (0310 §3.1). Host only. */
 import { defineDomain } from '@deepseek-ai/dsh-storage-domain'
-import { canvasRecordSchema, cardRecordSchema, componentRecordSchema } from '../records.ts'
+import { canvasDefaultsSchema, canvasRecordSchema, cardRecordSchema, componentRecordSchema } from '../records.ts'
 
 /** One record per document, so a bad record is set aside without taking its card or the canvas with it. */
 export const canvasDomain = defineDomain({
@@ -12,5 +12,6 @@ export const canvasDomain = defineDomain({
     canvases: { valueSchema: canvasRecordSchema },
     cards: { valueSchema: cardRecordSchema },
     components: { valueSchema: componentRecordSchema },
+    defaults: { valueSchema: canvasDefaultsSchema },
   },
 })

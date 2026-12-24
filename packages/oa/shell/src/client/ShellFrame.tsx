@@ -8,8 +8,6 @@ import { placedLayout, type RegisteredBarButtons } from './bar-layout.ts'
 import type { BarLayout, BarVisibility } from '../contract.ts'
 import type { BarButtonDescriptions } from './bar-buttons.ts'
 import type { HostReach } from './bar-offline.ts'
-import type { BarChooserModel } from './bar-chooser-model.ts'
-import { BarChooser } from './BarChooser.tsx'
 import { BootLookKeeper, type BootLookSource } from './boot-look.tsx'
 import { Bars, type BarActions } from './Bars.tsx'
 import { ConfirmDialog, ToastBar, type OverlaysProps } from './Overlays.tsx'
@@ -27,7 +25,6 @@ type FrameProps = TitleProps & PropsRenderSlots<FrameSlots> & Pick<PropsRuntime<
     hooks: {
       barButtons: HostObservable<RegisteredBarButtons>
       barLayout: HostObservable<BarLayout>
-      barChooser: HostObservable<boolean>
       barVisibility: HostObservable<BarVisibility>
       barsAside: HostObservable<boolean>
       barButtonDescriptions: HostObservable<BarButtonDescriptions>
@@ -36,13 +33,7 @@ type FrameProps = TitleProps & PropsRenderSlots<FrameSlots> & Pick<PropsRuntime<
       isCanvasButtonDrawn: HostObservable<boolean>
     }
   }>
-  & { readonly overlays: OverlaysProps; readonly bars: BarControl; readonly bootLook: Omit<BootLookSource, 'layout' | 'isHidden'> }
-
-/** What the frame's bars and 「栏里放什么…」 change, held by the shell. */
-export interface BarControl extends BarActions {
-  readonly chooser: BarChooserModel
-  readonly keys: HostObservable<ReadonlyMap<string, readonly string[]>>
-}
+  & { readonly overlays: OverlaysProps; readonly bars: BarActions; readonly bootLook: Omit<BootLookSource, 'layout' | 'isHidden'> }
 
 function WindowTitle({ useCommandTarget, useSessions, t }: TitleProps) {
   const product = process.env.DSH_CLIENT_TITLE ?? t('brand.localBuild')
@@ -89,16 +80,16 @@ function insetVariables(insets: BarInsets): CSSProperties {
  *   and the confirmation.
  */
 export function ShellFrame({
-  renderSlot, overlays, bars, bootLook, useBarButtons, useBarLayout, useBarChooser, useBarVisibility, useBarsAside,
+  renderSlot, overlays, bars, bootLook, useBarButtons, useBarLayout, useBarVisibility, useBarsAside,
   useBarButtonDescriptions, useBarInsets, useHostReach, useIsCanvasButtonDrawn, useContextMenu, useTheme, ...title
 }: FrameProps) {
   const menus = useContextMenu()
   const registered = useBarButtons(buttons => buttons)
   const wanted = useBarLayout(value => value)
-  const isChoosing = useBarChooser(value => value)
   const visibility = useBarVisibility(value => value)
   const isAside = useBarsAside(value => value)
   const descriptions = useBarButtonDescriptions(value => value)
+  const buttons = useMemo(() => ({ registered, descriptions }), [registered, descriptions])
   const layout = useMemo(() => placedLayout(wanted, registered), [wanted, registered])
   const barInsets = useBarInsets(value => value)
   const insets = useMemo(() => insetVariables(barInsets), [barInsets])
@@ -108,7 +99,7 @@ export function ShellFrame({
     <WindowTitle {...title} />
     <div className={css.stage}>{renderSlot(SHELL_STAGE_SLOT, {})}</div>
     <Bars
-      descriptions={descriptions}
+      buttons={buttons}
       placed={layout} visibility={visibility} isAside={isAside} reach={reach} isCanvasButtonDrawn={isCanvasButtonDrawn} actions={bars}
       menus={menus} t={overlays.t} renderSlot={renderSlot}
     />
@@ -117,9 +108,5 @@ export function ShellFrame({
     <ToastBar toasts={overlays.toasts} t={overlays.t} />
     <ConfirmDialog confirm={overlays.confirm} t={overlays.t} />
     <BootLookKeeper layout={wanted} isHidden={visibility.isHidden} {...bootLook} />
-    {isChoosing && <BarChooser
-      layout={wanted} registered={registered} descriptions={descriptions} model={bars.chooser} keys={bars.keys}
-      t={overlays.t}
-    />}
   </div></PublicCodeLook>
 }

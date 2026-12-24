@@ -5,7 +5,8 @@ import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { BAR_BUTTON_IDS, type BarButtonInfo, type BarLayout } from '../src/contract.ts'
-import { BarButtonDescriptionStore, buttonName } from '../src/client/bar-buttons.ts'
+import { BarButtonDescriptionStore, buttonName, type BarButtons } from '../src/client/bar-buttons.ts'
+import { BarMeasures } from '../src/client/bar-measures.ts'
 import { foldOrder, foldedButtons, type BarFit } from '../src/client/bar-overflow.ts'
 import { BAR_OVERFLOW_MENU_TARGET, OVERFLOW_ATTRIBUTE, registerOverflowMenu } from '../src/client/bar-menus.ts'
 import type { RegisteredBarButtons } from '../src/client/bar-layout.ts'
@@ -14,11 +15,12 @@ import { drawnButtonAnchor } from '../src/client/Bars.tsx'
 import type { ShellLocaleKey } from '../src/client/locales.ts'
 
 const { sessions, minimap, search, notifications, settings, zoom } = BAR_BUTTON_IDS
-const t = ((key: string) => key) as Translate<ShellLocaleKey>
+const t = ((key: string, values?: { count?: number }) => values?.count === undefined ? key : `${key} ${String(values.count)}`) as Translate<ShellLocaleKey>
 
 /** Every built-in button on the top row, each 28 long but the zoom (48). */
+const NO_BUTTONS: BarButtons = { registered: new Map(), descriptions: new Map() }
 const TOP: BarFit = {
-  descriptions: new Map(),
+  buttons: NO_BUTTONS,
   row: { start: [sessions, minimap, search], end: [notifications, settings, zoom] },
   lengths: new Map([[sessions, 28], [minimap, 28], [search, 28], [notifications, 28], [settings, 28], [zoom, 48]]),
   room: 1000,
@@ -30,14 +32,15 @@ const TOP: BarFit = {
 const ALL_LENGTH = 211
 
 describe('folding a bar too short for its buttons', () => {
-  it('folds plugins from the end back, kinds in reverse grid order and system buttons last', () => {
+  it('folds the user\'s from the end back, a card kind of theirs too, then the software\'s kinds in reverse grid order and system buttons last', () => {
     const descriptions = new BarButtonDescriptionStore(() => undefined)
     for (const [order, id] of ['kind:first', 'kind:last'].entries()) {
-      descriptions.describe({ id, order, group: 'cards', icon: 'g-note', press: () => {} })
+      descriptions.describe({ id, icon: 'g-note', press: () => {}, cardKind: { package: '@openatelier/component-chat', order } })
     }
-    const row = { start: ['kind:last', 'plugin.a', sessions, search], end: [zoom, 'kind:first', 'plugin.b', settings] }
-    expect(foldOrder(row, descriptions.getSnapshot()))
-      .toEqual(['plugin.b', 'plugin.a', 'kind:last', 'kind:first', settings, sessions, search, zoom])
+    descriptions.describe({ id: 'kind:theirs', icon: 'g-note', press: () => {}, cardKind: { package: 'someone-board', order: 2 } })
+    const row = { start: ['kind:last', 'plugin.a', 'kind:theirs', sessions, search], end: [zoom, 'kind:first', 'plugin.b', settings] }
+    expect(foldOrder(row, { ...NO_BUTTONS, descriptions: descriptions.getSnapshot() }))
+      .toEqual(['plugin.b', 'kind:theirs', 'plugin.a', 'kind:last', 'kind:first', settings, sessions, search, zoom])
   })
 
   it('folds nothing while they fit, and one at a time until the rest and the 「⋯」 fit', () => {
@@ -63,12 +66,32 @@ describe('folding a bar too short for its buttons', () => {
 
   it('counts a button never measured as a plain one', () => {
     const side: BarFit = {
-      descriptions: new Map(),
+      buttons: NO_BUTTONS,
       row: { start: [sessions, 'plugin.timer'], end: [] }, lengths: new Map(), room: 60, kept: 0, gap: 4, startLead: 0,
     }
     expect(foldedButtons(side)).toEqual([])
     // Folding one leaves the 「⋯」 no room beside the other: both go in it.
     expect(foldedButtons({ ...side, room: 59 })).toEqual(['plugin.timer', sessions])
+  })
+})
+
+describe('folding bars the window does not draw', () => {
+  it('uses the lengths the buttons were last drawn with, and the room the window would give each bar', () => {
+    const measures = new BarMeasures()
+    const ids = Array.from({ length: 12 }, (_, index) => `plugin.${String(index)}`)
+    const layout: BarLayout = {
+      top: { start: [], end: [] }, left: { start: ids, end: [settings] },
+      right: { start: [], end: [] }, bottom: { start: ids, end: [zoom] },
+    }
+    // A side bar has the window's height less the top row, the bottom bar and 12 at its ends: 412, 13 buttons with their gaps.
+    expect(measures.foldedIn(layout, { width: 1440, height: 500 }, 84, NO_BUTTONS)).toEqual({ top: [], left: [], right: [], bottom: [] })
+    // One pixel short of 13: the 「⋯」 takes the room of one, so two of the user's go in it.
+    const low = measures.foldedIn(layout, { width: 1440, height: 499 }, 84, NO_BUTTONS)
+    expect(low.left).toEqual(['plugin.11', 'plugin.10'])
+    measures.keep('top', 'plugin.0', 1100)
+    const wide = measures.foldedIn(layout, { width: 1440, height: 900 }, 84, NO_BUTTONS)
+    expect(wide.bottom).toEqual(['plugin.11', 'plugin.10', 'plugin.9'])
+    expect(wide.left).toEqual([])
   })
 })
 
@@ -103,7 +126,9 @@ describe('what the buttons tell the shell', () => {
   })
 
   it('names a built-in button in the shell\'s words and a plugin\'s by its label', () => {
-    const registered: RegisteredBarButtons = new Map([[settings, 'Gear'], ['plugin.timer', 'Timer'], ['plugin.bare', undefined]])
+    const registered: RegisteredBarButtons = new Map(
+      [[settings, 'Gear'], ['plugin.timer', 'Timer'], ['plugin.bare', undefined]].map(([id, label]) => [id ?? '', { label, package: undefined }]),
+    )
     expect([settings, 'plugin.timer', 'plugin.bare'].map(id => buttonName(id, registered, t)))
       .toEqual(['button.settings', 'Timer', 'plugin.bare'])
   })
@@ -129,7 +154,7 @@ describe('the 「⋯」 menu', () => {
     const pressSettings = vi.fn()
     descriptions.describe({ id: settings, icon: 'general/settings', command: 'settings.open' as ShortcutCommandId, press: pressSettings })
     const card = 'kind:chat'
-    descriptions.describe({ id: card, group: 'cards', icon: 'session-new', press: () => {} })
+    descriptions.describe({ id: card, cardKind: { package: undefined, order: 0 }, icon: 'session-new', press: () => {} })
     const registered = { getSnapshot: (): RegisteredBarButtons => new Map(), subscribe: () => () => {} }
     const hostReach = createSnapshotStore<HostReach>('connected')
     registerOverflowMenu(menus, { descriptions, registered, hostReach }, t)
@@ -142,7 +167,7 @@ describe('the 「⋯」 menu', () => {
         ['plugin.quiet', 'general/layout', undefined, true, false],
         ['bar.overflowWider', undefined, undefined, false, true],
       ])
-    expect(items[0]?.headingBefore).toEqual({ label: 'bar.overflow' })
+    expect(items[0]?.headingBefore).toEqual({ label: 'bar.overflow 3' })
     expect(items.at(-1)?.separatorBefore).toBe(true)
     const side = contribution?.resolve({ edge: 'left', ids: [settings] }, new AbortController().signal) as readonly MenuAction[]
     expect(side.at(-1)?.label).toBe('bar.overflowTaller')

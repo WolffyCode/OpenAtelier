@@ -4,7 +4,7 @@
  * range and shows those cards where they go, a dashed outline left where they were and an arrow between.
  * @module
  */
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import type { CanvasBounds } from '../../extent.ts'
 import { rangeInFrame, rectPath, sketchFrameOf } from '../../layout/sketch-frame.ts'
@@ -47,35 +47,47 @@ export function ModeSketches({ window, range, staying, moves, nowLabel, afterLab
   const viewBox = `${String(frame.x)} ${String(frame.y)} ${String(frame.w)} ${String(frame.h)}`
   const size = { width: SKETCH_WIDTH_PX, height: SKETCH_WIDTH_PX / SKETCH_ASPECT }
   return <div className={css.sketches} data-oa-mode-sketch=''>
-    <svg {...size} viewBox={viewBox} className={css.sketch} role='img' aria-label={nowLabel}>
-      <Rect rect={rangeRect} className={css.range} />
-      <Rect rect={window} className={css.window} radius={CARD_RADIUS * 2} />
-      {staying.map((card, index) => <Card key={index} rect={card} />)}
-      {moves.map((move, index) => <Card key={index} rect={move.from} isMoved />)}
-    </svg>
+    <Sketch label={nowLabel}>
+      <svg {...size} viewBox={viewBox} className={css.sketch}>
+        <Rect rect={rangeRect} className={css.range} />
+        <Rect rect={window} className={css.window} radius={CARD_RADIUS * 2} />
+        {staying.map((card, index) => <Card key={index} rect={card} />)}
+        {moves.map((move, index) => <Card key={index} rect={move.from} isMoved />)}
+      </svg>
+    </Sketch>
     <Icon name='arrow-right' size={14} className={css.arrow} />
-    <svg {...size} viewBox={viewBox} className={css.sketch} role='img' aria-label={afterLabel}>
-      <defs>
-        <marker id={arrowId} viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto'>
-          <path d='M0 0L10 5L0 10z' className={css.arrowHead} />
-        </marker>
-      </defs>
-      <path className={css.outside} fillRule='evenodd' d={`${rectPath(frame)}${rectPath(rangeRect)}`} />
-      <Rect rect={rangeRect} className={css.edge} />
-      {staying.map((card, index) => <Card key={index} rect={card} />)}
-      {moves.map((move, index) => <Rect key={index} rect={move.from} className={css.ghost} radius={CARD_RADIUS} />)}
-      {moves.map((move, index) => <Card key={index} rect={move.to} isMoved />)}
-      {moves.map((move, index) => <line
-        key={index}
-        className={css.path}
-        x1={move.from.x + move.from.w / 2}
-        y1={move.from.y + move.from.h / 2}
-        x2={move.to.x + move.to.w / 2}
-        y2={move.to.y + move.to.h / 2}
-        markerEnd={`url(#${arrowId})`}
-      />)}
-    </svg>
+    <Sketch label={afterLabel}>
+      <svg {...size} viewBox={viewBox} className={css.sketch}>
+        <defs>
+          <marker id={arrowId} viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto'>
+            <path d='M0 0L10 5L0 10z' className={css.arrowHead} />
+          </marker>
+        </defs>
+        <path className={css.outside} fillRule='evenodd' d={`${rectPath(frame)}${rectPath(rangeRect)}`} />
+        <Rect rect={rangeRect} className={css.edge} />
+        {staying.map((card, index) => <Card key={index} rect={card} />)}
+        {moves.map((move, index) => <Rect key={index} rect={move.from} className={css.ghost} radius={CARD_RADIUS} />)}
+        {moves.map((move, index) => <Card key={index} rect={move.to} isMoved />)}
+        {moves.map((move, index) => <line
+          key={index}
+          className={css.path}
+          x1={move.from.x + move.from.w / 2}
+          y1={move.from.y + move.from.h / 2}
+          x2={move.to.x + move.to.w / 2}
+          y2={move.to.y + move.to.h / 2}
+          markerEnd={`url(#${arrowId})`}
+        />)}
+      </svg>
+    </Sketch>
   </div>
+}
+
+/** A sketch over its label. */
+function Sketch({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return <figure className={css.labelled} role='img' aria-label={label}>
+    {children}
+    <figcaption aria-hidden='true'>{label}</figcaption>
+  </figure>
 }
 
 function Rect({ rect, className, radius }: { readonly rect: WorldRect; readonly className: string; readonly radius?: number }) {

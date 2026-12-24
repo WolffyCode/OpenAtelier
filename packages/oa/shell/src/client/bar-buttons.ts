@@ -1,6 +1,6 @@
 /**
  * How each bar button describes itself to the shell (`ctx.barButtons`): its icon, its key and what pressing it does,
- * for where the shell shows it without its own drawing — a row of the 「⋯」 menu (S11 1.9) and of 「栏里放什么…」.
+ * for where the shell shows it without its own drawing — a row of the 「⋯」 menu (S11 1.9) and the bar editor.
  * @module
  */
 import type { Context } from '@deepseek-ai/cordis'
@@ -10,7 +10,7 @@ import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT, type BarButtonInfo, type BarButtonsSer
 import type { RegisteredBarButtons } from './bar-layout.ts'
 import type { ShellLocaleKey } from './locales.ts'
 
-/** The built-in buttons, in the order 「栏里放什么…」 lists them. */
+/** The built-in buttons, in the order the bar editor lists them. */
 export const BUILT_IN_BUTTONS = Object.values(BAR_BUTTON_IDS)
 /** A built-in button's registration id. */
 export type BuiltInButton = typeof BUILT_IN_BUTTONS[number]
@@ -35,11 +35,39 @@ export function isBuiltInButton(id: string): id is BuiltInButton {
  */
 export function buttonName(id: string, registered: RegisteredBarButtons, t: Translate<ShellLocaleKey>): string {
   if (isBuiltInButton(id)) return t(`button.${id}`)
-  return registered.get(id) ?? id
+  return registered.get(id)?.label ?? id
 }
 
 /** The described bar buttons, by registration id. */
 export type BarButtonDescriptions = ReadonlyMap<string, BarButtonInfo>
+
+/** What a button belongs to: what comes with the software, or a plugin the user installed. */
+export type BarButtonGroup = 'system' | 'user'
+
+/** The scopes of the packages that come with the software. */
+const SYSTEM_PACKAGE_SCOPES = ['@openatelier/', '@deepseek-ai/']
+/** Packages that still come with the software and are plugins a user can do without, until they are installed from the market. */
+const USER_PACKAGES_WITH_THE_SOFTWARE: ReadonlySet<string> = new Set(['@openatelier/component-browser'])
+
+/** The buttons there are and what they say of themselves. */
+export interface BarButtons {
+  readonly registered: RegisteredBarButtons
+  readonly descriptions: BarButtonDescriptions
+}
+
+/**
+ * Which group a button is in, by the package it comes from; no plugin says so itself.
+ * @param id - its registration id.
+ * @param buttons - the buttons and their descriptions.
+ * @returns the group; `user` for a package that cannot be told.
+ */
+export function barButtonGroup(id: string, { registered, descriptions }: BarButtons): BarButtonGroup {
+  if (isBuiltInButton(id)) return 'system'
+  const cardKind = descriptions.get(id)?.cardKind
+  const owner = cardKind === undefined ? registered.get(id)?.package : cardKind.package
+  if (owner === undefined || USER_PACKAGES_WITH_THE_SOFTWARE.has(owner)) return 'user'
+  return SYSTEM_PACKAGE_SCOPES.some(scope => owner.startsWith(scope)) ? 'system' : 'user'
+}
 
 /** The descriptions the bar buttons gave; the shell owns it and provides it as `ctx.barButtons`. */
 export class BarButtonDescriptionStore implements BarButtonsService, HostObservable<BarButtonDescriptions> {
@@ -76,7 +104,7 @@ export class BarButtonDescriptionStore implements BarButtonsService, HostObserva
 /**
  * Follow which bar buttons are registered.
  * @param ctx - the shell's scope with the slot registry and the locale.
- * @returns the registered ids and labels, a new map only when the registrations or the language changed.
+ * @returns the registered buttons, a new map only when the registrations or the language changed.
  */
 export function registeredBarButtons(ctx: Context): HostObservable<RegisteredBarButtons> {
   let version: number | undefined
@@ -89,8 +117,8 @@ export function registeredBarButtons(ctx: Context): HostObservable<RegisteredBar
       if (current === version && revision === language) return buttons
       version = current
       language = revision
-      buttons = new Map(ctx.slots.entries(BAR_BUTTON_SLOT).flatMap(({ options }) =>
-        options.id === undefined ? [] : [[options.id, resolveSlotLabel(options.label)] as const]))
+      buttons = new Map(ctx.slots.entries(BAR_BUTTON_SLOT).flatMap(({ options, module }) =>
+        options.id === undefined ? [] : [[options.id, { label: resolveSlotLabel(options.label), package: module }] as const]))
       return buttons
     },
     subscribe(listener) {

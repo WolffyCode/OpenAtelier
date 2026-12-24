@@ -20,7 +20,7 @@ const settled = (page: Page): Promise<unknown> => panelOf(page)
 const shownPage = (page: Page): Promise<string | null> => panelOf(page).locator('[data-oa-settings-page]').getAttribute('data-oa-settings-page')
 
 /** The pages that have their content already; the others are blank. */
-const FILLED_PAGES: readonly string[] = ['page/general', 'page/shortcuts', 'page/about']
+const FILLED_PAGES: readonly string[] = ['page/general', 'page/notices', 'page/canvases', 'page/shortcuts', 'page/about']
 
 it('opens every page, blank until it is filled, and goes by the keyboard as by the mouse', async () => {
   const { page } = await openCanvas()
@@ -30,7 +30,7 @@ it('opens every page, blank until it is filled, and goes by the keyboard as by t
   expect(await row(page, 'page/general').evaluate(element => element === document.activeElement)).toBe(true)
   const rows = await panelOf(page).getByRole('treeitem').evaluateAll(items => items.map(item => item.getAttribute('data-oa-settings-row') ?? ''))
   const pages = rows.filter(key => key.startsWith('page/'))
-  expect(pages).toHaveLength(19)
+  expect(pages).toHaveLength(18)
   for (const key of pages) {
     await row(page, key).click()
     const content = await panelOf(page).locator('[data-oa-settings-page]').innerText()

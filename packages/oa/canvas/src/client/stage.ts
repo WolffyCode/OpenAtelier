@@ -1051,13 +1051,13 @@ export class StageController {
   }
 
   /**
-   * Move cards into the range a change of mode gives (S14 三): they slide there, or jump with reduced motion.
+   * Move cards of the canvas shown into the range a change of mode gives (S14 三): they slide there, or jump with reduced motion.
    * @param moves - from the model's planFitInto, once the mode is changed.
    * @returns the write.
    */
   moveCardsIn(moves: readonly FitMove<CardId>[]): Promise<void> {
     this.slide(moves.map(move => move.id))
-    return this.model.moveCards(moves)
+    return this.model.moveCards(this.model.currentCanvas.getSnapshot(), moves)
   }
 
   /** The card a tab being made is shown in: a placeholder has no stored record yet. */

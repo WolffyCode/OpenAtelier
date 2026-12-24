@@ -151,6 +151,7 @@ it('opens a button\'s menu on the button, the bar\'s on its empty space, and the
   arrangement.provide({
     currentCanvas: createSnapshotStore('first'),
     getSnapshot: () => ({ layout: searchOnTop, isHidden: false }), subscribe: () => () => {}, setLayout: () => {}, setHidden: () => {},
+    openDesign: createSnapshotStore(undefined),
   })
   const { slots } = runtime
   slots.register({ name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.search }, () => <button>Search</button>)
@@ -171,7 +172,7 @@ it('opens a button\'s menu on the button, the bar\'s on its empty space, and the
 })
 
 it('draws only the registered buttons of the layout, and a bar only with a button on it', () => {
-  const registered = new Map([BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.settings, 'plugin.timer'].map(id => [id, undefined]))
+  const registered = new Map([BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.settings, 'plugin.timer'].map(id => [id, { label: undefined, package: undefined }]))
   expect(placedLayout(DEFAULT_BAR_LAYOUT, registered)).toEqual({
     top: { start: [], end: [] }, left: { start: [], end: [] },
     right: { start: [BAR_BUTTON_IDS.settings], end: [] }, bottom: { start: [], end: [] },
@@ -222,6 +223,7 @@ it('hides the bars but the canvas button, gives the canvas their room, and bring
   arrangement.provide({
     currentCanvas: createSnapshotStore('first'),
     getSnapshot: () => ({ layout: leftBar, isHidden: true }), subscribe: () => () => {}, setLayout: () => {}, setHidden: () => {},
+    openDesign: createSnapshotStore(undefined),
   })
   const { slots } = runtime
   slots.register({ name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.search }, () => <button>Search</button>)

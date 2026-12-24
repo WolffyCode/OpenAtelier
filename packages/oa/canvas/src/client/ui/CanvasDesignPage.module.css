@@ -1,0 +1,180 @@
+/* The canvas design page of the settings. Its headings, card, buttons and question are the settings' own parts. */
+
+/* As high as the panel leaves it, so that only the icons at its foot scroll; in a low window the whole page does. */
+.page {
+  display: grid;
+  grid-template-columns: 206px minmax(0, 1fr);
+  gap: 20px;
+  height: calc(100% + 26px);
+  min-height: 560px;
+  margin-bottom: -26px;
+}
+
+.page[data-locked] {
+  opacity: .5;
+}
+
+.canvases,
+.design {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.design > * {
+  flex: none;
+}
+
+.design > :first-child {
+  min-height: 46px;
+  margin: 0 0 9px;
+}
+
+.design .mode > * {
+  margin-top: 0;
+}
+
+.canvases h4 {
+  margin: 14px 0 5px 10px;
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 400;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+}
+
+.canvases p {
+  margin: 12px 10px 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: calc(12px + var(--oa-shell-font-delta));
+}
+
+.find {
+  margin-bottom: 5px;
+}
+
+.list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.row.row {
+  display: grid;
+  flex: none;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 46px;
+  padding: 5px 10px;
+  border-radius: 9px;
+}
+
+.row[aria-current="true"] {
+  background: var(--dsw-alias-bg-overlay);
+}
+
+.row[data-default] {
+  border: 1px solid var(--oa-border);
+  background: var(--oa-bg-group);
+}
+
+.row[data-default][aria-current="true"] {
+  border-color: var(--oa-tone-primary);
+  background: var(--dsw-alias-appearance-selected-fill);
+}
+
+.default {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 1.5px dashed currentColor;
+  border-radius: 5px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.words {
+  min-width: 0;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  line-height: 18px;
+}
+
+.name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name em {
+  flex: none;
+  color: var(--dsw-specific-request-label);
+  font-style: normal;
+  font-size: calc(11px + var(--oa-shell-font-delta));
+}
+
+.row small {
+  display: block;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  font-size: calc(11.5px + var(--oa-shell-font-delta));
+  line-height: calc(16px + var(--oa-shell-font-delta));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row small i {
+  display: inline-block;
+  margin: 0 5px 1px 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--oa-tone-primary);
+}
+
+.question {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.question p {
+  margin: 0;
+}
+
+.question p:first-of-type {
+  margin-top: 12px;
+}
+
+.question p,
+.question strong {
+  color: var(--dsw-alias-label-primary);
+}
+
+.question p:last-child {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.question strong {
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .row:hover:not([aria-current="true"]) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+@media (width < 900px) {
+  .page {
+    grid-template-columns: 172px minmax(0, 1fr);
+    gap: 14px;
+  }
+}

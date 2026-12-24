@@ -21,7 +21,9 @@ function makeModel(stored: unknown = []) {
   return { model, folded, view, tree, current }
 }
 
-const SYSTEM = ['系统', '·通用', '··新画布的模式', '··提醒', '·外观', '··边栏图标', '·快捷键', '·界面插件', '··已安装', '··插件市场', '·关于']
+const SYSTEM = ['系统', '·通用', '·通知', '·画布设计', '·外观', '·快捷键', '·界面插件', '··已安装', '··插件市场', '·关于']
+/** The same with 界面插件 folded. */
+const SYSTEM_FOLDED = SYSTEM.filter(row => !row.startsWith('··'))
 const COMPONENTS = ['组件', '·对话', '·目录树', '·终端', '·对话组件']
 const HOST = ['主机', '·概览', '·模型和 CLI', '·agent 插件', '··已安装', '··插件市场']
 
@@ -39,7 +41,7 @@ it('says the way to each page', () => {
     model.open(id)
     return view().path.map(step => step.pageId === undefined ? `(${step.label})` : step.label)
   }
-  expect(shown(SETTINGS_PAGES.barIcons)).toEqual(['(系统)', '外观', '边栏图标'])
+  expect(shown(SETTINGS_PAGES.appearance)).toEqual(['(系统)', '外观'])
   expect(shown(SETTINGS_PAGES.uiPluginsMarket)).toEqual(['(系统)', '(界面插件)', '插件市场'])
   expect(shown(SETTINGS_PAGES.files)).toEqual(['(组件)', '目录树'])
   expect(shown(SETTINGS_PAGES.agentPluginsMarket)).toEqual(['(主机)', '(agent 插件)', '插件市场'])
@@ -53,35 +55,34 @@ it('opens the first page under one that has nothing of its own', () => {
 
 it('folds without turning the page, marks the row left in its place, and keeps it folded', () => {
   const { model, folded, tree, current } = makeModel()
-  model.open(SETTINGS_PAGES.barIcons)
-  model.toggle('page/appearance')
-  expect(tree()).not.toContain('··边栏图标')
-  expect(current()).toEqual(['外观'])
+  model.open(SETTINGS_PAGES.uiPluginsInstalled)
+  model.toggle('page/ui-plugins')
+  expect(tree()).toEqual([...SYSTEM_FOLDED, ...COMPONENTS, ...HOST])
+  expect(current()).toEqual(['界面插件'])
   model.toggle('group/system')
   expect(tree()).toEqual(['系统', ...COMPONENTS, ...HOST])
   expect(current()).toEqual(['系统'])
   expect(makeModel(folded.getSnapshot()).tree()).toEqual(['系统', ...COMPONENTS, ...HOST])
   model.toggle('group/system')
-  expect(tree()).toContain('·外观')
-  expect(tree()).not.toContain('··边栏图标')
+  expect(tree()).toEqual([...SYSTEM_FOLDED, ...COMPONENTS, ...HOST])
 })
 
 it('unfolds the way to a page that is opened', () => {
-  const { model, tree, current } = makeModel(['group/system', 'page/appearance', 'group/host'])
-  model.open(SETTINGS_PAGES.barIcons)
-  expect(current()).toEqual(['边栏图标'])
+  const { model, tree, current } = makeModel(['group/system', 'page/ui-plugins', 'group/host'])
+  model.open(SETTINGS_PAGES.uiPluginsInstalled)
+  expect(current()).toEqual(['已安装'])
   expect(tree()).toEqual([...SYSTEM, ...COMPONENTS, '主机'])
 })
 
 it('comes back as it was left, with the page shown still folded away', () => {
   const { model, tree, current, view } = makeModel()
-  model.open(SETTINGS_PAGES.barIcons)
-  model.toggle('page/appearance')
+  model.open(SETTINGS_PAGES.uiPluginsInstalled)
+  model.toggle('page/ui-plugins')
   model.close()
   model.open()
-  expect(view().pageId).toBe(SETTINGS_PAGES.barIcons)
-  expect(tree()).not.toContain('··边栏图标')
-  expect(current()).toEqual(['外观'])
+  expect(view().pageId).toBe(SETTINGS_PAGES.uiPluginsInstalled)
+  expect(tree()).toEqual([...SYSTEM_FOLDED, ...COMPONENTS, ...HOST])
+  expect(current()).toEqual(['界面插件'])
 })
 
 it('finds names in folded groups with what they are under, and lists all again once one opens', () => {

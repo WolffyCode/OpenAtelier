@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { PROJECT_COLOR_NAMES } from '@openatelier/ui-brand/client/palette'
 import { CanvasesModel } from '../src/client/canvases-model.ts'
-import type { CanvasId, CanvasRecord, CardId, CardRecord } from '../src/types.ts'
+import type { CanvasId, CanvasRecord, CardId, CardRecord, StoredExtent } from '../src/types.ts'
 import { memoryStorage } from './support/canvas-ui.client.tsx'
 import { MEMORY_NOW, memoryCanvas } from './support/memory-canvas.client.ts'
 
@@ -20,7 +20,10 @@ function cardOn(canvasId: string, id: string, status: CardRecord['status'] = 'op
 const home = canvasOf('home', 0, { isDefault: true, name: 'Canvas 1' })
 
 /** A canvas list over an in-memory Host holding these canvases and cards, the first being the default one. */
-function listOf(canvases: readonly CanvasRecord[], cards: readonly CardRecord[] = [], storage = memoryStorage()) {
+function listOf(
+  canvases: readonly CanvasRecord[], cards: readonly CardRecord[] = [], storage = memoryStorage(),
+  startingExtent: () => StoredExtent | undefined = () => undefined,
+) {
   const memory = memoryCanvas({ snapshot: { canvases, cards, components: [] }, notifyUnsupported: () => {} })
   let next = 0
   const model = new CanvasesModel({
@@ -29,6 +32,7 @@ function listOf(canvases: readonly CanvasRecord[], cards: readonly CardRecord[] 
     storage,
     newId: () => `new-${String(++next)}`,
     defaultName: n => `Canvas ${String(n)}`,
+    startingExtent,
   })
   return { model, memory, storage }
 }
@@ -75,17 +79,15 @@ describe('the canvas list (C7)', () => {
     expect(model.list.getSnapshot().at(-1)).toMatchObject({ id, name: 'Release', color: BLUE })
   })
 
-  it('makes a new canvas with the bars of the one shown, and one shown with the default bars without any (S11 1.4 第 6 条)', async () => {
+  it('makes a new canvas in the default range, with none of the bars of the one shown and its bars out', async () => {
     const barLayout = {
       top: { start: [], end: [] }, left: { start: ['search'], end: [] }, right: { start: [], end: [] }, bottom: { start: [], end: [] },
     }
-    const { model, memory } = listOf([canvasOf('home', 0, { isDefault: true, name: 'Canvas 1', barLayout, barsHidden: true })])
-    const copied = await model.create({ name: 'B', color: BLUE })
-    expect(memory.records.getSnapshot().canvases.get(copied)).toMatchObject({ barLayout, barsHidden: true })
-    const { model: plain, memory: plainMemory } = listOf([home])
-    const fresh = await plain.createDefault()
-    const record = plainMemory.records.getSnapshot().canvases.get(fresh)
-    expect(record && [Object.hasOwn(record, 'barLayout'), Object.hasOwn(record, 'barsHidden')]).toEqual([false, false])
+    const extent: StoredExtent = { mode: 'right', base: { left: 12, top: 38, bottom: 788 } }
+    const shown = canvasOf('home', 0, { isDefault: true, name: 'Canvas 1', barLayout, barsHidden: true })
+    const { model, memory } = listOf([shown], [], memoryStorage(), () => extent)
+    const made = await model.create({ name: 'B', color: BLUE })
+    expect(memory.records.getSnapshot().canvases.get(made)).toEqual({ id: made, name: 'B', color: BLUE, order: 1, status: 'open', extent })
   })
 
   it('shows the canvas shown before when the Host refuses a new one', async () => {

@@ -15,10 +15,11 @@ import { ChangeFollower } from './host/follower.ts'
 import { OrderedWrites } from './host/ordered-writes.ts'
 import { repairChanges } from './host/repair.ts'
 import {
-  canvasRecordSchema, cardRecordSchema, committedChanges, componentRecordSchema, openCanvasesInOrder, type StoredRecords,
+  CANVAS_DEFAULTS_ID, canvasDefaultsSchema, canvasRecordSchema, cardRecordSchema, committedChanges, componentRecordSchema,
+  openCanvasesInOrder, type StoredRecords,
 } from './records.ts'
 import type {
-  CanvasChange, CanvasFollowFrame, CanvasId, CanvasRecord, CanvasRevision, CanvasSnapshot, CanvasTable, CardRecord,
+  CanvasChange, CanvasDefaults, CanvasFollowFrame, CanvasId, CanvasRecord, CanvasRevision, CanvasSnapshot, CanvasTable, CardRecord,
   ComponentRecord, StoredChange, WriteTicket,
 } from './types.ts'
 
@@ -34,6 +35,7 @@ interface CanvasTables {
   readonly canvases: KvTable<string, CanvasRecord>
   readonly cards: KvTable<string, CardRecord>
   readonly components: KvTable<string, ComponentRecord>
+  readonly defaults: KvTable<string, CanvasDefaults>
 }
 
 function changeOf(event: DomainChanged): StoredChange {
@@ -43,6 +45,7 @@ function changeOf(event: DomainChanged): StoredChange {
     case 'canvases': return { type: 'canvas', value: event.value as CanvasRecord }
     case 'cards': return { type: 'card', value: event.value as CardRecord }
     case 'components': return { type: 'component', value: event.value as ComponentRecord }
+    case 'defaults': return { type: 'defaults', value: event.value as CanvasDefaults }
   }
 }
 
@@ -80,6 +83,7 @@ export default class CanvasStore extends TypertRemoteService {
       canvases: domain.table('canvases'),
       cards: domain.table('cards'),
       components: domain.table('components'),
+      defaults: domain.table('defaults'),
     }
     this.tables = tables
     await this.applyAll(tables, repairChanges(this.snapshotOf(tables)))
@@ -173,10 +177,12 @@ export default class CanvasStore extends TypertRemoteService {
   }
 
   private snapshotOf(tables: CanvasTables): CanvasSnapshot {
+    const defaults = tables.defaults.get(CANVAS_DEFAULTS_ID)
     return {
       canvases: [...tables.canvases.entries()].map(([, value]) => value),
       cards: [...tables.cards.entries()].map(([, value]) => value),
       components: [...tables.components.entries()].map(([, value]) => value),
+      ...defaults === undefined ? {} : { defaults },
     }
   }
 
@@ -191,6 +197,9 @@ export default class CanvasStore extends TypertRemoteService {
           break
         case 'component':
           await tables.components.put(change.value.id, change.value)
+          break
+        case 'defaults':
+          await tables.defaults.put(change.value.id, change.value)
           break
         case 'delete':
           await tables[change.table].delete(change.id)
@@ -209,6 +218,7 @@ function storedRecordsOf(tables: CanvasTables): StoredRecords {
     componentsOf: cardId => [...tables.components.entries()]
       .map(([, component]) => component)
       .filter(component => component.cardId === cardId),
+    defaults: () => tables.defaults.get(CANVAS_DEFAULTS_ID),
   }
 }
 
@@ -218,6 +228,7 @@ function checkedChange(change: StoredChange): StoredChange {
     case 'canvas': return { type: 'canvas', value: canvasRecordSchema.parse(change.value) }
     case 'card': return { type: 'card', value: cardRecordSchema.parse(change.value) }
     case 'component': return { type: 'component', value: componentRecordSchema.parse(change.value) }
+    case 'defaults': return { type: 'defaults', value: canvasDefaultsSchema.parse(change.value) }
     case 'delete': return change
   }
 }

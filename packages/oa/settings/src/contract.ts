@@ -16,10 +16,9 @@ export const SETTINGS_PAGE_SLOT = 'oa.settings.page'
 /** The ids of the built-in pages, for whoever fills one or opens the settings on it. */
 export const SETTINGS_PAGES = {
   general: 'general',
-  newCanvasMode: 'general.new-canvas-mode',
-  reminders: 'general.reminders',
+  notices: 'notices',
+  canvases: 'canvases',
   appearance: 'appearance',
-  barIcons: 'appearance.bar-icons',
   shortcuts: 'shortcuts',
   uiPlugins: 'ui-plugins',
   uiPluginsInstalled: 'ui-plugins.installed',
@@ -101,6 +100,8 @@ export interface SettingsPanelService {
    * @param row - the `anchor` of a row of it, which is scrolled to and lights up once.
    */
   open(pageId?: string, row?: string): void
+  /** Close the settings, for what is under them; nothing while they are closed. */
+  close(): void
   /**
    * List a page.
    * @param page - what is listed; an id that is there already throws `OA_SETTINGS_PAGE_EXISTS`.

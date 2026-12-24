@@ -1,0 +1,4 @@
+/* The page's cards are the settings' own; while the backend is away they stand back. */
+.cards[inert] {
+  opacity: .5;
+}
