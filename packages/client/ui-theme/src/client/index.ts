@@ -4,51 +4,41 @@
  * `prefers-color-scheme`, and publishes immutable snapshots; it never touches
  * the DOM — ui-layout's presenter consumes the resolved snapshot. The Host
  * settings scope loads and stores the preference in the user-settings
- * document. The plugin also registers the Appearance and font settings rows
- * into the settings General section — the theme feature owns its own settings
- * surface.
+ * document. `ctx.appearance` lets components follow these settings or set some
+ * for themselves (`appearance.ts`).
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import type { BoundActions, RootStandardSourceContribution, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { RootStandardSourceContribution, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: the ctx.configForms Context merge. Cross-plugin collaboration
 // goes through the service, never a value import (client bundle purity gate).
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
-// Type-only: pulls the locale plugin's Context merge (ctx.locale).
-import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Type-only: pulls the SlotRegistry service merge (ctx.slots).
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { AppearanceRowInjected } from './AppearanceRow.tsx'
-import { AppearanceRow } from './AppearanceRow.tsx'
-import type { FontSettingsInjected } from './FontSettingsGroup.tsx'
-import { FontSettingsGroup } from './FontSettingsGroup.tsx'
-import { createAppearanceRowStore, createFontRowStore } from './settings-store.ts'
+import type { CodeLook } from '@deepseek-ai/dsh-util-code-language'
+import { AppearanceRuntime, type OverrideChange } from './appearance.ts'
 import { ICON_SYMBOLS, type IconSymbolId } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { installIconSprite, type IconReplacements } from './icon-sprite.ts'
 import { installThemeStyles } from './styles.ts'
-import { en, ja, es, fr, de, ru, pt, zh, type ThemeKey } from './locales.ts'
 import {
-  allowedPreference, DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_FAMILY_FIELDS, FONT_ROLES, FONT_SIZE_SPECS,
-  fontFamilyVariable, isFontSize, isThemePreference, normalizeFontFamily, offeredPreferences, sectionFontSizes,
+  allowedPreference, DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_FAMILY_FIELDS, FONT_ROLES, FONT_SIZE_ROLES, FONT_SIZE_SPECS,
+  fontFamilyVariable, isFontSize, isThemePreference, normalizeFontFamily, offeredPreferences, OVERRIDES_FIELD, sectionFontSizes,
   THEME_PREFERENCE_FIELD, THEME_PREFERENCES, THEME_SETTINGS_NAMESPACE,
-  type FontFamilies, type FontRole, type FontSizes, type ThemePreference, type ThemeSettings,
+  type AppearanceOverrides, type FontFamilies, type FontRole, type FontSizeRole, type FontSizes, type FontSizeSpec, type ThemePreference,
+  type ThemeSettings,
 } from '../theme-settings.ts'
 import { HarnessError } from '@deepseek-ai/dsh-error'
+import { DEFAULT_CODE_LOOK } from '@deepseek-ai/dsh-util-code-language'
 import { THEME_NOT_FOUND, THEME_UNSUPPORTED_PREFERENCE } from './error-codes.ts'
 
-export type { AppearanceRowComponentProps, AppearanceRowInjected } from './AppearanceRow.tsx'
-export type { FontSettingsGroupProps, FontSettingsInjected } from './FontSettingsGroup.tsx'
-export type { AppearanceRowState, FontRowState } from './settings-store.ts'
-export type { ThemeKey } from './locales.ts'
-export type { FontFamilies, FontRole, FontSizes, ThemePreference, ThemeSettings } from '../theme-settings.ts'
-
-/** Namespace owning this feature's settings-row copy. */
-export const SETTINGS_NS = 'settings.theme'
+export { AppearanceRuntime } from './appearance.ts'
+export type {
+  AppearanceComponent, AppearanceDeviation, ComponentLook, InheritedReading,
+} from './appearance.ts'
+export type {
+  FontFamilies, FontRole, FontSizeRole, FontSizes, InheritedItem, InheritedValues, ThemePreference, ThemeSettings,
+} from '../theme-settings.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
-  interface LocaleNamespaceMap {
-    /** The Appearance settings row's copy. */
-    'settings.theme': ThemeKey
-  }
   interface GlobalStandardProps {
     /**
      * Select from the current theme snapshot; the component rerenders when the selected value changes. A plugin whose
@@ -123,6 +113,10 @@ export interface ThemeSnapshot {
   fontSizes: FontSizes
   /** Normalized user font lists by role; `''` selects the role's built-in stack. */
   fontFamilies: FontFamilies
+  /** How code is drawn where a component did not set it for itself. */
+  codeLook: CodeLook
+  /** What single components set for themselves; read it through `ctx.appearance`. */
+  overrides: AppearanceOverrides
   /**
    * The resolved active theme (`system` resolved via prefers-color-scheme)
    * with override layers folded into its tokens (seq order, later layers win
@@ -198,6 +192,8 @@ const BUILTIN_INSPECT_TOKENS: readonly ThemeTokenInspection[] = Object.freeze([
  * preference is `system`.
  */
 export class ThemeRuntime {
+  /** Accepted range and default of every font size, for whoever lets the user set one. */
+  readonly fontSizeSpecs: Readonly<Record<FontSizeRole, FontSizeSpec>> = FONT_SIZE_SPECS
   private readonly ctx: ClientContext
   private readonly host: ConfigForm<ThemeSettings>
   private themes: ThemeDefinition[] = [...BUILTIN_THEMES]
@@ -205,13 +201,15 @@ export class ThemeRuntime {
   private allowedPreferences: readonly ThemePreference[] = THEME_PREFERENCES
   private fontSizes: FontSizes = bootstrapFontSizes()
   private fontFamilies: FontFamilies = bootstrapFontFamilies()
+  private codeLook: CodeLook = DEFAULT_CODE_LOOK
+  private overrides: AppearanceOverrides = Object.freeze({})
   private revision = 0
   /** Own settings writes not yet settled; adoption waits for zero so a Host echo of an earlier write cannot revert a later local change. */
   private pendingWrites = 0
   private snapshot: ThemeSnapshot
   private readonly media: MediaQueryList | undefined
   /** Override layers by source; seq (monotonic) is the stacking order. */
-  private readonly overrides = new Map<string, { seq: number; tokens: ThemeTokenOverrides }>()
+  private readonly tokenLayers = new Map<string, { seq: number; tokens: ThemeTokenOverrides }>()
   private overrideSeq = 0
 
   /**
@@ -260,7 +258,7 @@ export class ThemeRuntime {
         if (!tokens.has(name)) tokens.set(name, dynamicToken(name))
       }
     }
-    for (const layer of this.overrides.values()) {
+    for (const layer of this.tokenLayers.values()) {
       for (const name of Object.keys(layer.tokens)) {
         if (!tokens.has(name)) tokens.set(name, dynamicToken(name))
       }
@@ -274,8 +272,9 @@ export class ThemeRuntime {
    * accepted value emits `theme/change`.
    * @param id - a registered theme id or `system`; unknown ids and built-in
    * preferences the deployment does not offer throw.
+   * @returns whether it was saved; if not, the stored preference is back.
    */
-  setTheme(id: string): void {
+  setTheme(id: string): Promise<boolean> {
     if (id !== 'system' && !this.themes.some(t => t.id === id)) {
       throw new HarnessError(`theme "${id}" is not registered`, THEME_NOT_FOUND)
     }
@@ -284,10 +283,11 @@ export class ThemeRuntime {
         `theme preference "${id}" is not offered; offered: ${this.allowedPreferences.join(', ')}`, THEME_UNSUPPORTED_PREFERENCE,
       )
     }
-    if (this.preference === id) return
+    if (this.preference === id) return SAVED
     this.preference = id as ThemePreference
-    if (isThemePreference(id)) this.write(() => this.host.set(THEME_PREFERENCE_FIELD, id))
+    const saved = isThemePreference(id) ? this.write(() => this.host.set(THEME_PREFERENCE_FIELD, id)) : SAVED
     this.publish()
+    return saved
   }
 
   /**
@@ -295,14 +295,16 @@ export class ThemeRuntime {
    * values are written through the settings scope and emit `theme/change`.
    * @param role - font role.
    * @param px - integer px within the role's `FONT_SIZE_SPECS` range; out-of-range or fractional values throw.
+   * @returns whether it was saved; if not, the stored size is back.
    */
-  setFontSize(role: FontRole, px: number): void {
+  setFontSize(role: FontSizeRole, px: number): Promise<boolean> {
     const spec = FONT_SIZE_SPECS[role]
     if (!isFontSize(role, px)) throw new Error(`${role} font size ${px} is outside ${spec.min}..${spec.max}`)
-    if (this.fontSizes[role] === px) return
+    if (this.fontSizes[role] === px) return SAVED
     this.fontSizes = Object.freeze({ ...this.fontSizes, [role]: px })
-    this.write(() => this.host.set(spec.field, px))
+    const saved = this.write(() => this.host.set(spec.field, px))
     this.publish()
+    return saved
   }
 
   /**
@@ -311,22 +313,78 @@ export class ThemeRuntime {
    * when the normalized list differs.
    * @param role - font role.
    * @param value - comma-separated family names; a value without names restores the built-in stack.
+   * @returns whether it was saved; if not, the stored list is back.
    */
-  setFontFamily(role: FontRole, value: string): void {
+  setFontFamily(role: FontRole, value: string): Promise<boolean> {
     const list = normalizeFontFamily(value)
-    if (this.fontFamilies[role] === list) return
+    if (this.fontFamilies[role] === list) return SAVED
     this.fontFamilies = Object.freeze({ ...this.fontFamilies, [role]: list })
-    this.write(() => this.host.set(FONT_FAMILY_FIELDS[role], list))
+    const saved = this.write(() => this.host.set(FONT_FAMILY_FIELDS[role], list))
     this.publish()
+    return saved
+  }
+
+  /**
+   * Change how code is drawn wherever a component did not set it for itself.
+   * @param change - the parts to change.
+   * @returns whether it was saved; if not, the stored look is back.
+   */
+  setCodeLook(change: Partial<CodeLook>): Promise<boolean> {
+    this.codeLook = Object.freeze({ ...this.codeLook, ...change })
+    const { theme, lineNumbers, wrap } = change
+    const fields = Object.entries({ codeTheme: theme, codeLineNumbers: lineNumbers, codeWrap: wrap })
+    const saved = this.write(() => this.host.mutate(
+      fields.flatMap(([field, value]) => value === undefined ? [] : [{ op: 'set', path: [field], value }])))
+    this.publish()
+    return saved
+  }
+
+  /**
+   * Store or drop one item of one component; `ctx.appearance` checks it first. Only that item is written, so two windows
+   * setting different ones keep both.
+   * @param change - the component, the item and its value.
+   * @returns whether it was saved; if not, what is stored is back.
+   */
+  writeOverrides(change: OverrideChange): Promise<boolean> {
+    const { id, item, value } = change
+    const { [id]: own = {}, ...others } = this.overrides
+    const { [item]: _dropped, ...rest } = own
+    const next = value === undefined ? rest : { ...rest, [item]: value }
+    const isEmpty = Object.keys(next).length === 0
+    this.overrides = Object.freeze(isEmpty ? others : { ...others, [id]: Object.freeze(next) })
+    const path = isEmpty ? [OVERRIDES_FIELD, id] : [OVERRIDES_FIELD, id, item]
+    const saved = this.write(() => this.host.mutate([value === undefined ? { op: 'unset', path } : { op: 'set', path, value }]))
+    this.publish()
+    return saved
+  }
+
+  /**
+   * Drop everything one component set for itself; `ctx.appearance` decides when.
+   * @param id - the component.
+   * @returns whether it was saved.
+   */
+  dropOverrides(id: string): Promise<boolean> {
+    if (!Object.hasOwn(this.overrides, id)) return SAVED
+    const { [id]: _dropped, ...others } = this.overrides
+    this.overrides = Object.freeze(others)
+    const saved = this.write(() => this.host.mutate([{ op: 'unset', path: [OVERRIDES_FIELD, id] }]))
+    this.publish()
+    return saved
   }
 
   /** Queue one settings write, then adopt the durable section once no own write remains. */
-  private write(operation: () => Promise<boolean>): void {
+  private async write(operation: () => Promise<boolean>): Promise<boolean> {
     this.pendingWrites += 1
-    void operation().finally(() => {
+    try {
+      return await operation()
+    } catch (error) {
+      // The caller tells the user; the stored values come back below.
+      console.error('ui-theme: a setting was not saved', error)
+      return false
+    } finally {
       this.pendingWrites -= 1
       this.adopt()
-    })
+    }
   }
 
   /** Adopt the scope's accepted durable preference without writing it back. */
@@ -338,13 +396,18 @@ export class ThemeRuntime {
     const fontSizes = sectionFontSizes(section)
     const offered = offeredPreferences(base)
     const preference = allowedPreference(section.preference, offered)
+    const codeLook: CodeLook = { theme: section.codeTheme, lineNumbers: section.codeLineNumbers, wrap: section.codeWrap }
     const isSameOffer = sameItems(this.allowedPreferences, offered)
-    if (this.preference === preference && isSameOffer
-      && FONT_ROLES.every(role => this.fontSizes[role] === fontSizes[role] && this.fontFamilies[role] === fontFamilies[role])) return
+    const isSameFont = FONT_SIZE_ROLES.every(role => this.fontSizes[role] === fontSizes[role])
+      && FONT_ROLES.every(role => this.fontFamilies[role] === fontFamilies[role])
+    const isSameCode = isSameJson(this.codeLook, codeLook) && isSameJson(this.overrides, section.overrides)
+    if (this.preference === preference && isSameOffer && isSameFont && isSameCode) return
     this.preference = preference
     this.allowedPreferences = Object.freeze([...offered])
     this.fontSizes = fontSizes
     this.fontFamilies = fontFamilies
+    this.codeLook = Object.freeze(codeLook)
+    this.overrides = section.overrides
     this.publish()
   }
 
@@ -394,11 +457,11 @@ export class ThemeRuntime {
    */
   overrideTokens(source: string, tokens: ThemeTokenOverrides): () => void {
     const layer = { seq: this.overrideSeq++, tokens: validateOverrides(source, tokens) }
-    this.overrides.set(source, layer)
+    this.tokenLayers.set(source, layer)
     this.publish()
     return () => {
-      if (this.overrides.get(source) !== layer) return
-      this.overrides.delete(source)
+      if (this.tokenLayers.get(source) !== layer) return
+      this.tokenLayers.delete(source)
       this.publish()
     }
   }
@@ -417,6 +480,8 @@ export class ThemeRuntime {
       allowedPreferences: this.allowedPreferences,
       fontSizes: this.fontSizes,
       fontFamilies: this.fontFamilies,
+      codeLook: this.codeLook,
+      overrides: this.overrides,
       active: this.composeActive(active),
       themes: Object.freeze([...this.themes]),
       revision: this.revision,
@@ -430,9 +495,9 @@ export class ThemeRuntime {
    * Without layers the registered definition passes through by identity.
    */
   private composeActive(active: ThemeDefinition): ThemeDefinition {
-    if (this.overrides.size === 0) return active
+    if (this.tokenLayers.size === 0) return active
     const tokens: ThemeTokens = { ...active.tokens }
-    for (const layer of [...this.overrides.values()].sort((a, b) => a.seq - b.seq)) {
+    for (const layer of [...this.tokenLayers.values()].sort((a, b) => a.seq - b.seq)) {
       for (const [name, modes] of Object.entries(layer.tokens)) {
         tokens[name] = modes[active.colorScheme]
       }
@@ -445,6 +510,14 @@ export class ThemeRuntime {
     this.snapshot = this.buildSnapshot()
     this.ctx.emit('theme/change', this.snapshot)
   }
+}
+
+/** The answer of a write that had nothing to change. */
+const SAVED = Promise.resolve(true)
+
+/** Whether two settings hold the same JSON, their fields in the same order; another order only publishes once more. */
+function isSameJson(left: object, right: object): boolean {
+  return JSON.stringify(left) === JSON.stringify(right)
 }
 
 /** Whether two preference lists hold the same entries in the same order. */
@@ -470,22 +543,21 @@ function bootstrapPreference(): ThemePreference {
 function bootstrapFontSizes(): FontSizes {
   /* v8 ignore next -- needs a documentless run (node e2e booting the client tree), not constructible under jsdom */
   if (typeof document === 'undefined') return DEFAULT_FONT_SIZES
-  const read = (role: FontRole): number => {
+  const read = (role: FontSizeRole): number => {
     const parsed = Number.parseInt(document.body.style.getPropertyValue(FONT_SIZE_SPECS[role].variable), 10)
     return isFontSize(role, parsed) ? parsed : FONT_SIZE_SPECS[role].default
   }
-  return Object.freeze({ text: read('text'), code: read('code'), terminal: read('terminal') })
+  return Object.freeze({ interface: read('interface'), text: read('text'), code: read('code') })
 }
 
 /** Font lists the Host boot script wrote on `body`, read for the same first-paint reason as {@link bootstrapFontSizes}. */
 function bootstrapFontFamilies(): FontFamilies {
   /* v8 ignore next -- needs a documentless run (node e2e booting the client tree), not constructible under jsdom */
-  if (typeof document === 'undefined') return Object.freeze({ text: '', code: '', terminal: '' })
+  if (typeof document === 'undefined') return Object.freeze({ text: '', code: '' })
   const style = document.body.style
   return Object.freeze({
     text: normalizeFontFamily(style.getPropertyValue(fontFamilyVariable('text'))),
     code: normalizeFontFamily(style.getPropertyValue(fontFamilyVariable('code'))),
-    terminal: normalizeFontFamily(style.getPropertyValue(fontFamilyVariable('terminal'))),
   })
 }
 
@@ -494,7 +566,6 @@ function durableFontFamilies(section: ThemeSettings): FontFamilies {
   return Object.freeze({
     text: normalizeFontFamily(section.textFontFamily),
     code: normalizeFontFamily(section.codeFontFamily),
-    terminal: normalizeFontFamily(section.terminalFontFamily),
   })
 }
 
@@ -568,21 +639,17 @@ function dynamicToken(name: string): ThemeTokenInspection {
 }
 
 /**
- * Required services: settings transport plus slots/locale for the Appearance
- * row. `remote` carries the forwarded settings invalidation that
- * `ctx.configForms.get(entryId)` subscribes to on this context.
+ * Required services: the slots for the `useTheme` prop and the settings transport. `remote` carries the forwarded
+ * settings invalidation that `ctx.configForms.get(entryId)` subscribes to on this context.
  */
-export const inject = ['slots', 'locale', 'remote', 'configForms']
+export const inject = ['slots', 'remote', 'configForms']
 
 /**
- * Client plugin body: publish the `useTheme` standard prop, provide the theme
- * service, and register the feature-owned Appearance and font settings rows
- * into the General section's item slot (a feature owns its settings surface).
+ * Client plugin body: publish the `useTheme` standard prop and provide the theme and appearance services.
  * @param ctx - client cordis context.
  */
 export function apply(ctx: ClientContext): void {
   installThemeStyles(ctx)
-  ctx.effect(() => ctx.locale.register(SETTINGS_NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-theme: settings row dictionaries')
   const host = ctx.configForms.get<ThemeSettings>(THEME_SETTINGS_NAMESPACE)
   const theme = new ThemeRuntime(ctx, host)
   // Published before the service, so a plugin that injects `theme` always finds `useTheme`.
@@ -595,48 +662,6 @@ export function apply(ctx: ClientContext): void {
     },
   } satisfies RootStandardSourceContribution)
   ctx.provide('theme', theme)
+  ctx.provide('appearance', new AppearanceRuntime(ctx, theme))
   installIconSprite(ctx, theme.getTheme().active.icons)
-
-  const store = createAppearanceRowStore()
-  let bound: BoundActions<typeof store> | undefined
-  const fontStore = createFontRowStore()
-  let fontBound: BoundActions<typeof fontStore> | undefined
-  const sync = (snapshot: ThemeSnapshot): void => {
-    bound?.sync(snapshot.preference, snapshot.allowedPreferences, snapshot.revision)
-    fontBound?.sync(snapshot.fontSizes, snapshot.fontFamilies, snapshot.revision)
-  }
-  ctx.on('theme/change', sync)
-  const injected = (actions: BoundActions<typeof store>): AppearanceRowInjected => {
-    bound = actions
-    // Re-sync from the getter so no event is lost between registration and
-    // first render (the store's revision guard drops stale duplicates).
-    sync(theme.getTheme())
-    return {
-      setTheme: (id) => { theme.setTheme(id) },
-    }
-  }
-  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
-    name: 'settings.general.item',
-    id: 'appearance',
-    order: 10,
-    store,
-    locale: SETTINGS_NS,
-    inject: injected,
-  }, AppearanceRow))
-
-  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
-    name: 'settings.general.item',
-    id: 'font-size',
-    order: 11,
-    store: fontStore,
-    locale: SETTINGS_NS,
-    inject: (actions: BoundActions<typeof fontStore>): FontSettingsInjected => {
-      fontBound = actions
-      sync(theme.getTheme())
-      return {
-        setFontFamily: (role, value) => { theme.setFontFamily(role, value) },
-        setFontSize: (role, px) => { theme.setFontSize(role, px) },
-      }
-    },
-  }, FontSettingsGroup))
 }

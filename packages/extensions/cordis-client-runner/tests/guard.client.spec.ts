@@ -223,6 +223,37 @@ describe('slots seat', () => {
   })
 })
 
+describe('appearance seat', () => {
+  type Seat = Record<'register' | 'read' | 'set' | 'forget', (...args: unknown[]) => unknown>
+  const seat = async () => {
+    const release = vi.fn()
+    const service = { register: vi.fn(() => release), read: vi.fn(() => 'reading'), set: vi.fn(() => 'saved'), forget: vi.fn(), revision: 1 }
+    const bench = await boot(['appearance'], { appearance: service })
+    return { bench, service, release, appearance: bench.facade.appearance as Seat, own: pkg().pluginId }
+  }
+
+  it('reaches the component of the package\'s own plugin, which ends with the package', async () => {
+    const { bench, service, release, appearance, own } = await seat()
+    const component = { id: own, label: () => 'Notes', items: ['codeFontSize'] }
+    appearance.register(component)
+    expect(service.register).toHaveBeenCalledWith(component)
+    expect(appearance.read(own, 'codeFontSize')).toBe('reading')
+    expect(appearance.set(own, 'codeFontSize', 13)).toBe('saved')
+    expect(service.set).toHaveBeenCalledWith(own, 'codeFontSize', 13)
+    await bench.dispose()
+    expect(release).toHaveBeenCalledOnce()
+  })
+
+  it('refuses the component of anyone else and what is not offered', async () => {
+    const { service, appearance } = await seat()
+    expect(() => appearance.register({ id: 'openatelier.chat', label: () => '', items: [] })).toThrow('is not your component')
+    expect(() => appearance.set('openatelier.chat', 'codeFontSize', 13)).toThrow('is not your component')
+    expect(() => appearance.forget('openatelier.chat')).toThrow('is not offered')
+    expect(service.register).not.toHaveBeenCalled()
+    expect(service.set).not.toHaveBeenCalled()
+  })
+})
+
 describe('theme seat', () => {
   it('pins the override source to the package id whatever the caller passes', async () => {
     const bench = await boot(['theme'])

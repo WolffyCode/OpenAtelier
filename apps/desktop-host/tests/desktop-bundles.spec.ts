@@ -140,7 +140,7 @@ const PAGE_PEER = { principal: { kind: 'owner' } } as Parameters<WebServer['rend
 /** A user patch layer shaped like the one Settings wrote on the owner's machine: the theme row's whole config. */
 function ownerThemeLayer(preference: string): string {
   return `- id: ui-theme\n  name: "cordis:theme"\n  config:\n    preference: ${preference}\n`
-    + '    fontSize: 16\n    codeFontSize: 16\n    terminalFontSize: 16\n'
+    + '    fontSize: 16\n    codeFontSize: 16\n'
 }
 
 /** Boot the desktop composition with the real Loader, ConfigEditor, Settings and ui-theme Host plugin.
