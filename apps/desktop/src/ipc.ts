@@ -48,6 +48,11 @@ export const DESKTOP_IPC = {
   updatesChannelChanged: 'dsh-desktop:updates-channel-changed',
   updatesStatus: 'dsh-desktop:updates-status',
   updatesOpen: 'dsh-desktop:updates-open',
+  updatesCheck: 'dsh-desktop:updates-check',
+  updatesDownload: 'dsh-desktop:updates-download',
+  updatesCancel: 'dsh-desktop:updates-cancel',
+  updatesInstall: 'dsh-desktop:updates-install',
+  updatesReveal: 'dsh-desktop:updates-reveal',
   updatesPresentation: 'dsh-desktop:updates-presentation',
   nativeThemeSet: 'dsh-desktop:native-theme-set',
   windowFullscreen: 'dsh-desktop:window-fullscreen',
@@ -64,6 +69,10 @@ export type DesktopUpdatePreparationFailureKind = 'stop-failed' | 'tasks-changed
 export interface DesktopUpdateState {
   readonly phase: 'idle' | 'checking' | 'available' | 'downloading' | 'verifying' | 'installing' | 'ready' | 'error'
   readonly version?: string
+  /** What the feed says changed in that version, as it was published. */
+  readonly notes?: string
+  /** Size of that version's package. */
+  readonly bytes?: number
   readonly message?: string
   /** Main-owned diagnostics without subprocess output or credentials; hidden until expanded. */
   readonly technicalDetails?: string
@@ -92,16 +101,28 @@ export type DesktopUpdateFailureKind =
   | 'tasks-unavailable'
   | 'fullscreen-timeout'
 
-/** Semantic status content; actions open main-process confirmation dialogs only. */
+/** Semantic status content for the page. */
 export interface DesktopUpdatePresentation {
   readonly phase: DesktopUpdateState['phase']
+  readonly source: DesktopUpdateSourceKind
   readonly version?: string
+  readonly notes?: string
+  readonly bytes?: number
   readonly percent?: number
   readonly failure?: DesktopUpdateFailureKind
   readonly configurationError?: DesktopChannelState['error']
 }
 
-/** Product documents cannot supply update versions, package URLs, or installation authorization. */
+/**
+ * Where this application's updates come from: its packaged feed, none for a build without one, or a feed it cannot use
+ * from the folder it runs in.
+ */
+export type DesktopUpdateSourceKind = 'feed' | 'none' | 'misplaced'
+
+/** An installation the page asked for: running work was found and nothing was done, or the updater's state tells the rest. */
+export type DesktopUpdateInstallAnswer = 'interrupts' | 'settled'
+
+/** Product documents name the version the user saw, which must be the checked one; they never supply package URLs. */
 export interface DshDesktopProductApi {
   readonly fileActions: DesktopFileActions
   readonly protocolVersion: 1
@@ -130,6 +151,21 @@ export interface DshDesktopProductApi {
     readonly channels: DesktopChannelBridge
     status(): Promise<DesktopUpdatePresentation>
     open(): Promise<void>
+    /** Ask the feed now. @returns the state after the answer. */
+    check(): Promise<DesktopUpdatePresentation>
+    /** Download a checked version, without installing it or asking to. @param version - the version the user saw. */
+    download(version: string): Promise<void>
+    /** Give up the running download; the version stays available. */
+    cancelDownload(): Promise<void>
+    /**
+     * Restart into a downloaded version.
+     * @param version - the version the user saw.
+     * @param mayInterrupt - the user agreed to stop what is running.
+     * @returns `interrupts` when work is running that the user has not agreed to stop.
+     */
+    install(version: string, mayInterrupt: boolean): Promise<DesktopUpdateInstallAnswer>
+    /** Show the application in the file manager. */
+    revealApplication(): Promise<void>
     subscribe(listener: (state: DesktopUpdatePresentation) => void): () => void
   }
 }

@@ -134,4 +134,24 @@ describe('desktop feed metadata headers', () => {
       'x-client-device-id': 'device-uuid-1',
     })
   })
+
+  it('tells a public release of GitHub nothing about the installation', async () => {
+    const captured: RequestOptions[] = []
+    const executor = {
+      request: vi.fn(async (options: RequestOptions) => {
+        captured.push(options)
+        return 'version: 0.1.0\nfiles:\n  - url: app.zip\n    sha512: ZmFrZQ==\n    size: 4\n'
+      }),
+    } as object as ElectronHttpExecutor
+    const url = 'https://github.com/WolffyCode/OpenAtelier/releases/download/openatelier-2.0-alpha-mac-arm64/'
+    const readMetadata = vi.fn((): DesktopFeedMetadata => { throw new Error('not asked for') })
+    const updater = { channel: 'stable', isAddNoCacheQuery: true } as object as AppUpdater
+    const provider = new DesktopUpdateProvider({ provider: 'generic', url }, updater,
+      { isUseMultipleRangeRequest: true, platform: 'darwin', executor }, readMetadata, async () => 'device-uuid-1')
+    provider.setRequestHeaders({ 'x-user-staging-id': 'device-uuid-1' })
+    expect((await provider.getLatestVersion()).version).toBe('0.1.0')
+    expect(captured[0]?.path).toMatch(/\/releases\/download\/openatelier-2\.0-alpha-mac-arm64\/stable-mac\.yml\?/u)
+    expect(JSON.stringify(captured[0]?.headers ?? {})).not.toContain('device-uuid-1')
+    expect(readMetadata).not.toHaveBeenCalled()
+  })
 })

@@ -8,6 +8,24 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-about-D1 | `apps/desktop/README.i18n.yaml` | 写明关于页怎么操作更新，GitHub 上的清单不带安装编号 |
+| 1224-about-D1 | `apps/desktop/README.md` | 写明关于页怎么操作更新，GitHub 上的清单不带安装编号 |
+| 1224-about-D1 | `apps/desktop/README.zh.md` | 写明关于页怎么操作更新，GitHub 上的清单不带安装编号 |
+| 1224-about-D1 | `apps/desktop/src/ipc.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/src/main.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/src/preload-app.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/src/update-coordinator.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/src/update-presentation.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/src/update-source.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/src/updates/electron-updater/provider.ts` | 更新清单在 GitHub 上时，不发安装编号和来源请求头 |
+| 1224-about-D1 | `apps/desktop/tests/expected/update-status-zh.json` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/tests/main-startup.spec.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/tests/preload-app.spec.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/tests/update-coordinator.spec.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/tests/update-presentation.spec.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/tests/update-provider.spec.ts` | 更新清单在 GitHub 上时，不发安装编号和来源请求头 |
+| 1224-about-D1 | `apps/desktop/tests/update-source.spec.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `packages/client/ui-settings-general/src/types.ts` | 桌面更新桥的类型加上关于页用的几个操作和状态 |
 | 1224-about-D3 | `packages/client/modules/README.i18n.yaml` | 主机换了构建时，撤回提示后仍能查到，关于页据此写明 |
 | 1224-about-D3 | `packages/client/modules/README.md` | 主机换了构建时，撤回提示后仍能查到，关于页据此写明 |
 | 1224-about-D3 | `packages/client/modules/README.zh.md` | 主机换了构建时，撤回提示后仍能查到，关于页据此写明 |

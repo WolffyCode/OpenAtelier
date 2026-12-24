@@ -2,16 +2,18 @@ import { expect, it } from 'vitest'
 import { desktopUpdateErrorSummary, presentDesktopUpdate } from '../src/update-presentation.ts'
 import { en, zh } from '../src/locale.ts'
 import type { DesktopUpdateState, DshDesktopProductApi } from '../src/ipc.ts'
-import type { DesktopUpdateBridge } from '@deepseek-ai/dsh-client-ui-settings-general/types'
+import type { DesktopUpdateBridge, DesktopUpdateControls } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 
 it('keeps the Electron preload assignable to the product consumer', () => {
   const assign = (bridge: DshDesktopProductApi['updates']): DesktopUpdateBridge => bridge
+  const assignControls = (bridge: DshDesktopProductApi['updates']): DesktopUpdateControls => bridge
   expect(assign).toBeTypeOf('function')
+  expect(assignControls).toBeTypeOf('function')
 })
 
 it('records visible ordinary-update states without authorizing downloads or installation', async () => {
   const phases: DesktopUpdateState['phase'][] = ['idle', 'available', 'downloading', 'verifying', 'ready', 'installing', 'error']
-  const states = phases.map(phase => presentDesktopUpdate({ phase, version: '0.1.5-rc.2', percent: 58 }))
+  const states = phases.map(phase => presentDesktopUpdate({ phase, version: '0.1.5-rc.2', notes: 'Faster', bytes: 7, percent: 58 }, 'feed'))
   await expect(JSON.stringify(states, null, 2) + '\n').toMatchFileSnapshot('./expected/update-status-zh.json')
 })
 
@@ -20,7 +22,7 @@ it('keeps raw diagnostics out of error tooltips in both locales', () => {
     for (const failedOperation of ['check', 'download', 'install'] as const) {
       const state: DesktopUpdateState = { phase: 'error', failedOperation,
         message: 'net::ERR_CONNECTION_CLOSED\nHeaders: private\n' + 'at internal/path\n'.repeat(1000) }
-      const presentation = presentDesktopUpdate(state)
+      const presentation = presentDesktopUpdate(state, 'feed')
       expect(presentation.failure).toBe(`${failedOperation}-network`)
       expect(JSON.stringify(presentation)).not.toContain('Headers')
       expect(JSON.stringify(presentation)).not.toContain('internal/path')
@@ -55,7 +57,7 @@ it('offers actionable filesystem recovery without exposing paths in the indicato
       const state: DesktopUpdateState = { phase: 'error', failedOperation: 'download', downloadFailure,
         technicalDetails: '/private/cache/new.zip', message: 'write failed' }
       expect(desktopUpdateErrorSummary(state, messages)).toBe(expected)
-      expect(presentDesktopUpdate(state)).toEqual({ phase: 'error', failure: `download-${downloadFailure}` })
+      expect(presentDesktopUpdate(state, 'none')).toEqual({ phase: 'error', source: 'none', failure: `download-${downloadFailure}` })
     }
   }
 })
