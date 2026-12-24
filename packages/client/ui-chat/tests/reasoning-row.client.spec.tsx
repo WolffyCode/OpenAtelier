@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { findInFolded } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderReasoningSlot as renderSlot, unusedImageLoader } from './reasoning-component-fixture.tsx'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
@@ -445,4 +446,17 @@ describe('ReasoningRow', () => {
       ),
     ).not.toBeNull()
   })
+})
+
+it('finds folded text and keeps the match mounted when opened', () => {
+  const { container } = render(<ReasoningRow useDisclosure={useDisclosure} text={'Summary\n\nSecret thought'} running={false}
+    usePresentation={useDetailedPresentation} renderSlot={renderSlot} t={t} />)
+  expect(container.textContent).not.toContain('Secret thought')
+  act(() => { findInFolded(container, 'Secret thought') })
+  const match = container.querySelector('[hidden="until-found"]')!
+  expect(match?.textContent).toContain('Secret thought')
+  fireEvent(match, new Event('beforematch', { bubbles: true }))
+  act(() => { findInFolded(container, '') })
+  expect(match.isConnected).toBe(true)
+  expect(match.hasAttribute('hidden')).toBe(false)
 })

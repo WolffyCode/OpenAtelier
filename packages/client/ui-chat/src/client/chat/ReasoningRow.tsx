@@ -56,7 +56,7 @@ export const ReasoningRow = memo(function ReasoningRow({
   usePresentation: UsePresentation
   t: ChatViewSlotProps['t']
 } & Pick<PropsRenderSlots<'conversation.chat.reasoning.body'>, 'renderSlot'>) {
-  const { expanded, toggle } = useDisclosure()
+  const { expanded, toggle, setExpanded } = useDisclosure()
   const { text, hidden } = useMemo(() => {
     const text = reasoningText(rawText)
     return { text, hidden: text !== rawText && text.trim() === '' }
@@ -75,11 +75,11 @@ export const ReasoningRow = memo(function ReasoningRow({
       </span>
     </>
   ), [running, summary])
-  const content = useMemo(() => expanded ? (
+  const draw = () => (
     <div className={css.thinkBody} data-text-interaction-source={textInteractionSource && !running ? '' : undefined}>
       {renderSlot('conversation.chat.reasoning.body', { rawText, text, running })}
     </div>
-  ) : undefined, [expanded, renderSlot, running, rawText, text, textInteractionSource])
+  )
 
   if (hidden) return null
 
@@ -104,9 +104,8 @@ export const ReasoningRow = memo(function ReasoningRow({
         expandOnRowClick
         onToggle={toggle}
         collapsedContent={collapsedContent}
-      >
-        {content}
-      </DisclosureRow>
+        foldedContent={{ draw, readText: () => text, open: () => { setExpanded(true) } }}
+      />
     </div>
   )
 })
