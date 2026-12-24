@@ -13,9 +13,10 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import {
-  BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, SHELL_STAGE_SLOT, barMenuPoint, type BarsAsideService,
+  BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, BAR_EDITOR_SLOT, SHELL_STAGE_SLOT, barMenuPoint, type BarsAsideService,
 } from '@openatelier/shell/client/contract'
 import type { ProjectColorName } from '@openatelier/ui-brand/client/palette'
+import { SETTINGS_PAGES, SETTINGS_PAGE_SLOT } from '@openatelier/settings/client/contract'
 import {
   CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, KIND_MENU_ICON, type CanvasService,
   type CardId, type LinkItem,
@@ -28,7 +29,8 @@ import { CameraController, type CameraMotion } from './camera-controller.ts'
 import { CameraStore } from './camera-store.ts'
 import type { DeviceStorage } from './device-storage.ts'
 import { CanvasModel } from './canvas-model.ts'
-import { CanvasModes, CanvasRange } from './canvas-modes.ts'
+import { CanvasDesigns, DEFAULT_DESIGN } from './canvas-design.ts'
+import { CanvasModes, CanvasRange, startingExtent } from './canvas-modes.ts'
 import { connectCanvasStore, type CanvasStoreRemote } from './connection.ts'
 import { dictionaries, type CanvasLocaleKey } from './locales.ts'
 import { CLOSE_CARD_COMMAND, closeCardCommand } from './close-card-command.ts'
@@ -62,6 +64,8 @@ import { CanvasButton, CanvasMenu } from './ui/CanvasMenu.tsx'
 import { CanvasNamingCard } from './ui/CanvasNaming.tsx'
 import { registerCanvasRowMenu, CANVAS_ROW_MENU_TARGET } from './canvas-row-menu.ts'
 import { presentCanvasRemoval } from './canvas-removal.ts'
+import { DesignPageModel } from './design-page-model.ts'
+import { CanvasDesignPage } from './ui/CanvasDesignPage.tsx'
 import { CanvasStage } from './ui/CanvasStage.tsx'
 import { ZOOM_ICON, ZoomBar, ZoomChip } from './ui/Zoom.tsx'
 import { CLOSE_UNDO_MS } from './card-closing.ts'
@@ -204,7 +208,7 @@ function serviceOfCanvases(canvases: CanvasesModel, modes: CanvasModes): Canvase
     remove: id => canvases.remove(id),
     restore: id => canvases.restore(id),
     move: (id, index) => canvases.move(id, index),
-    setMode: (mode, from) => modes.setMode(mode, from),
+    setMode: async (id, mode, from) => { await modes.setMode(id, mode, from) },
     modeChoices: modes.choices,
     registerMarks: source => canvases.registerMarks(source),
   }
@@ -240,16 +244,24 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     throw error
   })
   const { records, canvasId } = connection
+  const area = new ValueSource<AreaSize>({ width: environment.window.innerWidth, height: environment.window.innerHeight })
+  const designs = new CanvasDesigns(records, ctx.barArrangement.systemLayout)
   const canvases = new CanvasesModel({
     records, defaultCanvas: canvasId, storage: environment.storage, newId: environment.newId, defaultName,
+    startingExtent: () => {
+      const insets = ctx.barArrangement.insetsOf(designs.arrangementOf(DEFAULT_DESIGN))
+      return startingExtent(designs.modeOf(DEFAULT_DESIGN), area.getSnapshot(), insets)
+    },
   })
   const cameraSource = CameraStore.source()
   const hints = new GestureHints(environment.storage, ctx.toasts, t)
-  const area = new ValueSource<AreaSize>({ width: environment.window.innerWidth, height: environment.window.innerHeight })
   const foreground = windowForeground(environment.window)
   const registry = new TypeRegistry()
   // The canvas shown's mode and range (S14): the camera and the cards keep inside it.
-  const range = new CanvasRange({ records, canvas: canvases.current, area, insets: ctx.barInsets })
+  const range = new CanvasRange({
+    records, canvas: canvases.current, area, insets: ctx.barInsets,
+    insetsOn: canvas => ctx.barArrangement.insetsOf(designs.arrangementOf(canvas.id)),
+  })
   // Where the cards that sit on the world are drawn, pinned ones left out; read only once the model below is made.
   // Where each card is drawn (C8b: on one screen it may be scaled from where it is stored), with its id for the mode
   // switch's sketch of what moves.
@@ -350,10 +362,10 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     records,
     canvas: canvases.current,
     camera,
-    cards: unpinnedCards,
-    planFitInto: bounds => model.planFitInto(bounds),
-    drawnPlaceChanges: () => model.drawnPlaceChanges(),
-    moveCards: moves => stage.moveCardsIn(moves),
+    cards: canvas => model.worldPlacesOn(canvas),
+    planFitInto: (canvas, bounds) => model.planFitInto(canvas, bounds),
+    drawnPlaceChanges: canvas => model.drawnPlaceChanges(canvas),
+    moveCards: (id, moves) => id === canvases.current.getSnapshot() ? stage.moveCardsIn(moves) : model.moveCards(id, moves),
     cardNameOf: cardId => model.cardNameOf(cardId)?.name,
     confirm: ctx.confirm,
     zoomChip,
@@ -378,6 +390,30 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   // The zoom chip on the bars opens the zoom menu from the bar into the canvas, its right edge on the chip's (S11 1.6).
   const toggleZoomMenu = (chip: HTMLElement) => { stage.toggleZoomMenu(barMenuPoint(chip)) }
   const isZoomMenuOpen = derived([stage.menuOpener], () => stage.menuOpener.getSnapshot() === ZOOM_CHIP_OPENER)
+  // 「画布设计…」 of the bars' menus opens the settings on the page, while this window may read them.
+  const openDesign = new ValueSource<(() => void) | undefined>(undefined)
+  ctx.inject(['settingsPanel'], (scope) => {
+    scope.effect(() => {
+      openDesign.set(() => { scope.settingsPanel.open(SETTINGS_PAGES.canvases) })
+      return () => { openDesign.set(undefined) }
+    }, 'canvas: design page opener')
+    const link = scope.hostStatus.local.status
+    const design = new DesignPageModel({
+      records, designs, shown: canvases.current,
+      isConnected: derived([link], () => link.getSnapshot().state === 'connected'),
+      setMode: (id, mode, ask) => modes.setMode(id, mode, undefined, ask),
+      newCanvasName: () => t('design.newCanvas'),
+      openMarket: () => { scope.settingsPanel.open(SETTINGS_PAGES.uiPluginsMarket) },
+    })
+    scope.slots.inject(SETTINGS_PAGE_SLOT, () => scope.slots.register({
+      name: SETTINGS_PAGE_SLOT, key: SETTINGS_PAGES.canvases, locale: CANVAS_LOCALE,
+      children: { [BAR_EDITOR_SLOT]: { kind: 'single', scope: 'root' } },
+      inject: () => ({
+        model: design,
+        hooks: { view: design.view, question: design.question, failure: design.failure, done: design.done },
+      }),
+    }, CanvasDesignPage))
+  })
   const minimapCommand = 'canvas.toggleMinimap' as ShortcutCommandId
   const toggleMinimap = (): void => { stage.minimap.togglePinned() }
   const releases = [
@@ -387,7 +423,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases, modes)),
     ctx.canvasTone.provide(canvasColor),
     // The shown canvas's bars, kept with the canvas; the shell draws them (S11 1.4 第 6 条).
-    ctx.barArrangement.provide(new CanvasBars(records, canvases.current)),
+    ctx.barArrangement.provide(new CanvasBars(records, designs, canvases.current, openDesign)),
     // A maximized card is the whole window: no bar while it is (卡片实现规格 7).
     barsAsideWhileMaximized(model.maximized, ctx.barsAside),
     // ⌘W closes the focused tab the way its × does, asking first when it has not finished something (8.2).
@@ -398,10 +434,12 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     followLinkOpenHint(model.links, hints),
     followLinkArrivalHint(model.links, ctx.toasts, t),
     stage.followListedArrivals(),
-    registerZoomMenu(ctx.contextMenus, stage, modes, t),
+    registerZoomMenu(ctx.contextMenus, stage, {
+      mode: modes.mode, setMode: async (mode) => { await modes.setMode(canvases.current.getSnapshot(), mode) },
+    }, t),
     ctx.shortcuts.register(chooseModeCommand({
       label: () => t('mode.choose'),
-      noChip: () => t('mode.noChip', { chooser: ctx.barControls.chooserName() }),
+      noChip: () => t('mode.noChip', { chooser: ctx.barControls.designName() }),
     }, zoomChip, toggleZoomMenu)),
     camera.followZoomTier(),
     () => { keyPan.stop() },
@@ -432,7 +470,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       inject: () => ({ toggle: toggleMinimap, hooks: { isPinned: stage.minimap.isPinned } }),
     }, MinimapButton)),
     ctx.barButtons.describe({
-      id: BAR_BUTTON_IDS.minimap, group: 'system', icon: MINIMAP_ICON, command: minimapCommand, press: toggleMinimap,
+      id: BAR_BUTTON_IDS.minimap, icon: MINIMAP_ICON, command: minimapCommand, press: toggleMinimap,
     }),
     ctx.shortcuts.register(newCardCommand(stage, () => t('menu.newCard'))),
     ...cameraCommands(stage, keyPan, {
@@ -515,7 +553,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       locale: CANVAS_LOCALE,
       inject: () => ({ toggleMenu: toggleZoomMenu, hooks: { camera: camera.camera, mode: modes.mode, isZoomMenuOpen } }),
     }, ZoomChip)),
-    ctx.barButtons.describe({ id: BAR_BUTTON_IDS.zoom, group: 'system', icon: ZOOM_ICON, press: toggleZoomMenu }),
+    ctx.barButtons.describe({ id: BAR_BUTTON_IDS.zoom, icon: ZOOM_ICON, press: toggleZoomMenu }),
     ctx.slots.inject('contextMenu.content', () => ctx.slots.register({
       name: 'contextMenu.content',
       key: CANVAS_ZOOM_MENU_TARGET,

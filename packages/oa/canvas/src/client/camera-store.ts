@@ -7,7 +7,7 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { clampZoom, HOME_CAMERA, type Camera } from '../layout/world.ts'
-import type { CanvasId, CanvasView, CardId } from '../types.ts'
+import type { CanvasId, CanvasRecord, CanvasView, CardId } from '../types.ts'
 import { ValueSource } from './observable.ts'
 import type { CanvasRecords } from './records.ts'
 
@@ -31,6 +31,17 @@ function sameCamera(left: CanvasView['camera'], right: CanvasView['camera']): bo
 
 function sameView(left: CanvasView | undefined, right: CanvasView): boolean {
   return left !== undefined && sameCamera(left.camera, right.camera) && left.focusCardId === right.focusCardId
+}
+
+/**
+ * Where a canvas was left.
+ * @param canvas - the canvas, if there is one.
+ * @returns its camera; the home camera for a canvas no window has shown.
+ */
+export function leftCameraOf(canvas: CanvasRecord | undefined): Camera {
+  const camera = canvas?.view?.camera
+  if (camera === undefined) return HOME_CAMERA
+  return { x: camera.x, y: camera.y, zoom: clampZoom(camera.zoom) }
 }
 
 /** Keeps where each canvas was left, and shows it again: each canvas keeps its own camera (C7). */
@@ -80,9 +91,7 @@ export class CameraStore {
   }
 
   private leftCamera(canvasId: CanvasId): Camera {
-    const camera = this.options.records.getSnapshot().canvases.get(canvasId)?.view?.camera
-    if (camera === undefined) return HOME_CAMERA
-    return { x: camera.x, y: camera.y, zoom: clampZoom(camera.zoom) }
+    return leftCameraOf(this.options.records.getSnapshot().canvases.get(canvasId))
   }
 
   private schedule(): void {

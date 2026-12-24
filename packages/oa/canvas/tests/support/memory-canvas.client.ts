@@ -176,16 +176,20 @@ export function memoryStoredRecords(snapshot: CanvasSnapshot): StoredRecords & {
   const canvases = new Map<string, CanvasRecord>(snapshot.canvases.map(canvas => [canvas.id, canvas]))
   const cards = new Map<string, CardRecord>(snapshot.cards.map(card => [card.id, card]))
   const components = new Map<string, ComponentRecord>(snapshot.components.map(component => [component.id, component]))
+  let { defaults } = snapshot
   return {
     canvas: id => canvases.get(id),
     canvases: () => [...canvases.values()],
     card: id => cards.get(id),
     component: id => components.get(id),
     componentsOf: cardId => [...components.values()].filter(component => component.cardId === cardId),
+    defaults: () => defaults,
     put: (change) => {
       if (change.type === 'canvas') canvases.set(change.value.id, change.value)
       if (change.type === 'card') cards.set(change.value.id, change.value)
       if (change.type === 'component') components.set(change.value.id, change.value)
+      if (change.type === 'defaults') defaults = change.value
+      if (change.type === 'delete' && change.table === 'defaults') defaults = undefined
       if (change.type === 'delete' && change.table === 'cards') cards.delete(change.id)
       if (change.type === 'delete' && change.table === 'components') components.delete(change.id)
     },

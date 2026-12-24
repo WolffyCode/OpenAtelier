@@ -1,22 +1,24 @@
 /**
- * The canvas modes of the canvas shown (S14): its range, from the mode and range its record keeps and the card area
- * the window has now, and switching it. Switching to a bounded mode goes back to 100% around the middle, takes its
- * range from what is in sight and moves in the cards outside it, asking first when there are any; back to the
- * unlimited canvas nothing is asked and no card moves.
+ * The canvas modes (S14): a canvas's range, from the mode and range its record keeps and the card area the window has
+ * now, and switching it. Switching to a bounded mode goes back to 100% around the middle, takes its range from what is
+ * in sight and moves in the cards outside it, asking first when there are any; back to the unlimited canvas nothing is
+ * asked and no card moves. A canvas the window does not show is switched as if it were shown where it was left.
  * @module
  */
 import { createElement } from 'react'
 import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { strongValues, type ConfirmAnchor, type ConfirmService } from '@openatelier/shell/client/contract'
+import { strongValues, type BarInsets, type ConfirmAnchor, type ConfirmRequest, type ConfirmService } from '@openatelier/shell/client/contract'
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import { baseFor, cameraInExtent, extentOf, type CanvasExtent, type CanvasMode } from '../extent.ts'
 import { cardAreaOf } from '../layout/card-area.ts'
 import { zoomAroundCenter } from '../layout/camera.ts'
 import type { FitMove } from '../layout/placement.ts'
-import { ACTUAL_SIZE, viewportOf, type AreaInsets, type AreaSize, type WorldRect } from '../layout/world.ts'
-import type { CanvasChange, CanvasId, CardId, ScreenRect } from '../types.ts'
+import { ACTUAL_SIZE, HOME_CAMERA, viewportOf, type AreaInsets, type AreaSize, type Camera, type WorldRect } from '../layout/world.ts'
+import type { CanvasChange, CanvasId, CanvasRecord, CanvasView, CardId, ScreenRect, StoredExtent } from '../types.ts'
 import type { CameraController } from './camera-controller.ts'
 import type { CanvasModeChoice, CanvasModeQuestionPlace } from '../canvases-contract.ts'
+import type { RangedCanvas } from './canvas-model.ts'
+import { leftCameraOf } from './camera-store.ts'
 import type { CanvasLocaleKey } from './locales.ts'
 import { derived } from './observable.ts'
 import type { CanvasRecords } from './records.ts'
@@ -43,7 +45,7 @@ export const MODE_REACHES = {
   right: 'mode.reachRight', down: 'mode.reachDown', fixed: 'mode.reachFixed',
 } as const satisfies Record<Exclude<CanvasMode, 'free'>, CanvasLocaleKey>
 /** What each mode does, in a few words, where a mode is picked outside the zoom menu (S12 图 07). */
-const MODE_DESCRIPTIONS = {
+export const MODE_DESCRIPTIONS = {
   free: 'mode.describeFree', right: 'mode.describeRight', down: 'mode.describeDown', fixed: 'mode.reachFixed',
 } as const satisfies Record<CanvasMode, CanvasLocaleKey>
 /** What switching to a bounded mode does, in a sentence (S14 三). */
@@ -65,6 +67,8 @@ export interface CanvasRangeSources {
   readonly area: HostObservable<AreaSize>
   /** The bars (`ctx.barInsets`): the card area ends where they cut cards. */
   readonly insets: HostObservable<{ readonly clip: AreaInsets }>
+  /** What the bars a canvas has would take of this window, for a canvas it does not show. */
+  readonly insetsOn: (canvas: CanvasRecord) => BarInsets
 }
 
 /** The range of the canvas shown, and the card area it is laid on. */
@@ -84,6 +88,16 @@ export class CanvasRange {
   cardArea(): ScreenRect {
     return cardAreaOf(this.sources.area.getSnapshot(), this.sources.insets.getSnapshot().clip)
   }
+
+  /**
+   * The card area this window would give a canvas, less that canvas's own bars.
+   * @param canvas - a canvas, shown or not.
+   * @returns the card area, relative to the canvas area.
+   */
+  cardAreaOn(canvas: CanvasRecord): ScreenRect {
+    if (canvas.id === this.sources.canvas.getSnapshot()) return this.cardArea()
+    return cardAreaOf(this.sources.area.getSnapshot(), this.sources.insetsOn(canvas).clip)
+  }
 }
 
 function sameBounds(left: CanvasExtent['bounds'] | undefined, right: CanvasExtent['bounds'] | undefined): boolean {
@@ -94,7 +108,19 @@ function sameExtent(left: CanvasExtent, right: CanvasExtent): boolean {
   return left.mode === right.mode && sameBounds(left.bounds, right.bounds) && sameBounds(left.base, right.base)
 }
 
-/** A card on the canvas: where it is. */
+/**
+ * The range a new, empty canvas starts in: what a window whose bars cut cards there sees of it first.
+ * @param mode - the mode it starts in.
+ * @param area - the canvas area.
+ * @param insets - what its bars take.
+ * @returns the range to store; undefined for the unlimited canvas.
+ */
+export function startingExtent(mode: CanvasMode, area: AreaSize, insets: BarInsets): StoredExtent | undefined {
+  if (mode === 'free') return undefined
+  return { mode, base: baseFor(mode, HOME_CAMERA, cardAreaOf(area, insets.clip), []) }
+}
+
+/** A card on a canvas: where it is. */
 type CanvasCard = WorldRect & { readonly id: CardId }
 
 /** What switching reads and writes besides the range. */
@@ -103,12 +129,12 @@ export interface CanvasModesOptions {
   readonly records: CanvasRecords
   readonly canvas: HostObservable<CanvasId>
   readonly camera: CameraController
-  /** The cards on the canvas shown, pinned ones left out: a growing range reaches back to them. */
-  readonly cards: () => readonly CanvasCard[]
-  readonly planFitInto: (bounds: CanvasExtent['bounds']) => FitMove<CardId>[]
+  /** The cards on a canvas, pinned ones left out: a growing range reaches back to them. */
+  readonly cards: (canvas: RangedCanvas) => readonly CanvasCard[]
+  readonly planFitInto: (canvas: RangedCanvas, bounds: CanvasExtent['bounds']) => FitMove<CardId>[]
   /** The card writes that keep the cards where they are drawn when the range they are scaled from goes (C8b). */
-  readonly drawnPlaceChanges: () => CanvasChange[]
-  readonly moveCards: (moves: readonly FitMove<CardId>[]) => Promise<void>
+  readonly drawnPlaceChanges: (canvas: RangedCanvas) => CanvasChange[]
+  readonly moveCards: (canvasId: CanvasId, moves: readonly FitMove<CardId>[]) => Promise<void>
   readonly cardNameOf: (cardId: CardId) => string | undefined
   readonly confirm: ConfirmService
   /** What the zoom chip is drawn as now, from the shell; the question from the zoom menu grows from it. */
@@ -116,7 +142,7 @@ export interface CanvasModesOptions {
   readonly t: Translate<CanvasLocaleKey>
 }
 
-/** Switching the canvas shown between the four modes (S14 三). */
+/** Switching a canvas between the four modes (S14 三). */
 export class CanvasModes {
   /** The mode of the canvas shown. */
   readonly mode: HostObservable<CanvasMode>
@@ -142,44 +168,58 @@ export class CanvasModes {
   }
 
   /**
-   * Switch the canvas shown to a mode. To a bounded one the camera goes back to 100% around the middle and the range
-   * is taken from what is in sight; cards outside it are moved in, once the user said yes. Back to the unlimited
-   * canvas no card moves.
+   * Switch a canvas to a mode. To a bounded one its camera goes back to 100% around the middle and the range is taken
+   * from what is in sight; cards outside it are moved in, once the user said yes. Back to the unlimited canvas no card
+   * moves. What the window shows stays as it is while another canvas is switched.
+   * @param canvasId - the canvas, shown or not.
    * @param mode - the mode.
+   * @param from - where the question grows from; under the zoom chip when not given.
+   * @param ask - who asks it; the window's one confirmation when not given.
+   * @returns whether the canvas is in the mode now: false when the user said no or the canvas is gone.
    */
-  async setMode(mode: CanvasMode, from?: CanvasModeQuestionPlace): Promise<void> {
-    const { records, canvas, camera, range } = this.options
-    const canvasId = canvas.getSnapshot()
+  async setMode(
+    canvasId: CanvasId, mode: CanvasMode, from?: CanvasModeQuestionPlace, ask: ConfirmService['ask'] = question => this.options.confirm.ask(question),
+  ): Promise<boolean> {
+    const { records, camera, range } = this.options
     const record = records.getSnapshot().canvases.get(canvasId)
-    if (record === undefined || (record.extent?.mode ?? 'free') === mode) return
+    if (record?.status !== 'open') return false
+    if ((record.extent?.mode ?? 'free') === mode) return true
+    const cardArea = range.cardAreaOn(record)
+    const canvas: RangedCanvas = { canvasId, extent: extentOf(record.extent, cardArea) }
     if (mode === 'free') {
-      await records.write([...this.options.drawnPlaceChanges(), { type: 'canvas-patch', id: canvasId, fields: { extent: null } }])
-      return
+      await records.write([...this.options.drawnPlaceChanges(canvas), { type: 'canvas-patch', id: canvasId, fields: { extent: null } }])
+      return true
     }
-    const cardArea = range.cardArea()
-    const atActualSize = zoomAroundCenter(camera.camera.getSnapshot(), camera.area.getSnapshot(), ACTUAL_SIZE)
-    const stored = { mode, base: baseFor(mode, atActualSize, cardArea, this.options.cards()) }
+    const area = camera.area.getSnapshot()
+    const isShown = canvasId === this.options.canvas.getSnapshot()
+    const atActualSize = zoomAroundCenter(isShown ? camera.camera.getSnapshot() : leftCameraOf(record), area, ACTUAL_SIZE)
+    const stored = { mode, base: baseFor(mode, atActualSize, cardArea, this.options.cards(canvas)) }
     const extent = extentOf(stored, cardArea)
-    const moves = this.options.planFitInto(extent.bounds)
-    const sketch = { window: viewportOf(atActualSize, camera.area.getSnapshot()), bounds: extent.bounds }
+    const moves = this.options.planFitInto(canvas, extent.bounds)
+    const sketch = { window: viewportOf(atActualSize, area), bounds: extent.bounds, cards: this.options.cards(canvas) }
     const place = from ?? { anchor: zoomChipBox(this.options.zoomChip()), align: 'end' }
-    if (moves.length > 0 && !(await this.ask(mode, record.name, moves, sketch, place))) return
-    camera.jumpTo(cameraInExtent(atActualSize, extent, cardArea))
+    if (moves.length > 0 && !(await ask(this.questionOf(mode, record.name, moves, sketch, place)))) return false
+    const start = cameraInExtent(atActualSize, extent, cardArea)
+    if (isShown) camera.jumpTo(start)
     // Both show at once and go to the Host in this order; the moves do not wait for the range to be written, which
     // while the Host is away would leave the cards outside it (S16 一).
-    const rangeWritten = records.write([...this.options.drawnPlaceChanges(), { type: 'canvas-patch', id: canvasId, fields: { extent: stored } }])
-    const movesWritten = moves.length > 0 ? this.options.moveCards(moves) : rangeWritten
+    const rangeWritten = records.write([
+      ...this.options.drawnPlaceChanges(canvas),
+      { type: 'canvas-patch', id: canvasId, fields: { extent: stored, ...isShown ? {} : { view: viewAt(record, start) } } },
+    ])
+    const movesWritten = moves.length > 0 ? this.options.moveCards(canvasId, moves) : rangeWritten
     await Promise.all([rangeWritten, movesWritten])
+    return true
   }
 
-  /** Ask before moving cards in (S14 三, 图 08): a sketch of now and after, what the mode is, and the cards moved. */
-  private ask(
+  /** The question before cards are moved in (S14 三, 图 08): a sketch of now and after, what the mode is, and the cards moved. */
+  private questionOf(
     mode: Exclude<CanvasMode, 'free'>, canvasName: string, moves: readonly FitMove<CardId>[], sketch: SwitchSketch,
     place: CanvasModeQuestionPlace,
-  ): Promise<boolean> {
-    const { t, confirm, cardNameOf } = this.options
+  ): ConfirmRequest {
+    const { t, cardNameOf } = this.options
     const modeName = t(MODE_NAMES[mode])
-    const cards = this.options.cards()
+    const { cards } = sketch
     const movedIds = new Set(moves.map(move => move.id))
     const movedNames = moves
       .map(move => t('mode.cardName', { name: cardNameOf(move.id) ?? '' }))
@@ -196,7 +236,7 @@ export class CanvasModes {
       nowLabel: t('mode.sketchNow'),
       afterLabel: t('mode.sketchAfter'),
     })
-    return confirm.ask({
+    return {
       title: t('mode.askTitle', { mode: modeName }),
       titleIcon: createElement(Icon, { name: MODE_ICONS[mode], size: TITLE_ICON_PX }),
       figure,
@@ -210,12 +250,19 @@ export class CanvasModes {
       anchor: place.anchor,
       align: place.align,
       width: CONFIRM_WIDTH_PX,
-    })
+    }
   }
 }
 
-/** What the sketch in the question draws besides the cards: the window at 100% and the new range. */
+/** Where a canvas the window does not show is left: its camera there, the card that had the focus kept. */
+function viewAt(record: CanvasRecord, { x, y, zoom }: Camera): CanvasView {
+  const focusCardId = record.view?.focusCardId
+  return { camera: { x, y, zoom }, ...focusCardId === undefined ? {} : { focusCardId } }
+}
+
+/** What the sketch in the question draws: the cards, the window at 100% and the new range. */
 interface SwitchSketch {
+  readonly cards: readonly CanvasCard[]
   readonly window: WorldRect
   readonly bounds: CanvasExtent['bounds']
 }

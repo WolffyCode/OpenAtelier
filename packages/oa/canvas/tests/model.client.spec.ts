@@ -43,7 +43,8 @@ function sentLabel(change: CanvasChange): string {
     case 'canvas-patch':
     case 'move-canvas':
     case 'delete-canvas':
-    case 'restore-canvas': return `${change.type}:`
+    case 'restore-canvas':
+    case 'defaults-patch': return `${change.type}:`
   }
 }
 
@@ -388,14 +389,15 @@ describe('cards inside the canvas range (S14, C8)', () => {
     const harness = noteHarness()
     const first = placeOf(await harness.model.createCard({ at: { x: 0, y: 0 }, userInitiated: false }))
     const outside = placeOf(await harness.model.createCard({ at: { x: 600, y: 0 }, userInitiated: false }))
-    expect(harness.model.planFitInto({ left: 0, top: 0, right: 2000, bottom: 2000 })).toEqual([])
-    const roomy = harness.model.planFitInto({ left: 0, top: 0, right: 900, bottom: 800 })
+    const range = { canvasId: CANVAS_ID, extent: harness.extent.getSnapshot() }
+    expect(harness.model.planFitInto(range, { left: 0, top: 0, right: 2000, bottom: 2000 })).toEqual([])
+    const roomy = harness.model.planFitInto(range, { left: 0, top: 0, right: 900, bottom: 800 })
     expect(roomy).toEqual([{ id: outside.cardId, rect: { x: 0, y: GRID_CARD_SIZE.h + 12, ...GRID_CARD_SIZE }, isOnTop: false }])
-    const cramped = harness.model.planFitInto({ left: 0, top: 0, right: 900, bottom: 400 })
+    const cramped = harness.model.planFitInto(range, { left: 0, top: 0, right: 900, bottom: 400 })
     expect(cramped).toEqual([{ id: outside.cardId, rect: { x: 900 - GRID_CARD_SIZE.w, y: 0, ...GRID_CARD_SIZE }, isOnTop: true }])
     const sentBefore = harness.sent.length
     const topBefore = Math.max(cardOf(harness, first.cardId)?.z ?? 0, cardOf(harness, outside.cardId)?.z ?? 0)
-    await harness.model.moveCards(cramped)
+    await harness.model.moveCards(CANVAS_ID, cramped)
     expect(harness.sent.length - sentBefore).toBe(1)
     expect(cardOf(harness, outside.cardId)).toMatchObject({ x: 900 - GRID_CARD_SIZE.w, y: 0, z: topBefore + 1 })
   })

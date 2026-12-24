@@ -31,8 +31,10 @@ export const ZOOM_MENU_WIDTH_PX = 248
 /** The zoom chip's opener id: while its menu is up the chip shows open, and a press on it shuts the menu. */
 export const ZOOM_CHIP_OPENER = 'openatelier.canvas.zoom-chip'
 
-/** What the zoom menu reads of the canvas modes, and switches. */
-export type ZoomMenuModes = Pick<CanvasModes, 'mode' | 'setMode'>
+/** What the zoom menu reads of the canvas modes, and switching the canvas shown. */
+export interface ZoomMenuModes extends Pick<CanvasModes, 'mode'> {
+  setMode(mode: CanvasMode): Promise<void>
+}
 
 /**
  * Register the zoom menu (S11 1.6, S14 图 07): under the zoom bar its content row draws, framing all cards, aiming at

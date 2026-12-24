@@ -38,7 +38,7 @@ export function apply(ctx: Context): void {
 ```
 
 - 页归一个组（`group`），或归组下面的某一页（`parent`）。插件的页放进 `components`。
-- 组件用 `./client/parts` 里的共用件来搭，样式只写在它们的样式表里。`SettingsGroup` 是一张卡，里面放 `SettingsRow`；只靠卡分不清时才写标题。
+- 组件用 `./client/parts` 里的共用件来搭，样式只写在它们的样式表里。`SettingsGroup` 是一张卡，里面放 `SettingsRow`；只靠卡分不清时才写标题。不是这种卡的内容，上面用 `SettingsHeading`；长列表用 `SettingsSearch` 找；刚做完的事用 `SettingsUndo` 撤销。
 - 行的 `columns` 定右边多宽：`control` 放一个控件，`wide` 放链接或一句话加按钮，`own` 按内容宽。按内容宽的行，`note` 出现或消失时行高不变。`onOpen` 让整行通往下一层；跟默认不一样时给 `restore`，用来恢复默认。`picture` 放在名字前面。
 - 行的右边放 `SettingsSelect`、`SettingsSwitch`、`SettingsNumber`、`SettingsButton`，只读的值用 `SettingsValue`。`SettingsTextButton` 是一行字里的文字按钮，`SettingsLink` 是网页链接。
 - `SettingsNotice` 放在卡的上面，`SettingsFailure` 放在没存上的那张卡下面，`SettingsQuestion` 在整个面板上问一句。
@@ -65,7 +65,7 @@ export function apply(ctx: Context): void {
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 内置的页除了“快捷键”（由 `@openatelier/settings-shortcuts` 填）和“关于”（由 `@openatelier/settings-about` 填）都还是空白。登记在 `settings.section` 的编辑器仍然加载，但在对应的页接手之前没有入口。
+- 内置的页除了“快捷键”（由 `@openatelier/settings-shortcuts` 填）、“画布设计”（由 `@openatelier/canvas` 填）和“关于”（由 `@openatelier/settings-about` 填）都还是空白。登记在 `settings.section` 的编辑器仍然加载，但在对应的页接手之前没有入口。
 - 面板只显示本机。
 - 窗口窄于 900 像素时，树只剩页的图标，子页要放宽窗口才能打开。
 - 正在看哪一页只保留到权限撤销或插件卸载。

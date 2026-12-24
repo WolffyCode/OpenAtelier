@@ -1,0 +1,508 @@
+/* The bar editor: a picture of the window with its four bars, over every icon there is. */
+
+.editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  user-select: none;
+  touch-action: none;
+}
+
+/* Its own buttons only: the page's keep their look. */
+.icon,
+.tile,
+.target {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.picture {
+  position: relative;
+  flex: none;
+  height: clamp(200px, calc(100vh - 660px), 320px);
+  overflow: hidden;
+  border: 1px solid var(--oa-border);
+  border-radius: 11px;
+  background:
+    radial-gradient(320px 170px at 50px 0, color-mix(in srgb, var(--bar-editor-canvas) 24%, transparent), transparent),
+    var(--dsw-alias-bg-base);
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lights {
+  position: absolute;
+  top: 11px;
+  left: 12px;
+  display: flex;
+  gap: 6px;
+}
+
+.lights i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--oa-window-close);
+}
+
+.lights i:nth-child(2) {
+  background: var(--oa-window-minimize);
+}
+
+.lights i:nth-child(3) {
+  background: var(--oa-window-zoom);
+}
+
+.canvas {
+  position: absolute;
+  top: 5px;
+  left: 58px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 98px;
+  height: 22px;
+  font-weight: 600;
+  font-size: 11px;
+}
+
+.canvas > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.noColor {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--bar-editor-canvas);
+}
+
+.card {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--oa-border);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--oa-shadow-popup);
+}
+
+.card header {
+  height: 24px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--oa-border);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 10.5px;
+  line-height: 24px;
+}
+
+.card u {
+  display: block;
+  height: 6px;
+  margin: 9px 12px;
+  border-radius: 3px;
+  background: var(--oa-border);
+}
+
+.cardMain {
+  inset: 42px auto 42px 42px;
+  width: 44%;
+}
+
+.cardTop {
+  inset: 42px 42px 46% calc(44% + 51px);
+}
+
+.cardBottom {
+  inset: 56% 42px 42px calc(44% + 51px);
+}
+
+.newCard {
+  inset: 52px 28%;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 30px);
+  gap: 12px;
+  place-content: center;
+  height: calc(100% - 25px);
+}
+
+.grid span {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-overlay);
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* The bars. The two ends of one share its length by how many icons they have. */
+.edge {
+  position: absolute;
+  display: flex;
+  gap: 10px;
+}
+
+.edge[data-bar="top"] {
+  inset: 3px 8px auto 162px;
+  height: 28px;
+}
+
+.edge[data-bar="bottom"] {
+  inset: auto 8px 3px;
+  height: 28px;
+}
+
+.edge[data-bar="left"],
+.edge[data-bar="right"] {
+  inset-block: 36px;
+  flex-direction: column;
+  gap: 6px;
+  width: 28px;
+}
+
+.edge[data-bar="left"] { left: 5px; }
+.edge[data-bar="right"] { right: 5px; }
+
+.place {
+  position: relative;
+  display: flex;
+  flex: 1 1 calc(var(--bar-editor-icons) * 27px);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+
+.place[data-active] {
+  border: 1px dashed var(--oa-tab-selected-stroke);
+  background: color-mix(in srgb, var(--oa-tone-primary) 7%, transparent);
+}
+
+.place[data-hot] {
+  border: 1px solid var(--oa-tone-primary);
+  background: color-mix(in srgb, var(--oa-tone-primary) 22%, transparent);
+}
+
+.editor .target {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  border-radius: 6px;
+  color: var(--dsw-specific-request-label);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.edge[data-bar="left"] .target,
+.edge[data-bar="right"] .target {
+  writing-mode: vertical-rl;
+  letter-spacing: 1px;
+}
+
+/* A place with nothing on it, while nothing is being put anywhere. */
+.place[data-empty]:not([data-active])::before {
+  content: "";
+  position: absolute;
+  inset: 2px auto auto 2px;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 1px dashed color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent);
+  border-radius: 6px;
+}
+
+.place[data-empty][data-segment="end"]::before {
+  inset: auto 2px 2px auto;
+}
+
+@media (hover: hover) {
+  .picture:hover .place[data-empty]::before {
+    border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 34%, transparent);
+  }
+}
+
+/* As many as the window's bar holds fit here too: crowded, they draw closer and smaller. */
+.icons {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  min-height: 0;
+  pointer-events: none;
+}
+
+.icons > * {
+  pointer-events: auto;
+}
+
+.edge[data-bar="left"] .icons,
+.edge[data-bar="right"] .icons {
+  flex-direction: column;
+}
+
+.place[data-segment="end"] .icons {
+  justify-content: flex-end;
+}
+
+.folded {
+  display: flex;
+  flex: 0 1 27px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.editor .icon {
+  position: relative;
+  display: grid;
+  flex: 0 1 27px;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 6px;
+  color: var(--v-bar-icon);
+  font-size: 10.5px;
+  cursor: grab;
+}
+
+.edge[data-bar="top"] .icon,
+.edge[data-bar="bottom"] .icon {
+  width: 27px;
+  height: 24px;
+}
+
+.edge[data-bar="left"] .icon,
+.edge[data-bar="right"] .icon {
+  width: 24px;
+  height: 27px;
+}
+
+.editor .icon[data-folded] {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.editor .icon[data-zoom] {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: auto;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: var(--oa-bg-tag);
+}
+
+.edge[data-bar="left"] .icon[data-zoom],
+.edge[data-bar="right"] .icon[data-zoom] {
+  flex-direction: column;
+  height: auto;
+  padding: 3px 1px;
+  font-size: 9.5px;
+}
+
+.editor .icon[aria-pressed="true"],
+.editor .tile[aria-pressed="true"] {
+  background: var(--dsw-alias-appearance-selected-fill);
+  box-shadow: inset 0 0 0 1px var(--oa-tone-primary);
+}
+
+.editor .icon[data-lifted] {
+  opacity: .25;
+}
+
+.icon svg {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.glyph {
+  display: grid;
+  place-items: center;
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+}
+
+/* The bars of the canvas are hidden: faint, and still to be edited. */
+.picture[data-hidden] .icon,
+.picture[data-hidden] .place[data-empty]::before {
+  opacity: .3;
+}
+
+.line {
+  position: absolute;
+  border-radius: 2px;
+  background: var(--oa-tone-primary);
+  pointer-events: none;
+}
+
+.edge[data-bar="top"] .line,
+.edge[data-bar="bottom"] .line {
+  inset-block: 3px;
+  width: 2px;
+  transform: translateX(-50%);
+}
+
+.edge[data-bar="left"] .line,
+.edge[data-bar="right"] .line {
+  inset-inline: 3px;
+  height: 2px;
+  transform: translateY(-50%);
+}
+
+/* Only the icons scroll, so the picture stays in sight to drag them onto. */
+.list {
+  flex: 1;
+  min-height: 150px;
+  overflow-y: auto;
+  margin-top: 10px;
+  padding: 4px 2px 10px;
+  border-radius: 10px;
+  touch-action: pan-y;
+}
+
+/* Let go here, the icon leaves its bar. */
+.list[data-active] {
+  background: color-mix(in srgb, var(--oa-tone-primary) 9%, transparent);
+  box-shadow: inset 0 0 0 1px var(--oa-tab-selected-stroke);
+}
+
+.group + .group {
+  margin-top: 10px;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+  gap: 2px;
+}
+
+.editor .tile {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 7px 1px 5px;
+  border-radius: 8px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11.5px;
+  cursor: grab;
+}
+
+.square {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-overlay);
+  box-shadow: inset 0 0 0 1px var(--oa-border-strong);
+  color: var(--v-bar-icon);
+}
+
+.tile[data-placed] .square {
+  background: var(--dsw-alias-appearance-selected-fill);
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-appearance-selected-border);
+}
+
+.tile[data-placed] .glyph {
+  opacity: .55;
+}
+
+.editor .tile[data-lifted] {
+  opacity: .3;
+}
+
+.check {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--oa-tone-primary);
+  box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-on-color);
+}
+
+.check svg {
+  stroke-width: 3.4;
+}
+
+/* Two lines at most; the tip has the whole name. */
+.name {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  line-height: 15px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.none {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0 0;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.noneIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px dashed var(--oa-border-strong);
+  border-radius: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.ghost {
+  position: fixed;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--oa-card-head-bg);
+  box-shadow: 0 0 0 1px var(--oa-tone-primary), var(--oa-shadow-popup);
+  transform: translate(-50%, -50%) rotate(-4deg);
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .editor .icon:not([aria-pressed="true"]):not([data-zoom]):hover,
+  .editor .tile:not([aria-pressed="true"]):hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}

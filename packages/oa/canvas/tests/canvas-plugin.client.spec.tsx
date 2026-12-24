@@ -55,7 +55,7 @@ describe('ctx.canvas', () => {
     let nextNote = 0
     const type = testNoteType({ start: () => ({ note: String(++nextNote) }) })
     act(() => { release = canvas.registerType(type) })
-    expect(buttons.get(id)).toMatchObject({ group: 'cards', icon: 'g-note', color: 'apricot', order: 0 })
+    expect(buttons.get(id)).toMatchObject({ icon: 'g-note', color: 'apricot', cardKind: { order: 0 } })
     await act(async () => { buttons.get(id)?.press(document.body) })
     await expect.poll(() => canvas.components.getSnapshot().map(tab => tab.kind)).toEqual([TEST_NOTE_KIND])
     await act(async () => { buttons.get(id)?.press(document.body) })

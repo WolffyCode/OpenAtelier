@@ -217,7 +217,7 @@ it.each(['window', 'full screen'] as const)('hands off to the shell without movi
 it('greys only the chat kind while the backend is down in use, says why when pointed at, and gives it back once the backend is back', async () => {
   const { page, stopHost, startHost } = await openCanvas()
   // On no bar by default (S11 1.1): put it on one.
-  await placeBarButtons(page, [['Chat', 'Top']])
+  await placeBarButtons(page, [['Chat', 'top.start']])
   const chatButton = page.locator('[data-oa-bar-unit="kind:openatelier.chat"]')
   await chatButton.locator('button').waitFor()
   await stopHost()

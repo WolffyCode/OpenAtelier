@@ -102,7 +102,7 @@ export function canvasModeStep(ctx: Context, t: TranslateNS<'oaSearch'>, title: 
     open: (item) => {
       const anchor = panelAnchor()
       const from = anchor === undefined ? undefined : { anchor, align: 'start' as const }
-      ctx.canvases.setMode(item.id, from).catch((error: unknown) => {
+      ctx.canvases.setMode(ctx.canvases.current.getSnapshot(), item.id, from).catch((error: unknown) => {
         console.error('search: switching the canvas mode failed', error)
       })
       return undefined

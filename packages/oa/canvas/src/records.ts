@@ -10,8 +10,8 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
 import { OA_CANVAS_WRITE_REFUSED } from './error-codes.ts'
 import type { HostId } from '@openatelier/hosts/types'
 import type {
-  CanvasBarLayout, CanvasChange, CanvasId, CanvasPatchFields, CanvasRecord, CanvasRevision, CardId, CardPatchFields, CardRecord,
-  ComponentId, ComponentRecord, LinkRule, LinkRules, StoredChange,
+  CanvasBarLayout, CanvasChange, CanvasDefaults, CanvasDefaultsFields, CanvasId, CanvasPatchFields, CanvasRecord,
+  CanvasRevision, CardId, CardPatchFields, CardRecord, ComponentId, ComponentRecord, LinkRule, LinkRules, StoredChange,
 } from './types.ts'
 
 const canvasId = z.string().min(1).transform(brandString<CanvasId>)
@@ -24,8 +24,9 @@ const canvasViewSchema = z.object({
   camera: z.object({ x: z.number(), y: z.number(), zoom: z.number().positive() }).strict(),
   focusCardId: cardId.exactOptional(),
 }).strict()
+const boundedModeSchema = z.enum(['right', 'down', 'fixed'])
 const storedExtentSchema = z.object({
-  mode: z.enum(['right', 'down', 'fixed']),
+  mode: boundedModeSchema,
   base: z.object({
     left: z.number().exactOptional(),
     top: z.number().exactOptional(),
@@ -53,6 +54,16 @@ export const canvasRecordSchema: z.ZodType<CanvasRecord> = z.object({
   extent: storedExtentSchema.exactOptional(),
   barLayout: barLayoutSchema.exactOptional(),
   barsHidden: z.literal(true).exactOptional(),
+}).strict()
+
+/** The key of the one {@link CanvasDefaults} record. */
+export const CANVAS_DEFAULTS_ID: CanvasDefaults['id'] = 'new-canvas'
+
+/** Validates the stored defaults. */
+export const canvasDefaultsSchema: z.ZodType<CanvasDefaults> = z.object({
+  id: z.literal(CANVAS_DEFAULTS_ID),
+  mode: boundedModeSchema.exactOptional(),
+  barLayout: barLayoutSchema.exactOptional(),
 }).strict()
 
 /** Validates a stored card. */
@@ -120,6 +131,11 @@ const canvasPatchFieldsSchema: z.ZodType<CanvasPatchFields> = z.object({
   barsHidden: z.literal(true).nullable().exactOptional(),
 }).strict()
 
+const canvasDefaultsFieldsSchema: z.ZodType<CanvasDefaultsFields> = z.object({
+  mode: boundedModeSchema.nullable().exactOptional(),
+  barLayout: barLayoutSchema.nullable().exactOptional(),
+}).strict()
+
 /**
  * Validates one ordered write as a window sends it: what a window kept on its device to send later is read back
  * through this before it goes anywhere (the Host checks what it receives with the Remote codec and the record schemas).
@@ -140,12 +156,13 @@ export const canvasChangeSchema: z.ZodType<CanvasChange> = z.discriminatedUnion(
   }).strict(),
   z.object({
     type: z.literal('create-canvas'), id: canvasId, name: z.string(), color: z.string(),
-    barLayout: barLayoutSchema.exactOptional(), barsHidden: z.literal(true).exactOptional(),
+    extent: storedExtentSchema.exactOptional(),
   }).strict(),
   z.object({ type: z.literal('canvas-patch'), id: canvasId, fields: canvasPatchFieldsSchema }).strict(),
   z.object({ type: z.literal('move-canvas'), id: canvasId, before: canvasId.nullable() }).strict(),
   z.object({ type: z.literal('delete-canvas'), id: canvasId }).strict(),
   z.object({ type: z.literal('restore-canvas'), id: canvasId }).strict(),
+  z.object({ type: z.literal('defaults-patch'), fields: canvasDefaultsFieldsSchema }).strict(),
 ])
 
 /**
@@ -237,6 +254,8 @@ export interface StoredRecords {
   component(id: string): ComponentRecord | undefined
   /** Every component of a card, in any order. */
   componentsOf(cardId: string): readonly ComponentRecord[]
+  /** The defaults the user set; undefined while they are what the software comes with. */
+  defaults(): CanvasDefaults | undefined
 }
 
 /** The stored records with what the write settled so far laid over them, so a later change sees an earlier one. */
@@ -244,8 +263,13 @@ class SettlingRecords {
   private readonly canvasRecords = new Map<string, CanvasRecord>()
   private readonly cards = new Map<string, CardRecord | undefined>()
   private readonly components = new Map<string, ComponentRecord | undefined>()
+  private settledDefaults: { readonly value: CanvasDefaults | undefined } | undefined
 
   constructor(private readonly stored: StoredRecords) {}
+
+  defaults(): CanvasDefaults | undefined {
+    return this.settledDefaults === undefined ? this.stored.defaults() : this.settledDefaults.value
+  }
 
   canvas(id: string): CanvasRecord | undefined {
     return this.canvasRecords.get(id) ?? this.stored.canvas(id)
@@ -285,6 +309,8 @@ class SettlingRecords {
     if (change.type === 'canvas') this.canvasRecords.set(change.value.id, change.value)
     if (change.type === 'card') this.cards.set(change.value.id, change.value)
     if (change.type === 'component') this.components.set(change.value.id, change.value)
+    if (change.type === 'defaults') this.settledDefaults = { value: change.value }
+    if (change.type === 'delete' && change.table === 'defaults') this.settledDefaults = { value: undefined }
     if (change.type === 'delete' && change.table === 'cards') this.cards.set(change.id, undefined)
     if (change.type === 'delete' && change.table === 'components') this.components.set(change.id, undefined)
     return change
@@ -323,7 +349,8 @@ export function selectionAfterClosing(components: readonly ComponentRecord[], cl
  *   keep a name, where it was left needs it there, deleted or not; moving one needs it open and a `before` that is
  *   another open canvas;
  * - deleting a canvas needs it open and not the default canvas, and remembers its place; its cards stay with it;
- * - restoring needs it deleted, and puts it back at its place, or last when fewer canvases are open now.
+ * - restoring needs it deleted, and puts it back at its place, or last when fewer canvases are open now;
+ * - the defaults always take a patch; with nothing left in them their record goes.
  * @param changes - the write, in order.
  * @param stored - reads what is stored.
  * @param now - the time a card closes and a canvas is deleted at.
@@ -405,18 +432,19 @@ function settledChange(change: WriteStep, records: SettlingRecords, now: number)
       return [{ type: 'canvas', value: settledCanvasDelete(change.id, records, now) }]
     case 'restore-canvas':
       return settledCanvasRestore(change.id, records)
+    case 'defaults-patch':
+      return [settledDefaultsPatch(change.fields, records)]
   }
 }
 
 function settledCanvasCreate(change: Extract<CanvasChange, { type: 'create-canvas' }>, records: SettlingRecords): StoredChange[] {
-  const { id, name, color, barLayout, barsHidden } = change
+  const { id, name, color, extent } = change
   if (records.canvas(id) !== undefined) throw new HarnessError(`canvas: canvas ${id} already exists`, OA_CANVAS_WRITE_REFUSED)
   const open = records.openCanvases()
   const place = placeAmong(open, open.length)
   const canvas = canvasRecordSchema.parse({
     id, name: checkedCanvasName(id, name), color, order: place.order, status: 'open',
-    ...barLayout === undefined ? {} : { barLayout },
-    ...barsHidden === undefined ? {} : { barsHidden },
+    ...extent === undefined ? {} : { extent },
   })
   return placedCanvas(canvas, place)
 }
@@ -427,9 +455,16 @@ function settledCanvasPatch(id: CanvasId, fields: CanvasPatchFields, records: Se
   const current = isViewOnly ? records.canvas(id) : openCanvas(id, records)
   if (current === undefined) throw new HarnessError(`canvas: canvas ${id} is gone`, OA_CANVAS_WRITE_REFUSED)
   const name = fields.name === undefined ? current.name : checkedCanvasName(id, fields.name)
-  // A field patched to null goes: back to the unlimited canvas, the system default bars, the bars shown.
+  // A field patched to null goes: back to the unlimited canvas, the default bars, the bars shown.
   const patched = Object.entries({ ...current, ...fields, name }).filter(([, value]) => value !== null)
   return canvasRecordSchema.parse(Object.fromEntries(patched))
+}
+
+function settledDefaultsPatch(fields: CanvasDefaultsFields, records: SettlingRecords): StoredChange {
+  const patched = Object.entries({ ...records.defaults(), ...fields, id: CANVAS_DEFAULTS_ID }).filter(([, value]) => value !== null)
+  const value = canvasDefaultsSchema.parse(Object.fromEntries(patched))
+  const isAsShipped = value.mode === undefined && value.barLayout === undefined
+  return isAsShipped ? { type: 'delete', table: 'defaults', id: CANVAS_DEFAULTS_ID } : { type: 'defaults', value }
 }
 
 /** @returns whether no bar button id is in two places of a layout. */

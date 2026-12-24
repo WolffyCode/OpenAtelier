@@ -149,7 +149,7 @@
   background: var(--oa-separator);
 }
 
-/* A bar's 「⋯」 (S11 1.9): a bar button like the others, 28 × 28, rounded 6. */
+/* A bar's 「⋯」 (S11 1.9), or how many are in it: a bar button like the others, 28 × 28, rounded 6. */
 .overflow {
   box-sizing: border-box;
   display: inline-flex;
@@ -163,6 +163,9 @@
   border-radius: 6px;
   background: transparent;
   color: var(--v-bar-icon);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 11px;
   cursor: pointer;
 }
 

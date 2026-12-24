@@ -19359,6 +19359,9 @@ importers:
       '@openatelier/hosts':
         specifier: workspace:~
         version: link:../hosts
+      '@openatelier/settings':
+        specifier: workspace:~
+        version: link:../settings
       '@openatelier/shell':
         specifier: workspace:~
         version: link:../shell

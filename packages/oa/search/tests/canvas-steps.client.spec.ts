@@ -65,7 +65,7 @@ describe('the canvas steps', () => {
     ])
     expect(step.provider.describeOpen(modes[2]!, [])).toEqual({ icon: 'canvas-fixed', text: 'describe.setMode {"name":"One screen"}' })
     expect(step.provider.open(modes[2]!, { into: 'newCard' })).toBeUndefined()
-    expect(setMode).toHaveBeenCalledWith('fixed', { anchor: { x: 400, y: 80, width: 640, height: 0 }, align: 'start' })
+    expect(setMode).toHaveBeenCalledWith('c1', 'fixed', { anchor: { x: 400, y: 80, width: 640, height: 0 }, align: 'start' })
     panel.remove()
   })
 })
