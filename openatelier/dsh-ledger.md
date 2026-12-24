@@ -2080,6 +2080,10 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-appearance-D4 | `apps/desktop-host/package.json` | 加外观页的包 @openatelier/settings-appearance |
+| 1224-appearance-D4 | `scripts/verify-package-readme-model-experience.ts` | 加外观页的包 @openatelier/settings-appearance |
+| 1224-appearance-D4 | `tsconfig.base.json` | 加外观页的包 @openatelier/settings-appearance |
+| 1224-appearance-D4 | `tsconfig.client.json` | 加外观页的包 @openatelier/settings-appearance |
 | 1224-general-D3 | `apps/desktop-host/package.json` | 桌面宿主依赖两个新包 |
 | 1224-general-D3 | `apps/desktop-host/tsconfig.json` | 引新包 `packages/oa/power` |
 | 1224-general-D3 | `apps/desktop/package.json` | 桌面版用通用页的桥类型 |
