@@ -30,8 +30,14 @@ it('draws a new file as written, an edit as a diff and a patch from its hunks', 
   })
   const diff = '--- a\n+++ a\n@@ -1,2 +1,2 @@\n same\n-old\n+new\n\\ No newline at end of file\n@@ -9 +9 @@\n-x\n+y\n...[truncated]'
   expect(call({ kind: 'files', changes: [{ path: '/a', diff }] }).result?.meta).toEqual({
-    diffs: [{ path: '/a', oldText: 'same\nold', newText: 'same\nnew' }, { path: '/a', oldText: 'x', newText: 'y' }],
+    diffs: [
+      { path: '/a', oldText: 'same\nold', newText: 'same\nnew', starts: { old: 1, new: 1 } },
+      { path: '/a', oldText: 'x', newText: 'y', starts: { old: 9, new: 9 } },
+    ],
   })
+  // Without the numbers nobody knows where in the file it is.
+  expect(call({ kind: 'files', changes: [{ path: '/a', diff: '@@\n-x\n+y' }] }).result?.meta)
+    .toEqual({ diffs: [{ path: '/a', oldText: 'x', newText: 'y' }] })
 })
 
 it('keeps the server, the tool and the whole input of a tool without a view', () => {
