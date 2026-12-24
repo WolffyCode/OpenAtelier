@@ -18,19 +18,15 @@ export const TurnProcessNodeView = memo(function TurnProcessNodeView({
   if (turn?.status !== 'closed') return null
   const canCollapse = turnProcess.foldable && turnProcess.hasContent && !turnProcessAlwaysOpen(node)
   const reason = turn.end?.data.reason.kind
+  // A failed turn stays open. Its turn-error row already announces the failure and explains it.
+  if (reason === 'error') return null
   const stopped = reason === 'aborted' || reason === 'interrupted'
   const elapsedMs = turn.start === undefined || turn.end === undefined ? undefined
     : Math.max(1000, turn.end.time - turn.start.time)
-  const duration = elapsedMs === undefined || stopped || reason === 'error' ? undefined
+  const duration = elapsedMs === undefined || stopped ? undefined
     : formatRunDuration(elapsedMs, t)
-  // Other end reasons retain elapsed time; only stops and failure replace it.
-  const label = stopped ? t('message.stopped')
-    : reason === 'error' ? t('message.turnProcess.failed')
-      : duration === undefined ? t('message.turnProcess.worked')
-        : t('message.turnProcess.took')
-  const announcement = stopped ? t('message.stopped')
-    : reason === 'error' ? t('message.turnProcess.failed')
-      : t('message.turnProcess.worked')
+  const announcement = stopped ? t('message.stopped') : t('message.turnProcess.worked')
+  const label = duration === undefined ? announcement : t('message.turnProcess.took')
   return (
     <>
       <span className={a11yCss.visuallyHidden} role="status" aria-live="polite" aria-atomic="true">{announcement}</span>

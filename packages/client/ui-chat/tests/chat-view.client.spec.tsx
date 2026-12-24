@@ -3829,6 +3829,19 @@ describe('ChatView', () => {
     expect(view.getByRole('button', { name: /用量/ })).toBeTruthy()
   })
 
+  it('reports an error once in the terminal row without a second process label', () => {
+    const failure = turnError(2, 'SERVER')
+    const h = makeHarness({ chat: chatSnapshotFixture({
+      nodes: [user(1, 'hi'), failure],
+      turnTimings: new Map([[1, { startTime: 1_000, endTime: 2_000 }]]),
+      turnEnds: new Map([[1, 2]]),
+      turnEndReasons: new Map([[1, { kind: 'error', error: { message: failure.message } }]]),
+    }) })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(turnProcessControl(view.container)).toBeNull()
+    expect(view.getByText(failure.message)).toBeTruthy()
+  })
+
   it('summarizes an interrupted turn as stopped, without elapsed time, and keeps it open', () => {
     const answer: AssistantMessageNode = {
       kind: 'assistant', seq: 2, time: 2_000, turn: 1, step: 1, blocks: [{ kind: 'text', text: 'answer' }],
