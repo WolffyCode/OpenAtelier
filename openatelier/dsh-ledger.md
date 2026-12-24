@@ -8,6 +8,10 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-catalog-D1 | `scripts/gen-config-catalog.ts` | 配置目录跳过没有入口的 OA 包；外观服务登记归哪份说明；接口目录跟上现在的服务 |
+| 1224-catalog-D1 | `scripts/gen-config-catalog.spec.ts` | 配置目录跳过没有入口的 OA 包；外观服务登记归哪份说明；接口目录跟上现在的服务 |
+| 1224-catalog-D1 | `scripts/gen-cordis-catalog.ts` | 配置目录跳过没有入口的 OA 包；外观服务登记归哪份说明；接口目录跟上现在的服务 |
+| 1224-catalog-D1 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 配置目录跳过没有入口的 OA 包；外观服务登记归哪份说明；接口目录跟上现在的服务 |
 | 1224-appearance-D6 | `packages/client/ui-sidebar-documentpreview/tests/source-editor.client.spec.ts` | 编辑器收主题和行号，用例跟上 |
 | 1224-appearance-D6 | `packages/client/ui-sidebar-documentpreview/tests/source-body.client.spec.tsx` | 编辑器收主题和行号，用例跟上 |
 | 1224-appearance-D6 | `packages/client/ui-sidebar-terminal/tests/terminal-body.client.spec.tsx` | 编辑器收主题和行号，用例跟上 |

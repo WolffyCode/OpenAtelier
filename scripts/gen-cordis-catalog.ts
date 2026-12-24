@@ -255,6 +255,7 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   browser: 'client-side browser tabs of the canvas — packages/oa/component-browser/README.md owns the API',
   hosts: 'client-side reachable Host registry — packages/oa/hosts/README.md owns the API',
   hostStatus: 'client-side link state per Host — packages/oa/hosts/README.md owns the API',
+  appearance: 'client-side appearance settings components follow or set for themselves — packages/client/ui-theme/README.md owns the API',
   notices: 'client-side channel each plugin posts its notices through — packages/oa/notices/README.md owns the API',
   noticeCenter: 'client-side notices as the notice center, the bell and the canvas list draw them — packages/oa/notices/README.md owns the API',
   search: 'client-side search panel and its tabs — packages/oa/search/README.md owns the API',
