@@ -37,7 +37,13 @@ export class ReleaseChangeGate {
       return () => { this.listeners.delete(listener) }
     },
   }
+  /** The same while the page has dismissed it: what is true, for a place that says so without asking. */
+  readonly mismatch: ObservableSnapshot<ClientReleaseChange | undefined> = {
+    getSnapshot: () => this.current,
+    subscribe: listener => this.change.subscribe(listener),
+  }
   private snapshot: ClientReleaseChange | undefined
+  private current: ClientReleaseChange | undefined
   private readonly listeners = new Set<() => void>()
   private host: WebBootRelease | undefined
   /** Host release the page last dismissed; a holder because an unpublished release is itself a value. */
@@ -63,13 +69,17 @@ export class ReleaseChangeGate {
    */
   observe(release: WebBootRelease | undefined): boolean {
     const previous = this.host
+    const before = this.current
     this.host = release
+    const isNew = this.current === undefined || !sameRelease(this.current.host, release)
+    if (this.matches) this.current = undefined
+    else if (isNew) this.current = { page: this.page, previous, host: release }
     const quiet = this.matches || (this.dismissed !== undefined && sameRelease(release, this.dismissed.release))
     if (quiet) {
-      if (this.snapshot !== undefined) this.publish(undefined)
+      if (this.snapshot !== undefined || this.current !== before) this.publish(undefined)
     } else if (this.snapshot === undefined || !sameRelease(this.snapshot.host, release)) {
       console.warn(`client-modules: Host release changed from ${describeRelease(previous)} to ${describeRelease(release)}; plugin updates pause until this page reloads`)
-      this.publish({ page: this.page, previous, host: release })
+      this.publish(this.current)
     }
     return this.matches
   }

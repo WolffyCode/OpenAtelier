@@ -944,6 +944,7 @@ describe('Host release changes', () => {
     await b.modules.entries.sync(built(r2, row('pet', 'r1')))
     b.modules.entries.dismissRelease()
     expect(b.modules.entries.releaseChange.getSnapshot()).toBeUndefined()
+    expect(b.modules.entries.releaseMismatch.getSnapshot()).toEqual({ page: r1, previous: r1, host: r2 })
     await b.modules.entries.sync(built(r2, row('pet', 'r2')))
     await b.modules.entries.reload('pet', 'r3')
     expect(b.modules.entries.releaseChange.getSnapshot()).toBeUndefined()

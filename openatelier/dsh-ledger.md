@@ -8,6 +8,12 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-about-D3 | `packages/client/modules/README.i18n.yaml` | 主机换了构建时，撤回提示后仍能查到，关于页据此写明 |
+| 1224-about-D3 | `packages/client/modules/README.md` | 主机换了构建时，撤回提示后仍能查到，关于页据此写明 |
+| 1224-about-D3 | `packages/client/modules/README.zh.md` | 主机换了构建时，撤回提示后仍能查到，关于页据此写明 |
+| 1224-about-D3 | `packages/client/modules/src/client/entries.ts` | 主机换了构建时，撤回提示后仍能查到，关于页据此写明 |
+| 1224-about-D3 | `packages/client/modules/src/client/release-change.ts` | 主机换了构建时，撤回提示后仍能查到，关于页据此写明 |
+| 1224-about-D3 | `packages/client/modules/tests/entries.client.spec.ts` | 主机换了构建时，撤回提示后仍能查到，关于页据此写明 |
 | 1224-keys-D1 | `apps/desktop/src/ipc.ts` | 桌面版能从快捷键页打开存键的文件 |
 | 1224-keys-D1 | `apps/desktop/src/keybindings.ts` | 桌面版能从快捷键页打开存键的文件 |
 | 1224-keys-D1 | `apps/desktop/src/keyboard.ts` | 桌面版能从快捷键页打开存键的文件 |
