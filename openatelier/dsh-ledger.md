@@ -8,6 +8,7 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-small-D5 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 给失败用例的模型错误补全必填错误码 |
 | 1224-small-D2 | `apps/web/tests/support.ts` | 先悬停工作区行，再查找此时才显示的新会话按钮 |
 | 1224-small-D3 | `apps/web/tests/home-whale.e2e.ts` | 首页保留窄窗和草稿编辑验证，移除已下线的鲸鱼动画断言 |
 | 1224-small-D2 | `apps/web/tests/access-confirmation.e2e.ts` | 权限选择和确认弹窗用现行的完全访问文案 |

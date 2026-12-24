@@ -3835,7 +3835,7 @@ describe('ChatView', () => {
       nodes: [user(1, 'hi'), failure],
       turnTimings: new Map([[1, { startTime: 1_000, endTime: 2_000 }]]),
       turnEnds: new Map([[1, 2]]),
-      turnEndReasons: new Map([[1, { kind: 'error', error: { message: failure.message } }]]),
+      turnEndReasons: new Map([[1, { kind: 'error', error: { code: 'SERVER', message: failure.message } }]]),
     }) })
     const view = render(<h.ChatView {...h.props} />)
     expect(turnProcessControl(view.container)).toBeNull()
