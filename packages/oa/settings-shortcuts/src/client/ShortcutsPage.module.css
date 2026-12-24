@@ -1,0 +1,281 @@
+/*
+ * The shortcuts page of the settings. It scrolls in the panel, whose padding over the page is 8 px. Groups, rows and
+ * buttons are the settings' own parts.
+ */
+
+.page {
+  --shortcuts-find-height: 48px;
+}
+
+/* It stays while the rows scroll under it. */
+.find {
+  position: sticky;
+  top: -8px;
+  z-index: 1;
+  display: flex;
+  gap: 9px;
+  margin-top: -8px;
+  padding: 8px 0 12px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.field {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 9px;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--oa-border-field);
+  border-radius: 9px;
+  background: var(--oa-bg-field);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.field:focus-within {
+  border-color: var(--oa-focus-ring);
+}
+
+.field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+}
+
+/* The field's own edge shows the focus. */
+.field input:focus-visible {
+  outline: none;
+}
+
+.field input::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.none {
+  margin: 0;
+  padding: 60px 0;
+  overflow-wrap: anywhere;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  text-align: center;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.columns[data-locked] {
+  opacity: .5;
+}
+
+.columns > nav {
+  position: sticky;
+  top: calc(var(--shortcuts-find-height) + 4px);
+}
+
+.groups {
+  display: grid;
+  gap: 1px;
+}
+
+.groups button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+}
+
+.groups button[aria-current] {
+  background: var(--dsw-alias-bg-overlay);
+  color: var(--dsw-alias-label-primary);
+}
+
+.groups span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.groups i {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--oa-focus-ring);
+}
+
+.groups small {
+  margin-inline-start: auto;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.reset {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 12px 2px 0;
+  border-top: 1px solid var(--oa-border);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.reset p {
+  margin: 0;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.page [data-oa-shortcut-group] {
+  scroll-margin-top: calc(var(--shortcuts-find-height) + 6px);
+}
+
+.answers {
+  display: flex;
+  flex: none;
+  gap: 10px;
+}
+
+.keys {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 0 6px;
+  border-radius: 7px;
+}
+
+/* One width from the first moment to the last, wide enough for every modifier and the longest key. */
+.keys[data-recording] {
+  justify-content: center;
+  width: 240px;
+  box-shadow: inset 0 0 0 1px var(--oa-focus-ring), 0 0 0 3px color-mix(in srgb, var(--oa-focus-ring) 18%, transparent);
+  outline: none;
+}
+
+.keys kbd {
+  box-sizing: border-box;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--oa-border-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--dsw-alias-card-fill-hover);
+  font: 12px/19px var(--dsh-font-family-keys);
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* The keys it still has, until others are pressed. */
+.keys[data-recording]:not([data-live]) kbd {
+  opacity: .45;
+}
+
+.keys[data-fixed] kbd {
+  border-color: transparent;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.keys em {
+  color: var(--dsw-alias-label-tertiary);
+  font-style: normal;
+  font-size: 12px;
+}
+
+.keys[data-fixed] em {
+  margin-inline-start: 4px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* Over the whole panel, the nearest box with a position. */
+.question {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: var(--oa-bg-scrim);
+}
+
+.question > div {
+  box-sizing: border-box;
+  width: min(380px, calc(100% - 32px));
+  padding: 22px 22px 18px;
+  border: 1px solid var(--oa-border);
+  border-radius: 14px;
+  background: var(--oa-bg-elev);
+  box-shadow: var(--oa-shadow-popup);
+}
+
+.question [data-modal-autofocus]:focus-visible {
+  outline: none;
+}
+
+.question b {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.question p {
+  margin: 6px 0 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@media (hover: hover) {
+  .groups button:hover:not([aria-current]) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+
+  button.keys:hover:not([data-recording]) {
+    background: var(--dsw-alias-bg-overlay);
+    box-shadow: inset 0 0 0 1px var(--oa-border-strong);
+  }
+}
+
+/* A narrow window has no room beside the rows: the groups go, and what restores the defaults stands over them. */
+@media (width < 900px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .columns > nav {
+    position: static;
+  }
+
+  .groups {
+    display: none;
+  }
+
+  .reset {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    margin: 0;
+    padding: 0 0 12px;
+    border: 0;
+  }
+}

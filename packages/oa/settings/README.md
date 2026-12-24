@@ -37,8 +37,8 @@ export function apply(ctx: Context): void {
 ```
 
 - A page belongs to a `group`, or to a `parent` page right under a group. Pages of plugins go into `components`.
+- Build the component from the parts in `./client/parts`: `SettingsGroup`, `SettingsRow`, `SettingsButton`, `SettingsTextButton` and `SettingsNotice`. The look of groups, titles and rows is in their stylesheet only.
 - The component receives `hostId`, the host whose settings are shown, and `close`.
-- `scope` says where the page keeps what it sets: `device`, `everywhere` or `host`. Pages of the `host` group default to `host`, the others to `device`; pages under a page take its scope.
 - `opensFirstChild` marks a page with nothing of its own.
 
 ## Understand the implementation
@@ -57,7 +57,7 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- Every built-in page is still blank. The editors registered in `settings.section` stay loaded and have no entry until their page takes them over.
+- Every built-in page but Shortcuts, which `@openatelier/settings-shortcuts` fills, is still blank. The editors registered in `settings.section` stay loaded and have no entry until their page takes them over.
 - The panel shows the local host only.
 - In a window narrower than 900 px the tree keeps only the icons of pages, so a page under another one needs a wider window.
 - The page shown lasts only for the current access grant and plugin lifetime.

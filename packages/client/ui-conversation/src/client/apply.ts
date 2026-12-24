@@ -294,17 +294,22 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
     const fixedInputs: readonly ShortcutFixedCommand[] = [
       { id: 'fixed.send' as ShortcutCommandId, label: () => t('input.send'),
         keys: scope.shortcuts.describeBinding({ code: 'Enter', modifiers: [] }).keys,
-        bindings: [{ code: 'Enter', modifiers: [] }], group: 'input' },
+        bindings: [{ code: 'Enter', modifiers: [] }], group: 'input',
+        place: { group: 'chat', order: 50 } },
       { id: 'fixed.newline' as ShortcutCommandId, label: () => t('shortcut.newline'),
         keys: scope.shortcuts.describeBinding({ code: 'Enter', modifiers: ['shift'] }).keys,
-        bindings: [{ code: 'Enter', modifiers: ['shift'] }], group: 'input' },
+        bindings: [{ code: 'Enter', modifiers: ['shift'] }], group: 'input',
+        place: { group: 'chat', order: 60 } },
       { id: 'fixed.complementary' as ShortcutCommandId, label: () => t('shortcut.complementary'),
         keys: scope.shortcuts.describeBinding({ code: 'Enter', modifiers: ['primary'] }).keys,
-        bindings: [{ code: 'Enter', modifiers: ['control'] }, { code: 'Enter', modifiers: ['meta'] }], group: 'input' },
+        bindings: [{ code: 'Enter', modifiers: ['control'] }, { code: 'Enter', modifiers: ['meta'] }], group: 'input',
+        place: { group: 'chat', order: 70 } },
       { id: 'fixed.slash' as ShortcutCommandId, label: () => t('shortcut.slash'), keys: ['/'],
-        bindings: [{ code: 'Slash', modifiers: [] }], group: 'input' },
+        bindings: [{ code: 'Slash', modifiers: [] }], group: 'input',
+        place: { group: 'chat', order: 90 } },
       { id: 'fixed.mention' as ShortcutCommandId, label: () => t('shortcut.mention'), keys: ['@'],
-        bindings: [{ code: 'Digit2', modifiers: ['shift'] }], group: 'input' },
+        bindings: [{ code: 'Digit2', modifiers: ['shift'] }], group: 'input',
+        place: { group: 'chat', order: 100 } },
     ]
     for (const command of fixedInputs) {
       scope.effect(() => scope.shortcuts.registerFixed(command), `ui-conversation: ${command.id}`)
@@ -315,6 +320,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
     scope.effect(() => {
       const command: ShortcutFixedCommand = {
         id: 'response.stop' as ShortcutCommandId, label: () => t('input.stop'), keys: ['Esc'], bindings: [{ code: 'Escape', modifiers: [] }], group: 'input',
+        place: { group: 'chat', order: 80 },
       }
       const dispose = scope.shortcuts.registerFixed(command)
       stopShortcut.set(command.keys)

@@ -2,4 +2,4 @@
   - button "Restore default"
   - button "Remove"
   - button "Press a shortcut"
-  - text: Already used by “Open reference menu”
+  - text: Already used by “Mention a file or conversation”

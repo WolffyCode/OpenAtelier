@@ -52,9 +52,10 @@ export type CanvasListCommandTarget = Pick<
  */
 export function canvasListCommands(canvases: CanvasListCommandTarget, copy: CanvasListCommandCopy): ShortcutCommand[] {
   const command = (
-    id: ShortcutCommandId, icon: IconName, label: () => string, aliases: string[], defaults: CommandDefaults, act: () => void,
+    id: ShortcutCommandId, order: number, icon: IconName, label: () => string, aliases: string[], defaults: CommandDefaults,
+    act: () => void,
   ): ShortcutCommand => ({
-    id, icon, label, aliases, defaults,
+    id, icon, label, aliases, defaults, place: { group: 'canvas', order },
     // Global keys (§6 principle): they work while typing in a card too, unless the tab takes the same key itself.
     regions: ['page', 'editable', 'terminal'],
     modals: [],
@@ -62,30 +63,30 @@ export function canvasListCommands(canvases: CanvasListCommandTarget, copy: Canv
   })
   return [
     command(
-      CANVAS_LIST_COMMANDS.openSwitcher, CANVAS_LIST_COMMAND_ICONS.openSwitcher, copy.openSwitcher,
+      CANVAS_LIST_COMMANDS.openSwitcher, 50, CANVAS_LIST_COMMAND_ICONS.openSwitcher, copy.openSwitcher,
       ['switch canvas'], shiftPrimaryKey('KeyJ'),
       () => { canvases.openSwitcher() },
     ),
     command(
-      CANVAS_LIST_COMMANDS.createDefault, CANVAS_LIST_COMMAND_ICONS.createDefault, copy.createDefault,
+      CANVAS_LIST_COMMANDS.createDefault, 60, CANVAS_LIST_COMMAND_ICONS.createDefault, copy.createDefault,
       ['new canvas', 'create canvas'], shiftPrimaryKey('KeyE'),
       () => {
         canvases.createDefault().catch((error: unknown) => { console.error('canvas: making a canvas failed', error) })
       },
     ),
     command(
-      CANVAS_LIST_COMMANDS.askRemove, CANVAS_LIST_COMMAND_ICONS.askRemove, copy.askRemove,
+      CANVAS_LIST_COMMANDS.askRemove, 70, CANVAS_LIST_COMMAND_ICONS.askRemove, copy.askRemove,
       ['delete canvas', 'remove canvas'], ASK_REMOVE_KEYS,
       () => { canvases.askRemove(canvases.current.getSnapshot()) },
     ),
     // Named and colored first, from the search panel's commands (S13 四.2); ⇧⌘E is the key that asks nothing.
     command(
-      CANVAS_LIST_COMMANDS.openCreating, CANVAS_LIST_COMMAND_ICONS.openCreating, copy.openCreating,
+      CANVAS_LIST_COMMANDS.openCreating, 61, CANVAS_LIST_COMMAND_ICONS.openCreating, copy.openCreating,
       ['new canvas', 'name canvas'], {},
       () => { canvases.openCreating() },
     ),
     command(
-      CANVAS_LIST_COMMANDS.openRenaming, CANVAS_LIST_COMMAND_ICONS.openRenaming, copy.openRenaming,
+      CANVAS_LIST_COMMANDS.openRenaming, 62, CANVAS_LIST_COMMAND_ICONS.openRenaming, copy.openRenaming,
       ['rename canvas', 'recolor canvas'], {},
       () => { canvases.openRenaming(canvases.current.getSnapshot()) },
     ),

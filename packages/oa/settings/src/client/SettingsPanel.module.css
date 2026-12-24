@@ -79,7 +79,8 @@
   }
 }
 
-.panel button {
+/* Any class of a page's own goes before these two. */
+:where(.panel) button {
   padding: 0;
   border: 0;
   background: none;
@@ -89,7 +90,7 @@
   cursor: pointer;
 }
 
-.panel :focus-visible {
+:where(.panel) :focus-visible {
   outline: 2px solid var(--oa-focus-ring);
   outline-offset: -2px;
 }
@@ -289,8 +290,6 @@
   display: flex;
   flex: none;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   height: 54px;
   padding-inline: 16px 20px;
 }
@@ -333,20 +332,6 @@
 .path li[aria-current] {
   color: var(--dsw-alias-label-primary);
   font-weight: 600;
-}
-
-.scope {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 9px;
-  border-radius: 6px;
-  background: var(--oa-bg-elev);
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  white-space: nowrap;
 }
 
 .content {

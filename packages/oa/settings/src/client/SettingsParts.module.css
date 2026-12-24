@@ -1,0 +1,198 @@
+/* The look of the parts of every settings page (parts.tsx). */
+
+.group:not(:first-child) {
+  margin-top: 26px;
+}
+
+.title {
+  min-height: 20px;
+  margin: 2px 2px 9px;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--oa-border);
+  border-radius: 11px;
+  background: var(--oa-bg-elev);
+  list-style: none;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  /* A name with a line under it fits as well, so a line that comes or goes moves no row. */
+  min-height: 44px;
+  padding: 3px 10px 3px 16px;
+}
+
+.row:not(:first-child) {
+  border-top: 1px solid var(--oa-border);
+}
+
+.row:first-child {
+  border-start-start-radius: 10px;
+  border-start-end-radius: 10px;
+}
+
+.row:last-child {
+  border-end-start-radius: 10px;
+  border-end-end-radius: 10px;
+}
+
+.row[data-modified]::before {
+  content: "";
+  position: absolute;
+  inset-block: 13px;
+  inset-inline-start: 0;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--oa-focus-ring);
+}
+
+.row[data-state="active"] {
+  background: color-mix(in srgb, var(--oa-focus-ring) 7%, transparent);
+}
+
+.row[data-state="asked"] {
+  background: color-mix(in srgb, var(--oa-attention) 10%, transparent);
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+  line-height: 19px;
+}
+
+.note {
+  margin: 1px 0 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.note[data-tone="warn"] {
+  color: var(--oa-attention);
+}
+
+.note[data-tone="bad"] {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.restore {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--dsw-alias-label-secondary);
+  opacity: 0;
+}
+
+.row:focus-within .restore {
+  opacity: 1;
+}
+
+.button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 13px;
+  border: 1px solid var(--oa-border-field);
+  border-radius: 7px;
+  background: var(--oa-bg-elev);
+  white-space: nowrap;
+}
+
+.button[data-size="small"] {
+  height: 28px;
+  padding: 0 8px;
+}
+
+.button[data-size="answer"] {
+  height: 34px;
+}
+
+.button[data-size="field"] {
+  height: 36px;
+  border-radius: 9px;
+}
+
+.button[aria-pressed="true"] {
+  border-color: var(--oa-focus-ring);
+  color: var(--dsw-specific-request-label);
+}
+
+.textButton {
+  border-radius: 3px;
+  color: var(--dsw-alias-link);
+  font-size: 12px;
+}
+
+.textButton:focus-visible {
+  outline-offset: 2px;
+}
+
+.note .textButton {
+  margin-inline-start: 4px;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--oa-attention) 50%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--oa-attention) 9%, transparent);
+}
+
+.notice > svg {
+  flex: none;
+  color: var(--oa-attention);
+}
+
+.notice > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.notice b {
+  font-weight: 600;
+}
+
+.notice p {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+@media (hover: hover) {
+  .row:hover .restore {
+    opacity: 1;
+  }
+
+  .restore:hover {
+    background: var(--dsw-alias-bg-overlay);
+    color: var(--dsw-alias-label-primary);
+  }
+
+  .button:hover {
+    background: var(--dsw-alias-card-fill-hover);
+  }
+
+  .textButton:hover {
+    text-decoration: underline;
+  }
+}

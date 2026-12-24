@@ -30,20 +30,19 @@ it('lists the three groups unfolded and starts on the general page', () => {
   model.open()
   expect(tree()).toEqual([...SYSTEM, ...COMPONENTS, ...HOST])
   expect(current()).toEqual(['通用'])
-  expect(view()).toMatchObject({ isOpen: true, pageId: 'general', scope: 'device', hostId: 'mac' })
+  expect(view()).toMatchObject({ isOpen: true, pageId: 'general', hostId: 'mac' })
 })
 
-it('says where each page keeps what it sets, and the way to it', () => {
+it('says the way to each page', () => {
   const { model, view } = makeModel()
   const shown = (id: string) => {
     model.open(id)
-    const { scope, path } = view()
-    return [scope, ...path.map(step => step.pageId === undefined ? `(${step.label})` : step.label)]
+    return view().path.map(step => step.pageId === undefined ? `(${step.label})` : step.label)
   }
-  expect(shown(SETTINGS_PAGES.fonts)).toEqual(['device', '(系统)', '外观', '字体'])
-  expect(shown(SETTINGS_PAGES.uiPluginsMarket)).toEqual(['everywhere', '(系统)', '(界面插件)', '插件市场'])
-  expect(shown(SETTINGS_PAGES.files)).toEqual(['device', '(组件)', '目录树'])
-  expect(shown(SETTINGS_PAGES.agentPluginsMarket)).toEqual(['host', '(主机)', '(agent 插件)', '插件市场'])
+  expect(shown(SETTINGS_PAGES.fonts)).toEqual(['(系统)', '外观', '字体'])
+  expect(shown(SETTINGS_PAGES.uiPluginsMarket)).toEqual(['(系统)', '(界面插件)', '插件市场'])
+  expect(shown(SETTINGS_PAGES.files)).toEqual(['(组件)', '目录树'])
+  expect(shown(SETTINGS_PAGES.agentPluginsMarket)).toEqual(['(主机)', '(agent 插件)', '插件市场'])
 })
 
 it('opens the first page under one that has nothing of its own', () => {

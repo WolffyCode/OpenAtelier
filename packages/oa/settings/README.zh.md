@@ -38,8 +38,8 @@ export function apply(ctx: Context): void {
 ```
 
 - 页归一个组（`group`），或归组下面的某一页（`parent`）。插件的页放进 `components`。
+- 组件用 `./client/parts` 里的共用件来搭：`SettingsGroup`、`SettingsRow`、`SettingsButton`、`SettingsTextButton`、`SettingsNotice`。分组、标题和行的样式只写在它们的样式表里。
 - 组件收到 `hostId`（正在看哪台主机的设置）和 `close`。
-- `scope` 说明这一页的设置存在哪：`device`、`everywhere` 或 `host`。`host` 组的页默认 `host`，其余默认 `device`；子页跟着上一级。
 - `opensFirstChild` 标明这一页自己没有内容。
 
 <a id="understand-the-implementation"></a>
@@ -61,7 +61,7 @@ export function apply(ctx: Context): void {
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 内置的页都还是空白。登记在 `settings.section` 的编辑器仍然加载，但在对应的页接手之前没有入口。
+- 内置的页除了“快捷键”（由 `@openatelier/settings-shortcuts` 填）都还是空白。登记在 `settings.section` 的编辑器仍然加载，但在对应的页接手之前没有入口。
 - 面板只显示本机。
 - 窗口窄于 900 像素时，树只剩页的图标，子页要放宽窗口才能打开。
 - 正在看哪一页只保留到权限撤销或插件卸载。

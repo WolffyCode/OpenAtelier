@@ -73,6 +73,9 @@
   disabled: true
 - id: ui-plugin-manager
   disabled: true
+# 快捷键在设置里自己的一页改，底座单独的那个窗口不要。
+- id: ui-shortcuts
+  disabled: true
 - id: client-ui-plugin-recommendations
   disabled: true
 - id: entry-customization
@@ -100,6 +103,7 @@
       - '@openatelier/canvas'
       - '@openatelier/hosts'
       - '@openatelier/settings'
+      - '@openatelier/settings-shortcuts'
       - '@openatelier/component-browser'
       - '@openatelier/component-chat'
       - '@openatelier/component-chat-tree'
@@ -162,6 +166,8 @@
       name: '@openatelier/canvas'
     - id: oa-settings
       name: '@openatelier/settings'
+    - id: oa-settings-shortcuts
+      name: '@openatelier/settings-shortcuts'
     - id: oa-component-browser
       name: '@openatelier/component-browser'
     - id: oa-component-chat

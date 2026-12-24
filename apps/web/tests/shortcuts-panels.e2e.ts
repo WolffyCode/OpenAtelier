@@ -239,7 +239,7 @@ describe.skipIf(process.platform === 'win32')('Web sidebar shortcuts', () => {
       expect(await left.getByRole('tab').count()).toBe(1)
       await compareOrRefreshGolden(join(expected, 'panels.expected.md'),
         await captureStableAria(page, '[data-sidebar-right-panel]', scaffold.workspaceCwd), mode)
-      await bind(page, primary, 'Refresh current page', 'New terminal')
+      await bind(page, primary, 'Refresh tab', 'New terminal')
       await right.locator('.xterm-helper-textarea').focus()
       await page.keyboard.press(`${primary}+Shift+,`)
       expect(await right.getByRole('tab').count()).toBe(3)
@@ -249,7 +249,7 @@ describe.skipIf(process.platform === 'win32')('Web sidebar shortcuts', () => {
       await page.keyboard.press(`${primary}+Shift+,`)
       await left.getByText('t6-refresh.txt', { exact: true }).waitFor()
       expect(await left.getByRole('button', { name: 'Reload', exact: true }).getAttribute('aria-keyshortcuts')).toBe(aria)
-      await bind(page, primary, 'Close current page or window', 'Refresh current page')
+      await bind(page, primary, 'Close tab', 'Refresh tab')
       await right.getByRole('tab').last().focus()
       await page.keyboard.press(`${primary}+Shift+,`)
       await expect.poll(() => right.getByRole('tab').count()).toBe(2)

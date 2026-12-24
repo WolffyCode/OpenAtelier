@@ -84,6 +84,7 @@ export function apply(ctx: ClientContext): void {
   }
   ctx.effect(() => ctx.shortcuts.register({
     id: 'workspace.openLocal' as ShortcutCommandId, label: () => t('open.tooltip'), aliases: ['open workspace locally', 'open in app'],
+    place: { group: 'chat', order: 45 },
     // No default key: OpenAtelier runs it from the commands of ⇧⌘F, and ⇧⌘ is the canvas's (画布交互规格 6.5).
     defaults: {},
     regions: ['page', 'editable'], modals: [],

@@ -33,6 +33,7 @@ export function maximizeCommand(stage: MaximizeStage, label: () => string, noFoc
     label,
     icon: MAXIMIZE_ICON,
     aliases: ['maximize card', 'restore card', 'fullscreen card'],
+    place: { group: 'card', order: 20 },
     // DSH reserves Enter without ⌥ on Linux for typing, so there the command has no default and can be bound by hand.
     defaults: {
       'desktop:macos': SHIFT_PRIMARY_ENTER,

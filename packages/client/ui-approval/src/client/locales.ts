@@ -14,6 +14,8 @@ export const zh = {
   reject: '拒绝',
   allow: '允许',
   allowOnce: '允许一次',
+  shortcutAllow: '批准：允许一次',
+  shortcutReject: '批准：不行',
   rememberChoice: '记住我的选择',
   rememberChoiceForApp: '记住对此应用的选择',
 } satisfies Record<string, string>
@@ -35,6 +37,8 @@ export const en = {
   reject: 'Reject',
   allow: 'Allow',
   allowOnce: 'Allow once',
+  shortcutAllow: 'Approval: allow once',
+  shortcutReject: 'Approval: reject',
   rememberChoice: 'Remember my choice',
   rememberChoiceForApp: 'Remember my choice for this app',
 } satisfies Record<ApprovalKey, string>
@@ -53,6 +57,8 @@ export const ja = {
   'reject': '拒否',
   'allow': '許可',
   'allowOnce': '1 回だけ許可',
+  shortcutAllow: '承認: 1 回だけ許可',
+  shortcutReject: '承認: 拒否',
   'rememberChoice': '選択を記憶する',
   'rememberChoiceForApp': 'このアプリの選択を記憶する',
 } satisfies Record<keyof typeof en, string>
@@ -71,6 +77,8 @@ export const es = {
   reject: 'Rechazar',
   allow: 'Permitir',
   allowOnce: 'permitir una vez',
+  shortcutAllow: 'Aprobación: permitir una vez',
+  shortcutReject: 'Aprobación: rechazar',
   rememberChoice: 'Recordar mi elección',
   rememberChoiceForApp: 'Recordar mi elección para esta aplicación',
 } satisfies Record<keyof typeof en, string>
@@ -89,6 +97,8 @@ export const fr = {
   reject: 'Rejeter',
   allow: 'Autoriser',
   allowOnce: 'Autoriser une fois',
+  shortcutAllow: 'Approbation : autoriser une fois',
+  shortcutReject: 'Approbation : rejeter',
   rememberChoice: 'Mémoriser mon choix',
   rememberChoiceForApp: 'Mémoriser mon choix pour cette application',
 } satisfies Record<keyof typeof en, string>
@@ -107,6 +117,8 @@ export const de = {
   reject: 'Ablehnen',
   allow: 'Erlauben',
   allowOnce: 'Einmal zulassen',
+  shortcutAllow: 'Genehmigung: einmal zulassen',
+  shortcutReject: 'Genehmigung: ablehnen',
   rememberChoice: 'Meine Auswahl merken',
   rememberChoiceForApp: 'Meine Auswahl für diese App merken',
 } satisfies Record<keyof typeof en, string>
@@ -125,6 +137,8 @@ export const ru = {
   reject: 'Отклонить',
   allow: 'Разрешить',
   allowOnce: 'Разрешить один раз',
+  shortcutAllow: 'Запрос: разрешить один раз',
+  shortcutReject: 'Запрос: отклонить',
   rememberChoice: 'Запомнить мой выбор',
   rememberChoiceForApp: 'Запомнить мой выбор для этого приложения',
 } satisfies Record<keyof typeof en, string>
@@ -143,6 +157,8 @@ export const pt = {
   reject: 'Rejeitar',
   allow: 'Permitir',
   allowOnce: 'Permitir uma vez',
+  shortcutAllow: 'Aprovação: permitir uma vez',
+  shortcutReject: 'Aprovação: rejeitar',
   rememberChoice: 'Lembrar minha escolha',
   rememberChoiceForApp: 'Lembrar minha escolha para este aplicativo',
 } satisfies Record<keyof typeof en, string>

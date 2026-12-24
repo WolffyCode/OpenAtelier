@@ -100,7 +100,6 @@ it('names the host in the tree and the path, and says how its link is doing', as
   openPanel()
   fireEvent.click(row('Overview'))
   expect(path()).toEqual(['Host · Studio Mac', 'Overview'])
-  expect(within(panel()).getByText('On this host')).toBeTruthy()
   expect(isShown('Host, Studio Mac, connected')).toBe(true)
   act(() => { status.set({ state: 'failed', since: 0, atStart: false }) })
   expect(isShown('Host, Studio Mac, unreachable')).toBe(true)

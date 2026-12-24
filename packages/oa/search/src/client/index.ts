@@ -94,7 +94,7 @@ export function apply(ctx: Context): void {
     const releaseService = ctx.reflect.provide(SEARCH_SERVICE, service)
     const releaseToggle = ctx.shortcuts.register({
       id: SEARCH_COMMANDS.toggle, icon: SEARCH_TOGGLE_ICON, label: () => t('command.toggle'),
-      aliases: ['search', 'search everywhere'],
+      aliases: ['search', 'search everywhere'], place: { group: 'canvas', order: 10 },
       defaults: shiftPrimaryKey('KeyF'),
       // A global key (画布交互 §6): it opens the panel from a card's input too, and closes it from the panel's own.
       regions: ['page', 'editable', 'terminal'],
@@ -103,6 +103,7 @@ export function apply(ctx: Context): void {
     })
     const releaseFind = ctx.shortcuts.register({
       id: SEARCH_COMMANDS.findInTab, label: () => t('command.findInTab'), aliases: ['find in tab'],
+      place: { group: 'card', order: 50 },
       defaults: primaryKey('KeyF'),
       regions: ['page', 'editable', 'terminal'],
       modals: [],

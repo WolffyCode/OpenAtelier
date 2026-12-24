@@ -2,7 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionForkError } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import type { ShortcutCommand, ShortcutCommandId, ShortcutPlace } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { UiWorkspace } from './navigation.ts'
@@ -71,26 +71,26 @@ export function installWorkspaceShortcuts(
     const sessionId = ctx.uiSession.surfaces.commandTarget.getSnapshot()
     return sessionId === undefined ? undefined : ctx.sessions.list.getSnapshot().byId[sessionId]
   }
-  const register = (id: string, label: () => string, aliases: string[], code: string,
+  const register = (id: string, place: ShortcutPlace, label: () => string, aliases: string[], code: string,
     modifiers: ('primary' | 'alt' | 'shift')[], webModifiers: ('primary' | 'alt' | 'shift')[], resolve: ShortcutCommand['resolve'],
     linuxModifiers = modifiers): void => {
     ctx.effect(() => ctx.shortcuts.register({
-      id: id as ShortcutCommandId, label, aliases, defaults: {
+      id: id as ShortcutCommandId, place, label, aliases, defaults: {
         'desktop:macos': { code, modifiers }, 'desktop:windows': { code, modifiers }, 'desktop:linux': { code, modifiers: linuxModifiers },
         'web:macos': { code, modifiers: webModifiers }, 'web:windows': { code, modifiers: webModifiers },
       },
       regions: ['page', 'editable'], modals: ['sidebar'], resolve,
     }), `ui-workspace: ${id}`)
   }
-  register('session.new', () => t('session.new'), ['new session', 'new chat'], 'KeyN', ['primary', 'shift'], ['primary', 'alt', 'shift'],
+  register('session.new', { group: 'canvas', order: 20 }, () => t('session.new'), ['new session', 'new chat'], 'KeyN', ['primary', 'shift'], ['primary', 'alt', 'shift'],
     () => ({ status: 'handled', run: () => { navigation.startSession() } }))
-  register('session.rename', () => t('rename.session.title'), ['rename session'], 'KeyG', ['primary', 'alt'], ['primary', 'alt'], (context) => {
+  register('session.rename', { group: 'chat', order: 10 }, () => t('rename.session.title'), ['rename session'], 'KeyG', ['primary', 'alt'], ['primary', 'alt'], (context) => {
     const target = current()
     return target === undefined || target.blank || (context.modal !== null && context.modal !== 'sidebar')
       ? { status: 'blocked', reason: t('shortcut.noSession') }
       : { status: 'handled', run: () => { controls.rename(target.id, target.title?.trim() ?? '') } }
   })
-  register('session.fork', () => t('menu.fork'), ['fork session'], 'KeyF', ['primary', 'alt'], ['primary', 'shift', 'alt'], () => {
+  register('session.fork', { group: 'chat', order: 20 }, () => t('menu.fork'), ['fork session'], 'KeyF', ['primary', 'alt'], ['primary', 'shift', 'alt'], () => {
     const target = current()
     if (target === undefined) return { status: 'blocked', reason: t('shortcut.noSession') }
     if (target.blank) return { status: 'blocked', reason: t('shortcut.noCompletedTurn') }
@@ -107,7 +107,7 @@ export function installWorkspaceShortcuts(
   })
   // ⌥⌘A as rename and fork are ⌥⌘ (OpenAtelier 画布交互规格 6.3: ⇧⌘ is left to the canvas); Linux keeps ⇧Ctrl+A, since
   // Ctrl with A and no Shift is held back there for select-all.
-  register('session.archive', () => t('menu.archiveSession'), ['archive session'], 'KeyA', ['primary', 'alt'], ['primary', 'alt'], () => {
+  register('session.archive', { group: 'chat', order: 30 }, () => t('menu.archiveSession'), ['archive session'], 'KeyA', ['primary', 'alt'], ['primary', 'alt'], () => {
     const target = current()
     if (target === undefined) return { status: 'blocked', reason: t('shortcut.noSession') }
     // Like the row menu, a Session that may not be archived, such as another agent's subagent, has no archive command.
@@ -117,6 +117,7 @@ export function installWorkspaceShortcuts(
   ctx.effect(() => ctx.shortcuts.register({
     id: 'session.toggleRead' as ShortcutCommandId,
     label: () => t('shortcut.toggleRead'), aliases: ['mark as read', 'mark as unread', 'toggle unread'],
+    place: { group: 'chat', order: 40 },
     // ⌥⌘U with archive (OpenAtelier 画布交互规格 6.3).
     defaults: {
       'desktop:macos': { code: 'KeyU', modifiers: ['primary', 'alt'] },

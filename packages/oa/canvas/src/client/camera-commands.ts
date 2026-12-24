@@ -103,9 +103,9 @@ function panKeys(code: string): CommandDefaults {
  */
 export function cameraCommands(stage: StageController, keyPan: Pick<KeyPanModel, 'press'>, copy: CameraCommandCopy): ShortcutCommand[] {
   const command = (
-    id: ShortcutCommandId, label: () => string, aliases: string[], defaults: CommandDefaults, act: () => void,
+    id: ShortcutCommandId, order: number, label: () => string, aliases: string[], defaults: CommandDefaults, act: () => void,
   ): ShortcutCommand => ({
-    id, label, aliases, defaults, ...iconOf(id),
+    id, label, aliases, defaults, ...iconOf(id), place: { group: 'canvas', order },
     // Zooming is wanted while typing in a card or a terminal too, as DSH's font-size keys were.
     regions: ['page', 'editable', 'terminal'],
     modals: [],
@@ -116,14 +116,14 @@ export function cameraCommands(stage: StageController, keyPan: Pick<KeyPanModel,
     },
   })
   return [
-    command(CAMERA_COMMANDS.zoomIn, copy.zoomIn, ['zoom in'], shiftPrimaryKey('Equal'), () => { stage.camera.zoomStep(1) }),
-    command(CAMERA_COMMANDS.zoomOut, copy.zoomOut, ['zoom out'], shiftPrimaryKey('Minus'), () => { stage.camera.zoomStep(-1) }),
-    command(CAMERA_COMMANDS.zoomInKeypad, copy.zoomInKeypad, ['zoom in'], shiftPrimaryKey('NumpadAdd'), () => { stage.camera.zoomStep(1) }),
-    command(CAMERA_COMMANDS.zoomOutKeypad, copy.zoomOutKeypad, ['zoom out'], shiftPrimaryKey('NumpadSubtract'), () => { stage.camera.zoomStep(-1) }),
-    command(CAMERA_COMMANDS.actualSize, copy.actualSize, ['actual size', 'reset zoom'], shiftPrimaryKey('Digit0'), () => { stage.camera.actualSize() }),
-    command(CAMERA_COMMANDS.fitAll, copy.fitAll, ['fit all', 'show all cards'], shiftPrimaryKey('Digit1'), () => { stage.camera.fitAll() }),
-    ...PAN_KEYS.map(({ direction, code }): ShortcutCommand => ({
-      ...command(PAN_COMMAND_OF[direction], copy.pan[direction], ['move canvas', 'pan'], panKeys(code), () => { keyPan.press(direction) }),
+    command(CAMERA_COMMANDS.zoomIn, 80, copy.zoomIn, ['zoom in'], shiftPrimaryKey('Equal'), () => { stage.camera.zoomStep(1) }),
+    command(CAMERA_COMMANDS.zoomOut, 81, copy.zoomOut, ['zoom out'], shiftPrimaryKey('Minus'), () => { stage.camera.zoomStep(-1) }),
+    command(CAMERA_COMMANDS.zoomInKeypad, 82, copy.zoomInKeypad, ['zoom in'], shiftPrimaryKey('NumpadAdd'), () => { stage.camera.zoomStep(1) }),
+    command(CAMERA_COMMANDS.zoomOutKeypad, 83, copy.zoomOutKeypad, ['zoom out'], shiftPrimaryKey('NumpadSubtract'), () => { stage.camera.zoomStep(-1) }),
+    command(CAMERA_COMMANDS.actualSize, 90, copy.actualSize, ['actual size', 'reset zoom'], shiftPrimaryKey('Digit0'), () => { stage.camera.actualSize() }),
+    command(CAMERA_COMMANDS.fitAll, 100, copy.fitAll, ['fit all', 'show all cards'], shiftPrimaryKey('Digit1'), () => { stage.camera.fitAll() }),
+    ...PAN_KEYS.map(({ direction, code }, index): ShortcutCommand => ({
+      ...command(PAN_COMMAND_OF[direction], 110 + index, copy.pan[direction], ['move canvas', 'pan'], panKeys(code), () => { keyPan.press(direction) }),
       // While typing, ⇧⌘ and an arrow selects to the line's or the text's end; the tab keeps it (画布交互规格 5、6.1).
       regions: ['page'],
     })),
@@ -132,6 +132,7 @@ export function cameraCommands(stage: StageController, keyPan: Pick<KeyPanModel,
       label: copy.revealFocused,
       icon: CAMERA_COMMAND_ICONS.revealFocused,
       aliases: ['reveal card', 'center card'],
+      place: { group: 'card', order: 10 },
       defaults: shiftPrimaryKey('Digit2'),
       regions: ['page', 'editable', 'terminal'],
       modals: [],

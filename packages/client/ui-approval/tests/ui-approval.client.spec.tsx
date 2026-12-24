@@ -236,7 +236,7 @@ describe('approval Remote Event consumer', () => {
     expect(next).toHaveBeenCalledOnce()
     expect(bench.pending.getSnapshot()).toEqual([])
     expect(bench.register).toHaveBeenCalledOnce()
-    expect(bench.shortcuts.mock.calls.map(([entry]) => entry.label())).toEqual(['allow', 'reject'])
+    expect(bench.shortcuts.mock.calls.map(([entry]) => entry.label())).toEqual(['shortcutAllow', 'shortcutReject'])
   })
 
   it('publishes one scoped takeover, returns the answer, and keeps stable registrations', async () => {

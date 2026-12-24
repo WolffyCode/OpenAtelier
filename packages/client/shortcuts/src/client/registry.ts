@@ -2,7 +2,7 @@
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { bindingIssue, bindingKey, effectiveShortcuts, initialShortcutConfig, isWebBindingAllowed, normalizeBinding, overlappingBindings, presentBinding, resolveShortcutDefault } from '../protocol.ts'
 import type { SpokenKeyNames } from '../protocol.ts'
-import type { ShortcutCommandId, ShortcutConfigSnapshot, ShortcutDefinition, ShortcutPlatform, ShortcutRuntime } from '../protocol.ts'
+import type { NormalizedBinding, ShortcutCommandId, ShortcutConfigSnapshot, ShortcutDefinition, ShortcutPlatform, ShortcutRuntime } from '../protocol.ts'
 import type { ModalKeys, ShortcutCatalogEntry, ShortcutCommand, ShortcutContext, ShortcutGesture,
   ShortcutFixedCommand, ShortcutFixedCatalogEntry, ShortcutRunResult } from './types.ts'
 
@@ -50,7 +50,19 @@ export class ShortcutRegistry {
    */
   definitions(): readonly ShortcutDefinition[] {
     return [...[...this.commands.values()].map(({ id, defaults }) => ({ id, defaults })),
-      ...[...this.fixedCommands.values()].map(({ id, bindings }) => ({ id, defaults: {}, fixed: bindings }))]
+      ...[...this.fixedCommands.values()].flatMap(({ id, bindings: [first, ...rest] }) =>
+        first === undefined ? [] : [{ id, defaults: {}, fixed: [first, ...rest] as const }])]
+  }
+
+  /**
+   * The combination a command has while the user has not changed it.
+   * @param id - registered command.
+   * @returns the default of this device; null without one, and for an unknown id.
+   */
+  defaultBinding(id: ShortcutCommandId): NormalizedBinding | null {
+    const command = this.commands.get(id)
+    const binding = command === undefined ? undefined : resolveShortcutDefault(command, this.runtime, this.platform)
+    return binding === undefined ? null : normalizeBinding(binding, this.platform)
   }
 
   /**
@@ -101,6 +113,8 @@ export class ShortcutRegistry {
   private refreshFixedLabels(): void {
     this.fixedCatalog.set([...this.fixedCommands.values()].map(command => ({
       id: command.id, label: command.label(), keys: command.keys, group: command.group,
+      ...command.motion === undefined ? {} : { motion: command.motion() },
+      ...command.place === undefined ? {} : { place: command.place },
       bindings: command.bindings.map(binding => normalizeBinding(binding, this.platform)),
     })))
   }
@@ -167,6 +181,7 @@ export class ShortcutRegistry {
       const shown = presentBinding(row.binding, this.platform, spoken)
       return { ...row, label: command.label(), aliases: command.aliases,
         ...command.icon === undefined ? {} : { icon: command.icon },
+        ...command.place === undefined ? {} : { place: command.place },
         ...shown,
         aria: enabled ? shown.aria : undefined }
     })

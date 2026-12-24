@@ -116,6 +116,18 @@ describe('serialized preference persistence', () => {
     expect((await f.store.edit({ type: 'reset-all' }, f.state().revision)).status).toBe('saved')
   })
 
+  it('moves a combination to another command in one write, and only from commands it can change', async () => {
+    const f = fixture(); await f.store.readCurrent()
+    const comma = { ...binding, code: 'Comma' }
+    const take = (from: readonly ShortcutCommandId[]): ShortcutEdit => ({ type: 'take', id: one, binding: comma, from })
+    expect((await f.store.edit(take(['missing.command' as ShortcutCommandId]), f.state().revision)).status).toBe('not-ready')
+    expect((await f.store.edit(take([]), f.state().revision)).status).toBe('conflict')
+    expect(f.storage.write).not.toHaveBeenCalled()
+    expect((await f.store.edit(take([two]), f.state().revision)).status).toBe('saved')
+    expect(f.storage.write).toHaveBeenCalledOnce()
+    expect(f.state().document.profiles['desktop:windows']).toEqual({ [one]: comma, [two]: null })
+  })
+
   it('rejects early/unknown/stale-owner edits and does not publish a late read after disposal', async () => {
     const f = fixture()
     expect((await f.store.edit(edit, f.state().revision)).status).toBe('not-ready')

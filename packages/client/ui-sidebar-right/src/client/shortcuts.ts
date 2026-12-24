@@ -23,6 +23,7 @@ export function registerSidebarShortcuts(shortcuts: Pick<Shortcuts, 'register' |
     const web: ShortcutBinding = { ...desktop, modifiers: ['primary', 'alt'] }
     disposers.push(shortcuts.register({
       id: `page.${kind}` as ShortcutCommandId, label: () => t(`command.${kind}`), aliases: [kind, 'page'],
+      place: { group: 'card', order: kind === 'close' ? 40 : 60 },
       defaults: { 'desktop:macos': desktop, 'desktop:windows': desktop, 'desktop:linux': desktop,
         'web:windows': web, ...(kind === 'close' ? { 'web:macos': web } : {}) },
       regions: ['page', 'editable', 'terminal'], modals: kind === 'close' ? ['settings', 'shortcuts', 'platform', 'other'] : [],

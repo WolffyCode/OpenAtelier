@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/oa/settings-shortcuts/README.md
+/:
+  en: fd80a04d5c001576
+  zh: 3277dab79df1a8ee
+/openatelier-settings-shortcuts:
+  en: 387d43b1a30968b2
+  zh: 714e16c02d972306
+/openatelier-settings-shortcuts/summary:
+  en: 34dd2627a4992dac
+  zh: 668cfdcaa8887a68
+/openatelier-settings-shortcuts/table-of-contents:
+  en: 122f0d41696980b1
+  zh: f366d2759fbb78b1
+/openatelier-settings-shortcuts/use-this-package:
+  en: fbf0742ff02bc92c
+  zh: 7507b5dbdbbfb805
+/openatelier-settings-shortcuts/understand-the-implementation:
+  en: e5b1ff03784ec1a7
+  zh: beaff7ff407c8b30
+/openatelier-settings-shortcuts/model-experience:
+  en: 65893b3684365aa8
+  zh: d9982d5244bcae0e
+/openatelier-settings-shortcuts/model-experience/kv-cache-effect:
+  en: ec2cb08d632dbbf6
+  zh: 9e33cad62fd03ce3
+/openatelier-settings-shortcuts/known-limitations-and-deferred-work:
+  en: ff8c6db2eb6dcbc3
+  zh: a539470a029f4129
+/openatelier-settings-shortcuts/known-limitations-and-deferred-work/dev-note:
+  en: e5eaa9d108498db9
+  zh: df5dec02fc4b0ddf

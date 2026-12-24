@@ -8,6 +8,38 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-keys-D1 | `apps/desktop/src/ipc.ts` | 桌面版能从快捷键页打开存键的文件 |
+| 1224-keys-D1 | `apps/desktop/src/keybindings.ts` | 桌面版能从快捷键页打开存键的文件 |
+| 1224-keys-D1 | `apps/desktop/src/keyboard.ts` | 桌面版能从快捷键页打开存键的文件 |
+| 1224-keys-D1 | `apps/desktop/src/preload-app.ts` | 桌面版能从快捷键页打开存键的文件 |
+| 1224-keys-D1 | `apps/desktop/tests/keyboard.spec.ts` | 桌面版能从快捷键页打开存键的文件 |
+| 1224-keys-D1 | `apps/desktop/tests/preload-app.spec.ts` | 桌面版能从快捷键页打开存键的文件 |
+| 1224-keys-D1 | `apps/web/tests/expected/shortcuts-desktop/fixed-conflict.expected.md` | 用例和快照跟上改过的命令名字 |
+| 1224-keys-D1 | `apps/web/tests/expected/shortcuts-workspace/macos-defaults.expected.md` | 用例和快照跟上改过的命令名字 |
+| 1224-keys-D1 | `apps/web/tests/expected/shortcuts/en-US.expected.md` | 用例和快照跟上改过的命令名字 |
+| 1224-keys-D1 | `apps/web/tests/expected/shortcuts/zh-CN.expected.md` | 用例和快照跟上改过的命令名字 |
+| 1224-keys-D1 | `apps/web/tests/shortcuts-panels.e2e.ts` | 用例和快照跟上改过的命令名字 |
+| 1224-keys-D1 | `packages/client/shortcuts/README.i18n.yaml` | 快捷键服务：命令和固定操作写明归哪一组、排第几，能列鼠标手势；一次写入就把别的命令的键拿过来；跟默认一样的键不算改过；能查默认键、重新读、打开配置文件；浏览器占着的 ⇧⌘N、T、W 不让绑 |
+| 1224-keys-D1 | `packages/client/shortcuts/README.md` | 快捷键服务：命令和固定操作写明归哪一组、排第几，能列鼠标手势；一次写入就把别的命令的键拿过来；跟默认一样的键不算改过；能查默认键、重新读、打开配置文件；浏览器占着的 ⇧⌘N、T、W 不让绑 |
+| 1224-keys-D1 | `packages/client/shortcuts/README.zh.md` | 快捷键服务：命令和固定操作写明归哪一组、排第几，能列鼠标手势；一次写入就把别的命令的键拿过来；跟默认一样的键不算改过；能查默认键、重新读、打开配置文件；浏览器占着的 ⇧⌘N、T、W 不让绑 |
+| 1224-keys-D1 | `packages/client/shortcuts/src/client/index.ts` | 快捷键服务：命令和固定操作写明归哪一组、排第几，能列鼠标手势；一次写入就把别的命令的键拿过来；跟默认一样的键不算改过；能查默认键、重新读、打开配置文件；浏览器占着的 ⇧⌘N、T、W 不让绑 |
+| 1224-keys-D1 | `packages/client/shortcuts/src/client/registry.ts` | 快捷键服务：命令和固定操作写明归哪一组、排第几，能列鼠标手势；一次写入就把别的命令的键拿过来；跟默认一样的键不算改过；能查默认键、重新读、打开配置文件；浏览器占着的 ⇧⌘N、T、W 不让绑 |
+| 1224-keys-D1 | `packages/client/shortcuts/src/client/types.ts` | 快捷键服务：命令和固定操作写明归哪一组、排第几，能列鼠标手势；一次写入就把别的命令的键拿过来；跟默认一样的键不算改过；能查默认键、重新读、打开配置文件；浏览器占着的 ⇧⌘N、T、W 不让绑 |
+| 1224-keys-D1 | `packages/client/shortcuts/src/configuration.ts` | 快捷键服务：命令和固定操作写明归哪一组、排第几，能列鼠标手势；一次写入就把别的命令的键拿过来；跟默认一样的键不算改过；能查默认键、重新读、打开配置文件；浏览器占着的 ⇧⌘N、T、W 不让绑 |
+| 1224-keys-D1 | `packages/client/shortcuts/src/persistence.ts` | 快捷键服务：命令和固定操作写明归哪一组、排第几，能列鼠标手势；一次写入就把别的命令的键拿过来；跟默认一样的键不算改过；能查默认键、重新读、打开配置文件；浏览器占着的 ⇧⌘N、T、W 不让绑 |
+| 1224-keys-D1 | `packages/client/shortcuts/tests/configuration.client.spec.ts` | 快捷键服务：命令和固定操作写明归哪一组、排第几，能列鼠标手势；一次写入就把别的命令的键拿过来；跟默认一样的键不算改过；能查默认键、重新读、打开配置文件；浏览器占着的 ⇧⌘N、T、W 不让绑 |
+| 1224-keys-D1 | `packages/client/shortcuts/tests/fixed-input.client.spec.ts` | 快捷键服务：命令和固定操作写明归哪一组、排第几，能列鼠标手势；一次写入就把别的命令的键拿过来；跟默认一样的键不算改过；能查默认键、重新读、打开配置文件；浏览器占着的 ⇧⌘N、T、W 不让绑 |
+| 1224-keys-D1 | `packages/client/shortcuts/tests/persistence.client.spec.ts` | 快捷键服务：命令和固定操作写明归哪一组、排第几，能列鼠标手势；一次写入就把别的命令的键拿过来；跟默认一样的键不算改过；能查默认键、重新读、打开配置文件；浏览器占着的 ⇧⌘N、T、W 不让绑 |
+| 1224-keys-D1 | `packages/client/shortcuts/tests/service.client.spec.ts` | 快捷键服务：命令和固定操作写明归哪一组、排第几，能列鼠标手势；一次写入就把别的命令的键拿过来；跟默认一样的键不算改过；能查默认键、重新读、打开配置文件；浏览器占着的 ⇧⌘N、T、W 不让绑 |
+| 1224-keys-D1 | `packages/client/ui-approval/src/client/index.ts` | 批准的两个固定键归进快捷键页的“对话”一组，名字写明是批准 |
+| 1224-keys-D1 | `packages/client/ui-approval/src/client/locales.ts` | 批准的两个固定键归进快捷键页的“对话”一组，名字写明是批准 |
+| 1224-keys-D1 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 批准的两个固定键归进快捷键页的“对话”一组，名字写明是批准 |
+| 1224-keys-D1 | `packages/client/ui-conversation/src/client/apply.ts` | 发送、停止这些固定操作归进快捷键页的“对话”一组，名字写成大白话 |
+| 1224-keys-D1 | `packages/client/ui-conversation/src/client/locales.ts` | 发送、停止这些固定操作归进快捷键页的“对话”一组，名字写成大白话 |
+| 1224-keys-D1 | `packages/client/ui-open-in-app/src/client/index.ts` | “在本地打开”归进快捷键页的“对话”一组 |
+| 1224-keys-D1 | `packages/client/ui-sidebar-right/src/client/locales.ts` | 关掉、刷新页签归进快捷键页的“选中的卡”一组，名字按页签写 |
+| 1224-keys-D1 | `packages/client/ui-sidebar-right/src/client/shortcuts.ts` | 关掉、刷新页签归进快捷键页的“选中的卡”一组，名字按页签写 |
+| 1224-keys-D1 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 新会话和对话的几条命令归进快捷键页的组 |
 | 1224-small-D4 | `packages/client/ui-chat/src/client/chat/ReasoningRow.tsx` | 折叠的思考、技能、电脑操作和搜索卡中间行参与对话查找，定位时展开 |
 | 1224-small-D4 | `packages/client/ui-chat/tests/reasoning-row.client.spec.tsx` | 折叠的思考、技能、电脑操作和搜索卡中间行参与对话查找，定位时展开 |
 | 1224-small-D4 | `packages/client/ui-primitives/src/client/SearchBlock.tsx` | 折叠的思考、技能、电脑操作和搜索卡中间行参与对话查找，定位时展开 |
@@ -1876,6 +1908,11 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-keys-D4 | `tsconfig.base.json` | 设置页共用件 `@openatelier/settings/client/parts` 指到源码 |
+| 1224-keys-D2 | `tsconfig.base.json` | 加快捷键页 `@openatelier/settings-shortcuts` 的源码路径 |
+| 1224-keys-D2 | `tsconfig.client.json` | 引新包 `packages/oa/settings-shortcuts` |
+| 1224-keys-D2 | `apps/desktop-host/package.json` | 桌面宿主依赖快捷键页的插件 |
+| 1224-keys-D2 | `scripts/verify-package-readme-model-experience.ts` | 快捷键页的包不碰模型输入 |
 | 0336-D1 | `tsconfig.base.json` | 在宿主登记本地子会话插件及依赖 |
 | 1224-settings-D1 | `tsdown.config.ts` | 打包跳过网页宿主和它的部署包：两个都按仓库里的源码用，没有编译出来的入口 |
 | 1224-settings-D2 | `tsconfig.base.json` | 设置包的契约 `@openatelier/settings/client/contract` 指到源码 |
@@ -3771,6 +3808,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1224-keys-D3 | `pnpm-lock.yaml` | 新包 @openatelier/settings-shortcuts 进锁文件 |
 | 1224-settings-D3 | `pnpm-lock.yaml` | 设置包用主机包、搜索索引和错误类型，不再用底座的通用设置包 |
 | 0337-W1 | `pnpm-lock.yaml` | 网页宿主随工作区安装内置界面包 |
 | 0336-D1 | `pnpm-lock.yaml` | 在宿主登记本地子会话插件及依赖 |

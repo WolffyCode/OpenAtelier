@@ -15,7 +15,7 @@ import { PressClaims } from './press-claims.ts'
 import { KEY_NAMES_NAMESPACE, keyNameDictionaries, spokenKeyNames, type SpokenKey } from './key-names.ts'
 
 export type { ModalKeys, ShortcutCatalogEntry, ShortcutCommand, ShortcutContext, ShortcutGesture, ShortcutRunResult, Shortcuts } from './types.ts'
-export type { ShortcutFixedInput, ShortcutFixedCommand, ShortcutFixedCatalogEntry } from './types.ts'
+export type { ShortcutFixedInput, ShortcutFixedCommand, ShortcutFixedCatalogEntry, ShortcutGroupId, ShortcutPlace } from './types.ts'
 export type { ShortcutBinding, ShortcutCommandId, ShortcutPlatform, ShortcutRuntime } from '../protocol.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -40,6 +40,7 @@ export default class ShortcutsService extends Service implements Shortcuts {
   readonly catalog: Shortcuts['catalog']
   readonly config: Shortcuts['config']
   readonly fixedCatalog: Shortcuts['fixedCatalog']
+  readonly openFile: Shortcuts['openFile']
   private readonly fixedListeners = new Set<(input: ShortcutFixedInput) => void>()
   private readonly adapter: DesktopShortcutsApi | undefined
   private readonly keyboard: DesktopKeyboardApi | undefined
@@ -80,6 +81,7 @@ export default class ShortcutsService extends Service implements Shortcuts {
     }
     const web = this.runtime === 'web' ? webShortcutStorage(window, this.platform, publish) : undefined
     this.adapter = web ?? desktopShortcutStorage(window)
+    this.openFile = this.adapter?.openFile?.bind(this.adapter)
     // One press runs once across the native and DOM adapters (./press-claims.ts).
     const presses = new PressClaims()
     if (keyboard !== undefined) ctx.effect(() => installNativeKeyboard(window, keyboard, this.registry,
@@ -142,6 +144,12 @@ export default class ShortcutsService extends Service implements Shortcuts {
       ...this.fixedCatalog.getSnapshot().filter(row => row.bindings.some(binding => overlappingBindings(binding, normalized)))
         .map(row => row.id)] }
   }
+
+  defaultBinding(id: ShortcutCommandId): ReturnType<Shortcuts['defaultBinding']> {
+    return this.registry.defaultBinding(id)
+  }
+
+  reload(): void { this.syncDefinitions() }
 
   private syncDefinitions(): void {
     if (!this.active) return

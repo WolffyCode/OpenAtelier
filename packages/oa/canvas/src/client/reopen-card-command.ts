@@ -32,6 +32,7 @@ export function reopenCardCommand(stage: ReopenCardStage, label: () => string, n
     label,
     icon: REOPEN_CARD_ICON,
     aliases: ['reopen card', 'undo close card'],
+    place: { group: 'canvas', order: 40 },
     // The browser keeps ⇧⌘T for reopening a tab, so the web adds ⌥; Linux on the web has no default.
     defaults: browserReservedShiftPrimaryKey('KeyT'),
     regions: ['page', 'editable', 'terminal'],

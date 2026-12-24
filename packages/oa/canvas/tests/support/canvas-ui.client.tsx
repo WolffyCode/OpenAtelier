@@ -193,6 +193,15 @@ export class RecordingShortcuts {
       if (this.commands.get(command.id) === command) this.commands.delete(command.id)
     }
   }
+
+  /** The gestures are only listed; no test here reads the list. */
+  registerFixed(): () => void {
+    return () => {}
+  }
+
+  describeBinding(): { readonly keys: readonly string[] } {
+    return { keys: [] }
+  }
 }
 
 /** Stands in for the shell's bar at the bottom centre: keeps what was shown. */

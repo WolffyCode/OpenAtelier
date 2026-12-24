@@ -137,6 +137,7 @@ export function chooseModeCommand(
     // S12 图 06 draws 「换画布模式…」 with the grow-right mode's icon, whichever mode the canvas is in.
     icon: MODE_ICONS.right,
     aliases: ['canvas mode', 'switch canvas mode'],
+    place: { group: 'canvas', order: 160 },
     defaults: {},
     regions: ['page', 'editable', 'terminal'],
     modals: [],

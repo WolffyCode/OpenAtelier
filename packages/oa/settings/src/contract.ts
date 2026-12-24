@@ -38,9 +38,6 @@ export const SETTINGS_GROUPS = ['system', 'components', 'host'] as const
 /** One group of pages. */
 export type SettingsGroup = typeof SETTINGS_GROUPS[number]
 
-/** Where what a page sets is kept: on this computer, once for every host, or on the host shown. */
-export type SettingsScope = 'device' | 'everywhere' | 'host'
-
 interface ListedPage {
   /** Unique among all pages; the key its content is registered under. */
   readonly id: string
@@ -55,8 +52,6 @@ export interface SettingsTopPage extends ListedPage {
   readonly group: SettingsGroup
   readonly parent?: undefined
   readonly icon: IconName
-  /** Where the page and those under it keep what they set; the host for the `host` group, else this computer. */
-  readonly scope?: SettingsScope
   /** The page has nothing of its own: opening it opens the first page under it. */
   readonly opensFirstChild?: boolean
 }

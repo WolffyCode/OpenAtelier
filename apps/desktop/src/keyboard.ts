@@ -1,9 +1,9 @@
 /** Product-window preference IPC and native menu interception during physical-key dispatch/recording. */
-import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent, type Input, type MenuItemConstructorOptions, type WebContents } from 'electron'
+import { ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent, type Input, type MenuItemConstructorOptions, type WebContents } from 'electron'
 import { bindingKey, effectiveShortcuts, presentBinding, parseShortcutDefinitions, parseShortcutEdit } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import type { NormalizedBinding, ShortcutConfigSnapshot, ShortcutDefinition, ShortcutPlatform, ShortcutRevision } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import type { DesktopBrowserLeaseId } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
-import { desktopKeybindings } from './keybindings.ts'
+import { desktopKeybindings, keybindingsPath } from './keybindings.ts'
 import { DESKTOP_IPC, assertDesktopSender } from './ipc.ts'
 
 /**
@@ -106,6 +106,13 @@ export function installDesktopShortcuts(
     if (typeof active !== 'boolean') throw new Error('desktop shortcuts: invalid recording state')
     recording = active
     window.webContents.setIgnoreMenuShortcuts(active)
+  })
+  ipcMain.handle(DESKTOP_IPC.shortcutsOpenFile, async (event) => {
+    assertSender(event)
+    const path = keybindingsPath(userData)
+    const failure = await shell.openPath(path)
+    // Without an application for JSON files the user picks one from the file manager.
+    if (failure !== '') shell.showItemInFolder(path)
   })
   ipcMain.handle(DESKTOP_IPC.shortcutsCloseWindow, (event, expected: unknown) => {
     const window = assertSender(event)
@@ -295,7 +302,8 @@ export function installDesktopShortcuts(
       for (const dispose of disposers) dispose()
       persistence.dispose()
       for (const channel of [DESKTOP_IPC.shortcutsGet,
-        DESKTOP_IPC.shortcutsEdit, DESKTOP_IPC.shortcutsRecording, DESKTOP_IPC.shortcutsCloseWindow]) {
+        DESKTOP_IPC.shortcutsEdit, DESKTOP_IPC.shortcutsRecording, DESKTOP_IPC.shortcutsOpenFile,
+        DESKTOP_IPC.shortcutsCloseWindow]) {
         ipcMain.removeHandler(channel)
       }
     },

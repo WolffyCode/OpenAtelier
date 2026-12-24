@@ -19,6 +19,7 @@ export const DESKTOP_IPC = {
   shortcutsEdit: 'dsh-desktop:shortcuts-edit',
   shortcutsChanged: 'dsh-desktop:shortcuts-changed',
   shortcutsRecording: 'dsh-desktop:shortcuts-recording',
+  shortcutsOpenFile: 'dsh-desktop:shortcuts-open-file',
   boot: 'dsh-desktop:boot',
   enterWorkspace: 'dsh-desktop:enter-workspace',
   onboardingActive: 'dsh-desktop:onboarding-active',
