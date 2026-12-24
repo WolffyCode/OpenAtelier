@@ -143,13 +143,14 @@ function applied(client: Client, agent: PaseoAgent, snapshot: AgentSnapshot, { c
 
 /** @param error Why a change of an agent failed.
  * @param undo Puts the agent back as it was.
+ * @param code What to report when the original launch cannot be confirmed.
  * @throws When that fails as well, with both failures as the cause.
  */
-async function undone(error: unknown, undo: () => Promise<void>): Promise<void> {
+async function undone(error: unknown, undo: () => Promise<void>, code: 'directory-unconfirmed' | 'unknown-result'): Promise<void> {
   try {
     await undo()
   } catch (failure) {
-    throw new ProviderFailure('unknown-result', 'The agent was not put back as it was', { cause: [error, failure] })
+    throw new ProviderFailure(code, 'The agent was not put back as it was', { cause: [error, failure] })
   }
 }
 
@@ -338,8 +339,9 @@ export class PaseoOptions {
       try {
         await this.restart(guard, { ...agent, metadata: { ...agent.metadata, ...added } }, added)
       } catch (error) {
-        await undone(error, () => this.restart(guard, agent, launchMetadata(launch)))
-        throw error
+        await undone(error, () => this.restart(guard, agent, launchMetadata(launch)), 'directory-unconfirmed')
+        if (error instanceof ProviderFailure && error.code !== 'unknown-result') throw error
+        throw new ProviderFailure('directory-restored', 'Restarted without the directory', { cause: error })
       }
     }, ({ outcome }) => {
       this.announce(native.id)
@@ -388,7 +390,7 @@ export class PaseoOptions {
       await this.move(guard, agent, target.id, model)
     } catch (error) {
       // Its process may run on the new connection with the earlier model, which that connection does not know.
-      await undone(error, () => this.move(guard, agent, earlier.supplierId, earlier.model))
+      await undone(error, () => this.move(guard, agent, earlier.supplierId, earlier.model), 'unknown-result')
       if (error instanceof ProviderFailure && error.reason !== undefined) {
         throw error
       }

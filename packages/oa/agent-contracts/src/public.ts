@@ -956,9 +956,11 @@ export interface Conversation {
  * Stable failure categories shared by all three services. `message-first`: the agent goes by the mode it is told with an
  * ordinary message, and none has told it this one, so what it would do by itself has to wait. `goal-running`: it could not be
  * had to pause its goal, which would go on in the mode before, so the mode was not changed. `login-required`: no key is stored
- * for the connection.
+ * for the connection. A directory change failed with the previous launch restored (directory-restored), or the agent
+ * did not confirm that it could resume even with the previous launch (directory-unconfirmed).
  */
 export type FailureCode = 'invalid' | 'unsupported' | 'offline' | 'not-found' | 'conflict'
+  | 'directory-restored' | 'directory-unconfirmed'
   | 'stale' | 'busy' | 'message-first' | 'goal-running' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled'
 
 /**
