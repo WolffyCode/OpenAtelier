@@ -9,6 +9,9 @@ function isBuildFaceClient(value: unknown): boolean {
   throw new Error(`tsdown: --env.DSH_BUILD_FACE must be host or client, received ${String(value)}`)
 }
 
+/** Private packages that ship as they are in the repository: no compiled entry to bundle. */
+const SOURCE_ONLY_PACKAGES = new Set(['packages/oa/identity', 'packages/oa/web-deployment', 'packages/oa/web-host'])
+
 /**
  * The ordinary workspace build consumes JavaScript emitted by the Host
  * TypeScript project after source-only Typert generation. The Client pass selects packages that
@@ -22,7 +25,7 @@ export default defineConfig(({ env }) => {
   const client = isBuildFaceClient(env?.DSH_BUILD_FACE)
   const packages = workspacePackageGlobs(globSync(['vendor/*/package.json', 'vendor/im/*/package.json', 'packages/*/*/package.json'], { cwd: import.meta.dirname }))
   return {
-    workspace: [...packages.filter(path => path !== 'packages/oa/identity'), 'apps/cli', ...client ? [] : ['apps/desktop-host']],
+    workspace: [...packages.filter(path => !SOURCE_ONLY_PACKAGES.has(path)), 'apps/cli', ...client ? [] : ['apps/desktop-host']],
     entry: client ? '' : ['lib/types/{index,startup}.js'],
     outDir: 'lib',
     format: ['esm'],
