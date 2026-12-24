@@ -41,6 +41,7 @@ export function closeCardCommand(stage: CloseCardStage, copy: CloseCardCopy): Sh
     label: copy.label,
     icon: CLOSE_CARD_ICON,
     aliases: ['close card'],
+    place: { group: 'card', order: 30 },
     // The browser keeps ⇧⌘W for closing the window, so the web adds ⌥; Linux on the web has no default.
     defaults: browserReservedShiftPrimaryKey('KeyW'),
     regions: ['page', 'editable', 'terminal'],

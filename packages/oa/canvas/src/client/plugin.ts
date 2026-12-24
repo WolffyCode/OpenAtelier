@@ -53,6 +53,7 @@ import { CanvasBars } from './canvas-bars.ts'
 import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER, chooseModeCommand, registerZoomMenu } from './zoom-menu.ts'
 import { derived, ValueSource } from './observable.ts'
 import { resolvePageCommand, type PageCommandReasons } from './page-commands.ts'
+import { pointerGestures } from './pointer-gestures.ts'
 import { componentInfoFactory, componentStartingFactory } from './occurrences.ts'
 import { gridType } from './grid-kind.ts'
 import { TypeRegistry } from './registry.ts'
@@ -416,6 +417,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       label: () => t('command.toggleMinimap'),
       icon: MINIMAP_ICON,
       aliases: ['minimap'],
+      place: { group: 'canvas', order: 170 },
       defaults: {},
       regions: ['page', 'editable', 'terminal'],
       modals: [],
@@ -447,6 +449,14 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       maximized: () => t('command.maximized'),
       noFocus: reasons.noFocus,
     }).map(command => ctx.shortcuts.register(command)),
+    ...pointerGestures(ctx.shortcuts, {
+      pan: () => t('gesture.pan'),
+      zoom: () => t('gesture.zoom'),
+      contextMenu: () => t('gesture.contextMenu'),
+      drag: () => t('gesture.drag'),
+      scroll: () => t('gesture.scroll'),
+      click: () => t('gesture.click'),
+    }).map(gesture => ctx.shortcuts.registerFixed(gesture)),
     ...canvasListCommands(canvases, {
       openSwitcher: () => t('canvas.openSwitcher'),
       createDefault: () => t('canvas.createDefault'),

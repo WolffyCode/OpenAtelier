@@ -25,6 +25,7 @@ export function newCardCommand(stage: StageController, label: () => string): Sho
     label,
     icon: NEW_CARD_ICON,
     aliases: ['new card', 'add card'],
+    place: { group: 'canvas', order: 30 },
     defaults: shiftPrimaryKey('KeyD'),
     // A global key (画布交互规格 6.1): it works while typing in a card too.
     regions: ['page', 'editable', 'terminal'],

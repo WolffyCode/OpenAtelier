@@ -36,6 +36,7 @@ OpenAtelier 桌面端使用私有包管理应用身份、界面品牌和 agent �
 | [`shell`](shell/README.zh.md) | 占用窗口，声明舞台和浮岛插槽。 |
 | [`canvas`](canvas/README.zh.md) | 画画布和卡片，持有组件契约。 |
 | [`settings`](settings/README.zh.md) | 在画布上方显示设置面板。 |
+| [`settings-shortcuts`](settings-shortcuts/README.zh.md) | 填设置里的“快捷键”页。 |
 | [`search`](search/README.zh.md) | 在画布上方打开搜索面板，每个提供方一个页签。 |
 | [`notices`](notices/README.zh.md) | 收下所有通知，记着通知中心和铃铛要画的东西。 |
 | [`component-browser`](component-browser/README.zh.md) | 登记浏览器组件种类，提供 `ctx.browser` 服务。 |

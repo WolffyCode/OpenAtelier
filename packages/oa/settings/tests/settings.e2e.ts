@@ -19,7 +19,10 @@ const settled = (page: Page): Promise<unknown> => panelOf(page)
   .evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
 const shownPage = (page: Page): Promise<string | null> => panelOf(page).locator('[data-oa-settings-page]').getAttribute('data-oa-settings-page')
 
-it('opens every page blank, and goes by the keyboard as by the mouse', async () => {
+/** The pages that have their content already; the others are blank. */
+const FILLED_PAGES: readonly string[] = ['page/shortcuts']
+
+it('opens every page, blank until it is filled, and goes by the keyboard as by the mouse', async () => {
   const { page } = await openCanvas()
   const gear = page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true })
   await gear.click()
@@ -30,7 +33,8 @@ it('opens every page blank, and goes by the keyboard as by the mouse', async () 
   expect(pages).toHaveLength(19)
   for (const key of pages) {
     await row(page, key).click()
-    expect(await panelOf(page).locator('[data-oa-settings-page]').innerText()).toBe('')
+    const content = await panelOf(page).locator('[data-oa-settings-page]').innerText()
+    expect(content !== '').toBe(FILLED_PAGES.includes(key))
   }
   expect(await shownPage(page)).toBe('agent-plugins.market')
   await page.keyboard.press('Meta+KeyF')

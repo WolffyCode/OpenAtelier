@@ -113,7 +113,7 @@ export function apply(ctx: Context): void {
       // The replacement settings panel must keep the same command and platform bindings.
       /* jscpd:ignore-start */
       id: SETTINGS_OPEN_COMMAND, icon: GEAR_ICON, label: () => t('command.open'),
-      aliases: ['settings', 'preferences'],
+      aliases: ['settings', 'preferences'], place: { group: 'canvas', order: 190 },
       defaults: {
         'desktop:macos': { code: 'Comma', modifiers: ['primary'] },
         'desktop:windows': { code: 'Comma', modifiers: ['primary'] },

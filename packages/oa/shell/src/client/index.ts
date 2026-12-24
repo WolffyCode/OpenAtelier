@@ -107,6 +107,7 @@ export function apply(ctx: Context): void {
         icon: TOGGLE_BARS_ICON,
         label: () => t(bars.visibility.getSnapshot().isHidden ? 'bar.show' : 'bar.hide'),
         aliases: ['hide bars', 'show bars', 'toggle bars'],
+        place: { group: 'canvas', order: 180 },
         defaults: shiftPrimaryKey('Backslash'),
         // A global key (画布交互 §6): it works from a card's input too.
         regions: ['page', 'editable', 'terminal'],

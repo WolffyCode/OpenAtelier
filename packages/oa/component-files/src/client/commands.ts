@@ -40,10 +40,11 @@ export interface CommandPorts {
 
 /** A command that runs the row of the same command. */
 function rowCommand(
-  id: ShortcutCommandId, label: () => string, aliases: readonly string[], defaults: ShortcutCommand['defaults'], ports: CommandPorts,
+  id: ShortcutCommandId, order: number, label: () => string, aliases: readonly string[], defaults: ShortcutCommand['defaults'],
+  ports: CommandPorts,
 ): ShortcutCommand {
   return {
-    id, label, aliases, defaults, regions: ['page', 'editable', 'terminal'], modals: [],
+    id, label, aliases, defaults, place: { group: 'files', order }, regions: ['page', 'editable', 'terminal'], modals: [],
     resolve: () => {
       const rows = ports.rows()
       if (rows === undefined) return { status: 'pass' }
@@ -71,11 +72,11 @@ function rowCommand(
 export function filesCommands(ports: CommandPorts): readonly ShortcutCommand[] {
   const { t } = ports
   return [
-    rowCommand(FILES_COMMANDS.newFile, () => t('menu.newFile'), ['new file'], primaryKey('KeyN'), ports),
-    rowCommand(FILES_COMMANDS.newFolder, () => t('menu.newFolder'), ['new folder'], NEW_FOLDER_KEYS, ports),
-    rowCommand(FILES_COMMANDS.copyPath, () => t('menu.copyPath'), ['copy path'], altPrimaryKey('KeyC'), ports),
-    rowCommand(FILES_COMMANDS.copyRelativePath, () => t('menu.copyRelativePath'), ['copy relative path'], altPrimaryKey('KeyC', true), ports),
-    rowCommand(FILES_COMMANDS.reveal, () => t('menu.reveal'), ['reveal in finder'], REVEAL_KEYS, ports),
-    rowCommand(FILES_COMMANDS.chooseFolder, () => t('menu.change'), ['choose folder'], primaryKey('KeyO'), ports),
+    rowCommand(FILES_COMMANDS.newFile, 10, () => t('menu.newFile'), ['new file'], primaryKey('KeyN'), ports),
+    rowCommand(FILES_COMMANDS.newFolder, 20, () => t('menu.newFolder'), ['new folder'], NEW_FOLDER_KEYS, ports),
+    rowCommand(FILES_COMMANDS.copyPath, 30, () => t('menu.copyPath'), ['copy path'], altPrimaryKey('KeyC'), ports),
+    rowCommand(FILES_COMMANDS.copyRelativePath, 40, () => t('menu.copyRelativePath'), ['copy relative path'], altPrimaryKey('KeyC', true), ports),
+    rowCommand(FILES_COMMANDS.reveal, 50, () => t('menu.reveal'), ['reveal in finder'], REVEAL_KEYS, ports),
+    rowCommand(FILES_COMMANDS.chooseFolder, 60, () => t('menu.change'), ['choose folder'], primaryKey('KeyO'), ports),
   ]
 }

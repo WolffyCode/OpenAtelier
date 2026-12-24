@@ -1,9 +1,9 @@
 export const disabled = [
   'ui-layout', 'ui-sidebar', 'ui-session-panel', 'ui-jobs', 'ui-sidebar-terminal', 'ui-sidebar-browser', 'ui-plugin-manager',
-  'client-ui-plugin-recommendations', 'entry-customization',
+  'client-ui-plugin-recommendations', 'entry-customization', 'ui-shortcuts',
 ]
 export const additions = [
-  'hosts', 'shell', 'canvas', 'settings', 'component-browser', 'component-chat', 'component-chat-tree', 'component-editor', 'component-files', 'file-picker', 'component-terminal', 'chat-agent-sessions', 'chat-content-embedded', 'chat-cards', 'dsh-open-bridge', 'search', 'notices',
+  'hosts', 'shell', 'canvas', 'settings', 'settings-shortcuts', 'component-browser', 'component-chat', 'component-chat-tree', 'component-editor', 'component-files', 'file-picker', 'component-terminal', 'chat-agent-sessions', 'chat-content-embedded', 'chat-cards', 'dsh-open-bridge', 'search', 'notices',
 ].map(name => ({ id: 'oa-' + name, name: '@openatelier/' + name }))
 /** Added to the Host only, so no page loads them. */
 export const hostAdditions = [
