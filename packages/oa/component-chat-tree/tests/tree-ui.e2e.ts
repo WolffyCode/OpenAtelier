@@ -59,13 +59,13 @@ async function chooseProject(page: Page, card: Locator): Promise<void> {
   await dialog.getByText('code', { exact: true }).dblclick()
   await dialog.getByText(PROJECT_FOLDER, { exact: true }).click()
   // The picker clears the selection if its child scan fails. Finish that scan before changing the folder.
-  await expect.poll(() => dialog.getByRole('button', { name: '打开' }).isEnabled()).toBe(true)
+  await expect.poll(() => dialog.getByRole('button', { name: '添加项目' }).isEnabled()).toBe(true)
 }
 
 async function addProject(page: Page, card: Locator, capture = false): Promise<void> {
   await chooseProject(page, card)
   if (capture) await shoot(page, '07b-选择目录', card)
-  await page.getByRole('dialog').getByRole('button', { name: '打开' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '添加项目' }).click()
   await rowOf(card, PROJECT_FOLDER).waitFor()
 }
 
@@ -118,7 +118,7 @@ it('keeps Enter and Space on the toolbar and directory dialog when a row has foc
   await project.click()
   await project.click()
   await chooseProject(page, card)
-  await page.getByRole('dialog').getByRole('button', { name: '打开' }).press('Enter')
+  await page.getByRole('dialog').getByRole('button', { name: '添加项目' }).press('Enter')
   await rowOf(card, PROJECT_FOLDER).waitFor({ timeout: 4000 })
   await rowOf(card, PROJECT_FOLDER).click()
   await card.getByRole('button', { name: '显示和筛选' }).press('Space')
@@ -348,7 +348,7 @@ it('reports one failed project addition when the chosen folder disappears (图 0
   const card = await newTreeCard(page)
   await chooseProject(page, card)
   rmdirSync(join(sandbox.home, 'code', PROJECT_FOLDER))
-  await page.getByRole('dialog').getByRole('button', { name: '打开' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '添加项目' }).click()
   const notice = card.getByRole('alert')
   await expect.poll(() => notice.count()).toBe(1)
   expect(await notice.textContent()).toContain('没能添加这个目录：找不到这个目录')
