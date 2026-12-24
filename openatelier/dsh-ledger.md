@@ -33,6 +33,7 @@
 | 1224-keys-D1 | `packages/client/shortcuts/tests/service.client.spec.ts` | 快捷键服务：命令和固定操作写明归哪一组、排第几，能列鼠标手势；一次写入就把别的命令的键拿过来；跟默认一样的键不算改过；能查默认键、重新读、打开配置文件；浏览器占着的 ⇧⌘N、T、W 不让绑 |
 | 1224-keys-D1 | `packages/client/ui-approval/src/client/index.ts` | 批准的两个固定键归进快捷键页的“对话”一组，名字写明是批准 |
 | 1224-keys-D1 | `packages/client/ui-approval/src/client/locales.ts` | 批准的两个固定键归进快捷键页的“对话”一组，名字写明是批准 |
+| 1224-keys-D1 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 批准的两个固定键归进快捷键页的“对话”一组，名字写明是批准 |
 | 1224-keys-D1 | `packages/client/ui-conversation/src/client/apply.ts` | 发送、停止这些固定操作归进快捷键页的“对话”一组，名字写成大白话 |
 | 1224-keys-D1 | `packages/client/ui-conversation/src/client/locales.ts` | 发送、停止这些固定操作归进快捷键页的“对话”一组，名字写成大白话 |
 | 1224-keys-D1 | `packages/client/ui-open-in-app/src/client/index.ts` | “在本地打开”归进快捷键页的“对话”一组 |
@@ -1907,6 +1908,7 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-keys-D4 | `tsconfig.base.json` | 设置页共用件 `@openatelier/settings/client/parts` 指到源码 |
 | 1224-keys-D2 | `tsconfig.base.json` | 加快捷键页 `@openatelier/settings-shortcuts` 的源码路径 |
 | 1224-keys-D2 | `tsconfig.client.json` | 引新包 `packages/oa/settings-shortcuts` |
 | 1224-keys-D2 | `apps/desktop-host/package.json` | 桌面宿主依赖快捷键页的插件 |
