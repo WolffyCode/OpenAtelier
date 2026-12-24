@@ -1,5 +1,5 @@
 import { parsePluginOperationRecord } from '@deepseek-ai/dsh-plugin-manager/diagnostic'
-import type { DesktopHostProcessOptions } from '../src/host-process.ts'
+import type { DesktopHostProcessOptions, DesktopQuitInspection } from '../src/host-process.ts'
 import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from '../src/windows-layout.ts'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -169,7 +169,7 @@ const harness = await vi.hoisted(async () => {
   }
   class FakeHost {
     readonly updateTasks = vi.fn(async (_action: 'inspect' | 'lock' | 'unlock') => false)
-    readonly inspectQuit = vi.fn(async () => ({ activeTasks: false, scheduledTasks: false }))
+    readonly inspectQuit = vi.fn(async (): Promise<DesktopQuitInspection> => ({ activeTasks: false, scheduledTasks: false }))
     url = 'http://127.0.0.1:3080/'
     fetch = vi.fn(async () => Response.json({ hasApiKey: true, writable: true, localePreference: null, themePreference: 'system' }))
     readonly ready = deferred()
@@ -199,6 +199,11 @@ const harness = await vi.hoisted(async () => {
     setAboutPanelOptions: vi.fn<(options: Electron.AboutPanelOptionsOptions) => void>(),
     requestSingleInstanceLock: () => true,
     setAsDefaultProtocolClient: vi.fn(),
+    loginItem: { openAtLogin: false, wasOpenedAtLogin: false, status: 'not-registered' },
+    getLoginItemSettings: () => app.loginItem,
+    setLoginItemSettings: vi.fn(({ openAtLogin }: { openAtLogin: boolean }) => {
+      app.loginItem = { ...app.loginItem, openAtLogin, status: openAtLogin ? 'enabled' : 'not-registered' }
+    }),
     exit: vi.fn(),
     relaunch: vi.fn(),
     focus: vi.fn(),
@@ -224,7 +229,7 @@ const harness = await vi.hoisted(async () => {
   const trays: FakeTray[] = []
   class FakeTray extends EventEmitter {
     readonly setToolTip = vi.fn()
-    readonly setContextMenu = vi.fn()
+    readonly popUpContextMenu = vi.fn()
     readonly destroy = vi.fn()
     constructor(readonly image: unknown) { super(); trays.push(this) }
   }
@@ -295,6 +300,7 @@ const harness = await vi.hoisted(async () => {
       shellDialog.isOpen = false
       powerMonitor.removeAllListeners()
       app.isPackaged = true
+      app.loginItem = { openAtLogin: false, wasOpenedAtLogin: false, status: 'not-registered' }
       windowFailure = undefined
       pluginsEnabled = false
       closeWindowsOnQuit = false
@@ -354,7 +360,7 @@ vi.mock('electron', () => ({
   protocol: { registerSchemesAsPrivileged: vi.fn(), handle: harness.protocolHandle },
   powerMonitor: harness.powerMonitor,
   Tray: harness.FakeTray,
-  nativeImage: { createFromPath: (path: string) => ({ path }) },
+  nativeImage: { createFromPath: (path: string) => ({ path, setTemplateImage: () => {} }) },
 }))
 vi.mock('../src/background-notice.ts', () => ({ DesktopBackgroundNotice: class {
   constructor(options: { markerPath: string }) { harness.backgroundNotice.markerPath = options.markerPath }
@@ -1952,7 +1958,7 @@ describe('desktop main startup', () => {
     const host = await readyWorkspace()
     const window = harness.windows[0]!
     expect(harness.trays).toHaveLength(1)
-    expect(harness.trays[0]!.image).toEqual({ path: join('desktop-test-resources', 'tray.ico') })
+    expect(harness.trays[0]!.image).toMatchObject({ path: join('desktop-test-resources', 'tray.ico') })
     expect(harness.backgroundNotice.markerPath).toBe(join(harness.app.getPath('userData'), 'background-close-confirmed'))
     window.show.mockClear()
     window.close()
@@ -1967,9 +1973,9 @@ describe('desktop main startup', () => {
     harness.app.emit('second-instance')
     expect(window.show).toHaveBeenCalledTimes(2)
     // Locale changes relabel the tray together with the application menu.
-    const relabels = harness.trays[0]!.setContextMenu.mock.calls.length
+    const relabels = harness.trays[0]!.setToolTip.mock.calls.length
     harness.ipcOn.mock.calls.find(call => call[0] === DESKTOP_IPC.localeChanged)![1]({ sender: window.webContents, senderFrame: window.webContents.mainFrame }, 'zh')
-    expect(harness.trays[0]!.setContextMenu.mock.calls.length).toBe(relabels + 1)
+    expect(harness.trays[0]!.setToolTip.mock.calls.length).toBe(relabels + 1)
   })
 
   it('hides a macOS owner with a mandatory view without quitting or stopping the Host', async () => {
@@ -2020,7 +2026,7 @@ describe('desktop main startup', () => {
     vi.stubGlobal('process', { ...process, platform: 'darwin', arch: 'arm64', resourcesPath: 'desktop-test-resources' })
     await readyWorkspace()
     const window = harness.windows[0]!
-    expect(harness.trays).toHaveLength(0)
+    expect(harness.trays[0]!.image).toMatchObject({ path: join('desktop-test-resources', 'menuBarTemplate.png') })
     window.fullscreen = true
     window.close()
     expect(window.setFullScreen).toHaveBeenCalledWith(false)
@@ -2031,6 +2037,55 @@ describe('desktop main startup', () => {
     expect(window.show).toHaveBeenCalledOnce()
     harness.app.emit('activate', {}, true)
     expect(window.show).toHaveBeenCalledOnce()
+  })
+
+  it('quits on close once the user no longer wants it running, asking first, and takes the icon away', async () => {
+    vi.stubGlobal('process', { ...process, platform: 'darwin', arch: 'arm64', resourcesPath: 'desktop-test-resources' })
+    const host = await readyWorkspace()
+    const window = harness.windows[0]!
+    await invoke(DESKTOP_IPC.backgroundSetKeepsRunning, 'app', false)
+    expect(harness.trays[0]!.destroy).toHaveBeenCalledOnce()
+    expect(window.webContents.send).toHaveBeenCalledWith(DESKTOP_IPC.backgroundChanged, { openAtLogin: 'off', keepsRunning: false })
+    expect(JSON.parse(readFileSync(join(harness.app.getPath('userData'), 'desktop', 'settings.json'), 'utf8')))
+      .toMatchObject({ background: { keepsRunning: false } })
+    host.inspectQuit.mockResolvedValue({ activeTasks: true, scheduledTasks: false })
+    harness.dialog.showMessageBox.mockResolvedValue({ response: 1, checkboxChecked: false })
+    window.close()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(harness.dialog.showMessageBox).toHaveBeenCalledOnce()
+    expect(window.hide).not.toHaveBeenCalled()
+    expect(host.stop).not.toHaveBeenCalled()
+    harness.dialog.showMessageBox.mockResolvedValue({ response: 0, checkboxChecked: false })
+    window.close()
+    await vi.advanceTimersByTimeAsync(0)
+    await host.stopping.promise
+    host.exited.resolve()
+    await harness.quitCompleted.promise
+    expect(harness.trays).toHaveLength(1)
+  })
+
+  it('shows no window when the system opened it at login, until the icon is asked for one', async () => {
+    vi.stubGlobal('process', { ...process, platform: 'darwin', arch: 'arm64', resourcesPath: 'desktop-test-resources' })
+    harness.app.loginItem = { openAtLogin: true, wasOpenedAtLogin: true, status: 'enabled' }
+    await readyWorkspace()
+    await vi.advanceTimersByTimeAsync(0)
+    const window = harness.windows[0]!
+    expect(window.show).not.toHaveBeenCalled()
+    expect(await invoke(DESKTOP_IPC.backgroundGet, 'app')).toEqual({ openAtLogin: 'on', keepsRunning: true })
+    harness.app.emit('activate', {}, false)
+    expect(window.show).toHaveBeenCalledOnce()
+  })
+
+  it('follows the login list when the user comes back from the system settings', async () => {
+    vi.stubGlobal('process', { ...process, platform: 'darwin', arch: 'arm64', resourcesPath: 'desktop-test-resources' })
+    await readyWorkspace()
+    const window = harness.windows[0]!
+    await invoke(DESKTOP_IPC.backgroundSetOpenAtLogin, 'app', true)
+    harness.app.loginItem = { ...harness.app.loginItem, openAtLogin: false, status: 'requires-approval' }
+    window.emit('focus')
+    expect(window.webContents.send).toHaveBeenLastCalledWith(DESKTOP_IPC.backgroundChanged, { openAtLogin: 'needs-approval', keepsRunning: true })
+    await invoke(DESKTOP_IPC.backgroundOpenLoginItems, 'app')
+    expect(harness.openExternal).toHaveBeenCalledWith('x-apple.systempreferences:com.apple.LoginItems-Settings.extension')
   })
 
   it('skips the confirmation during a macOS shutdown but asks again once a cancelled shutdown returns focus', async () => {

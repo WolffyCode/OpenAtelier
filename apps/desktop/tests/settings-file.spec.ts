@@ -23,6 +23,23 @@ async function fixture(raw?: string) {
   return { root, file }
 }
 
+it('stores running without a window beside everything else in the document', async () => {
+  const { root, file } = await fixture('{"version":"1","updates":{"channel":"stable"},"background":{"other":1},"custom":true}')
+  expect((await readDesktopSettings(root)).background).toEqual({ keepsRunning: true })
+  await file.saveBackground({ keepsRunning: false })
+  expect(JSON.parse(await readFile(file.path, 'utf8'))).toEqual({
+    version: '1', updates: { channel: 'stable' }, background: { other: 1, keepsRunning: false }, custom: true,
+  })
+  expect((await readDesktopSettings(root)).background).toEqual({ keepsRunning: false })
+})
+
+it('keeps running without a window when its stored choice is unreadable, and still reads the rest', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const { root } = await fixture('{"version":"1","updates":{"allowTestAuthPopupWindow":true},"background":{"keepsRunning":"no"}}')
+  expect(await readDesktopSettings(root)).toEqual({ updates: { allowTestAuthPopupWindow: true }, background: { keepsRunning: true } })
+  expect(console.warn).toHaveBeenCalledOnce()
+})
+
 it('distinguishes missing files from absent fields without creating a file during reads', async () => {
   const { file } = await fixture()
   expect(await file.read()).toEqual({ kind: 'missing' })

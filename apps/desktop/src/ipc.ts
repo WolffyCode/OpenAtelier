@@ -6,6 +6,7 @@ import type { DesktopChannelBridge, DesktopChannelState } from '@deepseek-ai/dsh
 import type { DesktopKeyboardApi, DesktopShortcutsApi } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { DesktopBrowserBridge } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
+import type { DesktopBackgroundBridge } from '@openatelier/settings-general/types'
 import type { DesktopFileDrag } from '@deepseek-ai/dsh-util-file-drag'
 import type { SharedTextureClientExport } from '@deepseek-ai/dsh-shared-texture/types'
 
@@ -21,6 +22,11 @@ export const DESKTOP_IPC = {
   shortcutsRecording: 'dsh-desktop:shortcuts-recording',
   shortcutsOpenFile: 'dsh-desktop:shortcuts-open-file',
   boot: 'dsh-desktop:boot',
+  backgroundGet: 'dsh-desktop:background-get',
+  backgroundSetOpenAtLogin: 'dsh-desktop:background-set-open-at-login',
+  backgroundSetKeepsRunning: 'dsh-desktop:background-set-keeps-running',
+  backgroundOpenLoginItems: 'dsh-desktop:background-open-login-items',
+  backgroundChanged: 'dsh-desktop:background-changed',
   enterWorkspace: 'dsh-desktop:enter-workspace',
   onboardingActive: 'dsh-desktop:onboarding-active',
   onboardingApiKey: 'dsh-desktop:onboarding-api-key',
@@ -106,6 +112,8 @@ export interface DshDesktopProductApi {
   readonly fileActions: DesktopFileActions
   readonly protocolVersion: 1
   readonly browser: DesktopBrowserBridge
+  /** What the application does without a window. */
+  readonly background: DesktopBackgroundBridge
   readonly fileDrag: DesktopFileDrag
   /** Files of the computer between a file tree and other programs. */
   readonly hostFiles: {

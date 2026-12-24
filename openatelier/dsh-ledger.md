@@ -8,6 +8,27 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-general-D2 | `apps/desktop-host/src/quit-inspection.ts` | 退出前的查询带上有几个对话在跑，给菜单栏图标用 |
+| 1224-general-D2 | `apps/desktop-host/src/update-tasks.ts` | 查有没有任务在跑挪到 `@openatelier/power`，网页版也能用 |
+| 1224-general-D2 | `apps/desktop-host/tests/quit-inspection.spec.ts` | 退出前的查询带上有几个对话在跑，给菜单栏图标用 |
+| 1224-general-D2 | `apps/desktop/README.i18n.yaml` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/README.md` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/README.zh.md` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/scripts/electron-builder-config.mjs` | Mac 包带上菜单栏图标 |
+| 1224-general-D2 | `apps/desktop/src/background.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/src/host-process.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/src/ipc.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/src/locale.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/src/main.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/src/preload-app.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/src/settings-file.ts` | 桌面版的设置文件多存一项“关掉窗口后继续在后台运行” |
+| 1224-general-D2 | `apps/desktop/src/settings.ts` | 桌面版的设置文件多存一项“关掉窗口后继续在后台运行” |
+| 1224-general-D2 | `apps/desktop/src/tray.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/tests/background.spec.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/tests/main-startup.spec.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/tests/settings-file.spec.ts` | 桌面版的设置文件多存一项“关掉窗口后继续在后台运行” |
+| 1224-general-D2 | `apps/desktop/tests/settings.spec.ts` | 桌面版的设置文件多存一项“关掉窗口后继续在后台运行” |
+| 1224-general-D2 | `apps/desktop/tests/tray.spec.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
 | 1224-general-D1 | `apps/web/tests/bonus-notice.e2e.ts` | 用例和快照跟上“简体中文” |
 | 1224-general-D1 | `apps/web/tests/desktop-locale.e2e.ts` | 用例和快照跟上“简体中文” |
 | 1224-general-D1 | `apps/web/tests/expected/desktop-locale/automatic.expected.md` | 用例和快照跟上“简体中文” |

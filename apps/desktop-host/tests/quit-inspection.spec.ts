@@ -8,7 +8,7 @@ import { InterruptibleActivityRegistry } from '@deepseek-ai/dsh-workspace/interr
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installDesktopQuitInspection } from '../src/quit-inspection.ts'
 
-type AgentState = { id: SessionId; status: 'idle' | 'running'; inbox: { nextTurn: object[]; nextStep: object[] } }
+type AgentState = { id: SessionId; status: 'idle' | 'running'; session: { header: object }; inbox: { nextTurn: object[]; nextStep: object[] } }
 
 let ctx: Context
 let inspect: ReturnType<typeof installDesktopQuitInspection>
@@ -43,7 +43,7 @@ class RosterOnlyJobRegistry extends JobRegistry {
 }
 
 function agent(id: string, status: 'idle' | 'running' = 'idle'): AgentState {
-  return { id: brandString<SessionId>(id), status, inbox: { nextTurn: [], nextStep: [] } }
+  return { id: brandString<SessionId>(id), status, session: { header: {} }, inbox: { nextTurn: [], nextStep: [] } }
 }
 
 beforeEach(() => {
@@ -66,7 +66,7 @@ describe('Desktop Host quit inspection', () => {
   it('reports neither active nor scheduled work for idle loaded sessions', async () => {
     agents.push(agent('quiet'))
     activity.set(brandString<SessionId>('quiet'), [{ kind: 'turn' }])
-    expect(await inspect()).toEqual({ activeTasks: false, scheduledTasks: false })
+    expect(await inspect()).toMatchObject({ activeTasks: false, scheduledTasks: false })
   })
 
   it.each(['running', 'nextTurn', 'nextStep', 'job'] as const)('counts %s work with the same rule as the update restart check', async (kind) => {
@@ -75,7 +75,7 @@ describe('Desktop Host quit inspection', () => {
     else if (kind === 'job') jobs.set(owner.id, ['stopping'])
     else owner.inbox[kind].push({ queued: true })
     agents.push(owner)
-    expect(await inspect()).toEqual({ activeTasks: true, scheduledTasks: false })
+    expect(await inspect()).toMatchObject({ activeTasks: true, scheduledTasks: false })
   })
 
   it('counts an armed schedule family in any loaded session and stops at the first one', async () => {
@@ -83,14 +83,14 @@ describe('Desktop Host quit inspection', () => {
     ctx.on('workspace/session-activity', async ({ sessionId }, next) => { asked.push(sessionId); return next() })
     agents.push(agent('first'), agent('second'), agent('third'))
     activity.set(brandString<SessionId>('second'), [{ kind: 'schedule', items: [{ id: 'reminder-1', label: 'stand-up' }] }])
-    expect(await inspect()).toEqual({ activeTasks: false, scheduledTasks: true })
+    expect(await inspect()).toMatchObject({ activeTasks: false, scheduledTasks: true })
     expect(asked).toEqual([brandString<SessionId>('first'), brandString<SessionId>('second')])
   })
 
   it('reports both when a running session also holds a reminder', async () => {
     agents.push(agent('both', 'running'))
     activity.set(brandString<SessionId>('both'), [{ kind: 'job', items: [{ id: 'bash-1' }] }, { kind: 'schedule', items: [{ id: 'reminder-2' }] }])
-    expect(await inspect()).toEqual({ activeTasks: true, scheduledTasks: true })
+    expect(await inspect()).toMatchObject({ activeTasks: true, scheduledTasks: true })
   })
 
   it.each(['active', 'unknown'] as const)('counts registered interruptible work reporting %s', async (answer) => {
@@ -101,6 +101,13 @@ describe('Desktop Host quit inspection', () => {
       thaw: () => {},
       stop: () => Promise.resolve({ kind: 'stopped' }),
     })
+    expect(await inspect()).toMatchObject({ activeTasks: true, scheduledTasks: false })
+  })
+
+  it('counts running conversations for the tray, and leaves the count out when nobody can tell', async () => {
+    agents.push(agent('busy', 'running'), agent('quiet'))
+    expect((await inspect()).runningChats).toBe(1)
+    ctx.provide('oaPaseoRuntime' as never, { countWorking: () => Promise.reject(new Error('gone')) } as never)
     expect(await inspect()).toEqual({ activeTasks: true, scheduledTasks: false })
   })
 
@@ -112,7 +119,7 @@ describe('Desktop Host quit inspection', () => {
   })
 
   it('refuses inspection after disposal', async () => {
-    expect(await inspect()).toEqual({ activeTasks: false, scheduledTasks: false })
+    expect(await inspect()).toMatchObject({ activeTasks: false, scheduledTasks: false })
     await ctx.fiber.dispose()
     await expect(inspect()).rejects.toThrow('Host is stopping')
   })

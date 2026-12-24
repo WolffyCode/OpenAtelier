@@ -176,8 +176,11 @@ export function createElectronBuilderConfig(
     extraResources: [
       { from: buildPaths.runtime, to: 'runtime' },
       { from: fileURLToPath(new URL(`../${identity.icon}`, import.meta.url)), to: 'icon.png' },
-      // Windows tray bitmaps; macOS keeps the Dock and ships no menu bar icon.
+      // Windows tray bitmaps, and the macOS menu bar icon at both scales.
       ...(packagesWindows ? [{ from: fileURLToPath(new URL('../resources/tray-windows.ico', import.meta.url)), to: 'tray.ico' }] : []),
+      ...(packagesMacOS ? ['menuBarTemplate.png', 'menuBarTemplate@2x.png'].map(name => ({
+        from: fileURLToPath(new URL(`../oa-icons/menu-bar/${name}`, import.meta.url)), to: name,
+      })) : []),
     ],
     mac: {
       bundleVersion: buildVersion,
