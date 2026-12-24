@@ -38,7 +38,7 @@ it('keeps a single skill under its name, apart from the directory it came from',
   const copy = join(root, 'copies/skills/notes/SKILL.md')
   expect(readFileSync(copy, 'utf8')).toContain('Sort them.')
   write('mine/notes/SKILL.md', skill('Now with !`date`'))
-  expect((await shown(extensions)).skills).toMatchObject([{ id, name: 'notes', status: 'ready', hasUpdate: true, runs: [] }])
+  expect((await shown(extensions)).skills).toMatchObject([{ id, name: 'notes', directory: dirname(copy), status: 'ready', hasUpdate: true, runs: [] }])
   await expect(extensions.addSkill(path, preview.fingerprint)).rejects.toMatchObject({ code: 'oa/stale' })
   const again = await extensions.inspectSkill(path)
   expect(again.runs).toEqual([{ kind: 'command', name: 'notes', command: 'date' }])
@@ -70,7 +70,11 @@ it('adds a plugin of a market turned off, and shows a newer version that runs so
   const first = await extensions.adoptPackage({ kind: 'plugin', directory, market: origin('kit') })
   if (first.kind !== 'added') throw new Error(first.kind)
   const id = first.id as PluginId
-  expect((await shown(extensions)).plugins).toMatchObject([{ id, name: 'kit', enabled: false, status: 'ready', market: { entryId: 'kit' }, contents: { skills: [{ name: 'tidy' }] } }])
+  const { plugins: [kit], places } = await shown(extensions)
+  expect(places).toEqual({ plugin: join(root, 'copies/plugins'), skill: join(root, 'copies/skills'), mcp: join(root, 'copies/extensions.json') })
+  expect(kit?.directory.startsWith(places.plugin)).toBe(true)
+  expect(existsSync(join(kit?.directory ?? '', 'skills/tidy/SKILL.md'))).toBe(true)
+  expect([kit]).toMatchObject([{ id, name: 'kit', enabled: false, status: 'ready', market: { entryId: 'kit' }, contents: { skills: [{ name: 'tidy' }] } }])
   expect(extensions.added()).toEqual([{ id, kind: 'plugin', market: origin('kit') }])
   await extensions.setPluginEnabled(id, true)
   // Other words run nothing new.
@@ -132,7 +136,7 @@ it('shows a skill whose copy is gone as missing, and takes it from the market ag
   const added = await extensions.adoptPackage(fetched)
   const id = (added.kind === 'added' ? added.id : '') as SkillId
   rmSync(join(root, 'copies/skills'), { recursive: true })
-  expect((await shown(extensions)).skills).toMatchObject([{ id, status: 'missing', description: 'About notes' }])
+  expect((await shown(extensions)).skills).toMatchObject([{ id, status: 'missing', directory: join(root, 'copies/skills/notes'), description: 'About notes' }])
   expect(await extensions.adoptPackage({ ...fetched, replaces: id })).toEqual({ kind: 'added', id })
   expect((await shown(extensions)).skills).toMatchObject([{ id, status: 'ready' }])
 })

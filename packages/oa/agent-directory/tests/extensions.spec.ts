@@ -108,7 +108,7 @@ it('carries what is enabled unless the user chose, and shows every change', asyn
   expect(carried).toEqual({ pluginIds: [], mcpServerIds: [] })
   expect((await extensions.resolve(carried)).instructions).toBe('Answer briefly.')
   await extensions.removePlugin(id)
-  await expect.poll(() => states.at(-1)).toEqual({ plugins: [], skills: [], mcpServers: [], instructions: 'Answer briefly.' })
+  await expect.poll(() => states.at(-1)).toMatchObject({ plugins: [], skills: [], mcpServers: [], instructions: 'Answer briefly.' })
   await expect(extensions.setPluginEnabled(brandString<PluginId>('gone'), true)).rejects.toThrow(fails('not-found'))
   controller.abort()
   await reading

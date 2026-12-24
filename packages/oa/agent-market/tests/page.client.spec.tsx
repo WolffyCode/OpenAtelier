@@ -15,6 +15,8 @@ import type { AgentMarketState, MarketItem, MarketSource, ServerPage, SourceResu
 
 vi.mock('@openatelier/agent-market/remote', () => ({ default: {} }))
 
+const PLACES = { plugin: '/data/oa/plugins', skill: '/data/oa/skills', mcp: '/data/oa/contract/extensions.json' }
+
 /** Everything watched counts as near what is seen. */
 class NearObserver {
   constructor(private readonly report: IntersectionObserverCallback) {}
@@ -45,7 +47,7 @@ const contents = { skills: [], commands: [{ name: 'tidy', description: '' }], ag
 
 function pluginOf(id: string, more: object = {}): PluginEntry {
   return {
-    id, name: id, enabled: false, status: 'ready', description: '', market: origin('shop', id), contents, runs: [],
+    id, name: id, directory: `${PLACES.plugin}/${id}/f/${id}`, enabled: false, status: 'ready', description: '', market: origin('shop', id), contents, runs: [],
     reach: AGENTS.map(agent => ({ agentId: agent.id, parts: [{ part: 'commands', support: agent.id === 'Claude' ? 'native' : 'unsupported' }] })), ...more,
   } as never
 }
@@ -89,7 +91,7 @@ async function openPage({ state, items = {}, added, page = SETTINGS_PAGES.agentM
   ctx.provide('locale', locale)
   slots.installLocale(locale)
   const market = streamOf({ type: 'baseline', value: { sources: [], removedSources: [], isChecking: false, jobs: [], news: [], ...state } } as never)
-  const kept = (more: Partial<ExtensionState> = {}): ExtensionState => ({ plugins: [], skills: [], mcpServers: [], instructions: '', ...more })
+  const kept = (more: Partial<ExtensionState> = {}): ExtensionState => ({ plugins: [], skills: [], mcpServers: [], places: PLACES, instructions: '', ...more })
   const library = streamOf(kept(added))
   const answer = <Value,>(value: Value) => Promise.resolve({ ok: true as const, value })
   const done = () => answer(undefined)
@@ -234,6 +236,38 @@ it('puts what needs the user first, and does the one thing there is to do', asyn
   fireEvent.change(within(box).getByLabelText(/KEY/u), { target: { value: 'k-1' } })
   press('Save', box)
   expect(fillMcpServer).toHaveBeenCalledExactlyOnceWith('host', 'needy', { KEY: 'k-1' })
+})
+
+it('writes the whole path something is kept at, or goes to, and copies it', async () => {
+  const writeText = vi.fn((_text: string) => Promise.resolve())
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  onTestFinished(() => { Reflect.deleteProperty(navigator, 'clipboard') })
+  const skill = { id: 'pdf', name: 'pdf', directory: `${PLACES.skill}/pdf`, status: 'ready', description: '', market: origin('skills', 'pdf'), runs: [] }
+  const { inspectSkill } = await openPage({ ...SHOP, added: { plugins: [pluginOf('kit')], skills: [skill as never], mcpServers: [serverOf('one', { market: origin('registry', 'io.x/one') })] } })
+  const placeIn = (title: string): string | null | undefined => {
+    const dialog = screen.getByRole('dialog', { name: title })
+    const place = within(dialog).getByRole('button', { name: 'Copy path' }).closest('dd')?.querySelector('code')?.textContent
+    press('Close', dialog.querySelector('footer')!)
+    return place
+  }
+  press('kit', card('shop/kit'))
+  expect(placeIn('kit')).toBe('/data/oa/plugins/kit/f/kit')
+  press('pdf', card('skills/pdf'))
+  expect(placeIn('pdf')).toBe('/data/oa/skills/pdf')
+  press('one', card('registry/io.x/one'))
+  expect(placeIn('one')).toBe('/data/oa/contract/extensions.json')
+  // Not there yet: the directory it goes to.
+  press('lsp', card('shop/lsp'))
+  const dialog = screen.getByRole('dialog', { name: 'lsp' })
+  expect(dialog.textContent).toContain('Kept in/data/oa/plugins')
+  press('Copy path', dialog)
+  expect(writeText).toHaveBeenCalledExactlyOnceWith('/data/oa/plugins')
+  expect(await screen.findByText('Path copied')).toBeTruthy()
+  press('Cancel', dialog.querySelector('footer')!)
+  inspectSkill.mockResolvedValue({ ok: true, value: { name: 'notes', description: '', path: '/work/notes', fingerprint: 'f', runs: [] } })
+  press('Add')
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Import skills from this computer…' }))
+  expect((await screen.findByRole('dialog', { name: 'notes' })).textContent).toContain('Kept in/data/oa/skills')
 })
 
 it('asks before removing, and says what goes', async () => {

@@ -130,6 +130,8 @@ export interface PluginEntry {
   readonly description: string
   /** Absolute directory on the Host it was added from; absent for one from a market. */
   readonly path?: string
+  /** Absolute directory on the Host of the copy; where it should be while it is missing. */
+  readonly directory: string
   readonly market?: MarketOrigin
   /** While it is off no agent starts with it, those of Sessions that were created with it included. It is off when added. */
   readonly enabled: boolean
@@ -146,7 +148,7 @@ export interface PluginEntry {
 }
 
 /** A single skill. OpenAtelier keeps a copy of it. No agent is given single skills yet. */
-export interface SkillEntry extends Pick<PluginEntry, 'path' | 'market' | 'status' | 'hasUpdate' | 'problem' | 'runs' | 'allows'> {
+export interface SkillEntry extends Pick<PluginEntry, 'path' | 'directory' | 'market' | 'status' | 'hasUpdate' | 'problem' | 'runs' | 'allows'> {
   readonly id: SkillId
   readonly name: string
   readonly description: string
@@ -198,11 +200,15 @@ export interface McpServerInput {
   readonly transport: McpTransport<{ readonly name: string; readonly secret: boolean; readonly value?: string }>
 }
 
+/** Absolute paths on the Host: the directories that hold the copies of all plugins and skills, and the file with the MCP servers. */
+export interface ExtensionPlaces { readonly plugin: string; readonly skill: string; readonly mcp: string }
+
 /** Everything OpenAtelier keeps for agents on one Host, replaced as a whole on every change. */
 export interface ExtensionState {
   readonly plugins: readonly PluginEntry[]
   readonly skills: readonly SkillEntry[]
   readonly mcpServers: readonly McpServerEntry[]
+  readonly places: ExtensionPlaces
   /** Text given to every agent in addition to its own instruction files, as it is when the agent starts. Empty when unset. */
   readonly instructions: string
 }

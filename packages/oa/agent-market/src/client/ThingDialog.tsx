@@ -105,6 +105,12 @@ function Facts({ facts }: { readonly facts: readonly (readonly [string, ReactNod
   </dl>
 }
 
+/** Where something is, or goes, on the Host. */
+function Place({ path, model, t }: Pick<PartProps, 'model' | 't'> & { readonly path: string }) {
+  const copy = useCallback((): void => { void model.copyPath(path) }, [model, path])
+  return <><code>{path}</code><SettingsTextButton aria-label={t('path.copy.about')} onClick={copy}>{t('path.copy')}</SettingsTextButton></>
+}
+
 /** One value a server needs. A secret one is dotted until the user wants to see it. */
 function Need({ need: { name, isSecret, description }, value, onWrite, t }: {
   readonly need: McpNeed
@@ -205,6 +211,7 @@ export function ThingDialog({ thing, view, model, t }: PartProps & { readonly th
     return <SettingsButton isPrimary disabled={isAway} onClick={agree}>{t('update')}</SettingsButton>
   }
   const server = added?.server
+  const place = added?.keptIn ?? view.places?.[thing.kind]
   return <SettingsDialog label={title} className={css.box} style={colorStyle(thing)} closeLabel={t('close')} onClose={model.close}>
     <Head title={title} detail={`${t(`kind.${thing.kind}`)} · ${whereFrom(thing, view, t)}`}><ThingIcon thing={thing} model={model} /></Head>
     <div className={css.body}>
@@ -223,7 +230,7 @@ export function ThingDialog({ thing, view, model, t }: PartProps & { readonly th
         page === undefined ? undefined : [t('fact.page'), <code key="page"><SettingsLink href={page}>{shortAddress(page)}</SettingsLink></code>],
         author === undefined ? undefined : [t('fact.author'), <span key="author">{author}<small>{t('fact.author.unchecked')}</small></span>],
         versionWords(thing, t) === undefined ? undefined : [t('fact.version'), <code key="version">{versionWords(thing, t)}</code>],
-        [t(added === undefined ? 'fact.goesTo' : 'fact.keptIn'), t('fact.place')],
+        place === undefined ? undefined : [t(added === undefined ? 'fact.goesTo' : 'fact.keptIn'), <Place key="place" path={place} model={model} t={t} />],
       ]} />
     </div>
     <footer className={css.foot}>
@@ -254,6 +261,7 @@ export function DirectoryDialog({ opened, view, model, t }: Omit<PartProps, 'lan
   const thing = thingIn(opened)
   const copy = useCallback((): void => { void model.copyOpened() }, [model])
   const { name, description, runs, allows = [], path } = preview
+  const place = view.places?.[kind]
   return <SettingsDialog label={name} className={css.box} style={colorStyle(thing)} closeLabel={t('close')} onClose={model.close}>
     <Head title={name} detail={`${t(`kind.${kind}`)} · ${t('from.directory')}`}><ThingIcon thing={thing} model={model} /></Head>
     <div className={css.body}>
@@ -262,7 +270,10 @@ export function DirectoryDialog({ opened, view, model, t }: Omit<PartProps, 'lan
       <Note tone="warn" title={t(replaces === undefined ? 'copies' : 'copies.again')} text={t('copies.about')} />
       <Effects runs={runs} allows={allows} t={t} lines={opened.kind === 'plugin' ? partLines(opened.preview.contents, t) : []} />
       <Reached thing={thing} view={view} t={t} {...opened.kind === 'plugin' ? { read: opened.preview.reach } : {}} />
-      <Facts facts={[[t('fact.from'), <code key="path">{path}</code>], [t('fact.goesTo'), t('fact.place')]]} />
+      <Facts facts={[
+        [t('fact.from'), <code key="path">{path}</code>],
+        place === undefined ? undefined : [t('fact.goesTo'), <Place key="place" path={place} model={model} t={t} />],
+      ]} />
     </div>
     <footer className={css.foot}>
       <SettingsButton onClick={model.close}>{t('cancel')}</SettingsButton>

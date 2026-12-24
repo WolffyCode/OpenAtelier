@@ -514,6 +514,11 @@
   font: 12px/18px var(--ds-font-family-code);
 }
 
+.facts button {
+  margin-inline-start: 8px;
+  white-space: nowrap;
+}
+
 .facts small {
   margin-inline-start: 8px;
   color: var(--dsw-alias-label-tertiary);
