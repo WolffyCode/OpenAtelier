@@ -34,7 +34,7 @@ The last two need the desktop application, which exposes `window.dshDesktop.back
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-`GeneralModel` holds everything the page draws; `GeneralPage` draws its view with the parts of [`@openatelier/settings`](../settings/README.md). Switches show what is stored, so one that was not saved stays where it was, and the page offers to try again. The language changes before it is stored and changes back when the Host does not take it.
+`GeneralModel` holds everything the page draws; `GeneralPage` draws its view with the parts of [`@openatelier/settings`](../settings/README.md). The language and the first switch change before the Host has stored them and change back when it does not take them; the page then offers to try again. The switches of the desktop application show what it answers.
 
 While the Host is away the rows are inert and a notice says why.
 

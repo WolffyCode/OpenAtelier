@@ -93,7 +93,7 @@ it('changes the language at once, and follows the system again from the button a
   expect(screen.getByRole('button', { name: '界面语言: 简体中文' })).toBeDefined()
   expect(localeForm.set).toHaveBeenCalledWith('preference', 'zh')
   fireEvent.click(screen.getByRole('button', { name: '恢复默认：跟随系统' }))
-  expect(locale.getSnapshot()).toMatchObject({ active: 'en', system: 'en' })
+  expect(locale.getSnapshot().active).toBe('en')
   expect(localeForm.unset).toHaveBeenCalledWith('preference')
   expect(screen.queryByRole('button', { name: /Restore default/ })).toBeNull()
 })
@@ -122,6 +122,17 @@ it('keeps the computer of the backend awake, and says in a browser what only the
   expect(toggle(KEEP_AWAKE).getAttribute('aria-checked')).toBe('true')
   fireEvent.click(screen.getByRole('button', { name: 'Restore default: Off' }))
   expect(power.unset).toHaveBeenCalledWith('keepAwake')
+})
+
+it('shows the switch as it was pressed while the Host stores it, and as it was when that failed', async () => {
+  const { power } = await mountPage()
+  const stored = Promise.withResolvers<boolean>()
+  power.set.mockReturnValueOnce(stored.promise)
+  fireEvent.click(toggle(KEEP_AWAKE))
+  expect(toggle(KEEP_AWAKE).getAttribute('aria-checked')).toBe('true')
+  stored.resolve(false)
+  await screen.findByText(/Not saved/)
+  expect(toggle(KEEP_AWAKE).getAttribute('aria-checked')).toBe('false')
 })
 
 it('offers no switch where the computer cannot be kept awake', async () => {

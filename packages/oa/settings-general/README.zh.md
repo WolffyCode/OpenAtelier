@@ -34,7 +34,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`GeneralModel` 存着这一页画的所有东西，`GeneralPage` 用 [`@openatelier/settings`](../settings/README.zh.md) 的共用件画出来。开关显示的是存下的值，没存上就留在原位，并给出“再试一次”。语言先变再存，后台没收下就变回去。
+`GeneralModel` 存着这一页画的所有东西，`GeneralPage` 用 [`@openatelier/settings`](../settings/README.zh.md) 的共用件画出来。语言和第一个开关先变再存，后台没收下就变回去，并给出“再试一次”。桌面版的两个开关显示它答复的样子。
 
 后台断开时各行都不能动，上面写明原因。
 

@@ -40,7 +40,7 @@ export interface GeneralView {
 
 /** What the page reads and writes through. */
 export interface GeneralModelOptions {
-  readonly locale: Pick<LocaleRuntime, 'choose' | 'getSnapshot' | 'subscribe'>
+  readonly locale: Pick<LocaleRuntime, 'choose' | 'getSnapshot' | 'subscribe' | 'systemLocale'>
   readonly power: ConfigForm<PowerSettings>
   /** Ask the Host whether its computer can be kept awake. */
   readonly readCanKeepAwake: () => Promise<boolean>
@@ -56,6 +56,8 @@ export class GeneralModel {
   private readonly shown: SnapshotStore<GeneralView>
   private canKeepAwake: boolean | undefined
   private background: DesktopBackgroundState | undefined
+  /** What the user asked for while the Host stores it, which can take a second; the switch shows it at once. */
+  private askedKeepAwake: { readonly isOn: boolean } | undefined
   /** The change that was not made, to try again. */
   private failed: (() => Promise<boolean>) | undefined
 
@@ -100,11 +102,11 @@ export class GeneralModel {
 
   /** @param isOn - whether the Host's computer stays awake while work runs. */
   readonly setKeepAwake = (isOn: boolean): void => {
-    this.change(() => this.options.power.set('keepAwake', isOn))
+    this.storeKeepAwake(isOn, () => this.options.power.set('keepAwake', isOn))
   }
 
   /** Give the choice about staying awake back. */
-  readonly restoreKeepAwake = (): void => { this.change(() => this.options.power.unset('keepAwake')) }
+  readonly restoreKeepAwake = (): void => { this.storeKeepAwake(false, () => this.options.power.unset('keepAwake')) }
 
   /** @param isOn - whether the application opens at login. */
   readonly setOpenAtLogin = (isOn: boolean): void => { this.changeDesktop(desktop => desktop.setOpenAtLogin(isOn)) }
@@ -139,6 +141,23 @@ export class GeneralModel {
     }, (error: unknown) => { this.options.report('asking what the computer can do failed', error) })
   }
 
+  private storeKeepAwake(isOn: boolean, store: () => Promise<boolean>): void {
+    this.change(async () => {
+      const asked = { isOn }
+      this.askedKeepAwake = asked
+      this.refresh()
+      try {
+        return await store()
+      } finally {
+        // A later press shows its own answer.
+        if (this.askedKeepAwake === asked) {
+          this.askedKeepAwake = undefined
+          this.refresh()
+        }
+      }
+    })
+  }
+
   private changeDesktop(make: (desktop: DesktopBackgroundBridge) => Promise<void>): void {
     const { desktop } = this.options
     if (desktop === undefined) return
@@ -168,7 +187,8 @@ export class GeneralModel {
 
   private draw(): GeneralView {
     const { locale, link, desktop } = this.options
-    const { preference, system, locales } = locale.getSnapshot()
+    const { preference, locales } = locale.getSnapshot()
+    const system = locale.systemLocale()
     return {
       isOffline: link.getSnapshot().state !== 'connected',
       language: preference ?? FOLLOW_SYSTEM,
@@ -185,6 +205,7 @@ export class GeneralModel {
     const { status, value } = this.options.power.getSnapshot()
     if (this.canKeepAwake === false || status === 'unavailable') return 'unavailable'
     if (this.canKeepAwake === undefined || value === undefined) return 'unknown'
-    return value.keepAwake ? 'on' : 'off'
+    const isOn = this.askedKeepAwake?.isOn ?? value.keepAwake
+    return isOn ? 'on' : 'off'
   }
 }
