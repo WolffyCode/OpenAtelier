@@ -110,11 +110,11 @@ function Cover({ plugin, t }: Pick<CardProps, 'plugin' | 't'>) {
   const [isLoaded, setLoaded] = useState(false)
   const [isGone, setGone] = useState(false)
   const { preview, icon, category } = plugin
+  const hasPicture = preview !== undefined && !isGone
   return <div className={css.cover}>
-    {preview === undefined || isGone
-      ? <Icon name={icon.glyph} size={COVER_GLYPH} />
-      : <img src={preview} alt="" loading="lazy" width={380} height={200} data-loaded={isLoaded ? '' : undefined}
-        onLoad={() => { setLoaded(true) }} onError={() => { setGone(true) }} />}
+    {!hasPicture && <Icon name={icon.glyph} size={COVER_GLYPH} />}
+    {hasPicture && <img src={preview} alt="" loading="lazy" width={380} height={200} data-loaded={isLoaded ? '' : undefined}
+      onLoad={() => { setLoaded(true) }} onError={() => { setGone(true) }} />}
     <span className={css.badge}>{t(`category.${category}`)}</span>
   </div>
 }

@@ -10,7 +10,7 @@ import { SETTINGS_PAGES } from '@openatelier/settings/client/contract'
 import { PluginIconRegistry } from '@openatelier/ui-brand/client/plugin-icons'
 import type { InspectedPackage, MarketFrame, MarketPlugin, MarketState } from '../src/types.ts'
 import type { PageEntries } from '../src/client/failures.ts'
-import { apply, inject } from '../src/client/index.ts'
+import * as pluginMarket from '../src/client/index.ts'
 
 vi.mock('@openatelier/plugin-market/remote', () => ({ default: {} }))
 
@@ -74,7 +74,7 @@ async function openPage(state: Partial<MarketState>, page: string = SETTINGS_PAG
     inspect: vi.fn((_path: string): Promise<{ ok: true; value: InspectedPackage }> => Promise.resolve({ ok: true, value: noPlugin })),
   }
   vi.spyOn(remote, '$mount').mockResolvedValue(() => Promise.resolve())
-  remote.provideNamespaces({ oaPluginMarket: { ...asked, follow: host.follow } })
+  remote.provideNamespaces({ oaPluginMarket: { ...asked, follow: (signal: AbortSignal) => host.follow(signal) } })
   const icons = new PluginIconRegistry()
   const link = createSnapshotStore<HostLinkStatus>({ state: 'connected', since: 0 })
   const failures = createSnapshotStore<ReturnType<PageEntries['state']['getSnapshot']>>({ syncing: false, failures: [] })
@@ -90,7 +90,7 @@ async function openPage(state: Partial<MarketState>, page: string = SETTINGS_PAG
   ctx.provide('canvas', { countCardsOf: () => 2 } as never)
   ctx.provide('filePicker', { pick } as never)
   await runtime.declare({ 'oa.settings.page': { kind: 'keyed', scope: 'root' }, 'oa.settings.foot': { kind: 'keyed', scope: 'root' } })
-  await runtime.mount({ apply, inject })
+  await runtime.mount(pluginMarket)
   runtime.renderSlot('oa.settings.page', { hostId: 'host' as HostId, close: () => {} }, { entryKey: page })
   runtime.renderSlot('oa.settings.foot', {}, { entryKey: SETTINGS_PAGES.uiPluginsMarket })
   await waitFor(() => { expect(document.querySelector('[data-oa-plugin]')).not.toBeNull() })
