@@ -1120,10 +1120,13 @@ it('offers the commands of the agent before and after the start, and carries out
   await card.getByText('The key of MCP server tickets is gone').waitFor()
   await shoot(page, '46-key-missing')
   await card.getByRole('button', { name: 'Got it' }).click()
-  await say('/plugins')
-  await page.locator('[data-oa-extensions]').waitFor()
-  await page.keyboard.press('Escape')
-  await page.locator('[data-oa-extensions]').waitFor({ state: 'hidden' })
+  for (const [command, settingsPage] of [['/plugins', 'agent-plugins.installed'], ['/memory', 'models']] as const) {
+    await say(command)
+    const settings = page.locator(`[data-oa-settings-page="${settingsPage}"]`)
+    await settings.waitFor()
+    await page.keyboard.press('Escape')
+    await settings.waitFor({ state: 'detached' })
+  }
   await say('/rename The note')
   await card.getByText('The note', { exact: true }).first().waitFor()
   await say('/model large')

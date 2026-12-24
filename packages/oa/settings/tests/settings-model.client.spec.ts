@@ -74,6 +74,17 @@ it('unfolds the way to a page that is opened', () => {
   expect(tree()).toEqual([...SYSTEM, ...COMPONENTS, '主机'])
 })
 
+it('comes back as it was left, with the page shown still folded away', () => {
+  const { model, tree, current, view } = makeModel()
+  model.open(SETTINGS_PAGES.fonts)
+  model.toggle('page/appearance')
+  model.close()
+  model.open()
+  expect(view().pageId).toBe(SETTINGS_PAGES.fonts)
+  expect(tree()).not.toContain('··字体')
+  expect(current()).toEqual(['外观'])
+})
+
 it('finds names in folded groups with what they are under, and lists all again once one opens', () => {
   const { model, view, tree } = makeModel(['group/system'])
   model.open(SETTINGS_PAGES.chat)

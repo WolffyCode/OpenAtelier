@@ -110,14 +110,16 @@ export class SettingsModel {
   }
 
   /**
-   * Open the panel on a page and unfold the way to it.
+   * Open the panel on a page and unfold the way to it, or as it was left.
    * @param pageId - the page; the one shown last when left out.
    */
-  open(pageId: string = this.pageId): void {
+  open(pageId?: string): void {
     this.isOpen = true
-    this.pageId = pageId
     this.query = ''
-    this.unfoldTo(pageId)
+    if (pageId !== undefined) {
+      this.pageId = pageId
+      this.unfoldTo(pageId)
+    }
     this.refresh()
   }
 

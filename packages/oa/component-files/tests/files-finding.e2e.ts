@@ -152,6 +152,7 @@ it('lists files under others, tells of an item, and keeps what is chosen in the 
   await settings.getByRole('switch', { name: '显示隐藏文件' }).click()
   await shoot(page, '67-设置')
   await page.keyboard.press('Escape')
+  await settings.waitFor({ state: 'detached' })
   const second = await probe.openTree({ directory: project })
   await rowOf(cardOf(page, second.cardId), join(project, 'web')).waitFor({ timeout: ANSWER_TIMEOUT })
   expect(await rowOf(cardOf(page, second.cardId), join(project, '.gitignore')).count()).toBe(0)
