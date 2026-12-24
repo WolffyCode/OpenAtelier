@@ -1,11 +1,14 @@
 /*
  * The four bars (S11 1.2, 1.3): no fill and no line, the buttons sit on the canvas, which cuts cards off under the bars.
- * The top row is always 40 high.
+ * They are laid out on one grid (bar-grid.ts, whose variables the element around them carries): the middles of a side
+ * bar's buttons are --oa-bar-column from the window's edge, those of the top and bottom bar's --oa-bar-row, and one
+ * button is --oa-bar-gap from the next, around the corners too. The top row is always there. The bar editor's picture
+ * lays its bars out by these rules as well, on a smaller grid.
  */
 
 /*
  * Where the top row starts (S15 一、五): at 84, after the window buttons; in full screen the system takes them away and
- * the row starts at the left, at 12 (owner 2026-12-18). The canvas button's naming card grows from the canvas button,
+ * the row starts at the left, the canvas button's icon over the left bar's (owner 2026-12-24). The canvas button's naming card grows from the canvas button,
  * so it reads the same place; its menu is placed by the button's own box.
  */
 :global(html) {
@@ -15,11 +18,14 @@
 }
 
 :global(html[data-fullscreen]) {
-  --oa-top-row-start: 12px;
+  --oa-top-row-start: 8px;
 }
 
 .topRow,
 .bar {
+  /* From a window corner to the first button of a top or bottom bar, which is in the side bar's column. */
+  --bar-end: calc(var(--oa-bar-column) - var(--oa-bar-button) / 2);
+
   position: absolute;
   box-sizing: border-box;
   z-index: 1;
@@ -48,8 +54,8 @@
 .topRow {
   top: 0;
   left: var(--oa-top-row-start);
-  right: 8px;
-  height: 40px;
+  right: var(--bar-end);
+  height: calc(2 * var(--oa-bar-row));
   align-items: center;
   /* Going in and out of full screen, the row's left part slides over (S15 五). */
   transition: left 160ms var(--oa-ease);
@@ -60,21 +66,22 @@
 }
 
 .bar.bottom {
-  left: 8px;
-  right: 8px;
+  left: var(--bar-end);
+  right: var(--bar-end);
   bottom: 0;
-  height: 36px;
+  height: calc(2 * var(--oa-bar-row));
   align-items: center;
 }
 
 .bar.left,
 .bar.right {
-  top: 40px;
+  top: calc(2 * var(--oa-bar-row));
   bottom: var(--oa-bar-bottom);
-  width: 44px;
+  width: calc(2 * var(--oa-bar-column));
   flex-direction: column;
   align-items: center;
-  padding: 4px 0 8px;
+  /* Without a bottom bar the last button takes the corner's own cell. */
+  padding-bottom: max(0px, var(--oa-bar-gap) - var(--oa-bar-bottom));
 }
 
 .bar.left { left: 0; }
@@ -83,7 +90,7 @@
 .segment {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--oa-bar-gap);
 }
 
 .end { margin-left: auto; }
@@ -99,8 +106,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: var(--v-bar-button-size);
-  height: var(--v-bar-button-size);
+  width: var(--oa-bar-button);
+  height: var(--oa-bar-button);
   padding: 0;
   border: 0;
   border-radius: 6px;
@@ -128,10 +135,12 @@
   }
 }
 
+/* A step of the grid at least for each, so what is drawn lower (the zoom chip) leaves the next ones in place. */
 .bar.left .segment,
 .bar.right .segment {
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-auto-rows: minmax(var(--oa-bar-button), auto);
+  justify-items: center;
 }
 
 .bar.left .end,
@@ -145,7 +154,7 @@
   width: 1px;
   height: 16px;
   flex: none;
-  margin: 0 6px;
+  margin: 0 2px;
   background: var(--oa-separator);
 }
 
@@ -156,8 +165,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: var(--v-bar-button-size);
-  height: var(--v-bar-button-size);
+  width: var(--oa-bar-button);
+  height: var(--oa-bar-button);
   padding: 0;
   border: 0;
   border-radius: 6px;
@@ -239,9 +248,9 @@
 
 .dropFrame[data-oa-drop-frame='left'],
 .dropFrame[data-oa-drop-frame='right'] {
-  top: 44px;
+  top: calc(2 * var(--oa-bar-row) + 4px);
   bottom: 4px;
-  width: 36px;
+  width: calc(2 * var(--oa-bar-column) - 8px);
 }
 
 .dropFrame[data-oa-drop-frame='left'] { left: 4px; }
@@ -257,7 +266,7 @@
   left: 4px;
   right: 4px;
   bottom: 4px;
-  height: 28px;
+  height: calc(2 * var(--oa-bar-row) - 8px);
 }
 
 .dropFrame[data-on] {
@@ -304,7 +313,7 @@
   flex: none;
   align-items: center;
   gap: 7px;
-  height: 28px;
+  height: var(--oa-bar-button);
   padding: 0 6px 0 4px;
   pointer-events: none;
 }

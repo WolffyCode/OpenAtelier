@@ -20,6 +20,9 @@
   background: var(--oa-zoom-pill-bg-open);
 }
 
+/* On a side bar, which is 44 wide, the digits nearly fill the chip, so it stays inside the window. */
+.chip[data-side-bar] { padding: 0 2px; }
+
 /* Where only the unlimited canvas zooms, a lock before the zoom (S14 四, S8 zoom-locked),
    above it on a side bar (画布模式.html .zpill.locked). */
 .chip[data-locked] {

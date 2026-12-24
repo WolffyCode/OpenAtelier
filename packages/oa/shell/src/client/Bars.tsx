@@ -17,9 +17,8 @@ import {
   BAR_ATTRIBUTE, BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, towardCanvas,
   type BarEdge, type BarLayout, type BarRow, type BarSegment, type BarVisibility,
 } from '../contract.ts'
-import {
-  BAR_EDGES, BOTTOM_BAR_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, type BarSpot,
-} from './bar-layout.ts'
+import { BAR_GAP_PX, BOTTOM_BAR_PX, SIDE_BAR_PX, TOP_ROW_PX } from './bar-grid.ts'
+import { BAR_EDGES, hasButtons, type BarSpot } from './bar-layout.ts'
 import { BAR_BUTTON_MENU_TARGET, BAR_MENU_TARGET, OVERFLOW_ATTRIBUTE } from './bar-menus.ts'
 import type { BarButtons } from './bar-buttons.ts'
 import type { BarMeasures } from './bar-measures.ts'
@@ -181,6 +180,9 @@ function middlesOn(edge: BarEdge, dragged: string): Record<BarSegment, number[]>
   return { start: read('start'), end: read('end') }
 }
 
+/** From a button to the middle of the gap beside it, where the insertion line is. */
+const HALF_GAP_PX = BAR_GAP_PX / 2
+
 /** The insertion line before the button at `spot`, or after the last one, in window pixels. */
 function insertionAt(spot: BarSpot, dragged: string): { readonly x: number; readonly y: number } | undefined {
   const bar = document.querySelector(`[${BAR_ATTRIBUTE}="${spot.edge}"]`)
@@ -196,13 +198,13 @@ function insertionAt(spot: BarSpot, dragged: string): { readonly x: number; read
   const after = boxes[spot.index - 1]
   if (isCrossBar) {
     const middle = segmentBox.top + segmentBox.height / 2
-    if (before) return { x: before.left - 1, y: middle }
-    if (after) return { x: after.right + 1, y: middle }
+    if (before) return { x: before.left - HALF_GAP_PX, y: middle }
+    if (after) return { x: after.right + HALF_GAP_PX, y: middle }
     return { x: segmentBox.left, y: middle }
   }
   const centre = segmentBox.left + segmentBox.width / 2
-  if (before) return { x: centre, y: before.top - 2 }
-  if (after) return { x: centre, y: after.bottom + 2 }
+  if (before) return { x: centre, y: before.top - HALF_GAP_PX }
+  if (after) return { x: centre, y: after.bottom + HALF_GAP_PX }
   return { x: centre, y: segmentBox.top }
 }
 

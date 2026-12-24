@@ -4,7 +4,8 @@
  * @module
  */
 import { BAR_BUTTON_IDS, type BarRow } from '../contract.ts'
-import { PLAIN_BUTTON_PX, idsOn } from './bar-layout.ts'
+import { PLAIN_BUTTON_PX } from './bar-grid.ts'
+import { idsOn } from './bar-layout.ts'
 import { barButtonGroup, isBuiltInButton, type BarButtons } from './bar-buttons.ts'
 
 /** From this many folded buttons on, the 「⋯」 is their number instead. */
@@ -29,7 +30,7 @@ export interface BarFit {
   readonly kept: number
   /** The space between two buttons. */
   readonly gap: number
-  /** What the start end costs on top of its buttons while it has any: the divider after the canvas button. */
+  /** What the start end costs on top of its buttons while it has any: the divider after the canvas button and the gaps around it. */
   readonly startLead: number
 }
 

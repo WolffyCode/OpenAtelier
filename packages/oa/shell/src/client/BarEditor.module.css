@@ -21,6 +21,10 @@
 }
 
 .picture {
+  /* The canvas button: where the window's is, on the picture's scale, and as wide as the picture gives it. */
+  --bar-editor-canvas-start: calc(var(--oa-top-row-start) * var(--bar-editor-scale));
+  --bar-editor-canvas-width: 98px;
+
   position: relative;
   flex: none;
   height: clamp(200px, calc(100vh - 660px), 320px);
@@ -38,20 +42,28 @@
   pointer-events: none;
 }
 
+/* The Mac's window buttons: 14 across, 23 from one to the next, the first in the left bar's column. */
 .lights {
+  --light: calc(14px * var(--bar-editor-scale));
+
   position: absolute;
-  top: 11px;
-  left: 12px;
+  top: calc(var(--oa-bar-row) - var(--light) / 2);
+  left: calc(var(--oa-bar-column) - var(--light) / 2);
   display: flex;
-  gap: 6px;
+  gap: calc(23px * var(--bar-editor-scale) - var(--light));
 }
 
 .lights i {
-  width: 9px;
-  height: 9px;
+  width: var(--light);
+  height: var(--light);
   border-radius: 50%;
   corner-shape: round;
   background: var(--oa-window-close);
+}
+
+/* A full-screen window has none, and its top row starts at the left. */
+:global(html[data-fullscreen]) .lights {
+  display: none;
 }
 
 .lights i:nth-child(2) {
@@ -64,13 +76,15 @@
 
 .canvas {
   position: absolute;
-  top: 5px;
-  left: 58px;
+  top: calc(var(--oa-bar-row) - var(--oa-bar-button) / 2);
+  left: var(--bar-editor-canvas-start);
   display: flex;
   align-items: center;
   gap: 6px;
-  width: 98px;
-  height: 22px;
+  box-sizing: border-box;
+  width: var(--bar-editor-canvas-width);
+  height: var(--oa-bar-button);
+  padding-left: calc(4px * var(--bar-editor-scale));
   font-weight: 600;
   font-size: 11px;
 }
@@ -150,52 +164,46 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-/* The bars. The two ends of one share its length by how many icons they have. */
-.edge {
-  position: absolute;
-  display: flex;
-  gap: 10px;
+/* The bars, where Bars.module.css puts the window's own; the bottom one always, for it takes icons while it is empty. */
+.picture .edge {
+  --oa-bar-bottom: calc(2 * var(--oa-bar-row));
+
+  gap: var(--oa-bar-gap);
 }
 
-.edge[data-bar="top"] {
-  inset: 3px 8px auto 162px;
-  height: 28px;
+.picture .edge[data-bar="top"] {
+  left: calc(var(--bar-editor-canvas-start) + var(--bar-editor-canvas-width) + var(--oa-bar-gap));
 }
 
-.edge[data-bar="bottom"] {
-  inset: auto 8px 3px;
-  height: 28px;
-}
-
-.edge[data-bar="left"],
-.edge[data-bar="right"] {
-  inset-block: 36px;
-  flex-direction: column;
-  gap: 6px;
-  width: 28px;
-}
-
-.edge[data-bar="left"] { left: 5px; }
-.edge[data-bar="right"] { right: 5px; }
-
+/* The two ends of a bar share its length by how many icons they have. */
 .place {
   position: relative;
   display: flex;
-  flex: 1 1 calc(var(--bar-editor-icons) * 27px);
-  box-sizing: border-box;
+  flex: 1 1 calc(var(--bar-editor-icons) * (var(--oa-bar-button) + var(--oa-bar-gap)));
   min-width: 0;
   min-height: 0;
-  border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: 6px;
 }
 
+.edge[data-bar="top"] .place,
+.edge[data-bar="bottom"] .place {
+  height: var(--oa-bar-button);
+}
+
+.edge[data-bar="left"] .place,
+.edge[data-bar="right"] .place {
+  width: var(--oa-bar-button);
+}
+
+/* Outside the place, so its icons stay on the grid. */
 .place[data-active] {
-  border: 1px dashed var(--oa-tab-selected-stroke);
+  outline: 1px dashed var(--oa-tab-selected-stroke);
+  outline-offset: 1px;
   background: color-mix(in srgb, var(--oa-tone-primary) 7%, transparent);
 }
 
 .place[data-hot] {
-  border: 1px solid var(--oa-tone-primary);
+  outline: 1px solid var(--oa-tone-primary);
   background: color-mix(in srgb, var(--oa-tone-primary) 22%, transparent);
 }
 
@@ -220,16 +228,16 @@
 .place[data-empty]:not([data-active])::before {
   content: "";
   position: absolute;
-  inset: 2px auto auto 2px;
+  inset: 0 auto auto 0;
   box-sizing: border-box;
-  width: 22px;
-  height: 22px;
+  width: var(--oa-bar-button);
+  height: var(--oa-bar-button);
   border: 1px dashed color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent);
   border-radius: 6px;
 }
 
 .place[data-empty][data-segment="end"]::before {
-  inset: auto 2px 2px auto;
+  inset: auto 0 0 auto;
 }
 
 @media (hover: hover) {
@@ -238,12 +246,20 @@
   }
 }
 
-/* As many as the window's bar holds fit here too: crowded, they draw closer and smaller. */
+/*
+ * As many as the window's bar holds fit here too: crowded, they draw closer, then smaller, and the outermost stays in
+ * its corner of the grid.
+ */
 .icons {
   position: relative;
   display: flex;
   flex: 1;
   align-items: center;
+  gap: clamp(
+    0px,
+    (100% - var(--bar-editor-icons) * var(--oa-bar-button)) / max(1, var(--bar-editor-icons) - 1),
+    var(--oa-bar-gap)
+  );
   min-width: 0;
   min-height: 0;
   pointer-events: none;
@@ -264,15 +280,24 @@
 
 .folded {
   display: flex;
-  flex: 0 1 27px;
+  flex: 0 1 var(--oa-bar-button);
   min-width: 0;
   min-height: 0;
+}
+
+.foldedAnchor {
+  min-width: 0;
+  min-height: 0;
+}
+
+.foldedAnchor .icon {
+  max-height: 100%;
 }
 
 .editor .icon {
   position: relative;
   display: grid;
-  flex: 0 1 27px;
+  flex: 0 1 var(--oa-bar-button);
   place-items: center;
   box-sizing: border-box;
   min-width: 0;
@@ -283,16 +308,9 @@
   cursor: grab;
 }
 
-.edge[data-bar="top"] .icon,
-.edge[data-bar="bottom"] .icon {
-  width: 27px;
-  height: 24px;
-}
-
-.edge[data-bar="left"] .icon,
-.edge[data-bar="right"] .icon {
-  width: 24px;
-  height: 27px;
+.edge .icon {
+  width: var(--oa-bar-button);
+  height: var(--oa-bar-button);
 }
 
 .editor .icon[data-folded] {
@@ -307,7 +325,7 @@
   justify-content: center;
   gap: 3px;
   width: auto;
-  height: 22px;
+  height: calc(24px * var(--bar-editor-scale));
   padding: 0 7px;
   border-radius: 9px;
   background: var(--oa-bg-tag);
@@ -317,8 +335,10 @@
 .edge[data-bar="right"] .icon[data-zoom] {
   flex-direction: column;
   height: auto;
-  padding: 3px 1px;
+  min-height: var(--oa-bar-button);
+  padding: 0 1px;
   font-size: 9.5px;
+  line-height: 1;
 }
 
 .editor .icon[aria-pressed="true"],

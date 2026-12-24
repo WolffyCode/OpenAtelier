@@ -83,14 +83,14 @@ describe('folding bars the window does not draw', () => {
       top: { start: [], end: [] }, left: { start: ids, end: [settings] },
       right: { start: [], end: [] }, bottom: { start: ids, end: [zoom] },
     }
-    // A side bar has the window's height less the top row, the bottom bar and 12 at its ends: 412, 13 buttons with their gaps.
-    expect(measures.foldedIn(layout, { width: 1440, height: 500 }, 84, NO_BUTTONS)).toEqual({ top: [], left: [], right: [], bottom: [] })
+    // A side bar has the window's height less the top row, the bottom bar: 436, 13 buttons with their gaps.
+    expect(measures.foldedIn(layout, { width: 1440, height: 516 }, 84, NO_BUTTONS)).toEqual({ top: [], left: [], right: [], bottom: [] })
     // One pixel short of 13: the 「⋯」 takes the room of one, so two of the user's go in it.
-    const low = measures.foldedIn(layout, { width: 1440, height: 499 }, 84, NO_BUTTONS)
+    const low = measures.foldedIn(layout, { width: 1440, height: 515 }, 84, NO_BUTTONS)
     expect(low.left).toEqual(['plugin.11', 'plugin.10'])
     measures.keep('top', 'plugin.0', 1100)
     const wide = measures.foldedIn(layout, { width: 1440, height: 900 }, 84, NO_BUTTONS)
-    expect(wide.bottom).toEqual(['plugin.11', 'plugin.10', 'plugin.9'])
+    expect(wide.bottom).toEqual(['plugin.11', 'plugin.10', 'plugin.9', 'plugin.8', 'plugin.7'])
     expect(wide.left).toEqual([])
   })
 })

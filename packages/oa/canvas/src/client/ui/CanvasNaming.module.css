@@ -1,6 +1,6 @@
 /*
  * The naming card (S13 四.2, 五, 演示页 .cvpop): grown from under the canvas button (y = 44, x where the shell's top
- * row starts: 84, or 12 in full screen), 320 wide, on the card material; the field and the buttons as S6 draws them.
+ * row starts: 84, or 8 in full screen), 320 wide, on the card material; the field and the buttons as S6 draws them.
  */
 .card {
   position: fixed;
