@@ -51,7 +51,7 @@ export function apply(ctx: Context): void {
 
 `SettingsModel` holds the pages, the page shown, the folded rows and the search, and publishes one view that the panel draws. The built-in pages are registered like those of plugins (`pages.ts`). A page nobody fills is blank. Folded rows are kept in this browser's storage.
 
-Once the session list is ready, the package presents `settings.onboarding` steps in order when the command target is absent or blank. Steps control their own visibility and completion, and name a page to open by its DSH section id.
+Once the session list is ready, the package presents `settings.onboarding` steps in order when the command target is absent or blank; settings that are open already are left open, and the steps begin once they are closed. Steps control their own visibility and completion, and name a page to open by its DSH section id.
 
 ## Model Experience
 
