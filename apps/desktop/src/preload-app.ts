@@ -14,6 +14,18 @@ import { createDesktopBrowserBridge } from './preload-browser.ts'
 import type { FileDragHandle } from '@deepseek-ai/dsh-util-file-drag'
 import { createSharedTextureClientExport } from './shared-texture/preload.ts'
 
+/** Ask the main process for something that answers nothing. */
+function send(channel: string, ...values: readonly unknown[]): void {
+  void ipcRenderer.invoke(channel, ...values).catch((error: unknown) => { console.error(error) })
+}
+
+/** Hear what the main process sends. */
+function hear(channel: string, listener: (value: unknown) => void): () => void {
+  const handle = (_event: Electron.IpcRendererEvent, value: unknown): void => { listener(value) }
+  ipcRenderer.on(channel, handle)
+  return () => { ipcRenderer.off(channel, handle) }
+}
+
 function createProductApi(): DshDesktopProductApi {
   return {
     protocolVersion: 1,
@@ -39,6 +51,15 @@ function createProductApi(): DshDesktopProductApi {
         void ipcRenderer.invoke(DESKTOP_IPC.hostFilesDrag, paths).catch((error: unknown) => { console.error(error) })
       },
       paste: () => { void ipcRenderer.invoke(DESKTOP_IPC.hostFilesPaste).catch((error: unknown) => { console.error(error) }) },
+    },
+    notices: {
+      show: (notice) => { send(DESKTOP_IPC.noticesShow, notice) },
+      close: (id) => { send(DESKTOP_IPC.noticesClose, id) },
+      ask: () => { send(DESKTOP_IPC.noticesAsk) },
+      openSettings: () => { send(DESKTOP_IPC.noticesOpenSettings) },
+      isRefused: () => ipcRenderer.invoke(DESKTOP_IPC.noticesIsRefused) as Promise<boolean>,
+      onRefused: listener => hear(DESKTOP_IPC.noticesRefused, (isRefused) => { listener(isRefused === true) }),
+      onOpened: listener => hear(DESKTOP_IPC.noticesOpened, (id) => { listener(String(id)) }),
     },
     deviceInfo: () => ipcRenderer.invoke(DESKTOP_IPC.deviceInfo) as Promise<string>,
     keyboard: {
