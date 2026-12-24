@@ -6913,6 +6913,38 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-directory-paseo -->
 
+<!-- BEGIN GENERATED config-catalog:@openatelier/agent-market -->
+<a id="openatelieragent-market"></a>
+
+## `@openatelier/agent-market`
+
+- `inject`: `subprocess` · `oaExtensionLibrary` · `oaHostSource`
+- `source`: [`packages/oa/agent-market/src/index.ts`](../packages/oa/agent-market/src/index.ts)
+
+```ts config-catalog
+/** Where things come from and how much is fetched. */
+export interface Config {
+  /** The sources the application comes with. The user may change, turn off and remove them. */
+  sources: {
+    /** Tells it from the others; stays the same when its address changes. */
+    id: string
+    /** Its name: one text, or one per language with `en`. */
+    name: string | Record<string, string>
+    /** The address of the repository or registry. */
+    url: string
+    /** What is taken from it. */
+    kinds: (typeof MARKET_KINDS[number])[]
+  }[]
+  /** Milliseconds after which a source is read again. */
+  refreshMs: number
+  /** The most bytes fetched for one plugin, skill or listing. */
+  maxBytes: number
+  /** Milliseconds without a byte after which a download is given up. */
+  stallTimeoutMs: number
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/agent-market -->
+
 <!-- BEGIN GENERATED config-catalog:@openatelier/component-chat -->
 <a id="openateliercomponent-chat"></a>
 

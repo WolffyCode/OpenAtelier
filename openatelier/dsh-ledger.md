@@ -4497,6 +4497,9 @@
 | 1224-plugins-D2 | `docs/config-catalog.md` | 重新生成：界面插件页的配置 |
 | 1224-plugins-D2 | `docs/config-catalog.zh.md` | 重新生成：界面插件页的配置 |
 | 1224-plugins-D2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：设置页底行的插槽 |
+| 1224-market-D2 | `docs/config-catalog.md` | 重新生成：agent 市场页的配置 |
+| 1224-market-D2 | `docs/config-catalog.zh.md` | 重新生成：agent 市场页的配置 |
+| 1224-market-D2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：agent 市场页接手后的设置插槽 |
 
 ## 迁走
 
