@@ -32,7 +32,10 @@ it('takes references into the draft of a Session this window holds, and says whe
   await runtime.sessions.add({ id: 'held' })
   const owner = runtime.sessions.retain(brandString<SessionId>('held'))
   onTestFinished(() => { owner.release() })
-  const input = { canInsertReferences: vi.fn(() => true), addReferences: vi.fn(() => true) }
+  const draft = { phase: 'plain', draft: '', attachmentIds: [] as string[] }
+  const input = {
+    canInsertReferences: vi.fn(() => true), addReferences: vi.fn(() => true), state: { getSnapshot: () => draft },
+  }
   runtime.ctx.provide('conversation', { input: { for: () => input } } as never)
   runtime.ctx.provide('hosts', { local: undefined } as never)
   let provider: ChatContentProvider | undefined
@@ -52,6 +55,12 @@ it('takes references into the draft of a Session this window holds, and says whe
   expect(provider?.attach?.(target('elsewhere'), undefined, [file])).toBe(false)
   input.canInsertReferences.mockReturnValueOnce(false)
   expect(provider?.canAttach?.(target('held'), undefined)).toBe(false)
+  expect(provider?.isUnwritten?.(target('held'), undefined)).toBe(true)
+  expect(provider?.isUnwritten?.(target('elsewhere'), undefined)).toBe(false)
+  draft.attachmentIds.push('image')
+  expect(provider?.isUnwritten?.(target('held'), undefined)).toBe(false)
+  Object.assign(draft, { draft: 'half a sentence', attachmentIds: [] })
+  expect(provider?.isUnwritten?.(target('held'), undefined)).toBe(false)
 })
 
 it('makes what was typed into a card being made the whole draft of its Session, the attachments a reused one held let go', async () => {

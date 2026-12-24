@@ -19,7 +19,7 @@ import { linkLineShape, type LineEnd, type LinkLineShape } from '../../layout/li
 import type { AreaSize, Camera } from '../../layout/world.ts'
 import type { CardId } from '../../types.ts'
 import type { DrawnCard } from '../canvas-model.ts'
-import type { LinkEdge, LinkLineRef } from '../link-model.ts'
+import type { LinkEdge, LinkLineRef, LinkPreview } from '../link-model.ts'
 import { clampedIntoArea, screenRectOf } from '../screen-rect.ts'
 import type { CardContext } from './CardContent.tsx'
 import css from './Link.module.css'
@@ -122,12 +122,13 @@ export function LinkLines({ context, underCards, overCards }: {
   const panel = useObserved(links.panel)
   const selected = useObserved(links.selectedLine)
   const pointed = useObserved(links.pointed)
+  const preview = useObserved(links.preview)
   const asks = usePointerAsks()
   const panelCard = panel?.cardId
   const shown = maximized === undefined ? edges.filter((edge) => {
     const isAskedByPointer = asks.isAltDown || edge.fromCard === asks.buttonCard || edge.toCard === asks.headCard
-    const isOfPanel = edge.fromCard === panelCard || edge.toCard === panelCard
-    const isOfPointedLink = edge.fromComponent === pointed?.from && edge.scenes.includes(pointed.scene)
+    const isOfPanel = preview === undefined && (edge.fromCard === panelCard || edge.toCard === panelCard)
+    const isOfPointedLink = preview === undefined && edge.fromComponent === pointed?.from && edge.scenes.includes(pointed.scene)
     return isAskedByPointer || isOfPanel || isOfPointedLink || edge.toCard === focusedCard || isSameLine(edge, selected)
   }) : []
   // The first times lines come into sight without ⌥, the hint teaches ⌥ (卡片实现规格 20 首次提示).
@@ -137,8 +138,18 @@ export function LinkLines({ context, underCards, overCards }: {
     if (isShown && !wasShown.current && !asks.isAltDown) links.noteLinesShown()
     wasShown.current = isShown
   }, [isShown, asks.isAltDown, links])
-  if (shown.length === 0 || underCards === null || overCards === null) return null
-  return <LineLayer context={context} underCards={underCards} overCards={overCards} edges={edges} shown={shown} selected={selected} />
+  const drawnEdges = [...shown, ...preview === undefined ? [] : previewEdgesOf(preview, shown)]
+  if (drawnEdges.length === 0 || underCards === null || overCards === null) return null
+  return <LineLayer context={context} underCards={underCards} overCards={overCards} edges={edges} shown={drawnEdges} selected={selected} />
+}
+
+/** The lines to the cards an open the pointer is on could go to, which no rule of the tab may lead to. */
+function previewEdgesOf(preview: LinkPreview, shown: readonly LinkEdge[]): LinkEdge[] {
+  const { item, fromComponent, fromCard } = preview
+  const isDrawn = (toCard: CardId): boolean => shown.some(edge => isSameLine(edge, { fromComponent, toCard }))
+  return preview.cards
+    .filter(toCard => toCard !== fromCard && !isDrawn(toCard))
+    .map(toCard => ({ fromComponent, fromCard, toCard, scenes: [item.scene], items: [item] }))
 }
 
 /** A line as it is seen: its dashes, the dot it leaves from and the arrow it ends in. */
@@ -190,7 +201,8 @@ function LineLayer({ context, underCards, overCards, edges, shown, selected }: {
     const from = startOf(edge)
     const to = rectOf(edge.toCard)
     if (from === undefined || to === undefined) return []
-    const slot = edges.filter(other => other.fromCard === edge.fromCard).indexOf(edge)
+    // A line no rule leads along leaves where the card's first one does.
+    const slot = Math.max(0, edges.filter(other => other.fromCard === edge.fromCard).indexOf(edge))
     return [{ edge, shape: linkLineShape(from, to, slot) }]
   })
   // A press anywhere but on a line or its bar, or Esc, lets the selected line go.

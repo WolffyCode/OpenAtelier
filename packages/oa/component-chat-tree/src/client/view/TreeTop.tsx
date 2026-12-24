@@ -18,16 +18,19 @@ const DISPLAY_MENU_OFFSET = { x: -24, y: 2 } as const
  * @param props.snapshot - the tree's state now.
  * @param props.t - the tab's dictionary.
  * @param props.send - sends a command to the tree's model.
+ * @param props.pointNew - lights where a new conversation opens.
  * @param props.openDisplayMenu - opens 「显示和筛选」 under its button.
  * @returns the row.
  */
-export function TreeTop({ snapshot, t, send, openDisplayMenu, searchInput, onSearchKey, displayOpen }: {
+export function TreeTop({ snapshot, t, send, openDisplayMenu, searchInput, onSearchKey, displayOpen, pointNew }: {
   readonly snapshot: TreeSnapshot
   readonly t: TranslateNS<'oaChatTree'>
   readonly send: (command: Command) => void
   readonly searchInput: RefObject<HTMLInputElement | null>
   readonly onSearchKey: KeyboardEventHandler<HTMLInputElement>
   readonly displayOpen: boolean
+  /** The pointer came onto 「新对话」 or left it: where it opens lights. */
+  readonly pointNew: (isOn: boolean) => void
   readonly openDisplayMenu: (at: { readonly x: number; readonly y: number }) => void
 }) {
   const { toolbar, search, archive } = snapshot
@@ -36,23 +39,23 @@ export function TreeTop({ snapshot, t, send, openDisplayMenu, searchInput, onSea
       <TreeIcon role="search" size={TOP_ICON_PX} />
       <input ref={searchInput} role="searchbox" aria-label={t('top.search')} placeholder={t('search.placeholder')}
         onKeyDown={onSearchKey}
-        value={search.query} onChange={event => send({ type: 'query', value: event.currentTarget.value })}
-        onBlur={() => send({ type: 'blurSearch' })} />
+        value={search.query} onChange={(event) => { send({ type: 'query', value: event.currentTarget.value }) }}
+        onBlur={() => { send({ type: 'blurSearch' }) }} />
       <button type="button" className={css.barButton} aria-label={t('search.exit')}
-        onClick={() => send({ type: 'exitSearch' })}><TreeIcon role="clear" size={14} /></button>
+        onClick={() => { send({ type: 'exitSearch' }) }}><TreeIcon role="clear" size={14} /></button>
     </div>
   }
   if (archive) {
     const project = archive.project === null ? t('section.unassigned') : snapshot.projects.find(p => p.id === archive.project)?.title
     return <div className={css.top}>
-      <button type="button" className={css.topButton} onClick={() => send({ type: 'escape' })}>
+      <button type="button" className={css.topButton} onClick={() => { send({ type: 'escape' }) }}>
         <TreeIcon role="back" size={TOP_ICON_PX} />
         <span>{t('archive.count', { count: archive.count })}</span>
       </button>
       {project && <span className={css.scope}>
         <span>{t('archive.scope', { name: project })}</span>
         <button type="button" aria-label={t('archive.all')} className={css.mini}
-          onClick={() => send({ type: 'clearArchiveFilter' })}><TreeIcon role="clear" size={14} /></button>
+          onClick={() => { send({ type: 'clearArchiveFilter' }) }}><TreeIcon role="clear" size={14} /></button>
       </span>}
     </div>
   }
@@ -62,7 +65,13 @@ export function TreeTop({ snapshot, t, send, openDisplayMenu, searchInput, onSea
   }
   return (
     <div className={css.top}>
-      {toolbar.includes('new') && <button type="button" disabled={!snapshot.canCreate} className={css.topButton} onClick={() => { send({ type: 'invoke', key: 'tab', action: 'new' }) }}>
+      {toolbar.includes('new') && <button type="button" disabled={!snapshot.canCreate} className={css.topButton}
+        onMouseEnter={() => { pointNew(true) }}
+        onMouseLeave={() => { pointNew(false) }}
+        onClick={(event) => {
+          pointNew(false)
+          send({ type: 'invoke', key: 'tab', action: 'new', inNewCard: event.shiftKey })
+        }}>
         <TreeIcon role="newConversation" size={TOP_ICON_PX} />
         <span>{t('top.new')}</span>
       </button>}

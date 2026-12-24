@@ -48,6 +48,7 @@ export function Minimap({ stage }: { readonly stage: StageController }) {
   const { minimap } = stage
   const phase = useObserved(minimap.phase)
   const cards = useObserved(minimap.cards)
+  const pointed = useObserved(minimap.pointed)
   const box = useRef<HTMLDivElement>(null)
   const svg = useRef<SVGSVGElement>(null)
   const view = useRef<SVGRectElement>(null)
@@ -65,7 +66,7 @@ export function Minimap({ stage }: { readonly stage: StageController }) {
     const frame = view.current
     if (!isUp || element === null || map === null || frame === null) return undefined
     const { camera, area } = stage.camera
-    const rects: WorldRect[] = cards.map(card => card.rect)
+    const rects: WorldRect[] = [...cards.map(card => card.rect), ...pointed]
     const draw = (): void => {
       // The frame is what is in sight outside the bars (C2).
       const seen = stage.camera.usableViewport()
@@ -88,7 +89,7 @@ export function Minimap({ stage }: { readonly stage: StageController }) {
       releaseCamera()
       releaseArea()
     }
-  }, [stage, cards, isUp])
+  }, [stage, cards, pointed, isUp])
   if (!isUp) return null
   return <div ref={box} className={css.minimap} data-oa-minimap={phase} style={corner} aria-hidden='true'>
     <svg ref={svg} className={css.map}>
@@ -101,6 +102,16 @@ export function Minimap({ stage }: { readonly stage: StageController }) {
         width={card.rect.w}
         height={card.rect.h}
         style={card.color === undefined ? undefined : { fill: paletteVar(card.color) }}
+        vectorEffect='non-scaling-stroke'
+      />)}
+      {pointed.map(rect => <rect
+        key={`${String(rect.x)},${String(rect.y)}`}
+        className={css.pointed}
+        data-oa-minimap-pointed=''
+        x={rect.x}
+        y={rect.y}
+        width={rect.w}
+        height={rect.h}
         vectorEffect='non-scaling-stroke'
       />)}
       <rect ref={view} className={css.view} data-oa-minimap-view='' vectorEffect='non-scaling-stroke' />

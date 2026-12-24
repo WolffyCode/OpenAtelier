@@ -30,7 +30,8 @@ export function followLinkPicking(links: LinkModel, toasts: ToastService, copy: 
     const picking = links.picking.getSnapshot()
     shown?.dismiss()
     shown = undefined
-    if (picking === undefined) return
+    // Listed content says what a click does in a strip over the canvas (LinkPanel.tsx).
+    if (picking === undefined || picking.item.listing !== undefined) return
     const text = copy.t('link.pickHint', { source: copy.tabName(picking.componentId), name: picking.item.label() })
     shown = toasts.show({ kind: 'hint', icon: 'link', text, detail: copy.t('link.pickCancel') })
   })
@@ -62,7 +63,9 @@ export function followLinkLineHint(links: LinkModel, hints: GestureHints): () =>
  */
 export function followLinkArrivalHint(links: LinkModel, toasts: ToastService, t: Translate<CanvasLocaleKey>): () => void {
   return links.arrival.subscribe(() => {
-    if (links.arrival.getSnapshot()?.wasOpen !== true) return
+    const arrival = links.arrival.getSnapshot()
+    // Going to what is open is what a list is for: it is not worth saying each time.
+    if (arrival?.wasOpen !== true || arrival.item.listing !== undefined) return
     toasts.show({ kind: 'hint', icon: 'link', text: t('link.alreadyOpen'), ms: HINT_SHOWN_MS })
   })
 }

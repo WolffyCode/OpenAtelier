@@ -447,6 +447,9 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const { record, tabs, selected } = card
   const cardId: CardId = record.id
   const linkMark = useLinkMark(cardId, context)
+  // The tab an open the pointer is on would go to; read as a string so only the card it is in draws again.
+  const pointedTab = useObserved(stage.model.links.preview, preview =>
+    preview?.tabs.find(tabId => tabs.some(tab => tabIdOf(tab) === tabId)))
   const { rect } = card
   const shown = tabs.find(tab => tabIdOf(tab) === selected)
   const hasTabStrip = tabs.length > 1
@@ -1052,6 +1055,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
           data-icon-only={isIconOnly(tab) ? '' : undefined}
           data-tab={tabIdOf(tab)}
           data-menu-open={menuOpenOn(tab)}
+          data-oa-link-pointed={pointedTab === tabIdOf(tab) ? '' : undefined}
           data-dragged={draggedTab === tabIdOf(tab) ? '' : undefined}
           data-oa-tab-merging={keptOnRelease.has(tabIdOf(tab)) ? '' : undefined}
           data-oa-tab-merged={!landing?.onMore && keptOnLanding.includes(tabIdOf(tab)) ? '' : undefined}
@@ -1082,6 +1086,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         data-oa-title-tab=''
         data-window-drag-exclude={isMaximized ? '' : undefined}
         data-menu-open={menuOpenOn(shown)}
+        data-oa-link-pointed={pointedTab === tabIdOf(shown) ? '' : undefined}
         data-oa-tab-merging={keptOnRelease.has(tabIdOf(shown)) ? '' : undefined}
         data-oa-tab-merged={keptOnLanding.includes(tabIdOf(shown)) ? '' : undefined}
         onContextMenu={onTabContextMenu(shown)}

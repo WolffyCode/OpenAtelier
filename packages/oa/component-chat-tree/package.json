@@ -31,6 +31,7 @@
         "@deepseek-ai/dsh-client-shortcuts",
         "@deepseek-ai/dsh-client-locale",
         "@openatelier/canvas",
+        "@openatelier/component-chat",
         "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-api-workspace-controller",
         "@deepseek-ai/dsh-api-remote-access",

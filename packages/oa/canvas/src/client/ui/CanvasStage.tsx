@@ -36,6 +36,14 @@ function SessionPreview({ stage, label }: { stage: StageController; label: strin
     style={{ left: box.x, top: box.y, width: box.w, height: box.h }}>{label}</div>
 }
 
+/** Where the open the pointer is on makes a new card (「在这里新开一张」). */
+function LinkLanding({ stage, label }: { readonly stage: StageController; readonly label: string }) {
+  const landing = useObserved(stage.model.links.preview, preview => preview?.landing)
+  if (landing === undefined) return null
+  return <div className={`${dropCss.preview} ${dropCss.landing}`} data-oa-link-landing='' aria-hidden='true'
+    style={{ left: landing.x, top: landing.y, width: landing.w, height: landing.h }}>{label}</div>
+}
+
 /** What the canvas registration injects. */
 export type StageInjected = {
   readonly hooks: {
@@ -370,6 +378,7 @@ export function CanvasStage({
       <div ref={world} className={css.world} data-oa-world=''>
         <CardLayer {...layer} />
         <SessionPreview stage={stage} label={t('drop.session')} />
+        <LinkLanding stage={stage} label={t('link.landHere')} />
       </div>
       <div ref={setOverCards} className={css.overCards} data-oa-over-cards='' aria-hidden='true' />
     </div>

@@ -112,9 +112,10 @@ export function cameraCentering(camera: Camera, rect: WorldRect, area: AreaSize)
 
 /**
  * Why the camera goes to a card (镜头过渡规格 1, 8): `aim`, the user asked for the camera itself to go there (⇧⌘2);
- * `switch`, the user opened or went to a card that is already open; `show`, the card was just made.
+ * `switch`, the user opened or went to a card that is already open; `show`, the card was just made; `browse`, the user
+ * goes through a list and the card is where what they pressed shows.
  */
-export type CameraMove = 'aim' | 'switch' | 'show'
+export type CameraMove = 'aim' | 'switch' | 'show' | 'browse'
 
 /** Where bringing a card to the user ends, and whether that puts the card in the middle. */
 export interface CameraDestination {
@@ -125,7 +126,7 @@ export interface CameraDestination {
 /**
  * Where the camera ends for a card. Aimed at, the card goes to the middle. Switched to, a card in the window leaves the
  * camera alone, one that shows less moves it only as far as shows it whole, and one out of sight goes to the middle.
- * Just made, the least move shows it whole and readable.
+ * Just made, the least move shows it whole and readable; browsed to, so does it unless the card is in the window.
  * @param camera - the camera now.
  * @param rect - the card.
  * @param area - the canvas area.
@@ -134,6 +135,10 @@ export interface CameraDestination {
  */
 export function cameraDestination(camera: Camera, rect: WorldRect, area: AreaSize, move: CameraMove): CameraDestination {
   if (move === 'show') return { to: cameraRevealing(camera, rect, area), isCentered: false }
+  if (move === 'browse') {
+    const to = isCardInWindow(camera, rect, area) ? camera : cameraRevealing(camera, rect, area)
+    return { to, isCentered: false }
+  }
   const isSwitch = move === 'switch'
   if (isSwitch && isCardInWindow(camera, rect, area)) return { to: camera, isCentered: false }
   const isPartlyInSight = visibleShareOf(camera, rect, area) > 0

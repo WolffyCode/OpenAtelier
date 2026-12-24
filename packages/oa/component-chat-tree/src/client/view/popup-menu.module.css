@@ -96,6 +96,33 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* How many tabs a card has and where it is, right after its name; what an item does now, at the right end. */
+.tail {
+  flex: none;
+  margin-left: -3px;
+  color: var(--v-fg-xmuted);
+  font-size: var(--v-text-sm);
+}
+.note {
+  flex: none;
+  max-width: 198px;
+  margin-left: auto;
+  padding-left: 18px;
+  overflow: hidden;
+  color: var(--v-fg-xmuted);
+  font-size: var(--v-text-sm);
+  text-overflow: ellipsis;
+}
+.item[data-hot='true'] :is(.tail, .note) {
+  color: color-mix(in srgb, var(--v-on-select) 78%, transparent);
+}
+/* Ten rows, then it scrolls by itself. */
+.list {
+  max-height: calc(var(--v-row) * 10);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .arrow {
   flex: none;
   margin-left: auto;

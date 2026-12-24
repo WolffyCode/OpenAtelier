@@ -7,6 +7,8 @@
 import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { HostObservable, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { ConversationTarget } from '../contract.ts'
 import type { ChatContentProvider } from './service.ts'
@@ -90,6 +92,29 @@ export class StartingDrafts {
       console.warn('[chat] a blank conversation was not set back and is not used again', error)
       return false
     }
+  }
+
+  /**
+   * Whether nothing is written in a blank conversation, as the provider showing it says at once.
+   * @param target - the conversation.
+   * @param host - its host.
+   * @returns false too when no provider can say.
+   */
+  isUnwritten(target: ConversationTarget, host: HostId | undefined): boolean {
+    return this.providers.getSnapshot()
+      .some(provider => provider.claimNow?.(target, host) === 'mine' && provider.isUnwritten?.(target, host) === true)
+  }
+
+  /**
+   * Set a blank conversation no tab shows yet to everything another one is set to.
+   * @param to - the new conversation.
+   * @param from - the one it takes the place of.
+   * @param host - the host of both.
+   */
+  async carrySettings(to: SessionId, from: SessionId, host: HostId | undefined): Promise<void> {
+    const target: ConversationTarget = { type: 'session', session: toOaSessionId(from) }
+    const provider = this.providers.getSnapshot().find(candidate => candidate.claimNow?.(target, host) === 'mine')
+    await provider?.carrySettings?.(to, from)
   }
 
   /**

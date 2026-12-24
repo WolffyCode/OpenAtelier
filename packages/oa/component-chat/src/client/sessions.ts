@@ -1,5 +1,5 @@
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { WorkspaceSwitch } from './service.ts'
+import type { UnwrittenRequest, WorkspaceSwitch } from './service.ts'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionReference, SessionSummary, SessionTarget } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -332,20 +332,51 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   /** Queue the tab first: a later pick may need the draft the current write is still handing off. */
   switchWorkspace(request: WorkspaceSwitch): Promise<void> {
     return serialized(this.tabQueues, request.info.component.id, () =>
-      serialized(this.workspaceQueues, request.workspace, () => this.replaceSession(request)))
+      serialized(this.workspaceQueues, request.workspace, async () => {
+        await this.replaceSession(request, this.blank(request.workspace))
+      }))
   }
 
-  private async replaceSession({ info, signal, workspace, carrySettings, readyToMove, moveDraft }: WorkspaceSwitch): Promise<void> {
+  /**
+   * Use a conversation of a card nothing is written in yet for a new one (see `ChatComponentService.reuseUnwritten`).
+   * @param request - the card, the project and how to make a conversation in it.
+   * @returns the conversation its tab shows now; undefined when the card has none, or the change did not land.
+   */
+  async reuseUnwritten({ cardId, workspaceId, create }: UnwrittenRequest): Promise<OaSessionId | undefined> {
+    const { byId } = this.ctx.sessions.list.getSnapshot()
+    const unwritten = [...this.entries()].find(({ item, target }) => item.cardId === cardId && item.status === 'open'
+      && byId[toDshSessionId(target.session)]?.blank === true && this.starting.isUnwritten(target, item.hostId))
+    if (unwritten === undefined) return undefined
+    const { item, target } = unwritten
+    const current = this.ctx.workspaces.list.getSnapshot().items
+      .find(workspace => workspace.sessionIds.includes(toDshSessionId(target.session)))
+    if (current?.workspaceId === workspaceId) return target.session
+    const info: WorkspaceSwitch['info'] = {
+      component: { id: item.id }, target, replaceTarget: next => this.ctx.canvas.setState(item.id, { target: next }),
+    }
+    const replaced = await serialized(this.tabQueues, item.id, () => serialized(this.workspaceQueues, workspaceId, () =>
+      this.replaceSession({
+        info, signal: this.lifetime.signal, carrySettings: (to, from) => this.starting.carrySettings(to, from, item.hostId),
+        // Nothing is written, so there is no draft to wait for or to move.
+        readyToMove: () => Promise.resolve(), moveDraft: () => {},
+      }, { cause: 'new', create })))
+    return replaced === undefined ? undefined : toOaSessionId(replaced)
+  }
+
+  /** @returns the conversation the tab shows from now on; undefined when it stays with its own. */
+  private async replaceSession(
+    { info, signal, carrySettings, readyToMove, moveDraft }: Omit<WorkspaceSwitch, 'workspace'>, request: WorkspaceCreateRequest,
+  ): Promise<SessionId | undefined> {
     const key = info.component.id
-    const state = await this.initialize(this.blank(workspace), signal, 'init')
-    if (!state) return
+    const state = await this.initialize(request, signal, 'init')
+    if (!state) return undefined
     const id = toDshSessionId(state.target.session)
     const reservation = this.pending.get(id)
     const source = this.held.get(key)
     const isOver = (): boolean => this.held.get(key) !== source || signal.aborted || this.lifetime.signal.aborted
     if (!source || isOver()) {
       reservation?.cancel()
-      return
+      return undefined
     }
     try {
       await carrySettings(id, source.sessionId)
@@ -355,17 +386,19 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     }
     if (isOver()) {
       reservation?.cancel()
-      return
+      return undefined
     }
     const current = info.target.session === toOaSessionId(source.sessionId) ? info.target : conversationTargetOf(source.sessionId)
     this.switching.set(new Map(this.switching.getSnapshot()).set(key, current))
     try {
       const result = await info.replaceTarget(state.target)
-      if (result.status !== 'written') return
+      if (result.status !== 'written') return undefined
       await readyToMove()
       // Given up meanwhile, the user goes on where they were: an answer that comes late does not take them away.
       const isTakenBack = signal.aborted && (await info.replaceTarget(current)).status === 'written'
-      if (!isTakenBack) moveDraft(id, source.sessionId)
+      if (isTakenBack) return undefined
+      moveDraft(id, source.sessionId)
+      return id
     } finally {
       const remaining = new Map(this.switching.getSnapshot())
       remaining.delete(key)

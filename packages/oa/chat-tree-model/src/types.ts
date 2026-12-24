@@ -12,6 +12,9 @@ export type ProjectId = Branded<'tree.project'>
 /** Stable identity of a structural row. */
 export type TreeKey = Branded<'tree.row'>
 
+/** A card the source can open a conversation in. */
+export type TreeCardId = Branded<'tree.card'>
+
 /** Immutable source of an independent conversation. */
 export type TreeDetachment = { readonly parent: Id; readonly at: number }
 
@@ -188,6 +191,11 @@ export type Detail = {
   readonly project?: TreeProject
   readonly parent?: TreeSession
   readonly forkTitle?: string
+  /** The conversations under this one at any depth, and those of them that are not done, the most pressing first. */
+  readonly descendants?: {
+    readonly count: number
+    readonly busy: readonly { readonly title: string | null; readonly priority: Priority }[]
+  }
   readonly children: readonly Edge[]
   readonly members: readonly TreeSession[]
 }
@@ -211,7 +219,12 @@ export type Invoke = { readonly type: 'invoke'; readonly key: MenuTarget } & (
   | { readonly action: 'plugin'; readonly pluginId: string }
   | { readonly action: 'copy'; readonly field: CopyField; readonly member?: Id; readonly ticketId?: string }
   | { readonly action: 'preferences'; readonly value: Partial<Preferences> }
-  | { readonly action: Exclude<Action,'plugin' | 'copy' | 'preferences'>; readonly kind?: Kind })
+  | {
+    readonly action: Exclude<Action,'plugin' | 'copy' | 'preferences'>
+    readonly kind?: Kind
+    /** Of 'new': in a card of its own this once, whatever the tab's rule. */
+    readonly inNewCard?: boolean
+  })
 
 /** A menu entry and its optional children. */
 export type MenuItem = {
@@ -256,7 +269,9 @@ export type Drag = {
 }
 
 /** Intents accepted from a tree view. */
-export type Command = Invoke | { readonly type: 'toggleRead'; readonly key: TreeKey } | { readonly type: 'expand' | 'showAll'; readonly key: TreeKey; readonly value: boolean }
+export type Command = Invoke
+  | { readonly type: 'openIn'; readonly key: TreeKey; readonly card: TreeCardId }
+  | { readonly type: 'toggleRead'; readonly key: TreeKey } | { readonly type: 'expand' | 'showAll'; readonly key: TreeKey; readonly value: boolean }
 | {
   readonly type: 'activate'
   readonly key: TreeKey
@@ -408,9 +423,10 @@ export type Effect =
   readonly type: 'open'
   readonly id: Id
   readonly parent?: Id
-  readonly mode: 'reuse' | 'new'
+  /** Where the tab's rule says, in a new card, or in a card the user named. */
+  readonly mode: 'reuse' | 'new' | { readonly card: TreeCardId }
 }
-  | { readonly type: 'draft'; readonly project: ProjectId | null; readonly forkOf?: Id }
+  | { readonly type: 'draft'; readonly project: ProjectId | null; readonly forkOf?: Id; readonly inNewCard?: true }
 | {
   readonly type: 'resolveProject'
   readonly path: string

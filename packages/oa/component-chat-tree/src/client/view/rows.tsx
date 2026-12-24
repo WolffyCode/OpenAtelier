@@ -45,7 +45,7 @@ export interface RowEnv {
   readonly flashing: TreeKey | null
   readonly send: (command: Command) => void
   readonly openMenu: (key: TreeKey, at: { readonly x: number; readonly y: number }) => void
-  /** The pointer rests on a row whose detail card may show; null when it left. */
+  /** The pointer is on a row: where it opens lights, then its detail card shows; null when it left. */
   readonly rest: (key: TreeKey | null, row: HTMLElement | null) => void
   /** A plugin's mark at a conversation row's end (decision 195 ⑤), drawn by the plugin through the DSH row slot. */
   readonly renderTrailing: (sessionId: Id) => ReactNode
@@ -84,17 +84,37 @@ const STATE_NAMES: Readonly<Record<Exclude<Priority, 'done'>, Parameters<Transla
 }
 
 /**
- * The state before the time: nothing when done, a turning ring while running, otherwise a dot (3.3).
- * @param props.priority - the row's or its folded descendants' most pressing state.
+ * A state as a dot: nothing when done, one that spreads while running.
+ * @param props.priority - the state.
  * @param props.t - the tab's dictionary, for the state's name.
- * @returns the mark, or null.
+ * @returns the dot, or null.
  */
-function StateMark({ priority, t }: { readonly priority: Priority; readonly t: Translate }) {
+function StateDot({ priority, t }: { readonly priority: Priority; readonly t: Translate }) {
   if (priority === 'done') return null
-  const mark = priority === 'running'
-    ? <span className={css.spinner} />
-    : <span className={css.dot} data-state={priority} />
-  return <span className={css.state} role="img" aria-label={t(STATE_NAMES[priority])}>{mark}</span>
+  return <span className={css.dot} data-state={priority} role="img" aria-label={t(STATE_NAMES[priority])} />
+}
+
+/**
+ * A row's icon with its state at the bottom right, a gap cut into the drawing around the dot so any row colour shows
+ * through it.
+ * @param props.priority - the state; undefined for an icon that says none.
+ * @param props.isLogical - framed, as an agent this conversation started.
+ * @param props.t - the tab's dictionary.
+ * @param props.children - the drawing.
+ * @returns the icon.
+ */
+function RowIcon({ priority = 'done', isLogical = false, t, children }: {
+  readonly priority?: Priority
+  readonly isLogical?: boolean
+  readonly t: Translate
+  readonly children: ReactNode
+}) {
+  return (
+    <span className={css.icon} data-drag-icon="">
+      <span className={css.drawing} data-logical={isLogical} data-marked={priority !== 'done'}>{children}</span>
+      <StateDot priority={priority} t={t} />
+    </span>
+  )
 }
 
 function Chevron({ isOpen }: { readonly isOpen: boolean }) {
@@ -128,7 +148,9 @@ function QuickActions({ row, env, isAlways = false }: { readonly row: TreeRow; r
         env.openMenu(row.key, { x: box.left, y: box.bottom })
         return
       }
-      env.send({ type: 'invoke', key: row.key, action })
+      env.send(action === 'new'
+        ? { type: 'invoke', key: row.key, action, inNewCard: event.shiftKey }
+        : { type: 'invoke', key: row.key, action })
     }
     return (
       <button
@@ -193,7 +215,7 @@ function SectionRow({ row, env }: { readonly row: RowOf<'section'>; readonly env
       <span className={css.sectionName}>{nameKey === undefined ? null : env.t(nameKey)}</span>
       <Chevron isOpen={isOpen} />
       <span className={css.grow} />
-      {isOpen ? null : <StateMark priority={row.aggregate.priority} t={env.t} />}
+      {isOpen ? null : <StateDot priority={row.aggregate.priority} t={env.t} />}
       <QuickActions row={row} env={env} isAlways={isEmpty} />
     </div>
   )
@@ -231,14 +253,17 @@ function marked(text: string, hits: TreeRow['hits']): ReactNode {
 function ProjectRow({ row, env }: { readonly row: RowOf<'project'>; readonly env: RowEnv }) {
   const { project } = row
   if (env.searching) return <div className={css.searchProject}>
-    <span className={css.icon}><TreeIcon role="folderOpen" size={ROW_ICON_PX} /></span>
+    <RowIcon t={env.t}><TreeIcon role="folderOpen" size={ROW_ICON_PX} /></RowIcon>
     <span className={css.title}>{marked(project.title, row.hits)}</span>
   </div>
   const isOpen = row.expanded === true
+  const icon = <RowIcon {...isOpen ? {} : { priority: row.aggregate.priority }} t={env.t}>
+    <TreeIcon role={isOpen ? 'folderOpen' : 'folder'} size={ROW_ICON_PX} />
+  </RowIcon>
   if (env.editing?.key === row.key) {
     return (
       <div className={css.row} {...rowFlags(row, env)}>
-        <span className={css.icon} data-drag-icon=""><TreeIcon role={isOpen ? 'folderOpen' : 'folder'} size={ROW_ICON_PX} /></span>
+        {icon}
         <NameField env={env} editing={env.editing} />
       </div>
     )
@@ -253,32 +278,21 @@ function ProjectRow({ row, env }: { readonly row: RowOf<'project'>; readonly env
       {...rowFlags(row, env)}
       {...rowEvents(row, env)}
     >
-      <span className={css.icon} data-drag-icon=""><TreeIcon role={isOpen ? 'folderOpen' : 'folder'} size={ROW_ICON_PX} /></span>
+      {icon}
       <span className={css.title} data-drag-title="">{project.title}</span>
       {isMissing ? <span className={css.warn}><TreeIcon role="missing" size={WARN_ICON_PX} /></span> : null}
-      <span className={css.swap}>{isOpen ? null : <StateMark priority={row.aggregate.priority} t={env.t} />}</span>
       <QuickActions row={row} env={env} />
     </div>
   )
 }
 
-/** The end of a folded parent: its descendants' most pressing state and how many there are (3.13). */
-function Descendants({ row, t }: { readonly row: RowOf<'node'>; readonly t: Translate }) {
-  return (
-    <span className={css.descendants}>
-      <StateMark priority={row.aggregate.priority} t={t} />
-      <span>{row.aggregate.descendants}</span>
-    </span>
-  )
-}
-
 /** Rows stop stepping right at this level; past it the guides tell them apart (3.13). The narrow cap is CSS's. */
-export const STEP_CAP_LEVEL = 5
+export const STEP_CAP_LEVEL = 8
 /** At most this many thin lines past the cap. */
 const DEEP_GUIDES_MAX = 3
 
 /**
- * The vertical lines under each ancestor's chevron, and the thin ones past the fifth level (3.13).
+ * The vertical lines under each ancestor's chevron, and the thin ones past the last level that steps right (3.13).
  * @param props.level - the row's level below its root (0 for a root).
  * @returns the lines.
  */
@@ -315,12 +329,17 @@ function NodeRow({ row, env, isUnderProject }: {
   const parent = env.searching || (env.archived && !level) ? row.path.at(-1) : undefined
   const project = env.showProject && !isUnderProject && !env.archived ? env.projects.find(item => item.id === session?.project) : undefined
   const style = { '--level': level } as CSSProperties
+  // A folded parent says the most pressing state of its own and everything under it; the archive says none.
+  const priority = isFolded ? row.aggregate.priority : row.priority
+  const icon = <RowIcon isLogical={logical} {...env.archived ? {} : { priority }} t={env.t}>
+    <CliMark cliId={session?.cli?.id} size={logical ? LOGICAL_ICON_PX : ROW_ICON_PX} />
+  </RowIcon>
   if (env.editing?.key === row.key) {
     return (
       <div className={`${css.row} ${css.node}`} style={style} data-under-project={isUnderProject} {...rowFlags(row, env)}>
         <Guides level={level} />
         <span className={css.chevronSlot} />
-        <span className={css.icon} data-drag-icon=""><CliMark cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
+        {icon}
         <NameField env={env} editing={env.editing} />
       </div>
     )
@@ -347,14 +366,12 @@ function NodeRow({ row, env, isUnderProject }: {
           }}
         ><TreeIcon role="chevron" size={CHEVRON_PX} /></button>
       )}
-      <span className={css.icon} data-logical={logical} data-drag-icon="">
-        <CliMark cliId={session?.cli?.id} size={logical ? LOGICAL_ICON_PX : ROW_ICON_PX} />
-      </span>
-      <span className={css.title} data-drag-title="" data-untitled={isUntitled}>
+      {icon}
+      <span className={css.title} data-drag-title="" data-untitled={isUntitled} data-unread={!env.archived && row.priority === 'unread'}>
         {parent && <span className={css.path}>{parent} › </span>}{marked(title, row.hits)}
       </span>
       {project && <span className={css.meta}>{project.title}</span>}
-      {isFolded && <Descendants row={row} t={env.t} />}
+      {isFolded && <span className={css.descendants}>{row.aggregate.descendants}</span>}
       {row.missingParent && <span className={css.meta}>{env.t('row.missingParent')}</span>}
       {env.archived && (
         <span className={row.restoreOwner ? css.meta : `${css.meta} ${css.swap}`}>
@@ -363,7 +380,6 @@ function NodeRow({ row, env, isUnderProject }: {
       )}
       {!env.archived && <>
         {session === undefined ? null : <span className={css.trailing}>{env.renderTrailing(session.id)}</span>}
-        {!isFolded && <StateMark priority={row.priority} t={env.t} />}
         {row.time === undefined ? null : <span className={`${css.meta} ${css.swap}`} data-time="">{timeLabel(row.time, env.now, env.t)}</span>}
       </>}
       {row.checked && <span className={css.check}><Icon name="lucide/check" size={16} /></span>}

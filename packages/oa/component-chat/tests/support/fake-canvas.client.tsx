@@ -101,6 +101,14 @@ export class FakeCanvas implements CanvasService {
 
   pointLink(_pointing: unknown) {}
 
+  linkDestination(_pointing: unknown) {
+    return undefined
+  }
+
+  cardChoices(_scene: unknown) {
+    return []
+  }
+
   /** No card or tab has a state in these tests. */
   statusOf(_cardId: CardId) {
     return createSnapshotStore<CardStatus | undefined>(undefined)

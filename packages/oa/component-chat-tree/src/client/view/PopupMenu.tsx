@@ -16,6 +16,8 @@ import css from './popup-menu.module.css'
 export type PopupMenuEntry =
   | { readonly kind: 'legacy'; readonly id: string; readonly content: ReactNode }
   | { readonly kind: 'separator'; readonly id: string }
+  /** Items that scroll by themselves past ten. */
+  | { readonly kind: 'list'; readonly id: string; readonly items: readonly PopupMenuItem[] }
   | PopupMenuItem
 
 export interface PopupMenuItem {
@@ -23,11 +25,17 @@ export interface PopupMenuItem {
   readonly plugin?: boolean
   readonly id: string
   readonly label: string
+  /** Said in grey right after the label. */
+  readonly tail?: string | undefined
+  /** Said in grey at the right end. */
+  readonly note?: string | undefined
   readonly isDisabled?: boolean | undefined
   /** A checkable item: given, it says whether it is checked. */
   readonly isChecked?: boolean | undefined
-  /** Given, picking the item opens it. */
+  /** Given, picking the item opens it, unless the item does something itself. */
   readonly submenu?: readonly PopupMenuEntry[] | undefined
+  /** The item has a submenu and is picked like one without: → or the pointer opens the submenu. */
+  readonly picksItself?: boolean | undefined
   readonly preference?: 'group' | 'sort' | undefined
 }
 
@@ -65,13 +73,20 @@ const KEY_ACTIONS: Readonly<Record<string, KeyAction>> = {
 
 interface PanelActions {
   readonly onPick: (item: PopupMenuItem, element: HTMLElement) => void
+  readonly onEnter: (item: PopupMenuItem, element: HTMLElement) => void
   readonly onHover: (item: PopupMenuItem, element: HTMLElement) => void
+  readonly onHot: (id: string | undefined) => void
   readonly onBack: () => void
   readonly canGoLeft: boolean
 }
 
-function isSelectable(entry: PopupMenuEntry): entry is PopupMenuItem {
-  return entry.kind === 'item' && entry.isDisabled !== true
+function selectableIn(entries: readonly PopupMenuEntry[]): readonly PopupMenuItem[] {
+  return entries
+    .flatMap((entry) => {
+      if (entry.kind === 'list') return entry.items
+      return entry.kind === 'item' ? [entry] : []
+    })
+    .filter(item => item.isDisabled !== true)
 }
 
 /** A panel's top-left in the window: on its anchor, moved back inside; a submenu without room on the right goes left. */
@@ -108,11 +123,11 @@ function panelKeyHandler(
     event.preventDefault()
     event.stopPropagation()
     const menu = event.currentTarget
-    const pick = (item: PopupMenuItem | undefined): void => {
+    const run = (item: PopupMenuItem | undefined, act: PanelActions['onPick']): void => {
       const element = itemElementIn(menu, item)
       if (item === undefined || element === null) return
       hot.set(item.id)
-      actions.onPick(item, element)
+      act(item, element)
     }
     const hotIndex = items.findIndex(item => item.id === hot.id)
     const hotItem = items[hotIndex]
@@ -125,8 +140,8 @@ function panelKeyHandler(
       previous: () => { step(-1) },
       next: () => { step(1) },
       back: actions.onBack,
-      pick: () => { pick(hotItem) },
-      enterSubmenu: () => { pick(hotItem?.submenu === undefined ? undefined : hotItem) },
+      pick: () => { run(hotItem, actions.onPick) },
+      enterSubmenu: () => { run(hotItem?.submenu === undefined ? undefined : hotItem, actions.onEnter) },
       leaveSubmenu: () => { if (actions.canGoLeft) actions.onBack() },
     }
     const action = KEY_ACTIONS[event.key]
@@ -167,6 +182,8 @@ function ItemButton({ item, isHot, isChecks, isOpen, onHover, onPick }: {
     >
       {isChecks ? <span className={css.check} aria-hidden>{checkMark}</span> : null}
       <span className={css.label}>{item.label}</span>
+      {item.tail === undefined ? null : <small className={css.tail}>{item.tail}</small>}
+      {item.note === undefined ? null : <span className={css.note}>{item.note}</span>}
       {hasSubmenu ? <span className={css.arrow} aria-hidden>{SUBMENU_ARROW}</span> : null}
     </button>
   )
@@ -179,7 +196,7 @@ function MenuPanel({ panel, isTopmost, openItemId, actions }: {
   readonly actions: PanelActions
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const items = panel.entries.filter(isSelectable)
+  const items = selectableIn(panel.entries)
   const [hotId, setHotId] = useState(items[0]?.id)
   const [position, setPosition] = useState<{ readonly left: number; readonly top: number }>()
   useLayoutEffect(() => {
@@ -192,11 +209,26 @@ function MenuPanel({ panel, isTopmost, openItemId, actions }: {
   useLayoutEffect(() => {
     if (ready && isTopmost) ref.current?.focus({ preventScroll: true })
   }, [isTopmost, ready])
+  const { onHot } = actions
+  useEffect(() => {
+    if (isTopmost) onHot(hotId)
+  }, [isTopmost, hotId, onHot])
   const isChecks = hasChecks(panel.entries)
   const hover = useCallback((item: PopupMenuItem, element: HTMLElement): void => {
     setHotId(current => item.isDisabled === true ? current : item.id)
     actions.onHover(item, element)
   }, [actions])
+  const buttonOf = (item: PopupMenuItem): ReactNode => (
+    <ItemButton
+      key={item.id}
+      item={item}
+      isHot={item.id === hotId}
+      isChecks={isChecks}
+      isOpen={item.id === openItemId}
+      onHover={hover}
+      onPick={actions.onPick}
+    />
+  )
   return (
     <MenuSurface
       ref={ref}
@@ -210,20 +242,12 @@ function MenuPanel({ panel, isTopmost, openItemId, actions }: {
       onContextMenu={keepSystemMenuAway}
     >
       {panel.entries.map((entry) => {
-        if (entry.kind === 'legacy') return <div className={css.legacy} key={entry.id}>{entry.content}</div>
-        return entry.kind === 'separator'
-          ? <div key={entry.id} role="separator" className={css.separator} />
-          : (
-            <ItemButton
-              key={entry.id}
-              item={entry}
-              isHot={entry.id === hotId}
-              isChecks={isChecks}
-              isOpen={entry.id === openItemId}
-              onHover={hover}
-              onPick={actions.onPick}
-            />
-          )
+        switch (entry.kind) {
+          case 'legacy': return <div className={css.legacy} key={entry.id}>{entry.content}</div>
+          case 'separator': return <div key={entry.id} role="separator" className={css.separator} />
+          case 'list': return <div key={entry.id} role="group" className={css.list}>{entry.items.map(buttonOf)}</div>
+          case 'item': return buttonOf(entry)
+        }
       })}
     </MenuSurface>
   )
@@ -284,14 +308,16 @@ function submenuOf(item: PopupMenuItem, element: HTMLElement): OpenSubmenu | und
  * @param props.entries - what it lists.
  * @param props.anchor - where its top-left goes, moved back inside the window.
  * @param props.onChoose - an item was picked; whether the menu closes is the caller's.
+ * @param props.onHot - the item the pointer or the keys are on, in the panel opened last; one stable function.
  * @param props.onClose - it should close.
  * @returns the menu's panels.
  */
-export function PopupMenu({ label, entries, anchor, onChoose, onClose }: {
+export function PopupMenu({ label, entries, anchor, onChoose, onHot, onClose }: {
   readonly label: string
   readonly entries: readonly PopupMenuEntry[]
   readonly anchor: Point
   readonly onChoose: (id: string) => void
+  readonly onHot: (id: string | undefined) => void
   readonly onClose: () => void
 }): ReactNode {
   const layerRef = useRef<HTMLDivElement>(null)
@@ -313,8 +339,10 @@ export function PopupMenu({ label, entries, anchor, onChoose, onClose }: {
     return {
       canGoLeft: depth > 0,
       onHover: openAt,
+      onEnter: openAt,
+      onHot,
       onPick: (item, element) => {
-        const isOpeningSubmenu = openAt(item, element)
+        const isOpeningSubmenu = item.picksItself !== true && openAt(item, element)
         if (!isOpeningSubmenu && item.isDisabled !== true) onChoose(item.id)
       },
       onBack: depth === 0 ? onClose : () => { setSubmenus(open => open.slice(0, depth - 1)) },

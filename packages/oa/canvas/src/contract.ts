@@ -40,6 +40,19 @@ export interface LinkItem {
   readonly color: PaletteName
   /** `new` opens a new card each time. `pin` shares one card across this tab's pinned scenes. */
   readonly rule: 'new' | 'pin'
+  /**
+   * Set by a kind whose tabs list this content for the user to go through, such as a directory of conversations.
+   * Content an open card shows already is gone to there, before the rule is asked; a new tab goes right of its card's
+   * current one; the camera moves only as far as shows the card; only a card showing this kind of content can be picked;
+   * and closing a card asks nothing about these links, as the next open makes them again.
+   */
+  readonly listing?: LinkListing
+}
+
+/** The words of a scene whose tabs list content (see {@link LinkItem.listing}). */
+export interface LinkListing {
+  /** Localized: what clicking a card does while the user picks the one this content opens into. */
+  readonly pickHint: () => string
 }
 
 /** A merged scene kind. */
@@ -601,9 +614,22 @@ export interface CanvasService {
   unfinishedOf(componentId: ComponentId): UnfinishedWork | undefined
   /**
    * Draw where a link the pointer is on would open (S9 三: a source link pointed at draws its line), until it leaves.
+   * With `open` given, the canvas lights the card and tab it goes to, or outlines where the new card would be.
    * @param pointing - the tab the link is in and the scene it opens; undefined once the pointer has left it.
    */
   pointLink(pointing: LinkPointing | undefined): void
+  /**
+   * Where an open from a tab would go now, decided as {@link open} decides it.
+   * @param pointing - the tab, the scene and what it would open.
+   * @returns the destination; undefined when the tab does not open this scene through links on the canvas shown.
+   */
+  linkDestination(pointing: LinkPointing): LinkDestination | undefined
+  /**
+   * The open cards of the canvas shown that show a kind of content, the last one used first.
+   * @param scene - the content's scene.
+   * @returns each card and how a list of them names it.
+   */
+  cardChoices(scene: SceneKind): readonly CardChoice[]
   /**
    * Let files go into a tab as if dropped in the middle of its content, after bringing it to the user (a drop on the
    * empty canvas, once the user said where, S9 L6).
@@ -633,6 +659,33 @@ export interface CanvasService {
 export interface LinkPointing {
   readonly from: ComponentId
   readonly scene: SceneKind
+  /** What it would open and into what; without it only the line of the tab's rule is drawn. */
+  readonly open?: LinkedOpen
+}
+
+/** An open the user has not made yet. */
+export interface LinkedOpen {
+  /** The content; undefined for content that does not exist yet, which no card can show already. */
+  readonly request?: SceneRequest
+  /** The card asked for, or a new one, this once; undefined leaves it to the tab's rule. */
+  readonly into?: CardId | 'new-card'
+}
+
+/** Where an open goes: the user picks among several cards showing it, a tab showing it, another card, or a new card. */
+export type LinkDestination =
+  | { readonly kind: 'choose'; readonly places: readonly FocusTarget[] }
+  | { readonly kind: 'switch'; readonly place: FocusTarget; readonly cardName: string }
+  | { readonly kind: 'into'; readonly cardId: CardId; readonly cardName: string }
+  | { readonly kind: 'new-card' }
+
+/** A card as a list of places to open into names it. */
+export interface CardChoice {
+  readonly cardId: CardId
+  /** The name the user gave it, or that of the tab it shows now. */
+  readonly name: string
+  readonly tabCount: number
+  /** Localized: where the card is, while another card in the list has the same name. */
+  readonly where: string | undefined
 }
 
 /** A request for the body to take keyboard focus: `seq` only grows; `taken` is the largest `seq` the body took. */

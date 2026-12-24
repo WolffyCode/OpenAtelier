@@ -52,6 +52,12 @@
   stroke-width: 1px;
 }
 
+.pointed {
+  fill: var(--oa-hue-sky);
+  stroke: color-mix(in srgb, var(--oa-hue-sky) 30%, transparent);
+  stroke-width: 2px;
+}
+
 .view {
   fill: color-mix(in srgb, var(--oa-tone-primary) 12%, transparent);
   stroke: var(--oa-tone-primary);

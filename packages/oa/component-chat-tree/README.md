@@ -21,14 +21,20 @@ Each canvas tab keeps its own project list and expansion state. Conversations wi
 
 ## Use this package
 
-Choose **Agent conversation tree** in a new card or tab. Add a folder with **+** beside Projects. Click a conversation to focus its card, or Shift-click to open another card.
+Choose **Conversation tree** in a new card or tab. Add a folder with **+** beside Projects.
+
+Each tree keeps one conversation card of its own. The first conversation you click opens it to the right of the tree, and later ones open in it, right of its current tab. Once it is closed, the next click opens another. A conversation already open on the canvas is gone to, and the canvas asks which card when several show it. New conversations follow the same rule: one in that card with nothing written yet is used, moved to the project you clicked. Shift-click or middle-click opens a new card this once. The card’s **Links** panel changes the rule to a new card each time, or to a card you pick.
+
+Resting on a conversation marks the card and tab it opens in, outlines where a new card would go, and shows the minimap when that is out of sight. **Open conversation** in its menu offers the default place, a new conversation card and every conversation card on the canvas.
+
+The dot at an icon’s bottom right is the conversation’s state. A folded parent or project shows the most pressing one inside it, and the detail card names the conversations.
 
 
 Conversations in no project are listed under **Conversations** in every tree. A conversation in a project is listed only in the trees that have the project, under it. Conversations are in the order you last sent them a message, whichever agent they are with; a new name, archiving or a finished reply does not move one.
 
 Only the row under the pointer, last pressed or reached with the keys is lit. A conversation that is open on the canvas looks like the others.
 
-Drag a conversation within its group to set a manual order. Drop it on empty canvas space to open another card, or on another conversation’s input to add a reference to the draft. Click a reference to open it beside that card.
+Drag a conversation within its group to set a manual order. Drop it on empty canvas space to open another card, on a conversation card to open it there, or on another conversation’s input to add a reference to the draft. Click a reference to open it beside that card.
 
 Tree menus show action names, submenu arrows and check marks. **Copy** lists field names. Choose a field to copy its value. Use ↑ and ↓ to move, → and ← to enter and leave submenus, Enter to choose and Escape to close one level. With a conversation focused, Enter opens it and Shift+Enter opens it in a new card.
 

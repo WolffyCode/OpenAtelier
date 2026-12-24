@@ -8,6 +8,7 @@ import type { FocusTarget } from '../src/contract.ts'
 import { FREE_EXTENT, type CanvasExtent } from '../src/extent.ts'
 import { MINIMAP_FADE_MS, MINIMAP_LINGER_MS, MinimapModel, type MappedCard, type MappedKinds } from '../src/client/minimap.ts'
 import { ValueSource } from '../src/client/observable.ts'
+import type { WorldRect } from '../src/layout/world.ts'
 import type { CardId, ComponentId } from '../src/types.ts'
 
 function card(id: string, kind: string, options: { readonly pinned?: boolean } = {}): MappedCard {
@@ -46,6 +47,7 @@ function modelWith(cards: readonly MappedCard[], preferences = new Map<string, s
     focused: new ValueSource<FocusTarget | undefined>(undefined),
     maximized: new ValueSource<CardId | undefined>(undefined),
     extent: new ValueSource<CanvasExtent>(FREE_EXTENT),
+    pointed: new ValueSource<readonly WorldRect[]>([]),
     registry,
   }
   return { ...sources, minimap: new MinimapModel({ ...sources, after }), advance }

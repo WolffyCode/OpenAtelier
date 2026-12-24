@@ -5,7 +5,8 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { z } from 'zod'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { HostId } from '@openatelier/hosts/client/contract'
-import type { CanvasComponentInfo, CanvasExcerptMenuTarget, ComponentWriteResult } from '@openatelier/canvas/client/contract'
+import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { CanvasComponentInfo, CanvasExcerptMenuTarget, CardId, ComponentWriteResult } from '@openatelier/canvas/client/contract'
 import type {
   AddressTarget, CHAT_SCENES, ChatKind, ChatState, ConversationTarget, ConversationTargetKind, ConversationTargetOf,
 } from '../contract.ts'
@@ -59,6 +60,10 @@ export interface ChatContentProvider {
    * @returns whether it is as a new one, read back from it; one that is not is not used.
    */
   resetBlank?(target: ConversationTarget, host: HostId | undefined): Promise<boolean>
+  /** Whether nothing is written or attached in the draft of a blank conversation; without it, none counts as such. */
+  isUnwritten?(target: ConversationTarget, host: HostId | undefined): boolean
+  /** Set a blank conversation no tab shows yet to everything another one is set to (see {@link WorkspaceSwitch.carrySettings}). */
+  readonly carrySettings?: WorkspaceSwitch['carrySettings']
   /**
    * Whether the conversation's draft takes references now (「添加到对话…」, S9 七): not while it is sending, nor before
    * its conversation exists. Without it, the conversation is not offered.
@@ -78,7 +83,7 @@ export interface ChatContentProvider {
 
 /** A blank tab switching workspaces, with the draft owned by its current Session. */
 export interface WorkspaceSwitch {
-  readonly info: ChatContentInfo
+  readonly info: Pick<ChatContentInfo, 'target' | 'replaceTarget'> & { readonly component: Pick<ChatContentInfo['component'], 'id'> }
   readonly signal: AbortSignal
   readonly workspace: Parameters<WorkspaceSelectedHandler>[0]
   /**
@@ -92,6 +97,15 @@ export interface WorkspaceSwitch {
    */
   readonly readyToMove: () => Promise<void>
   readonly moveDraft: Parameters<WorkspaceSelectedHandler>[1]
+}
+
+/** A new conversation asked for in a card that may show one nothing is written in yet. */
+export interface UnwrittenRequest {
+  readonly cardId: CardId
+  /** The project's workspace; undefined while there is none for conversations in no project. */
+  readonly workspaceId: WorkspaceId | undefined
+  /** Make a blank conversation there, for a card whose own is in another project. */
+  readonly create: () => Promise<SessionId>
 }
 
 /** `ctx.chatComponent`. */
@@ -115,6 +129,14 @@ export interface ChatComponentService {
    * write accepted after that is taken back.
    */
   switchWorkspace(request: WorkspaceSwitch): Promise<void>
+  /**
+   * Use the conversation nothing is written in yet that a card shows for a new one: in another project its tab goes on
+   * with a blank conversation there, set as it was.
+   * @param request - the card, the project and how to make a conversation in it.
+   * @returns the conversation the tab shows now; undefined when the card has none, or the change did not land.
+   * @throws when the new project does not have what the conversation was set to; the tab then stays as it was.
+   */
+  reuseUnwritten(request: UnwrittenRequest): Promise<OaSessionId | undefined>
   /** Sessions on the current canvas, closed cards included. */
   readonly sessionsOnCanvas: HostObservable<ReadonlySet<OaSessionId>>
 }

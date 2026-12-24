@@ -56,6 +56,8 @@ let browser: Browser | undefined
 let page: Page
 let html = ''
 
+const FIXTURE_URL = 'http://card-pointer.test/'
+
 async function buildFixture(): Promise<string> {
   const result = await build({
     configFile: false,
@@ -122,7 +124,9 @@ beforeEach(async () => {
   page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
   const errors: string[] = []
   page.on('pageerror', (error) => { errors.push(error.message) })
-  await page.setContent(html)
+  // The canvas keeps things in `localStorage`, which only a page with an address has.
+  await page.route(FIXTURE_URL, route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }))
+  await page.goto(FIXTURE_URL)
   await page.waitForFunction('window.oaCanvasFixture !== undefined')
   expect(errors).toEqual([])
   return async () => { await page.close() }

@@ -47,6 +47,7 @@ export function recordingShell(answer = true): RecordedShell {
       linkIn: (card, scenes) => `${card} → ${scenes.map(item => item.label()).join('+')}`,
     },
     outOfReachDrop: () => 'backend offline, add once it is back',
+    sessionDropLabel: isOpenThere => isOpenThere ? 'go to it here' : 'open it here',
     zoomChip: () => undefined,
     closeAnchorOf: () => undefined,
     isMotionReduced: () => true,

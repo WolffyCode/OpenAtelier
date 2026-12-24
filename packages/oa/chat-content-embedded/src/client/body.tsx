@@ -106,7 +106,7 @@ export class EmbeddedSessions {
   }
 
   /** Give a tab's blank conversation another workspace until the signal aborts or the tab closes. */
-  async switchWorkspace({ info, signal, ...request }: WorkspaceSwitch): Promise<void> {
+  async switchWorkspace({ info, signal, ...request }: Omit<WorkspaceSwitch, 'info'> & { readonly info: ChatContentInfo }): Promise<void> {
     await this.ctx.chatComponent.switchWorkspace({ info, signal: AbortSignal.any([signal, info.component.signal]), ...request })
   }
 

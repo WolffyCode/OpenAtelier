@@ -17,7 +17,9 @@
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { OA_CANVAS_LINK_ITEM_MISSING } from '../error-codes.ts'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { LinkItem, LinkPointing, SceneKind } from '../contract.ts'
+import type { HostId } from '@openatelier/hosts/client/contract'
+import type { FocusTarget, LinkedOpen, LinkItem, LinkPointing, SceneKind, SceneRequest } from '../contract.ts'
+import type { WorldRect } from '../layout/world.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, LinkRule } from '../types.ts'
 import { derived, sameItemsBy, ValueSource } from './observable.ts'
 import type { CanvasRecords, CanvasRecordsView } from './records.ts'
@@ -27,6 +29,16 @@ import type { TypeRegistry } from './registry.ts'
 const TAB_GROUP = 'all'
 /** Between a tab id and what follows it in a group id; tab ids do not contain it, so groups of two tabs never meet. */
 const GROUP_SEPARATOR = '#'
+
+/** The canvas compiles without plugins, when the public discriminated union has no members. */
+export type OpenScene = [SceneRequest] extends [never]
+  ? { readonly scene: never; readonly target: never; readonly host?: HostId }
+  : SceneRequest
+
+/** A link the pointer is on, with a request the canvas made itself or one from a component. */
+interface PointedOpen extends Omit<LinkPointing, 'open'> {
+  readonly open?: Omit<LinkedOpen, 'request'> & { readonly request?: OpenScene }
+}
 
 /** One scene of one tab. */
 export interface LinkFeatureRef {
@@ -43,16 +55,61 @@ interface LinkPick extends LinkFeatureRef {
 /**
  * What the linkage marks a card with now, drawn on the card itself so the cards over it hide it like the rest of it:
  * a target of the open panel's card, outlined in the colour of what goes into it (S9 二); while a scene picks its card,
- * the card under the pointer lit in the scene's colour, and the others but the source dimmed.
+ * the card under the pointer lit in the scene's colour, and the others that can be picked dimmed; the card an open the
+ * pointer is on would go to; and the card content dragged out of a tab would go into, with what letting go does.
  */
 export type CardLinkMark =
-  | { readonly kind: 'panel-target' | 'pick-target'; readonly item: LinkItem }
+  | { readonly kind: 'panel-target' | 'pick-target' | 'pointed'; readonly item: LinkItem }
+  | { readonly kind: 'drop-target'; readonly item: LinkItem; readonly label: string }
   | { readonly kind: 'pick-dim' }
+
+/** What an open the pointer is on would do: the cards and tabs it could go to, or where the new card would be. */
+export interface LinkPreview {
+  readonly item: LinkItem
+  readonly fromComponent: ComponentId
+  readonly fromCard: CardId
+  readonly cards: readonly CardId[]
+  readonly tabs: readonly ComponentId[]
+  readonly landing: WorldRect | undefined
+}
+
+/** The card content dragged out of a tab would go into, and what letting go there does. */
+export interface LinkDrop {
+  readonly item: LinkItem
+  readonly cardId: CardId
+  readonly label: string
+}
+
+/** Where an open goes, by ids (see `LinkDestination` in the contract). */
+export type LinkEnd =
+  | { readonly kind: 'choose'; readonly places: readonly FocusTarget[] }
+  | { readonly kind: 'switch'; readonly place: FocusTarget }
+  | { readonly kind: 'into'; readonly cardId: CardId }
+  | { readonly kind: 'new-card' }
 
 function sameMark(left: CardLinkMark | undefined, right: CardLinkMark | undefined): boolean {
   if (left === undefined || right === undefined) return left === right
   if (left.kind === 'pick-dim' || right.kind === 'pick-dim') return left.kind === right.kind
-  return left.kind === right.kind && left.item === right.item
+  const isSameLabel = left.kind !== 'drop-target' || right.kind !== 'drop-target' || left.label === right.label
+  return left.kind === right.kind && left.item === right.item && isSameLabel
+}
+
+function sameRect(left: WorldRect | undefined, right: WorldRect | undefined): boolean {
+  return left?.x === right?.x && left?.y === right?.y && left?.w === right?.w && left?.h === right?.h
+}
+
+function sameIds(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((id, index) => id === right[index])
+}
+
+function samePreview(left: LinkPreview | undefined, right: LinkPreview | undefined): boolean {
+  if (left === undefined || right === undefined) return left === right
+  return left.item === right.item && left.fromComponent === right.fromComponent && left.fromCard === right.fromCard
+    && sameIds(left.cards, right.cards) && sameIds(left.tabs, right.tabs) && sameRect(left.landing, right.landing)
+}
+
+function sameDrop(left: LinkDrop | undefined, right: LinkDrop | undefined): boolean {
+  return left?.item === right?.item && left?.cardId === right?.cardId && left?.label === right?.label
 }
 
 /** What applies to one scene of one tab now, as the panel shows it. */
@@ -106,6 +163,8 @@ export type LinkRoute =
 export interface LinkArrival {
   readonly item: LinkItem
   readonly cardId: CardId
+  /** The tab that shows what was opened. */
+  readonly componentId: ComponentId
   readonly scene: SceneKind
   readonly wasOpen: boolean
   /** When it arrived, on `performance.now()`'s clock: a card drawn again later (C11) does not light up a second time. */
@@ -130,6 +189,12 @@ export interface LinkModelOptions {
   readonly registry: TypeRegistry
   readonly write: (changes: readonly CanvasChange[]) => Promise<void>
   readonly newId: () => string
+  /** The tabs of open cards of the canvas shown that show what a request opens, the top card's first. */
+  readonly shownIn: (request: OpenScene) => readonly FocusTarget[]
+  /** The open cards of the canvas shown with a tab of a kind that shows a scene. */
+  readonly cardsShowing: (scene: SceneKind) => ReadonlySet<CardId>
+  /** Where a new card for a scene goes beside a card. */
+  readonly landingBeside: (source: CardRecord, scene: SceneKind) => WorldRect | undefined
 }
 
 /** A tab of the canvas shown that opens linked scenes, with its card and its kind's openings. */
@@ -146,6 +211,14 @@ function tabGroupOf(componentId: ComponentId): string {
 /** The group a closed pick falls back to: the scene alone, the same every time it is read. */
 function aloneGroupOf(ref: LinkFeatureRef): string {
   return ref.componentId + GROUP_SEPARATOR + ref.scene
+}
+
+/**
+ * The group a closed pick falls back to. A tab that opens one scene has nothing to stand apart from, so it goes back to
+ * the group it had before the pick, whose card may still be there.
+ */
+function fallbackGroupOf(ref: LinkFeatureRef, openings: readonly LinkItem[]): string {
+  return openings.length === 1 ? tabGroupOf(ref.componentId) : aloneGroupOf(ref)
 }
 
 function factoryRuleOf(componentId: ComponentId, item: LinkItem): LinkRule {
@@ -179,7 +252,7 @@ function sameLine(left: LinkLineRef | undefined, right: LinkLineRef | undefined)
 }
 
 function samePointing(left: LinkPointing | undefined, right: LinkPointing | undefined): boolean {
-  return left?.from === right?.from && Object.is(left?.scene, right?.scene)
+  return left?.from === right?.from && Object.is(left?.scene, right?.scene) && left?.open === right?.open
 }
 
 function sameEdge(left: LinkEdge, right: LinkEdge): boolean {
@@ -214,6 +287,12 @@ export class LinkModel {
   readonly linkedOpens = new ValueSource(0)
   /** The link the pointer is on, whose line is drawn while it stays there. */
   readonly pointed = new ValueSource<LinkPointing | undefined>(undefined, samePointing)
+  /** The choice of a scene's rule the pointer is on in the panel. */
+  private readonly pointedChoice = new ValueSource<{ readonly ref: LinkFeatureRef; readonly choice: LinkRule['choice'] } | undefined>(undefined)
+  /** The card content dragged out of a tab is over. */
+  readonly drop = new ValueSource<LinkDrop | undefined>(undefined, sameDrop)
+  /** What the open or the choice the pointer is on would do; nothing while a card is maximized or being picked. */
+  readonly preview: HostObservable<LinkPreview | undefined>
   /** The card the user's last open by a link went to; this window only. */
   readonly arrival = new ValueSource<LinkArrival | undefined>(undefined)
 
@@ -222,6 +301,8 @@ export class LinkModel {
     const sources = [options.records, options.canvas, options.registry.revision]
     this.features = derived(sources, () => this.computeFeatures(), sameItemsBy(sameFeature))
     this.edges = derived([this.features], () => this.computeEdges(), sameItemsBy(sameEdge))
+    const asked = [options.maximized, this.pointed, this.pointedChoice, this.picking, this.panel]
+    this.preview = derived([...sources, ...asked], () => this.computePreview(), samePreview)
   }
 
   /**
@@ -236,21 +317,28 @@ export class LinkModel {
 
   /**
    * What the linkage marks a card with now: while picking, the card under the pointer is the pick (the source too, when
-   * the pointer is on it) and the other cards but the source are dimmed; else, with a card's panel open, each card its
+   * the pointer is on it) and the other cards that can be picked, but the source, are dimmed; else a card content is
+   * dragged over; else the cards an open the pointer is on could go to; else, with a card's panel open, each card its
    * tabs open into is outlined in the colour of the first line into it.
    * @param cardId - the card.
    * @returns the mark; undefined for none.
    */
   cardMark(cardId: CardId): HostObservable<CardLinkMark | undefined> {
     const { maximized, records } = this.options
-    return derived([maximized, this.picking, this.pickPointed, this.panel, this.edges, records], (): CardLinkMark | undefined => {
+    const sources = [maximized, this.picking, this.pickPointed, this.drop, this.preview, this.panel, this.edges, records]
+    return derived(sources, (): CardLinkMark | undefined => {
       if (maximized.getSnapshot() !== undefined) return undefined
       const picking = this.picking.getSnapshot()
       if (picking !== undefined) {
         if (this.pickPointed.getSnapshot() === cardId) return { kind: 'pick-target', item: picking.item }
         const sourceCard = records.getSnapshot().components.get(picking.componentId)?.cardId
-        return sourceCard === cardId ? undefined : { kind: 'pick-dim' }
+        const isLeftAlone = sourceCard === cardId || !this.isPickable(picking.item, cardId)
+        return isLeftAlone ? undefined : { kind: 'pick-dim' }
       }
+      const drop = this.drop.getSnapshot()
+      if (drop !== undefined) return drop.cardId === cardId ? { kind: 'drop-target', item: drop.item, label: drop.label } : undefined
+      const preview = this.preview.getSnapshot()
+      if (preview !== undefined) return preview.cards.includes(cardId) ? { kind: 'pointed', item: preview.item } : undefined
       const panelCard = this.panel.getSnapshot()?.cardId
       if (panelCard === undefined) return undefined
       const into = this.edges.getSnapshot().find(edge => edge.fromCard === panelCard && edge.toCard === cardId)
@@ -283,6 +371,67 @@ export class LinkModel {
    */
   isShown(scene: SceneKind): boolean {
     return this.options.registry.inForce().some(type => type.acceptsScene(scene))
+  }
+
+  /**
+   * What a tab opens a scene as.
+   * @param from - the tab.
+   * @param scene - the scene.
+   * @returns its item; undefined when the tab does not open this scene through links on the canvas shown.
+   */
+  openingOf(from: ComponentId, scene: SceneKind): LinkItem | undefined {
+    return this.linkingTab(this.options.records.getSnapshot(), from)?.openings.find(item => item.scene === scene)
+  }
+
+  /**
+   * Whether the user can pick a card for a scene: any card, or for listed content one that shows this kind of content.
+   * @param item - the scene.
+   * @param cardId - the card.
+   * @returns true when a press picks it.
+   */
+  isPickable(item: LinkItem, cardId: CardId): boolean {
+    return item.listing === undefined || this.options.cardsShowing(item.scene).has(cardId)
+  }
+
+  /**
+   * Whether there is any card to pick for a scene.
+   * @param item - the scene.
+   * @returns false for listed content no open card shows.
+   */
+  hasPickable(item: LinkItem): boolean {
+    return item.listing === undefined || this.options.cardsShowing(item.scene).size > 0
+  }
+
+  /**
+   * Where an open would go, as `CanvasModel.open` decides it.
+   * @param pointing - the tab, the scene and what it would open.
+   * @returns the destination; undefined when the tab does not open this scene through links on the canvas shown.
+   */
+  destinationOf({ from, scene, open }: PointedOpen): LinkEnd | undefined {
+    const item = this.openingOf(from, scene)
+    if (item === undefined) return undefined
+    const into = open?.into
+    if (into === 'new-card') return { kind: 'new-card' }
+    const places = open?.request === undefined ? [] : this.options.shownIn(open.request)
+    const endIn = (cardId: CardId): LinkEnd => {
+      const place = places.find(candidate => candidate.cardId === cardId)
+      return place === undefined ? { kind: 'into', cardId } : { kind: 'switch', place }
+    }
+    if (into !== undefined) return endIn(into)
+    if (places.length > 1) return { kind: 'choose', places }
+    const [only] = places
+    if (item.listing !== undefined && only !== undefined) return { kind: 'switch', place: only }
+    const route = this.routeOf(from, scene, false)
+    return route?.kind === 'into' ? endIn(route.target.id) : { kind: 'new-card' }
+  }
+
+  /**
+   * The pointer came onto a choice of a scene's rule in the panel, or left it.
+   * @param ref - the scene of a tab.
+   * @param choice - the choice; undefined once the pointer has left it.
+   */
+  pointChoice(ref: LinkFeatureRef, choice: LinkRule['choice'] | undefined): void {
+    this.pointedChoice.set(choice === undefined ? undefined : { ref, choice })
   }
 
   /**
@@ -366,7 +515,8 @@ export class LinkModel {
   acknowledgeClosedPick(ref: LinkFeatureRef): Promise<void> {
     const feature = this.features.getSnapshot().find(candidate => sameRef(candidate, ref))
     if (feature?.closedPick === undefined) return Promise.resolve()
-    return this.setRules(ref.componentId, [[ref.scene, { choice: 'pin', group: aloneGroupOf(ref) }]])
+    const openings = this.linkingTab(this.options.records.getSnapshot(), ref.componentId)?.openings ?? []
+    return this.setRules(ref.componentId, [[ref.scene, { choice: 'pin', group: fallbackGroupOf(ref, openings) }]])
   }
 
   /**
@@ -374,6 +524,7 @@ export class LinkModel {
    * @param panel - the panel; undefined closes it.
    */
   showPanel(panel: OpenLinkPanel | undefined): void {
+    this.pointedChoice.set(undefined)
     this.panelSource.set(panel)
   }
 
@@ -383,7 +534,7 @@ export class LinkModel {
    */
   startPicking(ref: LinkFeatureRef): void {
     this.cancelPicking()
-    this.panelSource.set(undefined)
+    this.showPanel(undefined)
     const { records, canvas, registry } = this.options
     const tab = this.linkingTab(records.getSnapshot(), ref.componentId)
     const item = tab?.openings.find(candidate => candidate.scene === ref.scene)
@@ -409,8 +560,10 @@ export class LinkModel {
    * @param cardId - the card under it; undefined off every card.
    */
   pointPick(cardId: CardId | undefined): void {
-    if (this.picking.getSnapshot() === undefined) return
-    this.pickPointedSource.set(cardId)
+    const picking = this.picking.getSnapshot()
+    if (picking === undefined) return
+    const isTarget = cardId !== undefined && this.isPickable(picking.item, cardId)
+    this.pickPointedSource.set(isTarget ? cardId : undefined)
   }
 
   /**
@@ -428,14 +581,14 @@ export class LinkModel {
 
   /**
    * The user's open by a link reached a card.
-   * @param cardId - the card it went to.
+   * @param to - the card it went to and the tab showing it there.
    * @param source - the tab and scene that triggered the open.
    * @param wasOpen - whether the card already showed it, and it was only shown again.
    */
-  noteArrival(cardId: CardId, source: LinkFeatureRef, wasOpen: boolean): void {
+  noteArrival({ cardId, componentId }: FocusTarget, source: LinkFeatureRef, wasOpen: boolean): void {
     const item = this.itemOf(source)
     const count = (this.arrival.getSnapshot()?.count ?? 0) + 1
-    this.arrival.set({ cardId, item, scene: item.scene, wasOpen, at: performance.now(), count })
+    this.arrival.set({ cardId, componentId, item, scene: item.scene, wasOpen, at: performance.now(), count })
   }
 
   /**
@@ -481,13 +634,18 @@ export class LinkModel {
   }
 
   /**
-   * The card the user clicked while picking; picking stops. The panel the pick came from opens again.
+   * The card the user clicked while picking; picking stops. The panel the pick came from opens again. A card that cannot
+   * be picked counts as a press beside every card.
    * @param cardId - the clicked card.
    * @returns settles when the write is made; nothing happens while not picking.
    */
   async finishPicking(cardId: CardId): Promise<void> {
     const pick = this.picking.getSnapshot()
     if (!pick) return
+    if (!this.isPickable(pick.item, cardId)) {
+      this.nudgePicking()
+      return
+    }
     this.cancelPicking()
     if (!this.isCurrentPick(pick)) return
     const written = this.pickCard(pick, cardId)
@@ -567,8 +725,58 @@ export class LinkModel {
     const picked = view.cards.get(rule.cardId)
     const isPickedOpen = picked?.status === 'open' && picked.canvasId === card.canvasId
     if (isPickedOpen) return { ...base, choice: 'existing', group: undefined, targetCardId: picked.id, closedPick: undefined }
-    const group = aloneGroupOf(ref)
+    const group = fallbackGroupOf(ref, tab.openings)
     return { ...base, choice: 'pin', group, targetCardId: groupCards.get(group)?.id, closedPick: rule.cardId }
+  }
+
+  private computePreview(): LinkPreview | undefined {
+    const isHidden = this.options.maximized.getSnapshot() !== undefined || this.picking.getSnapshot() !== undefined
+    if (isHidden) return undefined
+    const choice = this.pointedChoice.getSnapshot()
+    if (choice !== undefined) return this.previewOfChoice(choice.ref, choice.choice)
+    const pointed = this.pointed.getSnapshot()
+    // An open panel says itself where its tabs open.
+    const isOfOpen = pointed?.open !== undefined && this.panel.getSnapshot() === undefined
+    return isOfOpen ? this.previewOfOpen(pointed) : undefined
+  }
+
+  private previewOfOpen(pointing: LinkPointing): LinkPreview | undefined {
+    const end = this.destinationOf(pointing)
+    if (end === undefined) return undefined
+    const shared = { from: pointing.from, scene: pointing.scene }
+    switch (end.kind) {
+      case 'choose':
+        return this.previewTo(shared, end.places.map(place => place.cardId), end.places.map(place => place.componentId))
+      case 'switch': return this.previewTo(shared, [end.place.cardId], [end.place.componentId])
+      case 'into': return this.previewTo(shared, [end.cardId], [])
+      case 'new-card': return this.previewTo(shared, undefined, [])
+    }
+  }
+
+  /** What a choice of the panel would make of the scene's opens: the card it already has, or a new one. */
+  private previewOfChoice(ref: LinkFeatureRef, choice: LinkRule['choice']): LinkPreview | undefined {
+    const feature = this.features.getSnapshot().find(candidate => sameRef(candidate, ref))
+    if (feature === undefined) return undefined
+    const shared = { from: ref.componentId, scene: feature.item.scene }
+    if (choice === 'new') return this.previewTo(shared, undefined, [])
+    if (choice === 'existing') {
+      const picked = feature.choice === 'existing' ? feature.targetCardId : undefined
+      return this.previewTo(shared, picked === undefined ? [] : [picked], [])
+    }
+    const group = feature.choice === 'pin' && feature.group !== undefined ? feature.group : tabGroupOf(ref.componentId)
+    const pinned = this.groupCards(this.options.records.getSnapshot()).get(group)
+    return this.previewTo(shared, pinned === undefined ? undefined : [pinned.id], [])
+  }
+
+  /** The preview of an open into cards; `undefined` cards make a new one beside the source. */
+  private previewTo(
+    { from, scene }: Pick<LinkPointing, 'from' | 'scene'>, cards: readonly CardId[] | undefined, tabs: readonly ComponentId[],
+  ): LinkPreview | undefined {
+    const tab = this.linkingTab(this.options.records.getSnapshot(), from)
+    const item = this.openingOf(from, scene)
+    if (tab === undefined || item === undefined) return undefined
+    const landing = cards === undefined ? this.options.landingBeside(tab.card, scene) : undefined
+    return { item, fromComponent: from, fromCard: tab.card.id, cards: cards ?? [], tabs, landing }
   }
 
   private computeFeatures(): LinkFeature[] {
