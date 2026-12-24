@@ -4,6 +4,7 @@ import { join } from 'node:path'
 type Page = Awaited<ReturnType<typeof openCanvas>>['page']
 import { expect, it, onTestFinished } from 'vitest'
 import { editor, newChat, openCanvas, say } from '../../canvas/tests/support/composition-window.ts'
+import { chooseByPath } from '../../file-picker/tests/support/pick.ts'
 
 const surface = '[data-oa-composer] [data-composer-card]'
 const shots = process.env.OA_COMPOSER_SHOTS
@@ -131,17 +132,25 @@ it('uses the draft and live editor heights, opens only the two file choices and 
   await chat.keyboard.press('Escape')
   await chat.keyboard.press('Backspace')
   await plus.click()
-  const choosing = chat.waitForEvent('filechooser')
+  const picker = chat.locator('[data-oa-file-picker]')
+  const attach = async (name: string) => {
+    const path = join(sandbox.home, name)
+    const search = picker.locator('label input')
+    await search.fill(path)
+    await search.press('Enter')
+    await picker.locator('[data-oa-picker-target]').getByText(name, { exact: false }).waitFor()
+    await picker.locator('[data-oa-picker-confirm]').click()
+    await picker.waitFor({ state: 'detached' })
+  }
+  writeFileSync(join(sandbox.home, 'error.log'), 'example')
   await chat.getByRole('menuitem', { name: /选文件/u }).click()
-  const chooser = await choosing
-  await chooser.setFiles([{ name: 'error.log', mimeType: 'text/plain', buffer: Buffer.from('example') }])
+  await attach('error.log')
   await chat.getByText('error.log', { exact: true }).first().waitFor()
   await input.click()
-  const imageChooser = chat.waitForEvent('filechooser')
+  await chat.screenshot({ path: join(sandbox.home, 'preview.png'), clip: { x: 0, y: 0, width: 56, height: 56 } })
   await plus.click()
-  await chat.getByRole('menuitem').first().click()
-  const preview = await chat.screenshot({ clip: { x: 0, y: 0, width: 56, height: 56 } })
-  await (await imageChooser).setFiles([{ name: 'preview.png', mimeType: 'image/png', buffer: preview }])
+  await chat.getByRole('menuitem', { name: /选图片/u }).click()
+  await attach('preview.png')
   await chat.locator(surface).locator('img').first().waitFor()
   await capture(chat, '15-attachments')
   await input.click()
@@ -164,13 +173,9 @@ it('opens just the directory flow and moves the existing draft into the chosen p
   expect(await laptop.evaluate(node => node.getBoundingClientRect().width)).toBe(15)
   await capture(chat, '03')
   await chat.getByRole('menuitem', { name: '选别的文件夹…' }).click()
-  await chat.getByRole('button', { name: '编辑路径' }).waitFor()
+  await chat.locator('[data-oa-file-picker]').waitFor()
   await capture(chat, '03-addOnly')
-  await chat.getByRole('button', { name: '编辑路径' }).click()
-  const path = chat.getByRole('textbox', { name: '编辑路径' })
-  await path.fill(directory)
-  await path.press('Enter')
-  await chat.getByRole('button', { name: '打开', exact: true }).click()
+  await chooseByPath(chat, directory)
   await expect.poll(() => picker.textContent()).toContain('acme-api')
   const input = chat.locator(editor)
   await expect.poll(() => input.textContent()).toContain('看一下这个项目')
