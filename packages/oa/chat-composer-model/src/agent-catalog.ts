@@ -14,14 +14,13 @@ function itemOf({ id, label, description }: DirectoryChoice): Item {
   return { id, label, ...description === '' ? {} : { detail: description } }
 }
 
-/** Says what is wrong with an agent or a connection of it, and what its modes and switches are, in the interface's language. */
-export type Wording = Pick<AgentSessionsService, 'problemOf' | 'supplierProblemOf' | 'modeWords' | 'switchWords'>
+/** Says what is wrong with an agent, and what its modes and switches are, in the interface's language. */
+export type Wording = Pick<AgentSessionsService, 'problemOf' | 'modeWords' | 'switchWords'>
 
-function supplierOf(supplier: AgentEntry['suppliers'][number], wording: Wording): SupplierEntry {
-  const { id, label, official, status, models, defaultModelId } = supplier
-  const problem = wording.supplierProblemOf(supplier)
+/** What the Host found wrong with it is left out: whether it works shows in the conversation, once something is sent. */
+function supplierOf({ id, label, official, models, defaultModelId }: AgentEntry['suppliers'][number]): SupplierEntry {
   return {
-    id, label, official, status: status === 'ready' && problem !== undefined ? 'warning' : status, ...problem === undefined ? {} : { problem }, ...defaultModelId === undefined ? {} : { defaultModelId },
+    id, label, official, ...defaultModelId === undefined ? {} : { defaultModelId },
     models: models.map(model => ({
       ...itemOf(model), strengths: model.strengths.map(itemOf),
       ...model.defaultStrengthId === undefined ? {} : { defaultStrengthId: model.defaultStrengthId },
@@ -32,7 +31,7 @@ function supplierOf(supplier: AgentEntry['suppliers'][number], wording: Wording)
 /**
  * Describe a directory agent as a CLI of the picker.
  * @param entry - what the Host reports.
- * @param wording - says why it, or a connection of it, cannot be used, and what its modes are.
+ * @param wording - says why it cannot be used, and what its modes are.
  * @returns the agent with its connections, models and modes.
  */
 export function agentCli(entry: AgentEntry, wording: Wording): Cli {
@@ -44,7 +43,7 @@ export function agentCli(entry: AgentEntry, wording: Wording): Cli {
     ...problem === undefined ? {} : { detail: problem },
     availability: problem === undefined ? 'ready' : unavailable,
     login: LOGINS[entry.login],
-    capabilities: [], models: [], suppliers: entry.suppliers.map(supplier => supplierOf(supplier, wording)),
+    capabilities: [], models: [], suppliers: entry.suppliers.map(supplierOf),
     modes: entry.modes.map(mode => ({
       ...mode.standing ? { level: mode.standing.level } : {},
       ...wording.modeWords(mode), id: mode.id, showsDetail: true, isSelected: false, requiresConfirmation: mode.unattended,
@@ -61,7 +60,7 @@ export function agentCli(entry: AgentEntry, wording: Wording): Cli {
  * @param entry - what the Host reports.
  * @param session - the conversation.
  * @param config - what can be changed about it now, with the values in use.
- * @param wording - says why the agent, or a connection of it, cannot be used, and what its modes are.
+ * @param wording - says why the agent cannot be used, and what its modes are.
  * @returns the agent, with the connections the conversation can move to, or its own alone when it has to stay.
  */
 export function runningCli(entry: AgentEntry, session: SessionEntry, config: readonly ConfigOption[], wording: Wording): Cli {

@@ -20,8 +20,8 @@ const local = resolveCli({
   capabilities: ['configure'], models: [],
   modes: [{ id: 'full', label: 'Full', dangerous: true, requiresConfirmation: true, isSelected: false }],
   suppliers: [
-    { id: 'one', official: true, label: 'One', status: 'ready', models },
-    { id: 'two', official: false, label: 'Two', status: 'warning', problem: 'warn', models, defaultModelId: 'b' },
+    { id: 'one', official: true, label: 'One', models },
+    { id: 'two', official: false, label: 'Two', models, defaultModelId: 'b' },
   ],
 })
 const other = resolveCli({
@@ -67,7 +67,7 @@ it('browses without changing the toolbar and uses the provider default before th
   view.pick('model', 'a')
   expect(view.getSnapshot().picker?.column).toBe('strength')
   expect(sibling.getSnapshot().picker).toBeNull()
-  expect(sibling.getSnapshot().chosen?.supplier).toMatchObject({ kind: 'warning', problem: 'warn' })
+  expect(sibling.getSnapshot().chosen?.supplier).toMatchObject({ kind: 'custom' })
   expect(configure).toHaveBeenCalledWith({ ...initial, supplierId: 'two', strengthId: 'low' })
   await Promise.resolve()
   view.pick('model', '0')
@@ -111,11 +111,11 @@ it('changes only effort on a draft using the official account while the preferen
   expect(configure).toHaveBeenCalledExactlyOnceWith({ ...initial, strengthId: 'low' })
 })
 
-it('offers a usable official account when all other connections are unavailable', () => {
+it('offers the official account when it is the only connection', () => {
   const { facts, view } = setup()
   facts.phase = 'draft'
   facts.current = { ...initial, cliId: 'other', supplierId: 'other' }
-  facts.clis = [other, { ...local, suppliers: local.suppliers.map(item => item.official ? item : { ...item, status: 'unavailable' }) }]
+  facts.clis = [other, { ...local, suppliers: local.suppliers.filter(item => item.official) }]
   view.open('cli')
   view.pick('cli', 'local')
   expect(view.getSnapshot().picker?.path).toMatchObject({ cliId: 'local', supplierId: 'one' })
@@ -247,12 +247,11 @@ it('falls back only to a stricter level and blocks a switch with no safe choice'
   expect(view.getSnapshot().staged?.modeId).toBe('ask')
 })
 
-it('lets a conversation leave a connection that stopped working for another of its CLI', () => {
+it('lets a conversation leave a connection that is gone for another of its CLI', () => {
   const { view, facts, configure, update } = setup()
-  const [one, two] = local.suppliers
-  facts.clis = [{ ...local, suppliers: [{ ...one!, status: 'unavailable', problem: 'signed out' }, two!] }]
+  facts.clis = [{ ...local, suppliers: local.suppliers.slice(1) }]
   update()
-  expect(view.getSnapshot()).toMatchObject({ readiness: 'ready', canConfigure: true, chosen: { supplier: { kind: 'warning', problem: 'signed out' } } })
+  expect(view.getSnapshot()).toMatchObject({ readiness: 'ready', canConfigure: true, chosen: { supplier: { kind: 'missing' } } })
   view.toggle('supplier')
   view.pick('supplier', 'two')
   view.pick('model', 'b')
@@ -261,38 +260,41 @@ it('lets a conversation leave a connection that stopped working for another of i
 
 it('shows what a started conversation runs with when nothing of its CLI works, and says so in a blank one', () => {
   const { view, facts, update } = setup()
-  const [one] = local.suppliers
-  facts.clis = [{ ...local, availability: 'unavailable', suppliers: [{ ...one!, status: 'unavailable', problem: 'signed out' }] }]
+  facts.clis = [{ ...local, availability: 'unavailable' }]
   update()
-  expect(view.getSnapshot()).toMatchObject({ readiness: 'ready', chosen: { supplier: { kind: 'warning', problem: 'signed out' } } })
+  expect(view.getSnapshot()).toMatchObject({ readiness: 'ready', chosen: { cli: { isDisabled: true }, supplier: { kind: 'official' } } })
   facts.phase = 'draft'
   update()
   expect(view.getSnapshot().readiness).toBe('none')
 })
 
-it('tells a blank conversation on a connection that stopped working that Enter sends nothing', () => {
+it('tells a blank conversation on a connection without a model that Enter sends nothing', () => {
   const { view, facts, update } = setup()
   facts.phase = 'draft'
   update()
   expect(view.getSnapshot().hint.parts).not.toEqual([{ key: null, action: 'cliMissing' }])
   const [one, two] = local.suppliers
-  facts.clis = [{ ...local, suppliers: [{ ...one!, status: 'unavailable' }, two!] }]
+  facts.clis = [{ ...local, suppliers: [{ ...one!, models: [] }, two!] }]
   update()
   expect(view.getSnapshot()).toMatchObject({ readiness: 'ready', hint: { parts: [{ key: null, action: 'cliMissing' }] } })
 })
 
-it('projects only advertised efforts and labels and preserves failures independently', () => {
+it('projects only advertised efforts and labels, and keeps a connection that cannot list its models with those it had last', () => {
   const routes = {
     groups: [{ id: 'p', name: 'Test provider', models: [
       { id: 'm', name: 'Test', reasoning: { efforts: [{ id: 'low', name: 'Low' }], defaultEffort: 'low' } },
     ] }],
     failures: [{ id: 'failed', name: 'Unavailable', message: 'failed to load' }],
   }
-  const cli = embeddedCli({ id: 'dsh', label: 'Own' }, routes)
+  const own = { id: 'dsh', label: 'Own' }
+  const lastListed = new Map()
+  const cli = embeddedCli(own, routes, lastListed)
   expect(cli).toMatchObject({ id: 'dsh', label: 'Own', availability: 'ready' })
-  expect(cli.suppliers[1]).toMatchObject({ status: 'unavailable', problem: 'failed to load' })
+  expect(cli.suppliers[1]).toEqual({ id: 'failed', label: 'Unavailable', official: false, models: [] })
+  const failing = embeddedCli(own, { groups: [], failures: [{ id: 'p', name: 'Test provider', message: 'failed to load' }] }, lastListed)
+  expect([failing.availability, failing.suppliers]).toEqual(['ready', [cli.suppliers[0]]])
   expect(activeChoice(cli, { provider: 'p', model: 'm' })).toMatchObject({ supplierId: 'p', modelId: 'm', strengthId: 'low' })
-  expect(embeddedCli({ id: 'dsh', label: 'Own' }, { groups: [], failures: [] }).availability).toBe('unavailable')
+  expect(embeddedCli(own, { groups: [], failures: [] }, new Map()).availability).toBe('unavailable')
 })
 
 it('derives occupancy and cumulative totals without charging reasoning twice or inventing cost', () => {
@@ -346,54 +348,28 @@ it('recalls the latest valid provider per host and drops removed choices', () =>
   recall.remember('host', { ...initial, supplierId: 'two', modelId: 'gone', strengthId: 'gone' })
   expect(recall.restore('host', local)).toMatchObject({ supplierId: 'two', modelId: 'b', strengthId: 'low' })
   expect(recall.restore('second', local)).toEqual(initial)
-  // Before the first pick, a connection that may not work gives way to one that does, unless there is no other.
-  const [one, two] = local.suppliers
-  const doubtful = { ...one!, status: 'warning' as const }
-  expect(recall.restore('second', { ...local, suppliers: [doubtful, { ...two!, status: 'ready' }] })).toMatchObject({ supplierId: 'two' })
-  expect(recall.restore('second', { ...local, suppliers: [doubtful] })).toMatchObject({ supplierId: 'one' })
   expect(recall.restore('host', { ...local, suppliers: local.suppliers.slice(0, 1) })).toEqual(initial)
 })
 
-it('starts every new conversation on the connection set as the default, with its defaults and whatever is wrong with it', () => {
+it('starts every new conversation on the connection set as the default, with its defaults', () => {
   const { recall } = setup()
   const [one, two] = local.suppliers
   const models = two!.models.map(model => ({ ...model, defaultStrengthId: 'low' }))
-  const set = (status: 'ready' | 'warning' | 'unavailable') => ({ ...local, defaultSupplierId: 'two', suppliers: [one!, { ...two!, models, status }] })
+  const set = { ...local, defaultSupplierId: 'two', suppliers: [one!, { ...two!, models }] }
   recall.remember('host', { ...initial, supplierId: 'two', modelId: models.at(-1)!.id, strengthId: 'gone' })
   recall.remember('host', { ...initial, supplierId: 'one' })
-  for (const status of ['ready', 'warning', 'unavailable'] as const) {
-    expect(recall.restore('host', set(status))).toMatchObject({ supplierId: 'two', modelId: two!.defaultModelId ?? models[0]!.id, strengthId: 'low' })
-  }
+  expect(recall.restore('host', set)).toMatchObject({ supplierId: 'two', modelId: two!.defaultModelId ?? models[0]!.id, strengthId: 'low' })
   // One the user names is taken as it was used last.
-  expect(recall.restore('host', set('ready'), 'one')).toMatchObject({ supplierId: 'one' })
+  expect(recall.restore('host', set, 'one')).toMatchObject({ supplierId: 'one' })
 })
 
-it('lets the default connection be chosen while it does not work, and no other one', () => {
-  const { session, facts, configure } = setup()
-  const broken = { ...local, suppliers: local.suppliers.map(entry => entry.id === 'two' ? { ...entry, status: 'unavailable' as const } : entry) }
-  const choice = { cliId: broken.id, supplierId: 'two', modelId: 'b', strengthId: 'low' }
-  facts.phase = 'draft'
-  facts.clis = [broken]
-  session.commit(choice)
-  expect(configure).not.toHaveBeenCalled()
-  facts.clis = [{ ...broken, defaultSupplierId: 'two' }]
-  session.commit(choice)
-  expect(configure).toHaveBeenCalledWith(choice)
-})
-
-it('looks again at a troubled connection as the picker opens, and offers a refresh while its CLI has one', () => {
-  const { view, recheck, facts, configure, update } = setup()
+it('has the connections looked at again as the picker opens, and offers a refresh only while a CLI cannot be used', () => {
+  const { view, recheck, facts, update } = setup()
   view.toggle('supplier')
   view.open('cli')
   expect(recheck).toHaveBeenCalledTimes(1)
   expect(view.getSnapshot().canRefresh).toBe(true)
-  // It may work by now, so it can be chosen and started on.
-  facts.phase = 'draft'
-  view.pick('supplier', 'two')
-  view.pick('model', 'b')
-  view.pick('strength', 'low')
-  expect(configure).toHaveBeenCalledWith(expect.objectContaining({ supplierId: 'two', modelId: 'b' }))
-  facts.clis = [resolveCli({ ...local, suppliers: local.suppliers.map(({ problem: _problem, ...entry }) => ({ ...entry, status: 'ready' as const })) })]
+  facts.clis = [local]
   update()
   expect(view.getSnapshot().canRefresh).toBe(false)
 })

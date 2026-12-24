@@ -3,9 +3,9 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ApprovalAnswer, ApprovalPresentationRequest } from '@deepseek-ai/dsh-client-ui-approval/client'
 import type { QuestionAnswer } from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentEntry, AgentId, Detail, HostId, Pending, RequestId, SupplierId } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, AgentId, Detail, HostId, Pending, RequestId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
-import { explain, problemOf, supplierProblemOf } from '../src/client/errors.ts'
+import { explain, problemOf } from '../src/client/errors.ts'
 import { dictionaries } from '../src/client/locales.ts'
 import { AgentRequests } from '../src/client/requests.ts'
 import { ref, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
@@ -367,14 +367,6 @@ it('says why an agent cannot start, and nothing for one that can', () => {
   expect(problemOf({ ...ready, availability: 'unreachable' }, translate)).toBe('Cannot be reached')
   expect(problemOf({ ...ready, availability: 'unreachable', unreachable: 'leaving' }, translate))
     .toBe('Cannot be reached: the earlier one has not ended yet. Check again in a minute')
-})
-
-it('says what is wrong with a connection, and nothing for one that is fine', () => {
-  const supplier = { id: brandString<SupplierId>('own'), label: 'Own', official: true, status: 'unavailable' as const, models: [] }
-  expect(supplierProblemOf(supplier, translate)).toBeUndefined()
-  expect(supplierProblemOf({ ...supplier, problem: 'key-missing' }, translate)).toBe('No key set yet')
-  expect(supplierProblemOf({ ...supplier, problem: 'command-failed' }, translate)).toMatch(/did not answer/u)
-  expect(supplierProblemOf({ ...supplier, problem: 'directory-mismatch' }, translate)).toMatch(/directory is not the one/u)
 })
 
 it('says what a page is fetched for', () => {

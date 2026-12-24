@@ -1,5 +1,5 @@
 .segments { min-width: 0; position: relative; display: flex; }
-.segment, .row, .more, .problem button {
+.segment, .row, .more {
   display: flex; align-items: center; border: 0; background: none; color: var(--v-fg-muted);
   padding: 0 8px; gap: 6px; white-space: nowrap; font: inherit; cursor: pointer; min-width: 0;
 }
@@ -11,7 +11,7 @@
 .segment svg:last-child { color: var(--v-fg-xmuted); }
 .name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
 .segment b { font-weight: 500; color: var(--dsw-alias-label-primary); }
-.segment b[data-failed=true], .problem { color: var(--v-danger); }
+.segment b[data-failed=true] { color: var(--v-danger); }
 .status { color: var(--v-fg-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .segment[aria-expanded=true], .row[aria-current=true] { background: var(--v-hover); }
 @media (hover: hover) and (pointer: fine) {
@@ -46,8 +46,6 @@
   .retry:hover, .row:hover, .more:hover { color: var(--dsw-alias-label-primary); }
 }
 .row:disabled, .segment:disabled { opacity: .6; cursor: default; }
-.problem { overflow-wrap: anywhere; padding: 0 5px 4px; font-size: 12px; }
-.problem button { padding: 0; color: var(--v-accent-bright); }
 .bars { display: flex; gap: 1.5px; align-items: end; height: 11px; }
 .bars i { width: 3px; border-radius: 1px; background: var(--v-menu-border); }
 .bars i[data-lit=true] { background: var(--v-fg-xmuted); }

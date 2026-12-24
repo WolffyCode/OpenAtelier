@@ -51,16 +51,6 @@ function exists(clis: readonly Cli[], choice: Choice | null) {
   return !choice?.strengthId || model.strengths?.some(item => item.id === choice.strengthId) === true
 }
 
-function available(clis: readonly Cli[], choice: Choice | null) {
-  return exists(clis, choice) && resolvePath(clis, choice).supplier?.status !== 'unavailable'
-}
-
-/** The default connection can be chosen while it does not work: the toolbar then says so, where a click without effect would not. */
-function choosable(clis: readonly Cli[], choice: Choice) {
-  const isDefault = resolvePath(clis, choice).cli?.defaultSupplierId === choice.supplierId
-  return isDefault ? exists(clis, choice) : available(clis, choice)
-}
-
 /** One selection transaction at a time. The original route stays authoritative until acknowledgement. */
 export class ComposerSession {
   private staged: Choice | null = null
@@ -109,11 +99,11 @@ export class ComposerSession {
     const canEdit = !facts.busy && !facts.blocked && location.host?.online === true
     let readiness: Snapshot['readiness'] = 'none'
     if (facts.loading) readiness = 'loading'
-    // A started conversation shows what it runs with, also when that stopped working, and a blank one has to be able to
-    // leave a connection that stopped working for another of its CLI.
-    else if (available(clis, selected) || (cli !== undefined && (!draft || usable(cli)))) readiness = 'ready'
-    // Enter sends nothing on a connection that cannot be used.
-    const canSend = !draft || readiness !== 'ready' || available(clis, selected)
+    // A started conversation shows what it runs with, also when that is no longer offered, and a blank one has to be able to
+    // leave a connection or model that is gone for another of its CLI.
+    else if (exists(clis, selected) || (cli !== undefined && (!draft || usable(cli)))) readiness = 'ready'
+    // Enter sends nothing without a model. Whether its connection works is told by the conversation.
+    const canSend = !draft || readiness !== 'ready' || exists(clis, selected)
     const clisForMenu = roster(browse, selected)
     const showStarters = draft && !facts.draft && !facts.attachments
     const base: Omit<Snapshot, 'picker' | 'isModeMenuOpen'> = {
@@ -122,8 +112,7 @@ export class ComposerSession {
       canEdit, queueKey: COMPOSER_KEYS.running[1].key, readiness, clis: clisForMenu,
       current, staged: this.staged, chosen, modes, canConfigure, canCarry, isChangingDirectory, isStarting,
       canSetSwitches: !isChangingDirectory && !isStarting && !isSaving,
-      canRefresh: clisForMenu.some(entry => entry.isDisabled) || readiness === 'none' || !!facts.error
-        || clis.some(entry => entry.suppliers.some(supplier => !!supplier.problem || supplier.status !== 'ready')),
+      canRefresh: clisForMenu.some(entry => entry.isDisabled) || readiness === 'none' || !!facts.error,
       isRefreshing: this.refreshing, isSaving, switches: facts.switches ?? [],
       error: this.error ?? facts.error,
     }
@@ -151,7 +140,7 @@ export class ComposerSession {
     const { base, browse } = this.read()
     if (this.disposed || base.isSaving || !base.canConfigure) return
     const choice = selectsMode ? selection : permittedRoute(selection, browse)
-    if (!choice || !choosable(browse.clis, choice)) return
+    if (!choice || !exists(browse.clis, choice)) return
     if (selectsMode) this.modeChosen = true
     if (!browse.draft && base.current?.cliId !== choice.cliId) {
       this.staged = choice

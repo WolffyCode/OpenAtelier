@@ -40,11 +40,9 @@ export type SupplierFindings = CommandCheck & Pick<SupplierEntry, 'personas'> & 
  * @returns What is wrong with it, if anything.
  */
 function standingOf({ isKeyless, problem }: SupplierFindings): Pick<SupplierEntry, 'status' | 'problem'> {
-  if (isKeyless === true) {
-    return { status: 'unavailable', problem: 'key-missing' }
-  }
-  // Whether its command starts is only known when a Session starts it: a check that failed holds nothing back.
-  return { status: 'ready', ...(problem === undefined ? {} : { problem }) }
+  // Whether it works is only known when a message goes out on it: nothing found out before holds one back.
+  const found = isKeyless === true ? 'key-missing' : problem
+  return { status: 'ready', ...(found === undefined ? {} : { problem: found }) }
 }
 
 /** @param word One word of a command line.

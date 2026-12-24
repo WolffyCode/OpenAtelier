@@ -131,7 +131,7 @@ it('sends under the request of the composer and says a refusal in the user\'s wo
   expect(await prompt('r1')).toMatchObject({ ok: true })
   expect(conversation.send).toHaveBeenCalledWith(ref, { operationId: 'r1', prompt: [{ type: 'text', text: 'hello' }] }, undefined)
   conversation.send.mockReturnValueOnce(refused('oa/login-required'))
-  expect(await prompt('r2')).toMatchObject({ ok: false, error: { message: 'This CLI is not signed in. Sign in from a terminal' } })
+  expect(await prompt('r2')).toMatchObject({ ok: false, error: { message: 'No key is stored for this model provider. Add it and send again, or choose another one' } })
   index.archive.mockReturnValueOnce(refused('oa/storage') as never)
   await expect(sessions.setArchived(sessionId, true)).rejects.toThrow('Check the disk space')
   await sessions.setArchived(sessionId, false)

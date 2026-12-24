@@ -113,7 +113,8 @@ export interface SupplierEntry {
   readonly official: boolean
   readonly status: 'ready' | 'unavailable'
   /**
-   * Why it cannot be used or, while it is ready, may not work. `command-failed`: its own command did not answer when it was
+   * What may keep it from working, as last looked at. It holds no message back: what a message comes to is told in the
+   * conversation. `key-missing`: no key is stored for it. `command-failed`: its own command did not answer when it was
    * asked, which a Session can still try. `directory-mismatch`: that command uses another configuration directory than the
    * deployment names, so what is read from there is not what it goes by.
    */
@@ -954,7 +955,8 @@ export interface Conversation {
 /**
  * Stable failure categories shared by all three services. `message-first`: the agent goes by the mode it is told with an
  * ordinary message, and none has told it this one, so what it would do by itself has to wait. `goal-running`: it could not be
- * had to pause its goal, which would go on in the mode before, so the mode was not changed.
+ * had to pause its goal, which would go on in the mode before, so the mode was not changed. `login-required`: no key is stored
+ * for the connection.
  */
 export type FailureCode = 'invalid' | 'unsupported' | 'offline' | 'not-found' | 'conflict'
   | 'stale' | 'busy' | 'message-first' | 'goal-running' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled'

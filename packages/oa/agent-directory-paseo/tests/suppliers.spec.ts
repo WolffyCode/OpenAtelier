@@ -144,7 +144,7 @@ test('the catalog lists the account first, says what is missing, and offers crea
   assert.deepEqual(await shown('signed-out'), [[signedOut, relay], 'official', true])
   assert.deepEqual(await shown('signed-out', providerSnapshot({ models: [] })), [[relay], 'relay', true])
   key.value = undefined
-  assert.deepEqual(await shown('signed-out'), [[signedOut, ['relay', false, 'unavailable', 'key-missing']], 'official', true])
+  assert.deepEqual(await shown('signed-out'), [[signedOut, ['relay', false, 'ready', 'key-missing']], 'official', true])
 })
 
 test('a connection with a command of its own has it handed over, and a Session remembers where its history is', async () => {

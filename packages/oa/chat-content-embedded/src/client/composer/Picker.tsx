@@ -28,9 +28,9 @@ function Bars({ count, level }: { count: number; level: number }) {
 }
 
 /** What a row is called: an agent's own connection has no name of its own. */
-function namesOf({ official, label, detail, problem }: Row, t: ReturnType<typeof useWords>): { name: string; detail: string | undefined } {
-  if (official !== true) return { name: label, detail: problem ?? detail }
-  return { name: t('official'), detail: problem ?? t('ownLogin') }
+function namesOf({ official, label, detail }: Row, t: ReturnType<typeof useWords>): { name: string; detail: string | undefined } {
+  if (official !== true) return { name: label, detail }
+  return { name: t('official'), detail: t('ownLogin') }
 }
 
 function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more: () => void }) {
@@ -80,15 +80,13 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
           <div className={css.list} data-list={column}>
             {picker.rows[column].map((row, index) => {
               const { name, detail } = namesOf(row, t)
-              const unavailable = row.isDisabled ? t('disabled') : undefined
-              const problem = row.problem ?? unavailable
-              const refresh = row.notConnected ? t('checkConnection') : problem
-              const retry = column === 'cli' && row.isDisabled && snapshot.canRefresh && !!row.problem
+              const refresh = row.notConnected ? t('checkConnection') : row.problem
+              const retry = row.isDisabled && snapshot.canRefresh && !!row.problem
               return <div key={row.id} className={css.item}>
                 <button type="button" role="menuitemradio" tabIndex={-1}
                   className={css.row} data-retry={retry}
                   aria-current={row.isSelected} aria-checked={row.isSelected} disabled={row.isDisabled}
-                  title={detail ?? name} onMouseDown={(event) => { event.preventDefault() }}
+                  title={row.problem ?? detail ?? name} onMouseDown={(event) => { event.preventDefault() }}
                   onClick={() => { model.pick(column, row.id) }}>
                   {column === 'cli' && <CliMark cliId={row.icon} size={markPx} />}
                   <span className={css.name}>{name}</span>
@@ -98,10 +96,6 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
                   title={refresh} aria-label={t('refresh') + ' ' + name} onClick={() => { void model.refresh() }}>
                   <Icon name="lucide/rotate-ccw" size={12} />
                 </button>}
-                {column !== 'cli' && problem && <div className={css.problem}>{problem}
-                  {snapshot.canRefresh && <button type="button" disabled={snapshot.isRefreshing}
-                    onClick={() => { void model.refresh() }}>{t('refresh')}</button>}
-                </div>}
               </div>
             })}
           </div>
@@ -153,7 +147,8 @@ export function ModelPicker({ snapshot, model }: Inputs) {
   if (supplier.kind === 'missing') supplierLabel = t('missing')
   const name = chosen.isModelLoading ? t('loading') : chosen.model?.label ?? t('model')
   const strength = strengths[level]?.label ?? ''
-  const failed = snapshot.readiness === 'none' || cli.isDisabled || supplier.kind === 'warning' || supplier.kind === 'missing' || !!snapshot.error
+  const failed = snapshot.readiness === 'none' || cli.isDisabled || supplier.kind === 'missing'
+    || (snapshot.error !== null && snapshot.error.kind !== 'refresh')
   return <div ref={root} className={css.segments} data-draft={snapshot.phase === 'draft'} onKeyDown={navigate}>
     <button type="button" className={css.segment} data-model-picker="" aria-expanded={!!picker || advanced}
       aria-haspopup="menu" aria-label={[t('model'), cli.label, supplierLabel, name, strength].join(' ')}

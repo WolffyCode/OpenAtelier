@@ -59,12 +59,6 @@ export interface AgentSessionsService {
    */
   problemOf(agent: AgentEntry): string | undefined
   /**
-   * Say why a connection of an agent cannot be used now.
-   * @param supplier - one of the agent's connections.
-   * @returns the reason in the interface's language, or undefined when nothing is wrong with it.
-   */
-  supplierProblemOf(supplier: AgentEntry['suppliers'][number]): string | undefined
-  /**
    * Say what a mode of an agent is called and what the agent does in it, the same for every agent of one level.
    * @param mode - one of the agent's modes.
    * @returns the words, in the interface's language.

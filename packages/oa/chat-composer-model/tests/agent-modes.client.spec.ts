@@ -18,7 +18,7 @@ const entry: AgentEntry = {
   ],
 }
 const wording: Wording = {
-  problemOf: () => undefined, supplierProblemOf: () => undefined,
+  problemOf: () => undefined,
   modeWords: ({ standing, label, description }) => ({ label: standing?.level ?? label, detail: standing?.practice ?? description }),
   switchWords: () => undefined,
 }
@@ -43,6 +43,16 @@ it('shows the mode the agent says it is in over the one the list has, and one th
   expect(runningChoice(session, inMode('judge'), undefined).modeId).toBe('judge')
   const gone = runningCli(entry, session, inMode('gone'), wording)
   expect(gone.modes.at(-1)).toMatchObject({ id: 'gone', label: 'gone', dangerous: true, requiresConfirmation: true })
+})
+
+it('lists a connection the Host found something wrong with like any other, before and after the start', () => {
+  const models = [{ id: 'big', label: 'Big', description: '', strengths: [] }]
+  const listed = (problem?: 'signed-out' | 'key-missing' | 'command-failed' | 'directory-mismatch') => {
+    const relay = { id: brandString<SupplierId>('relay'), label: 'Relay', official: false, status: 'ready' as const, models }
+    const checked: AgentEntry = { ...entry, suppliers: [{ ...relay, ...problem === undefined ? {} : { problem } }] }
+    return [agentCli(checked, wording).suppliers, runningCli(checked, { ...session, supplierId: relay.id }, [], wording).suppliers]
+  }
+  for (const problem of ['signed-out', 'key-missing', 'command-failed', 'directory-mismatch'] as const) expect(listed(problem)).toEqual(listed())
 })
 
 it('offers a started conversation only the connections it can move to, and a new one the default the Host sets', () => {

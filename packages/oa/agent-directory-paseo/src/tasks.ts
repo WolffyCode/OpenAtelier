@@ -64,11 +64,11 @@ function subagentEntry({ id, parentSubagentId, title, subtitle, description, sta
   }
 }
 
-/** How a subagent's work ended, by its status. */
+/** How a subagent's work ended, by its status. The daemon tells nothing of why one failed. */
 const endings: Record<Exclude<Subagent['status'], 'running'>, ConversationItem> = {
   completed: { kind: 'turn-end', reason: 'end_turn' },
   canceled: { kind: 'turn-end', reason: 'cancelled' },
-  failed: { kind: 'error', code: 'turn-failed', message: 'The agent gave no reason.' },
+  failed: { kind: 'error', code: 'turn-failed', message: '' },
 }
 
 /** The daemon tells the end of a subagent's work only by its status, and when that was by its last change.

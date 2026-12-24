@@ -453,6 +453,7 @@ export class AgentSessions implements SessionSource {
         // The row says already that the turn failed, and nothing more is known but the original words.
         'turn-failed': '',
       },
+      unexplained: { afterWords: this.translate('turn.reasonAbove'), alone: this.translate('turn.noReason') },
       retried: this.translate('turn.retried'),
       compaction: {
         running: this.translate('compaction.running'), done: this.translate('compaction.done'),
