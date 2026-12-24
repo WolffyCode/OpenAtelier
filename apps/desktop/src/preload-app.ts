@@ -3,6 +3,7 @@ import type { FileSaveResult } from '@deepseek-ai/dsh-client-ui-file-actions/typ
 
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import type { DesktopShortcutInput, ShortcutConfigSnapshot, ShortcutSaveResult } from '@deepseek-ai/dsh-client-shortcuts/protocol'
+import type { DesktopBackgroundState } from '@openatelier/settings-general/types'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { DESKTOP_IPC, SCHEME, type DshDesktopProductApi, type DesktopUpdateInstallAnswer, type DesktopUpdatePresentation } from './ipc.ts'
 import { PLATFORM_IPC } from './platform-ipc.ts'
@@ -23,6 +24,17 @@ function createProductApi(): DshDesktopProductApi {
         Promise<{ bytes: Uint8Array; mediaType: string }>,
     },
     browser: createDesktopBrowserBridge(),
+    background: {
+      get: () => ipcRenderer.invoke(DESKTOP_IPC.backgroundGet) as Promise<DesktopBackgroundState>,
+      setOpenAtLogin: isOn => ipcRenderer.invoke(DESKTOP_IPC.backgroundSetOpenAtLogin, isOn) as Promise<void>,
+      setKeepsRunning: isOn => ipcRenderer.invoke(DESKTOP_IPC.backgroundSetKeepsRunning, isOn) as Promise<void>,
+      openLoginItems: () => ipcRenderer.invoke(DESKTOP_IPC.backgroundOpenLoginItems) as Promise<void>,
+      subscribe(listener) {
+        const handle = (_event: Electron.IpcRendererEvent, state: DesktopBackgroundState): void => { listener(state) }
+        ipcRenderer.on(DESKTOP_IPC.backgroundChanged, handle)
+        return () => { ipcRenderer.off(DESKTOP_IPC.backgroundChanged, handle) }
+      },
+    },
     fileDrag: {
       prepare: (source, requestId) => ipcRenderer.invoke(DESKTOP_IPC.fileDragPrepare, source, requestId) as
         Promise<FileDragHandle | undefined>,

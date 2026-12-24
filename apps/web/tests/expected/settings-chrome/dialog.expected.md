@@ -11,7 +11,7 @@
   - region "常规":
     - heading "常规" [level=3]
     - text: 语言
-    - button "中文"
+    - button "简体中文"
     - text: 外观
     - button "浅色"
     - button "深色"

@@ -4,22 +4,8 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-jobs'
 import type {} from '@deepseek-ai/dsh-client-connection'
+import { hasActiveTasks, inspectTasks } from '@openatelier/power'
 import type { ShutdownReason, StopResult } from '@deepseek-ai/dsh-workspace'
-
-/**
- * Whether stopping the Host now would interrupt work: a generating or tool-running
- * agent (including subagents and turns waiting for approval), queued inbox
- * messages, or a running or stopping background job.
- * @param liveAgents - Current agent roster.
- * @param jobs - Job registry queried for the global roster and each agent's own jobs.
- * @returns true when any of those conditions holds.
- */
-export function hasDesktopActiveTasks(liveAgents: ReturnType<Context['agents']['list']>, jobs: Context['jobs']): boolean {
-  return liveAgents.some(agent => agent.status === 'running'
-    || agent.inbox.nextTurn.length > 0 || agent.inbox.nextStep.length > 0)
-    || [undefined, ...liveAgents].some(agent => jobs.list(agent?.id)
-      .some(job => job.status === 'running' || job.status === 'stopping'))
-}
 
 // Leave time for IPC before the shell's two and ten second control deadlines.
 const UPDATE_CHECK_MS = 9_000
@@ -50,26 +36,6 @@ export async function runTaskCheck<T>(lifetime: AbortSignal, budgetMs: number, c
     clearTimeout(timer)
     signal.removeEventListener('abort', cancel)
   }
-}
-
-/**
- * Read one roster for activity and reminders. Keep registered activity
- * separate because an update may only override ordinary agent and job work.
- * @param ctx - booted Desktop profile.
- * @param signal - current control request.
- * @returns roster, native busy state and merged registered activity.
- */
-export async function inspectDesktopTasks(ctx: Context, signal: AbortSignal) {
-  const agents = ctx.get('agents')
-  const jobs = ctx.get('jobs')
-  const workspaces = ctx.get('workspaceRegistry')
-  if (agents === undefined || jobs === undefined || workspaces === undefined) {
-    throw /* plain-error: The desktop shell only learns that the check failed. */ new Error('task services are unavailable')
-  }
-  const roster = agents.list()
-  const busy = hasDesktopActiveTasks(roster, jobs)
-  const activity = await workspaces.activities.inspect(signal)
-  return { roster, busy, activity }
 }
 
 /**
@@ -143,11 +109,11 @@ export function installDesktopUpdateTaskControl(ctx: Context): DesktopUpdateTask
       lock?.abort(new Error('desktop update: admission lock was superseded'))
       activities?.thaw()
       lock = undefined
-      return hasDesktopActiveTasks(ctx.agents.list(), ctx.jobs)
+      return hasActiveTasks(ctx.agents.list(), ctx.jobs)
     }
     if (action === 'inspect') {
       return runTaskCheck(hostLifetime.signal, UPDATE_CHECK_MS, async (signal) => {
-        const { busy, activity } = await inspectDesktopTasks(ctx, signal)
+        const { busy, activity } = await inspectTasks(ctx, signal)
         return busy || activity !== 'idle'
       })
     }
@@ -163,7 +129,7 @@ export function installDesktopUpdateTaskControl(ctx: Context): DesktopUpdateTask
       signal.throwIfAborted()
       await activities.freeze(signal)
       signal.throwIfAborted()
-      const snapshot = await inspectDesktopTasks(ctx, signal)
+      const snapshot = await inspectTasks(ctx, signal)
       if (snapshot.activity !== 'idle') throw /* plain-error: The desktop shell only learns that the check failed. */ new Error(
         `desktop update: registered work is ${snapshot.activity}`,
       )

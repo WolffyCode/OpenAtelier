@@ -12,20 +12,27 @@ const preferencesSchema = z.object({
   channel: z.enum(['nightly', 'stable', 'develop']),
   channelUnlocked: z.boolean(),
 })
+const backgroundSchema = z.object({
+  keepsRunning: z.boolean(),
+})
 const documentSchema = z.looseObject({
   version: z.literal(DESKTOP_SETTINGS_VERSION).optional(),
   updates: z.looseObject({}).optional(),
+  background: z.looseObject({}).optional(),
 })
 
 /** Known field values before consumers supply defaults for absent fields. */
 export type DesktopUpdatePreferences = z.infer<typeof preferencesSchema>
-/** Unknown root and updates fields survive a read-modify-write operation. */
+/** What the application does without a window, before consumers supply defaults for absent fields. */
+export type DesktopBackgroundPreferences = z.infer<typeof backgroundSchema>
+type DesktopPreferences = DesktopUpdatePreferences & DesktopBackgroundPreferences
+/** Unknown root, updates and background fields survive a read-modify-write operation. */
 export type DesktopSettingsDocument = z.infer<typeof documentSchema>
 /** Handling-relevant failure details; validation failures never include document contents. */
 export type DesktopSettingsProblem =
   | { kind: 'read' }
   | { kind: 'invalid'; reason: 'json' | 'structure' }
-  | { kind: 'invalid'; reason: 'field'; field: keyof DesktopUpdatePreferences }
+  | { kind: 'invalid'; reason: 'field'; field: keyof DesktopPreferences }
   | { kind: 'write'; operation: 'initialize' | 'save'; effect: 'unchanged' | 'unknown' | 'written' }
 
 /** A storage or validation failure; business consumers decide fallback or suspension. */
@@ -46,7 +53,7 @@ export type DesktopSettingsField<T> =
   | { kind: 'valid'; value: T }
   | { kind: 'invalid'; error: DesktopSettingsFileError }
 
-type DesktopSettingsFields = { [K in keyof DesktopUpdatePreferences]: DesktopSettingsField<DesktopUpdatePreferences[K]> }
+type DesktopSettingsFields = { [K in keyof DesktopPreferences]: DesktopSettingsField<DesktopPreferences[K]> }
 
 /** File state and independent field results; a missing file is never implicitly created. */
 export type DesktopSettingsRead =
@@ -58,7 +65,7 @@ export type DesktopSettingsRead =
     fields: DesktopSettingsFields
   }
 
-function field<T>(schema: z.ZodType<T>, value: unknown, name: keyof DesktopUpdatePreferences, path: string): DesktopSettingsField<T> {
+function field<T>(schema: z.ZodType<T>, value: unknown, name: keyof DesktopPreferences, path: string): DesktopSettingsField<T> {
   if (value === undefined) return { kind: 'absent' }
   const result = schema.safeParse(value)
   return result.success ? { kind: 'valid', value: result.data }
@@ -69,6 +76,7 @@ function hasInvalidField(fields: DesktopSettingsFields): boolean {
   return fields.allowTestAuthPopupWindow.kind === 'invalid'
     || fields.channel.kind === 'invalid'
     || fields.channelUnlocked.kind === 'invalid'
+    || fields.keepsRunning.kind === 'invalid'
 }
 
 function migrateLegacyDocument(document: DesktopSettingsDocument): DesktopSettingsDocument {
@@ -128,6 +136,7 @@ export class DesktopSettingsFile {
       channel: field(preferencesSchema.shape.channel, document.updates?.channel, 'channel', this.path),
       channelUnlocked: field(preferencesSchema.shape.channelUnlocked,
         document.updates?.channelUnlocked, 'channelUnlocked', this.path),
+      keepsRunning: field(backgroundSchema.shape.keepsRunning, document.background?.keepsRunning, 'keepsRunning', this.path),
     } }
   }
 
@@ -163,7 +172,21 @@ export class DesktopSettingsFile {
     if (result.kind === 'error') throw result.error
   }
 
-  private async mutate(request: { kind: 'initialize' } | { kind: 'save'; updates: Partial<DesktopUpdatePreferences> }): Promise<DesktopSettingsRead> {
+  /**
+   * Replace what the application does without a window, under the same rules as {@link saveUpdates}.
+   * @param background - fields to replace.
+   * @returns After atomic replacement and lock release; otherwise throws DesktopSettingsFileError.
+   */
+  async saveBackground(background: DesktopBackgroundPreferences): Promise<void> {
+    const result = await this.mutate({ kind: 'save', background })
+    if (result.kind === 'error') throw result.error
+  }
+
+  private async mutate(request: { kind: 'initialize' } | {
+    kind: 'save'
+    updates?: Partial<DesktopUpdatePreferences>
+    background?: DesktopBackgroundPreferences
+  }): Promise<DesktopSettingsRead> {
     let effect: 'unchanged' | 'unknown' | 'written' = 'unchanged'
     try {
       await mkdir(dirname(this.path), { recursive: true, mode: 0o700 })
@@ -193,7 +216,12 @@ export class DesktopSettingsFile {
         }
         const previous = current.kind === 'ready' ? current.document : {}
         const document = previous.version === DESKTOP_SETTINGS_VERSION ? previous : migrateLegacyDocument(previous)
-        const next = { ...document, version: DESKTOP_SETTINGS_VERSION, updates: { ...document.updates, ...request.updates } }
+        const next = {
+          ...document,
+          version: DESKTOP_SETTINGS_VERSION,
+          updates: { ...document.updates, ...request.updates },
+          ...request.background === undefined ? {} : { background: { ...document.background, ...request.background } },
+        }
         const raw = `${JSON.stringify(next, null, 2)}\n`
         effect = 'unknown'
         await writeFileAtomic(this.path, raw, { mode: 0o600 })

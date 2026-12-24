@@ -6,7 +6,6 @@ import { configurationFailure, channelSaveFailure, configurationMessage } from '
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import { applicationBundlePath, desktopUpdateSource } from './update-source.ts'
 import { DesktopUpdateSettings, type DesktopUpdateConfigVersion } from './update-settings.ts'
-import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import assert from 'node:assert/strict'
@@ -74,6 +73,8 @@ import { installDesktopShortcuts } from './keyboard.ts'
 import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
+import { DesktopBackground, LOGIN_ITEMS_URL } from './background.ts'
+import { DesktopSettingsFile, isDesktopUpdateChannel } from './settings-file.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
 import { DesktopBackendRevival } from './backend-revival.ts'
 
@@ -483,6 +484,18 @@ async function main(): Promise<void> {
    * another application can still cancel, so the next focus or show of the main window clears it.
    */
   let sessionEnding = false
+  const background = new DesktopBackground({
+    app,
+    canOpenAtLogin: process.platform === 'darwin' && app.isPackaged,
+    keepsRunning: desktopSettings.background.keepsRunning,
+    saveKeepsRunning: keepsRunning => new DesktopSettingsFile(app.getPath('userData')).saveBackground({ keepsRunning }),
+    onChange: (state) => {
+      syncTray()
+      if (mainWindow !== undefined && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_IPC.backgroundChanged, state)
+    },
+  })
+  /** Opened by the system at login: no window shows until the user asks for one. */
+  let isWaitingForUser = background.startsWithoutWindow()
   const isQuitting = (): boolean => quitting
   const currentMainWindow = (): BrowserWindow | undefined => mainWindow
   const ordinaryDialogs = new Set<AbortController>()
@@ -750,7 +763,7 @@ async function main(): Promise<void> {
   /** The waiting page (S16 二) while a Host that failed to start is started again: the window shows, not a dialog. */
   const showWaitingPage = (): void => {
     const window = mainWindow
-    if (quitting || window === undefined || window.isDestroyed() || window.isVisible()) return
+    if (quitting || isWaitingForUser || window === undefined || window.isDestroyed() || window.isVisible()) return
     window.show()
   }
   /** A ready Host after the first: open the window as a first start would, or move a booted page to its address. */
@@ -952,6 +965,30 @@ async function main(): Promise<void> {
     assertProductSender(event)
     if (typeof message !== 'string') throw new Error('dsh desktop: startup failure must be text')
     reportFatal(new Error(message), 'web-boot')
+  })
+
+  ipcMain.handle(DESKTOP_IPC.backgroundGet, (event) => {
+    assertProductSender(event)
+    background.refresh()
+    return background.state
+  })
+  ipcMain.handle(DESKTOP_IPC.backgroundSetOpenAtLogin, (event, isOn: unknown) => {
+    assertProductSender(event)
+    if (typeof isOn !== 'boolean') {
+      throw /* plain-error: Only the product page calls this; another value is a defect. */ new Error('desktop background: opening at login is on or off')
+    }
+    background.setOpenAtLogin(isOn)
+  })
+  ipcMain.handle(DESKTOP_IPC.backgroundSetKeepsRunning, (event, isOn: unknown) => {
+    assertProductSender(event)
+    if (typeof isOn !== 'boolean') {
+      throw /* plain-error: Only the product page calls this; another value is a defect. */ new Error('desktop background: running without a window is on or off')
+    }
+    return background.setKeepsRunning(isOn)
+  })
+  ipcMain.handle(DESKTOP_IPC.backgroundOpenLoginItems, (event) => {
+    assertProductSender(event)
+    return shell.openExternal(LOGIN_ITEMS_URL)
   })
 
   ipcMain.handle(DESKTOP_IPC.browserAcquire, (event, workspace: unknown) => {
@@ -1430,8 +1467,7 @@ async function main(): Promise<void> {
         click: () => { void showAbout().catch((error: unknown) => { console.error(error) }) } }
       : { label: currentDesktopLocale().messages.aboutMenu, role: 'about' },
     { type: 'separator' },
-    shortcuts.settingsMenuItem(currentDesktopLocale().messages.settingsMenu,
-      enteredWorkspace && !isMandatory(), () => { focusPrimaryWindow() }),
+    settingsItem(currentDesktopLocale().messages.settingsMenu),
     { type: 'separator' },
     { label: currentDesktopLocale().messages.checkUpdatesMenu, click: () => { void openUpdatePrompt(true) } },
     { type: 'separator' },
@@ -1450,6 +1486,8 @@ async function main(): Promise<void> {
     { role: 'toggleDevTools', visible: false },
     devToolsF12Shortcut,
   ]
+  const settingsItem = (label: string): MenuItemConstructorOptions =>
+    shortcuts.settingsMenuItem(label, enteredWorkspace && !isMandatory(), () => { focusPrimaryWindow() })
   const refreshApplicationMenu = (): void => {
     Menu.setApplicationMenu(Menu.buildFromTemplate(process.platform === 'win32'
       ? windowsDevToolsShortcuts : [{
@@ -1460,13 +1498,31 @@ async function main(): Promise<void> {
   }
   refreshApplicationMenu()
   const trayIconPath = development ? join(app.getAppPath(), 'resources', 'tray-windows.ico') : join(process.resourcesPath, 'tray.ico')
-  if (process.platform === 'win32') {
+  const menuBarIconPath = development ? join(app.getAppPath(), 'oa-icons', 'menu-bar', 'menuBarTemplate.png')
+    : join(process.resourcesPath, 'menuBarTemplate.png')
+  /** The icon stands for running without a window, so it is there exactly while the user wants that. */
+  function syncTray(): void {
+    const hasTray = process.platform === 'win32' || process.platform === 'darwin'
+    const isWanted = hasTray && background.state.keepsRunning && !quitting
+    if (!isWanted) {
+      tray?.dispose()
+      tray = undefined
+      return
+    }
     // The tray is the way back to a hidden window; without it, relaunching the application still focuses it.
     try {
-      tray = new DesktopTray({ iconPath: trayIconPath, locale: currentDesktopLocale,
-        open: () => { focusPrimaryWindow() }, quit: () => { app.quit() } })
+      tray ??= new DesktopTray({
+        iconPath: process.platform === 'darwin' ? menuBarIconPath : trayIconPath,
+        platform: process.platform,
+        locale: currentDesktopLocale,
+        countRunningChats: async () => (await backend.host?.inspectQuit())?.runningChats,
+        settingsItem,
+        open: () => { focusPrimaryWindow() },
+        quit: () => { app.quit() },
+      })
     } catch (error) { console.warn('desktop tray: unavailable', error) }
   }
+  syncTray()
   const backgroundNotice = process.platform === 'win32'
     ? new DesktopBackgroundNotice({ markerPath: join(app.getPath('userData'), 'background-close-confirmed'),
       locale: () => locale, show: ordinaryMessageBox, focus: () => { updateDialog.focus() } })
@@ -1544,11 +1600,15 @@ async function main(): Promise<void> {
     browserGuests.bind(window, (guest, name) => shortcuts.attachGuest(window, guest, name))
     shortcuts.attach(window)
     window.on('focus', automaticCheck)
-    // Closing hides: the page and the Host keep running, and the next show resumes the same document.
+    // The user may come back from the system's settings, where the login list can be changed too.
+    window.on('focus', () => { background.refresh() })
+    // Closing hides, unless the user chose otherwise: the page and the Host keep running, and the next show resumes the
+    // same document.
     window.on('close', (event) => {
       if (quitting || shellInstallerOwnsQuit || sessionEnding) return
       event.preventDefault()
       if (updateDialog.isOpen) { updateDialog.focus(); return }
+      if (!background.state.keepsRunning) { app.quit(); return }
       const hide = (): void => {
         if (!quitting && !shellInstallerOwnsQuit && !sessionEnding && !window.isDestroyed()) hideMainWindow(window)
       }
@@ -1596,14 +1656,14 @@ async function main(): Promise<void> {
     })
     return window
   }
-  const enterWorkspace = async ({ activate = true }: { activate?: boolean } = {}): Promise<void> => {
+  const enterWorkspace = async ({ activate = true, reveal = true }: { activate?: boolean; reveal?: boolean } = {}): Promise<void> => {
     if (quitting) return
     const window = mainWindow ?? createMainWindow()
     await navigateMain(applicationUrl)
     if (isQuitting() || recovery.active || window.isDestroyed()) return
     if (process.platform === 'win32') window.setBackgroundColor(chromeFallbackFill())
-    if (activate) window.show()
-    else window.showInactive()
+    if (reveal && activate) window.show()
+    else if (reveal) window.showInactive()
     const wasInWorkspace = enteredWorkspace
     enteredWorkspace = true
     if (!wasInWorkspace) refreshApplicationMenu()
@@ -1695,7 +1755,13 @@ async function main(): Promise<void> {
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
     windowsLanguage = locale.id
     refreshApplicationMenu()
-    if (welcomeOnEntry && !enteredWorkspace && needsWelcome(state)) {
+    const isWelcomeDue = welcomeOnEntry && !enteredWorkspace && needsWelcome(state)
+    if (isWaitingForUser) {
+      // The first press on the icon shows the workspace entered here, or the welcome that is still due.
+      if (!isWelcomeDue) await enterWorkspace({ activate: false, reveal: false })
+      return
+    }
+    if (isWelcomeDue) {
       // A later login must retain its own activation policy instead of replaying startup focus.
       raiseAfterUpdate = false
       await showWelcome()
@@ -1706,6 +1772,8 @@ async function main(): Promise<void> {
   focusPrimaryWindow = () => {
     if (quitting) return
     if (isMandatory()) { mandatoryUI?.focus(); return }
+    const wasWaitingForUser = isWaitingForUser
+    isWaitingForUser = false
     const window = welcomeWindow ?? mainWindow
     if (window === undefined || window.isDestroyed()) {
       try { createMainWindow() } catch (error) { reportFatal(error, 'main'); return }
@@ -1713,7 +1781,12 @@ async function main(): Promise<void> {
       return
     }
     // Startup and sign-out select the visible window before activation may reveal the workspace.
-    if (window === mainWindow && !enteredWorkspace) return
+    if (window === mainWindow && !enteredWorkspace) {
+      if (wasWaitingForUser && backend.state.phase === 'ready') {
+        void openInitialWindow().catch((error: unknown) => { reportFatal(error, 'main') })
+      }
+      return
+    }
     if (window.isMinimized()) window.restore()
     window.show()
     window.focus()

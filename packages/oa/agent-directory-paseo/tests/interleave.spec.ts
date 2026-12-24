@@ -108,6 +108,7 @@ function world(options: Options) {
   }
   const clients = [clientOf(1), clientOf(2)]
   const runtime: Runtime<PaseoClient> = {
+    countWorking: () => Promise.resolve(0),
     installationId: 'installation-1', claim: vi.fn(), get health() { return { state: 'online' as const, generation } },
     acquire: async (): Promise<Lease<PaseoClient>> => ({
       generation, connectedAt: 0, client: clients[generation - 1]!, lost: lost[generation - 1]!.signal, release: () => {},

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18" role="img" aria-label="OpenAtelier">
+  <defs>
+    <mask id="behind" maskUnits="userSpaceOnUse" x="0" y="0" width="18" height="18">
+      <rect width="18" height="18" fill="#fff"/>
+      <rect x="4" y="6" width="14" height="11.5" rx="2.9" fill="#000"/>
+    </mask>
+    <mask id="front" maskUnits="userSpaceOnUse" x="0" y="0" width="18" height="18">
+      <rect width="18" height="18" fill="#fff"/>
+      <rect x="6.5" y="10" width="9" height="4.5" rx=".6" fill="#000"/>
+    </mask>
+  </defs>
+  <g mask="url(#behind)">
+    <rect x="1.4" y="2.6" width="12" height="9.4" rx="2" transform="rotate(-10 7.4 7.3)"/>
+  </g>
+  <rect x="5" y="7" width="12" height="9" rx="2" mask="url(#front)"/>
+</svg>

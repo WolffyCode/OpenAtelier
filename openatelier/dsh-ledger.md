@@ -8,6 +8,44 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-general-D2 | `apps/desktop/tests/macos-signature.spec.ts` | Mac 包带上菜单栏图标 |
+| 1224-general-D2 | `apps/desktop/tests/welcome-startup.spec.ts` | 桌面版的设置文件多存一项“关掉窗口后继续在后台运行” |
+| 1224-general-D2 | `apps/desktop-host/src/quit-inspection.ts` | 退出前的查询带上有几个对话在跑，给菜单栏图标用 |
+| 1224-general-D2 | `apps/desktop-host/src/update-tasks.ts` | 查有没有任务在跑挪到 `@openatelier/power`，网页版也能用 |
+| 1224-general-D2 | `apps/desktop-host/tests/quit-inspection.spec.ts` | 退出前的查询带上有几个对话在跑，给菜单栏图标用 |
+| 1224-general-D2 | `apps/desktop/README.i18n.yaml` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/README.md` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/README.zh.md` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/scripts/electron-builder-config.mjs` | Mac 包带上菜单栏图标 |
+| 1224-general-D2 | `apps/desktop/src/background.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/src/host-process.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/src/ipc.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/src/locale.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/src/main.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/src/preload-app.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/src/settings-file.ts` | 桌面版的设置文件多存一项“关掉窗口后继续在后台运行” |
+| 1224-general-D2 | `apps/desktop/src/settings.ts` | 桌面版的设置文件多存一项“关掉窗口后继续在后台运行” |
+| 1224-general-D2 | `apps/desktop/src/tray.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/tests/background.spec.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/tests/main-startup.spec.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D2 | `apps/desktop/tests/settings-file.spec.ts` | 桌面版的设置文件多存一项“关掉窗口后继续在后台运行” |
+| 1224-general-D2 | `apps/desktop/tests/settings.spec.ts` | 桌面版的设置文件多存一项“关掉窗口后继续在后台运行” |
+| 1224-general-D2 | `apps/desktop/tests/tray.spec.ts` | Mac 菜单栏图标、开机启动、关窗口就退出的开关，以及给设置页用的桥 |
+| 1224-general-D1 | `apps/web/tests/bonus-notice.e2e.ts` | 用例和快照跟上“简体中文” |
+| 1224-general-D1 | `apps/web/tests/desktop-locale.e2e.ts` | 用例和快照跟上“简体中文” |
+| 1224-general-D1 | `apps/web/tests/expected/desktop-locale/automatic.expected.md` | 用例和快照跟上“简体中文” |
+| 1224-general-D1 | `apps/web/tests/expected/settings-chrome/dialog.expected.md` | 用例和快照跟上“简体中文” |
+| 1224-general-D1 | `apps/web/tests/plugin-manager.e2e.ts` | 用例和快照跟上“简体中文” |
+| 1224-general-D1 | `apps/web/tests/settings-chrome.e2e.ts` | 用例和快照跟上“简体中文” |
+| 1224-general-D1 | `packages/client/locale/README.i18n.yaml` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回后台存着的，并告诉调用方；连着换几次时不被前面的回声拉回去；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/README.md` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回后台存着的，并告诉调用方；连着换几次时不被前面的回声拉回去；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/README.zh.md` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回后台存着的，并告诉调用方；连着换几次时不被前面的回声拉回去；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/src/client/index.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回后台存着的，并告诉调用方；连着换几次时不被前面的回声拉回去；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/src/client/settings-store.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回后台存着的，并告诉调用方；连着换几次时不被前面的回声拉回去；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/tests/apply.client.spec.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回后台存着的，并告诉调用方；连着换几次时不被前面的回声拉回去；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/tests/language-row.client.spec.tsx` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回后台存着的，并告诉调用方；连着换几次时不被前面的回声拉回去；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/tests/locale.client.spec.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回后台存着的，并告诉调用方；连着换几次时不被前面的回声拉回去；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/tests/settings-store.client.spec.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回后台存着的，并告诉调用方；连着换几次时不被前面的回声拉回去；中文的名字写成“简体中文” |
 | 1224-about-D2 | `apps/desktop/scripts/electron-builder-config.mjs` | 签名的安装包从 OpenAtelier 自己的 GitHub 发布读更新，不读 DeepSeek 的下载站 |
 | 1224-about-D2 | `apps/desktop/scripts/package-macos.ts` | 签名的安装包从 OpenAtelier 自己的 GitHub 发布读更新，不读 DeepSeek 的下载站 |
 | 1224-about-D2 | `apps/desktop/scripts/packaged-update-feed.d.mts` | 签名的安装包从 OpenAtelier 自己的 GitHub 发布读更新，不读 DeepSeek 的下载站 |
@@ -29,6 +67,7 @@
 | 1224-about-D1 | `apps/desktop/tests/preload-app.spec.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
 | 1224-about-D1 | `apps/desktop/tests/update-coordinator.spec.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
 | 1224-about-D1 | `apps/desktop/tests/update-presentation.spec.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/web/tests/desktop-updates.e2e.ts` | 假桌面的更新状态写明从哪读更新 |
 | 1224-about-D1 | `apps/desktop/tests/update-provider.spec.ts` | 更新清单在 GitHub 上时，不发安装编号和来源请求头 |
 | 1224-about-D1 | `apps/desktop/tests/update-source.spec.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
 | 1224-about-D1 | `packages/client/ui-settings-general/src/types.ts` | 桌面更新桥的类型加上关于页用的几个操作和状态 |
@@ -1938,6 +1977,14 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-general-D3 | `apps/desktop-host/package.json` | 桌面宿主依赖两个新包 |
+| 1224-general-D3 | `apps/desktop-host/tsconfig.json` | 引新包 `packages/oa/power` |
+| 1224-general-D3 | `apps/desktop/package.json` | 桌面版用通用页的桥类型 |
+| 1224-general-D3 | `apps/desktop/tsconfig.host.json` | 桌面版用通用页的桥类型 |
+| 1224-general-D3 | `scripts/verify-package-readme-model-experience.ts` | 两个新包不碰模型输入 |
+| 1224-general-D3 | `tsconfig.base.json` | 加新包 `@openatelier/power`、`@openatelier/settings-general` |
+| 1224-general-D3 | `tsconfig.client.json` | 加新包 `@openatelier/power`、`@openatelier/settings-general` |
+| 1224-general-D3 | `tsconfig.host.json` | 加新包 `@openatelier/power`、`@openatelier/settings-general` |
 | 1224-about-D4 | `apps/desktop-host/package.json` | 桌面宿主依赖关于页的插件 |
 | 1224-about-D4 | `scripts/verify-package-readme-model-experience.ts` | 关于页的包不碰模型输入 |
 | 1224-about-D4 | `tsconfig.base.json` | 加关于页 `@openatelier/settings-about` 的源码路径 |
@@ -3843,6 +3890,7 @@
 | 变更号 | 路径 | 来源 |
 |---|---|---|
 | 1224-canvas-D1 | `pnpm-lock.yaml` | 画布包用设置包的共用件填“画布设计”页 |
+| 1224-general-D4 | `pnpm-lock.yaml` | 两个新包进锁文件 |
 | 1224-about-D4 | `pnpm-lock.yaml` | 新包 @openatelier/settings-about 进锁文件 |
 | 1224-keys-D3 | `pnpm-lock.yaml` | 新包 @openatelier/settings-shortcuts 进锁文件 |
 | 1224-settings-D3 | `pnpm-lock.yaml` | 设置包用主机包、搜索索引和错误类型，不再用底座的通用设置包 |
