@@ -69,9 +69,11 @@ Desktop Host 的 Platform API 请求与更新策略请求用相同的 Platform �
 
 ## 关闭窗口与退出
 
-关闭主窗口（macOS 的关闭按钮和 ⌘W；Windows 的 ×、Alt+F4 和任务栏"关闭窗口"）会隐藏窗口；Windows 首次隐藏前需要确认。页面和 Host 继续运行，任务不受影响，下次显示时仍是原来的文档，会话、草稿和滚动位置都保留；macOS 全屏窗口先退出全屏再隐藏。macOS 通过 Dock 图标、再次启动或 `dsh://open` 找回窗口，Windows 通过托盘找回。最小化行为不变。进入工作区前关闭欢迎窗口，Windows 上走退出流程，macOS 上应用留在 Dock 中且没有窗口。
+关闭主窗口（macOS 的关闭按钮和 ⌘W；Windows 的 ×、Alt+F4 和任务栏"关闭窗口"）会隐藏窗口；用户在设置里关掉“关掉窗口后继续在后台运行”以后，关闭窗口就走普通退出。Windows 首次隐藏前需要确认。页面和 Host 继续运行，任务不受影响，下次显示时仍是原来的文档，会话、草稿和滚动位置都保留；macOS 全屏窗口先退出全屏再隐藏。macOS 通过 Dock 图标、再次启动或 `dsh://open` 找回窗口，也可以通过菜单栏图标或 Windows 托盘找回。最小化行为不变。进入工作区前关闭欢迎窗口，Windows 上走退出流程，macOS 上应用留在 Dock 中且没有窗口。
 
-Windows 在整个运行期间常驻托盘图标。悬停提示为产品名，单击显示并聚焦窗口，右键菜单提供壳语言下的"打开 DeepSeek Harness"和"退出 DeepSeek Harness"。首次隐藏前复用更新弹窗，显示“正在运行的任务不会中断，可在系统托盘中重新打开窗口”和“确认”按钮。确认后隐藏窗口，并在 Electron userData 下写入 `background-close-confirmed`；Esc、关闭弹窗或加载失败均保持主窗口可见，不记录确认。重复关闭请求会聚焦已有壳弹窗。覆盖更新保留标记，卸载删除标记。旧的 `background-notice-shown` 标记不会跳过此确认。关闭窗口不发送系统通知。托盘位图是 `resources/tray-windows.ico`，由 `pnpm run render:tray-icon` 从 `resources/icon-windows.svg` 按 16、20、24、32、40、48、64 像素分别渲染，打包为 `resources/tray.ico`。macOS 不提供菜单栏图标。
+允许没有窗口时继续运行期间，macOS 菜单栏和 Windows 托盘里都有图标。悬停提示为产品名。菜单使用壳语言，写明有几个对话在跑，并提供打开、设置…和退出；数目在打开菜单时向 Host 查询，超过 300 毫秒就不写。macOS 单击打开菜单；Windows 单击显示窗口，右键打开菜单。首次隐藏前复用更新弹窗，显示“正在运行的任务不会中断，可在系统托盘中重新打开窗口”和“确认”按钮。确认后隐藏窗口，并在 Electron userData 下写入 `background-close-confirmed`；Esc、关闭弹窗或加载失败均保持主窗口可见，不记录确认。重复关闭请求会聚焦已有壳弹窗。覆盖更新保留标记，卸载删除标记。旧的 `background-notice-shown` 标记不会跳过此确认。关闭窗口不发送系统通知。托盘位图是 `resources/tray-windows.ico`，由 `pnpm run render:tray-icon` 从 `resources/icon-windows.svg` 按 16、20、24、32、40、48、64 像素分别渲染，打包为 `resources/tray.ico`。macOS 图标是模板图 `oa-icons/menu-bar/menuBarTemplate.png` 和它的 `@2x`，由旁边的 SVG 画出。
+
+是否开机启动直接读写系统的登录项，不另外保存。只有打包后的 macOS 应用能登记。系统在登录时打开它、并且允许没有窗口时运行的话，只启动 Host 和图标；第一次点图标或 Dock 才显示窗口。
 
 所有普通退出入口——⌘Q、应用菜单、Dock 菜单、Windows 托盘和标题栏"应用程序"菜单，以及关闭欢迎窗口引起的退出——都先向 Host 查询退出会中断什么。Host 通过私有 IPC 通道回答两项事实：与更新重启检查同一口径的运行中任务（运行中的 agent，包括子代理和等待审批的回合、排队消息、运行中或停止中的后台任务），以及本次运行中已加载会话里由 `workspace/session-activity` 的 `schedule` family 报告的已挂定时器的提醒。两项都没有时直接退出，不弹框。否则弹出一个没有父窗口的原生消息框——隐藏的窗口保持隐藏——标题为**退出 DeepSeek Harness？**，正文为三种本地化说明之一：正在运行的任务将会中断、应用关闭期间定时任务不会运行，或两者兼有。"退出"是默认按钮，Esc 等同"取消"；macOS 上"取消"在"退出"左侧，Windows 上"退出"在"取消"左侧，Windows 任务对话框显示应用图标且不跟随应用主题、始终为浅色。Host 尚未就绪或已失败时不可能有任务在跑，直接退出。查询失败或 Host 超过两秒截止时间未答复，按运行中任务处理。弹框打开期间，再次请求退出只会并入同一弹框而不叠加新弹框（macOS 上还会把它提到前面；Electron 不暴露 Windows 任务对话框的句柄）；任务开始或结束不会改变文案；点"退出"不再重新查询即停止应用；点"取消"不发生任何变化。取消由关闭欢迎窗口引起的退出时，欢迎窗口会重新显示。
 
@@ -308,7 +310,7 @@ Electron 主进程在启动时读取一次 `app.getPath('userData')/desktop/sett
 }
 ```
 
-启动初始化会将有效的无版本文件原地迁移至 `"version": "1"`，移除无版本的 `updates.channelUnlocked` 字段并将无版本的 `"nightly"` 渠道重置为 `"stable"`，但绝不覆盖已带版本的文件、损坏的 JSON、无效文档结构、不支持的 `version` 值或无效字段；缺少 `updates` 对象或 `allowTestAuthPopupWindow` 字段时按 `false` 处理。将字段设为 `true` 后完全退出并重启应用，即可允许测试鉴权弹窗。改回 `false` 并重启即可再次禁止。创建、读取或校验失败时使用默认值 `false`，不阻止启动。Desktop 尝试在 Electron 控制台记录包含文件路径的警告；日志不可用也不阻止启动。修正文件并重启后才会应用显式设置。未知字段会保留。安装更新保留此用户数据文件；Windows 卸载按[卸载规则](#windows-uninstall-rules)删除它。
+启动初始化会将有效的无版本文件原地迁移至 `"version": "1"`，移除无版本的 `updates.channelUnlocked` 字段并将无版本的 `"nightly"` 渠道重置为 `"stable"`，但绝不覆盖已带版本的文件、损坏的 JSON、无效文档结构、不支持的 `version` 值或无效字段；缺少 `updates` 对象或 `allowTestAuthPopupWindow` 字段时按 `false` 处理，缺少由设置写入的 `background.keepsRunning` 时按 `true` 处理。将字段设为 `true` 后完全退出并重启应用，即可允许测试鉴权弹窗。改回 `false` 并重启即可再次禁止。创建、读取或校验失败时使用默认值 `false`，不阻止启动。Desktop 尝试在 Electron 控制台记录包含文件路径的警告；日志不可用也不阻止启动。修正文件并重启后才会应用显式设置。未知字段会保留。安装更新保留此用户数据文件；Windows 卸载按[卸载规则](#windows-uninstall-rules)删除它。
 
 **设置 → 通用设置**中的**更新渠道**无需解锁即可选择**正式版**（`stable`）和**开发版**（`develop`）。未保存渠道时，带有 `dshDesktopUpdateChannel: develop` 标记的包默认使用 `develop`，其他包默认使用 `stable`。已保存的公开渠道优先。旧版或未解锁的 `nightly` 设置使用 `stable`。**每日构建**（`nightly`）要求 `"version": "1"` 且 `updates.channelUnlocked: true`。连续点击五次**当前版本**会打开风险弹窗，提示崩溃、功能异常、会话或本地数据不兼容；确认后通过独立 IPC 动作写入版本、`updates.channel: "nightly"` 和解锁资格。公开渠道切换保留既有有效资格，不授予新资格。请求在解锁前保持 `x-client-channel-source: default`，解锁后使用 `explicit`，已解锁用户选择其他渠道时也如此。发布者独立于版本后缀和包内渠道标记选择版本；正式版也可提供 alpha 或 RC 版本。外部编辑和删除仅在下次启动读取，不运行文件监听器；鉴权弹窗设置仍须重启生效；外部编辑器不得与 UI 保存并发写入。
 

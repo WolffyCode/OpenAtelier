@@ -405,6 +405,7 @@ export function fakeRuntime(client: PaseoClient) {
     return { generation, connectedAt, client, lost: record.lost.signal, release: () => { record.released++ } }
   })
   const runtime: Runtime<PaseoClient> = {
+    countWorking: () => Promise.resolve(0),
     installationId: 'installation-1',
     acquire,
     observe: (signal: AbortSignal) => buffered.drain(signal),

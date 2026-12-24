@@ -27,6 +27,13 @@ export const inject = ['workspaceRegistry', 'oaHostSource']
 
 type OfficialClient = ReturnType<typeof createHostClient>
 
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** The private daemon of this installation. */
+    oaPaseoRuntime: Runtime<OfficialClient>
+  }
+}
+
 /** Everything about the installation comes from the running Host unless it is given here. */
 export interface Config extends Partial<PaseoInstallation> {
   /**

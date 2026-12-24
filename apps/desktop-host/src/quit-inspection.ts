@@ -3,7 +3,8 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-workspace'
 import type {} from '@deepseek-ai/dsh-schedule'
-import { inspectDesktopTasks, runTaskCheck } from './update-tasks.ts'
+import { countRunningChats, inspectTasks } from '@openatelier/power'
+import { runTaskCheck } from './update-tasks.ts'
 
 const QUIT_CHECK_MS = 1_800
 
@@ -16,6 +17,8 @@ export interface DesktopQuitInspection {
   readonly activeTasks: boolean
   /** A loaded session holds a scheduled reminder whose timer is armed in this process. */
   readonly scheduledTasks: boolean
+  /** Conversations whose agent works or waits for the user, for the tray menu; left out when they cannot be counted. */
+  readonly runningChats?: number
 }
 
 /**
@@ -31,14 +34,15 @@ export function installDesktopQuitInspection(ctx: Context): () => Promise<Deskto
   return async () => {
     try {
       return await runTaskCheck(lifetime.signal, QUIT_CHECK_MS, async (signal) => {
-        const { roster, busy, activity } = await inspectDesktopTasks(ctx, signal)
-        const activeTasks = busy || activity !== 'idle'
+        const { roster, busy, activity } = await inspectTasks(ctx, signal)
+        const runningChats = await countRunningChats(ctx, signal).catch((_uncounted: unknown) => undefined)
+        const found = { activeTasks: busy || activity !== 'idle', ...runningChats === undefined ? {} : { runningChats } }
         for (const agent of roster) {
           signal.throwIfAborted()
           const reminders = await ctx.waterfall('workspace/session-activity', { sessionId: agent.id }, () => Promise.resolve([]))
-          if (reminders.some(entry => entry.kind === 'schedule')) return { activeTasks, scheduledTasks: true }
+          if (reminders.some(entry => entry.kind === 'schedule')) return { ...found, scheduledTasks: true }
         }
-        return { activeTasks, scheduledTasks: false }
+        return { ...found, scheduledTasks: false }
       })
     } catch (error) {
       throw /* plain-error: The desktop shell only learns that the check failed. */ new Error(

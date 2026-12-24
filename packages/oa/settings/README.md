@@ -61,7 +61,7 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- Every built-in page but Shortcuts, which `@openatelier/settings-shortcuts` fills, and About, which `@openatelier/settings-about` fills, is still blank. The editors registered in `settings.section` stay loaded and have no entry until their page takes them over.
+- Every built-in page but General, Shortcuts and About, which `@openatelier/settings-general`, `@openatelier/settings-shortcuts` and `@openatelier/settings-about` fill, is still blank. The editors registered in `settings.section` stay loaded and have no entry until their page takes them over.
 - The panel shows the local host only.
 - In a window narrower than 900 px the tree keeps only the icons of pages, so a page under another one needs a wider window.
 - The page shown lasts only for the current access grant and plugin lifetime.

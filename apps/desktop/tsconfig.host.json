@@ -51,6 +51,9 @@
       "path": "../../packages/client/ui-settings-general/tsconfig.host.json"
     },
     {
+      "path": "../../packages/oa/settings-general/tsconfig.host.json"
+    },
+    {
       "path": "../../packages/client/ui-file-actions"
     },
     {
