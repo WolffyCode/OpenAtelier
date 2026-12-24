@@ -1,5 +1,6 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
+import { FoundText, useFoundInFolded } from './folded-find.tsx'
 import { headTailCap } from './head-tail-cap.ts'
 import { useClipboardCopy } from './use-clipboard-copy.ts'
 import css from './SearchBlock.module.css'
@@ -184,8 +185,11 @@ export function SearchBlock(props: SearchBlockProps) {
   const rows = toRows(props, collapsed)
   const shown = shownCount(props)
   const empty = rows.length === 0
-  const { copied, onCopy } = useClipboardCopy(copyText(props))
+  const root = useRef<HTMLDivElement>(null)
+  const text = copyText(props)
+  const { copied, onCopy } = useClipboardCopy(text)
 
+  const open = useCallback(() => { setExpanded(true) }, [])
   const onToggle = useCallback(() => { setExpanded(value => !value) }, [])
 
   const toggleFile = useCallback((index: number) => {
@@ -197,7 +201,10 @@ export function SearchBlock(props: SearchBlockProps) {
     })
   }, [])
 
-  const { hidden, capped, headLines, tailLines } = headTailCap(rows.length, maxLines, expanded)
+  // Preserve the middle's DOM nodes when a match opens the card.
+  const { hidden, headLines, tailLines } = headTailCap(rows.length, maxLines, false)
+  const found = useFoundInFolded(root, text, hidden > 0 && !expanded)
+  const capped = hidden > 0 && (!expanded || found)
   const head = capped ? rows.slice(0, headLines) : rows
   const naturalTail = capped ? rows.slice(rows.length - tailLines) : []
   // When the tail slice begins inside a file's matches, its own header sits
@@ -216,6 +223,8 @@ export function SearchBlock(props: SearchBlockProps) {
   // hold at maxLines and `hidden` stays exact; the dropped match joins the
   // hidden middle.
   const tail = tailHeader === undefined ? naturalTail : naturalTail.slice(1)
+
+  const middle = found && capped ? rows.slice(headLines, rows.length - tail.length) : []
 
   const renderRow = (row: SearchRow): ReactNode => {
     if (row.type === 'path') return <div className={css.line}>{row.path}</div>
@@ -240,8 +249,20 @@ export function SearchBlock(props: SearchBlockProps) {
     )
   }
 
+  const control = hidden > 0 && (
+    <button
+      type="button"
+      className={css.expand}
+      aria-expanded={expanded}
+      aria-label={expanded ? props.labels.collapseAria : props.labels.expandAria(hidden)}
+      onClick={onToggle}
+    >
+      {expanded ? props.labels.collapse : props.labels.expand(hidden)}
+    </button>
+  )
+
   return (
-    <div className={clsx(css.block, className)} data-search={props.kind}>
+    <div ref={root} className={clsx(css.block, className)} data-search={props.kind}>
       <div className={css.header}>
         <span className={css.summary}>{summaryText(props, shown, truncated, total)}</span>
         {!empty && (
@@ -257,23 +278,19 @@ export function SearchBlock(props: SearchBlockProps) {
             {head.map(row => (
               <div key={rowKey(row)}>{renderRow(row)}</div>
             ))}
-            {hidden > 0 && (
-              <button
-                type="button"
-                className={css.expand}
-                aria-expanded={expanded}
-                aria-label={expanded ? props.labels.collapseAria : props.labels.expandAria(hidden)}
-                onClick={onToggle}
-              >
-                {expanded ? props.labels.collapse : props.labels.expand(hidden)}
-              </button>
+            {found && capped && (
+              <FoundText isHidden={!expanded} onFound={open}>
+                {middle.map(row => row === tailHeader && !expanded ? null : <div key={rowKey(row)}>{renderRow(row)}</div>)}
+              </FoundText>
             )}
-            {tailHeader !== undefined && (
+            {!expanded && control}
+            {tailHeader !== undefined && !expanded && (
               <div key={`tailHeader:${rowKey(tailHeader)}`}>{renderRow(tailHeader)}</div>
             )}
             {tail.map(row => (
               <div key={rowKey(row)}>{renderRow(row)}</div>
             ))}
+            {expanded && control}
           </div>
         )}
     </div>

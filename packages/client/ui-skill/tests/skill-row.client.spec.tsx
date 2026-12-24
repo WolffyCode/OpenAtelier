@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { findInFolded } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ToolCallOwnerProps } from '@deepseek-ai/dsh-client-ui-tool/client'
@@ -171,4 +172,16 @@ describe('SkillRow', () => {
     expect(blank.container.querySelector('[role="button"]')).toBeNull()
     expect(blank.container.textContent).not.toContain('正在加载 skill')
   })
+})
+
+it('finds folded text and keeps the match mounted when opened', () => {
+  const { container } = render(<SkillRow {...props(settled(), vi.fn())} />)
+  expect(container.textContent).not.toContain('Keep project fields')
+  act(() => { findInFolded(container, 'Keep project fields') })
+  const match = container.querySelector('[hidden="until-found"]')!
+  expect(match?.textContent).toContain('Keep project fields')
+  fireEvent(match, new Event('beforematch', { bubbles: true }))
+  act(() => { findInFolded(container, '') })
+  expect(match.isConnected).toBe(true)
+  expect(match.hasAttribute('hidden')).toBe(false)
 })

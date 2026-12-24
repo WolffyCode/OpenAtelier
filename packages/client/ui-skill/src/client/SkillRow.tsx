@@ -131,17 +131,21 @@ function StartedSkillRow({ block, inspect, t }: Exclude<SkillRowProps, { phase: 
             </span>
           </>
         )}
-      >
-        <div className={css.bodyWrap}>
-          <section className={css.instructionsCard} aria-label={t('row.instructions')}>
-            <div className={css.instructionsHeader}>{t('row.instructions')}</div>
-            <pre className={css.instructions} data-error={model.state === 'error' || undefined}>{model.output}</pre>
-          </section>
-          {inspect !== undefined ? (
-            <InspectButton label={t('row.inspect')} onClick={inspect} />
-          ) : null}
-        </div>
-      </DisclosureRow>
+        foldedContent={{
+          readText: () => model.output ?? '', open: () => { setExpanded(true) },
+          draw: () => (
+            <div className={css.bodyWrap}>
+              <section className={css.instructionsCard} aria-label={t('row.instructions')}>
+                <div className={css.instructionsHeader}>{t('row.instructions')}</div>
+                <pre className={css.instructions} data-error={model.state === 'error' || undefined}>{model.output}</pre>
+              </section>
+              {inspect !== undefined ? (
+                <InspectButton label={t('row.inspect')} onClick={inspect} />
+              ) : null}
+            </div>
+          ),
+        }}
+      />
     </div>
   )
 }

@@ -8,6 +8,15 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-small-D4 | `packages/client/ui-chat/src/client/chat/ReasoningRow.tsx` | 折叠的思考、技能、电脑操作和搜索卡中间行参与对话查找，定位时展开 |
+| 1224-small-D4 | `packages/client/ui-chat/tests/reasoning-row.client.spec.tsx` | 折叠的思考、技能、电脑操作和搜索卡中间行参与对话查找，定位时展开 |
+| 1224-small-D4 | `packages/client/ui-primitives/src/client/SearchBlock.tsx` | 折叠的思考、技能、电脑操作和搜索卡中间行参与对话查找，定位时展开 |
+| 1224-small-D4 | `packages/client/ui-primitives/tests/search-block.client.spec.tsx` | 折叠的思考、技能、电脑操作和搜索卡中间行参与对话查找，定位时展开 |
+| 1224-small-D4 | `packages/client/ui-skill/src/client/SkillRow.tsx` | 折叠的思考、技能、电脑操作和搜索卡中间行参与对话查找，定位时展开 |
+| 1224-small-D4 | `packages/client/ui-skill/tests/skill-row.client.spec.tsx` | 折叠的思考、技能、电脑操作和搜索卡中间行参与对话查找，定位时展开 |
+| 1224-small-D4 | `packages/computer-use/cua/src/client/actions/ActionRow.tsx` | 折叠的思考、技能、电脑操作和搜索卡中间行参与对话查找，定位时展开 |
+| 1224-small-D4 | `packages/computer-use/cua/tests/action-row.client.spec.tsx` | 折叠的思考、技能、电脑操作和搜索卡中间行参与对话查找，定位时展开 |
+| 1224-small-D5 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 给失败用例的模型错误补全必填错误码 |
 | 1224-small-D2 | `apps/web/tests/support.ts` | 先悬停工作区行，再查找此时才显示的新会话按钮 |
 | 1224-small-D3 | `apps/web/tests/home-whale.e2e.ts` | 首页保留窄窗和草稿编辑验证，移除已下线的鲸鱼动画断言 |
 | 1224-small-D2 | `apps/web/tests/access-confirmation.e2e.ts` | 权限选择和确认弹窗用现行的完全访问文案 |

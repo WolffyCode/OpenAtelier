@@ -34,9 +34,12 @@ export function PlanCall({ phase, block, t }: PlanCallProps) {
     <div data-oa-plan-call={outcome}>
       <DisclosureRow icon={<Icon name="lucide/file-text" size={14} />} title={t('planCall.title')} open={isOpen}
         expandable={plan !== ''} expandOnRowClick keepContentWhenOpen onToggle={toggle}
-        collapsedContent={<span className={css.outcome}>{t(`planCall.${outcome}`)}</span>}>
-        <div className={css.plan}><MarkdownText text={plan} labels={labels} /></div>
-      </DisclosureRow>
+        collapsedContent={<span className={css.outcome}>{t(`planCall.${outcome}`)}</span>}
+        foldedContent={{
+          readText: () => plan, open: () => { setOpen(true) },
+          draw: () => <div className={css.plan}><MarkdownText text={plan} labels={labels} /></div>,
+        }}
+      />
     </div>
   )
 }
