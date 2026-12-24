@@ -1,6 +1,6 @@
 /**
  * The bars in the whole window (S11 1.1～1.4, 1.9): the system default, the search as a plain button, dragging a button
- * to another bar, the right-click menus on a button, on a bar and on the canvas's empty space, 「边栏图标设置…」, hiding
+ * to another bar, the right-click menus on a button, on a bar and on the canvas's empty space, hiding
  * the bars, each canvas's own bars kept on the Host, and folding into the 「⋯」.
  */
 import type { Locator, Page } from 'playwright'
@@ -188,7 +188,7 @@ const DEFAULT_BARS = {
 }
 
 /** The names the bars had before 12-18; none of them may show anywhere any more. */
-const OLD_NAMES = /Hide all bars|Show all bars|What goes on the bars/u
+const OLD_NAMES = /Hide all bars|Show all bars|What goes on the bars|Bar icon settings/u
 
 it('lays out the system default: settings over the bell on the right, the zoom last on the bottom, and nothing in the top row but the canvas button (S11 1.1, 1.2)', async () => {
   const { page } = await openCanvas()
@@ -212,7 +212,7 @@ it('lays out the system default: settings over the bell on the right, the zoom l
 it('puts the search on a bar as a plain 28 × 28 button like the others, which opens the search and is pressed while it shows (S11 1.1, 1.4 第 1 条)', async () => {
   const { page, restart } = await openCanvas()
   await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).waitFor()
-  await placeBarButtons(page, [['Search', 'Top']])
+  await placeBarButtons(page, [['Search', 'top.start']])
   const search = page.locator('[data-oa-bar="top"]').getByRole('button', { name: 'Search', exact: true })
   await search.waitFor()
   expect((await barsOf(page)).top).toEqual([['search'], []])
@@ -239,7 +239,7 @@ it('cuts cards off under every bar 4 past its buttons, nothing of them past the 
   await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).waitFor()
   // The default has the top row, the right and the bottom bar; the gear on the left makes the fourth, and Sessions puts
   // a plain button beside the zoom chip, which is lower than one.
-  await placeBarButtons(page, [['Settings', 'Left'], ['Sessions', 'Bottom']])
+  await placeBarButtons(page, [['Settings', 'left.start'], ['Sessions', 'bottom.start']])
   expect(Object.keys(await barsOf(page)).sort()).toEqual(['bottom', 'left', 'right', 'top'])
   const viewport = page.viewportSize()
   if (viewport === null) throw new Error('no viewport')
@@ -311,14 +311,17 @@ it('moves, takes off and brings back buttons from the right-click menus, and res
   await gear.click({ button: 'right' })
   const items = page.getByRole('menuitem')
   await items.first().waitFor()
-  expect((await openMenus(page))[0]?.slice(0, 4)).toEqual(['Move to', 'Remove from the bar', 'Bar icon settings…', 'Restore the default layout'])
+  expect((await openMenus(page))[0]?.slice(0, 4)).toEqual(['Move to', 'Remove from the bar', 'Canvas design…', 'Restore the default'])
   expect((await openMenus(page))[0]?.[4]).toMatch(/^Hide bars\s*⇧\s*⌘\s*\\$/u)
   await items.filter({ hasText: 'Move to' }).hover()
-  await expect.poll(async () => (await openMenus(page))[1]).toEqual(['Top bar', 'Left bar', 'Right bar', 'Bottom bar'])
-  // The bar the button is on now is checked, and read out as checked.
+  await expect.poll(async () => (await openMenus(page))[1]).toEqual([
+    'Top bar, left', 'Top bar, right', 'Left bar, top', 'Left bar, bottom',
+    'Right bar, top', 'Right bar, bottom', 'Bottom bar, left', 'Bottom bar, right',
+  ])
+  // Where the button is now is checked, and read out as checked.
   expect(await page.getByRole('menuitemradio').evaluateAll(list => list.map(item => item.getAttribute('aria-checked'))))
-    .toEqual(['false', 'false', 'true', 'false'])
-  await page.getByRole('menuitemradio', { name: 'Bottom bar' }).click()
+    .toEqual(['false', 'false', 'false', 'false', 'true', 'false', 'false', 'false'])
+  await page.getByRole('menuitemradio', { name: 'Bottom bar, left' }).click()
   expect(await barsOf(page)).toEqual({ ...DEFAULT_BARS, right: [['notifications'], []], bottom: [['settings'], ['zoom']] })
   const bottom = await page.locator('[data-oa-bar="bottom"]').boundingBox()
   const viewport = page.viewportSize() ?? { width: 0, height: 0 }
@@ -328,43 +331,13 @@ it('moves, takes off and brings back buttons from the right-click menus, and res
   await page.getByRole('menuitem', { name: 'Remove from the bar' }).click()
   expect(await barsOf(page)).toEqual({ top: [[], []], bottom: [['settings'], ['zoom']] })
 
-  // A bar's empty space has only the last three; restoring puts the system default back.
+  // A bar's empty space has only the last three; restoring puts the default back.
   await page.mouse.click(400, 20, { button: 'right' })
   await page.getByRole('menuitem').first().waitFor()
-  expect((await openMenus(page))[0]?.slice(0, 2)).toEqual(['Bar icon settings…', 'Restore the default layout'])
+  expect((await openMenus(page))[0]?.slice(0, 2)).toEqual(['Canvas design…', 'Restore the default'])
   expect((await openMenus(page))[0]?.[2]).toMatch(/^Hide bars/u)
-  await page.getByRole('menuitem', { name: 'Restore the default layout' }).click()
+  await page.getByRole('menuitem', { name: 'Restore the default' }).click()
   expect(await barsOf(page)).toEqual(DEFAULT_BARS)
-})
-
-it('chooses where each button goes in 「边栏图标设置…」, with the canvas fixed and a preview (S11 1.4 第 4 条)', async () => {
-  const { page } = await openCanvas()
-  await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Bar icon settings…' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Bar icon settings' })
-  await dialog.waitFor()
-  const tray = dialog.locator('[data-tray]')
-  const preview = dialog.locator('[data-preview]')
-  const chat = tray.locator('[data-button="kind:openatelier.chat"]')
-  expect(await tray.locator('[data-button="new-session"]').count()).toBe(0)
-  const rect = await preview.boundingBox()
-  expect(rect?.width).toBe(784)
-  expect(rect?.height).toBe(490)
-  await chat.dragTo(preview.locator('[data-zone="left"]'), { targetPosition: { x: 8, y: 18 } })
-  expect(await chat.count()).toBe(0)
-  const placed = preview.locator('[data-zone="left"] [data-button="kind:openatelier.chat"]')
-  expect((await placed.boundingBox())?.width).toBeCloseTo(28 * 1.4 * 784 / 1440, 1)
-  await placed.click()
-  await page.keyboard.press('Delete')
-  await chat.waitFor()
-  await tray.locator('[data-button="search"]').click()
-  await preview.locator('[data-segment="start"] [data-target]').press('Enter')
-  expect(await barsOf(page)).toEqual({ ...DEFAULT_BARS, top: [['search'], []] })
-  await page.keyboard.press('Escape')
-  await expect.poll(() => dialog.count()).toBe(0)
-  // ⇧⌘F still reaches what is off the bars.
-  await page.keyboard.press('Shift+Meta+KeyF')
-  await page.getByRole('dialog').waitFor()
 })
 
 it('hides the bars with ⇧⌘\\, brings nothing out at any edge, shows them again from the canvas\'s empty space, and keeps it after a restart (S11 1.4 第 8、9 条)', async () => {
@@ -394,12 +367,12 @@ it('hides the bars with ⇧⌘\\, brings nothing out at any edge, shows them aga
     expect(await drawnParts()).toEqual([])
   }
 
-  // The canvas's empty space: 新增卡片, a line, 显示边栏 with its key, 边栏图标设置… (S11 1.4 第 9 条).
+  // The canvas's empty space: 新增卡片, a line, 显示边栏 with its key, 画布设计… (S11 1.4 第 9 条).
   await page.mouse.click(700, 500, { button: 'right' })
   await page.getByRole('menuitem').first().waitFor()
   const blank = (await openMenus(page))[0] ?? []
   expect(blank[0]).toMatch(/^New card/u)
-  expect(blank.slice(-2).map(item => item.split(/\s{2,}|\n/u)[0])).toEqual(['Show bars', 'Bar icon settings…'])
+  expect(blank.slice(-2).map(item => item.split(/\s{2,}|\n/u)[0])).toEqual(['Show bars', 'Canvas design…'])
   expect(blank.at(-2)).toMatch(/^Show bars\s*⇧\s*⌘\s*\\$/u)
   expect(await page.getByRole('menu').innerText()).not.toMatch(OLD_NAMES)
   await restart()
@@ -408,7 +381,7 @@ it('hides the bars with ⇧⌘\\, brings nothing out at any edge, shows them aga
   await page.mouse.click(700, 500, { button: 'right' })
   await page.getByRole('menuitem', { name: /^Show bars/u }).click()
   await expect.poll(() => barsOf(page)).toEqual(DEFAULT_BARS)
-  // And hides them from there too; 「边栏图标设置…」 opens the dialog.
+  // And hides them from there too; 「画布设计…」 opens its page of the settings.
   await page.mouse.click(700, 500, { button: 'right' })
   await page.getByRole('menuitem').first().waitFor()
   expect((await openMenus(page))[0]?.at(-2)).toMatch(/^Hide bars/u)
@@ -417,11 +390,11 @@ it('hides the bars with ⇧⌘\\, brings nothing out at any edge, shows them aga
   await page.keyboard.press('Shift+Meta+Backslash')
   await expect.poll(() => barsOf(page)).toEqual(DEFAULT_BARS)
   await page.mouse.click(700, 500, { button: 'right' })
-  await page.getByRole('menuitem', { name: 'Bar icon settings…' }).click()
-  await page.getByRole('dialog', { name: 'Bar icon settings' }).waitFor()
+  await page.getByRole('menuitem', { name: 'Canvas design…' }).click()
+  await page.locator('[data-oa-settings-page="canvases"] [data-oa-bar-editor]').waitFor()
 })
 
-it('names the bars only by their new names: the menus, the ⇧⌘F command and the dialog (S11 1.4 第 2、3、4、8 条)', async () => {
+it('names the bars only by their new names: the menus, the ⇧⌘F command and the page (S11 1.4 第 2、3、4、8 条)', async () => {
   const { page } = await openCanvas()
   await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).waitFor()
   const seen: string[] = []
@@ -436,11 +409,12 @@ it('names the bars only by their new names: the menus, the ⇧⌘F command and t
   await page.mouse.click(700, 500, { button: 'right' })
   await page.getByRole('menuitem').first().waitFor()
   seen.push((await page.getByRole('menu').allInnerTexts()).join('\n'))
-  await page.getByRole('menuitem', { name: 'Bar icon settings…' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Bar icon settings' })
-  seen.push(await dialog.innerText())
+  await page.getByRole('menuitem', { name: 'Canvas design…' }).click()
+  const design = page.locator('[data-oa-settings-page="canvases"]')
+  await design.locator('[data-oa-bar-editor]').waitFor()
+  seen.push(await design.innerText())
   await page.keyboard.press('Escape')
-  await dialog.waitFor({ state: 'hidden' })
+  await design.waitFor({ state: 'detached' })
   // The search panel's commands: 「隐藏边栏」 by its words.
   await page.keyboard.press('Shift+Meta+KeyF')
   const panel = page.getByRole('dialog')
@@ -450,26 +424,27 @@ it('names the bars only by their new names: the menus, the ⇧⌘F command and t
   await expect.poll(() => panel.innerText()).toContain('Hide bars')
   seen.push(await panel.innerText())
   for (const text of seen) expect(text).not.toMatch(OLD_NAMES)
-  expect(seen.join('\n')).toContain('Bar icon settings')
+  expect(seen.join('\n')).toContain('Canvas design')
 })
 
-it('keeps each canvas\'s own bars: a new canvas copies the shown one, restoring touches only the shown one, both windows follow (S11 1.4 第 6 条)', async () => {
+it('keeps each canvas\'s own bars: a new canvas follows the default, restoring touches only the shown one, both windows follow (S11 1.4 第 6 条)', async () => {
   const { page } = await openCanvas()
   await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).waitFor()
   // Canvas A: the search to the left bar.
-  await placeBarButtons(page, [['Search', 'Left']])
+  await placeBarButtons(page, [['Search', 'left.start']])
   const leftSearch = { ...DEFAULT_BARS, left: [['search'], []] }
   expect(await barsOf(page)).toEqual(leftSearch)
   const nameOf = () => page.locator('[data-oa-canvas-name]').innerText()
   const canvasA = await nameOf()
-  // Canvas B, made from A, starts the same.
+  // Canvas B, made while A is shown, has the default bars, not A's.
   await page.keyboard.press('Shift+Meta+KeyE')
   await expect.poll(nameOf).not.toBe(canvasA)
   const canvasB = await nameOf()
-  expect(await barsOf(page)).toEqual(leftSearch)
-  // Restoring on B puts B back on the system default; A keeps its own.
+  expect(await barsOf(page)).toEqual(DEFAULT_BARS)
+  // Restoring on B puts B back on the default; A keeps its own.
+  await placeBarButtons(page, [['Search', 'bottom.start']])
   await page.mouse.click(400, 20, { button: 'right' })
-  await page.getByRole('menuitem', { name: 'Restore the default layout' }).click()
+  await page.getByRole('menuitem', { name: 'Restore the default' }).click()
   expect(await barsOf(page)).toEqual(DEFAULT_BARS)
   const switchTo = async (name: string) => {
     await page.locator('[data-oa-canvas-name]').click()
@@ -482,7 +457,7 @@ it('keeps each canvas\'s own bars: a new canvas copies the shown one, restoring 
   const other = await openAnotherWindow(page, { width: 1440, height: 900 })
   await expect.poll(() => other.locator('[data-oa-canvas-name]').innerText()).toBe(canvasA)
   await expect.poll(() => barsOf(other)).toEqual(leftSearch)
-  await placeBarButtons(other, [['Settings', 'Bottom']])
+  await placeBarButtons(other, [['Settings', 'bottom.start']])
   const moved = { ...leftSearch, right: [['notifications'], []], bottom: [['settings'], ['zoom']] }
   await expect.poll(() => barsOf(page)).toEqual(moved)
   // B still has the default.
@@ -507,7 +482,7 @@ const NARROWEST_KEEPING_DRAG = 380
 it('folds the top row as the window narrows: settings first, the search with it once the 「⋯」 takes settings\' room, the zoom chip last, keeping 120 to drag (S11 1.9)', async () => {
   const { page } = await openCanvas()
   await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).waitFor()
-  await placeBarButtons(page, [['Settings', 'Top'], ['Search', 'Top'], ['Zoom', 'Top']])
+  await placeBarButtons(page, [['Settings', 'top.start'], ['Search', 'top.start'], ['Zoom', 'top.end']])
   const top = page.locator('[data-oa-bar="top"]')
   // Settings and the search at the start; the zoom from the bottom bar's end keeps the top row's end.
   expect((await barsOf(page)).top).toEqual([['settings', 'search'], ['zoom']])
@@ -544,7 +519,7 @@ it('folds a side bar too short for its buttons into the 「⋯」 at its bottom,
   const { page } = await openCanvas()
   const right = page.locator('[data-oa-bar="right"]')
   await right.getByRole('button', { name: 'Settings', exact: true }).waitFor()
-  await placeBarButtons(page, [['Sessions', 'Right'], ['Chat', 'Right'], ['Search', 'Right']])
+  await placeBarButtons(page, [['Sessions', 'right.start'], ['Chat', 'right.start'], ['Search', 'right.start']])
   expect((await barsOf(page)).right).toEqual([['settings', 'notifications', 'sessions', 'kind:openatelier.chat', 'search'], []])
   // 186 high: the right bar runs from the top row to the bottom bar, 110 of it, 98 inside its padding.
   await page.setViewportSize({ width: 1000, height: 186 })
@@ -566,7 +541,7 @@ it('folds a side bar too short for its buttons into the 「⋯」 at its bottom,
 
 it('opens a new chat from the left bar and toggles the persistent minimap from the bottom bar', async () => {
   const { page } = await openCanvas()
-  await placeBarButtons(page, [['Chat', 'Left'], ['Minimap', 'Bottom']])
+  await placeBarButtons(page, [['Chat', 'left.start'], ['Minimap', 'bottom.start']])
   const chat = page.locator('[data-oa-bar="left"] [data-oa-bar-unit="kind:openatelier.chat"] button')
   await chat.click()
   await expect.poll(() => page.locator(cards).count()).toBe(1)

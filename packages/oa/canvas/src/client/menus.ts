@@ -24,7 +24,7 @@ import { statusWordOf } from './ui/CardStatus.tsx'
 import { KIND_HEADING_ICON, TAB_FILE_ICON } from './ui/KindGlyph.tsx'
 
 const NEW_CARD_ORDER = 10
-// Last on the empty canvas, after a line: the shell's 「显示边栏 / 隐藏边栏」 and 「边栏图标设置…」 (S11 1.4 第 9 条).
+// Last on the empty canvas, after a line: the shell's 「显示边栏 / 隐藏边栏」 and 「画布设计…」 (S11 1.4 第 9 条).
 const BARS_ORDER = 20
 const TAB_ORDER = 10
 /** 「卡片公共」 goes under 「页签特有」 on a tab (卡片实现规格 9.2 D5). */

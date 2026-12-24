@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { cardPatchOf, committedChanges, isPinned, newComponentRecord, type StoredRecords } from '../src/records.ts'
-import type { CanvasChange, CanvasId, CanvasRecord, CardId, CardRecord, ComponentId, ComponentRecord } from '../src/types.ts'
+import type { CanvasChange, CanvasDefaults, CanvasDefaultsFields, CanvasId, CanvasRecord, CardId, CardRecord, ComponentId, ComponentRecord } from '../src/types.ts'
 
 const id = brandString<CardId>('card')
 const card: CardRecord = { id, canvasId: brandString<CanvasId>('canvas'), x: 1, y: 2, w: 30, h: 40, z: 0, status: 'open' }
@@ -16,6 +16,7 @@ const [x, y, z] = [tab('x', 0), tab('y', 1), tab('z', 2)]
 /** What is stored, as the settlement reads it. */
 function stored(
   cards: readonly CardRecord[], components: readonly ComponentRecord[] = [], canvases: readonly CanvasRecord[] = [],
+  defaults?: CanvasDefaults,
 ): StoredRecords {
   return {
     canvas: canvasId => canvases.find(record => record.id === canvasId),
@@ -23,6 +24,7 @@ function stored(
     card: cardId => cards.find(record => record.id === cardId),
     component: componentId => components.find(record => record.id === componentId),
     componentsOf: cardId => components.filter(record => record.cardId === cardId),
+    defaults: () => defaults,
   }
 }
 
@@ -322,18 +324,36 @@ describe('canvases: create, rename, move, delete into recently deleted, restore'
     const moved = only([{ type: 'canvas-patch', id: a.id, fields: { barLayout, barsHidden: true } }], canvasesOf(a))
     expect(moved).toEqual({ ...a, barLayout, barsHidden: true })
     expect(only([{ type: 'canvas-patch', id: a.id, fields: { barLayout: null, barsHidden: null } }], canvasesOf(moved))).toEqual(a)
-    // A new canvas starts with the bars it was made with.
-    const made = only([{ type: 'create-canvas', id: brandString<CanvasId>('new'), name: 'B', color: 'blue', barLayout }], canvasesOf(home, moved))
-    expect(made).toEqual({ id: 'new', name: 'B', color: 'blue', order: 2, status: 'open', barLayout })
     // Not a layout, or one button in two places, is refused; so is a change to a deleted canvas.
     const twice = { ...barLayout, right: { start: ['search'], end: [] } }
     expect(() => settle([{ type: 'canvas-patch', id: a.id, fields: { barLayout: twice } }], canvasesOf(a))).toThrow()
     const noEdge = { top: barLayout.top } as never
     expect(() => settle([{ type: 'canvas-patch', id: a.id, fields: { barLayout: noEdge } }], canvasesOf(a))).toThrow()
     const emptyId = { ...barLayout, bottom: { start: [''], end: [] } }
-    expect(() => settle([{ type: 'create-canvas', id: brandString<CanvasId>('n'), name: 'n', color: 'c', barLayout: emptyId }], canvasesOf(a))).toThrow()
+    expect(() => settle([{ type: 'canvas-patch', id: a.id, fields: { barLayout: emptyId } }], canvasesOf(a))).toThrow()
     const gone = { ...a, status: 'deleted' as const, deletedAt: 1, deletedIndex: 1 }
     expect(() => settle([{ type: 'canvas-patch', id: a.id, fields: { barsHidden: true } }], canvasesOf(gone))).toThrow(/is deleted/)
+  })
+
+  it('makes a canvas in the range it is given, with no bars of its own', () => {
+    const extent = { mode: 'right' as const, base: { left: 12, top: 38, bottom: 852 } }
+    const made = only([{ type: 'create-canvas', id: brandString<CanvasId>('new'), name: 'B', color: 'blue', extent }], canvasesOf(home, a))
+    expect(made).toEqual({ id: 'new', name: 'B', color: 'blue', order: 2, status: 'open', extent })
+  })
+
+  it('patches the defaults on their own, and has no record of them once they are as the software comes', () => {
+    const none = { start: [], end: [] }
+    const bars = (id: string) => ({ top: { start: [id], end: [] }, left: none, right: none, bottom: none })
+    const now: CanvasDefaults = { id: 'new-canvas', mode: 'right', barLayout: bars('search') }
+    const patch = (fields: CanvasDefaultsFields, defaults?: CanvasDefaults) =>
+      settle([{ type: 'defaults-patch', fields }], stored([], [], [], defaults))
+    expect(patch({ mode: 'right' })).toEqual([{ type: 'defaults', value: { id: 'new-canvas', mode: 'right' } }])
+    expect(patch({ barLayout: bars('zoom') }, now)).toEqual([{ type: 'defaults', value: { ...now, barLayout: bars('zoom') } }])
+    expect(patch({ mode: null }, now)).toEqual([{ type: 'defaults', value: { id: 'new-canvas', barLayout: bars('search') } }])
+    expect(patch({ mode: null, barLayout: null }, now)).toEqual([{ type: 'delete', table: 'defaults', id: 'new-canvas' }])
+    // Two patches in one write: the second sees the first.
+    const both = settle([{ type: 'defaults-patch', fields: { mode: null } }, { type: 'defaults-patch', fields: { barLayout: null } }], stored([], [], [], now))
+    expect(both.at(-1)).toEqual({ type: 'delete', table: 'defaults', id: 'new-canvas' })
   })
 
   it('moves one canvas between its new neighbours without renumbering the others, the default canvas too', () => {

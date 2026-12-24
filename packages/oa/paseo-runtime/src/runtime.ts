@@ -12,6 +12,8 @@ export const stopBudgetMs = 6_000
 const healthEvent = 'health'
 /** An agent in one of these states would lose its turn, including one that waits for the user's answer. */
 const workingStatuses: ('initializing' | 'running')[] = ['initializing', 'running']
+/** The most the daemon lists at once. */
+const workingLimit = 200
 
 /** A client is valid only until release or generation loss. */
 export interface Lease<Client> {
@@ -35,6 +37,11 @@ export interface Runtime<Client> extends ActivitySource {
   /** The latest health, as `observe` tells it. */
   readonly health: Health
   recordProbe(key: string, generation: number, phase: 'start' | 'finish'): void
+  /**
+   * Counts the agents that work or wait for the user. Zero while no daemon runs: asking never starts one.
+   * @param signal - gives up on a daemon that does not answer.
+   */
+  countWorking(signal: AbortSignal): Promise<number>
   /** Stable identity of this installation's daemon, unchanged across restarts and generations. */
   readonly installationId: string
 }
@@ -286,16 +293,21 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
 
   async inspect(signal: AbortSignal): Promise<Activity> {
     signal.throwIfAborted()
-    const { current } = this
-    if (!current) {
+    if (!this.current) {
       const stage = this.instance.storage.owner()?.stage
       const idle = this.health.state === 'idle' && (!stage || stage === 'stopped')
       return idle ? 'idle' : 'unknown'
     }
     // A discovery that is still protected is no work of the user's: `shutdown` has the daemon stopped after it.
+    return await this.countWorking(signal) > 0 ? 'active' : 'idle'
+  }
+
+  async countWorking(signal: AbortSignal): Promise<number> {
+    if (!this.current) return 0
     // An agent keeps working whether or not anyone watches its Session, so the daemon itself is asked.
-    const working = await until(current.client.fetchAgents({ filter: { statuses: workingStatuses }, page: { limit: 1 } }), signal)
-    return working.entries.length > 0 ? 'active' : 'idle'
+    const query = { filter: { statuses: workingStatuses }, page: { limit: workingLimit } }
+    const working = await until(this.current.client.fetchAgents(query), signal)
+    return working.entries.length
   }
 
   async freeze(signal: AbortSignal) {

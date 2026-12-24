@@ -9,9 +9,10 @@
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import { OA_CANVAS_HOST_UNREACHABLE, OA_CANVAS_OUTBOX_FULL } from '../error-codes.ts'
-import { cardPatchOf, committedChanges, isCoveredBy, type StoredRecords } from '../records.ts'
+import { CANVAS_DEFAULTS_ID, cardPatchOf, committedChanges, isCoveredBy, type StoredRecords } from '../records.ts'
 import type {
-  CanvasChange, CanvasRecord, CanvasRevision, CanvasSnapshot, CanvasTable, CardRecord, ComponentRecord, StoredChange, WriteTicket,
+  CanvasChange, CanvasDefaults, CanvasRecord, CanvasRevision, CanvasSnapshot, CanvasTable,
+  CardRecord, ComponentRecord, StoredChange, WriteTicket,
 } from '../types.ts'
 
 /** What one record key holds: a record, or nothing after a delete. */
@@ -30,6 +31,8 @@ export interface CanvasRecordsView {
   readonly canvases: ReadonlyMap<string, CanvasRecord>
   readonly cards: ReadonlyMap<string, CardRecord>
   readonly components: ReadonlyMap<string, ComponentRecord>
+  /** The defaults the user set; undefined while they are what the software comes with. */
+  readonly defaults: CanvasDefaults | undefined
 }
 
 class TableMirror<T extends { readonly id: string }> {
@@ -175,12 +178,13 @@ export class CanvasRecords {
   private readonly canvases = new TableMirror<CanvasRecord>()
   private readonly cards = new TableMirror<CardRecord>()
   private readonly components = new TableMirror<ComponentRecord>()
+  private readonly defaults = new TableMirror<CanvasDefaults>()
   private groupedTabs: {
     readonly view: ReadonlyMap<string, ComponentRecord>
     readonly byCard: ReadonlyMap<string, readonly ComponentRecord[]>
   } | undefined
   private readonly listeners = new Set<() => void>()
-  private snapshot: CanvasRecordsView = { canvases: new Map(), cards: new Map(), components: new Map() }
+  private snapshot: CanvasRecordsView = { canvases: new Map(), cards: new Map(), components: new Map(), defaults: undefined }
   private nextBatch = 0
   private seen: CanvasRevision | undefined
   /** Host runs this window heard of, through a baseline, a commit or an acknowledgement. */
@@ -222,6 +226,7 @@ export class CanvasRecords {
     this.canvases.replace(snapshot.canvases)
     this.cards.replace(snapshot.cards)
     this.components.replace(snapshot.components)
+    this.defaults.replace(snapshot.defaults === undefined ? [] : [snapshot.defaults])
     this.see(revision)
     // The waiting writes are still shown over the baseline (they have no revision yet), and go out now.
     this.publish()
@@ -437,6 +442,7 @@ export class CanvasRecords {
       card: id => cards.get(id),
       component: id => components.get(id),
       componentsOf: cardId => this.tabsByCard(components).get(cardId) ?? [],
+      defaults: () => this.defaults.current().get(CANVAS_DEFAULTS_ID),
     }
   }
 
@@ -465,6 +471,9 @@ export class CanvasRecords {
       case 'component':
         put(this.components, change.value.id, change.value)
         return
+      case 'defaults':
+        put(this.defaults, change.value.id, change.value)
+        return
       case 'delete':
         put(this.tableOf(change.table), change.id, undefined)
     }
@@ -475,6 +484,7 @@ export class CanvasRecords {
       case 'canvases': return this.canvases
       case 'cards': return this.cards
       case 'components': return this.components
+      case 'defaults': return this.defaults
     }
   }
 
@@ -482,10 +492,14 @@ export class CanvasRecords {
     run(this.canvases)
     run(this.cards)
     run(this.components)
+    run(this.defaults)
   }
 
   private publish(): void {
-    this.snapshot = { canvases: this.canvases.current(), cards: this.cards.current(), components: this.components.current() }
+    this.snapshot = {
+      canvases: this.canvases.current(), cards: this.cards.current(), components: this.components.current(),
+      defaults: this.defaults.current().get(CANVAS_DEFAULTS_ID),
+    }
     for (const listener of this.listeners) listener()
   }
 }

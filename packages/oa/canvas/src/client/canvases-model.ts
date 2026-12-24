@@ -16,7 +16,7 @@ import {
 } from '../canvases-contract.ts'
 import { OA_CANVAS_NOT_FOUND } from '../error-codes.ts'
 import { openCanvasesInOrder } from '../records.ts'
-import type { CanvasId, CanvasRecord, CardRecord } from '../types.ts'
+import type { CanvasId, CanvasRecord, CardRecord, StoredExtent } from '../types.ts'
 import { CanvasMarks, type CanvasMarkSource } from './canvas-marks.ts'
 import { derived, ValueSource } from './observable.ts'
 import type { DeviceStorage } from './device-storage.ts'
@@ -35,6 +35,8 @@ export interface CanvasesModelOptions {
   readonly newId: () => string
   /** The name of the n-th default canvas ("Canvas n"). */
   readonly defaultName: (n: number) => string
+  /** The range a new canvas starts in, from the default mode; undefined for the unlimited canvas. */
+  readonly startingExtent: () => StoredExtent | undefined
 }
 
 /** A row of the canvas menu dragged to a new place (S13 九); the menu's own, so only this window sees it. */
@@ -305,13 +307,11 @@ export class CanvasesModel implements Omit<CanvasesService, 'setMode' | 'modeCho
     fields: { readonly name: string; readonly color: ProjectColorName }, arrival: { readonly isAnnounced: boolean },
   ): Promise<CanvasId> {
     const id = brandString<CanvasId>(this.options.newId())
-    // A new canvas starts with the bars of the one shown, as the user has them there (S11 1.4 第 6 条).
-    const shown = this.records().canvases.get(this.shown.getSnapshot())
-    const bars = {
-      ...shown?.barLayout === undefined ? {} : { barLayout: shown.barLayout },
-      ...shown?.barsHidden === undefined ? {} : { barsHidden: shown.barsHidden },
-    }
-    const written = this.options.records.write([{ type: 'create-canvas', id, name: fields.name, color: fields.color, ...bars }])
+    // It takes the default mode as its own and has no bars of its own, so it follows the default ones, shown.
+    const extent = this.options.startingExtent()
+    const written = this.options.records.write([{
+      type: 'create-canvas', id, name: fields.name, color: fields.color, ...extent === undefined ? {} : { extent },
+    }])
     // The write shows at once, so the new canvas is in the list before the Host answers.
     await this.showWhile(id, written, arrival)
     return id

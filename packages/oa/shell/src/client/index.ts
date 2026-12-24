@@ -7,21 +7,23 @@ import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import {
-  CANVAS_TONE_SERVICE, BAR_ARRANGEMENT_SERVICE, BAR_BUTTONS_SERVICE, BAR_CONTROLS_SERVICE, BAR_INSETS_SERVICE, BAR_VISIBILITY_SERVICE,
+  CANVAS_TONE_SERVICE, BAR_ARRANGEMENT_SERVICE, BAR_EDITOR_SLOT, BAR_BUTTONS_SERVICE, BAR_CONTROLS_SERVICE,
+  BAR_INSETS_SERVICE, BAR_VISIBILITY_SERVICE,
   BARS_ASIDE_SERVICE, CONFIRM_SERVICE, TOASTS_SERVICE, barMenuPoint, type BarEdge, type ConfirmService, type ToastService,
 } from '../contract.ts'
 import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { BarChooserModel } from './bar-chooser-model.ts'
 import { NAMED_MENU_ICON, NamedMenuIcon } from '@openatelier/ui-brand/client/icons'
 import { BarArrangementStore, TOGGLE_BARS_COMMAND, TOGGLE_BARS_ICON } from './bar-arrangement.ts'
 import { bootedArrangement } from '../boot/snapshot.ts'
 import { BAR_OVERFLOW_MENU_TARGET, barControls, registerBarMenus, registerOverflowMenu } from './bar-menus.ts'
 import { BarButtonDescriptionStore, registeredBarButtons } from './bar-buttons.ts'
-import { drawnButtonAnchor } from './Bars.tsx'
-import { followBarInsets } from './bar-insets.ts'
+import { drawnButtonAnchor, type BarActions } from './Bars.tsx'
+import { BarEditor } from './BarEditor.tsx'
+import { followBarInsets, insetsOfArrangement } from './bar-insets.ts'
+import { BarMeasures } from './bar-measures.ts'
 import { BarsAside } from './bars-aside.ts'
 import { canvasButtonDrawn, followHostReach } from './bar-offline.ts'
 import { shiftPrimaryKey } from '../command-keys.ts'
@@ -29,7 +31,7 @@ import { ShellLayout } from './layout.ts'
 import { dictionaries, type ShellLocaleKey } from './locales.ts'
 import { ConfirmModel, ToastModel } from './overlay-models.ts'
 import { OPENATELIER_THEME_TOKENS, THEME_SOURCE } from './theme-tokens.ts'
-import { ShellFrame, type BarControl } from './ShellFrame.tsx'
+import { ShellFrame } from './ShellFrame.tsx'
 import { CanvasTonePresenter } from './canvas-tone.ts'
 import { ThemePresenter } from './theme-presenter.ts'
 
@@ -52,12 +54,12 @@ export const inject = ['slots', 'theme', 'locale', 'uiSession', 'sessions']
  */
 export function apply(ctx: Context): void {
   // The shown canvas's bars (S11 1.4 第 6 条), kept with the canvas: the menus and the frame share this one view of them.
-  const bars = new BarArrangementStore(bootedArrangement(window.localStorage))
+  const barButtons = registeredBarButtons(ctx)
+  const bars = new BarArrangementStore(
+    bootedArrangement(window.localStorage), arrangement => insetsOfArrangement(arrangement, barButtons.getSnapshot()),
+  )
   const barsAside = new BarsAside()
   const barButtonDescriptions = new BarButtonDescriptionStore(id => drawnButtonAnchor(id, bars.layout.getSnapshot()))
-  const barButtons = registeredBarButtons(ctx)
-  const chooser = new BarChooserModel(bars, barButtons)
-  ctx.effect(() => () => { chooser.dispose() }, 'shell: bar chooser')
   const barInsets = followBarInsets({ layout: bars.layout, registered: barButtons, visibility: bars.visibility })
   const hostReach = followHostReach(ctx)
   const isCanvasButtonDrawn = canvasButtonDrawn(ctx)
@@ -67,15 +69,15 @@ export function apply(ctx: Context): void {
     contextMenus?.open({ kind: BAR_OVERFLOW_MENU_TARGET, value: { edge, ids } }, barMenuPoint(anchor))
   }
   const keys = createSnapshotStore<ReadonlyMap<string, readonly string[]>>(new Map())
-  const barControl: BarControl = {
-    chooser, keys,
-    openOverflow,
-    place: (id, spot) => { bars.place(id, spot) },
-  }
-  const chooserActions = { chooseButtons: chooser.open }
+  const measures = new BarMeasures()
+  const barActions: BarActions = { measures, openOverflow, place: (id, spot) => { bars.place(id, spot) } }
+  ctx.slots.inject(BAR_EDITOR_SLOT, () => ctx.slots.register({
+    name: BAR_EDITOR_SLOT, locale: SHELL_LOCALE,
+    inject: () => ({ registered: barButtons, measures, hooks: { barButtons, barButtonDescriptions, buttonKeys: keys } }),
+  }, BarEditor))
   ctx.inject(['contextMenus'], (scope) => {
     scope.effect(() => registerBarMenus(
-      scope.contextMenus, bars, chooserActions, scope.locale.bind(SHELL_LOCALE),
+      scope.contextMenus, bars, scope.locale.bind(SHELL_LOCALE),
     ), 'shell: bar menus')
     scope.effect(() => registerOverflowMenu(
       scope.contextMenus, { descriptions: barButtonDescriptions, registered: barButtons, hostReach }, scope.locale.bind(SHELL_LOCALE),
@@ -99,7 +101,7 @@ export function apply(ctx: Context): void {
         release()
         keys.set(new Map())
       }
-    }, 'shell: effective keys for the bar chooser')
+    }, 'shell: effective keys for the bar editor')
     scope.effect(() => {
       const t = scope.locale.bind(SHELL_LOCALE)
       return scope.shortcuts.register({
@@ -129,7 +131,7 @@ export function apply(ctx: Context): void {
     const releaseInsets = ctx.reflect.provide(BAR_INSETS_SERVICE, barInsets)
     const releaseVisibility = ctx.reflect.provide(BAR_VISIBILITY_SERVICE, bars.visibility)
     const releaseAside = ctx.reflect.provide(BARS_ASIDE_SERVICE, barsAside)
-    const releaseControls = ctx.reflect.provide(BAR_CONTROLS_SERVICE, barControls(bars, chooserActions, t))
+    const releaseControls = ctx.reflect.provide(BAR_CONTROLS_SERVICE, barControls(bars, t))
     const releaseArrangement = ctx.reflect.provide(BAR_ARRANGEMENT_SERVICE, bars)
     const layout = new ShellLayout()
     const releasePanel = ctx.slots.provideRoot({ hooks: { panelInfo: layout.panelInfo } })
@@ -146,12 +148,12 @@ export function apply(ctx: Context): void {
       },
       inject: () => ({
         hooks: {
-          commandTarget: ctx.uiSession.surfaces.commandTarget, barButtons, barLayout: bars.layout, barChooser: chooser.isOpen,
+          commandTarget: ctx.uiSession.surfaces.commandTarget, barButtons, barLayout: bars.layout,
           barVisibility: bars.visibility, barsAside: barsAside.isAside,
           barButtonDescriptions, barInsets, hostReach, isCanvasButtonDrawn,
         },
         overlays: { toasts, confirm, t },
-        bars: barControl,
+        bars: barActions,
         bootLook: { storage: window.localStorage, languageOf: () => ctx.locale.getSnapshot().active },
       }),
     }, ShellFrame)

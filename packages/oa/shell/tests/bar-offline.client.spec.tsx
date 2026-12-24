@@ -28,8 +28,8 @@ describe('how the window reaches the backend', () => {
     const greyAtStart = fixed.filter(id => offlineReasonOf(id, 'starting', t) !== undefined)
     expect(greyAtStart).toEqual(fixed.filter(id => id !== BAR_BUTTON_IDS.settings))
     expect(fixed.filter(id => offlineReasonOf(id, 'down', t) !== undefined)).toEqual([])
-    expect(offlineReasonOf(CARD_BUTTON, 'starting', t, 'cards')).toBe('bar.startingCard')
-    expect(offlineReasonOf(CARD_BUTTON, 'down', t, 'cards')).toBe('bar.offlineCard')
+    expect(offlineReasonOf(CARD_BUTTON, 'starting', t, true)).toBe('bar.startingCard')
+    expect(offlineReasonOf(CARD_BUTTON, 'down', t, true)).toBe('bar.offlineCard')
     expect(offlineReasonOf(BAR_BUTTON_IDS.search, 'starting', t)).toBe('bar.offlineStarting')
     expect(offlineReasonOf('plugin.timer', 'starting', t)).toBeUndefined()
     expect(fixed.filter(id => offlineReasonOf(id, 'connected', t) !== undefined)).toEqual([])
@@ -75,7 +75,7 @@ async function mountShell(link: HostLinkStatus) {
   await runtime.mount({ inject, apply })
   const bars = runtime.ctx.get('barArrangement') as BarArrangementService
   bars.provide({
-    currentCanvas: createSnapshotStore('first'),
+    currentCanvas: createSnapshotStore('first'), openDesign: createSnapshotStore(undefined),
     getSnapshot: () => ({ layout: TOP_ONLY, isHidden: false }), subscribe: () => () => {}, setLayout: () => {}, setHidden: () => {},
   })
   const button = (name: string) => () => <button onClick={() => { pressed.push(name) }}><svg viewBox='0 0 16 16'><path d={`M0 0h${String(name.length)}`} /></svg>{name}</button>
@@ -83,7 +83,7 @@ async function mountShell(link: HostLinkStatus) {
   for (const id of [BAR_BUTTON_IDS.sessions, CARD_BUTTON, BAR_BUTTON_IDS.search, BAR_BUTTON_IDS.settings]) {
     runtime.slots.register({ name: BAR_BUTTON_SLOT, id }, button(id))
   }
-  ctx.barButtons.describe({ id: CARD_BUTTON, group: 'cards', icon: 'g-note', press: () => {} })
+  ctx.barButtons.describe({ id: CARD_BUTTON, cardKind: { package: undefined, order: 0 }, icon: 'g-note', press: () => {} })
   const view = runtime.renderRoot()
   const grey = () => [...view.container.querySelectorAll('[data-oa-offline] button')].map(part => part.textContent)
   return { runtime, view, status, grey, pressed }

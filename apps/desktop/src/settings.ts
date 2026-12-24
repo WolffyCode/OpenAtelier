@@ -1,26 +1,39 @@
 /** Startup policy for optional Electron shell preferences, independent of the Host. */
-import { DesktopSettingsFile, type DesktopUpdatePreferences } from './settings-file.ts'
+import {
+  DesktopSettingsFile, type DesktopBackgroundPreferences, type DesktopSettingsField, type DesktopSettingsFileError,
+  type DesktopUpdatePreferences,
+} from './settings-file.ts'
 
-/** Resolved popup preference; channel failures do not disable a valid popup preference. */
+/** Resolved shell preferences; a failure of one field does not disable the others. */
 export interface DesktopSettings {
   readonly updates: Pick<DesktopUpdatePreferences, 'allowTestAuthPopupWindow'>
+  readonly background: DesktopBackgroundPreferences
 }
 
+/** What applies where the file says nothing, or nothing valid. */
+const DEFAULTS = { allowTestAuthPopupWindow: false, keepsRunning: true }
+
 /**
- * Initialize the shared document explicitly at startup, then resolve the popup preference.
+ * Initialize the shared document explicitly at startup, then resolve the shell's own preferences.
  * @param userData - Electron userData, independent of DSH_HOME.
- * @returns Validated popup preference, or false with a diagnostic on failure; changes require restart.
+ * @returns Validated preferences, or their defaults with a diagnostic on failure; changes require restart.
  */
 export async function readDesktopSettings(userData: string): Promise<DesktopSettings> {
   const file = new DesktopSettingsFile(userData)
   const result = await file.initialize()
-  const preference = result.kind === 'ready' ? result.fields.allowTestAuthPopupWindow : undefined
-  if (preference?.kind === 'valid') return { updates: { allowTestAuthPopupWindow: preference.value } }
-  const error = result.kind === 'error' ? result.error : preference?.kind === 'invalid' ? preference.error : undefined
-  if (error) {
+  const report = (error: DesktopSettingsFileError): void => {
     try { console.warn(`desktop settings: ${file.path}: using defaults because settings could not be loaded`, error) } catch (_logError) {
-      // Optional popup settings remain disabled even when diagnostic output is unavailable.
+      // Optional shell settings keep their defaults even when diagnostic output is unavailable.
     }
   }
-  return { updates: { allowTestAuthPopupWindow: false } }
+  if (result.kind === 'error') report(result.error)
+  const resolve = (preference: DesktopSettingsField<boolean> | undefined, fallback: boolean): boolean => {
+    if (preference?.kind === 'invalid') report(preference.error)
+    return preference?.kind === 'valid' ? preference.value : fallback
+  }
+  const fields = result.kind === 'ready' ? result.fields : undefined
+  return {
+    updates: { allowTestAuthPopupWindow: resolve(fields?.allowTestAuthPopupWindow, DEFAULTS.allowTestAuthPopupWindow) },
+    background: { keepsRunning: resolve(fields?.keepsRunning, DEFAULTS.keepsRunning) },
+  }
 }

@@ -13,11 +13,10 @@ export const SETTINGS_PAGE_SLOT = 'oa.settings.page'
 /** The ids of the built-in pages, for whoever fills one or opens the settings on it. */
 export const SETTINGS_PAGES = {
   general: 'general',
-  newCanvasMode: 'general.new-canvas-mode',
-  reminders: 'general.reminders',
+  notices: 'notices',
+  canvases: 'canvases',
   appearance: 'appearance',
   fonts: 'appearance.fonts',
-  barIcons: 'appearance.bar-icons',
   shortcuts: 'shortcuts',
   uiPlugins: 'ui-plugins',
   uiPluginsInstalled: 'ui-plugins.installed',

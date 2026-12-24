@@ -104,10 +104,10 @@ export function apply(ctx: Context): void {
       name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.settings, locale: SETTINGS_LOCALE,
       inject: () => ({ open, hooks: { shortcutCatalog: ctx.shortcuts.catalog, view: model.view } }),
     }, Gear))
-    // The shell lists the gear where its own drawing does not go: its 「⋯」 menu and 「栏里放什么…」 (S11 1.9).
+    // The shell lists the gear where its own drawing does not go: its 「⋯」 menu and the bar editor (S11 1.9).
     yield ctx.inject(['barButtons'], (scope) => {
       scope.effect(() => scope.barButtons.describe({
-        id: BAR_BUTTON_IDS.settings, group: 'system', icon: GEAR_ICON, command: SETTINGS_OPEN_COMMAND, press: open,
+        id: BAR_BUTTON_IDS.settings, icon: GEAR_ICON, command: SETTINGS_OPEN_COMMAND, press: open,
       }), 'settings: gear description')
     }).dispose
     yield ctx.shortcuts.registerModalKeys(SETTINGS_MODAL, gesture => isSearchKey(gesture) ? focusSearchField : undefined)

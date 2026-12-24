@@ -12,7 +12,7 @@ export const SETTINGS_OPEN_COMMAND = 'settings.open' as ShortcutCommandId
 /** What an absent or unbound command shows: no keys. Shared so the selector result stays stable. */
 const NO_KEYS: readonly string[] = []
 
-/** The gear's icon, on its bar and where the shell lists it (its 「⋯」 menu, 「栏里放什么…」). */
+/** The gear's icon, on its bar and where the shell lists it (its 「⋯」 menu, the bar editor). */
 export const GEAR_ICON: IconName = 'general/settings'
 
 /**

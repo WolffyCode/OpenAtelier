@@ -182,6 +182,8 @@
     { "path": "./packages/oa/agent-claude" },
     { "path": "./packages/oa/agent-codex" },
     { "path": "./packages/oa/paseo-runtime" },
+    { "path": "./packages/oa/power" },
+    { "path": "./packages/oa/settings-general/tsconfig.host.json" },
     { "path": "./packages/oa/hosts/tsconfig.host.json" },
     { "path": "./packages/oa/component-files/tsconfig.host.json" },
     { "path": "./packages/oa/file-picker/tsconfig.host.json" },

@@ -106,7 +106,7 @@ export function registerNoticeUi(ctx: Context, sources: NoticeUiSources): () => 
   }, NoticeCenter))
   // From the 「⋯」 when the bell is folded into it: the center places itself against that.
   const releaseDescription = ctx.barButtons.describe({
-    id: BAR_BUTTON_IDS.notifications, group: 'system', icon: BELL_ICON, press: (anchor) => { panel.toggle(anchor) },
+    id: BAR_BUTTON_IDS.notifications, icon: BELL_ICON, press: (anchor) => { panel.toggle(anchor) },
   })
   return () => {
     releaseOpened()

@@ -17,7 +17,7 @@ type Copy = PropsLocale<'oaCanvas'>
 
 /** Zoom 1 is written 100%. */
 const PERCENT = 100
-/** The zoom's icon where the bars name their buttons, 「边栏图标设置…」 (S11 1.2): two cards lying one over the other. */
+/** The zoom's icon where the bars name their buttons, in the bar editor: two cards lying one over the other. */
 export const ZOOM_ICON: IconName = 'stack-cards'
 
 /** What the zoom chip injects: the camera, the canvas mode, whether its menu is open, and what a press does. */

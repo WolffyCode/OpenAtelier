@@ -24,7 +24,7 @@ import { CARD_CLOSE_MS } from '../../src/client/card-closing.ts'
 import { NO_INSETS } from '../../src/layout/world.ts'
 import { committedChanges } from '../../src/records.ts'
 import type {
-  CanvasChange, CanvasFollowFrame, CanvasId, CanvasRecord, CanvasRevision, CanvasSnapshot, StoredChange,
+  CanvasChange, CanvasDefaults, CanvasFollowFrame, CanvasId, CanvasRecord, CanvasRevision, CanvasSnapshot, StoredChange,
 } from '../../src/types.ts'
 import { memoryOutbox } from './waiting-writes.client.ts'
 
@@ -35,13 +35,19 @@ export const UI_HOST = brandString<HostId>('host-ui')
 
 /** An in-memory Host store: follow gives the baseline, then every written change. */
 export class MemoryCanvasStore implements CanvasStoreRemote {
-  readonly snapshot: { canvases: CanvasRecord[]; cards: CanvasSnapshot['cards'][number][]; components: CanvasSnapshot['components'][number][] }
+  readonly snapshot: {
+    canvases: CanvasRecord[]
+    cards: CanvasSnapshot['cards'][number][]
+    components: CanvasSnapshot['components'][number][]
+    defaults?: CanvasDefaults
+  }
   private readonly listeners = new Set<(frame: CanvasFollowFrame) => void>()
   readonly writes: (readonly CanvasChange[])[] = []
   private seq = 0
 
   constructor(initial: CanvasSnapshot = { canvases: [], cards: [], components: [] }, private readonly epoch = 'memory-store') {
     this.snapshot = { canvases: [...initial.canvases], cards: [...initial.cards], components: [...initial.components] }
+    if (initial.defaults !== undefined) this.snapshot.defaults = initial.defaults
   }
 
   async *follow(signal: AbortSignal): AsyncIterable<CanvasFollowFrame> {
@@ -80,6 +86,7 @@ export class MemoryCanvasStore implements CanvasStoreRemote {
       card: id => cards.find(card => card.id === id),
       component: id => components.find(component => component.id === id),
       componentsOf: cardId => components.filter(component => component.cardId === cardId),
+      defaults: () => this.snapshot.defaults,
     }, UI_NOW)
     for (const change of committed) this.commit(change)
     return { ok: true, value: this.revision() }
@@ -108,7 +115,12 @@ export class MemoryCanvasStore implements CanvasStoreRemote {
       case 'canvas': replace(this.snapshot.canvases, change.value); break
       case 'card': replace(this.snapshot.cards, change.value); break
       case 'component': replace(this.snapshot.components, change.value); break
+      case 'defaults': this.snapshot.defaults = change.value; break
       case 'delete': {
+        if (change.table === 'defaults') {
+          delete this.snapshot.defaults
+          break
+        }
         const list: { readonly id: string }[] = this.snapshot[change.table]
         const index = list.findIndex(item => item.id === change.id)
         if (index >= 0) list.splice(index, 1)
@@ -263,6 +275,9 @@ class ImmediateResizeObserver implements ResizeObserver {
   disconnect(): void {}
 }
 
+/** A bar of the stand-in shell. */
+const NO_BUTTONS = { start: [], end: [] }
+
 /** Options of a mounted canvas. */
 export interface CanvasUiOptions {
   readonly store?: MemoryCanvasStore
@@ -325,9 +340,12 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
       },
       anchorOf: () => undefined,
     })
-    ctx.provide('barControls', { menuItems: () => [], chooserName: () => 'Bar icon settings' })
+    ctx.provide('barControls', { menuItems: () => [], designName: () => 'Canvas design' })
     ctx.provide('canvasTone', { provide: () => () => {} })
-    ctx.provide('barArrangement', { provide: () => () => {} })
+    ctx.provide('barArrangement', {
+      provide: () => () => {}, systemLayout: { top: NO_BUTTONS, left: NO_BUTTONS, right: NO_BUTTONS, bottom: NO_BUTTONS },
+      insetsOf: () => ({ ...NO_INSETS, clip: NO_INSETS }),
+    })
     await runtime.declare({
       [SHELL_STAGE_SLOT]: { kind: 'single', scope: 'root' }, [BAR_CANVAS_SLOT]: { kind: 'single', scope: 'root' },
       [BAR_BUTTON_SLOT]: { kind: 'list', scope: 'root' },

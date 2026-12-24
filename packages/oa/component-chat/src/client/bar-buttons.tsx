@@ -13,7 +13,7 @@ import css from './BarButtons.module.css'
 
 type Copy = PropsLocale<'oaChat'>
 
-/** The icons of the three buttons, on the bars and where the shell lists them (its 「⋯」 menu, 「栏里放什么…」). */
+/** The icons of the three buttons, on the bars and where the shell lists them (its 「⋯」 menu, the bar editor). */
 export const BAR_BUTTON_ICONS = {
   sessions: 'oi/toolwindows/agents', search: SEARCH_TOGGLE_ICON,
 } as const satisfies Record<string, IconName>

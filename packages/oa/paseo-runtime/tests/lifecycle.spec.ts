@@ -393,8 +393,10 @@ test('the private configuration, with and without provider settings, is what the
 test('a turn that would be lost counts as active work, watched or not', async (context) => {
   const { runtime, state } = fixture(context)
   assert.equal(await runtime.inspect(signal), 'idle')
+  assert.equal(await runtime.countWorking(signal), 0)
   ;(await runtime.acquire(signal)).release()
   assert.equal(await runtime.inspect(signal), 'idle')
-  state.working = [{}]
+  state.working = [{}, {}]
   assert.equal(await runtime.inspect(signal), 'active')
+  assert.equal(await runtime.countWorking(signal), 2)
 })

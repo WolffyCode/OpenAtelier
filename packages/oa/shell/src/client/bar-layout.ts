@@ -23,7 +23,7 @@ export const BAR_SEGMENTS: readonly BarSegment[] = ['start', 'end']
 export const EMPTY_ROW: BarRow = { start: [], end: [] }
 
 /**
- * The system default (S11 1.1, 主人 12-18、12-19): settings then notifications at the top of the right bar, the zoom
+ * What the software comes with (S11 1.1, 主人 12-18、12-19): settings then notifications at the top of the right bar, the zoom
  * last on the bottom bar's right; sessions, new session and the search on no bar.
  */
 export const DEFAULT_BAR_LAYOUT: BarLayout = {
@@ -69,8 +69,16 @@ export function hasButtons(row: BarRow): boolean {
   return idsOn(row).length > 0
 }
 
-/** The registered bar buttons: each registration id with the label it registered, for the 「栏里放什么…」 rows. */
-export type RegisteredBarButtons = ReadonlyMap<string, string | undefined>
+/** A registered bar button. */
+export interface RegisteredBarButton {
+  /** The label it registered. */
+  readonly label: string | undefined
+  /** The package whose plugin registered it; undefined when it cannot be told. */
+  readonly package: string | undefined
+}
+
+/** The registered bar buttons, by registration id. */
+export type RegisteredBarButtons = ReadonlyMap<string, RegisteredBarButton>
 
 /** Where one button is: an edge, an end of its bar and its position there. */
 export interface BarSpot {
@@ -117,23 +125,6 @@ export function withButtonAt(layout: BarLayout, id: string, spot: BarSpot): BarL
   const index = Math.max(0, Math.min(spot.index, ids.length))
   const placed = [...ids.slice(0, index), id, ...ids.slice(index)]
   return { ...without, [spot.edge]: { ...without[spot.edge], [spot.segment]: placed } }
-}
-
-/**
- * Move a button to the end of an edge's bar, as the menu's 移到 does: a top or bottom bar takes it at the end of the end
- * the button is on now (a button coming from a side bar goes to the start), a side bar at the end of its start.
- * @param layout - where the buttons go.
- * @param id - the button.
- * @param edge - the bar it goes to.
- * @returns the new layout; the same one when it is already on that bar.
- */
-export function movedToEdge(layout: BarLayout, id: string, edge: BarEdge): BarLayout {
-  const spot = spotOf(layout, id)
-  if (spot?.edge === edge) return layout
-  const isToCrossBar = edge === 'top' || edge === 'bottom'
-  const isFromCrossBarEnd = spot !== undefined && spot.segment === 'end' && (spot.edge === 'top' || spot.edge === 'bottom')
-  const segment: BarSegment = isToCrossBar && isFromCrossBarEnd ? 'end' : 'start'
-  return withButtonAt(layout, id, { edge, segment, index: Number.POSITIVE_INFINITY })
 }
 
 /**

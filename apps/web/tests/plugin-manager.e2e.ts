@@ -70,8 +70,8 @@ describe('web e2e: plugin manager', () => {
   async function setLanguage(language: 'en' | 'zh'): Promise<void> {
     if (await page.locator('html').getAttribute('lang') === language) return
     const settings = language === 'en' ? '设置' : 'Settings'
-    const source = language === 'en' ? '中文' : 'English'
-    const target = language === 'en' ? 'English' : '中文'
+    const source = language === 'en' ? '简体中文' : 'English'
+    const target = language === 'en' ? 'English' : '简体中文'
     if (await page.getByRole('dialog', { name: settings }).count() === 0) {
       await openSettings(page, language === 'en' ? 'zh' : 'en')
     }

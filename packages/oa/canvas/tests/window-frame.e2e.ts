@@ -75,7 +75,7 @@ it('moves the window from the top row\'s empty stretches and its window-button c
 
 it('keeps the window buttons\' corner and every freed stretch for dragging with the bars hidden (⇧⌘\\, S15 图 04)', async () => {
   const { page } = await openOnMac()
-  await placeBarButtons(page, [['Search', 'Top']])
+  await placeBarButtons(page, [['Search', 'top.start']])
   const searchSpot = await middleOf(topButton(page, /^Search/u))
   const canvasButton = await middleOf(topButton(page, /^Canvas:/u))
   await page.mouse.move(800, 500)
@@ -110,7 +110,7 @@ it('lets what opens from the top row take its presses: the Sessions panel subtra
 
 it('has no window drag at all in full screen: the window does not move and a double click does nothing (S15 五)', async () => {
   const { page } = await openOnMac()
-  await placeBarButtons(page, [['Zoom', 'Top']])
+  await placeBarButtons(page, [['Zoom', 'top.end']])
   const before = await middleOf(topButton(page, /^Zoom/u))
   await page.evaluate(() => { document.documentElement.dataset.fullscreen = 'true' })
   const regions = await windowRegions(page)
@@ -123,7 +123,7 @@ it('has no window drag at all in full screen: the window does not move and a dou
 it('puts the canvas capsule at the left in full screen and after the window buttons in a window (S15 五)', async () => {
   const { page } = await openOnMac()
   // A button at each end of the top row, the ones the default puts elsewhere (S11 1.1).
-  await placeBarButtons(page, [['Sessions', 'Top'], ['Zoom', 'Top']])
+  await placeBarButtons(page, [['Sessions', 'top.start'], ['Zoom', 'top.end']])
   const button = page.locator('[data-oa-canvas-name]')
   const look = () => button.evaluate((element) => {
     const [square, name] = element.querySelectorAll(':scope > span')

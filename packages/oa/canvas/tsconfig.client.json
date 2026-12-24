@@ -28,6 +28,7 @@
     { "path": "../../api/remotes/tsconfig.client.json" },
     { "path": "../../client/ui-session" },
     { "path": "../../client/locale/tsconfig.client.json" },
+    { "path": "../settings" },
     { "path": "../shell" },
     { "path": "../ui-brand" },
     { "path": "../../client/ui-renderer" },

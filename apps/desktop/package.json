@@ -60,6 +60,7 @@
   },
   "devDependencies": {
     "@openatelier/identity": "workspace:*",
+    "@openatelier/settings-general": "workspace:*",
     "@deepseek-ai/dsh-shared-texture": "workspace:*",
     "@deepseek-ai/dsh-brand": "workspace:*",
     "@deepseek-ai/dsh-app-boot": "workspace:*",

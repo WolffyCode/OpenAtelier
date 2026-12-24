@@ -106,6 +106,7 @@
     "@deepseek-ai/dsh-api-gateway": "workspace:*",
     "@deepseek-ai/dsh-client-ui-session": "workspace:*",
     "@deepseek-ai/dsh-client-locale": "workspace:*",
+    "@openatelier/settings": "workspace:~",
     "@openatelier/shell": "workspace:~",
     "@openatelier/ui-brand": "workspace:~",
     "@deepseek-ai/dsh-client-ui-primitives": "workspace:*",

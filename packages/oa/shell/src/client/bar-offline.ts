@@ -9,7 +9,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { HostLinkStatus } from '@openatelier/hosts/client/contract'
-import { BAR_BUTTON_IDS, BAR_CANVAS_SLOT, type BarButtonGroup } from '../contract.ts'
+import { BAR_BUTTON_IDS, BAR_CANVAS_SLOT } from '../contract.ts'
 import type { ShellLocaleKey } from './locales.ts'
 
 /** How the window reaches the backend: connected, not yet since it opened, or cut off while in use. */
@@ -37,15 +37,15 @@ export function hostReachOf(status: HostLinkStatus): HostReach {
  * @param id - the button's id.
  * @param reach - how the window reaches the backend.
  * @param t - the shell's copy.
- * @param group - the group supplied by the button.
+ * @param isCardKind - whether it opens a card of some kind.
  * @returns the reason, for its tip; undefined while it can be used.
  */
 export function offlineReasonOf(
-  id: string, reach: HostReach, t: Translate<ShellLocaleKey>, group: BarButtonGroup = 'plugins',
+  id: string, reach: HostReach, t: Translate<ShellLocaleKey>, isCardKind = false,
 ): string | undefined {
-  if (reach === 'starting' && group === 'cards') return t('bar.startingCard')
+  if (reach === 'starting' && isCardKind) return t('bar.startingCard')
   if (reach === 'starting' && NEEDS_BACKEND_AT_START.has(id)) return t('bar.offlineStarting')
-  if (reach === 'down' && group === 'cards') return t('bar.offlineCard')
+  if (reach === 'down' && isCardKind) return t('bar.offlineCard')
   return undefined
 }
 

@@ -37,10 +37,29 @@ export interface CanvasRecord {
   readonly view?: CanvasView
   /** Its mode when it is not the unlimited canvas, which it is without one (S14). */
   readonly extent?: StoredExtent
-  /** Where its bar buttons are once the user moved one; without it, the shell's system default (S11 1.4 第 6 条). */
+  /** Where its bar buttons are once the user moved one; without it, where {@link CanvasDefaults} has them. */
   readonly barLayout?: CanvasBarLayout
   /** Its bars are hidden (S11 1.4 第 8 条, ⇧⌘\). */
   readonly barsHidden?: true
+}
+
+/**
+ * What the user made the default of every canvas, one record for the whole store; without it, what the software comes
+ * with. The mode is copied into a canvas when it is made and changes nothing of it later; the bars are followed by every
+ * canvas without bars of its own, so changing them here changes those canvases at once.
+ */
+export interface CanvasDefaults {
+  readonly id: 'new-canvas'
+  /** The mode a new canvas starts in; the unlimited canvas when left out. */
+  readonly mode?: Exclude<CanvasMode, 'free'>
+  /** Where the bar buttons are; the shell's own layout when left out. */
+  readonly barLayout?: CanvasBarLayout
+}
+
+/** The defaults a window changes; `null` goes back to what the software comes with. */
+export interface CanvasDefaultsFields {
+  readonly mode?: Exclude<CanvasMode, 'free'> | null
+  readonly barLayout?: CanvasBarLayout | null
 }
 
 /**
@@ -82,7 +101,7 @@ export interface CanvasPatchFields {
   readonly view?: CanvasView
   /** A new mode and range; `null` takes the canvas back to the unlimited canvas. */
   readonly extent?: StoredExtent | null
-  /** Where its bar buttons now are; `null` puts it back on the system default. */
+  /** Where its bar buttons now are; `null` has it follow {@link CanvasDefaults} again. */
   readonly barLayout?: CanvasBarLayout | null
   /** `true` hides its bars, `null` shows them again. */
   readonly barsHidden?: true | null
@@ -169,13 +188,15 @@ export interface ComponentRecord {
 }
 
 /** The table names of the domain. */
-export type CanvasTable = 'canvases' | 'cards' | 'components'
+export type CanvasTable = 'canvases' | 'cards' | 'components' | 'defaults'
 
 /** Every record of the domain at one moment. */
 export interface CanvasSnapshot {
   readonly canvases: readonly CanvasRecord[]
   readonly cards: readonly CardRecord[]
   readonly components: readonly ComponentRecord[]
+  /** The defaults the user set; left out while they are what the software comes with. */
+  readonly defaults?: CanvasDefaults
 }
 
 /**
@@ -216,7 +237,8 @@ interface MergeParticipant {
  * before one of its tabs or, with `before: null`, after the last; a card it leaves empty goes (merging a card into
  * another, spec 4-09, moves each of its tabs in one write). The canvas changes say what the user meant too: a new canvas
  * goes after the last, `move-canvas` puts one before another open canvas or last, `delete-canvas` moves one into the
- * recently deleted canvases and `restore-canvas` brings it back.
+ * recently deleted canvases and `restore-canvas` brings it back. `defaults-patch` changes what new canvases start with and
+ * which bars the canvases without their own have.
  */
 export type CanvasChange =
   | { readonly type: 'card'; readonly value: CardRecord }
@@ -236,20 +258,21 @@ export type CanvasChange =
     readonly id: CanvasId
     readonly name: string
     readonly color: string
-    /** The bars it starts with: a copy of the canvas the user made it from (S11 1.4 第 6 条). */
-    readonly barLayout?: CanvasBarLayout
-    readonly barsHidden?: true
+    /** The range it starts in, from the default mode; left out for the unlimited canvas. */
+    readonly extent?: StoredExtent
   }
   | { readonly type: 'canvas-patch'; readonly id: CanvasId; readonly fields: CanvasPatchFields }
   | { readonly type: 'move-canvas'; readonly id: CanvasId; readonly before: CanvasId | null }
   | { readonly type: 'delete-canvas'; readonly id: CanvasId }
   | { readonly type: 'restore-canvas'; readonly id: CanvasId }
+  | { readonly type: 'defaults-patch'; readonly fields: CanvasDefaultsFields }
 
 /** A change as storage takes it and the follow stream sends it back: a whole record put into its table, or a delete. */
 export type StoredChange =
   | { readonly type: 'canvas'; readonly value: CanvasRecord }
   | { readonly type: 'card'; readonly value: CardRecord }
   | { readonly type: 'component'; readonly value: ComponentRecord }
+  | { readonly type: 'defaults'; readonly value: CanvasDefaults }
   | { readonly type: 'delete'; readonly table: CanvasTable; readonly id: string }
 
 /**

@@ -244,6 +244,56 @@ describe('LocaleRuntime', () => {
     expect(host.set).toHaveBeenCalledWith('preference', 'en')
   })
 
+  it('gives up the explicit choice to follow the system, and tells what the system asks for', async () => {
+    const host = stubConfigForm<LocaleSettings>()
+    const { svc, events } = make(host)
+    expect(svc.getLocale()).toMatchObject({ active: 'zh' })
+    expect(await svc.choose('en')).toBe(true)
+    expect(svc.getLocale()).toMatchObject({ active: 'en', preference: 'en' })
+    expect(svc.systemLocale()).toBe('zh')
+    expect(await svc.choose(undefined)).toBe(true)
+    expect(host.unset).toHaveBeenCalledWith('preference')
+    expect(svc.getLocale().active).toBe('zh')
+    expect(svc.getLocale()).not.toHaveProperty('preference')
+    expect(events.map(snapshot => snapshot.active)).toEqual(['en', 'zh'])
+  })
+
+  it.each(['refused', 'unreachable'] as const)('returns to the earlier choice when the Host was %s', async (outcome) => {
+    const host = stubConfigForm<LocaleSettings>()
+    const { svc } = make(host)
+    await svc.choose('en')
+    if (outcome === 'refused') host.unset.mockResolvedValueOnce(false)
+    else host.unset.mockRejectedValueOnce(new Error('offline'))
+    const chosen = svc.choose(undefined)
+    expect(svc.getLocale().active).toBe('zh')
+    expect(await chosen).toBe(false)
+    expect(svc.getLocale()).toMatchObject({ active: 'en', preference: 'en' })
+  })
+
+  it('keeps showing the last of several quick choices while the Host tells of the earlier ones', async () => {
+    const host = stubConfigForm<LocaleSettings>()
+    const { svc, events } = make(host)
+    const second = Promise.withResolvers<boolean>()
+    host.set.mockResolvedValueOnce(true).mockReturnValueOnce(second.promise)
+    const choices = [svc.choose('en'), svc.choose('zh')]
+    host.publish({ status: 'ready', value: { preference: 'en' }, revision: 1, writable: true })
+    expect(svc.getLocale().active).toBe('zh')
+    expect(events.map(snapshot => snapshot.active)).toEqual(['en', 'zh'])
+    second.resolve(false)
+    expect(await Promise.all(choices)).toEqual([true, false])
+    expect(svc.getLocale()).toMatchObject({ active: 'en', preference: 'en' })
+  })
+
+  it('lets a later choice stand when an earlier one fails', async () => {
+    const host = stubConfigForm<LocaleSettings>()
+    const { svc } = make(host)
+    host.set.mockResolvedValueOnce(false)
+    const first = svc.choose('en')
+    const second = svc.choose('zh')
+    expect(await Promise.all([first, second])).toEqual([false, true])
+    expect(svc.getLocale().preference).toBe('zh')
+  })
+
   it('setLocale without a host scope stays process-local', () => {
     const { svc, events } = make()
     svc.setLocale('en')
@@ -465,7 +515,7 @@ describe('LocaleRuntime', () => {
   it('starts with exactly the two shipped locales and their fallback relation', () => {
     const { svc } = make()
     expect(svc.getLocale().locales).toEqual([
-      { id: 'zh', label: '中文', fallback: 'en' },
+      { id: 'zh', label: '简体中文', fallback: 'en' },
       { id: 'en', label: 'English' },
     ])
   })
