@@ -212,6 +212,7 @@ export function ThingDialog({ thing, view, model, t }: PartProps & { readonly th
   }
   const server = added?.server
   const place = added?.keptIn ?? view.places?.[thing.kind]
+  const placeName = t(added === undefined ? 'fact.goesTo' : 'fact.keptIn')
   return <SettingsDialog label={title} className={css.box} style={colorStyle(thing)} closeLabel={t('close')} onClose={model.close}>
     <Head title={title} detail={`${t(`kind.${thing.kind}`)} · ${whereFrom(thing, view, t)}`}><ThingIcon thing={thing} model={model} /></Head>
     <div className={css.body}>
@@ -230,7 +231,7 @@ export function ThingDialog({ thing, view, model, t }: PartProps & { readonly th
         page === undefined ? undefined : [t('fact.page'), <code key="page"><SettingsLink href={page}>{shortAddress(page)}</SettingsLink></code>],
         author === undefined ? undefined : [t('fact.author'), <span key="author">{author}<small>{t('fact.author.unchecked')}</small></span>],
         versionWords(thing, t) === undefined ? undefined : [t('fact.version'), <code key="version">{versionWords(thing, t)}</code>],
-        place === undefined ? undefined : [t(added === undefined ? 'fact.goesTo' : 'fact.keptIn'), <Place key="place" path={place} model={model} t={t} />],
+        place === undefined ? undefined : [placeName, <Place key="place" path={place} model={model} t={t} />],
       ]} />
     </div>
     <footer className={css.foot}>
