@@ -15,7 +15,7 @@ import { derived, ValueSource } from '@openatelier/canvas/client/observable'
 import { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import type { EditorService } from '@openatelier/component-editor/client/contract'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type {} from '@openatelier/settings/client'
+import { SETTINGS_PAGES } from '@openatelier/settings/client/contract'
 import type {} from '@openatelier/shell/client/contract'
 import type { ReferenceChatTargets } from '@deepseek-ai/dsh-client-ui-reference/client'
 import type { TerminalService } from '@openatelier/component-terminal/client/contract'
@@ -210,7 +210,7 @@ export function apply(ctx: Context): void {
     kept,
     openSettings: () => {
       const panel = settingsPanel.getSnapshot()
-      return panel === undefined ? undefined : () => { panel.open(SETTINGS_SECTION) }
+      return panel === undefined ? undefined : () => { panel.open(SETTINGS_PAGES.files) }
     },
     programs,
     canvas: ctx.canvas,

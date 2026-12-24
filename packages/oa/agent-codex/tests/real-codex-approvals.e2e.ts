@@ -9,7 +9,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { cardSizes, resizeCard } from '../../canvas/tests/support/card-size.ts'
-import { cards, editor, newChat, openCanvas } from '../../canvas/tests/support/composition-window.ts'
+import { cards, editor, newChat, openCanvas, openSettingsSection } from '../../canvas/tests/support/composition-window.ts'
 import { fakeResponses } from './support/fake-responses.ts'
 import { realCodex, useOfflineCodex } from './support/offline-codex.ts'
 
@@ -33,8 +33,7 @@ it.skipIf(!isEnabled)('names what is not shown of a change, an MCP call and a fo
     return [offline.patch]
   })
   await page.waitForLoadState('networkidle')
-  await page.getByRole('button', { name: 'Settings' }).first().click()
-  await page.getByRole('button', { name: 'Agent extensions' }).click()
+  await openSettingsSection(page, 'agent-extensions')
   const section = page.locator('[data-oa-extensions]')
   await section.getByRole('button', { name: 'Add an MCP server' }).click()
   const form = section.locator('[data-oa-mcp-form]')

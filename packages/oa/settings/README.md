@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private browser plugin shows registered settings sections in a dialog over the canvas.
+This private browser plugin lists the pages of the settings in a panel over the canvas. Each page is filled by the plugin that owns what it sets.
 
 ## Table of Contents
 
@@ -21,13 +21,31 @@ This private browser plugin shows registered settings sections in a dialog over 
 
 ## Use this package
 
-This package owns the browser service `ctx.settingsPanel`. Inject `settingsPanel` and call `open('models')` to configure a model. The gear on the bars and the `settings.open` command resume the last section in this window, starting with General. The service, command and gear require `settings/describe` access.
+This package owns the browser service `ctx.settingsPanel`; import its types and page ids from `./client/contract`. Inject `settingsPanel` and call `open(SETTINGS_PAGES.models)` to show a page. The gear on the bars and the `settings.open` command resume the last page in this window, starting with General. The service, command and gear require `settings/describe` access.
+
+To fill a built-in page, register the slot `oa.settings.page` with the page's id as `key`. To add a page, also list it:
+
+```ts ignore-check
+export const inject = ['slots', 'settingsPanel']
+
+export function apply(ctx: Context): void {
+  ctx.effect(() => ctx.settingsPanel.registerPage({
+    id: 'example.browser', group: 'components', icon: 'g-globe', label: () => t('settings.title'),
+  }), 'browser: settings page')
+  ctx.slots.inject('oa.settings.page', () => ctx.slots.register({ name: 'oa.settings.page', key: 'example.browser' }, BrowserSettings))
+}
+```
+
+- A page belongs to a `group`, or to a `parent` page right under a group. Pages of plugins go into `components`.
+- The component receives `hostId`, the host whose settings are shown, and `close`.
+- `scope` says where the page keeps what it sets: `device`, `everywhere` or `host`. Pages of the `host` group default to `host`, the others to `device`; pages under a page take its scope.
+- `opensFirstChild` marks a page with nothing of its own.
 
 ## Understand the implementation
 
-The dialog sorts `settings.section` registrations by order and delegates the selected editor to `settings.section.view`. Each plugin owns its editor and saves its own changes. The settings dialog closes before the underlying page receives a close command.
+`SettingsModel` holds the pages, the page shown, the folded rows and the search, and publishes one view that the panel draws. The built-in pages are registered like those of plugins (`pages.ts`). A page nobody fills is blank. Folded rows are kept in this browser's storage.
 
-Once the session list is ready, the shell presents `settings.onboarding` steps in order when the command target is absent or blank. Steps control their own visibility and completion.
+Once the session list is ready, the package presents `settings.onboarding` steps in order when the command target is absent or blank. Steps control their own visibility and completion, and name a page to open by its DSH section id.
 
 ## Model Experience
 
@@ -39,7 +57,10 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- The selected section lasts only for the current access grant and plugin lifetime.
+- Every built-in page is still blank. The editors registered in `settings.section` stay loaded and have no entry until their page takes them over.
+- The panel shows the local host only.
+- In a window narrower than 900 px the tree keeps only the icons of pages, so a page under another one needs a wider window.
+- The page shown lasts only for the current access grant and plugin lifetime.
 
 ### Dev Note
 

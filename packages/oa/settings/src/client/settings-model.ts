@@ -1,0 +1,258 @@
+/**
+ * What the settings panel shows: which pages are listed, which one is open, what is folded and what is searched for.
+ * The panel draws {@link SettingsView} and sends back what the user does; no rule about pages lives in the drawing.
+ * @module
+ */
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
+import type { HostId } from '@openatelier/hosts/client/contract'
+import type { IconName } from '@openatelier/ui-brand/client/icons'
+import {
+  SETTINGS_GROUPS, SETTINGS_PAGES, type SettingsGroup, type SettingsPage, type SettingsScope, type SettingsSubPage, type SettingsTopPage,
+} from '../contract.ts'
+import { OA_SETTINGS_PAGE_EXISTS } from './error-codes.ts'
+
+/** One row of the tree at the left. */
+export interface SettingsRow {
+  /** Unique among the rows, a group's included. */
+  readonly key: string
+  /** The group this row heads. */
+  readonly group?: SettingsGroup
+  /** The page this row opens. */
+  readonly pageId?: string
+  /** 1 for a group, 2 for a page, 3 for a page under a page. */
+  readonly level: 1 | 2 | 3
+  readonly label: string
+  readonly icon?: IconName
+  /** Whether what is under it shows; undefined with nothing under it. */
+  readonly isExpanded?: boolean
+  /** It is the page shown, or the closest row to it while that one is folded away. */
+  readonly isCurrent: boolean
+  /** The page shown is under it. */
+  readonly holdsCurrent: boolean
+  /** It is a page whose name matches what is searched for. */
+  readonly isFound: boolean
+}
+
+/** One step of the path over a page. */
+export interface SettingsPathStep {
+  readonly label: string
+  /** The group, for the first step. */
+  readonly group?: SettingsGroup
+  /** The page the step goes to; undefined for a group, and for a page with nothing of its own. */
+  readonly pageId?: string
+}
+
+/** Everything the panel draws. */
+export interface SettingsView {
+  readonly isOpen: boolean
+  readonly query: string
+  readonly rows: readonly SettingsRow[]
+  /** From the group down to the page shown. */
+  readonly path: readonly SettingsPathStep[]
+  readonly pageId: string
+  readonly scope: SettingsScope
+  readonly hostId: HostId
+}
+
+/** What the model is made from. */
+export interface SettingsModelOptions {
+  /** The host whose settings are shown. */
+  readonly hostId: HostId
+  readonly groupLabel: (group: SettingsGroup) => string
+  /** The keys of the folded rows, as this computer keeps them; anything but a list of strings folds nothing. */
+  readonly folded: SnapshotStore<unknown>
+}
+
+const groupKey = (group: SettingsGroup): string => `group/${group}`
+const pageKey = (pageId: string): string => `page/${pageId}`
+
+function foldedKeys(stored: unknown): ReadonlySet<string> {
+  if (!Array.isArray(stored)) return new Set()
+  return new Set(stored.filter(key => typeof key === 'string'))
+}
+
+function byOrder(left: SettingsPage, right: SettingsPage): number {
+  return (left.order ?? 0) - (right.order ?? 0)
+}
+
+/** The state of one window's settings panel. */
+export class SettingsModel {
+  readonly view: HostObservable<SettingsView>
+  private readonly shown: SnapshotStore<SettingsView>
+  private readonly pages = new Map<string, SettingsPage>()
+  private isOpen = false
+  private pageId: string = SETTINGS_PAGES.general
+  private query = ''
+
+  /** @param options - the host shown, the groups' names and where the folded rows are kept. */
+  constructor(private readonly options: SettingsModelOptions) {
+    this.shown = createSnapshotStore(this.draw())
+    this.view = this.shown
+  }
+
+  /**
+   * List a page.
+   * @param page - what is listed.
+   * @returns take it away again.
+   */
+  register(page: SettingsPage): () => void {
+    if (this.pages.has(page.id)) throw new HarnessError(`Settings page ${page.id} is registered already`, OA_SETTINGS_PAGE_EXISTS)
+    this.pages.set(page.id, page)
+    this.refresh()
+    return () => {
+      if (this.pages.get(page.id) !== page) return
+      this.pages.delete(page.id)
+      this.refresh()
+    }
+  }
+
+  /**
+   * Open the panel on a page and unfold the way to it.
+   * @param pageId - the page; the one shown last when left out.
+   */
+  open(pageId: string = this.pageId): void {
+    this.isOpen = true
+    this.pageId = pageId
+    this.query = ''
+    this.unfoldTo(pageId)
+    this.refresh()
+  }
+
+  /** Close the panel; the page and the folded rows stay for the next time. */
+  close(): void {
+    this.isOpen = false
+    this.query = ''
+    this.refresh()
+  }
+
+  /**
+   * Fold a row that shows what is under it, or unfold it. A search shows every match, so nothing folds during one.
+   * @param key - the row.
+   */
+  toggle(key: string): void {
+    if (this.query.trim() !== '') return
+    const folded = new Set(this.folded())
+    if (!folded.delete(key)) folded.add(key)
+    this.options.folded.set([...folded])
+    this.refresh()
+  }
+
+  /**
+   * List only the pages whose names match, with what they are under.
+   * @param query - what is typed; blank lists everything again.
+   */
+  search(query: string): void {
+    this.query = query
+    this.refresh()
+  }
+
+  /** Read every name again, after the language changed. */
+  refresh(): void {
+    this.shown.set(this.draw())
+  }
+
+  private folded(): ReadonlySet<string> {
+    return foldedKeys(this.options.folded.getSnapshot())
+  }
+
+  private unfoldTo(pageId: string): void {
+    const page = this.pages.get(pageId)
+    if (page === undefined) return
+    const top = this.topOf(page)
+    const folded = new Set(this.folded())
+    const wereFolded = folded.size
+    folded.delete(pageKey(page.id))
+    if (top !== undefined) {
+      folded.delete(pageKey(top.id))
+      folded.delete(groupKey(top.group))
+    }
+    if (folded.size !== wereFolded) this.options.folded.set([...folded])
+  }
+
+  private topOf(page: SettingsPage): SettingsTopPage | undefined {
+    if (page.parent === undefined) return page
+    const parent = this.pages.get(page.parent)
+    return parent === undefined ? undefined : this.topOf(parent)
+  }
+
+  private topPages(group: SettingsGroup): readonly SettingsTopPage[] {
+    return [...this.pages.values()].filter(page => page.parent === undefined).filter(page => page.group === group).sort(byOrder)
+  }
+
+  private childrenOf(pageId: string): readonly SettingsSubPage[] {
+    return [...this.pages.values()].filter(page => page.parent !== undefined).filter(page => page.parent === pageId).sort(byOrder)
+  }
+
+  /** The page asked for, or the first one while that is not listed; the first page under it when it has nothing of its own. */
+  private currentPage(): SettingsPage | undefined {
+    const asked = this.pages.get(this.pageId)
+    const isListed = asked !== undefined && this.topOf(asked) !== undefined
+    const page = isListed ? asked : SETTINGS_GROUPS.flatMap(group => this.topPages(group))[0]
+    if (page?.parent !== undefined || page?.opensFirstChild !== true) return page
+    return this.childrenOf(page.id)[0] ?? page
+  }
+
+  private draw(): SettingsView {
+    const current = this.currentPage()
+    const top = current === undefined ? undefined : this.topOf(current)
+    return {
+      isOpen: this.isOpen,
+      query: this.query,
+      rows: this.rows(current, top),
+      path: current === undefined || top === undefined ? [] : this.path(current, top),
+      pageId: current?.id ?? this.pageId,
+      scope: top?.scope ?? (top?.group === 'host' ? 'host' : 'device'),
+      hostId: this.options.hostId,
+    }
+  }
+
+  private path(current: SettingsPage, top: SettingsTopPage): readonly SettingsPathStep[] {
+    const group: SettingsPathStep = { label: this.options.groupLabel(top.group), group: top.group }
+    const topStep: SettingsPathStep = { label: top.label(), ...top.opensFirstChild === true ? {} : { pageId: top.id } }
+    if (current === top) return [group, topStep]
+    return [group, topStep, { label: current.label(), pageId: current.id }]
+  }
+
+  private rows(current: SettingsPage | undefined, top: SettingsTopPage | undefined): readonly SettingsRow[] {
+    const isSearching = this.query.trim() !== ''
+    const found = this.foundPages()
+    const folded = this.folded()
+    const isShut = (key: string): boolean => !isSearching && folded.has(key)
+    return SETTINGS_GROUPS.flatMap((group) => {
+      const tops = this.topPages(group).map(page => ({
+        page, children: this.childrenOf(page.id).filter(child => !isSearching || found.has(child.id)),
+      })).filter(({ page, children }) => !isSearching || found.has(page.id) || children.length > 0)
+      if (tops.length === 0) return []
+      const isGroupShut = isShut(groupKey(group))
+      const holdsCurrent = top?.group === group
+      const head: SettingsRow = {
+        key: groupKey(group), group, level: 1, label: this.options.groupLabel(group),
+        isExpanded: !isGroupShut, isCurrent: isGroupShut && holdsCurrent, holdsCurrent, isFound: false,
+      }
+      if (isGroupShut) return [head]
+      return [head, ...tops.flatMap(({ page, children }) => {
+        const isPageShut = isShut(pageKey(page.id))
+        const holdsShown = top === page && current !== page
+        const row: SettingsRow = {
+          key: pageKey(page.id), pageId: page.id, level: 2, label: page.label(), icon: page.icon,
+          ...children.length === 0 ? {} : { isExpanded: !isPageShut },
+          isCurrent: current === page || (isPageShut && holdsShown), holdsCurrent: holdsShown, isFound: found.has(page.id),
+        }
+        if (isPageShut) return [row]
+        return [row, ...children.map((child): SettingsRow => ({
+          key: pageKey(child.id), pageId: child.id, level: 3, label: child.label(),
+          isCurrent: current === child, holdsCurrent: false, isFound: found.has(child.id),
+        }))]
+      })]
+    })
+  }
+
+  private foundPages(): ReadonlySet<string> {
+    if (this.query.trim() === '') return new Set()
+    const index = new TextSearchIndex([...this.pages.values()], page => ({ fuzzy: [page.label()] }))
+    return new Set(index.search(this.query).map(page => page.id))
+  }
+}

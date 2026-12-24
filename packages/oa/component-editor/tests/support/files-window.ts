@@ -17,7 +17,7 @@ export const ANSWER_TIMEOUT = 20_000
 
 const PROBE_SOURCE = `
 window.__ModuleLoader__.load({id:'${PROBE_PLUGIN}',factory:require=>({
-  inject:['files','editor','canvas'],
+  inject:['files','editor','canvas','slots','settingsPanel'],
   apply(ctx){
     void ctx.loader.await().then(()=>{
       window.${PROBE}={
@@ -26,6 +26,12 @@ window.__ModuleLoader__.load({id:'${PROBE_PLUGIN}',factory:require=>({
         tree:(id)=>ctx.files.getSnapshot(id)??null,
         openFile:(options)=>ctx.editor.open(options),
         file:(id)=>ctx.editor.getSnapshot(id)??null,
+        openTreeSettings:()=>{
+          const id='fixture/files'
+          ctx.settingsPanel.registerPage({id,group:'components',icon:'g-note',label:()=>id})
+          ctx.slots.register({name:'oa.settings.page',key:id},({renderFactorySlot,close})=>renderFactorySlot('settings.section.view',{id:'openatelier.files',close}))
+          ctx.settingsPanel.open(id)
+        },
         currentFile:()=>ctx.editor.current.getSnapshot()?.path??null,
         watch:(service,id)=>{window.__oaHeard=[];ctx[service].subscribe(id,()=>window.__oaHeard.push(ctx[service].getSnapshot(id)??null))},
         heard:()=>window.__oaHeard,
@@ -91,6 +97,11 @@ export class FilesProbe {
   /** `ctx.editor.getSnapshot`. */
   file(id: string): Promise<FileFacts | null> {
     return this.call('file', id)
+  }
+
+  /** Open the file tree's own settings, which wait for their page, on one the probe lists for them; once a window. */
+  openTreeSettings(): Promise<void> {
+    return this.call('openTreeSettings')
   }
 
   /** The path of `ctx.editor.current`. */

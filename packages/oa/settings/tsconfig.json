@@ -8,7 +8,9 @@
     "src"
   ],
   "references": [
-    { "path": "../../client/ui-layout" },
+    {
+      "path": "../../client/ui-layout"
+    },
     {
       "path": "../../../vendor/cordis"
     },
@@ -46,13 +48,19 @@
       "path": "../../client/shortcuts/tsconfig.client.json"
     },
     {
-      "path": "../../client/ui-settings-general/tsconfig.client.json"
-    },
-    {
       "path": "../../client/ui-settings/tsconfig.client.json"
     },
     {
       "path": "../../client/locale/tsconfig.client.json"
+    },
+    {
+      "path": "../hosts/tsconfig.client.json"
+    },
+    {
+      "path": "../../util/text-search"
+    },
+    {
+      "path": "../../util/error"
     }
   ]
 }

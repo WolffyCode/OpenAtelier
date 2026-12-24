@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
-import { cards, newChat, openCanvas, say, verifyBoot } from '../../canvas/tests/support/composition-window.ts'
+import { cards, newChat, openCanvas, openSettingsSection, say, verifyBoot } from '../../canvas/tests/support/composition-window.ts'
 import { shoutingViewer, type ShoutingViewer } from './support/shouting-viewer.ts'
 
 declare global {
@@ -22,8 +22,7 @@ const isColored = async (block: Locator): Promise<boolean> => {
 }
 
 async function choose(page: Page, row: string, option: string): Promise<void> {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  const settings = page.getByRole('dialog', { name: 'Settings' })
+  const settings = await openSettingsSection(page, 'general')
   const line = settings.getByText(row, { exact: true }).locator('xpath=../..')
   await line.scrollIntoViewIfNeeded()
   await line.getByRole('button').click()

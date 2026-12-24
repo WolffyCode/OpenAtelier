@@ -32,10 +32,11 @@ function overlay(home: string, scripted: boolean, plugins: readonly PluginRow[] 
   }))
   writeFileSync(join(root, 'index.js'), 'export function apply() {}')
   writeFileSync(join(root, 'client.js'), `window.__ModuleLoader__.load({id:'@fixture/oa-probe',factory:require=>({
-    inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus','toasts','confirm','search','shortcuts','notices','contextMenus','sessions','workspaces'],apply(ctx){
+    inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus','toasts','confirm','search','shortcuts','notices','contextMenus','sessions','workspaces','settingsPanel'],apply(ctx){
       void ctx.loader.await().then(()=>{
         const slots=ctx.slots
         let releaseTreeItem
+        const filledSections=new Set()
         window.__OA_PROBE__={
           ...(${scripted} ? {
             treeChild:()=>Object.values(ctx.sessions.list.getSnapshot().byId).filter(row=>row.origin==='subagent')
@@ -116,6 +117,15 @@ function overlay(home: string, scripted: boolean, plugins: readonly PluginRow[] 
             const plain=note=>({kind:'fixture.plain',mode:'state',state:{note}})
             return ctx.canvas.createCard({first:plain('one'),userInitiated:true})
               .then(opened=>ctx.canvas.addComponent(opened.cardId,plain('two'),{userInitiated:true}).then(()=>opened.cardId))},
+          openSettingsSection:section=>{
+            const id='fixture/'+section
+            if(!filledSections.has(section)){
+              filledSections.add(section)
+              ctx.settingsPanel.registerPage({id,group:'components',icon:'g-note',label:()=>id})
+              slots.register({name:'oa.settings.page',key:id},({renderFactorySlot,close})=>renderFactorySlot('settings.section.view',{id:section,close}))
+            }
+            ctx.settingsPanel.open(id)
+          },
           keysOf:id=>ctx.shortcuts.catalog.getSnapshot().find(entry=>entry.id===id)?.keys??[],
           notify:post=>{
             if(window.__OA_NOTICES__===undefined){
@@ -210,6 +220,8 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   codeCard(notes: readonly string[], near?: string): Promise<string>
   /** Open blank cards at world points, one after another, as the canvas would place them. */
   createCards(points: readonly { x: number; y: number }[]): Promise<unknown>
+  /** Open the settings on a page of the probe's own that draws one of the sections no page has taken over yet. */
+  openSettingsSection(section: string): void
   /** The keys the shortcut registry gives a command now, as its tips and menus show them. */
   keysOf(command: string): string[]
   /**
@@ -291,6 +303,22 @@ export async function verifyBoot(page: Page) {
     expect(probe.states[name], name).toBe(2)
   }
   expect(Object.keys(probe.states).some(name => name.includes('liveshare'))).toBe(false)
+}
+
+/** The sections of settings that wait for their page: each is drawn by its owner, but nothing in the product opens it. */
+export type WaitingSettingsSection = 'general' | 'models' | 'agent-extensions'
+
+/**
+ * Open one of the settings sections no page has taken over yet, on a page the probe lists for it.
+ * @param page - the window.
+ * @param section - the section's registration id.
+ * @returns the panel.
+ */
+export async function openSettingsSection(page: Page, section: WaitingSettingsSection): Promise<Locator> {
+  await page.evaluate((id) => { window.__OA_PROBE__.openSettingsSection(id) }, section)
+  const panel = page.locator('[data-shortcut-modal=settings]')
+  await panel.locator(`[data-oa-settings-page="fixture/${section}"]`).waitFor()
+  return panel
 }
 
 async function launch(page: Page, url: string, first: boolean) {

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { openCanvas } from '../../canvas/tests/support/composition-window.ts'
+import { openCanvas, openSettingsSection } from '../../canvas/tests/support/composition-window.ts'
 
 const shots = process.env.OA_AGENT_SHOTS
 const directory = { id: 'oa-agent-directory', config: { agents: [
@@ -33,8 +33,7 @@ async function extensionsPage() {
   const open = async () => {
     // The panel is mounted again while the plugins of a page just loaded settle, which closes it.
     await page.waitForLoadState('networkidle')
-    await page.getByRole('button', { name: 'Settings' }).first().click()
-    await page.getByRole('button', { name: 'Agent extensions' }).click()
+    await openSettingsSection(page, 'agent-extensions')
     await page.locator('[data-oa-extensions]').waitFor()
   }
   await open()

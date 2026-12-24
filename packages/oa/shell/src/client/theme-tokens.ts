@@ -188,6 +188,9 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
     light: '0 6px 20px rgba(0, 0, 0, 0.15), 0 0 0 0.5px rgba(0, 0, 0, 0.2)',
     dark: '0 6px 20px rgba(0, 0, 0, .45)',
   },
+  // What lies beside a panel's content, as the settings' tree of pages, and the shade behind a panel over the canvas.
+  '--oa-bg-side': { light: '#f7f8fa', dark: '#23272e' },
+  '--oa-bg-scrim': { light: 'rgba(12, 14, 18, .32)', dark: 'rgba(12, 14, 18, .58)' },
   '--oa-card-strip': { light: 'var(--dsw-alias-bg-layer-1)', dark: '#282c34' },
   '--oa-composer-heading': { light: 'var(--dsw-alias-label-primary)', dark: '#e4e7ec' },
   '--oa-bg-field': { light: '#ffffff', dark: '#21252b' },

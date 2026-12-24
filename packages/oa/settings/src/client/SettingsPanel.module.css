@@ -1,0 +1,420 @@
+/* The settings panel over the canvas: the tree of pages at the left, the page shown at the right. */
+
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--oa-shell-font-size);
+  line-height: 20px;
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  background: var(--oa-bg-scrim);
+  animation: shade-in 220ms ease;
+}
+
+/* It grows out of the gear at the top of the right bar, and shrinks back into it. */
+.panel {
+  --settings-nav-width: 236px;
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--settings-nav-width) minmax(0, 1fr);
+  box-sizing: border-box;
+  width: min(1132px, calc(100vw - 112px));
+  height: min(840px, calc(100vh - 108px));
+  /* 12 px above the middle. */
+  margin-bottom: 24px;
+  overflow: hidden;
+  border: 1px solid var(--oa-border);
+  border-radius: 14px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--oa-shadow-popup);
+  outline: none;
+  transform-origin: calc(100% + 40px) 0;
+  animation: panel-in 320ms cubic-bezier(.16, 1, .3, 1);
+}
+
+.layer[data-leaving] .shade {
+  animation: shade-out 200ms ease forwards;
+}
+
+.layer[data-leaving] .panel {
+  animation: panel-out 200ms ease-in forwards;
+}
+
+@keyframes shade-in {
+  from { opacity: 0; }
+}
+
+@keyframes shade-out {
+  to { opacity: 0; }
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: scale(.5);
+  }
+}
+
+@keyframes panel-out {
+  to {
+    opacity: 0;
+    transform: scale(.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shade,
+  .panel,
+  .layer[data-leaving] .shade,
+  .layer[data-leaving] .panel {
+    animation: none;
+  }
+}
+
+.panel button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.panel :focus-visible {
+  outline: 2px solid var(--oa-focus-ring);
+  outline-offset: -2px;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px 10px;
+  border-inline-end: 1px solid var(--oa-border);
+  background: var(--oa-bg-side);
+}
+
+.panel .back {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.field {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 32px;
+  margin: 6px 0 4px;
+  padding: 0 6px 0 10px;
+  border: 1px solid var(--oa-border-field);
+  border-radius: 8px;
+  background: var(--oa-bg-field);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.field:focus-within {
+  border-color: var(--oa-focus-ring);
+}
+
+.field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+}
+
+/* The field's own edge shows the focus. */
+.panel .field input:focus-visible {
+  outline: none;
+}
+
+.field input::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.field button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+}
+
+.tree {
+  min-height: 0;
+  overflow-y: auto;
+  /* The scrollbar lies in the panel's own margin, so rows keep their width. */
+  margin-inline-end: -10px;
+  padding: 0 0 8px;
+  scrollbar-gutter: stable;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 31px;
+  padding-inline: 14px 8px;
+  border-radius: 7px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.row[aria-level="1"] {
+  height: 28px;
+  margin-top: 10px;
+  padding-inline-start: 0;
+  font-weight: 600;
+}
+
+.row[aria-level="1"]:first-child {
+  margin-top: 6px;
+}
+
+.row[aria-level="3"] {
+  height: 28px;
+  padding-inline-start: 61px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.row[aria-selected="true"] {
+  background: var(--dsw-alias-bg-overlay);
+  color: var(--dsw-alias-label-primary);
+}
+
+.arrow {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 24px;
+  border-radius: 5px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  margin-inline: 2px 9px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.row[aria-selected="true"] .icon {
+  color: inherit;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.name mark {
+  border-radius: 3px;
+  background: var(--oa-bg-list-match);
+  color: var(--oa-fg-list-match);
+}
+
+.host {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 130px;
+  margin-inline-start: auto;
+  padding-inline-start: 8px;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.host span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-state-warn-primary);
+}
+
+.dot[data-link="connected"] {
+  background: var(--dsw-alias-state-success-primary);
+}
+
+.dot[data-link="failed"] {
+  background: var(--dsw-alias-state-error-primary);
+}
+
+.none {
+  margin: 0;
+  padding: 18px 10px;
+  overflow-wrap: anywhere;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 54px;
+  padding-inline: 16px 20px;
+}
+
+.path {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.path li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.path li > svg {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.path li > span,
+.path li > button {
+  height: 32px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: 7px;
+  line-height: 32px;
+  text-overflow: ellipsis;
+}
+
+.path li[aria-current] {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+}
+
+.scope {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: var(--oa-bg-elev);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 28px 40px;
+}
+
+@media (hover: hover) {
+  .panel .back:hover,
+  .path li > button:hover {
+    background: var(--dsw-alias-bg-overlay);
+    color: var(--dsw-alias-label-primary);
+  }
+
+  .field button:hover,
+  .row:hover:not([aria-selected="true"]),
+  .row[aria-expanded] .arrow:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+/* A narrow window keeps the icons of the pages; the page over the one shown stands for it. */
+@media (width < 900px) {
+  .panel {
+    --settings-nav-width: 52px;
+    width: calc(100vw - 24px);
+    height: calc(100vh - 70px);
+  }
+
+  .nav {
+    padding: 10px 8px;
+  }
+
+  .field,
+  .back span,
+  .arrow,
+  .name,
+  .host,
+  .row[aria-level="3"] {
+    display: none;
+  }
+
+  .panel .back,
+  .row[aria-level="2"] {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .tree {
+    margin-inline-end: 0;
+    scrollbar-gutter: auto;
+  }
+
+  .row[aria-level="1"],
+  .row[aria-level="1"]:first-child {
+    height: 14px;
+    margin: 0;
+    background: none;
+    pointer-events: none;
+  }
+
+  .icon {
+    margin: 0;
+  }
+
+  .row[data-holds-current] {
+    background: var(--dsw-alias-bg-overlay);
+  }
+}
