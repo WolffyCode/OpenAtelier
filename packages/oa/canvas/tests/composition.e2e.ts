@@ -18,6 +18,8 @@ const SWITCH_WOULD_SHOW_MS = 600
 
 /** Where the top row starts in a window, after the window buttons (S15 一, Bars.module.css --oa-top-row-start). */
 const TOP_ROW_START_IN_A_WINDOW = 84
+/** Where it starts in full screen, which has no window buttons. */
+const TOP_ROW_START_IN_FULL_SCREEN = 8
 
 async function dropNote(page: Page, target: Locator) {
   const transfer = await page.evaluateHandle(() => {
@@ -1532,7 +1534,7 @@ it('keeps the tab strip of a maximized card with tabs at the window\'s top, afte
   expect(await shownOnBars(page)).toBe(0)
   // Full screen takes the window buttons away: the strip moves to the left.
   await page.evaluate(() => { document.documentElement.toggleAttribute('data-fullscreen', true) })
-  await expect.poll(stripStart).toBe(12)
+  await expect.poll(stripStart).toBe(TOP_ROW_START_IN_FULL_SCREEN)
   const dragTab = head.getByRole('tab').first()
   const before = await dragTab.getAttribute('data-tab')
   await dragTab.hover()
@@ -1546,7 +1548,7 @@ it('keeps the tab strip of a maximized card with tabs at the window\'s top, afte
   expect(await card.locator('[data-window-drag]').isVisible()).toBe(false)
   await page.mouse.move(250, 0)
   await expect.poll(async () => (await head.boundingBox())?.y).toBe(0)
-  expect((await head.locator('[data-oa-title-tab]').boundingBox())?.x).toBe(12)
+  expect((await head.locator('[data-oa-title-tab]').boundingBox())?.x).toBe(TOP_ROW_START_IN_FULL_SCREEN)
   await page.keyboard.press('Meta+Shift+Enter')
   await expect.poll(() => card.getAttribute('data-maximized')).toBeNull()
 })

@@ -104,7 +104,7 @@ const MARK_FULL_SCREEN = `(() => {
   observer.observe(document, { childList: true })
 })()`
 /** Where the top row starts: after the window buttons, or at the left in full screen (S15 一、五). */
-const TOP_ROW_START_PX = { window: 84, 'full screen': 12 } as const
+const TOP_ROW_START_PX = { window: 84, 'full screen': 8 } as const
 
 async function shot(page: Page, name: string): Promise<void> {
   if (SHOTS === undefined) return

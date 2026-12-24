@@ -123,6 +123,8 @@
 | 1224-appearance-D1 | `packages/util/code-language/README.zh.md` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
 | 1224-appearance-D1 | `packages/util/code-language/src/code-look.ts` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
 | 1224-appearance-D1 | `packages/util/code-language/src/index.ts` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-corners-D1 | `apps/desktop/src/main.ts` | 主窗口红绿灯组左移 1（x 16 → 15），红灯圆心落在 (22, 20)，跟左栏图标同一列、跟顶栏同一行 |
+| 1224-corners-D1 | `apps/desktop/tests/welcome-startup.spec.ts` | 主窗口红绿灯组左移 1（x 16 → 15），红灯圆心落在 (22, 20)，跟左栏图标同一列、跟顶栏同一行；假 Electron 补上 `app.once`，启动用例重新跑得起来 |
 | 1224-notices-D1 | `apps/desktop/src/ipc.ts` | 通知发成系统通知：显示、收走、点了回到那条、没放行时告诉页面、打开系统设置 |
 | 1224-notices-D1 | `apps/desktop/src/main.ts` | 通知发成系统通知：显示、收走、点了回到那条、没放行时告诉页面、打开系统设置 |
 | 1224-notices-D1 | `apps/desktop/src/notices.ts` | 通知发成系统通知：显示、收走、点了回到那条、没放行时告诉页面、打开系统设置 |

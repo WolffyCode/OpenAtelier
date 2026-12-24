@@ -6,14 +6,14 @@ const css = readFileSync(new URL('../src/client/Bars.module.css', import.meta.ur
 const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].map(([, selector, body]) => ({ selector: (selector ?? '').trim().replaceAll(/\s+/gu, ' '), body: body ?? '' }))
 const rule = (selector: string) => rules.find(entry => entry.selector === selector)?.body
 
-it('keeps the top row 40 high from the window buttons, or the left in full screen, to 8 short of the right edge (S11 1.2, S15 五)', () => {
+it('keeps the top row from the window buttons, or the left in full screen, to the grid\'s last column (S11 1.2, S15 五)', () => {
   const top = rule('.topRow')
   expect(top).toContain('top: 0;')
   expect(top).toContain('left: var(--oa-top-row-start);')
-  expect(top).toContain('right: 8px;')
-  expect(top).toContain('height: 40px;')
+  expect(top).toContain('right: var(--bar-end);')
+  expect(top).toContain('height: calc(2 * var(--oa-bar-row));')
   expect(rule(':global(html)')).toContain('--oa-top-row-start: 84px;')
-  expect(rule(':global(html[data-fullscreen])')).toContain('--oa-top-row-start: 12px;')
+  expect(rule(':global(html[data-fullscreen])')).toContain('--oa-top-row-start: 8px;')
 })
 
 it('draws the bars without a fill or a line, the buttons straight on the canvas (S11 1.3)', () => {
@@ -24,11 +24,11 @@ it('draws the bars without a fill or a line, the buttons straight on the canvas 
   for (const bar of bars) expect(bar.body, bar.selector).not.toMatch(/^\s*(?:background|box-shadow|border)[\w-]*\s*:/mu)
 })
 
-it('draws an icon button on a bar 28 × 28 and rounded 6, pressed and ringed in the accent while what it opened shows (S11 1.2)', () => {
+it('draws an icon button on a bar in the grid\'s size and rounded 6, pressed and ringed in the accent while what it opened shows (S11 1.2)', () => {
   // The top bar is laid in the top row: the same look holds there.
   const button = rule('.bar :global([data-oa-bar-icon-button]), .topRow :global([data-oa-bar-icon-button])')
-  expect(button).toContain('width: var(--v-bar-button-size);')
-  expect(button).toContain('height: var(--v-bar-button-size);')
+  expect(button).toContain('width: var(--oa-bar-button);')
+  expect(button).toContain('height: var(--oa-bar-button);')
   expect(button).toContain('border-radius: 6px;')
   expect(rule(".bar :global([data-oa-bar-icon-button][aria-pressed='true']), .topRow :global([data-oa-bar-icon-button][aria-pressed='true'])")).toContain('box-shadow: inset 0 0 0 1px var(--oa-tone-primary);')
 })
@@ -44,9 +44,11 @@ it('hides the bars without drawing anything in their place, but what a button ke
   expect(css).not.toMatch(/peek/u)
 })
 
-it('makes the side bars 44 wide under the top row and the bottom bar 36 high', () => {
+it('lays the side bars and the bottom bar out on the grid of the top row, one gap between any two buttons', () => {
   const sides = rule('.bar.left, .bar.right')
-  expect(sides).toContain('width: 44px;')
-  expect(sides).toContain('top: 40px;')
-  expect(rule('.bar.bottom')).toContain('height: 36px;')
+  expect(sides).toContain('width: calc(2 * var(--oa-bar-column));')
+  expect(sides).toContain('top: calc(2 * var(--oa-bar-row));')
+  expect(rule('.bar.bottom')).toContain('height: calc(2 * var(--oa-bar-row));')
+  expect(rule('.segment')).toContain('gap: var(--oa-bar-gap);')
+  expect(rule('.bar.left .segment, .bar.right .segment')).not.toContain('gap')
 })

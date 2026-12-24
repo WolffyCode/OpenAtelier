@@ -251,7 +251,7 @@ it('cuts cards off under every bar 4 past its buttons, nothing of them past the 
     right: Math.min(...buttons.plain.right.map(box => box.left)) - CUT_GAP,
     bottom: Math.min(...buttons.plain.bottom.map(box => box.top)) - CUT_GAP,
   }
-  expect(lines).toEqual({ top: 38, left: 40, right: viewport.width - 40, bottom: viewport.height - 36 })
+  expect(lines).toEqual({ top: 38, left: 40, right: viewport.width - 40, bottom: viewport.height - 38 })
   // The canvas without the card, once the menu that placed the buttons has faded.
   await expect.poll(() => page.getByRole('menu').count()).toBe(0)
   await page.waitForTimeout(MENU_GONE_MS)
@@ -325,7 +325,7 @@ it('moves, takes off and brings back buttons from the right-click menus, and res
   expect(await barsOf(page)).toEqual({ ...DEFAULT_BARS, right: [['notifications'], []], bottom: [['settings'], ['zoom']] })
   const bottom = await page.locator('[data-oa-bar="bottom"]').boundingBox()
   const viewport = page.viewportSize() ?? { width: 0, height: 0 }
-  expect(bottom && { y: bottom.y + bottom.height, height: bottom.height }).toEqual({ y: viewport.height, height: 36 })
+  expect(bottom && { y: bottom.y + bottom.height, height: bottom.height }).toEqual({ y: viewport.height, height: 40 })
 
   await page.locator('[data-oa-bar-unit="notifications"] [data-oa-bar-icon-button]').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Remove from the bar' }).click()
@@ -345,7 +345,7 @@ it('hides the bars with ⇧⌘\\, brings nothing out at any edge, shows them aga
   await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).waitFor()
   const frameVariable = (name: string) => page.locator('[data-oa-bar="top"]').evaluate(
     (bar, variable) => (bar.parentElement as HTMLElement).style.getPropertyValue(variable), name)
-  expect([await frameVariable('--oa-bar-right'), await frameVariable('--oa-bar-bottom')]).toEqual(['44px', '36px'])
+  expect([await frameVariable('--oa-bar-right'), await frameVariable('--oa-bar-bottom')]).toEqual(['44px', '40px'])
   await page.mouse.move(800, 500)
   await page.keyboard.press('Shift+Meta+Backslash')
   const hidden = { 'top hidden': [[], []], 'right hidden': [['settings', 'notifications'], []], 'bottom hidden': [[], ['zoom']] }
@@ -521,14 +521,14 @@ it('folds a side bar too short for its buttons into the 「⋯」 at its bottom,
   await right.getByRole('button', { name: 'Settings', exact: true }).waitFor()
   await placeBarButtons(page, [['Sessions', 'right.start'], ['Chat', 'right.start'], ['Search', 'right.start']])
   expect((await barsOf(page)).right).toEqual([['settings', 'notifications', 'sessions', 'kind:openatelier.chat', 'search'], []])
-  // 186 high: the right bar runs from the top row to the bottom bar, 110 of it, 98 inside its padding.
+  // 186 high: the right bar runs from the top row to the bottom bar, 106 of it, room for three.
   await page.setViewportSize({ width: 1000, height: 186 })
   const overflow = right.locator('[data-oa-bar-overflow]')
   await overflow.waitFor()
   expect((await barsOf(page)).right).toEqual([['notifications', 'search'], []])
   const [bar, button] = [await right.boundingBox(), await overflow.boundingBox()]
-  // At the bottom of the bar, inside its 8 of padding.
-  expect(bar && button && Math.round(bar.y + bar.height - (button.y + button.height))).toBe(8)
+  // At the bottom of the bar, one gap above the bottom bar's buttons.
+  expect(bar && button && Math.round(bar.y + bar.height - (button.y + button.height))).toBe(0)
   await overflow.click()
   await page.getByRole('menuitem').first().waitFor()
   expect(await overflowRows(page)).toEqual(['Chat', 'Settings', 'Sessions'])

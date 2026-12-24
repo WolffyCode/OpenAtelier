@@ -65,10 +65,9 @@
   font-family: var(--v-font-ui);
 }
 
-/* Shell bars and canvas capsule. The button size also sets the initial width in bar-layout.ts (PLAIN_BUTTON_PX). */
+/* Shell bars and canvas capsule. Their sizes are the shell's grid (bar-grid.ts). */
 .metrics {
   --v-bar-icon: color-mix(in srgb, var(--v-icon) 78%, transparent);
-  --v-bar-button-size: 28px;
   --v-canvas-button-radius: 8px;
   --v-canvas-button-fill: color-mix(in srgb, var(--dsw-alias-label-on-color) 5.5%, transparent);
   --v-canvas-button-line: color-mix(in srgb, var(--dsw-alias-label-on-color) 4%, transparent);

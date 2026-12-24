@@ -31,7 +31,7 @@ it('comes up while the canvas is dragged with ⇧⌘, maps both cards in the zoo
   // The zoom chip ends the bottom bar's right end (the default): the minimap takes the canvas's bottom-right corner, 12
   // above the bottom bar and 12 in from the right bar (S11 1.7, C2: the shell's bar insets).
   const viewport = page.viewportSize() ?? { width: 0, height: 0 }
-  expect(box.y + box.height).toBeCloseTo(viewport.height - 36 - 12, 0)
+  expect(box.y + box.height).toBeCloseTo(viewport.height - 40 - 12, 0)
   expect(box.x + box.width).toBeCloseTo(viewport.width - 44 - 12, 0)
   await page.mouse.up()
   await page.keyboard.up('Meta')
