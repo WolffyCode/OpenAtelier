@@ -77,6 +77,7 @@ export const V1_DRAWINGS = {
   'lucide/chevron-down': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m6 9 6 6 6-6' /></> },
   'lucide/chevron-left': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m15 18-6-6 6-6' /></> },
   'lucide/chevron-right': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m9 18 6-6-6-6' /></> },
+  'lucide/chevrons-up-down': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m7 15 5 5 5-5' /><path d='m7 9 5-5 5 5' /></> },
   'lucide/circle-check': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><circle cx='12' cy='12' r='10' /><path d='m16 9-5.5 5.5L8 12' /></> },
   'lucide/clock': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><circle cx='12' cy='12' r='10' /><path d='M12 6v6l4 2' /></> },
   'lucide/cloud': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9' /></> },

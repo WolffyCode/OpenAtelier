@@ -38,13 +38,14 @@ export function apply(ctx: Context): void {
 ```
 
 - 页归一个组（`group`），或归组下面的某一页（`parent`）。插件的页放进 `components`。
-- 组件用 `./client/parts` 里的共用件来搭，样式只写在它们的样式表里。`SettingsGroup` 是一张卡，里面放 `SettingsRow`；只靠卡分不清时才写标题。不是这种卡的内容，上面用 `SettingsHeading`；长列表用 `SettingsSearch` 找；刚做完的事用 `SettingsUndo` 撤销。
+- 组件用 `./client/parts` 里的共用件来搭，样式只写在它们的样式表里。`SettingsGroup` 是一张卡，里面放 `SettingsRow`；只靠卡分不清时才写标题。不是这种卡的内容，上面用 `SettingsHeading`；长列表用 `SettingsSearch` 找；刚做完的事用 `SettingsDone` 说一声，能撤销的用 `SettingsUndo`。
 - 行的 `columns` 定右边多宽：`control` 放一个控件，`wide` 放链接或一句话加按钮，`own` 按内容宽。按内容宽的行，`note` 出现或消失时行高不变。`onOpen` 让整行通往下一层；跟默认不一样时给 `restore`，用来恢复默认。`picture` 放在名字前面。
 - 行的右边放 `SettingsSelect`、`SettingsSwitch`、`SettingsNumber`、`SettingsButton`，只读的值用 `SettingsValue`。`SettingsTextButton` 是一行字里的文字按钮，`SettingsLink` 是网页链接。
 - 行有 `anchor` 时，`open(pageId, anchor)` 会滚到这一行并亮一下。`describeRows(pageId, rows)` 告诉搜索这一页有哪些行；靠某一行搜到的页，打开时停在那一行。
 - 跟着外观走的组件用 Factory `oa.settings.inherited` 画自己的行：`renderFactorySlot('oa.settings.inherited', { id, rows: [{ item: 'codeFontSize', name }] })`。跟随、单独设、恢复跟随、没存上、后台断开都在里面；`id` 是在 `ctx.appearance` 登记的编号。Factory `oa.settings.font` 是一行挑字体。
 - `SettingsNotice` 放在卡的上面，`SettingsFailure` 放在没存上的那张卡下面，`SettingsQuestion` 在整个面板上问一句。
 - 组件收到 `hostId`（正在看哪台主机的设置）和 `close`。
+- 插槽 `oa.settings.host` 在“主机”组标题那一行的右边，写明正在看哪台主机。它的 `showHost(hostId)` 让面板换看另一台，窗口开着时一直有效。由 `@openatelier/settings-host` 填。
 - `opensFirstChild` 标明这一页自己没有内容。`isUnlisted` 让归在别的页下面的一页不进左栏：由上一级的页用 `open` 打开，搜索也找得到。
 - `markPage(pageId, label)` 在这一页有新东西时给它和齿轮加一个点。
 
@@ -67,11 +68,10 @@ export function apply(ctx: Context): void {
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 内置的页除了“通用”“通知”“画布设计”“外观”“快捷键”和“关于”（由 `@openatelier/settings-general`、`@openatelier/notices`、`@openatelier/canvas`、`@openatelier/settings-appearance`、`@openatelier/settings-shortcuts`、`@openatelier/settings-about` 填）都还是空白；“对话”和“终端”只有跟着外观走的那几行。登记在 `settings.section` 的编辑器仍然加载，但在对应的页接手之前没有入口。
+- 内置的页除了“通用”“通知”“画布设计”“外观”“快捷键”“关于”和“概览”（由 `@openatelier/settings-general`、`@openatelier/notices`、`@openatelier/canvas`、`@openatelier/settings-appearance`、`@openatelier/settings-shortcuts`、`@openatelier/settings-about`、`@openatelier/settings-host` 填）都还是空白；“对话”和“终端”只有跟着外观走的那几行。登记在 `settings.section` 的编辑器仍然加载，但在对应的页接手之前没有入口。
 - 这台电脑的字体由 Chromium 的 Local Font Access 列出。浏览器要先问用户，地址既不是 `https` 也不是本机时会拒绝；名字仍然可以直接写。
-- 面板只显示本机。
 - 窗口窄于 900 像素时，树只剩页的图标，子页要放宽窗口才能打开。
-- 正在看哪一页只保留到权限撤销或插件卸载。
+- 正在看哪一页、哪台主机只保留到权限撤销或插件卸载。
 
 <a id="dev-note"></a>
 ### 开发备注

@@ -57,6 +57,7 @@
     "@openatelier/canvas": "workspace:~",
     "@openatelier/component-terminal": "workspace:~",
     "@openatelier/settings": "workspace:~",
+    "@openatelier/settings-host": "workspace:~",
     "@openatelier/ui-brand": "workspace:~",
     "@testing-library/react": "^16.3.3",
     "playwright": "^1.49.0",

@@ -9,7 +9,9 @@
     "src"
   ],
   "exclude": [
-    "src/index.ts"
+    "src/index.ts",
+    "src/computer.ts",
+    "src/recent-errors.ts"
   ],
   "references": [
     {
@@ -29,6 +31,9 @@
     },
     {
       "path": "../../typert/protocol"
+    },
+    {
+      "path": "../../client/store"
     }
   ]
 }

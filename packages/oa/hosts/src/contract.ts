@@ -3,14 +3,66 @@
  * @module @openatelier/hosts/client/contract
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { HostEntry, HostId } from './types.ts'
+import type { HostComputer, HostId } from './types.ts'
 
-export type { HostEntry, HostId } from './types.ts'
+export type { HostComputer, HostId } from './types.ts'
+
+/** The pictures a host can have: what kind of computer it is. */
+export const HOST_ICONS = ['laptop', 'desktop', 'server', 'cloud', 'home'] as const
+/** One of {@link HOST_ICONS}. */
+export type HostIcon = typeof HOST_ICONS[number]
+
+/** How a host the user adds is reached: its open port, this computer's `ssh`, or a relay both sides connect to. */
+export type HostRoute =
+  | { readonly kind: 'direct'; readonly host: string; readonly port: number; readonly isSecure: boolean }
+  | { readonly kind: 'ssh'; readonly target: string }
+  | { readonly kind: 'relay'; readonly relay: string; readonly publicKey: string }
+
+/** How this window reaches a host: `local` runs with the desktop application, `page` served this web page. */
+export type HostWay = { readonly kind: 'local' } | { readonly kind: 'page'; readonly address: string } | HostRoute
+
+/** How the user of this device knows a host; the host itself is told nothing of it. */
+export interface HostLook {
+  readonly name: string
+  readonly icon: HostIcon
+  /** A name of the palette of `@openatelier/ui-brand`, which draws an unknown one in graphite. */
+  readonly color: string
+}
+
+/** One row of the host list. */
+export interface HostEntry extends HostLook {
+  readonly id: HostId
+  /** Whether this is the host the window is connected to. */
+  readonly isLocal: boolean
+  readonly way: HostWay
+}
 
 /** `ctx.hosts`. Provided only once the local host id is known, so `local` always has a value for its injectors. */
 export interface HostsService {
   readonly local: HostId
   readonly list: HostObservable<readonly HostEntry[]>
+  /** The kinds of route this window can connect over; a kind that is missing can be filled in but not connected. */
+  readonly connectable: readonly HostRoute['kind'][]
+  /** The names of the user's SSH configuration, to pick from; empty while nothing reads it. */
+  readonly sshNames: HostObservable<readonly string[]>
+  /**
+   * Change how a host is known on this device.
+   * @param hostId - the host.
+   * @param change - what changes; a blank name changes nothing.
+   */
+  relabel(hostId: HostId, change: Partial<HostLook>): void
+  /**
+   * Ask a host about its computer.
+   * @param hostId - the host.
+   * @returns the facts; rejects with `OA_HOST_UNANSWERED` when it does not answer.
+   */
+  describe(hostId: HostId): Promise<HostComputer>
+  /**
+   * Ask a host for what helps to find a fault, and add how this window is connected to it.
+   * @param hostId - the host.
+   * @returns plain text without conversations, keys, addresses and names; rejects with `OA_HOST_UNANSWERED`.
+   */
+  diagnostics(hostId: HostId): Promise<string>
 }
 
 /** Service name of {@link HostsService}. */
@@ -22,7 +74,12 @@ export const HOSTS_SERVICE = 'hosts'
  * `connected` again as soon as it gets through). A browser that says it is offline is just not connected.
  */
 export type HostLinkStatus =
-  | { readonly state: 'connected'; readonly since: number }
+  | {
+    readonly state: 'connected'
+    readonly since: number
+    /** How long the host takes to answer, for one reached over a {@link HostRoute}. */
+    readonly latencyMs?: number
+  }
   | {
     readonly state: 'starting' | 'reconnecting'
     readonly since: number
@@ -39,7 +96,15 @@ export type HostLinkStatus =
     readonly since: number
     /** Failed before it was ever connected: the waiting page turns into the failed page, rather than a notice. */
     readonly atStart: boolean
+    /** Why, for a host reached over a {@link HostRoute}. */
+    readonly reason?: HostLinkFailure
+    /** When it was last connected. */
+    readonly lastConnectedAt?: number
   }
+
+/** Why a host reached over a {@link HostRoute} cannot be connected to. */
+export type HostLinkFailure =
+  | 'timeout' | 'refused' | 'not-found' | 'tls' | 'ssh-login' | 'ssh-fingerprint' | 'password' | 'version'
 
 /**
  * A start that has not got through this long counts as failed: the waiting page turns into the failed page. The boot

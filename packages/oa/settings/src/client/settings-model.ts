@@ -7,7 +7,7 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
-import type { HostId } from '@openatelier/hosts/client/contract'
+import type { HostEntry, HostId } from '@openatelier/hosts/client/contract'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
 import {
   SETTINGS_GROUPS, SETTINGS_PAGES, type SettingsGroup, type SettingsPage, type SettingsRowWords, type SettingsSubPage,
@@ -65,8 +65,10 @@ export interface SettingsView {
 
 /** What the model is made from. */
 export interface SettingsModelOptions {
-  /** The host whose settings are shown. */
-  readonly hostId: HostId
+  /** The hosts there are, the window's own among them. */
+  readonly hosts: HostObservable<readonly HostEntry[]>
+  /** The window's own host, shown at first and again when the one shown is gone. */
+  readonly ownHostId: HostId
   readonly groupLabel: (group: SettingsGroup) => string
   /** The keys of the folded rows, as this computer keeps them; anything but a list of strings folds nothing. */
   readonly folded: SnapshotStore<unknown>
@@ -95,9 +97,11 @@ export class SettingsModel {
   private isOpen = false
   private pageId: string = SETTINGS_PAGES.general
   private query = ''
+  private hostId: HostId
 
-  /** @param options - the host shown, the groups' names and where the folded rows are kept. */
+  /** @param options - the hosts, the groups' names and where the folded rows are kept. */
   constructor(private readonly options: SettingsModelOptions) {
+    this.hostId = options.ownHostId
     this.shown = createSnapshotStore(this.draw())
     this.view = this.shown
   }
@@ -195,7 +199,19 @@ export class SettingsModel {
     this.refresh()
   }
 
-  /** Read every name again, after the language changed. */
+  /**
+   * Show the settings of a host; from a page that is not a host's, its overview.
+   * @param hostId - the host.
+   */
+  showHost(hostId: HostId): void {
+    this.hostId = hostId
+    const current = this.currentPage()
+    const isHostPage = current !== undefined && this.topOf(current)?.group === 'host'
+    if (isHostPage) this.refresh()
+    else this.open(SETTINGS_PAGES.hostOverview)
+  }
+
+  /** Read every name again, after the language or the hosts changed. */
   refresh(): void {
     this.shown.set(this.draw())
   }
@@ -246,6 +262,11 @@ export class SettingsModel {
     return mark === undefined ? {} : { mark: mark() }
   }
 
+  private shownHostId(): HostId {
+    const isListed = this.options.hosts.getSnapshot().some(host => host.id === this.hostId)
+    return isListed ? this.hostId : this.options.ownHostId
+  }
+
   private draw(): SettingsView {
     const current = this.currentPage()
     const top = current === undefined ? undefined : this.topOf(current)
@@ -256,7 +277,7 @@ export class SettingsModel {
       rows: this.rows(current, top),
       path: current === undefined || top === undefined ? [] : this.path(current, top),
       pageId: current?.id ?? this.pageId,
-      hostId: this.options.hostId,
+      hostId: this.shownHostId(),
       ...this.askedRow === undefined ? {} : { askedRow: this.askedRow },
       ...marked === undefined ? {} : this.markOf(marked),
     }

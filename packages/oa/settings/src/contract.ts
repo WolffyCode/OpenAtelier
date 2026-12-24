@@ -12,6 +12,8 @@ import type { InheritedInjected } from './client/InheritedRows.tsx'
 
 /** The slot of a page's content, keyed by the page's id. */
 export const SETTINGS_PAGE_SLOT = 'oa.settings.page'
+/** The slot at the end of the row that heads the `host` group: which host is shown, and turning to another. */
+export const SETTINGS_HOST_SLOT = 'oa.settings.host'
 
 /** The ids of the built-in pages, for whoever fills one or opens the settings on it. */
 export const SETTINGS_PAGES = {
@@ -92,6 +94,16 @@ export interface InheritedRowsProps {
   readonly rows: readonly { readonly item: InheritedItem; readonly name: string }[]
 }
 
+/** What the panel hands whoever says which host is shown. */
+export interface SettingsHostProps {
+  readonly hostId: HostId
+  /**
+   * Show the settings of another host for as long as this window is open. A page of the `host` group stays; from any
+   * other page the panel turns to the host's overview.
+   */
+  readonly showHost: (hostId: HostId) => void
+}
+
 /** `ctx.settingsPanel`, there while this window may read the settings. */
 export interface SettingsPanelService {
   /**
@@ -138,6 +150,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     /** The content of one settings page. Register under the page's id; without a registration the page is blank. */
     'oa.settings.page': { kind: 'keyed'; scope: 'root'; owner: SettingsPageProps }
+    /** Which host the pages of the `host` group are about, in the row that heads the group. */
+    'oa.settings.host': { kind: 'single'; scope: 'root'; owner: SettingsHostProps }
   }
   interface SlotFactoryMap {
     /**

@@ -61,6 +61,15 @@ export function SettingsSearch({ label, value, onChange }: SettingsSearchProps) 
   </label>
 }
 
+/**
+ * Draw what was just done at the foot of the settings.
+ * @param props - its words.
+ * @returns the line.
+ */
+export function SettingsDone({ children }: { readonly children: string }) {
+  return <div className={css.undo} role="status">{children}</div>
+}
+
 /** What was just done, for as long as it can be taken back. */
 export interface SettingsUndoProps {
   readonly text: string

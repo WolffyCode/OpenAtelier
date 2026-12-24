@@ -8,6 +8,8 @@
   "files": [
     "src/types.ts",
     "src/error-codes.ts",
+    "src/recent-errors.ts",
+    "src/computer.ts",
     "src/index.ts"
   ],
   "references": [
@@ -31,6 +33,9 @@
     },
     {
       "path": "../agent-directory"
+    },
+    {
+      "path": "../../telemetry/host-environment"
     }
   ]
 }

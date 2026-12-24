@@ -1,0 +1,41 @@
+/* What a restart stops, in the question before it. */
+
+.interrupted {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.interrupted > li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.interrupted svg {
+  margin-top: 4px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.interrupted b {
+  display: block;
+  font-weight: 500;
+}
+
+.interrupted small {
+  margin-inline-start: 8px;
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 400;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+}
+
+.interrupted > li p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}

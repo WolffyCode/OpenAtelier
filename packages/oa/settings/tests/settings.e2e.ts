@@ -22,6 +22,7 @@ const shownPage = (page: Page): Promise<string | null> => panelOf(page).locator(
 /** The pages that have their content already; the others are blank. */
 const FILLED_PAGES: readonly string[] = [
   'page/general', 'page/notices', 'page/canvases', 'page/appearance', 'page/shortcuts', 'page/about', 'page/chat', 'page/terminal',
+  'page/host-overview',
 ]
 
 it('opens every page, blank until it is filled, and goes by the keyboard as by the mouse', async () => {

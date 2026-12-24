@@ -6,11 +6,15 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ShortcutCatalogEntry, ShortcutCommand, ShortcutCommandId, ShortcutGesture } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { HostLinkStatus } from '@openatelier/hosts/client/contract'
+import type { HostEntry, HostId } from '@openatelier/hosts/client/contract'
 import { SETTINGS_PAGES } from '../src/contract.ts'
 import { apply, inject } from '../src/client/index.ts'
 
-const HOST_ID = 'host-1'
+const HOST_ID = 'host-1' as HostId
+const OTHER_ID = 'host-2' as HostId
+const hostNamed = (id: HostId, name: string): HostEntry => ({
+  id, name, icon: 'laptop', color: 'sky', isLocal: id === HOST_ID, way: { kind: 'local' },
+})
 
 type ModalKeys = (gesture: ShortcutGesture) => (() => void) | undefined
 
@@ -32,9 +36,8 @@ async function mountPanel(allowed = true) {
   const registerModalKeys = vi.fn((_modal: string, _keys: ModalKeys) => () => {})
   const catalog = createSnapshotStore<readonly ShortcutCatalogEntry[]>([openEntry(['⌘', ','])])
   ctx.provide('shortcuts', { register, registerModalKeys, catalog, platform: 'macos' } as never)
-  const status = createSnapshotStore<HostLinkStatus>({ state: 'connected', since: 0 })
-  ctx.provide('hosts', { local: HOST_ID, list: createSnapshotStore([{ id: HOST_ID, name: 'Studio Mac', isLocal: true }]) } as never)
-  ctx.provide('hostStatus', { local: { status, reconnect: () => {} }, of: () => undefined } as never)
+  const hosts = createSnapshotStore<readonly HostEntry[]>([hostNamed(HOST_ID, 'Studio Mac'), hostNamed(OTHER_ID, 'Mac mini')])
+  ctx.provide('hosts', { local: HOST_ID, list: hosts } as never)
   const grant = vi.spyOn(ctx.remoteAccess, 'whenAccess')
   if (!allowed) grant.mockImplementation(() => () => {})
   await runtime.declare({
@@ -44,7 +47,7 @@ async function mountPanel(allowed = true) {
   const plugin = await runtime.mount({ apply, inject })
   runtime.renderSlot('oa.shell.bar.button', { edge: 'top' })
   runtime.renderSlot('shell.overlay', {})
-  return { ctx, runtime, plugin, register, registerModalKeys, unregister, grant, catalog, status }
+  return { ctx, runtime, plugin, register, registerModalKeys, unregister, grant, catalog, hosts }
 }
 
 /** The catalog row of the open command, bound to the given keys. */
@@ -103,16 +106,26 @@ it('opens on a blank general page, turns pages, and comes back to the last one',
   expect(row('Appearance').getAttribute('aria-selected')).toBe('true')
 })
 
-it('names the host in the tree and the path, and says how its link is doing', async () => {
-  const { status } = await mountPanel()
+it('turns the host pages to another host and back when that one is gone, and folds nothing by the switch', async () => {
+  const { runtime, hosts } = await mountPanel()
+  act(() => {
+    runtime.slots.register({ name: 'oa.settings.host' }, ({ hostId, showHost }) =>
+      <button onClick={() => { showHost(hostId === HOST_ID ? OTHER_ID : HOST_ID) }}>{hostId}</button>)
+    runtime.slots.register({ name: 'oa.settings.page', key: SETTINGS_PAGES.agentPluginsInstalled }, ({ hostId }) => <p>{hostId}</p>)
+  })
   openPanel()
-  fireEvent.click(row('Overview'))
+  const hostSwitch = () => within(row('Host')).getByRole('button')
+  fireEvent.click(hostSwitch())
   expect(heading()).toBe('Overview')
+  expect(row('Host').getAttribute('aria-expanded')).toBe('true')
+  fireEvent.keyDown(hostSwitch(), { key: 'ArrowLeft' })
+  expect(row('Host').getAttribute('aria-expanded')).toBe('true')
   fireEvent.click(row('Agent plugins'))
-  expect(heading()).toEqual(['Host · Studio Mac', 'Agent plugins', 'Installed'])
-  expect(isShown('Host, Studio Mac, connected')).toBe(true)
-  act(() => { status.set({ state: 'failed', since: 0, atStart: false }) })
-  expect(isShown('Host, Studio Mac, unreachable')).toBe(true)
+  expect(heading()).toEqual(['Host · Mac mini', 'Agent plugins', 'Installed'])
+  expect(content()?.textContent).toBe(OTHER_ID)
+  act(() => { hosts.set([hostNamed(HOST_ID, 'Renamed')]) })
+  expect(heading()).toEqual(['Host · Renamed', 'Agent plugins', 'Installed'])
+  expect(content()?.textContent).toBe(HOST_ID)
 })
 
 it('folds by the arrow of a page and by a group, and keeps the page shown', async () => {
@@ -167,7 +180,7 @@ it('finds a page by its name, and lets Escape clear the search before it closes'
   const field = within(panel()).getByRole('searchbox', { name: 'Search settings' })
   expect(document.activeElement).toBe(field)
   fireEvent.change(field, { target: { value: 'model' } })
-  expect(within(panel()).getAllByRole('treeitem').map(item => item.getAttribute('aria-label'))).toEqual(['Host, Studio Mac, connected', 'Models and CLIs'])
+  expect(within(panel()).getAllByRole('treeitem').map(item => item.getAttribute('aria-label'))).toEqual(['Host', 'Models and CLIs'])
   expect(row('Models and CLIs').querySelector('mark')?.textContent).toBe('Model')
   press('Enter')
   expect(heading()).toBe('Models and CLIs')

@@ -30,7 +30,7 @@ import type { SettingsNavActions } from './SettingsNav.tsx'
 import { SETTINGS_MODAL } from './SettingsPanel.tsx'
 
 /** The settings UI follows the connected user's access and command target. */
-export const inject = ['slots', 'shortcuts', 'remoteAccess', 'locale', 'uiSession', 'sessions', 'hosts', 'hostStatus']
+export const inject = ['slots', 'shortcuts', 'remoteAccess', 'locale', 'uiSession', 'sessions', 'hosts']
 
 const registrationId = 'openatelier.settings'
 /** Where this computer keeps which rows of the tree are folded. */
@@ -66,12 +66,13 @@ export function apply(ctx: Context): void {
   }
   ctx.remoteAccess.whenAccess('settings/describe', function* () {
     const model = new SettingsModel({
-      hostId: ctx.hosts.local,
+      hosts: ctx.hosts.list, ownHostId: ctx.hosts.local,
       groupLabel: group => t(`group.${group}`),
       folded: createSnapshotStore<unknown>([], { persist: { name: FOLDED_KEY } }),
     })
     for (const page of builtInPages(t)) yield model.register(page)
     yield ctx.locale.subscribe(() => { model.refresh() })
+    yield ctx.hosts.list.subscribe(() => { model.refresh() })
     const service: SettingsPanelService = {
       open: (pageId, row) => { model.open(pageId, row) },
       close: () => { model.close() },
@@ -86,6 +87,7 @@ export function apply(ctx: Context): void {
       close: () => { model.close() },
       toggle: (key) => { model.toggle(key) },
       search: (query) => { model.search(query) },
+      showHost: (hostId) => { model.showHost(hostId) },
       bindSearchField: (focus) => {
         focusSearchField = focus
         return () => { if (focusSearchField === focus) focusSearchField = undefined }
@@ -96,14 +98,14 @@ export function apply(ctx: Context): void {
       name: 'oa.settings.font', scope: 'root', locale: SETTINGS_LOCALE,
       inject: () => ({ fonts, hooks: { installedFonts: fonts.view } }),
     }, FontRow)
-    yield ctx.inject(['appearance', 'theme'], (scope) => {
+    yield ctx.inject(['appearance', 'theme', 'hostStatus'], (scope) => {
       const { text, code } = scope.theme.fontSizeSpecs
       scope.effect(() => scope.slots.registerFactory({
         name: 'oa.settings.inherited', scope: 'root', locale: SETTINGS_LOCALE,
         inject: () => ({
           appearance: scope.appearance, open: (pageId: string, row?: string) => { model.open(pageId, row) },
           ranges: { textFontSize: text, codeFontSize: code },
-          hooks: { appearanceRevision: scope.appearance.revision, link: ctx.hostStatus.local.status },
+          hooks: { appearanceRevision: scope.appearance.revision, link: scope.hostStatus.local.status },
         }),
       }, InheritedRows), 'settings: rows that follow the appearance settings')
     }).dispose
@@ -112,11 +114,12 @@ export function apply(ctx: Context): void {
       children: {
         'settings.onboarding': { kind: 'list', scope: 'root' },
         'oa.settings.page': { kind: 'keyed', scope: 'root' },
+        'oa.settings.host': { kind: 'single', scope: 'root' },
       },
       inject: () => ({
         actions,
         hooks: {
-          view: model.view, hosts: ctx.hosts.list, link: ctx.hostStatus.local.status, shortcutCatalog: ctx.shortcuts.catalog,
+          view: model.view, hosts: ctx.hosts.list, shortcutCatalog: ctx.shortcuts.catalog,
           steps: onboardingSteps(ctx), commandTarget: ctx.uiSession.surfaces.commandTarget,
         },
       }),

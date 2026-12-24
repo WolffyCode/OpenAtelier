@@ -4,7 +4,6 @@ import { useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
-import type { ShownHost } from './HostDot.tsx'
 import type { SettingsPathStep, SettingsView } from './settings-model.ts'
 import { SettingsNav, type SettingsNavActions } from './SettingsNav.tsx'
 import { SETTINGS_ROW_ANCHOR } from './rows.tsx'
@@ -22,15 +21,15 @@ function Heading({ path, ...actions }: PathProps) {
 
 interface PathProps {
   readonly path: readonly SettingsPathStep[]
-  readonly host: ShownHost
+  readonly hostName: string
   readonly t: TranslateNS<'oaSettings'>
   readonly open: (pageId: string) => void
 }
 
-function Path({ path, host, t, open }: PathProps) {
+function Path({ path, hostName, t, open }: PathProps) {
   return <ol className={css.path}>
     {path.map(({ label, group, pageId }, index) => {
-      const words = group === 'host' ? t('path.host', { name: host.name }) : label
+      const words = group === 'host' ? t('path.host', { name: hostName }) : label
       const isLast = index === path.length - 1
       const goesTo = isLast ? undefined : pageId
       return <li key={pageId ?? label} aria-current={isLast ? 'page' : undefined}>
@@ -44,9 +43,12 @@ function Path({ path, host, t, open }: PathProps) {
 }
 
 /** What the panel draws and sends back. */
-export interface SettingsPanelProps extends SettingsNavActions {
+export interface SettingsPanelProps extends Omit<SettingsNavActions, 'showHost'> {
   readonly view: SettingsView
-  readonly host: ShownHost
+  /** The host shown, by the name the user gave it. */
+  readonly hostName: string
+  /** Which host is shown, and turning to another, in the tree. */
+  readonly hostSwitch: ReactNode
   readonly closeKeys: readonly string[]
   readonly t: TranslateNS<'oaSettings'>
   /** The content of the page shown. */
@@ -59,8 +61,8 @@ export interface SettingsPanelProps extends SettingsNavActions {
  * @param props - what the model shows, the content of the page and what the user can do.
  * @returns the panel and the shade behind it.
  */
-export function SettingsPanel({ children, onGone, ...nav }: SettingsPanelProps) {
-  const { view, host, t, open, close, search } = nav
+export function SettingsPanel({ children, hostName, onGone, ...nav }: SettingsPanelProps) {
+  const { view, t, open, close, search } = nav
   const { isOpen } = view
   const layer = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -101,7 +103,7 @@ export function SettingsPanel({ children, onGone, ...nav }: SettingsPanelProps) 
       <SettingsNav {...nav} />
       <section className={css.main}>
         <header className={css.head}>
-          <Heading path={view.path} host={host} t={t} open={open} />
+          <Heading path={view.path} hostName={hostName} t={t} open={open} />
         </header>
         <div key={view.pageId} className={css.content} data-oa-settings-page={view.pageId}>{children}</div>
       </section>

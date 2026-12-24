@@ -1,0 +1,237 @@
+/* The box that asks how to reach another computer, over the whole settings: the nearest box with a position. */
+
+.layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  background: var(--oa-bg-question-scrim);
+}
+
+.box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(540px, calc(100% - 32px));
+  max-height: calc(100% - 48px);
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--oa-bg-group);
+  box-shadow: 0 0 0 1px var(--oa-border), var(--oa-shadow-popup);
+  font-size: calc(14px + var(--oa-shell-font-delta));
+}
+
+.box > header {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  padding: 24px 32px 14px;
+  background: radial-gradient(70% 100% at 50% 0, color-mix(in srgb, var(--host-color) 34%, transparent), transparent);
+}
+
+.box h2 {
+  margin: 12px 0 0;
+  font-weight: 650;
+  font-size: calc(20px + var(--oa-shell-font-delta));
+  line-height: calc(30px + var(--oa-shell-font-delta));
+}
+
+.close {
+  position: absolute;
+  inset-block-start: 14px;
+  inset-inline-end: 16px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: color-mix(in srgb, var(--oa-bg-field) 60%, transparent);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  padding: 0 24px 24px;
+  overflow: auto;
+}
+
+.kinds {
+  width: 100%;
+}
+
+.kinds [role="tab"] {
+  text-align: center;
+}
+
+.about {
+  margin: 12px 2px 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
+}
+
+.fields {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.address {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px;
+  gap: 12px;
+}
+
+.field {
+  min-width: 0;
+}
+
+.field > label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 500;
+  line-height: 21px;
+}
+
+.field small {
+  margin-inline-start: 6px;
+  color: var(--dsw-alias-label-tertiary);
+  font-weight: 400;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+}
+
+.field > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--oa-border-field);
+  border-radius: 8px;
+  background: var(--oa-bg-field);
+}
+
+.field > span:has(input:focus) {
+  border-color: var(--oa-focus-ring);
+}
+
+.field > span[data-bad]:has(input) {
+  border-color: var(--dsw-alias-state-error-primary);
+}
+
+.field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: calc(13px + var(--oa-shell-font-delta)) / calc(20px + var(--oa-shell-font-delta)) var(--dsh-font-family-code);
+}
+
+/* The field's own edge shows the focus. */
+.field input:focus-visible {
+  outline: none;
+}
+
+.field input::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.field button {
+  font-size: calc(12px + var(--oa-shell-font-delta));
+}
+
+.field p {
+  margin: 6px 0 0;
+  color: var(--oa-danger-soft-fg);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  cursor: pointer;
+}
+
+.check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--oa-accent-fill);
+}
+
+.names {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: -4px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+}
+
+.names button {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--oa-border);
+  border-radius: 14px;
+}
+
+.names [aria-pressed="true"] {
+  border-color: var(--oa-focus-ring);
+  color: var(--dsw-alias-label-primary);
+}
+
+.refused {
+  margin-top: 16px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--oa-attention) 10%, transparent);
+  line-height: 22px;
+}
+
+.refused b {
+  color: var(--oa-attention-fg);
+  font-weight: 400;
+}
+
+.refused p {
+  margin: 0;
+}
+
+.answers {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.answers button {
+  min-width: 84px;
+  height: 36px;
+}
+
+@media (hover: hover) {
+  .close:hover {
+    background: var(--dsw-alias-bg-overlay);
+    color: var(--dsw-alias-label-primary);
+  }
+
+  .names button:hover {
+    border-color: var(--oa-border-strong);
+    color: var(--dsw-alias-label-primary);
+  }
+}

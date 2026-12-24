@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ClientReleaseChange } from '@deepseek-ai/dsh-client-modules/client'
 import type { DesktopUpdateControls, DesktopUpdateDetails } from '@deepseek-ai/dsh-client-ui-settings-general/types'
-import type { Interruptions } from '../src/client/interruptions.ts'
+import type { Interruptions } from '@openatelier/settings-host/client/restart'
 import { UpdateModel } from '../src/client/update-model.ts'
 
 const NOTHING: Interruptions = { chats: [], terminals: [] }

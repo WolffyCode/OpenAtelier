@@ -1,4 +1,4 @@
-/** What a restart of the application would stop, by name: conversations at work and terminals that are open. */
+/** What a restart of the Host would stop, by name: conversations at work and terminals that are open. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
@@ -40,14 +40,19 @@ export function chatsAtWork(chats: readonly ChatFacts[]): readonly string[] {
  * @param terminal - the terminal.
  * @returns the name.
  */
-export function terminalName({ title, cwd }: Pick<TerminalSnapshot, 'title' | 'cwd'>): string {
+export function terminalName(terminal: Pick<TerminalSnapshot, 'title' | 'cwd'>): string {
+  const { title, cwd } = terminal
   const folder = cwd.split('/').findLast(part => part !== '')
   return folder === undefined ? title : `${title} · ${folder}`
 }
 
-/** Whether nothing would stop. @param interruptions - what would. @returns whether that is nothing. */
-export function isNothing({ chats, terminals }: Interruptions): boolean {
-  return chats.length === 0 && terminals.length === 0
+/**
+ * Whether nothing would stop.
+ * @param interruptions - what would.
+ * @returns whether that is nothing.
+ */
+export function isNothing(interruptions: Interruptions): boolean {
+  return interruptions.chats.length === 0 && interruptions.terminals.length === 0
 }
 
 function sameNames(left: readonly string[], right: readonly string[]): boolean {
@@ -71,7 +76,7 @@ export function followInterruptions(ctx: Context): HostObservable<Interruptions>
         release()
         terminals.set([])
       }
-    }, 'settings-about: open terminals')
+    }, 'settings-host: open terminals')
   })
   const { sessionStatus } = ctx.uiSession
   return derived([ctx.sessions.list, sessionStatus, terminals], () => {
