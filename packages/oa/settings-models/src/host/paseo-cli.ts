@@ -113,6 +113,10 @@ export class PaseoCliProviders implements CliProviders {
     await this.row.write(({ defaultSupplier: _before, ...config }) => ({ ...config, ...id === undefined ? {} : { defaultSupplier: id } }))
   }
 
+  keyNameOf(id: string): string | undefined {
+    return suppliersIn(this.row.read()).find(written => written.id === id)?.credential
+  }
+
   keyNames(): readonly string[] {
     return suppliersIn(this.row.read()).flatMap(namesIn)
   }
@@ -127,7 +131,7 @@ export class PaseoCliProviders implements CliProviders {
   }
 
   private async settingsOf(written: Written, index: number): Promise<ProviderSettings> {
-    const { id, label, note = '', enabled = true, baseUrl = '', credential, launch, models } = written
+    const { id, label, note = '', enabled = true, baseUrl = '', credential, launch, models, fallbackModel } = written
     const variables = await Promise.all((launch?.environment ?? []).map(async ({ name, value = '', credential: stored }): Promise<ProviderVariable> => ({
       name, value: stored === undefined ? value : (await this.keys.stateOf(stored)).preview ?? '', isStored: stored !== undefined,
     })))
@@ -136,18 +140,24 @@ export class PaseoCliProviders implements CliProviders {
       id: id ?? `unnamed-${String(index + 1)}`, name: label ?? id ?? '', note, way: launch === undefined ? 'address' : 'command', isOn: enabled, isFixed: false,
       address: baseUrl, key: await this.keys.stateOf(credential),
       command: launch === undefined ? '' : lineOf([launch.command, ...launch.arguments ?? []]), directory: launch?.configDirectory ?? '', variables,
-      models: Array.isArray(models) ? models.map(modelOf) : [],
+      models: Array.isArray(models) ? models.map(modelOf) : [], ...fallbackModel === undefined ? {} : { fallbackModel },
     }
   }
 
   private written(id: string, input: ProviderInput, { before, keyName, variables }: Kept): Written {
-    const { launch: _launch, baseUrl: _address, credential: _key, note: _note, ...rest } = before ?? {}
+    const { launch: _launch, baseUrl: _address, credential: _key, note: _note, fallbackModel: _fallback, ...rest } = before ?? {}
     const [command = '', ...args] = wordsOf(input.command) ?? []
     const shell = {
       ...rest, id, label: input.name.trim(), ...input.note.trim() === '' ? {} : { note: input.note.trim() },
       models: input.models.map(model => writtenModel(model, before?.models ?? [])),
     }
-    if (input.way === 'address') return { ...shell, baseUrl: input.address.trim(), ...keyName === undefined ? {} : { credential: keyName } }
+    if (input.way === 'address') {
+      const fallbackModel = this.kind === 'claude' ? input.fallbackModel?.trim() ?? '' : ''
+      return {
+        ...shell, baseUrl: input.address.trim(), ...keyName === undefined ? {} : { credential: keyName },
+        ...fallbackModel === '' ? {} : { fallbackModel },
+      }
+    }
     return {
       ...shell, launch: {
         command, ...args.length === 0 ? {} : { arguments: args }, configDirectory: input.directory.trim(),

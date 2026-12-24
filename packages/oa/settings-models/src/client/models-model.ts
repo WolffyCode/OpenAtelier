@@ -9,8 +9,13 @@ import type { AgentEntry, SupplierEntry } from '@openatelier/agent-contracts/pub
 import { ValueSource } from '@openatelier/canvas/client/observable'
 import type { HostLinkStatus } from '@openatelier/hosts/client/contract'
 import { cliSettingsPage, SETTINGS_PAGES } from '@openatelier/settings/client/contract'
-import type { CliSettings, ModelsSettings, ProviderInput, ProviderSettings, SaveResult } from '../types.ts'
-import { copyOf, type Draft, formIssues, inputOf, isOwnAccount, openForm, type ProviderForm, withReported } from './form.ts'
+import type {
+  AddressCheck, CliSettings, EndpointInput, ModelListing, ModelsSettings, ProviderInput, ProviderSettings, SaveResult,
+} from '../types.ts'
+import type { Preset } from './presets.ts'
+import {
+  copyOf, type Draft, formIssues, inputOf, isOwnAccount, openForm, type ProviderForm, withPickedModel, withPreset, withReported, withRow,
+} from './form.ts'
 
 type Asked<T> = Promise<RemoteResult<T>>
 
@@ -21,6 +26,8 @@ export interface ModelsRemote {
   order(cliId: string, providerIds: readonly string[]): Asked<void>
   turn(cliId: string, providerId: string, isOn: boolean): Asked<void>
   setDefault(cliId: string, providerId: string | null): Asked<void>
+  checkAddress(address: string): Asked<AddressCheck>
+  listModels(cliId: string, providerId: string | null, endpoint: EndpointInput): Asked<ModelListing>
 }
 
 /** What is asked before it is done. */
@@ -175,10 +182,61 @@ export class ModelsModel {
   /** @param patch - what the user just filled in; what was wrong with the form is checked again. */
   fill(patch: Partial<Draft>): void {
     if (this.form === undefined) return
-    const next = { ...this.form, draft: { ...this.form.draft, ...patch }, isChanged: true, failure: undefined }
+    // What an address answered says nothing of another one.
+    const asked = patch.address === undefined || patch.address === this.form.draft.address ? {} : { check: undefined, listing: undefined }
+    const next = { ...this.form, ...asked, draft: { ...this.form.draft, ...patch }, isChanged: true, failure: undefined }
     // Nothing is held against the user while they are still writing; what they were told of goes once it is right.
     this.form = { ...next, issues: this.form.issues.length === 0 ? [] : formIssues(next) }
     this.holdOn()
+    this.refresh()
+  }
+
+  /** @param preset - the endpoint a new provider is filled in from; undefined to fill in everything oneself. */
+  pickPreset(preset: Preset | undefined): void {
+    if (this.form === undefined) return
+    this.form = withPreset(this.form, preset)
+    this.refresh()
+  }
+
+  /**
+   * @param key - a row of the models.
+   * @param id - the model to have in it, one the endpoint lists.
+   */
+  pickModel(key: number, id: string): void {
+    const { form } = this
+    const cli = form === undefined ? undefined : this.cliOf(form.cliId)
+    if (form === undefined || cli === undefined) return
+    this.fill({ rows: withPickedModel(form, key, id, accountOf(cli)) })
+  }
+
+  /** Ask the address whether it is there. */
+  readonly checkAddress = async (): Promise<void> => {
+    const { form } = this
+    if (form === undefined || form.check === 'asking') return
+    const { address } = form.draft
+    this.show({ check: 'asking' })
+    const result = await this.options.remote.checkAddress(address)
+    if (this.isShowing(form) && this.form?.draft.address === address) this.show({ check: result.ok ? result.value : { kind: 'unreachable' } })
+  }
+
+  /** Ask the endpoint for its models. An empty table gets a row to pick one in. */
+  readonly listModels = async (): Promise<void> => {
+    const { form } = this
+    if (form === undefined || form.listing === 'asking') return
+    const { address, protocol } = form.draft
+    this.show({ listing: 'asking' })
+    const result = await this.options.remote.listModels(form.cliId, form.providerId ?? null, {
+      address, key: inputOf(form).key, ...protocol === undefined ? {} : { protocol },
+    })
+    if (!this.isShowing(form) || this.form?.draft.address !== address) return
+    const listing = result.ok ? result.value : { ids: [] }
+    this.show({ listing })
+    if (listing.ids.length > 0 && this.form.draft.rows.length === 0) this.fill({ rows: withRow(this.form) })
+  }
+
+  private show(asked: Partial<Pick<ProviderForm, 'check' | 'listing'>>): void {
+    if (this.form === undefined) return
+    this.form = { ...this.form, ...asked }
     this.refresh()
   }
 

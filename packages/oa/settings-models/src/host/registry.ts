@@ -3,9 +3,12 @@ import { once } from 'node:events'
 import type { Context } from '@deepseek-ai/cordis'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { issuesOf } from '../rules.ts'
-import type { CliSettings, ModelsSettings, ProviderInput, ProviderIssue, SaveResult } from '../types.ts'
+import type {
+  AddressCheck, CliSettings, EndpointInput, ModelListing, ModelsSettings, ProviderInput, ProviderIssue, SaveResult,
+} from '../types.ts'
 import type { CliProviders } from './cli.ts'
 import { DeepSeekProviders, type RunningModel } from './deepseek-cli.ts'
+import { checkAddress, type Fetch, listModels } from './endpoint.ts'
 import { launchIssues } from './launch-check.ts'
 import { Keys } from './keys.ts'
 import { PaseoCliProviders } from './paseo-cli.ts'
@@ -20,12 +23,16 @@ interface Known extends Pick<CliSettings, 'id' | 'name' | 'icon'> {
 export class CliRegistry {
   private readonly clis: readonly Known[]
   private readonly changes = new EventTarget()
+  private readonly keys: Keys
   private line: Promise<unknown> = Promise.resolve()
 
-  /** @param ctx - the plugin's context, which reaches the configuration, the keys and the model adapters. */
-  constructor(ctx: Context) {
+  /**
+   * @param ctx - the plugin's context, which reaches the configuration, the keys and the model adapters.
+   * @param ask - asks the network; the Host's own `fetch` goes by its proxy.
+   */
+  constructor(ctx: Context, private readonly ask: Fetch = fetch) {
     const row = (plugin: string): Row => rowOf(ctx.configEditor, plugin)
-    const keys = new Keys(ctx.credentials, () => new Set(this.clis.flatMap(({ providers }) => providers.keyNames())))
+    const keys = this.keys = new Keys(ctx.credentials, () => new Set(this.clis.flatMap(({ providers }) => providers.keyNames())))
     const running = (provider: string) => runningModels(ctx, provider)
     this.clis = [
       { id: 'builtin:deepseek', name: 'DeepSeek', icon: 'deepseek', providers: new DeepSeekProviders({
@@ -86,6 +93,27 @@ export class CliRegistry {
    */
   async change(cliId: string, change: (providers: CliProviders) => Promise<void>): Promise<void> {
     await this.inTurn(() => change(this.known(cliId).providers))
+  }
+
+  /**
+   * @param address - an address as it is filled in.
+   * @returns whether it answers this Host.
+   */
+  checkAddress(address: string): Promise<AddressCheck> {
+    return checkAddress(address, this.ask)
+  }
+
+  /**
+   * @param cliId - the CLI.
+   * @param providerId - the provider whose stored key may be used.
+   * @param endpoint - the endpoint as it is filled in.
+   * @returns the models it lists.
+   */
+  async listModels(cliId: string, providerId: string | undefined, { address, protocol, key }: EndpointInput): Promise<ModelListing> {
+    const { providers } = this.known(cliId)
+    const isStored = key.kind === 'keep' && providerId !== undefined
+    const stored = isStored ? await this.keys.read(providers.keyNameOf(providerId)) : undefined
+    return listModels({ kind: providers.kind, address, protocol, key: key.kind === 'set' ? key.value.trim() : stored }, this.ask)
   }
 
   /** One change after another: each reads what the one before wrote. */

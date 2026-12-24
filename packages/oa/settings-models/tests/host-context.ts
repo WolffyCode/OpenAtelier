@@ -53,6 +53,10 @@ export function openHost(written: Partial<Record<keyof typeof ROWS, Record<strin
         const value = keys.get(ref)
         return Promise.resolve({ configured: value !== undefined, writable: true, ...value === undefined ? {} : { masked: `${value.slice(0, 3)}…` } })
       },
+      resolve: (ref: string) => {
+        const value = keys.get(ref)
+        return Promise.resolve(value === undefined ? undefined : { value })
+      },
       set: (ref: string, value: string) => { keys.set(ref, value); return Promise.resolve() },
       unset: (ref: string) => { keys.delete(ref); return Promise.resolve() },
     },

@@ -126,8 +126,11 @@ export class PaseoLaunches {
    * @param guard The request that needs it.
    * @param agent The agent, or one about to be created.
    */
-  async prepare(guard: Guard<Client>, agent: { readonly cwd: string; readonly metadata?: Metadata | undefined }): Promise<void> {
-    const { cwd, metadata } = agent
+  async prepare(
+    guard: Guard<Client>,
+    agent: { readonly cwd: string; readonly metadata?: Metadata | undefined; readonly model?: string | null | undefined },
+  ): Promise<void> {
+    const { cwd, metadata, model } = agent
     const launch = launchOf(metadata)
     const sessionId = metadata?.[sessionMetadataKey]
     if (typeof sessionId !== 'string') {
@@ -142,7 +145,7 @@ export class PaseoLaunches {
       sessionId, instructions: local ? [instructions, guidance].filter(Boolean).join('\n') : instructions,
       arguments: [...this.agent.launchArguments?.({
         cwd, supplierId, plugins: loaded, directories: launch.directories, fallbackModelIds: fallbackModels(metadata),
-        ...(launch.personaId === undefined ? {} : { personaId: launch.personaId }),
+        ...(launch.personaId === undefined ? {} : { personaId: launch.personaId }), ...(model ? { modelId: model } : {}),
       }) ?? [], ...local ? this.agent.delegationArguments ?? [] : []],
       mcpServers: {
         ...await this.serversOf(plugins),

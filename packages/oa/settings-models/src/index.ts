@@ -11,7 +11,7 @@ import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typer
 import type {} from '@openatelier/agent-directory'
 import type { HostId } from '@openatelier/agent-contracts/public'
 import { CliRegistry } from './host/registry.ts'
-import type { ModelsSettings, ProviderInput, SaveResult } from './types.ts'
+import type { AddressCheck, EndpointInput, ModelListing, ModelsSettings, ProviderInput, SaveResult } from './types.ts'
 
 export type * from './types.ts'
 
@@ -101,6 +101,30 @@ export default class ModelsService extends TypertRemoteService {
   @Remote
   async setDefault(hostId: HostId, cliId: string, providerId: string | null): Promise<void> {
     await this.of(hostId).change(cliId, providers => providers.setDefault(providerId ?? undefined))
+  }
+
+  /**
+   * Ask an address for anything, from this Host. Neither a key nor a model is tried.
+   * @param hostId - the Host.
+   * @param address - the address.
+   * @returns whether it answers.
+   */
+  @Remote
+  checkAddress(hostId: HostId, address: string): Promise<AddressCheck> {
+    return this.of(hostId).checkAddress(address)
+  }
+
+  /**
+   * Ask an endpoint which models it has. Nothing of it is kept.
+   * @param hostId - the Host.
+   * @param cliId - the CLI.
+   * @param providerId - the provider whose stored key may be used; null for a new one.
+   * @param endpoint - the endpoint as it is filled in.
+   * @returns the ids; none when it does not say.
+   */
+  @Remote
+  listModels(hostId: HostId, cliId: string, providerId: string | null, endpoint: EndpointInput): Promise<ModelListing> {
+    return this.of(hostId).listModels(cliId, providerId ?? undefined, endpoint)
   }
 
   private of(hostId: HostId): CliRegistry {

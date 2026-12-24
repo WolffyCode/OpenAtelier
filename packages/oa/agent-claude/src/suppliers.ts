@@ -60,6 +60,10 @@ export interface SupplierConfig extends ConnectionConfig {
   launch?: SupplierLaunch | undefined
   /** Models for the names of Anthropic's families, which another endpoint may not know. */
   aliases?: ModelAliases
+  /**
+   * With an address: the model for every family neither `aliases` names nor one of the models is of. The first model when absent.
+   */
+  fallbackModel?: string
   /** Tools Claude Code may not use on it, such as one the endpoint does not serve. */
   disallowedTools?: string[]
 }
@@ -73,7 +77,7 @@ const Supplier: z<SupplierConfig> = z.object({
   ...connectionFields, baseUrl: z.string(), credential: z.string(),
   // Its fields are only required where it is written.
   launch: z.union([Launch, z.const(undefined)]),
-  aliases: Aliases, disallowedTools: z.array(z.string()),
+  aliases: Aliases, fallbackModel: z.string(), disallowedTools: z.array(z.string()),
 })
 
 /** Reads a stored key. The Host's credential service satisfies it. */
@@ -121,6 +125,22 @@ function aliasEnvironment(aliases: ModelAliases = {}): Record<string, string> {
     const model = aliases[name]
     return model === undefined ? [] : [[aliasVariables[name], model]]
   }))
+}
+
+/** The families Claude Code names on its own, for a subagent or a small task. */
+const families = ['opus', 'sonnet', 'fable', 'haiku'] as const
+
+/** An endpoint may not know Anthropic's names, so every family gets a model it has.
+ * @param config A connection by address.
+ * @returns The models by family.
+ */
+function familyModels({ aliases = {}, fallbackModel, models }: SupplierConfig): ModelAliases {
+  const substitute = fallbackModel ?? models[0]?.id
+  const found = families.flatMap((family) => {
+    const model = aliases[family] ?? models.find(({ id }) => id.startsWith('claude-') && id.includes(family))?.id ?? substitute
+    return model === undefined ? [] : [[family, model] as const]
+  })
+  return { ...aliases, ...Object.fromEntries(found) }
 }
 
 /** @param config A connection.
@@ -190,7 +210,7 @@ function byCommand(config: SupplierConfig, launch: SupplierLaunch, keys: KeyStor
  * @returns How it is started.
  */
 function byKey(config: SupplierConfig, keys: KeyStore): ConnectionWay {
-  const { id, baseUrl, credential, aliases } = config
+  const { id, baseUrl, credential } = config
   const isKeyless = credential === undefined
   if (baseUrl === undefined || !URL.canParse(baseUrl) || (isKeyless && !isOnThisMachine(baseUrl))) {
     throw misconfigured(`Connection ${id} needs a valid address and the name of a key, or a command`)
@@ -202,7 +222,8 @@ function byKey(config: SupplierConfig, keys: KeyStore): ConnectionWay {
       const token = reference === undefined ? keylessToken : (await keys.resolve(reference))?.value
       if (!token?.trim()) return undefined
       return {
-        ANTHROPIC_BASE_URL: baseUrl, ANTHROPIC_AUTH_TOKEN: token, ...aliasEnvironment(aliases), ...windowEnvironment(config, modelId),
+        ANTHROPIC_BASE_URL: baseUrl, ANTHROPIC_AUTH_TOKEN: token, ...aliasEnvironment(familyModels(config)),
+        ...windowEnvironment(config, modelId),
       }
     },
   }

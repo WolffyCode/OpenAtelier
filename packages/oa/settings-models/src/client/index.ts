@@ -102,6 +102,7 @@ function install(ctx: Context): void {
       save: (...given) => oaModels.save(hostId, ...given), removeProvider: (...given) => oaModels.removeProvider(hostId, ...given),
       order: (...given) => oaModels.order(hostId, ...given), turn: (...given) => oaModels.turn(hostId, ...given),
       setDefault: (...given) => oaModels.setDefault(hostId, ...given),
+      checkAddress: (...given) => oaModels.checkAddress(hostId, ...given), listModels: (...given) => oaModels.listModels(hostId, ...given),
     },
     agents: ctx.agentSessions.agents, link: ctx.hostStatus.local.status, refresh: () => ctx.agentSessions.refresh(),
     openPage: (pageId) => { ctx.settingsPanel.open(pageId) }, hold: ask => ctx.settingsPanel.hold(ask), copyName: name => t('copy.name', { name }),

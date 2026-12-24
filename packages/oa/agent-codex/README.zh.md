@@ -22,7 +22,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用这个包
 
-在 `@openatelier/agent-directory-paseo` 之后加载这个模块，在目录的 agent 配置里列出 `codex`，并在 Paseo 运行时里启用 `codex` 提供方。私有守护进程不会把用户环境里的 `CODEX_HOME` 传下去，所以 Codex 用 `~/.codex`；运行时的提供方设置给 Codex 另设了 `CODEX_HOME` 时，把同一个目录写进 `configDirectory`。在 `suppliers` 里列出其他兼容 Responses 接口的端点：标识、名称、到 `/v1` 为止的地址（HTTPS，或本机的 HTTP）、模型，以及密钥在凭据库里的名字。可用 `defaultSupplier` 指定清单里的连接标识或 `official`。有多个连接且未配置默认值时，从其他 CLI 新开 Codex 子会话须指定连接。每个端点在 `homesDirectory` 下有自己的 Codex 目录，默认是 `OA_DATA_ROOT` 里的 `oa/codex-homes`。配置里从不写密钥本身。模型可以写明新会话默认用哪一档强度（`defaultStrength`）。地址在本机的可以没有密钥。连接写 `enabled: false` 就不再给新对话选，已经用它的对话照常；`official` 对用户自己的账号说同样的事：写了 `enabled: true` 才给选，还可以写明给选哪些模型。某个连接写错了，Host 会说出来、不启动它，其余照常。这些改了不用重新加载就生效，由 [`@openatelier/settings-models`](../settings-models/README.zh.md) 编辑。去掉模块后，已有的 Codex 会话仍列在那里，并写明为什么用不了。
+在 `@openatelier/agent-directory-paseo` 之后加载这个模块，在目录的 agent 配置里列出 `codex`，并在 Paseo 运行时里启用 `codex` 提供方。私有守护进程不会把用户环境里的 `CODEX_HOME` 传下去，所以 Codex 用 `~/.codex`；运行时的提供方设置给 Codex 另设了 `CODEX_HOME` 时，把同一个目录写进 `configDirectory`。在 `suppliers` 里列出其他兼容 Responses 接口的端点：标识、名称、到 `/v1` 为止的地址（HTTPS，或本机的 HTTP）、模型，以及密钥在凭据库里的名字。可用 `defaultSupplier` 指定清单里的连接标识或 `official`。有多个连接且未配置默认值时，从其他 CLI 新开 Codex 子会话须指定连接。每个端点在 `homesDirectory` 下有自己的 Codex 目录，默认是 `OA_DATA_ROOT` 里的 `oa/codex-homes`。配置里从不写密钥本身。模型可以写明新会话默认用哪一档强度（`defaultStrength`）。地址在本机的可以没有密钥。模型的 `contextWindow` 每次启动时用 `-c model_context_window` 带过去；Codex 不认得的模型，最多只按 272000 算。连接写 `enabled: false` 就不再给新对话选，已经用它的对话照常；`official` 对用户自己的账号说同样的事：写了 `enabled: true` 才给选，还可以写明给选哪些模型。某个连接写错了，Host 会说出来、不启动它，其余照常。这些改了不用重新加载就生效，由 [`@openatelier/settings-models`](../settings-models/README.zh.md) 编辑。去掉模块后，已有的 Codex 会话仍列在那里，并写明为什么用不了。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
