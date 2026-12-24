@@ -5,9 +5,9 @@ import type { PluginId } from '@openatelier/agent-contracts/extensions'
 import { expect, it, vi } from 'vitest'
 import type { AddedId } from '../src/types.ts'
 import { MEGABYTE, never, openMarket, plugins, settled, told } from './open-market.ts'
-import { openShop, registryEntry, skillText } from './shop.ts'
+import { GIT_MS, openShop, registryEntry, skillText } from './shop.ts'
 
-it('adds a plugin, a skill and a server turned off, without running anything of them', async () => {
+it('adds a plugin, a skill and a server turned off, without running anything of them', { timeout: GIT_MS }, async () => {
   const shop = await openShop()
   const other = shop.repository('other', { 'sub/skills/far/SKILL.md': skillText('far'), 'hooks/post-checkout': '#!/bin/sh\ntouch /tmp/oa-market-ran\n', '.gitattributes': '* filter=run' })
   shop.repository('claude', plugins({ plugins: [
@@ -40,7 +40,7 @@ it('adds a plugin, a skill and a server turned off, without running anything of 
   expect((await told(state)).jobs).toEqual([])
 })
 
-it('takes a newer version that does the same at once, and shows one that runs more first', async () => {
+it('takes a newer version that does the same at once, and shows one that runs more first', { timeout: GIT_MS }, async () => {
   const shop = await openShop()
   const files = plugins()
   shop.repository('claude', files)
@@ -98,7 +98,7 @@ it('asks a registry again for what came from it', async () => {
   expect((await told(state)).news).toEqual([{ id, isGone: true }])
 })
 
-it('refuses what is too large, leads out of itself or has a name that is taken, and leaves nothing behind', async () => {
+it('refuses what is too large, leads out of itself or has a name that is taken, and leaves nothing behind', { timeout: GIT_MS }, async () => {
   const shop = await openShop()
   // Bytes that do not get smaller on their way.
   const noise = execFileSync('openssl', ['rand', '-base64', String(3 * MEGABYTE)], { encoding: 'utf8', maxBuffer: 8 * MEGABYTE })

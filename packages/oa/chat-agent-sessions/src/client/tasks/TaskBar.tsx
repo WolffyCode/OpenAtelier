@@ -6,7 +6,7 @@ import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@dee
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { durationWords } from '../dock/duration.ts'
 import { CUT_SHORT, type PillFacts, type PillTask } from '../dock/pills.ts'
-import { Failure, useAction } from '../extensions/action.tsx'
+import { Failure, useAction } from '../action.tsx'
 import { taskOfSession } from './tasks.ts'
 import css from './TaskBar.module.css'
 

@@ -5,6 +5,7 @@
  * @module
  */
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
+import type { McpServerInput } from '@openatelier/agent-contracts/extensions'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright'
@@ -126,6 +127,22 @@ function overlay(home: string, scripted: boolean, plugins: readonly PluginRow[] 
             }
             ctx.settingsPanel.open(id)
           },
+          carry:({plugin,server,instructions})=>new Promise((resolve,reject)=>{
+            ctx.inject(['remote.oaAgentExtensions','hosts'],scope=>{
+              const library=scope.remote.oaAgentExtensions,host=scope.hosts.local
+              const done=result=>{if(!result.ok) throw new Error(result.error.message);return result.value}
+              const add=async()=>{
+                if(plugin!==undefined){
+                  const {fingerprint}=done(await library.inspectPlugin(host,plugin))
+                  const {id}=done(await library.addPlugin(host,plugin,fingerprint))
+                  done(await library.setPluginEnabled(host,id,true))
+                }
+                if(server!==undefined) done(await library.saveMcpServer(host,{...server,enabled:true}))
+                if(instructions!==undefined) done(await library.setInstructions(host,instructions))
+              }
+              add().then(resolve,reject)
+            })
+          }),
           keysOf:id=>ctx.shortcuts.catalog.getSnapshot().find(entry=>entry.id===id)?.keys??[],
           notify:post=>{
             if(window.__OA_NOTICES__===undefined){
@@ -222,6 +239,8 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   createCards(points: readonly { x: number; y: number }[]): Promise<unknown>
   /** Open the settings on a page of the probe's own that draws one of the sections no page has taken over yet. */
   openSettingsSection(section: string): void
+  /** Give the agents of new sessions what the user keeps for them, turned on, without going through a page. */
+  carry(extensions: CarriedExtensions): Promise<void>
   /** The keys the shortcut registry gives a command now, as its tips and menus show them. */
   keysOf(command: string): string[]
   /**
@@ -305,8 +324,15 @@ export async function verifyBoot(page: Page) {
   expect(Object.keys(probe.states).some(name => name.includes('liveshare'))).toBe(false)
 }
 
+/** What `__OA_PROBE__.carry` gives to agents: the directory of a plugin, one MCP server and the shared instructions. */
+export interface CarriedExtensions {
+  readonly plugin?: string
+  readonly server?: Pick<McpServerInput, 'name' | 'transport'>
+  readonly instructions?: string
+}
+
 /** The sections of settings that wait for their page: each is drawn by its owner, but nothing in the product opens it. */
-export type WaitingSettingsSection = 'general' | 'models' | 'agent-extensions'
+export type WaitingSettingsSection = 'general' | 'models'
 
 /**
  * Open one of the settings sections no page has taken over yet, on a page the probe lists for it.

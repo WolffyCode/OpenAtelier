@@ -1,5 +1,6 @@
 /** Drawing only what is near what the user sees, however long a list is. */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import css from './SettingsGallery.module.css'
 
 /** Where the settings scroll. */
 const SCROLLER = '[data-oa-settings-page]'
@@ -26,10 +27,10 @@ function useNearness(target: RefObject<HTMLElement | null>, margin: string, onCh
 
 /**
  * Hold the place of a tile; what is in it is drawn only while it is near what is seen.
- * @param props - the class of the place and the tile.
+ * @param props - the tile.
  * @returns the place.
  */
-export function LazyTile({ className, children }: { readonly className: string | undefined; readonly children: ReactNode }) {
+export function SettingsTile({ children }: { readonly children: ReactNode }) {
   const place = useRef<HTMLDivElement>(null)
   const [emptyHeight, setEmptyHeight] = useState<number>()
   useNearness(place, KEPT_AROUND, (isNear) => {
@@ -38,7 +39,7 @@ export function LazyTile({ className, children }: { readonly className: string |
     if (element === null || element.contains(document.activeElement)) return
     setEmptyHeight(before => isNear ? undefined : before ?? element.offsetHeight)
   })
-  return <div ref={place} className={className} style={emptyHeight === undefined ? undefined : { height: emptyHeight }}>
+  return <div ref={place} className={css.tile} style={emptyHeight === undefined ? undefined : { height: emptyHeight }}>
     {emptyHeight === undefined && children}
   </div>
 }
@@ -48,8 +49,33 @@ export function LazyTile({ className, children }: { readonly className: string |
  * @param props - what asks for the next lot, and what is shown meanwhile.
  * @returns the end.
  */
-export function ListEnd({ onNear, children }: { readonly onNear: () => void; readonly children: ReactNode }) {
+export function SettingsListEnd({ onNear, children }: { readonly onNear: () => void; readonly children: ReactNode }) {
   const end = useRef<HTMLDivElement>(null)
   useNearness(end, NEAR_END, (isNear) => { if (isNear) onNear() })
   return <div ref={end} aria-hidden="true">{children}</div>
+}
+
+/** How much of a list is drawn. */
+export interface ListLimit {
+  readonly limit: number
+  /** Draw the next lot. */
+  readonly more: () => void
+  /** Show the list from its top again, after something else changed what is in it. */
+  readonly restart: () => void
+}
+
+/**
+ * Draw a list in lots.
+ * @param first - how many come at first.
+ * @param lot - how many come with every further lot.
+ * @returns how many to draw now, and how that changes.
+ */
+export function useListLimit(first: number, lot: number): ListLimit {
+  const [limit, setLimit] = useState(first)
+  const more = useCallback((): void => { setLimit(before => before + lot) }, [lot])
+  const restart = useCallback((): void => {
+    setLimit(first)
+    document.querySelector(SCROLLER)?.scrollTo({ top: 0 })
+  }, [first])
+  return { limit, more, restart }
 }

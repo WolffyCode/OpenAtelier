@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { claudeEnvironment, relayChoice, relayEntry, useRelay } from '../../agent-claude/tests/support/glm-relay.ts'
-import { cards, editor, newChat, openCanvas, openSettingsSection, sessionsButton } from '../../canvas/tests/support/composition-window.ts'
+import { cards, editor, newChat, openCanvas, sessionsButton } from '../../canvas/tests/support/composition-window.ts'
 
 const entry = process.env.OA_REAL_CLAUDE_GLM === '1' ? relayEntry() : undefined
 const shots = process.env.OA_AGENT_SHOTS
@@ -148,34 +148,25 @@ it.skipIf(!entry)('plans first, takes what to change, and goes ahead once approv
   await shoot('10-done')
 })
 
-/** Add the plugin, an MCP server with a secret and the shared instructions, as the user does. */
+/** Add the plugin, an MCP server with a secret and the shared instructions, all turned on. */
 async function addExtensions(page: Page): Promise<void> {
   const root = join(mkdtempSync(join(tmpdir(), 'agent-kit-')), 'kit')
   cpSync(kit, root, { recursive: true })
   await page.waitForLoadState('networkidle')
-  await openSettingsSection(page, 'agent-extensions')
-  const section = page.locator('[data-oa-extensions]')
-  await section.getByRole('textbox', { name: /Full path/u }).fill(root)
-  await section.getByRole('button', { name: 'Look inside' }).click()
-  await section.locator('[data-oa-plugin-preview]').getByRole('button', { name: 'Add', exact: true }).click()
-  await section.locator('[data-oa-plugin=kit]').waitFor({ timeout: HOST_MS })
-  await section.getByRole('button', { name: 'Add an MCP server' }).click()
-  const form = section.locator('[data-oa-mcp-form]')
-  await form.getByRole('textbox', { name: 'Name' }).fill('keeper')
-  await form.getByRole('textbox', { name: 'Command' }).fill(process.execPath)
-  await form.getByRole('textbox', { name: /Arguments/u }).fill(join(kit, 'server.mjs'))
-  await form.getByRole('button', { name: 'Add one' }).click()
-  await form.locator('[data-oa-mcp-variable]').getByLabel('Name').fill('WORD')
-  await form.locator('[data-oa-mcp-variable]').getByLabel('Value').fill('Osprey')
-  await form.getByRole('button', { name: 'Save' }).click()
-  await form.waitFor({ state: 'hidden' })
-  await section.getByRole('textbox', { name: 'Shared instructions' }).fill('The code word is Thistle.')
-  await section.getByRole('button', { name: 'Save' }).last().click()
-  await page.keyboard.press('Escape')
-  await section.waitFor({ state: 'hidden' })
+  await page.evaluate(extensions => window.__OA_PROBE__.carry(extensions), {
+    plugin: root,
+    server: {
+      name: 'keeper',
+      transport: {
+        type: 'stdio' as const, command: process.execPath, args: [join(kit, 'server.mjs')],
+        variables: [{ name: 'WORD', secret: true, value: 'Osprey' }],
+      },
+    },
+    instructions: 'The code word is Thistle.',
+  })
 }
 
-it.skipIf(!entry)('carries the plugin, the MCP server and the instructions of the settings, and sees an image', { timeout: 6 * TURN_MS }, async () => {
+it.skipIf(!entry)('carries the plugin, the MCP server and the instructions kept for agents, and sees an image', { timeout: 6 * TURN_MS }, async () => {
   const { page, card, write, settled, shoot } = await startedChat(addExtensions)
   const answer = (word: RegExp) => card.locator('[data-conversation-scroll]').getByText(word).last()
   await write('/kit:lantern')

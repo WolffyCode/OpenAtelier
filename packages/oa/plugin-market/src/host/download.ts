@@ -54,7 +54,8 @@ async function answerOf(address: string, signal: AbortSignal): Promise<Response>
  * @throws `OA_PLUGIN_DOWNLOAD_STALLED`, `OA_PLUGIN_DOWNLOAD_TOO_LARGE`, `OA_PLUGIN_DOWNLOAD_REFUSED` when the other side answers
  *   anything but the file or leads elsewhere, and what `fetch` throws when it is out of reach or the signal ends it.
  */
-export async function download(address: string, { limit, stallTimeoutMs, signal, onProgress }: DownloadOptions): Promise<Uint8Array> {
+export async function download(address: string, options: DownloadOptions): Promise<Uint8Array> {
+  const { limit, stallTimeoutMs, signal, onProgress } = options
   const stalled = new AbortController()
   const giveUp = (): void => { stalled.abort(new HarnessError(`Nothing arrived from ${address}`, OA_PLUGIN_DOWNLOAD_STALLED)) }
   let timer = setTimeout(giveUp, stallTimeoutMs)

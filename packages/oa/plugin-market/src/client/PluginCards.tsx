@@ -1,12 +1,13 @@
 /** The two cards of a plugin: as something installed, and as something the market has. */
 import { useState, type ReactNode } from 'react'
-import { SettingsButton } from '@openatelier/settings/client/parts'
+import {
+  SettingsButton, SettingsItemButton, SettingsItemSwitch, SettingsProgressLine, SettingsSpinner,
+} from '@openatelier/settings/client/parts'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { pluginColorStyle, PluginTile } from '@openatelier/ui-brand/client/plugin-icons'
 import type { PluginJob } from '../types.ts'
 import { conditionOf, isBusy, progressWords } from './condition.ts'
 import type { PartProps } from './part-props.ts'
-import { ItemButton, ItemSwitch } from './ItemButtons.tsx'
 import { PluginMeta, SourceButtons } from './PluginMeta.tsx'
 import { isInTrouble } from './selection.ts'
 import type { ShownPlugin } from './shown-plugin.ts'
@@ -22,10 +23,10 @@ const TILE_MARKET = 48
 const COVER_GLYPH = 24
 
 /** The line at the bottom edge of a card that shows how far a job is. */
-export function ProgressLine({ job }: { readonly job: PluginJob }) {
+function ProgressLine({ job }: { readonly job: PluginJob }) {
   if (!isBusy(job) || job.phase === 'queued') return null
   const { phase, percent = 0 } = job
-  return <span className={css.progressLine} data-unknown={phase === 'downloading' ? undefined : ''}><i style={{ width: `${String(percent)}%` }} /></span>
+  return <SettingsProgressLine percent={phase === 'downloading' ? percent : undefined} />
 }
 
 /** The card itself: its name opens the plugin, and so does a press anywhere no other button is. */
@@ -58,12 +59,12 @@ function JobButton({ plugin, view, model, t }: Pick<CardProps, 'plugin' | 'view'
   if (job === undefined) return null
   if (job.phase !== 'failed') {
     return job.canCancel
-      ? <ItemButton id={plugin.id} run={model.cancel}>{t('cancel')}</ItemButton>
-      : <Icon name="spinner" size={14} className={css.spinner} />
+      ? <SettingsItemButton id={plugin.id} run={model.cancel}>{t('cancel')}</SettingsItemButton>
+      : <SettingsSpinner />
   }
   // Agreeing to commands takes seeing them, which the open plugin shows.
   const run = job.failure === 'scripts' ? model.open : model.retry
-  return <ItemButton isSoft id={plugin.id} run={run}>{t(job.kind === 'remove' ? 'retry.remove' : 'retry')}</ItemButton>
+  return <SettingsItemButton isSoft id={plugin.id} run={run}>{t(job.kind === 'remove' ? 'retry.remove' : 'retry')}</SettingsItemButton>
 }
 
 /** Whose plugin it is, under its name. */
@@ -94,11 +95,11 @@ export function InstalledCard(props: CardProps) {
       <About plugin={plugin} view={view} t={t} />
       {installed !== undefined && <footer className={css.bottom}>
         <span>{job !== undefined && isBusy(job) ? progressWords(job, t) : installed.version}</span>
-        {job === undefined && canUpdate && <ItemButton isSoft id={plugin.id} run={model.install}>{t('update')}</ItemButton>}
+        {job === undefined && canUpdate && <SettingsItemButton isSoft id={plugin.id} run={model.install}>{t('update')}</SettingsItemButton>}
         {job === undefined && !canUpdate && installed.problem?.kind === 'broken'
-          && <ItemButton isSoft id={plugin.id} run={model.startAgain}>{t('retry')}</ItemButton>}
+          && <SettingsItemButton isSoft id={plugin.id} run={model.startAgain}>{t('retry')}</SettingsItemButton>}
         <JobButton plugin={plugin} view={view} model={model} t={t} />
-        <span className={css.end}><ItemSwitch id={plugin.id} turn={model.setEnabled} label={plugin.title}
+        <span className={css.end}><SettingsItemSwitch id={plugin.id} turn={model.setEnabled} label={plugin.title}
           isOn={installed.isEnabled && !isStopped} isDisabled={isStopped || isBusy(job)} /></span>
       </footer>}
     </>}
@@ -126,15 +127,15 @@ function MarketAction({ plugin, view, model, t, isDesktop }: Omit<CardProps, 'la
   if (view.jobs.has(id)) return <JobButton plugin={plugin} view={view} model={model} t={t} />
   if (origin === undefined) return <span className={css.done} data-quiet=""><Icon name="lucide/lock" size={12} />{t('installed.readOnly')}</span>
   if (installed?.update !== undefined) {
-    return <ItemButton isSoft id={id} run={model.install} disabled={isOutOfReach} title={t('update.to', { version: installed.update })}>
-      {t('update')}</ItemButton>
+    return <SettingsItemButton isSoft id={id} run={model.install} disabled={isOutOfReach} title={t('update.to', { version: installed.update })}>
+      {t('update')}</SettingsItemButton>
   }
   if (installed !== undefined) return <span className={css.done}><Icon name="lucide/check" size={14} />{t('installed')}</span>
   if (plugin.isDesktopOnly && !isDesktop) return <span className={css.done} data-quiet="">{t('desktopOnly')}</span>
   if (offered === undefined) return <SettingsButton onClick={model.openAppUpdate}>{t('needsApp.go')}</SettingsButton>
   // What nobody checked is opened first, where that is said.
   const install = origin === 'official' ? model.install : model.open
-  return <ItemButton isSoft id={id} run={install} disabled={isOutOfReach}>{t('install')}</ItemButton>
+  return <SettingsItemButton isSoft id={id} run={install} disabled={isOutOfReach}>{t('install')}</SettingsItemButton>
 }
 
 /**

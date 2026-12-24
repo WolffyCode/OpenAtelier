@@ -87,7 +87,12 @@ export function agentEntry(
 ): AgentReport {
   const entry: AgentReport = {
     hostId: query.hostId, id: agent.id, availability: 'disabled', login: 'not-applicable',
-    suppliers: [], modes: [], defaults: startingSupplier(agent, []), inputs: { prompt: {}, mcp: {}, plugins: [] }, capabilities: [],
+    suppliers: [], modes: [], defaults: startingSupplier(agent, []), capabilities: [],
+    // What it can be given does not hang on its command, so it is told also while that is missing or being looked for.
+    inputs: {
+      prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: agent.mcpTransports, plugins: agent.pluginParts,
+      ...(agent.takesFallbackModels ? { fallbackModels: true } : {}),
+    },
   }
   if (!snapshot?.enabled) {
     return entry
@@ -120,10 +125,6 @@ export function agentEntry(
       ...startingSupplier(agent, suppliers),
       ...(defaultMode ? { modeId: defaultMode.id } : {}),
     },
-    inputs: {
-      prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: agent.mcpTransports, plugins: agent.pluginParts,
-      ...(agent.takesFallbackModels ? { fallbackModels: true } : {}),
-    },
     ...(check.personas.length > 0 ? { personas: check.personas } : {}),
     ...(check.settingsProblems.length > 0 ? { settingsProblems: check.settingsProblems } : {}),
     capabilities: isUsable ? offered : [],
@@ -135,7 +136,7 @@ const failures: Readonly<Partial<Record<OfflineReason, Unreachable>>> = {
   leaving: 'leaving', identity: 'not-ours', connection: 'failed',
 }
 
-/** The daemon cannot be reached, so nothing about the agent is known. */
+/** The daemon cannot be reached, so nothing about the agent's command is known. */
 function unreachable(agent: PaseoAgent, query: CatalogQuery, health: Health): AgentReport {
   const reason = health.state === 'offline' ? failures[health.reason] : undefined
   return {

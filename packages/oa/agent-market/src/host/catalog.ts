@@ -73,7 +73,8 @@ export class Catalog {
       return {
         id, url, kinds, isOn, edition, name: name ?? original?.name ?? url, state: listing === undefined ? unknown : known,
         ...original === undefined ? {} : { originalUrl: original.url }, ...isOut ? { failure } : {},
-        ...listing === undefined ? {} : { readAt: listing.readAt, ...listing.isPart ? {} : { count: listing.items.length } },
+        ...listing === undefined ? {} : { readAt: listing.readAt },
+        ...listing === undefined || listing.isPart ? {} : { count: listing.items.length },
       }
     })
   }

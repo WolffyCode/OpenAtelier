@@ -16,6 +16,18 @@ export { SettingsNumber, SettingsSelect, SettingsSwitch } from './controls.tsx'
 export type { SettingsNumberProps, SettingsSelectOption, SettingsSelectProps, SettingsSwitchProps } from './controls.tsx'
 export { SettingsDone, SettingsHeading, SettingsSearch, SettingsUndo } from './headings.tsx'
 export type { SettingsHeadingProps, SettingsSearchProps, SettingsUndoProps } from './headings.tsx'
+export { SettingsDialog } from './dialog.tsx'
+export type { SettingsDialogProps } from './dialog.tsx'
+export {
+  SettingsAddButton, SettingsBar, SettingsChips, SettingsFinder, SettingsItemButton, SettingsItemSwitch, SettingsItemTextButton,
+  SettingsNothing, SettingsProgressLine, SettingsRefresh, SettingsSaid, SettingsSpinner, useMinutesSince,
+} from './gallery.tsx'
+export type {
+  SettingsAddButtonProps, SettingsBarProps, SettingsChip, SettingsChipsProps, SettingsFinderProps, SettingsNothingProps,
+  SettingsRefreshProps, SettingsTab,
+} from './gallery.tsx'
+export { SettingsListEnd, SettingsTile, useListLimit } from './lazy.tsx'
+export type { ListLimit } from './lazy.tsx'
 export { SettingsQuestion } from './question.tsx'
 export type { SettingsQuestionProps } from './question.tsx'
 export { SettingsRow } from './rows.tsx'

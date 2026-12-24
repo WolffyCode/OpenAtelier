@@ -1,11 +1,14 @@
 /** Sources made up for the tests: repositories and a registry of MCP servers, served from this computer. */
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { onTestFinished } from 'vitest'
+
+/** What a test may take that starts Git many times, on a busy computer. */
+export const GIT_MS = 30_000
 
 /** @returns a folder that goes when the test ends. */
 export function scratchFolder(): string {
@@ -93,8 +96,11 @@ export async function openShop(): Promise<Shop> {
   const shop: Shop = {
     url: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`, requests, servers: [], pageSize: 100, isDown: false,
     repository(name, files) {
-      const work = scratchFolder()
+      const work = join(root, name)
+      rmSync(work, { recursive: true, force: true })
+      mkdirSync(work)
       git(work, 'init', '--quiet', '--initial-branch=main')
+      appendFileSync(join(work, '.git', 'config'), '[uploadpack]\n\tallowFilter = true\n\tallowAnySHA1InWant = true\n')
       for (const [path, content] of Object.entries(files)) {
         const target = join(work, path)
         mkdirSync(dirname(target), { recursive: true })
@@ -103,11 +109,6 @@ export async function openShop(): Promise<Shop> {
       }
       git(work, 'add', '--all', '--force')
       git(work, 'commit', '--quiet', '--message=x')
-      const bare = join(root, name)
-      rmSync(bare, { recursive: true, force: true })
-      git(work, 'clone', '--quiet', '--bare', work, bare)
-      git(bare, 'config', 'uploadpack.allowFilter', 'true')
-      git(bare, 'config', 'uploadpack.allowAnySHA1InWant', 'true')
       return git(work, 'rev-parse', 'HEAD')
     },
   }

@@ -39,7 +39,16 @@ const MIN_INTERVAL_MS = 1000
 /** Where things come from and how much is fetched. */
 export interface Config {
   /** The sources the application comes with. The user may change, turn off and remove them. */
-  sources: { id: string; name: string | Record<string, string>; url: string; kinds: (typeof MARKET_KINDS[number])[] }[]
+  sources: {
+    /** Tells it from the others; stays the same when its address changes. */
+    id: string
+    /** Its name: one text, or one per language with `en`. */
+    name: string | Record<string, string>
+    /** The address of the repository or registry. */
+    url: string
+    /** What is taken from it. */
+    kinds: (typeof MARKET_KINDS[number])[]
+  }[]
   /** Milliseconds after which a source is read again. */
   refreshMs: number
   /** The most bytes fetched for one plugin, skill or listing. */
@@ -123,7 +132,10 @@ export default class AgentMarketService extends TypertRemoteService {
     return this.of(hostId).follow(signal)
   }
 
-  /** Read the sources again because the user asked. @param hostId - the Host. */
+  /**
+   * Read the sources again because the user asked.
+   * @param hostId - the Host.
+   */
   @Remote
   async check(hostId: HostId): Promise<void> {
     await this.of(hostId).check(true)
@@ -167,7 +179,12 @@ export default class AgentMarketService extends TypertRemoteService {
     return await this.of(hostId).picture(sourceId, id, signal) ?? null
   }
 
-  /** Fetch and add an item. @param hostId - the Host. @param sourceId - its source. @param id - the item. */
+  /**
+   * Fetch and add an item.
+   * @param hostId - the Host.
+   * @param sourceId - its source.
+   * @param id - the item.
+   */
   @Remote
   add(hostId: HostId, sourceId: string, id: string): Promise<void> {
     this.of(hostId).add(sourceId, id)
@@ -186,14 +203,22 @@ export default class AgentMarketService extends TypertRemoteService {
     return Promise.resolve()
   }
 
-  /** Try a failed job again. @param hostId - the Host. @param id - the job. */
+  /**
+   * Try a failed job again.
+   * @param hostId - the Host.
+   * @param id - the job.
+   */
   @Remote
   retry(hostId: HostId, id: string): Promise<void> {
     this.of(hostId).retry(id)
     return Promise.resolve()
   }
 
-  /** Give up a job, or put a failed one away. @param hostId - the Host. @param id - the job. */
+  /**
+   * Give up a job, or put a failed one away.
+   * @param hostId - the Host.
+   * @param id - the job.
+   */
   @Remote
   cancel(hostId: HostId, id: string): Promise<void> {
     this.of(hostId).cancel(id)
@@ -212,25 +237,42 @@ export default class AgentMarketService extends TypertRemoteService {
     return this.of(hostId).saveSource(input, signal)
   }
 
-  /** Forget a source. @param hostId - the Host. @param id - the source. */
+  /**
+   * Forget a source.
+   * @param hostId - the Host.
+   * @param id - the source.
+   */
   @Remote
   async removeSource(hostId: HostId, id: string): Promise<void> {
     await this.of(hostId).removeSource(id)
   }
 
-  /** Put one of the application's sources back. @param hostId - the Host. @param id - the source. */
+  /**
+   * Put one of the application's sources back.
+   * @param hostId - the Host.
+   * @param id - the source.
+   */
   @Remote
   async restoreSource(hostId: HostId, id: string): Promise<void> {
     await this.of(hostId).restoreSource(id)
   }
 
-  /** List a source or not. @param hostId - the Host. @param id - the source. @param isOn - whether it is listed. */
+  /**
+   * List a source or not.
+   * @param hostId - the Host.
+   * @param id - the source.
+   * @param isOn - whether it is listed.
+   */
   @Remote
   async turnSource(hostId: HostId, id: string, isOn: boolean): Promise<void> {
     await this.of(hostId).turnSource(id, isOn)
   }
 
-  /** Put the sources in an order. @param hostId - the Host. @param ids - the sources. */
+  /**
+   * Put the sources in an order.
+   * @param hostId - the Host.
+   * @param ids - the sources.
+   */
   @Remote
   async orderSources(hostId: HostId, ids: readonly string[]): Promise<void> {
     await this.of(hostId).orderSources(ids)

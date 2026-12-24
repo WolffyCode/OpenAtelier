@@ -182,9 +182,6 @@ const zh = {
   'ending.goOn': '接着写',
   'ending.compact': '压缩',
   'ending.continue': '继续',
-  'extension.unreadable': '这个目录里没有能用的插件包',
-  'extension.changed': '它的内容刚刚变了，重新看一遍再添加',
-  'extension.badServer': '名字只能用字母、数字、- 和 _，不能重名；命令或网址要填完整',
   'permission.read': '要读这个文件吗？',
   'permission.search': '要搜索吗？',
   'permission.fetch': '要打开这个网址吗？',
@@ -383,9 +380,6 @@ const en: Record<AgentSessionsKey, string> = {
   'ending.goOn': 'Go on writing',
   'ending.compact': 'Compact',
   'ending.continue': 'Continue',
-  'extension.unreadable': 'There is no usable plugin package in this directory',
-  'extension.changed': 'Its contents changed just now. Look inside again before you add it',
-  'extension.badServer': 'A name takes letters, digits, - and _ and is used once; the command or address must be complete',
   'permission.read': 'Read this file?',
   'permission.search': 'Run this search?',
   'permission.fetch': 'Open this address?',
@@ -593,9 +587,6 @@ const ja: Record<AgentSessionsKey, string> = {
   'ending.goOn': '続きを書く',
   'ending.compact': '圧縮',
   'ending.continue': '続けて',
-  'extension.unreadable': 'このディレクトリに使えるプラグインはありません',
-  'extension.changed': '内容が変わりました。もう一度中身を確認してから追加してください',
-  'extension.badServer': '名前には英数字、-、_ を使い、重複はできません。コマンドまたはアドレスは完全に入力してください',
 }
 
 const es: Record<AgentSessionsKey, string> = {
@@ -791,9 +782,6 @@ const es: Record<AgentSessionsKey, string> = {
   'ending.goOn': 'Seguir escribiendo',
   'ending.compact': 'Compactar',
   'ending.continue': 'Continúa',
-  'extension.unreadable': 'No hay ningún complemento utilizable en este directorio',
-  'extension.changed': 'Su contenido acaba de cambiar. Vuelve a verlo antes de añadirlo',
-  'extension.badServer': 'El nombre admite letras, dígitos, - y _ y no se repite; el comando o la dirección deben estar completos',
 }
 
 const fr: Record<AgentSessionsKey, string> = {
@@ -989,9 +977,6 @@ const fr: Record<AgentSessionsKey, string> = {
   'ending.goOn': 'Continuer à écrire',
   'ending.compact': 'Compacter',
   'ending.continue': 'Continue',
-  'extension.unreadable': 'Ce dossier ne contient aucun plugin utilisable',
-  'extension.changed': 'Son contenu vient de changer. Regardez-le à nouveau avant de l’ajouter',
-  'extension.badServer': 'Le nom accepte lettres, chiffres, - et _ et est unique ; la commande ou l’adresse doit être complète',
 }
 
 const de: Record<AgentSessionsKey, string> = {
@@ -1187,9 +1172,6 @@ const de: Record<AgentSessionsKey, string> = {
   'ending.goOn': 'Weiterschreiben',
   'ending.compact': 'Verdichten',
   'ending.continue': 'Weiter',
-  'extension.unreadable': 'In diesem Verzeichnis ist kein verwendbares Plugin',
-  'extension.changed': 'Der Inhalt hat sich gerade geändert. Sieh ihn dir vor dem Hinzufügen noch einmal an',
-  'extension.badServer': 'Der Name besteht aus Buchstaben, Ziffern, - und _ und ist eindeutig; Befehl oder Adresse müssen vollständig sein',
 }
 
 const ru: Record<AgentSessionsKey, string> = {
@@ -1385,9 +1367,6 @@ const ru: Record<AgentSessionsKey, string> = {
   'ending.goOn': 'Писать дальше',
   'ending.compact': 'Сжать',
   'ending.continue': 'Продолжай',
-  'extension.unreadable': 'В этом каталоге нет пригодного плагина',
-  'extension.changed': 'Его содержимое только что изменилось. Посмотрите ещё раз, прежде чем добавлять',
-  'extension.badServer': 'В имени допустимы буквы, цифры, - и _, без повторов; команда или адрес должны быть полными',
 }
 
 const pt: Record<AgentSessionsKey, string> = {
@@ -1583,9 +1562,6 @@ const pt: Record<AgentSessionsKey, string> = {
   'ending.goOn': 'Continuar escrevendo',
   'ending.compact': 'Compactar',
   'ending.continue': 'Continue',
-  'extension.unreadable': 'Não há plugin utilizável neste diretório',
-  'extension.changed': 'O conteúdo acabou de mudar. Veja de novo antes de adicionar',
-  'extension.badServer': 'O nome aceita letras, dígitos, - e _ e não se repete; o comando ou endereço deve estar completo',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {

@@ -25,13 +25,10 @@ import { ownCommands } from './directory/actions.ts'
 import { AgentDrafts } from './directory/drafts.ts'
 import { follow } from './directory/follow.ts'
 import { explained, problemOf } from './errors.ts'
-import { ExtensionsSection, type ExtensionsInjected } from './extensions/ExtensionsSection.tsx'
-import { extensionDictionaries, EXTENSIONS_NS } from './extensions/locales.ts'
 import { modeDictionaries, MODES_NS } from './modes/locales.ts'
 import { modeWords } from './modes/words.ts'
 import { switchDictionaries, SWITCHES_NS } from './switches/locales.ts'
 import { switchWords } from './switches/words.ts'
-import { Extensions } from './extensions/store.ts'
 import { dictionaries, NS, type AgentSessionsKey } from './locales.ts'
 import { NoticeRow, OpenParent } from './notice/NoticeRow.tsx'
 import { noticeDefinition } from './notice/notice.ts'
@@ -72,9 +69,6 @@ const TASK_CALL_PRIORITY = -1
 /** Before DSH's own row of what began a turn. */
 const TASK_TRIGGER_PRIORITY = -1
 
-/** Id of the settings page. */
-const EXTENSIONS_SECTION = 'agent-extensions'
-
 /**
  * Mount the directory's Remote services and offer its Sessions to the conversation interface.
  * @param ctx - browser plugin scope.
@@ -83,7 +77,6 @@ const EXTENSIONS_SECTION = 'agent-extensions'
 export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const unmount = await ctx.remote.$mount(remote)
   ctx.effect(() => ctx.locale.register(NS, dictionaries), 'agent-sessions: dictionaries')
-  ctx.effect(() => ctx.locale.register(EXTENSIONS_NS, extensionDictionaries), 'agent-sessions: extension dictionaries')
   ctx.effect(() => ctx.locale.register(MODES_NS, modeDictionaries), 'agent-sessions: mode dictionaries')
   ctx.effect(() => ctx.locale.register(SWITCHES_NS, switchDictionaries), 'agent-sessions: switch dictionaries')
   ctx.effect(() => ctx.locale.register(PILLS_NS, pillDictionaries), 'agent-sessions: pill dictionaries')
@@ -97,7 +90,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     name: 'conversation.chat.inherited-history.actions', id: 'agent-original', order: 0, locale: NS, inject: (): NoticeInjected => ({ show }),
   }, OpenParent))
   ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({ name: 'tool.call.toolview', key: PLAN_CALL, locale: NS }, PlanCall))
-  ctx.inject(['remote.oaAgentCatalog', 'remote.oaSessionIndex', 'remote.oaConversation', 'remote.oaAgentExtensions'], (scope) => {
+  ctx.inject(['remote.oaAgentCatalog', 'remote.oaSessionIndex', 'remote.oaConversation'], (scope) => {
     const hostId = scope.hosts.local
     const agents = createSnapshotStore<readonly AgentEntry[]>([])
     let listed: readonly SessionEntry[] = []
@@ -324,20 +317,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         update()
       },
     }), 'agent-sessions: index')
-    const extensions = new Extensions(scope, hostId, translate)
-    scope.effect(() => extensions.follow(), 'agent-sessions: extensions')
-    const extensionWords = scope.locale.bind(EXTENSIONS_NS)
-    scope.slots.inject('settings.section', () => scope.slots.register({
-      name: 'settings.section', id: EXTENSIONS_SECTION, order: 22, label: () => extensionWords('nav'), locale: EXTENSIONS_NS,
-      inject: (): ExtensionsInjected => ({
-        hooks: { extensions: extensions.state, agents, canPick }, actions: extensions,
-        pickDirectory: () => pickFolder({
-          title: extensionWords('plugins.pickTitle'), confirmLabel: extensionWords('plugins.pickConfirm'), rememberKey: 'agent-plugin',
-        }),
-      }),
-    }, ExtensionsSection))
     scope.inject(['settingsPanel'], (settings) => {
-      const pages = { plugins: SETTINGS_PAGES.agentPluginsInstalled, memory: SETTINGS_PAGES.models } as const
+      const pages = { plugins: SETTINGS_PAGES.agentMarketInstalled, memory: SETTINGS_PAGES.models } as const
       for (const action of ['plugins', 'memory'] as const) {
         settings.effect(() => sessions.commands.register(action, () => { settings.settingsPanel.open(pages[action]) }),
           `agent-sessions: ${action} command`)

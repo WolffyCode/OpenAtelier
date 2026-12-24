@@ -56,6 +56,7 @@ OpenAtelier 桌面端使用私有包管理应用身份、界面品牌和 agent �
 | [`chat-agent-sessions`](chat-agent-sessions/README.zh.md) | 用同一套对话界面显示 agent 目录里的对话，提供 `ctx.agentSessions`。 |
 | [`chat-content-embedded`](chat-content-embedded/README.zh.md) | 画 DSH 对话正文，转换会话 id。 |
 | [`plugin-market`](plugin-market/README.zh.md) | 找、装、更新界面插件，填好设置里它们的两页。 |
+| [`agent-market`](agent-market/README.zh.md) | 列出给 agent 用的 skills、MCP 服务器和插件，拉取它们，并画设置里的那一页。 |
 | [`chat-cards`](chat-cards/README.zh.md) | 把命令输出和约定的代码围栏画成卡片，提供 `ctx.chatCards`。 |
 | [`dsh-open-bridge`](dsh-open-bridge/README.zh.md) | 接住 DSH 右栏的打开请求。 |
 

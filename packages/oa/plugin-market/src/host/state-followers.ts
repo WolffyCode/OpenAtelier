@@ -40,7 +40,10 @@ class Follower<State extends object> {
 export class StateFollowers<State extends object> {
   private readonly followers = new Set<Follower<State>>()
 
-  /** @param change - the parts that changed. */
+  /**
+   * Give every reader a change.
+   * @param change - the parts that changed.
+   */
   push(change: Partial<State>): void {
     for (const follower of this.followers) follower.push(change)
   }

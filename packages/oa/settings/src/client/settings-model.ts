@@ -306,7 +306,7 @@ export class SettingsModel {
       path: current === undefined || top === undefined ? [] : this.path(current, top),
       pageId: current?.id ?? this.pageId,
       hostId: this.shownHostId(),
-      isUnderPage: current?.parent !== undefined,
+      isUnderPage: current?.parent !== undefined && !(current.isTab === true && current.isUnlisted === true),
       ...waiting === undefined ? {} : { mark: waiting.label() },
       ...this.askedRow === undefined ? {} : { askedRow: this.askedRow },
     }

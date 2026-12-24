@@ -1,10 +1,11 @@
 /** The two pages of the interface plugins: what is installed, and the market. */
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SETTINGS_PAGES } from '@openatelier/settings/client/contract'
-import { SettingsButton, SettingsHeading, SettingsNotice, SettingsSelect } from '@openatelier/settings/client/parts'
-import { Icon } from '@openatelier/ui-brand/client/icons'
-import { LazyTile, ListEnd } from './LazyTile.tsx'
+import {
+  SettingsButton, SettingsChips, SettingsFinder, SettingsHeading, SettingsListEnd, SettingsNothing, SettingsNotice, SettingsSaid,
+  SettingsSelect, SettingsTile, useListLimit, type ListLimit,
+} from '@openatelier/settings/client/parts'
 import { ListsDialog } from './ListsDialog.tsx'
 import type { MarketModel, MarketView } from './market-model.ts'
 import { PageBar } from './PageBar.tsx'
@@ -30,73 +31,20 @@ function Placeholders({ isTall }: { readonly isTall: boolean }) {
   </div>
 }
 
-/** A field that finds by typing; Escape empties it before it closes anything. */
-function Find({ label, query, onChange, children }: {
-  readonly label: string
-  readonly query: string
-  readonly onChange: (query: string) => void
-  readonly children?: ReactNode
-}) {
-  return <div className={css.finder}>
-    <label><Icon name="lucide/search" size={16} />
-      <input type="text" role="searchbox" aria-label={label} placeholder={label} value={query} spellCheck={false}
-        onChange={(event) => { onChange(event.target.value) }} onKeyDown={(event) => {
-          if (event.key !== 'Escape' || query === '' || event.nativeEvent.isComposing) return
-          event.preventDefault()
-          onChange('')
-        }} /></label>
-    {children}
-  </div>
-}
-
-/** One part of a list, as its button says it. */
-interface PartChoice<Part extends string> {
-  readonly value: Part
-  readonly label: string
-  readonly count?: number
-}
-
-function Parts<Part extends string>({ parts, shown, onPick }: {
-  readonly parts: readonly PartChoice<Part>[]
-  readonly shown: Part
-  readonly onPick: (part: Part) => void
-}) {
-  return <div className={css.parts} role="radiogroup">
-    {parts.map(({ value, label, count }) => <button key={value} type="button" role="radio" aria-checked={value === shown}
-      onClick={() => { onPick(value) }}>{label}{count !== undefined && <small>{count}</small>}</button>)}
-  </div>
-}
-
-function Nothing({ title, isSmall = false, children, icon }: {
-  readonly title: string
-  readonly isSmall?: boolean
-  readonly icon: 'lucide/search' | 'lucide/puzzle'
-  readonly children?: ReactNode
-}) {
-  return <div className={css.nothing} data-small={isSmall ? '' : undefined}><Icon name={icon} size={28} /><b>{title}</b>{children}</div>
-}
-
 /** What narrows a list, and how much of it is shown. */
-interface Narrowing<Part extends string> {
+interface Narrowing<Part extends string> extends ListLimit {
   readonly query: string
   readonly part: Part
-  readonly limit: number
   readonly find: (query: string) => void
   readonly pick: (part: Part) => void
-  readonly more: () => void
-  /** Show the list from its top again, after something else changed what is in it. */
-  readonly restart: () => void
 }
 
 /** What is typed or picked starts the list over, from its top. */
 function useNarrowing<Part extends string>(everything: Part, first: number): Narrowing<Part> {
   const [query, setQuery] = useState('')
   const [part, setPart] = useState<Part>(everything)
-  const [limit, setLimit] = useState(first)
-  const restart = useCallback((): void => {
-    setLimit(first)
-    document.querySelector('[data-oa-settings-page]')?.scrollTo({ top: 0 })
-  }, [first])
+  const list = useListLimit(first, NEXT_LOT)
+  const { restart } = list
   const find = useCallback((next: string): void => {
     setQuery(next)
     restart()
@@ -105,8 +53,7 @@ function useNarrowing<Part extends string>(everything: Part, first: number): Nar
     setPart(next)
     restart()
   }, [restart])
-  const more = useCallback((): void => { setLimit(before => before + NEXT_LOT) }, [])
-  return { query, part, limit, find, pick, more, restart }
+  return { ...list, query, part, find, pick }
 }
 
 function InstalledList(parts: PartProps & { readonly openPage: (pageId: string) => void }) {
@@ -121,22 +68,22 @@ function InstalledList(parts: PartProps & { readonly openPage: (pageId: string) 
   const systemRoom = Math.max(0, limit - user.length)
   const hasNoUserPlugins = userCount === 0 && part !== 'system' && query.trim() === ''
   const cards = (plugins: readonly ShownPlugin[]) => <div className={css.grid}>
-    {plugins.map(plugin => <LazyTile key={plugin.id} className={css.tile}><InstalledCard {...parts} plugin={plugin} /></LazyTile>)}
+    {plugins.map(plugin => <SettingsTile key={plugin.id}><InstalledCard {...parts} plugin={plugin} /></SettingsTile>)}
   </div>
   return <>
-    <Find label={t('find.installed')} query={query} onChange={find} />
-    <Parts parts={INSTALLED_PARTS.map(value => ({ value, label: t(`part.${value}`), count: counts[value] }))} shown={part} onPick={pick} />
+    <SettingsFinder label={t('find.installed')} query={query} onChange={find} />
+    <SettingsChips chips={INSTALLED_PARTS.map(value => ({ value, label: t(`part.${value}`), count: counts[value] }))} shown={part} onPick={pick} />
     {(user.length > 0 || hasNoUserPlugins) && <SettingsHeading title={t('part.user')} note={t('count', { count: user.length })} />}
     {user.length > 0 && cards(user.slice(0, limit))}
-    {hasNoUserPlugins && <Nothing isSmall icon="lucide/puzzle" title={t('none.installed')}>
+    {hasNoUserPlugins && <SettingsNothing isSmall icon="lucide/puzzle" title={t('none.installed')}>
       <SettingsButton isPrimary onClick={goToMarket}>{t('none.installed.go')}</SettingsButton>
-    </Nothing>}
+    </SettingsNothing>}
     {system.length > 0 && systemRoom > 0 && <>
       <SettingsHeading title={t('part.system')} note={t('count', { count: system.length })} />
       {cards(system.slice(0, systemRoom))}
     </>}
-    {user.length + system.length > limit && <ListEnd key={limit} onNear={more}><Placeholders isTall={false} /></ListEnd>}
-    {user.length + system.length === 0 && !hasNoUserPlugins && <Nothing icon="lucide/search" title={t('none.found', { query: query.trim() })} />}
+    {user.length + system.length > limit && <SettingsListEnd key={limit} onNear={more}><Placeholders isTall={false} /></SettingsListEnd>}
+    {user.length + system.length === 0 && !hasNoUserPlugins && <SettingsNothing icon="lucide/search" title={t('none.found', { query: query.trim() })} />}
   </>
 }
 
@@ -175,19 +122,19 @@ function MarketList(parts: PartProps) {
   if (isFetching) return <><Placeholders isTall /><Placeholders isTall /></>
   return <>
     <ListNotice {...parts} />
-    <Find label={t('find.market')} query={query} onChange={find}>
+    <SettingsFinder label={t('find.market')} query={query} onChange={find}>
       <span className={css.order}><SettingsSelect label={t('order')} value={order} options={orders} onPick={reorder} /></span>
-    </Find>
-    <Parts parts={choices} shown={part} onPick={pick} />
+    </SettingsFinder>
+    <SettingsChips chips={choices} shown={part} onPick={pick} />
     {rows.length === 0
-      ? <Nothing icon="lucide/search" title={nothing} />
+      ? <SettingsNothing icon="lucide/search" title={nothing} />
       : <SettingsHeading title={heading()} note={t('count', { count: rows.length })} />}
     <div className={css.grid}>
       {rows.slice(0, limit).map(plugin => (
-        <LazyTile key={plugin.id} className={css.tile}><MarketCard {...parts} plugin={plugin} /></LazyTile>
+        <SettingsTile key={plugin.id}><MarketCard {...parts} plugin={plugin} /></SettingsTile>
       ))}
     </div>
-    {rows.length > limit && <ListEnd key={limit} onNear={more}><Placeholders isTall /></ListEnd>}
+    {rows.length > limit && <SettingsListEnd key={limit} onNear={more}><Placeholders isTall /></SettingsListEnd>}
   </>
 }
 
@@ -210,7 +157,7 @@ function Overlays({ parts, hasPage, openPage }: {
     {openedPackage !== undefined && openedPackage.plugin === undefined && <NoPluginDialog model={model} t={t} />}
     {removing !== undefined && <RemoveQuestion removing={removing} model={model} t={t} />}
     {areListsOpen && <ListsDialog view={view} model={model} t={t} />}
-    {said !== undefined && <div className={css.said} role="status">{said}</div>}
+    {said !== undefined && <SettingsSaid>{said}</SettingsSaid>}
   </>
 }
 

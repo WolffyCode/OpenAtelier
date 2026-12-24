@@ -1,5 +1,5 @@
 /** Reads what a source has, whatever kind of source it is. @module */
-import type { MarketFailure, MarketKind } from '../types.ts'
+import { MARKET_KINDS, type MarketFailure, type MarketKind } from '../types.ts'
 import { failureOf, MarketError } from './failures.ts'
 import type { Repositories } from './git.ts'
 import type { ListedItem, Listing } from './listing.ts'
@@ -86,6 +86,21 @@ export class SourceReader {
         isPart: kinds.includes('mcp'), ...commit === undefined ? {} : { commit },
       },
     }
+  }
+
+  /**
+   * Look for the kinds nobody asked for at an address that has none of the wanted ones, such as a repository taken for a
+   * registry.
+   * @param source - its address and what was wanted.
+   * @param error - why it could not be read.
+   * @param signal - ends the looking.
+   * @returns the kinds it has; none when it did not answer at all.
+   */
+  async others({ url, kinds }: SourceAddress, error: unknown, signal: AbortSignal): Promise<readonly MarketKind[]> {
+    const unwanted = MARKET_KINDS.filter(kind => !kinds.includes(kind))
+    if (unwanted.length === 0 || !IS_ANSWER.has(failureOf(error).failure)) return []
+    const read = await attempt(this.read({ url, kinds: unwanted }, undefined, signal))
+    return 'value' in read ? read.value.found : []
   }
 
   private async repository(url: string, before: Listing | undefined, signal: AbortSignal): Promise<RepositoryListing & { commit: string }> {

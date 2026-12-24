@@ -211,6 +211,8 @@ export class AgentMarket {
         if (missing.length > 0) return { kind: 'lacks', missing, found }
         await catalog.take(id, listing)
       } catch (error) {
+        const found = await reader.others({ url, kinds }, error, signal)
+        if (found.length > 0) return { kind: 'lacks', missing: kinds, found }
         return { kind: 'unreadable', failure: failureOf(error).failure }
       }
     }

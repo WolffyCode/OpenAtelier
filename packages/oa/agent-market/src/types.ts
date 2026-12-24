@@ -146,6 +146,6 @@ export type SourceResult =
  * @param item - what is added.
  * @returns the job's id.
  */
-export function jobIdOf({ sourceId, id }: Pick<MarketItem, 'sourceId' | 'id'>): string {
-  return `${sourceId}/${id}`
+export function jobIdOf(item: Pick<MarketItem, 'sourceId' | 'id'>): string {
+  return `${item.sourceId}/${item.id}`
 }

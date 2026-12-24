@@ -3,9 +3,9 @@ import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { MarketKind } from '../src/types.ts'
 import { never, openMarket, plugins, settled, told } from './open-market.ts'
-import { openShop, registryEntry, scratchFolder, skillText } from './shop.ts'
+import { GIT_MS, openShop, registryEntry, scratchFolder, skillText } from './shop.ts'
 
-it('lists what sources of each kind have, and leaves out what cannot be fetched or used', async () => {
+it('lists what sources of each kind have, and leaves out what cannot be fetched or used', { timeout: GIT_MS }, async () => {
   const shop = await openShop()
   const commit = shop.repository('claude', plugins())
   shop.repository('codex', {
@@ -68,7 +68,7 @@ it('keeps the last listing while a source is out of reach, also over a restart',
   expect((await opened.added()).plugins).toMatchObject([{ name: 'kit' }])
 })
 
-it('adds, changes, orders, turns off and removes sources, and keeps none that has not what is wanted', async () => {
+it('adds, changes, orders, turns off and removes sources, and keeps none that has not what is wanted', { timeout: GIT_MS }, async () => {
   const shop = await openShop()
   shop.repository('claude', plugins())
   shop.repository('team', { ...plugins(), 'skills/pdf/SKILL.md': skillText('pdf') })
@@ -83,6 +83,8 @@ it('adds, changes, orders, turns off and removes sources, and keeps none that ha
   expect(await save(`${shop.url}/git/nothing`, ['plugin'])).toEqual({ kind: 'unreadable', failure: 'not-found' })
   expect(await save(`${shop.url}/git/empty`, ['plugin'])).toEqual({ kind: 'unreadable', failure: 'unusable' })
   expect(await save(`${shop.url}/git/team`, ['skill', 'mcp', 'plugin'])).toEqual({ kind: 'lacks', missing: ['mcp'], found: ['plugin', 'skill'] })
+  // Also where nothing of the wanted kind is looked for in the same way.
+  expect(await save(`${shop.url}/git/team`, ['mcp'])).toEqual({ kind: 'lacks', missing: ['mcp'], found: ['plugin', 'skill'] })
   expect((await told(state)).sources).toHaveLength(2)
   // Only what is wanted of it is listed.
   expect(await save(`${shop.url}/git/team`, ['skill'])).toEqual({ kind: 'saved' })

@@ -13,7 +13,7 @@ import { DirectoryHost } from '../../../agent-directory/src/directory.ts'
 import { EarlierTexts } from '../../../agent-directory/src/earlier-texts.ts'
 import { ExtensionStore } from '../../../agent-directory/src/extension-store.ts'
 import { Extensions } from '../../../agent-directory/src/extensions.ts'
-import { PluginCopies } from '../../../agent-directory/src/plugin-copies.ts'
+import { PluginCopies, SkillCopies } from '../../../agent-directory/src/plugin-copies.ts'
 import { memorySecrets } from '../../../agent-directory/tests/support/extensions.ts'
 import { IndexStore } from '../../../agent-directory/src/index-store.ts'
 import { Roster } from '../../../agent-directory/src/roster.ts'
@@ -145,7 +145,8 @@ export async function start(run: Run, entry: RelayEntry, secrets = memorySecrets
   const earlier = new EarlierTexts(join(paths.index, 'earlier'))
   const extensionStore = await ExtensionStore.open(paths.index)
   const copies = new PluginCopies(join(paths.index, 'plugins'))
-  const extensions = new Extensions(extensionStore, secrets, copies, earlier)
+  const skills = new SkillCopies(join(paths.index, 'skills'))
+  const extensions = new Extensions(extensionStore, secrets, copies, skills, earlier)
   const options = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000, resources: extensions }
   const { ANTHROPIC_BASE_URL: baseUrl = '', ANTHROPIC_AUTH_TOKEN: key = '' } = entry.env
   const relay = { id: supplierId, label: 'Relay', baseUrl, credential: 'RELAY_KEY', models: relayModels(entry) }

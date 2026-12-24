@@ -43,7 +43,10 @@ export class JobQueue<Kind extends string, Failure extends string> {
    */
   constructor(private readonly changed: () => void, private readonly failureOf: FailureOf<Failure>) {}
 
-  /** @returns the jobs, failed ones included, in the order they were asked for. */
+  /**
+   * List the jobs.
+   * @returns the jobs, failed ones included, in the order they were asked for.
+   */
   list(): readonly QueuedJob<Kind, Failure>[] {
     return [...this.entries.values()].map(entry => entry.shown)
   }
@@ -74,7 +77,10 @@ export class JobQueue<Kind extends string, Failure extends string> {
     if (entry?.shown.phase === 'failed') this.add(id, entry.shown.kind, entry.run, approvesScripts)
   }
 
-  /** Give up a job that waits, runs or failed. @param id - the plugin. */
+  /**
+   * Give up a job that waits, runs or failed.
+   * @param id - the plugin.
+   */
   cancel(id: string): void {
     const entry = this.entries.get(id)
     if (entry === undefined || !entry.shown.canCancel && entry.shown.phase !== 'failed') return

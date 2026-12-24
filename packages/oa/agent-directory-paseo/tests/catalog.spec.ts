@@ -74,14 +74,15 @@ function phases(probes: [string, number, 'start' | 'finish'][]) {
   })
 }
 
-const nothing = { prompt: {}, mcp: {}, plugins: [] }
+// Told also while the command is missing, so that it can be said what the agent takes.
+const inputs = { prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: {}, plugins: [] }
 
 test('a ready, signed-in agent offers selectable models and modes, of which planning is none', async () => {
   const { stream, first, calls } = await follow()
   assert.equal(first.kind, 'baseline')
   assert.deepEqual(entryOf(first), {
     hostId, id: scripted.id, availability: 'loading', login: 'checking',
-    suppliers: [], modes: [], defaults: { isSupplierSet: false }, inputs: nothing, capabilities: [],
+    suppliers: [], modes: [], defaults: { isSupplierSet: false }, inputs, capabilities: [],
   })
   const installed = entryOf(await next(stream))
   assert.equal(installed.availability, 'ready')
@@ -98,7 +99,7 @@ test('a ready, signed-in agent offers selectable models and modes, of which plan
       { id: 'default', label: 'Always Ask', description: 'Ask first', standing: { level: 'ask-always', practice: 'asks-before-changes' }, unattended: false },
     ],
     defaults: { supplierId: 'official', isSupplierSet: false, modeId: 'default' },
-    inputs: { prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: {}, plugins: [] },
+    inputs,
     capabilities: ['create', 'fork', 'carry-in', ...onceCreated],
   })
   assert.deepEqual(calls.getProvidersSnapshot.mock.calls, [[{}], [{ cwd }]])
@@ -322,7 +323,7 @@ test('a lost lease reports the agent unreachable, then a new lease resumes with 
   assert.equal(lost.kind, 'upsert')
   assert.deepEqual(entryOf(lost), {
     hostId, id: scripted.id, availability: 'unreachable', login: 'unknown',
-    suppliers: [], modes: [], defaults: { isSupplierSet: false }, inputs: nothing, capabilities: [],
+    suppliers: [], modes: [], defaults: { isSupplierSet: false }, inputs, capabilities: [],
   })
   assert.equal(leases[0]!.released, 1)
   assert.equal(listeners.size, 0)

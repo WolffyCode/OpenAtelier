@@ -22,9 +22,9 @@ const PAGES: readonly (Named<SettingsTopPage> | Named<SettingsSubPage>)[] = [
   { id: SETTINGS_PAGES.terminal, group: 'components', look: { plugin: '@openatelier/component-terminal' }, name: 'page.terminal' },
   { id: SETTINGS_PAGES.hostOverview, group: 'host', look: { icon: 'lucide/activity' }, name: 'page.hostOverview' },
   { id: SETTINGS_PAGES.models, group: 'host', look: { icon: 'lucide/cpu' }, name: 'page.models' },
-  { id: SETTINGS_PAGES.agentPlugins, group: 'host', look: { icon: 'lucide/bot' }, name: 'page.agentPlugins', opensFirstChild: true },
-  { id: SETTINGS_PAGES.agentPluginsInstalled, parent: SETTINGS_PAGES.agentPlugins, name: 'page.installed' },
-  { id: SETTINGS_PAGES.agentPluginsMarket, parent: SETTINGS_PAGES.agentPlugins, name: 'page.market' },
+  { id: SETTINGS_PAGES.agentMarket, group: 'host', look: { icon: 'lucide/bot' }, name: 'page.agentMarket' },
+  { id: SETTINGS_PAGES.agentMarketInstalled, parent: SETTINGS_PAGES.agentMarket, isUnlisted: true, isTab: true, name: 'page.installed' },
+  { id: SETTINGS_PAGES.agentAbilities, group: 'host', look: { icon: 'lucide/sliders-horizontal' }, name: 'page.agentAbilities' },
 ]
 
 /**

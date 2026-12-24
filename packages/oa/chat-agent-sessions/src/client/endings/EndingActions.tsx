@@ -4,7 +4,7 @@ import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@dee
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentEntry, SessionEntry } from '@openatelier/agent-contracts/public'
 import { canGoOnFrom } from '../directory/origins.ts'
-import { useAction } from '../extensions/action.tsx'
+import { useAction } from '../action.tsx'
 import { isTaskSession } from '../tasks/tasks.ts'
 
 /** What the user can do about the way a turn ended. */

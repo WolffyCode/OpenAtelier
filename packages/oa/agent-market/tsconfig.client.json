@@ -57,6 +57,12 @@
       "path": "../canvas/tsconfig.client.json"
     },
     {
+      "path": "../chat-agent-sessions"
+    },
+    {
+      "path": "../agent-directory"
+    },
+    {
       "path": "../file-picker/tsconfig.contract.json"
     },
     {

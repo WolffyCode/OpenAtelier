@@ -140,6 +140,8 @@ export interface AgentInputs {
   readonly images?: { readonly mediaTypes: readonly string[]; readonly maxCount: number; readonly maxBytes: number }
   /** Transports of MCP servers a new Session can be given. */
   readonly mcp: { readonly stdio?: boolean; readonly http?: boolean; readonly sse?: boolean }
+  /** Whether a new Session can be given single skills OpenAtelier keeps. No provider does so yet. */
+  readonly skills?: true
   /** Parts of an agent plugin the agent takes, with the reason for each one it does not. */
   readonly plugins: readonly PartSupport[]
   /** Whether a new Session can be given models to go on with while its own is busy or unavailable. */
