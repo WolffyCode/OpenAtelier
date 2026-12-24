@@ -11,6 +11,7 @@ import type {
 } from '@openatelier/agent-contracts/public'
 import type {
   AgentExtensions, ExtensionState, McpServerEntry, McpServerId, McpServerInput, PluginEntry, PluginId, PluginPreview,
+  SkillEntry, SkillId, SkillPreview,
 } from '@openatelier/agent-contracts/extensions'
 import { failure } from './failures.ts'
 import type { Resume } from './types.ts'
@@ -287,6 +288,26 @@ export class ExtensionService extends TypertRemoteService implements AgentExtens
   @Remote
   async removePlugin(hostId: HostId, id: PluginId, signal: AbortSignal): Promise<void> {
     await this.manage(hostId, signal, extensions => extensions.removePlugin(id))
+  }
+
+  @Remote
+  async inspectSkill(hostId: HostId, path: string, signal: AbortSignal): Promise<SkillPreview> {
+    return this.manage(hostId, signal, extensions => extensions.inspectSkill(path))
+  }
+
+  @Remote
+  async addSkill(hostId: HostId, path: string, fingerprint: string, signal: AbortSignal): Promise<SkillEntry> {
+    return this.manage(hostId, signal, extensions => extensions.addSkill(path, fingerprint))
+  }
+
+  @Remote
+  async removeSkill(hostId: HostId, id: SkillId, signal: AbortSignal): Promise<void> {
+    await this.manage(hostId, signal, extensions => extensions.removeSkill(id))
+  }
+
+  @Remote
+  async fillMcpServer(hostId: HostId, id: McpServerId, values: Readonly<Record<string, string>>, signal: AbortSignal): Promise<void> {
+    await this.manage(hostId, signal, extensions => extensions.fillMcpServer(id, values))
   }
 
   @Remote

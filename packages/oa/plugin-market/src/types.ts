@@ -117,18 +117,21 @@ export interface AddedList {
 export type JobFailure =
   | 'network' | 'timeout' | 'disk-full' | 'permission' | 'mismatch' | 'scripts' | 'incompatible' | 'broken' | 'unknown'
 
-/** What is going on with one plugin. A failed job stays until it is tried again or given up. */
-export interface PluginJob {
+/** What a queue does with one thing. A failed job stays until it is tried again or given up. */
+export interface QueuedJob<Kind extends string, Failure extends string> {
   readonly id: string
-  readonly kind: 'install' | 'update' | 'remove'
+  readonly kind: Kind
   readonly phase: 'queued' | 'downloading' | 'checking' | 'installing' | 'removing' | 'failed'
   /** 0 to 100 while downloading. */
   readonly percent?: number
   readonly canCancel: boolean
-  readonly failure?: JobFailure
+  readonly failure?: Failure
   /** What the failed step said, as it said it. */
   readonly detail?: string
 }
+
+/** What is going on with one plugin. */
+export type PluginJob = QueuedJob<'install' | 'update' | 'remove', JobFailure>
 
 /** A job that ended well. */
 export interface DoneJob {

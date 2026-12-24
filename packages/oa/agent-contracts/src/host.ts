@@ -4,7 +4,10 @@
  */
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type * as ACP from '@agentclientprotocol/sdk'
-import type { AgentExtensions, McpServerId, PartSupport, PluginContents, PluginId } from './extensions.ts'
+import type {
+  AgentExtensions, ExtensionState, MarketOrigin, McpNeed, McpServerId, McpTransport, PartSupport, PluginAllowance, PluginContents, PluginId,
+  PluginRun, SkillId,
+} from './extensions.ts'
 import type * as OA from './public.ts'
 import type { OaSessionId } from './ids.ts'
 
@@ -91,6 +94,55 @@ export interface EarlierConversations {
 export interface ResourceSource {
   resolve(carried: Carried): Promise<Resources>
   readonly earlier: EarlierConversations
+}
+
+/** A plugin or skill a market fetched into a directory of its own, which the library copies from. */
+export interface FetchedPackage {
+  readonly kind: 'plugin' | 'skill'
+  /** Absolute; its last part is the name of one that gives itself none. */
+  readonly directory: string
+  readonly market: MarketOrigin
+  /** What it takes the place of. */
+  readonly replaces?: PluginId | SkillId
+  /** The fingerprint of a newer version the user has seen, which may run other things than the one in use. */
+  readonly agreed?: string
+}
+
+/** An MCP server a market lists. */
+export interface ListedServer {
+  readonly market: MarketOrigin
+  /** Wanted as its name; one that is taken gets a number. */
+  readonly name: string
+  readonly transport: McpTransport<{ readonly name: string; readonly value: string }>
+  readonly needs: readonly McpNeed[]
+}
+
+/** What a newer version would run, reach and allow, for the user to look at before it is taken. */
+export interface NewerVersion {
+  readonly fingerprint: string
+  readonly runs: readonly PluginRun[]
+  readonly allows: readonly PluginAllowance[]
+}
+
+/** What became of something a market handed over. */
+export type Adoption =
+  | { readonly kind: 'added'; readonly id: PluginId | SkillId | McpServerId }
+  /** It runs, reaches or allows something else than the version in use, which stays. */
+  | { readonly kind: 'differs'; readonly newer: NewerVersion }
+  | { readonly kind: 'refused'; readonly why: 'name-taken' | 'too-large' | 'unusable'; readonly detail: string }
+
+/** What is added on this Host, for the market that adds to it. Nothing it adds is turned on or run. */
+export interface ExtensionLibrary {
+  /** What came from markets, by the id it was added under. */
+  added(): readonly { readonly id: PluginId | SkillId | McpServerId; readonly kind: 'plugin' | 'skill' | 'mcp'; readonly market: MarketOrigin }[]
+  /** Everything added, and again after every change. */
+  follow(signal: AbortSignal): AsyncIterable<ExtensionState>
+  adoptPackage(fetched: FetchedPackage): Promise<Adoption>
+  /**
+   * Add a server, or put the newer version of one in its place; values the user gave stay.
+   * @param agreed - the fingerprint of a newer version the user has seen.
+   */
+  adoptServer(server: ListedServer, replaces?: McpServerId, agreed?: string): Promise<Adoption>
 }
 
 /** MCP settings for the Session being launched, never persisted. */

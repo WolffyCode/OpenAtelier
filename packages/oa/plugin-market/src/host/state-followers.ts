@@ -1,4 +1,7 @@
-/** Hands a changing state to any number of readers; a slow reader gets the changes it missed as one. @module */
+/**
+ * Hands a changing state to any number of readers; a slow reader gets the changes it missed as one.
+ * @module @openatelier/plugin-market/host/state-followers
+ */
 
 /** One reader's changes that are not read yet. */
 class Follower<State extends object> {

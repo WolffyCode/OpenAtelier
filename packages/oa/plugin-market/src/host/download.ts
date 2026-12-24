@@ -1,4 +1,7 @@
-/** Fetching a file of a plugin list through the Host's own `fetch`, which goes by its proxy settings. @module */
+/**
+ * Fetching a file of a market through the Host's own `fetch`, which goes by its proxy settings.
+ * @module @openatelier/plugin-market/host/download
+ */
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { OA_PLUGIN_DOWNLOAD_REFUSED, OA_PLUGIN_DOWNLOAD_STALLED, OA_PLUGIN_DOWNLOAD_TOO_LARGE } from './error-codes.ts'
 
@@ -13,6 +16,8 @@ export interface DownloadOptions {
   readonly onProgress?: (received: number) => void
 }
 
+const REDIRECTIONS = new Set([301, 302, 303, 307, 308])
+const MOST_REDIRECTIONS = 5
 const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '[::1]']
 
 /**
@@ -26,21 +31,36 @@ export function isFetchable(address: string): boolean {
   return protocol === 'https:' || protocol === 'http:' && LOOPBACK_HOSTS.includes(hostname)
 }
 
+/** Follow redirections by hand: one from elsewhere never leads to this computer. */
+async function answerOf(address: string, signal: AbortSignal): Promise<Response> {
+  const startsHere = new URL(address).protocol === 'http:'
+  let target = address
+  for (let hop = 0; hop <= MOST_REDIRECTIONS; hop++) {
+    const response = await fetch(target, { signal, redirect: 'manual' })
+    const next = REDIRECTIONS.has(response.status) ? response.headers.get('location') : null
+    if (next === null) return response
+    await response.body?.cancel()
+    target = new URL(next, target).href
+    if (!isFetchable(target) || new URL(target).protocol === 'http:' && !startsHere) break
+  }
+  throw new HarnessError(`${address} leads elsewhere`, OA_PLUGIN_DOWNLOAD_REFUSED)
+}
+
 /**
  * Fetch a file whole.
  * @param address - where it is; redirections are followed as long as they stay fetchable.
  * @param options - the limits, and who follows it.
  * @returns its bytes.
  * @throws `OA_PLUGIN_DOWNLOAD_STALLED`, `OA_PLUGIN_DOWNLOAD_TOO_LARGE`, `OA_PLUGIN_DOWNLOAD_REFUSED` when the other side answers
- *   anything but the file, and what `fetch` throws when it is out of reach or the signal ends it.
+ *   anything but the file or leads elsewhere, and what `fetch` throws when it is out of reach or the signal ends it.
  */
 export async function download(address: string, { limit, stallTimeoutMs, signal, onProgress }: DownloadOptions): Promise<Uint8Array> {
   const stalled = new AbortController()
   const giveUp = (): void => { stalled.abort(new HarnessError(`Nothing arrived from ${address}`, OA_PLUGIN_DOWNLOAD_STALLED)) }
   let timer = setTimeout(giveUp, stallTimeoutMs)
   try {
-    const response = await fetch(address, { signal: AbortSignal.any([signal, stalled.signal]) })
-    if (!response.ok || response.body === null || !isFetchable(response.url)) {
+    const response = await answerOf(address, AbortSignal.any([signal, stalled.signal]))
+    if (!response.ok || response.body === null) {
       await response.body?.cancel()
       throw new HarnessError(`${address} answered ${String(response.status)}`, OA_PLUGIN_DOWNLOAD_REFUSED)
     }

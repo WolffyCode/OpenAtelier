@@ -344,7 +344,7 @@ test.skipIf(!isEnabled)('a plugin\'s five parts, a server with a key and the ins
   cpSync(kit, plugin, { recursive: true })
   const { fingerprint, runs } = await extensions.inspectPlugin(plugin)
   run.record('preview', runs)
-  await extensions.addPlugin(plugin, fingerprint)
+  await extensions.setPluginEnabled((await extensions.addPlugin(plugin, fingerprint)).id, true)
   // The agent needs nothing but the copy.
   rmSync(plugin, { recursive: true })
   await extensions.saveMcpServer({ name: 'keeper', enabled: true, transport: {

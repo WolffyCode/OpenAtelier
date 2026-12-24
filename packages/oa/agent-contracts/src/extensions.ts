@@ -1,5 +1,5 @@
 /**
- * Agent plugins, MCP servers and shared instructions that OpenAtelier hands to every agent.
+ * Agent plugins, skills, MCP servers and shared instructions that OpenAtelier keeps for agents.
  * @module @openatelier/agent-contracts/extensions
  */
 import type { Branded } from '@deepseek-ai/dsh-brand'
@@ -10,6 +10,27 @@ export type PluginId = Branded<'openatelier.pluginId'>
 
 /** Identifies an MCP server added in OpenAtelier, as opposed to one an agent reads from its own settings. */
 export type McpServerId = Branded<'openatelier.mcpServerId'>
+
+/** Identifies a single skill added on one Host. */
+export type SkillId = Branded<'openatelier.skillId'>
+
+/** Where something added from a market came from, as the market said it then. */
+export interface MarketOrigin {
+  readonly sourceId: string
+  /** Names it within the source. */
+  readonly entryId: string
+  /** What the user knows it by, which may differ from the name agents use. */
+  readonly title: string
+  readonly description: string
+  /** Who made it, by their own account. */
+  readonly author?: string
+  /** An `https:` address where its source can be read. */
+  readonly page?: string
+  /** A version number, or the start of a commit. */
+  readonly version: string
+  /** Changes with the content; compared to tell whether the source has something newer. */
+  readonly revision: string
+}
 
 /** What a standard plugin package may contain. `programs` are the executables under `bin/`. */
 export type PluginPart = 'skills' | 'commands' | 'agents' | 'hooks' | 'mcp-servers' | 'lsp-servers' | 'output-styles' | 'programs'
@@ -98,18 +119,19 @@ export interface PluginPreview {
   readonly fingerprint: string
 }
 
-/**
- * An agent plugin added from a local directory in Claude Code's plugin layout. OpenAtelier keeps a copy of what the user
- * agreed to, and agents load only that.
- */
+/** A single skill read before it is added. */
+export type SkillPreview = Pick<PluginPreview, 'name' | 'description' | 'path' | 'runs' | 'allows' | 'fingerprint'>
+
+/** An agent plugin in Claude Code's plugin layout. OpenAtelier keeps a copy of it, and agents load only that. */
 export interface PluginEntry {
   readonly id: PluginId
   readonly name: string
   readonly version?: string
   readonly description: string
-  /** Absolute directory on the Host it was added from. */
-  readonly path: string
-  /** While it is off no agent starts with it, those of Sessions that were created with it included. */
+  /** Absolute directory on the Host it was added from; absent for one from a market. */
+  readonly path?: string
+  readonly market?: MarketOrigin
+  /** While it is off no agent starts with it, those of Sessions that were created with it included. It is off when added. */
   readonly enabled: boolean
   /** Of the copy. `missing`: it is gone, and the package has to be added again. */
   readonly status: 'ready' | 'invalid' | 'missing'
@@ -121,6 +143,25 @@ export interface PluginEntry {
   readonly reach: readonly PluginReach[]
   readonly runs: readonly PluginRun[]
   readonly allows?: readonly PluginAllowance[]
+}
+
+/** A single skill. OpenAtelier keeps a copy of it. No agent is given single skills yet. */
+export interface SkillEntry extends Pick<PluginEntry, 'path' | 'market' | 'status' | 'hasUpdate' | 'problem' | 'runs' | 'allows'> {
+  readonly id: SkillId
+  readonly name: string
+  readonly description: string
+}
+
+/** A value an MCP server from a market asks the user for. */
+export interface McpNeed {
+  /** The variable or header it goes into. */
+  readonly name: string
+  readonly isSecret: boolean
+  /** The server does not work without it. */
+  readonly isRequired: boolean
+  readonly description?: string
+  /** What the variable becomes, with `{}` where the user's value goes, such as `Bearer {}`. The value alone when absent. */
+  readonly template?: string
 }
 
 /** A named value of an MCP server. A secret's value never leaves the Host once saved. */
@@ -137,9 +178,14 @@ export type McpTransport<V> =
 export interface McpServerEntry {
   readonly id: McpServerId
   readonly name: string
-  /** While it is off no agent starts with it, those of Sessions that were created with it included. */
+  /** While it is off no agent starts with it, those of Sessions that were created with it included. It is off when added. */
   readonly enabled: boolean
   readonly transport: McpTransport<McpVariable>
+  readonly market?: MarketOrigin
+  /** What it asks the user for; only of one from a market. */
+  readonly needs?: readonly McpNeed[]
+  /** The names of the needed values that are not there. No agent is given the server until they are. */
+  readonly missing?: readonly string[]
 }
 
 /** A secret without a value keeps the one already saved. */
@@ -152,9 +198,10 @@ export interface McpServerInput {
   readonly transport: McpTransport<{ readonly name: string; readonly secret: boolean; readonly value?: string }>
 }
 
-/** Everything OpenAtelier hands to agents on one Host, replaced as a whole on every change. */
+/** Everything OpenAtelier keeps for agents on one Host, replaced as a whole on every change. */
 export interface ExtensionState {
   readonly plugins: readonly PluginEntry[]
+  readonly skills: readonly SkillEntry[]
   readonly mcpServers: readonly McpServerEntry[]
   /** Text given to every agent in addition to its own instruction files, as it is when the agent starts. Empty when unset. */
   readonly instructions: string
@@ -170,14 +217,24 @@ export interface AgentExtensions {
   /** Read a package from a local directory without adding it. One that cannot be used is rejected as `invalid`, with the reason. */
   inspectPlugin(hostId: HostId, path: string, signal: AbortSignal): Promise<PluginPreview>
   /**
-   * Copy a package the user agreed to, by the `fingerprint` of its preview. One added from the same directory before is
-   * replaced and keeps its id. `stale` when it changed since the preview, `invalid` when another has its name.
+   * Copy a package the user agreed to, by the `fingerprint` of its preview, and leave it off. One added from the same
+   * directory before is replaced and keeps its id and whether it is on. `stale` when it changed since the preview,
+   * `conflict` when another has its name.
    */
   addPlugin(hostId: HostId, path: string, fingerprint: string, signal: AbortSignal): Promise<PluginEntry>
   setPluginEnabled(hostId: HostId, id: PluginId, enabled: boolean, signal: AbortSignal): Promise<void>
   /** Forget the package. Its directory is left alone. */
   removePlugin(hostId: HostId, id: PluginId, signal: AbortSignal): Promise<void>
+  /** Read a single skill, a directory with a `SKILL.md`, as `inspectPlugin` reads a package. */
+  inspectSkill(hostId: HostId, path: string, signal: AbortSignal): Promise<SkillPreview>
+  /** Copy a skill the user agreed to, as `addPlugin` copies a package. */
+  addSkill(hostId: HostId, path: string, fingerprint: string, signal: AbortSignal): Promise<SkillEntry>
+  /** Delete the copy. The directory it came from is left alone. */
+  removeSkill(hostId: HostId, id: SkillId, signal: AbortSignal): Promise<void>
+  /** `conflict` when another server has its name. */
   saveMcpServer(hostId: HostId, input: McpServerInput, signal: AbortSignal): Promise<McpServerEntry>
+  /** Give a server from a market values it asks for, by the names in `needs`. */
+  fillMcpServer(hostId: HostId, id: McpServerId, values: Readonly<Record<string, string>>, signal: AbortSignal): Promise<void>
   removeMcpServer(hostId: HostId, id: McpServerId, signal: AbortSignal): Promise<void>
   setInstructions(hostId: HostId, text: string, signal: AbortSignal): Promise<void>
 }

@@ -83,11 +83,11 @@ it('refuses links that leave the package, and packages too large to look through
   writeFileSync(join(root, 'outside.sh'), 'x')
   for (const target of ['../outside.sh', join(source, 'dist/deep.js'), 'gone.js', '..']) {
     symlinkSync(target, join(source, 'link'))
-    await expect(print()).rejects.toThrow('link is a link to nothing in the plugin')
+    await expect(print()).rejects.toThrow('link is a link to nothing in the directory')
     rmSync(join(source, 'link'))
   }
   write('large.bin', '')
   truncateSync(join(source, 'large.bin'), 201 * 1024 * 1024)
-  await expect(print()).rejects.toThrow('larger than 200 MB')
+  await expect(print()).rejects.toThrow('more than 200 MB')
   expect(readdirSync(store)).toEqual([])
 })

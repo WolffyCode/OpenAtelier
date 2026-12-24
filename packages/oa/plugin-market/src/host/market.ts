@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { gt } from 'semver'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type {
-  AddListResult, DoneJob, InspectedPackage, InstalledPlugin, MarketFrame, MarketPlugin, MarketState, PackageRefusal,
+  AddListResult, DoneJob, InspectedPackage, InstalledPlugin, MarketFrame, MarketPlugin, MarketState, PackageRefusal, PluginJob, JobFailure,
 } from '../types.ts'
 import { fitsThisApi } from './api-version.ts'
 import { download } from './download.ts'
@@ -24,7 +24,7 @@ import { LARGEST_PACKAGE, readPackage } from './package-file.ts'
 import type { Installation, PluginRecords } from './records.ts'
 import { isSignedBy, sha256 } from './signature.ts'
 import { StateFollowers } from './state-followers.ts'
-import { StepFailure } from './steps.ts'
+import { failureOf, StepFailure } from './steps.ts'
 
 /** Where the browser gets a preview, relative to the page. */
 export const PREVIEW_PATH = 'api/oa-plugin-market/preview'
@@ -55,7 +55,7 @@ export class PluginMarket {
   private keeping: ReadonlySet<string> = new Set()
   private readonly lists: Lists
   private readonly installer: Installer
-  private readonly jobs = new JobQueue(() => { this.show({ jobs: this.jobs.list() }) })
+  private readonly jobs = new JobQueue<PluginJob['kind'], JobFailure>(() => { this.show({ jobs: this.jobs.list() }) }, failureOf)
   private readonly followers = new StateFollowers<MarketState>()
   private readonly folders: FolderWatch
   private readonly tickets = new Map<string, CheckedPackage>()

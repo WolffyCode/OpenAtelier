@@ -1,27 +1,34 @@
-/** The agent plugins, MCP servers and instructions of this Host, and what a Session carries of them. */
+/** The agent plugins, skills, MCP servers and instructions of this Host, and what a Session carries of them. */
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { realpath } from 'node:fs/promises'
-import { isAbsolute } from 'node:path'
+import { basename, isAbsolute } from 'node:path'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { credentialKey, type CredentialProvider } from '@deepseek-ai/dsh-credentials'
 import type {
-  ExtensionState, McpServerEntry, McpServerId, McpServerInput, PartSupport, PluginContents, PluginEntry, PluginId, PluginPreview,
-  PluginReach,
+  ExtensionState, MarketOrigin, McpServerEntry, McpServerId, McpServerInput, PartSupport, PluginContents, PluginEntry, PluginId,
+  PluginPreview, PluginReach, SkillEntry, SkillId, SkillPreview,
 } from '@openatelier/agent-contracts/extensions'
-import type { Carried, CarriedPlugin, CarriedServer, Resources, ResourceSource } from '@openatelier/agent-contracts/host'
+import type {
+  Adoption, Carried, CarriedPlugin, CarriedServer, ExtensionLibrary, FetchedPackage, ListedServer, Resources, ResourceSource,
+} from '@openatelier/agent-contracts/host'
 import type { AgentId } from '@openatelier/agent-contracts/public'
 import type { EarlierStore } from './earlier-texts.ts'
 import type { ExtensionStore, StoredExtensions } from './extension-store.ts'
 import { failure } from './failures.ts'
-import type { PluginCopies, Staged } from './plugin-copies.ts'
+import { filledIn, mergedTransport, missingFrom, newerServer, serverEntry, serverNameFrom } from './market-servers.ts'
+import { newerThan } from './newer.ts'
+import type { PluginCopies, SkillCopies, Staged } from './plugin-copies.ts'
 import { plainName, type PluginPackage, reachOf, readPluginPackage, UnusablePackage } from './plugin-package.ts'
+import { Skills } from './skills.ts'
 import { Changes } from './subscriptions.ts'
 
 type StoredPlugin = StoredExtensions['plugins'][number]
 type StoredServer = StoredExtensions['mcpServers'][number]
 type AcpServer = NonNullable<CarriedServer['server']>
+/** Where a plugin comes from: a directory the user chose, or a market, which names the directory of the copy. */
+type PluginOrigin = { readonly path: string } | { readonly market: MarketOrigin; readonly folder: string }
 
 /** Where the secrets of MCP servers are kept. */
 export type SecretStore = Pick<CredentialProvider, 'readRecord' | 'modifyRecord' | 'deleteRecord'>
@@ -29,7 +36,7 @@ export type SecretStore = Pick<CredentialProvider, 'readRecord' | 'modifyRecord'
 const secretScope = 'openatelier-mcp'
 const emptyContents: PluginContents = { skills: [], commands: [], agents: [], hooks: [], mcpServers: [], other: [] }
 /** Agents build tool names from it. The daemon brings a server called `paseo`, and those of plugins are called `plugin_…`. */
-const serverName = /^(?!paseo$|plugin_)[\w-]{1,64}$/u
+const serverName = /^(?!(?:paseo|openatelier)$|plugin_)[\w-]{1,64}$/u
 const headerName = /^[\w!#$%&'*+.^`|~-]+$/u
 
 /** Read afresh, since a wait can end it. */
@@ -50,6 +57,7 @@ function checkTransport({ transport }: McpServerInput): void {
 /** The form agents take, with the values of the secrets. */
 function serverFor(server: StoredServer, secrets: Readonly<Record<string, string>>): AcpServer | undefined {
   const { name, transport } = server
+  if (missingFrom(server).length > 0) return undefined
   const values = transport.variables.map(variable => (
     { name: variable.name, value: variable.secret ? secrets[variable.name] : variable.value }
   ))
@@ -60,18 +68,21 @@ function serverFor(server: StoredServer, secrets: Readonly<Record<string, string
     : { type: transport.type, name, url: transport.url, headers: known }
 }
 
-/** Owns the stored extensions, and the copies of the plugins among them. */
-export class Extensions implements ResourceSource {
+/** Owns the stored extensions, and the copies of the plugins and skills among them. */
+export class Extensions implements ResourceSource, ExtensionLibrary {
   private readonly agents = new Map<AgentId, readonly PartSupport[]>()
   private readonly changes = new Changes()
   private revision = 0
   /** Plugins whose source held something else when a reader last began to follow. */
   private outdated: ReadonlySet<PluginId> = new Set()
+  private readonly skills: Skills
 
   constructor(
     private readonly store: Pick<ExtensionStore, 'state' | 'update'>, private readonly secrets: SecretStore,
-    private readonly copies: PluginCopies, readonly earlier: EarlierStore,
-  ) {}
+    private readonly copies: PluginCopies, skillCopies: SkillCopies, readonly earlier: EarlierStore,
+  ) {
+    this.skills = new Skills(store, skillCopies)
+  }
 
   /** Takes note of an agent for as long as it is registered.
    * @param ids Agents of one provider.
@@ -92,7 +103,8 @@ export class Extensions implements ResourceSource {
     let shown: ExtensionState | undefined
     // Every file of the sources is read, so not again for each change made here.
     const { plugins } = this.store.state
-    const isOutdated = await Promise.all(plugins.map(plugin => this.copies.isOutdated(plugin)))
+    const looks = Promise.all(plugins.map(plugin => this.copies.isOutdated(plugin)))
+    const [isOutdated] = await Promise.all([looks, this.skills.lookAtSources()])
     this.outdated = new Set(plugins.filter((_plugin, index) => isOutdated[index]).map(({ id }) => id))
     while (!signal.aborted) {
       const { revision } = this
@@ -109,29 +121,68 @@ export class Extensions implements ResourceSource {
   }
 
   async inspectPlugin(path: string): Promise<PluginPreview> {
-    return this.read(path, (root, content, { fingerprint }) => Promise.resolve({ ...this.described(content), path: root, fingerprint }))
+    return this.read(path, root => this.copies.staged(root, async ({ directory, fingerprint }) => (
+      { ...this.described(await readPluginPackage(directory)), path: root, fingerprint }
+    )))
   }
 
   async addPlugin(path: string, fingerprint: string): Promise<PluginEntry> {
-    const plugin = await this.read(path, async (root, { name }, copy) => {
+    const plugin = await this.read(path, root => this.copies.staged(root, async (copy) => {
       if (copy.fingerprint !== fingerprint) throw failure('stale')
-      const given = this.store.state.plugins.find(entry => entry.path === root)?.id ?? brandString<PluginId>(randomUUID())
-      await this.copies.keep(copy, given)
-      return this.store.update((state) => {
-        // Agents call its commands and servers by the name.
-        if (state.plugins.some(entry => plainName(entry.name) === plainName(name) && entry.path !== root)) {
-          throw failure('invalid', undefined, undefined, { reason: `There is another plugin called ${name}` })
-        }
-        const known = state.plugins.find(entry => entry.path === root)
-        if (known) return Object.assign(known, { name, fingerprint })
-        const added = { id: given, name, path: root, enabled: true, fingerprint }
-        state.plugins.push(added)
-        return added
-      })
-    })
-    this.outdated = new Set([...this.outdated].filter(id => id !== plugin.id))
+      return this.keep(copy, { path: root }, this.store.state.plugins.find(entry => entry.path === root))
+    }))
     this.publish()
     return this.entry(plugin)
+  }
+
+  async inspectSkill(path: string): Promise<SkillPreview> {
+    return this.read(path, root => this.skills.inspect(root))
+  }
+
+  async addSkill(path: string, fingerprint: string): Promise<SkillEntry> {
+    const skill = await this.read(path, root => this.skills.add(root, fingerprint))
+    this.publish()
+    return skill
+  }
+
+  async removeSkill(id: SkillId): Promise<void> {
+    await this.skills.remove(id)
+    this.publish()
+  }
+
+  added(): ReturnType<ExtensionLibrary['added']> {
+    const { plugins, skills, mcpServers } = this.store.state
+    const from = <Id extends PluginId | SkillId | McpServerId>(
+      kind: 'plugin' | 'skill' | 'mcp', entries: readonly { readonly id: Id; readonly market?: MarketOrigin }[],
+    ) => entries.flatMap(({ id, market }) => (market === undefined ? [] : [{ id, kind, market }]))
+    return [...from('plugin', plugins), ...from('skill', skills), ...from('mcp', mcpServers)]
+  }
+
+  async adoptPackage(fetched: FetchedPackage): Promise<Adoption> {
+    try {
+      const adoption = await (fetched.kind === 'skill' ? this.skills.adopt(fetched) : this.adoptPlugin(fetched))
+      this.publish()
+      return adoption
+    } catch (error) {
+      if (error instanceof UnusablePackage) return { kind: 'refused', why: error.why, detail: error.message }
+      throw error
+    }
+  }
+
+  async adoptServer(listed: ListedServer, replaces?: McpServerId, agreed?: string): Promise<Adoption> {
+    const { mcpServers } = this.store.state
+    const stored = mcpServers.find(({ id }) => id === replaces)
+    const newer = stored === undefined ? undefined : newerServer(listed, stored)
+    if (newer !== undefined && newer.fingerprint !== agreed) return { kind: 'differs', newer }
+    const isFree = (name: string): boolean => serverName.test(name) && !mcpServers.some(server => server.name === name)
+    const server: StoredServer = {
+      id: stored?.id ?? brandString<McpServerId>(randomUUID()), name: stored?.name ?? serverNameFrom(listed.name, isFree),
+      enabled: stored?.enabled ?? false, transport: mergedTransport(listed, stored), market: listed.market,
+      ...listed.needs.length > 0 ? { needs: [...listed.needs] } : {},
+    }
+    await this.putServer(server)
+    this.publish()
+    return { kind: 'added', id: server.id }
   }
 
   async setPluginEnabled(id: PluginId, enabled: boolean): Promise<void> {
@@ -151,8 +202,10 @@ export class Extensions implements ResourceSource {
   async saveMcpServer(input: McpServerInput): Promise<McpServerEntry> {
     checkTransport(input)
     const { id: given, name, enabled, transport } = input
-    if (name === 'openatelier' || !serverName.test(name) || this.store.state.mcpServers.some(server => server.name === name && server.id !== given)) throw failure('invalid')
-    if (given !== undefined && !this.store.state.mcpServers.some(server => server.id === given)) throw failure('not-found')
+    if (!serverName.test(name)) throw failure('invalid')
+    if (this.store.state.mcpServers.some(server => server.name === name && server.id !== given)) throw failure('conflict')
+    const stored = this.store.state.mcpServers.find(server => server.id === given)
+    if (given !== undefined && !stored) throw failure('not-found')
     const id = given ?? brandString<McpServerId>(randomUUID())
     const earlier = await this.secretsOf(id)
     const secrets: Record<string, string> = {}
@@ -163,18 +216,32 @@ export class Extensions implements ResourceSource {
       secrets[variable] = kept
       return { name: variable, secret }
     })
-    const entry: McpServerEntry = { id, name, enabled, transport: { ...transport, variables } }
-    if (!isDeepStrictEqual(secrets, earlier)) {
-      await this.secrets.modifyRecord(secretKey(id), () => Promise.resolve({ kind: 'grant', payload: secrets }))
-    }
-    await this.store.update((state) => {
-      const index = state.mcpServers.findIndex(server => server.id === id)
-      const stored = structuredClone(entry) as StoredServer
-      if (index < 0) state.mcpServers.push(stored)
-      else state.mcpServers[index] = stored
-    })
+    const { market, needs } = stored ?? {}
+    const server = structuredClone({
+      id, name, enabled, transport: { ...transport, variables },
+      ...market === undefined ? {} : { market }, ...needs === undefined ? {} : { needs },
+    }) as StoredServer
+    if (!isDeepStrictEqual(secrets, earlier)) await this.keepSecrets(id, secrets)
+    await this.putServer(server)
     this.publish()
-    return entry
+    return serverEntry(server)
+  }
+
+  async fillMcpServer(id: McpServerId, values: Readonly<Record<string, string>>): Promise<void> {
+    const server = this.store.state.mcpServers.find(entry => entry.id === id)
+    if (!server) throw failure('not-found')
+    const given = (server.needs ?? []).flatMap((need) => {
+      const value = values[need.name]?.trim() ?? ''
+      return value === '' ? [] : [{ need, value: filledIn(need, value) }]
+    })
+    const secrets = Object.fromEntries(given.filter(({ need }) => need.isSecret).map(({ need, value }) => [need.name, value]))
+    const variables = given.map(({ need: { name, isSecret }, value }) => (
+      isSecret ? { name, secret: true as const } : { name, secret: false as const, value }
+    ))
+    const others = server.transport.variables.filter(({ name }) => !variables.some(variable => variable.name === name))
+    await this.keepSecrets(id, { ...await this.secretsOf(id), ...secrets })
+    await this.putServer({ ...server, transport: { ...server.transport, variables: [...others, ...variables] } })
+    this.publish()
   }
 
   async removeMcpServer(id: McpServerId): Promise<void> {
@@ -241,7 +308,9 @@ export class Extensions implements ResourceSource {
     const shown = plugins.map(async (plugin): Promise<PluginEntry> => (
       { ...await this.entry(plugin), ...this.outdated.has(plugin.id) ? { hasUpdate: true } : {} }
     ))
-    return { plugins: await Promise.all(shown), mcpServers, instructions }
+    return {
+      plugins: await Promise.all(shown), skills: await this.skills.entries(), mcpServers: mcpServers.map(serverEntry), instructions,
+    }
   }
 
   private async usable(plugin: StoredPlugin | undefined): Promise<boolean> {
@@ -252,16 +321,57 @@ export class Extensions implements ResourceSource {
     return [...this.agents].map(([agentId, support]) => ({ agentId, parts: reachOf(contents, support) }))
   }
 
-  /** Reads a package from a copy, so what is shown, what is agreed to and what is kept are the same. */
-  private async read<T>(path: string, use: (root: string, content: PluginPackage, copy: Staged) => Promise<T>): Promise<T> {
+  /** Reads a directory the user chose. What `use` shows, agrees to and keeps is one copy of it, so they are the same. */
+  private async read<T>(path: string, use: (root: string) => Promise<T>): Promise<T> {
     if (!isAbsolute(path)) throw failure('invalid')
     try {
-      const root = await realpath(path)
-      return await this.copies.staged(root, async copy => use(root, await readPluginPackage(copy.directory), copy))
+      return await use(await realpath(path))
     } catch (error) {
       if (error instanceof RemoteError) throw error
-      throw failure('invalid', error, undefined, error instanceof UnusablePackage ? { reason: error.message } : {})
+      if (!(error instanceof UnusablePackage)) throw failure('invalid', error)
+      throw failure(error.why === 'name-taken' ? 'conflict' : 'invalid', error, undefined, { reason: error.message })
     }
+  }
+
+  private adoptPlugin({ directory, market, replaces, agreed }: FetchedPackage): Promise<Adoption> {
+    return this.copies.staged(directory, async (copy) => {
+      const known = this.store.state.plugins.find(({ id }) => id === replaces)
+      const newer = known === undefined ? undefined : await newerThan({
+        kept: known.fingerprint, agreed, copy, read: readPluginPackage, inUse: this.copies.directoryOf(known),
+      })
+      if (newer) return { kind: 'differs', newer }
+      return { kind: 'added', id: (await this.keep(copy, { market, folder: basename(copy.directory) }, known)).id }
+    })
+  }
+
+  private async keep(copy: Staged, origin: PluginOrigin, known: StoredPlugin | undefined): Promise<StoredPlugin> {
+    const { name } = await readPluginPackage(copy.directory)
+    const { fingerprint } = copy
+    const plugin: StoredPlugin = {
+      id: known?.id ?? brandString<PluginId>(randomUUID()), name, enabled: known?.enabled ?? false, fingerprint, ...origin,
+    }
+    await this.copies.keep(copy, plugin.id)
+    await this.store.update((state) => {
+      // Agents call its commands and servers by the name.
+      if (state.plugins.some(({ id, name: other }) => plainName(other) === plainName(name) && id !== plugin.id)) throw new UnusablePackage(name, 'name-taken')
+      const index = state.plugins.findIndex(({ id }) => id === plugin.id)
+      if (index < 0) state.plugins.push(plugin)
+      else state.plugins[index] = plugin
+    })
+    this.outdated = new Set([...this.outdated].filter(id => id !== plugin.id))
+    return plugin
+  }
+
+  private async putServer(server: StoredServer): Promise<void> {
+    await this.store.update((state) => {
+      const index = state.mcpServers.findIndex(({ id }) => id === server.id)
+      if (index < 0) state.mcpServers.push(server)
+      else state.mcpServers[index] = server
+    })
+  }
+
+  private async keepSecrets(id: McpServerId, secrets: Readonly<Record<string, string>>): Promise<void> {
+    await this.secrets.modifyRecord(secretKey(id), () => Promise.resolve({ kind: 'grant', payload: secrets }))
   }
 
   private described({ name, version, description, contents, runs, allows }: PluginPackage) {
@@ -273,9 +383,12 @@ export class Extensions implements ResourceSource {
 
   /** @returns The plugin as its copy is. Whether its source changed is told only where the user sees it. */
   private async entry(plugin: StoredPlugin): Promise<PluginEntry> {
-    const { id, name, path, enabled } = plugin
+    const { id, name, path, market, enabled } = plugin
     const directory = this.copies.directoryOf(plugin)
-    const base = { id, name, path, enabled, description: '', contents: emptyContents, reach: [], runs: [] }
+    const base = {
+      id, name, enabled, description: market?.description ?? '', contents: emptyContents, reach: [], runs: [],
+      ...path === undefined ? {} : { path }, ...market === undefined ? {} : { market },
+    }
     try {
       return { ...base, ...this.described(await readPluginPackage(directory)), name, status: 'ready' }
     } catch (error) {
