@@ -14,6 +14,7 @@ import { fitsThisApi } from './api-version.ts'
 import { download } from './download.ts'
 import { OA_PLUGIN_NOT_THERE } from './error-codes.ts'
 import { filesOf, type InstalledFiles } from './installed.ts'
+import { FolderWatch } from './folder-watch.ts'
 import { Installer, type CheckedPackage, type PackageManager } from './installer.ts'
 import { JobQueue, type JobRun, type JobSteps } from './jobs.ts'
 import { offeredRelease } from './list-file.ts'
@@ -56,6 +57,7 @@ export class PluginMarket {
   private readonly installer: Installer
   private readonly jobs = new JobQueue(() => { this.show({ jobs: this.jobs.list() }) })
   private readonly followers = new StateFollowers<MarketState>()
+  private readonly folders: FolderWatch
   private readonly tickets = new Map<string, CheckedPackage>()
   private readonly lifetime = new AbortController()
   private checking: Promise<void> | undefined
@@ -65,6 +67,9 @@ export class PluginMarket {
   constructor(private readonly options: MarketOptions) {
     const { root, profile, manager, records, official, stallTimeoutMs, now, log } = options
     this.lists = new Lists({ folder: join(root, 'lists'), official, stallTimeoutMs, now, log })
+    this.folders = new FolderWatch((id) => {
+      this.restart(id).catch((error: unknown) => { log(`${id} could not be started again after its folder changed`, error) })
+    }, log)
     this.installer = new Installer({ manager, records, profile, packages: join(root, 'packages'), now, log })
   }
 
@@ -81,6 +86,7 @@ export class PluginMarket {
   close(): void {
     this.lifetime.abort()
     this.jobs.close()
+    this.folders.close()
     this.followers.close()
   }
 
@@ -122,6 +128,8 @@ export class PluginMarket {
   /** Read again what is installed, and tell the windows. */
   async refresh(): Promise<void> {
     this.installed = await this.installer.installed()
+    if (this.lifetime.signal.aborted) return
+    this.folders.follow(this.madeHere())
     const keeping = await Promise.all(this.installed.map(async ({ id }) => ({ id, hasData: await this.hasData(id) })))
     this.keeping = new Set(keeping.filter(({ hasData }) => hasData).map(({ id }) => id))
     this.publish()
@@ -232,6 +240,20 @@ export class PluginMarket {
   /** Where the preview of a plugin is fetched from. @param id - its package name. @returns the address in the list. */
   previewOf(id: string): string | undefined {
     return this.lists.find(id)?.plugin.preview
+  }
+
+  /** The folders of the plugins that are being made, by plugin. */
+  private madeHere(): ReadonlyMap<string, string> {
+    const { records } = this.options
+    return new Map(this.installed.flatMap(({ id }) => {
+      const record = records.of(id)
+      return record?.origin === 'folder' ? [[id, record.spec]] : []
+    }))
+  }
+
+  private async restart(id: string): Promise<void> {
+    await this.installer.restart(id)
+    await this.refresh()
   }
 
   private ask(id: string, install: JobRun, approvesScripts = false): void {

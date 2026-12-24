@@ -52,6 +52,7 @@ A list is a JSON file with `format`, `sequence`, `name` and `plugins`; `src/host
 | `src/host/lists.ts`, `list-feed.ts` | Fetch and check the lists, and keep the last good one of each on disk |
 | `src/host/package-file.ts`, `manifest.ts` | Read a package without unpacking it to disk or running it |
 | `src/host/installer.ts` | Changes the profile, one change at a time; puts the version from before back when a newer one fails |
+| `src/host/folder-watch.ts` | Starts a plugin that is being made again when its folder changes |
 | `src/host/jobs.ts` | The queue all windows see |
 | `src/host/market.ts` | Joins these into the one state every window follows |
 | `src/client/market-model.ts` | The state of the pages in one window |

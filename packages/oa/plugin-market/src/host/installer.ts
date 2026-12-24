@@ -135,6 +135,22 @@ export class Installer {
   }
 
   /**
+   * Start a plugin again with its files as they are now. One the user turned off stays off; one that was stopped because it
+   * failed gets another try.
+   * @param id - its package name.
+   */
+  async restart(id: string): Promise<void> {
+    const { manager, records } = this.options
+    await this.exclusive(async () => {
+      const plugin = (await this.read()).find(installed => installed.id === id)
+      const wasStopped = records.of(id)?.problem !== undefined
+      if (plugin === undefined || !plugin.isEnabled && !wasStopped) return
+      if (plugin.isEnabled) assertDone(await manager.setBundleEnabled(id, false))
+      await this.settle(id, await manager.setBundleEnabled(id, true))
+    })
+  }
+
+  /**
    * Turn a plugin off for a reason that is kept until it is resolved.
    * @param id - its package name.
    * @param problem - the reason.

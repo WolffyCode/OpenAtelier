@@ -252,8 +252,8 @@ it('refuses what is no plugin, what takes an official name, what does not fit an
   expect(() => { market.installInspected(ticket) }).toThrow('not looked into')
 })
 
-it('uses the folder of a plugin that is being made as it is, and leaves it alone when it is taken out', async () => {
-  const { market, folder } = await openMarket()
+it('follows the folder of a plugin that is being made while it is turned on, and leaves the folder alone when it is taken out', async () => {
+  const { market, folder, manager } = await openMarket()
   const made = join(folder, 'made')
   mkdirSync(made)
   writeFileSync(join(made, 'package.json'), JSON.stringify(manifestOf({ name: 'made' })))
@@ -261,8 +261,13 @@ it('uses the folder of a plugin that is being made as it is, and leaves it alone
   market.installInspected(ticket)
   await settled(market)
   writeFileSync(join(made, 'package.json'), JSON.stringify(manifestOf({ name: 'made', plugin: { title: 'Renamed' } })))
-  await market.refresh()
-  expect(await pluginOf(market, 'made')).toMatchObject({ title: 'Renamed', origin: 'folder' })
+  await vi.waitFor(async () => { expect(await pluginOf(market, 'made')).toMatchObject({ title: 'Renamed', origin: 'folder' }) }, { timeout: 5000 })
+  expect(manager.asked.slice(-2)).toEqual(['disable made', 'enable made'])
+  await market.setEnabled('made', false)
+  const asked = manager.asked.length
+  writeFileSync(join(made, 'package.json'), JSON.stringify(manifestOf({ name: 'made', plugin: { title: 'Again' } })))
+  await vi.waitFor(async () => { expect(await pluginOf(market, 'made')).toMatchObject({ title: 'Again' }) }, { timeout: 5000 })
+  expect(manager.asked).toHaveLength(asked)
   market.remove('made', false)
   await settled(market)
   expect(existsSync(join(made, 'package.json'))).toBe(true)

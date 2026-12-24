@@ -52,6 +52,7 @@ kind: "package-reference"
 | `src/host/lists.ts`、`list-feed.ts` | 下载、核对清单，每份清单在磁盘上留着最后一份好的 |
 | `src/host/package-file.ts`、`manifest.ts` | 读安装包，不解到磁盘，也不跑里面的代码 |
 | `src/host/installer.ts` | 改动配置，一次只改一样；新版装坏了就把原来那一版装回去 |
+| `src/host/folder-watch.ts` | 开发中的插件，文件夹一有改动就重新启动它 |
 | `src/host/jobs.ts` | 所有窗口看到的同一个队列 |
 | `src/host/market.ts` | 把上面这些合成一份状态，每个窗口都跟着它 |
 | `src/client/market-model.ts` | 一个窗口里这两页的状态 |

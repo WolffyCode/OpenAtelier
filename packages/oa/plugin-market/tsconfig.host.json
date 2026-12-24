@@ -10,6 +10,7 @@
     "src/host/api-version.ts",
     "src/host/download.ts",
     "src/host/error-codes.ts",
+    "src/host/folder-watch.ts",
     "src/host/installed.ts",
     "src/host/installer.ts",
     "src/host/jobs.ts",
