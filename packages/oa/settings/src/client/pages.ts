@@ -15,10 +15,7 @@ const PAGES: readonly (Named<SettingsTopPage> | Named<SettingsSubPage>)[] = [
   { id: SETTINGS_PAGES.fonts, parent: SETTINGS_PAGES.appearance, name: 'page.fonts' },
   { id: SETTINGS_PAGES.barIcons, parent: SETTINGS_PAGES.appearance, name: 'page.barIcons' },
   { id: SETTINGS_PAGES.shortcuts, group: 'system', icon: 'lucide/keyboard', name: 'page.shortcuts' },
-  {
-    id: SETTINGS_PAGES.uiPlugins, group: 'system', icon: 'lucide/puzzle', name: 'page.uiPlugins',
-    scope: 'everywhere', opensFirstChild: true,
-  },
+  { id: SETTINGS_PAGES.uiPlugins, group: 'system', icon: 'lucide/puzzle', name: 'page.uiPlugins', opensFirstChild: true },
   { id: SETTINGS_PAGES.uiPluginsInstalled, parent: SETTINGS_PAGES.uiPlugins, name: 'page.installed' },
   { id: SETTINGS_PAGES.uiPluginsMarket, parent: SETTINGS_PAGES.uiPlugins, name: 'page.market' },
   { id: SETTINGS_PAGES.about, group: 'system', icon: 'lucide/info', name: 'page.about' },

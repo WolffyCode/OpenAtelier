@@ -39,7 +39,6 @@ export function apply(ctx: Context): void {
 
 - 页归一个组（`group`），或归组下面的某一页（`parent`）。插件的页放进 `components`。
 - 组件收到 `hostId`（正在看哪台主机的设置）和 `close`。
-- `scope` 说明这一页的设置存在哪：`device`、`everywhere` 或 `host`。`host` 组的页默认 `host`，其余默认 `device`；子页跟着上一级。
 - `opensFirstChild` 标明这一页自己没有内容。
 
 <a id="understand-the-implementation"></a>

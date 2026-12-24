@@ -38,7 +38,6 @@ export function apply(ctx: Context): void {
 
 - A page belongs to a `group`, or to a `parent` page right under a group. Pages of plugins go into `components`.
 - The component receives `hostId`, the host whose settings are shown, and `close`.
-- `scope` says where the page keeps what it sets: `device`, `everywhere` or `host`. Pages of the `host` group default to `host`, the others to `device`; pages under a page take its scope.
 - `opensFirstChild` marks a page with nothing of its own.
 
 ## Understand the implementation

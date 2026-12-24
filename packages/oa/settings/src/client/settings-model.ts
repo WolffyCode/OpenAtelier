@@ -10,7 +10,7 @@ import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
 import {
-  SETTINGS_GROUPS, SETTINGS_PAGES, type SettingsGroup, type SettingsPage, type SettingsScope, type SettingsSubPage, type SettingsTopPage,
+  SETTINGS_GROUPS, SETTINGS_PAGES, type SettingsGroup, type SettingsPage, type SettingsSubPage, type SettingsTopPage,
 } from '../contract.ts'
 import { OA_SETTINGS_PAGE_EXISTS } from './error-codes.ts'
 
@@ -53,7 +53,6 @@ export interface SettingsView {
   /** From the group down to the page shown. */
   readonly path: readonly SettingsPathStep[]
   readonly pageId: string
-  readonly scope: SettingsScope
   readonly hostId: HostId
 }
 
@@ -206,7 +205,6 @@ export class SettingsModel {
       rows: this.rows(current, top),
       path: current === undefined || top === undefined ? [] : this.path(current, top),
       pageId: current?.id ?? this.pageId,
-      scope: top?.scope ?? (top?.group === 'host' ? 'host' : 'device'),
       hostId: this.options.hostId,
     }
   }
