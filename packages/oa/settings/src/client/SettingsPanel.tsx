@@ -13,10 +13,10 @@ import css from './SettingsPanel.module.css'
 export const SETTINGS_MODAL = 'settings'
 
 /** The page's name, for a page right under a group; the way to it, for one under another page. */
-function Heading({ path, ...actions }: PathProps) {
-  const [, page, ...below] = path
-  if (page !== undefined && below.length === 0) return <h2 className={css.title}>{page.label}</h2>
-  return <Path path={path} {...actions} />
+function Heading({ isUnderPage, ...way }: PathProps & { readonly isUnderPage: boolean }) {
+  const page = way.path.at(-1)
+  if (isUnderPage || page === undefined) return <Path {...way} />
+  return <h2 className={css.title}>{page.label}</h2>
 }
 
 interface PathProps {
@@ -50,6 +50,8 @@ export interface SettingsPanelProps extends SettingsNavActions {
   readonly t: TranslateNS<'oaSettings'>
   /** The content of the page shown. */
   readonly children?: ReactNode
+  /** The line under it that does not scroll. */
+  readonly foot?: ReactNode
   /** The panel closed and has finished leaving; one function for as long as the panel is drawn. */
   readonly onGone: () => void
 }
@@ -58,7 +60,7 @@ export interface SettingsPanelProps extends SettingsNavActions {
  * @param props - what the model shows, the content of the page and what the user can do.
  * @returns the panel and the shade behind it.
  */
-export function SettingsPanel({ children, onGone, ...nav }: SettingsPanelProps) {
+export function SettingsPanel({ children, foot, onGone, ...nav }: SettingsPanelProps) {
   const { view, host, t, open, close, search } = nav
   const { isOpen } = view
   const layer = useRef<HTMLDivElement>(null)
@@ -86,9 +88,10 @@ export function SettingsPanel({ children, onGone, ...nav }: SettingsPanelProps) 
       <SettingsNav {...nav} />
       <section className={css.main}>
         <header className={css.head}>
-          <Heading path={view.path} host={host} t={t} open={open} />
+          <Heading isUnderPage={view.isUnderPage} path={view.path} host={host} t={t} open={open} />
         </header>
         <div key={view.pageId} className={css.content} data-oa-settings-page={view.pageId}>{children}</div>
+        {foot}
       </section>
     </div>
   </div>

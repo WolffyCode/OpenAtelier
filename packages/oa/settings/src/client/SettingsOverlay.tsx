@@ -19,7 +19,7 @@ export interface OnboardingStep {
   readonly order: number
 }
 
-type OverlayProps = PropsRuntime<'shell.overlay'> & PropsRenderSlots<'settings.onboarding' | 'oa.settings.page'>
+type OverlayProps = PropsRuntime<'shell.overlay'> & PropsRenderSlots<'settings.onboarding' | 'oa.settings.page' | 'oa.settings.foot'>
   & PropsLocale<'oaSettings'> & InjectFace<{
     actions: SettingsNavActions
     hooks: {
@@ -57,7 +57,7 @@ function Panel(props: OverlayProps) {
   if (!isDrawn) return null
   return <Portal>
     <SettingsPanel {...actions} view={view} host={{ name, link, status: t(LINK_WORDS[link]) }} closeKeys={closeKeys} t={t}
-      onGone={leave}>
+      onGone={leave} foot={renderSlot('oa.settings.foot', {}, { entryKey: view.pageId })}>
       {renderSlot('oa.settings.page', { hostId: view.hostId, close: actions.close }, { entryKey: view.pageId })}
     </SettingsPanel>
   </Portal>

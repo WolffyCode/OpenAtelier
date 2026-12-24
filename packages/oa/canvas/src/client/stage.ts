@@ -13,7 +13,7 @@ import type { ConfirmAnchor, ConfirmLine } from '@openatelier/shell/client/contr
 import type { ContextMenus, ContextMenuTarget, MenuPoint } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import {
   CANVAS_CARD_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_FILES_MENU_TARGET, CANVAS_MENU_TARGET,
-  CANVAS_TAB_MENU_TARGET, type CanvasTabMenuItem, type LinkItem, type SceneKind, type SceneRequest,
+  CANVAS_TAB_MENU_TARGET, type CanvasTabMenuItem, type SceneKind, type SceneRequest,
   type UnfinishedTab,
 } from '../contract.ts'
 import { CHAT_KIND, CHAT_SCENES, type ChatState } from '@openatelier/component-chat/contract'
@@ -37,7 +37,7 @@ import type { CanvasId, CardId, ComponentId, PinnedPlace, ScreenRect } from '../
 import type { LinkEdge } from './link-model.ts'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { CanvasModel, DrawnCard, DrawnTab, IntoCardPlan } from './canvas-model.ts'
-import type { TypeRegistry } from './registry.ts'
+import type { TypeRegistry, ShownLinkItem } from './registry.ts'
 import { KindGlyph, type TabIcon } from './ui/KindGlyph.tsx'
 import { CARD_CLOSE_MS, CLOSE_UNDO_MS, type CloseOrigin } from './card-closing.ts'
 import type { StageShellServices } from './stage-services.ts'
@@ -425,7 +425,7 @@ export class StageController {
   }
 
   /** The tab a card shows, when it lists conversations for the user to open. */
-  private listingTabOf(cardId: CardId): { readonly tabId: ComponentId; readonly item: LinkItem } | undefined {
+  private listingTabOf(cardId: CardId): { readonly tabId: ComponentId; readonly item: ShownLinkItem } | undefined {
     const tabId = this.model.drawn.getSnapshot().find(card => card.record.id === cardId)?.selected
     const item = tabId === undefined ? undefined : this.model.links.openingOf(tabId, CONVERSATION)
     return tabId === undefined || item?.listing === undefined ? undefined : { tabId, item }

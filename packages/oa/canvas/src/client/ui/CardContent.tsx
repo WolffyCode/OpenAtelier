@@ -11,8 +11,8 @@ import {
 import type { HostObservable, PropsRenderSlots, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { BarVisibility } from '@openatelier/shell/client/contract'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import { followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
+import { PLUGIN_TILE_CLASS, pluginColorStyle } from '@openatelier/ui-brand/client/plugin-icons'
 import { isReadOnly, type CannotOpen } from '../../contract.ts'
 import type { ComponentRecord } from '../../types.ts'
 import type { Placeholder } from '../canvas-model.ts'
@@ -245,10 +245,10 @@ export function GridContent({ record, context }: { readonly record: ComponentRec
         type='button'
         className={css.gridTile}
         data-kind={type.kind}
-        style={{ '--oa-grid-kind': paletteVar(type.color) } as CSSProperties}
+        style={pluginColorStyle(type)}
         onClick={() => { stage.pickInGrid(record.id, type.kind) }}
       >
-        <span className={css.gridGlyph}><Icon name={type.glyph} size={GRID_GLYPH_SIZE} /></span>
+        <span className={`${PLUGIN_TILE_CLASS} ${css.gridGlyph}`}><Icon name={type.glyph} size={GRID_GLYPH_SIZE} /></span>
         <span className={css.gridName}>{type.label()}</span>
       </button>)}
     </div>

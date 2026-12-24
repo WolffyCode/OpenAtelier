@@ -105,7 +105,7 @@ describe('component-terminal', () => {
     const type = kindOf(started.registeredKinds)
     expect(started.registeredKinds).toHaveLength(1)
     expect(type).toMatchObject({
-      kind: TERMINAL_KIND, implementation, glyph: 'g-term', color: 'graphite', order: 1100,
+      kind: TERMINAL_KIND, implementation, plugin: '@openatelier/component-terminal', order: 1100,
       defaultSize: { w: 480, h: 360 }, minSize: { w: 260, h: 180 }, host: 'per-host', multiple: true, state: terminalStateSchema,
     })
     expect(type.label()).toBe('终端')

@@ -13,10 +13,10 @@ const COLORED = new Set([
 
 /**
  * @param name - an icon of the table.
- * @returns the grid it is drawn on: 24 for the g- glyphs and v1's icons, 12 for the two small chips, 16 for the rest.
+ * @returns the grid it is drawn on: 24 for the g- glyphs, v1's icons and the marks of others, 12 for the two small chips, 16 for the rest.
  */
 function gridOf(name: string): number {
-  if (name.startsWith('g-') || name.startsWith('lucide/') || name.startsWith('cli/') || name === 'folder-switch') return 24
+  if (name.startsWith('g-') || name.startsWith('lucide/') || name.startsWith('cli/') || name.startsWith('brand/') || name === 'folder-switch') return 24
   if (name === 'sync-cards' || name === 'zoom-locked') return 12
   return 16
 }

@@ -10,6 +10,7 @@ import { FILE_ICONS_SERVICE, MATERIAL_THEME } from './file-icons/contract.ts'
 import { FileIconsRow, type FileIconsRowInjected } from './file-icons/FileIconsRow.tsx'
 import { dictionaries } from './file-icons/locales.ts'
 import { createFileIcons, FILE_ICON_CHOICE_KEY } from './file-icons/service.ts'
+import { PLUGIN_ICONS_SERVICE, PluginIconRegistry } from './plugin-icons.tsx'
 
 /** Browser services used by the desktop composition. */
 export const inject = ['slots', 'locale']
@@ -51,6 +52,7 @@ export function apply(ctx: Context): void {
   ctx.effect(() => provideFileIcons(source), 'file icons')
   ctx.effect(() => ctx.reflect.provide(FILE_ICONS_SERVICE, service), 'file icon themes')
   ctx.effect(() => ctx.locale.register('oaFileIcons', dictionaries), 'file icon copy')
+  ctx.effect(() => ctx.reflect.provide(PLUGIN_ICONS_SERVICE, new PluginIconRegistry()), 'plugin icons')
   ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
     name: 'settings.general.group.display.item', id: 'file-icons', order: 25, locale: 'oaFileIcons',
     inject: (): FileIconsRowInjected => ({

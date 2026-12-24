@@ -31,7 +31,7 @@ export const inject = ['slots', 'settingsPanel']
 
 export function apply(ctx: Context): void {
   ctx.effect(() => ctx.settingsPanel.registerPage({
-    id: 'example.browser', group: 'components', icon: 'g-globe', label: () => t('settings.title'),
+    id: 'example.browser', group: 'components', look: { icon: 'g-globe' }, label: () => t('settings.title'),
   }), 'browser: settings page')
   ctx.slots.inject('oa.settings.page', () => ctx.slots.register({ name: 'oa.settings.page', key: 'example.browser' }, BrowserSettings))
 }
@@ -44,7 +44,10 @@ export function apply(ctx: Context): void {
 - `SettingsNotice` 放在卡的上面，`SettingsFailure` 放在没存上的那张卡下面，`SettingsQuestion` 在整个面板上问一句。
 - 组件收到 `hostId`（正在看哪台主机的设置）和 `close`。
 - `opensFirstChild` 标明这一页自己没有内容。`isUnlisted` 让归在别的页下面的一页不进左栏：由上一级的页用 `open` 打开，搜索也找得到。
-- `markPage(pageId, label)` 在这一页有新东西时给它和齿轮加一个点。
+- 页的 `look` 是图标表里的一个图标，或 `{ plugin }`，用那个插件声明的图标和颜色。
+- `markPage(pageId, label, count)` 在这一页有新东西时给它和齿轮加一个点；给了 `count` 就在这一页旁边写个数，出了错的是红的。
+- `isTab` 标明这一页由上一级画成自己的一个页签，顶上的路径写到上一级为止。
+- `oa.settings.foot` 按页登记，是页面底下一行，不跟着页面滚动。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

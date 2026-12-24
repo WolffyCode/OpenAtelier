@@ -26,20 +26,28 @@ import { compareWords } from './cards/compare/locales.ts'
 import remote from '@openatelier/change-requests/remote'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@openatelier/shell/client/contract'
+import { SETTINGS_PAGES } from '@openatelier/settings/client/contract'
+import { declarePluginIcon } from '@openatelier/ui-brand/client/plugin-icons'
 import { mergeCard } from './cards/merge-request/Merge.tsx'
 import { mergeWords } from './cards/merge-request/locales.ts'
 import { chooseCard } from './cards/choose/index.ts'
 import { chooseWords } from './cards/choose/locales.ts'
 import { NOTES_LANGUAGE } from './model/notes.ts'
 import { ChatCardRegistry } from './model/registry.ts'
+import { pageWords } from './settings-words.ts'
 import { turnCommands } from './model/turn-commands.ts'
 import { FenceCard } from './view/FenceCard.tsx'
 import type { CardPlaceInjected } from './view/place.ts'
 import { TurnCards } from './view/TurnCards.tsx'
 
+/** The plugin's package name, under which it gives its icon. */
+const PLUGIN = '@openatelier/chat-cards'
+
 /** Window services the plugin uses. */
 export const inject = ['slots', 'remote', 'confirm', 'agentSessions', 'sessions', 'uiConversation', 'sidebarRight', 'locale']
 
+/** The page stands after those of the parts that come with the application. */
+const SETTINGS_ORDER = 1000
 /** The cards stand before the changed files. */
 const TURN_CARDS_ORDER = -10
 
@@ -49,6 +57,14 @@ const TURN_CARDS_ORDER = -10
  * @returns the release of the remote bindings.
  */
 export async function apply(ctx: Context): Promise<() => Promise<void>> {
+  declarePluginIcon(ctx, PLUGIN, { glyph: 'lucide/grid-2x2-plus', color: 'apricot' })
+  ctx.effect(() => ctx.locale.register('oaChatCardsPage', pageWords), 'chat cards: words of the settings page')
+  const pageWord = ctx.locale.bind('oaChatCardsPage')
+  ctx.inject(['settingsPanel'], (scope) => {
+    scope.effect(() => scope.settingsPanel.registerPage({
+      id: SETTINGS_PAGES.chatCards, group: 'components', order: SETTINGS_ORDER, look: { plugin: PLUGIN }, label: () => pageWord('page'),
+    }), 'chat cards: settings page')
+  })
   const unmount = await ctx.remote.$mount(remote)
   const registry = new ChatCardRegistry()
   ctx.uiConversation.events.register(turnCommands)

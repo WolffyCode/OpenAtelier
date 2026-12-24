@@ -9,8 +9,14 @@ import { KindBarButton } from './ui/KindBarButton.tsx'
 
 interface RegisteredButton {
   readonly type: ErasedComponentType
+  /** The drawing and color it was registered with. */
+  readonly look: string
   readonly order: number
   readonly release: () => void
+}
+
+function lookOf({ glyph, color }: ErasedComponentType): string {
+  return `${glyph} ${color}`
 }
 
 /**
@@ -50,7 +56,7 @@ export function followKindBarButtons(ctx: Context, registry: TypeRegistry, model
   const refresh = (): void => {
     const types = registry.gridItems()
     for (const [kind, button] of registered) {
-      if (types[button.order] === button.type) continue
+      if (types[button.order] === button.type && button.look === lookOf(button.type)) continue
       button.release()
       registered.delete(kind)
     }
@@ -70,7 +76,7 @@ export function followKindBarButtons(ctx: Context, registry: TypeRegistry, model
         inject: () => ({ open, hooks: { kind } }),
       }, KindBarButton))
       registered.set(type.kind, {
-        type, order,
+        type, order, look: lookOf(type),
         release: () => {
           releaseSlot()
           releaseInfo()

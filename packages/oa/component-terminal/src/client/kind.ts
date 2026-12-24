@@ -19,6 +19,9 @@ const GRID_ORDER = 1100
 const CARD_SIZE = { w: 480, h: 360 }
 const SMALLEST_CARD_SIZE = { w: 260, h: 180 }
 
+/** The plugin's package name, under which it gives its icon. */
+export const TERMINAL_PLUGIN = '@openatelier/component-terminal'
+
 /**
  * The terminal kind.
  * @param tabs - the terminal tabs, which start each terminal and tell of each one.
@@ -27,7 +30,7 @@ const SMALLEST_CARD_SIZE = { w: 260, h: 180 }
  */
 export function terminalKind(tabs: TerminalTabs, label: () => string): CanvasComponentType<typeof TERMINAL_KIND> {
   return {
-    kind: TERMINAL_KIND, implementation: TERMINAL_IMPLEMENTATION, label, glyph: 'g-term', color: 'graphite', order: GRID_ORDER,
+    kind: TERMINAL_KIND, implementation: TERMINAL_IMPLEMENTATION, label, plugin: TERMINAL_PLUGIN, order: GRID_ORDER,
     defaultSize: CARD_SIZE, minSize: SMALLEST_CARD_SIZE,
     // The shell runs on the computer the card is on; the tab records which one, for when cards can be on others.
     host: 'per-host', multiple: true, state: terminalStateSchema, start: context => tabs.start(context),

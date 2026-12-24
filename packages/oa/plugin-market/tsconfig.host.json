@@ -1,0 +1,43 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
+  },
+  "files": [
+    "src/types.ts",
+    "src/host/api-version.ts",
+    "src/host/download.ts",
+    "src/host/error-codes.ts",
+    "src/host/installed.ts",
+    "src/host/installer.ts",
+    "src/host/jobs.ts",
+    "src/host/list-feed.ts",
+    "src/host/list-file.ts",
+    "src/host/lists.ts",
+    "src/host/manifest.ts",
+    "src/host/market.ts",
+    "src/host/package-file.ts",
+    "src/host/previews.ts",
+    "src/host/records.ts",
+    "src/host/signature.ts",
+    "src/host/state-followers.ts",
+    "src/host/steps.ts",
+    "src/index.ts"
+  ],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/schemastery" },
+    { "path": "../../../vendor/loader" },
+    { "path": "../../util/atomic-write" },
+    { "path": "../../util/brand" },
+    { "path": "../../util/error" },
+    { "path": "../../util/package-manifest" },
+    { "path": "../../typert/protocol" },
+    { "path": "../../boot/app-boot" },
+    { "path": "../../boot/plugin-manager" },
+    { "path": "../../client/connection/tsconfig.host.json" },
+    { "path": "../component-files/tsconfig.host.json" }
+  ]
+}

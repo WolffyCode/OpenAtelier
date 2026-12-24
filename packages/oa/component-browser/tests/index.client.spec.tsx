@@ -259,8 +259,7 @@ describe('the browser plugin', () => {
     expect(type).toMatchObject({
       kind: BROWSER_KIND,
       implementation: BROWSER_IMPLEMENTATION,
-      glyph: 'g-globe',
-      color: 'orchid',
+      plugin: '@openatelier/component-browser',
       order: 1200,
       host: 'client',
       multiple: true,

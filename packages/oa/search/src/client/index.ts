@@ -15,6 +15,7 @@ import { CANVAS_LIST_COMMANDS, CANVAS_MODE_COMMAND } from '@openatelier/canvas/c
 import { primaryKey, shiftPrimaryKey } from '@openatelier/shell/client/command-keys'
 import { derived } from '@openatelier/canvas/client/observable'
 import type {} from '@openatelier/shell/client/contract'
+import { declarePluginIcon } from '@openatelier/ui-brand/client/plugin-icons'
 import {
   FIND_IN_TAB_COMMAND, SEARCH_SERVICE, SEARCH_TOGGLE_COMMAND, SEARCH_TOGGLE_ICON, type CommandStep, type FindInTab, type SearchService,
 } from '../contract.ts'
@@ -55,6 +56,9 @@ function canvasLabelOf(ctx: Context): HostObservable<SearchCanvasLabel | undefin
   }, (left, right) => left?.name === right?.name && left?.color === right?.color)
 }
 
+/** The plugin's package name, under which it gives its icon. */
+const PLUGIN = '@openatelier/search'
+
 /** Browser services search uses. */
 export const inject = ['slots', 'locale', 'shortcuts', 'canvas', 'canvases', 'toasts']
 
@@ -63,6 +67,7 @@ export const inject = ['slots', 'locale', 'shortcuts', 'canvas', 'canvases', 'to
  * @param ctx - the browser plugin context.
  */
 export function apply(ctx: Context): void {
+  declarePluginIcon(ctx, PLUGIN, { glyph: 'general/search', color: 'graphite' })
   ctx.effect(() => {
     const releaseLocale = ctx.locale.register(SEARCH_LOCALE, dictionaries)
     const t = ctx.locale.bind(SEARCH_LOCALE)

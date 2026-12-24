@@ -16,7 +16,8 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { closeTopModal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@openatelier/hosts/client/contract'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
-import { SETTINGS_PAGE_SLOT, SETTINGS_PANEL_SERVICE, type SettingsPanelService } from '../contract.ts'
+import { declarePluginIcon } from '@openatelier/ui-brand/client/plugin-icons'
+import { SETTINGS_FOOT_SLOT, SETTINGS_PAGE_SLOT, SETTINGS_PANEL_SERVICE, type SettingsPanelService } from '../contract.ts'
 import { GEAR_ICON, Gear, SETTINGS_OPEN_COMMAND } from './Gear.tsx'
 import { dictionaries, SETTINGS_LOCALE } from './locales.ts'
 import { builtInPages } from './pages.ts'
@@ -25,8 +26,11 @@ import { SettingsOverlay, type OnboardingStep } from './SettingsOverlay.tsx'
 import type { SettingsNavActions } from './SettingsNav.tsx'
 import { SETTINGS_MODAL } from './SettingsPanel.tsx'
 
+/** The plugin's package name, under which it gives its icon. */
+const PLUGIN = '@openatelier/settings'
+
 /** The settings UI follows the connected user's access and command target. */
-export const inject = ['slots', 'shortcuts', 'remoteAccess', 'locale', 'uiSession', 'sessions', 'hosts', 'hostStatus']
+export const inject = ['slots', 'shortcuts', 'remoteAccess', 'locale', 'uiSession', 'sessions', 'hosts', 'hostStatus', 'pluginIcons']
 
 const registrationId = 'openatelier.settings'
 /** Where this computer keeps which rows of the tree are folded. */
@@ -53,6 +57,7 @@ function onboardingSteps(ctx: Context): HostObservable<readonly OnboardingStep[]
  * @param ctx - Browser services and the active access grant.
  */
 export function apply(ctx: Context): void {
+  declarePluginIcon(ctx, PLUGIN, { glyph: 'general/settings', color: 'graphite' })
   ctx.effect(() => ctx.locale.register(SETTINGS_LOCALE, dictionaries), 'settings: copy')
   const t = ctx.locale.bind(SETTINGS_LOCALE)
   const isSearchKey = ({ code, secondCode, meta, control, alt, shift }: ShortcutGesture): boolean => {
@@ -65,14 +70,17 @@ export function apply(ctx: Context): void {
       hostId: ctx.hosts.local,
       groupLabel: group => t(`group.${group}`),
       folded: createSnapshotStore<unknown>([], { persist: { name: FOLDED_KEY } }),
+      icons: ctx.pluginIcons,
     })
     for (const page of builtInPages(t)) yield model.register(page)
     yield ctx.locale.subscribe(() => { model.refresh() })
+    yield ctx.pluginIcons.revision.subscribe(() => { model.refresh() })
     const service: SettingsPanelService = {
       open: (pageId) => { model.open(pageId) },
       close: () => { model.close() },
       registerPage: page => model.register(page),
-      markPage: (pageId, label) => model.mark(pageId, label),
+      hasPage: pageId => model.has(pageId),
+      markPage: (pageId, label, count) => model.mark(pageId, label, count),
     }
     const open = () => { model.open() }
     let focusSearchField: (() => void) | undefined
@@ -91,6 +99,7 @@ export function apply(ctx: Context): void {
       children: {
         'settings.onboarding': { kind: 'list', scope: 'root' },
         [SETTINGS_PAGE_SLOT]: { kind: 'keyed', scope: 'root' },
+        [SETTINGS_FOOT_SLOT]: { kind: 'keyed', scope: 'root' },
       },
       inject: () => ({
         actions,

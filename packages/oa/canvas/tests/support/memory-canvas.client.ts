@@ -18,6 +18,7 @@ import { committedChanges, isPinned, type StoredRecords } from '../../src/record
 import type {
   CanvasChange, CanvasId, CanvasRecord, CanvasSnapshot, CardRecord, ComponentRecord, StoredChange,
 } from '../../src/types.ts'
+import { testPluginIcons } from './test-note.client.ts'
 import { channelOf, NOWHERE_WAITING } from './waiting-writes.client.ts'
 import type { WaitingWrites } from '../../src/client/records.ts'
 
@@ -127,7 +128,7 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
     return turn
   }), () => MEMORY_NOW, options.waiting ?? NOWHERE_WAITING)
   records.replace(options.snapshot ?? { canvases: [], cards: [], components: [] }, { epoch: MEMORY_EPOCH, seq })
-  const registry = new TypeRegistry()
+  const registry = new TypeRegistry(testPluginIcons())
   // The canvas plugin registers its grid kind before anything opens; so does this canvas.
   registry.register(gridType(() => 'New tab'))
   const camera = new ValueSource<Camera>(HOME_CAMERA)

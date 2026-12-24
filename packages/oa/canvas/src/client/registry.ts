@@ -10,6 +10,7 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import { iconNamed, type IconName } from '@openatelier/ui-brand/client/icons'
 import type { PaletteName } from '@openatelier/ui-brand/client/palette'
+import type { PluginIcons } from '@openatelier/ui-brand/client/plugin-icons'
 import type {
   Availability, CanvasComponentType, CanvasSceneMap, CanvasTabMenuItem, ComponentCreateContext, ComponentKind, ComponentRef,
   ComponentStateOf, LinkItem, SceneKind, Size, TabActivity, UnfinishedWork,
@@ -30,12 +31,21 @@ export type ParsedState = { readonly ok: true; readonly state: unknown } | { rea
 
 type MergeAnswer = { readonly merges: true; readonly state: unknown } | { readonly merges: false }
 
+/** A scene a kind opens, with its look worked out. */
+export interface ShownLinkItem extends Omit<LinkItem, 'look'> {
+  readonly icon: IconName
+  readonly color: PaletteName
+}
+
 /** A registered type as the canvas reads it: `string` kinds and `unknown` states. */
 export interface ErasedComponentType {
   readonly implementation: string
   readonly kind: string
   readonly priority: 'extension' | 'builtin'
   readonly label: () => string
+  /** The plugin it belongs to. */
+  readonly plugin: string
+  /** As the plugin's icon is now. */
   readonly glyph: IconName
   readonly color: PaletteName
   /** Where a grid lists the kind; the default when the type gives none. */
@@ -60,7 +70,7 @@ export interface ErasedComponentType {
   /** Whether the kind accepts this scene at all. */
   acceptsScene(scene: SceneKind): boolean
   /** The scenes the kind's tabs open through their links, with how they open each out of the box; in panel order. */
-  readonly opens: readonly LinkItem[]
+  readonly opens: readonly ShownLinkItem[]
   /** The state for a scene target; undefined when the kind does not accept it. */
   accept<S extends SceneKind>(scene: S, target: CanvasSceneMap[S], host: HostId | undefined): unknown
   /** The state a grid tab turns into, or a promise of it; undefined (or resolving to it) leaves the grid. */
@@ -82,12 +92,23 @@ export interface ErasedComponentType {
 }
 
 const DEFAULT_PRIORITY = 'builtin'
-const NO_OPENINGS: readonly LinkItem[] = []
+const NO_OPENINGS: readonly ShownLinkItem[] = []
 const NO_TAB_MENU: readonly CanvasTabMenuItem[] = []
 /** Where a kind sits in a grid when its type says nothing (卡片实现规格 3.1). */
 const DEFAULT_GRID_ORDER = 1000
 
-function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedComponentType {
+/** The item keeps its identity while the icon of the plugin it looks like comes, goes or changes. */
+function shownLink({ look, ...item }: LinkItem, icons: PluginIcons): ShownLinkItem {
+  if (!('plugin' in look)) return { ...item, ...look }
+  const { plugin } = look
+  return {
+    ...item,
+    get icon() { return icons.of(plugin).glyph },
+    get color() { return icons.of(plugin).color },
+  }
+}
+
+function erase<K extends ComponentKind>(type: CanvasComponentType<K>, icons: PluginIcons): ErasedComponentType {
   const parse = (state: unknown): ReturnType<typeof type.state.safeParse> => type.state.safeParse(state)
   const refOf = (place: ComponentPlace, state: unknown): ComponentRef<K> | undefined => {
     const parsed = parse(state)
@@ -102,8 +123,9 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
     kind: type.kind,
     priority: type.priority ?? DEFAULT_PRIORITY,
     label: type.label,
-    glyph: iconNamed(type.glyph),
-    color: type.color,
+    plugin: type.plugin,
+    get glyph() { return type.glyph === undefined ? icons.of(type.plugin).glyph : iconNamed(type.glyph) },
+    get color() { return icons.of(type.plugin).color },
     order: type.order ?? DEFAULT_GRID_ORDER,
     ...type.newCardCommand ? { newCardCommand: type.newCardCommand } : {},
     hasStart: type.start !== undefined,
@@ -142,7 +164,7 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
       return { merges: false }
     },
     acceptsScene: scene => typeof type.accepts?.[scene] === 'function',
-    opens: type.opens ?? NO_OPENINGS,
+    opens: type.opens?.map(item => shownLink(item, icons)) ?? NO_OPENINGS,
     accept: (scene, target, host) => type.accepts?.[scene]?.(target, host),
     start: context => type.start?.(context),
     title: (place, state) => {
@@ -180,8 +202,13 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
 /** The registered types and which one is in force per kind. */
 export class TypeRegistry {
   private readonly registrations: ErasedComponentType[] = []
-  /** Bumps on every registration change, so derived views know to recompute. */
+  /** Bumps on every registration change and every change of a plugin's icon, so derived views know to recompute. */
   readonly revision = new ValueSource(0)
+
+  /** @param icons - the icons of the plugins the types belong to; followed for as long as both are there. */
+  constructor(private readonly icons: PluginIcons) {
+    icons.revision.subscribe(() => { this.bump() })
+  }
 
   /**
    * Register a type.
@@ -191,7 +218,7 @@ export class TypeRegistry {
    * @throws {HarnessError} `OA_CANVAS_TYPE_ALREADY_EXISTS` when the same kind already has a registration of the same priority.
    */
   register<K extends ComponentKind>(type: CanvasComponentType<K>): () => void {
-    const erased = erase(type)
+    const erased = erase(type, this.icons)
     const clash = this.registrations.find(other => other.kind === erased.kind && other.priority === erased.priority)
     if (clash !== undefined) {
       throw new HarnessError(

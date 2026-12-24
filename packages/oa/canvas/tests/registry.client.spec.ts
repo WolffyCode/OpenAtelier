@@ -4,13 +4,13 @@ import type { HostId } from '@openatelier/hosts/client/contract'
 import { derived, ValueSource } from '../src/client/observable.ts'
 import { TypeRegistry } from '../src/client/registry.ts'
 import type { CardId, ComponentId } from '../src/types.ts'
-import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
+import { TEST_NOTE_KIND, testNoteType, testPluginIcons } from './support/test-note.client.ts'
 
 const place = { id: brandString<ComponentId>('k'), cardId: brandString<CardId>('c'), hostId: brandString<HostId>('h') }
 
 describe('type registry', () => {
   it('passes only checked states to title and availability', () => {
-    const registry = new TypeRegistry()
+    const registry = new TypeRegistry(testPluginIcons())
     const title = new ValueSource('t')
     const available = new ValueSource({ kind: 'ok' as const })
     const seen: unknown[] = []
@@ -24,14 +24,14 @@ describe('type registry', () => {
     expect(type?.title(place, { note: 1 })).toBeUndefined()
     expect(type?.availability(place, { note: 'x' })).toBe(available)
     expect(type?.availability(place, null)).toBeUndefined()
-    const bare = new TypeRegistry()
+    const bare = new TypeRegistry(testPluginIcons())
     bare.register(testNoteType({ implementation: 'bare#note' }))
     expect(bare.effective(TEST_NOTE_KIND)?.title(place, { note: 'x' })).toBeUndefined()
     expect(bare.effective(TEST_NOTE_KIND)?.availability(place, { note: 'x' })).toBeUndefined()
   })
 
   it('lists kinds in force with extensions first, and the grid\'s kinds by order, then by name in Chinese order', () => {
-    const registry = new TypeRegistry()
+    const registry = new TypeRegistry(testPluginIcons())
     registry.register(testNoteType({ kind: 'b' as never, implementation: 'b#b', order: 5 }))
     registry.register(testNoteType({ kind: 'a' as never, implementation: 'a#a', order: 1 }))
     registry.register(testNoteType({ kind: 'c' as never, implementation: 'c#c', priority: 'extension', label: () => '对话' }))
@@ -50,7 +50,7 @@ describe('type registry', () => {
   })
 
   it('draws a kind naming a drawing outside the icon table with the warning', () => {
-    const registry = new TypeRegistry()
+    const registry = new TypeRegistry(testPluginIcons())
     registry.register(testNoteType({ glyph: 'not-in-the-table' as never }))
     expect(registry.effective(TEST_NOTE_KIND)?.glyph).toBe('status/warning')
   })

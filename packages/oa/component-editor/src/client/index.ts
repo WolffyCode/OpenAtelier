@@ -13,6 +13,7 @@ import { CANVAS_EXCERPT_MENU_TARGET, type CanvasComponentType } from '@openateli
 import { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import { CHAT_SCENES, type AddressTarget } from '@openatelier/component-chat/contract'
 import type {} from '@openatelier/component-chat/client/service'
+import { declarePluginIcon } from '@openatelier/ui-brand/client/plugin-icons'
 import { settledPath } from './path.ts'
 import { isAbsoluteWorkspacePath, parseFileAddress, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import {
@@ -44,6 +45,9 @@ function fileOf({ address }: AddressTarget): EditorTabState | undefined {
   return { path: settledPath(file.path) }
 }
 
+/** The plugin's package name, under which it gives its icon. */
+const PLUGIN = '@openatelier/component-editor'
+
 /** Services required to show files and to offer them as `ctx.editor`. */
 export const inject = ['canvas', 'canvases', 'contextMenus', 'slots', 'locale', 'resources']
 
@@ -52,6 +56,7 @@ export const inject = ['canvas', 'canvases', 'contextMenus', 'slots', 'locale', 
  * @param ctx - browser plugin scope.
  */
 export function apply(ctx: Context): void {
+  declarePluginIcon(ctx, PLUGIN, { glyph: 'g-code', color: 'lime' })
   ctx.effect(() => ctx.locale.register(LOCALE, dictionaries), 'component-editor: locale')
   const t = ctx.locale.bind(LOCALE)
   const sessions = new TabSessions<EditorSession>({
@@ -70,7 +75,7 @@ export function apply(ctx: Context): void {
   }, 'component-editor: sessions')
   ctx.effect(() => ctx.reflect.provide(EDITOR_SERVICE, createEditorService(ctx.canvas, sessions, cards)), 'component-editor: service')
   const type: CanvasComponentType<EditorKind> = {
-    kind: EDITOR_KIND, implementation: EDITOR_IMPLEMENTATION, label: () => t('kind'), glyph: 'g-code', color: 'lime',
+    kind: EDITOR_KIND, implementation: EDITOR_IMPLEMENTATION, label: () => t('kind'), plugin: PLUGIN,
     defaultSize: DEFAULT_SIZE, minSize: MIN_SIZE,
     // The file is on the computer the card is on; the tab records which one, for when cards can be on others.
     host: 'per-host', multiple: true, state: editorStateSchema,

@@ -8,6 +8,7 @@ import { initialTreeState, type Action, type TreeState } from '@openatelier/chat
 import type {} from '@openatelier/file-picker/client/contract'
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import type { CanvasComponentType, CanvasTabMenuItem, ComponentRef } from '@openatelier/canvas/client/contract'
+import { declarePluginIcon } from '@openatelier/ui-brand/client/plugin-icons'
 import { createTreeRegistry, treeStateSchema, type TreeRegistry } from './adapter/index.ts'
 import { treeLinks } from './adapter/links.ts'
 import { ChatTreeTab, type ChatTreeInjected } from './view/ChatTreeTab.tsx'
@@ -23,6 +24,11 @@ declare module '@openatelier/canvas/client/contract' {
     [kind]: TreeState
   }
 }
+
+/** The plugin's package name, under which it gives its icon. */
+const PLUGIN = '@openatelier/component-chat-tree'
+/** The plugin whose cards show the conversations the tree opens. */
+const CHAT_PLUGIN = '@openatelier/component-chat'
 
 /** Services required to offer the tree in the grid. */
 export const inject = [
@@ -70,19 +76,20 @@ function tabMenuOf(ctx: Context, registry: TreeRegistry): (ref: ComponentRef<typ
  * @param ctx - browser plugin scope.
  */
 export function apply(ctx: Context): void {
+  declarePluginIcon(ctx, PLUGIN, { glyph: 'g-list', color: 'sky' })
   ctx.effect(() => ctx.locale.register(locale, dictionaries), 'component-chat-tree: locale')
   const t = ctx.locale.bind(locale)
   const registry = createTreeRegistry(ctx)
   ctx.effect(() => () => { registry.dispose() }, 'component-chat-tree: trees')
   const type: CanvasComponentType<typeof kind> = {
-    kind, implementation, label: () => t('kind'), glyph: 'g-list', color: 'sky',
+    kind, implementation, label: () => t('kind'), plugin: PLUGIN,
     defaultSize: { w: 480, h: 360 }, minSize: { w: 260, h: 180 },
     host: 'client', multiple: true, state: treeStateSchema, start: initialTreeState,
     title: () => ({ getSnapshot: () => t('tab'), subscribe: listener => ctx.locale.subscribe(listener) }),
     tabMenu: tabMenuOf(ctx, registry),
     // A tree keeps one conversation card of its own out of the box: made by the first open, then opened into.
     opens: [{
-      scene: CHAT_SCENES.conversation, label: () => t('link.conversation'), icon: 'g-chat', color: 'sky', rule: 'pin',
+      scene: CHAT_SCENES.conversation, label: () => t('link.conversation'), look: { plugin: CHAT_PLUGIN }, rule: 'pin',
       listing: { pickHint: () => t('link.pickHint') },
     }],
   }

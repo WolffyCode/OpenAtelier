@@ -26,8 +26,10 @@ declare module '@openatelier/canvas/client/contract' {
   }
 }
 
-const codeItem: LinkItem = { scene: CODE, label: () => 'Code', icon: 'fileTypes/typeScript', color: 'lime', rule: 'pin' }
-const webItem: LinkItem = { scene: WEB, label: () => 'Web', icon: 'oi/general/web', color: 'orchid', rule: 'pin' }
+const codeItem: LinkItem = { scene: CODE, label: () => 'Code', look: { icon: 'fileTypes/typeScript', color: 'lime' }, rule: 'pin' }
+const webItem: LinkItem = { scene: WEB, label: () => 'Web', look: { icon: 'oi/general/web', color: 'orchid' }, rule: 'pin' }
+/** An item as the canvas draws it: with its look worked out. */
+const shownOf = ({ look, ...item }: LinkItem) => ({ ...item, ...look })
 
 /**
  * A note that shows code, web addresses and documents, one per tab, and opens them through its links: code and web
@@ -43,8 +45,8 @@ const linkingNote = testNoteType({
   },
   opens: [
     codeItem, webItem,
-    { scene: DOCUMENT, label: () => 'Document', icon: 'fileTypes/markdown', color: 'paper', rule: 'new' },
-    { scene: IMAGE, label: () => 'Image', icon: 'image/fitContent', color: 'apricot', rule: 'pin' },
+    { scene: DOCUMENT, label: () => 'Document', look: { icon: 'fileTypes/markdown', color: 'paper' }, rule: 'new' },
+    { scene: IMAGE, label: () => 'Image', look: { icon: 'image/fitContent', color: 'apricot' }, rule: 'pin' },
   ],
 })
 
@@ -393,17 +395,17 @@ describe('linkage rules a tab changes (S9 面板)', () => {
 describe('link items belong to the source kind', () => {
   it('rejects two entries for the same scene without installing the kind', () => {
     const { model } = canvasHarness()
-    const repeated = testNoteType({ opens: [codeItem, { ...codeItem, color: 'orchid' }] })
+    const repeated = testNoteType({ opens: [codeItem, { ...codeItem, look: { icon: 'fileTypes/typeScript', color: 'orchid' } }] })
     expect(() => model.registerType(repeated)).toThrow(/opens scene .* twice/u)
     expect(() => model.registerType(linkingNote)).not.toThrow()
   })
 
   it('uses each source’s code colour and keeps its order when two scenes share a line', async () => {
     const { harness, links, source, openFrom, featureOf } = linkingHarness()
-    const otherCode: LinkItem = { ...codeItem, color: 'orchid', label: () => 'Other code' }
+    const otherCode: LinkItem = { ...codeItem, look: { icon: 'fileTypes/typeScript', color: 'orchid' }, label: () => 'Other code' }
     harness.model.registerType({
       kind: 'fixture.other', implementation: '@fixture/other', label: () => 'Other',
-      glyph: linkingNote.glyph, color: linkingNote.color, defaultSize: linkingNote.defaultSize,
+      plugin: linkingNote.plugin, defaultSize: linkingNote.defaultSize,
       host: 'client', multiple: true, state: linkingNote.state, accepts: {}, opens: [webItem, otherCode],
     })
     const first = await source()
@@ -412,18 +414,18 @@ describe('link items belong to the source kind', () => {
     }))
     await openFrom(first.componentId, address(CODE, 'first.ts'))
     const target = await openFrom(second.componentId, address(CODE, 'second.ts'))
-    expect(featureOf(first.componentId, CODE)?.item).toBe(codeItem)
-    expect(featureOf(second.componentId, CODE)?.item).toBe(otherCode)
-    expect(links.arrival.getSnapshot()?.item).toBe(otherCode)
+    expect(featureOf(first.componentId, CODE)?.item).toEqual(shownOf(codeItem))
+    expect(featureOf(second.componentId, CODE)?.item).toEqual(shownOf(otherCode))
+    expect(links.arrival.getSnapshot()?.item).toEqual(shownOf(otherCode))
     const itemList = (id: ComponentId) => links.edges.getSnapshot().find(edge => edge.fromComponent === id)?.items
     expect(itemList(first.componentId)?.[0].color).toBe('lime')
-    expect(itemList(second.componentId)).toEqual([webItem, otherCode])
+    expect(itemList(second.componentId)).toEqual([webItem, otherCode].map(shownOf))
     const mark = links.cardMark(target.cardId)
     links.showPanel({ cardId: second.cardId })
-    expect(mark.getSnapshot()).toEqual({ kind: 'panel-target', item: webItem })
+    expect(mark.getSnapshot()).toEqual({ kind: 'panel-target', item: shownOf(webItem) })
     await links.choose({ componentId: second.componentId, scene: WEB }, 'new')
-    expect(itemList(second.componentId)?.[0]).toBe(otherCode)
-    expect(mark.getSnapshot()).toEqual({ kind: 'panel-target', item: otherCode })
+    expect(itemList(second.componentId)?.[0]).toEqual(shownOf(otherCode))
+    expect(mark.getSnapshot()).toEqual({ kind: 'panel-target', item: shownOf(otherCode) })
     links.startPicking({ componentId: second.componentId, scene: CODE })
     links.pointPick(target.cardId)
     expect(mark.getSnapshot()).toEqual({ kind: 'pick-target', item: otherCode })
@@ -445,7 +447,10 @@ describe('what the button, the lines and the close confirmation read', () => {
     const target = await openFrom(from.componentId, address(WEB, 'https://example.com'))
     await openFrom(from.componentId, address(CODE, 'a.ts'))
     expect(links.edges.getSnapshot()).toEqual([
-      { fromComponent: from.componentId, fromCard: from.cardId, toCard: target.cardId, scenes: [CODE, WEB], items: [codeItem, webItem] },
+      {
+        fromComponent: from.componentId, fromCard: from.cardId, toCard: target.cardId,
+        scenes: [CODE, WEB], items: [codeItem, webItem].map(shownOf),
+      },
     ])
     await links.setTogether({ componentId: other.componentId, scene: CODE }, { componentId: other.componentId, scene: WEB }, false)
     await openFrom(other.componentId, address(WEB, 'https://example.org'))

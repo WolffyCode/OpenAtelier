@@ -6,7 +6,7 @@
  */
 import type { ThemeTokenOverrides } from '@deepseek-ai/dsh-client-ui-theme/client'
 import {
-  PALETTE_NAMES, PROJECT_COLOR_NAMES, paletteToken, paletteVar, projectColorToken, type PaletteName, type ProjectColorName,
+  PALETTE_NAMES, PROJECT_COLOR_NAMES, paletteToken, projectColorToken, type PaletteName, type ProjectColorName,
 } from '@openatelier/ui-brand/client/palette'
 
 /** Override-layer source; one layer per source, so re-registering replaces it. */
@@ -190,6 +190,10 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   },
   // What lies beside a panel's content, as the settings' tree of pages, and the shade behind a panel over the canvas.
   '--oa-bg-side': { light: '#f7f8fa', dark: '#23272e' },
+  // A strip or a button set into a surface, whatever color shines through it.
+  '--oa-bg-recess': { light: 'rgba(0, 0, 0, .05)', dark: 'rgba(0, 0, 0, .18)' },
+  // Behind words over a picture.
+  '--oa-bg-badge': { light: 'rgba(255, 255, 255, .84)', dark: 'rgba(24, 27, 32, .78)' },
   '--oa-bg-scrim': { light: 'rgba(12, 14, 18, .32)', dark: 'rgba(12, 14, 18, .58)' },
   // Behind a question asked over a panel that has the scrim behind it already.
   '--oa-bg-question-scrim': { light: 'rgba(0, 0, 0, .4)', dark: 'rgba(0, 0, 0, .6)' },
@@ -202,6 +206,9 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--oa-bg-group': { light: '#f7f8fa', dark: '#2d323b' },
   // The composer field's edge: a little lighter than a popup's, as the field lies on a card.
   '--oa-border-field': { light: 'var(--oa-border-popup)', dark: '#404754' },
+  // The button of an answer that cannot be taken back.
+  '--oa-danger-fill': { light: '#c9525c', dark: '#b8454f' },
+  '--oa-danger-fill-hover': { light: '#b8454f', dark: '#c9525c' },
   // The composer's failed-send strip and danger mode (令牌.css: --danger mixed 62 : 38 with white): danger text on a
   // faint danger ground.
   '--oa-danger-soft-fg': {
@@ -232,6 +239,9 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   // than One Dark Pro's so that white words keep 4.5:1 on it. Guides, merges and running use the secondary tone.
   '--oa-tone-primary': { light: '#3b6fde', dark: '#528bff' },
   '--oa-accent-fill': { light: '#3b6fde', dark: '#396fe0' },
+  // Behind something to do that is not the main thing to do; the words on it are a request's.
+  '--oa-accent-soft': { light: 'rgba(59, 111, 222, .12)', dark: 'rgba(82, 139, 255, .15)' },
+  '--oa-accent-soft-hover': { light: 'rgba(59, 111, 222, .2)', dark: 'rgba(82, 139, 255, .26)' },
   '--oa-accent-fill-hover': { light: '#2f62d0', dark: '#4a7ff0' },
   '--oa-fg-on-accent': { light: '#ffffff', dark: '#ffffff' },
   '--oa-tone-secondary': { light: '#3dd6c3', dark: '#56b6c2' },
@@ -367,18 +377,8 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--dsw-alias-state-warn-tertiary': { light: 'rgb(254, 245, 231)', dark: 'color-mix(in srgb, #d19a66 14%, #282c34)' },
   '--dsw-alias-switch-thumb': { light: 'rgb(255, 255, 255)', dark: '#c7ccd6' },
   '--dsw-alias-toast-label': { light: 'rgb(255, 255, 255)', dark: '#c7ccd6' },
-  // Each kind picks its own colour and its outgoing link colours from the same palette.
+  // Every plugin picks its colour, and its cards their outgoing link colours, from the same palette.
   ...paletteTokens(),
-  '--oa-kind-chat': { light: paletteVar('sky'), dark: paletteVar('sky') },
-  '--oa-kind-sessions': { light: paletteVar('sky-light'), dark: paletteVar('sky-light') },
-  '--oa-kind-editor': { light: paletteVar('lime'), dark: paletteVar('lime') },
-  '--oa-kind-diff': { light: paletteVar('lime-light'), dark: paletteVar('lime-light') },
-  '--oa-kind-git': { light: paletteVar('lime-deep'), dark: paletteVar('lime-deep') },
-  '--oa-kind-browser': { light: paletteVar('orchid'), dark: paletteVar('orchid') },
-  '--oa-kind-image': { light: paletteVar('apricot'), dark: paletteVar('apricot') },
-  '--oa-kind-doc': { light: paletteVar('paper'), dark: paletteVar('paper') },
-  '--oa-kind-files': { light: paletteVar('apricot-light'), dark: paletteVar('apricot-light') },
-  '--oa-kind-terminal': { light: paletteVar('graphite'), dark: paletteVar('graphite') },
   // Badges, notices, search hits and the shell's own parts (S11, S12): counts, neutral badges, the notice row, its
   // amber variant, separators and switches.
   '--oa-fg-on-tone': { light: '#ffffff', dark: '#ffffff' },

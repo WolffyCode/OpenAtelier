@@ -30,7 +30,7 @@ export const inject = ['slots', 'settingsPanel']
 
 export function apply(ctx: Context): void {
   ctx.effect(() => ctx.settingsPanel.registerPage({
-    id: 'example.browser', group: 'components', icon: 'g-globe', label: () => t('settings.title'),
+    id: 'example.browser', group: 'components', look: { icon: 'g-globe' }, label: () => t('settings.title'),
   }), 'browser: settings page')
   ctx.slots.inject('oa.settings.page', () => ctx.slots.register({ name: 'oa.settings.page', key: 'example.browser' }, BrowserSettings))
 }
@@ -43,7 +43,10 @@ export function apply(ctx: Context): void {
 - `SettingsNotice` stands over the cards, `SettingsFailure` under the card that was not saved, and `SettingsQuestion` asks over the whole panel.
 - The component receives `hostId`, the host whose settings are shown, and `close`.
 - `opensFirstChild` marks a page with nothing of its own. `isUnlisted` keeps a page under another one out of the tree; the page over it leads to it with `open`, and the search finds it.
-- `markPage(pageId, label)` puts a dot on the page and on the gear while something new waits there.
+- A page's `look` is an icon of the table, or `{ plugin }` for the icon and color that plugin declared.
+- `markPage(pageId, label, count)` puts a dot on the page and on the gear while something new waits there; with a `count` the page shows the number, red for what went wrong.
+- `isTab` marks a page that its parent draws as one of its tabs, so the way at the top ends at the parent.
+- `oa.settings.foot`, keyed by page, is a line under the page that does not scroll with it.
 
 ## Understand the implementation
 

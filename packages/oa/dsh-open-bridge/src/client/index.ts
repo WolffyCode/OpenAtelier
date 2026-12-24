@@ -156,6 +156,10 @@ async function destination(ctx: Context, address: string, origin: SessionId | un
   return undefined
 }
 
+/** The plugins whose content the two kinds here are: a plan is a file, a scheduled task belongs to conversations. */
+const FILE_PLUGIN = '@openatelier/component-editor'
+const CHAT_PLUGIN = '@openatelier/component-chat'
+
 /** Browser services the plugin uses. */
 export const inject = ['remote', 'remote.workspaceFiles', 'agentSessions', 'sidebarRight', 'canvas', 'contextMenus', 'locale']
 
@@ -171,7 +175,7 @@ export function apply(ctx: Context): void {
   ctx.inject(['slots'], (scope) => {
     const type: CanvasComponentType<typeof PLAN> = {
       kind: PLAN, implementation: '@openatelier/dsh-open-bridge#plan', label: () => t('plan'),
-      glyph: 'g-code', color: 'paper', defaultSize: { w: 560, h: 480 }, host: 'client', multiple: true, inGrid: false,
+      plugin: FILE_PLUGIN, defaultSize: { w: 560, h: 480 }, host: 'client', multiple: true, inGrid: false,
       state: planState, identity: state => state.address,
       accepts: { [CHAT_SCENES.document]: target => planState.safeParse(target).data },
     }
@@ -182,7 +186,7 @@ export function apply(ctx: Context): void {
     }, PlanTab)), 'open bridge: plan document')
     const task: CanvasComponentType<typeof TASK> = {
       kind: TASK, implementation: '@openatelier/dsh-open-bridge#task', label: () => t('task'),
-      glyph: 'general/history', color: 'paper', defaultSize: { w: 560, h: 520 }, host: 'client', multiple: true, inGrid: false,
+      plugin: CHAT_PLUGIN, glyph: 'general/history', defaultSize: { w: 560, h: 520 }, host: 'client', multiple: true, inGrid: false,
       state: taskState, identity: state => state.address,
       accepts: { [CHAT_SCENES.document]: target => taskState.safeParse(target).data },
     }

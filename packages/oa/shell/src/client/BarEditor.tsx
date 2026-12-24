@@ -311,12 +311,14 @@ export function BarEditor({
     nameOf: id => buttonName(id, registered, t),
   }
   const canvasColor = view.color === undefined ? 'var(--dsw-alias-label-tertiary)' : projectColorVar(view.color)
+  const kindIcons = [...descriptions.values()].filter(({ cardKind }) => cardKind !== undefined)
+    .toSorted((left, right) => (left.cardKind?.order ?? 0) - (right.cardKind?.order ?? 0)).map(({ icon }) => icon)
   const drag = gesture.kind === 'dragging' ? gesture : undefined
   const isLeavingBar = drag !== undefined && drag.target === undefined && spotOf(view.layout, drag.id) !== undefined
   return <div className={`${V1_METRICS_CLASS} ${css.editor}`} data-oa-bar-editor=""
     onKeyDown={(event) => { onEditorKey(event, model) }} {...handlers}>
     <div className={css.picture} data-hidden={view.isHidden ? '' : undefined} style={{ '--bar-editor-canvas': canvasColor } as CSSProperties}>
-      <BarEditorPicture name={view.name} color={view.color} t={t} />
+      <BarEditorPicture name={view.name} color={view.color} kinds={kindIcons} t={t} />
       {BAR_EDGES.map(edge => <div key={edge} className={css.edge} data-bar={edge}>
         {BAR_SEGMENTS.map(segment => <Place key={segment} edge={edge} segment={segment} line={indicator.line} face={face}
           folded={folded[edge]} ids={layout[edge][segment].filter(id => !folded[edge].includes(id))} />)}

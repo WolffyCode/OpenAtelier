@@ -46,16 +46,22 @@ Lucide (ISC)
 ------------
 
 The parts of the interface that keep OpenAtelier 1's look draw Lucide icons (https://lucide.dev, lucide-react 1.86.0):
-app-window, archive, archive-restore, arrow-left, arrow-up, arrow-up-down, bot, bug, check, chevron-down, chevron-left, chevron-right, circle-check, clock, cloud, code, columns-3, copy, diff, download, ellipsis, eye, eye-off, file-down, file-text, folder, folder-open, folder-plus, folders, git-branch, git-fork, grip-vertical, hard-drive, house, image, info, laptop, layout-grid, list, list-tree, lock, message-square, messages-square, monitor, pin, pin-off, plus, rotate-ccw, search, settings-2, shield, shield-alert, sliders-horizontal, sparkles, square, square-check, square-pen, square-terminal, tag, terminal, triangle-alert, user, users, workflow, x, zap.
+app-window, archive, archive-restore, arrow-left, arrow-up, arrow-up-down, bot, bug, check, chevron-down, chevron-left, chevron-right, circle-check, clock, cloud, code, columns-3, copy, diff, download, ellipsis, eye, eye-off, file-down, file-text, folder, folder-open, folder-plus, folders, git-branch, git-fork, grip-vertical, hard-drive, house, image, info, laptop, layout-grid, list, list-tree, lock, message-square, messages-square, monitor, pin, pin-off, plus, rotate-ccw, search, settings-2, share-2, shield, shield-alert, sliders-horizontal, sparkles, square, square-check, square-pen, square-terminal, tag, terminal, triangle-alert, user, users, workflow, x, zap.
 They are adapted for JSX and a fixed line width.
 Copyright (c) 2026 Lucide Icons and Contributors. Lucide is licensed under the ISC License. See LICENSE-lucide-ISC.txt.
 
 Feather (MIT)
 -------------
 
-Of the Lucide icons above, arrow-left, arrow-up, check, chevron-down, chevron-left, chevron-right, clock, code, download, info, lock, monitor, plus, search, square, terminal, x are derived from the Feather project
+Of the Lucide icons above, arrow-left, arrow-up, check, chevron-down, chevron-left, chevron-right, clock, code, download, info, lock, monitor, plus, search, share-2, square, terminal, x are derived from the Feather project
 (https://github.com/feathericons/feather), Copyright (c) 2013-present Cole Bemis, licensed under the MIT License.
 See LICENSE-lucide-ISC.txt, which carries both licenses.
+
+Simple Icons (CC0-1.0)
+----------------------
+
+The GitHub mark on links to GitHub is drawn from Simple Icons (https://simpleicons.org), which is in the public domain
+under CC0 1.0. The mark itself is a trademark of GitHub, Inc.
 
 Inter (OFL-1.1)
 ---------------

@@ -291,6 +291,25 @@
   margin-inline-start: 8px;
 }
 
+.count {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  margin-inline-start: auto;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--oa-accent-fill);
+  color: var(--oa-fg-on-accent);
+  font-size: 11px;
+}
+
+.count[data-bad] {
+  background: var(--oa-danger-fill);
+}
+
 .gearMark {
   position: absolute;
   inset-block-start: 3px;
@@ -454,6 +473,19 @@
     inset-block-start: 4px;
     inset-inline-end: 4px;
     margin: 0;
+  }
+
+  /* No room for the number: a dot in its color. */
+  .count {
+    position: absolute;
+    inset-block-start: 4px;
+    inset-inline-end: 4px;
+    min-width: 0;
+    width: 7px;
+    height: 7px;
+    margin: 0;
+    padding: 0;
+    font-size: 0;
   }
 
   .row[data-holds-current] {

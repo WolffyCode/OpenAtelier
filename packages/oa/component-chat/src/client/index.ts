@@ -27,6 +27,7 @@ import { BAR_BUTTON_ICONS, SearchButton, SessionsButton, type CommandKeys } from
 import { SessionsPanel, sessionsPanelStore } from './sessions-panel.tsx'
 import { recentSessions } from './recent.tsx'
 import { SEARCH_TOGGLE_COMMAND } from '@openatelier/search/client/contract'
+import { declarePluginIcon } from '@openatelier/ui-brand/client/plugin-icons'
 import { chatTabMenu } from './tab-menu.ts'
 import { chatCommands } from './commands.ts'
 import { conversationsTab } from './search-provider.ts'
@@ -35,7 +36,7 @@ import { ConnectionLine, type ConnectionLineInjected } from './connection-line.t
 import { followReadOnlyComposers } from './read-only-composer.tsx'
 import { followReadOnlySessions, type ReadOnlySessionIds } from './read-only-sessions.ts'
 import { holdReadOnlySelections, registerNothingOffered } from './read-only-selection.tsx'
-import { CHAT_COLOR, CHAT_GLYPH, CONVERSATION_MENU_ICON, NEW_CONVERSATION_MENU_ICON } from './chat-look.ts'
+import { CHAT_PLUGIN, CONTENT_PLUGINS, CONVERSATION_MENU_ICON, NEW_CONVERSATION_MENU_ICON } from './chat-look.ts'
 import { CanvasSessions, conversationTargetOf, titleOf } from './sessions.ts'
 import { OA_CHAT_ALREADY_EXISTS, OA_CHAT_CONFIG_UNAVAILABLE } from './error-codes.ts'
 import { StartingChat, StartingDrafts } from './starting.tsx'
@@ -69,13 +70,14 @@ function commandKeys(ctx: Context, id: string): CommandKeys {
 const IDLE: HostObservable<TabActivity | undefined> = { getSnapshot: () => undefined, subscribe: () => () => {} }
 
 /** Services required to present conversations and handle workspace navigation. */
-export const inject = ['agentSessions', 'canvas', 'contextMenus', 'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'hosts', 'hostStatus', 'shortcuts', 'uiSession', 'uiSession.sessionStatus', 'remote', 'search']
+export const inject = ['agentSessions', 'canvas', 'contextMenus', 'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'hosts', 'hostStatus', 'shortcuts', 'uiSession', 'uiSession.sessionStatus', 'remote', 'search', 'pluginIcons']
 
 /**
  * @param ctx - browser plugin scope.
  * @param config - live content resolution deadline.
  */
 export function apply(ctx: Context, config: SyncedConfig<Config>): void {
+  declarePluginIcon(ctx, CHAT_PLUGIN, { glyph: 'g-chat', color: 'sky' })
   ctx.effect(() => {
     let previous: ReturnType<typeof ctx.workspaces.list.getSnapshot>['detached']
     const applyReleases = () => {
@@ -126,7 +128,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   ctx.effect(() => targets.register(sessionTarget), 'component-chat: sessions')
   const type: CanvasComponentType = {
     newCardCommand: NEW_SESSION_COMMAND as ShortcutCommandId,
-    kind: CHAT_KIND, implementation, label: () => t('chat'), glyph: CHAT_GLYPH, color: CHAT_COLOR, order: 10,
+    kind: CHAT_KIND, implementation, label: () => t('chat'), plugin: CHAT_PLUGIN, order: 10,
     defaultSize: { w: 440, h: 360 }, minSize: { w: 260, h: 180 },
     host: 'per-host', saysOffline: true, multiple: true,
     start: context => sessions.start(context),
@@ -144,13 +146,13 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     tabMenu: chatTabMenu(ctx),
     // What a conversation opens all goes into one card of its own out of the box (S9 出厂默认, owner 2026-12-17).
     opens: [
-      { scene: CHAT_SCENES.code, label: () => t('link.class.code'), icon: 'fileTypes/typeScript', color: 'lime', rule: 'pin' },
-      { scene: CHAT_SCENES.document, label: () => t('link.class.document'), icon: 'fileTypes/markdown', color: 'paper', rule: 'pin' },
-      { scene: CHAT_SCENES.image, label: () => t('link.class.image'), icon: 'image/fitContent', color: 'apricot', rule: 'pin' },
-      { scene: CHAT_SCENES.folder, label: () => t('link.class.folder'), icon: 'nodes/folder', color: 'apricot', rule: 'pin' },
-      { scene: CHAT_SCENES.terminal, label: () => t('link.class.terminal'), icon: 'toolwindows/terminal', color: 'apricot', rule: 'pin' },
-      { scene: CHAT_SCENES.web, label: () => t('link.class.web'), icon: 'oi/general/web', color: 'orchid', rule: 'pin' },
-      { scene: CHAT_SCENES.subagent, label: () => t('link.class.subagent'), icon: 'oi/toolwindows/agents', color: 'sky', rule: 'pin' },
+      { scene: CHAT_SCENES.code, label: () => t('link.class.code'), look: { icon: 'fileTypes/typeScript', color: 'lime' }, rule: 'pin' },
+      { scene: CHAT_SCENES.document, label: () => t('link.class.document'), look: { icon: 'fileTypes/markdown', color: 'paper' }, rule: 'pin' },
+      { scene: CHAT_SCENES.image, label: () => t('link.class.image'), look: { icon: 'image/fitContent', color: 'apricot' }, rule: 'pin' },
+      { scene: CHAT_SCENES.folder, label: () => t('link.class.folder'), look: { plugin: CONTENT_PLUGINS.folder }, rule: 'pin' },
+      { scene: CHAT_SCENES.terminal, label: () => t('link.class.terminal'), look: { plugin: CONTENT_PLUGINS.terminal }, rule: 'pin' },
+      { scene: CHAT_SCENES.web, label: () => t('link.class.web'), look: { plugin: CONTENT_PLUGINS.web }, rule: 'pin' },
+      { scene: CHAT_SCENES.subagent, label: () => t('link.class.subagent'), look: { icon: 'oi/toolwindows/agents', color: 'sky' }, rule: 'pin' },
     ],
     // Files from the system dropped on a chat card go into its input (S9 L6).
     filesDropLabel: ref => t('drop.into', { name: ctx.canvas.titleOf(ref.id)?.getSnapshot() ?? t('chat') }),

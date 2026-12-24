@@ -4,7 +4,9 @@
   "include": ["src"],
   "references": [
     { "path": "../change-requests" },
+    { "path": "../settings" },
     { "path": "../shell" },
+    { "path": "../ui-brand" },
     { "path": "../../api/remotes/tsconfig.client.json" },
     { "path": "../chat-agent-sessions" },
     { "path": "../../../vendor/cordis" },

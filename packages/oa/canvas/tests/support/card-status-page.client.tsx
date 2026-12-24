@@ -127,7 +127,7 @@ async function start(): Promise<void> {
   model.registerType(testNoteType({
     label: () => '对话',
     accepts: { [CHAT_SCENES.code]: target => ({ note: target.address }) },
-    opens: [{ scene: CHAT_SCENES.code, label: () => '代码', icon: 'fileTypes/typeScript', color: 'lime', rule: 'pin' }],
+    opens: [{ scene: CHAT_SCENES.code, label: () => '代码', look: { icon: 'fileTypes/typeScript', color: 'lime' }, rule: 'pin' }],
     title: ref => ({ getSnapshot: () => TITLES[ref.state.note] ?? ref.state.note, subscribe: () => () => {} }),
     status: ref => activityOf(ref.state.note),
     availability: ref => availabilityOf(ref.state.note),

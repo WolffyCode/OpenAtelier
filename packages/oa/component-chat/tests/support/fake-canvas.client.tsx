@@ -53,6 +53,10 @@ export class FakeCanvas implements CanvasService {
     return this.components.getSnapshot().filter(item => item.kind === kind)
   }
 
+  countCardsOf(_pluginId: string) {
+    return 0
+  }
+
   placesOf(_request: SceneRequest) {
     return this.places
   }

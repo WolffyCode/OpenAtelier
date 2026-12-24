@@ -28,6 +28,8 @@ kind: "package-reference"
 
 2.0 里照 v1 样子画的部分（输入框、对话树）从同一张表取 v1 的图标：`lucide/<lucide 原名>` 是 v1 用过的 Lucide 图标、目录树切换目录用的 `folders` 和文件选择器用的那几个，任何尺寸线宽都保持 v1 的屏幕 1.25 像素，20 像素起 1.5；`cli/claude`、`cli/codex` 是 v1 的 CLI 标志，`cli/deepseek` 是 DSH 自己的鲸鱼标，别的 CLI 用 `lucide/bot`。颜色取 `@openatelier/ui-brand/client/v1-tokens` 的 `V1_TOKENS_CLASS`：把这个类加在照 v1 画的区域的根上，里面的规则只用它定义的 `--v-*`，即 v1 的尺寸和字体配外壳的颜色。卡片的卡头和页签也由这个模块画，画布的卡片和选栏上按钮时的预览用同一份：在 `V1_METRICS_CLASS` 之下，卡头加 `CARD_HEAD_CLASS`，每个页签加 `CARD_TAB_CLASS`，显示着的那个再加 `SHOWN_CARD_TAB_CLASS`；上层有 `data-focused` 时它是蓝的。都从这里取，不另留一份。
 
+插件的图标只声明一次，记在它的包名下：用 `@openatelier/ui-brand/client/plugin-icons` 的 `declarePluginIcon(ctx, '@example/notes', { glyph: 'g-note', color: 'apricot' })`。画布、边栏、设置和插件页都从 `ctx.pluginIcons` 读，`PluginTile` 把它画在底板上。
+
 颜色一律从 `@openatelier/ui-brand/client/palette` 的色板取名：`PALETTE_NAMES` 列出十种色（`sky`、`lime`、`apricot` 和它们的深浅档，`orchid`、`paper`、`graphite`），`paletteVar(name)` 给出画的时候用的 CSS 值；色板以外的名字画成石墨色。外壳的主题按 `paletteToken(name)` 给的变量名定义每一种色。画布另有九种色，是 openIdea 的项目色：`PROJECT_COLOR_NAMES` 按新画布取色的顺序列出（`purple` 在最前）。读取存储的字符串时，`projectColorOf` 将它校验为 `ProjectColorName`，不认识的值取默认紫色。组件之间传色名，绘制时才用 `projectColorVar(name)` 转成 CSS 值。
 
 文件和文件夹的图标全软件用同一套，自带 Material；所有画 `FileTypeIcon` 的地方都跟着它。插件用 `ctx.fileIcons` 再加一套，类型在 `@openatelier/ui-brand/client/file-icons`：

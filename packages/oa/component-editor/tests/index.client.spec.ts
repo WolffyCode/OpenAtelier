@@ -47,7 +47,7 @@ it('registers one kind no grid offers and no grid tab can turn into', async () =
   expect(kinds).toHaveLength(1)
   const [kind] = kinds
   expect(kind).toMatchObject({
-    kind: EDITOR_KIND, implementation: EDITOR_IMPLEMENTATION, glyph: 'g-code', color: 'lime', host: 'per-host', multiple: true, inGrid: false,
+    kind: EDITOR_KIND, implementation: EDITOR_IMPLEMENTATION, plugin: '@openatelier/component-editor', host: 'per-host', multiple: true, inGrid: false,
   })
   expect(kind?.start).toBeUndefined()
   expect(kind?.label()).toBe('文件')

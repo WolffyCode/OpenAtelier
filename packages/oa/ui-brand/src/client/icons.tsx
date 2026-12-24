@@ -9,7 +9,7 @@
  * @module
  */
 import type { ReactNode, SVGProps } from 'react'
-import { V1_DRAWINGS } from './v1-icons.tsx'
+import { LUCIDE_ROOT, V1_DRAWINGS, v1LineWidth } from './v1-icons.tsx'
 
 interface IconDrawing {
   /** The grid the icon is drawn on, its size unless asked otherwise. */
@@ -118,15 +118,22 @@ const DRAWINGS = {
   'lock': { grid: 16, root: { fill: 'none' }, body: <><rect x='3.5' y='7' width='9' height='6.5' rx='1.5' stroke='currentColor' /><path d='M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7' stroke='currentColor' /></> },
   'nodes/plugin': { grid: 16, root: { fill: 'none' }, body: <><path fillRule='evenodd' clipRule='evenodd' d='M11 4H7C5.34315 4 4 5.34315 4 7V9C4 10.6569 5.34315 12 7 12H11V11V10V6V5V4ZM12 5V4C12 3.44772 11.5523 3 11 3H7C5.13616 3 3.57006 4.27477 3.12602 6H1C0.447715 6 0 6.44772 0 7V9C0 9.55228 0.447715 10 1 10H3.12602C3.57006 11.7252 5.13616 13 7 13H11C11.5523 13 12 12.5523 12 12V11H15.5C15.7761 11 16 10.7761 16 10.5C16 10.2239 15.7761 10 15.5 10H12V6H15.5C15.7761 6 16 5.77614 16 5.5C16 5.22386 15.7761 5 15.5 5H12ZM3 7V9H1V7L3 7Z' fill='#CED0D6' /><path d='M11 12H7C5.34315 12 4 10.6569 4 9V7C4 5.34315 5.34315 4 7 4H11V12Z' fill='#43454A' /><path d='M3 9H1V7H3V9Z' fill='#43454A' /></> },
   'general/hide': { grid: 16, root: { fill: 'none' }, body: <><path d='M2 8.5C1.72386 8.5 1.5 8.27614 1.5 8C1.5 7.72386 1.72386 7.5 2 7.5L2 8.5ZM14 7.5C14.2761 7.5 14.5 7.72386 14.5 8C14.5 8.27614 14.2761 8.5 14 8.5L14 7.5ZM2 7.5L14 7.5L14 8.5L2 8.5L2 7.5Z' fill='currentColor' /></> },
+  // GitHub's own mark in one color, on simple-icons' 24 grid (CC0).
+  'brand/github': { grid: 24, root: { fill: 'currentColor' }, body: <path d='M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12' /> },
   ...V1_DRAWINGS,
 } satisfies Record<string, IconDrawing>
 /* jscpd:ignore-end */
 
-/** An icon's S8 name. */
-export type IconName = keyof typeof DRAWINGS
+/** The name of an icon of the table. */
+type TableIconName = keyof typeof DRAWINGS
+/** A drawing a plugin brings along, whole in its name, so that it goes wherever the name of an icon does. */
+type DrawnIconName = `drawn:${'fill' | 'line'}:${string}`
+
+/** An icon's S8 name, or a plugin's own drawing by {@link drawnIcon}. */
+export type IconName = TableIconName | DrawnIconName
 
 /** Every icon name, in the S8 table's order. */
-export const ICON_NAMES = Object.keys(DRAWINGS) as readonly IconName[]
+export const ICON_NAMES = Object.keys(DRAWINGS) as readonly TableIconName[]
 
 /** What a name outside the table shows. */
 const UNKNOWN_ICON: IconName = 'status/warning'
@@ -138,7 +145,37 @@ const UNKNOWN_ICON: IconName = 'status/warning'
  * @returns the name when the table has it, else `status/warning`.
  */
 export function iconNamed(name: string): IconName {
-  return ICON_NAMES.find(known => known === name) ?? UNKNOWN_ICON
+  return ICON_NAMES.find(known => known === name) ?? (isDrawnName(name) ? name : UNKNOWN_ICON)
+}
+
+/** Path data of SVG and nothing else, one outline or several with `|` between them. */
+const DRAWN_NAME = /^drawn:(?:fill|line):[MmZzLlHhVvCcSsQqTtAaEe0-9 ,.+|\n\r\t-]+$/u
+/** A plugin draws on the grid of the `g-*` glyphs. */
+const DRAWN_GRID = 24
+
+function isDrawnName(name: string): name is DrawnIconName {
+  return DRAWN_NAME.test(name)
+}
+
+/**
+ * The name of a drawing that is in no table: outlines on a 24 grid, drawn in `currentColor` like the others.
+ * @param paths - the path data of each outline; anything but path data gives the warning.
+ * @param isFilled - whether the outlines are filled; else they are lines.
+ * @returns a name for {@link Icon} and everything that takes one.
+ */
+export function drawnIcon(paths: readonly string[], isFilled: boolean): IconName {
+  return iconNamed(`drawn:${isFilled ? 'fill' : 'line'}:${paths.join('|')}`)
+}
+
+function isTableName(name: IconName): name is TableIconName {
+  return Object.hasOwn(DRAWINGS, name)
+}
+
+function drawingOf(name: IconName): IconDrawing {
+  if (isTableName(name)) return DRAWINGS[name]
+  const [, style, ...outlines] = name.split(/[:|]/u)
+  const root = style === 'fill' ? { fill: 'currentColor' } : LUCIDE_ROOT
+  return { grid: DRAWN_GRID, root, body: outlines.map((outline, index) => <path key={index} d={outline} />), ...style === 'fill' ? {} : { lineWidth: v1LineWidth } }
 }
 
 /** What to draw. */
@@ -157,7 +194,7 @@ export interface IconProps {
  * @returns the icon.
  */
 export function Icon({ name, size, className, label }: IconProps) {
-  const drawing: IconDrawing = DRAWINGS[name]
+  const drawing = drawingOf(name)
   const pixels = size ?? drawing.grid
   const meaning = label === undefined ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label }
   return <svg

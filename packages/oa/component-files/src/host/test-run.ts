@@ -11,7 +11,8 @@ import { isWithin } from './places.ts'
  * @param variables - the environment.
  * @returns true for a test.
  */
-export function isTestRun({ VITEST, OA_DATA_ROOT }: NodeJS.ProcessEnv): boolean {
+export function isTestRun(variables: NodeJS.ProcessEnv): boolean {
+  const { VITEST, OA_DATA_ROOT } = variables
   if (VITEST !== undefined) return true
   if (OA_DATA_ROOT === undefined) return false
   // On a Mac the folder is reached through a link, and a test may give either path.

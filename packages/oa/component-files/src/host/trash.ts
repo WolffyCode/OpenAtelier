@@ -51,7 +51,11 @@ function readAnswer(line: string): TrashedItem {
   return typeof path === 'string' ? { path } : { code: CODE_OF_COCOA_ERROR.get(error) ?? 'file-change/failed' }
 }
 
-/** Takes nothing, for a computer without a trash the application can use. @param paths - what stays. @returns that it stayed. */
+/**
+ * Takes nothing, for a computer without a trash the application can use.
+ * @param paths - what stays.
+ * @returns that it stayed.
+ */
 export const noTrash: MoveToTrash = paths => Promise.resolve(paths.map(() => ({ code: 'file-change/trash-unavailable' })))
 
 /**

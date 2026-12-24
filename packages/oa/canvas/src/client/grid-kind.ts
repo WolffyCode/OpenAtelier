@@ -5,7 +5,7 @@
  * @module
  */
 import { z } from 'zod'
-import type { CanvasComponentType } from '../contract.ts'
+import { CANVAS_PLUGIN, type CanvasComponentType } from '../contract.ts'
 import { DEFAULT_MIN_SIZE } from './canvas-model.ts'
 
 /** The kind of a grid tab. */
@@ -36,8 +36,8 @@ export function gridType(label: () => string): GridComponentType {
     implementation: GRID_IMPLEMENTATION,
     kind: GRID_KIND,
     label,
+    plugin: CANVAS_PLUGIN,
     glyph: 'general/layout',
-    color: 'graphite',
     inGrid: false,
     defaultSize: GRID_CARD_SIZE,
     // A grid fits the least card (卡片实现规格 10.2: 卡最小 260 × 180).

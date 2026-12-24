@@ -23,7 +23,7 @@ import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   CanvasComponentType, CanvasService, CardName, CardSight, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
   CardChoice, ComponentKindLook, ComponentWriteResult, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, LinkDestination,
-  LinkItem, LinkPointing, NewComponent, SceneKind,
+  LinkPointing, NewComponent, SceneKind,
   OpenOptions, OpenResult, PlaceDescription, PlaceWords, RevealOptions, WhereChooserWords,
   CardStatus, TabStatus, UnfinishedTab,
   UnfinishedWork,
@@ -53,7 +53,7 @@ import type { CanvasRecords, CanvasRecordsView } from './records.ts'
 import { EdgeMarks, type EdgeMarkSource } from './edge-dots.ts'
 import { GRID_KIND } from './grid-kind.ts'
 import { LinkModel, type LinkRoute, type OpenScene } from './link-model.ts'
-import type { ErasedComponentType, TypeRegistry } from './registry.ts'
+import type { ErasedComponentType, TypeRegistry, ShownLinkItem } from './registry.ts'
 
 /** The host part of an identity key for a component that has no host. */
 const CLIENT_HOST = 'client'
@@ -203,7 +203,7 @@ interface CommitExtras {
 /** The tab an open comes from and what its kind opens the content as. */
 interface OpenSource {
   readonly from: ComponentId
-  readonly item: LinkItem
+  readonly item: ShownLinkItem
 }
 
 /** Where in its card's strip a new tab being made goes. */
@@ -534,6 +534,12 @@ export class CanvasModel implements Omit<CanvasService, 'lightDrop'> {
   kindOf(kind: string): ComponentKindLook | undefined {
     const type = this.options.registry.effective(kind)
     return type === undefined ? undefined : { label: type.label, glyph: type.glyph, color: type.color }
+  }
+
+  countCardsOf(pluginId: string): number {
+    const { cards, components } = this.stored
+    const held = [...components.values()].filter(({ kind }) => this.options.registry.effective(kind)?.plugin === pluginId)
+    return new Set(held.map(({ cardId }) => cardId).filter(cardId => cards.get(cardId)?.status === 'open')).size
   }
 
   placesOf(request: OpenScene): HostObservable<readonly ContentPlace[]> {

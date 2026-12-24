@@ -21,13 +21,14 @@ declare module '@openatelier/canvas/client/contract' {
 }
 
 const SCENE: SceneKind = CHAT_SCENES.conversation
-const item: LinkItem = {
-  scene: SCENE, label: () => 'Conversations', icon: 'g-chat', color: 'sky', rule: 'pin', listing: { pickHint: () => 'click a card' },
-}
+const LOOK = { icon: 'g-chat', color: 'sky' } as const
+const item = { scene: SCENE, label: () => 'Conversations', rule: 'pin', listing: { pickHint: () => 'click a card' } } as const
+const linkItem: LinkItem = { ...item, look: LOOK }
+const shownItem = { ...item, ...LOOK }
 
 function plainType<K extends 'fixture.list' | 'fixture.plain'>(kind: K, opens: readonly LinkItem[]): CanvasComponentType<K> {
   return {
-    kind, implementation: `@fixture#${kind}`, label: () => kind, glyph: 'g-list', color: 'sky',
+    kind, implementation: `@fixture#${kind}`, label: () => kind, glyph: 'g-list', plugin: '@fixture/lists',
     defaultSize: { w: 200, h: 200 }, host: 'client', multiple: true, state: z.object({ name: z.string() }), opens,
   }
 }
@@ -45,7 +46,7 @@ async function listing() {
   const harness = canvasHarness({ area: { width: 4000, height: 2000 } })
   const { model, records } = harness
   model.registerType(testNoteType({ mergeSame: present => present, title: ({ state }) => new ValueSource(state.note) }))
-  model.registerType(plainType('fixture.list', [item]))
+  model.registerType(plainType('fixture.list', [linkItem]))
   model.registerType(plainType('fixture.plain', []))
   const addCard = async (kind: 'fixture.list' | 'fixture.plain') => opened(await model.createCard({
     first: { kind, mode: 'state', state: { name: kind } }, userInitiated: true,
@@ -127,7 +128,7 @@ describe('what the pointer lights', () => {
     expect(records.getSnapshot().cards.get(first.cardId)).toMatchObject({ x: landing?.x, y: landing?.y, w: landing?.w, h: landing?.h })
     expect(links.preview.getSnapshot()).toMatchObject({ cards: [first.cardId], tabs: [first.componentId], landing: undefined })
     const mark = links.cardMark(first.cardId)
-    expect(mark.getSnapshot()).toEqual({ kind: 'pointed', item })
+    expect(mark.getSnapshot()).toEqual({ kind: 'pointed', item: shownItem })
     point('b')
     expect(links.preview.getSnapshot()).toMatchObject({ cards: [first.cardId], tabs: [] })
     links.showPanel({ cardId: list.cardId })
@@ -171,7 +172,7 @@ describe('the cards to choose from', () => {
 
   it('takes a pick only of such a card, and goes back to the earlier card when the pick is closed', async () => {
     const { model, links, list, addCard, open, ref, destination } = await listing()
-    expect(links.hasPickable(item)).toBe(false)
+    expect(links.hasPickable(shownItem)).toBe(false)
     const plain = await addCard('fixture.plain')
     const pinned = opened(await open('a'))
     const other = opened(await open('b', { alwaysNew: true }))
