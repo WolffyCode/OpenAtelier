@@ -1,16 +1,15 @@
 /** The left of the settings panel: the way back, the search field and the tree of pages, as the model lists them. */
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
-import type { SettingsMarkCount } from '../contract.ts'
-import { HostDot, type ShownHost } from './HostDot.tsx'
+import type { SettingsHostProps, SettingsMarkCount } from '../contract.ts'
 import type { SettingsRow, SettingsView } from './settings-model.ts'
 import css from './SettingsPanel.module.css'
 
 /** What the user can do at the left. */
-export interface SettingsNavActions {
+export interface SettingsNavActions extends Pick<SettingsHostProps, 'showHost'> {
   readonly open: (pageId: string) => void
   readonly close: () => void
   readonly toggle: (key: string) => void
@@ -19,9 +18,10 @@ export interface SettingsNavActions {
   readonly bindSearchField: (focus: () => void) => () => void
 }
 
-interface SettingsNavProps extends SettingsNavActions {
+interface SettingsNavProps extends Omit<SettingsNavActions, 'showHost'> {
   readonly view: SettingsView
-  readonly host: ShownHost
+  /** Which host is shown, and turning to another. */
+  readonly hostSwitch: ReactNode
   readonly closeKeys: readonly string[]
   readonly t: TranslateNS<'oaSettings'>
 }
@@ -41,6 +41,9 @@ function Mark({ label, count }: { readonly label: string; readonly count: Settin
   return <span className={css.count} role="img" aria-label={label} title={label} data-bad={count.isBad ? '' : undefined}>{count.value}</span>
 }
 
+/** What is pressed in a control within a row is not for the row. */
+const keepFromRow = (event: SyntheticEvent): void => { event.stopPropagation() }
+
 /** @returns the index of the row a row is under; -1 for a group. */
 function parentIndex(rows: readonly SettingsRow[], index: number): number {
   const level = rows[index]?.level ?? 1
@@ -48,10 +51,10 @@ function parentIndex(rows: readonly SettingsRow[], index: number): number {
 }
 
 /** Draw the left of the panel.
- * @param props - what the model shows, the host, and what the user can do.
+ * @param props - what the model shows, the host switch, and what the user can do.
  * @returns the navigation.
  */
-export function SettingsNav({ view, host, closeKeys, t, open, close, toggle, search, bindSearchField }: SettingsNavProps) {
+export function SettingsNav({ view, hostSwitch, closeKeys, t, open, close, toggle, search, bindSearchField }: SettingsNavProps) {
   const { rows, query } = view
   const field = useRef<HTMLInputElement>(null)
   const tree = useRef<HTMLDivElement>(null)
@@ -136,7 +139,7 @@ export function SettingsNav({ view, host, closeKeys, t, open, close, toggle, sea
       {rows.map((row) => {
         const isHost = row.group === 'host'
         return <div key={row.key} className={css.row} role="treeitem" aria-level={row.level} aria-expanded={row.isExpanded}
-          aria-selected={row.isCurrent} aria-label={isHost ? `${row.label}, ${host.name}, ${host.status}` : row.label}
+          aria-selected={row.isCurrent} aria-label={row.label}
           title={row.pageId === undefined ? undefined : row.label} tabIndex={row.key === tabKey ? 0 : -1}
           data-oa-settings-row={row.key} data-holds-current={row.holdsCurrent || undefined}
           data-modal-autofocus={row.key === tabKey ? '' : undefined}
@@ -152,7 +155,7 @@ export function SettingsNav({ view, host, closeKeys, t, open, close, toggle, sea
           </span>}
           <MarkedName label={row.label} query={query} />
           {row.mark !== undefined && <Mark label={row.mark} count={row.markCount} />}
-          {isHost && <span className={css.host} title={`${host.name} · ${host.status}`}><HostDot host={host} /><span>{host.name}</span></span>}
+          {isHost && <div className={css.host} onClick={keepFromRow} onKeyDown={keepFromRow} onFocus={keepFromRow}>{hostSwitch}</div>}
         </div>
       })}
     </div>

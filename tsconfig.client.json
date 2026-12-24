@@ -146,6 +146,7 @@
     { "path": "./packages/oa/settings" },
     { "path": "./packages/oa/settings-general/tsconfig.client.json" },
     { "path": "./packages/oa/settings-shortcuts" },
+    { "path": "./packages/oa/settings-host" },
     { "path": "./packages/oa/settings-about" },
     { "path": "./packages/oa/component-browser" },
     { "path": "./packages/oa/component-chat" },

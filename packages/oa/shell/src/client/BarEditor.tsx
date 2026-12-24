@@ -19,12 +19,14 @@ import {
   BarEditorModel, cellToward, groupIds, type BarPlace, type Direction, type EditorGesture, type FocusCell,
 } from './bar-editor-model.ts'
 import { buttonName, UNDESCRIBED_ICON, type BarButtonDescriptions, type BarButtonGroup, type BarButtons } from './bar-buttons.ts'
+import { barGridVariables } from './bar-grid.ts'
 import { BAR_EDGES, BAR_SEGMENTS, placedLayout, spotOf, type RegisteredBarButtons } from './bar-layout.ts'
 import { isCrossBar, type BarMeasures, type WindowSize } from './bar-measures.ts'
 import { OVERFLOW_COUNT_FROM } from './bar-overflow.ts'
 import { previewHit } from './bar-preview-geometry.ts'
 import { useBarDrag } from './use-bar-drag.ts'
 import { BarEditorPicture } from './BarEditorPicture.tsx'
+import bars from './Bars.module.css'
 import css from './BarEditor.module.css'
 
 /** What the shell gives the editor besides what the page does. */
@@ -43,6 +45,10 @@ type Copy = PropsLocale<'oaShell'>['t']
 
 /** With more plugins of the user's than this, they are counted and can be searched. */
 const FEW_PLUGINS = 12
+/** How much smaller than the window its picture draws the bars. */
+const PICTURE_SCALE = 6 / 7
+/** A bar button's icon, on that scale. */
+const PICTURE_ICON_PX = Math.round(16 * PICTURE_SCALE)
 const CELLS = '[data-button], [data-target]'
 const DIRECTIONS: ReadonlySet<string> = new Set<Direction>(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
 
@@ -151,7 +157,7 @@ function PlacedIcon({ id, face }: { readonly id: string; readonly face: EditorFa
   return <Tooltip label={nameOf(id)} shortcutKeys={keysOf(id)} side="top" portal disabled={gesture.kind === 'dragging'}>
     <button type="button" className={css.icon} data-button={id} data-zoom={isZoom ? '' : undefined} aria-label={nameOf(id)}
       aria-pressed={isActive && gesture.kind === 'picked'} data-lifted={isActive && gesture.kind === 'dragging' ? '' : undefined} onClick={press}>
-      {isZoom ? <>{view.isZoomLocked && <Icon name="zoom-locked" size={10} />}100%</> : <Glyph id={id} buttons={buttons} size={16} />}
+      {isZoom ? <>{view.isZoomLocked && <Icon name="zoom-locked" size={10} />}100%</> : <Glyph id={id} buttons={buttons} size={PICTURE_ICON_PX} />}
     </button>
   </Tooltip>
 }
@@ -169,10 +175,10 @@ function FoldedIcons({ ids, face }: { readonly ids: readonly string[]; readonly 
   }, [model])
   const anchor = <button type="button" className={css.icon} data-folded="" aria-label={label} aria-haspopup="menu" aria-expanded={isOpen}
     title={label} onClick={() => { setOpen(!isOpen) }}>
-    {ids.length < OVERFLOW_COUNT_FROM ? <Icon name="general/moreHorizontal" size={16} /> : `+${String(ids.length)}`}
+    {ids.length < OVERFLOW_COUNT_FROM ? <Icon name="general/moreHorizontal" size={PICTURE_ICON_PX} /> : `+${String(ids.length)}`}
   </button>
   return <span className={css.folded} onClick={(event) => { event.stopPropagation() }}>
-    <Menu open={isOpen} anchor={anchor} portal onClose={close}
+    <Menu className={css.foldedAnchor} open={isOpen} anchor={anchor} portal onClose={close}
       items={[
         { type: 'label', id: 'heading', text: label },
         ...ids.map(id => ({ id, label: nameOf(id), icon: <Glyph id={id} buttons={buttons} size={16} /> })),
@@ -315,11 +321,12 @@ export function BarEditor({
     .toSorted((left, right) => (left.cardKind?.order ?? 0) - (right.cardKind?.order ?? 0)).map(({ icon }) => icon)
   const drag = gesture.kind === 'dragging' ? gesture : undefined
   const isLeavingBar = drag !== undefined && drag.target === undefined && spotOf(view.layout, drag.id) !== undefined
+  const pictureStyle = { ...barGridVariables(PICTURE_SCALE), '--bar-editor-scale': PICTURE_SCALE, '--bar-editor-canvas': canvasColor } as CSSProperties
   return <div className={`${V1_METRICS_CLASS} ${css.editor}`} data-oa-bar-editor=""
     onKeyDown={(event) => { onEditorKey(event, model) }} {...handlers}>
-    <div className={css.picture} data-hidden={view.isHidden ? '' : undefined} style={{ '--bar-editor-canvas': canvasColor } as CSSProperties}>
+    <div className={css.picture} data-hidden={view.isHidden ? '' : undefined} style={pictureStyle}>
       <BarEditorPicture name={view.name} color={view.color} kinds={kindIcons} t={t} />
-      {BAR_EDGES.map(edge => <div key={edge} className={css.edge} data-bar={edge}>
+      {BAR_EDGES.map(edge => <div key={edge} className={`${css.edge} ${edge === 'top' ? bars.topRow : `${bars.bar} ${bars[edge]}`}`} data-bar={edge}>
         {BAR_SEGMENTS.map(segment => <Place key={segment} edge={edge} segment={segment} line={indicator.line} face={face}
           folded={folded[edge]} ids={layout[edge][segment].filter(id => !folded[edge].includes(id))} />)}
       </div>)}

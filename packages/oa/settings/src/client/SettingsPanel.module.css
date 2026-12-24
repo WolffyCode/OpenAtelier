@@ -239,38 +239,12 @@
 }
 
 .host {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 130px;
-  margin-inline-start: auto;
+  min-width: 0;
+  margin-inline: auto -6px;
   padding-inline-start: 8px;
-  overflow: hidden;
   color: var(--dsw-alias-label-secondary);
   font-weight: 400;
   font-size: 12px;
-}
-
-.host span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--dsw-alias-state-warn-primary);
-}
-
-.dot[data-link="connected"] {
-  background: var(--dsw-alias-state-success-primary);
-}
-
-.dot[data-link="failed"] {
-  background: var(--dsw-alias-state-error-primary);
 }
 
 .gear {
@@ -436,7 +410,6 @@
   .back span,
   .arrow,
   .name,
-  .host,
   .row[aria-level="3"] {
     display: none;
   }
@@ -458,6 +431,20 @@
     margin: 0;
     background: none;
     pointer-events: none;
+  }
+
+  /* The host switch keeps its dot, for want of room. */
+  .row[aria-level="1"]:has(.host) {
+    justify-content: center;
+    height: 34px;
+    margin-top: 8px;
+    padding: 0;
+  }
+
+  .host {
+    margin: 0;
+    padding: 0;
+    pointer-events: auto;
   }
 
   .icon {
@@ -488,7 +475,7 @@
     font-size: 0;
   }
 
-  .row[data-holds-current] {
+  .row[data-holds-current]:not([aria-level="1"]) {
     background: var(--dsw-alias-bg-overlay);
   }
 }

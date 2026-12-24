@@ -5,16 +5,15 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { BarArrangement, BarEdge, BarEdgePixels, BarInsets, BarLayout, BarVisibility } from '../contract.ts'
-import {
-  BOTTOM_BAR_PX, DEFAULT_BAR_LAYOUT, PLAIN_BUTTON_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, placedLayout, type RegisteredBarButtons,
-} from './bar-layout.ts'
+import { BOTTOM_BAR_PX, PLAIN_BUTTON_PX, SIDE_BAR_PX, TOP_ROW_PX } from './bar-grid.ts'
+import { DEFAULT_BAR_LAYOUT, hasButtons, placedLayout, type RegisteredBarButtons } from './bar-layout.ts'
 
 /** How far past a bar's buttons cards under it are cut off (S11 1.3, owner 2026-12-19). */
 const CLIP_GAP_PX = 4
 
 /**
  * What bars of these sizes take, with the line cards are cut at: 4 past the inner edge of each bar's buttons, which
- * sit in the middle of the bar, so 38 down from the top, 40 in from a side and the bottom bar's top edge. An edge
+ * sit in the middle of the bar, so 38 in from the top and the bottom and 40 in from a side. An edge
  * without a bar takes and cuts nothing.
  * @param taken - the pixels each edge's bar takes.
  * @returns the insets.

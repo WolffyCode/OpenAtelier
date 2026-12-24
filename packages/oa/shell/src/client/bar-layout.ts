@@ -5,15 +5,6 @@
  */
 import { BAR_BUTTON_IDS, type BarEdge, type BarLayout, type BarRow, type BarSegment } from '../contract.ts'
 
-/** The top row's height: it is always there (S11 1.2). */
-export const TOP_ROW_PX = 40
-/** A side bar's width, drawn only with a button on it. */
-export const SIDE_BAR_PX = 44
-/** The bottom bar's height, drawn only with a button on it. */
-export const BOTTOM_BAR_PX = 36
-/** A plain bar button's length along its bar, for a button not measured yet; the 「⋯」 is one too. */
-export const PLAIN_BUTTON_PX = 28
-
 /** The edges in the order the shell draws them. */
 export const BAR_EDGES: readonly BarEdge[] = ['top', 'left', 'right', 'bottom']
 /** A bar's parts in the order they run along it. */

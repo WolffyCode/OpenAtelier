@@ -1,7 +1,6 @@
 /** Local Host identity shared by all windows of one application data root. */
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename } from 'node:fs/promises'
-import { hostname } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { Service, type Context } from '@deepseek-ai/cordis'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
@@ -10,7 +9,11 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/agent-contracts/public'
 import type {} from '@openatelier/agent-directory'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import { computerName, LocalHostComputer } from './computer.ts'
 import { OA_HOST_ROOT_INVALID } from './error-codes.ts'
+
+export { LocalHostComputer } from './computer.ts'
+export type { HostComputer } from './types.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -22,12 +25,8 @@ const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/iu
 const privateDirectory = 0o700
 const privateFile = 0o600
 
-interface Identity {
-  id: string
-  name: string
-}
-
-function parseIdentity(text: string): Identity | undefined {
+/** The id a stored file holds; undefined for a file that is damaged. */
+function parseId(text: string): string | undefined {
   let value: unknown
   try {
     value = JSON.parse(text)
@@ -35,13 +34,12 @@ function parseIdentity(text: string): Identity | undefined {
     if (error instanceof SyntaxError) return undefined
     throw error
   }
-  if (!value || typeof value !== 'object' || !('id' in value) || !('name' in value)) return undefined
-  const { id, name } = value
-  if (typeof id !== 'string' || !uuid.test(id) || typeof name !== 'string' || !name.trim()) return undefined
-  return { id, name }
+  if (!value || typeof value !== 'object' || !('id' in value)) return undefined
+  const { id } = value
+  return typeof id === 'string' && uuid.test(id) ? id : undefined
 }
 
-async function readOrCreate(path: string): Promise<Identity> {
+async function readOrCreateId(path: string): Promise<string> {
   let text: string | undefined
   try {
     text = await readFile(path, 'utf8')
@@ -49,18 +47,18 @@ async function readOrCreate(path: string): Promise<Identity> {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
   if (text !== undefined) {
-    const stored = parseIdentity(text)
-    if (stored) return stored
+    const stored = parseId(text)
+    if (stored !== undefined) return stored
     await rename(path, `${path}.bak-${Date.now()}`)
   }
-  const identity = { id: randomUUID(), name: hostname() }
-  await writeFileAtomic(path, JSON.stringify(identity) + '\n', { mode: privateFile })
-  return identity
+  const id = randomUUID()
+  await writeFileAtomic(path, JSON.stringify({ id }) + '\n', { mode: privateFile })
+  return id
 }
 
 /** Publish the local identity only after the file has been read or durably created. */
 export default class LocalHostIdentity extends TypertRemoteService {
-  private readonly identity: Promise<Identity>
+  private readonly identity: Promise<{ id: string; name: string }>
 
   /** @param ctx - Host plugin context. */
   constructor(ctx: Context) {
@@ -71,8 +69,9 @@ export default class LocalHostIdentity extends TypertRemoteService {
     super(ctx, 'localHostIdentity')
     const folder = join(root, 'oa')
     const file = join(folder, 'host.json')
-    this.identity = mkdir(folder, { recursive: true, mode: privateDirectory })
-      .then(() => withFileLock(file, () => readOrCreate(file)))
+    const id = mkdir(folder, { recursive: true, mode: privateDirectory }).then(() => withFileLock(file, () => readOrCreateId(file)))
+    this.identity = Promise.all([id, computerName()]).then(([stored, name]) => ({ id: stored, name }))
+    new LocalHostComputer(ctx, root)
   }
 
   protected async [Service.init](): Promise<void> {
@@ -83,7 +82,7 @@ export default class LocalHostIdentity extends TypertRemoteService {
 
   /**
    * Read the identity shared by windows using this application data directory.
-   * @returns The persisted UUID and host name.
+   * @returns The persisted UUID and the computer's name as it is now.
    */
   @Remote
   async describe(): Promise<{ id: string; name: string }> {

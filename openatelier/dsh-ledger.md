@@ -8,6 +8,8 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-corners-D1 | `apps/desktop/src/main.ts` | 主窗口红绿灯组左移 1（x 16 → 15），红灯圆心落在 (22, 20)，跟左栏图标同一列、跟顶栏同一行 |
+| 1224-corners-D1 | `apps/desktop/tests/welcome-startup.spec.ts` | 主窗口红绿灯组左移 1（x 16 → 15），红灯圆心落在 (22, 20)，跟左栏图标同一列、跟顶栏同一行；假 Electron 补上 `app.once`，启动用例重新跑得起来 |
 | 1224-notices-D1 | `apps/desktop/src/ipc.ts` | 通知发成系统通知：显示、收走、点了回到那条、没放行时告诉页面、打开系统设置 |
 | 1224-notices-D1 | `apps/desktop/src/main.ts` | 通知发成系统通知：显示、收走、点了回到那条、没放行时告诉页面、打开系统设置 |
 | 1224-notices-D1 | `apps/desktop/src/notices.ts` | 通知发成系统通知：显示、收走、点了回到那条、没放行时告诉页面、打开系统设置 |
@@ -1990,6 +1992,10 @@
 | 1224-general-D3 | `tsconfig.base.json` | 加新包 `@openatelier/power`、`@openatelier/settings-general` |
 | 1224-general-D3 | `tsconfig.client.json` | 加新包 `@openatelier/power`、`@openatelier/settings-general` |
 | 1224-general-D3 | `tsconfig.host.json` | 加新包 `@openatelier/power`、`@openatelier/settings-general` |
+| 1224-host-D1 | `apps/desktop-host/package.json` | 桌面宿主依赖主机页的插件 |
+| 1224-host-D1 | `scripts/verify-package-readme-model-experience.ts` | 主机页的包不碰模型输入 |
+| 1224-host-D1 | `tsconfig.base.json` | 加主机页 `@openatelier/settings-host` 的源码路径 |
+| 1224-host-D1 | `tsconfig.client.json` | 引新包 `packages/oa/settings-host` |
 | 1224-about-D4 | `apps/desktop-host/package.json` | 桌面宿主依赖关于页的插件 |
 | 1224-about-D4 | `scripts/verify-package-readme-model-experience.ts` | 关于页的包不碰模型输入 |
 | 1224-about-D4 | `tsconfig.base.json` | 加关于页 `@openatelier/settings-about` 的源码路径 |
@@ -3897,6 +3903,7 @@
 | 1224-notices-D2 | `pnpm-lock.yaml` | 通知包用配置、设置表单和设置页的共用件 |
 | 1224-canvas-D1 | `pnpm-lock.yaml` | 画布包用设置包的共用件填“画布设计”页 |
 | 1224-general-D4 | `pnpm-lock.yaml` | 两个新包进锁文件 |
+| 1224-host-D2 | `pnpm-lock.yaml` | 新包 @openatelier/settings-host 和主机包的新依赖进锁文件 |
 | 1224-about-D4 | `pnpm-lock.yaml` | 新包 @openatelier/settings-about 进锁文件 |
 | 1224-keys-D3 | `pnpm-lock.yaml` | 新包 @openatelier/settings-shortcuts 进锁文件 |
 | 1224-settings-D3 | `pnpm-lock.yaml` | 设置包用主机包、搜索索引和错误类型，不再用底座的通用设置包 |

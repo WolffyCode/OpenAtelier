@@ -11,8 +11,8 @@ export interface PreviewHit {
   readonly line: number
 }
 
-/** The middle of the gap on either side of a button (BarEditor.module.css .icons). */
-const HALF_GAP_PX = 1
+/** How far from a button the line is where no other button is on that side. */
+const LINE_GAP_PX = 2
 
 function hitPlace(place: HTMLElement, x: number, y: number, moving: string): PreviewHit | undefined {
   const edge = place.dataset.edge as BarEdge
@@ -32,8 +32,13 @@ function hitPlace(place: HTMLElement, x: number, y: number, moving: string): Pre
     })
   const next = others.find(({ from, to }) => along <= (from + to) / 2)
   const last = others.at(-1)
-  if (next !== undefined) return { spot: { edge, segment, before: next.id }, line: next.from - HALF_GAP_PX }
-  return { spot: { edge, segment, before: undefined }, line: last === undefined ? length / 2 : last.to + HALF_GAP_PX }
+  if (next !== undefined) {
+    const previous = others[others.indexOf(next) - 1]
+    // Crowded icons draw closer, so the middle of the gap is measured.
+    const line = previous === undefined ? next.from - LINE_GAP_PX : (previous.to + next.from) / 2
+    return { spot: { edge, segment, before: next.id }, line }
+  }
+  return { spot: { edge, segment, before: undefined }, line: last === undefined ? length / 2 : last.to + LINE_GAP_PX }
 }
 
 /**

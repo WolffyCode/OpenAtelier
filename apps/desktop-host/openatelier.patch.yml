@@ -105,6 +105,7 @@
       - '@openatelier/settings'
       - '@openatelier/settings-general'
       - '@openatelier/settings-shortcuts'
+      - '@openatelier/settings-host'
       - '@openatelier/settings-about'
       - '@openatelier/plugin-market'
       - '@openatelier/component-browser'
@@ -176,6 +177,8 @@
       name: '@openatelier/settings-general'
     - id: oa-settings-shortcuts
       name: '@openatelier/settings-shortcuts'
+    - id: oa-settings-host
+      name: '@openatelier/settings-host'
     - id: oa-settings-about
       name: '@openatelier/settings-about'
     # 界面插件的清单、安装和更新。插件仓库还没建，清单的公钥也还没有，所以现在没有哪个插件算官方的。

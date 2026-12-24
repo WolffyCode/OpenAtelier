@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { HostId } from '@openatelier/hosts/client/contract'
+import type { HostEntry, HostId } from '@openatelier/hosts/client/contract'
 import { SETTINGS_PAGES } from '../src/contract.ts'
 import { zh, type SettingsLocaleKey } from '../src/client/locales.ts'
 import { builtInPages } from '../src/client/pages.ts'
@@ -13,7 +13,9 @@ const words = (key: SettingsLocaleKey): string => zh[key]
 
 function makeModel(stored: unknown = []) {
   const folded = createSnapshotStore<unknown>(stored)
-  const model = new SettingsModel({ hostId: brandString<HostId>('mac'), groupLabel: group => words(`group.${group}`), folded, icons: new PluginIconRegistry() })
+  const ownHostId = brandString<HostId>('mac')
+  const hosts = createSnapshotStore<readonly HostEntry[]>([])
+  const model = new SettingsModel({ hosts, ownHostId, groupLabel: group => words(`group.${group}`), folded, icons: new PluginIconRegistry() })
   for (const page of builtInPages(words)) model.register(page)
   const view = () => model.view.getSnapshot()
   /** The tree as it is read: each name behind as many dots as its level is deep. */

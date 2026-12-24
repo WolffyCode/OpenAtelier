@@ -26,7 +26,7 @@ export class FakePackageManager implements PackageManager {
   listBundles({ names }: { readonly names: readonly string[] }): Promise<readonly BundleInfo[]> {
     return Promise.resolve(names.map(name => ({
       name, official: false, availability: 'profile', enabled: this.enabled.get(name) === true, installed: true, optional: false, removable: true,
-      rows: [{ entryId: name }], overrides: [],
+      rows: [{ entryId: name } as never], overrides: [],
     })))
   }
 
