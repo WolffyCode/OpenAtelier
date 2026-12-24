@@ -8,6 +8,9 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-appearance-D6 | `packages/client/ui-sidebar-documentpreview/tests/source-editor.client.spec.ts` | 编辑器收主题和行号，用例跟上 |
+| 1224-appearance-D6 | `packages/client/ui-sidebar-documentpreview/tests/source-body.client.spec.tsx` | 编辑器收主题和行号，用例跟上 |
+| 1224-appearance-D6 | `packages/client/ui-sidebar-terminal/tests/terminal-body.client.spec.tsx` | 编辑器收主题和行号，用例跟上 |
 | 1224-appearance-D3 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 写死的字号改成跟着界面字号走 |
 | 1224-appearance-D3 | `packages/client/ui-commands/src/client/PopupSelectView.module.css` | 写死的字号改成跟着界面字号走 |
 | 1224-appearance-D3 | `packages/client/ui-conversation/src/client/queue/QueueDock.module.css` | 写死的字号改成跟着界面字号走 |

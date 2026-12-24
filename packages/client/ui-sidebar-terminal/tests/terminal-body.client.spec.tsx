@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/re
 import type { ReactNode } from 'react'
 import type { ITheme } from '@xterm/xterm'
 import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { makeTranslate, themeSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
 import type { TerminalViewState } from '@deepseek-ai/dsh-api-terminal-controller/client'
 import type { TerminalHandBackOutcome, WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
 import { TerminalBody, type TerminalBodyProps } from '../src/client/terminal.tsx'
@@ -91,10 +91,7 @@ const titleSurfaces = [
 function mount(initial: TerminalViewState | undefined = idle, dictionary = en) {
   let state: TerminalViewState | undefined = initial
   let visible = true
-  let theme: ThemeSnapshot = {
-    preference: 'light', allowedPreferences: ['light', 'dark', 'system'], fontSizes: { interface: 13, text: 14, code: 12 }, fontFamilies: { text: '', code: '' },
-    active: { id: 'light', colorScheme: 'light', tokens: {} }, themes: [], revision: 0,
-  }
+  let theme: ThemeSnapshot = themeSnapshot()
   const detach = vi.fn()
   const model = {
     mount: vi.fn(() => detach), refresh: vi.fn(async () => {}),

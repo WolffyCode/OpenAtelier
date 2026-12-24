@@ -261,7 +261,8 @@ describe('SourceBody', () => {
     const parent = document.createElement('div')
     document.body.append(parent)
     const preview = new PreviewEditor(parent, {
-      text: 'alpha', wrap: false, phrases: {}, label: 'Code', path: 'source.ts', onHighlightFailure: vi.fn(), onSelectAll,
+      text: 'alpha', wrap: false, lineNumbers: true, theme: 'one-dark-pro-flat', phrases: {}, label: 'Code', path: 'source.ts',
+      onHighlightFailure: vi.fn(), onSelectAll,
     })
     openSearchPanel(preview.view)
     preview.view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: '[', regexp: true })) })
