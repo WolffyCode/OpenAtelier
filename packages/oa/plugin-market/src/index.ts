@@ -81,7 +81,8 @@ export default class PluginMarketService extends TypertRemoteService {
     const { ctx, config } = this
     const dataRoot = process.env.OA_DATA_ROOT
     if (dataRoot === undefined || !isAbsolute(dataRoot)) throw new HarnessError('plugin-market: OA_DATA_ROOT is required', OA_PLUGIN_NO_DATA_ROOT)
-    const root = join(dataRoot, 'oa', 'plugins')
+    // `oa/plugins` holds the plugins of agents, whose owner removes there what it does not know.
+    const root = join(dataRoot, 'oa', 'ui-plugins')
     const log = (message: string, error?: unknown): void => { ctx.logger.warn(`plugin-market: ${message}`, error) }
     // The user's trash stays out of reach of a test.
     const moveToTrash = isTestRun(process.env)

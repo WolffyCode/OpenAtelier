@@ -62,7 +62,7 @@ kind: "package-reference"
 
 插件的后台部分起不来，就停用它并留着原因。浏览器部分失败时先重试一次，仍然不行就报给后台，同样停用。软件启动以后，插件接口版本不合的会被停用。
 
-所有东西都存在 `$OA_DATA_ROOT/oa/plugins` 下：记录、清单、在用的安装包、预览图和各插件自己的文件夹。
+所有东西都存在 `$OA_DATA_ROOT/oa/ui-plugins` 下：记录、清单、在用的安装包、预览图和各插件自己的文件夹。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -85,4 +85,4 @@ kind: "package-reference"
 <a id="dev-note"></a>
 ### 开发备注
 
-本包私有，不发布。测试里删掉的数据放在 `$OA_DATA_ROOT/oa/plugins/trash`，不进用户的废纸篓。
+本包私有，不发布。测试里删掉的数据放在 `$OA_DATA_ROOT/oa/ui-plugins/trash`，不进用户的废纸篓。

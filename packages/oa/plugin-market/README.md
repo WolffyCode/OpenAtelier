@@ -62,7 +62,7 @@ Installing a plugin runs its code, so trust never rests on what a package or a l
 
 A plugin whose Host half fails to start is turned off with the reason kept. The browser reports a plugin whose browser half fails after one more try, and the Host turns it off as well. After the application starts, plugins made for another version of the plugin interface are turned off.
 
-Everything is kept under `$OA_DATA_ROOT/oa/plugins`: the records, the lists, the packages in use, the preview pictures and the plugins' own folders.
+Everything is kept under `$OA_DATA_ROOT/oa/ui-plugins`: the records, the lists, the packages in use, the preview pictures and the plugins' own folders.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -85,4 +85,4 @@ Prompt content and cache keys stay unchanged.
 <a id="dev-note"></a>
 ### Dev Note
 
-The package is private and is not published. Tests keep removed data in `$OA_DATA_ROOT/oa/plugins/trash`, never in the user's trash.
+The package is private and is not published. Tests keep removed data in `$OA_DATA_ROOT/oa/ui-plugins/trash`, never in the user's trash.
