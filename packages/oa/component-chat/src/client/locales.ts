@@ -1,6 +1,12 @@
 /** Copy of the chat component (its card, the Sessions panel and its search tab), in every language the client ships. */
 
 export const zh = {
+  'settings.textFontSize': '正文字号',
+  'settings.codeTheme': '代码主题',
+  'settings.codeFontFamily': '代码字体',
+  'settings.codeFontSize': '代码字号',
+  'settings.codeLineNumbers': '显示行号',
+  'settings.codeWrap': '长行自动换行',
   'connection.error': '连接异常，刷新重试',
   'connection.connecting': '重新连接中',
   'connection.connected': '连接成功',
@@ -61,6 +67,12 @@ export const zh = {
 export type ChatLocaleKey = keyof typeof zh
 
 export const en = {
+  'settings.textFontSize': 'Text size',
+  'settings.codeTheme': 'Code theme',
+  'settings.codeFontFamily': 'Code font',
+  'settings.codeFontSize': 'Code size',
+  'settings.codeLineNumbers': 'Show line numbers',
+  'settings.codeWrap': 'Wrap long lines',
   'connection.error': 'Disconnected',
   'connection.connecting': 'Reconnecting',
   'connection.connected': 'Connected',
@@ -118,6 +130,12 @@ export const en = {
 } satisfies Record<ChatLocaleKey, string>
 
 export const ja = {
+  'settings.textFontSize': '本文の文字サイズ',
+  'settings.codeTheme': 'コードのテーマ',
+  'settings.codeFontFamily': 'コードのフォント',
+  'settings.codeFontSize': 'コードの文字サイズ',
+  'settings.codeLineNumbers': '行番号を表示',
+  'settings.codeWrap': '長い行を折り返す',
   'connection.error': '切断済み',
   'connection.connecting': '再接続中',
   'connection.connected': '接続済み',
@@ -175,6 +193,12 @@ export const ja = {
 } satisfies Record<ChatLocaleKey, string>
 
 export const es = {
+  'settings.textFontSize': 'Tamaño del texto',
+  'settings.codeTheme': 'Tema del código',
+  'settings.codeFontFamily': 'Fuente del código',
+  'settings.codeFontSize': 'Tamaño del código',
+  'settings.codeLineNumbers': 'Mostrar números de línea',
+  'settings.codeWrap': 'Ajustar líneas largas',
   'connection.error': 'Desconectado',
   'connection.connecting': 'Reconectando',
   'connection.connected': 'Conectado',
@@ -232,6 +256,12 @@ export const es = {
 } satisfies Record<ChatLocaleKey, string>
 
 export const fr = {
+  'settings.textFontSize': 'Taille du texte',
+  'settings.codeTheme': 'Thème du code',
+  'settings.codeFontFamily': 'Police du code',
+  'settings.codeFontSize': 'Taille du code',
+  'settings.codeLineNumbers': 'Afficher les numéros de ligne',
+  'settings.codeWrap': 'Renvoyer les lignes longues',
   'connection.error': 'Déconnecté',
   'connection.connecting': 'Reconnexion',
   'connection.connected': 'Connecté',
@@ -289,6 +319,12 @@ export const fr = {
 } satisfies Record<ChatLocaleKey, string>
 
 export const de = {
+  'settings.textFontSize': 'Textgröße',
+  'settings.codeTheme': 'Code-Farbschema',
+  'settings.codeFontFamily': 'Codeschrift',
+  'settings.codeFontSize': 'Codegröße',
+  'settings.codeLineNumbers': 'Zeilennummern anzeigen',
+  'settings.codeWrap': 'Lange Zeilen umbrechen',
   'connection.error': 'Nicht verbunden',
   'connection.connecting': 'Wieder verbinden',
   'connection.connected': 'Verbunden',
@@ -346,6 +382,12 @@ export const de = {
 } satisfies Record<ChatLocaleKey, string>
 
 export const ru = {
+  'settings.textFontSize': 'Размер текста',
+  'settings.codeTheme': 'Тема кода',
+  'settings.codeFontFamily': 'Шрифт кода',
+  'settings.codeFontSize': 'Размер кода',
+  'settings.codeLineNumbers': 'Показывать номера строк',
+  'settings.codeWrap': 'Переносить длинные строки',
   'connection.error': 'Отключено',
   'connection.connecting': 'Повторное подключение',
   'connection.connected': 'Подключено',
@@ -403,6 +445,12 @@ export const ru = {
 } satisfies Record<ChatLocaleKey, string>
 
 export const pt = {
+  'settings.textFontSize': 'Tamanho do texto',
+  'settings.codeTheme': 'Tema do código',
+  'settings.codeFontFamily': 'Fonte do código',
+  'settings.codeFontSize': 'Tamanho do código',
+  'settings.codeLineNumbers': 'Mostrar números de linha',
+  'settings.codeWrap': 'Quebrar linhas longas',
   'connection.error': 'Desconectado',
   'connection.connecting': 'Reconectando',
   'connection.connected': 'Conectado',

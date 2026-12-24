@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { Button, useValueSource } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { HostObservable, PropsLocale, PropsRenderSlots, PropsRuntime, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { AppearanceScope, Button, useValueSource } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { ComponentLook } from '@deepseek-ai/dsh-client-ui-theme/client'
+import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { CanvasSessions } from './sessions.ts'
 import type { ComponentId } from '@openatelier/canvas/client/contract'
 import type { HostId } from '@openatelier/hosts/client/contract'
@@ -29,9 +30,10 @@ interface ContentProps extends Copy {
   timeout: () => number
   registerFind: (component: ComponentId, find: () => void) => () => void
   readHistory: FindSeams['readHistory']
+  hooks: { look: HostObservable<ComponentLook> }
 }
 
-type BodyProps = PropsRuntime<'canvas.component.body'> & PropsRenderSlots<'oa.chat.content'> & ContentProps
+type BodyProps = PropsRuntime<'canvas.component.body'> & PropsRenderSlots<'oa.chat.content'> & InjectFace<ContentProps>
 
 /**
  * The provider that claimed a conversation, per list of registered providers. A tab moved to another card (its card
@@ -60,8 +62,11 @@ function rememberClaim(registered: readonly ChatContentProvider[], key: string, 
 }
 
 /** One effect owns one round. A late response cannot publish after timeout, retry or unmount. */
-export function ChatBody({ useComponentInfo, renderSlot, providers, switching, timeout, registerFind, readHistory, t }: BodyProps) {
+export function ChatBody(
+  { useComponentInfo, useLook, renderSlot, providers, switching, timeout, registerFind, readHistory, t }: BodyProps,
+) {
   const { component, actions } = useComponentInfo<ChatKind>()
+  const look = useLook(value => value)
   // Keep typing in the source draft while the optimistic target can still be rolled back.
   const pendingSource = useSyncExternalStore(listener => switching.subscribe(listener), () => switching.getSnapshot().get(component.id))
   const target = pendingSource ?? component.state.target
@@ -126,10 +131,10 @@ export function ChatBody({ useComponentInfo, renderSlot, providers, switching, t
   const verdict = result?.round === round ? result.verdict : knownVerdict
   if (verdict?.kind === 'ready') {
     return (
-      <div className={css.body}>
+      <AppearanceScope look={look} className={css.body}>
         {renderSlot(CHAT_CONTENT_SLOT, {}, { entryKey: verdict.id, hookContext: source })}
         <FindBar key={claimKey} target={target} registerFind={takeFind} readHistory={readHistory} t={t} />
-      </div>
+      </AppearanceScope>
     )
   }
   if (verdict?.kind === 'conflict') return <div role="alert">{t('conflict')}</div>

@@ -1,6 +1,6 @@
 .section {
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
 }
 
 .lead {
@@ -85,7 +85,7 @@
 .path {
   color: var(--dsw-alias-label-tertiary);
   font-family: var(--ds-font-family-code);
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   overflow-wrap: anywhere;
 }
 
@@ -159,7 +159,7 @@
 .runs code {
   color: var(--dsw-alias-label-secondary);
   font-family: var(--ds-font-family-code);
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   overflow-wrap: anywhere;
 }
 

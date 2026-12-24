@@ -4,8 +4,8 @@
   gap: 8px;
   margin-bottom: 2px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12.5px;
-  line-height: 20px;
+  font-size: calc(12.5px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
 }
 
 .given {

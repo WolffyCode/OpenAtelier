@@ -6,13 +6,13 @@
    menus); rules inside use only --v-*. */
 .v1,
 .metrics {
-  /* UI size 14 gives 11 / 12 / 14 / 25 and a 27px row (14 × 1.5 + 6). */
+  /* UI size 14 gives 11 / 12 / 14 / 25 and a 27px row (14 × 1.5 + 6); the interface size of the settings adds its difference from 13. */
   --v-row: 27px;
-  --v-text-xs: 11px;
-  --v-text-sm: 12px;
-  --v-text-base: 14px;
+  --v-text-xs: calc(11px + var(--oa-shell-font-delta));
+  --v-text-sm: calc(12px + var(--oa-shell-font-delta));
+  --v-text-base: calc(14px + var(--oa-shell-font-delta));
   --v-text-content: 14px;
-  --v-text-2xl: 25px;
+  --v-text-2xl: calc(25px + var(--oa-shell-font-delta));
   --v-font-ui: system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --v-font-code: Monaco, monospace, "PingFang SC", "Microsoft YaHei";
   --v-ease: cubic-bezier(0.2, 0.8, 0.2, 1);

@@ -31,7 +31,7 @@
 .note { color: var(--v-fg-muted); font-variant-numeric: tabular-nums; }
 .again { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 5px; background: none; color: inherit; cursor: pointer; }
 .section { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 4px; padding-top: 9px; border-top: 1px solid var(--v-wash-2); color: var(--v-fg-xmuted); font-size: var(--v-text-xs); }
-.metrics { display: flex; flex-direction: column; gap: 0; margin: 0; line-height: 26px; font-size: 12.5px; }
+.metrics { display: flex; flex-direction: column; gap: 0; margin: 0; line-height: calc(26px + var(--oa-shell-font-delta)); font-size: calc(12.5px + var(--oa-shell-font-delta)); }
 .metrics > div, .allowance > div:first-child { display: flex; justify-content: space-between; gap: 6px; }
 .metrics dt { flex: none; color: var(--v-fg-muted); }
 .metrics dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }

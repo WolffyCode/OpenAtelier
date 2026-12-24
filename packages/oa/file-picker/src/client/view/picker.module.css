@@ -57,7 +57,7 @@
 .header h2 {
   flex: none;
   margin: 0;
-  font-size: 16px;
+  font-size: calc(16px + var(--oa-shell-font-delta));
   font-weight: 500;
 }
 

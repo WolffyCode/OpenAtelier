@@ -4011,6 +4011,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1224-appearance-D5 | `pnpm-lock.yaml` | 新包 @openatelier/settings-appearance 进锁文件；公共控件直接依赖代码主题包 |
 | 1224-general-D4 | `pnpm-lock.yaml` | 两个新包进锁文件 |
 | 1224-about-D4 | `pnpm-lock.yaml` | 新包 @openatelier/settings-about 进锁文件 |
 | 1224-keys-D3 | `pnpm-lock.yaml` | 新包 @openatelier/settings-shortcuts 进锁文件 |

@@ -22,8 +22,8 @@
   background: var(--oa-bg-elev);
   color: var(--dsw-alias-label-tertiary);
   font: inherit;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(16px + var(--oa-shell-font-delta));
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   cursor: pointer;
@@ -146,8 +146,8 @@ button.taskMain { user-select: none; }
   margin: 0 4px;
   padding: 4px 8px;
   border-radius: 6px;
-  font-size: 14px;
-  line-height: 18px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(18px + var(--oa-shell-font-delta));
   cursor: pointer;
 }
 
@@ -208,14 +208,14 @@ button.taskMain { cursor: pointer; }
 
 .name {
   color: var(--oa-composer-heading);
-  font-size: 14px;
-  line-height: 18px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(18px + var(--oa-shell-font-delta));
 }
 
 .detail {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(16px + var(--oa-shell-font-delta));
 }
 
 .detail em {
@@ -225,7 +225,7 @@ button.taskMain { cursor: pointer; }
 
 .detail code {
   font-family: var(--dsw-font-family-code, monospace);
-  font-size: 11.5px;
+  font-size: calc(11.5px + var(--oa-shell-font-delta));
 }
 
 .iconButton {
@@ -255,8 +255,8 @@ button.taskMain { cursor: pointer; }
 .output {
   margin: 0 12px 4px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(18px + var(--oa-shell-font-delta));
 }
 
 .output pre {
@@ -265,15 +265,15 @@ button.taskMain { cursor: pointer; }
   overflow: auto;
   color: var(--dsw-alias-label-secondary);
   font-family: var(--dsw-font-family-code, monospace);
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
 .goal {
   padding: 6px 8px 8px 12px;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
 }
 
 .goalHead {
@@ -293,7 +293,7 @@ button.taskMain { cursor: pointer; }
 .goalUsed {
   margin-inline-start: 6px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   white-space: nowrap;
 }
 
@@ -319,8 +319,8 @@ button.taskMain { cursor: pointer; }
 
 .goal dt {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(18px + var(--oa-shell-font-delta));
 }
 
 .goal dd {
@@ -335,8 +335,8 @@ button.taskMain { cursor: pointer; }
   gap: 6px;
   padding: 8px 12px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
 }
 
 .todos li {

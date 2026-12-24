@@ -8,7 +8,7 @@
   border-radius: 12px;
   background: color-mix(in srgb, var(--oa-accent-fill) 8%, transparent);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
 }
 
 /* The outline of a new card: where a conversation let go would open, and where the open the pointer is on would. */

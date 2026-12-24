@@ -104,6 +104,7 @@
       - '@openatelier/hosts'
       - '@openatelier/settings'
       - '@openatelier/settings-general'
+      - '@openatelier/settings-appearance'
       - '@openatelier/settings-shortcuts'
       - '@openatelier/settings-about'
       - '@openatelier/component-browser'
@@ -173,6 +174,8 @@
       name: '@openatelier/power'
     - id: oa-settings-general
       name: '@openatelier/settings-general'
+    - id: oa-settings-appearance
+      name: '@openatelier/settings-appearance'
     - id: oa-settings-shortcuts
       name: '@openatelier/settings-shortcuts'
     - id: oa-settings-about

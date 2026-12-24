@@ -230,7 +230,7 @@
   border-radius: 10px;
   background: color-mix(in srgb, var(--dsw-alias-label-primary) 2.5%, transparent);
   color: var(--dsw-alias-label-tertiary);
-  font-size: 11.5px;
+  font-size: calc(11.5px + var(--oa-shell-font-delta));
   white-space: nowrap;
 }
 

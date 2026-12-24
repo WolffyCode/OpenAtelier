@@ -1,5 +1,6 @@
 /** The stage fills the window. The four bars (S11 一) and the overlay owners stay above it. */
-import { useEffect, useMemo, type CSSProperties } from 'react'
+import { useEffect, useMemo, type CSSProperties, type ReactNode } from 'react'
+import { CodeLookProvider } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { SHELL_STAGE_SLOT, type BAR_BUTTON_SLOT, type BAR_CANVAS_SLOT, type BarInsets } from '../contract.ts'
@@ -21,7 +22,7 @@ type TitleProps = Pick<PropsRuntime<'root'>, 'useSessions'> & PropsLocale<'commo
   & InjectFace<{ hooks: { commandTarget: HostObservable<SessionId | undefined> } }>
 
 type FrameSlots = typeof SHELL_STAGE_SLOT | typeof BAR_CANVAS_SLOT | typeof BAR_BUTTON_SLOT | 'shell.bottom' | 'shell.overlay'
-type FrameProps = TitleProps & PropsRenderSlots<FrameSlots> & Pick<PropsRuntime<'root'>, 'useContextMenu'>
+type FrameProps = TitleProps & PropsRenderSlots<FrameSlots> & Pick<PropsRuntime<'root'>, 'useContextMenu' | 'useTheme'>
   & InjectFace<{
     hooks: {
       barButtons: HostObservable<RegisteredBarButtons>
@@ -54,6 +55,11 @@ function WindowTitle({ useCommandTarget, useSessions, t }: TitleProps) {
   return null
 }
 
+/** Code is drawn by the public settings wherever a component does not draw it by its own. */
+function PublicCodeLook({ useTheme, children }: Pick<FrameProps, 'useTheme'> & { readonly children: ReactNode }) {
+  return <CodeLookProvider look={useTheme(theme => theme.codeLook)}>{children}</CodeLookProvider>
+}
+
 /**
  * The bars' insets as CSS variables on the frame, for the canvas to cut cards under the bars (S11 1.3) and the bar at
  * the bottom centre to clear the bottom bar: what each edge's bar takes, and the line cards are cut at. An edge without
@@ -84,7 +90,7 @@ function insetVariables(insets: BarInsets): CSSProperties {
  */
 export function ShellFrame({
   renderSlot, overlays, bars, bootLook, useBarButtons, useBarLayout, useBarChooser, useBarVisibility, useBarsAside,
-  useBarButtonDescriptions, useBarInsets, useHostReach, useIsCanvasButtonDrawn, useContextMenu, ...title
+  useBarButtonDescriptions, useBarInsets, useHostReach, useIsCanvasButtonDrawn, useContextMenu, useTheme, ...title
 }: FrameProps) {
   const menus = useContextMenu()
   const registered = useBarButtons(buttons => buttons)
@@ -98,7 +104,7 @@ export function ShellFrame({
   const insets = useMemo(() => insetVariables(barInsets), [barInsets])
   const reach = useHostReach(value => value)
   const isCanvasButtonDrawn = useIsCanvasButtonDrawn(value => value)
-  return <div className={css.frame} style={insets}>
+  return <PublicCodeLook useTheme={useTheme}><div className={css.frame} style={insets}>
     <WindowTitle {...title} />
     <div className={css.stage}>{renderSlot(SHELL_STAGE_SLOT, {})}</div>
     <Bars
@@ -115,5 +121,5 @@ export function ShellFrame({
       layout={wanted} registered={registered} descriptions={descriptions} model={bars.chooser} keys={bars.keys}
       t={overlays.t}
     />}
-  </div>
+  </div></PublicCodeLook>
 }

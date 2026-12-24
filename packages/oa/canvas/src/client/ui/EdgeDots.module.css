@@ -38,9 +38,9 @@
   width: 18px;
   height: 18px;
   color: var(--oa-fg-on-tone);
-  font-size: 10px;
+  font-size: calc(10px + var(--oa-shell-font-delta));
   font-weight: 700;
-  line-height: 18px;
+  line-height: calc(18px + var(--oa-shell-font-delta));
   text-align: center;
 }
 
@@ -57,7 +57,7 @@
   background: var(--dsw-menu-surface-fill);
   box-shadow: inset 0 0 0 1px var(--oa-border-popup), var(--oa-shadow-popup);
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   white-space: nowrap;
 }
 

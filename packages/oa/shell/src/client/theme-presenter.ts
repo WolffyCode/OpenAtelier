@@ -3,15 +3,15 @@
  * document — `html { color-scheme }` for native UA chrome (scrollbars, form
  * controls), `body[data-ds-dark-theme]` for the token palette, the active
  * theme's alias-token overrides as inline CSS variables on body, the content
- * font-size axis (`--dsh-content-font-size`), the code and terminal sizes
- * (`--dsh-code-font-size`, `--dsh-terminal-font-size`), the user font lists
+ * font-size axis (`--dsh-content-font-size`), the interface and code sizes
+ * (`--oa-shell-font-size`, `--dsh-code-font-size`), the user font lists
  * (`--dsh-font-family-<role>`), `html[data-ds-theme-source]`
  * for native-chrome mirroring, and one presenter-owned
  * `meta[name="theme-color"]` for surrounding browser UI. Pure DOM writes, no
  * React involvement; the presenter only ever retracts what it wrote itself,
  * so foreign attributes, metadata, and inline styles survive.
  */
-import type { FontRole, ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
+import type { FontRole, FontSizeRole, ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 
 /** Body attribute selecting the dark base palette in the token stylesheets. */
 export const DARK_ATTRIBUTE = 'data-ds-dark-theme'
@@ -32,16 +32,15 @@ export const CONTENT_FONT_SIZE_VARIABLE = '--dsh-content-font-size'
 
 /** Body variables carrying the user's font sizes in px by role. */
 const FONT_SIZE_VARIABLES = {
+  interface: '--oa-shell-font-size',
   text: CONTENT_FONT_SIZE_VARIABLE,
   code: '--dsh-code-font-size',
-  terminal: '--dsh-terminal-font-size',
-} as const satisfies Record<FontRole, string>
+} as const satisfies Record<FontSizeRole, string>
 
 /** Body variables carrying the user's normalized font lists; absent selects the built-in stack. */
 const FONT_FAMILY_VARIABLES = {
   text: '--dsh-font-family-text',
   code: '--dsh-font-family-code',
-  terminal: '--dsh-font-family-terminal',
 } as const satisfies Record<FontRole, string>
 
 /** Applies theme snapshots to the document; one instance per plugin fiber. */
@@ -87,7 +86,7 @@ export class ThemePresenter {
     if (scheme === 'dark') body.setAttribute(DARK_ATTRIBUTE, '')
     else body.removeAttribute(DARK_ATTRIBUTE)
     for (const [role, name] of Object.entries(FONT_SIZE_VARIABLES)) {
-      body.style.setProperty(name, `${snapshot.fontSizes[role as FontRole]}px`)
+      body.style.setProperty(name, `${snapshot.fontSizes[role as FontSizeRole]}px`)
     }
     for (const [kind, name] of Object.entries(FONT_FAMILY_VARIABLES)) {
       const list = snapshot.fontFamilies[kind as FontRole]
