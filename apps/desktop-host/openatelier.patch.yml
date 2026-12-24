@@ -109,6 +109,7 @@
       - '@openatelier/settings-host'
       - '@openatelier/settings-about'
       - '@openatelier/plugin-market'
+      - '@openatelier/agent-market'
       - '@openatelier/component-browser'
       - '@openatelier/component-chat'
       - '@openatelier/component-chat-tree'
@@ -187,6 +188,27 @@
     # 界面插件的清单、安装和更新。插件仓库还没建，清单的公钥也还没有，所以现在没有哪个插件算官方的。
     - id: oa-plugin-market
       name: '@openatelier/plugin-market'
+    # 给 agent 用的 skills、MCP、插件从哪来。用户能改网址、关掉、移除、加自己的，次序就是市场里的先后。
+    - id: oa-agent-market
+      name: '@openatelier/agent-market'
+      config:
+        sources:
+          - id: anthropic-plugins
+            name: { zh: Anthropic 插件市场, en: Anthropic plugins }
+            url: https://github.com/anthropics/claude-plugins-official
+            kinds: [plugin]
+          - id: anthropic-skills
+            name: Anthropic skills
+            url: https://github.com/anthropics/skills
+            kinds: [skill]
+          - id: openai-plugins
+            name: { zh: OpenAI 插件市场, en: OpenAI plugins }
+            url: https://github.com/openai/plugins
+            kinds: [plugin]
+          - id: mcp-registry
+            name: { zh: MCP 登记处, en: MCP registry }
+            url: https://registry.modelcontextprotocol.io
+            kinds: [mcp]
     - id: oa-component-browser
       name: '@openatelier/component-browser'
     - id: oa-component-chat

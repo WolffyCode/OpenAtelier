@@ -6,7 +6,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { MessageId, SessionEntry } from '@openatelier/agent-contracts/public'
 import { scopesOf, type Prompt, type RewindScope, type Rewinding } from '../directory/history.ts'
-import { Failure, useAction } from '../extensions/action.tsx'
+import { Failure, useAction } from '../action.tsx'
 import css from './History.module.css'
 
 /** Longest beginning of a message shown to tell it by. */

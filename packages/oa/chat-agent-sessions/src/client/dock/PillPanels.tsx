@@ -7,7 +7,7 @@ import {
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import { CliMark } from '@openatelier/ui-brand/client/icons'
-import { Failure, useAction } from '../extensions/action.tsx'
+import { Failure, useAction } from '../action.tsx'
 import { durationWords } from './duration.ts'
 import type { OaPillsKey } from './locales.ts'
 import { CUT_SHORT, goalTime, isCutShort, type GoalPhase, type PillGoal, type PillTask } from './pills.ts'

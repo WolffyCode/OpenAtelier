@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/oa/agent-market/README.md
+/:
+  en: c6c67d67d1a13e18
+  zh: bc8c65e0c86cffd6
+/openatelier-agent-market:
+  en: 01d02c624000a6d6
+  zh: e37c1a16ee223b5b
+/openatelier-agent-market/summary:
+  en: be2ac2434f04a33f
+  zh: 1edf697058429dff
+/openatelier-agent-market/table-of-contents:
+  en: 122f0d41696980b1
+  zh: f366d2759fbb78b1
+/openatelier-agent-market/use-this-package:
+  en: ae4311b165dd7231
+  zh: e6900146667a6666
+/openatelier-agent-market/understand-the-implementation:
+  en: 9686a3c771e9ef5e
+  zh: 73fcb32a8b6a31ba
+/openatelier-agent-market/model-experience:
+  en: fd3280fc9ee1dcd9
+  zh: 844906f2ea787802
+/openatelier-agent-market/model-experience/kv-cache-effect:
+  en: ec2cb08d632dbbf6
+  zh: 51c1b3abcdf74ed7
+/openatelier-agent-market/known-limitations-and-deferred-work:
+  en: 2b7005b6dba872e8
+  zh: 6f7168f35d07acf4
+/openatelier-agent-market/known-limitations-and-deferred-work/dev-note:
+  en: 872421f443214fa9
+  zh: 17f58e2a97d09540

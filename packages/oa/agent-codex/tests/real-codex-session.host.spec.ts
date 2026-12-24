@@ -43,7 +43,7 @@ test.skipIf(!isEnabled)('a Codex Session is used every day: attachments, a skill
     first = await start(run, key, fake.port, `relay-${randomBytes(8).toString('hex')}`)
     const { host, extensions, runtime } = first
     const { fingerprint } = await extensions.inspectPlugin(kit)
-    await extensions.addPlugin(kit, fingerprint)
+    await extensions.setPluginEnabled((await extensions.addPlugin(kit, fingerprint)).id, true)
     // 1. Codex runs the project's hook only where the user trusted that hook in Codex itself.
     const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: paths.work, ...model }, signal)
     const conversation = follow(host, ref)

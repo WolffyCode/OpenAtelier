@@ -24,9 +24,18 @@ export interface PluginPackage {
 }
 
 /** A package that cannot be used. The message says why, for the user. */
-export class UnusablePackage extends /* plain-error: The reason is shown beside the package. */ Error {}
+export class UnusablePackage extends /* plain-error: The reason is shown beside the package. */ Error {
+  /**
+   * @param message Why.
+   * @param why The kind of reason.
+   */
+  constructor(message: string, readonly why: 'unusable' | 'too-large' | 'name-taken' = 'unusable') {
+    super(message)
+  }
+}
 
-const manifestFile = '.claude-plugin/plugin.json'
+/** Claude Code's, and that of Codex, which says the same of the parts read here. The first one there counts. */
+const manifestFiles = ['.claude-plugin/plugin.json', '.codex-plugin/plugin.json'] as const
 const skillFile = 'SKILL.md'
 const markdown = '.md'
 /** Commands in a command or skill that run as soon as it is used, before the agent reads it. */
@@ -152,6 +161,18 @@ function pathsOf(root: string, part: unknown): string[] {
   return items.filter(item => typeof item === 'string').map(item => inside(root, item))
 }
 
+async function manifestOf(root: string): Promise<Fields> {
+  for (const file of manifestFiles) {
+    try {
+      const manifest = await readFields(join(root, file))
+      if (manifest) return manifest
+    } catch {
+      throw new UnusablePackage(`${file} is not valid JSON`)
+    }
+  }
+  return {}
+}
+
 async function skillsOf(root: string, manifest: Fields): Promise<Document[]> {
   const found: Document[] = []
   for (const place of new Set([root, join(root, 'skills'), ...pathsOf(root, manifest.skills)])) {
@@ -264,7 +285,7 @@ export function plainName(name: string): string {
  * @throws As `readPluginPackage`.
  */
 export async function readPluginServers(root: string): Promise<Record<string, PluginServer>> {
-  const manifest = await readFields(join(root, manifestFile)) ?? {}
+  const manifest = await manifestOf(root)
   const { servers } = await declarationsOf(root, manifest, {})
   const texts = (value: unknown) => Object.fromEntries(Object.entries(fieldsOf(value)).map(([name, text]) => [name, expanded(root, text)]))
   return Object.fromEntries(servers.flatMap(Object.entries).map(([name, value]): [string, PluginServer] => {
@@ -282,12 +303,7 @@ export async function readPluginServers(root: string): Promise<Record<string, Pl
  */
 export async function readPluginPackage(root: string, listed: Fields = {}): Promise<PluginPackage> {
   if (!await isDirectory(root)) throw new UnusablePackage('The directory is missing')
-  let manifest: Fields
-  try {
-    manifest = await readFields(join(root, manifestFile)) ?? {}
-  } catch {
-    throw new UnusablePackage(`${manifestFile} is not valid JSON`)
-  }
+  const manifest = await manifestOf(root)
   const declarations = await declarationsOf(root, manifest, listed)
   const skills = await skillsOf(root, manifest)
   const commands = await commandsOf(root, manifest)
@@ -327,6 +343,23 @@ export async function readPluginPackage(root: string, listed: Fields = {}): Prom
     name: textOf(manifest.name) ?? basename(root), ...version === undefined ? {} : { version },
     description: textOf(manifest.description) ?? '', contents, runs, allows: called.flatMap(allowanceOf),
   }
+}
+
+/** A single skill as it is on disk now. */
+export type SkillPackage = Pick<PluginPackage, 'name' | 'description' | 'runs' | 'allows'>
+
+/** Reads a single skill without running any of it.
+ * @param root Real path of its directory.
+ * @returns What it is, what runs as soon as it is used, and what it allows.
+ * @throws When the directory holds no skill. The message says so, for the user.
+ */
+export async function readSkillPackage(root: string): Promise<SkillPackage> {
+  const file = join(root, skillFile)
+  if (!(await stat(file).catch(() => undefined))?.isFile()) throw new UnusablePackage(`There is no ${skillFile} in the directory`)
+  const skill = await documentAt(file)
+  const { name, description } = itemOf(skill, basename(root))
+  const called = { ...skill, name }
+  return { name, description, runs: [...hooksOf(skill.head.hooks), ...inlineRuns(called)], allows: allowanceOf(called) }
 }
 
 async function settingsOf(root: string): Promise<Fields> {

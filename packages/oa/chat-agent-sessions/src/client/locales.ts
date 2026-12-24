@@ -77,7 +77,7 @@ const zh = {
   'directory.pickTitle': '给这个对话加一个文件夹',
   'directory.pickConfirm': '加上这个文件夹',
   'mcp.secretMissing': 'MCP 服务器 {names} 的密钥不见了，这个对话用不了它；在设置里重新填',
-  'plugins.unusable': '插件 {names} 用不了，这个对话没带上它；原因在设置的 Agent 扩展里',
+  'plugins.unusable': '插件 {names} 用不了，这个对话没带上它；原因在设置的“agent 市场”里',
   'permission.once': '只这一次',
   'permission.always.session': '这个对话里都允许',
   'permission.always.project': '在这个项目里以后都允许',
@@ -182,9 +182,6 @@ const zh = {
   'ending.goOn': '接着写',
   'ending.compact': '压缩',
   'ending.continue': '继续',
-  'extension.unreadable': '这个目录里没有能用的插件包',
-  'extension.changed': '它的内容刚刚变了，重新看一遍再添加',
-  'extension.badServer': '名字只能用字母、数字、- 和 _，不能重名；命令或网址要填完整',
   'permission.read': '要读这个文件吗？',
   'permission.search': '要搜索吗？',
   'permission.fetch': '要打开这个网址吗？',
@@ -278,7 +275,7 @@ const en: Record<AgentSessionsKey, string> = {
   'directory.pickTitle': 'Add a folder to this conversation',
   'directory.pickConfirm': 'Add this folder',
   'mcp.secretMissing': 'The key of MCP server {names} is gone, so this conversation goes without it. Enter it again in the settings',
-  'plugins.unusable': 'Plugin {names} cannot be used, so this conversation goes without it. See Agent extensions in the settings',
+  'plugins.unusable': 'Plugin {names} cannot be used, so this conversation goes without it. See Agent market in the settings',
   'permission.once': 'This time only',
   'permission.always.session': 'For this conversation',
   'permission.always.project': 'From now on in this project',
@@ -383,9 +380,6 @@ const en: Record<AgentSessionsKey, string> = {
   'ending.goOn': 'Go on writing',
   'ending.compact': 'Compact',
   'ending.continue': 'Continue',
-  'extension.unreadable': 'There is no usable plugin package in this directory',
-  'extension.changed': 'Its contents changed just now. Look inside again before you add it',
-  'extension.badServer': 'A name takes letters, digits, - and _ and is used once; the command or address must be complete',
   'permission.read': 'Read this file?',
   'permission.search': 'Run this search?',
   'permission.fetch': 'Open this address?',
@@ -476,7 +470,7 @@ const ja: Record<AgentSessionsKey, string> = {
   'directory.pickTitle': 'この会話にフォルダを追加',
   'directory.pickConfirm': 'このフォルダを追加',
   'mcp.secretMissing': 'MCP サーバー {names} のキーがないため、この会話では使えません。設定で入力し直してください',
-  'plugins.unusable': 'プラグイン {names} は使えないため、この会話には含まれません。設定の「エージェント拡張」を確認してください',
+  'plugins.unusable': 'プラグイン {names} は使えないため、この会話には含まれません。設定の「エージェントマーケット」を確認してください',
   'permission.once': '今回だけ',
   'permission.always.session': 'この会話の間',
   'permission.always.project': 'このプロジェクトでは今後ずっと',
@@ -593,9 +587,6 @@ const ja: Record<AgentSessionsKey, string> = {
   'ending.goOn': '続きを書く',
   'ending.compact': '圧縮',
   'ending.continue': '続けて',
-  'extension.unreadable': 'このディレクトリに使えるプラグインはありません',
-  'extension.changed': '内容が変わりました。もう一度中身を確認してから追加してください',
-  'extension.badServer': '名前には英数字、-、_ を使い、重複はできません。コマンドまたはアドレスは完全に入力してください',
 }
 
 const es: Record<AgentSessionsKey, string> = {
@@ -674,7 +665,7 @@ const es: Record<AgentSessionsKey, string> = {
   'directory.pickTitle': 'Añadir una carpeta a esta conversación',
   'directory.pickConfirm': 'Añadir esta carpeta',
   'mcp.secretMissing': 'Falta la clave del servidor MCP {names}, así que esta conversación no lo usa. Vuelve a escribirla en los ajustes',
-  'plugins.unusable': 'El complemento {names} no se puede usar, así que esta conversación va sin él. Mira las extensiones de agentes en los ajustes',
+  'plugins.unusable': 'El complemento {names} no se puede usar, así que esta conversación va sin él. Mira «Mercado de agentes» en los ajustes',
   'permission.once': 'Solo esta vez',
   'permission.always.session': 'En esta conversación',
   'permission.always.project': 'Desde ahora en este proyecto',
@@ -791,9 +782,6 @@ const es: Record<AgentSessionsKey, string> = {
   'ending.goOn': 'Seguir escribiendo',
   'ending.compact': 'Compactar',
   'ending.continue': 'Continúa',
-  'extension.unreadable': 'No hay ningún complemento utilizable en este directorio',
-  'extension.changed': 'Su contenido acaba de cambiar. Vuelve a verlo antes de añadirlo',
-  'extension.badServer': 'El nombre admite letras, dígitos, - y _ y no se repite; el comando o la dirección deben estar completos',
 }
 
 const fr: Record<AgentSessionsKey, string> = {
@@ -872,7 +860,7 @@ const fr: Record<AgentSessionsKey, string> = {
   'directory.pickTitle': 'Ajouter un dossier à cette conversation',
   'directory.pickConfirm': 'Ajouter ce dossier',
   'mcp.secretMissing': 'La clé du serveur MCP {names} a disparu : cette conversation s’en passe. Saisissez-la à nouveau dans les réglages',
-  'plugins.unusable': 'Le plugin {names} est inutilisable : cette conversation s’en passe. Voyez les extensions d’agents dans les réglages',
+  'plugins.unusable': 'Le plugin {names} est inutilisable : cette conversation s’en passe. Voyez « Marché des agents » dans les réglages',
   'permission.once': 'Cette fois seulement',
   'permission.always.session': 'Pour cette conversation',
   'permission.always.project': 'Désormais dans ce projet',
@@ -989,9 +977,6 @@ const fr: Record<AgentSessionsKey, string> = {
   'ending.goOn': 'Continuer à écrire',
   'ending.compact': 'Compacter',
   'ending.continue': 'Continue',
-  'extension.unreadable': 'Ce dossier ne contient aucun plugin utilisable',
-  'extension.changed': 'Son contenu vient de changer. Regardez-le à nouveau avant de l’ajouter',
-  'extension.badServer': 'Le nom accepte lettres, chiffres, - et _ et est unique ; la commande ou l’adresse doit être complète',
 }
 
 const de: Record<AgentSessionsKey, string> = {
@@ -1070,7 +1055,7 @@ const de: Record<AgentSessionsKey, string> = {
   'directory.pickTitle': 'Dieser Unterhaltung einen Ordner hinzufügen',
   'directory.pickConfirm': 'Diesen Ordner hinzufügen',
   'mcp.secretMissing': 'Der Schlüssel des MCP-Servers {names} fehlt, daher nutzt diese Unterhaltung ihn nicht. Gib ihn in den Einstellungen neu ein',
-  'plugins.unusable': 'Plugin {names} ist nicht nutzbar, daher läuft diese Unterhaltung ohne es. Siehe Agent-Erweiterungen in den Einstellungen',
+  'plugins.unusable': 'Plugin {names} ist nicht nutzbar, daher läuft diese Unterhaltung ohne es. Siehe „Agent-Markt“ in den Einstellungen',
   'permission.once': 'Nur dieses Mal',
   'permission.always.session': 'In dieser Unterhaltung',
   'permission.always.project': 'Ab jetzt in diesem Projekt',
@@ -1187,9 +1172,6 @@ const de: Record<AgentSessionsKey, string> = {
   'ending.goOn': 'Weiterschreiben',
   'ending.compact': 'Verdichten',
   'ending.continue': 'Weiter',
-  'extension.unreadable': 'In diesem Verzeichnis ist kein verwendbares Plugin',
-  'extension.changed': 'Der Inhalt hat sich gerade geändert. Sieh ihn dir vor dem Hinzufügen noch einmal an',
-  'extension.badServer': 'Der Name besteht aus Buchstaben, Ziffern, - und _ und ist eindeutig; Befehl oder Adresse müssen vollständig sein',
 }
 
 const ru: Record<AgentSessionsKey, string> = {
@@ -1268,7 +1250,7 @@ const ru: Record<AgentSessionsKey, string> = {
   'directory.pickTitle': 'Добавить папку в этот диалог',
   'directory.pickConfirm': 'Добавить эту папку',
   'mcp.secretMissing': 'Ключ сервера MCP {names} пропал, поэтому диалог работает без него. Введите его снова в настройках',
-  'plugins.unusable': 'Плагин {names} непригоден, поэтому диалог работает без него. Смотрите расширения агентов в настройках',
+  'plugins.unusable': 'Плагин {names} непригоден, поэтому диалог работает без него. Смотрите «Маркет агента» в настройках',
   'permission.once': 'Только сейчас',
   'permission.always.session': 'В этой беседе',
   'permission.always.project': 'Отныне в этом проекте',
@@ -1385,9 +1367,6 @@ const ru: Record<AgentSessionsKey, string> = {
   'ending.goOn': 'Писать дальше',
   'ending.compact': 'Сжать',
   'ending.continue': 'Продолжай',
-  'extension.unreadable': 'В этом каталоге нет пригодного плагина',
-  'extension.changed': 'Его содержимое только что изменилось. Посмотрите ещё раз, прежде чем добавлять',
-  'extension.badServer': 'В имени допустимы буквы, цифры, - и _, без повторов; команда или адрес должны быть полными',
 }
 
 const pt: Record<AgentSessionsKey, string> = {
@@ -1466,7 +1445,7 @@ const pt: Record<AgentSessionsKey, string> = {
   'directory.pickTitle': 'Adicionar uma pasta a esta conversa',
   'directory.pickConfirm': 'Adicionar esta pasta',
   'mcp.secretMissing': 'A chave do servidor MCP {names} sumiu, então esta conversa fica sem ele. Digite-a de novo nas configurações',
-  'plugins.unusable': 'O plugin {names} não pode ser usado, então esta conversa fica sem ele. Veja as extensões de agentes nas configurações',
+  'plugins.unusable': 'O plugin {names} não pode ser usado, então esta conversa fica sem ele. Veja “Mercado de agentes” nas configurações',
   'permission.once': 'Só desta vez',
   'permission.always.session': 'Nesta conversa',
   'permission.always.project': 'De agora em diante neste projeto',
@@ -1583,9 +1562,6 @@ const pt: Record<AgentSessionsKey, string> = {
   'ending.goOn': 'Continuar escrevendo',
   'ending.compact': 'Compactar',
   'ending.continue': 'Continue',
-  'extension.unreadable': 'Não há plugin utilizável neste diretório',
-  'extension.changed': 'O conteúdo acabou de mudar. Veja de novo antes de adicionar',
-  'extension.badServer': 'O nome aceita letras, dígitos, - e _ e não se repete; o comando ou endereço deve estar completo',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {

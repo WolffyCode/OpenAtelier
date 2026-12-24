@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Agent market",
+    "description": "Fetches skills, MCP servers and plugins for agents, and fills their page of the settings."
+  }
+}

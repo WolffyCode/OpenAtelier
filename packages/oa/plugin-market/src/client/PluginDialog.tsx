@@ -1,7 +1,9 @@
 /** A plugin opened over the page: what it is, its switch, its versions, and what can be done with it. */
-import { useCallback, useRef, useState, type ReactNode } from 'react'
-import { Menu, useModalLayer, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { SettingsButton, SettingsTextButton } from '@openatelier/settings/client/parts'
+import { useCallback, useState } from 'react'
+import { Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  SettingsButton, SettingsDialog, SettingsItemButton, SettingsItemSwitch, SettingsItemTextButton, SettingsTextButton,
+} from '@openatelier/settings/client/parts'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { pluginColorStyle, PluginTile } from '@openatelier/ui-brand/client/plugin-icons'
 import type { PackageRefusal, PluginJob } from '../types.ts'
@@ -9,7 +11,6 @@ import { conditionOf, isBusy, progressWords, type Condition } from './condition.
 import type { OpenedPackage } from './market-model.ts'
 import { fileSize, shortDate } from './numbers.ts'
 import type { PartProps } from './part-props.ts'
-import { ItemButton, ItemSwitch, ItemTextButton } from './ItemButtons.tsx'
 import { PluginMeta, SourceButtons } from './PluginMeta.tsx'
 import type { ShownPlugin, ShownRelease } from './shown-plugin.ts'
 import css from './Plugins.module.css'
@@ -22,26 +23,6 @@ interface DialogProps extends PartProps {
   readonly found?: OpenedPackage
   readonly hasPage: (pageId: string) => boolean
   readonly openPage: (pageId: string) => void
-}
-
-/** A box over the settings with the keyboard to itself. */
-export function DialogFrame({ label, plugin, className, onClose, closeLabel, children }: {
-  readonly label: string
-  readonly plugin?: ShownPlugin
-  readonly className: string | undefined
-  readonly onClose: () => void
-  readonly closeLabel: string
-  readonly children: ReactNode
-}) {
-  const box = useRef<HTMLDivElement>(null)
-  useModalLayer(box, true, onClose)
-  return <div className={css.layer}>
-    <div className={css.shade} aria-hidden="true" onClick={onClose} />
-    <div ref={box} className={className} role="dialog" aria-modal="true" aria-label={label} style={plugin === undefined ? undefined : pluginColorStyle(plugin.icon)}>
-      <button type="button" className={css.close} aria-label={closeLabel} onClick={onClose}><Icon name="lucide/x" size={16} /></button>
-      {children}
-    </div>
-  </div>
 }
 
 /** Something to know before anything else: why it cannot be done, or what installing it means. */
@@ -131,7 +112,7 @@ function Running({ plugin, view, model, t }: Pick<DialogProps, 'plugin' | 'view'
   const isOn = installed.isEnabled && !isStopped
   return <div className={css.block}><small>{t('enabled')}</small><div>
     <b>{t(isOn ? 'enabled.on' : 'enabled.off')}</b>
-    <ItemSwitch id={plugin.id} turn={model.setEnabled} label={t('enabled')} isOn={isOn} isDisabled={isStopped} />
+    <SettingsItemSwitch id={plugin.id} turn={model.setEnabled} label={t('enabled')} isOn={isOn} isDisabled={isStopped} />
   </div></div>
 }
 
@@ -139,7 +120,7 @@ function JobProgress({ job, plugin, model, t }: Pick<DialogProps, 'plugin' | 'mo
   const isMeasured = job.phase === 'downloading'
   return <div className={css.progress}>
     <span role="status">{progressWords(job, t)}</span>
-    {job.canCancel && <ItemTextButton id={plugin.id} run={model.cancel}>{t('cancel')}</ItemTextButton>}
+    {job.canCancel && <SettingsItemTextButton id={plugin.id} run={model.cancel}>{t('cancel')}</SettingsItemTextButton>}
     <i data-unknown={isMeasured ? undefined : ''}><u style={{ width: `${String(job.percent ?? 0)}%` }} /></i>
   </div>
 }
@@ -150,17 +131,17 @@ function MainAction({ plugin, found, view, model, t, isDesktop }: DialogProps) {
   const job = view.jobs.get(id)
   const isOutOfReach = view.list.state === 'none' || view.list.state === 'kept'
   if (isBusy(job) || found?.refusal !== undefined) return null
-  if (job?.failure === 'scripts') return <ItemButton isPrimary id={id} run={model.agreeToScripts}>{t('scripts.agree')}</ItemButton>
-  if (job !== undefined) return <ItemButton isPrimary id={id} run={model.retry}>{t(job.kind === 'remove' ? 'retry.remove' : 'retry')}</ItemButton>
+  if (job?.failure === 'scripts') return <SettingsItemButton isPrimary id={id} run={model.agreeToScripts}>{t('scripts.agree')}</SettingsItemButton>
+  if (job !== undefined) return <SettingsItemButton isPrimary id={id} run={model.retry}>{t(job.kind === 'remove' ? 'retry.remove' : 'retry')}</SettingsItemButton>
   if (found !== undefined) return <SettingsButton isPrimary onClick={model.installOpened}>{t('install')}</SettingsButton>
   if (installed?.update !== undefined) {
-    return <ItemButton isSoft id={id} run={model.install} disabled={isOutOfReach}>{t('update.to', { version: installed.update })}</ItemButton>
+    return <SettingsItemButton isSoft id={id} run={model.install} disabled={isOutOfReach}>{t('update.to', { version: installed.update })}</SettingsItemButton>
   }
-  if (installed?.problem?.kind === 'broken') return <ItemButton isPrimary id={id} run={model.startAgain}>{t('retry')}</ItemButton>
+  if (installed?.problem?.kind === 'broken') return <SettingsItemButton isPrimary id={id} run={model.startAgain}>{t('retry')}</SettingsItemButton>
   if (installed !== undefined || plugin.origin === undefined) return null
   if (plugin.isDesktopOnly && !isDesktop) return <span className={css.done} data-quiet="">{t('desktopOnly')}</span>
   if (offered === undefined) return <SettingsButton onClick={model.openAppUpdate}>{t('needsApp.go')}</SettingsButton>
-  return <ItemButton isPrimary id={id} run={model.install} disabled={isOutOfReach}>{t('install')}</ItemButton>
+  return <SettingsItemButton isPrimary id={id} run={model.install} disabled={isOutOfReach}>{t('install')}</SettingsItemButton>
 }
 
 function Lines({ title, lines }: { readonly title: string; readonly lines: readonly string[] | undefined }) {
@@ -216,7 +197,7 @@ export function PluginDialog(props: DialogProps) {
   const hasHistory = plugin.listName !== undefined && releases.length > 0
   const canRemove = installed !== undefined && !isBusy(props.view.jobs.get(plugin.id))
   const isPageThere = page !== undefined && hasPage(page) && (isSystem || installed?.isEnabled === true && installed.problem === undefined)
-  return <DialogFrame label={plugin.title} plugin={plugin} className={css.plugin} closeLabel={t('close')} onClose={model.close}>
+  return <SettingsDialog label={plugin.title} style={pluginColorStyle(plugin.icon)} className={css.plugin} closeLabel={t('close')} onClose={model.close}>
     <header className={css.hero}>
       <PluginTile icon={plugin.icon} size={TILE} />
       <h3 title={plugin.title}>{plugin.title}</h3>
@@ -243,7 +224,7 @@ export function PluginDialog(props: DialogProps) {
       </div>
       <Details plugin={plugin} t={t} language={language} />
     </div>
-  </DialogFrame>
+  </SettingsDialog>
 }
 
 /**
@@ -253,7 +234,7 @@ export function PluginDialog(props: DialogProps) {
  */
 export function NoPluginDialog({ model, t }: Pick<PartProps, 'model' | 't'>) {
   const { title, text } = refusalNote({ kind: 'not-plugin' }, '', t)
-  return <DialogFrame label={title ?? ''} className={css.lists} closeLabel={t('close')} onClose={model.close}>
+  return <SettingsDialog label={title ?? ''} className={css.lists} closeLabel={t('close')} onClose={model.close}>
     <h3>{title}</h3><p>{text}</p>
-  </DialogFrame>
+  </SettingsDialog>
 }

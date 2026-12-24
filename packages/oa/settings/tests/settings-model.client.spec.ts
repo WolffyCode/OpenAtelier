@@ -28,7 +28,7 @@ const SYSTEM = ['系统', '·通用', '·通知', '·画布设计', '·外观', 
 /** The same with 界面插件 folded. */
 const SYSTEM_FOLDED = SYSTEM.filter(row => !row.startsWith('··'))
 const COMPONENTS = ['组件', '·对话', '·目录树', '·终端']
-const HOST = ['主机', '·概览', '·模型和 CLI', '·agent 插件', '··已安装', '··插件市场']
+const HOST = ['主机', '·概览', '·模型和 CLI', '·agent 市场', '·模型能力']
 
 it('lists the three groups unfolded and starts on the general page', () => {
   const { model, tree, current, view } = makeModel()
@@ -48,13 +48,15 @@ it('says the way to each page', () => {
   // Its two pages are turned with tabs of their own, so the way ends above them.
   expect(shown(SETTINGS_PAGES.uiPluginsMarket)).toEqual(['(系统)', '(界面插件)'])
   expect(shown(SETTINGS_PAGES.files)).toEqual(['(组件)', '目录树'])
-  expect(shown(SETTINGS_PAGES.agentPluginsMarket)).toEqual(['(主机)', '(agent 插件)', '插件市场'])
+  expect(shown(SETTINGS_PAGES.agentMarketInstalled)).toEqual(['(主机)', 'agent 市场'])
+  // Both sides of a page whose other side is not listed have its name over them.
+  expect(view().isUnderPage).toBe(false)
 })
 
 it('opens the first page under one that has nothing of its own', () => {
   const { model, view } = makeModel()
-  model.open(SETTINGS_PAGES.agentPlugins)
-  expect(view().pageId).toBe(SETTINGS_PAGES.agentPluginsInstalled)
+  model.open(SETTINGS_PAGES.uiPlugins)
+  expect(view().pageId).toBe(SETTINGS_PAGES.uiPluginsInstalled)
 })
 
 it('folds without turning the page, marks the row left in its place, and keeps it folded', () => {
@@ -92,11 +94,11 @@ it('comes back as it was left, with the page shown still folded away', () => {
 it('finds names in folded groups with what they are under, and lists all again once one opens', () => {
   const { model, view, tree } = makeModel(['group/system'])
   model.open(SETTINGS_PAGES.chat)
-  model.search('插件')
-  expect(tree()).toEqual(['系统', '·界面插件', '··插件市场', '主机', '·agent 插件', '··插件市场'])
-  expect(view().rows.filter(row => row.isFound).map(row => row.label)).toEqual(['界面插件', '插件市场', 'agent 插件', '插件市场'])
+  model.search('市场')
+  expect(tree()).toEqual(['系统', '·界面插件', '··插件市场', '主机', '·agent 市场'])
+  expect(view().rows.filter(row => row.isFound).map(row => row.label)).toEqual(['插件市场', 'agent 市场'])
   model.toggle('group/host')
-  expect(tree()).toHaveLength(6)
+  expect(tree()).toHaveLength(5)
   model.search('代理')
   expect(view().rows).toEqual([])
   expect(view().pageId).toBe(SETTINGS_PAGES.chat)

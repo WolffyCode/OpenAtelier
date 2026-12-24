@@ -34,9 +34,9 @@ export const SETTINGS_PAGES = {
   chatCards: 'chat-cards',
   hostOverview: 'host-overview',
   models: 'models',
-  agentPlugins: 'agent-plugins',
-  agentPluginsInstalled: 'agent-plugins.installed',
-  agentPluginsMarket: 'agent-plugins.market',
+  agentMarket: 'agent-market',
+  agentMarketInstalled: 'agent-market.installed',
+  agentAbilities: 'agent-abilities',
 } as const
 
 /** The three groups of pages, in the order they are listed. Pages of plugins belong to `components`. */
@@ -68,7 +68,10 @@ export interface SettingsSubPage extends ListedPage {
   readonly parent: string
   /** The page over it leads to it, and so does the search; the tree does not list it and keeps the page over it current. */
   readonly isUnlisted?: boolean
-  /** The page is one side of the page over it, which its content switches between: the path over it ends there. */
+  /**
+   * The page is one side of the page over it, which its content switches between: the path over it ends there. When it is
+   * unlisted as well, the page over it is the other side, and both have its name over them.
+   */
   readonly isTab?: boolean
 }
 

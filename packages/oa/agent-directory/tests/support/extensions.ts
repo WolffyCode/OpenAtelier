@@ -1,11 +1,12 @@
 /** Extensions kept in memory, for a directory whose test is about something else, and to look at what was stored. */
+import { join } from 'node:path'
 import type { CredentialRecord } from '@deepseek-ai/dsh-credentials'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ResourceSource } from '@openatelier/agent-contracts/host'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { EarlierStore } from '../../src/earlier-texts.ts'
 import type { StoredExtensions } from '../../src/extension-store.ts'
-import { PluginCopies } from '../../src/plugin-copies.ts'
+import { PluginCopies, SkillCopies } from '../../src/plugin-copies.ts'
 import { Extensions, type SecretStore } from '../../src/extensions.ts'
 
 /** What a Session carries when nothing was added. */
@@ -50,9 +51,9 @@ export function memorySecrets(records = new Map<string, CredentialRecord>()): Se
   }
 }
 
-/** @param copies Where plugins are copied to, for a test that adds some. */
+/** @param copies Where plugins and skills are copied to, for a test that adds some. */
 export function memoryExtensions(copies = '/nowhere') {
-  let state: StoredExtensions = { formatVersion: 1, plugins: [], mcpServers: [], instructions: '' }
+  let state: StoredExtensions = { formatVersion: 1, plugins: [], skills: [], mcpServers: [], instructions: '' }
   const records = new Map<string, CredentialRecord>()
   const secrets = memorySecrets(records)
   const store = {
@@ -64,5 +65,5 @@ export function memoryExtensions(copies = '/nowhere') {
       return Promise.resolve(result)
     },
   }
-  return { extensions: new Extensions(store, secrets, new PluginCopies(copies), memoryEarlier()), store, records }
+  return { extensions: new Extensions(store, secrets, new PluginCopies(join(copies, 'plugins')), new SkillCopies(join(copies, 'skills')), memoryEarlier()), store, records }
 }

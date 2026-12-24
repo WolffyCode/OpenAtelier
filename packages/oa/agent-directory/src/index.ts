@@ -6,7 +6,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-workspace'
 import type {} from '@deepseek-ai/dsh-credentials'
-import type { Directory, HostSource, EmbeddedClaim, ProviderRegistry, ResourceSource } from '@openatelier/agent-contracts/host'
+import type { Directory, HostSource, EmbeddedClaim, ExtensionLibrary, ProviderRegistry, ResourceSource } from '@openatelier/agent-contracts/host'
 import { isAbsolute, join } from 'node:path'
 import { Catalog, Conversations, ExtensionService, Index } from './remote.ts'
 import { DirectoryHost } from './directory.ts'
@@ -14,7 +14,7 @@ import { EarlierTexts } from './earlier-texts.ts'
 import { ExtensionStore } from './extension-store.ts'
 import { Extensions } from './extensions.ts'
 import { IndexStore, writerHandoffMs } from './index-store.ts'
-import { PluginCopies } from './plugin-copies.ts'
+import { PluginCopies, SkillCopies } from './plugin-copies.ts'
 import { type AgentConfig, Roster } from './roster.ts'
 
 export { trackTurn } from './queue.ts'
@@ -26,6 +26,7 @@ declare module '@deepseek-ai/cordis' {
     oaProviderRegistry: ProviderRegistry
     oaEmbeddedClaim: EmbeddedClaim
     oaSessionResources: ResourceSource
+    oaExtensionLibrary: ExtensionLibrary
   }
 }
 
@@ -76,8 +77,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const extensionStore = await ExtensionStore.open(root)
   const copies = new PluginCopies(join(root, 'oa', 'plugins'))
   await copies.clean(extensionStore.state.plugins)
+  const skillCopies = new SkillCopies(join(root, 'oa', 'skills'))
+  await skillCopies.clean()
   const earlier = new EarlierTexts(join(root, 'oa', 'earlier'))
-  const extensions = new Extensions(extensionStore, ctx.credentials, copies, earlier)
+  const extensions = new Extensions(extensionStore, ctx.credentials, copies, skillCopies, earlier)
   const host = new DirectoryHost(store, new Roster(config.agents), config.timeoutMs, (error) => {
     ctx.logger.warn('Agent provider operation failed', error)
   }, extensions)
@@ -94,6 +97,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const conversation = new Conversations(ctx, host)
   const service = new ExtensionService(ctx, host)
   ctx.provide('oaSessionResources', extensions)
+  ctx.provide('oaExtensionLibrary', extensions)
   ctx.provide('oaProviderRegistry', host)
   ctx.provide('oaEmbeddedClaim', host)
   ctx.provide(name, { delegation: host, catalog, index, conversation, extensions: service, registry: host, claim: host })

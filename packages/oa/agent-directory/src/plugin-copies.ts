@@ -1,4 +1,4 @@
-/** The Host's own copies of the agent plugins the user agreed to, which are all an agent ever loads. */
+/** The Host's own copies of the agent plugins and skills the user agreed to, which are all an agent ever loads. */
 import { createHash, randomUUID } from 'node:crypto'
 import {
   constants, copyFile, lstat, mkdir, readdir, readFile, readlink, realpath, rename, rm, rmdir, stat, symlink, writeFile,
@@ -26,8 +26,8 @@ interface Entry {
   readonly changedAt: number
 }
 
-/** A plugin as far as its copy goes. */
-export interface Kept { readonly id: PluginId; readonly path: string; readonly fingerprint: string }
+/** A plugin as far as its copy goes. `path` is where it was added from, unless a market fetched it. */
+export interface Kept { readonly id: PluginId; readonly path?: string; readonly folder?: string; readonly fingerprint: string }
 
 /** A copy that is not kept yet. */
 export interface Staged { readonly directory: string; readonly fingerprint: string }
@@ -49,8 +49,8 @@ async function entriesOf(root: string): Promise<Entry[]> {
       const { mode, size, mtimeMs } = await lstat(join(root, path))
       bytes += size
       found.push({ path, kind: child.isFile() ? 'file' : 'link', isProgram: (mode & constants.S_IXUSR) !== 0, size, changedAt: mtimeMs })
-      if (found.length > maxFiles) throw new UnusablePackage(`The plugin has more than ${String(maxFiles)} files`)
-      if (bytes > maxBytes) throw new UnusablePackage(`The plugin is larger than ${String(maxBytes / 1024 / 1024)} MB`)
+      if (found.length > maxFiles) throw new UnusablePackage(`There are more than ${String(maxFiles)} files`, 'too-large')
+      if (bytes > maxBytes) throw new UnusablePackage(`There are more than ${String(maxBytes / 1024 / 1024)} MB`, 'too-large')
     }
   }
   return found.sort((a, b) => (a.path < b.path ? -1 : 1))
@@ -88,24 +88,17 @@ async function checkLinks(root: string, entries: readonly Entry[]): Promise<void
   const top = await realpath(root)
   for (const { path } of entries.filter(({ kind }) => kind === 'link')) {
     const target = await realpath(join(root, path)).catch(() => undefined)
-    if (target === undefined || !target.startsWith(top + sep)) throw new UnusablePackage(`${path} is a link to nothing in the plugin`)
+    if (target === undefined || !target.startsWith(top + sep)) throw new UnusablePackage(`${path} is a link to nothing in the directory`)
   }
 }
 
-/** Owns one private directory with a copy per plugin and content. */
-export class PluginCopies {
+/** Copies directories into a private one, and compares them with what they were copied from. */
+class Copies {
   /** The fingerprint of a source by what its files looked like, so one that looks the same is not read again. */
   private readonly sources = new Map<string, { readonly look: string; readonly fingerprint: string }>()
 
   /** @param root The private directory, which need not exist. */
-  constructor(private readonly root: string) {}
-
-  /** @param plugin A plugin the user agreed to.
-   * @returns Where its copy is. It has the name of the source, after which agents call a plugin that has no name.
-   */
-  directoryOf({ id, path, fingerprint }: Kept): string {
-    return join(this.root, id, fingerprint, basename(path))
-  }
+  constructor(protected readonly root: string) {}
 
   /** Copies a source and gives the copy away for as long as it is looked at, unless it is kept meanwhile.
    * @param source Real path of the directory the user chose.
@@ -124,6 +117,32 @@ export class PluginCopies {
     } finally { await rm(place, { recursive: true, force: true }) }
   }
 
+  /** @param kept A copy, and where it was made from.
+   * @returns Whether the directory it came from holds something else now. One that is gone or cannot be copied does not.
+   */
+  async isOutdated({ path, fingerprint }: { readonly path?: string; readonly fingerprint: string }): Promise<boolean> {
+    if (path === undefined) return false
+    try {
+      const entries = await entriesOf(path)
+      const look = JSON.stringify(entries)
+      if (this.sources.get(path)?.look !== look) this.sources.set(path, { look, fingerprint: await fingerprintOf(path, entries) })
+      return this.sources.get(path)?.fingerprint !== fingerprint
+    } catch {
+      // The copy still works, and nothing newer could be taken over.
+      return false
+    }
+  }
+}
+
+/** Owns one private directory with a copy per plugin and content. */
+export class PluginCopies extends Copies {
+  /** @param plugin A plugin the user agreed to.
+   * @returns Where its copy is. It has the name of the source, after which agents call a plugin that has no name.
+   */
+  directoryOf({ id, path = '', folder = basename(path), fingerprint }: Kept): string {
+    return join(this.root, id, fingerprint, folder)
+  }
+
   /** @param copy A staged copy.
    * @param id The plugin it is of. Agents that run keep an earlier copy, and the same content is not put in place twice.
    */
@@ -135,21 +154,6 @@ export class PluginCopies {
     } catch (error) {
       const code = error instanceof Error && 'code' in error ? error.code : undefined
       if (code !== 'ENOTEMPTY' && code !== 'EEXIST') throw error
-    }
-  }
-
-  /** @param plugin A plugin the user agreed to.
-   * @returns Whether the directory it came from holds something else now. One that is gone or cannot be copied does not.
-   */
-  async isOutdated({ path, fingerprint }: Kept): Promise<boolean> {
-    try {
-      const entries = await entriesOf(path)
-      const look = JSON.stringify(entries)
-      if (this.sources.get(path)?.look !== look) this.sources.set(path, { look, fingerprint: await fingerprintOf(path, entries) })
-      return this.sources.get(path)?.fingerprint !== fingerprint
-    } catch {
-      // The copy still works, and nothing newer could be taken over.
-      return false
     }
   }
 
@@ -182,5 +186,49 @@ export class PluginCopies {
     const marked = await stat(mark).catch(() => undefined)
     if (!marked) await writeFile(mark, '')
     else if (now - marked.mtimeMs > unusedMs) await rm(place, { recursive: true, force: true })
+  }
+}
+
+/** A name a directory can have on every system. */
+const folderName = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,62}[\p{L}\p{N}_-]$|^[\p{L}\p{N}]$/u
+
+/** Owns one private directory with a copy per skill, called what the skill is called. */
+export class SkillCopies extends Copies {
+  /** @param name Name of a skill that was kept.
+   * @returns Where its copy is.
+   */
+  directoryOf(name: string): string {
+    return join(this.root, name)
+  }
+
+  /** Puts a copy in the place of the one there is, if any.
+   * @param copy A staged copy.
+   * @param name The skill's name.
+   * @throws When no directory can be called so.
+   */
+  async keep(copy: Staged, name: string): Promise<void> {
+    if (!folderName.test(name)) throw new UnusablePackage(`No directory can be called ${name}`)
+    const place = this.directoryOf(name)
+    const former = join(this.root, unfinished + randomUUID())
+    const hasFormer = await rename(place, former).then(() => true, () => false)
+    try {
+      await rename(copy.directory, place)
+    } catch (error) {
+      if (hasFormer) await rename(former, place)
+      throw error
+    }
+    if (hasFormer) await rm(former, { recursive: true, force: true })
+  }
+
+  /** @param name Name of the skill whose copy goes. */
+  async remove(name: string): Promise<void> {
+    await rm(this.directoryOf(name), { recursive: true, force: true })
+  }
+
+  /** Removes what an earlier Host left unfinished. */
+  async clean(): Promise<void> {
+    for (const name of await readdir(this.root).catch(() => [])) {
+      if (name.startsWith(unfinished)) await rm(join(this.root, name), { recursive: true, force: true })
+    }
   }
 }

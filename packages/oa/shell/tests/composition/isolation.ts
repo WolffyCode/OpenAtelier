@@ -176,6 +176,8 @@ export async function startCanvasWeb(sandbox: Sandbox, options: {
   }
   const fixture = options.scripted ? 'scripted-model.patch.yml' : 'fixed-model.patch.yml'
   const patches = [
+    // What the markets list is on the network, which no test may reach.
+    join(fixtureRoot, 'no-market.patch.yml'),
     ...(options.overlays ?? []),
     ...(probe ? [probe] : []),
     join(fixtureRoot, model ? 'keyed-model.patch.yml' : fixture),

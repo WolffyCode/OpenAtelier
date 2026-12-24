@@ -1,4 +1,7 @@
-/** Hands a changing state to any number of readers; a slow reader gets the changes it missed as one. @module */
+/**
+ * Hands a changing state to any number of readers; a slow reader gets the changes it missed as one.
+ * @module @openatelier/plugin-market/host/state-followers
+ */
 
 /** One reader's changes that are not read yet. */
 class Follower<State extends object> {
@@ -37,7 +40,10 @@ class Follower<State extends object> {
 export class StateFollowers<State extends object> {
   private readonly followers = new Set<Follower<State>>()
 
-  /** @param change - the parts that changed. */
+  /**
+   * Give every reader a change.
+   * @param change - the parts that changed.
+   */
   push(change: Partial<State>): void {
     for (const follower of this.followers) follower.push(change)
   }

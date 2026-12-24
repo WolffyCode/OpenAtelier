@@ -4883,7 +4883,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.settings.foot\', () => ctx.slots.register(\n      { name: \'oa.settings.foot\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/settings/src/contract.ts:173',
+    source: 'packages/oa/settings/src/contract.ts:176',
   },
   {
     key: 'oa.settings.host',
@@ -4922,7 +4922,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.settings.host\', () => ctx.slots.register(\n      { name: \'oa.settings.host\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/settings/src/contract.ts:175',
+    source: 'packages/oa/settings/src/contract.ts:178',
   },
   {
     key: 'oa.settings.page',
@@ -4968,7 +4968,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.settings.page\', () => ctx.slots.register(\n      { name: \'oa.settings.page\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/settings/src/contract.ts:171',
+    source: 'packages/oa/settings/src/contract.ts:174',
   },
   {
     key: 'oa.shell.bar.button',
@@ -6847,7 +6847,6 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-settings-account AccountSection id \'account\'',
       'client-ui-settings-general GeneralSection id \'general\'',
       'client-ui-settings-models ModelsSection id \'models\'',
-      '@openatelier/chat-agent-sessions ExtensionsSection',
       '@openatelier/component-files FilesSettings',
     ],
     replaceRisk: 'none',

@@ -1,0 +1,60 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
+  },
+  "files": [
+    "src/types.ts",
+    "src/host/addresses.ts",
+    "src/host/catalog.ts",
+    "src/host/failures.ts",
+    "src/host/fetching.ts",
+    "src/host/git.ts",
+    "src/host/listing.ts",
+    "src/host/market.ts",
+    "src/host/pictures.ts",
+    "src/host/registry.ts",
+    "src/host/repository-listing.ts",
+    "src/host/source-reader.ts",
+    "src/host/source-store.ts",
+    "src/host/unpack.ts",
+    "src/index.ts"
+  ],
+  "references": [
+    {
+      "path": "../../../vendor/cordis"
+    },
+    {
+      "path": "../../../vendor/schemastery"
+    },
+    {
+      "path": "../../util/atomic-write"
+    },
+    {
+      "path": "../../util/error"
+    },
+    {
+      "path": "../../util/package-manifest"
+    },
+    {
+      "path": "../../typert/protocol"
+    },
+    {
+      "path": "../../subprocess/subprocess"
+    },
+    {
+      "path": "../../deliverables/workspace-changes"
+    },
+    {
+      "path": "../agent-contracts"
+    },
+    {
+      "path": "../agent-directory"
+    },
+    {
+      "path": "../plugin-market/tsconfig.host.json"
+    }
+  ]
+}

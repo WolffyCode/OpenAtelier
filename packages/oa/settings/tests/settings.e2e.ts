@@ -22,7 +22,7 @@ const shownPage = (page: Page): Promise<string | null> => panelOf(page).locator(
 /** The pages that have their content already; the others are blank. */
 const FILLED_PAGES: readonly string[] = [
   'page/general', 'page/notices', 'page/canvases', 'page/appearance', 'page/shortcuts', 'page/about', 'page/chat', 'page/terminal',
-  'page/host-overview',
+  'page/ui-plugins', 'page/ui-plugins.installed', 'page/ui-plugins.market', 'page/host-overview', 'page/agent-market', 'page/agent-abilities',
 ]
 
 it('opens every page, blank until it is filled, and goes by the keyboard as by the mouse', async () => {
@@ -33,13 +33,13 @@ it('opens every page, blank until it is filled, and goes by the keyboard as by t
   expect(await row(page, 'page/general').evaluate(element => element === document.activeElement)).toBe(true)
   const rows = await panelOf(page).getByRole('treeitem').evaluateAll(items => items.map(item => item.getAttribute('data-oa-settings-row') ?? ''))
   const pages = rows.filter(key => key.startsWith('page/'))
-  expect(pages).toHaveLength(18)
+  expect(pages).toHaveLength(17)
   for (const key of pages) {
     await row(page, key).click()
     const content = await panelOf(page).locator('[data-oa-settings-page]').innerText()
-    expect(content !== '').toBe(FILLED_PAGES.includes(key))
+    expect(content !== '', key).toBe(FILLED_PAGES.includes(key))
   }
-  expect(await shownPage(page)).toBe('agent-plugins.market')
+  expect(await shownPage(page)).toBe('agent-abilities')
   await page.keyboard.press('Meta+KeyF')
   await page.keyboard.type('market')
   await page.keyboard.press('Enter')

@@ -1,11 +1,9 @@
 /** Where plugins come from: OpenAtelier's own list and those the user added, and the line that leads here. */
 import { useCallback, useState, type SyntheticEvent } from 'react'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { SettingsButton, SettingsTextButton } from '@openatelier/settings/client/parts'
-import { ItemButton } from './ItemButtons.tsx'
+import { SettingsButton, SettingsDialog, SettingsItemButton, SettingsTextButton } from '@openatelier/settings/client/parts'
 import type { MarketModel, MarketView } from './market-model.ts'
 import type { PartProps } from './part-props.ts'
-import { DialogFrame } from './PluginDialog.tsx'
 import css from './Plugins.module.css'
 
 const OFFICIAL_REPOSITORY = 'WolffyCode/OpenAtelier-plugins'
@@ -27,13 +25,13 @@ export function ListsDialog({ view, model, t }: Pick<PartProps, 'view' | 'model'
   }, [address, isReading, model])
   const isRefused = adding === 'unreadable' || adding === 'known'
   const officialNote = list.state === 'none' || list.state === 'loading' ? t('lists.outOfReach') : t('lists.count', { count: officialCount })
-  return <DialogFrame label={t('lists')} className={css.lists} closeLabel={t('close')} onClose={model.close}>
+  return <SettingsDialog label={t('lists')} className={css.lists} closeLabel={t('close')} onClose={model.close}>
     <h3>{t('lists')}</h3>
     <ul>
       <li><div><b>{t('lists.official')}</b><p>{OFFICIAL_REPOSITORY} · {officialNote}</p></div></li>
       {addedLists.map(({ url, name, count, isOutOfReach }) => <li key={url}>
         <div><b>{name}</b><p title={url}>{url} · {isOutOfReach ? t('lists.outOfReach') : t('lists.count', { count })}</p></div>
-        <ItemButton id={url} run={model.removeList}>{t('lists.remove')}</ItemButton>
+        <SettingsItemButton id={url} run={model.removeList}>{t('lists.remove')}</SettingsItemButton>
       </li>)}
     </ul>
     <form onSubmit={add}>
@@ -48,7 +46,7 @@ export function ListsDialog({ view, model, t }: Pick<PartProps, 'view' | 'model'
     <p data-tone={isRefused ? 'bad' : undefined} role={isRefused ? 'alert' : undefined}>
       {isRefused ? t(`lists.${adding}`) : t('lists.about')}
     </p>
-  </DialogFrame>
+  </SettingsDialog>
 }
 
 type FootProps = PropsLocale<'oaPluginMarket'> & InjectFace<{ model: MarketModel; hooks: { view: HostObservable<MarketView> } }>

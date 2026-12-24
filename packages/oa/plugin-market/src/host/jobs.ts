@@ -1,10 +1,12 @@
 /**
  * Installations, updates and removals, one after the other in the order they were asked for. The queue belongs to the
  * Host, so it goes on when the settings are closed, and every window sees the same.
- * @module
+ * @module @openatelier/plugin-market/host/jobs
  */
-import type { PluginJob } from '../types.ts'
-import { failureOf, StepCancelled } from './steps.ts'
+import type { QueuedJob } from '../types.ts'
+import { StepCancelled } from './steps.ts'
+
+export { StepCancelled } from './steps.ts'
 
 /** What a running job tells. */
 export interface JobSteps {
@@ -19,24 +21,33 @@ export interface JobSteps {
 /** What a job does. `approvesScripts` tells whether the user has agreed to the commands of the package. */
 export type JobRun = (steps: JobSteps, approvesScripts: boolean) => Promise<void>
 
-interface Entry {
+interface Entry<Job> {
   readonly run: JobRun
   readonly abort: AbortController
   readonly approvesScripts: boolean
-  shown: PluginJob
+  shown: Job
 }
 
-/** The queue; at most one job per plugin. */
-export class JobQueue {
-  private readonly entries = new Map<string, Entry>()
+/** Says why a job ended, from what it threw. */
+export type FailureOf<Failure extends string> = (error: unknown) => { readonly failure: Failure; readonly detail: string }
+
+/** The queue; at most one job per plugin, or whatever else the ids name. */
+export class JobQueue<Kind extends string, Failure extends string> {
+  private readonly entries = new Map<string, Entry<QueuedJob<Kind, Failure>>>()
   private isRunning = false
   private isClosed = false
 
-  /** @param changed - called after every change of what {@link list} gives. */
-  constructor(private readonly changed: () => void) {}
+  /**
+   * @param changed - called after every change of what {@link list} gives.
+   * @param failureOf - says why a job ended.
+   */
+  constructor(private readonly changed: () => void, private readonly failureOf: FailureOf<Failure>) {}
 
-  /** @returns the jobs, failed ones included, in the order they were asked for. */
-  list(): readonly PluginJob[] {
+  /**
+   * List the jobs.
+   * @returns the jobs, failed ones included, in the order they were asked for.
+   */
+  list(): readonly QueuedJob<Kind, Failure>[] {
     return [...this.entries.values()].map(entry => entry.shown)
   }
 
@@ -47,7 +58,7 @@ export class JobQueue {
    * @param run - does it.
    * @param approvesScripts - whether the user agreed to the package's commands.
    */
-  add(id: string, kind: PluginJob['kind'], run: JobRun, approvesScripts = false): void {
+  add(id: string, kind: Kind, run: JobRun, approvesScripts = false): void {
     const before = this.entries.get(id)
     if (before !== undefined && before.shown.phase !== 'failed') return
     this.entries.delete(id)
@@ -66,7 +77,10 @@ export class JobQueue {
     if (entry?.shown.phase === 'failed') this.add(id, entry.shown.kind, entry.run, approvesScripts)
   }
 
-  /** Give up a job that waits, runs or failed. @param id - the plugin. */
+  /**
+   * Give up a job that waits, runs or failed.
+   * @param id - the plugin.
+   */
   cancel(id: string): void {
     const entry = this.entries.get(id)
     if (entry === undefined || !entry.shown.canCancel && entry.shown.phase !== 'failed') return
@@ -95,13 +109,13 @@ export class JobQueue {
     }
   }
 
-  private next(): Entry | undefined {
+  private next(): Entry<QueuedJob<Kind, Failure>> | undefined {
     return this.isClosed ? undefined : [...this.entries.values()].find(entry => entry.shown.phase === 'queued')
   }
 
-  private async perform(entry: Entry): Promise<void> {
+  private async perform(entry: Entry<QueuedJob<Kind, Failure>>): Promise<void> {
     const { id, kind } = entry.shown
-    const show = (shown: PluginJob): void => {
+    const show = (shown: QueuedJob<Kind, Failure>): void => {
       entry.shown = shown
       this.changed()
     }
@@ -121,7 +135,7 @@ export class JobQueue {
         this.changed()
         return
       }
-      const { failure, detail } = failureOf(error)
+      const { failure, detail } = this.failureOf(error)
       show({ id, kind, phase: 'failed', canCancel: false, failure, detail })
     }
   }
