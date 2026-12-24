@@ -156,7 +156,7 @@ it('asks before it takes a combination from another command, which is left witho
   fireEvent.click(keysButton('test.card'))
   press('KeyF', { meta: true, shift: true })
   expect(note('test.card')).toBe('⇧⌘F is “Search” now')
-  expect(row('test.search').hasAttribute('data-asked-for')).toBe(true)
+  expect(row('test.search').getAttribute('data-state')).toBe('asked')
   const take = within(row('test.card')).getByRole('button', { name: 'Take it' })
   expect(document.activeElement).toBe(take)
   fireEvent.click(within(row('test.card')).getByRole('button', { name: 'Pick another' }))

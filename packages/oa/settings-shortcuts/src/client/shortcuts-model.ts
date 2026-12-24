@@ -154,7 +154,7 @@ export class ShortcutsModel {
   }
 
   /** Wait for a combination to look for, or stop waiting. */
-  toggleFinding(): void {
+  readonly toggleFinding = (): void => {
     this.isFinding = !this.isFinding
     this.recording = undefined
     this.query = ''
@@ -175,14 +175,19 @@ export class ShortcutsModel {
   }
 
   /** Stop changing a key and looking for one; what the command has stays. */
-  cancel(): void {
+  readonly cancel = (): void => {
     this.recording = undefined
     this.isFinding = false
     this.refresh()
   }
 
+  /** Forget the combination that clashed and wait for another. */
+  readonly recordAgain = (): void => {
+    if (this.recording !== undefined) this.record(this.recording.id)
+  }
+
   /** Give the command the combination it clashed over; its owners are left without a key. */
-  take(): void {
+  readonly take = (): void => {
     const recording = this.recording
     if (recording?.clash === undefined) return
     void this.save({ id: recording.id, binding: recording.clash.binding }, recording.clash.owners)
@@ -198,32 +203,34 @@ export class ShortcutsModel {
   }
 
   /** Save again what could not be saved. */
-  retry(): void {
+  readonly retry = (): void => {
     if (this.failed !== undefined) this.assign(this.failed.id, this.failed.binding)
   }
 
   /** Ask whether to restore every default. */
-  askReset(): void {
+  readonly askReset = (): void => {
     this.cancel()
     this.isAskingReset = true
     this.refresh()
   }
 
-  /**
-   * Answer that question.
-   * @param isConfirmed - whether to restore them.
-   */
-  answerReset(isConfirmed: boolean): void {
+  /** Answer that question: restore them. */
+  readonly confirmReset = (): void => {
+    this.dismissReset()
+    void this.resetAll()
+  }
+
+  /** Answer that question: leave everything as it is. */
+  readonly dismissReset = (): void => {
     this.isAskingReset = false
     this.refresh()
-    if (isConfirmed) void this.resetAll()
   }
 
   /** Read the preferences again. */
-  reload(): void { this.ports.shortcuts.reload() }
+  readonly reload = (): void => { this.ports.shortcuts.reload() }
 
   /** Open the preference file. */
-  openFile(): void {
+  readonly openFile = (): void => {
     this.ports.shortcuts.openFile?.().catch((error: unknown) => { console.warn('shortcuts: could not open the file', error) })
   }
 
@@ -343,6 +350,7 @@ export class ShortcutsModel {
     const { id, binding } = change
     this.recording = undefined
     this.failed = undefined
+    this.hasResetFailed = false
     this.refresh()
     const isTaking = binding !== null && from.length > 0
     const { status } = await shortcuts.edit(
@@ -458,6 +466,7 @@ export class ShortcutsModel {
     }
     const note = this.note(entry.id, recording)
     const pressed = recording?.clash?.keys ?? recording?.held ?? []
+    const shownKeys = pressed.length > 0 ? pressed : keys
     return {
       ...base,
       isFixed: false,
@@ -465,7 +474,7 @@ export class ShortcutsModel {
       defaultKeys: this.keycaps(shortcuts.describeBinding(shortcuts.defaultBinding(entry.id)).keys),
       ...note === undefined ? {} : { note },
       ...recording === undefined ? {} : {
-        recording: { keys: pressed.length > 0 ? pressed : keys, isLive: pressed.length > 0, hasClash: recording.clash !== undefined },
+        recording: { keys: shownKeys, isLive: pressed.length > 0, hasClash: recording.clash !== undefined },
       },
     }
   }

@@ -20,6 +20,10 @@
       "types": "./lib/types/contract.d.ts",
       "default": "./lib/types/contract.js"
     },
+    "./client/parts": {
+      "types": "./lib/types/client/parts.d.ts",
+      "default": "./lib/types/client/parts.js"
+    },
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },

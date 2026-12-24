@@ -37,6 +37,7 @@ export function apply(ctx: Context): void {
 ```
 
 - A page belongs to a `group`, or to a `parent` page right under a group. Pages of plugins go into `components`.
+- Build the component from the parts in `./client/parts`: `SettingsGroup`, `SettingsRow`, `SettingsButton`, `SettingsTextButton` and `SettingsNotice`. The look of groups, titles and rows is in their stylesheet only.
 - The component receives `hostId`, the host whose settings are shown, and `close`.
 - `opensFirstChild` marks a page with nothing of its own.
 

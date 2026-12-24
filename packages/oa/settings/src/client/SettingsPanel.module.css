@@ -79,7 +79,8 @@
   }
 }
 
-.panel button {
+/* Any class of a page's own goes before these two. */
+:where(.panel) button {
   padding: 0;
   border: 0;
   background: none;
@@ -89,7 +90,7 @@
   cursor: pointer;
 }
 
-.panel :focus-visible {
+:where(.panel) :focus-visible {
   outline: 2px solid var(--oa-focus-ring);
   outline-offset: -2px;
 }

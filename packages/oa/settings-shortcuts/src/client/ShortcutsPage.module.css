@@ -1,57 +1,10 @@
-/* The shortcuts page of the settings. It scrolls in the panel, whose padding over the page is 8 px. */
+/*
+ * The shortcuts page of the settings. It scrolls in the panel, whose padding over the page is 8 px. Groups, rows and
+ * buttons are the settings' own parts.
+ */
 
 .page {
   --shortcuts-find-height: 48px;
-}
-
-.page button {
-  cursor: pointer;
-}
-
-.page .button {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  box-sizing: border-box;
-  height: 30px;
-  padding: 0 13px;
-  border: 1px solid var(--oa-border-field);
-  border-radius: 7px;
-  background: var(--oa-bg-elev);
-  white-space: nowrap;
-}
-
-.broken {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0 0 16px;
-  padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--oa-attention) 50%, transparent);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--oa-attention) 9%, transparent);
-}
-
-.broken > svg {
-  flex: none;
-  color: var(--oa-attention);
-}
-
-.broken > div {
-  flex: 1;
-  min-width: 0;
-}
-
-.broken b {
-  font-weight: 600;
-}
-
-.broken p {
-  margin: 0;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
 }
 
 /* It stays while the rows scroll under it. */
@@ -64,16 +17,6 @@
   margin-top: -8px;
   padding: 8px 0 12px;
   background: var(--dsw-alias-bg-layer-1);
-}
-
-.page .find .button {
-  height: 36px;
-  border-radius: 9px;
-}
-
-.page .find .button[aria-pressed="true"] {
-  border-color: var(--oa-focus-ring);
-  color: var(--dsw-specific-request-label);
 }
 
 .field {
@@ -106,7 +49,7 @@
 }
 
 /* The field's own edge shows the focus. */
-.page .field input:focus-visible {
+.field input:focus-visible {
   outline: none;
 }
 
@@ -144,7 +87,7 @@
   gap: 1px;
 }
 
-.page .groups button {
+.groups button {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -156,7 +99,7 @@
   white-space: nowrap;
 }
 
-.page .groups button[aria-current] {
+.groups button[aria-current] {
   background: var(--dsw-alias-bg-overlay);
   color: var(--dsw-alias-label-primary);
 }
@@ -191,113 +134,13 @@
   font-size: 12px;
 }
 
-.page .reset .button {
-  height: 28px;
-  padding: 0 8px;
-}
-
 .reset p {
   margin: 0;
   color: var(--dsw-alias-state-error-primary);
 }
 
-.group {
+.page [data-oa-shortcut-group] {
   scroll-margin-top: calc(var(--shortcuts-find-height) + 6px);
-}
-
-.group:not(:first-child) {
-  margin-top: 26px;
-}
-
-.columns h3 {
-  min-height: 20px;
-  margin: 2px 2px 9px;
-  font-weight: 600;
-  font-size: 13px;
-}
-
-.columns ul {
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--oa-border);
-  border-radius: 11px;
-  background: var(--oa-bg-elev);
-  list-style: none;
-}
-
-.row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  box-sizing: border-box;
-  min-height: 44px;
-  padding: 4px 10px 4px 16px;
-}
-
-.row + .row {
-  border-top: 1px solid var(--oa-border);
-}
-
-.row:first-child {
-  border-start-start-radius: 10px;
-  border-start-end-radius: 10px;
-}
-
-.row:last-child {
-  border-end-start-radius: 10px;
-  border-end-end-radius: 10px;
-}
-
-.row[data-modified]::before {
-  content: "";
-  position: absolute;
-  inset-block: 13px;
-  inset-inline-start: 0;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--oa-focus-ring);
-}
-
-.row[data-recording] {
-  background: color-mix(in srgb, var(--oa-focus-ring) 7%, transparent);
-}
-
-.row[data-asked-for] {
-  background: color-mix(in srgb, var(--oa-attention) 10%, transparent);
-}
-
-.words {
-  flex: 1;
-  min-width: 0;
-  line-height: 19px;
-}
-
-.words p {
-  margin: 1px 0 0;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.words p[data-tone="warn"] {
-  color: var(--oa-attention);
-}
-
-.words p[data-tone="bad"] {
-  color: var(--dsw-alias-state-error-primary);
-}
-
-.page .words button,
-.page .answers button {
-  border-radius: 3px;
-  outline-offset: 2px;
-  color: var(--dsw-alias-link);
-  font-size: 12px;
-}
-
-.page .words button {
-  margin-inline-start: 4px;
 }
 
 .answers {
@@ -306,22 +149,7 @@
   gap: 10px;
 }
 
-.page .restore {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  color: var(--dsw-alias-label-secondary);
-  opacity: 0;
-}
-
-.row:focus-within .restore {
-  opacity: 1;
-}
-
-.page .keys {
+.keys {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -333,7 +161,7 @@
 }
 
 /* One width from the first moment to the last, wide enough for every modifier and the longest key. */
-.page .keys[data-recording] {
+.keys[data-recording] {
   justify-content: center;
   width: 240px;
   box-shadow: inset 0 0 0 1px var(--oa-focus-ring), 0 0 0 3px color-mix(in srgb, var(--oa-focus-ring) 18%, transparent);
@@ -396,7 +224,7 @@
   box-shadow: var(--oa-shadow-popup);
 }
 
-.page .question [data-modal-autofocus] {
+.question [data-modal-autofocus]:focus-visible {
   outline: none;
 }
 
@@ -416,36 +244,14 @@
   gap: 10px;
 }
 
-.page .two .button {
-  height: 34px;
-}
-
 @media (hover: hover) {
-  .row:hover .restore {
-    opacity: 1;
-  }
-
-  .page .button:hover {
-    background: var(--dsw-alias-card-fill-hover);
-  }
-
-  .page .groups button:hover:not([aria-current]) {
+  .groups button:hover:not([aria-current]) {
     background: var(--dsw-alias-interactive-bg-hover);
   }
 
-  .page .restore:hover {
-    background: var(--dsw-alias-bg-overlay);
-    color: var(--dsw-alias-label-primary);
-  }
-
-  .page button.keys:hover:not([data-recording]) {
+  button.keys:hover:not([data-recording]) {
     background: var(--dsw-alias-bg-overlay);
     box-shadow: inset 0 0 0 1px var(--oa-border-strong);
-  }
-
-  .page .words button:hover,
-  .page .answers button:hover {
-    text-decoration: underline;
   }
 }
 

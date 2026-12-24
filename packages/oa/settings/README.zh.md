@@ -38,6 +38,7 @@ export function apply(ctx: Context): void {
 ```
 
 - 页归一个组（`group`），或归组下面的某一页（`parent`）。插件的页放进 `components`。
+- 组件用 `./client/parts` 里的共用件来搭：`SettingsGroup`、`SettingsRow`、`SettingsButton`、`SettingsTextButton`、`SettingsNotice`。分组、标题和行的样式只写在它们的样式表里。
 - 组件收到 `hostId`（正在看哪台主机的设置）和 `close`。
 - `opensFirstChild` 标明这一页自己没有内容。
 

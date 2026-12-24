@@ -3,6 +3,7 @@ import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'rea
 import { useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@openatelier/settings/client/contract'
+import { SettingsButton, SettingsGroup, SettingsNotice } from '@openatelier/settings/client/parts'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { heldModifiers, keyPressOf } from './key-press.ts'
 import { Row } from './ShortcutRow.tsx'
@@ -41,12 +42,10 @@ function useKeys(model: ShortcutsModel): void {
 
 function Broken({ view, model, t }: PartProps) {
   if (view.broken === undefined) return null
-  return <div className={css.broken} role="alert">
-    <Icon name="lucide/triangle-alert" size={16} />
-    <div><b>{view.broken.title}</b><p>{t('broken.locked')}</p></div>
-    {view.broken.canOpenFile && <button type="button" className={css.button} onClick={() => { model.openFile() }}>{t('broken.open')}</button>}
-    <button type="button" className={css.button} onClick={() => { model.reload() }}>{t('broken.reload')}</button>
-  </div>
+  return <SettingsNotice title={view.broken.title} text={t('broken.locked')}>
+    {view.broken.canOpenFile && <SettingsButton onClick={model.openFile}>{t('broken.open')}</SettingsButton>}
+    <SettingsButton onClick={model.reload}>{t('broken.reload')}</SettingsButton>
+  </SettingsNotice>
 }
 
 function Find({ view, model, t }: PartProps) {
@@ -62,16 +61,15 @@ function Find({ view, model, t }: PartProps) {
       <input type="text" role="searchbox" aria-label={words} placeholder={words} value={view.query}
         onChange={(event) => { model.search(event.target.value) }} onKeyDown={onKeyDown} />
     </label>
-    <button type="button" className={css.button} aria-pressed={view.isFinding} data-oa-shortcut-find="" onClick={() => { model.toggleFinding() }}>
-      <Icon name="lucide/keyboard" size={16} />{t(view.isFinding ? 'find.press' : 'find.byKey')}
-    </button>
+    <SettingsButton icon="lucide/keyboard" size="field" aria-pressed={view.isFinding} data-oa-shortcut-find=""
+      onClick={model.toggleFinding}>{t(view.isFinding ? 'find.press' : 'find.byKey')}</SettingsButton>
   </div>
 }
 
 /** The question before every default is restored: both answers look the same, and neither has the keyboard. */
 function ResetQuestion({ view, model, t }: PartProps) {
   const box = useRef<HTMLDivElement>(null)
-  useModalLayer(box, true, () => { model.answerReset(false) })
+  useModalLayer(box, true, model.dismissReset)
   return <div className={css.question}>
     <div ref={box} role="alertdialog" aria-modal="true" aria-label={t('reset.title')}>
       <div tabIndex={-1} data-modal-autofocus="">
@@ -79,8 +77,8 @@ function ResetQuestion({ view, model, t }: PartProps) {
         <p>{t('reset.body', { count: view.modifiedCount })}</p>
       </div>
       <div className={css.two}>
-        <button type="button" className={css.button} onClick={() => { model.answerReset(false) }}>{t('cancel')}</button>
-        <button type="button" className={css.button} onClick={() => { model.answerReset(true) }}>{t('reset.confirm')}</button>
+        <SettingsButton size="answer" onClick={model.dismissReset}>{t('cancel')}</SettingsButton>
+        <SettingsButton size="answer" onClick={model.confirmReset}>{t('reset.confirm')}</SettingsButton>
       </div>
     </div>
   </div>
@@ -101,15 +99,14 @@ function Rows({ view, model, t }: PartProps) {
       </div>
       {view.modifiedCount > 0 && <div className={css.reset}>
         <span>{t('modified.count', { count: view.modifiedCount })}</span>
-        <button type="button" className={css.button} onClick={() => { model.askReset() }}>{t('reset')}</button>
+        <SettingsButton size="small" onClick={model.askReset}>{t('reset')}</SettingsButton>
         {view.hasResetFailed && <p role="status">{t('save.failed')}</p>}
       </div>}
     </nav>
     <div ref={list}>
-      {view.groups.map(group => <section key={group.id} className={css.group} aria-label={group.label} data-oa-shortcut-group={group.id}>
-        <h3>{group.label}</h3>
-        <ul>{group.rows.map(row => <Row key={row.id} row={row} model={model} t={t} />)}</ul>
-      </section>)}
+      {view.groups.map(group => <SettingsGroup key={group.id} title={group.label} marks={{ 'data-oa-shortcut-group': group.id }}>
+        {group.rows.map(row => <Row key={row.id} row={row} model={model} t={t} />)}
+      </SettingsGroup>)}
     </div>
   </div>
 }

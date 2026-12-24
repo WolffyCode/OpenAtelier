@@ -2,7 +2,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { Icon } from '@openatelier/ui-brand/client/icons'
+import { SettingsRow, SettingsTextButton } from '@openatelier/settings/client/parts'
 import type { ShortcutRow, ShortcutsModel } from './shortcuts-model.ts'
 import css from './ShortcutsPage.module.css'
 
@@ -18,14 +18,14 @@ function Keycaps({ keys, t }: { readonly keys: readonly string[] } & Pick<RowPro
 }
 
 /** The three answers to a combination another command has, beside the combination. */
-function Clash({ row, keys, model, t }: RowProps & { readonly keys: readonly string[] }) {
+function Clash({ keys, model, t }: Omit<RowProps, 'row'> & { readonly keys: readonly string[] }) {
   const take = useRef<HTMLButtonElement>(null)
   useEffect(() => { take.current?.focus() }, [])
   return <>
     <span className={css.answers}>
-      <button ref={take} type="button" onClick={() => { model.take() }}>{t('clash.take')}</button>
-      <button type="button" onClick={() => { model.record(row.id) }}>{t('clash.another')}</button>
-      <button type="button" onClick={() => { model.cancel() }}>{t('cancel')}</button>
+      <SettingsTextButton ref={take} onClick={model.take}>{t('clash.take')}</SettingsTextButton>
+      <SettingsTextButton onClick={model.recordAgain}>{t('clash.another')}</SettingsTextButton>
+      <SettingsTextButton onClick={model.cancel}>{t('cancel')}</SettingsTextButton>
     </span>
     <span className={css.keys} data-recording="" data-live=""><Keycaps keys={keys} t={t} /></span>
   </>
@@ -53,12 +53,17 @@ function KeysButton({ row, model, t }: RowProps) {
   </Tooltip>
 }
 
+function stateOf(row: ShortcutRow): 'active' | 'asked' | undefined {
+  if (row.recording !== undefined) return 'active'
+  return row.isAskedFor ? 'asked' : undefined
+}
+
 function RowKeys(props: RowProps): ReactNode {
-  const { row, t } = props
+  const { row, model, t } = props
   if (row.isFixed) {
     return <span className={css.keys} data-fixed=""><Keycaps keys={row.keys} t={t} />{row.motion !== undefined && <em>{row.motion}</em>}</span>
   }
-  if (row.recording?.hasClash === true) return <Clash {...props} keys={row.recording.keys} />
+  if (row.recording?.hasClash === true) return <Clash keys={row.recording.keys} model={model} t={t} />
   return <KeysButton {...props} />
 }
 
@@ -68,23 +73,18 @@ function RowKeys(props: RowProps): ReactNode {
  */
 export function Row(props: RowProps) {
   const { row, model, t } = props
-  const { note } = row
-  const canRestore = row.isModified && row.recording === undefined
-  const restoreWords = t('restore', { keys: row.defaultKeys.length === 0 ? t('unbound') : row.defaultKeys.join('') })
-  return <li className={css.row} data-oa-shortcut={row.id} data-modified={row.isModified ? '' : undefined}
-    data-recording={row.recording === undefined ? undefined : ''} data-asked-for={row.isAskedFor ? '' : undefined}>
-    <div className={css.words}>
-      <div>{row.label}</div>
-      {note !== undefined && <p data-tone={note.tone} role="status">
-        {note.text}
-        {note.canRetry && <button type="button" onClick={() => { model.retry() }}>{t('save.retry')}</button>}
-      </p>}
-    </div>
-    {canRestore && <Tooltip label={restoreWords}>
-      <button type="button" className={css.restore} aria-label={restoreWords} onClick={() => { model.restore(row.id) }}>
-        <Icon name="lucide/rotate-ccw" size={15} />
-      </button>
-    </Tooltip>}
+  const { note, recording } = row
+  const isRecording = recording !== undefined
+  const restore = {
+    label: t('restore', { keys: row.defaultKeys.length === 0 ? t('unbound') : row.defaultKeys.join('') }),
+    run: () => { model.restore(row.id) },
+  }
+  const retry = note?.canRetry === true
+    ? <SettingsTextButton onClick={model.retry}>{t('save.retry')}</SettingsTextButton>
+    : undefined
+  return <SettingsRow name={row.label} note={note === undefined ? undefined : { text: note.text, tone: note.tone, action: retry }}
+    isModified={row.isModified} restore={row.isModified && !isRecording ? restore : undefined} state={stateOf(row)}
+    marks={{ 'data-oa-shortcut': row.id, 'data-recording': isRecording ? '' : undefined }}>
     <RowKeys {...props} />
-  </li>
+  </SettingsRow>
 }
