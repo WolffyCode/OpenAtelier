@@ -96,3 +96,19 @@ it('skips an observer removed earlier in the same dispatch', async () => {
     expect(removed).not.toHaveBeenCalled()
   } finally { await ctx.fiber.dispose() }
 })
+
+it('lists a mouse gesture without reserving a key, and each row in its place', () => {
+  const registry = new ShortcutRegistry('web', 'macos')
+  const place = { group: 'pointer', order: 10 } as const
+  registry.registerFixed({ id: 'canvas.pan' as ShortcutCommandId, label: () => 'Move', keys: ['⌘'], motion: () => 'drag', bindings: [], group: 'application', place })
+  expect(registry.fixedCatalog.getSnapshot()).toEqual([
+    { id: 'canvas.pan', label: 'Move', keys: ['⌘'], motion: 'drag', bindings: [], group: 'application', place },
+  ])
+  expect(registry.definitions()).toEqual([])
+  const id = 'test.move' as ShortcutCommandId
+  registry.register({ id, label: () => 'Move', aliases: [], place: { group: 'canvas', order: 1 }, regions: [], modals: [],
+    defaults: { 'web:macos': { code: 'KeyJ', modifiers: ['primary', 'alt'] } }, resolve: () => ({ status: 'pass' }) })
+  expect(registry.catalog.getSnapshot()[0]?.place).toEqual({ group: 'canvas', order: 1 })
+  expect(registry.defaultBinding(id)).toEqual({ code: 'KeyJ', modifiers: ['alt', 'meta'] })
+  expect(registry.defaultBinding('test.unknown' as ShortcutCommandId)).toBeNull()
+})

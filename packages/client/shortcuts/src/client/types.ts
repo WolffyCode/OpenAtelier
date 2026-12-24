@@ -18,6 +18,14 @@ export type ShortcutResolution = { status: 'handled'; run(): void }
   | { status: 'pass' }
 /** What running a command by id came to: it ran, its owner refused with a reason, or nothing took it. */
 export type ShortcutRunResult = { status: 'handled' } | { status: 'blocked'; reason: string } | { status: 'pass' }
+/** The groups of the list of shortcuts, by what the commands act on; `pointer` is what the mouse and trackpad do. */
+export type ShortcutGroupId = 'canvas' | 'card' | 'chat' | 'files' | 'pointer'
+/** Where the list of shortcuts puts a row. */
+export interface ShortcutPlace {
+  readonly group: ShortcutGroupId
+  /** Rows of one group go by this, then by id. */
+  readonly order: number
+}
 /** One command's labels, defaults, input ownership, and target resolver. */
 export interface ShortcutCommand {
   readonly id: ShortcutCommandId
@@ -25,6 +33,8 @@ export interface ShortcutCommand {
   readonly aliases: readonly string[]
   /** Its icon by name in the host's icon table, for lists of commands such as a command palette; none by default. */
   readonly icon?: string
+  /** Its place in the list of shortcuts; without one it is listed after every group. */
+  readonly place?: ShortcutPlace
   readonly defaults: Readonly<Partial<Record<ShortcutProfile, ShortcutBinding>>>
   readonly regions: readonly ShortcutRegion[]
   /**
@@ -41,6 +51,8 @@ export interface ShortcutCatalogEntry {
   readonly aliases: readonly string[]
   /** The icon its command was registered with, if any. */
   readonly icon?: string
+  /** The place its command was registered with, if any. */
+  readonly place?: ShortcutPlace
   readonly keys: readonly string[]
   readonly aria: string | undefined
   readonly binding: NormalizedBinding | null
@@ -73,9 +85,16 @@ export interface ShortcutFixedCommand {
   readonly id: ShortcutCommandId
   readonly label: () => string
   readonly keys: readonly string[]
-  /** One or more physical combinations reserved by this action, including individual steps of a sequence. */
-  readonly bindings: readonly [ShortcutBinding, ...ShortcutBinding[]]
+  /**
+   * The physical combinations reserved by this action, including individual steps of a sequence; none for what the
+   * mouse does, which takes no combination from a command.
+   */
+  readonly bindings: readonly ShortcutBinding[]
+  /** What the mouse does while `keys` are held, such as drag. */
+  readonly motion?: () => string
   readonly group: 'application' | 'input' | 'menus' | 'approval'
+  /** Its place in the list of shortcuts; without one it is listed after every group. */
+  readonly place?: ShortcutPlace
 }
 /** Localized fixed-action row; its key sequence is not an editable binding. */
 export interface ShortcutFixedCatalogEntry {
@@ -83,7 +102,9 @@ export interface ShortcutFixedCatalogEntry {
   readonly label: string
   readonly keys: readonly string[]
   readonly bindings: readonly NormalizedBinding[]
+  readonly motion?: string
   readonly group: ShortcutFixedCommand['group']
+  readonly place?: ShortcutPlace
 }
 /**
  * Takes the keys of an open dialog before any command does.
@@ -132,8 +153,18 @@ export interface Shortcuts {
     conflicts: readonly ShortcutCommandId[]
   }
   /**
+   * The combination a command has while the user has not changed it, on this device.
+   * @param id - registered command.
+   * @returns the default; null without one, and for an unknown id.
+   */
+  defaultBinding(id: ShortcutCommandId): NormalizedBinding | null
+  /** Read the preferences again, after they were repaired outside the application. */
+  reload(): void
+  /** Open the preference file in the user's editor; undefined where preferences are no file, as on the web. */
+  readonly openFile: (() => Promise<void>) | undefined
+  /**
    * Save a reviewed edit; failures preserve both accepted preferences and the caller's draft.
-   * @param edit - set, clear, reset, or reset-all operation.
+   * @param edit - set, clear, take, reset, or reset-all operation.
    * @param revision - accepted revision reviewed by the user.
    * @returns persistence outcome and current accepted configuration.
    * @throws when publishing the accepted command catalog fails.

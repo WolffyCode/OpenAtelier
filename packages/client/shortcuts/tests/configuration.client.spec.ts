@@ -33,6 +33,46 @@ const definitions: readonly ShortcutDefinition[] = [
   } },
 ]
 
+it('counts a combination equal to the default as no change, and moves one between commands in a single edit', () => {
+  const one = id('test.one')
+  const two = id('test.two')
+  const three = id('test.three')
+  const definitions: readonly ShortcutDefinition[] = [
+    { id: one, defaults: { 'web:macos': { code: 'KeyJ', modifiers: ['primary', 'alt'] } } },
+    { id: two, defaults: { 'web:macos': { code: 'KeyK', modifiers: ['primary', 'alt'] } } },
+    { id: three, defaults: {} },
+  ]
+  const none: ShortcutDocument = { schemaVersion: 1, profiles: {} }
+  const overrides = (document: ShortcutDocument) => document.profiles['web:macos']
+  const keyOfTwo = { code: 'KeyK', modifiers: ['alt', 'meta'] as const }
+  const taken = editShortcutDocument(none, { type: 'take', id: one, binding: keyOfTwo, from: [two] }, definitions, 'web', 'macos')
+  expect(overrides(taken)).toEqual({ [one]: keyOfTwo, [two]: null })
+  // Taking it back leaves its owner as it was, and a command without a default without an entry.
+  const back = editShortcutDocument(taken, { type: 'take', id: two, binding: keyOfTwo, from: [one] }, definitions, 'web', 'macos')
+  expect(overrides(back)).toEqual({ [one]: null })
+  const given = editShortcutDocument(none, { type: 'set', id: three, binding: { code: 'KeyL', modifiers: ['primary', 'alt'] } }, definitions, 'web', 'macos')
+  expect(overrides(editShortcutDocument(given, { type: 'set', id: three, binding: null }, definitions, 'web', 'macos'))).toEqual({})
+  const own = { code: 'KeyJ', modifiers: ['meta', 'alt'] as const }
+  expect(overrides(editShortcutDocument(back, { type: 'set', id: one, binding: own }, definitions, 'web', 'macos'))).toEqual({})
+})
+
+it('takes only whole requests to move a combination across the Desktop boundary', () => {
+  const take = { type: 'take', id: 'test.one', binding: { code: 'KeyJ', modifiers: ['meta'] }, from: ['test.two'] }
+  expect(parseShortcutEdit(take)).toEqual(take)
+  for (const wrong of [{ ...take, binding: null }, { ...take, from: 'test.two' }, { ...take, from: ['../two'] }, { ...take, path: '/tmp' }]) {
+    expect(() => parseShortcutEdit(wrong)).toThrow('Invalid shortcut edit')
+  }
+})
+
+it('leaves the keys that open and close windows and tabs to the browser', () => {
+  for (const code of ['KeyN', 'KeyT', 'KeyW']) {
+    const shifted = normalizeBinding({ code, modifiers: ['primary', 'shift'] }, 'macos')
+    expect(bindingIssue(shifted, 'web', 'macos')).toBe('unsupported-browser')
+    expect(bindingIssue(shifted, 'desktop', 'macos')).toBeNull()
+    expect(bindingIssue(normalizeBinding({ code, modifiers: ['primary', 'alt', 'shift'] }, 'macos'), 'web', 'macos')).toBeNull()
+  }
+})
+
 describe('preference document validation and conflict resolution', () => {
   it('distinguishes inherited, cleared, reset, and dormant preferences without touching other profiles', () => {
     const document: ShortcutDocument = { schemaVersion: 1, profiles: {
@@ -41,10 +81,10 @@ describe('preference document validation and conflict resolution', () => {
     } }
     expect(parseShortcutDocument(JSON.stringify(document))).toEqual(document)
     expect(effectiveShortcuts(definitions, document, 'desktop', 'macos')[0]).toMatchObject({ modified: true, binding: null })
-    const reset = editShortcutDocument(document, { type: 'reset', id: id('test.one') }, 'desktop', 'macos')
+    const reset = editShortcutDocument(document, { type: 'reset', id: id('test.one') }, definitions, 'desktop', 'macos')
     expect(reset.profiles['desktop:macos']).toEqual({ 'dormant.command': primary('KeyU') })
     expect(effectiveShortcuts(definitions, reset, 'desktop', 'macos')[0]).toMatchObject({ modified: false, binding: { code: 'KeyB' } })
-    expect(editShortcutDocument(document, { type: 'reset-all' }, 'desktop', 'macos').profiles)
+    expect(editShortcutDocument(document, { type: 'reset-all' }, definitions, 'desktop', 'macos').profiles)
       .toEqual({ 'desktop:macos': {}, 'web:windows': document.profiles['web:windows'] })
   })
 
@@ -64,7 +104,7 @@ describe('preference document validation and conflict resolution', () => {
     const document: ShortcutDocument = { schemaVersion: 1, profiles: { 'desktop:windows': { 'test.one': primary('KeyJ') } } }
     const rows = effectiveShortcuts(definitions, document, 'desktop', 'windows')
     expect(rows.map(row => row.conflicts)).toEqual([[], [id('test.one')]])
-    const both = editShortcutDocument(document, { type: 'set', id: id('test.two'), binding: { code: 'KeyJ', modifiers: ['control'] } }, 'desktop', 'windows')
+    const both: ShortcutDocument = { schemaVersion: 1, profiles: { 'desktop:windows': { 'test.one': primary('KeyJ'), 'test.two': primary('KeyJ') } } }
     expect(effectiveShortcuts([...definitions].reverse(), both, 'desktop', 'windows').map(row => row.conflicts))
       .toEqual([[id('test.one')], [id('test.two')]])
   })
@@ -96,7 +136,7 @@ describe('preference document validation and conflict resolution', () => {
     expect(bindingIssue(normalizeBinding({ code: 'KeyC', modifiers: [] }, platform), 'desktop', platform)).toBeNull()
     expect(bindingIssue(normalizeBinding(primary('KeyC'), platform), 'web', platform)).toBe('reserved')
     let document: ShortcutDocument = { schemaVersion: 1, profiles: {} }
-    for (const entry of definitions) document = editShortcutDocument(document, { type: 'set', id: entry.id, binding: primary('KeyC') }, 'desktop', platform)
+    for (const entry of definitions) document = editShortcutDocument(document, { type: 'set', id: entry.id, binding: primary('KeyC') }, definitions, 'desktop', platform)
     expect(effectiveShortcuts(definitions, document, 'desktop', platform).map(row => row.conflicts))
       .toEqual([[id('test.two')], [id('test.one')]])
   })
@@ -114,7 +154,7 @@ describe('preference document validation and conflict resolution', () => {
     }
     const binding = { code: 'KeyX', modifiers: ['primary', 'alt', 'shift'] as const }
     let document: ShortcutDocument = { schemaVersion: 1, profiles: {} }
-    for (const entry of definitions) document = editShortcutDocument(document, { type: 'set', id: entry.id, binding }, runtime, platform)
+    for (const entry of definitions) document = editShortcutDocument(document, { type: 'set', id: entry.id, binding }, definitions, runtime, platform)
     expect(effectiveShortcuts(definitions, document, runtime, platform).map(row => row.conflicts))
       .toEqual([[id('test.two')], [id('test.one')]])
     expect(bindingIssue(normalizeBinding({ code: 'KeyN', modifiers: [] }, platform), runtime, platform)).toBe(runtime === 'desktop' ? null : 'modifier-required')
@@ -141,9 +181,9 @@ describe('preference document validation and conflict resolution', () => {
     expect(effective('web', 'windows')).toEqual({ code: 'KeyJ', modifiers: ['control', 'alt'] })
     expect(effective('desktop', 'linux')).toBeNull()
     expect(effective('web', 'linux')).toBeNull()
-    const override = editShortcutDocument(document, { type: 'set', id: entry.id, binding: null }, 'web', 'macos')
+    const override = editShortcutDocument(document, { type: 'set', id: entry.id, binding: null }, [entry], 'web', 'macos')
     expect(effective('web', 'macos', override)).toBeNull()
-    const reset = editShortcutDocument(override, { type: 'reset', id: entry.id }, 'web', 'macos')
+    const reset = editShortcutDocument(override, { type: 'reset', id: entry.id }, [entry], 'web', 'macos')
     expect(effective('web', 'macos', reset)).toEqual({ code: 'KeyP', modifiers: ['shift', 'meta'] })
     expect(() => parseShortcutDefinitions([entry])).not.toThrow()
     expect(() => parseShortcutDefinitions([entry, { ...entry, id: id('other.refresh') }])).toThrow('Conflicting')

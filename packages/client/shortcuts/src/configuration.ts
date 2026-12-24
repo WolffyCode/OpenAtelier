@@ -27,6 +27,8 @@ export interface EffectiveShortcut {
 }
 /** One revision-checked preference edit, limited to the current runtime and platform. */
 export type ShortcutEdit = { type: 'set'; id: ShortcutCommandId; binding: ShortcutBinding | null }
+  /** Give a command a combination others have; those named in `from` are left without one, in the same write. */
+  | { type: 'take'; id: ShortcutCommandId; binding: ShortcutBinding; from: readonly ShortcutCommandId[] }
   | { type: 'reset'; id: ShortcutCommandId } | { type: 'reset-all' }
 
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -86,6 +88,12 @@ export function parseShortcutDocument(raw: string | null): ShortcutDocument | 'i
   }
 }
 
+/** ⇧⌘N, ⇧⌘T and ⇧⌘W (⇧Ctrl elsewhere) open and close windows and tabs: a browser never hands them to a page. */
+function isBrowserWindowKey({ code, modifiers }: NormalizedBinding, platform: ShortcutPlatform): boolean {
+  const isShiftPrimary = modifiers.length === 2 && modifiers.includes('shift') && modifiers.includes(platform === 'macos' ? 'meta' : 'control')
+  return isShiftPrimary && ['KeyN', 'KeyT', 'KeyW'].includes(code)
+}
+
 /**
  * Check system, editor, and browser reservations using expanded physical modifiers.
  * @param binding - normalized candidate.
@@ -97,6 +105,7 @@ export function bindingIssue(binding: NormalizedBinding, runtime: ShortcutRuntim
   const { code, modifiers } = binding
   if (runtime === 'desktop' && (platform === 'windows' || platform === 'macos')) return null
   if (binding.secondCode !== undefined) return 'unsupported-key'
+  if (runtime === 'web' && isBrowserWindowKey(binding, platform)) return 'unsupported-browser'
   if (modifiers.length === 0 || modifiers.every(modifier => modifier === 'shift')) return 'modifier-required'
   if ((platform === 'windows' || platform === 'macos') && modifiers.length >= 3) return null
   if (runtime === 'web' && (platform === 'windows' || platform === 'macos') && isWebBindingAllowed(binding, platform)) return null
@@ -164,30 +173,41 @@ export function overlappingBindings(left: NormalizedBinding, right: NormalizedBi
 }
 
 /**
- * Apply an edit without modifying other profiles or dormant overrides.
+ * Apply an edit without modifying other profiles or dormant overrides. A binding equal to its command's default is no
+ * override, so choosing the default by hand leaves the command unmodified.
  * @param document - accepted document.
  * @param edit - validated operation.
+ * @param definitions - active commands, for their defaults.
  * @param runtime - current shell.
  * @param platform - current device.
  * @returns the candidate document, pending conflict checks and durable storage.
  */
-export function editShortcutDocument(document: ShortcutDocument, edit: ShortcutEdit,
+export function editShortcutDocument(document: ShortcutDocument, edit: ShortcutEdit, definitions: readonly ShortcutDefinition[],
   runtime: ShortcutRuntime, platform: ShortcutPlatform): ShortcutDocument {
   const schemaVersion = runtime === 'desktop' && (platform === 'macos' || platform === 'windows') ? 2 : document.schemaVersion
   const profile = `${runtime}:${platform}` as const
-  let overrides = { ...document.profiles[profile] }
+  const overrides = new Map(Object.entries(document.profiles[profile] ?? {}))
+  const keyOf = (binding: ShortcutBinding | null | undefined): string | null =>
+    binding == null ? null : bindingKey(normalizeBinding(binding, platform))
+  const assign = (id: ShortcutCommandId, binding: ShortcutBinding | null): void => {
+    const definition = definitions.find(row => row.id === id)
+    const isDefault = definition !== undefined
+      && keyOf(resolveShortcutDefault(definition, runtime, platform)) === keyOf(binding)
+    if (isDefault) overrides.delete(id)
+    else overrides.set(id, binding)
+  }
   switch (edit.type) {
-    case 'set': overrides[edit.id] = edit.binding; break
-    case 'reset': {
-      const { [edit.id]: _removed, ...remaining } = overrides
-      overrides = remaining
+    case 'set': assign(edit.id, edit.binding); break
+    case 'take':
+      for (const id of edit.from) assign(id, null)
+      assign(edit.id, edit.binding)
       break
-    }
-    case 'reset-all': overrides = {}; break
+    case 'reset': overrides.delete(edit.id); break
+    case 'reset-all': overrides.clear(); break
     /* v8 ignore next -- parseShortcutEdit validates this closed union before persistence. */
     default: return assertNever(edit, 'shortcut edit')
   }
-  return { schemaVersion, profiles: { ...document.profiles, [profile]: overrides } }
+  return { schemaVersion, profiles: { ...document.profiles, [profile]: Object.fromEntries(overrides) } }
 }
 
 /**
@@ -201,6 +221,13 @@ export function parseShortcutEdit(value: unknown): ShortcutEdit {
   if (typeof value.id !== 'string' || !commandPattern.test(value.id)) throw new Error('Invalid shortcut command')
   if (value.type === 'reset' && Object.keys(value).length === 2) return { type: 'reset', id: value.id as ShortcutCommandId }
   if (value.type === 'set' && Object.keys(value).length === 3) return { type: 'set', id: value.id as ShortcutCommandId, binding: parseBinding(value.binding) }
+  if (value.type === 'take' && Object.keys(value).length === 4) {
+    const binding = parseBinding(value.binding)
+    const isCommandId = (id: unknown): id is ShortcutCommandId => typeof id === 'string' && commandPattern.test(id)
+    if (binding !== null && Array.isArray(value.from) && value.from.every(isCommandId)) {
+      return { type: 'take', id: value.id as ShortcutCommandId, binding, from: value.from }
+    }
+  }
   throw new Error('Invalid shortcut edit')
 }
 

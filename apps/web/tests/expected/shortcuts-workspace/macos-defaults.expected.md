@@ -49,22 +49,22 @@
         - button "Edit shortcut for Toggle panel fullscreen"
         - text: Toggle panel fullscreen ⌥ ⌘ Enter
       - listitem:
-        - button "Edit shortcut for Refresh current page"
-        - text: Refresh current page No shortcut
+        - button "Edit shortcut for Refresh tab"
+        - text: Refresh tab No shortcut
       - listitem:
-        - button "Edit shortcut for Close current page or window"
-        - text: Close current page or window ⌥ ⌘ W
+        - button "Edit shortcut for Close tab"
+        - text: Close tab ⌥ ⌘ W
       - listitem:
         - button "Edit shortcut for Toggle read/unread"
         - text: Toggle read/unread ⇧ ⌘ U
   - region "Message input":
     - heading "Message input" [level=3]
     - list:
-      - listitem: Use the complementary Queue / Steer action ⌘ Enter
-      - listitem: Open reference menu @
+      - listitem: Send the other way while running ⌘ Enter
+      - listitem: Mention a file or conversation @
       - listitem: New line ⇧ Enter
       - listitem: Send message Enter
-      - listitem: Open command menu /
+      - listitem: Use a command /
       - listitem: Stop generating Esc Esc
   - region "Menus and dialogs":
     - heading "Menus and dialogs" [level=3]
@@ -75,7 +75,7 @@
   - region "Approval area":
     - heading "Approval area" [level=3]
     - list:
-      - listitem: Allow Enter
-      - listitem: Reject Esc
+      - listitem: "Approval: allow once Enter"
+      - listitem: "Approval: reject Esc"
   - contentinfo:
     - button "Restore all defaults" [disabled]

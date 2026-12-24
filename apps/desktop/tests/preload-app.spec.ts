@@ -175,6 +175,8 @@ it('exposes constrained shortcut operations and releases configuration subscript
   await api.shortcuts.get([])
   expect(api.shortcuts).not.toHaveProperty('reload')
   await api.shortcuts.recording(true)
+  await api.shortcuts.openFile?.()
+  expect(electron.ipcRenderer.invoke).toHaveBeenCalledWith(DESKTOP_IPC.shortcutsOpenFile)
   expect(electron.ipcRenderer.invoke).toHaveBeenCalledWith(DESKTOP_IPC.shortcutsGet, [])
   expect(electron.ipcRenderer.invoke).toHaveBeenCalledWith(DESKTOP_IPC.shortcutsRecording, true)
   const listener = vi.fn()

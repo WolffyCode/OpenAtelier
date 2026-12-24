@@ -198,3 +198,20 @@ it('propagates catalog publication failures after a successful preference save',
     .rejects.toThrow('Command label unavailable')
   expect(f.api.edit).toHaveBeenCalledOnce()
 })
+
+it('reads repaired preferences again and opens their file only where there is one', async () => {
+  const f = desktop()
+  const openFile = vi.fn().mockResolvedValue(undefined)
+  Object.assign(f.api, { openFile })
+  const { service } = mount()
+  await vi.waitFor(() => { expect(service.config.getSnapshot().status).toBe('ready') })
+  await service.openFile?.()
+  expect(openFile).toHaveBeenCalledOnce()
+  f.publish({ ...snapshot(5), status: 'unreadable', error: 'invalid' })
+  expect(service.config.getSnapshot().status).toBe('unreadable')
+  f.api.get.mockResolvedValue(snapshot(6))
+  service.reload()
+  await vi.waitFor(() => { expect(service.config.getSnapshot().status).toBe('ready') })
+  delete document.documentElement.dataset.platform
+  expect(mount().service.openFile).toBeUndefined()
+})

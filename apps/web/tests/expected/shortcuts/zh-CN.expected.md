@@ -49,22 +49,22 @@
         - button "修改面板全屏／退出全屏快捷键"
         - text: 面板全屏／退出全屏 ⌥ ⌘ Enter
       - listitem:
-        - button "修改刷新当前页面快捷键"
-        - text: 刷新当前页面 暂无快捷键
+        - button "修改刷新页签快捷键"
+        - text: 刷新页签 暂无快捷键
       - listitem:
-        - button "修改关闭当前页面／窗口快捷键"
-        - text: 关闭当前页面／窗口 ⌥ ⌘ W
+        - button "修改关掉页签快捷键"
+        - text: 关掉页签 ⌥ ⌘ W
       - listitem:
         - button "修改切换已读/未读快捷键"
         - text: 切换已读/未读 ⇧ ⌘ U
   - region "消息输入":
     - heading "消息输入" [level=3]
     - list:
-      - listitem: 使用互补的 Queue／Steer 方式 ⌘ Enter
-      - listitem: 打开引用菜单 @
+      - listitem: 正在跑时，用另一种方式发 ⌘ Enter
+      - listitem: 提到文件、对话 @
       - listitem: 换行 ⇧ Enter
       - listitem: 发送消息 Enter
-      - listitem: 打开命令菜单 /
+      - listitem: 用命令 /
       - listitem: 停止生成 Esc Esc
   - region "菜单与弹层":
     - heading "菜单与弹层" [level=3]
@@ -75,7 +75,7 @@
   - region "审批区域":
     - heading "审批区域" [level=3]
     - list:
-      - listitem: 允许 Enter
-      - listitem: 拒绝 Esc
+      - listitem: 批准：允许一次 Enter
+      - listitem: 批准：不行 Esc
   - contentinfo:
     - button "恢复全部默认" [disabled]

@@ -35,6 +35,8 @@ export interface DesktopShortcutsApi {
   edit(edit: ShortcutEdit, revision: ShortcutRevision): Promise<ShortcutSaveResult>
   subscribe(listener: (snapshot: ShortcutConfigSnapshot) => void): () => void
   recording(active: boolean): Promise<void>
+  /** Open the preference file in the user's editor; left out where preferences are no file, as on the web. */
+  openFile?(): Promise<void>
 }
 
 /**
@@ -91,13 +93,15 @@ export class ShortcutPersistence {
       if (!this.active || this.definitions === null || this.snapshot.status === 'loading') return result('not-ready')
       if (revision !== this.snapshot.revision) return result('stale')
       if (this.snapshot.status === 'unreadable') return result('unreadable')
-      if ((edit.type === 'set' || edit.type === 'reset') && !this.definitions.some(row => row.id === edit.id && row.fixed === undefined)) return result('not-ready')
-      const document = editShortcutDocument(this.snapshot.document, edit, this.runtime, this.platform)
-      const rows = effectiveShortcuts(this.definitions, document, this.runtime, this.platform)
+      const definitions = this.definitions
+      const named = [...edit.type === 'reset-all' ? [] : [edit.id], ...edit.type === 'take' ? edit.from : []]
+      if (!named.every(id => definitions.some(row => row.id === id && row.fixed === undefined))) return result('not-ready')
+      const document = editShortcutDocument(this.snapshot.document, edit, definitions, this.runtime, this.platform)
+      const rows = effectiveShortcuts(definitions, document, this.runtime, this.platform)
       const invalid = rows.find(row => (edit.type === 'reset-all' || row.id === edit.id)
         && (row.issue !== null || row.conflicts.length > 0))
       // An explicit edit must not silently disable another command's default binding.
-      const displaced = edit.type === 'set' ? rows.find(row => row.conflicts.includes(edit.id)) : undefined
+      const displaced = edit.type === 'set' || edit.type === 'take' ? rows.find(row => row.conflicts.includes(edit.id)) : undefined
       if (invalid !== undefined || displaced !== undefined) return { ...result('conflict'),
         ...(invalid?.issue ? { issue: invalid.issue } : {}),
         conflicts: invalid?.conflicts.length ? invalid.conflicts : displaced === undefined ? [] : [displaced.id] }

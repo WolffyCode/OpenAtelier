@@ -15,6 +15,7 @@ import type { DesktopBrowserLeaseId, DesktopBrowserReservation } from '@deepseek
 import { DESKTOP_IPC } from '../src/ipc.ts'
 
 const ipc = vi.hoisted(() => ({ handle: vi.fn(), removeHandler: vi.fn() }))
+const shell = vi.hoisted(() => ({ openPath: vi.fn(async (_path: string) => ''), showItemInFolder: vi.fn() }))
 const overlays = await vi.hoisted(async () => {
   const { EventEmitter } = await import('node:events')
   class Window extends EventEmitter {
@@ -33,7 +34,7 @@ const overlays = await vi.hoisted(async () => {
   }
   return { Window }
 })
-vi.mock('electron', () => ({ ipcMain: ipc, BrowserWindow: overlays.Window, WebContentsView: overlays.Window, app: { isPackaged: true }, session: { fromPartition: () => ({
+vi.mock('electron', () => ({ shell, ipcMain: ipc, BrowserWindow: overlays.Window, WebContentsView: overlays.Window, app: { isPackaged: true }, session: { fromPartition: () => ({
   setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn(), setDevicePermissionHandler: vi.fn(),
   setDisplayMediaRequestHandler: vi.fn(), setCertificateVerifyProc: vi.fn(), on: vi.fn(),
   webRequest: { onBeforeRequest: vi.fn(), onBeforeRedirect: vi.fn(), onBeforeSendHeaders: vi.fn() },
@@ -256,6 +257,17 @@ it.each([false, true])('blocks approved browser guest input across update overla
   expect(f.contents.send).toHaveBeenCalledTimes(2)
   f.keyboard.sendEditingKey('C', ['control'])
   expect(guest.sendInputEvent).toHaveBeenCalledTimes(2)
+})
+
+it('opens the preference file, and shows where it is when no application opens it', async () => {
+  const f = await fixture()
+  await f.call(DESKTOP_IPC.shortcutsOpenFile)
+  const path = shell.openPath.mock.calls[0]?.[0] as string
+  expect(path.endsWith('keybindings.json')).toBe(true)
+  expect(shell.showItemInFolder).not.toHaveBeenCalled()
+  shell.openPath.mockResolvedValueOnce('No application')
+  await f.call(DESKTOP_IPC.shortcutsOpenFile)
+  expect(shell.showItemInFolder).toHaveBeenCalledExactlyOnceWith(path)
 })
 
 it('rejects other windows, subframes, remote/shell pages, and malformed edits', async () => {
