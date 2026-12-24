@@ -1992,6 +1992,10 @@
 | 1224-general-D3 | `tsconfig.base.json` | 加新包 `@openatelier/power`、`@openatelier/settings-general` |
 | 1224-general-D3 | `tsconfig.client.json` | 加新包 `@openatelier/power`、`@openatelier/settings-general` |
 | 1224-general-D3 | `tsconfig.host.json` | 加新包 `@openatelier/power`、`@openatelier/settings-general` |
+| 1224-host-D1 | `apps/desktop-host/package.json` | 桌面宿主依赖主机页的插件 |
+| 1224-host-D1 | `scripts/verify-package-readme-model-experience.ts` | 主机页的包不碰模型输入 |
+| 1224-host-D1 | `tsconfig.base.json` | 加主机页 `@openatelier/settings-host` 的源码路径 |
+| 1224-host-D1 | `tsconfig.client.json` | 引新包 `packages/oa/settings-host` |
 | 1224-about-D4 | `apps/desktop-host/package.json` | 桌面宿主依赖关于页的插件 |
 | 1224-about-D4 | `scripts/verify-package-readme-model-experience.ts` | 关于页的包不碰模型输入 |
 | 1224-about-D4 | `tsconfig.base.json` | 加关于页 `@openatelier/settings-about` 的源码路径 |
