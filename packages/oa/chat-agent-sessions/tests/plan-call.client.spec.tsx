@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** The line a plan leaves in the conversation. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { findInFolded } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { PlanCall, type PlanCallProps } from '../src/client/plan/PlanCall.tsx'
@@ -34,4 +35,16 @@ it('opens to the plan and closes again', () => {
   expect(screen.getByText('Filter the data.')).toBeTruthy()
   fireEvent.click(screen.getByText('planCall.title'))
   expect(screen.queryByText('Filter the data.')).toBeNull()
+})
+
+it('finds folded text and keeps the match mounted when opened', () => {
+  const { container } = drawn(answered(false))
+  expect(container.textContent).not.toContain('Filter the data')
+  act(() => { findInFolded(container, 'Filter the data') })
+  const match = container.querySelector('[hidden="until-found"]')!
+  expect(match?.textContent).toContain('Filter the data')
+  fireEvent(match, new Event('beforematch', { bubbles: true }))
+  act(() => { findInFolded(container, '') })
+  expect(match.isConnected).toBe(true)
+  expect(match.hasAttribute('hidden')).toBe(false)
 })
