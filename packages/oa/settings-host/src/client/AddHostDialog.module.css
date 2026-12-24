@@ -52,7 +52,7 @@
   height: 28px;
   border-radius: 50%;
   corner-shape: round;
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 60%, transparent);
+  background: color-mix(in srgb, var(--oa-bg-field) 60%, transparent);
   color: var(--dsw-alias-label-secondary);
 }
 
