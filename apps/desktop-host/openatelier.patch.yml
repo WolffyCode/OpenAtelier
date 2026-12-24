@@ -103,6 +103,7 @@
       - '@openatelier/canvas'
       - '@openatelier/hosts'
       - '@openatelier/settings'
+      - '@openatelier/settings-general'
       - '@openatelier/settings-shortcuts'
       - '@openatelier/component-browser'
       - '@openatelier/component-chat'
@@ -166,6 +167,11 @@
       name: '@openatelier/canvas'
     - id: oa-settings
       name: '@openatelier/settings'
+    # 有任务在跑时不让电脑休眠，用户在设置的“通用”页里开，默认关。
+    - id: oa-power
+      name: '@openatelier/power'
+    - id: oa-settings-general
+      name: '@openatelier/settings-general'
     - id: oa-settings-shortcuts
       name: '@openatelier/settings-shortcuts'
     - id: oa-component-browser

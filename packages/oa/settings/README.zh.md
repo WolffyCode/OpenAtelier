@@ -64,7 +64,7 @@ export function apply(ctx: Context): void {
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 内置的页除了“快捷键”（由 `@openatelier/settings-shortcuts` 填）都还是空白。登记在 `settings.section` 的编辑器仍然加载，但在对应的页接手之前没有入口。
+- 内置的页除了“通用”（由 `@openatelier/settings-general` 填）和“快捷键”（由 `@openatelier/settings-shortcuts` 填）都还是空白。登记在 `settings.section` 的编辑器仍然加载，但在对应的页接手之前没有入口。
 - 面板只显示本机。
 - 窗口窄于 900 像素时，树只剩页的图标，子页要放宽窗口才能打开。
 - 正在看哪一页只保留到权限撤销或插件卸载。

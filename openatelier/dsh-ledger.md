@@ -3844,6 +3844,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1224-general-D4 | `pnpm-lock.yaml` | 两个新包进锁文件 |
 | 1224-keys-D3 | `pnpm-lock.yaml` | 新包 @openatelier/settings-shortcuts 进锁文件 |
 | 1224-settings-D3 | `pnpm-lock.yaml` | 设置包用主机包、搜索索引和错误类型，不再用底座的通用设置包 |
 | 0337-W1 | `pnpm-lock.yaml` | 网页宿主随工作区安装内置界面包 |

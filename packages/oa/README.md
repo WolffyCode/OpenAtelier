@@ -30,11 +30,13 @@ The OpenAtelier desktop build uses private packages for application identity, br
 | [`change-requests`](change-requests/README.md) | Reads, merges and reruns checks of the change requests in conversations. |
 | [`identity`](identity/README.md) | Resolves channel names, data roots and the Host environment. |
 | [`paseo-runtime`](paseo-runtime/README.md) | Manages private Paseo process resources. |
+| [`power`](power/README.md) | Tells whether work runs and keeps the computer awake meanwhile. |
 | [`ui-brand`](ui-brand/README.md) | Supplies the sidebar and blank conversation artwork and product copy. |
 | [`hosts`](hosts/README.md) | Publishes the host list and host identity types. |
 | [`shell`](shell/README.md) | Occupies the window and declares the stage and island slots. |
 | [`canvas`](canvas/README.md) | Draws the canvas and cards; owns the component contract. |
 | [`settings`](settings/README.md) | Shows the settings panel over the canvas. |
+| [`settings-general`](settings-general/README.md) | Fills the General page of the settings. |
 | [`settings-shortcuts`](settings-shortcuts/README.md) | Fills the Shortcuts page of the settings. |
 | [`search`](search/README.md) | Opens the search panel over the canvas, one tab per provider. |
 | [`notices`](notices/README.md) | Takes every notice and keeps what the notice center and the bell draw. |
