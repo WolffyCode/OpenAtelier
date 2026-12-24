@@ -22,6 +22,7 @@
 /* It grows out of the gear at the top of the right bar, and shrinks back into it. */
 .panel {
   --settings-nav-width: 236px;
+  --settings-page-inset: 32px;
   position: relative;
   display: grid;
   grid-template-columns: var(--settings-nav-width) minmax(0, 1fr);
@@ -291,7 +292,26 @@
   flex: none;
   align-items: center;
   height: 54px;
-  padding-inline: 16px 20px;
+  /* The steps of the path have 8 px of their own, so the first word stands over the edge of the cards. */
+  padding-inline: calc(var(--settings-page-inset) - 8px);
+}
+
+.head:has(> .title) {
+  align-items: flex-start;
+  box-sizing: border-box;
+  height: 88px;
+  padding: 24px var(--settings-page-inset) 0;
+}
+
+.title {
+  margin: 0;
+  overflow: hidden;
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 32px;
+  letter-spacing: -.025em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .path {
@@ -338,7 +358,8 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 8px 28px 40px;
+  /* The cards grow to 896 px and then stay in the middle. The 2 px keep the ring of a first control. */
+  padding: 2px max(var(--settings-page-inset), calc((100% - 896px) / 2)) 40px;
 }
 
 @media (hover: hover) {
@@ -359,6 +380,7 @@
 @media (width < 900px) {
   .panel {
     --settings-nav-width: 52px;
+    --settings-page-inset: 16px;
     width: calc(100vw - 24px);
     height: calc(100vh - 70px);
   }

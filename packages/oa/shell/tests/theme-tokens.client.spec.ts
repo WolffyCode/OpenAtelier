@@ -81,6 +81,8 @@ it('draws a menu\'s edge outside it, where the menu\'s own material does not cov
 
 it('gives the composer its raised surface, field edge, soft danger text and glow spark', () => {
   expect(dark('--oa-bg-elev')).toBe('#2f343e')
+  expect(dark('--oa-bg-group')).toBe('#2d323b')
+  expect(dark('--oa-bg-question-scrim')).toBe('rgba(0, 0, 0, .6)')
   expect(dark('--oa-border-field')).toBe('#404754')
   expect(dark('--oa-danger-soft-fg')).toBe('color-mix(in srgb, var(--dsw-alias-state-error-primary) 62%, #ffffff)')
   expect(dark('--oa-glow-spark')).toBe('color-mix(in srgb, var(--oa-tone-primary) 25%, #ffffff)')

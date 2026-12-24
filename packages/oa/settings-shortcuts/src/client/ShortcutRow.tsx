@@ -83,7 +83,7 @@ export function Row(props: RowProps) {
     ? <SettingsTextButton onClick={model.retry}>{t('save.retry')}</SettingsTextButton>
     : undefined
   return <SettingsRow name={row.label} note={note === undefined ? undefined : { text: note.text, tone: note.tone, action: retry }}
-    isModified={row.isModified} restore={row.isModified && !isRecording ? restore : undefined} state={stateOf(row)}
+    columns="own" restore={row.isModified && !isRecording ? restore : undefined} state={stateOf(row)}
     marks={{ 'data-oa-shortcut': row.id, 'data-recording': isRecording ? '' : undefined }}>
     <RowKeys {...props} />
   </SettingsRow>

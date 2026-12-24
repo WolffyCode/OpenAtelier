@@ -38,7 +38,10 @@ export function apply(ctx: Context): void {
 ```
 
 - 页归一个组（`group`），或归组下面的某一页（`parent`）。插件的页放进 `components`。
-- 组件用 `./client/parts` 里的共用件来搭：`SettingsGroup`、`SettingsRow`、`SettingsButton`、`SettingsTextButton`、`SettingsNotice`。分组、标题和行的样式只写在它们的样式表里。
+- 组件用 `./client/parts` 里的共用件来搭，样式只写在它们的样式表里。`SettingsGroup` 是一张卡，里面放 `SettingsRow`；只靠卡分不清时才写标题。
+- 行的 `columns` 定右边多宽：`control` 放一个控件，`wide` 放链接或一句话加按钮，`own` 按内容宽。按内容宽的行，`note` 出现或消失时行高不变。`onOpen` 让整行通往下一层；跟默认不一样时给 `restore`，用来恢复默认。
+- 行的右边放 `SettingsSelect`、`SettingsSwitch`、`SettingsNumber`、`SettingsButton`，只读的值用 `SettingsValue`。`SettingsTextButton` 是一行字里的文字按钮。
+- `SettingsNotice` 放在卡的上面，`SettingsFailure` 放在没存上的那张卡下面，`SettingsQuestion` 在整个面板上问一句。
 - 组件收到 `hostId`（正在看哪台主机的设置）和 `close`。
 - `opensFirstChild` 标明这一页自己没有内容。
 

@@ -1,58 +1,51 @@
-/* The look of the parts of every settings page (parts.tsx). */
+/* The look of the parts of every settings page. Sizes are those of ZCode's settings; the colors are this theme's. */
 
 .group:not(:first-child) {
-  margin-top: 26px;
+  margin-top: 16px;
+}
+
+.group:not(:first-child):has(> .title) {
+  margin-top: 24px;
 }
 
 .title {
-  min-height: 20px;
-  margin: 2px 2px 9px;
+  margin: 0 0 12px;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 16px;
+  line-height: 24px;
 }
 
 .rows {
   margin: 0;
   padding: 0;
+  overflow: clip;
   border: 1px solid var(--oa-border);
-  border-radius: 11px;
-  background: var(--oa-bg-elev);
+  border-radius: 12px;
+  background: var(--oa-bg-group);
+  font-size: 14px;
   list-style: none;
 }
 
 .row {
   position: relative;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 192px;
   align-items: center;
-  gap: 8px;
-  box-sizing: border-box;
-  /* A name with a line under it fits as well, so a line that comes or goes moves no row. */
-  min-height: 44px;
-  padding: 3px 10px 3px 16px;
+  column-gap: 16px;
+  padding: 12px 16px;
+}
+
+.row[data-columns="wide"] {
+  grid-template-columns: minmax(0, 1fr) 280px;
+}
+
+.row[data-columns="own"] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 28px;
 }
 
 .row:not(:first-child) {
   border-top: 1px solid var(--oa-border);
-}
-
-.row:first-child {
-  border-start-start-radius: 10px;
-  border-start-end-radius: 10px;
-}
-
-.row:last-child {
-  border-end-start-radius: 10px;
-  border-end-end-radius: 10px;
-}
-
-.row[data-modified]::before {
-  content: "";
-  position: absolute;
-  inset-block: 13px;
-  inset-inline-start: 0;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--oa-focus-ring);
 }
 
 .row[data-state="active"] {
@@ -64,39 +57,224 @@
 }
 
 .words {
-  flex: 1;
   min-width: 0;
-  line-height: 19px;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--settings-name-height, 21px);
+  font-weight: 500;
+  line-height: var(--settings-name-height, 21px);
+}
+
+.open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.open:focus-visible {
+  outline: none;
+}
+
+.open:focus-visible::after {
+  outline: 2px solid var(--oa-focus-ring);
+  outline-offset: -2px;
+}
+
+.description {
+  margin: 4px 0 0;
+  color: var(--dsw-alias-label-secondary);
+  line-height: 24px;
+}
+
+/* It takes the place of the room over and under the name, so a line that comes or goes moves no row. */
+.row[data-columns="own"]:has(.note) {
+  --settings-name-height: 20px;
+  padding-block: 6px;
 }
 
 .note {
-  margin: 1px 0 0;
+  margin: 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 20px;
 }
 
 .note[data-tone="warn"] {
-  color: var(--oa-attention);
+  color: var(--oa-hue-apricot-light);
 }
 
 .note[data-tone="bad"] {
-  color: var(--dsw-alias-state-error-primary);
+  color: var(--oa-danger-soft-fg);
+}
+
+.note .textButton {
+  margin-inline-start: 8px;
 }
 
 .restore {
+  position: relative;
+  z-index: 1;
   display: grid;
   flex: none;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  color: var(--dsw-alias-label-secondary);
-  opacity: 0;
+  width: 24px;
+  height: 24px;
+  margin: -2px 0 -2px -5px;
+  border-radius: 6px;
+  color: var(--dsw-alias-label-tertiary);
 }
 
-.row:focus-within .restore {
-  opacity: 1;
+.control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.control > svg {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.value {
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectAnchor {
+  width: 100%;
+}
+
+.select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px 0 12px;
+  border: 1px solid var(--oa-border-field);
+  border-radius: 8px;
+  background: var(--oa-bg-field);
+  white-space: nowrap;
+}
+
+.select > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.select > svg {
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.select[aria-expanded="true"] {
+  border-color: var(--oa-border-strong);
+}
+
+.select:disabled,
+.switch:disabled,
+.number:has(:disabled),
+.button:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+/* The card of the shared menu, at the size of the field it belongs to. */
+.menu.menu {
+  --dsh-menu-row-height: 28px;
+  /* With the margin of the first and last row, 4 px. */
+  padding: 3px 4px;
+  border-radius: 8px;
+}
+
+.menu [role="menuitem"],
+.menu [role="menuitemradio"] {
+  margin-block: 1px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.menu [aria-checked="true"] > svg:last-child {
+  color: var(--oa-focus-ring);
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--oa-border-strong);
+  transition: background .16s;
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-start: 1px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 55%, var(--oa-fg-on-accent));
+  transition: transform .16s;
+}
+
+.switch[aria-checked="true"] {
+  background: var(--oa-accent-fill);
+}
+
+.switch[aria-checked="true"]::after {
+  transform: translateX(14px);
+}
+
+.switch:focus-visible {
+  outline-offset: 2px;
+}
+
+.number {
+  position: relative;
+  display: block;
+  width: 112px;
+}
+
+.number input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 32px 0 12px;
+  border: 1px solid var(--oa-border-field);
+  border-radius: 8px;
+  background: var(--oa-bg-field);
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* The field's own edge shows the focus. */
+.number input:focus {
+  border-color: var(--oa-focus-ring);
+  outline: none;
+}
+
+.number span {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 9px;
+  color: var(--dsw-alias-label-secondary);
+  line-height: 32px;
 }
 
 .button {
@@ -104,28 +282,18 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 4px;
   box-sizing: border-box;
-  height: 30px;
-  padding: 0 13px;
+  height: 32px;
+  padding: 0 10px;
   border: 1px solid var(--oa-border-field);
-  border-radius: 7px;
-  background: var(--oa-bg-elev);
+  border-radius: 8px;
+  font-size: 14px;
   white-space: nowrap;
 }
 
-.button[data-size="small"] {
-  height: 28px;
-  padding: 0 8px;
-}
-
-.button[data-size="answer"] {
-  height: 34px;
-}
-
-.button[data-size="field"] {
-  height: 36px;
-  border-radius: 9px;
+.control .button {
+  min-width: 96px;
 }
 
 .button[aria-pressed="true"] {
@@ -133,18 +301,24 @@
   color: var(--dsw-specific-request-label);
 }
 
+.button[data-primary] {
+  border-color: var(--oa-accent-fill);
+  background: var(--oa-accent-fill);
+  color: var(--oa-fg-on-accent);
+}
+
+.button:focus-visible {
+  outline-offset: 2px;
+}
+
 .textButton {
+  flex: none;
   border-radius: 3px;
   color: var(--dsw-alias-link);
-  font-size: 12px;
 }
 
 .textButton:focus-visible {
   outline-offset: 2px;
-}
-
-.note .textButton {
-  margin-inline-start: 4px;
 }
 
 .notice {
@@ -152,10 +326,11 @@
   align-items: center;
   gap: 12px;
   margin: 0 0 16px;
-  padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--oa-attention) 50%, transparent);
-  border-radius: 10px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--oa-attention) 40%, transparent);
+  border-radius: 12px;
   background: color-mix(in srgb, var(--oa-attention) 9%, transparent);
+  font-size: 14px;
 }
 
 .notice > svg {
@@ -173,14 +348,77 @@
 }
 
 .notice p {
-  margin: 0;
+  margin: 4px 0 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  line-height: 24px;
+}
+
+.failure {
+  display: flex;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 30%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
+  color: var(--oa-danger-soft-fg);
+  font-size: 14px;
+}
+
+/* Over the whole panel, the nearest box with a position. */
+.question {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+}
+
+.questionShade {
+  position: absolute;
+  inset: 0;
+  background: var(--oa-bg-question-scrim);
+}
+
+.question > [role="alertdialog"] {
+  position: relative;
+  display: grid;
+  gap: 20px;
+  box-sizing: border-box;
+  width: min(var(--question-width, 440px), calc(100% - 32px));
+  padding: 20px;
+  border-radius: 16px;
+  background: var(--oa-bg-group);
+  box-shadow: 0 0 0 1px var(--oa-border), var(--oa-shadow-popup);
+  font-size: 14px;
+  line-height: 24px;
+}
+
+.question > [data-wide] {
+  --question-width: 460px;
+}
+
+.question h2 {
+  margin: 0;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.question p {
+  margin: 2px 0 0;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.answers {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 @media (hover: hover) {
-  .row:hover .restore {
-    opacity: 1;
+  .row:has(.open):hover {
+    background: var(--dsw-alias-interactive-bg-hover);
   }
 
   .restore:hover {
@@ -188,11 +426,28 @@
     color: var(--dsw-alias-label-primary);
   }
 
-  .button:hover {
-    background: var(--dsw-alias-card-fill-hover);
+  .select:hover:not(:disabled) {
+    border-color: var(--oa-border-strong);
+  }
+
+  .button:hover:not(:disabled, [data-primary]) {
+    border-color: var(--oa-border-strong);
+    background: color-mix(in srgb, var(--oa-bg-field) 50%, transparent);
+  }
+
+  .button[data-primary]:hover:not(:disabled) {
+    border-color: var(--oa-accent-fill-hover);
+    background: var(--oa-accent-fill-hover);
   }
 
   .textButton:hover {
     text-decoration: underline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .switch::after {
+    transition: none;
   }
 }
