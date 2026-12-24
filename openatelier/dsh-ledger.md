@@ -1938,6 +1938,10 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-about-D4 | `apps/desktop-host/package.json` | 桌面宿主依赖关于页的插件 |
+| 1224-about-D4 | `scripts/verify-package-readme-model-experience.ts` | 关于页的包不碰模型输入 |
+| 1224-about-D4 | `tsconfig.base.json` | 加关于页 `@openatelier/settings-about` 的源码路径 |
+| 1224-about-D4 | `tsconfig.client.json` | 引新包 `packages/oa/settings-about` |
 | 1224-keys-D4 | `tsconfig.base.json` | 设置页共用件 `@openatelier/settings/client/parts` 指到源码 |
 | 1224-keys-D2 | `tsconfig.base.json` | 加快捷键页 `@openatelier/settings-shortcuts` 的源码路径 |
 | 1224-keys-D2 | `tsconfig.client.json` | 引新包 `packages/oa/settings-shortcuts` |
@@ -3838,6 +3842,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1224-about-D4 | `pnpm-lock.yaml` | 新包 @openatelier/settings-about 进锁文件 |
 | 1224-keys-D3 | `pnpm-lock.yaml` | 新包 @openatelier/settings-shortcuts 进锁文件 |
 | 1224-settings-D3 | `pnpm-lock.yaml` | 设置包用主机包、搜索索引和错误类型，不再用底座的通用设置包 |
 | 0337-W1 | `pnpm-lock.yaml` | 网页宿主随工作区安装内置界面包 |
