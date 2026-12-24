@@ -7,6 +7,7 @@ import {
 } from './icons/index.tsx'
 import { Tooltip } from './Tooltip.tsx'
 import { keepInPlace } from './code-fold.tsx'
+import { useCodeTheme, type DrawnCodeTheme } from './code-look.tsx'
 import { FoundText, useFoundInFolded } from './folded-find.tsx'
 import { supportsHighlighting } from './markdown/highlight.ts'
 import { useClipboardCopy } from './use-clipboard-copy.ts'
@@ -121,6 +122,15 @@ export interface CodeFrameProps {
 }
 
 /**
+ * The variables a code surface takes its background and plain text color from.
+ * @param theme - the theme code is drawn in there.
+ * @returns the style of the surface's root.
+ */
+export function codeSurfaceStyle({ background, foreground }: DrawnCodeTheme): CSSProperties {
+  return { '--dsl-code-theme-background': background, '--dsl-code-theme-foreground': foreground } as CSSProperties
+}
+
+/**
  * Frame a block of code. A body the reader closes stays closed, and the heading stays where it is on screen.
  * @param props - see {@link CodeFrameProps}.
  * @returns the framed block.
@@ -130,6 +140,7 @@ export function CodeFrame({
   canClose = true, startsClosed = false, children, className, style, rootRef, bodyRef, hooks,
 }: CodeFrameProps): ReactNode {
   const [isClosed, setClosed] = useState(startsClosed)
+  const theme = useCodeTheme()
   const { copied, onCopy } = useClipboardCopy(copyText ?? '')
   const hasBody = children !== undefined && children !== null
   const isShut = hasBody && isClosed
@@ -145,7 +156,7 @@ export function CodeFrame({
   }
   const body = hasBody && <div ref={bodyRef} className={css.body} data-code-block-content>{children}</div>
   return (
-    <div ref={rootRef} className={clsx(css.card, className)} style={style}
+    <div ref={rootRef} className={clsx(css.card, className)} style={{ ...codeSurfaceStyle(theme), ...style }}
       {...hooks} data-code-wrap={wrapped} data-code-closed={isShut || undefined}>
       <div className={css.header} data-code-block-banner onClick={isShut ? openFromHeading : undefined}>
         <div className={css.heading}>{heading}</div>

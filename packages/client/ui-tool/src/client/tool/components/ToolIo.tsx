@@ -24,7 +24,7 @@ function IoBlock({ name, text, isError, t }: {
 }): ReactNode {
   return (
     <CodeBlock
-      title={<span className={css.name}>{name}</span>} code={text} lang={isJson(text) ? 'json' : undefined}
+      title={<span className={css.name}>{name}</span>} code={text} lang={isJson(text) ? 'json' : undefined} lineNumbers={false}
       className={clsx(css.block, isError && css.error)}
       copyLabel={t('copy')} copiedLabel={t('copied')} toolbarLabels={codeToolbarLabels(t)}
     />

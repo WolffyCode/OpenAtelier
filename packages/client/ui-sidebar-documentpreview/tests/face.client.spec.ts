@@ -256,7 +256,7 @@ describe('textFace', () => {
     await settleAll(complete())
     instance.actions.selected(TAB_1, 'test/whole-file')
     instance.actions.scrolled(TAB_1, 77)
-    instance.actions.toggledWrap(TAB_1)
+    instance.actions.pickedWrap(TAB_1, true)
     instance.actions.navigated(TAB_1, 3)
     face.reloadAll(TAB_1, FILE, controller.signal)
     expect(bytes).toHaveBeenCalledTimes(2)
@@ -267,7 +267,7 @@ describe('textFace', () => {
     await settleAll(result)
     expect(tab()).toMatchObject({
       complete: result.value, version: 'v2', loading: false, eof: true,
-      rendererId: 'test/whole-file', scrollTop: 77, wrap: false, revision: 3,
+      rendererId: 'test/whole-file', scrollTop: 77, wrap: true, revision: 3,
     })
   })
 

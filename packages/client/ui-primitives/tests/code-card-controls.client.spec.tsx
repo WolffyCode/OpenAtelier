@@ -65,13 +65,13 @@ describe('code-card controls', () => {
       // Moving straight on to the neighbouring button shows its tooltip without a second wait.
       const wrap = screen.getByRole('button', { name: 'Wrap lines' })
       fireEvent.pointerEnter(wrap)
-      expect(screen.getByRole('tooltip').textContent).toBe('Do not wrap lines')
+      expect(screen.getByRole('tooltip').textContent).toBe('Wrap lines')
       fireEvent.click(wrap)
       expect(screen.queryByRole('tooltip')).toBeNull()
       fireEvent.pointerLeave(wrap)
       fireEvent.pointerEnter(wrap)
       act(() => { vi.advanceTimersByTime(500) })
-      expect(screen.getByRole('tooltip').textContent).toBe('Wrap lines')
+      expect(screen.getByRole('tooltip').textContent).toBe('Do not wrap lines')
     } finally {
       vi.useRealTimers()
     }
@@ -96,9 +96,9 @@ describe('code-card controls', () => {
   it('shows compact Markdown icon actions and preserves custom source controls', () => {
     const view = render(<MarkdownText text={'```ts\nconst x = 1\n```'} variant="compact" labels={{ code: labels, footnotes: 'Footnotes' }} />)
     const wrap = screen.getByRole('button', { name: 'Wrap lines' })
-    expect(wrap.getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(wrap)
     expect(wrap.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(wrap)
+    expect(wrap.getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('button', { name: 'Copy' }).textContent).toBe('')
     view.rerender(<CodeBlock code="source" copyLabel="Copy" copiedLabel="Copied" />)
     expect(screen.getByRole('button', { name: 'Copy' }).textContent).toBe('Copy')

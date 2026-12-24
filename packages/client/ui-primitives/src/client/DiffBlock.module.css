@@ -1,8 +1,8 @@
 /* The changed lines alone, in a narrow place that has a heading of its own. */
 .compact {
   padding: 6px 0;
-  color: var(--dsw-code-foreground);
-  background: var(--dsw-alias-markdown-code-block);
+  color: var(--dsl-code-theme-foreground);
+  background: var(--dsl-code-theme-background);
   border-radius: var(--dsw-radius-lg);
   font: var(--dsw-font-markdown-code-block);
 }

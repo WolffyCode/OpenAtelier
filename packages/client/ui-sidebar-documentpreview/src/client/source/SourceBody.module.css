@@ -61,7 +61,7 @@
 
 .editor :global(.cm-editor) {
   height: 100%;
-  color: var(--dsw-code-foreground);
+  color: inherit;
   background: transparent;
   font: var(--dsw-font-markdown-code-block);
 }

@@ -42,5 +42,5 @@ export function JsonBlock({ label, payload, defaultOpen = false, labels }: {
   const { truncatedLabel, ...codeLabels } = labels
   const text = useMemo(() => jsonText(payload), [payload])
   const shown = text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS)}\n${truncatedLabel(text.length)}` : text
-  return <CodeBlock {...codeLabels} title={label} lang="json" code={shown} copyText={text} startsClosed={!defaultOpen} />
+  return <CodeBlock {...codeLabels} title={label} lang="json" lineNumbers={false} code={shown} copyText={text} startsClosed={!defaultOpen} />
 }

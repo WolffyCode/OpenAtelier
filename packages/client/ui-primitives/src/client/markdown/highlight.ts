@@ -1,9 +1,10 @@
 /**
  * The client's ONE syntax highlighter: a synchronous fine-grained shiki core
  * (JavaScript regex engine — no oniguruma WASM, bundle-friendly) with an
- * explicit grammar allowlist and the one code theme (`code-theme.ts`). Its
- * colors are the `--dsw-code-*` custom properties of the theme package (light
- * and dark blocks), never here — the repo's tokens-only styling rule.
+ * explicit grammar allowlist and the code themes a user can pick. The default
+ * one (`code-theme.ts`) takes its colors from the `--dsw-code-*` custom
+ * properties of the theme package; the others bring their own and are imported
+ * the first time one is asked for, the default standing in until then.
  *
  * Only the three markdown-fence and `run_code` grammars (TypeScript, shell,
  * JSON) load into the singleton at boot — the set every session renders. Every
@@ -23,9 +24,10 @@ import { createJavaScriptRegexEngine, defaultJavaScriptRegexConstructor } from '
 import langTs from '@shikijs/langs/typescript'
 import langBash from '@shikijs/langs/shellscript'
 import langJson from '@shikijs/langs/json'
-import type { GrammarState, HighlighterCore, ThemedToken } from 'shiki/core'
+import type { GrammarState, HighlighterCore, ThemedToken, ThemeRegistration } from 'shiki/core'
+import type { CodeThemeId } from '@deepseek-ai/dsh-util-code-language'
 import type { CSSProperties } from 'react'
-import { CODE_THEME, CODE_THEME_NAME } from './code-theme.ts'
+import { CODE_THEME, CODE_THEME_NAME, CODE_THEME_SURFACE, colorOfScope } from './code-theme.ts'
 
 /** A shiki grammar module's default export (a `LanguageRegistration[]`), taken
  *  from a boot grammar so no direct `@shikijs/types` dependency is needed. */
@@ -355,6 +357,9 @@ const TOKENIZE_MAX_LINE_LENGTH = 1000
 
 let singleton: HighlighterCore | undefined
 
+/** The theme drawn when nothing else is asked for, and while the one asked for is loading. */
+const DEFAULT_THEME = CODE_THEME_NAME
+
 /** Representative paths through every boot grammar, compiled before user content is timed. */
 const BOOT_GRAMMAR_WARMUPS = [
   { lang: 'typescript', code: 'const answer: number = 42' },
@@ -372,7 +377,7 @@ function createHighlighter(): HighlighterCore {
   for (const sample of BOOT_GRAMMAR_WARMUPS) {
     instance.codeToTokens(sample.code, {
       lang: sample.lang,
-      theme: CODE_THEME_NAME,
+      theme: DEFAULT_THEME,
       tokenizeTimeLimit: 0,
     })
   }
@@ -387,14 +392,14 @@ function highlighter(): HighlighterCore {
 
 /** Grammar ids whose lazy import is in flight or done, so it is requested once. */
 const requested = new Set<string>()
-/** Subscribers re-rendered after a lazy grammar registers (React callers). */
+/** Subscribers re-rendered after a lazy grammar or theme registers (React callers). */
 const listeners = new Set<() => void>()
-/** Bumped on each lazy-grammar load; the `useSyncExternalStore` snapshot. */
+/** Bumped on each lazy load; the `useSyncExternalStore` snapshot. */
 let loadCount = 0
 
 /**
- * Subscribe to lazy-grammar load completions; `listener` fires after a
- * {@link LAZY_GRAMMARS} grammar finishes registering on the singleton, so a
+ * Subscribe to lazy load completions; `listener` fires after a
+ * {@link LAZY_GRAMMARS} grammar or a {@link LAZY_THEMES} theme finishes registering on the singleton, so a
  * caller that rendered its plain fallback while the grammar loaded can
  * re-highlight. Uses the `useSyncExternalStore` subscribe signature; pair it with
  * {@link grammarLoadCount} as the snapshot. Returns an unsubscribe function.
@@ -434,11 +439,78 @@ function ensureGrammar(resolved: string): boolean {
     requested.add(resolved)
     void load().then((mod) => {
       highlighter().loadLanguageSync(mod.default)
-      loadCount += 1
-      for (const listener of listeners) listener()
+      announceLoad()
     })
   }
   return false
+}
+
+function announceLoad(): void {
+  loadCount += 1
+  for (const listener of listeners) listener()
+}
+
+/** The code themes besides the default one, each imported when it is first asked for. */
+const LAZY_THEMES: Readonly<Record<Exclude<CodeThemeId, 'one-dark-pro-flat'>, () => Promise<{ default: ThemeRegistration }>>> = {
+  'github-dark': () => import('@shikijs/themes/github-dark'),
+  'vitesse-dark': () => import('@shikijs/themes/vitesse-dark'),
+  'min-dark': () => import('@shikijs/themes/min-dark'),
+  'github-dark-high-contrast': () => import('@shikijs/themes/github-dark-high-contrast'),
+  'catppuccin-mocha': () => import('@shikijs/themes/catppuccin-mocha'),
+}
+/** Themes whose import is in flight or done. */
+const requestedThemes = new Set<CodeThemeId>()
+
+/**
+ * The theme code is drawn in now: the one asked for, or the default one while that is loading. The first call for a
+ * theme starts its import; a {@link subscribeGrammarLoaded} listener fires once it can be drawn.
+ * @param theme - the theme asked for.
+ * @returns the theme to draw in.
+ */
+export function drawnCodeTheme(theme: CodeThemeId): CodeThemeId {
+  if (theme === 'one-dark-pro-flat' || highlighter().getLoadedThemes().includes(theme)) return theme
+  if (!requestedThemes.has(theme)) {
+    requestedThemes.add(theme)
+    LAZY_THEMES[theme]().then((loaded) => {
+      highlighter().loadThemeSync(loaded.default)
+      announceLoad()
+    }).catch((error: unknown) => {
+      // The default theme stays; asking again tries again.
+      requestedThemes.delete(theme)
+      console.error(`Cannot load the code theme ${theme}`, error)
+    })
+  }
+  return DEFAULT_THEME
+}
+
+/** What stands behind and between the colored runs of a theme. */
+export interface CodeThemeSurface {
+  readonly background: string
+  readonly foreground: string
+}
+
+/**
+ * The background and the plain text color of the theme code is drawn in now.
+ * @param theme - the theme asked for.
+ * @returns CSS colors; the default theme's are variables of the palette.
+ */
+export function codeThemeSurface(theme: CodeThemeId): CodeThemeSurface {
+  const drawn = drawnCodeTheme(theme)
+  if (drawn === DEFAULT_THEME) return CODE_THEME_SURFACE
+  const { bg, fg } = highlighter().getTheme(drawn)
+  return { background: bg, foreground: fg }
+}
+
+/**
+ * The color a theme gives one TextMate scope, for highlighters that do not run TextMate grammars.
+ * @param scope - the scope, for example `entity.name.type`.
+ * @param theme - the theme asked for.
+ * @returns the color; the plain text color when no rule names the scope.
+ */
+export function codeScopeColor(scope: string, theme: CodeThemeId = DEFAULT_THEME): string {
+  const drawn = drawnCodeTheme(theme)
+  const rules = drawn === DEFAULT_THEME ? CODE_THEME.settings : highlighter().getTheme(drawn).settings
+  return colorOfScope(rules, scope) ?? codeThemeSurface(drawn).foreground
 }
 
 // Engine + grammar construction costs a long task (~70-175ms); building it
@@ -464,22 +536,23 @@ if (typeof requestIdleCallback === 'function') {
  * {@link onGrammarLoaded} to re-highlight once it registers.
  * @param code - the source text.
  * @param lang - the language hint (a markdown fence info string or a fixed caller id).
+ * @param theme - the code theme asked for.
  * @returns the highlighted HTML, or `undefined` for unknown or not-yet-loaded languages.
  */
-export function highlightToHtml(code: string, lang: string | undefined): string | undefined {
+export function highlightToHtml(code: string, lang: string | undefined, theme: CodeThemeId = DEFAULT_THEME): string | undefined {
   const resolved = grammarForHint(lang)
   if (resolved === undefined) return undefined
   if (!ensureGrammar(resolved)) return undefined
   return highlighter().codeToHtml(code, {
-    lang: resolved, theme: CODE_THEME_NAME, tokenizeMaxLineLength: TOKENIZE_MAX_LINE_LENGTH,
+    lang: resolved, theme: drawnCodeTheme(theme), tokenizeMaxLineLength: TOKENIZE_MAX_LINE_LENGTH,
   })
 }
 
 /**
  * One highlighted run of a line: the text and the inline style shiki assigned
- * it. The code theme colors every run through a `--dsw-code-*` custom
- * property, so `style.color` is always present; it is held as a style object
- * rather than a bare color so a run spreads onto a `<span style>` uniformly.
+ * it. Every theme colors every run, so `style.color` is always present; it is
+ * held as a style object rather than a bare color so a run spreads onto a
+ * `<span style>` uniformly.
  */
 export interface HighlightSpan {
   text: string
@@ -495,11 +568,11 @@ const DECORATION_BITS: readonly (readonly [number, string])[] = [[4, 'underline'
  * vscode-textmate font-style bits the theme lets through — italic (1), bold
  * (2), and the {@link DECORATION_BITS} decorations (the theme injects bold,
  * italic, and underline rules for markup scopes, so markdown fences carry
- * them). The theme has no per-scope backgrounds, so `background-color` never
- * occurs; the arm-parity tests fail loud if a shiki upgrade changes that.
+ * them), and the background a few rules of the GitHub and Vitesse themes give.
  */
 function spanStyle(token: ThemedToken): CSSProperties {
   const style: CSSProperties = { color: token.color }
+  if (token.bgColor !== undefined) style.backgroundColor = token.bgColor
   /* v8 ignore next -- fontStyle is optional in ThemedToken's type; tokenizeWithTheme always stamps it. */
   const bits = token.fontStyle ?? 0
   if ((bits & 1) !== 0) style.fontStyle = 'italic'
@@ -560,6 +633,8 @@ export class StreamingHighlightSession {
   private state: GrammarState | undefined
   private lastCode: string | undefined
   private lastLang: string | undefined
+  /** The theme the cache was drawn in; another one resets it. */
+  private theme: CodeThemeId = DEFAULT_THEME
   private lastResult: HighlightSpan[][] | undefined
   private generation = 0
   private lastFrame: StreamingHighlightFrame | undefined
@@ -577,7 +652,7 @@ export class StreamingHighlightSession {
   private tokenize(resolved: string, text: string): ThemedToken[][] {
     return highlighter().codeToTokensBase(text, {
       lang: resolved,
-      theme: CODE_THEME_NAME,
+      theme: this.theme,
       tokenizeMaxLineLength: TOKENIZE_MAX_LINE_LENGTH,
       ...(this.state === undefined ? {} : { grammarState: this.state }),
     })
@@ -587,9 +662,15 @@ export class StreamingHighlightSession {
    * Tokenize one update as a delta for a retained renderer.
    * @param code - the fence text accumulated so far.
    * @param lang - the language hint.
+   * @param theme - the code theme asked for.
    * @returns Newly completed lines plus the current tail, or `undefined` for the plain arm.
    */
-  updateFrame(code: string, lang: string | undefined): StreamingHighlightFrame | undefined {
+  updateFrame(code: string, lang: string | undefined, theme: CodeThemeId = DEFAULT_THEME): StreamingHighlightFrame | undefined {
+    const drawn = drawnCodeTheme(theme)
+    if (drawn !== this.theme) {
+      this.theme = drawn
+      this.reset(undefined)
+    }
     if (code === this.lastCode && lang === this.lastLang && this.lastFrame !== undefined) {
       return this.lastFrame
     }
@@ -630,13 +711,13 @@ export class StreamingHighlightSession {
    * {@link highlightToHtml} does; the next call after it registers highlights.
    * @param code - the fence text accumulated so far (display-trimmed, no synthetic trailing newline).
    * @param lang - the language hint (a markdown fence info string).
+   * @param theme - the code theme asked for.
    * @returns one entry per line of `code` (each an array of runs), or `undefined` for unknown or not-yet-loaded languages.
    */
-  update(code: string, lang: string | undefined): readonly HighlightSpan[][] | undefined {
-    if (code === this.lastCode && lang === this.lastLang && this.lastResult !== undefined) {
-      return this.lastResult
-    }
-    const frame = this.updateFrame(code, lang)
+  update(code: string, lang: string | undefined, theme: CodeThemeId = DEFAULT_THEME): readonly HighlightSpan[][] | undefined {
+    const previous = this.lastFrame
+    const frame = this.updateFrame(code, lang, theme)
+    if (frame !== undefined && frame === previous && this.lastResult !== undefined) return this.lastResult
     if (frame === undefined) return undefined
     this.lastResult = [...this.spans, ...frame.tail]
     return this.lastResult
@@ -659,20 +740,19 @@ export interface StreamingHighlightFrame {
  * A line-numbered view needs the token runs split per line (one gutter number
  * per line), which the single-`<pre>` {@link highlightToHtml} does not expose,
  * so this returns shiki's own 2D line/token structure narrowed to what a run
- * renders. Each run's color is a `--dsw-code-*` custom property, keeping token
- * colors on the theme package's sheets exactly as the HTML path does, with the
- * weight the theme gives it. The trailing newline shiki appends as a final empty line
+ * renders, in the colors and weights of the HTML path. The trailing newline shiki appends as a final empty line
  * is dropped so the run count matches the caller's own line array.
  * @param code - the source text.
  * @param lang - the language hint (a file-extension-derived language id).
+ * @param theme - the code theme asked for.
  * @returns one entry per source line (each an array of runs), or `undefined` for unknown or not-yet-loaded languages.
  */
-export function highlightLines(code: string, lang: string | undefined): HighlightSpan[][] | undefined {
+export function highlightLines(code: string, lang: string | undefined, theme: CodeThemeId = DEFAULT_THEME): HighlightSpan[][] | undefined {
   const resolved = grammarForHint(lang)
   if (resolved === undefined) return undefined
   if (!ensureGrammar(resolved)) return undefined
   const { tokens } = highlighter().codeToTokens(code, {
-    lang: resolved, theme: CODE_THEME_NAME, tokenizeMaxLineLength: TOKENIZE_MAX_LINE_LENGTH,
+    lang: resolved, theme: drawnCodeTheme(theme), tokenizeMaxLineLength: TOKENIZE_MAX_LINE_LENGTH,
   })
   // shiki tokenizes `a\nb` into two lines; a trailing newline (`a\n`) adds a
   // third, empty line the caller's own line array does not carry. Drop that

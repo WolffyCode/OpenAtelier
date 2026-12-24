@@ -1,6 +1,7 @@
-/** Source lines in the one code theme, for whoever shows code: the code viewer, and frames that no viewer serves. */
-import { Fragment, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react'
-import { CODE_THEME, CODE_THEME_NAME } from './code-theme.ts'
+/** Source lines in the code theme picked here, for whoever shows code: the code viewer, and frames that no viewer serves. */
+import { Fragment, useMemo, useRef, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import type { CodeThemeId } from '@deepseek-ai/dsh-util-code-language'
+import { useCodeTheme, type DrawnCodeTheme } from '../code-look.tsx'
 import {
   StreamingHighlightSession, grammarLoadCount, highlightLines, highlightToHtml, subscribeGrammarLoaded,
   type HighlightSpan, type StreamingHighlightFrame,
@@ -27,6 +28,11 @@ export interface CodeLinesProps {
   numbers?: readonly number[] | undefined
 }
 
+/** Tells the stylesheet that numbers the lines (CodeBlock.module.css) how many come before a part that starts further down. */
+function linesBefore(start: number): CSSProperties | undefined {
+  return start === 0 ? undefined : { '--dsl-code-block-lines-before': start } as CSSProperties
+}
+
 /**
  * Draw a part of a text, in colors once it is in sight.
  * @param props - see {@link CodeLinesProps}.
@@ -50,7 +56,7 @@ export function PlainLines({ text, start, end, numbers }: Omit<CodeLinesProps, '
     return lines.map((line, index) => <NumberedLine key={index} number={numbers[start + index]}>{line}</NumberedLine>)
   }
   return (
-    <pre className={css.plain}><code>{lines.map((line, index) => (
+    <pre className={css.plain} style={linesBefore(start)}><code>{lines.map((line, index) => (
       <Fragment key={index}>{index > 0 && '\n'}<span className="line">{line}</span></Fragment>
     ))}</code></pre>
   )
@@ -69,7 +75,8 @@ function NumberedLines({ text, lang, start, end, numbers }: CodeLinesProps & { n
   const rootRef = useRef<HTMLDivElement>(null)
   const highlighting = useViewportHighlighting(rootRef, lang)
   const loaded = useSyncExternalStore(subscribeGrammarLoaded, grammarLoadCount, grammarLoadCount)
-  const highlighted = useMemo(() => highlighting ? highlightLines(text, lang) : undefined, [highlighting, text, lang, loaded])
+  const { theme } = useCodeTheme()
+  const highlighted = useMemo(() => highlighting ? highlightLines(text, lang, theme) : undefined, [highlighting, text, lang, theme, loaded])
   return (
     <div ref={rootRef}>
       {highlighted === undefined
@@ -88,11 +95,9 @@ function NumberedLines({ text, lang, start, end, numbers }: CodeLinesProps & { n
  * the streaming arm's tree is interchangeable with the settled swap
  * (`tests/streaming-code-block.client.spec.tsx` pins the two arms' parity).
  */
-const SHIKI_PRE_PROPS = {
-  className: `shiki ${CODE_THEME_NAME}`,
-  style: { backgroundColor: CODE_THEME.bg, color: CODE_THEME.fg },
-  tabIndex: 0,
-} as const
+function shikiPreProps({ theme, background, foreground }: DrawnCodeTheme) {
+  return { className: `shiki ${theme}`, style: { backgroundColor: background, color: foreground }, tabIndex: 0 }
+}
 
 /** Completed-line group size; React reconciles groups while the DOM remains line-for-line identical. */
 const STREAMING_LINE_GROUP_SIZE = 32
@@ -122,6 +127,7 @@ function renderLine(line: readonly HighlightSpan[], index: number): ReactNode {
 function SourceLines({ text, lang, streaming = false, start, end }: CodeLinesProps): ReactNode {
   const rootRef = useRef<HTMLDivElement>(null)
   const highlighting = useViewportHighlighting(rootRef, lang)
+  const colors = useCodeTheme()
   // Re-render when a lazy grammar finishes loading, so a fence that showed plain
   // text while its language's grammar imported picks up highlighting. The
   // snapshot value is opaque; only its change across renders drives the memo.
@@ -133,6 +139,7 @@ function SourceLines({ text, lang, streaming = false, start, end }: CodeLinesPro
   const lineCacheRef = useRef<{
     code: string
     lang: string | undefined
+    theme: CodeThemeId
     generation: number
     frame: StreamingHighlightFrame
     groups: ReactNode[]
@@ -150,7 +157,7 @@ function SourceLines({ text, lang, streaming = false, start, end }: CodeLinesPro
     }
     if (!streaming) {
       const previous = lineCacheRef.current
-      if (previous !== null && previous.code === text && previous.lang === lang) {
+      if (previous !== null && previous.code === text && previous.lang === lang && previous.theme === colors.theme) {
         settledRef.current = true
         return previous.body
       }
@@ -165,7 +172,7 @@ function SourceLines({ text, lang, streaming = false, start, end }: CodeLinesPro
       settledRef.current = false
     }
     sessionRef.current ??= new StreamingHighlightSession()
-    const frame = sessionRef.current.updateFrame(text, lang)
+    const frame = sessionRef.current.updateFrame(text, lang, colors.theme)
     if (frame === undefined) {
       lineCacheRef.current = null
       return undefined
@@ -188,16 +195,16 @@ function SourceLines({ text, lang, streaming = false, start, end }: CodeLinesPro
     }
     const tail = frame.tail.map((line, index) => renderLine(line, nextLine + index))
     const tailGroup = <Fragment key={nextLine - pending.length}>{[...pending, ...tail]}</Fragment>
-    const body = <pre {...SHIKI_PRE_PROPS}><code>{groups}{tailGroup}</code></pre>
+    const body = <pre {...shikiPreProps(colors)}><code>{groups}{tailGroup}</code></pre>
     lineCacheRef.current = {
-      code: text, lang, generation: frame.generation, frame, groups, pending, nextLine, body,
+      code: text, lang, theme: colors.theme, generation: frame.generation, frame, groups, pending, nextLine, body,
     }
     return body
-  }, [streaming, highlighting, text, lang, loaded])
+  }, [streaming, highlighting, text, lang, colors, loaded])
   // A streamed fence keeps its tree when it settles; hiding the middle of a long one cuts it from the HTML instead.
   const html = useMemo(
-    () => (highlighting && !streaming ? highlightToHtml(text, lang) : undefined),
-    [streaming, highlighting, text, lang, loaded],
+    () => (highlighting && !streaming ? highlightToHtml(text, lang, colors.theme) : undefined),
+    [streaming, highlighting, text, lang, colors, loaded],
   )
   const total = useMemo(() => text.split('\n').length, [text])
   const isWhole = start === 0 && end === total
@@ -206,5 +213,5 @@ function SourceLines({ text, lang, streaming = false, start, end }: CodeLinesPro
   // shiki's HTML output is a static span tree it generated from `text` (no
   // user HTML passes through), the sanctioned innerHTML consumption path per
   // shiki's own docs.
-  return <div ref={rootRef} dangerouslySetInnerHTML={{ __html: isWhole ? html : htmlLines(html, start, end) }} />
+  return <div ref={rootRef} style={linesBefore(start)} dangerouslySetInnerHTML={{ __html: isWhole ? html : htmlLines(html, start, end) }} />
 }
