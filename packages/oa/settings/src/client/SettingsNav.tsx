@@ -140,6 +140,7 @@ export function SettingsNav({ view, host, closeKeys, t, open, close, toggle, sea
           }}>{row.isExpanded !== undefined && <Icon name={row.isExpanded ? 'lucide/chevron-down' : 'lucide/chevron-right'} size={13} />}</span>}
           {row.icon !== undefined && <span className={css.icon}><Icon name={row.icon} size={16} /></span>}
           <MarkedName label={row.label} query={query} />
+          {row.mark !== undefined && <span className={css.mark} role="img" aria-label={row.mark} title={row.mark} />}
           {isHost && <span className={css.host} title={`${host.name} · ${host.status}`}><HostDot host={host} /><span>{host.name}</span></span>}
         </div>
       })}

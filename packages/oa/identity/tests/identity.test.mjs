@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { configureDesktopEnvironment, desktopIdentity, desktopPaths, initializeDesktopRoot } from '../index.mjs'
+import { configureDesktopEnvironment, desktopIdentity, desktopPaths, desktopUpdateFeedUrl, initializeDesktopRoot } from '../index.mjs'
 
 test('all channels share a product release independent of the package manager', () => {
   const { productVersion } = desktopIdentity()
@@ -11,6 +11,20 @@ test('all channels share a product release independent of the package manager', 
   for (const channel of ['dev', 'alpha', 'beta', 'release']) {
     assert.equal(desktopIdentity(channel, tmpdir()).productVersion, productVersion)
   }
+})
+
+test('each channel and platform reads the release of this line that carries it, never the latest one', () => {
+  const targets = ['mac-arm64', 'mac-x64', 'win-x64']
+  const feeds = ['alpha', 'beta', 'release'].flatMap(channel => targets.map(target => desktopUpdateFeedUrl(channel, target)))
+  assert.equal(new Set(feeds).size, feeds.length)
+  assert.equal(desktopUpdateFeedUrl(undefined, 'mac-arm64'), 'https://github.com/WolffyCode/OpenAtelier/releases/download/openatelier-2.0-alpha-mac-arm64/')
+  for (const feed of feeds) {
+    const tag = new URL(feed).pathname.split('/').at(-2)
+    // The tags of OpenAtelier 1: v1.0.0-beta, index-8, plugin-….
+    assert.match(tag, /^openatelier-2\.0-/u)
+    assert.doesNotMatch(feed, /latest/u)
+  }
+  assert.throws(() => desktopUpdateFeedUrl('preview', 'mac-arm64'))
 })
 
 test('packaged channels isolate data and override inherited Host settings', () => {

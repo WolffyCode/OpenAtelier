@@ -24,6 +24,15 @@ export function SettingsButton({ icon, isPrimary = false, children, ...button }:
 }
 
 /**
+ * Draw a link to a page of the web, which opens in the browser.
+ * @param props - the address and its words.
+ * @returns the link.
+ */
+export function SettingsLink({ href, children }: { readonly href: string; readonly children: string }) {
+  return <a className={css.link} href={href} target="_blank" rel="noreferrer" title={children}>{children}</a>
+}
+
+/**
  * Draw a button that is only words, for what can be done within a line.
  * @param props - the button's own attributes; `ref` for giving it the keyboard.
  * @returns the button.

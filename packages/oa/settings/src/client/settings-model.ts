@@ -34,6 +34,8 @@ export interface SettingsRow {
   readonly holdsCurrent: boolean
   /** It is a page whose name matches what is searched for. */
   readonly isFound: boolean
+  /** What waits on the page; undefined for nothing. */
+  readonly mark?: string
 }
 
 /** One step of the path over a page. */
@@ -54,6 +56,8 @@ export interface SettingsView {
   readonly path: readonly SettingsPathStep[]
   readonly pageId: string
   readonly hostId: HostId
+  /** What waits on any page, for the gear; undefined for nothing. */
+  readonly mark?: string
 }
 
 /** What the model is made from. */
@@ -82,6 +86,7 @@ export class SettingsModel {
   readonly view: HostObservable<SettingsView>
   private readonly shown: SnapshotStore<SettingsView>
   private readonly pages = new Map<string, SettingsPage>()
+  private readonly marks = new Map<string, () => string>()
   private isOpen = false
   private pageId: string = SETTINGS_PAGES.general
   private query = ''
@@ -104,6 +109,22 @@ export class SettingsModel {
     return () => {
       if (this.pages.get(page.id) !== page) return
       this.pages.delete(page.id)
+      this.refresh()
+    }
+  }
+
+  /**
+   * Put a dot on a page and on the gear.
+   * @param pageId - the page; a later mark takes the place of an earlier one.
+   * @param label - what waits there.
+   * @returns take it away again.
+   */
+  mark(pageId: string, label: () => string): () => void {
+    this.marks.set(pageId, label)
+    this.refresh()
+    return () => {
+      if (this.marks.get(pageId) !== label) return
+      this.marks.delete(pageId)
       this.refresh()
     }
   }
@@ -196,9 +217,15 @@ export class SettingsModel {
     return this.childrenOf(page.id)[0] ?? page
   }
 
+  private markOf(pageId: string): Pick<SettingsRow, 'mark'> {
+    const mark = this.marks.get(pageId)
+    return mark === undefined ? {} : { mark: mark() }
+  }
+
   private draw(): SettingsView {
     const current = this.currentPage()
     const top = current === undefined ? undefined : this.topOf(current)
+    const [marked] = this.marks.keys()
     return {
       isOpen: this.isOpen,
       query: this.query,
@@ -206,6 +233,7 @@ export class SettingsModel {
       path: current === undefined || top === undefined ? [] : this.path(current, top),
       pageId: current?.id ?? this.pageId,
       hostId: this.options.hostId,
+      ...marked === undefined ? {} : this.markOf(marked),
     }
   }
 
@@ -223,7 +251,7 @@ export class SettingsModel {
     const isShut = (key: string): boolean => !isSearching && folded.has(key)
     return SETTINGS_GROUPS.flatMap((group) => {
       const tops = this.topPages(group).map(page => ({
-        page, children: this.childrenOf(page.id).filter(child => !isSearching || found.has(child.id)),
+        page, children: this.childrenOf(page.id).filter(child => isSearching ? found.has(child.id) : child.isUnlisted !== true),
       })).filter(({ page, children }) => !isSearching || found.has(page.id) || children.length > 0)
       if (tops.length === 0) return []
       const isGroupShut = isShut(groupKey(group))
@@ -236,15 +264,17 @@ export class SettingsModel {
       return [head, ...tops.flatMap(({ page, children }) => {
         const isPageShut = isShut(pageKey(page.id))
         const holdsShown = top === page && current !== page
+        const isShownListed = children.some(child => child === current)
         const row: SettingsRow = {
           key: pageKey(page.id), pageId: page.id, level: 2, label: page.label(), icon: page.icon,
           ...children.length === 0 ? {} : { isExpanded: !isPageShut },
-          isCurrent: current === page || (isPageShut && holdsShown), holdsCurrent: holdsShown, isFound: found.has(page.id),
+          isCurrent: current === page || (holdsShown && (isPageShut || !isShownListed)), holdsCurrent: holdsShown,
+          isFound: found.has(page.id), ...this.markOf(page.id),
         }
         if (isPageShut) return [row]
         return [row, ...children.map((child): SettingsRow => ({
           key: pageKey(child.id), pageId: child.id, level: 3, label: child.label(),
-          isCurrent: current === child, holdsCurrent: false, isFound: found.has(child.id),
+          isCurrent: current === child, holdsCurrent: false, isFound: found.has(child.id), ...this.markOf(child.id),
         }))]
       })]
     })

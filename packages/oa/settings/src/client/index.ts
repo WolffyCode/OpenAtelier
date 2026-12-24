@@ -71,6 +71,7 @@ export function apply(ctx: Context): void {
     const service: SettingsPanelService = {
       open: (pageId) => { model.open(pageId) },
       registerPage: page => model.register(page),
+      markPage: (pageId, label) => model.mark(pageId, label),
     }
     const open = () => { model.open() }
     let focusSearchField: (() => void) | undefined
@@ -100,7 +101,7 @@ export function apply(ctx: Context): void {
     }, SettingsOverlay))
     yield ctx.slots.inject(BAR_BUTTON_SLOT, () => ctx.slots.register({
       name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.settings, locale: SETTINGS_LOCALE,
-      inject: () => ({ open, hooks: { shortcutCatalog: ctx.shortcuts.catalog } }),
+      inject: () => ({ open, hooks: { shortcutCatalog: ctx.shortcuts.catalog, view: model.view } }),
     }, Gear))
     // The shell lists the gear where its own drawing does not go: its 「⋯」 menu and 「栏里放什么…」 (S11 1.9).
     yield ctx.inject(['barButtons'], (scope) => {

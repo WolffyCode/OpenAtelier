@@ -4,6 +4,7 @@
  * plugin.
  * @module @openatelier/component-terminal/client/contract
  */
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { CardId, ComponentId } from '@openatelier/canvas/client/contract'
 import type { WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
@@ -176,6 +177,10 @@ export interface TerminalService {
    *   the following would not be told.
    */
   subscribe(id: TerminalId, listener: () => void): () => void
+  /**
+   * The terminals this window knows whose shell is alive: those of every canvas shown since the window opened.
+   */
+  readonly running: HostObservable<readonly TerminalSnapshot[]>
   /**
    * End a terminal's process and close its tab.
    * @param id - the terminal.
