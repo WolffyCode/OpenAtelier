@@ -128,7 +128,7 @@ function overlay(home: string, scripted: boolean, plugins: readonly PluginRow[] 
             ctx.settingsPanel.open(id)
           },
           carry:({plugin,server,instructions})=>new Promise((resolve,reject)=>{
-            ctx.inject(['remote.oaAgentExtensions','hosts'],scope=>{
+            ctx.inject(['remote','remote.oaAgentExtensions','hosts'],scope=>{
               const library=scope.remote.oaAgentExtensions,host=scope.hosts.local
               const done=result=>{if(!result.ok) throw new Error(result.error.message);return result.value}
               const add=async()=>{
