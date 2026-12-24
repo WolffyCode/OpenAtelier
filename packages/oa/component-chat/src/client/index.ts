@@ -105,6 +105,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   const service: ChatComponentService = {
     sessionsOnCanvas: sessions.sessionsOnCanvas,
     switchWorkspace: sessions.switchWorkspace.bind(sessions),
+    reuseUnwritten: sessions.reuseUnwritten.bind(sessions),
     registerTargetType: definition => targets.register(definition),
     registerContentProvider(provider) {
       if (providers.getSnapshot().some(item => item.id === provider.id)) {

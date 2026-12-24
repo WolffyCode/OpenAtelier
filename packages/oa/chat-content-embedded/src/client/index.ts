@@ -47,6 +47,7 @@ export function apply(ctx: Context): void {
     const binding = bindingOf(target)
     return binding === undefined ? undefined : ctx.conversation.input.for(binding.ctx)
   }
+  const carrySettings = settingsCarrier(composers, translate)
   const provider: ChatContentProvider = {
     id: 'dsh-session',
     resolve: (target, host) => Promise.resolve(claim(target, host)),
@@ -61,6 +62,11 @@ export function apply(ctx: Context): void {
       // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
       return target.type === 'session' ? composers.reset(toDshSessionId(target.session)) : Promise.resolve(true)
     },
+    isUnwritten: (target) => {
+      const draft = inputOf(target)?.state.getSnapshot()
+      return draft?.phase === 'plain' && draft.draft.trim() === '' && draft.attachmentIds.length === 0
+    },
+    carrySettings,
     canAttach: target => inputOf(target)?.canInsertReferences() ?? false,
     attach: (target, _host, references) => inputOf(target)?.addReferences(references) ?? false,
     quote: (target, _host, { path, lines, text, label }) =>
@@ -76,7 +82,7 @@ export function apply(ctx: Context): void {
       lock: session => composers.lockForDirectory(session, translate('changingDirectory')),
       words: { busy: () => translate('directoryBusy'), changing: () => translate('changingDirectory'), tooLong: () => translate('directoryTooLong') },
     } satisfies DirectoryLock,
-    carrySettings: settingsCarrier(composers, translate),
+    carrySettings,
   }
   ctx.effect(() => ctx.slots.inject(CHAT_CONTENT_SLOT, () => ctx.slots.register({
     name: CHAT_CONTENT_SLOT, key: provider.id, inject: () => input,
