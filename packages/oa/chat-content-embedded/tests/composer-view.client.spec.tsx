@@ -64,7 +64,7 @@ it('keeps DSH\'s view for an occurrence that is not embedded, even inside a card
   expect(opened).not.toHaveBeenCalled()
 })
 
-const away: Snapshot['clis'][number] = { id: 'claude-code', label: 'Claude', isSelected: false, isDisabled: true, isWarning: false, problem: '连不上' }
+const away: Snapshot['clis'][number] = { id: 'claude-code', label: 'Claude', isSelected: false, isDisabled: true, problem: '连不上' }
 
 it('forgets a failed check once every CLI can be used', () => {
   const { problem: _, ...back } = away

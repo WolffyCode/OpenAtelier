@@ -46,12 +46,15 @@ function setup(suppliers: AgentEntry['suppliers'] = []) {
 
 beforeEach(() => { localStorage.clear() })
 
-it('keeps the draft and explains a missing connection key before starting a session', async () => {
+it('asks the Host about the key at each send, keeps the draft while there is none and starts once there is', async () => {
   const supplierId = brandString<SupplierId>('relay')
-  const { drafts, send, beginSubmission } = setup([{ id: supplierId, label: 'Relay', official: false, status: 'unavailable', problem: 'key-missing', models: [] }])
+  const { drafts, conversation, send } = setup([{ id: supplierId, label: 'Relay', official: false, status: 'ready', problem: 'key-missing', models: [] }])
   drafts.choose(draft, { ...choice, supplierId })
-  expect(await send()).toMatchObject({ kind: 'error', text: expect.stringContaining('key') as string })
-  expect(beginSubmission).not.toHaveBeenCalled()
+  conversation.create.mockReturnValueOnce(refused('oa/login-required'))
+  expect(await send()).toEqual({ kind: 'error', text: expect.stringContaining('No key is stored') as string, until: 'seen' })
+  expect(drafts.choices.getSnapshot().has(draft)).toBe(true)
+  conversation.create.mockReturnValueOnce(succeeded(ref))
+  expect(await send()).toEqual({ kind: 'success' })
 })
 
 it('makes the Session with the first message, shows it in place of the draft and sends from there', async () => {

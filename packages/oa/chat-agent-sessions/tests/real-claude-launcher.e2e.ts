@@ -57,8 +57,7 @@ exec '${join(prepared.home, 'claude-bin', 'claude')}' "$@"
   await card.locator('[data-model-picker]').click()
   await card.getByRole('menuitemradio', { name: 'Claude' }).click({ timeout: HOST_MS })
   const work = card.getByRole('menuitemradio', { name: /Work/u })
-  await expect.poll(() => work.getAttribute('title'), { timeout: HOST_MS }).toContain('Its command did not answer')
-  await card.getByText('Its command did not answer', { exact: false }).waitFor()
+  await work.waitFor({ timeout: HOST_MS })
   const checks = () => existsSync(files.log) ? readFileSync(files.log, 'utf8').split('\n').filter(line => line === '--version').length : 0
   const mend = () => { rmSync(files.broken) }
   /** Starts on the connection although it is broken, with a message. */
@@ -73,20 +72,23 @@ exec '${join(prepared.home, 'claude-bin', 'claude')}' "$@"
   return { page, fake, card, work, checks, mend, send, shoot }
 }
 
-it.skipIf(!isEnabled)('has a command looked at again by the refresh, and by opening the picker once it was mended', { timeout: 5 * TURN_MS }, async () => {
-  const { page, card, work, checks, mend, shoot } = await openBroken()
+it.skipIf(!isEnabled)('tells why a command does not work in the conversation alone', { timeout: 5 * TURN_MS }, async () => {
+  const { card, send, shoot } = await openBroken()
+  await expect.poll(() => card.locator('[data-list=supplier]').innerText()).toBe('Work')
   await shoot('broken')
-  const before = checks()
-  await card.getByRole('button', { name: 'Check again' }).click()
-  await expect.poll(checks, { timeout: TURN_MS }).toBeGreaterThan(before)
-  await expect.poll(() => work.getAttribute('title')).toContain('Its command did not answer')
-  await work.click()
-  await card.getByRole('menuitemradio', { name: 'Fake model' }).click()
+  await send('Say hello')
+  await card.locator('[data-conversation-scroll]').getByText('the device key was not found').first().waitFor({ timeout: TURN_MS })
+  expect(await card.locator('[data-model-picker] b').getAttribute('data-failed')).toBe('false')
+})
+
+it.skipIf(!isEnabled)('has a command looked at again by opening the picker until it is in order', { timeout: 5 * TURN_MS }, async () => {
+  const { page, card, checks, mend } = await openBroken()
+  await expect.poll(checks, { timeout: TURN_MS }).toBeGreaterThan(0)
   await page.keyboard.press('Escape')
   mend()
+  const before = checks()
   await card.locator('[data-model-picker]').click()
-  await expect.poll(() => work.getAttribute('title'), { timeout: TURN_MS }).not.toContain('Its command did not answer')
-  await shoot('mended')
+  await expect.poll(checks, { timeout: TURN_MS }).toBeGreaterThan(before)
   // Found in order, it is not asked each time.
   const settled = checks()
   await page.keyboard.press('Escape')
@@ -102,10 +104,9 @@ it.skipIf(!isEnabled)('sends over a command that was mended since it was looked 
   mend()
   await send('Say hello')
   await card.locator('[data-conversation-scroll]').getByText(/^ok$/u).waitFor({ timeout: TURN_MS })
-  // The model button names the current connection; the model name shows a remaining failure.
+  // The model button names the current connection.
   await page.keyboard.press('Meta+Shift+Enter')
   await expect.poll(() => supplier.getAttribute('title'), { timeout: TURN_MS }).toContain('Work')
-  await expect.poll(() => supplier.locator('b').getAttribute('data-failed'), { timeout: TURN_MS }).toBe('false')
   await shoot('sent')
 })
 

@@ -18,12 +18,15 @@ function itemOf(entry: { id: string; name: string; description?: string }): Item
 /** The catalog default and the Session selection may differ. */
 export type Routes = Pick<ModelCatalog, 'groups' | 'failures'> & Partial<Pick<ModelCatalog, 'default'>>
 
-function suppliersOf(routes: Routes): SupplierEntry[] {
+/** The models each connection listed last, shown while it cannot list them. */
+export type LastListed = Map<string, SupplierEntry>
+
+function suppliersOf(routes: Routes, lastListed: LastListed): SupplierEntry[] {
   const suppliers = routes.groups.map((group): SupplierEntry => {
     let defaultModelId = group.models[0]?.id
     if (routes.default?.provider === group.id) defaultModelId = routes.default.model
     return {
-      ...itemOf(group), official: false, status: 'ready',
+      ...itemOf(group), official: false,
       ...defaultModelId ? { defaultModelId } : {},
       models: group.models.map((model) => {
         const reasoning = model.reasoning
@@ -35,8 +38,9 @@ function suppliersOf(routes: Routes): SupplierEntry[] {
       }),
     }
   })
+  for (const supplier of suppliers) lastListed.set(supplier.id, supplier)
   for (const failure of routes.failures) {
-    suppliers.push({ ...itemOf(failure), official: false, status: 'unavailable', problem: failure.message, models: [] })
+    suppliers.push({ models: [], ...lastListed.get(failure.id), ...itemOf(failure), official: false })
   }
   return suppliers
 }
@@ -45,10 +49,11 @@ function suppliersOf(routes: Routes): SupplierEntry[] {
  * Describe the agent DSH runs itself from its live routes.
  * @param agent - how the Host lists it.
  * @param routes - model groups and failed connections.
+ * @param lastListed - what earlier calls found, brought up to date by this one.
  * @param permissions - available permission options.
- * @returns the agent with every live connection.
+ * @returns the agent with every connection.
  */
-export function embeddedCli({ id, label, icon }: Item, routes: Routes, permissions?: PermissionCatalog): Cli {
+export function embeddedCli({ id, label, icon }: Item, routes: Routes, lastListed: LastListed, permissions?: PermissionCatalog): Cli {
   const modes: Mode[] = (permissions?.options ?? []).map((option) => {
     const level = levels.get(option.value)
     return {
@@ -58,9 +63,9 @@ export function embeddedCli({ id, label, icon }: Item, routes: Routes, permissio
       requiresConfirmation: option.value === FULL_ACCESS || option.value === AUTO_REVIEW,
     }
   })
-  const connections = suppliersOf(routes)
+  const connections = suppliersOf(routes, lastListed)
   const ready = connections.some(provider => provider.models.length > 0)
-  const problem = connections[0]?.problem
+  const problem = routes.failures[0]?.message
   return resolveCli({
     id, label, ...icon === undefined ? {} : { icon }, availability: ready ? 'ready' : 'unavailable', login: 'not-applicable',
     ...ready || problem === undefined ? {} : { detail: problem },

@@ -40,7 +40,7 @@ it('keeps nothing of a message that arrived or was refused', async () => {
   conversation.send.mockReturnValueOnce(receipt('accepted'))
   expect(await send('r1', 'hello')).toEqual({ ok: true, value: 'm1' })
   conversation.send.mockReturnValueOnce(refused('oa/login-required'))
-  expect(await send('r2', 'hello')).toMatchObject({ ok: false, error: { message: 'This CLI is not signed in. Sign in from a terminal' } })
+  expect(await send('r2', 'hello')).toMatchObject({ ok: false, error: { message: 'No key is stored for this model provider. Add it and send again, or choose another one' } })
   expect(told()).toBeUndefined()
   expect(conversation.reconcile).not.toHaveBeenCalled()
   expect(localStorage).toHaveLength(0)
@@ -97,7 +97,7 @@ it('sends the same text again under its first id, and holds a different one back
   expect(sentAs()).toEqual(['r1'])
   // Refusing this try says nothing about the first one.
   conversation.send.mockReturnValueOnce(refused('oa/login-required'))
-  expect(await send('r3', 'hello')).toMatchObject({ ok: false, error: { message: 'This CLI is not signed in. Sign in from a terminal' } })
+  expect(await send('r3', 'hello')).toMatchObject({ ok: false, error: { message: 'No key is stored for this model provider. Add it and send again, or choose another one' } })
   expect(told()?.unsettled?.operationId).toBe('r1')
   conversation.send.mockReturnValueOnce(receipt('accepted'))
   expect(await send('r4', 'hello')).toMatchObject({ ok: true })

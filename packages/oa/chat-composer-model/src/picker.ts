@@ -26,7 +26,7 @@ function row(item: Item, selected?: string): Row {
     id: item.id, label: item.label, isSelected,
     ...item.icon ? { icon: item.icon } : {},
     ...item.detail ? { detail: item.detail } : {},
-    isDisabled: false, isWarning: false,
+    isDisabled: false,
   }
 }
 
@@ -41,12 +41,12 @@ export function roster(facts: Browse, path: Choice | null) {
     ...row(cli, path?.cliId),
     isDisabled: !usable(cli) || (!facts.draft && !facts.canSwitch && cli.id !== facts.current?.cliId),
     ...cli.availability === 'not-connected' ? { notConnected: true as const } : {},
-    isWarning: cli.login === 'unknown', ...cli.detail ? { problem: cli.detail } : {},
+    ...cli.detail ? { problem: cli.detail } : {},
   }))
 }
 
 function visibleSuppliers(cli: Cli, showsOfficial: boolean, facts: Browse) {
-  if (showsOfficial || !cli.suppliers.some(entry => !entry.official && entry.status !== 'unavailable')) return cli.suppliers
+  if (showsOfficial || cli.suppliers.every(entry => entry.official)) return cli.suppliers
   const current = facts.current
   return cli.suppliers.filter(entry => !entry.official ||
     (current?.cliId === cli.id && current.supplierId === entry.id))
@@ -71,11 +71,7 @@ export function pickerOf(cursor: Cursor, facts: Browse): Picker {
   const sameSupplier = sameCli && active.supplierId === path.supplierId
   const rows = {
     cli: roster(facts, path),
-    supplier: visible.map(entry => ({
-      ...row(entry, path.supplierId),
-      ...entry.problem ? { problem: entry.problem, detail: entry.problem } : {},
-      official: entry.official, isDisabled: entry.status === 'unavailable', isWarning: entry.status === 'warning',
-    })),
+    supplier: visible.map(entry => ({ ...row(entry, path.supplierId), official: entry.official })),
     model: (supplier?.models ?? []).map(item => row(item, path.modelId)),
     strength: (model?.strengths ?? []).map(item => row(item, path.strengthId)),
   }

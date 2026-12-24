@@ -14,6 +14,7 @@ const context: TranscriptContext = {
     'login-required': 'Sign in', 'key-refused': 'Check the key', 'rate-limited': 'Wait', 'usage-limit': 'Used up', 'service-error': 'Service', timeout: 'Slow',
     disconnected: 'Lost', 'context-full': 'Full', 'turn-failed': '',
   },
+  unexplained: { afterWords: 'See above', alone: 'No reason came' },
   retried: 'tried again',
   compaction: { running: 'compacting', done: 'compacted', stopped: 'left', failed: 'failed', sizes: (before, after) => `${String(before)}>${String(after)}` },
   requestOf: message => message === 'sent-here' ? request : undefined,
@@ -268,6 +269,16 @@ describe('a live change', () => {
     failed.upsert(user('go'))
     expect(failed.upsert(row('error', { kind: 'error', code: 'turn-failed', message: 'No quota' }))?.at(-1))
       .toMatchObject({ event: { type: 'turn/end', data: { reason: { kind: 'error', error: { message: '', original: 'No quota', isOriginalOpen: true } } } } })
+    // A subagent's failure comes without a reason: its last words tell it, when it had any.
+    const endOf = (last: Row) => {
+      const silent = live()
+      silent.upsert(user('go'))
+      silent.upsert(last)
+      return silent.upsert(row('error', { kind: 'error', code: 'turn-failed', message: '' }))?.at(-1)
+    }
+    const saying = (message: string) => ({ event: { type: 'turn/end', data: { reason: { kind: 'error', error: { message } } } } })
+    expect(endOf(text('API Error: 503'))).toMatchObject(saying('See above'))
+    expect(endOf(command('completed'))).toMatchObject(saying('No reason came'))
     // One that comes when its turn is over is still said, in a turn of its own.
     const late = live()
     late.state({ turn: { id: brandString<TurnId>('turn') } })

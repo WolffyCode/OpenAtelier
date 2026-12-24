@@ -23,7 +23,7 @@ const [cliRows = 0, supplierRows = 0, modelRows = 0, strengthRows = 0, steadyWid
 const rowsOf = (count: number): Row[] => items(Array.from({ length: count }, (_, index) => 'Row ' + String(index + 1)))
 const unavailable = scene === '11'
 const items = (names: string[], selected = 0): Row[] => names.map((label, index) => ({
-  id: label, label, isDisabled: false, isWarning: false, isSelected: selected === index,
+  id: label, label, isDisabled: false, isSelected: selected === index,
 }))
 const strengths = sample ? items(['low', 'medium', 'high', 'xhigh', 'max'], 2) : items(['off', 'low', 'medium', 'high', 'xhigh', 'max'], 5)
 const cli = items(['DeepSeek', 'Claude', 'Codex', ...long ? ['Aider', 'OpenCode', 'Pi', '开发工作室的命令行工具', '其他'] : []], 1)
@@ -32,14 +32,12 @@ const suppliers = sample ? items(['Alpha Studio', 'Claude Relay', 'Model Lab', '
 const models = sample ? items(['Opus 5.6', 'Sonnet 5.6', 'Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5']) : items(['Opus 5.5', 'GLM 5.4 (1M)', 'Sonnet', 'Haiku'], 1)
 const choice = { cliId: 'Claude', supplierId: 'GLM', modelId: 'GLM 5.4 (1M)' }
 const modes = items(['仅可查看', '工作区内修改', '完全访问'], 1).map((row, i) => ({ ...row, dangerous: i === 2, requiresConfirmation: i === 2 }))
-const warning = scene === '11'
-const kind = warning ? 'warning' : 'custom'
 const loading = scene === '12'
 const empty = scene === '12-empty'
 const pickerOpen = steady !== undefined || ['07', '08', '10', '11', '19', '20'].includes(scene)
 const chosen: Snapshot['chosen'] = {
   cli: { label: long ? '工作室自定义的命令行工具' : 'Claude', id: 'Claude', icon: 'claude', isDisabled: false },
-  supplier: { label: long ? '团队内部模型提供方的超长配置名称' : 'GLM (OpenCodeBay)', id: 'GLM', kind: scene === '11-missing' ? 'missing' : kind, isOfficial: false },
+  supplier: { label: long ? '团队内部模型提供方的超长配置名称' : 'GLM (OpenCodeBay)', id: 'GLM', kind: scene === '11-missing' ? 'missing' : 'custom', isOfficial: false },
   model: { label: sample ? 'Opus 5.6' : 'GLM 5.4 (1M)', id: 'model' },
   mode: modes[sample ? 2 : 1] ?? null, level: sample ? 2 : 5, strengths, isModelLoading: scene === '12-model',
 }
@@ -49,7 +47,7 @@ const picker: NonNullable<Snapshot['picker']> = {
   rows: {
     cli: cli.map((row, i) => ({ ...row, icon: ['bot', 'claude', 'codex'][i] ?? 'bot', isDisabled: !sample && i === 2, ...unavailable && i === 2 ? { problem: '未安装' } : {} })),
     supplier: suppliers.map((row, index) => ({
-      ...row, detail: index === 0 ? '用它自己的登录' : '配置的模型连接', isWarning: warning && index === 1,
+      ...row, detail: index === 0 ? '用它自己的登录' : '配置的模型连接',
       isSelected: index === (sample || scene === '08' ? 0 : 1),
     })),
     model: scene === '10' ? models.filter(row => row.label.includes('GLM')) : models, strength: strengths,

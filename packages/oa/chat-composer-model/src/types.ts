@@ -8,8 +8,6 @@ export type ModelChoice = Item & { readonly strengths?: readonly Item[]; readonl
 /** One configured connection and its own model namespace. */
 export type SupplierEntry = Item & {
   readonly official: boolean
-  readonly status: 'ready' | 'warning' | 'unavailable'
-  readonly problem?: string
   readonly models: readonly ModelChoice[]
   readonly defaultModelId?: string
 }
@@ -33,7 +31,6 @@ export type Item = { readonly id: string; readonly label: string; readonly detai
 export type Row = Item & {
   readonly isSelected: boolean
   readonly isDisabled: boolean
-  readonly isWarning: boolean
   readonly notConnected?: true
   readonly problem?: string
   readonly official?: boolean
@@ -53,8 +50,7 @@ export type Mode = Item & {
 export type Chosen = {
   readonly cli: Item & { readonly isDisabled: boolean; readonly problem?: string }
   readonly supplier: Item & {
-    readonly problem?: string
-    readonly kind: 'official' | 'custom' | 'warning' | 'missing'
+    readonly kind: 'official' | 'custom' | 'missing'
     /** The CLI's own account, whatever its state. */
     readonly isOfficial: boolean
   }

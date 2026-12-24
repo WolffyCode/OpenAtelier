@@ -105,7 +105,7 @@ export function agentEntry(
   const suppliers = supplierEntries(agent, snapshot, login, check.suppliers)
   // Offered once the account's check is done, so what it finds is told before the first message. It holds nothing back: without
   // a sign-in the agent may still run, as on a key of its settings. A connection with its own key does not wait for the check.
-  const isSupplied = suppliers.some(({ official, status }) => !official && status === 'ready')
+  const isSupplied = suppliers.some(({ official, problem }) => !official && problem !== 'key-missing')
   const isUsable = availability === 'ready' && (login !== 'checking' || isSupplied)
   // Creation needs a model to offer. Sending to an existing Session does not.
   const offered = usable(agent, suppliers.length > 0)

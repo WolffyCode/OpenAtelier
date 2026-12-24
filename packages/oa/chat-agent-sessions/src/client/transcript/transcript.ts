@@ -59,6 +59,8 @@ export interface TranscriptContext {
   readonly compaction: CompactionWords
   /** Said for a failed turn, by what it came from. */
   readonly failures: Readonly<Record<TurnFailureCode, string>>
+  /** For a failure that came without a reason: where to look, with something said just before it and without. */
+  readonly unexplained: { readonly afterWords: string; readonly alone: string }
   /** Said where a model request failed and was made again. */
   readonly retried: string
   /** What changed after the turn of a message, such as the model, each said as a line across the conversation. */
@@ -125,8 +127,17 @@ const TOLD_BY_AGENT: ReadonlySet<TurnFailureCode> = new Set(['usage-limit', 'tur
 /** Failures that say the agent's sign-in or key was not taken. */
 const SIGN_IN_FAILURES: ReadonlySet<TurnFailureCode> = new Set(['login-required', 'key-refused'])
 
-/** @returns the failure in the user's words, with the agent's own beside them for the failure row to keep (ui-chat DisplayFailure). */
-function failureOf({ code, message }: Extract<ConversationItem, { kind: 'error' }>, { failures }: TranscriptContext) {
+/**
+ * @param item - the failure.
+ * @param context - our words for it.
+ * @param isAfterWords - the last thing before it is something the agent said.
+ * @returns the failure in the user's words, with the agent's own beside them for the failure row to keep (ui-chat DisplayFailure).
+ */
+function failureOf(
+  { code, message }: Extract<ConversationItem, { kind: 'error' }>, { failures, unexplained }: TranscriptContext, isAfterWords: boolean,
+) {
+  // Its code would say no more to the user than that it failed.
+  if (message === '') return { message: isAfterWords ? unexplained.afterWords : unexplained.alone, code: '' }
   return { message: failures[code], code, original: message, ...TOLD_BY_AGENT.has(code) ? { isOriginalOpen: true } : {} }
 }
 
@@ -257,7 +268,7 @@ export class RowTranscript {
         // Said after its turn was closed, it opens one more: a failure is never left out.
         if (this.closedTurn === row.turn) this.closedTurn = undefined
         this.enterTurn(row)
-        this.endTurn({ kind: 'error', error: failureOf(item, this.context) })
+        this.endTurn({ kind: 'error', error: failureOf(item, this.context, this.attempt?.kind === 'text') })
         if (SIGN_IN_FAILURES.has(item.code)) this.answered = undefined
         return true
       case 'permission':

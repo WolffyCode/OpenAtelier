@@ -24,7 +24,7 @@ import { EndingActions, GoOnWriting, type EndingAction, type EndingActionsInject
 import { ownCommands } from './directory/actions.ts'
 import { AgentDrafts } from './directory/drafts.ts'
 import { follow } from './directory/follow.ts'
-import { explained, problemOf, supplierProblemOf } from './errors.ts'
+import { explained, problemOf } from './errors.ts'
 import { ExtensionsSection, type ExtensionsInjected } from './extensions/ExtensionsSection.tsx'
 import { extensionDictionaries, EXTENSIONS_NS } from './extensions/locales.ts'
 import { modeDictionaries, MODES_NS } from './modes/locales.ts'
@@ -357,7 +357,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     scope.provide('agentSessions', {
       agents, problemOf: agent => problemOf(agent, translate), modeWords: mode => modeWords(mode, translateMode),
       switchWords: option => switchWords(option, translateSwitch),
-      supplierProblemOf: supplier => supplierProblemOf(supplier, translate), sessions: sessions.entries, choices: drafts.choices,
+      sessions: sessions.entries, choices: drafts.choices,
       planReviews: requests.planReviews,
       offers: drafts.offers.current, look: (draft) => { drafts.offers.look(draft) },
       lookAgain: (draft) => { drafts.offers.lookAgain(draft) },

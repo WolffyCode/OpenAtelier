@@ -8,6 +8,7 @@ import { agentSource } from './agent-source.ts'
 import { Recall } from './catalog.ts'
 import { carrySettings, resetSettings, type LostSetting } from './carry.ts'
 import { pickerCommands } from './commands.ts'
+import type { LastListed } from './dsh-catalog.ts'
 import { dshSource } from './dsh-source.ts'
 import { ComposerSession } from './session.ts'
 import type { ComposerModel } from './types.ts'
@@ -47,6 +48,7 @@ export interface ComposerRegistry {
 export function createComposerRegistry(ctx: Context): ComposerRegistry {
   const sessions = new Map<SessionBinding, ComposerSession>()
   const recall = new Recall()
+  const lastListed: LastListed = new Map()
   /** The composer last mounted for a conversation, where a command's list opens. */
   const surfaces = new Map<SessionId, Surface>()
   const stopCommands = pickerCommands(ctx.agentSessions, id => surfaces.get(id))
@@ -57,7 +59,7 @@ export function createComposerRegistry(ctx: Context): ComposerRegistry {
       let session = sessions.get(binding)
       if (!session) {
         const isAgentSession = ctx.agentSessions.sessions.getSnapshot().has(binding.sessionId)
-        session = new ComposerSession(isAgentSession ? agentSource(ctx, binding) : dshSource(ctx, binding), recall)
+        session = new ComposerSession(isAgentSession ? agentSource(ctx, binding) : dshSource(ctx, binding, lastListed), recall)
         sessions.set(binding, session)
         binding.ctx.effect(() => () => {
           sessions.get(binding)?.dispose()

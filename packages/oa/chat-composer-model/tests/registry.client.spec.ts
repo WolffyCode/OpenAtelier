@@ -62,7 +62,7 @@ function setup(blank = false) {
       look: () => {},
       lookAgain: () => {},
       onCommand: () => () => {}, limits: async () => undefined,
-      problemOf, supplierProblemOf: () => undefined, modeWords, switchWords: () => undefined, refresh: async () => {}, recheck: () => {} },
+      problemOf, modeWords, switchWords: () => undefined, refresh: async () => {}, recheck: () => {} },
     permissionOptions: { subscribe: on, read: () => [] },
     modelDirectories: { directoryFor },
     conversation: {

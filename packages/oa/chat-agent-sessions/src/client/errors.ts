@@ -7,7 +7,7 @@ const EXPLAINED: Readonly<Record<string, AgentSessionsKey>> = {
   'oa/invalid': 'error.invalid', 'oa/unsupported': 'error.unsupported', 'oa/offline': 'error.offline',
   'oa/not-found': 'error.notFound', 'oa/conflict': 'error.conflict', 'oa/stale': 'error.stale', 'oa/busy': 'error.busy',
   'oa/message-first': 'error.messageFirst', 'oa/goal-running': 'error.goalRunning',
-  'oa/login-required': 'error.login', 'oa/unknown-result': 'error.unknownResult', 'oa/storage': 'error.storage', 'oa/timeout': 'error.timeout',
+  'oa/login-required': 'error.keyMissing', 'oa/unknown-result': 'error.unknownResult', 'oa/storage': 'error.storage', 'oa/timeout': 'error.timeout',
 }
 
 /**
@@ -77,21 +77,4 @@ export function problemOf({ availability, unreachable, detail }: AgentEntry, tra
   if (availability === 'ready') return undefined
   if (availability === 'unreachable' && unreachable !== undefined) return translate(`agent.unreachable.${unreachable}`)
   return detail ?? translate(UNAVAILABLE[availability])
-}
-
-type Supplier = AgentEntry['suppliers'][number]
-
-const SUPPLIER_PROBLEMS: Readonly<Record<NonNullable<Supplier['problem']>, AgentSessionsKey>> = {
-  'signed-out': 'supplier.signedOut', 'key-missing': 'supplier.keyMissing',
-  'command-failed': 'supplier.commandFailed', 'directory-mismatch': 'supplier.directoryMismatch',
-}
-
-/**
- * Say why a connection of an agent cannot be used.
- * @param supplier - what the Host reports.
- * @param translate - copy of this package.
- * @returns the reason, or undefined when nothing is wrong with it.
- */
-export function supplierProblemOf({ problem }: Supplier, translate: Translate): string | undefined {
-  return problem === undefined ? undefined : translate(SUPPLIER_PROBLEMS[problem])
 }

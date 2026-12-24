@@ -203,7 +203,7 @@ export class Delegation {
     const thought = config.find(option => option.category === 'thought_level')
     const inheritLevel = inherits && modelId === parent.modelId && thought?.type === 'select'
     const strength = input.strengthId ?? (inheritLevel ? thought.currentValue : model?.defaultStrengthId)
-    if (!supplier || supplier.problem === 'signed-out' || supplier.status !== 'ready' || !model
+    if (!supplier || supplier.problem === 'signed-out' || supplier.problem === 'key-missing' || supplier.status !== 'ready' || !model
       || (strength && !model.strengths.some(choice => choice.id === strength))) {
       failed(`Unavailable connection, model or strength. Choices: ${JSON.stringify(available([target]))}`)
     }

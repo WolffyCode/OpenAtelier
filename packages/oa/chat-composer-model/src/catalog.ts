@@ -11,7 +11,7 @@ export type Cli = AgentEntry & { readonly suppliers: readonly SupplierEntry[] }
  */
 export function resolveCli(agent: AgentEntry): Cli {
   const suppliers: readonly SupplierEntry[] = agent.suppliers ?? [
-    { id: agent.id, label: agent.label, official: true, status: 'ready', models: agent.models },
+    { id: agent.id, label: agent.label, official: true, models: agent.models },
   ]
   return { ...agent, suppliers: suppliers.toSorted((left, right) => Number(right.official) - Number(left.official)) }
 }
@@ -69,13 +69,11 @@ export class Recall {
 
   restore(host: string, cli: Cli, supplierId?: string): Choice | null {
     const standard = supplierId === undefined ? cli.suppliers.find(entry => entry.id === cli.defaultSupplierId) : undefined
-    // Taken with whatever is wrong with it, which then shows: another one would run on another account unnoticed.
+    // Taken whether or not it works, which the conversation tells: another one would run on another account unnoticed.
     if (standard) return this.starting(cli, standard)
-    const usableSuppliers = cli.suppliers.filter(entry => entry.status !== 'unavailable')
     const remembered = this.choices.get(JSON.stringify([host, cli.id]))
     const wanted = supplierId ?? remembered?.supplierId
-    const supplier = usableSuppliers.find(entry => entry.id === wanted)
-      ?? usableSuppliers.find(entry => entry.status === 'ready') ?? usableSuppliers[0]
+    const supplier = cli.suppliers.find(entry => entry.id === wanted) ?? cli.suppliers[0]
     if (!supplier) return null
     return this.starting(cli, supplier, this.choices.get(JSON.stringify([host, cli.id, supplier.id])))
   }
@@ -110,7 +108,6 @@ export function chosenOf(clis: readonly Cli[], choice: Choice | null, loading: b
   const { cli, supplier, model } = resolvePath(clis, choice)
   let kind: Chosen['supplier']['kind'] = 'custom'
   if (!supplier) kind = loading ? 'official' : 'missing'
-  else if (supplier.status !== 'ready') kind = 'warning'
   else if (supplier.official) kind = 'official'
   const strengths = model?.strengths ?? []
   // The model's default is not claimed for a conversation that reports no strength: it may run with another one.
@@ -122,8 +119,7 @@ export function chosenOf(clis: readonly Cli[], choice: Choice | null, loading: b
       ...cli ?? { id: choice.cliId, label: choice.cliId },
       isDisabled: !cli || !usable(cli), ...cli?.detail ? { problem: cli.detail } : {},
     },
-    supplier: { id: choice.supplierId, label: supplier?.label ?? '', kind, isOfficial: supplier?.official === true,
-      ...supplier?.problem ? { problem: supplier.problem } : {} },
+    supplier: { id: choice.supplierId, label: supplier?.label ?? '', kind, isOfficial: supplier?.official === true },
     model: selected, isModelLoading: loading && !model, strengths, level,
     mode: cli?.modes.find(mode => mode.id === choice.modeId) ?? null,
   }

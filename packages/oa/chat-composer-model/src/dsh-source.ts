@@ -9,7 +9,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-permission-presets/client'
 import type {} from '@openatelier/chat-agent-sessions/client/service'
 import { agentChoiceOf, agentCli, pickedChoice } from './agent-catalog.ts'
 import { Recall, usable } from './catalog.ts'
-import { activeChoice, embeddedCli, type Routes } from './dsh-catalog.ts'
+import { activeChoice, embeddedCli, type LastListed, type Routes } from './dsh-catalog.ts'
 import { DshSessionSettings } from './dsh-settings.ts'
 import type { Meter } from './projections.ts'
 import type { Source } from './session.ts'
@@ -27,9 +27,10 @@ const DIRECTORY_ABSENT = { id: 'dsh', label: 'DSH', icon: 'bot' }
  * Drive a conversation DSH runs itself, and a blank one until its first message: that one may still go to any agent.
  * @param ctx - embedded chat plugin scope.
  * @param binding - retained Session.
+ * @param lastListed - models the connections of DSH listed, shared by every conversation.
  * @returns the source of its composer.
  */
-export function dshSource(ctx: Context, binding: SessionBinding): Source {
+export function dshSource(ctx: Context, binding: SessionBinding, lastListed: LastListed): Source {
   const { sessionId, session } = binding
   const surroundings = surroundingsOf(ctx, binding)
   const { agents, choices, offers } = ctx.agentSessions
@@ -60,11 +61,13 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
     if (choices.getSnapshot().has(sessionId) || surroundings.read().phase !== 'draft') return
     const state = directory.store.getSnapshot()
     if (state.status === 'idle' || state.status === 'loading' || state.status === 'selecting') return
-    if (usable(embeddedCli(embedded(), refreshed ?? state))) return
+    if (usable(embeddedCli(embedded(), refreshed ?? state, lastListed))) return
     for (const agent of agents.getSnapshot()) {
       if (agent.embedded || agent.availability !== 'ready' || !agent.capabilities.includes('create')) continue
-      const cli = agentCli(agent, ctx.agentSessions)
-      const ready = cli.suppliers.filter(entry => entry.status === 'ready' && entry.models.length > 0
+      // Nobody chose this one, so it is one nothing is known to be wrong with.
+      const sound = agent.suppliers.filter(({ status, problem }) => status === 'ready' && problem === undefined)
+      const cli = agentCli({ ...agent, suppliers: sound }, ctx.agentSessions)
+      const ready = cli.suppliers.filter(entry => entry.models.length > 0
         && (!entry.official || cli.login === 'authenticated' || cli.login === 'not-applicable'))
       if (!usable(cli) || !ready.length) continue
       const choice = new Recall().restore(agent.hostId, { ...cli, suppliers: ready })
@@ -91,7 +94,7 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
         localized = { ...presets, options }
       }
       const shared = surroundings.read()
-      const own = embeddedCli(embedded(), refreshed ?? state, localized)
+      const own = embeddedCli(embedded(), refreshed ?? state, lastListed, localized)
       const offered = agents.getSnapshot().map(agent => agent.embedded === true ? own : agentCli(agent, ctx.agentSessions))
       const clis = offered.length === 0 ? [own] : offered
       // It stands until the agent's own conversation takes this one's place, while the first message is on its way too.
