@@ -97,6 +97,8 @@
       "@openatelier/settings": ["./packages/oa/settings/src/index.ts"],
       "@openatelier/settings/client": ["./packages/oa/settings/src/client/index.ts"],
       "@openatelier/settings/client/contract": ["./packages/oa/settings/src/contract.ts"],
+      "@openatelier/settings-shortcuts": ["./packages/oa/settings-shortcuts/src/index.ts"],
+      "@openatelier/settings-shortcuts/client": ["./packages/oa/settings-shortcuts/src/client/index.ts"],
       "@openatelier/component-browser": ["./packages/oa/component-browser/src/index.ts"],
       "@openatelier/component-browser/client": ["./packages/oa/component-browser/src/client/index.ts"],
       "@openatelier/component-browser/client/contract": ["./packages/oa/component-browser/src/contract.ts"],
