@@ -24,6 +24,8 @@ kind: "package-reference"
 
 启动前先调 `desktopIdentity` 和 `desktopPaths`。`initializeDesktopRoot` 先核对 `oa-root.json` 里的渠道和格式，再创建组件目录。`configureDesktopEnvironment` 设置壳子和 Host 的环境变量，保留共享的 agent 目录设置。它将 `DSH_DESKTOP_STARTUP_WELCOME` 设为 `off`，用户无需 API 钥匙就能进入工作区，随后可以在「设置 → 模型」里配置提供商。
 
+`desktopUpdateFeedUrl` 给出签名安装包读更新的地址：GitHub 上某一条发布的文件，标签是 `openatelier-2.0-<渠道>-<平台>`，例如 `openatelier-2.0-alpha-mac-arm64`。这条发布要带上 `stable-mac.yml` 和它写到的安装包，并标成预发布：OpenAtelier 1 读的是 GitHub 认作最新的那条发布。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 

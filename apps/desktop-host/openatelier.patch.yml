@@ -105,6 +105,7 @@
       - '@openatelier/settings'
       - '@openatelier/settings-general'
       - '@openatelier/settings-shortcuts'
+      - '@openatelier/settings-about'
       - '@openatelier/component-browser'
       - '@openatelier/component-chat'
       - '@openatelier/component-chat-tree'
@@ -174,6 +175,8 @@
       name: '@openatelier/settings-general'
     - id: oa-settings-shortcuts
       name: '@openatelier/settings-shortcuts'
+    - id: oa-settings-about
+      name: '@openatelier/settings-about'
     - id: oa-component-browser
       name: '@openatelier/component-browser'
     - id: oa-component-chat

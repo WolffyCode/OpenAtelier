@@ -182,6 +182,33 @@ it('draws the page a plugin lists and fills, with the host shown and the way to 
   await gone()
 })
 
+it('goes to a page the tree does not list from the page over it and from the search', async () => {
+  const { ctx } = await mountPanel()
+  act(() => {
+    ctx.settingsPanel.registerPage({ id: 'about.works', parent: 'about', isUnlisted: true, label: () => 'Works used' })
+    ctx.settingsPanel.open('about.works')
+  })
+  expect(heading()).toEqual(['System', 'About', 'Works used'])
+  expect(isShown('Works used')).toBe(false)
+  expect(row('About').getAttribute('aria-selected')).toBe('true')
+  expect(row('About').getAttribute('aria-expanded')).toBeNull()
+  fireEvent.click(row('General'))
+  fireEvent.change(within(panel()).getByRole('searchbox'), { target: { value: 'works' } })
+  fireEvent.click(row('Works used'))
+  expect(content()?.getAttribute('data-oa-settings-page')).toBe('about.works')
+})
+
+it('puts a dot on a page and on the gear while something waits there', async () => {
+  const { ctx } = await mountPanel()
+  let release = () => {}
+  act(() => { release = ctx.settingsPanel.markPage('about', () => 'New version') })
+  fireEvent.click(screen.getByRole('button', { name: 'Settings, New version' }))
+  expect(within(row('About')).getByRole('img', { name: 'New version' })).toBeTruthy()
+  act(() => { release() })
+  expect(within(row('About')).queryByRole('img')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Settings', hidden: true })).toBeTruthy()
+})
+
 it('publishes no panel or commands without settings access', async () => {
   const { ctx, grant, register } = await mountPanel(false)
   expect(grant).toHaveBeenCalledWith('settings/describe', expect.any(Function))

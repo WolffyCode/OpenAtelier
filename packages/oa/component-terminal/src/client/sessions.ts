@@ -113,6 +113,10 @@ export class TerminalSessions {
   private readonly sources = new Map<TerminalId, HostObservable<TerminalSnapshot | undefined>>()
   /** Counts a change of any terminal's snapshot, and a terminal coming or going. */
   readonly changes = new ValueSource(0)
+  /** The terminals whose shell is alive. */
+  readonly running: HostObservable<readonly TerminalSnapshot[]> = derived([this.changes],
+    () => [...this.snapshots.values()].filter(snapshot => snapshot.isRunning),
+    (left, right) => left.length === right.length && left.every((snapshot, index) => snapshot === right[index]))
 
   constructor(private readonly terminals: TerminalModels) {}
 

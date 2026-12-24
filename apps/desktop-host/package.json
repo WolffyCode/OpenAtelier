@@ -46,6 +46,7 @@
     "@openatelier/settings": "workspace:*",
     "@openatelier/power": "workspace:*",
     "@openatelier/settings-general": "workspace:*",
+    "@openatelier/settings-about": "workspace:*",
     "@openatelier/settings-shortcuts": "workspace:*",
     "@openatelier/search": "workspace:*",
     "@openatelier/shell": "workspace:*",

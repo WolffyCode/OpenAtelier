@@ -10,7 +10,7 @@ import { SettingsTextButton } from './buttons.tsx'
 import type { DataMarks } from './rows.tsx'
 import css from './SettingsParts.module.css'
 
-export { SettingsButton, SettingsTextButton } from './buttons.tsx'
+export { SettingsButton, SettingsLink, SettingsTextButton } from './buttons.tsx'
 export type { SettingsButtonProps } from './buttons.tsx'
 export { SettingsNumber, SettingsSelect, SettingsSwitch } from './controls.tsx'
 export type { SettingsNumberProps, SettingsSelectOption, SettingsSelectProps, SettingsSwitchProps } from './controls.tsx'

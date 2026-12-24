@@ -1,4 +1,22 @@
 OpenAtelier
+===========
+
+Each heading below names a work this product contains and its license. The About page of the settings lists them from here.
+
+DeepSeek Harness (MIT)
+----------------------
+
+OpenAtelier is built on DeepSeek Harness (https://github.com/deepseek-ai/deepseek-harness).
+Copyright (c) 2026 DeepSeek. See LICENSE at the root of the repository.
+
+Paseo (Apache-2.0)
+------------------
+
+Conversations with other command line agents run on packages of Paseo (https://github.com/getpaseo/paseo).
+They are licensed under the Apache License 2.0. See LICENSE-Apache-2.0.txt.
+
+IntelliJ Platform (Apache-2.0)
+------------------------------
 
 This product includes icons developed by JetBrains s.r.o. and contributors
 as part of the IntelliJ Platform (https://github.com/JetBrains/intellij-community).
@@ -12,35 +30,66 @@ image/fitContent, nodes/folder, nodes/plugin, status/error, status/info, status/
 OpenIDEA (https://github.com/l0ng-ai/openidea) for JSX, sizing and theme colors, as are OpenIDEA's own
 general/archive, general/fullscreen, general/layers, general/newFile, general/web, general/windowRestore and
 toolwindows/agents.
-The canvas also uses OpenIDEA design token values.
-Copyright 2026 OpenIDEA contributors.
 These assets are licensed under the Apache License 2.0. See LICENSE-Apache-2.0.txt.
-
-The parts of the interface that keep OpenAtelier 1's look draw Lucide icons (https://lucide.dev, lucide-react 1.86.0):
-app-window, archive, archive-restore, arrow-left, arrow-up, arrow-up-down, bot, bug, check, chevron-down, chevron-left, chevron-right, circle-check, clock, cloud, code, columns-3, copy, diff, download, ellipsis, eye, eye-off, file-down, file-text, folder, folder-open, folder-plus, folders, git-branch, git-fork, grip-vertical, hard-drive, house, image, info, laptop, layout-grid, list, list-tree, lock, message-square, messages-square, monitor, pin, pin-off, plus, rotate-ccw, search, settings-2, shield, shield-alert, sliders-horizontal, sparkles, square, square-check, square-pen, square-terminal, tag, terminal, triangle-alert, user, users, workflow, x, zap.
-They are adapted for JSX and a fixed line width.
-Copyright (c) 2026 Lucide Icons and Contributors. Lucide is licensed under the ISC License.
-Of these, arrow-left, arrow-up, check, chevron-down, chevron-left, chevron-right, clock, code, download, info, lock, monitor, plus, search, square, terminal, x are derived from the Feather project
-(https://github.com/feathericons/feather), Copyright (c) 2013-present Cole Bemis, licensed under the MIT License.
-See LICENSE-lucide-ISC.txt for both licenses.
 
 OpenAtelier is not affiliated with JetBrains s.r.o.
 IntelliJ and IntelliJ IDEA are trademarks of JetBrains s.r.o.
 
-Inter and JetBrains Mono are distributed under the SIL Open Font License 1.1.
-See shell/src/client/assets/fonts/Inter-OFL.txt and JetBrainsMono-OFL.txt.
+OpenIDEA (Apache-2.0)
+---------------------
+
+The icons above were adapted from OpenIDEA, some of them its own, and the canvas uses its design token values.
+Copyright 2026 OpenIDEA contributors.
+These assets are licensed under the Apache License 2.0. See LICENSE-Apache-2.0.txt.
+
+Lucide (ISC)
+------------
+
+The parts of the interface that keep OpenAtelier 1's look draw Lucide icons (https://lucide.dev, lucide-react 1.86.0):
+app-window, archive, archive-restore, arrow-left, arrow-up, arrow-up-down, bot, bug, check, chevron-down, chevron-left, chevron-right, circle-check, clock, cloud, code, columns-3, copy, diff, download, ellipsis, eye, eye-off, file-down, file-text, folder, folder-open, folder-plus, folders, git-branch, git-fork, grip-vertical, hard-drive, house, image, info, laptop, layout-grid, list, list-tree, lock, message-square, messages-square, monitor, pin, pin-off, plus, rotate-ccw, search, settings-2, shield, shield-alert, sliders-horizontal, sparkles, square, square-check, square-pen, square-terminal, tag, terminal, triangle-alert, user, users, workflow, x, zap.
+They are adapted for JSX and a fixed line width.
+Copyright (c) 2026 Lucide Icons and Contributors. Lucide is licensed under the ISC License. See LICENSE-lucide-ISC.txt.
+
+Feather (MIT)
+-------------
+
+Of the Lucide icons above, arrow-left, arrow-up, check, chevron-down, chevron-left, chevron-right, clock, code, download, info, lock, monitor, plus, search, square, terminal, x are derived from the Feather project
+(https://github.com/feathericons/feather), Copyright (c) 2013-present Cole Bemis, licensed under the MIT License.
+See LICENSE-lucide-ISC.txt, which carries both licenses.
+
+Inter (OFL-1.1)
+---------------
+
+Inter is distributed under the SIL Open Font License 1.1. See shell/src/client/assets/fonts/Inter-OFL.txt.
+
+JetBrains Mono (OFL-1.1)
+------------------------
+
+JetBrains Mono is distributed under the SIL Open Font License 1.1. See shell/src/client/assets/fonts/JetBrainsMono-OFL.txt.
+
+One Dark Pro (MIT)
+------------------
 
 The dark colors of the interface, the code highlighting and the terminal are One Dark Pro's
 (https://github.com/Binaryify/OneDark-Pro), some of them lightened or darkened for contrast,
 as ported to OpenIDEA in One Dark Pro for OpenIDEA 0.0.3 by ffgenius, which carries the same notice.
 Copyright (c) 2013-2022 Binaryify. It is licensed under the MIT License. See LICENSE-one-dark-pro-MIT.txt.
 
+pinyin-pro (MIT)
+----------------
+
 The search panel bundles pinyin-pro (https://github.com/zh-lx/pinyin-pro) to match Chinese by pinyin first letters.
 Copyright (c) 2022-present zh-lx. It is licensed under the MIT License.
+
+Material Icon Theme (MIT)
+-------------------------
 
 File and folder icons are those of Material Icon Theme
 (https://github.com/material-extensions/vscode-material-icon-theme).
 Copyright (c) 2025 Material Extensions. It is licensed under the MIT License. See LICENSE-material-icon-theme-MIT.txt.
+
+Chromium (BSD-3-Clause)
+-----------------------
 
 The pages a browser tab shows when a page does not load are those of Chromium (https://www.chromium.org): their layout,
 colors, icons and words, with the application's name in place of Chrome's.

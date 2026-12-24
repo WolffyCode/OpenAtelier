@@ -273,6 +273,30 @@
   background: var(--dsw-alias-state-error-primary);
 }
 
+.gear {
+  position: relative;
+}
+
+.mark,
+.gearMark {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--oa-focus-ring);
+}
+
+.mark {
+  margin-inline-start: 8px;
+}
+
+.gearMark {
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-end: 3px;
+}
+
 .none {
   margin: 0;
   padding: 18px 10px;
@@ -418,6 +442,17 @@
   }
 
   .icon {
+    margin: 0;
+  }
+
+  .row {
+    position: relative;
+  }
+
+  .mark {
+    position: absolute;
+    inset-block-start: 4px;
+    inset-inline-end: 4px;
     margin: 0;
   }
 

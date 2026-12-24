@@ -5,7 +5,7 @@ import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-
 import type { DesktopShortcutInput, ShortcutConfigSnapshot, ShortcutSaveResult } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import type { DesktopBackgroundState } from '@openatelier/settings-general/types'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import { DESKTOP_IPC, SCHEME, type DshDesktopProductApi, type DesktopUpdatePresentation } from './ipc.ts'
+import { DESKTOP_IPC, SCHEME, type DshDesktopProductApi, type DesktopUpdateInstallAnswer, type DesktopUpdatePresentation } from './ipc.ts'
 import { PLATFORM_IPC } from './platform-ipc.ts'
 import { markDocumentPlatform, syncWindowFullscreen } from './preload-platform.ts'
 import { syncNativeTheme } from './preload-theme.ts'
@@ -99,6 +99,12 @@ function createProductApi(): DshDesktopProductApi {
       },
       status: () => ipcRenderer.invoke(DESKTOP_IPC.updatesStatus) as Promise<DesktopUpdatePresentation>,
       open: () => ipcRenderer.invoke(DESKTOP_IPC.updatesOpen) as Promise<void>,
+      check: () => ipcRenderer.invoke(DESKTOP_IPC.updatesCheck) as Promise<DesktopUpdatePresentation>,
+      download: version => ipcRenderer.invoke(DESKTOP_IPC.updatesDownload, version) as Promise<void>,
+      cancelDownload: () => ipcRenderer.invoke(DESKTOP_IPC.updatesCancel) as Promise<void>,
+      install: (version, mayInterrupt) => ipcRenderer.invoke(DESKTOP_IPC.updatesInstall, version, mayInterrupt) as
+        Promise<DesktopUpdateInstallAnswer>,
+      revealApplication: () => ipcRenderer.invoke(DESKTOP_IPC.updatesReveal) as Promise<void>,
       subscribe(listener) {
         const handle = (_event: Electron.IpcRendererEvent, state: DesktopUpdatePresentation): void => { listener(state) }
         ipcRenderer.on(DESKTOP_IPC.updatesPresentation, handle)

@@ -1,5 +1,5 @@
 /** Semantic content for the Web-localized optional Desktop status indicator. */
-import type { DesktopUpdateFailureKind, DesktopUpdatePresentation, DesktopUpdateState } from './ipc.ts'
+import type { DesktopUpdateFailureKind, DesktopUpdatePresentation, DesktopUpdateSourceKind, DesktopUpdateState } from './ipc.ts'
 import type { DesktopMessages } from './locale.ts'
 
 const NETWORK_FAILURE = /\b(?:ERR_CONNECTION_CLOSED|ERR_CONNECTION_RESET|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ETIMEDOUT)\b/u
@@ -46,12 +46,16 @@ export function desktopUpdateErrorSummary(state: DesktopUpdateState, messages: D
 
 /**
  * @param state - Main-process updater state.
+ * @param source - Where this application's updates come from.
  * @returns Semantic status without localized copy, diagnostics, or installation controls.
  */
-export function presentDesktopUpdate(state: DesktopUpdateState): DesktopUpdatePresentation {
+export function presentDesktopUpdate(state: DesktopUpdateState, source: DesktopUpdateSourceKind): DesktopUpdatePresentation {
   return {
     phase: state.phase,
+    source,
     ...(state.version === undefined ? {} : { version: state.version }),
+    ...(state.notes === undefined ? {} : { notes: state.notes }),
+    ...(state.bytes === undefined ? {} : { bytes: state.bytes }),
     ...(state.percent === undefined ? {} : { percent: Math.floor(state.percent) }),
     ...(state.phase === 'error' ? { failure: desktopUpdateFailureKind(state) } : {}),
   }
