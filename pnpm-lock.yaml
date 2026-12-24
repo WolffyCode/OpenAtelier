@@ -20876,6 +20876,29 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1
 
+  packages/oa/web-deployment: {}
+
+  packages/oa/web-host:
+    dependencies:
+      '@deepseek-ai/dsh':
+        specifier: workspace:*
+        version: link:../../../apps/cli
+      '@deepseek-ai/dsh-app-boot':
+        specifier: workspace:*
+        version: link:../../boot/app-boot
+      '@deepseek-ai/dsh-base':
+        specifier: workspace:*
+        version: link:../../bundle/base
+      '@deepseek-ai/dsh-official-bundles':
+        specifier: workspace:*
+        version: link:../../util/official-bundles
+      '@deepseek-ai/dsh-web-app':
+        specifier: workspace:*
+        version: link:../../bundle/web-app
+      '@openatelier/web-deployment':
+        specifier: workspace:~
+        version: link:../web-deployment
+
   packages/plan/plan-mode:
     dependencies:
       '@deepseek-ai/dsh-brand':

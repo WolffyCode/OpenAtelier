@@ -3749,6 +3749,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 0337-W1 | `pnpm-lock.yaml` | 网页宿主随工作区安装内置界面包 |
 | 0336-D1 | `pnpm-lock.yaml` | 在宿主登记本地子会话插件及依赖 |
 | 0329-G3 | `pnpm-lock.yaml` | 打开桥的登录按钮用到 react 和对话的插槽类型 |
 | 0329-G3 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 目录表多出登录按钮这一项 |

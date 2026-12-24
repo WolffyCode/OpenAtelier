@@ -1,12 +1,11 @@
 /** Offline web-profile fixture for headless canvas tests. */
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
-import { initProfile, loadOverlayPatches, PROFILES_DIR } from '@deepseek-ai/dsh-app-boot'
-import { PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
+import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import { configureDesktopEnvironment, desktopIdentity, desktopPaths, initializeDesktopRoot } from '../../../identity/index.mjs'
 import { localClientBranding } from '../../../../../apps/desktop/scripts/local-client-branding.ts'
 import { SmokeChannel } from '../../../../../apps/desktop/scripts/smoke-channel.ts'
@@ -52,29 +51,7 @@ export function isolatedEnvironment() {
   // As the application does before anything writes there: the private root and its channel marker.
   initializeDesktopRoot(identity, paths, branding.DSH_CLIENT_PRODUCT_VERSION)
   configureDesktopEnvironment(env, identity, { ...paths, documents }, branding.DSH_CLIENT_PRODUCT_VERSION)
-  installDeploymentLayer(paths.home)
   return { home, env }
-}
-
-/** Package name of the fixture bundle that carries the OpenAtelier deployment patch. */
-const deploymentBundle = '@openatelier/test-deployment'
-
-/**
- * Put the OpenAtelier deployment patch where the packaged application has it: in a bundle layer, beneath the user's
- * own patch layer and the command-line overlays. In the application `openatelier.patch.yml` ships in the
- * `@deepseek-ai/dsh-desktop-host` bundle beside that bundle's desktop-only `cordis.patch.yml`; this bundle stands in
- * only for the layer's position, so Settings sees the deployment's values as the base beneath the user layer.
- * @param dshHome - the isolated Harness home.
- */
-function installDeploymentLayer(dshHome: string): void {
-  const profileDir = join(dshHome, PROFILES_DIR, 'web')
-  initProfile(profileDir, [...PROFILE_TEMPLATES.web!.bundles, deploymentBundle])
-  const bundleDir = join(profileDir, 'node_modules', deploymentBundle)
-  mkdirSync(bundleDir, { recursive: true })
-  const manifest = { name: deploymentBundle, version: '0.0.0', private: true, dsh: { bundle: { patch: deploymentPatch } } }
-  writeFileSync(join(bundleDir, 'package.json'), JSON.stringify(manifest))
-  // A link keeps the fixture on the repository's current deployment patch.
-  symlinkSync(resolve('apps/desktop-host', deploymentPatch), join(bundleDir, deploymentPatch))
 }
 
 /**
@@ -206,7 +183,7 @@ export async function startCanvasWeb(sandbox: Sandbox, options: {
   const network = new SmokeChannel(sandbox.home, env)
   const host = launch({ home: sandbox.home, env }, [
     '--import', 'tsx/esm', '--import', resolve('apps/desktop/scripts/smoke-network.mjs'),
-    'apps/cli/src/bin.ts', '--profile', 'web',
+    'packages/oa/web-host/start.ts', '--profile', 'web',
     ...patches.flatMap(path => ['--patch', resolve(path)]),
     '--host', loopback, '--port', options.port ?? '0', '--no-open',
   ], line => line.startsWith(webAnnouncement) ? line.slice(webAnnouncement.length) : undefined)
