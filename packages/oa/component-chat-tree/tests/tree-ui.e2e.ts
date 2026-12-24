@@ -56,8 +56,12 @@ async function chooseProject(page: Page, card: Locator): Promise<void> {
   await section.hover()
   await section.getByRole('button', { name: '添加项目' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByText('code', { exact: true }).dblclick()
-  await dialog.getByText(PROJECT_FOLDER, { exact: true }).click()
+  // It opens where the last project was added from.
+  const parent = dialog.getByRole('button', { name: 'code', exact: true })
+  const folder = dialog.getByText(PROJECT_FOLDER, { exact: true })
+  await parent.or(folder).first().waitFor()
+  if (await folder.count() === 0) await dialog.getByText('code', { exact: true }).dblclick()
+  await folder.first().click()
   // The picker clears the selection if its child scan fails. Finish that scan before changing the folder.
   await expect.poll(() => dialog.getByRole('button', { name: '添加项目' }).isEnabled()).toBe(true)
 }
@@ -464,8 +468,12 @@ it('rejects a busy project, cancels then stops and archives a run, and undoes th
   await expect.poll(() => stop.count()).toBe(0)
   const record = join(sandbox.home, 'stopped-runs')
   expect(existsSync(record)).toBe(false)
+  // A folded project shows the running mark itself, so each fold has to land before the next key.
+  const members = card.locator('[data-under-project=true]')
   await project.click()
+  await expect.poll(() => members.count()).toBe(0)
   await project.click()
+  await expect.poll(() => members.count()).toBe(1)
   await page.keyboard.press('ArrowDown')
   await expect.poll(() => running.getAttribute('data-focused')).toBe('true')
   await page.keyboard.press('Meta+Backspace')
@@ -476,7 +484,7 @@ it('rejects a busy project, cancels then stops and archives a run, and undoes th
   expect(readFileSync(record, 'utf8')).toContain('0')
   await shoot(page, '05b-撤销', card)
   await undo.press('Space')
-  await expect.poll(() => card.locator('[data-under-project=true]').count()).toBe(1)
+  await expect.poll(() => members.count()).toBe(1)
   expect(await running.count()).toBe(0)
 })
 
@@ -907,7 +915,7 @@ it('releases a continuable child to the tree, sends independently and keeps its 
   await expect.poll(children).toMatchObject([{ id, released: true, mode: undefined }])
   await expect.poll(level).toBe('0')
   expect(await independent.getAttribute('data-under-project')).toBe('true')
-  await independent.click()
+  await independent.click({ modifiers: ['Shift'] })
   const opened = chatCardsOf(page).filter({ has: page.locator(editor) })
   await expect.poll(() => opened.count()).toBe(2)
   const other = page.locator(`[data-oa-card]:not([data-oa-card="${String(original)}"])`).filter({ has: page.locator(editor) })

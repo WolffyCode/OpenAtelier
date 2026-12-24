@@ -19,6 +19,7 @@ const SHOTS = process.env.OA_TREE_SHOTS ?? '/tmp/oa-0316/tree/raw'
 const GALLERY_NOW = new Date(2026, 11, 20, 12, 0).getTime()
 const PAGE = { width: 1440, height: 900 } as const
 const DPR = 2
+const GALLERY_URL = 'http://tree-gallery.test/'
 /** The detail card shows after the pointer rests this long (3.4); the test waits a little past it. */
 const DETAIL_REST_MS = 650
 const REST_MARGIN_MS = 200
@@ -54,8 +55,10 @@ async function openScene(name: string): Promise<Page> {
   page.on('pageerror', (error) => { errors.push(error.message) })
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
   await page.clock.setFixedTime(GALLERY_NOW)
-  // An init script does not reach content set on the blank page, so the scene goes in ahead of the bundle.
-  await page.setContent(html.replace('<script>', `<script>window.__TREE_SCENE__=${JSON.stringify(name)}</script><script>`))
+  // Served from an address of its own: a blank page may not read the storage the drawn parts look into.
+  const body = html.replace('<script>', `<script>window.__TREE_SCENE__=${JSON.stringify(name)}</script><script>`)
+  await page.route(GALLERY_URL, route => route.fulfill({ contentType: 'text/html; charset=utf-8', body }))
+  await page.goto(GALLERY_URL)
   await page.waitForFunction('window.oaTreeGallery !== undefined').catch((reason: unknown) => {
     throw new Error(`the gallery did not draw ${name}: ${errors.join(' | ') || String(reason)}`)
   })
@@ -422,7 +425,8 @@ describe('directory pages (14, 16, 17, 17b)', () => {
     const main = await boxOf(menus.first())
     const sub = await boxOf(menus.last())
     expect([main.x - top.x, main.y - top.y]).toEqual([260, 30])
-    expect([sub.x - main.x - main.width, sub.y - main.y]).toEqual([6, group ? 0 : 32])
+    // The menus are as wide as their words, so a gap measured in layout pixels ends a fraction off.
+    expect([Math.round(sub.x - main.x - main.width), sub.y - main.y]).toEqual([6, group ? 0 : 32])
     expect(main.width).toBeLessThan(200)
     expect(sub.width).toBeLessThan(160)
     await checked.hover()
