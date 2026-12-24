@@ -8,6 +8,21 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-general-D1 | `apps/web/tests/bonus-notice.e2e.ts` | 用例和快照跟上“简体中文” |
+| 1224-general-D1 | `apps/web/tests/desktop-locale.e2e.ts` | 用例和快照跟上“简体中文” |
+| 1224-general-D1 | `apps/web/tests/expected/desktop-locale/automatic.expected.md` | 用例和快照跟上“简体中文” |
+| 1224-general-D1 | `apps/web/tests/expected/settings-chrome/dialog.expected.md` | 用例和快照跟上“简体中文” |
+| 1224-general-D1 | `apps/web/tests/plugin-manager.e2e.ts` | 用例和快照跟上“简体中文” |
+| 1224-general-D1 | `apps/web/tests/settings-chrome.e2e.ts` | 用例和快照跟上“简体中文” |
+| 1224-general-D1 | `packages/client/locale/README.i18n.yaml` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回原来的，并告诉调用方；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/README.md` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回原来的，并告诉调用方；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/README.zh.md` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回原来的，并告诉调用方；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/src/client/index.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回原来的，并告诉调用方；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/src/client/settings-store.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回原来的，并告诉调用方；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/tests/apply.client.spec.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回原来的，并告诉调用方；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/tests/language-row.client.spec.tsx` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回原来的，并告诉调用方；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/tests/locale.client.spec.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回原来的，并告诉调用方；中文的名字写成“简体中文” |
+| 1224-general-D1 | `packages/client/locale/tests/settings-store.client.spec.ts` | 语言能选“跟随系统”：去掉存下的偏好；选择没存上时退回原来的，并告诉调用方；中文的名字写成“简体中文” |
 | 1224-keys-D1 | `apps/desktop/src/ipc.ts` | 桌面版能从快捷键页打开存键的文件 |
 | 1224-keys-D1 | `apps/desktop/src/keybindings.ts` | 桌面版能从快捷键页打开存键的文件 |
 | 1224-keys-D1 | `apps/desktop/src/keyboard.ts` | 桌面版能从快捷键页打开存键的文件 |

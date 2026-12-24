@@ -812,7 +812,7 @@ describe.skipIf(MODE === 'record')('web e2e: bonus notice', () => {
     const localeReads = platform.gets.length
     const localeContents = platform.contentReads.length
     await refreshPage.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '通用设置', exact: true }).click()
-    await refreshPage.getByRole('button', { name: '中文', exact: true }).click()
+    await refreshPage.getByRole('button', { name: '简体中文', exact: true }).click()
     await refreshPage.getByRole('menuitem', { name: 'English', exact: true }).click()
     await refreshPage.getByRole('dialog', { name: 'Settings', exact: true }).waitFor()
     await expect.poll(() => cardText(refreshCards.first())).toContain('You received a CNY 31.00')

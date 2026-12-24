@@ -90,6 +90,10 @@ export interface LocaleDefinition {
 export interface LocaleSnapshot {
   /** Active locale id. */
   active: LocaleId
+  /** The user's explicit choice; absent while the interface follows the system. */
+  preference?: LocaleId
+  /** What following the system comes to: the first registered language it asks for, or English. */
+  system: LocaleId
   /** Selectable locales in display order. */
   locales: readonly LocaleDefinition[]
   /** Monotonic change counter (registry or active changes). */
@@ -132,7 +136,7 @@ export const SETTINGS_NS = 'settings.locale'
 
 /** The baseline locales required by typed dictionary registrations. */
 const BUILT_IN_LOCALE_METADATA = {
-  zh: { label: '中文', fallback: 'en' },
+  zh: { label: '简体中文', fallback: 'en' },
   en: { label: 'English' },
 } as const satisfies Record<BuiltInLocaleId, Omit<LocaleDefinition, 'id'>>
 const BUILT_IN_LOCALES: readonly LocaleDefinition[] = Object.freeze(
@@ -173,7 +177,8 @@ function syncDocumentLanguage(snapshot: LocaleSnapshot): void {
  * language's declared fallback chain in the entry namespace, then repeats it
  * in the shared common namespace before showing the key itself. Reads go
  * through {@link getLocale}; preferences change only through
- * {@link setLocale}, while language packs extend the catalog through
+ * {@link choose} or its
+ * shorthand {@link setLocale}, while language packs extend the catalog through
  * {@link addLanguage}. Continuous sync uses the `locale/change` event or
  * the LocaleFace getSnapshot/subscribe pair installed through
  * `ctx.slots.installLocale`.
@@ -211,7 +216,7 @@ export class LocaleRuntime {
     const locales = this.localeList()
     this.provisional = resolveInitialLocale(locales, bootstrap?.languages)
     this.preference = bootstrap?.preference ?? undefined
-    this.snapshot = Object.freeze({ active: this.resolveActive(), locales, revision: 0 })
+    this.snapshot = Object.freeze({ ...this.choice(), active: this.resolveActive(), locales, revision: 0 })
     if (host !== undefined) {
       ctx.effect(() => host.subscribe(() => { this.adopt(host) }), 'locale: settings scope adoption')
       this.adopt(host)
@@ -262,23 +267,58 @@ export class LocaleRuntime {
   }
 
   /**
-   * Switch the active locale — the only user preference write entry.
+   * Switch the active locale and keep it as the user's choice.
    *
    * The durable write happens even when the id already matches the active
    * locale, because the active value may be a provisional browser-derived or
    * fallback resolution that nothing has stored yet. Picking the language
    * already on screen is still an explicit choice, and it must survive a
    * different browser sharing the same DSH home. Only the render notification
-   * is conditional: republishing an unchanged locale would churn every
+   * is conditional: republishing an unchanged choice would churn every
    * subscriber for nothing.
    * @param id - a registered locale id; unknown ids throw.
    */
   setLocale(id: string): void {
-    const match = this.catalog.get(localeKey(id))
-    if (match === undefined) throw new Error(`locale "${id}" is not registered`)
-    this.preference = match.id
-    if (this.snapshot.active !== match.id) this.publish(match.id, true)
-    void this.host?.set(LOCALE_PREFERENCE_FIELD, match.id)
+    void this.choose(id)
+  }
+
+  /**
+   * Take the user's choice of language, or give it up, for whoever has to tell whether it was stored.
+   * @param id - a registered locale id; unknown ids throw. Undefined follows the system's languages again, here and in
+   * every other browser.
+   * @returns whether the choice was stored. The language changes at once and changes back when it was not.
+   */
+  choose(id: string | undefined): Promise<boolean> {
+    const match = id === undefined ? undefined : this.catalog.get(localeKey(id))
+    if (id !== undefined && match === undefined) throw new Error(`locale "${id}" is not registered`)
+    const previous = this.preference
+    this.prefer(match?.id)
+    return this.store(match?.id, previous)
+  }
+
+  /** Write a choice, and show the previous one again when the Host does not take it. */
+  private async store(preference: LocaleId | undefined, previous: LocaleId | undefined): Promise<boolean> {
+    if (this.host === undefined) return true
+    const write = preference === undefined
+      ? this.host.unset(LOCALE_PREFERENCE_FIELD)
+      : this.host.set(LOCALE_PREFERENCE_FIELD, preference)
+    const isStored = await write.catch((_unreachable: unknown) => false)
+    // A later choice stands on its own write.
+    if (!isStored && this.preference === preference) this.prefer(previous)
+    return isStored
+  }
+
+  /** Take a preference over and publish what changed by it. */
+  private prefer(preference: LocaleId | undefined): void {
+    if (this.preference === preference && this.snapshot.active === this.resolveActive()) return
+    this.preference = preference
+    const active = this.resolveActive()
+    this.publish(active, active !== this.snapshot.active)
+  }
+
+  /** What a snapshot says of the choice. */
+  private choice(): Pick<LocaleSnapshot, 'preference' | 'system'> {
+    return { ...this.preference === undefined ? {} : { preference: this.preference }, system: this.provisional }
   }
 
   /**
@@ -325,10 +365,7 @@ export class LocaleRuntime {
   private adopt(host: ConfigForm<LocaleSettings>): void {
     const section = host.getSnapshot().value
     if (section === undefined) return
-    this.preference = section.preference
-    const target = this.resolveActive()
-    if (this.snapshot.active === target) return
-    this.publish(target, true)
+    this.prefer(section.preference)
   }
 
   /** Recompute browser fallback and publish the current catalog. */
@@ -553,6 +590,7 @@ export class LocaleRuntime {
     locales: readonly LocaleDefinition[] = this.snapshot.locales,
   ): void {
     this.snapshot = Object.freeze({
+      ...this.choice(),
       active,
       locales,
       revision: this.snapshot.revision + 1,
