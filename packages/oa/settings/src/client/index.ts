@@ -10,6 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { ShortcutGesture } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -17,6 +18,9 @@ import { closeTopModal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@openatelier/hosts/client/contract'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
 import { SETTINGS_PAGE_SLOT, SETTINGS_PANEL_SERVICE, type SettingsPanelService } from '../contract.ts'
+import { FontRow } from './FontRow.tsx'
+import { browserFontAccess, InstalledFonts } from './fonts.ts'
+import { InheritedRows } from './InheritedRows.tsx'
 import { GEAR_ICON, Gear, SETTINGS_OPEN_COMMAND } from './Gear.tsx'
 import { dictionaries, SETTINGS_LOCALE } from './locales.ts'
 import { builtInPages } from './pages.ts'
@@ -69,7 +73,8 @@ export function apply(ctx: Context): void {
     for (const page of builtInPages(t)) yield model.register(page)
     yield ctx.locale.subscribe(() => { model.refresh() })
     const service: SettingsPanelService = {
-      open: (pageId) => { model.open(pageId) },
+      open: (pageId, row) => { model.open(pageId, row) },
+      describeRows: (pageId, rows) => model.describeRows(pageId, rows),
       registerPage: page => model.register(page),
       markPage: (pageId, label) => model.mark(pageId, label),
     }
@@ -85,6 +90,22 @@ export function apply(ctx: Context): void {
         return () => { if (focusSearchField === focus) focusSearchField = undefined }
       },
     }
+    const fonts = new InstalledFonts(browserFontAccess())
+    yield ctx.slots.registerFactory({
+      name: 'oa.settings.font', scope: 'root', locale: SETTINGS_LOCALE,
+      inject: () => ({ fonts, hooks: { installedFonts: fonts.view } }),
+    }, FontRow)
+    yield ctx.inject(['appearance', 'theme'], (scope) => {
+      const { text, code } = scope.theme.fontSizeSpecs
+      scope.effect(() => scope.slots.registerFactory({
+        name: 'oa.settings.inherited', scope: 'root', locale: SETTINGS_LOCALE,
+        inject: () => ({
+          appearance: scope.appearance, open: (pageId: string, row?: string) => { model.open(pageId, row) },
+          ranges: { textFontSize: text, codeFontSize: code },
+          hooks: { appearanceRevision: scope.appearance.revision, link: ctx.hostStatus.local.status },
+        }),
+      }, InheritedRows), 'settings: rows that follow the appearance settings')
+    }).dispose
     yield ctx.slots.inject('shell.overlay', () => ctx.slots.register({
       name: 'shell.overlay', id: registrationId, locale: SETTINGS_LOCALE,
       children: {

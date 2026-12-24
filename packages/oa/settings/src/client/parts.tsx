@@ -17,12 +17,18 @@ export type { SettingsNumberProps, SettingsSelectOption, SettingsSelectProps, Se
 export { SettingsQuestion } from './question.tsx'
 export type { SettingsQuestionProps } from './question.tsx'
 export { SettingsRow } from './rows.tsx'
+export { useSaving } from './saving.ts'
+export type { Saving } from './saving.ts'
+export { nameInheritedValue } from './value-text.ts'
+export type { ValueWords } from './value-text.ts'
 export type { DataMarks, SettingsRestore, SettingsRowNote, SettingsRowProps } from './rows.tsx'
 
 /** A card of rows. */
 export interface SettingsGroupProps {
   /** Said over the card, only where the cards alone do not tell the rows apart. */
   readonly title?: string
+  /** One sentence under the title; the group then stands further from the one before it. */
+  readonly about?: string
   /** The rows. */
   readonly children: ReactNode
   readonly marks?: DataMarks
@@ -33,10 +39,27 @@ export interface SettingsGroupProps {
  * @param props - the title and the rows.
  * @returns the card.
  */
-export function SettingsGroup({ title, children, marks }: SettingsGroupProps) {
-  return <section className={css.group} aria-label={title} {...marks}>
+export function SettingsGroup({ title, about, children, marks }: SettingsGroupProps) {
+  return <SettingsPart title={title} about={about} marks={marks}><ul className={css.rows}>{children}</ul></SettingsPart>
+}
+
+/** A part of a page that is not a card of rows. */
+export interface SettingsPartProps extends Omit<SettingsGroupProps, 'title' | 'about' | 'marks'> {
+  readonly title?: string | undefined
+  readonly about?: string | undefined
+  readonly marks?: DataMarks | undefined
+}
+
+/**
+ * Draw a part of a page under its title.
+ * @param props - the title, a sentence on it and what the part holds.
+ * @returns the part.
+ */
+export function SettingsPart({ title, about, children, marks }: SettingsPartProps) {
+  return <section className={about === undefined ? css.group : `${css.group} ${css.explained}`} aria-label={title} {...marks}>
     {title !== undefined && <h3 className={css.title}>{title}</h3>}
-    <ul className={css.rows}>{children}</ul>
+    {about !== undefined && <p className={css.about}>{about}</p>}
+    {children}
   </section>
 }
 
@@ -68,6 +91,27 @@ export function SettingsNotice({ title, text, children }: SettingsNoticeProps) {
     <div><b>{title}</b><p>{text}</p></div>
     {children}
   </div>
+}
+
+/** What a page shows of settings the Host keeps. */
+export interface SettingsLinkedProps {
+  /** The Host is not connected, so nothing can be changed. */
+  readonly isOffline: boolean
+  readonly offlineTitle: string
+  readonly offlineText: string
+  readonly children: ReactNode
+}
+
+/**
+ * Draw settings the Host keeps: greyed out under a notice while it is away.
+ * @param props - whether it is, the words for it and the settings.
+ * @returns the settings.
+ */
+export function SettingsLinked({ isOffline, offlineTitle, offlineText, children }: SettingsLinkedProps) {
+  return <>
+    {isOffline && <SettingsNotice title={offlineTitle} text={offlineText} />}
+    <div className={css.linked} inert={isOffline} data-offline={isOffline ? '' : undefined}>{children}</div>
+  </>
 }
 
 /** What was not saved. */

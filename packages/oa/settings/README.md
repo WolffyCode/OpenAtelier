@@ -40,6 +40,8 @@ export function apply(ctx: Context): void {
 - Build the component from the parts in `./client/parts`; their look is in their stylesheet only. `SettingsGroup` is a card of `SettingsRow`s, with a title only where the cards alone do not tell the rows apart.
 - A row's `columns` sets the width of its end: `control` for one control, `wide` for a link or a sentence with a button, `own` for whatever stands there. A row of its own width keeps its height when a `note` comes or goes. `onOpen` makes the whole row lead to the next page, and `restore` offers the default while the setting differs from it. `picture` stands before the name.
 - At the end of a row stand `SettingsSelect`, `SettingsSwitch`, `SettingsNumber`, `SettingsButton` or, for a value that is only read, `SettingsValue`. `SettingsTextButton` is for words within a line, `SettingsLink` for a page of the web.
+- A row's `anchor` lets `open(pageId, anchor)` scroll to it and light it up once. `describeRows(pageId, rows)` tells the search which rows a page has; a page found by a row opens on it.
+- A component that follows the appearance settings draws its rows with the Factory `oa.settings.inherited`: `renderFactorySlot('oa.settings.inherited', { id, rows: [{ item: 'codeFontSize', name }] })`. Following, a value of its own, following again, a failed save and a lost connection are all in it; `id` is the one registered at `ctx.appearance`. The Factory `oa.settings.font` is a row that picks a font.
 - `SettingsNotice` stands over the cards, `SettingsFailure` under the card that was not saved, and `SettingsQuestion` asks over the whole panel.
 - The component receives `hostId`, the host whose settings are shown, and `close`.
 - `opensFirstChild` marks a page with nothing of its own. `isUnlisted` keeps a page under another one out of the tree; the page over it leads to it with `open`, and the search finds it.
@@ -61,7 +63,8 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- Every built-in page but General, Shortcuts and About, which `@openatelier/settings-general`, `@openatelier/settings-shortcuts` and `@openatelier/settings-about` fill, is still blank. The editors registered in `settings.section` stay loaded and have no entry until their page takes them over.
+- Every built-in page but General, Appearance, Shortcuts and About, which `@openatelier/settings-general`, `-appearance`, `-shortcuts` and `-about` fill, is still blank; Chat and Terminal have only the rows that follow Appearance. The editors registered in `settings.section` stay loaded and have no entry until their page takes them over.
+- The fonts of this computer are listed by Chromium's Local Font Access. A browser asks its user first, and refuses on an address that is neither `https` nor this computer; names can still be written.
 - The panel shows the local host only.
 - In a window narrower than 900 px the tree keeps only the icons of pages, so a page under another one needs a wider window.
 - The page shown lasts only for the current access grant and plugin lifetime.

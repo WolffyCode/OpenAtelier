@@ -7,6 +7,7 @@ import { followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/clien
 import type { ShownHost } from './HostDot.tsx'
 import type { SettingsPathStep, SettingsView } from './settings-model.ts'
 import { SettingsNav, type SettingsNavActions } from './SettingsNav.tsx'
+import { SETTINGS_ROW_ANCHOR } from './rows.tsx'
 import css from './SettingsPanel.module.css'
 
 /** The `data-shortcut-modal` of the panel; only commands that name it run while it is open. */
@@ -73,6 +74,20 @@ export function SettingsPanel({ children, onGone, ...nav }: SettingsPanelProps) 
     void Promise.allSettled(leaving).then(() => { if (!isStale) onGone() })
     return () => { isStale = true }
   }, [isOpen, onGone])
+  const { askedRow, pageId } = view
+  useEffect(() => {
+    if (askedRow === undefined) return undefined
+    const row = panel.current?.querySelector<HTMLElement>(`[data-oa-settings-page] [${SETTINGS_ROW_ANCHOR}="${CSS.escape(askedRow.anchor)}"]`)
+    if (row == null) return undefined
+    row.scrollIntoView({ block: 'center' })
+    row.dataset.found = ''
+    const settle = (): void => { delete row.dataset.found }
+    row.addEventListener('animationend', settle, { once: true })
+    return () => {
+      row.removeEventListener('animationend', settle)
+      settle()
+    }
+  }, [askedRow, pageId])
   const onKeyDown = (event: KeyboardEvent): void => {
     const clearsSearch = event.key === 'Escape' && view.query !== '' && !event.nativeEvent.isComposing
     if (!clearsSearch) return

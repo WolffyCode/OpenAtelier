@@ -9,6 +9,12 @@
   ],
   "references": [
     {
+      "path": "../../client/ui-theme/tsconfig.client.json"
+    },
+    {
+      "path": "../../util/code-language"
+    },
+    {
       "path": "../../client/ui-layout"
     },
     {

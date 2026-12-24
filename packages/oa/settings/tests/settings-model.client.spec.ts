@@ -21,8 +21,8 @@ function makeModel(stored: unknown = []) {
   return { model, folded, view, tree, current }
 }
 
-const SYSTEM = ['系统', '·通用', '··新画布的模式', '··提醒', '·外观', '··字体', '··边栏图标', '·快捷键', '·界面插件', '··已安装', '··插件市场', '·关于']
-const COMPONENTS = ['组件', '·对话', '·目录树', '·对话组件']
+const SYSTEM = ['系统', '·通用', '··新画布的模式', '··提醒', '·外观', '··边栏图标', '·快捷键', '·界面插件', '··已安装', '··插件市场', '·关于']
+const COMPONENTS = ['组件', '·对话', '·目录树', '·终端', '·对话组件']
 const HOST = ['主机', '·概览', '·模型和 CLI', '·agent 插件', '··已安装', '··插件市场']
 
 it('lists the three groups unfolded and starts on the general page', () => {
@@ -39,7 +39,7 @@ it('says the way to each page', () => {
     model.open(id)
     return view().path.map(step => step.pageId === undefined ? `(${step.label})` : step.label)
   }
-  expect(shown(SETTINGS_PAGES.fonts)).toEqual(['(系统)', '外观', '字体'])
+  expect(shown(SETTINGS_PAGES.barIcons)).toEqual(['(系统)', '外观', '边栏图标'])
   expect(shown(SETTINGS_PAGES.uiPluginsMarket)).toEqual(['(系统)', '(界面插件)', '插件市场'])
   expect(shown(SETTINGS_PAGES.files)).toEqual(['(组件)', '目录树'])
   expect(shown(SETTINGS_PAGES.agentPluginsMarket)).toEqual(['(主机)', '(agent 插件)', '插件市场'])
@@ -53,9 +53,9 @@ it('opens the first page under one that has nothing of its own', () => {
 
 it('folds without turning the page, marks the row left in its place, and keeps it folded', () => {
   const { model, folded, tree, current } = makeModel()
-  model.open(SETTINGS_PAGES.fonts)
+  model.open(SETTINGS_PAGES.barIcons)
   model.toggle('page/appearance')
-  expect(tree()).not.toContain('··字体')
+  expect(tree()).not.toContain('··边栏图标')
   expect(current()).toEqual(['外观'])
   model.toggle('group/system')
   expect(tree()).toEqual(['系统', ...COMPONENTS, ...HOST])
@@ -63,7 +63,7 @@ it('folds without turning the page, marks the row left in its place, and keeps i
   expect(makeModel(folded.getSnapshot()).tree()).toEqual(['系统', ...COMPONENTS, ...HOST])
   model.toggle('group/system')
   expect(tree()).toContain('·外观')
-  expect(tree()).not.toContain('··字体')
+  expect(tree()).not.toContain('··边栏图标')
 })
 
 it('unfolds the way to a page that is opened', () => {
@@ -75,12 +75,12 @@ it('unfolds the way to a page that is opened', () => {
 
 it('comes back as it was left, with the page shown still folded away', () => {
   const { model, tree, current, view } = makeModel()
-  model.open(SETTINGS_PAGES.fonts)
+  model.open(SETTINGS_PAGES.barIcons)
   model.toggle('page/appearance')
   model.close()
   model.open()
-  expect(view().pageId).toBe(SETTINGS_PAGES.fonts)
-  expect(tree()).not.toContain('··字体')
+  expect(view().pageId).toBe(SETTINGS_PAGES.barIcons)
+  expect(tree()).not.toContain('··边栏图标')
   expect(current()).toEqual(['外观'])
 })
 
@@ -126,4 +126,35 @@ it('shows a page asked for before it is listed once it is, and refuses a second 
 it('folds nothing for what this computer kept in another form', () => {
   expect(makeModel({ system: true }).tree()).toEqual([...SYSTEM, ...COMPONENTS, ...HOST])
   expect(makeModel([1, null, 'group/host']).tree()).toEqual([...SYSTEM, ...COMPONENTS, '主机'])
+})
+
+it('finds a page by its rows, and lights up the row it was found by', () => {
+  const { model, view, tree } = makeModel()
+  const release = model.describeRows(SETTINGS_PAGES.terminal, () => [
+    { anchor: 'size', words: ['终端字号', 'size'] }, { anchor: 'font', words: ['终端字体', 'nerd font'] },
+  ])
+  model.open()
+  model.search('NERD')
+  expect(tree()).toEqual(['组件', '·终端'])
+  model.open(SETTINGS_PAGES.terminal)
+  expect(view()).toMatchObject({ pageId: SETTINGS_PAGES.terminal, askedRow: { anchor: 'font' }, query: '' })
+  model.search('终端')
+  model.open(SETTINGS_PAGES.terminal)
+  expect(view().askedRow).toBeUndefined()
+  release()
+  model.search('nerd')
+  expect(view().rows).toEqual([])
+})
+
+it('asks for a row again each time, and for none once the panel closed', () => {
+  const { model, view } = makeModel()
+  model.open(SETTINGS_PAGES.appearance, 'codeFontSize')
+  const first = view().askedRow
+  model.open(SETTINGS_PAGES.appearance, 'codeFontSize')
+  expect(view().askedRow).toEqual(first)
+  expect(view().askedRow).not.toBe(first)
+  model.close()
+  model.open()
+  expect(view()).toMatchObject({ pageId: SETTINGS_PAGES.appearance })
+  expect(view().askedRow).toBeUndefined()
 })
