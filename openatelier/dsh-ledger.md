@@ -8,6 +8,8 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-general-D2 | `apps/desktop/tests/macos-signature.spec.ts` | Mac 包带上菜单栏图标 |
+| 1224-general-D2 | `apps/desktop/tests/welcome-startup.spec.ts` | 桌面版的设置文件多存一项“关掉窗口后继续在后台运行” |
 | 1224-general-D2 | `apps/desktop-host/src/quit-inspection.ts` | 退出前的查询带上有几个对话在跑，给菜单栏图标用 |
 | 1224-general-D2 | `apps/desktop-host/src/update-tasks.ts` | 查有没有任务在跑挪到 `@openatelier/power`，网页版也能用 |
 | 1224-general-D2 | `apps/desktop-host/tests/quit-inspection.spec.ts` | 退出前的查询带上有几个对话在跑，给菜单栏图标用 |
