@@ -51,6 +51,7 @@
     "@openatelier/settings-about": "workspace:*",
     "@openatelier/settings-appearance": "workspace:*",
     "@openatelier/settings-host": "workspace:*",
+    "@openatelier/settings-models": "workspace:*",
     "@openatelier/settings-shortcuts": "workspace:*",
     "@openatelier/search": "workspace:*",
     "@openatelier/shell": "workspace:*",
