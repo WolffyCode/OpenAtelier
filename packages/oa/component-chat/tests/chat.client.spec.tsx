@@ -420,6 +420,9 @@ describe('conversation card', () => {
     await result.restore()
     expect(unarchive).toHaveBeenCalledExactlyOnceWith(sid('a'))
     expect(canvas.type.availability!({ ...ref, state: state('gone') }).getSnapshot().kind).toBe('missing')
+    // Archived in the workspaces, and not in the Session list yet: nothing can show it.
+    await runtime.workspaces.update((draft) => { draft.archivedSessionIds = [sid('gone')] })
+    expect(canvas.type.availability!({ ...ref, state: state('gone') }).getSnapshot().kind).toBe('missing')
   })
 
   it('releases a failed draft and removes the placeholder without changing the error', async () => {

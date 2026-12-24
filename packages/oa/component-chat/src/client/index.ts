@@ -182,13 +182,14 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
           if (entry?.archived) return { kind: 'archived', ownerTitle: entry.title }
           above = entry?.parent
         }
+        // The workspaces may say it is archived before the Session list is in; its content cannot be drawn until then.
+        const isListed = session !== undefined || ctx.sessions.list.getSnapshot().byId[id] !== undefined
+        if (!isListed && !target.parent) return { kind: 'missing' }
         const isArchived = session?.archived === true
           || ctx.workspaces.list.getSnapshot().archivedSessionIds.includes(id)
         if (isArchived) {
           return { kind: 'archived', restore: () => ctx.uiWorkspace.unarchiveSession(id) }
         }
-        const list = ctx.sessions.list.getSnapshot()
-        if (!list.byId[id] && !target.parent) return { kind: 'missing' }
         return { kind: 'ok' }
       })
     },
