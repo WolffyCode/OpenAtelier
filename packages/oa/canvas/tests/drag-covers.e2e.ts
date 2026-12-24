@@ -18,7 +18,7 @@ it('merges under where a hidden bar would be, and nothing there once ⇧⌘\\ sh
   await newChat(page)
   const { first, second } = await addSecondCard(page)
   // Search goes to the left bar after the cards are placed, so the first card's header lies where that bar is drawn.
-  await placeBarButtons(page, [['Search', 'Left']])
+  await placeBarButtons(page, [['Search', 'left.start']])
   await page.locator('[data-oa-bar="left"]').waitFor()
   // A growing range keeps the camera from scrolling left while the pointer rests at the window's left edge.
   await page.evaluate(() => window.__OA_PROBE__.setMode('right'))

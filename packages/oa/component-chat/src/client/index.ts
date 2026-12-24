@@ -346,13 +346,13 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       hooks: { searchKeys: commandKeys(ctx, SEARCH_TOGGLE_COMMAND), searchOpen: ctx.search.isOpen },
     }),
   }, SearchButton)), 'component-chat: search')
-  // The shell lists the buttons where their own drawing does not go: its 「⋯」 menu and 「栏里放什么…」 (S11 1.9).
+  // The shell lists the buttons where their own drawing does not go: its 「⋯」 menu and the bar editor (S11 1.9).
   ctx.inject(['barButtons'], (scope) => {
     scope.effect(() => scope.barButtons.describe({
-      id: BAR_BUTTON_IDS.sessions, group: 'system', icon: BAR_BUTTON_ICONS.sessions, press: (anchor) => { panel.toggle(anchor) },
+      id: BAR_BUTTON_IDS.sessions, icon: BAR_BUTTON_ICONS.sessions, press: (anchor) => { panel.toggle(anchor) },
     }), 'component-chat: sessions button description')
     scope.effect(() => scope.barButtons.describe({
-      id: BAR_BUTTON_IDS.search, group: 'system', icon: BAR_BUTTON_ICONS.search, command: SEARCH_TOGGLE_COMMAND,
+      id: BAR_BUTTON_IDS.search, icon: BAR_BUTTON_ICONS.search, command: SEARCH_TOGGLE_COMMAND,
       press: () => { ctx.search.toggle() },
     }), 'component-chat: search description')
   })

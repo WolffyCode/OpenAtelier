@@ -21,7 +21,7 @@ function makeModel(stored: unknown = []) {
   return { model, folded, view, tree, current }
 }
 
-const SYSTEM = ['系统', '·通用', '··新画布的模式', '··提醒', '·外观', '··字体', '··边栏图标', '·快捷键', '·界面插件', '··已安装', '··插件市场', '·关于']
+const SYSTEM = ['系统', '·通用', '·通知', '·画布设计', '·外观', '··字体', '·快捷键', '·界面插件', '··已安装', '··插件市场', '·关于']
 const COMPONENTS = ['组件', '·对话', '·目录树', '·对话组件']
 const HOST = ['主机', '·概览', '·模型和 CLI', '·agent 插件', '··已安装', '··插件市场']
 
@@ -68,8 +68,8 @@ it('folds without turning the page, marks the row left in its place, and keeps i
 
 it('unfolds the way to a page that is opened', () => {
   const { model, tree, current } = makeModel(['group/system', 'page/appearance', 'group/host'])
-  model.open(SETTINGS_PAGES.barIcons)
-  expect(current()).toEqual(['边栏图标'])
+  model.open(SETTINGS_PAGES.fonts)
+  expect(current()).toEqual(['字体'])
   expect(tree()).toEqual([...SYSTEM, ...COMPONENTS, '主机'])
 })
 

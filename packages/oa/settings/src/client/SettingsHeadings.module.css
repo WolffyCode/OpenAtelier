@@ -1,0 +1,131 @@
+/* What stands over and around the cards of a settings page (headings.tsx). */
+
+.heading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  margin: 16px 0 12px;
+}
+
+.heading[data-level="list"] {
+  min-height: 28px;
+  margin: 0;
+}
+
+.words {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.words[data-stacked] {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.heading h3 {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.heading small {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.heading[data-level="list"] h3 {
+  font-size: 13px;
+}
+
+.heading[data-level="list"] small {
+  font-size: 12px;
+}
+
+.heading .warning {
+  color: var(--oa-hue-apricot-light);
+}
+
+.end {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--oa-border-field);
+  border-radius: 8px;
+  background: var(--oa-bg-field);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.end .search {
+  width: 170px;
+  height: 28px;
+}
+
+.search:focus-within {
+  border-color: var(--oa-focus-ring);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+}
+
+/* The field's own edge shows the focus. */
+.search input:focus-visible {
+  outline: none;
+}
+
+.search input::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.undo {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 16px;
+  border: 1px solid var(--oa-border);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: var(--oa-shadow-popup);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}

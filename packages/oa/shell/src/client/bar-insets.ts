@@ -4,9 +4,9 @@
  * @module
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { BarEdge, BarEdgePixels, BarInsets, BarLayout, BarVisibility } from '../contract.ts'
+import type { BarArrangement, BarEdge, BarEdgePixels, BarInsets, BarLayout, BarVisibility } from '../contract.ts'
 import {
-  BOTTOM_BAR_PX, PLAIN_BUTTON_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, placedLayout, type RegisteredBarButtons,
+  BOTTOM_BAR_PX, DEFAULT_BAR_LAYOUT, PLAIN_BUTTON_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, placedLayout, type RegisteredBarButtons,
 } from './bar-layout.ts'
 
 /** How far past a bar's buttons cards under it are cut off (S11 1.3, owner 2026-12-19). */
@@ -40,6 +40,17 @@ export function insetsOf(layout: BarLayout): BarInsets {
   return withClip({ top: TOP_ROW_PX, right, bottom: width('bottom', BOTTOM_BAR_PX), left })
 }
 
+/**
+ * The insets of some bars, shown by this window or not.
+ * @param arrangement - the bars.
+ * @param registered - the buttons there are.
+ * @returns the pixels each edge's bar takes; the top row's alone while they are hidden.
+ */
+export function insetsOfArrangement({ layout, isHidden }: BarArrangement, registered: RegisteredBarButtons): BarInsets {
+  if (isHidden) return HIDDEN_INSETS
+  return insetsOf(placedLayout(layout ?? DEFAULT_BAR_LAYOUT, registered))
+}
+
 // The lines follow from what the bars take, so the four sizes say whether anything changed.
 function isSame(one: BarInsets, other: BarInsets): boolean {
   return one.top === other.top && one.right === other.right && one.bottom === other.bottom && one.left === other.left
@@ -58,10 +69,9 @@ export interface BarInsetsSources {
  * @returns the insets, a new value only when one edge changed.
  */
 export function followBarInsets(sources: BarInsetsSources): HostObservable<BarInsets> {
-  const compute = () => {
-    if (sources.visibility.getSnapshot().isHidden) return HIDDEN_INSETS
-    return insetsOf(placedLayout(sources.layout.getSnapshot(), sources.registered.getSnapshot()))
-  }
+  const compute = () => insetsOfArrangement({
+    layout: sources.layout.getSnapshot(), isHidden: sources.visibility.getSnapshot().isHidden,
+  }, sources.registered.getSnapshot())
   let insets = compute()
   return {
     getSnapshot() {

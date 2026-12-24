@@ -10,9 +10,9 @@ import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
 import type {
-  BarArrangement, BarArrangementService, BarArrangementSource, BarEdge, BarLayout, BarVisibility,
+  BarArrangement, BarArrangementService, BarArrangementSource, BarInsets, BarLayout, BarVisibility,
 } from '../contract.ts'
-import { DEFAULT_BAR_LAYOUT, movedToEdge, withButtonAt, withoutButton, type BarSpot } from './bar-layout.ts'
+import { DEFAULT_BAR_LAYOUT, withButtonAt, withoutButton, type BarSpot } from './bar-layout.ts'
 
 /** The shell's command that hides and shows the bars (⇧⌘\). */
 export const TOGGLE_BARS_COMMAND = 'openatelier.shell.bars.toggle-hidden' as ShortcutCommandId
@@ -22,9 +22,12 @@ export const TOGGLE_BARS_ICON: IconName = 'general/hide'
 const SHOWN: BarVisibility = { isHidden: false }
 const HIDDEN: BarVisibility = { isHidden: true }
 
+const NO_DESIGN: HostObservable<undefined> = { getSnapshot: () => undefined, subscribe: () => () => {} }
+
 /** The shell's view of the shown canvas's bars; it provides `ctx.barArrangement` and is the frame's and menus' one entry. */
 export class BarArrangementStore implements BarArrangementService {
-  /** The buttons as placed, the system default for a canvas without its own. */
+  readonly systemLayout = DEFAULT_BAR_LAYOUT
+  /** The buttons as placed. */
   readonly layout: HostObservable<BarLayout>
   readonly visibility: HostObservable<BarVisibility>
   private readonly identity = createSnapshotStore<string | undefined>(undefined)
@@ -34,8 +37,11 @@ export class BarArrangementStore implements BarArrangementService {
   private arrangement: BarArrangement
   private readonly listeners = new Set<() => void>()
 
-  /** @param booted - the bars the window booted with, drawn until the canvas provides its own. */
-  constructor(booted: BarArrangement) {
+  /**
+   * @param booted - the bars the window booted with, drawn until the canvas provides its own.
+   * @param insetsOf - what bars take of the window with the buttons registered now.
+   */
+  constructor(booted: BarArrangement, readonly insetsOf: (arrangement: BarArrangement) => BarInsets) {
     this.arrangement = booted
     const subscribe = (listener: () => void) => {
       this.listeners.add(listener)
@@ -78,16 +84,12 @@ export class BarArrangementStore implements BarArrangementService {
     this.keepLayout(spot === undefined ? withoutButton(layout, id) : withButtonAt(layout, id, spot))
   }
 
-  /**
-   * Move a button to the end of another bar.
-   * @param id - the button.
-   * @param edge - the bar.
-   */
-  moveToEdge(id: string, edge: BarEdge): void {
-    this.keepLayout(movedToEdge(this.layout.getSnapshot(), id, edge))
+  /** @returns what opens where the user designs the canvases; undefined while there is no such place. */
+  openDesign(): (() => void) | undefined {
+    return (this.source?.openDesign ?? NO_DESIGN).getSnapshot()
   }
 
-  /** The shown canvas back on the system default; the other canvases keep theirs (S11 1.4 第 2 条). */
+  /** The shown canvas back on the default; the other canvases keep theirs (S11 1.4 第 2 条). */
   reset(): void {
     this.source?.setLayout(undefined)
   }

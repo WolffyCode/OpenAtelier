@@ -5,21 +5,20 @@
  */
 import { BAR_BUTTON_IDS, type BarRow } from '../contract.ts'
 import { PLAIN_BUTTON_PX, idsOn } from './bar-layout.ts'
-import { isBuiltInButton, type BarButtonDescriptions } from './bar-buttons.ts'
+import { barButtonGroup, isBuiltInButton, type BarButtons } from './bar-buttons.ts'
 
-/**
- * The order the built-in buttons fold in; the notification count and the zoom ratio stay on the bar the longest.
- * Plugins' buttons fold before all of them (负责人 12-17).
- */
+/** From this many folded buttons on, the 「⋯」 is their number instead. */
+export const OVERFLOW_COUNT_FROM = 10
+
+/** The order the built-in buttons fold in; the notification count and the zoom ratio stay on the bar the longest. */
 const BUILT_IN_FOLD_ORDER: readonly string[] = [
   BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.search, BAR_BUTTON_IDS.minimap,
   BAR_BUTTON_IDS.notifications, BAR_BUTTON_IDS.zoom,
 ]
 
-
 /** What decides which buttons of one bar fold. */
 export interface BarFit {
-  readonly descriptions: BarButtonDescriptions
+  readonly buttons: BarButtons
   /** The bar's buttons as placed. */
   readonly row: BarRow
   /** Each button's measured length along the bar. */
@@ -36,19 +35,21 @@ export interface BarFit {
 
 /**
  * @param row - a bar's buttons as placed.
- * @param descriptions - the live groups and grid positions.
- * @returns plugins in reverse bar order, kinds in reverse grid order, then system buttons.
+ * @param buttons - the buttons and what they say of themselves.
+ * @returns what users installed in reverse bar order, the software's other buttons, its card kinds in reverse grid
+ *   order, then the built-in buttons.
  */
-export function foldOrder(row: BarRow, descriptions: BarButtonDescriptions): string[] {
+export function foldOrder(row: BarRow, buttons: BarButtons): string[] {
   const placed = idsOn(row)
-  const cards = [...descriptions.values()]
-    .filter(info => info.group === 'cards' && placed.includes(info.id))
-    .toSorted((left, right) => (left.order ?? Infinity) - (right.order ?? Infinity))
-    .map(info => info.id)
-    .reverse()
-  const plugins = placed.filter(id => !isBuiltInButton(id) && !cards.includes(id)).toReversed()
+  const gridPlaceOf = (id: string) => buttons.descriptions.get(id)?.cardKind?.order
+  const isUsers = (id: string) => barButtonGroup(id, buttons) === 'user'
+  const users = placed.filter(isUsers).toReversed()
+  const others = placed.filter(id => !isUsers(id) && !isBuiltInButton(id))
+  const plain = others.filter(id => gridPlaceOf(id) === undefined).toReversed()
+  const cards = others.filter(id => gridPlaceOf(id) !== undefined)
+    .toSorted((left, right) => (gridPlaceOf(right) ?? 0) - (gridPlaceOf(left) ?? 0))
   const builtIns = BUILT_IN_FOLD_ORDER.filter(id => placed.includes(id))
-  return [...plugins, ...cards, ...builtIns]
+  return [...users, ...plain, ...cards, ...builtIns]
 }
 
 /**
@@ -67,7 +68,7 @@ export function foldedButtons(fit: BarFit): readonly string[] {
     return lengthOf([...start, ...end]) + lead + overflow + fit.kept <= fit.room
   }
   const folded: string[] = []
-  for (const id of [undefined, ...foldOrder(fit.row, fit.descriptions)]) {
+  for (const id of [undefined, ...foldOrder(fit.row, fit.buttons)]) {
     if (id !== undefined) folded.push(id)
     if (fitsWithout(folded)) break
   }

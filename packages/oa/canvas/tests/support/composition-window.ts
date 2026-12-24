@@ -81,7 +81,7 @@ function overlay(home: string, scripted: boolean, plugins: readonly PluginRow[] 
           cardName:id=>ctx.canvas.cardNameOf(id)?.name,
           switchTo:id=>ctx.canvases.switchTo(id),
           restore:id=>ctx.canvases.restore(id),
-          setMode:mode=>ctx.canvases.setMode(mode),
+          setMode:mode=>ctx.canvases.setMode(ctx.canvases.current.getSnapshot(),mode),
           showUndo:(text,ms)=>{window.__OA_UNDONE__=0;ctx.toasts.show({kind:'undo',text,ms,onUndo:()=>{window.__OA_UNDONE__+=1}})},
           ask:(request)=>{window.__OA_ANSWER__=null;void ctx.confirm.ask(request).then(answer=>{window.__OA_ANSWER__=answer})},
           searchTab:(id,titles)=>{const items=titles.map((title,at)=>({id:id+at,keys:{title}}));const list={getSnapshot:()=>items,subscribe:()=>()=>{}};
@@ -358,40 +358,49 @@ async function watchWindow(page: Page): Promise<(expected: RegExp) => void> {
   return (pattern) => { expected.push(pattern) }
 }
 
-/** Where 「边栏图标设置…」 puts a button, as its radio is named. */
-export type BarPlace = 'Top' | 'Left' | 'Right' | 'Bottom' | 'Off'
+/** One of the eight places the bar editor has, or off the bars. */
+export type BarPlace = `${'top' | 'left' | 'right' | 'bottom'}.${'start' | 'end'}` | 'off'
 
 /**
- * Put bar buttons where a test needs them on the canvas shown, the way the user does: 「边栏图标设置…」 from the top
- * row's empty space, one radio per button, then Esc.
+ * Open 「画布设计…」 the way the user does, from the top row's empty space.
  * @param page - the window.
- * @param places - each button's name with where it goes, in order.
+ * @returns the page of the settings, on the canvas shown.
  */
-export async function placeBarButtons(page: Page, places: readonly (readonly [string, BarPlace])[]): Promise<void> {
+export async function openCanvasDesign(page: Page): Promise<Locator> {
   const top = await page.locator('[data-oa-bar="top"]').boundingBox()
   if (top === null) throw new Error('The top row is not drawn')
   // Right of the canvas button: the row's own empty space.
   await page.mouse.click(top.x + 260, 20, { button: 'right' })
-  await page.getByRole('menuitem', { name: 'Bar icon settings…' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Bar icon settings' })
+  await page.getByRole('menuitem', { name: 'Canvas design…' }).click()
+  const design = page.locator('[data-oa-settings-page="canvases"]')
+  await design.locator('[data-oa-bar-editor]').waitFor()
+  await page.getByRole('menu').waitFor({ state: 'detached' })
+  await page.locator('[data-shortcut-modal=settings]')
+    .evaluate(panel => Promise.all(panel.getAnimations().map(animation => animation.finished)))
+  return design
+}
+
+/**
+ * Put bar buttons where a test needs them on the canvas shown, the way the user does: the icon picked in the list, then
+ * its place, each last there; then Esc.
+ * @param page - the window.
+ * @param places - each button's name with where it goes, in order.
+ */
+export async function placeBarButtons(page: Page, places: readonly (readonly [string, BarPlace])[]): Promise<void> {
+  const design = await openCanvasDesign(page)
   for (const [name, place] of places) {
-    const item = dialog.getByRole('button', { name, exact: true })
-    if (place === 'Off') {
-      await item.click()
-      await page.keyboard.press('Delete')
+    const listed = design.locator('[data-group] [data-button]').filter({ has: page.getByText(name, { exact: true }) })
+    if (place === 'off') {
+      await listed.press('Delete')
       continue
     }
-    const zone = dialog.locator(`[data-zone="${place.toLowerCase()}"]`)
-    const vertical = place === 'Left' || place === 'Right'
-    const target = place === 'Top' ? zone.nth(Number(name === 'Zoom')) : zone
-    const box = await target.boundingBox()
-    if (!box) throw new Error('Missing preview zone')
-    const x = box.width * (vertical ? 0.5 : 0.38)
-    const y = box.height * (vertical ? 0.38 : 0.5)
-    await item.dragTo(target, { targetPosition: { x, y } })
+    const [edge, segment] = place.split('.')
+    await listed.press('Enter')
+    await design.locator(`[data-edge="${edge ?? ''}"][data-segment="${segment ?? ''}"] [data-target]`).press('Enter')
   }
   await page.keyboard.press('Escape')
-  await dialog.waitFor({ state: 'hidden' })
+  // Gone, not only on its way out: until then it still takes the presses on the top row.
+  await page.locator('[role=dialog][aria-label=Settings]').waitFor({ state: 'detached' })
 }
 
 /**
@@ -401,7 +410,7 @@ export async function placeBarButtons(page: Page, places: readonly (readonly [st
  */
 export async function sessionsButton(page: Page): Promise<Locator> {
   const button = page.locator('[data-oa-sessions-button]')
-  if (await button.count() === 0) await placeBarButtons(page, [['Sessions', 'Top']])
+  if (await button.count() === 0) await placeBarButtons(page, [['Sessions', 'top.start']])
   return button
 }
 

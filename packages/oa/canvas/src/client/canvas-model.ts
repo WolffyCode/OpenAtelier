@@ -518,20 +518,16 @@ export class CanvasModel implements Omit<CanvasService, 'lightDrop'> {
   }
 
   /**
-   * A card's name (卡片实现规格 8.1) from its tabs, or the one given.
+   * A card's name (卡片实现规格 8.1) from its tabs, or the one given; on whichever canvas it is.
    * @param cardId - the card.
    * @param given - the name the user gave it, if any.
-   * @returns the name; undefined for a card not on the canvas.
+   * @returns the name; undefined for a card not on any canvas yet.
    */
   private cardNameFrom(cardId: CardId, given: string | undefined): CardName | undefined {
-    const cards = this.cards.getSnapshot()
-    const at = cards.findIndex(card => card.id === cardId)
-    const card = cards[at]
-    if (card === undefined) return undefined
-    const components = this.components.getSnapshot()
-    const tabs = card.componentIds.map(id => components.find(component => component.id === id))
-      .filter(tab => tab !== undefined)
-      .map(tab => ({ id: tab.id, kind: tab.kind, title: this.titleOf(tab.id)?.getSnapshot() || tab.title }))
+    const card = this.stored.cards.get(cardId)
+    if (card === undefined || card.status === 'pending') return undefined
+    const at = this.cardsOn(card.canvasId).filter(other => other.status !== 'pending').findIndex(other => other.id === cardId)
+    const tabs = this.componentsOf(cardId).map(tab => ({ id: tab.id, kind: tab.kind, title: this.tabTitleOf(tab) }))
     return cardName(tabs, at + 1, this.options.cardNameCopy, given)
   }
 
@@ -939,28 +935,41 @@ export class CanvasModel implements Omit<CanvasService, 'lightDrop'> {
   }
 
   /**
-   * Where the shown canvas's cards outside a range would go if the canvas changed to it (S14 三): the canvas modes ask
-   * this before changing, and ask the user first when anything moves. It reads where the cards are drawn, which the
-   * change stores first ({@link drawnPlaceChanges}).
-   * @param bounds - the new range.
-   * @returns the moves, none when every card is inside.
+   * Where a canvas's cards that sit in its world are drawn, pinned ones left out.
+   * @param range - the canvas and its range in this window.
+   * @returns each card's place with its id.
    */
-  planFitInto(bounds: CanvasBounds): FitMove<CardId>[] {
-    const cards = this.worldCards().filter(card => card.status === 'open').map(card => ({ id: card.id, rect: this.drawnRectOf(card) }))
-    return planFitInto(cards, bounds)
+  worldPlacesOn({ canvasId, extent }: RangedCanvas): (WorldRect & { readonly id: CardId })[] {
+    const scale = fitScaleOf(extent.base, extent.bounds)
+    return this.worldCardsOn(canvasId).filter(card => this.isDrawn(card)).map(card => ({ ...this.drawnRectOf(card, scale), id: card.id }))
   }
 
   /**
-   * The writes that store the shown canvas's cards where this window draws them, for a change of mode to go with in one
-   * write: the base they are scaled from goes, and they stay where the user sees them (S14 三「换回无限画布：卡都不动，位置
-   * 只有一份」). Whole pixels, as cards are laid out, so changing back and forth gathers no fractions; a card held at its
+   * Where a canvas's cards outside a range would go if the canvas changed to it (S14 三): the canvas modes ask this
+   * before changing, and ask the user first when anything moves. It reads where the cards are drawn, which the change
+   * stores first ({@link drawnPlaceChanges}).
+   * @param range - the canvas and its range in this window.
+   * @param bounds - the new range.
+   * @returns the moves, none when every card is inside.
+   */
+  planFitInto({ canvasId, extent }: RangedCanvas, bounds: CanvasBounds): FitMove<CardId>[] {
+    const scale = fitScaleOf(extent.base, extent.bounds)
+    const open = this.worldCardsOn(canvasId).filter(card => card.status === 'open')
+    return planFitInto(open.map(card => ({ id: card.id, rect: this.drawnRectOf(card, scale) })), bounds)
+  }
+
+  /**
+   * The writes that store a canvas's cards where this window draws them, for a change of mode to go with in one write:
+   * the base they are scaled from goes, and they stay where the user sees them (S14 三「换回无限画布：卡都不动，位置只有
+   * 一份」). Whole pixels, as cards are laid out, so changing back and forth gathers no fractions; a card held at its
    * least size keeps that size. None for a card drawn as stored.
+   * @param range - the canvas and its range in this window.
    * @returns the card writes.
    */
-  drawnPlaceChanges(): CanvasChange[] {
-    const scale = this.fitScale()
+  drawnPlaceChanges({ canvasId, extent }: RangedCanvas): CanvasChange[] {
+    const scale = fitScaleOf(extent.base, extent.bounds)
     const changes: CanvasChange[] = []
-    for (const card of this.worldCards()) {
+    for (const card of this.worldCardsOn(canvasId)) {
       if (card.status === 'closed') continue
       const drawn = this.drawnRectOf(card, scale)
       const kept = { x: Math.round(drawn.x), y: Math.round(drawn.y), w: Math.round(drawn.w), h: Math.round(drawn.h) }
@@ -971,20 +980,21 @@ export class CanvasModel implements Omit<CanvasService, 'lightDrop'> {
   }
 
   /**
-   * Move cards in one write, as a change of mode moves them in (S14 三); one that lies over cards comes on top.
-   * @param moves - where the cards are drawn now: from {@link planFitInto} once the mode is changed.
+   * Move a canvas's cards in one write, as a change of mode moves them in (S14 三); one that lies over cards comes on
+   * top. The range they were just laid out in is the canvas's own now, so they are stored where they are drawn.
+   * @param canvasId - the canvas.
+   * @param moves - from {@link planFitInto}, once the mode is changed.
    * @returns the write.
    */
-  moveCards(moves: readonly FitMove<CardId>[]): Promise<void> {
-    const scale = this.fitScale()
-    let topZ = this.topZ()
+  moveCards(canvasId: CanvasId, moves: readonly FitMove<CardId>[]): Promise<void> {
+    let topZ = this.topZ(canvasId)
     const changes: CanvasChange[] = []
     for (const move of moves) {
-      const card = this.cardRecord(move.id)
+      const card = this.stored.cards.get(move.id)
       if (card === undefined) continue
       if (move.isOnTop) topZ += 1
       const z = move.isOnTop ? topZ : card.z
-      changes.push({ type: 'card', value: { ...card, ...storedFieldsOf({ x: move.rect.x, y: move.rect.y }, scale), z } })
+      changes.push({ type: 'card', value: { ...card, x: move.rect.x, y: move.rect.y, z } })
     }
     return changes.length === 0 ? NOTHING_WRITTEN : this.write(changes)
   }
@@ -2006,12 +2016,20 @@ export class CanvasModel implements Omit<CanvasService, 'lightDrop'> {
   }
 
   private canvasCards(): CardRecord[] {
-    return [...this.stored.cards.values()].filter(card => card.canvasId === this.currentCanvasId())
+    return this.cardsOn(this.currentCanvasId())
+  }
+
+  private cardsOn(canvasId: CanvasId): CardRecord[] {
+    return [...this.stored.cards.values()].filter(card => card.canvasId === canvasId)
   }
 
   /** The cards in the world, without the ones pinned to the screen. */
   private worldCards(): CardRecord[] {
-    return this.canvasCards().filter(card => !isPinned(card))
+    return this.worldCardsOn(this.currentCanvasId())
+  }
+
+  private worldCardsOn(canvasId: CanvasId): CardRecord[] {
+    return this.cardsOn(canvasId).filter(card => !isPinned(card))
   }
 
   /** Whether a placeholder of this window turns this grid tab, which it hides meanwhile. */
@@ -2217,8 +2235,8 @@ export class CanvasModel implements Omit<CanvasService, 'lightDrop'> {
     return { w: Math.max(...sizes.map(size => size.w)), h: Math.max(...sizes.map(size => size.h)) }
   }
 
-  private topZ(): number {
-    return Math.max(0, ...this.canvasCards().map(card => card.z))
+  private topZ(canvasId: CanvasId = this.currentCanvasId()): number {
+    return Math.max(0, ...this.cardsOn(canvasId).map(card => card.z))
   }
 
   /**
@@ -2360,6 +2378,12 @@ export class CanvasModel implements Omit<CanvasService, 'lightDrop'> {
     }
     return summaries
   }
+}
+
+/** A canvas, shown or not, and the range it has in this window. */
+export interface RangedCanvas {
+  readonly canvasId: CanvasId
+  readonly extent: CanvasExtent
 }
 
 /** A new component after type erasure, as a caller gives it (0310 §2.1). */

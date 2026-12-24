@@ -231,12 +231,13 @@ export interface CanvasesService {
    */
   move(id: CanvasId, index: number): Promise<void>
   /**
-   * Switch the canvas shown to a mode (S14 三): to a bounded one the camera goes back to 100% and the range is taken from
+   * Switch a canvas to a mode (S14 三), shown or not: to a bounded one its camera goes back to 100% and the range is taken from
    * what is in sight; cards outside it are moved in once the user says yes. Back to the unlimited canvas no card moves.
+   * @param id - the canvas.
    * @param mode - the mode.
    * @param from - where the question grows from; under the zoom chip, its right edge on the chip's, when not given.
    */
-  setMode(mode: CanvasMode, from?: CanvasModeQuestionPlace): Promise<void>
+  setMode(id: CanvasId, mode: CanvasMode, from?: CanvasModeQuestionPlace): Promise<void>
   /** The four modes as the canvas words them, in the zoom menu's order, the canvas shown's marked (S14 三). */
   readonly modeChoices: HostObservable<readonly CanvasModeChoice[]>
   /**

@@ -1446,7 +1446,7 @@ it('is found where every conversation is: in the recent list and in search', asy
   await recent.getByText('Scripted agent').waitFor()
   await shoot(page, '15-recent')
   await page.keyboard.press('Escape')
-  await placeBarButtons(page, [['Search', 'Top']])
+  await placeBarButtons(page, [['Search', 'top.start']])
   await page.locator('[data-oa-bar="top"]').getByRole('button', { name: 'Search', exact: true }).click()
   const search = page.locator('[data-oa-search]')
   await search.waitFor()

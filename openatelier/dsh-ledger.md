@@ -3889,6 +3889,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1224-canvas-D1 | `pnpm-lock.yaml` | 画布包用设置包的共用件填“画布设计”页 |
 | 1224-general-D4 | `pnpm-lock.yaml` | 两个新包进锁文件 |
 | 1224-about-D4 | `pnpm-lock.yaml` | 新包 @openatelier/settings-about 进锁文件 |
 | 1224-keys-D3 | `pnpm-lock.yaml` | 新包 @openatelier/settings-shortcuts 进锁文件 |

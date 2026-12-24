@@ -3,7 +3,7 @@
  * the two global overlays every plugin shows through it (G3): the bar at the bottom centre and the confirmation.
  * @module @openatelier/shell/client/contract
  */
-import type { ReactNode } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import type { MenuAction, MenuPoint } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -22,7 +22,7 @@ export const BAR_BUTTON_SLOT = 'oa.shell.bar.button'
  * under any other id is a plugin's, off the bars until the user puts it on one (S11 1.4 第 7 条).
  */
 export const BAR_BUTTON_IDS = {
-  sessions: 'sessions', search: 'search', minimap: 'minimap', notifications: 'notifications', settings: 'settings',
+  sessions: 'sessions', search: 'search', minimap: 'minimap', settings: 'settings', notifications: 'notifications',
   zoom: 'zoom',
 } as const
 /** A part of a bar: its two ends, left and right on a top or bottom bar, top and bottom on a side bar (S11 1.2). */
@@ -35,11 +35,11 @@ export type BarRow = Readonly<Record<BarSegment, readonly string[]>>
 export type BarLayout = Readonly<Record<BarEdge, BarRow>>
 
 /**
- * One canvas's bars (S11 1.4 第 6 条): where its buttons are, and whether they are hidden. Each canvas has its own;
- * the windows showing it share it.
+ * One canvas's bars (S11 1.4 第 6 条): where its buttons are, and whether they are hidden. The windows showing the canvas
+ * share it.
  */
 export interface BarArrangement {
-  /** Where the buttons are; undefined while the canvas has the system default (S11 1.1). */
+  /** Where the buttons are, the canvas's own or the user's default; undefined for {@link BarArrangementService.systemLayout}. */
   readonly layout: BarLayout | undefined
   readonly isHidden: boolean
 }
@@ -53,11 +53,13 @@ export interface BarArrangementSource extends HostObservable<BarArrangement> {
   readonly currentCanvas: HostObservable<string>
   /**
    * Keep where the shown canvas's buttons are.
-   * @param layout - the new layout; undefined puts the canvas back on the system default.
+   * @param layout - the new layout; undefined puts the canvas back on the default.
    */
   setLayout(layout: BarLayout | undefined): void
   /** @param isHidden - whether the shown canvas's bars are hidden. */
   setHidden(isHidden: boolean): void
+  /** Opens where the user designs the canvases, for the menus' 「画布设计…」; undefined while there is no such place. */
+  readonly openDesign: HostObservable<(() => void) | undefined>
 }
 
 /** The color currently shown, including a preview, or undefined while the canvas loads. */
@@ -84,6 +86,14 @@ export interface BarArrangementService {
    * @returns the disposer; the bars stay as they were drawn last until another source comes.
    */
   provide(source: BarArrangementSource): () => void
+  /** Where the buttons are when neither the canvas nor the user's default says (S11 1.1). */
+  readonly systemLayout: BarLayout
+  /**
+   * What some bars would take of this window, for a canvas it does not show.
+   * @param arrangement - the bars.
+   * @returns the insets, with the buttons registered now.
+   */
+  insetsOf(arrangement: BarArrangement): BarInsets
 }
 
 /** The service name of {@link BarArrangementService}. */
@@ -99,19 +109,20 @@ export interface BarButtonProps {
   readonly edge: BarEdge
 }
 
-/** Groups in the bar chooser. */
-export type BarButtonGroup = 'cards' | 'system' | 'plugins'
-
 /**
  * What the shell needs to show a bar button where its own drawing does not go: a row of the 「⋯」 menu when its bar
- * is too short for it (S11 1.9), and its row of 「栏里放什么…」. Its name is the label of its slot registration.
+ * is too short for it (S11 1.9), and the bar editor. Its name is the label of its slot registration.
  */
 export interface BarButtonInfo {
   /** The registration id of the button in `oa.shell.bar.button`. */
   readonly id: string
-  /** A button without a group belongs to plugins. */
-  readonly group?: BarButtonGroup
-  readonly order?: number
+  /** Set on the button of a card kind, which the canvas registers for the package that has the kind. */
+  readonly cardKind?: {
+    /** That package; undefined when it cannot be told. */
+    readonly package: string | undefined
+    /** The kind's place in the grid. */
+    readonly order: number
+  }
   readonly color?: PaletteName
   readonly icon: IconName
   /** The command whose keys the row shows; none for a button without a key. */
@@ -206,16 +217,59 @@ export const BAR_SHOWN_WHILE_HIDDEN_ATTRIBUTE = 'data-oa-bar-shown-while-hidden'
 export interface BarControlsService {
   /**
    * The items, for the canvas's blank space: 「显示边栏」 or 「隐藏边栏」 as the bars are now, with ⇧⌘\, and
-   * 「边栏图标设置…」; the menu re-reads them as {@link BarVisibility} changes.
+   * 「画布设计…」; the menu re-reads them as {@link BarVisibility} changes.
    * @returns the items, in order.
    */
   menuItems(): readonly MenuAction[]
-  /** @returns what 「边栏图标设置…」 is called in the window's language, for copy that sends the user there. */
-  chooserName(): string
+  /** @returns what 「画布设计…」 is called in the window's language, for copy that sends the user there. */
+  designName(): string
 }
 
 /** The service name of {@link BarControlsService}. */
 export const BAR_CONTROLS_SERVICE = 'barControls'
+
+/** The bars being edited, and the canvas they are drawn around. */
+export interface BarEditorView {
+  /** Tells one canvas, or the default, from another: a drag under way ends when it changes. */
+  readonly subject: string
+  readonly layout: BarLayout
+  /** Whether the bars are hidden: they are drawn faint and can still be edited. */
+  readonly isHidden: boolean
+  readonly name: string
+  /** The canvas's color; undefined for the default, which has none. */
+  readonly color: ProjectColorName | undefined
+  /** Whether the canvas's mode has no zoom: a lock goes before the zoom, as on the bar. */
+  readonly isZoomLocked: boolean
+}
+
+/** Whose bars the editor shows, and where what the user changes goes. */
+export interface BarEditorSource extends HostObservable<BarEditorView> {
+  /** @param layout - the new layout of the bars shown. */
+  setLayout(layout: BarLayout): void
+  /** Go to where plugins are installed from. */
+  readonly openMarket: () => void
+}
+
+/** The parts of the page the editor is on that it draws with, so that it looks like the rest of the page. */
+export interface BarEditorParts {
+  /** The head of a run of icons: its title, a note after it and something at its end. */
+  readonly Heading: ComponentType<{ readonly title: string; readonly note?: string; readonly children?: ReactNode }>
+  readonly Button: ComponentType<{ readonly children: ReactNode; readonly onClick: () => void }>
+  readonly SearchField: ComponentType<{ readonly label: string; readonly value: string; readonly onChange: (value: string) => void }>
+}
+
+/** What the page hands the bar editor. */
+export interface BarEditorProps {
+  readonly source: BarEditorSource
+  readonly parts: BarEditorParts
+}
+
+/**
+ * The slot of the bar editor: a small picture of the window whose bars take icons by dragging or by a click and a click,
+ * over every icon there is. The page showing it declares the slot; the shell registers the single occupant. It fills a
+ * flex column: the picture keeps its height and the icons under it scroll in what is left.
+ */
+export const BAR_EDITOR_SLOT = 'oa.shell.bar.editor'
 
 /** How far past a side bar's inner edge a menu from one of its buttons opens (S11 图 24: left = 栏宽 + 6). */
 const SIDE_MENU_GAP_PX = 6
@@ -354,6 +408,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * layout puts it on, with that bar's edge. A bar with no button placed on it is not drawn.
      */
     'oa.shell.bar.button': { kind: 'list'; scope: 'root'; owner: BarButtonProps }
+    /** The bar editor on a page of the settings; the shell registers the single occupant. */
+    'oa.shell.bar.editor': { kind: 'single'; scope: 'root'; owner: BarEditorProps }
   }
 }
 
