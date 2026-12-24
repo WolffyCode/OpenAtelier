@@ -25,7 +25,7 @@ export const zh = {
   'page.files': '目录树',
   'page.terminal': '终端',
   'page.hostOverview': '概览',
-  'page.models': '模型和 CLI',
+  'page.models': '模型与 CLI',
   'page.agentMarket': 'agent 市场',
   'page.agentAbilities': '模型能力',
   'font.builtIn': '软件自带',

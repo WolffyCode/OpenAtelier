@@ -50,6 +50,7 @@ export function apply(ctx: Context): void {
 - `markPage(pageId, label, count)` puts a dot on the page and on the gear while something new waits there; with a `count` the page shows the number, red for what went wrong.
 - A page that lists things to get builds on `SettingsBar`, `SettingsChips`, `SettingsFinder`, `SettingsTile` and the buttons for its cards; `SettingsDialog` is the box over the settings, and `useListLimit` with `SettingsListEnd` draws a long list as it is scrolled.
 - `isTab` marks a page that its parent draws as one of its tabs, so the way at the top ends at the parent.
+- `hold(ask)` keeps the page shown until the returned function is called: whoever wants to leave it calls `ask` with what leaves, so that a changed form can ask first.
 - `oa.settings.foot`, keyed by page, is a line under the page that does not scroll with it.
 
 ## Understand the implementation
@@ -68,7 +69,7 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- Every built-in page but General, Notifications, Canvas design, Appearance, Shortcuts, About and Overview, which `@openatelier/settings-general`, `@openatelier/notices`, `@openatelier/canvas`, `@openatelier/settings-appearance`, `@openatelier/settings-shortcuts`, `@openatelier/settings-about` and `@openatelier/settings-host` fill, and the pages of `@openatelier/plugin-market` and `@openatelier/agent-market`, is still blank; Chat and Terminal have only the rows that follow Appearance. The editors registered in `settings.section` stay loaded and have no entry until their page takes them over.
+- Every built-in page but General, Notifications, Canvas design, Appearance, Shortcuts, About, Overview and Models & CLI, which `@openatelier/settings-general`, `@openatelier/notices`, `@openatelier/canvas`, `@openatelier/settings-appearance`, `@openatelier/settings-shortcuts`, `@openatelier/settings-about`, `@openatelier/settings-host` and `@openatelier/settings-models` fill, and the pages of `@openatelier/plugin-market` and `@openatelier/agent-market`, is still blank; Chat and Terminal have only the rows that follow Appearance. The editors registered in `settings.section` stay loaded and have no entry until their page takes them over.
 - The fonts of this computer are listed by Chromium's Local Font Access. A browser asks its user first, and refuses on an address that is neither `https` nor this computer; names can still be written.
 - In a window narrower than 900 px the tree keeps only the icons of pages, so a page under another one needs a wider window.
 - The page and the host shown last only for the current access grant and plugin lifetime.

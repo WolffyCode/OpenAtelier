@@ -87,6 +87,7 @@ export function apply(ctx: Context): void {
       registerPage: page => model.register(page),
       hasPage: pageId => model.has(pageId),
       markPage: (pageId, label, count) => model.mark(pageId, label, count),
+      hold: ask => model.hold(ask),
     }
     const open = () => { model.open() }
     let focusSearchField: (() => void) | undefined

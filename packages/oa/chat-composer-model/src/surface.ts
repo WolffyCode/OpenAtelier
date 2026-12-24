@@ -4,8 +4,6 @@ import type { ComposerSession } from './session.ts'
 import { navigate, pickerOf, pickRow, type Cursor, type Movement } from './picker.ts'
 import { resolvePath } from './catalog.ts'
 
-const OFFICIAL = 'oa.composer.showOfficial'
-
 /** Per-surface subscriptions and picker. */
 export class Surface implements ComposerModel {
   private cursor: Cursor | null = null
@@ -17,7 +15,15 @@ export class Surface implements ComposerModel {
   private isModeMenuOpen = false
   private workspace: string | undefined
 
-  constructor(private readonly session: ComposerSession, private readonly instance: string) {
+  /**
+   * @param session - the conversation, shared with its other occurrences.
+   * @param instance - this occurrence.
+   * @param openSettings - opens the settings of a CLI.
+   */
+  constructor(
+    private readonly session: ComposerSession, private readonly instance: string,
+    private readonly openSettings: (cliId: string) => void,
+  ) {
     this.unsubscribe = session.subscribe(() => { this.update() })
   }
 
@@ -55,7 +61,7 @@ export class Surface implements ComposerModel {
     const path = this.cursor?.path ?? snapshot.staged ?? snapshot.current
     if (!path) return
     if (!this.cursor) this.session.source.recheck?.()
-    this.cursor = { path, column, showsOfficial: this.cursor?.showsOfficial ?? (typeof window !== 'undefined' && window.localStorage.getItem(OFFICIAL)) === '1' }
+    this.cursor = { path, column }
     this.update()
   }
 
@@ -75,11 +81,11 @@ export class Surface implements ComposerModel {
     this.update()
   }
 
-  showOfficial(visible: boolean) {
-    if (!this.cursor) return
-    window.localStorage.setItem(OFFICIAL, visible ? '1' : '0')
-    this.cursor = { ...this.cursor, showsOfficial: visible }
-    this.update()
+  manage() {
+    const { current } = this.getSnapshot()
+    const cliId = this.cursor?.path.cliId ?? current?.cliId
+    this.close()
+    if (cliId !== undefined) this.openSettings(cliId)
   }
 
   private move(movement: Movement) {

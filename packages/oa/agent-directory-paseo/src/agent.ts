@@ -84,8 +84,15 @@ export interface PaseoSupplier {
   readonly label: string
   readonly models: readonly ModelEntry[]
   readonly defaultModelId?: string
-  /** @returns What the agent's process needs to use it, read anew each time, or undefined while no key is stored. */
-  environment(): Promise<Readonly<Record<string, string>> | undefined>
+  /** Not offered to a new Session; one that is on it goes on. */
+  readonly isUnlisted?: true
+  /** Its settings cannot be used as they are written, in words for the log. Nothing starts on it. */
+  readonly fault?: string
+  /**
+   * @param modelId The model the process starts with, for what depends on it.
+   * @returns What the agent's process needs to use it, read anew each time, or undefined while no key is stored.
+   */
+  environment(modelId?: string): Promise<Readonly<Record<string, string>> | undefined>
   /** The command it starts in place of the agent's, with arguments that go first. It has a sign-in of its own. */
   readonly command?: readonly [string, ...string[]]
   /** @returns What its own command says of itself. Present with `command`. */
@@ -106,6 +113,26 @@ export interface PaseoSupplier {
    * another reason in words for the user. Undefined when nothing speaks against it.
    */
   refusalIn?(directory: string): Promise<{ readonly reason: string } | { readonly keyRisk: KeyRisk } | undefined>
+}
+
+/** How the user wants an agent's own account offered. */
+export interface OwnAccount {
+  /** Its place among the connections. */
+  readonly position: number
+  /** Not offered to a new Session, unless it is the only connection. */
+  readonly isUnlisted: boolean
+  /** The models offered, the default one first; all the daemon reports when absent. */
+  readonly models?: readonly OwnModel[]
+}
+
+/** A model of the agent's own account. */
+export interface OwnModel {
+  readonly id: string
+  /** The name shown, for a model the agent does not report. */
+  readonly label?: string
+  /** The levels offered; all of its own when absent. */
+  readonly strengthIds?: readonly string[]
+  readonly defaultStrengthId?: string
 }
 
 /** A mode of an agent whose level is known. */
@@ -208,10 +235,17 @@ export interface PaseoAgent {
   }): readonly string[]
   /** @returns What a command or skill of a plugin is called after `/`, for an agent that loads plugins. */
   pluginCommandName?(plugin: string, name: string): string
-  /** Connections besides the agent's own account. */
+  /**
+   * Connections besides the agent's own account. The user changes them while the Host runs, so they are read anew each
+   * time; one that did not change stays the same object.
+   */
   readonly suppliers: readonly PaseoSupplier[]
+  /** How the agent's own account is offered. Everything the daemon reports, before the others, when absent. */
+  readonly ownAccount?: OwnAccount | undefined
+  /** @returns Stops telling that `suppliers`, `ownAccount`, `defaultSupplierId` or a stored key changed. */
+  followSuppliers?(changed: () => void): () => void
   /** The connection every new Session starts on, one of `suppliers`. The first that is offered when absent. */
-  readonly defaultSupplierId?: SupplierId
+  readonly defaultSupplierId?: SupplierId | undefined
   /**
    * Whether the directory the history gives for a command is the agent's own word. Otherwise its row names none. What a
    * request says is `commandDirectoryIn`.

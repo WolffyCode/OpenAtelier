@@ -7,7 +7,7 @@ import type {
 } from '@openatelier/agent-contracts/public'
 import type { PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import type { PaseoAccount } from './account.ts'
-import type { AccountLogin, CommandCheck, PaseoAgent } from './agent.ts'
+import type { AccountLogin, CommandCheck, PaseoAgent, PaseoSupplier } from './agent.ts'
 import { inspectInstallation, type Installation } from './discovery.ts'
 import { ProviderFailure } from './failure.ts'
 import { Guard, leases, Moment, type Offer, outlet, scoped, valueOf, withLease } from './leases.ts'
@@ -35,6 +35,8 @@ interface View {
   readonly query: CatalogQuery
   readonly generation: number
   readonly watch: SnapshotWatch
+  /** The connections or their keys changed since they were last looked at. */
+  isOutdated: boolean
 }
 
 const sendOnly: readonly Capability[] = [
@@ -68,10 +70,11 @@ const states: Record<ProviderSnapshot['status'], Availability> = {
  * @param suppliers Its connections.
  * @returns The one a new Session starts on.
  */
-function startingSupplier({ defaultSupplierId }: PaseoAgent, [first]: readonly SupplierEntry[]): AgentReport['defaults'] {
+function startingSupplier({ defaultSupplierId }: PaseoAgent, suppliers: readonly SupplierEntry[]): AgentReport['defaults'] {
   if (defaultSupplierId !== undefined) {
     return { supplierId: defaultSupplierId, isSupplierSet: true }
   }
+  const first = suppliers.find(({ unlisted, status }) => !unlisted && status === 'ready')
   return { ...(first ? { supplierId: first.id } : {}), isSupplierSet: false }
 }
 
@@ -155,6 +158,8 @@ export class PaseoCatalog {
    * network at the start, or was put right in a terminal since, so the next reader asks it again.
    */
   private readonly inOrder = new Set<SupplierId>()
+  /** Which connection each answer is of. */
+  private readonly asked = new Map<SupplierId, PaseoSupplier>()
   /** The latest answers, which every view shows. */
   private readonly answers = new Map<SupplierId, CommandCheck>()
 
@@ -168,7 +173,26 @@ export class PaseoCatalog {
     private readonly agent: PaseoAgent,
     private readonly account: PaseoAccount,
     private readonly report: (error: unknown) => void,
-  ) {}
+  ) {
+    // It lasts as long as the agent, whose registration made both.
+    this.agent.followSuppliers?.(() => { this.renew() })
+  }
+
+  /** The connections changed: what was asked of one that is another now does not hold for it. */
+  private renew(): void {
+    const { suppliers } = this.agent
+    for (const [id, supplier] of this.asked) {
+      if (suppliers.includes(supplier)) continue
+      this.asked.delete(id)
+      this.inOrder.delete(id)
+      this.answers.delete(id)
+      this.asking.delete(id)
+    }
+    this.views.forEach((view) => {
+      view.isOutdated = true
+      view.watch.notify()
+    })
+  }
 
   /** @param query Host and directory to describe.
    * @param signal Ends the stream and releases its lease.
@@ -223,13 +247,24 @@ export class PaseoCatalog {
     if (supplier?.check === undefined || this.inOrder.has(id)) {
       return Promise.resolve()
     }
-    const running = this.asking.get(id) ?? this.take(id, supplier.check()).catch(this.report).finally(() => { this.asking.delete(id) })
+    const known = this.asking.get(id)
+    if (known !== undefined) {
+      return known
+    }
+    this.asked.set(id, supplier)
+    const running: Promise<void> = this.take(supplier, supplier.check()).catch(this.report).finally(() => {
+      if (this.asking.get(id) === running) this.asking.delete(id)
+    })
     this.asking.set(id, running)
     return running
   }
 
-  private async take(id: SupplierId, question: Promise<CommandCheck>): Promise<void> {
+  private async take(supplier: PaseoSupplier, question: Promise<CommandCheck>): Promise<void> {
     const answer = await question
+    const { id } = supplier
+    if (this.asked.get(id) !== supplier) {
+      return
+    }
     if (answer.problem === undefined) {
       this.inOrder.add(id)
     }
@@ -281,7 +316,7 @@ export class PaseoCatalog {
   private async *observe(lease: Lease<Client>, query: CatalogQuery, scope: AbortSignal): AsyncGenerator<Offer<AgentReport>> {
     const guard = new Guard(lease, scope)
     const watch = new SnapshotWatch({ runtime: this.runtime, guard, provider: this.agent.provider, cwd: query.cwd, report: this.report })
-    const view: View = { query, generation: lease.generation, watch }
+    const view: View = { query, generation: lease.generation, watch, isOutdated: false }
     const wakes = watch.changes(scope)
     // The account is shared by every directory on the connection, so a read for any of them updates this view.
     const unwatch = this.account.watch(() => { watch.notify() })
@@ -321,6 +356,12 @@ export class PaseoCatalog {
         const isOwed = watch.current?.enabled === true && watch.checks !== checked
         if (isOwed) {
           check = undefined
+        }
+        if (view.isOutdated && check?.installation.availability === 'installed') {
+          view.isOutdated = false
+          check = { ...check, suppliers: await supplierFindings(this.agent, query.cwd) }
+          this.agent.suppliers.forEach(({ id }) => { void this.ask(id) })
+          continue
         }
         yield offer(() => true)
         if (!isOwed) {

@@ -1,0 +1,66 @@
+---
+description: "The Models & CLI pages of the OpenAtelier settings."
+kind: "package-reference"
+---
+
+# @openatelier/settings-models
+
+English | [中文](README.zh.md)
+
+## Summary
+
+This private plugin fills the Models & CLI pages of the settings and keeps the model providers of every CLI: DeepSeek, Claude and Codex.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+<a id="use-this-package"></a>
+## Use this package
+
+Load it with the configuration editor, the credential store, the model adapters and the agents whose providers it keeps. It has no configuration of its own. The pages are `models`, `models.<CLI>`, `models.<CLI>.<provider>` and `models.<CLI>.new`; `cliSettingsPage(cliId)` of [`@openatelier/settings`](../settings/README.md) names the page of a CLI.
+
+| What | Kept in |
+|---|---|
+| Providers of Claude and Codex | `suppliers`, `official` and `defaultSupplier` of the [`agent-claude`](../agent-claude/README.md) and [`agent-codex`](../agent-codex/README.md) entries |
+| DeepSeek's own provider | the `dsh-llm-deepseek-api-key` entry |
+| Other providers of DeepSeek | `providers` of the `dsh-llm-pi-ai` entry |
+| Order, notes, what is offered and the default of DeepSeek | the [`agent-directory-builtin`](../agent-directory-builtin/README.md) entry |
+| Keys, and variables whose names speak of a secret | the credential store; the entries hold their names |
+
+Everything is written to the user's own layer of the configuration and is in effect for the next conversation without a restart.
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+The Host half offers the Remote `oaModels`. `CliRegistry` reads one description of every CLI and follows changes made elsewhere, such as a hand in the file. Each kind of CLI has an adapter behind `CliProviders`: `PaseoCliProviders` for the agents of the Paseo daemon, `DeepSeekProviders` for the embedded one. Changes are made one after another. What an adapter does not know in a provider stays as it was written.
+
+A key never goes to the browser; the page gets its ends to show. A new key is stored under a name of its own before the entry names it, and is removed once nothing names it. A command to start a CLI with is checked on the Host: it has to be there, and so has its directory, which no two providers may share.
+
+`rules.ts` holds what both halves decide alike: the levels of each CLI, how a command line is split, and which addresses are taken. The browser half has one `ModelsModel` for all pages. It says at the first attempt to save what is wrong with a form, asks before a changed form is left, and shows a switch, an order or a removal at once, taking it back when the Host does not.
+
+<a id="model-experience"></a>
+## Model Experience
+
+None, as the package only edits which connections and models a conversation can be started on.
+
+#### KV Cache effect
+
+Prompt content and cache keys stay unchanged.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- The level a new conversation starts with is one for all models of a DeepSeek provider, since its adapters keep one for the route.
+- The context window of a Codex model is shown, but Codex is not told.
+- A CLI cannot be turned off, removed or added here.
+
+<a id="dev-note"></a>
+### Dev Note
+
+A method of the Remote must not have the name of a member of its namespace service, such as `remove`: the browser half then does not mount.

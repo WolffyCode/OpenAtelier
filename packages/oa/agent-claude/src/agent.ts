@@ -2,7 +2,7 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
-import type { AgentMode, PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
+import type { AgentMode, Configured, PaseoAgent } from '@openatelier/agent-directory-paseo'
 import { appCommands, hiddenCommands } from './commands.ts'
 import { keptSessions } from './kept-sessions.ts'
 import { loginOf } from './login.ts'
@@ -13,7 +13,7 @@ import {
 } from './requests.ts'
 import { type ClaudeFiles, claudeFiles } from './settings-files.ts'
 import { settingsProblems } from './settings-problems.ts'
-import type { SupplierConfig } from './suppliers.ts'
+import { expanded, type SupplierConfig } from './suppliers.ts'
 import { turnFailureCode } from './turn-failure.ts'
 
 /** The id the Host's configuration lists Claude Code under. */
@@ -34,30 +34,18 @@ const modes: readonly [AgentMode, ...AgentMode[]] = [
   { id: 'bypassPermissions', level: 'never-ask', practice: 'unrestricted' },
 ]
 
-/** The connections besides the user's own account. */
-export interface ClaudeConnections {
-  /** Them as the deployment writes them. */
-  readonly configs: readonly SupplierConfig[]
-  /** Them as the daemon takes them. */
-  readonly suppliers: readonly PaseoSupplier[]
-  /** The id of the one a new Session starts on. */
-  readonly defaultSupplier?: string | undefined
-  /** Where the user's own account keeps its files, when the runtime names a place for them. */
-  readonly configDirectory?: string | undefined
-}
-
 /** @param files Claude Code's own files.
- * @param connections Connections besides the user's own account.
+ * @param configured What the user configures.
+ * @param configDirectory Where the user's own account keeps its files, when the runtime names a place.
  * @returns Claude Code for the private daemon.
  */
-export function claudeCode(files: ClaudeFiles, connections: ClaudeConnections = { configs: [], suppliers: [] }): PaseoAgent {
-  const { configs, suppliers, defaultSupplier, configDirectory } = connections
-  const defaultId = defaultSupplier === undefined ? undefined : brandString<SupplierId>(defaultSupplier)
-  const configOf = (supplierId: SupplierId | undefined) => configs.find(({ id }) => id === supplierId)
+export function claudeCode(files: ClaudeFiles, configured: Configured<SupplierConfig>, configDirectory?: string): PaseoAgent {
+  const { connections, offered } = configured
+  const configOf = (supplierId: SupplierId | undefined) => connections.configOf(supplierId)
   // A command of its own has Claude Code use another configuration directory.
   const filesOf = (supplierId: SupplierId | undefined): ClaudeFiles => {
     const launch = configOf(supplierId)?.launch
-    return launch === undefined ? files : claudeFiles(launch.configDirectory)
+    return launch === undefined ? files : claudeFiles(expanded(launch.configDirectory))
   }
   return {
     id: claudeCodeId,
@@ -70,8 +58,10 @@ export function claudeCode(files: ClaudeFiles, connections: ClaudeConnections = 
     goals: { command: 'goal', clear: ['clear', 'stop', 'off', 'reset', 'none', 'cancel'] },
     commands: appCommands,
     hiddenCommands,
-    suppliers,
-    ...(defaultId === undefined ? {} : { defaultSupplierId: defaultId }),
+    get suppliers() { return offered.suppliers },
+    get ownAccount() { return offered.ownAccount },
+    get defaultSupplierId() { return offered.defaultSupplierId },
+    followSuppliers: offered.followSuppliers,
     pluginParts,
     mcpTransports: { stdio: true, http: true, sse: true },
     rewinds: ['conversation', 'files'],
@@ -106,9 +96,10 @@ export function claudeCode(files: ClaudeFiles, connections: ClaudeConnections = 
     answerInput,
     lastingIn,
     modesAfter,
-    settingsProblems: directory => settingsProblems(
-      directory, [files, ...configs.filter(({ launch }) => launch !== undefined).map(({ id }) => filesOf(brandString<SupplierId>(id)))],
-    ),
+    settingsProblems: (directory) => {
+      const launched = connections.configs.filter(({ launch }) => launch !== undefined)
+      return settingsProblems(directory, [files, ...launched.map(({ id }) => filesOf(brandString<SupplierId>(id)))])
+    },
     searchScopeIn,
   }
 }

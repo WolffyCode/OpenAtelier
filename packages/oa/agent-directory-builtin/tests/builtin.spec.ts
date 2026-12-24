@@ -6,6 +6,7 @@ import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { HostId, OperationId, SupplierId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi, type TestContext } from 'vitest'
 import { toDshSessionId, toOaSessionId } from '../src/identity.ts'
+import { arranged } from '../src/catalog.ts'
 import * as builtin from '../src/index.ts'
 
 const hostId = brandString<HostId>('local')
@@ -48,7 +49,9 @@ async function setup(test: TestContext, reading = true) {
   const control = vi.fn(async function* () { yield { type: 'baseline' } })
   ctx.provide('oaHostSource', { local: () => ({ id: hostId, name: 'local', isLocal: true, online: true }) })
   ctx.provide('oaProviderRegistry', { register })
-  ctx.provide('llm', { listModels: models, listProviders: () => [route] })
+  ctx.provide('llm', {
+    listModels: models, listProviders: () => [route], resolveModelInfo: () => Promise.resolve({ context: { contextWindow: 1000 } }),
+  })
   ctx.provide('agentDefaultModel', { currentSelection: () => selection })
   const presets = { options: [{ value: 'strict', name: 'Strict', description: 'Policy' }, { value: 'open', name: 'Open' }], defaultPreset: 'strict' }
   ctx.provide('permissionPresets', {
@@ -235,4 +238,12 @@ it('does not invent a default mode or override a provider description', async (t
     defaults: {}, modes: [{ description: 'Policy' }, { description: '' }], suppliers: [{ models: [{ description: 'Quick' }] }],
   }] })
   await stream.return?.()
+})
+
+it('lists the providers in the order of the user, says which are not offered, and starts on the chosen one', () => {
+  const entry = (id: string) => ({ id: id as SupplierId, label: id, official: false, status: 'ready' as const, models: [] })
+  const providers = [{ id: 'second' }, { id: 'off', enabled: false }]
+  expect(arranged([entry('new'), entry('off'), entry('second')], { providers, defaultProvider: undefined }).map(({ id, unlisted }) => [id, unlisted])).toEqual([
+    ['second', undefined], ['off', true], ['new', undefined],
+  ])
 })

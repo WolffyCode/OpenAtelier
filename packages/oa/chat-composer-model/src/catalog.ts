@@ -7,13 +7,13 @@ export type Cli = AgentEntry & { readonly suppliers: readonly SupplierEntry[] }
 /**
  * Normalize a single reported CLI without deriving availability from its name.
  * @param agent - backend description.
- * @returns official entries followed by configured connections.
+ * @returns it with its connections in the order of the settings.
  */
 export function resolveCli(agent: AgentEntry): Cli {
   const suppliers: readonly SupplierEntry[] = agent.suppliers ?? [
     { id: agent.id, label: agent.label, official: true, models: agent.models },
   ]
-  return { ...agent, suppliers: suppliers.toSorted((left, right) => Number(right.official) - Number(left.official)) }
+  return { ...agent, suppliers }
 }
 
 /**

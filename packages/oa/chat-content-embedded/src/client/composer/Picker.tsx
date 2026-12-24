@@ -37,6 +37,8 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
   const t = useWords()
   const panel = useRef<HTMLDivElement>(null)
   const supplier = picker.rows.supplier.find(row => row.isSelected)
+  const manage = useCallback(() => { model.manage() }, [model])
+  const hasMore = snapshot.error !== null || snapshot.switches.some(entry => entry.category !== 'planning')
   useLayoutEffect(() => {
     const menu = panel.current
     const anchor = menu?.parentElement
@@ -80,16 +82,20 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
           <div className={css.list} data-list={column}>
             {picker.rows[column].map((row, index) => {
               const { name, detail } = namesOf(row, t)
+              const trouble = row.trouble === undefined ? undefined : t(`trouble.${row.trouble}`)
               const refresh = row.notConnected ? t('checkConnection') : row.problem
+              const held = row.contextWindow === undefined ? name : `${name} · ${t('contextWindow')} ${String(row.contextWindow)}`
               const retry = row.isDisabled && snapshot.canRefresh && !!row.problem
               return <div key={row.id} className={css.item}>
                 <button type="button" role="menuitemradio" tabIndex={-1}
-                  className={css.row} data-retry={retry}
+                  className={css.row} data-retry={retry} data-trouble={trouble === undefined ? undefined : ''}
                   aria-current={row.isSelected} aria-checked={row.isSelected} disabled={row.isDisabled}
-                  title={row.problem ?? detail ?? name} onMouseDown={(event) => { event.preventDefault() }}
+                  title={trouble ?? row.problem ?? detail ?? held} onMouseDown={(event) => { event.preventDefault() }}
                   onClick={() => { model.pick(column, row.id) }}>
                   {column === 'cli' && <CliMark cliId={row.icon} size={markPx} />}
-                  <span className={css.name}>{name}</span>
+                  <span className={css.name}>{name}{trouble !== undefined && <small className={css.trouble}>{trouble}</small>}</span>
+                  {row.isDefault && <small className={css.note}>{t('default')}</small>}
+                  {row.contextWindow !== undefined && <small className={[css.note, css.window].join(' ')}>{row.contextWindow}</small>}
                   {column === 'strength' && <Bars level={index} count={picker.rows.strength.length} />}
                 </button>
                 {retry && <button className={css.retry} type="button" disabled={snapshot.isRefreshing}
@@ -107,9 +113,14 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
       <Icon name={picker.applies === 'otherSupplier' ? 'lucide/shield-alert' : 'lucide/zap'} size={14} />
       <span>{t(picker.applies, { name: supplier === undefined ? '' : namesOf(supplier, t).name })}</span>
     </footer>}
-    <button type="button" className={css.more} data-agent-switches="" onClick={more}>
-      <Icon name="lucide/sliders-horizontal" size={14} />{t('advanced')}
-    </button>
+    <div className={css.ends}>
+      <button type="button" className={css.more} data-agent-manage="" onClick={manage}>
+        <Icon name="lucide/settings" size={14} />{t('manage')}
+      </button>
+      {hasMore && <button type="button" className={css.more} data-agent-switches="" onClick={more}>
+        <Icon name="lucide/sliders-horizontal" size={14} />{t('advanced')}
+      </button>}
+    </div>
   </MenuSurface>
 }
 
@@ -163,6 +174,6 @@ export function ModelPicker({ snapshot, model }: Inputs) {
       <Icon name="lucide/chevron-down" size={12} />
     </button>
     {picker && !advanced && <Menu snapshot={snapshot} picker={picker} model={model} more={more} />}
-    {picker && advanced && <Switches snapshot={snapshot} model={model} showsOfficial={picker.showsOfficial} />}
+    {picker && advanced && <Switches snapshot={snapshot} model={model} />}
   </div>
 }

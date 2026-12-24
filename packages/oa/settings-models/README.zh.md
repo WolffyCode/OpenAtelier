@@ -1,0 +1,66 @@
+---
+description: "OpenAtelier 设置里的“模型与 CLI”各页。"
+kind: "package-reference"
+---
+
+# @openatelier/settings-models
+
+[English](README.md) | 中文
+
+## 概述
+
+这个私有插件填设置里“模型与 CLI”的各页，保管 DeepSeek、Claude、Codex 每个 CLI 的模型提供方。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+<a id="use-this-package"></a>
+## 使用本包
+
+跟配置编辑器、凭据库、模型适配器和它要管提供方的那几个 agent 一起加载，自己没有配置。页面有 `models`、`models.<CLI>`、`models.<CLI>.<提供方>`、`models.<CLI>.new`；某个 CLI 的页叫什么，用 [`@openatelier/settings`](../settings/README.zh.md) 的 `cliSettingsPage(cliId)` 得到。
+
+| 内容 | 存在哪 |
+|---|---|
+| Claude 和 Codex 的提供方 | [`agent-claude`](../agent-claude/README.zh.md)、[`agent-codex`](../agent-codex/README.zh.md) 的 `suppliers`、`official`、`defaultSupplier` |
+| DeepSeek 自己那家 | `dsh-llm-deepseek-api-key` |
+| DeepSeek 下的其他提供方 | `dsh-llm-pi-ai` 的 `providers` |
+| DeepSeek 的次序、备注、哪些列出来、默认哪家 | [`agent-directory-builtin`](../agent-directory-builtin/README.zh.md) |
+| 密钥，以及名字像密钥的环境变量 | 凭据库；配置里只写它们的名字 |
+
+全部写进用户自己那层配置，下一个对话就生效，不用重启。
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+后台这半提供远程接口 `oaModels`。`CliRegistry` 读出每个 CLI 的一份说明，别处改了（比如手改文件）也跟着更新。每类 CLI 在 `CliProviders` 后面有一个适配：Paseo 守护进程的 agent 用 `PaseoCliProviders`，内置的用 `DeepSeekProviders`。改动一个接一个做。提供方里适配不认得的内容原样留着。
+
+密钥不会到浏览器，页面只拿到头尾几位来显示。新密钥先用自己的名字存好，配置再写上这个名字；没有配置再用到它时就删掉。启动 CLI 的命令在后台检查：命令和它的配置文件夹都要存在，两个提供方不能用同一个文件夹。
+
+`rules.ts` 放两边要判断得一样的东西：每个 CLI 有哪些强度、命令怎么拆开、哪些地址能用。浏览器这半的各页共用一个 `ModelsModel`：第一次保存时说出表单哪里不对，改过的表单离开前先问；开关、次序、移除先变，后台没收下就变回去。
+
+<a id="model-experience"></a>
+## 模型体验
+
+无，本包只改对话能用哪些连接和模型开始。
+
+#### KV Cache 影响
+
+提示词内容和缓存键不变。
+
+## 已知限制与后续工作
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- DeepSeek 下的提供方，“先用哪档强度”是整家一个，因为它的适配器按通路只存一个。
+- Codex 模型的上下文窗口只是显示，没有告诉 Codex。
+- 这里还不能停用、移除、添加 CLI。
+
+<a id="dev-note"></a>
+### 开发备注
+
+远程接口的方法不能跟命名空间服务自带的成员同名，比如 `remove`，否则浏览器这半装不上。

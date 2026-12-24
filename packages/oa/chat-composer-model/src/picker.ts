@@ -5,7 +5,7 @@ import type { Choice, Column, Item, Key, Mode, Picker, Row } from './types.ts'
 const COLUMNS: readonly Column[] = ['cli', 'supplier', 'model', 'strength']
 
 /** A cursor survives refreshes independently of the effective selection. */
-export type Cursor = Pick<Picker, 'path' | 'column' | 'showsOfficial'>
+export type Cursor = Pick<Picker, 'path' | 'column'>
 
 /** Values supplied by the session when resolving a cursor. */
 export interface Browse {
@@ -45,15 +45,12 @@ export function roster(facts: Browse, path: Choice | null) {
   }))
 }
 
-function visibleSuppliers(cli: Cli, showsOfficial: boolean, facts: Browse) {
-  if (showsOfficial || cli.suppliers.every(entry => entry.official)) return cli.suppliers
-  const current = facts.current
-  return cli.suppliers.filter(entry => !entry.official ||
-    (current?.cliId === cli.id && current.supplierId === entry.id))
+function visibleSuppliers(cli: Cli, { current }: Browse) {
+  return cli.suppliers.filter(({ id, isUnlisted }) => !isUnlisted || (current?.cliId === cli.id && current.supplierId === id))
 }
 
-function firstPath(cli: Cli, showsOfficial: boolean, facts: Browse) {
-  return facts.recall.restore(facts.host, { ...cli, suppliers: visibleSuppliers(cli, showsOfficial, facts) })
+function firstPath(cli: Cli, facts: Browse) {
+  return facts.recall.restore(facts.host, { ...cli, suppliers: visibleSuppliers(cli, facts) })
 }
 
 /**
@@ -63,16 +60,22 @@ function firstPath(cli: Cli, showsOfficial: boolean, facts: Browse) {
  * @returns a snapshot of this picker.
  */
 export function pickerOf(cursor: Cursor, facts: Browse): Picker {
-  const { path, showsOfficial } = cursor
+  const { path } = cursor
   const { cli, supplier, model } = resolvePath(facts.clis, path)
-  const visible = cli ? visibleSuppliers(cli, showsOfficial, facts) : []
+  const visible = cli ? visibleSuppliers(cli, facts) : []
   const active = facts.current
   const sameCli = active?.cliId === path.cliId
   const sameSupplier = sameCli && active.supplierId === path.supplierId
   const rows = {
     cli: roster(facts, path),
-    supplier: visible.map(entry => ({ ...row(entry, path.supplierId), official: entry.official })),
-    model: (supplier?.models ?? []).map(item => row(item, path.modelId)),
+    supplier: visible.map(entry => ({
+      ...row(entry, path.supplierId), official: entry.official,
+      ...entry.id === cli?.defaultSupplierId ? { isDefault: true as const } : {},
+      ...entry.trouble === undefined ? {} : { trouble: entry.trouble },
+    })),
+    model: (supplier?.models ?? []).map(item => ({
+      ...row(item, path.modelId), ...item.contextWindow === undefined ? {} : { contextWindow: item.contextWindow },
+    })),
     strength: (model?.strengths ?? []).map(item => row(item, path.strengthId)),
   }
   let applies: Picker['applies'] = 'draft'
@@ -121,7 +124,7 @@ function pathThrough(cursor: Cursor, column: Column, id: string, facts: Browse) 
     if (facts.current?.cliId === id) return facts.current
     const next = facts.clis.find(cli => cli.id === id)
     if (!next) return null
-    const restored = firstPath(next, cursor.showsOfficial, facts)
+    const restored = firstPath(next, facts)
     return restored && permittedRoute(restored, facts)
   }
   const { cli, supplier } = resolvePath(facts.clis, path)
@@ -157,7 +160,7 @@ export function pickRow(picker: Picker, target: { column: Column; id: string }, 
   const path = pathThrough(picker, column, id, facts)
   if (!path) return { cursor: picker }
   if (column === 'strength') return { cursor: null, commit: path }
-  const at = { column, path, showsOfficial: picker.showsOfficial }
+  const at = { column, path }
   if (column === 'model') {
     const next = beside(at, 1, facts)
     return { cursor: next.column === 'strength' ? next : null, commit: path }
@@ -192,5 +195,5 @@ export function navigate(picker: Picker, key: Key, facts: Browse): Movement | nu
   const target = items[index < 0 ? 0 : index + step]
   if (!target) return { cursor: picker }
   const path = pathThrough(picker, column, target.id, facts) ?? picker.path
-  return { cursor: { path, column, showsOfficial: picker.showsOfficial } }
+  return { cursor: { path, column } }
 }

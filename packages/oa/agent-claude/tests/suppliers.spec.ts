@@ -1,19 +1,37 @@
 /** Configured connections: only a key's name is in the configuration, and the key is read each time it is needed. */
 import assert from 'node:assert/strict'
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir, userInfo } from 'node:os'
+import { homedir, tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
-import { onTestFinished, test, vi } from 'vitest'
+import { beforeEach, onTestFinished, test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SupplierId } from '@openatelier/agent-contracts/public'
 import type { PaseoAgent } from '@openatelier/agent-directory-paseo'
+import { configuration, type Written } from '../../agent-directory-paseo/tests/configured.ts'
 import { apply, Config } from '../src/index.ts'
-import { type KeyStore, type SupplierConfig, suppliersOf } from '../src/suppliers.ts'
+import { connectionsOf, type KeyStore, type SupplierConfig } from '../src/suppliers.ts'
 
+const fast = { id: 'fast', label: 'Fast', strengths: [{ id: 'low', label: 'Low' }] }
 const relay: SupplierConfig = {
   id: 'relay', label: 'Relay', baseUrl: 'https://relay.example.invalid/api', credential: 'RELAY_KEY',
-  models: [{ id: 'fast', label: 'Fast', strengths: [{ id: 'low', label: 'Low' }] }, { id: 'big', label: 'Big', description: 'Slow' }],
+  models: [fast, { id: 'big', label: 'Big', description: 'Slow' }],
 }
+
+/** @param configs Connections as they are written.
+ * @param keys Where their keys are stored.
+ * @returns Them as the daemon takes them.
+ */
+const suppliersOf = (configs: readonly unknown[], keys: KeyStore) => connectionsOf(() => configs, keys).suppliers
+
+/** @param configs Connections as they are written.
+ * @returns What is wrong with each.
+ */
+const faultsOf = (configs: readonly unknown[], keys: KeyStore = noKeys) => suppliersOf(configs, keys).map(({ fault }) => fault)
+
+beforeEach(() => {
+  const warned = vi.spyOn(process, 'emitWarning').mockImplementation(() => {})
+  onTestFinished(() => { warned.mockRestore() })
+})
 
 test('a connection offers its models and gives Claude Code the address and the key stored now', async () => {
   const stored = new Map([['RELAY_KEY', 'one']])
@@ -38,20 +56,23 @@ test('a connection offers its models and gives Claude Code the address and the k
   assert.equal(await supplier.environment(), undefined)
 })
 
-test('a connection that could not be told apart, reached or used fails the load', () => {
-  const keys: KeyStore = { resolve: () => Promise.resolve(undefined) }
-  for (const configs of [[{ ...relay, id: 'official' }], [relay, relay], [{ ...relay, baseUrl: 'relay' }], [{ ...relay, models: [] }]]) {
-    assert.throws(() => suppliersOf(configs, keys), TypeError)
+test('a connection that cannot be told apart, reached or used is set aside alone', () => {
+  const { credential: _credential, ...keyless } = relay
+  const other = { ...relay, id: 'other' }
+  for (const broken of [
+    { ...relay, id: 'official' }, other, { ...relay, baseUrl: 'relay' }, { ...relay, models: [] }, { ...relay, credential: 'not a name' }, keyless,
+    { ...keyless, launch: { command: '/bin/sh' } }, { ...relay, models: [{ id: 'fast' }] }, null, 'relay',
+  ]) {
+    const [good, bad] = suppliersOf([other, broken], noKeys)
+    assert.deepEqual([good?.id, good?.fault, typeof bad?.fault, bad?.models], ['other', undefined, 'string', []], JSON.stringify(broken))
+    assert.notEqual(bad?.id, 'other')
   }
-  assert.throws(() => suppliersOf([{ ...relay, credential: 'not a name' }], keys))
 })
 
-test('the configuration names each field a connection needs', () => {
-  assert.deepEqual(Config({}), { suppliers: [] })
-  assert.equal(Config({ suppliers: [relay] }).suppliers?.[0]?.credential, 'RELAY_KEY')
-  const { credential: _credential, ...keyless } = relay
-  assert.throws(() => suppliersOf(Config({ suppliers: [keyless] }).suppliers ?? [], noKeys), TypeError)
-  assert.throws(() => Config({ suppliers: [{ ...keyless, launch: { command: '/bin/sh' } }] } as never))
+test('the configuration starts with no connection, and takes any so that each is checked on its own', () => {
+  const { suppliers, official, defaultSupplier } = Config({})
+  assert.deepEqual([suppliers.get(), official.get(), defaultSupplier.get()], [[], {}, undefined])
+  assert.deepEqual(Config({ suppliers: [relay, 'broken'] }).suppliers.get(), [relay, 'broken'])
 })
 
 const noKeys: KeyStore = { resolve: () => Promise.resolve(undefined) }
@@ -126,7 +147,7 @@ test('a command that uses another directory than the configured one is told apar
   assert.match(String(warned.mock.calls[0]?.[0]), /work is configured with .*config, but its command uses \/accounts\/8/u)
 })
 
-test('a command or directory that is not there, or a second way to connect, fails the load and is named', () => {
+test('a command or directory that is not there, or a second way to connect, sets the connection aside and is named', () => {
   const { root, command, configDirectory, config } = launcher()
   const withLaunch = (launch: Partial<NonNullable<SupplierConfig['launch']>>) => [{ ...config, launch: { command, configDirectory, ...launch } }]
   for (const [configs, words] of [
@@ -136,21 +157,20 @@ test('a command or directory that is not there, or a second way to connect, fail
     [withLaunch({ configDirectory: join(root, 'none') }), /none/u], [withLaunch({ configDirectory: command }), /existing/u],
     [[{ ...config, baseUrl: 'https://relay.example.invalid' }], /both a command and an address/u],
   ] as const) {
-    assert.throws(() => suppliersOf(configs, noKeys), words)
+    assert.match(faultsOf(configs)[0] ?? '', words)
   }
 })
 
 test('the models Claude Code picks by family, the level it starts with and the tools it may not use come from the configuration', async () => {
   const aliases = { opus: 'big', sonnet: 'big', haiku: 'fast', subagent: 'fast' }
-  const [model] = relay.models
-  const config = { ...relay, aliases, disallowedTools: ['WebSearch', 'WebFetch'], models: [{ ...model!, defaultStrength: 'low' }] }
+  const config = { ...relay, aliases, disallowedTools: ['WebSearch', 'WebFetch'], models: [{ ...fast, defaultStrength: 'low' }] }
   const [supplier] = suppliersOf([config], { resolve: () => Promise.resolve({ value: 'k' }) })
   assert.deepEqual(await supplier?.environment(), {
     ANTHROPIC_BASE_URL: relay.baseUrl, ANTHROPIC_AUTH_TOKEN: 'k', ANTHROPIC_DEFAULT_OPUS_MODEL: 'big', ANTHROPIC_DEFAULT_SONNET_MODEL: 'big',
     ANTHROPIC_DEFAULT_HAIKU_MODEL: 'fast', CLAUDE_CODE_SUBAGENT_MODEL: 'fast',
   })
   assert.equal(supplier?.models[0]?.defaultStrengthId, 'low')
-  assert.throws(() => suppliersOf([{ ...config, models: [{ ...model!, defaultStrength: 'high' }] }], noKeys), /no level high for its model fast/u)
+  assert.match(faultsOf([{ ...config, models: [{ ...fast, defaultStrength: 'high' }] }])[0] ?? '', /no level high for its model fast/u)
   const agent = registered({ suppliers: [config] })
   const argumentsOn = (supplierId: string) => agent.launchArguments?.({
     cwd: '/w', supplierId: brandString<SupplierId>(supplierId), plugins: [], directories: [], fallbackModelIds: [],
@@ -161,20 +181,23 @@ test('the models Claude Code picks by family, the level it starts with and the t
 /** @param config The deployment's settings.
  * @returns The agent the module registers.
  */
-function registered(config: Config): PaseoAgent {
+function registered({ configDirectory, ...written }: Written & { configDirectory?: string }): PaseoAgent {
   let agent: PaseoAgent | undefined
+  const { ctx, config } = configuration<SupplierConfig>(written)
   apply({
-    oaPaseoAgents: { register: (given) => { agent = given; return () => {} } }, credentials: noKeys, effect: (register) => { register() },
-  }, config)
+    ...ctx, oaPaseoAgents: { register: (given: PaseoAgent) => { agent = given; return () => {} } }, credentials: noKeys,
+    effect: (register: () => void) => { register() },
+  } as never, { ...config, ...(configDirectory === undefined ? {} : { configDirectory }) })
   assert.ok(agent)
   return agent
 }
 
-test('the connection a new Session starts on is one of the configured ones or the own account', () => {
+test('the connection a new Session starts on is the configured one, also while it is not there', () => {
   assert.equal(registered({ suppliers: [relay] }).defaultSupplierId, undefined)
   assert.equal(registered({ suppliers: [relay], defaultSupplier: 'relay' }).defaultSupplierId, 'relay')
   assert.equal(registered({ suppliers: [relay], defaultSupplier: 'official' }).defaultSupplierId, 'official')
-  assert.throws(() => registered({ suppliers: [relay], defaultSupplier: 'gone' }), /default connection .* gone/u)
+  // Another one would run on another account unnoticed.
+  assert.equal(registered({ suppliers: [relay], defaultSupplier: 'gone' }).defaultSupplierId, 'gone')
 })
 
 test('agents and settings are read where the connection\'s own command keeps them', async () => {
@@ -188,4 +211,25 @@ test('agents and settings are read where the connection\'s own command keeps the
   const personasOn = async (id: string) => (await agent.personasIn?.(undefined, brandString<SupplierId>(id)))?.map(persona => persona.id)
   assert.deepEqual([await personasOn('work'), await personasOn('relay')], [['writer'], []])
   assert.deepEqual((await agent.settingsProblems?.(undefined))?.map(({ path }) => path), [join(configDirectory, 'settings.json')])
+})
+
+test('a command takes the variables of its connection, a secret one from the store, and paths from the home directory', async () => {
+  const { config, command, configDirectory } = launcher()
+  const launch = { ...config.launch!, environment: [{ name: 'REGION', value: 'east' }, { name: 'TEAM_TOKEN', credential: 'TEAM' }] }
+  assert.equal(await suppliersOf([{ ...config, launch }], noKeys)[0]?.environment(), undefined)
+  const [supplier] = suppliersOf([{ ...config, launch }], { resolve: () => Promise.resolve({ value: 'secret' }) })
+  assert.deepEqual(await supplier?.environment(), {
+    USER: userInfo().username, CLAUDE_CONFIG_DIR: configDirectory, REGION: 'east', TEAM_TOKEN: 'secret',
+  })
+  const directoryTwice = { ...launch, environment: [{ name: 'CLAUDE_CONFIG_DIR', value: '/elsewhere' }] }
+  assert.match(faultsOf([{ ...config, launch: directoryTwice }])[0] ?? '', /as a variable as well/u)
+  assert.ok(faultsOf([{ ...config, launch: { command, configDirectory: '~/oa-none' } }])[0]?.includes(join(homedir(), 'oa-none')))
+})
+
+test('Claude Code is told how much a model holds that is not one of its own', async () => {
+  const models = [{ ...fast, contextWindow: 1_000_000 }, relay.models[1]!, { id: 'claude-opus-5-6', label: 'Opus', contextWindow: 200_000 }]
+  const [supplier] = suppliersOf([{ ...relay, models }], { resolve: () => Promise.resolve({ value: 'k' }) })
+  const windowOn = async (model?: string) => (await supplier?.environment(model))?.['CLAUDE_CODE_MAX_CONTEXT_TOKENS']
+  assert.deepEqual([await windowOn(), await windowOn('big'), await windowOn('claude-opus-5-6')], ['1000000', undefined, undefined])
+  assert.equal(supplier?.models[0]?.contextWindow, 1_000_000)
 })

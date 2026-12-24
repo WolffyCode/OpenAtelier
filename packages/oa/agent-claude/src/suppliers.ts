@@ -4,36 +4,15 @@
  * accounts.
  */
 import { accessSync, constants, statSync } from 'node:fs'
-import { userInfo } from 'node:os'
-import { isAbsolute } from 'node:path'
-import { brandString } from '@deepseek-ai/dsh-brand'
+import { homedir, userInfo } from 'node:os'
+import { isAbsolute, join } from 'node:path'
 import { type CredentialRef, credentialRef } from '@deepseek-ai/dsh-credentials'
-import type { SupplierId } from '@openatelier/agent-contracts/public'
-import type { PaseoSupplier } from '@openatelier/agent-directory-paseo'
+import z from '@deepseek-ai/schemastery'
+import {
+  type ConnectionConfig, connectionFields, Connections, type ConnectionWay, isOnThisMachine, misconfigured,
+} from '@openatelier/agent-directory-paseo'
 import { checkCommand } from './command-check.ts'
 import { listCommands } from './command-list.ts'
-
-/** A thinking level of a model. */
-export interface SupplierStrength {
-  /** Identifier Claude Code takes for the level, such as `low`. */
-  id: string
-  /** Name shown for the level. */
-  label: string
-}
-
-/** A model a connection offers. */
-export interface SupplierModel {
-  /** Identifier the endpoint takes. */
-  id: string
-  /** Name shown for the model. */
-  label: string
-  /** One line about the model. */
-  description?: string
-  /** Thinking levels the endpoint takes for it, from the least to the most. */
-  strengths?: SupplierStrength[]
-  /** The level a new Session starts with, one of `strengths`. Claude Code's own default when absent. */
-  defaultStrength?: string
-}
 
 /** The models Claude Code takes where it, or the model, names one by its family. */
 export interface ModelAliases {
@@ -41,6 +20,8 @@ export interface ModelAliases {
   opus?: string
   /** In place of the newest Sonnet. */
   sonnet?: string
+  /** In place of the newest Fable. */
+  fable?: string
   /** In place of the newest Haiku. */
   haiku?: string
   /** For every subagent, whatever its definition or the model asks for. The Session's own model when absent. */
@@ -49,52 +30,73 @@ export interface ModelAliases {
 
 /** Another command that starts Claude Code. */
 export interface SupplierLaunch {
-  /** Absolute path of the command. */
+  /** Path of the command, absolute or from `~/`. */
   command: string
   /** Arguments that go before Claude Code's own. They are shown when the user signs in, so none may hold a key. */
   arguments?: string[]
-  /** Absolute path of the configuration directory the command has Claude Code use. */
+  /** Path of the configuration directory the command has Claude Code use, absolute or from `~/`. */
   configDirectory: string
+  /** Variables it starts with. */
+  environment?: LaunchVariable[]
+}
+
+/** A variable a command starts with: either `value` or `credential`. */
+export interface LaunchVariable {
+  /** Its name. */
+  name: string
+  /** Its value, for one that is no secret. */
+  value?: string
+  /** Name of the value in the credential store, for one that is secret. */
+  credential?: string
 }
 
 /** One connection besides the user's own account: either `baseUrl` and `credential`, or `launch`. */
-export interface SupplierConfig {
-  /** Stays the same for as long as Sessions use the connection. */
-  id: string
-  /** Name shown to the user. */
-  label: string
+export interface SupplierConfig extends ConnectionConfig {
   /** Address of the endpoint. */
   baseUrl?: string
-  /** Name of the key in the credential store. The key itself is never written here. */
+  /** Name of the key in the credential store. The key itself is never written here. An endpoint on this machine needs none. */
   credential?: string
   /** The command, for a connection with a sign-in of its own. */
   launch?: SupplierLaunch | undefined
-  /** Models offered, the default one first. */
-  models: SupplierModel[]
   /** Models for the names of Anthropic's families, which another endpoint may not know. */
   aliases?: ModelAliases
   /** Tools Claude Code may not use on it, such as one the endpoint does not serve. */
   disallowedTools?: string[]
 }
 
+const Launch = z.object({
+  command: z.string().required(), arguments: z.array(z.string()), configDirectory: z.string().required(),
+  environment: z.array(z.object({ name: z.string().required(), value: z.string(), credential: z.string() })),
+})
+const Aliases = z.object({ opus: z.string(), sonnet: z.string(), fable: z.string(), haiku: z.string(), subagent: z.string() })
+const Supplier: z<SupplierConfig> = z.object({
+  ...connectionFields, baseUrl: z.string(), credential: z.string(),
+  // Its fields are only required where it is written.
+  launch: z.union([Launch, z.const(undefined)]),
+  aliases: Aliases, disallowedTools: z.array(z.string()),
+})
+
 /** Reads a stored key. The Host's credential service satisfies it. */
 export interface KeyStore {
   resolve(ref: CredentialRef): Promise<{ readonly value: string } | undefined>
 }
 
-/** The id of the user's own account among the connections. */
-export const ownAccount = 'official'
+/** The variable that tells Claude Code how much a model it does not know holds. It has numbers of its own for `claude-` models. */
+const windowVariable = 'CLAUDE_CODE_MAX_CONTEXT_TOKENS'
+const configVariable = 'CLAUDE_CONFIG_DIR'
+/** What an endpoint on this machine that takes no key is sent. */
+const keylessToken = 'none'
 
 const aliasVariables: Readonly<Record<keyof ModelAliases, string>> = {
-  opus: 'ANTHROPIC_DEFAULT_OPUS_MODEL', sonnet: 'ANTHROPIC_DEFAULT_SONNET_MODEL', haiku: 'ANTHROPIC_DEFAULT_HAIKU_MODEL',
-  subagent: 'CLAUDE_CODE_SUBAGENT_MODEL',
+  opus: 'ANTHROPIC_DEFAULT_OPUS_MODEL', sonnet: 'ANTHROPIC_DEFAULT_SONNET_MODEL', fable: 'ANTHROPIC_DEFAULT_FABLE_MODEL',
+  haiku: 'ANTHROPIC_DEFAULT_HAIKU_MODEL', subagent: 'CLAUDE_CODE_SUBAGENT_MODEL',
 }
 
-/** @param message What is wrong with the deployment's settings.
- * @returns The failure that stops the load.
+/** @param path A path as the user writes it.
+ * @returns It with `~/` as this computer's home directory.
  */
-function misconfigured(message: string): TypeError {
-  return /* plain-error: Deployment settings fail loud at load. */ new TypeError(message)
+export function expanded(path: string): string {
+  return path.startsWith('~/') ? join(homedir(), path.slice(2)) : path
 }
 
 /** @param command Absolute path of a command.
@@ -121,15 +123,40 @@ function aliasEnvironment(aliases: ModelAliases = {}): Record<string, string> {
   }))
 }
 
-type Way = Pick<PaseoSupplier, 'environment' | 'command' | 'check' | 'commandsIn' | 'places' | 'refusalIn'>
+/** @param config A connection.
+ * @param modelId The model Claude Code starts with, the default one when absent.
+ * @returns The variable for how much it holds, as far as the user wrote that and Claude Code goes by it.
+ */
+function windowEnvironment({ models }: SupplierConfig, modelId = models[0]?.id): Record<string, string> {
+  const contextWindow = models.find(({ id }) => id === modelId)?.contextWindow
+  const isOwn = modelId?.startsWith('claude-') === true
+  return contextWindow === undefined || isOwn ? {} : { [windowVariable]: String(contextWindow) }
+}
 
-/** @param id The connection.
- * @param launch Its command.
- * @param aliases Variables for its models.
+/** @param variables Variables as the user configured them.
+ * @param keys Where the secret ones are stored.
+ * @returns Them with their values, or undefined while a secret one is missing.
+ */
+async function launchEnvironment(variables: readonly LaunchVariable[], keys: KeyStore): Promise<Record<string, string> | undefined> {
+  const found: Record<string, string> = {}
+  for (const { name, value, credential } of variables) {
+    const given = credential === undefined ? value : (await keys.resolve(credentialRef(credential)))?.value
+    if (given === undefined) return undefined
+    found[name] = given
+  }
+  return found
+}
+
+/** @param config A connection with a command.
+ * @param launch That command.
+ * @param keys Where secret variables are stored.
  * @returns How it is started.
  */
-function byCommand(id: string, launch: SupplierLaunch, aliases: Readonly<Record<string, string>>): Way {
-  const { command, arguments: fixed = [], configDirectory } = launch
+function byCommand(config: SupplierConfig, launch: SupplierLaunch, keys: KeyStore): ConnectionWay {
+  const { id, aliases } = config
+  const { arguments: fixed = [], environment: variables = [] } = launch
+  const command = expanded(launch.command)
+  const configDirectory = expanded(launch.configDirectory)
   if (!isAbsolute(command) || !isExecutable(command)) {
     throw misconfigured(`Connection ${id} needs the absolute path of a command that can be run: ${command}`)
   }
@@ -137,14 +164,20 @@ function byCommand(id: string, launch: SupplierLaunch, aliases: Readonly<Record<
   if (!isAbsolute(configDirectory) || !isDirectoryThere()) {
     throw misconfigured(`Connection ${id} needs the absolute path of an existing configuration directory: ${configDirectory}`)
   }
-  const places = { CLAUDE_CONFIG_DIR: configDirectory }
-  // The daemon has no USER, by which a command finds its own entries in the keychain; a launcher may refuse to start without them.
-  const environment = { USER: userInfo().username, ...places, ...aliases }
+  if (variables.some(({ name }) => name === configVariable)) {
+    throw misconfigured(`Connection ${id} names its configuration directory as a variable as well`)
+  }
+  const places = { [configVariable]: configDirectory }
   const line = [command, ...fixed] as const
+  // The daemon has no USER, by which a command finds its own entries in the keychain; a launcher may refuse to start without them.
+  const environment = async (modelId?: string) => {
+    const own = await launchEnvironment(variables, keys)
+    return own && { USER: userInfo().username, ...own, ...places, ...aliasEnvironment(aliases), ...windowEnvironment(config, modelId) }
+  }
   return {
-    places, command: line, environment: () => Promise.resolve(environment),
-    check: () => checkCommand(id, line, environment, configDirectory),
-    commandsIn: (directory, signal) => listCommands(line, environment, directory, signal),
+    places, command: line, environment,
+    check: async () => checkCommand(id, line, await environment() ?? places, configDirectory),
+    commandsIn: async (directory, signal) => listCommands(line, await environment() ?? places, directory, signal),
     refusalIn: () => {
       if (!isExecutable(command)) return Promise.resolve({ reason: `The command of this model provider cannot be run: ${command}` })
       return Promise.resolve(isDirectoryThere() ? undefined : { reason: `The configuration directory of this model provider is gone: ${configDirectory}` })
@@ -154,53 +187,40 @@ function byCommand(id: string, launch: SupplierLaunch, aliases: Readonly<Record<
 
 /** @param config A connection by address and key.
  * @param keys Where its key is stored.
- * @param aliases Variables for its models.
  * @returns How it is started.
  */
-function byKey({ id, baseUrl, credential }: SupplierConfig, keys: KeyStore, aliases: Readonly<Record<string, string>>): Way {
-  if (baseUrl === undefined || credential === undefined || !URL.canParse(baseUrl)) {
+function byKey(config: SupplierConfig, keys: KeyStore): ConnectionWay {
+  const { id, baseUrl, credential, aliases } = config
+  const isKeyless = credential === undefined
+  if (baseUrl === undefined || !URL.canParse(baseUrl) || (isKeyless && !isOnThisMachine(baseUrl))) {
     throw misconfigured(`Connection ${id} needs a valid address and the name of a key, or a command`)
   }
-  const reference = credentialRef(credential)
+  const reference = isKeyless ? undefined : credentialRef(credential)
   return {
-    environment: async () => {
-      const key = await keys.resolve(reference)
-      if (!key?.value.trim()) return undefined
-      return { ANTHROPIC_BASE_URL: baseUrl, ANTHROPIC_AUTH_TOKEN: key.value, ...aliases }
+    environment: async (modelId) => {
+      // Without a token Claude Code asks for a sign-in, whatever the endpoint wants.
+      const token = reference === undefined ? keylessToken : (await keys.resolve(reference))?.value
+      if (!token?.trim()) return undefined
+      return {
+        ANTHROPIC_BASE_URL: baseUrl, ANTHROPIC_AUTH_TOKEN: token, ...aliasEnvironment(aliases), ...windowEnvironment(config, modelId),
+      }
     },
   }
 }
 
-/** @param configs Connections from the deployment.
+/** @param source The connections as they are written now.
  * @param keys Where their keys are stored.
  * @returns The connections for the daemon.
- * @throws When a connection could not be told from another one, started or used.
  */
-export function suppliersOf(configs: readonly SupplierConfig[], keys: KeyStore): PaseoSupplier[] {
-  const ids = new Set<string>([ownAccount])
-  return configs.map((config) => {
-    const { id, label, baseUrl, credential, launch, models, aliases } = config
-    if (ids.has(id) || models.length === 0) {
-      throw misconfigured(`Connection ${id} needs an id of its own and a model`)
+export function connectionsOf(source: () => readonly unknown[], keys: KeyStore): Connections<SupplierConfig> {
+  return new Connections(source, written => Supplier(written as SupplierConfig), (config) => {
+    const { id, baseUrl, credential, launch } = config
+    if (launch === undefined) {
+      return byKey(config, keys)
     }
-    ids.add(id)
-    if (launch !== undefined && (baseUrl !== undefined || credential !== undefined)) {
+    if (baseUrl !== undefined || credential !== undefined) {
       throw misconfigured(`Connection ${id} has both a command and an address or key; it takes one or the other`)
     }
-    const variables = aliasEnvironment(aliases)
-    return {
-      id: brandString<SupplierId>(id), label,
-      models: models.map(({ id: modelId, label: name, description = '', strengths = [], defaultStrength }) => {
-        if (defaultStrength !== undefined && !strengths.some(level => level.id === defaultStrength)) {
-          throw misconfigured(`Connection ${id} has no level ${defaultStrength} for its model ${modelId}`)
-        }
-        return {
-          id: modelId, label: name, description, strengths: strengths.map(level => ({ ...level, description: '' })),
-          ...(defaultStrength === undefined ? {} : { defaultStrengthId: defaultStrength }),
-        }
-      }),
-      ...(models[0] ? { defaultModelId: models[0].id } : {}),
-      ...(launch === undefined ? byKey(config, keys, variables) : byCommand(id, launch, variables)),
-    }
+    return byCommand(config, launch, keys)
   })
 }

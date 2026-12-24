@@ -2,19 +2,22 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vitest'
 import type { PaseoAgent } from '@openatelier/agent-directory-paseo'
+import { configuration } from '../../agent-directory-paseo/tests/configured.ts'
 import { apply, inject, name } from '../src/index.ts'
+import type { SupplierConfig } from '../src/suppliers.ts'
 
 test('Claude Code is registered for as long as the module lives', () => {
   assert.deepEqual([name, inject], ['oaAgentClaude', ['oaPaseoAgents', 'credentials']])
   const registered: PaseoAgent[] = []
   const unregister = vi.fn()
   const effects: (() => () => void)[] = []
+  const { ctx, config } = configuration<SupplierConfig>()
   const host = {
-    oaPaseoAgents: { register: (agent: PaseoAgent) => { registered.push(agent); return unregister } },
+    ...ctx, oaPaseoAgents: { register: (agent: PaseoAgent) => { registered.push(agent); return unregister } },
     credentials: { resolve: () => Promise.resolve(undefined) },
     effect: (register: () => () => void) => { effects.push(register) },
   }
-  apply(host, { configDirectory: '/none' })
+  apply(host as never, { ...config, configDirectory: '/none' })
   assert.equal(registered.length, 0)
   const dispose = effects[0]!()
   const [claude] = registered

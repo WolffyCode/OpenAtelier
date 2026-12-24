@@ -1,6 +1,7 @@
 /** Adapt the browser model directory without reading connection settings or credentials. */
 import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller/types'
 import type { PermissionCatalog } from '@deepseek-ai/dsh-permission-presets/client'
+import type { AgentEntry } from '@openatelier/agent-contracts/public'
 import { resolveCli, type Cli } from './catalog.ts'
 import type { Choice, Item, Mode, SupplierEntry } from './types.ts'
 
@@ -45,6 +46,28 @@ function suppliersOf(routes: Routes, lastListed: LastListed): SupplierEntry[] {
   return suppliers
 }
 
+/** How the Host lists the agent DSH runs itself; its connections and default are only told by a Host with a directory. */
+export type EmbeddedAgent = Item & Partial<Pick<AgentEntry, 'suppliers' | 'defaults'>>
+
+/** The user's order, names and choice of what is offered, over what the routes tell. */
+function arranged(connections: readonly SupplierEntry[], { suppliers = [] }: EmbeddedAgent): SupplierEntry[] {
+  const place = ({ id }: SupplierEntry) => {
+    const index = suppliers.findIndex(supplier => supplier.id === id)
+    return index < 0 ? suppliers.length : index
+  }
+  return connections.toSorted((left, right) => place(left) - place(right)).map((connection) => {
+    const listed = suppliers.find(({ id }) => id === connection.id)
+    if (listed === undefined) return connection
+    return {
+      ...connection, label: listed.label, ...listed.unlisted ? { isUnlisted: true } : {},
+      models: connection.models.map((model) => {
+        const contextWindow = listed.models.find(({ id }) => id === model.id)?.contextWindow
+        return contextWindow === undefined ? model : { ...model, contextWindow }
+      }),
+    }
+  })
+}
+
 /**
  * Describe the agent DSH runs itself from its live routes.
  * @param agent - how the Host lists it.
@@ -53,7 +76,7 @@ function suppliersOf(routes: Routes, lastListed: LastListed): SupplierEntry[] {
  * @param permissions - available permission options.
  * @returns the agent with every connection.
  */
-export function embeddedCli({ id, label, icon }: Item, routes: Routes, lastListed: LastListed, permissions?: PermissionCatalog): Cli {
+export function embeddedCli(agent: EmbeddedAgent, routes: Routes, lastListed: LastListed, permissions?: PermissionCatalog): Cli {
   const modes: Mode[] = (permissions?.options ?? []).map((option) => {
     const level = levels.get(option.value)
     return {
@@ -63,7 +86,8 @@ export function embeddedCli({ id, label, icon }: Item, routes: Routes, lastListe
       requiresConfirmation: option.value === FULL_ACCESS || option.value === AUTO_REVIEW,
     }
   })
-  const connections = suppliersOf(routes, lastListed)
+  const { id, label, icon, defaults } = agent
+  const connections = arranged(suppliersOf(routes, lastListed), agent)
   const ready = connections.some(provider => provider.models.length > 0)
   const problem = routes.failures[0]?.message
   return resolveCli({
@@ -71,6 +95,7 @@ export function embeddedCli({ id, label, icon }: Item, routes: Routes, lastListe
     ...ready || problem === undefined ? {} : { detail: problem },
     suppliers: connections, models: [], modes, capabilities: ['configure'],
     ...permissions ? { defaultModeId: permissions.defaultPreset } : {},
+    ...defaults?.isSupplierSet === true && defaults.supplierId !== undefined ? { defaultSupplierId: defaults.supplierId } : {},
   })
 }
 

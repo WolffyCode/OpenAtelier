@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Choice, CreateInput, Login, ModelEntry, SupplierEntry, SupplierId } from '@openatelier/agent-contracts/public'
 import { type Fields, fieldsOf } from '@openatelier/agent-directory/parsing'
 import { placesMetadataKey, supplierMetadataKey, supplierPlugin, supplyMethod } from '@openatelier/paseo-runtime/supplier-names'
-import type { CommandCheck, PaseoAgent, PaseoSupplier, SignIn } from './agent.ts'
+import type { CommandCheck, OwnModel, PaseoAgent, PaseoSupplier, SignIn } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import type { Guard } from './leases.ts'
@@ -33,13 +33,31 @@ function officialModels(snapshot: ProviderSnapshot): ModelEntry[] {
   }))
 }
 
+/** @param reported Models the daemon reports for the agent's own account.
+ * @param wanted How the user wants them offered, the default one first.
+ * @returns The ones to offer. A model the daemon does not report is taken as the user wrote it.
+ */
+function wantedModels(reported: readonly ModelEntry[], wanted: readonly OwnModel[]): ModelEntry[] {
+  return wanted.map(({ id, label, strengthIds, defaultStrengthId }) => {
+    const known = reported.find(model => model.id === id)
+    const own = known?.strengths ?? []
+    const strengths = strengthIds === undefined ? own : strengthIds.map(level => own.find(({ id: name }) => name === level) ?? choice(level, level, ''))
+    const starting = defaultStrengthId ?? known?.defaultStrengthId
+    return {
+      ...choice(id, label ?? known?.label ?? id, known?.description), strengths,
+      ...(strengths.some(({ id: name }) => name === starting) && starting !== undefined ? { defaultStrengthId: starting } : {}),
+    }
+  })
+}
+
 /** What was found out about one connection besides its configuration. */
 export type SupplierFindings = CommandCheck & Pick<SupplierEntry, 'personas'> & { readonly isKeyless?: boolean }
 
 /** @param findings What was found out about a connection.
  * @returns What is wrong with it, if anything.
  */
-function standingOf({ isKeyless, problem }: SupplierFindings): Pick<SupplierEntry, 'status' | 'problem'> {
+function standingOf({ fault }: PaseoSupplier, { isKeyless, problem }: SupplierFindings): Pick<SupplierEntry, 'status' | 'problem'> {
+  if (fault !== undefined) return { status: 'unavailable', problem: 'misconfigured' }
   // Whether it works is only known when a message goes out on it: nothing found out before holds one back.
   const found = isKeyless === true ? 'key-missing' : problem
   return { status: 'ready', ...(found === undefined ? {} : { problem: found }) }
@@ -70,17 +88,23 @@ const uncertain: ReadonlySet<CommandCheck['problem']> = new Set(['command-failed
  * @param snapshot Its daemon entry.
  * @param login Its account.
  * @param findings What was found out about its other connections.
- * @returns What can be chosen, the agent's own account first when the daemon reports models for it.
+ * @returns What can be chosen, in the user's order. The agent's own account is among them when the daemon reports models for it.
  */
 export function supplierEntries(
   agent: PaseoAgent, snapshot: ProviderSnapshot, login?: Login, findings: ReadonlyMap<SupplierId, SupplierFindings> = new Map(),
 ): SupplierEntry[] {
   const entries: SupplierEntry[] = []
+  const { ownAccount } = agent
   const models = officialModels(snapshot)
+  const own: SupplierEntry[] = []
   if (models.length > 0) {
-    const defaultModel = snapshot.models?.find(model => model.isDefault && models.some(({ id }) => id === model.id))
-    entries.push({
-      id: officialSupplier, label: agent.label, official: true, models,
+    const reported = snapshot.models?.find(model => model.isDefault && models.some(({ id }) => id === model.id))
+    const offered = ownAccount?.models === undefined ? models : wantedModels(models, ownAccount.models)
+    const defaultModel = ownAccount?.models === undefined ? reported : offered[0]
+    own.push({
+      id: officialSupplier, label: agent.label, official: true, models: offered,
+      ...(ownAccount?.models === undefined ? {} : { reportedModels: models }),
+      ...(ownAccount?.isUnlisted === true && agent.suppliers.length > 0 ? { unlisted: true } : {}),
       status: 'ready', ...(login === 'signed-out' ? { problem: 'signed-out' } : {}),
       ...(defaultModel ? { defaultModelId: defaultModel.id } : {}),
       ...(agent.signIn === undefined ? {} : { signIn: signInLine(agent.signIn) }),
@@ -89,13 +113,13 @@ export function supplierEntries(
   // Claude rejects 'off' before starting unless the model is in its own list of models supporting it.
   const canDisable = new Set(models.filter(model => model.strengths.some(level => level.id === 'off')).map(model => model.id))
   for (const supplier of agent.suppliers) {
-    const { id, label, models: offered, defaultModelId, command } = supplier
+    const { id, label, models: offered, defaultModelId, command, isUnlisted } = supplier
     const found = findings.get(id) ?? {}
     const { version, personas, problem } = found
     // env reads a command containing '=' as another assignment, even when the shell quotes it.
     const isCertain = command !== undefined && !command[0].includes('=') && !uncertain.has(problem)
     entries.push({
-      id, label, official: false, ...standingOf(found),
+      id, label, official: false, ...standingOf(supplier, found), ...(isUnlisted ? { unlisted: true } : {}),
       models: offered.map((model) => {
         if (agent.provider !== 'claude' || canDisable.has(model.id)) return model
         const { defaultStrengthId, strengths, ...rest } = model
@@ -109,7 +133,7 @@ export function supplierEntries(
       ...(agent.signIn === undefined || !isCertain ? {} : { signIn: signInLine(agent.signIn, supplier) }),
     })
   }
-  return entries
+  return entries.toSpliced(ownAccount?.position ?? 0, 0, ...own)
 }
 
 /** @param agent The agent described.
@@ -120,7 +144,8 @@ export async function supplierFindings(
   agent: PaseoAgent, directory: string | undefined,
 ): Promise<ReadonlyMap<SupplierId, SupplierFindings>> {
   return new Map(await Promise.all(agent.suppliers.map(async (supplier) => {
-    const { id, places } = supplier
+    const { id, places, fault } = supplier
+    if (fault !== undefined) return [id, {}] as const
     const isKeyless = await supplier.environment() === undefined
     const personas = places === undefined ? undefined : await agent.personasIn?.(directory, id)
     return [id, { isKeyless, ...(personas === undefined ? {} : { personas }) }] as const
@@ -173,7 +198,7 @@ export interface ChosenModel {
 export function chosenModel(agent: PaseoAgent, snapshot: ProviderSnapshot, input: CreateInput): ChosenModel {
   const entries = supplierEntries(agent, snapshot)
   const wanted = input.supplierId ?? agent.defaultSupplierId
-  const entry = wanted === undefined ? entries[0] : entries.find(({ id }) => id === wanted)
+  const entry = wanted === undefined ? entries.find(({ unlisted, status }) => !unlisted && status === 'ready') : entries.find(({ id }) => id === wanted)
   const model = entry?.models.find(({ id }) => id === (input.modelId ?? entry.defaultModelId))
   const isOfferedStrength = input.strengthId === undefined || model?.strengths.some(({ id }) => id === input.strengthId) === true
   if (!entry || !model || !isOfferedStrength) {
@@ -224,14 +249,19 @@ export function connectionOf(
 /** Hands the connection's environment and command to the daemon's memory, before anything that may start the agent's process.
  * @param guard The request that needs it.
  * @param supplier Connection of the Session.
- * @param directory Where the Session works.
+ * @param session Where the Session works, and its model as far as it is known.
  */
-export async function supply(guard: Guard<Client>, supplier: PaseoSupplier, directory: string): Promise<void> {
-  const refusal = await supplier.refusalIn?.(directory)
+export async function supply(
+  guard: Guard<Client>, supplier: PaseoSupplier, { cwd, model }: { readonly cwd: string; readonly model?: string | null | undefined },
+): Promise<void> {
+  if (supplier.fault !== undefined) {
+    throw new ProviderFailure('unsupported', supplier.fault, { reason: 'The settings of this model provider cannot be used as they are written.' })
+  }
+  const refusal = await supplier.refusalIn?.(cwd)
   if (refusal !== undefined) {
     throw new ProviderFailure('unsupported', 'The connection cannot be used in this directory', refusal)
   }
-  const environment = await supplier.environment()
+  const environment = await supplier.environment(model ?? undefined)
   if (!environment) {
     throw new ProviderFailure('login-required', 'No key is stored for this connection')
   }

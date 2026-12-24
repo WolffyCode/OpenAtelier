@@ -24,6 +24,8 @@ kind: "package-reference"
 
 在 Host 目录及会话、工作区、模型和权限服务之后加载本插件。通过目录创建、改名、归档和还原会话。安装会话状态服务后还可标为已读。
 
+`suppliers` 给各条模型通路排次序，每条可写备注 `note`；写 `enabled: false` 的不再给新对话选。`defaultSupplier` 指定新对话从哪条通路开始，它的第一个模型随之成为部署的默认模型。两项改了都不用重新加载。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 

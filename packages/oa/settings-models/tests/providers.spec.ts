@@ -1,0 +1,188 @@
+/** The providers of each CLI are read from and written to where the CLI keeps them, and a key is only ever in the store. */
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, onTestFinished } from 'vitest'
+import type { ModelsSettings, SaveResult } from '../src/types.ts'
+import { input, openHost } from './host-context.ts'
+
+const CLAUDE = 'claude-code'
+const DEEPSEEK = 'builtin:deepseek'
+
+function idOf(result: SaveResult): string {
+  if (result.kind === 'refused') throw new Error(JSON.stringify(result.issues))
+  return result.id
+}
+
+async function providersOf(host: ReturnType<typeof openHost>, cliId: string) {
+  const cli = (await host.read()).clis.find(({ id }) => id === cliId)
+  if (cli === undefined) throw new Error(`No ${cliId}`)
+  return cli
+}
+
+it('adds a provider to Claude Code: its key goes to the store, and its settings only name it', async () => {
+  const host = openHost()
+  const id = idOf(await host.registry.save(CLAUDE, undefined, input({ note: 'plan' })))
+  const [written] = host.config('claude').suppliers as [Record<string, unknown>]
+  expect(written).toEqual({
+    id, label: 'GLM', note: 'plan', baseUrl: 'https://relay.example.invalid/api', credential: expect.stringMatching(/^OA_CLAUDE_GLM_/) as string,
+    models: [{ id: 'glm', label: 'GLM', contextWindow: 1_000_000, defaultStrength: 'high', strengths: [{ id: 'low', label: 'low' }, { id: 'high', label: 'high' }] }],
+  })
+  expect(host.keys.get(written.credential as string)).toBe('secret-key-value')
+  const told = await host.read()
+  expect(JSON.stringify([told, host.config('claude')])).not.toContain('secret-key-value')
+  const [own, added] = (await providersOf(host, CLAUDE)).providers
+  expect([own?.id, own?.way, own?.isOn, added?.key]).toEqual(['official', 'own', false, { isStored: true, preview: 'sec…' }])
+})
+
+it('changes a provider without losing what the page does not show, and keeps a key nobody touched', async () => {
+  const before = {
+    id: 'relay', label: 'Relay', baseUrl: 'https://old.example.invalid', credential: 'RELAY', aliases: { haiku: 'small' }, disallowedTools: ['WebSearch'],
+    models: [{ id: 'glm', label: 'GLM', description: 'Good', strengths: [{ id: 'low', label: 'Low' }] }],
+  }
+  const host = openHost({ claude: { configDirectory: '/c', suppliers: [before], defaultSupplier: 'relay' } })
+  host.keys.set('RELAY', 'kept')
+  idOf(await host.registry.save(CLAUDE, 'relay', input({ name: 'Renamed', key: { kind: 'keep' } })))
+  expect(host.config('claude')).toMatchObject({
+    configDirectory: '/c', defaultSupplier: 'relay',
+    suppliers: [{ id: 'relay', label: 'Renamed', credential: 'RELAY', aliases: { haiku: 'small' }, disallowedTools: ['WebSearch'], models: [{ description: 'Good' }] }],
+  })
+  expect(host.keys.get('RELAY')).toBe('kept')
+  idOf(await host.registry.save(CLAUDE, 'relay', input({ key: { kind: 'set', value: 'new' } })))
+  expect(host.keys.get('RELAY')).toBe('new')
+})
+
+it('forgets the key with its provider, unless another CLI has the same one', async () => {
+  const supplier = (id: string) => ({ id, label: id, baseUrl: 'https://relay.example.invalid', credential: 'SHARED', models: [{ id: 'm', label: 'M' }] })
+  const host = openHost({ claude: { suppliers: [supplier('a')], defaultSupplier: 'a' }, codex: { suppliers: [supplier('b')] } })
+  host.keys.set('SHARED', 'k')
+  await host.registry.change(CLAUDE, providers => providers.remove('a'))
+  expect(host.config('claude')).toEqual({ suppliers: [] })
+  expect(host.keys.has('SHARED')).toBe(true)
+  await host.registry.change('codex', providers => providers.remove('b'))
+  expect(host.keys.has('SHARED')).toBe(false)
+})
+
+it('puts the own account among the others, offers it or not, and lets go of a default that is turned off', async () => {
+  const supplier = { id: 'a', label: 'A', baseUrl: 'https://relay.example.invalid', credential: 'A', models: [{ id: 'm', label: 'M' }] }
+  const host = openHost({ claude: { suppliers: [supplier] } })
+  await host.registry.change(CLAUDE, providers => providers.order(['a', 'official']))
+  await host.registry.change(CLAUDE, providers => providers.turn('official', true))
+  await host.registry.change(CLAUDE, providers => providers.setDefault('a'))
+  const cli = await providersOf(host, CLAUDE)
+  expect([cli.providers.map(({ id, isOn }) => [id, isOn]), cli.defaultProviderId]).toEqual([[['a', true], ['official', true]], 'a'])
+  await host.registry.change(CLAUDE, providers => providers.turn('a', false))
+  expect(host.config('claude')).toEqual({ official: { position: 1, enabled: true }, suppliers: [{ ...supplier, enabled: false }] })
+  await host.registry.change(CLAUDE, providers => providers.turn('a', true))
+  expect(host.config('claude').suppliers).toEqual([supplier])
+})
+
+it('refuses what cannot be used, and writes nothing then', async () => {
+  const host = openHost()
+  const refusal = async (patch: Parameters<typeof input>[0]) => {
+    const result = await host.registry.save(CLAUDE, undefined, input(patch))
+    return result.kind === 'refused' ? result.issues.map(({ field, fault, index }) => [field, fault, ...index === undefined ? [] : [index]].join(' ')) : 'saved'
+  }
+  expect(await refusal({ name: ' ' })).toEqual(['name missing'])
+  expect(await refusal({ address: 'http://relay.example.invalid' })).toEqual(['address malformed'])
+  expect(await refusal({ key: { kind: 'set', value: '' } })).toEqual(['key missing'])
+  expect(await refusal({ models: [] })).toEqual(['models missing'])
+  const model = { id: 'm', name: 'M', strengths: [] }
+  expect(await refusal({ models: [model, { ...model, contextWindow: 0 }, { ...model, id: '' }] })).toEqual(['model-id taken 1', 'context malformed 1', 'model-id missing 2'])
+  expect(host.config('claude')).toEqual({})
+  expect(await refusal({ address: 'http://127.0.0.1:8080', key: { kind: 'keep' } })).toBe('saved')
+  expect((host.config('claude').suppliers as [object])[0]).not.toHaveProperty('credential')
+})
+
+it('starts Claude Code by another command: the line is taken apart, secret variables are stored, and no two share a directory', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'oa-models-'))
+  onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
+  const command = join(root, 'claude work')
+  writeFileSync(command, '#!/bin/sh\n')
+  chmodSync(command, 0o755)
+  mkdirSync(join(root, 'config'))
+  symlinkSync(join(root, 'config'), join(root, 'link'))
+  const host = openHost()
+  const work = input({
+    way: 'command', name: 'Work', command: `"${command}" --org 7`, directory: join(root, 'config'),
+    variables: [{ name: 'REGION', value: 'east', isStored: false }, { name: 'TEAM_TOKEN', value: 'hush', isStored: false }],
+  })
+  const id = idOf(await host.registry.save(CLAUDE, undefined, work))
+  const { launch } = (host.config('claude').suppliers as [{ launch: Record<string, unknown> }])[0]
+  expect(launch).toEqual({
+    command, arguments: ['--org', '7'], configDirectory: join(root, 'config'),
+    environment: [{ name: 'REGION', value: 'east' }, { name: 'TEAM_TOKEN', credential: expect.stringMatching(/TEAM_TOKEN/) as string }],
+  })
+  expect([...host.keys.values()]).toContain('hush')
+  const shown = (await providersOf(host, CLAUDE)).providers.find(provider => provider.id === id)
+  expect([shown?.command, shown?.variables]).toEqual([`"${command}" --org 7`, [
+    { name: 'REGION', value: 'east', isStored: false }, { name: 'TEAM_TOKEN', value: 'hus…', isStored: true },
+  ]])
+  // The masked value goes back as it came and does not replace the secret.
+  idOf(await host.registry.save(CLAUDE, id, { ...work, variables: shown?.variables ?? [] }))
+  expect([...host.keys.values()]).toContain('hush')
+  expect(await host.registry.save(CLAUDE, undefined, { ...work, directory: join(root, 'link') })).toEqual({ kind: 'refused', issues: [{ field: 'directory', fault: 'taken' }] })
+  expect(await host.registry.save(CLAUDE, undefined, { ...work, command: join(root, 'none'), directory: join(root, 'nowhere') })).toEqual({
+    kind: 'refused', issues: [{ field: 'command', fault: 'not-found' }, { field: 'directory', fault: 'not-found' }],
+  })
+  idOf(await host.registry.save(CLAUDE, id, { ...work, variables: [] }))
+  expect([...host.keys.values()]).not.toContain('hush')
+})
+
+it('shows the provider DeepSeek comes with, and writes only what was changed of it', async () => {
+  const host = openHost()
+  const [own] = (await providersOf(host, DEEPSEEK)).providers
+  expect(own).toMatchObject({ id: 'deepseek-official', isFixed: true, address: 'https://api.deepseek.com/anthropic', key: { isStored: true }, models: [{ id: 'deepseek-flash', contextWindow: 1_048_576, strengths: ['off', 'low', 'high', 'max'] }] })
+  const same = input({ name: '', address: own!.address, key: { kind: 'keep' }, models: own!.models })
+  idOf(await host.registry.save(DEEPSEEK, 'deepseek-official', same))
+  expect(host.config('own')).toEqual({})
+  idOf(await host.registry.save(DEEPSEEK, 'deepseek-official', { ...same, models: [{ ...own!.models[0]!, contextWindow: 500_000, defaultStrength: 'max' }] }))
+  expect(host.config('own')).toEqual({ reasoningEffort: 'max', models: [{ id: 'deepseek-flash', name: 'DeepSeek Flash', contextWindow: 500_000, inputModalities: ['text', 'image'] }] })
+})
+
+it('adds another provider to DeepSeek and keeps its order, note and default beside it', async () => {
+  const host = openHost()
+  const id = idOf(await host.registry.save(DEEPSEEK, undefined, input({ note: 'plan', protocol: 'anthropic-messages' })))
+  expect(host.config('others')).toEqual({ providers: { [id]: {
+    displayName: 'GLM', baseURL: 'https://relay.example.invalid/api', api: 'anthropic-messages', reasoning: 'high', apiKeyEnv: expect.stringMatching(/^OA_DEEPSEEK_/) as string,
+    models: [{ id: 'glm', name: 'GLM', contextWindow: 1_000_000, reasoningEfforts: { low: 'low', high: 'high' } }],
+  } } })
+  await host.registry.change(DEEPSEEK, providers => providers.order([id, 'deepseek-official']))
+  await host.registry.change(DEEPSEEK, providers => providers.setDefault(id))
+  await host.registry.change(DEEPSEEK, providers => providers.turn('deepseek-official', false))
+  expect(host.config('offering')).toEqual({ defaultSupplier: id, suppliers: [{ id, note: 'plan' }, { id: 'deepseek-official', enabled: false }] })
+  const cli = await providersOf(host, DEEPSEEK)
+  expect(cli.providers.map(({ id: shown, note, isOn }) => [shown, note, isOn])).toEqual([[id, 'plan', true], ['deepseek-official', '', false]])
+  await host.registry.change(DEEPSEEK, providers => providers.remove(id))
+  expect([host.config('others'), host.config('offering')]).toEqual([{ providers: {} }, { suppliers: [{ id: 'deepseek-official', enabled: false }] }])
+  expect([...host.keys.keys()]).toEqual(['DEEPSEEK_API_KEY'])
+})
+
+it('keeps what a model of DeepSeek has besides, and does not write down what only the catalog says', async () => {
+  const written = { id: 'unsized', input: ['text', 'image'] }
+  const spelled = { id: 'spelled', name: 'Spelled', reasoningEfforts: { off: null, high: 'ultra' } }
+  const host = openHost({ others: { providers: { gate: { displayName: 'Gate', baseURL: 'https://g.example.invalid', headers: { 'X-Team': 'a' }, api: 'openai-completions', models: [written, spelled] } } } })
+  const gate = (await providersOf(host, DEEPSEEK)).providers.find(({ id }) => id === 'gate')!
+  expect(gate.models).toEqual([
+    { id: 'unsized', name: 'Catalog unsized', strengths: ['low', 'high'], contextWindow: 64_000 },
+    { id: 'spelled', name: 'Spelled', strengths: ['off', 'high'], contextWindow: 1_048_576 },
+  ])
+  const [first, second] = gate.models
+  idOf(await host.registry.save(DEEPSEEK, 'gate', input({ name: 'Gate', address: gate.address, protocol: gate.protocol!, models: [first!, { ...second!, strengths: ['off', 'low', 'high'] }] })))
+  expect((host.config('others').providers as Record<string, unknown>).gate).toMatchObject({
+    headers: { 'X-Team': 'a' }, models: [written, { ...spelled, reasoningEfforts: { off: null, low: 'low', high: 'ultra' } }],
+  })
+})
+
+it('tells a window of a change made elsewhere, and of each one once', async () => {
+  const host = openHost()
+  const ending = new AbortController()
+  const told = host.registry.follow(ending.signal)
+  await told.next()
+  host.keys.delete('DEEPSEEK_API_KEY')
+  host.emit('llm/adapters-updated')
+  const change = await told.next()
+  expect((change.value as ModelsSettings).clis[0]?.providers[0]?.key).toEqual({ isStored: false })
+  ending.abort()
+  expect((await told.next()).done).toBe(true)
+})

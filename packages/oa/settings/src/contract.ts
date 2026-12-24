@@ -39,6 +39,15 @@ export const SETTINGS_PAGES = {
   agentAbilities: 'agent-abilities',
 } as const
 
+/**
+ * The page of one CLI, under the page of all of them.
+ * @param cliId - the id the agent directory lists it under.
+ * @returns the page's id.
+ */
+export function cliSettingsPage(cliId: string): string {
+  return `${SETTINGS_PAGES.models}.${cliId}`
+}
+
 /** The three groups of pages, in the order they are listed. Pages of plugins belong to `components`. */
 export const SETTINGS_GROUPS = ['system', 'components', 'host'] as const
 /** One group of pages. */
@@ -129,6 +138,12 @@ export interface SettingsPanelService {
   open(pageId?: string, row?: string): void
   /** Close the settings, for what is under them; nothing while they are closed. */
   close(): void
+  /**
+   * Be asked before the user leaves the page shown, or closes the settings, for as long as something on it is not saved.
+   * @param ask - asks the user; calling what it is given leaves after all.
+   * @returns lets go again.
+   */
+  hold(ask: (leave: () => void) => void): () => void
   /**
    * List a page.
    * @param page - what is listed; an id that is there already throws `OA_SETTINGS_PAGE_EXISTS`.

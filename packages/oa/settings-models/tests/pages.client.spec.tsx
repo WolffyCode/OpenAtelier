@@ -1,0 +1,292 @@
+// @vitest-environment jsdom
+/** The pages as the user has them: what they show of each CLI, what a press asks of the Host, and what is asked first. */
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
+import type { AgentEntry, SupplierEntry } from '@openatelier/agent-contracts/public'
+import type { HostId, HostLinkStatus } from '@openatelier/hosts/client/contract'
+import { PluginIconRegistry } from '@openatelier/ui-brand/client/plugin-icons'
+import * as settingsModels from '../src/client/index.ts'
+import type { CliSettings, ModelsSettings, ProviderSettings, SaveResult } from '../src/types.ts'
+
+vi.mock('@openatelier/settings-models/remote', () => ({ default: {} }))
+
+const provider = (id: string, more: Partial<ProviderSettings> = {}): ProviderSettings => ({
+  id, name: id, note: '', way: 'address', isOn: true, isFixed: false, address: `https://${id}.example.invalid/v1`, key: { isStored: true, preview: 'sk-1…9' },
+  command: '', directory: '', variables: [], models: [{ id: 'big', name: 'Big', strengths: ['low', 'medium', 'high'], defaultStrength: 'high', contextWindow: 272_000 }], ...more,
+})
+const own = provider('official', { name: '', way: 'own', isOn: false, isFixed: true, address: '', key: { isStored: false }, models: [] })
+const claude = (more: Partial<CliSettings> = {}): CliSettings => ({ id: 'claude-code', name: 'Claude', icon: 'claude', kind: 'claude', providers: [own, provider('relay'), provider('spare')], ...more })
+const deepseek: CliSettings = {
+  id: 'builtin:deepseek', name: 'DeepSeek', icon: 'deepseek', kind: 'deepseek',
+  providers: [provider('deepseek-official', { name: 'DeepSeek', isFixed: true, key: { isStored: false }, models: [{ id: 'flash', name: 'Flash', strengths: ['off', 'low', 'high', 'max'] }] })],
+}
+const level = (id: string) => ({ id, label: id, description: '' })
+const account: SupplierEntry = {
+  id: 'official', label: 'Claude Code', official: true, status: 'ready', signIn: 'claude auth login',
+  models: [{ id: 'opus', label: 'Opus', description: '', strengths: [level('low'), level('high')] }, { id: 'haiku', label: 'Haiku', description: '', strengths: [level('low')] }],
+} as never
+const agent = (more: Partial<AgentEntry> = {}): AgentEntry => ({
+  hostId: 'host', id: 'claude-code', order: 0, label: 'Claude', availability: 'ready', login: 'authenticated', suppliers: [account], modes: [], defaults: {}, capabilities: [],
+  inputs: { prompt: {}, mcp: {}, plugins: [] }, ...more,
+} as never)
+
+async function openPages(clis: readonly CliSettings[] = [deepseek, claude()], agents: readonly AgentEntry[] = [agent()]) {
+  Element.prototype.scrollIntoView = vi.fn()
+  const runtime = await SlotTestRuntime.create()
+  onTestFinished(() => runtime.dispose())
+  const { ctx, slots, remote } = runtime
+  const locale = new LocaleRuntime(ctx)
+  ctx.provide('locale', locale)
+  slots.installLocale(locale)
+  const waiting: ModelsSettings[] = [{ clis }]
+  let wake: (() => void) | undefined
+  const tell = (next: readonly CliSettings[]): void => { act(() => { waiting.push({ clis: next }); wake?.() }) }
+  const done = (..._asked: unknown[]) => Promise.resolve({ ok: true as const, value: undefined })
+  const asked = {
+    save: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: SaveResult }> => Promise.resolve({ ok: true, value: { kind: 'saved', id: 'x' } })),
+    removeProvider: vi.fn(done), order: vi.fn(done), turn: vi.fn(done), setDefault: vi.fn(done),
+  }
+  vi.spyOn(remote, '$mount').mockResolvedValue(() => Promise.resolve())
+  remote.provideNamespaces({ oaModels: {
+    ...asked, follow: async function* (_host: string, signal: AbortSignal) {
+      signal.addEventListener('abort', () => { wake?.() })
+      while (!signal.aborted) {
+        const next = waiting.shift()
+        if (next === undefined) await new Promise<void>((resolve) => { wake = resolve })
+        else yield next
+      }
+    },
+  } })
+  const link = createSnapshotStore<HostLinkStatus>({ state: 'connected', since: 0 })
+  const pages = new Map<string, () => string>()
+  let ask: ((leave: () => void) => void) | undefined
+  const panel = {
+    open: vi.fn(), close: vi.fn(), registerPage: ({ id, label }: { id: string; label: () => string }) => {
+      pages.set(id, label)
+      return () => { pages.delete(id) }
+    },
+    hold: (next: (leave: () => void) => void) => { ask = next; return () => { ask = undefined } },
+  }
+  const openTerminal = vi.fn(() => Promise.resolve())
+  const refresh = vi.fn(() => Promise.resolve())
+  ctx.provide('pluginIcons', new PluginIconRegistry())
+  const told = createSnapshotStore(agents)
+  ctx.provide('agentSessions', { agents: told, refresh } as never)
+  ctx.provide('hosts', { local: 'host' } as never)
+  ctx.provide('hostStatus', { local: { status: link, reconnect: () => {} }, of: () => undefined } as never)
+  ctx.provide('settingsPanel', panel as never)
+  ctx.provide('terminal', { open: openTerminal } as never)
+  await runtime.declare({ 'oa.settings.page': { kind: 'keyed', scope: 'root' }, 'oa.settings.foot': { kind: 'keyed', scope: 'root' } })
+  await runtime.mount(settingsModels)
+  await waitFor(() => { expect(pages.size).toBeGreaterThan(0) })
+  return {
+    ...asked, ...panel, pages, link, tell,
+    hear: (next: readonly AgentEntry[]) => { act(() => { told.set(next) }) },
+    openTerminal, refresh, leave: () => ask,
+    show: (page: string) => {
+      runtime.renderSlot('oa.settings.page', { hostId: 'host' as HostId, close: () => {} }, { entryKey: page })
+      if (page.split('.').length > 2) runtime.renderSlot('oa.settings.foot', {}, { entryKey: page })
+    },
+  }
+}
+
+const press = (name: string | RegExp, where: HTMLElement = document.body): void => { fireEvent.click(within(where).getByRole('button', { name })) }
+const type = (label: string, value: string): void => { fireEvent.change(screen.getByRole('textbox', { name: label }), { target: { value } }) }
+const card = (id: string): HTMLElement => document.querySelector<HTMLElement>(`[data-provider="${id}"]`)!
+
+it('lists each CLI with how it does and what a new conversation starts on, and finds one by its name', async () => {
+  const { show, open } = await openPages([deepseek, claude({ defaultProviderId: 'relay' })])
+  show('models')
+  const cards = [...document.querySelectorAll('[data-cli]')].map(element => element.textContent)
+  expect(cards).toEqual(['DeepSeekNo keyNew conversations start onThe one used last1 providers', 'ClaudeReadyNew conversations start onrelayBig · high'])
+  type('Find a CLI', 'cla')
+  expect(document.querySelectorAll('[data-cli]')).toHaveLength(1)
+  press('Claude')
+  expect(open).toHaveBeenCalledWith('models.claude-code')
+})
+
+it('lists a page for each CLI and provider, and takes it away with the provider', async () => {
+  const { pages, tell } = await openPages([claude()])
+  expect([...pages].map(([id, label]) => [id, label()])).toEqual([
+    ['models.claude-code', 'Claude'], ['models.claude-code.new', 'Add provider'], ['models.claude-code.official', 'Own account'],
+    ['models.claude-code.relay', 'relay'], ['models.claude-code.spare', 'spare'],
+  ])
+  tell([claude({ providers: [own, provider('relay', { name: 'Renamed' })] })])
+  await waitFor(() => { expect([...pages.keys()]).not.toContain('models.claude-code.spare') })
+  expect(pages.get('models.claude-code.relay')?.()).toBe('Renamed')
+})
+
+it('turns, orders, chooses and removes providers, showing each at once', async () => {
+  const { show, turn, order, setDefault, removeProvider } = await openPages()
+  show('models.claude-code')
+  expect(card('relay').textContent).toContain('low → high272000')
+  // The own account shows the models the CLI reports, and is not to be removed.
+  expect(card('official').textContent).toContain('Opus')
+  expect(within(card('official')).queryByRole('button', { name: 'Remove' })).toBeNull()
+  press('Make default', card('relay'))
+  expect(setDefault).toHaveBeenLastCalledWith('host', 'claude-code', 'relay')
+  expect(card('relay').textContent).toContain('Default')
+  fireEvent.click(within(card('relay')).getByRole('switch'))
+  expect(turn).toHaveBeenCalledWith('host', 'claude-code', 'relay', false)
+  // Turned off, it is not what new conversations start on any more.
+  expect(card('relay').textContent).toContain('Not listed in conversations')
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Move “spare” with the arrow keys' }), { key: 'ArrowUp' })
+  expect(order).toHaveBeenCalledWith('host', 'claude-code', ['official', 'spare', 'relay'])
+  press('Remove', card('spare'))
+  const box = screen.getByRole('alertdialog')
+  expect(box.textContent).toContain('stored key is deleted')
+  press('Cancel', box)
+  expect(removeProvider).not.toHaveBeenCalled()
+  press('Remove', card('spare'))
+  press('Remove', screen.getByRole('alertdialog'))
+  expect(removeProvider).toHaveBeenCalledWith('host', 'claude-code', 'spare')
+  expect(document.querySelector('[data-provider="spare"]')).toBeNull()
+})
+
+it('puts a change back that was not stored, says why and tries it again', async () => {
+  const { show, turn } = await openPages()
+  turn.mockResolvedValueOnce({ ok: false, error: { message: 'disk full' } } as never)
+  show('models.claude-code')
+  fireEvent.click(within(card('relay')).getByRole('switch'))
+  await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain('disk full') })
+  expect(within(card('relay')).getByRole('switch').getAttribute('aria-checked')).toBe('true')
+  press('Try again')
+  expect(turn).toHaveBeenCalledTimes(2)
+})
+
+it('says what is wrong with a CLI or a provider, and leads to what mends it', async () => {
+  const troubled = agent({ login: 'signed-out', suppliers: [{ ...account, problem: 'signed-out' }, { id: 'relay', label: '', official: false, status: 'unavailable', problem: 'misconfigured', models: [] } as never] })
+  const { show, open, openTerminal, close } = await openPages([claude({ providers: [{ ...own, isOn: true }, provider('relay'), provider('spare', { key: { isStored: false } })] })], [troubled])
+  show('models.claude-code')
+  expect(card('relay').textContent).toContain('cannot be used, so it is skipped')
+  expect(card('spare').textContent).toContain('No key')
+  press('Fill it in', card('spare'))
+  expect(open).toHaveBeenLastCalledWith('models.claude-code.spare')
+  press('Sign in', card('official'))
+  expect(close).toHaveBeenCalled()
+  expect(openTerminal).toHaveBeenCalledWith({ prefill: 'claude auth login' })
+})
+
+it('adds a provider once everything is right, and tells which field is not', async () => {
+  const { show, save, open } = await openPages()
+  show('models.claude-code.new')
+  press('Add')
+  expect(screen.getAllByRole('alert').map(alert => alert.textContent)).toEqual(['Give it a name', 'Fill in its address', 'Fill in its key', 'It needs at least one model'])
+  expect(save).not.toHaveBeenCalled()
+  type('Name', 'GLM')
+  type('Address', 'https://glm.example.invalid')
+  fireEvent.change(screen.getByLabelText('Key', { selector: 'input' }), { target: { value: 'k-1' } })
+  press('Add model')
+  type('Model id', 'glm-5.4')
+  type('Context window', '1.05M')
+  fireEvent.blur(screen.getByRole('textbox', { name: 'Context window' }))
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Context window' }).value).toBe('1050000')
+  press('Levels of glm-5.4')
+  fireEvent.click(screen.getByRole('checkbox', { name: 'max' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'low' }))
+  fireEvent.click(screen.getAllByRole('button', { name: 'Use first' })[1]!)
+  expect(screen.queryAllByRole('alert')).toEqual([])
+  press('Add')
+  expect(save).toHaveBeenCalledWith('host', 'claude-code', null, {
+    name: 'GLM', note: '', way: 'address', address: 'https://glm.example.invalid', command: '', directory: '', variables: [], key: { kind: 'set', value: 'k-1' },
+    models: [{ id: 'glm-5.4', name: '', strengths: ['low', 'max'], contextWindow: 1_050_000, defaultStrength: 'max' }],
+  })
+  await waitFor(() => { expect(open).toHaveBeenLastCalledWith('models.claude-code') })
+})
+
+it('keeps a stored key unless it is replaced or cleared, and never shows it', async () => {
+  const { show, save } = await openPages()
+  show('models.claude-code.relay')
+  expect(document.body.textContent).toContain('sk-1…9')
+  type('Note', 'plan')
+  press('Save')
+  expect(save.mock.lastCall?.[3]).toMatchObject({ note: 'plan', key: { kind: 'keep' } })
+})
+
+it('deletes a stored key only once that is saved', async () => {
+  const { show, save } = await openPages()
+  show('models.claude-code.relay')
+  press('Clear')
+  expect(document.body.textContent).toContain('Deleted once saved')
+  press('Save')
+  expect(save.mock.lastCall?.[3]).toMatchObject({ key: { kind: 'clear' } })
+})
+
+it('starts Claude by another command with the models of its own account', async () => {
+  const { show, save } = await openPages()
+  show('models.claude-code.new')
+  fireEvent.click(screen.getByRole('radio', { name: /Start Claude by another command/ }))
+  type('Name', 'Work')
+  type('Command', 'claude-work')
+  press('Add')
+  expect(screen.getAllByRole('alert').map(alert => alert.textContent)).toEqual(['Begin with / or ~/ and write the whole path; close every quote', 'Fill in its settings folder'])
+  type('Command', '/bin/claude-work --x')
+  type('Settings folder', '~/.claude-work')
+  press('Add one')
+  fireEvent.change(screen.getAllByRole('textbox', { name: 'Name' })[1]!, { target: { value: 'REGION' } })
+  type('Value', 'east')
+  press('Add')
+  expect(save.mock.lastCall?.[3]).toMatchObject({
+    way: 'command', command: '/bin/claude-work --x', directory: '~/.claude-work', variables: [{ name: 'REGION', value: 'east', isStored: false }], models: [{ id: 'opus' }, { id: 'haiku' }],
+  })
+})
+
+it('takes in the models the CLI tells of only after the page was opened', async () => {
+  const { show, hear } = await openPages([deepseek, claude()], [])
+  show('models.claude-code.new')
+  fireEvent.click(screen.getByRole('radio', { name: /Start Claude by another command/ }))
+  type('Name', 'Work')
+  const shownIds = () => screen.queryAllByRole<HTMLInputElement>('textbox', { name: 'Model id' }).map(box => box.value)
+  expect(shownIds()).toEqual([])
+  hear([agent()])
+  expect(shownIds()).toEqual(['opus', 'haiku'])
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Name' }).value).toBe('Work')
+})
+
+it('offers the models of the own account as the user checks them', async () => {
+  const { show, save } = await openPages()
+  show('models.claude-code.official')
+  expect(screen.getAllByRole('checkbox').map(box => box.getAttribute('aria-checked'))).toEqual(['true', 'true'])
+  press('Save')
+  expect(save.mock.lastCall?.[3]).toMatchObject({ way: 'own', models: [] })
+})
+
+it('offers only the checked models of the own account', async () => {
+  const { show, save } = await openPages()
+  show('models.claude-code.official')
+  fireEvent.click(screen.getByRole('checkbox', { name: 'List Opus in conversations' }))
+  press('Save')
+  expect(save.mock.lastCall?.[3]).toMatchObject({ models: [{ id: 'haiku', name: '' }] })
+})
+
+it('has one first level for the whole of DeepSeek’s own provider', async () => {
+  const [first] = deepseek.providers
+  const { show, save } = await openPages([{ ...deepseek, providers: [{ ...first!, key: { isStored: true }, models: [...first!.models, { id: 'pro', name: 'Pro', strengths: ['off', 'low', 'high', 'max'] }] }] }], [])
+  show('models.builtin:deepseek.deepseek-official')
+  press('Levels of Flash')
+  expect(screen.queryAllByRole('checkbox')).toEqual([])
+  fireEvent.click(screen.getAllByRole('button', { name: 'Use first' })[3]!)
+  press('Save')
+  expect(save.mock.lastCall?.[3]).toMatchObject({ models: [{ id: 'flash', defaultStrength: 'max' }, { id: 'pro', defaultStrength: 'max' }] })
+})
+
+it('copies a provider without its key, and asks before what is filled in is thrown away', async () => {
+  const { show, open, leave } = await openPages()
+  show('models.claude-code')
+  press('Duplicate', card('relay'))
+  expect(open).toHaveBeenLastCalledWith('models.claude-code.new')
+  show('models.claude-code.new')
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Name' }).value).toBe('relay copy')
+  press('Add')
+  expect(screen.getByRole('alert').textContent).toBe('Fill in its key')
+  const go = vi.fn()
+  act(() => { leave()?.(go) })
+  press('Keep editing', screen.getByRole('alertdialog'))
+  expect(go).not.toHaveBeenCalled()
+  act(() => { leave()?.(go) })
+  press('Leave', screen.getByRole('alertdialog'))
+  expect(go).toHaveBeenCalledOnce()
+})

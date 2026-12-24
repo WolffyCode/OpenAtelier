@@ -77,7 +77,8 @@ export function configOptions(agent: PaseoAgent, snapshot: AgentSnapshot, provid
   }
   const suppliers: readonly SupplierEntry[] = provider ? supplierEntries(agent, provider) : []
   const supplier = suppliers.find(({ id }) => id === supplierIdOf(snapshot))
-  const reachable = supplier ? suppliers.filter(({ id }) => sharesSessions(agent, supplier.id, id)) : []
+  const isOpen = ({ id, unlisted, status }: SupplierEntry) => id === supplier?.id || (unlisted !== true && status === 'ready')
+  const reachable = supplier ? suppliers.filter(entry => isOpen(entry) && sharesSessions(agent, supplier.id, entry.id)) : []
   if (supplier && reachable.length > 1) {
     select(supplierOption, 'Connection', supplier.id, valuesOf(reachable, supplier.id))
   }
@@ -271,7 +272,7 @@ export class PaseoOptions {
         // The daemon starts a closed agent to change it.
         const supplier = connectionOf(this.agent, found.agent)
         if (supplier) {
-          await supply(guard, supplier, found.agent.cwd)
+          await supply(guard, supplier, found.agent)
         }
         await this.launches.prepare(guard, found.agent)
         try {
@@ -356,7 +357,7 @@ export class PaseoOptions {
   private async restart(guard: Guard<Client>, agent: AgentSnapshot, patch: Record<string, JsonValue>): Promise<void> {
     const supplier = connectionOf(this.agent, agent)
     if (supplier) {
-      await supply(guard, supplier, agent.cwd)
+      await supply(guard, supplier, agent)
     }
     await this.launches.prepare(guard, agent)
     try {

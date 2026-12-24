@@ -108,6 +108,7 @@ export class SettingsModel {
   private pageId: string = SETTINGS_PAGES.general
   private query = ''
   private hostId: HostId
+  private holding: ((leave: () => void) => void) | undefined
 
   /** @param options - the hosts, the groups' names and where the folded rows are kept. */
   constructor(private readonly options: SettingsModelOptions) {
@@ -181,6 +182,8 @@ export class SettingsModel {
    * @param row - the anchor of the row to light up; left out, the one the search found the page by.
    */
   open(pageId?: string, row = this.foundRow(pageId)): void {
+    const isLeaving = this.isOpen && pageId !== undefined && pageId !== this.pageId
+    if (isLeaving && this.isHeld(() => { this.open(pageId, row) })) return
     this.isOpen = true
     this.query = ''
     this.askedRow = row === undefined ? undefined : { anchor: row }
@@ -191,8 +194,29 @@ export class SettingsModel {
     this.refresh()
   }
 
+  /**
+   * Have the page shown asked before the user leaves it or closes the panel.
+   * @param ask - asks the user, and leaves by what it is given once they agree.
+   * @returns lets go again.
+   */
+  hold(ask: (leave: () => void) => void): () => void {
+    this.holding = ask
+    return () => { if (this.holding === ask) this.holding = undefined }
+  }
+
+  private isHeld(leave: () => void): boolean {
+    const { holding } = this
+    if (holding === undefined) return false
+    holding(() => {
+      if (this.holding === holding) this.holding = undefined
+      leave()
+    })
+    return true
+  }
+
   /** Close the panel; the page and the folded rows stay for the next time. */
   close(): void {
+    if (this.isOpen && this.isHeld(() => { this.close() })) return
     this.isOpen = false
     this.query = ''
     this.askedRow = undefined
@@ -316,7 +340,13 @@ export class SettingsModel {
     const group: SettingsPathStep = { label: this.options.groupLabel(top.group), group: top.group }
     const topStep: SettingsPathStep = { label: top.label(), ...top.opensFirstChild === true ? {} : { pageId: top.id } }
     if (current === top || current.parent !== undefined && current.isTab === true) return [group, topStep]
-    return [group, topStep, { label: current.label(), pageId: current.id }]
+    const steps: SettingsPathStep[] = []
+    let page: SettingsPage | undefined = current
+    while (page !== undefined && page !== top) {
+      steps.unshift({ label: page.label(), pageId: page.id })
+      page = page.parent === undefined ? undefined : this.pages.get(page.parent)
+    }
+    return [group, topStep, ...steps]
   }
 
   private rows(current: SettingsPage | undefined, top: SettingsTopPage | undefined): readonly SettingsRow[] {

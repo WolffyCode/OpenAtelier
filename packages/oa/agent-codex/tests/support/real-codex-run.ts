@@ -30,7 +30,8 @@ import type { Connection } from '../../../paseo-runtime/src/instance.ts'
 import { serverResources } from '../../../paseo-runtime/src/resources.ts'
 import { codex } from '../../src/agent.ts'
 import { codexConfigFile } from '../../src/project-settings.ts'
-import { suppliersOf } from '../../src/suppliers.ts'
+import { standing } from '../../../agent-directory-paseo/tests/configured.ts'
+import { connectionsOf } from '../../src/suppliers.ts'
 import { offlineConfig, offlineKeyName, realCodex, writeOfflineCodex } from './offline-codex.ts'
 
 export const command = realCodex()
@@ -104,8 +105,8 @@ export async function start(run: Run, key: string, port: number, relayKey: strin
     id: supplierId, label: 'Relay', baseUrl: `http://127.0.0.1:${port}/v1`, credential: 'RELAY_KEY',
     models: [{ id: relayModel.modelId, label: 'Relay model', strengths: [{ id: 'low', label: 'Low' }] }],
   }
-  const suppliers = suppliersOf([relay], paths.homes, { resolve: () => Promise.resolve({ value: relayKey }) })
-  const provider = agentProvider(codex(codexConfigFile(paths.codex), suppliers), runtime, options, report)
+  const connections = connectionsOf(() => [relay], () => paths.homes, { resolve: () => Promise.resolve({ value: relayKey }) })
+  const provider = agentProvider(codex(codexConfigFile(paths.codex), standing(connections)), runtime, options, report)
   const host = new DirectoryHost(store, new Roster([{ id: agentId, label: 'Codex', enabled: true }]), 60_000, report, extensions)
   const unregister = host.register(provider)
   const stop = async () => {
