@@ -21,8 +21,6 @@ export interface SystemPlugin {
   readonly page?: string
 }
 
-const TERMINAL_PAGE = 'terminal'
-
 /** In the order they are listed. */
 export const SYSTEM_PLUGINS: readonly SystemPlugin[] = [
   { key: 'canvas', folder: 'canvas', page: SETTINGS_PAGES.canvases },
@@ -30,7 +28,7 @@ export const SYSTEM_PLUGINS: readonly SystemPlugin[] = [
   { key: 'chatTree', folder: 'component-chat-tree' },
   { key: 'editor', folder: 'component-editor' },
   { key: 'files', folder: 'component-files', page: SETTINGS_PAGES.files },
-  { key: 'terminal', folder: 'component-terminal', page: TERMINAL_PAGE },
+  { key: 'terminal', folder: 'component-terminal', page: SETTINGS_PAGES.terminal },
   { key: 'notices', folder: 'notices', page: SETTINGS_PAGES.notices },
   { key: 'search', folder: 'search' },
   { key: 'filePicker', folder: 'file-picker' },

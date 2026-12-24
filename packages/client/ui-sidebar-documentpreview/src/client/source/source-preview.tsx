@@ -1,7 +1,7 @@
 /** File-local source controls around a read-only, incrementally loaded CodeMirror document. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { IconCheckOutlineRegular, IconCopyOutlineRegular, IconSearchOutlineRegular, Tooltip, languageForPath, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { IconCheckOutlineRegular, IconCopyOutlineRegular, IconSearchOutlineRegular, Tooltip, languageForPath, useCodeLook, useCodeTheme, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { openSearchPanel } from '@codemirror/search'
 import type { SourceBodyProps } from './SourceBody.tsx'
 import { PreviewEditor, SELECTED_MATCH_LIMIT } from './editor.ts'
@@ -28,11 +28,13 @@ export function SourcePreview({ content, wrap, scrollportRef, path, t, useFindSh
 }): ReactNode {
   const editor = useRef<PreviewEditor | null>(null)
   const findShortcut = useFindShortcut(value => value)
+  const { lineNumbers } = useCodeLook()
+  const { theme, foreground } = useCodeTheme()
   const [copyStatus, setCopyStatus] = useState<'copy' | 'copied' | 'copyFailed'>('copy')
   const [highlightFailed, setHighlightFailed] = useState(false)
   const [selectionLimited, setSelectionLimited] = useState(false)
   const options = {
-    text: content.text, wrap, path, label: t('editor'),
+    text: content.text, wrap, lineNumbers, theme, path, label: t('editor'),
     phrases: {
       Find: t('find'), next: t('next'), previous: t('previous'), all: t('all'),
       'match case': t('matchCase'), regexp: t('regexp'), 'by word': t('wholeWord'), close: t('close'),
@@ -48,7 +50,7 @@ export function SourcePreview({ content, wrap, scrollportRef, path, t, useFindSh
     editor.current = node === null ? null : new PreviewEditor(node, latest.current)
     scrollportRef(editor.current?.view.scrollDOM ?? null, editor.current ?? undefined)
   }, [scrollportRef])
-  useEffect(() => { editor.current?.update(options) }, [content.text, wrap, t])
+  useEffect(() => { editor.current?.update(options) }, [content.text, wrap, lineNumbers, theme, t])
   useEffect(() => {
     if (copyStatus !== 'copied') return
     const timer = window.setTimeout(() => { setCopyStatus('copy') }, 1000)
@@ -92,7 +94,7 @@ export function SourcePreview({ content, wrap, scrollportRef, path, t, useFindSh
       {copyStatus === 'copyFailed' && <p className={css.notice} role="status">{t('copyFailed')}</p>}
       {selectionLimited && <p className={css.notice} role="status">{t('selectionLimited', { count: SELECTED_MATCH_LIMIT })}</p>}
       {highlightFailed && <p className={css.notice} role="status">{t('highlightFailed')}</p>}
-      <div ref={mount} className={css.editor} />
+      <div ref={mount} className={css.editor} style={{ color: foreground }} />
     </div>
   )
 }

@@ -199,8 +199,8 @@
   display: flex;
   align-items: center;
   padding: 6px 8px;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -220,8 +220,8 @@
   border-radius: var(--dsw-radius-xs);
   background: transparent;
   cursor: pointer;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
   color: var(--dsw-alias-menu-label);
   text-align: left;
 }
@@ -265,8 +265,8 @@
   gap: 5px;
   padding: 2px 6px;
   border-radius: var(--dsw-radius-sm);
-  font-size: 11px;
-  line-height: 17px;
+  font-size: calc(11px + var(--oa-shell-font-delta));
+  line-height: calc(17px + var(--oa-shell-font-delta));
 }
 
 .compactList .itemIcon {
@@ -280,8 +280,8 @@
 
 .compactList .label {
   padding: 3px 6px;
-  font-size: 10px;
-  line-height: 15px;
+  font-size: calc(10px + var(--oa-shell-font-delta));
+  line-height: calc(15px + var(--oa-shell-font-delta));
 }
 
 /* A greyed row keeps its words readable: faint text, a faded icon, no fill, and its reason on the right. */
@@ -335,8 +335,8 @@
 .shortcut .shortcutKeys {
   color: var(--dsw-alias-label-caption);
   font-family: var(--dsh-font-family-keys);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(16px + var(--oa-shell-font-delta));
 }
 
 /* The right of a row in words: why it is greyed, or a short note. */
@@ -345,8 +345,8 @@
   margin-inline-start: auto;
   padding-inline-start: 16px;
   color: var(--dsw-alias-label-caption);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(16px + var(--oa-shell-font-delta));
   white-space: nowrap;
 }
 
@@ -360,8 +360,8 @@
   border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-overlay);
   color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: calc(11px + var(--oa-shell-font-delta));
+  line-height: calc(16px + var(--oa-shell-font-delta));
   white-space: nowrap;
 }
 
@@ -427,9 +427,9 @@
   gap: 6px;
   min-height: 22px;
   padding: 0 8px;
-  font-size: 11px;
+  font-size: calc(11px + var(--oa-shell-font-delta));
   font-weight: 600;
-  line-height: 15px;
+  line-height: calc(15px + var(--oa-shell-font-delta));
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -439,8 +439,8 @@
   align-items: center;
   min-height: var(--dsh-menu-row-height);
   padding: 0 8px;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(16px + var(--oa-shell-font-delta));
   color: var(--dsw-alias-label-tertiary);
   opacity: 0.55;
   pointer-events: none;

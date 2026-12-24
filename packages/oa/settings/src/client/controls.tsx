@@ -1,7 +1,7 @@
 /** The controls at the end of a row that set a value: a list to pick from, a switch and a number. */
 import { useCallback, useState, type KeyboardEvent } from 'react'
 import { Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { Icon } from '@openatelier/ui-brand/client/icons'
+import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import css from './SettingsParts.module.css'
 
 /** One value to pick. */
@@ -10,6 +10,10 @@ export interface SettingsSelectOption<Value extends string> {
   readonly label: string
   /** Said in grey at its end in the list. */
   readonly note?: string
+  /** Stands before it, in the list and while it is picked. */
+  readonly icon?: IconName
+  /** It cannot be picked, for this reason, said at its end. */
+  readonly unavailable?: string
   /** A line stands over it in the list. */
   readonly startsGroup?: boolean
 }
@@ -21,12 +25,17 @@ export interface SettingsSelectProps<Value extends string> {
   readonly value: Value
   readonly options: readonly SettingsSelectOption<Value>[]
   readonly onPick: (value: Value) => void
+  /** Shown in place of the picked option's name while the list is closed. */
+  readonly shownLabel?: string
   readonly isDisabled?: boolean
 }
 
 function menuEntries(options: readonly SettingsSelectOption<string>[], picked: string): readonly MenuEntry[] {
-  return options.flatMap(({ value, label, note, startsGroup }): readonly MenuEntry[] => {
-    const entry: MenuEntry = { id: value, label, note, checked: value === picked }
+  return options.flatMap(({ value, label, note, icon, unavailable, startsGroup }): readonly MenuEntry[] => {
+    const entry: MenuEntry = {
+      id: value, label, note, checked: value === picked, disabled: unavailable !== undefined, disabledReason: unavailable,
+      ...icon === undefined ? {} : { icon: <Icon name={icon} size={16} /> },
+    }
     return startsGroup === true ? [{ type: 'separator', id: `before-${value}` }, entry] : [entry]
   })
 }
@@ -36,15 +45,18 @@ function menuEntries(options: readonly SettingsSelectOption<string>[], picked: s
  * @param props - the values, the one picked and what picking does.
  * @returns the control.
  */
-export function SettingsSelect<Value extends string>({ label, value, options, onPick, isDisabled = false }: SettingsSelectProps<Value>) {
+export function SettingsSelect<Value extends string>(
+  { label, value, options, onPick, shownLabel, isDisabled = false }: SettingsSelectProps<Value>,
+) {
   const [isOpen, setOpen] = useState(false)
   const close = useCallback((): void => { setOpen(false) }, [])
   const pick = useCallback((id: string): void => {
     close()
-    const picked = options.find(option => option.value === id)
-    if (picked !== undefined && picked.value !== value) onPick(picked.value)
+    const chosen = options.find(option => option.value === id)
+    if (chosen !== undefined && chosen.value !== value) onPick(chosen.value)
   }, [close, options, value, onPick])
-  const shown = options.find(option => option.value === value)?.label ?? ''
+  const picked = options.find(option => option.value === value)
+  const shown = shownLabel ?? picked?.label ?? ''
   const openFromKeys = (event: KeyboardEvent): void => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
     event.preventDefault()
@@ -52,7 +64,7 @@ export function SettingsSelect<Value extends string>({ label, value, options, on
   }
   const field = <button type="button" className={css.select} aria-label={`${label}: ${shown}`} aria-haspopup="menu" aria-expanded={isOpen}
     disabled={isDisabled} onClick={() => { setOpen(!isOpen) }} onKeyDown={openFromKeys}>
-    <span>{shown}</span><Icon name="lucide/chevron-down" size={14} />
+    <span>{picked?.icon !== undefined && <Icon name={picked.icon} size={16} />}{shown}</span><Icon name="lucide/chevron-down" size={14} />
   </button>
   return <Menu open={isOpen} portal autoFocus minWidthFromAnchor anchor={field} className={css.selectAnchor} listClassName={css.menu}
     items={menuEntries(options, value)} onSelect={pick} onClose={close} />

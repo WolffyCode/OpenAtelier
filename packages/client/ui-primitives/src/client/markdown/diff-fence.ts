@@ -3,6 +3,7 @@
 import { languageForPath } from '../code-highlighting.ts'
 import { highlightLines } from './highlight.ts'
 import type { HighlightSpan } from './highlight.ts'
+import type { CodeThemeId } from '@deepseek-ai/dsh-util-code-language'
 
 /** Fence info strings rendered as a unified diff instead of grammar-highlighted code. */
 export const DIFF_FENCE_LANGUAGES = new Set(['diff', 'patch'])
@@ -28,6 +29,28 @@ export interface DiffRow {
   raw: string
   /** Index of the file section this row belongs to; -1 before any file header. */
   file: number
+  /** The line of the file: of the old one for a removed row, of the new one for any other; absent when the diff does not say. */
+  line?: number | undefined
+}
+
+/** The number the next line of each side has in its file. */
+export interface NextLines {
+  old: number
+  new: number
+}
+
+/**
+ * Give a content row its line number and count it.
+ * @param row - an added, removed or shared line.
+ * @param next - the numbers to count on; undefined when the diff does not say where it is in the file.
+ * @returns the row with its number.
+ */
+export function numberedRow<Row extends Pick<DiffRow, 'kind'>>(row: Row, next: NextLines | undefined): Row & { line?: number } {
+  if (next === undefined) return row
+  const line = row.kind === 'del' ? next.old : next.new
+  if (row.kind !== 'add') next.old += 1
+  if (row.kind !== 'del') next.new += 1
+  return { ...row, line }
 }
 
 /** Parsed fence: rows plus the language each file section names. */
@@ -48,25 +71,26 @@ const DIFF_META_PREFIXES = [
 /** Hunk header with both line counts; a missing count means one line. */
 const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u
 
-/** Lines the hunk header says remain on each side. */
-interface HunkRemainder {
-  /** Unconsumed old-side lines. */
-  old: number
-  /** Unconsumed new-side lines. */
-  new: number
+/** What a hunk header says of its two sides. */
+interface HunkHeader {
+  /** The number of each side's first line. */
+  readonly next: NextLines
+  /** Lines of each side the hunk still has. */
+  readonly remainder: NextLines
 }
 
 /**
- * Parse a hunk header's line budget.
+ * Read a hunk header.
  * @param raw - the `@@ -a,b +c,d @@` line.
- * @returns the remaining line counts, or `undefined` for a malformed header.
+ * @returns its first lines and line counts, or `undefined` for a malformed header.
  */
-function hunkRemainder(raw: string): HunkRemainder | undefined {
+function hunkHeader(raw: string): HunkHeader | undefined {
   const match = HUNK_HEADER.exec(raw)
   if (match === null) return undefined
+  const [, oldStart, oldCount = '1', newStart, newCount = '1'] = match
   return {
-    old: match[2] === undefined ? 1 : Number(match[2]),
-    new: match[4] === undefined ? 1 : Number(match[4]),
+    next: { old: Number(oldStart), new: Number(newStart) },
+    remainder: { old: Number(oldCount), new: Number(newCount) },
   }
 }
 
@@ -103,23 +127,27 @@ export function parseDiffFence(code: string): DiffFence {
   const rows: DiffRow[] = []
   const languages = new Map<number, string>()
   let inHunk = false
-  let remainder: HunkRemainder | undefined
+  let remainder: NextLines | undefined
+  let next: NextLines | undefined
   let file = -1
 
   const push = (row: Omit<DiffRow, 'file'>): void => {
-    rows.push({ ...row, file })
+    rows.push({ ...isDiffContent(row) ? numberedRow(row, next) : row, file })
   }
 
   for (const raw of code.split('\n')) {
     if (raw.startsWith('diff --git ')) {
       inHunk = false
       remainder = undefined
+      next = undefined
       push({ kind: 'meta', marker: '', body: '', raw })
       continue
     }
     if (raw.startsWith('@@')) {
       inHunk = true
-      remainder = hunkRemainder(raw)
+      const header = hunkHeader(raw)
+      remainder = header?.remainder
+      next = header?.next
       push({ kind: 'hunk', marker: '', body: '', raw })
       continue
     }
@@ -151,7 +179,10 @@ export function parseDiffFence(code: string): DiffFence {
       // Authored diffs may omit the context marker column; the text is the body.
       push({ kind: 'context', marker: '', body: raw, raw })
     }
-    if (inHunk && remainder !== undefined && remainder.old <= 0 && remainder.new <= 0) inHunk = false
+    if (inHunk && remainder !== undefined && remainder.old <= 0 && remainder.new <= 0) {
+      inHunk = false
+      next = undefined
+    }
   }
   return { rows, languages }
 }
@@ -161,7 +192,7 @@ export function parseDiffFence(code: string): DiffFence {
  * @param row - the parsed row.
  * @returns whether the row has tokenizable body text.
  */
-export function isDiffContent(row: DiffRow): boolean {
+export function isDiffContent(row: Pick<DiffRow, 'kind'>): boolean {
   return row.kind === 'add' || row.kind === 'del' || row.kind === 'context'
 }
 
@@ -171,10 +202,11 @@ export function isDiffContent(row: DiffRow): boolean {
  * line cannot color the added lines and one file's grammar never applies to the
  * next. Context rows keep the old-side runs.
  * @param diff - parsed fence rows and per-file languages.
+ * @param theme - the code theme asked for.
  * @returns token runs per content-row index, or `undefined` when no body has a
  * loaded grammar and the caller should render plain text.
  */
-export function diffFenceTokens(diff: DiffFence): Map<number, readonly HighlightSpan[]> | undefined {
+export function diffFenceTokens(diff: DiffFence, theme?: CodeThemeId): Map<number, readonly HighlightSpan[]> | undefined {
   const groups = new Map<string, Array<{ row: number; body: string; kind: DiffRow['kind'] }>>()
   for (const [index, row] of diff.rows.entries()) {
     if (!isDiffContent(row)) continue
@@ -197,7 +229,7 @@ export function diffFenceTokens(diff: DiffFence): Map<number, readonly Highlight
     const separator = key.lastIndexOf(':')
     const language = diff.languages.get(Number(key.slice(0, separator)))
     const side = key.slice(separator + 1)
-    const lines = highlightLines(entries.map(entry => entry.body).join('\n'), language)
+    const lines = highlightLines(entries.map(entry => entry.body).join('\n'), language, theme)
     if (lines === undefined) continue
     highlighted = true
     entries.forEach((entry, lineIndex) => {

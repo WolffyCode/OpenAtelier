@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/re
 import type { ReactNode } from 'react'
 import type { ITheme } from '@xterm/xterm'
 import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { makeTranslate, themeSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
 import type { TerminalViewState } from '@deepseek-ai/dsh-api-terminal-controller/client'
 import type { TerminalHandBackOutcome, WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
 import { TerminalBody, type TerminalBodyProps } from '../src/client/terminal.tsx'
@@ -91,10 +91,7 @@ const titleSurfaces = [
 function mount(initial: TerminalViewState | undefined = idle, dictionary = en) {
   let state: TerminalViewState | undefined = initial
   let visible = true
-  let theme: ThemeSnapshot = {
-    preference: 'light', allowedPreferences: ['light', 'dark', 'system'], fontSizes: { text: 14, code: 11, terminal: 13 }, fontFamilies: { text: '', code: '', terminal: '' },
-    active: { id: 'light', colorScheme: 'light', tokens: {} }, themes: [], revision: 0,
-  }
+  let theme: ThemeSnapshot = themeSnapshot()
   const detach = vi.fn()
   const model = {
     mount: vi.fn(() => detach), refresh: vi.fn(async () => {}),
@@ -467,28 +464,28 @@ it('updates screen, cursor and selection colors without replacing the terminal o
   expect(h.detach).not.toHaveBeenCalled()
 })
 
-it('applies the terminal font list and size and refits without replacing the terminal', () => {
+it('applies the code font list and size and refits without replacing the terminal', () => {
   const state: TerminalViewState = { ...idle, info, phase: 'connected', writable: true }
   const h = mount(state)
   const terminal = fake.terminals[0]!
   const stack = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
   expect(terminal.options.fontFamily).toBe(stack)
   h.model.resize.mockClear()
-  h.changeTheme({ fontFamilies: { text: '"Inter"', code: '', terminal: '' } })
+  h.changeTheme({ fontFamilies: { text: '"Inter"', code: '' } })
   expect(h.model.resize).not.toHaveBeenCalled()
   fake.dimensions = { cols: 100, rows: 30 }
-  h.changeTheme({ fontFamilies: { text: '', code: '', terminal: '"MesloLGS NF"' } })
+  h.changeTheme({ fontFamilies: { text: '', code: '"MesloLGS NF"' } })
   expect(terminal.options.fontFamily).toBe(`"MesloLGS NF", ${stack}`)
   expect(h.model.resize).toHaveBeenCalledWith(100, 30)
   h.model.resize.mockClear()
   h.update(state, false)
-  h.changeTheme({ fontFamilies: { text: '', code: '', terminal: '' } })
+  h.changeTheme({ fontFamilies: { text: '', code: '' } })
   expect(terminal.options.fontFamily).toBe(stack)
   expect(h.model.resize).not.toHaveBeenCalled()
   h.update(state, true)
-  expect(terminal.options.fontSize).toBe(13)
+  expect(terminal.options.fontSize).toBe(12)
   fake.dimensions = { cols: 90, rows: 25 }
-  h.changeTheme({ fontSizes: { text: 14, code: 11, terminal: 16 } })
+  h.changeTheme({ fontSizes: { interface: 13, text: 14, code: 16 } })
   expect(terminal.options.fontSize).toBe(16)
   expect(h.model.resize).toHaveBeenCalledWith(90, 25)
   expect(fake.terminals).toEqual([terminal])

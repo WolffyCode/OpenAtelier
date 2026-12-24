@@ -2,12 +2,13 @@
  * The browser twin of the tool-cordis context facade: a whitelist of
  * lifecycle-safe verbs plus optional `ctx.get()` lookup and declared-service
  * property access, with
- * framework internals withheld and Context-valued returns denied. Two seats
+ * framework internals withheld and Context-valued returns denied. Three seats
  * carry extra machinery: `slots`, where the registration proxy assigns any
  * shadowing priority and ledgers ordinary entries or Factory definitions — invoking the service with
  * the traced receiver so the effect lands on the CALLING plugin's fiber
  * (SlotRegistry.register must stay a prototype method for exactly that
- * reason) — and `theme`, whose override source is pinned to the package id.
+ * reason) — `theme`, whose override source is pinned to the package id, and
+ * `appearance`, where a package reaches only the component of its own plugin.
  *
  * This is API discipline, not a security boundary: a dynamic package's code is
  * as trusted as the host process that accepted its definition.
@@ -16,7 +17,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import type { DynamicCordisPackage } from '@deepseek-ai/dsh-api-remotes/client'
 import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { ThemeRuntime } from '@deepseek-ai/dsh-client-ui-theme/client'
+import type { AppearanceRuntime, ThemeRuntime } from '@deepseek-ai/dsh-client-ui-theme/client'
 
 /** Facade verbs beyond declared services (host CTX_VERBS twin). */
 const CTX_VERBS = new Set([
@@ -183,6 +184,40 @@ function guardedTheme(theme: ThemeRuntime, env: DynamicCordisGuardEnv, ctx: Cont
   })
 }
 
+/** Members of the appearance service whose first argument names a component. */
+const APPEARANCE_BY_ID = new Set(['read', 'set', 'follow', 'subscribe', 'look'])
+
+/**
+ * The appearance seat: a package registers, reads and sets the component of its own plugin and no other. The
+ * registration also ends with the calling fiber, whatever became of the returned handle.
+ */
+function guardedAppearance(appearance: AppearanceRuntime, env: DynamicCordisGuardEnv, ctx: Context): unknown {
+  const own = env.pkg.pluginId
+  const demandOwn = (id: unknown): void => {
+    if (id !== own) rejectGuard(env, `appearance: "${String(id)}" is not your component; its id is your plugin id, "${own}"`)
+  }
+  return new Proxy(appearance, {
+    get(target, prop) {
+      if (prop === 'register') {
+        return (component: Parameters<AppearanceRuntime['register']>[0]): unknown => {
+          demandOwn(component.id)
+          const dispose = target.register(component)
+          ctx.effect(() => dispose, 'cordis-client-runner: dynamic appearance component')
+          return dispose
+        }
+      }
+      if (typeof prop !== 'string' || !APPEARANCE_BY_ID.has(prop)) {
+        return rejectGuard(env, `appearance.${String(prop)} is not offered; use register, read, set, follow, subscribe or look`)
+      }
+      const method = Reflect.get(target, prop, target) as (...args: unknown[]) => unknown
+      return (id: unknown, ...args: unknown[]): unknown => {
+        demandOwn(id)
+        return Reflect.apply(method, target, [id, ...args])
+      }
+    },
+  })
+}
+
 /**
  * Build the facade one dynamic plugin's `apply` receives (host sandboxContext
  * twin, browser seats). `ctx.get(name)` performs optional lookup; direct
@@ -213,6 +248,7 @@ export function dynamicCordisContext(ctx: Context, env: DynamicCordisGuardEnv): 
     if (service === null || (typeof service !== 'object' && typeof service !== 'function')) return service
     if (name === 'slots') return guardedSlots(service as SlotRegistry, env)
     if (name === 'theme') return guardedTheme(service as ThemeRuntime, env, ctx)
+    if (name === 'appearance') return guardedAppearance(service as AppearanceRuntime, env, ctx)
     return guardedService(service, name, env)
   }
   return new Proxy({}, {

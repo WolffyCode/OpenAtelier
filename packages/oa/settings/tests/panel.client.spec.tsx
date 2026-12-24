@@ -60,6 +60,10 @@ function openEntry(keys: readonly string[]): ShortcutCatalogEntry {
   }
 }
 
+/** List a page under Appearance, which has rows of its own. */
+const addSamplesPage = (ctx: Awaited<ReturnType<typeof mountPanel>>['ctx']) => {
+  onTestFinished(ctx.settingsPanel.registerPage({ id: 'samples', parent: SETTINGS_PAGES.appearance, label: () => 'Samples' }))
+}
 const openPanel = () => { fireEvent.click(screen.getByRole('button', { name: 'Settings' })) }
 const panel = () => screen.getByRole('dialog', { name: 'Settings' })
 const row = (name: string) => within(panel()).getByRole('treeitem', { name })
@@ -85,16 +89,17 @@ it('names the gear and its effective keys in a tooltip, following a rebinding', 
 })
 
 it('opens on a blank general page, turns pages, and comes back to the last one', async () => {
-  await mountPanel()
+  const { ctx } = await mountPanel()
+  addSamplesPage(ctx)
   openPanel()
   expect(panel().getAttribute('aria-modal')).toBe('true')
   expect(panel().dataset.shortcutModal).toBe('settings')
   expect(document.activeElement).toBe(row('General'))
   expect(heading()).toBe('General')
   expect(content()?.textContent).toBe('')
-  fireEvent.click(row('Fonts'))
-  expect(row('Fonts').getAttribute('aria-selected')).toBe('true')
-  expect(heading()).toEqual(['System', 'Appearance', 'Fonts'])
+  fireEvent.click(row('Samples'))
+  expect(row('Samples').getAttribute('aria-selected')).toBe('true')
+  expect(heading()).toEqual(['System', 'Appearance', 'Samples'])
   fireEvent.click(within(panel()).getByRole('button', { name: 'Appearance' }))
   expect(heading()).toBe('Appearance')
   fireEvent.click(within(panel()).getByRole('button', { name: 'Back to canvas' }))
@@ -126,35 +131,37 @@ it('turns the host pages to another host and back when that one is gone, and fol
 })
 
 it('folds by the arrow of a page and by a group, and keeps the page shown', async () => {
-  await mountPanel()
+  const { ctx } = await mountPanel()
+  addSamplesPage(ctx)
   openPanel()
   const arrow = row('Appearance').firstElementChild
   if (arrow === null) throw new Error('no arrow')
   fireEvent.click(arrow)
   expect(row('Appearance').getAttribute('aria-expanded')).toBe('false')
-  expect(isShown('Fonts')).toBe(false)
+  expect(isShown('Samples')).toBe(false)
   fireEvent.click(row('Components'))
   expect(isShown('File tree')).toBe(false)
   expect(heading()).toBe('General')
 })
 
 it('walks the tree by the keyboard', async () => {
-  await mountPanel()
+  const { ctx } = await mountPanel()
+  addSamplesPage(ctx)
   openPanel()
   press('ArrowDown')
   expect(document.activeElement).toBe(row('Notifications'))
   press('ArrowDown')
   press('ArrowDown')
   press('ArrowRight')
-  expect(document.activeElement).toBe(row('Fonts'))
+  expect(document.activeElement).toBe(row('Samples'))
   press('ArrowLeft')
   expect(document.activeElement).toBe(row('Appearance'))
   press('ArrowLeft')
-  expect(isShown('Fonts')).toBe(false)
+  expect(isShown('Samples')).toBe(false)
   press('ArrowRight')
   press('ArrowRight')
   press('Enter')
-  expect(heading()).toEqual(['System', 'Appearance', 'Fonts'])
+  expect(heading()).toEqual(['System', 'Appearance', 'Samples'])
   press('Home')
   press(' ')
   expect(isShown('General')).toBe(false)
@@ -298,6 +305,10 @@ it('shows onboarding in order only when ready with no command target or a blank 
   expect(screen.queryByText('Configure')).toBeNull()
   openPanel()
   await sessions.updateSummary(sessionId, { blank: true })
+  // Settings opened while the window was still loading stay; onboarding begins once they are closed.
+  expect(content()).not.toBeNull()
+  expect(screen.queryByText('Configure')).toBeNull()
+  press('Escape')
   await gone()
   fireEvent.click(screen.getByText('Configure'))
   expect(screen.getByText('Last')).toBeTruthy()
@@ -311,5 +322,8 @@ it('shows onboarding in order only when ready with no command target or a blank 
   })
   expect(screen.queryByText('Configure')).toBeNull()
   act(() => { sessions.list.set(ready) })
+  expect(screen.queryByText('Configure')).toBeNull()
+  press('Escape')
+  await gone()
   expect(screen.getByText('Configure')).toBeTruthy()
 })

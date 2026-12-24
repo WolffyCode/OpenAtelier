@@ -13,8 +13,8 @@
   border-radius: 18px;
   background: var(--oa-bg-field);
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(18px + var(--oa-shell-font-delta));
   font-variant-numeric: tabular-nums;
 }
 

@@ -1,5 +1,6 @@
 /** Shared filename-to-grammar selection and lazy line highlighter for source views. */
 import { useCallback, useSyncExternalStore } from 'react'
+import { useCodeTheme } from './code-look.tsx'
 import {
   grammarLoadCount, highlightLines, subscribeGrammarLoaded, type HighlightSpan,
 } from './markdown/highlight.ts'
@@ -13,13 +14,14 @@ export { CODE_HIGHLIGHT_EXTENSIONS, languageForPath } from '@deepseek-ai/dsh-uti
 export type CodeHighlighter = (code: string) => HighlightSpan[][] | undefined
 
 /**
- * Bind the shared lazy highlighter to one language and refresh after its grammar loads.
+ * Bind the shared lazy highlighter to one language and the code theme here, and refresh after either loads.
  * @param language - grammar hint selected from the source filename.
  * @returns a stable fragment highlighter; unknown and loading grammars return `undefined` for plain-text fallback.
  */
 export function useCodeHighlighter(language: string | undefined): CodeHighlighter {
   const loaded = useSyncExternalStore(subscribeGrammarLoaded, grammarLoadCount, grammarLoadCount)
-  return useCallback(code => highlightLines(code, language), [language, loaded])
+  const { theme } = useCodeTheme()
+  return useCallback(code => highlightLines(code, language, theme), [language, theme, loaded])
 }
 
 export type { HighlightSpan }

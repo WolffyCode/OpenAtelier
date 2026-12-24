@@ -8,11 +8,23 @@
   margin-top: 24px;
 }
 
+.explained:not(:first-child),
+.explained + .group:has(> .title) {
+  margin-top: 32px;
+}
+
+.about {
+  margin: -8px 0 12px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(24px + var(--oa-shell-font-delta));
+}
+
 .title {
   margin: 0 0 12px;
   font-weight: 600;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: calc(16px + var(--oa-shell-font-delta));
+  line-height: calc(24px + var(--oa-shell-font-delta));
 }
 
 .rows {
@@ -22,7 +34,7 @@
   border: 1px solid var(--oa-border);
   border-radius: 12px;
   background: var(--oa-bg-group);
-  font-size: 14px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
   list-style: none;
 }
 
@@ -53,12 +65,26 @@
   grid-template-columns: 48px minmax(0, 1fr) 280px;
 }
 
-.row:not(:first-child) {
+/* A row that another package draws stands in an element of its own, and has that package's class names. */
+.rows > li:not(:first-child),
+.rows > :not(:first-child) > li {
   border-top: 1px solid var(--oa-border);
 }
 
 .row[data-state="active"] {
   background: color-mix(in srgb, var(--oa-focus-ring) 7%, transparent);
+}
+
+/* The row the page was opened for lights up once. */
+.row[data-found] {
+  animation: found 1.6s ease-out;
+}
+
+@keyframes found {
+  0%,
+  40% {
+    background: color-mix(in srgb, var(--oa-focus-ring) 22%, transparent);
+  }
 }
 
 .row[data-state="asked"] {
@@ -99,6 +125,30 @@
   line-height: 24px;
 }
 
+.amiss {
+  color: var(--oa-hue-apricot-light);
+}
+
+/* A name within the sentence that leads elsewhere looks like the sentence until it is pointed at. */
+.description .quietLink {
+  color: inherit;
+}
+
+.description .textButton:not(.quietLink) {
+  margin-inline-start: 10px;
+}
+
+.detail {
+  margin: 2px 0 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
+}
+
+.row[data-inherited] :is(.select, .number input) {
+  color: var(--dsw-alias-label-secondary);
+}
+
 /* It takes the place of the room over and under the name, so a line that comes or goes moves no row. */
 .row[data-columns="own"]:has(.note) {
   --settings-name-height: 20px;
@@ -108,8 +158,8 @@
 .note {
   margin: 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
 }
 
 .note[data-tone="warn"] {
@@ -176,7 +226,16 @@
   white-space: nowrap;
 }
 
+/* The list of fonts: a field over rows of names, each in its own letters. */
+.fonts.fonts {
+  width: 280px;
+}
+
 .select > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -210,7 +269,7 @@
 .menu [role="menuitemradio"] {
   margin-block: 1px;
   border-radius: 6px;
-  font-size: 14px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
 }
 
 .menu [aria-checked="true"] > svg:last-child {
@@ -297,7 +356,7 @@
   padding: 0 10px;
   border: 1px solid var(--oa-border-field);
   border-radius: 8px;
-  font-size: 14px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
   white-space: nowrap;
 }
 
@@ -361,7 +420,7 @@
   border: 1px solid color-mix(in srgb, var(--oa-attention) 40%, transparent);
   border-radius: 12px;
   background: color-mix(in srgb, var(--oa-attention) 9%, transparent);
-  font-size: 14px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
 }
 
 .notice > svg {
@@ -393,7 +452,7 @@
   border-radius: 8px;
   background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
   color: var(--oa-danger-soft-fg);
-  font-size: 14px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
 }
 
 /* Over the whole panel, the nearest box with a position. */
@@ -421,8 +480,8 @@
   border-radius: 16px;
   background: var(--oa-bg-group);
   box-shadow: 0 0 0 1px var(--oa-border), var(--oa-shadow-popup);
-  font-size: 14px;
-  line-height: 24px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(24px + var(--oa-shell-font-delta));
 }
 
 .question > [data-wide] {
@@ -432,8 +491,8 @@
 .question h2 {
   margin: 0;
   font-weight: 600;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: calc(16px + var(--oa-shell-font-delta));
+  line-height: calc(24px + var(--oa-shell-font-delta));
 }
 
 .question p {
@@ -491,4 +550,9 @@
   .switch::after {
     transition: none;
   }
+}
+
+/* Nothing can be changed while the Host is away. */
+.linked[data-offline] {
+  opacity: .5;
 }

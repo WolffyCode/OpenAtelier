@@ -1,10 +1,12 @@
 /**
- * One Dark Pro Flat, the one code theme: every rule of the theme's `OneDark-Pro-flat.json`, in its order. Its colors are
- * the `--dsw-code-*` variables of ui-theme's `code.css`, so a palette changes every code surface at once.
+ * One Dark Pro Flat, the code theme used unless another is picked: every rule of the theme's `OneDark-Pro-flat.json`, in
+ * its order. Its colors are the `--dsw-code-*` variables of ui-theme's `code.css`, so it follows the palette; the other
+ * themes (`highlight.ts`) bring colors of their own.
  *
  * Copyright (c) 2013-2022 Binaryify, MIT License (packages/oa/LICENSE-one-dark-pro-MIT.txt).
  */
 import type { ThemeRegistrationRaw } from 'shiki/core'
+import type { CodeThemeId } from '@deepseek-ai/dsh-util-code-language'
 
 /** The colors One Dark Pro Flat draws code in, by hue; `invalid`, `dim`, `error` and `embedded` serve a few rules each. */
 type CodeColor = 'foreground' | 'purple' | 'blue' | 'green' | 'comment' | 'orange' | 'red' | 'yellow' | 'cyan'
@@ -15,7 +17,7 @@ function color(name: CodeColor): string {
 }
 
 /** The theme's name in the highlighter; also the class shiki puts on its `pre`. */
-export const CODE_THEME_NAME = 'one-dark-pro-flat'
+export const CODE_THEME_NAME = 'one-dark-pro-flat' satisfies CodeThemeId
 
 /** One scope rule of the theme. */
 interface CodeThemeRule {
@@ -590,14 +592,23 @@ const RULES: CodeThemeRule[] = [
   { scope: ['markup.bold.markdown'], settings: { fontStyle: 'bold' } },
 ]
 
+/** What stands behind and between the colored runs. */
+export const CODE_THEME_SURFACE = { background: 'var(--dsw-alias-markdown-code-block)', foreground: color('foreground') } as const
+
 /** The theme as the highlighter takes it. */
 export const CODE_THEME: ThemeRegistrationRaw = {
   name: CODE_THEME_NAME,
   type: 'dark',
-  fg: color('foreground'),
-  bg: 'var(--dsw-alias-markdown-code-block)',
+  fg: CODE_THEME_SURFACE.foreground,
+  bg: CODE_THEME_SURFACE.background,
   // The highlighter adds its default rule to the list it is given.
   settings: [...RULES],
+}
+
+/** One color rule as a highlighter holds it; a scope is a selector, several in one string, or a list. */
+export interface ScopeColorRule {
+  readonly scope?: string | string[] | undefined
+  readonly settings: { readonly foreground?: string | undefined }
 }
 
 /** Whether a rule's selector names the scope or one of its parents; selectors with ancestors never match a lone scope. */
@@ -605,20 +616,27 @@ function matchesScope(selector: string, scope: string): boolean {
   return scope === selector || scope.startsWith(`${selector}.`)
 }
 
+function selectorsOf({ scope }: ScopeColorRule): readonly string[] {
+  if (scope === undefined) return []
+  const groups = typeof scope === 'string' ? [scope] : scope
+  return groups.flatMap(group => group.split(',')).map(selector => selector.trim())
+}
+
 /**
- * The color the theme gives one TextMate scope, for highlighters that do not run TextMate grammars.
+ * The color a theme's rules give one TextMate scope, for highlighters that do not run TextMate grammars.
+ * @param rules - the theme's rules in their order.
  * @param scope - the scope, for example `entity.name.type`.
- * @returns the color; the plain text color when no rule names the scope.
+ * @returns the color; undefined when no rule names the scope.
  */
-export function codeScopeColor(scope: string): string {
-  let closest = color('foreground')
+export function colorOfScope(rules: readonly ScopeColorRule[], scope: string): string | undefined {
+  let closest: string | undefined
   let closestLength = 0
-  for (const { scope: selectors, settings } of RULES) {
-    if (settings.foreground === undefined) continue
-    const length = Math.max(0, ...selectors.filter(selector => matchesScope(selector, scope)).map(selector => selector.length))
+  for (const rule of rules) {
+    if (rule.settings.foreground === undefined) continue
+    const length = Math.max(0, ...selectorsOf(rule).filter(selector => matchesScope(selector, scope)).map(selector => selector.length))
     // Of equally close rules the later one wins, as in the highlighter.
     if (length === 0 || length < closestLength) continue
-    closest = settings.foreground
+    closest = rule.settings.foreground
     closestLength = length
   }
   return closest

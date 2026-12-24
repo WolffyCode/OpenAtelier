@@ -344,9 +344,9 @@
   height: 18px;
   padding: 0 6px 0 4px;
   border-radius: 9px;
-  font-size: 11px;
+  font-size: calc(11px + var(--oa-shell-font-delta));
   font-weight: 500;
-  line-height: 18px;
+  line-height: calc(18px + var(--oa-shell-font-delta));
   color: var(--oa-tone-secondary);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oa-tone-secondary) 35%, transparent);
   background: color-mix(in srgb, var(--oa-tone-secondary) 14%, transparent);
@@ -507,7 +507,7 @@
   background: none;
   color: var(--dsw-alias-label-tertiary);
   font: inherit;
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
@@ -556,7 +556,7 @@
 .cardNameLabel,
 .cardNameDefault {
   flex: none;
-  font-size: 11px;
+  font-size: calc(11px + var(--oa-shell-font-delta));
   color: var(--dsw-alias-label-caption);
   white-space: nowrap;
 }
@@ -807,7 +807,7 @@
   background: var(--oa-merge);
   box-shadow: 0 4px 14px rgb(0 0 0 / 45%);
   color: var(--oa-guide-fg);
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   font-weight: 600;
   white-space: nowrap;
   pointer-events: none;
@@ -921,9 +921,9 @@
   border-radius: 8px;
   background: var(--oa-merge);
   color: var(--oa-guide-fg);
-  font-size: 10.5px;
+  font-size: calc(10.5px + var(--oa-shell-font-delta));
   font-weight: 700;
-  line-height: 16px;
+  line-height: calc(16px + var(--oa-shell-font-delta));
 }
 
 /* The range's edge a moved or resized card is stopped at (S14 五, 图 11): 4 px of --fg at 70% fading out at both ends,
@@ -1037,9 +1037,9 @@
   background: var(--oa-guide);
   box-shadow: var(--oa-guide-glow);
   color: var(--oa-guide-fg);
-  font-size: 10px;
+  font-size: calc(10px + var(--oa-shell-font-delta));
   font-weight: 700;
-  line-height: 16px;
+  line-height: calc(16px + var(--oa-shell-font-delta));
 }
 
 /* The revealed group floats over the drag space. Its maximum extent bounds the + button. */
@@ -1381,7 +1381,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
 }
 
 @media (hover: hover) {
@@ -1420,7 +1420,7 @@
   .gridTile { height: 66px; gap: 6px; padding: 4px 2px; }
   .gridGlyph { width: 34px; height: 34px; border-radius: 10px; }
   .gridGlyph svg { width: 18px; height: 18px; }
-  .gridName { font-size: 11px; }
+  .gridName { font-size: calc(11px + var(--oa-shell-font-delta)); }
 }
 
 /* A tab whose plugin is not there (卡片实现规格 3.4). */
@@ -1751,9 +1751,9 @@
   margin-left: 2px;
   padding: 0 7px 0 6px;
   border-radius: 9px;
-  font-size: 11px;
+  font-size: calc(11px + var(--oa-shell-font-delta));
   font-weight: 500;
-  line-height: 18px;
+  line-height: calc(18px + var(--oa-shell-font-delta));
   white-space: nowrap;
   color: color-mix(in srgb, var(--oa-st) 78%, var(--dsw-alias-label-on-color));
   background: color-mix(in srgb, var(--oa-st) 15%, transparent);
@@ -1769,7 +1769,7 @@
 
 .statusTime {
   font-family: var(--oa-font-mono, ui-monospace, monospace);
-  font-size: 10.5px;
+  font-size: calc(10.5px + var(--oa-shell-font-delta));
   font-weight: 500;
   opacity: .72;
 }
@@ -1918,7 +1918,7 @@
   align-items: center;
   gap: 8px;
   padding: 0 10px 0 14px;
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   color: var(--dsw-alias-label-secondary);
   background: var(--oa-status-strip-bg);
   border-top: 1px solid var(--oa-border);
@@ -1937,7 +1937,7 @@
   border-radius: 18px;
   corner-shape: superellipse(1.5);
   background: var(--dsw-specific-input-major);
-  font-size: 13px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
 }
 
 .statusStrip > svg {
@@ -2024,13 +2024,13 @@
 }
 
 .cannotOpenTitle {
-  font-size: 13px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
   font-weight: 600;
   color: var(--dsw-alias-label-primary);
 }
 
 .cannotOpenReason {
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   line-height: 1.5;
   color: var(--dsw-alias-label-tertiary);
 }
@@ -2051,7 +2051,7 @@
   background: none;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   white-space: nowrap;
   cursor: pointer;
 }

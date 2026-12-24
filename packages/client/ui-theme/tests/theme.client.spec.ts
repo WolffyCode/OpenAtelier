@@ -11,6 +11,9 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-theme/client'
 import { ThemeRuntime } from '@deepseek-ai/dsh-client-ui-theme/client'
 
+/** The settings of code as they are without a user's. */
+const CODE_LOOK = { codeTheme: 'one-dark-pro-flat', codeLineNumbers: true, codeWrap: false, overrides: {} } as const
+
 const make = (host = stubConfigForm<ThemeSettings>()): {
   ctx: Context
   theme: ThemeRuntime
@@ -45,8 +48,8 @@ describe('ThemeRuntime', () => {
       expect({ preference: theme.getTheme().preference, palette: theme.getTheme().active.colorScheme }).toMatchSnapshot()
       expect(events).toEqual([])
       host.publish({ status: 'ready', value: {
-        preference: 'light', allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, codeFontSize: 13, terminalFontSize: 13,
-        textFontFamily: '', codeFontFamily: '', terminalFontFamily: '',
+        preference: 'light', allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, interfaceFontSize: 13, codeFontSize: 13,
+        textFontFamily: '', codeFontFamily: '', ...CODE_LOOK,
       }, revision: 1, writable: true })
       expect(theme.getTheme().preference).toBe('light')
       expect(host.set).not.toHaveBeenCalled()
@@ -81,11 +84,11 @@ describe('ThemeRuntime', () => {
 
   it.each([10, 22])('setFontSize(%i) switches, writes through the scope, and republishes; same value is a no-op', (fontSize) => {
     const { theme, events, host } = make()
-    theme.setFontSize('text', fontSize)
+    void theme.setFontSize('text', fontSize)
     expect(theme.getTheme().fontSizes.text).toBe(fontSize)
     expect(host.set).toHaveBeenCalledWith('fontSize', fontSize)
     expect(events).toHaveLength(1)
-    theme.setFontSize('text', fontSize)
+    void theme.setFontSize('text', fontSize)
     expect(events).toHaveLength(1)
     expect(host.set).toHaveBeenCalledOnce()
   })
@@ -93,38 +96,38 @@ describe('ThemeRuntime', () => {
   it('rejects out-of-range and fractional font sizes', () => {
     const { theme, events, host } = make()
     for (const px of [9, 23, 14.5, Number.NaN]) {
-      expect(() => { theme.setFontSize('text', px) }).toThrow('outside 10..22')
+      expect(() => { void theme.setFontSize('text', px) }).toThrow('outside 10..22')
     }
     expect(events).toHaveLength(0)
     expect(host.set).not.toHaveBeenCalled()
   })
 
-  it('sets code and terminal sizes independently within their own ranges', () => {
+  it('sets interface and code sizes independently within their own ranges', () => {
     const { theme, host } = make()
-    theme.setFontSize('code', 16)
-    theme.setFontSize('terminal', 20)
-    expect(theme.getTheme().fontSizes).toEqual({ text: 14, code: 16, terminal: 20 })
+    void theme.setFontSize('code', 16)
+    void theme.setFontSize('interface', 18)
+    expect(theme.getTheme().fontSizes).toEqual({ interface: 18, text: 14, code: 16 })
     expect(host.set).toHaveBeenCalledWith('codeFontSize', 16)
-    expect(host.set).toHaveBeenCalledWith('terminalFontSize', 20)
-    expect(() => { theme.setFontSize('code', 17) }).toThrow('code font size 17 is outside 10..16')
-    expect(() => { theme.setFontSize('terminal', 9) }).toThrow('outside 10..20')
+    expect(host.set).toHaveBeenCalledWith('interfaceFontSize', 18)
+    expect(() => { void theme.setFontSize('code', 21) }).toThrow('code font size 21 is outside 10..20')
+    expect(() => { void theme.setFontSize('interface', 10) }).toThrow('outside 11..18')
   })
 
-  it('seeds code and terminal sizes from the boot-script body variables, ignoring junk', () => {
+  it('seeds interface and code sizes from the boot-script body variables, ignoring junk', () => {
     document.body.style.setProperty('--dsh-code-font-size', '14px')
-    document.body.style.setProperty('--dsh-terminal-font-size', '99px')
+    document.body.style.setProperty('--oa-shell-font-size', '99px')
     try {
-      expect(make().theme.getTheme().fontSizes).toEqual({ text: 14, code: 14, terminal: 13 })
+      expect(make().theme.getTheme().fontSizes).toEqual({ interface: 13, text: 14, code: 14 })
     } finally {
       document.body.style.removeProperty('--dsh-code-font-size')
-      document.body.style.removeProperty('--dsh-terminal-font-size')
+      document.body.style.removeProperty('--oa-shell-font-size')
     }
   })
 
   it('adopts a published Host font size without writing it back', () => {
     const { theme, events, host } = make()
-    host.publish({ status: 'ready', value: { preference: 'system', allowedPreferences: ['light', 'dark', 'system'], fontSize: 12, codeFontSize: 15, terminalFontSize: 18, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }, revision: 1, writable: true })
-    expect(theme.getTheme().fontSizes).toEqual({ text: 12, code: 15, terminal: 18 })
+    host.publish({ status: 'ready', value: { preference: 'system', allowedPreferences: ['light', 'dark', 'system'], fontSize: 12, interfaceFontSize: 13, codeFontSize: 15, textFontFamily: '', codeFontFamily: '', ...CODE_LOOK }, revision: 1, writable: true })
+    expect(theme.getTheme().fontSizes).toEqual({ interface: 13, text: 12, code: 15 })
     expect(events).toHaveLength(1)
     expect(host.set).not.toHaveBeenCalled()
   })
@@ -132,7 +135,7 @@ describe('ThemeRuntime', () => {
   it('seeds initial font lists from the boot-script body variables, normalizing them', () => {
     document.body.style.setProperty('--dsh-font-family-code', 'Iosevka')
     try {
-      expect(make().theme.getTheme().fontFamilies).toEqual({ text: '', code: '"Iosevka"', terminal: '' })
+      expect(make().theme.getTheme().fontFamilies).toEqual({ text: '', code: '"Iosevka"' })
     } finally {
       document.body.style.removeProperty('--dsh-font-family-code')
     }
@@ -140,30 +143,30 @@ describe('ThemeRuntime', () => {
 
   it('setFontFamily normalizes, writes one role through the scope, and republishes; same list is a no-op', () => {
     const { theme, events, host } = make()
-    theme.setFontFamily('terminal', ' MesloLGS NF ,monospace,, ')
-    expect(theme.getTheme().fontFamilies).toEqual({ text: '', code: '', terminal: '"MesloLGS NF", monospace' })
-    expect(host.set).toHaveBeenCalledWith('terminalFontFamily', '"MesloLGS NF", monospace')
+    void theme.setFontFamily('code', ' MesloLGS NF ,monospace,, ')
+    expect(theme.getTheme().fontFamilies).toEqual({ text: '', code: '"MesloLGS NF", monospace' })
+    expect(host.set).toHaveBeenCalledWith('codeFontFamily', '"MesloLGS NF", monospace')
     expect(events).toHaveLength(1)
-    theme.setFontFamily('terminal', '"MesloLGS NF", monospace')
+    void theme.setFontFamily('code', '"MesloLGS NF", monospace')
     expect(events).toHaveLength(1)
-    theme.setFontFamily('terminal', ' , ')
-    expect(theme.getTheme().fontFamilies.terminal).toBe('')
-    expect(host.set).toHaveBeenLastCalledWith('terminalFontFamily', '')
+    void theme.setFontFamily('code', ' , ')
+    expect(theme.getTheme().fontFamilies.code).toBe('')
+    expect(host.set).toHaveBeenLastCalledWith('codeFontFamily', '')
   })
 
   it('adopts published Host font lists, normalizing hand-edited values, without writing them back', () => {
     const { theme, events, host } = make()
-    host.publish({ status: 'ready', value: { preference: 'system', allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: 'Inter', codeFontFamily: '"Fira Code"', terminalFontFamily: '' }, revision: 1, writable: true })
-    expect(theme.getTheme().fontFamilies).toEqual({ text: '"Inter"', code: '"Fira Code"', terminal: '' })
+    host.publish({ status: 'ready', value: { preference: 'system', allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, interfaceFontSize: 13, codeFontSize: 11, textFontFamily: 'Inter', codeFontFamily: '"Fira Code"', ...CODE_LOOK }, revision: 1, writable: true })
+    expect(theme.getTheme().fontFamilies).toEqual({ text: '"Inter"', code: '"Fira Code"' })
     expect(events).toHaveLength(1)
-    host.publish({ value: { preference: 'system', allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '"Inter"', codeFontFamily: 'Fira Code', terminalFontFamily: '' }, revision: 2 })
+    host.publish({ value: { preference: 'system', allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, interfaceFontSize: 13, codeFontSize: 11, textFontFamily: '"Inter"', codeFontFamily: 'Fira Code', ...CODE_LOOK }, revision: 2 })
     expect(events).toHaveLength(1)
     expect(host.set).not.toHaveBeenCalled()
   })
 
   it('setTheme switches, writes through the scope, republishes, and keeps DOM untouched', () => {
     const { theme, events, host } = make()
-    theme.setTheme('dark')
+    void theme.setTheme('dark')
     expect(theme.getTheme().preference).toBe('dark')
     expect(theme.getTheme().active.colorScheme).toBe('dark')
     expect(host.set).toHaveBeenCalledWith('preference', 'dark')
@@ -172,58 +175,82 @@ describe('ThemeRuntime', () => {
     // The service never touches presentation state.
     expect(document.body.hasAttribute('data-ds-dark-theme')).toBe(false)
     // Same-value set is a no-op (no extra event).
-    theme.setTheme('dark')
+    void theme.setTheme('dark')
     expect(events).toHaveLength(1)
     expect(host.set).toHaveBeenCalledOnce()
   })
 
   it('adopts a published Host section without writing it back', () => {
     const { theme, events, host } = make()
-    host.publish({ status: 'ready', value: { preference: 'dark', allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }, revision: 1, writable: true })
+    host.publish({ status: 'ready', value: { preference: 'dark', allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, interfaceFontSize: 13, codeFontSize: 11, textFontFamily: '', codeFontFamily: '', ...CODE_LOOK }, revision: 1, writable: true })
     expect(theme.getTheme().preference).toBe('dark')
     expect(events).toHaveLength(1)
     expect(host.set).not.toHaveBeenCalled()
-    host.publish({ value: { preference: 'dark', allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }, revision: 2 })
+    host.publish({ value: { preference: 'dark', allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, interfaceFontSize: 13, codeFontSize: 11, textFontFamily: '', codeFontFamily: '', ...CODE_LOOK }, revision: 2 })
     expect(events).toHaveLength(1)
   })
 
   it('holds its own changes while writes are pending, then converges on the durable section', async () => {
     const { theme, host } = make()
-    const section: ThemeSettings = { preference: 'system', allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }
+    const section: ThemeSettings = { preference: 'system', allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, interfaceFontSize: 13, codeFontSize: 11, textFontFamily: '', codeFontFamily: '', ...CODE_LOOK }
     host.publish({ status: 'ready', value: section, revision: 1, writable: true })
     const write = Promise.withResolvers<boolean>()
     host.set.mockReturnValue(write.promise)
-    theme.setFontSize('code', 13)
+    void theme.setFontSize('code', 13)
     // A Host echo of an earlier write must not revert the pending local change.
-    host.publish({ value: { ...section, terminalFontSize: 15 }, revision: 2 })
-    expect(theme.getTheme().fontSizes).toEqual({ text: 14, code: 13, terminal: 13 })
-    host.publish({ value: { ...section, codeFontSize: 13, terminalFontSize: 15 }, revision: 3 })
+    host.publish({ value: { ...section, interfaceFontSize: 15 }, revision: 2 })
+    expect(theme.getTheme().fontSizes).toEqual({ interface: 13, text: 14, code: 13 })
+    host.publish({ value: { ...section, codeFontSize: 13, interfaceFontSize: 15 }, revision: 3 })
     write.resolve(true)
-    await vi.waitFor(() => { expect(theme.getTheme().fontSizes).toEqual({ text: 14, code: 13, terminal: 15 }) })
+    await vi.waitFor(() => { expect(theme.getTheme().fontSizes).toEqual({ interface: 15, text: 14, code: 13 }) })
+  })
+
+  it('sets how code is drawn in one write, and says whether it was saved', async () => {
+    const { theme, host, events } = make()
+    const saved = theme.setCodeLook({ theme: 'github-dark', wrap: true })
+    expect(theme.getTheme().codeLook).toEqual({ theme: 'github-dark', lineNumbers: true, wrap: true })
+    expect(host.mutate).toHaveBeenCalledExactlyOnceWith([
+      { op: 'set', path: ['codeTheme'], value: 'github-dark' }, { op: 'set', path: ['codeWrap'], value: true },
+    ])
+    expect(events).toHaveLength(1)
+    await expect(saved).resolves.toBe(true)
+  })
+
+  it.each(['refused', 'lost'])('goes back to what is stored when a write is %s', async (how) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { theme, host } = make()
+    const section: ThemeSettings = { preference: 'system', allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, interfaceFontSize: 13, codeFontSize: 12, textFontFamily: '', codeFontFamily: '', ...CODE_LOOK }
+    host.publish({ status: 'ready', value: section, revision: 1, writable: true })
+    if (how === 'refused') host.set.mockResolvedValue(false)
+    else host.set.mockRejectedValue(new Error('connection lost'))
+    const saved = theme.setFontSize('interface', 16)
+    expect(theme.getTheme().fontSizes.interface).toBe(16)
+    await expect(saved).resolves.toBe(false)
+    expect(theme.getTheme().fontSizes.interface).toBe(13)
   })
 
   it('adopts a section already standing at construction', () => {
     const host = stubConfigForm<ThemeSettings>()
-    host.publish({ status: 'ready', value: { preference: 'dark', allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }, revision: 1, writable: true })
+    host.publish({ status: 'ready', value: { preference: 'dark', allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, interfaceFontSize: 13, codeFontSize: 11, textFontFamily: '', codeFontFamily: '', ...CODE_LOOK }, revision: 1, writable: true })
     const { theme } = make(host)
     expect(theme.getTheme().preference).toBe('dark')
   })
 
   it('narrows a stored preference to what the layers beneath the user offer and refuses the rest', () => {
     const { theme, host } = make()
-    const value: ThemeSettings = { preference: 'system', allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }
+    const value: ThemeSettings = { preference: 'system', allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, interfaceFontSize: 13, codeFontSize: 11, textFontFamily: '', codeFontFamily: '', ...CODE_LOOK }
     host.publish({ status: 'ready', value, base: { allowedPreferences: ['dark'] }, revision: 1, writable: true })
     expect(theme.getTheme().preference).toBe('dark')
     expect(theme.getTheme().allowedPreferences).toEqual(['dark'])
     expect(theme.getTheme().active.colorScheme).toBe('dark')
-    expect(() => { theme.setTheme('light') }).toThrow('not offered')
-    expect(() => { theme.setTheme('system') }).toThrow('not offered')
+    expect(() => { void theme.setTheme('light') }).toThrow('not offered')
+    expect(() => { void theme.setTheme('system') }).toThrow('not offered')
     expect(host.set).not.toHaveBeenCalled()
   })
 
   it('throws on unknown setTheme ids, duplicate registration, and the system id', () => {
     const { theme } = make()
-    expect(() => { theme.setTheme('sepia') }).toThrow('not registered')
+    expect(() => { void theme.setTheme('sepia') }).toThrow('not registered')
     expect(() => theme.register({ id: 'light', colorScheme: 'light', tokens: {} })).toThrow('already registered')
     expect(() => theme.register({ id: 'system', colorScheme: 'light', tokens: {} })).toThrow('preference')
   })
@@ -232,7 +259,7 @@ describe('ThemeRuntime', () => {
     const { theme, events, host } = make()
     const dispose = theme.register({ id: 'sepia', colorScheme: 'light', tokens: { '--dsw-alias-bg-base': 'red' } })
     expect(theme.getTheme().themes.map(t => t.id)).toEqual(['light', 'dark', 'sepia'])
-    theme.setTheme('sepia')
+    void theme.setTheme('sepia')
     expect(theme.getTheme().active.tokens['--dsw-alias-bg-base']).toBe('red')
     dispose()
     expect(theme.getTheme().preference).toBe('system')
@@ -249,15 +276,15 @@ describe('ThemeRuntime', () => {
   it('disposing an inactive theme keeps the active preference', () => {
     const { theme } = make()
     const dispose = theme.register({ id: 'sepia', colorScheme: 'light', tokens: {} })
-    theme.setTheme('dark')
+    void theme.setTheme('dark')
     dispose()
     expect(theme.getTheme().preference).toBe('dark')
   })
 
   it('revision increases monotonically across every publish', () => {
     const { theme, events } = make()
-    theme.setTheme('dark')
-    theme.setTheme('light')
+    void theme.setTheme('dark')
+    void theme.setTheme('light')
     const dispose = theme.register({ id: 'sepia', colorScheme: 'dark', tokens: {} })
     dispose()
     expect(events.map(e => e.revision)).toEqual([1, 2, 3, 4])
@@ -279,7 +306,7 @@ describe('ThemeRuntime', () => {
       '--first': 'first-only-light',
       '--shared': 'second-light',
     })
-    theme.setTheme('dark')
+    void theme.setTheme('dark')
     expect(theme.getTheme().active.tokens).toMatchObject({
       '--first': 'first-only-dark',
       '--shared': 'second-dark',
@@ -388,7 +415,7 @@ describe('ThemeRuntime', () => {
     it('OS flips do not republish while a concrete preference is set', () => {
       const media = stubMedia(false)
       const { theme, events } = make()
-      theme.setTheme('light')
+      void theme.setTheme('light')
       expect(events).toHaveLength(1)
       media.flip()
       expect(events).toHaveLength(1)

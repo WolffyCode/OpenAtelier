@@ -9,6 +9,12 @@
   ],
   "references": [
     {
+      "path": "../settings"
+    },
+    {
+      "path": "../../client/ui-theme/tsconfig.client.json"
+    },
+    {
       "path": "../component-chat"
     },
     {

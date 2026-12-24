@@ -16,4 +16,9 @@
 .add .number, .del .number { background: var(--diff-gutter-fill); color: var(--diff-marker); }
 .add .number:first-child, .del .number:first-child { box-shadow: inset 3px 0 0 var(--diff-marker); }
 .add .sign, .del .sign { color: var(--diff-marker); }
+.body[data-code-wrap='true'] { grid-template-columns: minmax(0, 1fr); }
+.body[data-code-wrap='true'] .line { white-space: pre-wrap; overflow-wrap: anywhere; }
+.body[data-code-gutter='none'] .line { grid-template-columns: 1.6em minmax(0, 1fr); }
+.body[data-code-gutter='none'] .number { display: none; }
+.body[data-code-gutter='none'] :is(.add, .del) { box-shadow: inset 3px 0 0 var(--diff-marker); }
 .context .text { color: var(--dsw-alias-label-secondary); }

@@ -9,7 +9,7 @@
 .count {
   margin-left: 6px;
   color: var(--dsw-alias-label-caption);
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   font-variant-numeric: tabular-nums;
 }
 

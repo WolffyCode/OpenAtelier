@@ -32,14 +32,31 @@ export interface Runtime<Client> extends ActivitySource {
    * that an earlier Host left running: until then that daemon may be the one another live Host works with.
    */
   claim(): void
+  /**
+   * Take a lease on the running daemon, starting one if none runs.
+   * @param signal - gives up waiting for it.
+   * @returns the lease, to be released; rejects when the daemon is replaced or put away meanwhile.
+   */
   acquire(signal: AbortSignal): Promise<Lease<Client>>
+  /**
+   * Follow the health of the daemon.
+   * @param signal - ends it.
+   * @returns the health now, and then every change of it.
+   */
   observe(signal: AbortSignal): AsyncIterable<Health>
   /** The latest health, as `observe` tells it. */
   readonly health: Health
+  /**
+   * Note that a request to the daemon began or was answered, by which one that hangs is told.
+   * @param key - which request.
+   * @param generation - the lease's; one that is over is ignored.
+   * @param phase - whether it began or was answered.
+   */
   recordProbe(key: string, generation: number, phase: 'start' | 'finish'): void
   /**
    * Counts the agents that work or wait for the user. Zero while no daemon runs: asking never starts one.
    * @param signal - gives up on a daemon that does not answer.
+   * @returns how many.
    */
   countWorking(signal: AbortSignal): Promise<number>
   /** Stable identity of this installation's daemon, unchanged across restarts and generations. */

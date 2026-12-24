@@ -42,8 +42,10 @@ export function SettingsLink({ href, children }: { readonly href: string; readon
  * @param props - the button's own attributes; `ref` for giving it the keyboard.
  * @returns the button.
  */
-export function SettingsTextButton(props: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className' | 'type'> & {
+export function SettingsTextButton({ isQuiet = false, ...props }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className' | 'type'> & {
   readonly ref?: Ref<HTMLButtonElement>
+  /** Within a sentence, looks like the words around it until it is pointed at. */
+  readonly isQuiet?: boolean
 }) {
-  return <button type="button" className={css.textButton} {...props} />
+  return <button type="button" className={isQuiet ? `${css.textButton} ${css.quietLink}` : css.textButton} {...props} />
 }

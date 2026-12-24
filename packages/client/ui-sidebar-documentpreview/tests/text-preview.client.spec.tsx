@@ -12,6 +12,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
+import { CodeLookProvider } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { FileNavigatorInput } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { OwnerOf } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -749,13 +750,21 @@ describe('TextPreview — navigation and view', () => {
     }
   })
 
-  it('wraps by default and stops when the shared store says so', async () => {
+  it('wraps as code does here until the reader decides for the file', async () => {
     const h = harness({ 1: page(1, ['a'], true) })
-    const view = render(<TextPreview {...h.props()} />)
+    const look = { theme: 'one-dark-pro-flat', lineNumbers: true } as const
+    const draw = (wrap: boolean) => <CodeLookProvider look={{ ...look, wrap }}><TextPreview {...h.props()} /></CodeLookProvider>
+    const view = render(draw(false))
     await settle()
-    expect(body(view.container).hasAttribute('data-textpreview-wrap')).toBe(true)
-    act(() => { h.instance.actions.toggledWrap(TAB_ID) })
-    expect(body(view.container).hasAttribute('data-textpreview-wrap')).toBe(false)
+    const isWrapped = () => body(view.container).hasAttribute('data-textpreview-wrap')
+    expect(isWrapped()).toBe(false)
+    view.rerender(draw(true))
+    expect(isWrapped()).toBe(true)
+    act(() => { h.instance.actions.pickedWrap(TAB_ID, false) })
+    expect(isWrapped()).toBe(false)
+    view.rerender(draw(false))
+    view.rerender(draw(true))
+    expect(isWrapped()).toBe(false)
   })
 })
 
@@ -770,13 +779,17 @@ describe('TextPreview — header controls', () => {
     await settle()
     expect(view.container.querySelector('[data-textpreview-tool="reload"]')?.getAttribute('aria-keyshortcuts')).toBe('Control+R')
   })
-  it('toggles wrap off from the header, reporting the pressed state', async () => {
+  it('toggles wrap on and off from the header, reporting the pressed state', async () => {
     const h = harness({ 1: page(1, ['a'], true) })
     const view = render(<TextPreview {...h.props()} />)
     await settle()
     const wrap = view.container.querySelector<HTMLButtonElement>('[data-textpreview-tool="wrap"]')
     if (wrap === null) throw new Error('expected the wrap control')
+    expect(wrap.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(wrap)
+    expect(h.instance.getSnapshot().byTab[TAB_ID]?.wrap).toBe(true)
     expect(wrap.getAttribute('aria-pressed')).toBe('true')
+    expect(body(view.container).hasAttribute('data-textpreview-wrap')).toBe(true)
     fireEvent.click(wrap)
     expect(h.instance.getSnapshot().byTab[TAB_ID]?.wrap).toBe(false)
     expect(wrap.getAttribute('aria-pressed')).toBe('false')

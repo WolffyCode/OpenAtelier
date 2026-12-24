@@ -46,7 +46,7 @@ Lucide (ISC)
 ------------
 
 The parts of the interface that keep OpenAtelier 1's look draw Lucide icons (https://lucide.dev, lucide-react 1.86.0):
-app-window, archive, archive-restore, arrow-left, arrow-up, arrow-up-down, bot, bug, check, chevron-down, chevron-left, chevron-right, circle-check, clock, cloud, code, columns-3, copy, diff, download, ellipsis, eye, eye-off, file-down, file-text, folder, folder-open, folder-plus, folders, git-branch, git-fork, grip-vertical, hard-drive, house, image, info, laptop, layout-grid, list, list-tree, lock, message-square, messages-square, monitor, pin, pin-off, plus, rotate-ccw, search, settings-2, share-2, shield, shield-alert, sliders-horizontal, sparkles, square, square-check, square-pen, square-terminal, tag, terminal, triangle-alert, user, users, workflow, x, zap.
+app-window, archive, archive-restore, arrow-left, arrow-up, arrow-up-down, bot, bug, check, chevron-down, chevron-left, chevron-right, circle-check, clock, cloud, code, columns-3, copy, diff, download, ellipsis, eye, eye-off, file-down, file-text, folder, folder-open, folder-plus, folders, git-branch, git-fork, grip-vertical, hard-drive, house, image, info, laptop, layout-grid, list, list-tree, lock, message-square, messages-square, monitor, moon, pin, pin-off, plus, rotate-ccw, search, settings-2, share-2, shield, shield-alert, sliders-horizontal, sparkles, square, square-check, square-pen, square-terminal, sun, tag, terminal, triangle-alert, user, users, workflow, x, zap.
 They are adapted for JSX and a fixed line width.
 Copyright (c) 2026 Lucide Icons and Contributors. Lucide is licensed under the ISC License. See LICENSE-lucide-ISC.txt.
 
@@ -80,6 +80,31 @@ The dark colors of the interface, the code highlighting and the terminal are One
 (https://github.com/Binaryify/OneDark-Pro), some of them lightened or darkened for contrast,
 as ported to OpenIDEA in One Dark Pro for OpenIDEA 0.0.3 by ffgenius, which carries the same notice.
 Copyright (c) 2013-2022 Binaryify. It is licensed under the MIT License. See LICENSE-one-dark-pro-MIT.txt.
+
+GitHub Theme (MIT)
+------------------
+
+The code themes GitHub Dark and GitHub HC Dark are those of GitHub's VS Code themes
+(https://github.com/primer/github-vscode-theme), as packaged by Shiki (https://github.com/shikijs/textmate-grammars-themes).
+Copyright (c) 2020 Primer. It is licensed under the MIT License. See LICENSE-github-vscode-theme-MIT.txt.
+
+Vitesse Theme (MIT)
+-------------------
+
+The code theme Vitesse Dark is that of Vitesse Theme (https://github.com/antfu/vscode-theme-vitesse), as packaged by Shiki.
+Copyright (c) 2020 Primer, Copyright (c) 2021 Anthony Fu. It is licensed under the MIT License. See LICENSE-vitesse-theme-MIT.txt.
+
+Min Theme (MIT)
+---------------
+
+The code theme Minimal Dark is that of Min Theme (https://github.com/miguelsolorio/min-theme), as packaged by Shiki.
+Copyright (c) 2018-2021 Miguel Solorio. It is licensed under the MIT License. See LICENSE-min-theme-MIT.txt.
+
+Catppuccin (MIT)
+----------------
+
+The code theme Catppuccin Mocha is that of Catppuccin for VS Code (https://github.com/catppuccin/vscode), as packaged by Shiki.
+Copyright (c) 2021 Catppuccin. It is licensed under the MIT License. See LICENSE-catppuccin-MIT.txt.
 
 pinyin-pro (MIT)
 ----------------

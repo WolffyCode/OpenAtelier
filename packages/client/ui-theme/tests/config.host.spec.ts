@@ -12,6 +12,9 @@ import {
 const PAGE_PEER = { principal: { kind: 'owner' } } as Parameters<WebServer['renderIndex']>[1]
 
 
+/** The settings of code as they are without a user's. */
+const CODE_LOOK = { codeTheme: 'one-dark-pro-flat', codeLineNumbers: true, codeWrap: false, overrides: {} }
+
 /** Collect the injection table the way an index render or boot payload does. */
 function collect(ctx: Context): IndexInjection[] {
   const table: IndexInjection[] = []
@@ -30,18 +33,30 @@ describe('ui-theme host', () => {
     const ctx = new Context()
     const configuration = await liveConfig(ctx, { Config, apply })
     const { fiber } = configuration
-    expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({ preference: DEFAULT_PREFERENCE, allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' })
+    expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({ preference: DEFAULT_PREFERENCE, allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, interfaceFontSize: 13, codeFontSize: 12, textFontFamily: '', codeFontFamily: '', ...CODE_LOOK })
     await configuration.update({ preference: 'dark', fontSize: 10, codeFontSize: 16, codeFontFamily: '"Iosevka"' })
-    expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({ preference: 'dark', allowedPreferences: ['light', 'dark', 'system'], fontSize: 10, codeFontSize: 16, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '"Iosevka"', terminalFontFamily: '' })
+    expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({ preference: 'dark', allowedPreferences: ['light', 'dark', 'system'], fontSize: 10, interfaceFontSize: 13, codeFontSize: 16, textFontFamily: '', codeFontFamily: '"Iosevka"', ...CODE_LOOK })
     await configuration.update({ fontSize: 22 })
     expect(plainConfig(configuration.fiber.effectiveConfig)).toMatchObject({ preference: 'dark', fontSize: 22 })
     await expect(configuration.update({ preference: 'sepia' })).rejects.toThrow()
     await expect(configuration.update({ allowedPreferences: [] })).rejects.toThrow()
     await expect(configuration.update({ fontSize: 9 })).rejects.toThrow()
     await expect(configuration.update({ fontSize: 23 })).rejects.toThrow()
-    await expect(configuration.update({ codeFontSize: 17 })).rejects.toThrow()
-    await expect(configuration.update({ terminalFontSize: 9 })).rejects.toThrow()
+    await expect(configuration.update({ codeFontSize: 21 })).rejects.toThrow()
+    await expect(configuration.update({ interfaceFontSize: 19 })).rejects.toThrow()
     await fiber.dispose()
+  })
+
+  it('keeps only what components set for themselves, and refuses values out of range', async () => {
+    const ctx = new Context()
+    const configuration = await liveConfig(ctx, { Config, apply })
+    const overrides = { 'openatelier.chat': { codeFontSize: 13 }, 'openatelier.terminal': { codeFontFamily: 'MesloLGS NF' } }
+    await configuration.update({ overrides })
+    expect(plainConfig(configuration.fiber.effectiveConfig)).toMatchObject({ overrides })
+    expect(JSON.stringify(plainConfig(configuration.fiber.effectiveConfig))).toContain('"openatelier.chat":{"codeFontSize":13}')
+    await expect(configuration.update({ overrides: { 'openatelier.chat': { codeFontSize: 9 } } })).rejects.toThrow()
+    await expect(configuration.update({ overrides: { 'openatelier.chat': { codeTheme: 'monokai' } } })).rejects.toThrow()
+    await configuration.fiber.dispose()
   })
 
   it('answers each collection with the current durable preference until disposal', async () => {
@@ -60,9 +75,9 @@ describe('ui-theme host', () => {
     expect(rowText(rows[1])).toContain('const preference = "system"')
     expect(rowText(rows[1])).toContain('"14px"')
     expect(rowText(rows[1])).not.toContain('--dsh-font-family')
-    await configuration.update({ preference: 'dark', fontSize: 22, terminalFontSize: 18, terminalFontFamily: 'MesloLGS NF' })
-    expect(rowText(collect(ctx)[1])).toContain('"--dsh-terminal-font-size", "18px"')
-    expect(rowText(collect(ctx)[1])).toContain('"--dsh-font-family-terminal", "\\"MesloLGS NF\\""')
+    await configuration.update({ preference: 'dark', fontSize: 22, interfaceFontSize: 18, codeFontFamily: 'MesloLGS NF' })
+    expect(rowText(collect(ctx)[1])).toContain('"--oa-shell-font-size", "18px"')
+    expect(rowText(collect(ctx)[1])).toContain('"--dsh-font-family-code", "\\"MesloLGS NF\\""')
     expect(rowText(collect(ctx)[0])).toContain('color-scheme:dark')
     expect(rowText(collect(ctx)[1])).toContain('const preference = "dark"')
     expect(rowText(collect(ctx)[1])).toContain('"22px"')

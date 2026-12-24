@@ -1012,7 +1012,7 @@ export interface SidebarRightConfig {
 
 ## `@deepseek-ai/dsh-client-ui-theme`
 
-- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `refs`: [`CodeThemeId`](../packages/util/code-language/src/index.ts) · `Volatile` (`@deepseek-ai/cordis`)
 - `source`: [`packages/client/ui-theme/src/index.ts`](../packages/client/ui-theme/src/index.ts)
 
 ```ts config-catalog
@@ -1022,22 +1022,50 @@ export interface Config {
   preference: Volatile<ThemePreference>
   /** Preferences the deployment offers; only the layers beneath the user's count ({@link offeredPreferences}). */
   allowedPreferences: Volatile<ThemePreference[]>
+  /** Size of buttons, lists and menus in pixels. */
+  interfaceFontSize: Volatile<number>
   /** Browser font size in pixels. */
   fontSize: Volatile<number>
-  /** Code-block font size in pixels. */
+  /** Font size of code, files, changes and the terminal in pixels. */
   codeFontSize: Volatile<number>
-  /** Sidebar terminal font size in pixels. */
-  terminalFontSize: Volatile<number>
   /** Interface and body text font list; `''` keeps the built-in stack. */
   textFontFamily: Volatile<string>
   /** Code font list; `''` keeps the built-in stack. */
   codeFontFamily: Volatile<string>
-  /** Sidebar terminal font list; `''` keeps the built-in stack. */
-  terminalFontFamily: Volatile<string>
+  /** Theme code is highlighted in. */
+  codeTheme: Volatile<CodeThemeId>
+  /** Whether lines of code and of changes carry their number. */
+  codeLineNumbers: Volatile<boolean>
+  /** Whether long lines of code wrap until the reader switches a block. */
+  codeWrap: Volatile<boolean>
+  /** What single components set for themselves, by component id; an absent item follows the public one. */
+  overrides: Volatile<AppearanceOverrides>
 }
 
 /** Theme preference persisted by the product Appearance row. */
 export type ThemePreference = typeof THEME_PREFERENCES[number]
+
+/** Values single components set for themselves, by component id; an item that is absent follows the public one. */
+export type AppearanceOverrides = Readonly<Record<string, Readonly<Partial<InheritedValues>>>>
+
+/**
+ * What a component takes from the public settings unless it sets a value of its own, by item. The interface theme, font
+ * and size are not among them: they are the whole window's.
+ */
+export interface InheritedValues {
+  /** Body text size in px. */
+  textFontSize: number
+  /** Theme code is highlighted in. */
+  codeTheme: CodeThemeId
+  /** Normalized font list of code; `''` selects the built-in stack. */
+  codeFontFamily: string
+  /** Code size in px. */
+  codeFontSize: number
+  /** Whether lines of code and of changes carry their number. */
+  codeLineNumbers: boolean
+  /** Whether long lines of code wrap until the reader switches a block. */
+  codeWrap: boolean
+}
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-theme -->
 
@@ -6768,6 +6796,8 @@ export interface Config {
   configDirectory?: string
   /** Other endpoints that speak the Responses API, such as a relay, over HTTPS unless on this machine. */
   suppliers?: SupplierConfig[]
+  /** Connection for new Sessions. Omit to leave the choice to the user. */
+  defaultSupplier?: string
   /** Absolute directory for the Codex home of each connection. Defaults to `oa/codex-homes` in `OA_DATA_ROOT`. */
   homesDirectory?: string
 }
@@ -6810,6 +6840,27 @@ export interface SupplierStrength {
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-codex -->
 
+<!-- BEGIN GENERATED config-catalog:@openatelier/agent-delegation -->
+<a id="openatelieragent-delegation"></a>
+
+## `@openatelier/agent-delegation`
+
+- `inject`: `oaAgentDirectory` · `oaHostSource`
+- `source`: [`packages/oa/agent-delegation/src/index.ts`](../packages/oa/agent-delegation/src/index.ts)
+
+```ts config-catalog
+/** Per-root limits, excluding the root itself. */
+export interface Config {
+  /** How many levels of children a root Session may have under it. */
+  maxDepth: number
+  /** How many children of one root may work at the same time. */
+  maxRunning: number
+  /** How many children one root may have that are not archived. */
+  maxOpen: number
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/agent-delegation -->
+
 <!-- BEGIN GENERATED config-catalog:@openatelier/agent-directory -->
 <a id="openatelieragent-directory"></a>
 
@@ -6848,7 +6899,7 @@ export interface AgentConfig {
 
 ## `@openatelier/agent-directory-paseo`
 
-- `inject`: `oaPaseoRuntime` · `oaProviderRegistry` · `oaSessionResources`
+- `inject`: `oaPaseoRuntime` · `oaProviderRegistry` · `oaSessionResources` · `oaAgentDelegation`
 - `source`: [`packages/oa/agent-directory-paseo/src/index.ts`](../packages/oa/agent-directory-paseo/src/index.ts)
 
 ```ts config-catalog
@@ -6904,6 +6955,28 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@openatelier/component-files -->
+
+<!-- BEGIN GENERATED config-catalog:@openatelier/notices -->
+<a id="openateliernotices"></a>
+
+## `@openatelier/notices`
+
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/oa/notices/src/index.ts`](../packages/oa/notices/src/index.ts)
+
+```ts config-catalog
+/** What the user set about notices, kept by the Host. */
+export interface Config {
+  /** The kinds turned off: their notices are only recorded. */
+  muted: Volatile<readonly string[]>
+  /** Which notices go to the system while no window is in front. */
+  system: Volatile<OutsideMode>
+}
+
+/** One of {@link OUTSIDE_MODES}. */
+export type OutsideMode = typeof OUTSIDE_MODES[number]
+```
+<!-- END GENERATED config-catalog:@openatelier/notices -->
 
 <!-- BEGIN GENERATED config-catalog:@openatelier/paseo-runtime -->
 <a id="openatelierpaseo-runtime"></a>
@@ -6993,6 +7066,26 @@ export interface ThinkingOption {
 }
 ```
 <!-- END GENERATED config-catalog:@openatelier/paseo-runtime -->
+
+<!-- BEGIN GENERATED config-catalog:@openatelier/power -->
+<a id="openatelierpower"></a>
+
+## `@openatelier/power`
+
+- `inject`: `agents` · `jobs` · `workspaceRegistry`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/oa/power/src/index.ts`](../packages/oa/power/src/index.ts)
+
+```ts config-catalog
+/** What the user chose, and how often to look. */
+export interface Config {
+  /** Keep the computer awake while work runs. The screen still turns off, and closing the lid still sleeps. */
+  keepAwake: Volatile<boolean>
+  /** Milliseconds between two looks at what runs. */
+  checkIntervalMs: number
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/power -->
 
 ## 无配置的可加载插件
 
@@ -7147,9 +7240,13 @@ export interface ThinkingOption {
 | `@openatelier/dsh-open-bridge` | — | [`packages/oa/dsh-open-bridge/src/index.ts`](../packages/oa/dsh-open-bridge/src/index.ts) |
 | `@openatelier/file-picker` | — | [`packages/oa/file-picker/src/index.ts`](../packages/oa/file-picker/src/index.ts) |
 | `@openatelier/hosts` | — | [`packages/oa/hosts/src/index.ts`](../packages/oa/hosts/src/index.ts) |
-| `@openatelier/notices` | — | [`packages/oa/notices/src/index.ts`](../packages/oa/notices/src/index.ts) |
 | `@openatelier/search` | — | [`packages/oa/search/src/index.ts`](../packages/oa/search/src/index.ts) |
 | `@openatelier/settings` | — | [`packages/oa/settings/src/index.ts`](../packages/oa/settings/src/index.ts) |
+| `@openatelier/settings-about` | — | [`packages/oa/settings-about/src/index.ts`](../packages/oa/settings-about/src/index.ts) |
+| `@openatelier/settings-appearance` | — | [`packages/oa/settings-appearance/src/index.ts`](../packages/oa/settings-appearance/src/index.ts) |
+| `@openatelier/settings-general` | — | [`packages/oa/settings-general/src/index.ts`](../packages/oa/settings-general/src/index.ts) |
+| `@openatelier/settings-host` | — | [`packages/oa/settings-host/src/index.ts`](../packages/oa/settings-host/src/index.ts) |
+| `@openatelier/settings-shortcuts` | — | [`packages/oa/settings-shortcuts/src/index.ts`](../packages/oa/settings-shortcuts/src/index.ts) |
 | `@openatelier/shell` | — | [`packages/oa/shell/src/index.ts`](../packages/oa/shell/src/index.ts) |
 | `@openatelier/ui-brand` | — | [`packages/oa/ui-brand/src/index.ts`](../packages/oa/ui-brand/src/index.ts) |
 <!-- END GENERATED config-catalog:no-config -->

@@ -209,9 +209,9 @@ describe('diff fences', () => {
   })
 
   it('keeps the numbered gutter usable on a diff fence', () => {
-    const { container } = render(<CodeBlock code={TS_DIFF} lang="diff" lineNumbers showHeader={false} />)
-    expect(container.querySelector('[data-line-numbers="true"]')).toBeTruthy()
-    expect(rows(container)).toHaveLength(9)
+    const { container } = render(<CodeBlock code={'@@ -8,2 +9,3 @@\n same\n-old\n+new\n+more\n@@ odd @@\n-gone'} lang="diff" lineNumbers showHeader={false} />)
+    // A removed line has its number in the old file; a hunk that does not say where it is has none.
+    expect(rows(container).map(row => row.getAttribute('data-number'))).toEqual([null, '9', '9', '10', '11', null, null])
   })
 
   it('diff={false} renders a diff-language block without diff rows', () => {

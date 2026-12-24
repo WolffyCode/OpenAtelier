@@ -120,8 +120,8 @@
 .inputDisabled { color: var(--v-fg-xmuted); cursor: not-allowed; }
 .placeholder { position: absolute; inset: 11px 16px auto; color: var(--v-fg-xmuted); pointer-events: none; user-select: none; }
 .toolbar, .controls { display: flex; align-items: center; gap: 2px; min-width: 0; }
-.toolbar { position: relative; padding: 4px 8px 8px; user-select: none; font-size: 13px; }
-.composer[data-phase='draft'] .toolbar { padding: 6px 9px 9px; font-size: 13.5px; }
+.toolbar { position: relative; padding: 4px 8px 8px; user-select: none; font-size: calc(13px + var(--oa-shell-font-delta)); }
+.composer[data-phase='draft'] .toolbar { padding: 6px 9px 9px; font-size: calc(13.5px + var(--oa-shell-font-delta)); }
 .space { flex: 1; }
 .controls { flex: 1; height: var(--tool-size); }
 .controls[hidden] { display: none; }
@@ -144,7 +144,7 @@
 .send:enabled { background: var(--v-accent); color: var(--v-on-accent); cursor: pointer; }
 .send[data-action='stop']:enabled { background: var(--v-fg); color: var(--v-field); }
 .send[data-action='stop'] svg { fill: currentColor; }
-.below { display: flex; align-items: center; gap: 12px; padding: 7px 12px 12px; line-height: 18px; color: var(--v-fg-xmuted); font-size: 12px; user-select: none; }
+.below { display: flex; align-items: center; gap: 12px; padding: 7px 12px 12px; line-height: calc(18px + var(--oa-shell-font-delta)); color: var(--v-fg-xmuted); font-size: calc(12px + var(--oa-shell-font-delta)); user-select: none; }
 @container (max-width: 520px) {
   .hint { display: none; }
 }
@@ -169,7 +169,7 @@
   line-height: 1.5;
 }
 .attachMenu { display: flex; flex-direction: column; width: max-content; min-width: 178px; padding: 5px; }
-.attachItem { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 9px; border: 0; border-radius: 8px; background: none; color: var(--v-fg); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.attachItem { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 9px; border: 0; border-radius: 8px; background: none; color: var(--v-fg); font: inherit; font-size: calc(13px + var(--oa-shell-font-delta)); text-align: left; cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
   .attachItem:hover { background: var(--v-wash-2); }
 }

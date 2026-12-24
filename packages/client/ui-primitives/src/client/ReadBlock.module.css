@@ -2,3 +2,7 @@
 .block [aria-expanded] {
   padding-inline-start: 52px;
 }
+
+.block[data-code-gutter='none'] [aria-expanded] {
+  padding-inline-start: 22px;
+}

@@ -6,28 +6,28 @@
   min-width: 0;
   padding: 8px 0;
   color: var(--dsw-alias-label-primary);
-  font-size: 14px;
-  line-height: 22px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(22px + var(--oa-shell-font-delta));
 }
 
 .page h2 {
   margin: 0 0 -4px;
   font-weight: 500;
-  font-size: 18px;
-  line-height: 28px;
+  font-size: calc(18px + var(--oa-shell-font-delta));
+  line-height: calc(28px + var(--oa-shell-font-delta));
 }
 
 .page h3 {
   margin: 0;
   font-weight: 500;
-  font-size: 13px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
 }
 
 .page p {
   margin: 0 0 10px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(18px + var(--oa-shell-font-delta));
 }
 
 .card {
@@ -61,7 +61,7 @@
 
 .row small {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
 }
 
 .names {
@@ -78,7 +78,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
 }
 
 .names > span {
@@ -102,7 +102,7 @@
   background: none;
   color: inherit;
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
 }
 
 .page input::placeholder {

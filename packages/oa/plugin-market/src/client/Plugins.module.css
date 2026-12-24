@@ -14,7 +14,7 @@
   margin-top: -2px;
   padding: 2px 0 14px;
   background: var(--dsw-alias-bg-layer-1);
-  font-size: 14px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
 }
 
 .tabs {
@@ -53,7 +53,7 @@
 
 .checked {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   white-space: nowrap;
 }
 
@@ -102,7 +102,7 @@
   border-radius: 8px;
   background: var(--oa-bg-field);
   color: var(--dsw-alias-label-tertiary);
-  font-size: 14px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
 }
 
 /* The field's own edge shows the focus. */
@@ -182,8 +182,8 @@
   min-width: 0;
   border-radius: 16px;
   background: var(--oa-bg-group);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
   text-align: center;
   transition: box-shadow .16s, transform .16s;
 }
@@ -196,15 +196,15 @@
   max-width: 100%;
   margin: 0;
   font-weight: 600;
-  font-size: 15px;
-  line-height: 21px;
+  font-size: calc(15px + var(--oa-shell-font-delta));
+  line-height: calc(21px + var(--oa-shell-font-delta));
 }
 
 .card h4 em {
   flex: none;
   color: var(--dsw-alias-label-tertiary);
   font-weight: 400;
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   font-style: normal;
 }
 
@@ -241,11 +241,11 @@
 
 .about {
   display: -webkit-box;
-  min-height: 44px;
+  min-height: calc(44px + 2 * var(--oa-shell-font-delta));
   margin: 0;
   overflow: hidden;
   color: var(--dsw-alias-label-secondary);
-  line-height: 22px;
+  line-height: calc(22px + var(--oa-shell-font-delta));
   text-wrap: pretty;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -289,7 +289,7 @@
   max-width: 100%;
   overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   white-space: nowrap;
 }
 
@@ -304,7 +304,7 @@
   border-radius: 0 0 16px 16px;
   background: var(--oa-bg-recess);
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -319,7 +319,7 @@
 .bottom button:not([role="switch"]) {
   height: 24px;
   border-radius: 7px;
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
 }
 
 .end {
@@ -368,8 +368,8 @@
   border-radius: 7px;
   background: var(--oa-bg-badge);
   color: color-mix(in srgb, var(--oa-plugin-color) 75%, var(--oa-fg-on-accent));
-  font-size: 12px;
-  line-height: 22px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(22px + var(--oa-shell-font-delta));
 }
 
 .overlapping {
@@ -399,11 +399,11 @@
   align-items: center;
   justify-content: center;
   gap: 14px;
-  height: 20px;
+  height: calc(20px + var(--oa-shell-font-delta));
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   font-variant-numeric: tabular-nums;
-  line-height: 20px;
+  line-height: calc(20px + var(--oa-shell-font-delta));
   white-space: nowrap;
 }
 
@@ -413,7 +413,7 @@
   border-radius: 5px;
   background: color-mix(in srgb, var(--oa-plugin-color) 15%, transparent);
   color: color-mix(in srgb, var(--oa-plugin-color) 75%, var(--oa-fg-on-accent));
-  line-height: 18px;
+  line-height: calc(18px + var(--oa-shell-font-delta));
 }
 
 .downloads {
@@ -429,7 +429,7 @@
   flex-wrap: wrap;
   justify-content: center;
   min-width: 0;
-  height: 20px;
+  height: calc(20px + var(--oa-shell-font-delta));
   overflow: hidden;
 }
 
@@ -465,7 +465,7 @@
   padding: 0 8px;
   overflow: hidden;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
 }
 
 .done {
@@ -473,7 +473,7 @@
   align-items: center;
   gap: 5px;
   color: var(--dsw-alias-state-success-primary);
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   white-space: nowrap;
 }
 
@@ -494,7 +494,7 @@
   border-radius: 10px;
   background: var(--dsw-alias-bg-overlay);
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
   text-decoration: none;
   white-space: nowrap;
 }
@@ -519,7 +519,7 @@
 }
 
 .actions .quiet span {
-  line-height: 32px;
+  line-height: calc(32px + var(--oa-shell-font-delta));
 }
 
 .progressLine {
@@ -579,7 +579,7 @@
   gap: 6px;
   padding: 88px 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 14px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
   text-align: center;
 }
 
@@ -605,8 +605,8 @@
   padding: 10px var(--settings-page-inset);
   border-top: 1px solid var(--oa-border);
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 20px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
   white-space: nowrap;
 }
 
@@ -658,7 +658,7 @@
   border-radius: 22px;
   background: var(--oa-bg-group);
   box-shadow: 0 0 0 1px var(--oa-border), var(--oa-shadow-popup);
-  font-size: 14px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
 }
 
 .layer .close {
@@ -691,8 +691,8 @@
   margin: 14px 0 0;
   overflow: hidden;
   font-weight: 650;
-  font-size: 22px;
-  line-height: 30px;
+  font-size: calc(22px + var(--oa-shell-font-delta));
+  line-height: calc(30px + var(--oa-shell-font-delta));
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -700,7 +700,7 @@
 
 .hero p {
   margin: 10px 0 0;
-  line-height: 22px;
+  line-height: calc(22px + var(--oa-shell-font-delta));
   overflow-wrap: anywhere;
 }
 
@@ -715,8 +715,8 @@
   gap: 7px;
   margin-top: 2px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
 }
 
 .whose b {
@@ -744,7 +744,7 @@
   padding: 10px 12px;
   border-radius: 14px;
   background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
-  line-height: 22px;
+  line-height: calc(22px + var(--oa-shell-font-delta));
 }
 
 .note[data-tone="warn"] {
@@ -806,7 +806,7 @@
 
 .block > small {
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
 }
 
 .block > div:not(.progress) {
@@ -821,7 +821,7 @@
 .block b {
   color: var(--dsw-alias-label-primary);
   font-weight: 600;
-  font-size: 15px;
+  font-size: calc(15px + var(--oa-shell-font-delta));
 }
 
 .versionAnchor {
@@ -840,7 +840,7 @@
 
 .version small {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
 }
 
 .version svg {
@@ -874,8 +874,8 @@
   padding: 12px 14px;
   border-radius: 14px;
   background: var(--dsw-alias-bg-overlay);
-  font-size: 13px;
-  line-height: 22px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(22px + var(--oa-shell-font-delta));
 }
 
 .changes header {
@@ -941,7 +941,7 @@
   height: 42px;
   padding: 0 14px;
   border-radius: 12px;
-  font-size: 14px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
 }
 
 .row .quiet[data-danger] {
@@ -952,7 +952,7 @@
 .row > button:not(.quiet) {
   flex: 1 0 200px;
   font-weight: 600;
-  font-size: 15px;
+  font-size: calc(15px + var(--oa-shell-font-delta));
 }
 
 .row > button:not(.quiet) ~ .quiet {
@@ -997,14 +997,14 @@
   grid-template-columns: 1fr 1fr;
   gap: 18px 32px;
   padding: 10px 4px 6px;
-  line-height: 24px;
+  line-height: calc(24px + var(--oa-shell-font-delta));
 }
 
 .details h4 {
   margin: 0 0 4px;
   font-weight: 600;
-  font-size: 14px;
-  line-height: 21px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(21px + var(--oa-shell-font-delta));
 }
 
 /* Under the two lists, or in the place of the second one. */
@@ -1052,15 +1052,15 @@
   border-radius: 16px;
   background: var(--oa-bg-group);
   box-shadow: 0 0 0 1px var(--oa-border), var(--oa-shadow-popup);
-  font-size: 14px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
 }
 
 .lists h3 {
   margin: 0;
   padding-inline-end: 36px;
   font-weight: 600;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: calc(16px + var(--oa-shell-font-delta));
+  line-height: calc(24px + var(--oa-shell-font-delta));
 }
 
 .lists ul {
@@ -1089,7 +1089,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--dsw-alias-label-secondary);
-  line-height: 24px;
+  line-height: calc(24px + var(--oa-shell-font-delta));
   text-overflow: ellipsis;
 }
 

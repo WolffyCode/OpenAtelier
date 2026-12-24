@@ -40,6 +40,8 @@ export function apply(ctx: Context): void {
 - Build the component from the parts in `./client/parts`; their look is in their stylesheet only. `SettingsGroup` is a card of `SettingsRow`s, with a title only where the cards alone do not tell the rows apart. `SettingsHeading` stands over anything that is not such a card, `SettingsSearch` finds in a long list, `SettingsDone` says what was just done, and `SettingsUndo` takes it back.
 - A row's `columns` sets the width of its end: `control` for one control, `wide` for a link or a sentence with a button, `own` for whatever stands there. A row of its own width keeps its height when a `note` comes or goes. `onOpen` makes the whole row lead to the next page, and `restore` offers the default while the setting differs from it. `picture` stands before the name.
 - At the end of a row stand `SettingsSelect`, `SettingsSwitch`, `SettingsNumber`, `SettingsButton` or, for a value that is only read, `SettingsValue`. `SettingsTextButton` is for words within a line, `SettingsLink` for a page of the web.
+- A row's `anchor` lets `open(pageId, anchor)` scroll to it and light it up once. `describeRows(pageId, rows)` tells the search which rows a page has; a page found by a row opens on it.
+- A component that follows the appearance settings draws its rows with the Factory `oa.settings.inherited`: `renderFactorySlot('oa.settings.inherited', { id, rows: [{ item: 'codeFontSize', name }] })`. Following, a value of its own, following again, a failed save and a lost connection are all in it; `id` is the one registered at `ctx.appearance`. The Factory `oa.settings.font` is a row that picks a font.
 - `SettingsNotice` stands over the cards, `SettingsFailure` under the card that was not saved, and `SettingsQuestion` asks over the whole panel.
 - The component receives `hostId`, the host whose settings are shown, and `close`.
 - The slot `oa.settings.host` stands at the end of the row that heads the `host` group and says which host is shown. Its `showHost(hostId)` turns the panel to another one for as long as the window is open. `@openatelier/settings-host` fills it.
@@ -53,7 +55,7 @@ export function apply(ctx: Context): void {
 
 `SettingsModel` holds the pages, the page shown, the folded rows and the search, and publishes one view that the panel draws. The built-in pages are registered like those of plugins (`pages.ts`). A page nobody fills is blank. Folded rows are kept in this browser's storage.
 
-Once the session list is ready, the package presents `settings.onboarding` steps in order when the command target is absent or blank. Steps control their own visibility and completion, and name a page to open by its DSH section id.
+Once the session list is ready, the package presents `settings.onboarding` steps in order when the command target is absent or blank; settings that are open already are left open, and the steps begin once they are closed. Steps control their own visibility and completion, and name a page to open by its DSH section id.
 
 ## Model Experience
 
@@ -65,7 +67,8 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- Every built-in page but General, Notifications, Canvas design, Shortcuts, About and Overview, which `@openatelier/settings-general`, `@openatelier/notices`, `@openatelier/canvas`, `@openatelier/settings-shortcuts`, `@openatelier/settings-about` and `@openatelier/settings-host` fill, is still blank. The editors registered in `settings.section` stay loaded and have no entry until their page takes them over.
+- Every built-in page but General, Notifications, Canvas design, Appearance, Shortcuts, About and Overview, which `@openatelier/settings-general`, `@openatelier/notices`, `@openatelier/canvas`, `@openatelier/settings-appearance`, `@openatelier/settings-shortcuts`, `@openatelier/settings-about` and `@openatelier/settings-host` fill, is still blank; Chat and Terminal have only the rows that follow Appearance. The editors registered in `settings.section` stay loaded and have no entry until their page takes them over.
+- The fonts of this computer are listed by Chromium's Local Font Access. A browser asks its user first, and refuses on an address that is neither `https` nor this computer; names can still be written.
 - In a window narrower than 900 px the tree keeps only the icons of pages, so a page under another one needs a wider window.
 - The page and the host shown last only for the current access grant and plugin lifetime.
 

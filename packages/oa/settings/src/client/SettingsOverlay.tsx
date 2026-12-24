@@ -1,5 +1,5 @@
 /** What the settings put over the canvas: the panel while it is open, and the first-run steps. */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime,
@@ -67,21 +67,16 @@ function Onboarding({ useSteps, useSessions, useCommandTarget, useView, renderSl
   })
   const steps = useSteps(rows => rows)
   const [completed, setCompleted] = useState<ReadonlySet<string>>(() => new Set())
-  const step = isActive ? steps.find(row => !completed.has(row.id)) : undefined
-  const lastStep = useRef(step?.id)
+  // Onboarding waits for settings that are open already. Once begun it stays: a step can open a settings page itself.
+  const [isBegun, setBegun] = useState(false)
+  const isRunning = isActive && (isBegun || !isPanelOpen)
+  if (isRunning !== isBegun) setBegun(isRunning)
+  const step = isRunning ? steps.find(row => !completed.has(row.id)) : undefined
   useEffect(() => {
     if (!isActive) {
       setCompleted(new Set())
     }
   }, [isActive])
-  useEffect(() => {
-    // A new onboarding surface owns focus. It can subsequently open a settings page itself.
-    const hasAppeared = lastStep.current === undefined && step?.id !== undefined
-    if (hasAppeared && isPanelOpen) {
-      actions.close()
-    }
-    lastStep.current = step?.id
-  }, [step?.id, actions, isPanelOpen])
   if (step === undefined) return null
   return renderSlot('settings.onboarding', {
     stepId: step.id, explicit: false,

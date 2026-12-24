@@ -37,6 +37,7 @@ The OpenAtelier desktop build uses private packages for application identity, br
 | [`canvas`](canvas/README.md) | Draws the canvas and cards; owns the component contract. |
 | [`settings`](settings/README.md) | Shows the settings panel over the canvas. |
 | [`settings-general`](settings-general/README.md) | Fills the General page of the settings. |
+| [`settings-appearance`](settings-appearance/README.md) | Fills the Appearance page of the settings: the interface theme, fonts and sizes, and how code is drawn. |
 | [`settings-shortcuts`](settings-shortcuts/README.md) | Fills the Shortcuts page of the settings. |
 | [`settings-host`](settings-host/README.md) | Switches the host the settings show and fills its Overview page. |
 | [`settings-about`](settings-about/README.md) | Fills the About page of the settings: the version, updates and the works used. |

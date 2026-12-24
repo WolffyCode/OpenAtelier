@@ -28,8 +28,8 @@
   border: none;
   outline: none;
   background: transparent;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(22px + var(--oa-shell-font-delta));
   color: var(--dsw-alias-label-primary);
 }
 

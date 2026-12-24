@@ -7,7 +7,7 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { apply as conversation, inject as conversationInject } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { apply as embedded, inject as embeddedInject } from '@openatelier/chat-content-embedded/client'
-import { SlotTestRuntime, syncedConfig, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
+import { defaultAppearance, SlotTestRuntime, syncedConfig, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
 import type { WorkspaceNavigationOwner } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -62,6 +62,7 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>, re
     sessions: createSnapshotStore(new Map()), choices: createSnapshotStore(new Map()),
     showStarted: () => () => {}, showSessions: () => () => {}, openBlanks: () => () => {},
   } as never)
+  ctx.provide('appearance', defaultAppearance() as never)
   ctx.provide('contextMenus', { register: () => () => {} } as never)
   const chatTargets = new ReferenceChatTargets()
   ctx.provide('referenceChatTargets', chatTargets)

@@ -63,7 +63,6 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
     light: "'SF Mono', 'JetBrains Mono', 'Fira Code', Consolas, 'Liberation Mono', Menlo, Courier, 'PingFang SC', 'Microsoft YaHei'",
     dark: "'JetBrains Mono Var', 'JetBrains Mono', ui-monospace, Menlo, 'PingFang SC', monospace",
   },
-  '--oa-shell-font-size': { light: '13px', dark: '13px' },
   // Surfaces: canvas, card, popup and the raised fills on them.
   '--dsw-alias-bg-base': { light: 'rgb(255, 255, 255)', dark: '#21252b' },
   '--dsw-alias-bg-document-preview': { light: 'rgb(235, 238, 242)', dark: '#21252b' },

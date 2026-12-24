@@ -9,8 +9,8 @@ import type { ComponentProps } from 'react'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
+import { DEFAULT_COMPONENT_LOOK, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import type { ComponentLook, ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { TerminalViewState } from '@deepseek-ai/dsh-api-terminal-controller/client'
 import { directoryPlace, HOME_DIRECTORY } from '@deepseek-ai/dsh-session/directory-place'
 import type { WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
@@ -46,8 +46,8 @@ const running: TerminalViewState = runningState(terminalId, '/workspace')
 /** The built-in emulator stack the screen names when the theme names no terminal font of its own. */
 const BUILT_IN_FONT_STACK = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 const darkTheme: ThemeSnapshot = {
-  preference: 'dark', allowedPreferences: ['light', 'dark', 'system'], fontSizes: { text: 14, code: 11, terminal: 13 },
-  fontFamilies: { text: '', code: '', terminal: '' }, active: { id: 'dark', colorScheme: 'dark', tokens: {} }, themes: [], revision: 0,
+  preference: 'dark', allowedPreferences: ['light', 'dark', 'system'], fontSizes: { interface: 13, text: 14, code: 12 },
+  fontFamilies: { text: '', code: '' }, codeLook: DEFAULT_COMPONENT_LOOK.code, overrides: {}, active: { id: 'dark', colorScheme: 'dark', tokens: {} }, themes: [], revision: 0,
 }
 /** The window's colors in the dark theme, as the screen reads them off its own element. */
 const darkColors = { backgroundColor: 'rgb(23, 25, 29)', color: 'rgb(231, 233, 238)' }
@@ -94,6 +94,7 @@ function mountTab(state: TerminalViewState, place = home) {
   let shown: TerminalState = { terminalId, place }
   let wordsOfWindow = makeTranslate(en)
   let theme = darkTheme
+  let look = DEFAULT_COMPONENT_LOOK
   const visible = createSnapshotStore(true)
   const focusRequest = createSnapshotStore<FocusRequest>({ seq: 0, taken: 0 })
   const claimFocus = vi.fn()
@@ -120,6 +121,7 @@ function mountTab(state: TerminalViewState, place = home) {
   const props: ComponentProps<typeof TerminalTab> = {
     useComponentInfo: (() => info) as ComponentProps<typeof TerminalTab>['useComponentInfo'],
     useTheme: ((select: (value: ThemeSnapshot) => unknown) => select(theme)) as ComponentProps<typeof TerminalTab>['useTheme'],
+    useLook: select => select(look),
     tabs,
     t: (key, params) => wordsOfWindow(key, params),
   }
@@ -144,6 +146,10 @@ function mountTab(state: TerminalViewState, place = home) {
     requestKeyboard: (seq: number): void => { act(() => { focusRequest.set({ seq, taken: focusRequest.getSnapshot().taken }) }) },
     changeTheme: (next: Partial<ThemeSnapshot> = {}): void => {
       theme = { ...theme, ...next, revision: theme.revision + 1 }
+      view.rerender(<TerminalTab {...props} />)
+    },
+    changeLook: (next: Partial<ComponentLook['values']>): void => {
+      look = { ...look, values: { ...look.values, ...next } }
       view.rerender(<TerminalTab {...props} />)
     },
     speak: (dictionary: Record<string, string>): void => {
@@ -552,22 +558,22 @@ describe('the screen', () => {
     const terminal = await h.screenOf()
     expect(terminal.options.fontFamily).toBe(BUILT_IN_FONT_STACK)
     h.model.resize.mockClear()
-    h.changeTheme({ fontFamilies: { text: '"Inter"', code: '', terminal: '' } })
+    h.changeTheme({ fontFamilies: { text: '"Inter"', code: '' } })
     expect(h.model.resize).not.toHaveBeenCalled()
     fake.dimensions = { cols: 100, rows: 30 }
-    h.changeTheme({ fontFamilies: { text: '', code: '', terminal: '"MesloLGS NF"' } })
+    h.changeLook({ codeFontFamily: '"MesloLGS NF"' })
     expect(terminal.options.fontFamily).toBe(`"MesloLGS NF", ${BUILT_IN_FONT_STACK}`)
     expect(h.model.resize).toHaveBeenCalledWith(100, 30)
     h.model.resize.mockClear()
     // A screen out of sight is not fitted: its element has no size worth measuring.
     h.show(false)
-    h.changeTheme({ fontFamilies: { text: '', code: '', terminal: '' } })
+    h.changeLook({ codeFontFamily: '' })
     expect(terminal.options.fontFamily).toBe(BUILT_IN_FONT_STACK)
     expect(h.model.resize).not.toHaveBeenCalled()
     h.show(true)
-    expect(terminal.options.fontSize).toBe(13)
+    expect(terminal.options.fontSize).toBe(12)
     fake.dimensions = { cols: 90, rows: 25 }
-    h.changeTheme({ fontSizes: { text: 14, code: 11, terminal: 16 } })
+    h.changeLook({ codeFontSize: 16 })
     expect(terminal.options.fontSize).toBe(16)
     expect(h.model.resize).toHaveBeenCalledWith(90, 25)
     expect(fake.terminals).toEqual([terminal])

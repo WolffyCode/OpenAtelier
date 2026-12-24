@@ -12,8 +12,8 @@ import type { IconName } from '@openatelier/ui-brand/client/icons'
 import type { PaletteName } from '@openatelier/ui-brand/client/palette'
 import type { PluginIcons } from '@openatelier/ui-brand/client/plugin-icons'
 import {
-  SETTINGS_GROUPS, SETTINGS_PAGES, type SettingsGroup, type SettingsMarkCount, type SettingsPage, type SettingsSubPage,
-  type SettingsTopPage,
+  SETTINGS_GROUPS, SETTINGS_PAGES, type SettingsGroup, type SettingsMarkCount, type SettingsPage, type SettingsRowWords,
+  type SettingsSubPage, type SettingsTopPage,
 } from '../contract.ts'
 import { OA_SETTINGS_PAGE_EXISTS } from './error-codes.ts'
 
@@ -37,7 +37,7 @@ export interface SettingsRow {
   readonly isCurrent: boolean
   /** The page shown is under it. */
   readonly holdsCurrent: boolean
-  /** It is a page whose name matches what is searched for. */
+  /** It is a page whose name or rows match what is searched for. */
   readonly isFound: boolean
   /** What waits on the page; undefined for nothing. */
   readonly mark?: string
@@ -65,6 +65,8 @@ export interface SettingsView {
   readonly isUnderPage: boolean
   readonly pageId: string
   readonly hostId: HostId
+  /** The row the page was opened for; a new object each time. */
+  readonly askedRow?: { readonly anchor: string }
   /** What waits on any page, for the gear; undefined for nothing. */
   readonly mark?: string
 }
@@ -100,6 +102,8 @@ export class SettingsModel {
   private readonly shown: SnapshotStore<SettingsView>
   private readonly pages = new Map<string, SettingsPage>()
   private readonly marks = new Map<string, { readonly label: () => string; readonly count?: SettingsMarkCount }>()
+  private readonly rowWords = new Map<string, () => readonly SettingsRowWords[]>()
+  private askedRow: { readonly anchor: string } | undefined
   private isOpen = false
   private pageId: string = SETTINGS_PAGES.general
   private query = ''
@@ -156,12 +160,30 @@ export class SettingsModel {
   }
 
   /**
+   * Say which rows a page has, for the search.
+   * @param pageId - the page; later rows take the place of earlier ones.
+   * @param rows - its rows.
+   * @returns take them away again.
+   */
+  describeRows(pageId: string, rows: () => readonly SettingsRowWords[]): () => void {
+    this.rowWords.set(pageId, rows)
+    this.refresh()
+    return () => {
+      if (this.rowWords.get(pageId) !== rows) return
+      this.rowWords.delete(pageId)
+      this.refresh()
+    }
+  }
+
+  /**
    * Open the panel on a page and unfold the way to it, or as it was left.
    * @param pageId - the page; the one shown last when left out.
+   * @param row - the anchor of the row to light up; left out, the one the search found the page by.
    */
-  open(pageId?: string): void {
+  open(pageId?: string, row = this.foundRow(pageId)): void {
     this.isOpen = true
     this.query = ''
+    this.askedRow = row === undefined ? undefined : { anchor: row }
     if (pageId !== undefined) {
       this.pageId = pageId
       this.unfoldTo(pageId)
@@ -173,6 +195,7 @@ export class SettingsModel {
   close(): void {
     this.isOpen = false
     this.query = ''
+    this.askedRow = undefined
     this.refresh()
   }
 
@@ -189,7 +212,7 @@ export class SettingsModel {
   }
 
   /**
-   * List only the pages whose names match, with what they are under.
+   * List only the pages whose names or rows match, with what they are under.
    * @param query - what is typed; blank lists everything again.
    */
   search(query: string): void {
@@ -285,6 +308,7 @@ export class SettingsModel {
       hostId: this.shownHostId(),
       isUnderPage: current?.parent !== undefined,
       ...waiting === undefined ? {} : { mark: waiting.label() },
+      ...this.askedRow === undefined ? {} : { askedRow: this.askedRow },
     }
   }
 
@@ -333,7 +357,21 @@ export class SettingsModel {
 
   private foundPages(): ReadonlySet<string> {
     if (this.query.trim() === '') return new Set()
-    const index = new TextSearchIndex([...this.pages.values()], page => ({ fuzzy: [page.label()] }))
+    const index = new TextSearchIndex([...this.pages.values()], page => ({
+      fuzzy: [page.label()], substring: this.rowsOf(page.id).flatMap(row => row.words),
+    }))
     return new Set(index.search(this.query).map(page => page.id))
+  }
+
+  /** The first row of a page that matches what is searched for, unless the page is found by its name. */
+  private foundRow(pageId: string | undefined): string | undefined {
+    const page = pageId === undefined ? undefined : this.pages.get(pageId)
+    if (page === undefined || this.query.trim() === '') return undefined
+    if (new TextSearchIndex([page], ({ label }) => ({ fuzzy: [label()] })).search(this.query).length > 0) return undefined
+    return new TextSearchIndex(this.rowsOf(page.id), ({ words }) => ({ substring: words })).search(this.query)[0]?.anchor
+  }
+
+  private rowsOf(pageId: string): readonly SettingsRowWords[] {
+    return this.rowWords.get(pageId)?.() ?? []
   }
 }

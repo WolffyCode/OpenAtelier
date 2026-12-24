@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState, type CSSProperties } from 'reac
 import clsx from 'clsx'
 import { useCodeBody } from './code-fragment.tsx'
 import { CodeFrame, CodeLanguage, type CodeToolbarLabels } from './CodeFrame.tsx'
+import { useCodeLook } from './code-look.tsx'
 import frameCss from './CodeFrame.module.css'
 import css from './ReadBlock.module.css'
 
@@ -54,8 +55,10 @@ export function ReadBlock({
   // the same text without gutter or banner chrome.
   const raw = useMemo(() => lines.map(line => line.text).join('\n'), [lines])
   const numbers = useMemo(() => lines.map(line => line.number), [lines])
-  const [wrapped, setWrapped] = useState(false)
-  const onWrap = useCallback(() => { setWrapped(value => !value) }, [])
+  const look = useCodeLook()
+  const [ownWrap, setOwnWrap] = useState<boolean>()
+  const wrapped = ownWrap ?? look.wrap
+  const onWrap = useCallback(() => { setOwnWrap(!wrapped) }, [wrapped])
   const { body, modes, hasLines } = useCodeBody({ rootRef, text: raw, lang, path: label, streaming: false, numbers, canFold: true, labels })
   // A read is a window when its returned lines are fewer than the file's total;
   // the note states that so a reader is not misled that the file ends here.
@@ -65,7 +68,7 @@ export function ReadBlock({
   return (
     <CodeFrame
       rootRef={rootRef} className={clsx(css.block, className)} style={{ '--dsl-read-gutter': `${gutterDigits}ch` } as CSSProperties}
-      hooks={{ 'data-read': '' }}
+      hooks={{ 'data-read': '', 'data-code-gutter': look.lineNumbers ? undefined : 'none' }}
       heading={<>
         <CodeLanguage lang={lang} codeLabel={labels.codeLabel} />
         {label !== undefined && <span className={frameCss.title} title={label}>{label}</span>}

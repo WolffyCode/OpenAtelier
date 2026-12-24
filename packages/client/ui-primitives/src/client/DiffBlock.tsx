@@ -2,10 +2,11 @@ import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 're
 import clsx from 'clsx'
 import { structuredPatch } from 'diff'
 import { CODE_MAX_LINES, foldedLines, useCodeFold } from './code-fold.tsx'
-import { CodeFrame, CodeLanguage, type CodeToolbarLabels } from './CodeFrame.tsx'
+import { CodeFrame, CodeLanguage, codeSurfaceStyle, type CodeToolbarLabels } from './CodeFrame.tsx'
 import { languageForPath } from './code-highlighting.ts'
-import { diffFenceTokens, type DiffFence, type DiffRow } from './markdown/diff-fence.ts'
-import { DiffLines } from './markdown/diff-lines.tsx'
+import { useCodeLook, useCodeTheme } from './code-look.tsx'
+import { diffFenceTokens, numberedRow, type DiffFence, type DiffRow } from './markdown/diff-fence.ts'
+import { DiffLines, diffNumberWidth } from './markdown/diff-lines.tsx'
 import { grammarLoadCount, subscribeGrammarLoaded } from './markdown/highlight.ts'
 import { useViewportHighlighting } from './markdown/useViewportHighlighting.ts'
 import css from './DiffBlock.module.css'
@@ -21,6 +22,8 @@ export interface DiffHunk {
   oldText: string | null
   /** Content after the change, including any shared context. */
   newText: string
+  /** The lines of the file the two texts start at, from 1; without them only a file without prior content is numbered. */
+  starts?: { readonly old: number; readonly new: number } | undefined
 }
 
 export interface DiffBlockProps {
@@ -41,6 +44,9 @@ export interface DiffBlockLabels extends CodeToolbarLabels {
   copy: string
   copied: string
 }
+
+/** A text that is all there is of its file. */
+const WHOLE_FILE = { old: 1, new: 1 } as const
 
 /** Stands between two parts of a file that are not next to each other. */
 const GAP = '⋯'
@@ -120,9 +126,13 @@ function diffRows(diffs: DiffHunk[], hasPaths: boolean): DiffFence {
       if (hasPaths) rows.push({ kind: 'path', marker: '', body: '', raw: diff.path, file })
     }
     previousPath = diff.path
+    const starts = diff.starts ?? (diff.oldText === null ? WHOLE_FILE : undefined)
     for (const [index, hunk] of fragmentHunks(diff).entries()) {
       if (index > 0) pushGap(file)
-      for (const line of hunk.lines) rows.push(contentRow(line, file))
+      const next = starts === undefined
+        ? undefined
+        : { old: starts.old + hunk.oldStart - 1, new: starts.new + hunk.newStart - 1 }
+      for (const line of hunk.lines) rows.push(numberedRow(contentRow(line, file), next))
     }
   }
   return { rows, languages }
@@ -166,10 +176,13 @@ export function DiffBlock({ diffs, labels, maxLines = CODE_MAX_LINES, compact = 
   }, [diffs, compact])
   const { rows } = diff
   const highlighting = useViewportHighlighting(rootRef, 'diff')
+  const look = useCodeLook()
+  const theme = useCodeTheme()
   const loaded = useSyncExternalStore(subscribeGrammarLoaded, grammarLoadCount, grammarLoadCount)
-  const tokens = useMemo(() => highlighting ? diffFenceTokens(diff) : undefined, [diff, highlighting, loaded])
-  const [wrapped, setWrapped] = useState(false)
-  const onWrap = useCallback(() => { setWrapped(value => !value) }, [])
+  const tokens = useMemo(() => highlighting ? diffFenceTokens(diff, theme.theme) : undefined, [diff, highlighting, theme, loaded])
+  const [ownWrap, setOwnWrap] = useState<boolean>()
+  const wrapped = ownWrap ?? look.wrap
+  const onWrap = useCallback(() => { setOwnWrap(!wrapped) }, [wrapped])
   const text = useMemo(() => rows.map(row => row.raw).join('\n'), [rows])
   const fold = useCodeFold(rootRef, text, rows.length, false, maxLines)
   const [firstLanguage] = diff.languages.values()
@@ -177,10 +190,11 @@ export function DiffBlock({ diffs, labels, maxLines = CODE_MAX_LINES, compact = 
 
   if (rows.length === 0) return null
 
+  const numberWidth = look.lineNumbers && !compact ? diffNumberWidth(rows) : undefined
   const lines = foldedLines(fold, rows.length, labels,
-    (start, end) => <DiffLines rows={rows.slice(start, end)} first={start} tokens={tokens} />)
+    (start, end) => <DiffLines rows={rows.slice(start, end)} first={start} tokens={tokens} numberWidth={numberWidth} />)
   if (compact) {
-    return <div ref={rootRef} className={clsx(css.compact, className)} data-diff="" data-code-wrap>{lines}</div>
+    return <div ref={rootRef} className={clsx(css.compact, className)} style={codeSurfaceStyle(theme)} data-diff="" data-code-wrap>{lines}</div>
   }
   return (
     <CodeFrame

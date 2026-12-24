@@ -244,7 +244,7 @@
   padding-inline-start: 8px;
   color: var(--dsw-alias-label-secondary);
   font-weight: 400;
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
 }
 
 .gear {
@@ -324,8 +324,8 @@
   margin: 0;
   overflow: hidden;
   font-weight: 600;
-  font-size: 24px;
-  line-height: 32px;
+  font-size: calc(24px + var(--oa-shell-font-delta));
+  line-height: calc(32px + var(--oa-shell-font-delta));
   letter-spacing: -.025em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -340,7 +340,7 @@
   padding: 0;
   list-style: none;
   color: var(--dsw-alias-label-secondary);
-  font-size: 14px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
   white-space: nowrap;
 }
 

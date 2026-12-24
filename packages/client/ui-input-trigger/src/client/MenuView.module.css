@@ -59,8 +59,8 @@
   border-radius: var(--dsw-radius-md);
   background: transparent;
   cursor: pointer;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
   color: var(--dsw-alias-label-primary);
   text-align: left;
 }
@@ -76,9 +76,9 @@
   min-height: 23px;
   padding: 5px 8px 2px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
+  font-size: calc(11px + var(--oa-shell-font-delta));
   font-weight: 500;
-  line-height: 16px;
+  line-height: calc(16px + var(--oa-shell-font-delta));
 }
 
 .sectionTitle:not(:first-child) {
@@ -117,8 +117,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(18px + var(--oa-shell-font-delta));
 }
 
 /* Right-aligned so every description ends at the same edge and the titles
@@ -131,8 +131,8 @@
   white-space: nowrap;
   text-align: right;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(18px + var(--oa-shell-font-delta));
 }
 
 /* Trailing seat on drillable rows (directories): the Tab keycap hint plus the
@@ -151,8 +151,8 @@
 .drillHintText {
   display: none;
   color: var(--dsw-alias-label-caption);
-  font-size: 10px;
-  line-height: 16px;
+  font-size: calc(10px + var(--oa-shell-font-delta));
+  line-height: calc(16px + var(--oa-shell-font-delta));
   white-space: nowrap;
 }
 
@@ -163,8 +163,8 @@
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-caption);
   font-family: inherit;
-  font-size: 10px;
-  line-height: 16px;
+  font-size: calc(10px + var(--oa-shell-font-delta));
+  line-height: calc(16px + var(--oa-shell-font-delta));
 }
 
 .item.active .drillHintText,
@@ -195,8 +195,8 @@
  * padding aligned with items (mirrors ui-primitives Menu .label). */
 .groupTitle {
   padding: 6px 8px;
-  font-size: 11px;
-  line-height: 15px;
+  font-size: calc(11px + var(--oa-shell-font-delta));
+  line-height: calc(15px + var(--oa-shell-font-delta));
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -253,8 +253,8 @@
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
   font-family: inherit;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: calc(11px + var(--oa-shell-font-delta));
+  line-height: calc(16px + var(--oa-shell-font-delta));
   text-overflow: ellipsis;
   white-space: nowrap;
 }

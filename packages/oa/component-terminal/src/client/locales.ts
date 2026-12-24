@@ -14,6 +14,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 
 /** The words of the terminal status line, the missing terminal and the refusals; the key-set source of truth. */
 const statusWords = {
+  'settings.codeFontFamily': '终端字体',
+  'settings.codeFontSize': '终端字号',
   kind: '终端',
   new: '新建终端',
   loading: '正在读取终端环境…',
@@ -49,6 +51,8 @@ export const zh = statusWords
 
 /** English dictionary. */
 export const en = {
+  'settings.codeFontFamily': 'Terminal font',
+  'settings.codeFontSize': 'Terminal size',
   kind: 'Terminal',
   new: 'New terminal',
   loading: 'Reading terminal environment…',
@@ -81,6 +85,8 @@ export const en = {
 
 /** Japanese dictionary. */
 export const ja = {
+  'settings.codeFontFamily': 'ターミナルのフォント',
+  'settings.codeFontSize': 'ターミナルの文字サイズ',
   kind: 'ターミナル',
   new: '新しいターミナル',
   loading: 'ターミナル環境を読み込み中…',
@@ -113,6 +119,8 @@ export const ja = {
 
 /** Spanish dictionary. */
 export const es = {
+  'settings.codeFontFamily': 'Fuente del terminal',
+  'settings.codeFontSize': 'Tamaño del terminal',
   kind: 'Terminal',
   new: 'Nueva terminal',
   loading: 'Leyendo el entorno del terminal…',
@@ -145,6 +153,8 @@ export const es = {
 
 /** French dictionary. */
 export const fr = {
+  'settings.codeFontFamily': 'Police du terminal',
+  'settings.codeFontSize': 'Taille du terminal',
   kind: 'Terminal',
   new: 'Nouveau terminal',
   loading: 'Lecture de l’environnement du terminal…',
@@ -177,6 +187,8 @@ export const fr = {
 
 /** German dictionary. */
 export const de = {
+  'settings.codeFontFamily': 'Terminalschrift',
+  'settings.codeFontSize': 'Terminalgröße',
   kind: 'Terminal',
   new: 'Neues Terminal',
   loading: 'Terminalumgebung wird gelesen…',
@@ -209,6 +221,8 @@ export const de = {
 
 /** Russian dictionary. */
 export const ru = {
+  'settings.codeFontFamily': 'Шрифт терминала',
+  'settings.codeFontSize': 'Размер шрифта терминала',
   kind: 'Терминал',
   new: 'Новый терминал',
   loading: 'Чтение среды терминала…',
@@ -241,6 +255,8 @@ export const ru = {
 
 /** Portuguese dictionary. */
 export const pt = {
+  'settings.codeFontFamily': 'Fonte do terminal',
+  'settings.codeFontSize': 'Tamanho do terminal',
   kind: 'Terminal',
   new: 'Novo terminal',
   loading: 'Lendo o ambiente do terminal…',

@@ -14,7 +14,13 @@ export const PLAN_CALL = 'oa_submitted_plan'
 export type ToolRow = Extract<PublicUpdate, { toolCallId: string }>
 
 /** One side-by-side change the diff view draws. */
-interface DiffHunk { readonly path: string; readonly oldText: string | null; readonly newText: string }
+interface DiffHunk {
+  readonly path: string
+  readonly oldText: string | null
+  readonly newText: string
+  /** The line of the file each text begins on; absent when nobody said. */
+  readonly starts?: { readonly old: number; readonly new: number } | undefined
+}
 
 /** A DSH call and, once it settled, its result. */
 export interface TranslatedCall {
@@ -39,12 +45,20 @@ export interface ToolWords {
 
 const SETTLED: ReadonlySet<ToolRow['status']> = new Set(['completed', 'failed'])
 
+/** Where a hunk begins, as in `@@ -12,3 +12,4 @@`; some agents write the `@@` alone. */
+const HUNK_START = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/u
+
+function startsOf(header: string): DiffHunk['starts'] {
+  const [, before, after] = HUNK_START.exec(header) ?? []
+  return before === undefined || after === undefined ? undefined : { old: Number(before), new: Number(after) }
+}
+
 /** Rebuild the two texts of a unified diff's hunks; the views compute the changed lines from them again. */
 function hunksOf(path: string, diff: string): DiffHunk[] {
-  const hunks: { before: string[]; after: string[] }[] = []
+  const hunks: { before: string[]; after: string[]; starts: DiffHunk['starts'] }[] = []
   for (const line of diff.split('\n')) {
     if (line.startsWith('@@')) {
-      hunks.push({ before: [], after: [] })
+      hunks.push({ before: [], after: [], starts: startsOf(line) })
       continue
     }
     const hunk = hunks.at(-1)
@@ -54,7 +68,9 @@ function hunksOf(path: string, diff: string): DiffHunk[] {
     if (!line.startsWith('+')) hunk.before.push(text)
     if (!line.startsWith('-')) hunk.after.push(text)
   }
-  return hunks.map(({ before, after }) => ({ path, oldText: before.join('\n'), newText: after.join('\n') }))
+  return hunks.map(({ before, after, starts }) => ({
+    path, oldText: before.join('\n'), newText: after.join('\n'), ...starts === undefined ? {} : { starts },
+  }))
 }
 
 /**

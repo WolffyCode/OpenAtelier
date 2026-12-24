@@ -1,6 +1,7 @@
 /** Theme preferences stored in the Host user-settings document. */
 
 import z from '@deepseek-ai/schemastery'
+import { CODE_THEMES, DEFAULT_CODE_LOOK, type CodeThemeId } from '@deepseek-ai/dsh-util-code-language'
 
 /** Built-in preferences accepted at the registry and settings boundaries. */
 export const THEME_PREFERENCES = ['light', 'dark', 'system'] as const
@@ -32,11 +33,17 @@ export const FONT_SIZE_MAX = 22
 /** Content font size when the user-settings document has no override (px). */
 export const DEFAULT_FONT_SIZE = 14
 
-/** Independently configurable font roles. */
-export const FONT_ROLES = ['text', 'code', 'terminal'] as const
+/** Roles with a font list of their own. */
+export const FONT_ROLES = ['text', 'code'] as const
 
-/** One configurable font role: interface text, code, or the sidebar terminal. */
+/** One role with a font list: interface and body text, or code. */
 export type FontRole = typeof FONT_ROLES[number]
+
+/** Roles with a font size of their own. */
+export const FONT_SIZE_ROLES = ['interface', 'text', 'code'] as const
+
+/** One role with a font size: the interface around the content, body text, or code. */
+export type FontSizeRole = typeof FONT_SIZE_ROLES[number]
 
 /** Settings field, body variable, and accepted integer px range of one role's font size. */
 export interface FontSizeSpec {
@@ -53,30 +60,56 @@ export interface FontSizeSpec {
 }
 
 /**
- * Font sizes by role. `text` is the conversation content size; `code` is the
- * code-block size (inline code stays 1px larger); `terminal` is the sidebar
- * terminal cell font size.
+ * Font sizes by role. `interface` is the size of buttons, lists and menus; `text` is the conversation content size;
+ * `code` is the size of code, files, changes and the terminal (inline code stays 1px larger).
  */
 export const FONT_SIZE_SPECS = {
+  interface: { field: 'interfaceFontSize', variable: '--oa-shell-font-size', min: 11, max: 18, default: 13 },
   text: { field: FONT_SIZE_FIELD, variable: '--dsh-content-font-size', min: FONT_SIZE_MIN, max: FONT_SIZE_MAX, default: DEFAULT_FONT_SIZE },
-  code: { field: 'codeFontSize', variable: '--dsh-code-font-size', min: 10, max: 16, default: 11 },
-  terminal: { field: 'terminalFontSize', variable: '--dsh-terminal-font-size', min: 10, max: 20, default: 13 },
-} as const satisfies Record<FontRole, FontSizeSpec>
+  code: { field: 'codeFontSize', variable: '--dsh-code-font-size', min: 10, max: 20, default: 12 },
+} as const satisfies Record<FontSizeRole, FontSizeSpec>
 
 /** Integer px font sizes by role. */
-export type FontSizes = Readonly<Record<FontRole, number>>
+export type FontSizes = Readonly<Record<FontSizeRole, number>>
 
 /** Default font sizes by role. */
 export const DEFAULT_FONT_SIZES: FontSizes = Object.freeze({
-  text: FONT_SIZE_SPECS.text.default, code: FONT_SIZE_SPECS.code.default, terminal: FONT_SIZE_SPECS.terminal.default,
+  interface: FONT_SIZE_SPECS.interface.default, text: FONT_SIZE_SPECS.text.default, code: FONT_SIZE_SPECS.code.default,
 })
 
 /** Settings field carrying each role's font-family list. */
 export const FONT_FAMILY_FIELDS = {
   text: 'textFontFamily',
   code: 'codeFontFamily',
-  terminal: 'terminalFontFamily',
 } as const satisfies Record<FontRole, string>
+
+/** Settings field carrying what single components set for themselves. */
+export const OVERRIDES_FIELD = 'overrides'
+
+/**
+ * What a component takes from the public settings unless it sets a value of its own, by item. The interface theme, font
+ * and size are not among them: they are the whole window's.
+ */
+export interface InheritedValues {
+  /** Body text size in px. */
+  textFontSize: number
+  /** Theme code is highlighted in. */
+  codeTheme: CodeThemeId
+  /** Normalized font list of code; `''` selects the built-in stack. */
+  codeFontFamily: string
+  /** Code size in px. */
+  codeFontSize: number
+  /** Whether lines of code and of changes carry their number. */
+  codeLineNumbers: boolean
+  /** Whether long lines of code wrap until the reader switches a block. */
+  codeWrap: boolean
+}
+
+/** One item a component can take from the public settings or set for itself. */
+export type InheritedItem = keyof InheritedValues
+
+/** Values single components set for themselves, by component id; an item that is absent follows the public one. */
+export type AppearanceOverrides = Readonly<Record<string, Readonly<Partial<InheritedValues>>>>
 
 /**
  * Body variable carrying one role's normalized font list; the token sheet
@@ -99,16 +132,22 @@ export interface ThemeSettings {
   allowedPreferences: ThemePreference[]
   /** Conversation content font size in px (integer within {@link FONT_SIZE_MIN}..{@link FONT_SIZE_MAX}). */
   fontSize: number
-  /** Code-block font size in px (integer within the {@link FONT_SIZE_SPECS} `code` range). */
+  /** Size of buttons, lists and menus in px (integer within the {@link FONT_SIZE_SPECS} `interface` range). */
+  interfaceFontSize: number
+  /** Code font size in px (integer within the {@link FONT_SIZE_SPECS} `code` range). */
   codeFontSize: number
-  /** Sidebar terminal font size in px (integer within the {@link FONT_SIZE_SPECS} `terminal` range). */
-  terminalFontSize: number
   /** Interface and body text fonts placed before the built-in stack; `''` keeps the built-in stack. */
   textFontFamily: string
   /** Code fonts placed before the built-in code stack; `''` keeps the built-in stack. */
   codeFontFamily: string
-  /** Sidebar terminal fonts placed before the built-in terminal stack; `''` keeps the built-in stack. */
-  terminalFontFamily: string
+  /** The theme code is highlighted in. */
+  codeTheme: CodeThemeId
+  /** Whether lines of code and of changes carry their number. */
+  codeLineNumbers: boolean
+  /** Whether long lines of code wrap until the reader switches a block. */
+  codeWrap: boolean
+  /** What single components set for themselves; only what was set is stored. */
+  overrides: AppearanceOverrides
 }
 
 /**
@@ -160,7 +199,7 @@ export function offeredPreferences(base: unknown): readonly ThemePreference[] {
  * @returns integer px sizes by role.
  */
 export function sectionFontSizes(section: ThemeSettings): FontSizes {
-  return Object.freeze({ text: section.fontSize, code: section.codeFontSize, terminal: section.terminalFontSize })
+  return Object.freeze({ interface: section.interfaceFontSize, text: section.fontSize, code: section.codeFontSize })
 }
 
 /**
@@ -169,9 +208,33 @@ export function sectionFontSizes(section: ThemeSettings): FontSizes {
  * @param px - candidate size.
  * @returns true for an integer within the role's range.
  */
-export function isFontSize(role: FontRole, px: number): boolean {
+export function isFontSize(role: FontSizeRole, px: number): boolean {
   const spec = FONT_SIZE_SPECS[role]
   return Number.isInteger(px) && px >= spec.min && px <= spec.max
+}
+
+/**
+ * One of the code themes.
+ * @returns the validated schema.
+ */
+export function codeThemeSchema(): z<CodeThemeId> {
+  return z.union(CODE_THEMES.map(({ id }) => id)).default(DEFAULT_CODE_LOOK.theme)
+}
+
+/**
+ * What components set for themselves, by component id. Items have no defaults, so an absent one stays absent.
+ * @returns the validated schema.
+ */
+export function overridesSchema(): z<AppearanceOverrides> {
+  const { text, code } = FONT_SIZE_SPECS
+  return z.dict(z.object({
+    textFontSize: z.number().step(1).min(text.min).max(text.max),
+    codeTheme: z.union(CODE_THEMES.map(({ id }) => id)),
+    codeFontFamily: z.string(),
+    codeFontSize: z.number().step(1).min(code.min).max(code.max),
+    codeLineNumbers: z.boolean(),
+    codeWrap: z.boolean(),
+  })).default({})
 }
 
 /** Durable theme schema; also the wire envelope the browser scope validates against. */
@@ -179,11 +242,14 @@ export const ThemeSettingsSchema: z<ThemeSettings> = z.object({
   [THEME_PREFERENCE_FIELD]: z.union([...THEME_PREFERENCES]).default(DEFAULT_PREFERENCE),
   [ALLOWED_PREFERENCES_FIELD]: allowedPreferencesSchema(),
   [FONT_SIZE_FIELD]: fontSizeSchema(FONT_SIZE_SPECS.text),
+  [FONT_SIZE_SPECS.interface.field]: fontSizeSchema(FONT_SIZE_SPECS.interface),
   [FONT_SIZE_SPECS.code.field]: fontSizeSchema(FONT_SIZE_SPECS.code),
-  [FONT_SIZE_SPECS.terminal.field]: fontSizeSchema(FONT_SIZE_SPECS.terminal),
   [FONT_FAMILY_FIELDS.text]: z.string().default(''),
   [FONT_FAMILY_FIELDS.code]: z.string().default(''),
-  [FONT_FAMILY_FIELDS.terminal]: z.string().default(''),
+  codeTheme: codeThemeSchema(),
+  codeLineNumbers: z.boolean().default(DEFAULT_CODE_LOOK.lineNumbers),
+  codeWrap: z.boolean().default(DEFAULT_CODE_LOOK.wrap),
+  [OVERRIDES_FIELD]: overridesSchema(),
 })
 
 /** CSS Fonts generic and system family keywords, which must stay unquoted. */
@@ -206,6 +272,15 @@ export function normalizeFontFamily(value: string): string {
     .filter(name => name !== '')
     .map(name => GENERIC_FAMILIES.has(name.toLowerCase()) ? name : `"${name}"`)
     .join(', ')
+}
+
+/**
+ * Whether a value names one of the code themes.
+ * @param value - candidate id.
+ * @returns true for an id of `CODE_THEMES`.
+ */
+export function isCodeTheme(value: unknown): value is CodeThemeId {
+  return CODE_THEMES.some(({ id }) => id === value)
 }
 
 /**

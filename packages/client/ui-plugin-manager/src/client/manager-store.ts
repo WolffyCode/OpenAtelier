@@ -881,7 +881,11 @@ export class PluginManagerController {
       uninstall: (packageName) => {
         this.pendingConfirm = () => this.run(packageName, { packageName, action: 'uninstall' }, async () => {
           this.ctx.get('productAnalytics')?.track('confirm_uninstall_plugin', { plugin_name: packageName })
-          this.applied(await this.ctx.remote.pluginManager.removeBundle(packageName), packageName)
+          const answer = await this.ctx.remote.pluginManager.removeBundle(packageName)
+          this.applied(answer, packageName)
+          const isRemoved = answer.ok && (answer.value.application === 'applied' || answer.value.application === 'restart-required')
+          // What a plugin set for itself in the appearance settings goes with it; if that is not saved, nothing reads it.
+          if (isRemoved) await this.ctx.get('appearance')?.forget(packageName)
         })
         this.patch({ confirm: { action: 'uninstall', packageName } })
       },

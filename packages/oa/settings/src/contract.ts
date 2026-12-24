@@ -4,8 +4,11 @@
  * registering `oa.settings.page` under the same id. A listed page nobody fills is blank.
  * @module @openatelier/settings/client/contract
  */
+import type { InheritedItem } from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
+import type { FontInjected, SettingsFontRowProps } from './client/FontRow.tsx'
+import type { InheritedInjected } from './client/InheritedRows.tsx'
 
 /** The slot of a page's content, keyed by the page's id. */
 export const SETTINGS_PAGE_SLOT = 'oa.settings.page'
@@ -20,7 +23,6 @@ export const SETTINGS_PAGES = {
   notices: 'notices',
   canvases: 'canvases',
   appearance: 'appearance',
-  fonts: 'appearance.fonts',
   shortcuts: 'shortcuts',
   uiPlugins: 'ui-plugins',
   uiPluginsInstalled: 'ui-plugins.installed',
@@ -28,6 +30,7 @@ export const SETTINGS_PAGES = {
   about: 'about',
   chat: 'chat',
   files: 'files',
+  terminal: 'terminal',
   chatCards: 'chat-cards',
   hostOverview: 'host-overview',
   models: 'models',
@@ -87,6 +90,22 @@ export interface SettingsMarkCount {
   readonly isBad: boolean
 }
 
+/** One row of a page, for the search. */
+export interface SettingsRowWords {
+  /** The row's `anchor`. */
+  readonly anchor: string
+  /** Its name and other words it is looked for by. */
+  readonly words: readonly string[]
+}
+
+/** The rows of a component that follow the appearance settings or are set for it alone. */
+export interface InheritedRowsProps {
+  /** The component, as it is registered at `ctx.appearance`. */
+  readonly id: string
+  /** Its rows, each under a name the component gives it. */
+  readonly rows: readonly { readonly item: InheritedItem; readonly name: string }[]
+}
+
 /** What the panel hands whoever says which host is shown. */
 export interface SettingsHostProps {
   readonly hostId: HostId
@@ -102,8 +121,9 @@ export interface SettingsPanelService {
   /**
    * Open the settings, or turn the open panel to a page.
    * @param pageId - the page; the one shown last when left out. A page not listed yet is shown once it is.
+   * @param row - the `anchor` of a row of it, which is scrolled to and lights up once.
    */
-  open(pageId?: string): void
+  open(pageId?: string, row?: string): void
   /** Close the settings, for what is under them; nothing while they are closed. */
   close(): void
   /**
@@ -118,6 +138,13 @@ export interface SettingsPanelService {
    * @returns whether it is.
    */
   hasPage(pageId: string): boolean
+  /**
+   * Say which rows a page has, so that the search finds the page by them and lights up the row it was found by.
+   * @param pageId - the page.
+   * @param rows - its rows in the interface language, read again when the language changes.
+   * @returns take them away again.
+   */
+  describeRows(pageId: string, rows: () => readonly SettingsRowWords[]): () => void
   /**
    * Put a dot on a page in the tree and on the gear: something new waits there.
    * @param pageId - the page.
@@ -146,5 +173,14 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     'oa.settings.foot': { kind: 'keyed'; scope: 'root'; owner: Record<never, never> }
     /** Which host the pages of the `host` group are about, in the row that heads the group. */
     'oa.settings.host': { kind: 'single'; scope: 'root'; owner: SettingsHostProps }
+  }
+  interface SlotFactoryMap {
+    /**
+     * The card of what a component takes from the appearance settings: following them, setting it for the component alone
+     * and following again, what was not saved and a lost connection included. Its rows have their item as `anchor`.
+     */
+    'oa.settings.inherited': { scope: 'root'; props: InheritedRowsProps; locale: 'oaSettings'; inject: InheritedInjected }
+    /** A row that picks a font: from the list of this computer, or by writing its name. */
+    'oa.settings.font': { scope: 'root'; props: SettingsFontRowProps; locale: 'oaSettings'; inject: FontInjected }
   }
 }

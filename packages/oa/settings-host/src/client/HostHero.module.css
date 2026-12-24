@@ -7,7 +7,7 @@
   padding: 24px;
   border-radius: 16px;
   background: radial-gradient(70% 150% at 8% 0, color-mix(in srgb, var(--host-color) 30%, transparent), transparent), var(--oa-bg-group);
-  font-size: 14px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
 }
 
 .hero > .words {
@@ -27,8 +27,8 @@
   overflow: hidden;
   overflow-wrap: anywhere;
   font-weight: 650;
-  font-size: 22px;
-  line-height: 30px;
+  font-size: calc(22px + var(--oa-shell-font-delta));
+  line-height: calc(30px + var(--oa-shell-font-delta));
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -57,7 +57,7 @@
   color: inherit;
   font: inherit;
   font-weight: 600;
-  font-size: 20px;
+  font-size: calc(20px + var(--oa-shell-font-delta));
 }
 
 /* The field's own edge shows the focus. */
@@ -89,8 +89,8 @@
 .words p {
   margin: 4px 0 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
 }
 
 .bad {

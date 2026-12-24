@@ -986,8 +986,8 @@
 }
 
 /* The repeat interval and the month day sit in the settings font-size stepper
-   pill (ui-theme FontSizeRow.module.css `.stepper`): a 36px 18px-radius
-   module-fill pill whose right-edge arrow column shows on hover or focus. */
+   pill: a 36px 18px-radius module-fill pill whose right-edge arrow column
+   shows on hover or focus. */
 .ruleIntervalStepper {
   position: relative;
   display: inline-flex;
