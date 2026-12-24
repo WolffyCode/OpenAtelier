@@ -7,6 +7,7 @@ import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ShortcutCatalogEntry, ShortcutCommand, ShortcutCommandId, ShortcutGesture } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { HostEntry, HostId } from '@openatelier/hosts/client/contract'
+import { PluginIconRegistry } from '@openatelier/ui-brand/client/plugin-icons'
 import { SETTINGS_PAGES } from '../src/contract.ts'
 import { apply, inject } from '../src/client/index.ts'
 
@@ -30,6 +31,7 @@ async function mountPanel(allowed = true) {
   const { ctx, slots } = runtime
   const locale = new LocaleRuntime(ctx)
   ctx.provide('locale', locale)
+  ctx.provide('pluginIcons', new PluginIconRegistry())
   slots.installLocale(locale)
   const unregister = vi.fn()
   const register = vi.fn((_command: ShortcutCommand) => unregister)
@@ -198,7 +200,7 @@ it('finds a page by its name, and lets Escape clear the search before it closes'
 it('draws the page a plugin lists and fills, with the host shown and the way to close', async () => {
   const { ctx, runtime } = await mountPanel()
   act(() => {
-    ctx.settingsPanel.registerPage({ id: 'fixture', group: 'components', icon: 'g-note', label: () => 'Fixture' })
+    ctx.settingsPanel.registerPage({ id: 'fixture', group: 'components', look: { icon: 'g-note' }, label: () => 'Fixture' })
     runtime.slots.register({ name: 'oa.settings.page', key: 'fixture' }, ({ hostId, close }) => <button onClick={close}>{hostId}</button>)
     ctx.settingsPanel.open('fixture')
   })

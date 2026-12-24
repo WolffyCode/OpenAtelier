@@ -19,7 +19,7 @@ import type { ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import { SETTINGS_PAGES, SETTINGS_PAGE_SLOT } from '@openatelier/settings/client/contract'
 import {
   CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, KIND_MENU_ICON, type CanvasService,
-  type CardId, type LinkItem,
+  type CardId,
 } from '../contract.ts'
 import type { AreaSize } from '../layout/world.ts'
 import { CANVASES_SERVICE, CANVAS_LIST_COMMANDS, type CanvasesService } from '../canvases-contract.ts'
@@ -58,7 +58,7 @@ import { resolvePageCommand, type PageCommandReasons } from './page-commands.ts'
 import { pointerGestures } from './pointer-gestures.ts'
 import { componentInfoFactory, componentStartingFactory } from './occurrences.ts'
 import { gridType } from './grid-kind.ts'
-import { TypeRegistry } from './registry.ts'
+import { TypeRegistry, type ShownLinkItem } from './registry.ts'
 import { StageController } from './stage.ts'
 import { CanvasButton, CanvasMenu } from './ui/CanvasMenu.tsx'
 import { CanvasNamingCard } from './ui/CanvasNaming.tsx'
@@ -119,6 +119,7 @@ function serviceOf(model: CanvasModel, stage: Pick<StageController, 'fileDrops'>
     currentCanvas: model.currentCanvas,
     placesOf: request => model.placesOf(request),
     kindOf: kind => model.kindOf(kind),
+    countCardsOf: pluginId => model.countCardsOf(pluginId),
     titleOf: componentId => model.titleOf(componentId),
     cardNameOf: cardId => model.cardNameOf(cardId),
     sightOf: cardId => model.sightOf(cardId),
@@ -256,7 +257,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const cameraSource = CameraStore.source()
   const hints = new GestureHints(environment.storage, ctx.toasts, t)
   const foreground = windowForeground(environment.window)
-  const registry = new TypeRegistry()
+  const registry = new TypeRegistry(ctx.pluginIcons)
   // The canvas shown's mode and range (S14): the camera and the cards keep inside it.
   const range = new CanvasRange({
     records, canvas: canvases.current, area, insets: ctx.barInsets,
@@ -314,7 +315,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const headKeys = derived([shortcutCatalog], () => ({ maximize: keysOf(MAXIMIZE_COMMAND), close: keysOf(CLOSE_CARD_COMMAND) }))
   const isSameKeys = (left: readonly string[], right: readonly string[]) => left.join(' ') === right.join(' ')
   const commandKeys = (command: ShortcutCommandId) => derived([shortcutCatalog], () => keysOf(command), isSameKeys)
-  const linkClassNames = (items: readonly LinkItem[]) => items
+  const linkClassNames = (items: readonly ShownLinkItem[]) => items
     .map(item => item.label())
     .join(t('close.classSeparator'))
   // The zoom chip is the canvas's own button on a bar; where the bars draw it, the shell says (审查 2.4, 5.3).

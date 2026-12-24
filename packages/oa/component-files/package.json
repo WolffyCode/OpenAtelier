@@ -24,6 +24,14 @@
       "types": "./lib/types/types.d.ts",
       "default": "./lib/types/types.js"
     },
+    "./host/test-run": {
+      "types": "./lib/types/host/test-run.d.ts",
+      "default": "./lib/types/host/test-run.js"
+    },
+    "./host/trash": {
+      "types": "./lib/types/host/trash.d.ts",
+      "default": "./lib/types/host/trash.js"
+    },
     "./host/mac-script": {
       "types": "./lib/types/host/mac-script.d.ts",
       "default": "./lib/types/host/mac-script.js"

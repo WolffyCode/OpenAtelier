@@ -6,6 +6,7 @@ import type { HostEntry, HostId } from '@openatelier/hosts/client/contract'
 import { SETTINGS_PAGES } from '../src/contract.ts'
 import { zh, type SettingsLocaleKey } from '../src/client/locales.ts'
 import { builtInPages } from '../src/client/pages.ts'
+import { PluginIconRegistry } from '@openatelier/ui-brand/client/plugin-icons'
 import { SettingsModel } from '../src/client/settings-model.ts'
 
 const words = (key: SettingsLocaleKey): string => zh[key]
@@ -14,7 +15,7 @@ function makeModel(stored: unknown = []) {
   const folded = createSnapshotStore<unknown>(stored)
   const ownHostId = brandString<HostId>('mac')
   const hosts = createSnapshotStore<readonly HostEntry[]>([])
-  const model = new SettingsModel({ hosts, ownHostId, groupLabel: group => words(`group.${group}`), folded })
+  const model = new SettingsModel({ hosts, ownHostId, groupLabel: group => words(`group.${group}`), folded, icons: new PluginIconRegistry() })
   for (const page of builtInPages(words)) model.register(page)
   const view = () => model.view.getSnapshot()
   /** The tree as it is read: each name behind as many dots as its level is deep. */
@@ -26,7 +27,7 @@ function makeModel(stored: unknown = []) {
 const SYSTEM = ['系统', '·通用', '·通知', '·画布设计', '·外观', '·快捷键', '·界面插件', '··已安装', '··插件市场', '·关于']
 /** The same with 界面插件 folded. */
 const SYSTEM_FOLDED = SYSTEM.filter(row => !row.startsWith('··'))
-const COMPONENTS = ['组件', '·对话', '·目录树', '·终端', '·对话组件']
+const COMPONENTS = ['组件', '·对话', '·目录树', '·终端']
 const HOST = ['主机', '·概览', '·模型和 CLI', '·agent 插件', '··已安装', '··插件市场']
 
 it('lists the three groups unfolded and starts on the general page', () => {
@@ -44,7 +45,8 @@ it('says the way to each page', () => {
     return view().path.map(step => step.pageId === undefined ? `(${step.label})` : step.label)
   }
   expect(shown(SETTINGS_PAGES.appearance)).toEqual(['(系统)', '外观'])
-  expect(shown(SETTINGS_PAGES.uiPluginsMarket)).toEqual(['(系统)', '(界面插件)', '插件市场'])
+  // Its two pages are turned with tabs of their own, so the way ends above them.
+  expect(shown(SETTINGS_PAGES.uiPluginsMarket)).toEqual(['(系统)', '(界面插件)'])
   expect(shown(SETTINGS_PAGES.files)).toEqual(['(组件)', '目录树'])
   expect(shown(SETTINGS_PAGES.agentPluginsMarket)).toEqual(['(主机)', '(agent 插件)', '插件市场'])
 })
@@ -105,7 +107,7 @@ it('finds names in folded groups with what they are under, and lists all again o
 
 it('lists the page of a plugin while it is registered, and turns to the first page when the one shown leaves', () => {
   const { model, tree, view } = makeModel()
-  const release = model.register({ id: 'fixture.browser', group: 'components', icon: 'g-globe', label: () => '浏览器', order: 1000 })
+  const release = model.register({ id: 'fixture.browser', group: 'components', look: { icon: 'g-globe' }, label: () => '浏览器', order: 1000 })
   const releaseUnder = model.register({ id: 'fixture.browser.data', parent: 'fixture.browser', label: () => '网站数据' })
   expect(tree()).toEqual([...SYSTEM, ...COMPONENTS, '·浏览器', '··网站数据', ...HOST])
   model.open('fixture.browser.data')
@@ -120,7 +122,7 @@ it('shows a page asked for before it is listed once it is, and refuses a second 
   const { model, view } = makeModel()
   model.open('fixture.late')
   expect(view().pageId).toBe('general')
-  const page = { id: 'fixture.late', group: 'components', icon: 'g-note', label: () => 'Late' } as const
+  const page = { id: 'fixture.late', group: 'components', look: { icon: 'g-note' }, label: () => 'Late' } as const
   model.register(page)
   expect(view().pageId).toBe('fixture.late')
   expect(() => model.register(page)).toThrow(expect.objectContaining({ code: 'OA_SETTINGS_PAGE_EXISTS' }))

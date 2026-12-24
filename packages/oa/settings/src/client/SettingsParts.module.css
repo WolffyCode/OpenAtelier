@@ -375,6 +375,18 @@
   color: var(--oa-fg-on-accent);
 }
 
+.button[data-soft] {
+  border-color: transparent;
+  background: var(--oa-accent-soft);
+  color: var(--dsw-specific-request-label);
+}
+
+.button[data-danger] {
+  border-color: var(--oa-danger-fill);
+  background: var(--oa-danger-fill);
+  color: var(--oa-fg-on-accent);
+}
+
 .button:focus-visible {
   outline-offset: 2px;
 }
@@ -508,7 +520,7 @@
     border-color: var(--oa-border-strong);
   }
 
-  .button:hover:not(:disabled, [data-primary]) {
+  .button:hover:not(:disabled, [data-primary], [data-soft], [data-danger]) {
     border-color: var(--oa-border-strong);
     background: color-mix(in srgb, var(--oa-bg-field) 50%, transparent);
   }
@@ -516,6 +528,15 @@
   .button[data-primary]:hover:not(:disabled) {
     border-color: var(--oa-accent-fill-hover);
     background: var(--oa-accent-fill-hover);
+  }
+
+  .button[data-soft]:hover:not(:disabled) {
+    background: var(--oa-accent-soft-hover);
+  }
+
+  .button[data-danger]:hover:not(:disabled) {
+    border-color: var(--oa-danger-fill-hover);
+    background: var(--oa-danger-fill-hover);
   }
 
   .link:hover,

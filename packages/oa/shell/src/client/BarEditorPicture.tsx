@@ -13,22 +13,21 @@ const CARDS: readonly { readonly name: ShellLocaleKey; readonly place: string | 
   { name: 'picture.terminal', place: css.cardBottom, lines: [72, 48, 60] },
 ]
 
-/** What a new card offers, on the picture of a canvas nobody has put anything on yet. */
-const GRID: readonly IconName[] = ['g-chat', 'g-list', 'g-folder', 'g-term', 'g-globe']
-
 /** What the picture shows of the canvas. */
 export interface BarEditorPictureProps {
   readonly name: string
   /** Its color; undefined for the default, drawn as a new canvas. */
   readonly color: ProjectColorName | undefined
+  /** What a new card offers, on the picture of a canvas nobody has put anything on yet. */
+  readonly kinds: readonly IconName[]
   readonly t: Translate<ShellLocaleKey>
 }
 
 /**
- * @param props - the canvas's name and color, and the copy.
+ * @param props - the canvas's name and color, the kinds of cards, and the copy.
  * @returns the window buttons, the canvas button and the cards; nothing of it can be pressed.
  */
-export function BarEditorPicture({ name, color, t }: BarEditorPictureProps) {
+export function BarEditorPicture({ name, color, kinds, t }: BarEditorPictureProps) {
   return <div className={css.scene} aria-hidden="true">
     <span className={css.lights}><i /><i /><i /></span>
     <span className={css.canvas}>
@@ -39,7 +38,7 @@ export function BarEditorPicture({ name, color, t }: BarEditorPictureProps) {
       ? <div className={`${css.card} ${css.newCard}`}>
         <header>{t('picture.newCard')}</header>
         <div className={css.grid}>
-          {GRID.map(glyph => <span key={glyph}><Icon name={glyph} size={16} /></span>)}
+          {kinds.map(glyph => <span key={glyph}><Icon name={glyph} size={16} /></span>)}
         </div>
       </div>
       : CARDS.map(card => <div key={card.name} className={`${css.card} ${card.place}`}>

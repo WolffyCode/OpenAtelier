@@ -8,6 +8,10 @@ export interface SettingsButtonProps extends Omit<ButtonHTMLAttributes<HTMLButto
   readonly icon?: IconName
   /** The one thing to do here: filled. At most one in a place. */
   readonly isPrimary?: boolean
+  /** Something to do that may stand in many places at once: tinted in the main button's color, never filled. */
+  readonly isSoft?: boolean
+  /** What it does cannot be taken back. */
+  readonly isDanger?: boolean
   /** For giving it the keyboard. */
   readonly ref?: Ref<HTMLButtonElement>
 }
@@ -17,8 +21,9 @@ export interface SettingsButtonProps extends Omit<ButtonHTMLAttributes<HTMLButto
  * @param props - the button's own attributes, its icon and whether it is the main one.
  * @returns the button.
  */
-export function SettingsButton({ icon, isPrimary = false, children, ...button }: SettingsButtonProps) {
-  return <button type="button" className={css.button} data-primary={isPrimary ? '' : undefined} {...button}>
+export function SettingsButton({ icon, isPrimary = false, isSoft = false, isDanger = false, children, ...button }: SettingsButtonProps) {
+  return <button type="button" className={css.button} data-primary={isPrimary ? '' : undefined} data-soft={isSoft ? '' : undefined}
+    data-danger={isDanger ? '' : undefined} {...button}>
     {icon !== undefined && <Icon name={icon} size={16} />}{children}
   </button>
 }

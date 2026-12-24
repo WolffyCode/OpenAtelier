@@ -13,6 +13,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@openatelier/component-files/remote'
 import remote from '@openatelier/file-picker/remote'
 import type {} from '@openatelier/hosts/client/contract'
+import { declarePluginIcon } from '@openatelier/ui-brand/client/plugin-icons'
 import { FILE_PICKER_SERVICE } from '../contract.ts'
 import { capsOf, pickerKeyFor, type DialogControls, type PickerKeyName } from './keys.ts'
 import { dictionaries } from './locales.ts'
@@ -25,6 +26,9 @@ import { PICKER_MODAL } from './view/PickerDialog.tsx'
 
 /** The copy namespace of the picker. */
 const LOCALE = 'oaFilePicker'
+
+/** The plugin's package name, under which it gives its icon. */
+const PLUGIN = '@openatelier/file-picker'
 
 /** Services required to be asked and to mount the Host half. */
 export const inject = ['slots', 'locale', 'contextMenus', 'shortcuts', 'remote', 'hosts']
@@ -95,6 +99,7 @@ function offer(ctx: Context): void {
  * @param ctx - browser plugin scope.
  */
 export function apply(ctx: Context): void {
+  declarePluginIcon(ctx, PLUGIN, { glyph: 'lucide/folder-open', color: 'graphite' })
   ctx.effect(() => ctx.locale.register(LOCALE, dictionaries), 'file-picker: locale')
   ctx.effect(() => {
     const mounting = ctx.remote.$mount(remote)

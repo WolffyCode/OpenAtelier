@@ -9,9 +9,11 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import type { HostEntry, HostId } from '@openatelier/hosts/client/contract'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
+import type { PaletteName } from '@openatelier/ui-brand/client/palette'
+import type { PluginIcons } from '@openatelier/ui-brand/client/plugin-icons'
 import {
-  SETTINGS_GROUPS, SETTINGS_PAGES, type SettingsGroup, type SettingsPage, type SettingsRowWords, type SettingsSubPage,
-  type SettingsTopPage,
+  SETTINGS_GROUPS, SETTINGS_PAGES, type SettingsGroup, type SettingsMarkCount, type SettingsPage, type SettingsRowWords,
+  type SettingsSubPage, type SettingsTopPage,
 } from '../contract.ts'
 import { OA_SETTINGS_PAGE_EXISTS } from './error-codes.ts'
 
@@ -27,6 +29,8 @@ export interface SettingsRow {
   readonly level: 1 | 2 | 3
   readonly label: string
   readonly icon?: IconName
+  /** The icon's color, of a plugin's page. */
+  readonly iconColor?: PaletteName
   /** Whether what is under it shows; undefined with nothing under it. */
   readonly isExpanded?: boolean
   /** It is the page shown, or the closest row to it while that one is folded away. */
@@ -37,6 +41,8 @@ export interface SettingsRow {
   readonly isFound: boolean
   /** What waits on the page; undefined for nothing. */
   readonly mark?: string
+  /** How much of it, when that is counted. */
+  readonly markCount?: SettingsMarkCount
 }
 
 /** One step of the path over a page. */
@@ -55,6 +61,8 @@ export interface SettingsView {
   readonly rows: readonly SettingsRow[]
   /** From the group down to the page shown. */
   readonly path: readonly SettingsPathStep[]
+  /** The page shown is not right under its group: the way to it stands over it, else its name. */
+  readonly isUnderPage: boolean
   readonly pageId: string
   readonly hostId: HostId
   /** The row the page was opened for; a new object each time. */
@@ -72,6 +80,8 @@ export interface SettingsModelOptions {
   readonly groupLabel: (group: SettingsGroup) => string
   /** The keys of the folded rows, as this computer keeps them; anything but a list of strings folds nothing. */
   readonly folded: SnapshotStore<unknown>
+  /** The icons of the plugins that have pages. */
+  readonly icons: PluginIcons
 }
 
 const groupKey = (group: SettingsGroup): string => `group/${group}`
@@ -91,7 +101,7 @@ export class SettingsModel {
   readonly view: HostObservable<SettingsView>
   private readonly shown: SnapshotStore<SettingsView>
   private readonly pages = new Map<string, SettingsPage>()
-  private readonly marks = new Map<string, () => string>()
+  private readonly marks = new Map<string, { readonly label: () => string; readonly count?: SettingsMarkCount }>()
   private readonly rowWords = new Map<string, () => readonly SettingsRowWords[]>()
   private askedRow: { readonly anchor: string } | undefined
   private isOpen = false
@@ -123,16 +133,27 @@ export class SettingsModel {
   }
 
   /**
+   * Whether a page is listed.
+   * @param pageId - the page.
+   * @returns whether it is.
+   */
+  has(pageId: string): boolean {
+    return this.pages.has(pageId)
+  }
+
+  /**
    * Put a dot on a page and on the gear.
    * @param pageId - the page; a later mark takes the place of an earlier one.
    * @param label - what waits there.
+   * @param count - how many of it there are.
    * @returns take it away again.
    */
-  mark(pageId: string, label: () => string): () => void {
-    this.marks.set(pageId, label)
+  mark(pageId: string, label: () => string, count?: SettingsMarkCount): () => void {
+    const mark = { label, ...count === undefined ? {} : { count } }
+    this.marks.set(pageId, mark)
     this.refresh()
     return () => {
-      if (this.marks.get(pageId) !== label) return
+      if (this.marks.get(pageId) !== mark) return
       this.marks.delete(pageId)
       this.refresh()
     }
@@ -257,9 +278,16 @@ export class SettingsModel {
     return this.childrenOf(page.id)[0] ?? page
   }
 
-  private markOf(pageId: string): Pick<SettingsRow, 'mark'> {
+  private markOf(pageId: string): Pick<SettingsRow, 'mark' | 'markCount'> {
     const mark = this.marks.get(pageId)
-    return mark === undefined ? {} : { mark: mark() }
+    if (mark === undefined) return {}
+    return { mark: mark.label(), ...mark.count === undefined ? {} : { markCount: mark.count } }
+  }
+
+  private lookOf({ look }: SettingsTopPage): Pick<SettingsRow, 'icon' | 'iconColor'> {
+    if ('icon' in look) return look
+    const { glyph, color } = this.options.icons.of(look.plugin)
+    return { icon: glyph, iconColor: color }
   }
 
   private shownHostId(): HostId {
@@ -270,7 +298,7 @@ export class SettingsModel {
   private draw(): SettingsView {
     const current = this.currentPage()
     const top = current === undefined ? undefined : this.topOf(current)
-    const [marked] = this.marks.keys()
+    const [waiting] = this.marks.values()
     return {
       isOpen: this.isOpen,
       query: this.query,
@@ -278,15 +306,16 @@ export class SettingsModel {
       path: current === undefined || top === undefined ? [] : this.path(current, top),
       pageId: current?.id ?? this.pageId,
       hostId: this.shownHostId(),
+      isUnderPage: current?.parent !== undefined,
+      ...waiting === undefined ? {} : { mark: waiting.label() },
       ...this.askedRow === undefined ? {} : { askedRow: this.askedRow },
-      ...marked === undefined ? {} : this.markOf(marked),
     }
   }
 
   private path(current: SettingsPage, top: SettingsTopPage): readonly SettingsPathStep[] {
     const group: SettingsPathStep = { label: this.options.groupLabel(top.group), group: top.group }
     const topStep: SettingsPathStep = { label: top.label(), ...top.opensFirstChild === true ? {} : { pageId: top.id } }
-    if (current === top) return [group, topStep]
+    if (current === top || current.parent !== undefined && current.isTab === true) return [group, topStep]
     return [group, topStep, { label: current.label(), pageId: current.id }]
   }
 
@@ -312,7 +341,7 @@ export class SettingsModel {
         const holdsShown = top === page && current !== page
         const isShownListed = children.some(child => child === current)
         const row: SettingsRow = {
-          key: pageKey(page.id), pageId: page.id, level: 2, label: page.label(), icon: page.icon,
+          key: pageKey(page.id), pageId: page.id, level: 2, label: page.label(), ...this.lookOf(page),
           ...children.length === 0 ? {} : { isExpanded: !isPageShut },
           isCurrent: current === page || (holdsShown && (isPageShut || !isShownListed)), holdsCurrent: holdsShown,
           isFound: found.has(page.id), ...this.markOf(page.id),

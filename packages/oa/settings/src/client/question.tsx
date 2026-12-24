@@ -13,6 +13,8 @@ export interface SettingsQuestionProps {
   readonly confirmLabel: string
   /** The answer that has the keyboard at first, which ↩ gives; cancelling unless the user has just asked for the other. */
   readonly startsOn?: 'cancel' | 'confirm'
+  /** What confirming does cannot be taken back: its button is red. */
+  readonly isDanger?: boolean
   /** 460 px instead of 440, for pictures side by side. */
   readonly isWide?: boolean
   /** Escape and a press outside the box cancel as well; one function for as long as the question is asked. */
@@ -25,7 +27,7 @@ export interface SettingsQuestionProps {
  * @param props - the question and its answers.
  * @returns the box and the shade behind it.
  */
-export function SettingsQuestion({ title, children, cancelLabel, confirmLabel, startsOn = 'cancel', isWide = false, onCancel, onConfirm }: SettingsQuestionProps) {
+export function SettingsQuestion({ title, children, cancelLabel, confirmLabel, startsOn = 'cancel', isDanger = false, isWide = false, onCancel, onConfirm }: SettingsQuestionProps) {
   const box = useRef<HTMLDivElement>(null)
   useModalLayer(box, true, onCancel)
   const start = { 'data-modal-autofocus': '' }
@@ -38,7 +40,7 @@ export function SettingsQuestion({ title, children, cancelLabel, confirmLabel, s
       </div>
       <div className={css.answers}>
         <SettingsButton {...startsOn === 'cancel' ? start : {}} onClick={onCancel}>{cancelLabel}</SettingsButton>
-        <SettingsButton isPrimary {...startsOn === 'confirm' ? start : {}} onClick={onConfirm}>{confirmLabel}</SettingsButton>
+        <SettingsButton isPrimary={!isDanger} isDanger={isDanger} {...startsOn === 'confirm' ? start : {}} onClick={onConfirm}>{confirmLabel}</SettingsButton>
       </div>
     </div>
   </div>

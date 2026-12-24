@@ -21,7 +21,7 @@ import { TypeRegistry } from '../src/client/registry.ts'
 import { HOME_CAMERA, NO_INSETS, type AreaSize, type Camera } from '../src/layout/world.ts'
 import type { CanvasChange, CanvasFollowFrame, CanvasId, CanvasRevision, CardId, ComponentId, WriteTicket } from '../src/types.ts'
 import { INSTANT_MOTION, LOCAL_HOST, TEST_CARD_NAME_COPY, testCanvasCopy } from './support/memory-canvas.client.ts'
-import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
+import { TEST_NOTE_KIND, testNoteType, testPluginIcons } from './support/test-note.client.ts'
 import { NOWHERE_WAITING, recordingReport, unreachable } from './support/waiting-writes.client.ts'
 import type { WaitingWrites } from '../src/client/records.ts'
 
@@ -142,7 +142,7 @@ async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: stri
   }
   await deliver()
   let next = 0
-  const registry = new TypeRegistry()
+  const registry = new TypeRegistry(testPluginIcons())
   registry.register(gridType(() => 'New tab'))
   const camera = new CameraController({
     camera: new ValueSource<Camera>(HOME_CAMERA),

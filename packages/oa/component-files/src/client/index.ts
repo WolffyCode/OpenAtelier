@@ -26,6 +26,7 @@ import remote from '@openatelier/component-files/remote'
 import { namedMenuIcon, type IconName } from '@openatelier/ui-brand/client/icons'
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import type {} from '@openatelier/component-chat/client/service'
+import { declarePluginIcon } from '@openatelier/ui-brand/client/plugin-icons'
 import { isAbsoluteWorkspacePath, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { FILES_IMPLEMENTATION, FILES_KIND, FILES_SERVICE, type FilesKind, type FilesTabState } from '../contract.ts'
 import { CardDrops } from './card-drops.ts'
@@ -66,6 +67,9 @@ declare module '@openatelier/canvas/client/contract' {
     [FILES_KIND]: FilesTabState
   }
 }
+
+/** The plugin's package name, under which it gives its icon. */
+const PLUGIN = '@openatelier/component-files'
 
 /** Services required to show directories and to offer them as `ctx.files`. */
 export const inject = ['canvas', 'canvases', 'slots', 'locale', 'contextMenus', 'shortcuts', 'confirm', 'remote', 'remote.desktopFiles']
@@ -121,6 +125,7 @@ function mountHostHalf(
  * @param ctx - browser plugin scope.
  */
 export function apply(ctx: Context): void {
+  declarePluginIcon(ctx, PLUGIN, { glyph: 'g-folder', color: 'apricot-light' })
   ctx.effect(() => ctx.locale.register(LOCALE, dictionaries), 'component-files: locale')
   const t = ctx.locale.bind(LOCALE)
   const remoteChanges = new ValueSource<FileChangesRemote | undefined>(undefined)
@@ -291,7 +296,7 @@ export function apply(ctx: Context): void {
   })
   for (const command of commands) ctx.effect(() => ctx.shortcuts.register(command), `component-files: ${command.id}`)
   const type: CanvasComponentType<FilesKind> = {
-    kind: FILES_KIND, implementation: FILES_IMPLEMENTATION, label: () => t('kind'), glyph: 'g-folder', color: 'apricot-light',
+    kind: FILES_KIND, implementation: FILES_IMPLEMENTATION, label: () => t('kind'), plugin: PLUGIN,
     order: GRID_ORDER, defaultSize: DEFAULT_SIZE, minSize: MIN_SIZE,
     // The directory is on the computer the card is on; the tab records which one, for when cards can be on others.
     host: 'per-host', multiple: true, state: filesStateSchema,

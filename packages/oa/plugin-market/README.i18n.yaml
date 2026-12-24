@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/oa/plugin-market/README.md
+/:
+  en: 25d6695ac55f4844
+  zh: 9d6171e5fea5f6d1
+/openatelier-plugin-market:
+  en: 82ff682cac6dd87e
+  zh: 73f493fb6f928459
+/openatelier-plugin-market/summary:
+  en: 78192acd0c8ef7a1
+  zh: daddb441954b1bb1
+/openatelier-plugin-market/table-of-contents:
+  en: 122f0d41696980b1
+  zh: f366d2759fbb78b1
+/openatelier-plugin-market/use-this-package:
+  en: 8a7a867c54f7f9b2
+  zh: fa81a48f9dc69c61
+/openatelier-plugin-market/understand-the-implementation:
+  en: 63732b1f93de2ec9
+  zh: f8e18d956b5e90c6
+/openatelier-plugin-market/model-experience:
+  en: e10206b06c31ac25
+  zh: 554de313042f0950
+/openatelier-plugin-market/model-experience/kv-cache-effect:
+  en: ec2cb08d632dbbf6
+  zh: 51c1b3abcdf74ed7
+/openatelier-plugin-market/known-limitations-and-deferred-work:
+  en: 27ad55dd55caec0c
+  zh: 845188e80e8f330c
+/openatelier-plugin-market/known-limitations-and-deferred-work/dev-note:
+  en: c4e9d0de244fec0f
+  zh: 25da33c26d957d2a

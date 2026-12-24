@@ -18,6 +18,7 @@ import type { ChatContentInfo, WorkspaceSwitch } from '../src/client/service.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { titleOf } from '../src/client/sessions.ts'
 import { CHAT_KIND, CHAT_SCENES } from '../src/contract.ts'
+import { PluginIconRegistry } from '@openatelier/ui-brand/client/plugin-icons'
 import { ReferenceChatTargets } from '@deepseek-ai/dsh-client-ui-reference/src/client/chat-targets.ts'
 import { FakeCanvas } from './support/fake-canvas.client.tsx'
 import { canvasHarness, LOCAL_HOST, settle } from '../../canvas/tests/support/canvas-harness.client.ts'
@@ -41,6 +42,7 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>, re
   const locale = new LocaleRuntime(ctx)
   locale.setLocale('en')
   ctx.provide('locale', locale)
+  ctx.provide('pluginIcons', new PluginIconRegistry())
   runtime.slots.installLocale(locale)
   const canvas = new FakeCanvas(runtime)
   await canvas.declare(real === undefined ? undefined : Object.assign(real.model, { lightDrop: () => {} }))

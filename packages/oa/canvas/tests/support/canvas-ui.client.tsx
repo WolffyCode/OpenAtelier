@@ -26,6 +26,7 @@ import { committedChanges } from '../../src/records.ts'
 import type {
   CanvasChange, CanvasDefaults, CanvasFollowFrame, CanvasId, CanvasRecord, CanvasRevision, CanvasSnapshot, StoredChange,
 } from '../../src/types.ts'
+import { testPluginIcons } from './test-note.client.ts'
 import { memoryOutbox } from './waiting-writes.client.ts'
 
 /** The clock of the UI tests, for the window and the in-memory Host alike. */
@@ -301,6 +302,7 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
   const { ctx } = runtime
   const locale = new LocaleRuntime(ctx)
   ctx.provide('locale', locale)
+  ctx.provide('pluginIcons', testPluginIcons())
   runtime.slots.installLocale(locale)
   const menus = new RecordingMenus()
   ctx.provide('contextMenus', menus as never)

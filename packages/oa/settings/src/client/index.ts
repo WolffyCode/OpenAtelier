@@ -17,6 +17,7 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { closeTopModal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@openatelier/hosts/client/contract'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
+import { declarePluginIcon } from '@openatelier/ui-brand/client/plugin-icons'
 import { SETTINGS_PANEL_SERVICE, type SettingsPanelService } from '../contract.ts'
 import { FontRow } from './FontRow.tsx'
 import { browserFontAccess, InstalledFonts } from './fonts.ts'
@@ -29,8 +30,11 @@ import { SettingsOverlay, type OnboardingStep } from './SettingsOverlay.tsx'
 import type { SettingsNavActions } from './SettingsNav.tsx'
 import { SETTINGS_MODAL } from './SettingsPanel.tsx'
 
+/** The plugin's package name, under which it gives its icon. */
+const PLUGIN = '@openatelier/settings'
+
 /** The settings UI follows the connected user's access and command target. */
-export const inject = ['slots', 'shortcuts', 'remoteAccess', 'locale', 'uiSession', 'sessions', 'hosts']
+export const inject = ['slots', 'shortcuts', 'remoteAccess', 'locale', 'uiSession', 'sessions', 'hosts', 'pluginIcons']
 
 const registrationId = 'openatelier.settings'
 /** Where this computer keeps which rows of the tree are folded. */
@@ -57,6 +61,7 @@ function onboardingSteps(ctx: Context): HostObservable<readonly OnboardingStep[]
  * @param ctx - Browser services and the active access grant.
  */
 export function apply(ctx: Context): void {
+  declarePluginIcon(ctx, PLUGIN, { glyph: 'general/settings', color: 'graphite' })
   ctx.effect(() => ctx.locale.register(SETTINGS_LOCALE, dictionaries), 'settings: copy')
   const t = ctx.locale.bind(SETTINGS_LOCALE)
   const isSearchKey = ({ code, secondCode, meta, control, alt, shift }: ShortcutGesture): boolean => {
@@ -69,16 +74,19 @@ export function apply(ctx: Context): void {
       hosts: ctx.hosts.list, ownHostId: ctx.hosts.local,
       groupLabel: group => t(`group.${group}`),
       folded: createSnapshotStore<unknown>([], { persist: { name: FOLDED_KEY } }),
+      icons: ctx.pluginIcons,
     })
     for (const page of builtInPages(t)) yield model.register(page)
     yield ctx.locale.subscribe(() => { model.refresh() })
+    yield ctx.pluginIcons.revision.subscribe(() => { model.refresh() })
     yield ctx.hosts.list.subscribe(() => { model.refresh() })
     const service: SettingsPanelService = {
       open: (pageId, row) => { model.open(pageId, row) },
       close: () => { model.close() },
       describeRows: (pageId, rows) => model.describeRows(pageId, rows),
       registerPage: page => model.register(page),
-      markPage: (pageId, label) => model.mark(pageId, label),
+      hasPage: pageId => model.has(pageId),
+      markPage: (pageId, label, count) => model.mark(pageId, label, count),
     }
     const open = () => { model.open() }
     let focusSearchField: (() => void) | undefined
@@ -114,6 +122,7 @@ export function apply(ctx: Context): void {
       children: {
         'settings.onboarding': { kind: 'list', scope: 'root' },
         'oa.settings.page': { kind: 'keyed', scope: 'root' },
+        'oa.settings.foot': { kind: 'keyed', scope: 'root' },
         'oa.settings.host': { kind: 'single', scope: 'root' },
       },
       inject: () => ({

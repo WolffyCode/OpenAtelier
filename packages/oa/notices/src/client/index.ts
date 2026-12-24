@@ -15,6 +15,7 @@ import type {} from '@openatelier/canvas/client/contract'
 import type {} from '@openatelier/canvas/client/canvases-contract'
 import type {} from '@openatelier/hosts/client/contract'
 import type {} from '@openatelier/shell/client/contract'
+import { declarePluginIcon } from '@openatelier/ui-brand/client/plugin-icons'
 import { NOTICE_CENTER_SERVICE, NOTICES_SERVICE, type NoticesService } from '../contract.ts'
 import type { Config } from '../index.ts'
 import { NOTICES_SETTINGS_NAMESPACE } from '../settings.ts'
@@ -27,6 +28,9 @@ import { NoticeModel } from './model.ts'
 import { OutsideNotices } from './outside.ts'
 import { NoticePreferences } from './preferences.ts'
 import { registerNoticeUi } from './ui/index.ts'
+
+/** The plugin's package name, under which it gives its icon. */
+const PLUGIN = '@openatelier/notices'
 
 /** Browser services the notices use; `noticeCenter` is this plugin's own, so it is not injected. */
 export const inject = ['slots', 'locale', 'barButtons', 'canvas', 'canvases', 'hosts', 'hostStatus', 'configForms']
@@ -43,6 +47,7 @@ function outsideNotifier(): DesktopNotifier | BrowserNotifier {
  * @param config - what the user set, synced from the Host.
  */
 export function apply(ctx: Context, config: SyncedConfig<Config>): void {
+  declarePluginIcon(ctx, PLUGIN, { glyph: 'toolwindows/notifications', color: 'graphite' })
   ctx.effect(() => {
     const t = ctx.locale.bind(NOTICES_LOCALE)
     const preferences = new NoticePreferences(config, ctx.configForms.get(NOTICES_SETTINGS_NAMESPACE))

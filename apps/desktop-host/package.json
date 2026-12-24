@@ -44,6 +44,7 @@
     "@openatelier/notices": "workspace:*",
     "@openatelier/paseo-runtime": "workspace:*",
     "@openatelier/settings": "workspace:*",
+    "@openatelier/plugin-market": "workspace:*",
     "@openatelier/power": "workspace:*",
     "@openatelier/settings-general": "workspace:*",
     "@openatelier/settings-about": "workspace:*",

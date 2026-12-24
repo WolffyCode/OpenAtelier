@@ -18,12 +18,12 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
 import { OA_CANVAS_LINK_ITEM_MISSING } from '../error-codes.ts'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { HostId } from '@openatelier/hosts/client/contract'
-import type { FocusTarget, LinkedOpen, LinkItem, LinkPointing, SceneKind, SceneRequest } from '../contract.ts'
+import type { FocusTarget, LinkedOpen, LinkPointing, SceneKind, SceneRequest } from '../contract.ts'
 import type { WorldRect } from '../layout/world.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, LinkRule } from '../types.ts'
 import { derived, sameItemsBy, ValueSource } from './observable.ts'
 import type { CanvasRecords, CanvasRecordsView } from './records.ts'
-import type { TypeRegistry } from './registry.ts'
+import type { TypeRegistry, ShownLinkItem } from './registry.ts'
 
 /** The group every scene a tab pins out of the box is in, per tab. */
 const TAB_GROUP = 'all'
@@ -49,7 +49,7 @@ export interface LinkFeatureRef {
 
 interface LinkPick extends LinkFeatureRef {
   readonly cardId: CardId
-  readonly item: LinkItem
+  readonly item: ShownLinkItem
 }
 
 /**
@@ -59,13 +59,13 @@ interface LinkPick extends LinkFeatureRef {
  * pointer is on would go to; and the card content dragged out of a tab would go into, with what letting go does.
  */
 export type CardLinkMark =
-  | { readonly kind: 'panel-target' | 'pick-target' | 'pointed'; readonly item: LinkItem }
-  | { readonly kind: 'drop-target'; readonly item: LinkItem; readonly label: string }
+  | { readonly kind: 'panel-target' | 'pick-target' | 'pointed'; readonly item: ShownLinkItem }
+  | { readonly kind: 'drop-target'; readonly item: ShownLinkItem; readonly label: string }
   | { readonly kind: 'pick-dim' }
 
 /** What an open the pointer is on would do: the cards and tabs it could go to, or where the new card would be. */
 export interface LinkPreview {
-  readonly item: LinkItem
+  readonly item: ShownLinkItem
   readonly fromComponent: ComponentId
   readonly fromCard: CardId
   readonly cards: readonly CardId[]
@@ -75,7 +75,7 @@ export interface LinkPreview {
 
 /** The card content dragged out of a tab would go into, and what letting go there does. */
 export interface LinkDrop {
-  readonly item: LinkItem
+  readonly item: ShownLinkItem
   readonly cardId: CardId
   readonly label: string
 }
@@ -114,12 +114,12 @@ function sameDrop(left: LinkDrop | undefined, right: LinkDrop | undefined): bool
 
 /** What applies to one scene of one tab now, as the panel shows it. */
 export interface LinkFeature extends LinkFeatureRef {
-  readonly item: LinkItem
+  readonly item: ShownLinkItem
   readonly cardId: CardId
   /** The choice in force; a picked card that was closed reads as `pin` (see {@link LinkFeature.closedPick}). */
   readonly choice: LinkRule['choice']
   /** The kind's choice out of the box. */
-  readonly factory: LinkItem['rule']
+  readonly factory: ShownLinkItem['rule']
   /** The tab changed this scene's rule (the panel's 「恢复默认」). */
   readonly isChanged: boolean
   /** The group of a pinned scene. */
@@ -141,7 +141,7 @@ export interface LinkEdge {
   readonly toCard: CardId
   /** The scenes going along it that some kind shows, in the source kind's order; the first gives the line its colour. */
   readonly scenes: readonly SceneKind[]
-  readonly items: readonly [LinkItem, ...LinkItem[]]
+  readonly items: readonly [ShownLinkItem, ...ShownLinkItem[]]
 }
 
 /** One line, as the source tab and the card it goes to name it. */
@@ -161,7 +161,7 @@ export type LinkRoute =
  * {@link LINK_ARRIVAL_MS}. `wasOpen` when the open only showed again what the card already had (「已开着 · 切过来了」).
  */
 export interface LinkArrival {
-  readonly item: LinkItem
+  readonly item: ShownLinkItem
   readonly cardId: CardId
   /** The tab that shows what was opened. */
   readonly componentId: ComponentId
@@ -201,7 +201,7 @@ export interface LinkModelOptions {
 interface LinkingTab {
   readonly component: ComponentRecord
   readonly card: CardRecord
-  readonly openings: readonly LinkItem[]
+  readonly openings: readonly ShownLinkItem[]
 }
 
 function tabGroupOf(componentId: ComponentId): string {
@@ -217,11 +217,11 @@ function aloneGroupOf(ref: LinkFeatureRef): string {
  * The group a closed pick falls back to. A tab that opens one scene has nothing to stand apart from, so it goes back to
  * the group it had before the pick, whose card may still be there.
  */
-function fallbackGroupOf(ref: LinkFeatureRef, openings: readonly LinkItem[]): string {
+function fallbackGroupOf(ref: LinkFeatureRef, openings: readonly ShownLinkItem[]): string {
   return openings.length === 1 ? tabGroupOf(ref.componentId) : aloneGroupOf(ref)
 }
 
-function factoryRuleOf(componentId: ComponentId, item: LinkItem): LinkRule {
+function factoryRuleOf(componentId: ComponentId, item: ShownLinkItem): LinkRule {
   if (item.rule === 'new') return { choice: 'new' }
   return { choice: 'pin', group: tabGroupOf(componentId) }
 }
@@ -379,7 +379,7 @@ export class LinkModel {
    * @param scene - the scene.
    * @returns its item; undefined when the tab does not open this scene through links on the canvas shown.
    */
-  openingOf(from: ComponentId, scene: SceneKind): LinkItem | undefined {
+  openingOf(from: ComponentId, scene: SceneKind): ShownLinkItem | undefined {
     return this.linkingTab(this.options.records.getSnapshot(), from)?.openings.find(item => item.scene === scene)
   }
 
@@ -389,7 +389,7 @@ export class LinkModel {
    * @param cardId - the card.
    * @returns true when a press picks it.
    */
-  isPickable(item: LinkItem, cardId: CardId): boolean {
+  isPickable(item: ShownLinkItem, cardId: CardId): boolean {
     return item.listing === undefined || this.options.cardsShowing(item.scene).has(cardId)
   }
 
@@ -398,7 +398,7 @@ export class LinkModel {
    * @param item - the scene.
    * @returns false for listed content no open card shows.
    */
-  hasPickable(item: LinkItem): boolean {
+  hasPickable(item: ShownLinkItem): boolean {
     return item.listing === undefined || this.options.cardsShowing(item.scene).size > 0
   }
 
@@ -655,7 +655,7 @@ export class LinkModel {
     await written
   }
 
-  private itemOf(ref: LinkFeatureRef): LinkItem {
+  private itemOf(ref: LinkFeatureRef): ShownLinkItem {
     const tab = this.linkingTab(this.options.records.getSnapshot(), ref.componentId)
     const item = tab?.openings.find(candidate => candidate.scene === ref.scene)
     if (item === undefined) {
@@ -708,7 +708,7 @@ export class LinkModel {
 
   /** One scene of a tab as it applies now; `mates` are filled in by the caller, which sees every scene. */
   private resolve(
-    view: CanvasRecordsView, tab: LinkingTab, item: LinkItem, groupCards: ReadonlyMap<string, CardRecord>,
+    view: CanvasRecordsView, tab: LinkingTab, item: ShownLinkItem, groupCards: ReadonlyMap<string, CardRecord>,
   ): LinkFeature {
     const { component, card } = tab
     const ref: LinkFeatureRef = { componentId: component.id, scene: item.scene }
@@ -811,7 +811,7 @@ export class LinkModel {
       fromComponent: ComponentId
       fromCard: CardId
       toCard: CardId
-      items: [LinkItem, ...LinkItem[]]
+      items: [ShownLinkItem, ...ShownLinkItem[]]
     }>()
     for (const feature of this.features.getSnapshot()) {
       const toCard = feature.targetCardId

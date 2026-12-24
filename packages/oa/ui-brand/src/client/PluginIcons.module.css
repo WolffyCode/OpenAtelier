@@ -1,0 +1,19 @@
+/* The dark square of a plugin's icon: its drawing and thin edge in the plugin's color, with a little of it as light from above. */
+.tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--oa-plugin-color);
+  background:
+    radial-gradient(70% 60% at 50% 30%, color-mix(in srgb, var(--oa-plugin-color) 16%, transparent), transparent),
+    var(--oa-card-head-bg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .18),
+    inset 0 0 0 1px color-mix(in srgb, var(--oa-plugin-color) 38%, transparent),
+    0 1px 0 #111214,
+    0 6px 14px -6px rgba(0, 0, 0, .7);
+}
+
+.glyph {
+  transform: scale(var(--oa-plugin-glyph-scale));
+}

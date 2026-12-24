@@ -4040,6 +4040,12 @@
 | 1224-about-D4 | `pnpm-lock.yaml` | 新包 @openatelier/settings-about 进锁文件 |
 | 1224-keys-D3 | `pnpm-lock.yaml` | 新包 @openatelier/settings-shortcuts 进锁文件 |
 | 1224-settings-D3 | `pnpm-lock.yaml` | 设置包用主机包、搜索索引和错误类型，不再用底座的通用设置包 |
+| 1224-plugins-D1 | `apps/desktop-host/package.json` | 桌面宿主依赖界面插件页的新包 |
+| 1224-plugins-D1 | `pnpm-lock.yaml` | 界面插件页的新包，对话组件包加设置和图标的依赖 |
+| 1224-plugins-D1 | `scripts/verify-package-readme-model-experience.ts` | 界面插件页的包不碰模型输入 |
+| 1224-plugins-D1 | `tsconfig.base.json` | 加新包 `@openatelier/plugin-market`、插件图标、废纸篓和试跑判断的源码路径 |
+| 1224-plugins-D1 | `tsconfig.client.json` | 引新包 `packages/oa/plugin-market` |
+| 1224-plugins-D1 | `tsconfig.host.json` | 引新包 `packages/oa/plugin-market` |
 | 0337-W1 | `pnpm-lock.yaml` | 网页宿主随工作区安装内置界面包 |
 | 0336-D1 | `pnpm-lock.yaml` | 在宿主登记本地子会话插件及依赖 |
 | 0329-G3 | `pnpm-lock.yaml` | 打开桥的登录按钮用到 react 和对话的插槽类型 |
@@ -4482,6 +4488,9 @@
 | 0329-K6 | `pnpm-lock.yaml` | 对话卡使用会话服务读取工作目录中的报告、代码行和图片 |
 
 | 0329-R4 | `pnpm-lock.yaml` | 请求卡连到托管服务，确认合并交给外壳 |
+| 1224-plugins-D2 | `docs/config-catalog.md` | 重新生成：界面插件页的配置 |
+| 1224-plugins-D2 | `docs/config-catalog.zh.md` | 重新生成：界面插件页的配置 |
+| 1224-plugins-D2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：设置页底行的插槽 |
 
 ## 迁走
 

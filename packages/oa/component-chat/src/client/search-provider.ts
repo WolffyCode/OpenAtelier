@@ -10,7 +10,9 @@ import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller
 import type { HostObservable, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { FocusTarget } from '@openatelier/canvas/client/contract'
+import type {} from '@openatelier/ui-brand/client/plugin-icons'
 import type { RowBadge, SearchItem, SearchProvider, SearchRow } from '@openatelier/search/client/contract'
+import { CHAT_PLUGIN } from './chat-look.ts'
 import type { SessionRow } from './recent.tsx'
 import type { CanvasSessions } from './sessions.ts'
 import { observe } from './targets.ts'
@@ -80,7 +82,7 @@ export function conversationsTab(
     else if (item.unread) right.push({ label: t('search.replied'), tone: 'accent' })
     const count = placesHere(item).length
     if (count > 1) right.push({ label: t('search.onCanvas', { count }), tone: 'secondary', icon: 'sync-cards' })
-    return { icon: item.running ? 'spinner' : 'g-chat', isIconAccent: item.running, ...right.length > 0 ? { right } : {} }
+    return { icon: item.running ? 'spinner' : ctx.pluginIcons.of(CHAT_PLUGIN).glyph, isIconAccent: item.running, ...right.length > 0 ? { right } : {} }
   }
   return {
     id: 'conversations',

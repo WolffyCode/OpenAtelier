@@ -2,6 +2,7 @@
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { describe, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { PluginIconRegistry } from '@openatelier/ui-brand/client/plugin-icons'
 import { zh } from '../src/client/locales.ts'
 import { conversationsTab } from '../src/client/search-provider.ts'
 
@@ -30,7 +31,10 @@ function tabWith() {
   const reveal = vi.fn(() => Promise.resolve({ status: 'revealed' }))
   const open = vi.fn(() => Promise.resolve({ status: 'opened' }))
   const link = createSnapshotStore<{ state: string; since: number }>({ state: 'connected', since: 0 })
+  const pluginIcons = new PluginIconRegistry()
+  pluginIcons.register('@openatelier/component-chat', { glyph: 'g-chat', color: 'sky' })
   const ctx = {
+    pluginIcons,
     hostStatus: { local: { status: link } },
     canvas: {
       currentCanvas: createSnapshotStore('c1'),

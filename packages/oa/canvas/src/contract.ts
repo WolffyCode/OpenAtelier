@@ -34,10 +34,8 @@ export interface LinkItem {
   readonly scene: SceneKind
   /** Localized name in the panel row and close confirmation (「代码文件、网页」). */
   readonly label: () => string
-  /** An unknown icon name draws as `status/warning`. */
-  readonly icon: IconName
-  /** A name outside the palette draws in `graphite`. */
-  readonly color: PaletteName
+  /** How its row and its line look: as the plugin whose cards show this content, or in a way of the content's own. */
+  readonly look: LinkLook
   /** `new` opens a new card each time. `pin` shares one card across this tab's pinned scenes. */
   readonly rule: 'new' | 'pin'
   /**
@@ -48,6 +46,12 @@ export interface LinkItem {
    */
   readonly listing?: LinkListing
 }
+
+/** The canvas's own package name, under which it gives its icon. */
+export const CANVAS_PLUGIN = '@openatelier/canvas'
+
+/** The package name of a plugin, whose icon it takes; or an icon, `status/warning` for an unknown name, and a color. */
+export type LinkLook = { readonly plugin: string } | { readonly icon: IconName; readonly color: PaletteName }
 
 /** The words of a scene whose tabs list content (see {@link LinkItem.listing}). */
 export interface LinkListing {
@@ -199,13 +203,13 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
   readonly priority?: 'extension' | 'builtin'
   /** The kind's name: under its grid icon, a new tab's name, menu headings, the 「打不开」 line (卡片实现规格 3.1). */
   readonly label: () => string
+  /** The package name of the plugin the kind belongs to; its cards look like the plugin's icon (`ctx.pluginIcons`). */
+  readonly plugin: string
   /**
-   * The kind's drawing, by its name in the icon table (24 in a grid, 16 on a tab), drawn in its color. A plugin built
-   * against another version of the table may name one this one lacks: that draws as `status/warning`.
+   * A drawing of the kind's own, for a further kind of a plugin that has to be told from its first one; its color stays the
+   * plugin's. A name the icon table lacks draws as `status/warning`.
    */
-  readonly glyph: IconName
-  /** The kind's color, by palette name; a name outside the palette draws in graphite. */
-  readonly color: PaletteName
+  readonly glyph?: IconName
   readonly defaultSize: Size
   readonly minSize?: Size
   readonly host: 'per-host' | 'client'
@@ -546,6 +550,12 @@ export interface CanvasService {
    * @returns how it looks; undefined while no plugin registers it.
    */
   kindOf(kind: string): ComponentKindLook | undefined
+  /**
+   * How many open cards, on any canvas, hold a tab of a plugin's kinds.
+   * @param pluginId - its package name.
+   * @returns the count.
+   */
+  countCardsOf(pluginId: string): number
   /**
    * The name a tab shows, as its kind says it now, such as a conversation's title.
    * @param componentId - the tab.

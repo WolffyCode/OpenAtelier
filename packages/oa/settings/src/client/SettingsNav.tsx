@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type S
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import type { SettingsHostProps } from '../contract.ts'
+import { paletteVar } from '@openatelier/ui-brand/client/palette'
+import type { SettingsHostProps, SettingsMarkCount } from '../contract.ts'
 import type { SettingsRow, SettingsView } from './settings-model.ts'
 import css from './SettingsPanel.module.css'
 
@@ -32,6 +33,12 @@ function MarkedName({ label, query }: { label: string; query: string }) {
   if (at < 0) return <span className={css.name}>{label}</span>
   const end = at + typed.length
   return <span className={css.name}>{label.slice(0, at)}<mark>{label.slice(at, end)}</mark>{label.slice(end)}</span>
+}
+
+/** What waits on a page: how much of it when that is counted, else a dot. */
+function Mark({ label, count }: { readonly label: string; readonly count: SettingsMarkCount | undefined }) {
+  if (count === undefined) return <span className={css.mark} role="img" aria-label={label} title={label} />
+  return <span className={css.count} role="img" aria-label={label} title={label} data-bad={count.isBad ? '' : undefined}>{count.value}</span>
 }
 
 /** What is pressed in a control within a row is not for the row. */
@@ -142,9 +149,12 @@ export function SettingsNav({ view, hostSwitch, closeKeys, t, open, close, toggl
             event.stopPropagation()
             toggle(row.key)
           }}>{row.isExpanded !== undefined && <Icon name={row.isExpanded ? 'lucide/chevron-down' : 'lucide/chevron-right'} size={13} />}</span>}
-          {row.icon !== undefined && <span className={css.icon}><Icon name={row.icon} size={16} /></span>}
+          {row.icon !== undefined && <span className={css.icon}
+            style={row.iconColor === undefined ? undefined : { color: paletteVar(row.iconColor) }}>
+            <Icon name={row.icon} size={16} />
+          </span>}
           <MarkedName label={row.label} query={query} />
-          {row.mark !== undefined && <span className={css.mark} role="img" aria-label={row.mark} title={row.mark} />}
+          {row.mark !== undefined && <Mark label={row.mark} count={row.markCount} />}
           {isHost && <div className={css.host} onClick={keepFromRow} onKeyDown={keepFromRow} onFocus={keepFromRow}>{hostSwitch}</div>}
         </div>
       })}

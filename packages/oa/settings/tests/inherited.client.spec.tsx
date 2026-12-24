@@ -9,6 +9,7 @@ import { SlotTestRuntime, stubConfigForm } from '@deepseek-ai/dsh-client-test-ru
 import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { AppearanceRuntime, ThemeRuntime, type ThemeSettings } from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { HostLinkStatus } from '@openatelier/hosts/client/contract'
+import { PluginIconRegistry } from '@openatelier/ui-brand/client/plugin-icons'
 import { SETTINGS_PAGES } from '../src/contract.ts'
 import { apply, inject } from '../src/client/index.ts'
 
@@ -56,6 +57,7 @@ async function mount(stored: Partial<ThemeSettings> = {}) {
   const { ctx, slots } = runtime
   const locale = new LocaleRuntime(ctx)
   ctx.provide('locale', locale)
+  ctx.provide('pluginIcons', new PluginIconRegistry())
   slots.installLocale(locale)
   ctx.provide('shortcuts', { register: () => () => {}, registerModalKeys: () => () => {}, catalog: createSnapshotStore([]), platform: 'macos' } as never)
   ctx.provide('hosts', { local: 'mac', list: createSnapshotStore([{ id: 'mac', name: 'Mac', isLocal: true }]) } as never)
@@ -71,7 +73,7 @@ async function mount(stored: Partial<ThemeSettings> = {}) {
   await runtime.declare({ 'oa.shell.bar.button': { kind: 'list', scope: 'root' }, 'shell.overlay': { kind: 'list', scope: 'root' } })
   await runtime.mount({ apply, inject })
   slots.inject('oa.settings.page', () => slots.register({ name: 'oa.settings.page', key: 'fixture.page' }, Page))
-  ctx.settingsPanel.registerPage({ id: 'fixture.page', group: 'components', icon: 'lucide/folder', label: () => 'Notes' })
+  ctx.settingsPanel.registerPage({ id: 'fixture.page', group: 'components', look: { icon: 'lucide/folder' }, label: () => 'Notes' })
   runtime.renderSlot('shell.overlay', {})
   act(() => { ctx.settingsPanel.open('fixture.page') })
   return { ctx, theme, appearance, host, status }

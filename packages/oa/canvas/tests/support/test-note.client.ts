@@ -6,6 +6,7 @@
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { z } from 'zod'
 import type { CanvasComponentType } from '@openatelier/canvas/client/contract'
+import { PluginIconRegistry } from '@openatelier/ui-brand/client/plugin-icons'
 
 /** The persisted state of a test note: what it shows. */
 export interface TestNoteState {
@@ -18,10 +19,19 @@ declare module '@openatelier/canvas/client/contract' {
   }
 }
 
+/** The plugin the test's kinds belong to. */
+export const TEST_PLUGIN = '@openatelier/canvas-tests'
 /** The kind name. */
 export const TEST_NOTE_KIND = 'openatelier.test-note'
 /** A session id the note declines, so a test can reach the `unsupported` outcome. */
 export const DECLINED_SESSION = 'declined'
+
+/** @returns the icons of the plugins, with the test's own among them. */
+export function testPluginIcons(): PluginIconRegistry {
+  const icons = new PluginIconRegistry()
+  icons.register(TEST_PLUGIN, { glyph: 'g-note', color: 'apricot' })
+  return icons
+}
 
 /**
  * Build the test-note type; fields can be overridden per test.
@@ -33,8 +43,7 @@ export function testNoteType(overrides: Partial<CanvasComponentType<'openatelier
     implementation: '@openatelier/canvas-tests#note',
     kind: TEST_NOTE_KIND,
     label: () => 'Note',
-    glyph: 'g-note',
-    color: 'apricot',
+    plugin: TEST_PLUGIN,
     order: 20,
     defaultSize: { w: 300, h: 200 },
     minSize: { w: 120, h: 80 },

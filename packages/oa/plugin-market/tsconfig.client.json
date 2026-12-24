@@ -1,0 +1,31 @@
+{
+  "extends": "../../../tsconfig.base.client.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.client.tsbuildinfo"
+  },
+  "include": ["src"],
+  "exclude": ["src/index.ts", "src/types.ts", "src/host"],
+  "references": [
+    { "path": "./tsconfig.host.json" },
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../util/error" },
+    { "path": "../../util/package-manifest" },
+    { "path": "../../typert/protocol" },
+    { "path": "../../api/gateway/tsconfig.client.json" },
+    { "path": "../../api/remotes/tsconfig.client.json" },
+    { "path": "../../client/locale/tsconfig.client.json" },
+    { "path": "../../client/modules" },
+    { "path": "../../client/store" },
+    { "path": "../../client/ui-primitives" },
+    { "path": "../../client/ui-renderer" },
+    { "path": "../../client/ui-slots" },
+    { "path": "../canvas/tsconfig.client.json" },
+    { "path": "../file-picker/tsconfig.contract.json" },
+    { "path": "../hosts/tsconfig.client.json" },
+    { "path": "../settings" },
+    { "path": "../shell" },
+    { "path": "../ui-brand" }
+  ]
+}

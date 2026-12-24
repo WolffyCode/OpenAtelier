@@ -7067,6 +7067,31 @@ export interface ThinkingOption {
 ```
 <!-- END GENERATED config-catalog:@openatelier/paseo-runtime -->
 
+<!-- BEGIN GENERATED config-catalog:@openatelier/plugin-market -->
+<a id="openatelierplugin-market"></a>
+
+## `@openatelier/plugin-market`
+
+- `inject`: `pluginManager` · `profileContext` · `connection` · `loader`
+- `source`: [`packages/oa/plugin-market/src/index.ts`](../packages/oa/plugin-market/src/index.ts)
+
+```ts config-catalog
+/** Where plugins come from and how often that is asked. */
+export interface Config {
+  /** The address of OpenAtelier's list; its signature is beside it, with `.sig` at the end. */
+  officialListUrl: string
+  /** The Ed25519 public keys that sign the list, 32 bytes each in base64. Without one, no list is trusted and nothing is official. */
+  officialKeys: string[]
+  /** Milliseconds between two looks for newer versions. */
+  checkIntervalMs: number
+  /** Milliseconds for which a fetched list is recent enough when a page opens. */
+  freshMs: number
+  /** Milliseconds without a byte after which a download is given up. */
+  stallTimeoutMs: number
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/plugin-market -->
+
 <!-- BEGIN GENERATED config-catalog:@openatelier/power -->
 <a id="openatelierpower"></a>
 

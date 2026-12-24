@@ -10,11 +10,12 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { followAppearance } from './appearance-settings.tsx'
 import { TERMINAL_KIND, TERMINAL_SERVICE, type TerminalService, type TerminalState } from './contract.ts'
-import { TERMINAL_IMPLEMENTATION, terminalKind } from './kind.ts'
+import { TERMINAL_IMPLEMENTATION, TERMINAL_PLUGIN, terminalKind } from './kind.ts'
 import { dictionaries, type TerminalLocaleKey } from './locales.ts'
 import { TerminalSessions } from './sessions.ts'
 import { TerminalTabs, type TerminalWords } from './tabs.ts'
 import { TerminalTab } from './view/TerminalTab.tsx'
+import { declarePluginIcon } from '@openatelier/ui-brand/client/plugin-icons'
 
 const locale = 'oaTerminal'
 
@@ -32,6 +33,7 @@ export const inject = ['appearance', 'canvas', 'canvases', 'slots', 'locale', 'w
  * @param ctx - browser plugin scope.
  */
 export function apply(ctx: Context): void {
+  declarePluginIcon(ctx, TERMINAL_PLUGIN, { glyph: 'g-term', color: 'graphite' })
   ctx.effect(() => ctx.locale.register(locale, dictionaries), 'component-terminal: locale')
   const t = ctx.locale.bind(locale)
   const sessions = new TerminalSessions(ctx.webTerminals)

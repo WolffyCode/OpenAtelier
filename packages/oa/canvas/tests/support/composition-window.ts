@@ -32,7 +32,7 @@ function overlay(home: string, scripted: boolean, plugins: readonly PluginRow[] 
   }))
   writeFileSync(join(root, 'index.js'), 'export function apply() {}')
   writeFileSync(join(root, 'client.js'), `window.__ModuleLoader__.load({id:'@fixture/oa-probe',factory:require=>({
-    inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus','toasts','confirm','search','shortcuts','notices','contextMenus','sessions','workspaces','settingsPanel'],apply(ctx){
+    inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus','toasts','confirm','search','shortcuts','notices','contextMenus','sessions','workspaces','settingsPanel','pluginIcons'],apply(ctx){
       void ctx.loader.await().then(()=>{
         const slots=ctx.slots
         let releaseTreeItem
@@ -88,14 +88,14 @@ function overlay(home: string, scripted: boolean, plugins: readonly PluginRow[] 
             window.__OA_OPENED__=window.__OA_OPENED__??[];ctx.search.register({id,tab:()=>id,placeholder:()=>'search '+id,candidates:()=>list,recent:()=>items,
             row:()=>({icon:'g-note'}),openTargets:()=>[],open:(item,how)=>{window.__OA_OPENED__.push([item.id,how.into])},describeOpen:()=>({icon:'g-note',text:'open '+id}),emptyHint:()=>undefined})},
           findInFocused:()=>{window.__OA_FOUND__=0;ctx.search.registerFind(ctx.canvas.focused.getSnapshot().componentId,()=>{window.__OA_FOUND__+=1})},
-          codeViewer:(withNotes=false)=>{ctx.canvas.registerType({implementation:'@fixture/oa-probe#code',kind:'fixture.code',priority:'extension',label:()=>'Code',
-            glyph:'g-code',color:'lime',defaultSize:{w:420,h:300},host:'client',multiple:true,identity:state=>state.note,
+          codeViewer:(withNotes=false)=>{ctx.pluginIcons.register('@fixture/code',{glyph:'g-code',color:'lime'});ctx.canvas.registerType({implementation:'@fixture/oa-probe#code',kind:'fixture.code',priority:'extension',label:()=>'Code',
+            plugin:'@fixture/code',defaultSize:{w:420,h:300},host:'client',multiple:true,identity:state=>state.note,
             mergeSame:present=>present,
             state:{safeParse:value=>typeof value?.note==='string'?{success:true,data:value}:{success:false,error:new Error('not a note')}},
             ...(withNotes?{opens:[
-              {scene:'${NOTE_SCENE}',label:()=>'Note',icon:'oi/general/newFile',color:'apricot-light',rule:'pin'},
-              {scene:'${CHAT_SCENES.web}',label:()=>'Web',icon:'oi/general/web',color:'orchid',rule:'new'},
-              {scene:'${ORPHAN_SCENE}',label:()=>'Orphan',icon:'oi/general/web',color:'orchid',rule:'pin'},
+              {scene:'${NOTE_SCENE}',label:()=>'Note',look:{icon:'oi/general/newFile',color:'apricot-light'},rule:'pin'},
+              {scene:'${CHAT_SCENES.web}',label:()=>'Web',look:{icon:'oi/general/web',color:'orchid'},rule:'new'},
+              {scene:'${ORPHAN_SCENE}',label:()=>'Orphan',look:{icon:'oi/general/web',color:'orchid'},rule:'pin'},
             ]}:{}),
             accepts:{'${CHAT_SCENES.code}':target=>({note:target.address}),
               ...(withNotes?{'${NOTE_SCENE}':target=>({note:target.note})}:{})}})},
@@ -105,13 +105,13 @@ function overlay(home: string, scripted: boolean, plugins: readonly PluginRow[] 
             for(const note of notes.slice(1)) await ctx.canvas.open(code(note),{card:cardId,alwaysNew:true,userInitiated:true})
             return cardId
           },
-          draftCard:()=>{ctx.canvas.registerType({implementation:'@fixture/oa-probe#draft',kind:'fixture.draft',label:()=>'Draft',
-            glyph:'g-note',color:'apricot',defaultSize:{w:420,h:300},host:'client',multiple:true,identity:state=>state.note,
+          draftCard:()=>{ctx.pluginIcons.register('@fixture/draft',{glyph:'g-note',color:'apricot'});ctx.canvas.registerType({implementation:'@fixture/oa-probe#draft',kind:'fixture.draft',label:()=>'Draft',
+            plugin:'@fixture/draft',defaultSize:{w:420,h:300},host:'client',multiple:true,identity:state=>state.note,
             state:{safeParse:value=>typeof value?.note==='string'?{success:true,data:value}:{success:false,error:new Error('not a note')}},
             accepts:{},unfinished:()=>({getSnapshot:()=>({kind:'unsaved',detail:'1 change'}),subscribe:()=>()=>{}})})
             return ctx.canvas.createCard({first:{kind:'fixture.draft',mode:'state',state:{note:'draft'}},userInitiated:true}).then(result=>result.status)},
-          plainTabs:()=>{ctx.canvas.registerType({implementation:'@fixture/oa-probe#plain',kind:'fixture.plain',label:()=>'Plain',
-            glyph:'g-note',color:'lime',defaultSize:{w:420,h:300},host:'client',multiple:true,identity:state=>state.note,
+          plainTabs:()=>{ctx.pluginIcons.register('@fixture/plain',{glyph:'g-note',color:'lime'});ctx.canvas.registerType({implementation:'@fixture/oa-probe#plain',kind:'fixture.plain',label:()=>'Plain',
+            plugin:'@fixture/plain',defaultSize:{w:420,h:300},host:'client',multiple:true,identity:state=>state.note,
             state:{safeParse:value=>typeof value?.note==='string'?{success:true,data:value}:{success:false,error:new Error('not a note')}},
             accepts:{}})
             const plain=note=>({kind:'fixture.plain',mode:'state',state:{note}})

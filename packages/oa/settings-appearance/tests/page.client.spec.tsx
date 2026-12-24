@@ -8,6 +8,7 @@ import { SlotTestRuntime, stubConfigForm } from '@deepseek-ai/dsh-client-test-ru
 import { AppearanceRuntime, ThemeRuntime, type ThemeSettings } from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { HostLinkStatus } from '@openatelier/hosts/client/contract'
 import { apply as applySettings, inject as injectSettings } from '@openatelier/settings/client'
+import { PluginIconRegistry } from '@openatelier/ui-brand/client/plugin-icons'
 import { apply, inject } from '../src/client/index.ts'
 
 const STORED: ThemeSettings = {
@@ -34,6 +35,7 @@ async function mount(stored: Partial<ThemeSettings> = {}) {
   const { ctx, slots } = runtime
   const locale = new LocaleRuntime(ctx)
   ctx.provide('locale', locale)
+  ctx.provide('pluginIcons', new PluginIconRegistry())
   slots.installLocale(locale)
   ctx.provide('shortcuts', { register: () => () => {}, registerModalKeys: () => () => {}, catalog: createSnapshotStore([]), platform: 'macos' } as never)
   ctx.provide('hosts', { local: 'mac', list: createSnapshotStore([{ id: 'mac', name: 'Mac', isLocal: true }]) } as never)

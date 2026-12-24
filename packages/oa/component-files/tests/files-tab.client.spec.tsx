@@ -168,7 +168,9 @@ function fakeEditor() {
 it('offers one kind in the grid, which begins empty, and takes everything back', async () => {
   const { ctx, plugin, canvas, kinds, bodies, menus, commands, unmount } = await start()
   const [kind] = kinds
-  expect(kind).toMatchObject({ kind: FILES_KIND, implementation: FILES_IMPLEMENTATION, glyph: 'g-folder', color: 'apricot-light', host: 'per-host', multiple: true })
+  expect(kind).toMatchObject({
+    kind: FILES_KIND, implementation: FILES_IMPLEMENTATION, plugin: '@openatelier/component-files', host: 'per-host', multiple: true,
+  })
   expect(kind?.inGrid).toBeUndefined()
   expect(kind?.start?.({ near: undefined } as never)).toStrictEqual({})
   const tree = canvas.addTree(canvas.addCard(), { directory: '/work' })

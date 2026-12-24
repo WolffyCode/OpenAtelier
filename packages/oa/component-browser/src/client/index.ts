@@ -13,6 +13,7 @@ import type { HostObservable, TranslateNS } from '@deepseek-ai/dsh-client-ui-slo
 import type {
   CanvasComponentType, CanvasService, CardId, NewComponent,
 } from '@openatelier/canvas/client/contract'
+import { declarePluginIcon } from '@openatelier/ui-brand/client/plugin-icons'
 import {
   BROWSER_IMPLEMENTATION, BROWSER_KIND, BROWSER_SERVICE, type BrowserKind, type BrowserOpenOptions, type BrowserTabState,
 } from '../contract.ts'
@@ -28,10 +29,6 @@ import { BrowserTab } from './view/BrowserTab.tsx'
 
 /** The copy namespace of the browser tab. */
 const LOCALE = 'oaBrowser'
-/** The kind's drawing in a grid and on a tab. */
-const BROWSER_GLYPH = 'g-globe'
-/** The kind's color, as the design draft's icon table gives it: 兰紫. */
-const BROWSER_COLOR = 'orchid'
 /** Where the kind sits in a grid: after the conversation (10), the conversation tree (1000) and the terminal (1100). */
 const BROWSER_ORDER = 1200
 /** A new card of a browser tab: a page and the toolbar above it read well here. */
@@ -48,6 +45,9 @@ declare module '@openatelier/canvas/client/contract' {
     [BROWSER_KIND]: BrowserTabState
   }
 }
+
+/** The plugin's package name, under which it gives its icon. */
+const PLUGIN = '@openatelier/component-browser'
 
 /** Services required to offer the browser in the grid and as `ctx.browser`. */
 export const inject = ['canvas', 'slots', 'locale']
@@ -121,6 +121,7 @@ function tabTitleOf(site: HostObservable<string>, t: TranslateNS<typeof LOCALE>,
  * @param ctx - browser plugin scope.
  */
 export function apply(ctx: Context): void {
+  declarePluginIcon(ctx, PLUGIN, { glyph: 'g-globe', color: 'orchid' })
   ctx.effect(() => ctx.locale.register(LOCALE, dictionaries), 'component-browser: locale')
   const t = ctx.locale.bind(LOCALE)
   const desktop = desktopBrowserBridge()
@@ -149,8 +150,7 @@ export function apply(ctx: Context): void {
     kind: BROWSER_KIND,
     implementation: BROWSER_IMPLEMENTATION,
     label: () => t('kind'),
-    glyph: BROWSER_GLYPH,
-    color: BROWSER_COLOR,
+    plugin: PLUGIN,
     order: BROWSER_ORDER,
     defaultSize: DEFAULT_SIZE,
     minSize: MIN_SIZE,

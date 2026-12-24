@@ -131,7 +131,7 @@ export function HostHero({ host, computer, link, isRestarting, onChange, onResta
       </div>
       {computer !== undefined && <p>{computerText(computer)}</p>}
     </div>
-    {canRetry && <SettingsButton onClick={retry}>{t(host.isLocal ? 'tryNow' : 'reconnect')}</SettingsButton>}
+    {canRetry && <SettingsButton isSoft onClick={retry}>{t(host.isLocal ? 'tryNow' : 'reconnect')}</SettingsButton>}
     {canRetry && link.restart !== undefined && <SettingsButton onClick={onRestart}>{t('restartHost')}</SettingsButton>}
   </section>
 }

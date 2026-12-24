@@ -108,6 +108,7 @@
       - '@openatelier/settings-shortcuts'
       - '@openatelier/settings-host'
       - '@openatelier/settings-about'
+      - '@openatelier/plugin-market'
       - '@openatelier/component-browser'
       - '@openatelier/component-chat'
       - '@openatelier/component-chat-tree'
@@ -183,6 +184,9 @@
       name: '@openatelier/settings-host'
     - id: oa-settings-about
       name: '@openatelier/settings-about'
+    # 界面插件的清单、安装和更新。插件仓库还没建，清单的公钥也还没有，所以现在没有哪个插件算官方的。
+    - id: oa-plugin-market
+      name: '@openatelier/plugin-market'
     - id: oa-component-browser
       name: '@openatelier/component-browser'
     - id: oa-component-chat
