@@ -6719,6 +6719,10 @@ export interface SupplierConfig extends ConnectionConfig {
   launch?: SupplierLaunch | undefined
   /** Models for the names of Anthropic's families, which another endpoint may not know. */
   aliases?: ModelAliases
+  /**
+   * With an address: the model for every family neither `aliases` names nor one of the models is of. The first model when absent.
+   */
+  fallbackModel?: string
   /** Tools Claude Code may not use on it, such as one the endpoint does not serve. */
   disallowedTools?: string[]
 }
