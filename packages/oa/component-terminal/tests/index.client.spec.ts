@@ -5,6 +5,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { defaultAppearance } from '@deepseek-ai/dsh-client-test-runtime'
 import type { WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { CanvasComponentType, CanvasId, CardId, ComponentId, ComponentRef } from '@openatelier/canvas/client/contract'
@@ -59,6 +60,7 @@ function start() {
   const releaseBody = vi.fn()
   const registeredKinds: unknown[] = []
   const registeredBodies: RegisteredBody[] = []
+  ctx.provide('appearance', defaultAppearance() as never)
   ctx.provide('canvas', {
     components: canvas.components, focused: canvas.focused, currentCanvas: canvas.currentCanvas,
     addComponent: canvas.addComponent, createCard: canvas.createCard, close: canvas.close,
@@ -70,7 +72,9 @@ function start() {
   ctx.provide('canvases', { trash } as never)
   ctx.provide('slots', {
     inject: (_slot: string, registerIt: () => () => void) => registerIt(),
-    register: (definition: unknown, component: unknown) => {
+    register: (definition: { readonly name: string }, component: unknown) => {
+      // The settings page is drawn elsewhere.
+      if (definition.name !== 'canvas.component.body') return () => {}
       registeredBodies.push({ definition, component })
       return () => { releaseBody() }
     },
@@ -95,8 +99,8 @@ function refOf(state: TerminalState): ComponentRef<typeof TERMINAL_KIND> {
 }
 
 describe('component-terminal', () => {
-  it('needs the canvas and its list, the slots, the dictionary, the Host\'s terminal model and the hosts', () => {
-    expect(inject).toEqual(['canvas', 'canvases', 'slots', 'locale', 'webTerminals', 'hosts'])
+  it('needs the appearance settings, the canvas and its list, the slots, the dictionary, the Host\'s terminal model and the hosts', () => {
+    expect(inject).toEqual(['appearance', 'canvas', 'canvases', 'slots', 'locale', 'webTerminals', 'hosts'])
   })
 
   it('offers the canvas one kind, the terminal, and its dictionary', async () => {
@@ -122,7 +126,7 @@ describe('component-terminal', () => {
     expect(registered.definition).toMatchObject({ name: 'canvas.component.body', key: implementation, locale: 'oaTerminal' })
     expect(registered.component).toBe(TerminalTab)
     const { inject: injectInto } = registered.definition as { inject: () => unknown }
-    expect(Object.keys(injectInto() as object)).toEqual(['tabs'])
+    expect(Object.keys(injectInto() as object)).toEqual(['tabs', 'hooks'])
   })
 
   it('names a tab by the kind until its terminal has a title, each in the language now', async () => {

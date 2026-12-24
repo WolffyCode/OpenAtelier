@@ -22,6 +22,7 @@ import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client
 import { CHAT_KIND, CHAT_SCENES, NEW_SESSION_COMMAND, type ConversationTarget } from '../contract.ts'
 import type { ChatComponentService, ChatContentProvider } from './service.ts'
 import type { Config } from '../index.ts'
+import { followAppearance } from './appearance-settings.tsx'
 import { ChatBody, contentHook } from './content.tsx'
 import { BAR_BUTTON_ICONS, SearchButton, SessionsButton, type CommandKeys } from './bar-buttons.tsx'
 import { SessionsPanel, sessionsPanelStore } from './sessions-panel.tsx'
@@ -69,7 +70,7 @@ function commandKeys(ctx: Context, id: string): CommandKeys {
 const IDLE: HostObservable<TabActivity | undefined> = { getSnapshot: () => undefined, subscribe: () => () => {} }
 
 /** Services required to present conversations and handle workspace navigation. */
-export const inject = ['agentSessions', 'canvas', 'contextMenus', 'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'hosts', 'hostStatus', 'shortcuts', 'uiSession', 'uiSession.sessionStatus', 'remote', 'search']
+export const inject = ['appearance', 'agentSessions', 'canvas', 'contextMenus', 'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'hosts', 'hostStatus', 'shortcuts', 'uiSession', 'uiSession.sessionStatus', 'remote', 'search']
 
 /**
  * @param ctx - browser plugin scope.
@@ -231,11 +232,12 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     if (limit === undefined) throw new HarnessError('Missing contentResolveTimeoutMs', OA_CHAT_CONFIG_UNAVAILABLE)
     return limit
   }
+  const look = followAppearance(ctx, t)
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
     name: 'canvas.component.body', key: implementation, locale,
     children: { 'oa.chat.content': { kind: 'keyed', scope: 'root', inject: { hooks: { chatContentInfo: contentHook } } } },
     inject: () => ({
-      providers, timeout, switching: sessions.switching,
+      providers, timeout, switching: sessions.switching, hooks: { look },
       registerFind: (component: ComponentId, find: () => void) => ctx.search.registerFind(component, find),
       readHistory: (target: ConversationTarget, signal: AbortSignal) => readWholeHistory(ctx, target, signal),
     }),

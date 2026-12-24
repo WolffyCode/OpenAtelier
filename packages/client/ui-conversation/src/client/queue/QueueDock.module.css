@@ -96,9 +96,9 @@
   flex: 1 1 auto;
   min-width: 0;
   font-family: Inter, var(--dsw-font-family);
-  font-size: 13px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
   font-weight: 500;
-  line-height: 24px;
+  line-height: calc(24px + var(--oa-shell-font-delta));
 }
 
 .chevron {
@@ -221,7 +221,7 @@
 .fileSize {
   flex: none;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 10px;
+  font-size: calc(10px + var(--oa-shell-font-delta));
   white-space: nowrap;
 }
 

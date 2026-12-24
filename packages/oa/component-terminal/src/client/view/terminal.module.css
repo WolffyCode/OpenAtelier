@@ -1,4 +1,4 @@
-.root { display: flex; flex: 1; flex-direction: column; box-sizing: border-box; height: 100%; min-height: 0; color: var(--dsw-alias-label-primary); font-size: 13px; }
+.root { display: flex; flex: 1; flex-direction: column; box-sizing: border-box; height: 100%; min-height: 0; color: var(--dsw-alias-label-primary); font-size: calc(13px + var(--oa-shell-font-delta)); }
 .screen { flex: 1; min-height: 0; min-width: 0; overflow: hidden; padding: 8px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); isolation: isolate; }
 .screen :global(.xterm) { height: 100%; }
 .screen :global(.xterm) :global(.xterm-viewport) { background: var(--dsw-alias-bg-base); }

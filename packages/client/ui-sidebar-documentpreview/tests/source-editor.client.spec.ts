@@ -22,7 +22,8 @@ function mount(text = Array.from({ length: 2000 }, (_, index) => `line ${index} 
   const parent = document.createElement('div')
   document.body.append(parent)
   const editor = new PreviewEditor(parent, {
-    text, wrap: false, phrases: {}, label: 'Code', path: 'source.unknown', onHighlightFailure: vi.fn(), onSelectAll: vi.fn(),
+    text, wrap: false, lineNumbers: true, theme: 'one-dark-pro-flat', phrases: {}, label: 'Code', path: 'source.unknown',
+    onHighlightFailure: vi.fn(), onSelectAll: vi.fn(),
   })
   editors.push(editor)
   return editor
@@ -107,7 +108,7 @@ describe('PreviewEditor review regressions', () => {
     vi.advanceTimersByTime(500)
     expect(marked()).toEqual([])
     editor.revealLine(1)
-    editor.update({ text: 'replacement', wrap: false, phrases: {}, label: 'Code' })
+    editor.update({ text: 'replacement', wrap: false, lineNumbers: true, theme: 'one-dark-pro-flat', phrases: {}, label: 'Code' })
     expect(marked()).toEqual([])
     editor.revealLine(1)
     editor.destroy()
@@ -131,7 +132,7 @@ describe('PreviewEditor review regressions', () => {
     expect(load).not.toHaveBeenCalled()
     const parent = document.createElement('div')
     document.body.append(parent)
-    editors.push(new PreviewEditor(parent, { text: 'echo alpha', wrap: false, phrases: {}, label: 'Code', path: 'script.SH', onHighlightFailure: vi.fn(), onSelectAll: vi.fn() }))
+    editors.push(new PreviewEditor(parent, { text: 'echo alpha', wrap: false, lineNumbers: true, theme: 'one-dark-pro-flat', phrases: {}, label: 'Code', path: 'script.SH', onHighlightFailure: vi.fn(), onSelectAll: vi.fn() }))
     expect(load).toHaveBeenCalled()
   })
 

@@ -8,6 +8,7 @@ import type {} from '@deepseek-ai/dsh-api-terminal-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { followAppearance } from './appearance-settings.tsx'
 import { TERMINAL_KIND, TERMINAL_SERVICE, type TerminalService, type TerminalState } from './contract.ts'
 import { TERMINAL_IMPLEMENTATION, terminalKind } from './kind.ts'
 import { dictionaries, type TerminalLocaleKey } from './locales.ts'
@@ -24,7 +25,7 @@ declare module '@openatelier/canvas/client/contract' {
 }
 
 /** Services the terminal needs: the canvas and its list, the slots, the dictionary and the Host's terminal model. */
-export const inject = ['canvas', 'canvases', 'slots', 'locale', 'webTerminals', 'hosts']
+export const inject = ['appearance', 'canvas', 'canvases', 'slots', 'locale', 'webTerminals', 'hosts']
 
 /**
  * Offer terminals to the canvas and to other plugins.
@@ -47,8 +48,9 @@ export function apply(ctx: Context): void {
   ctx.effect(() => tabs.watch(), 'component-terminal: tabs')
   ctx.effect(() => ctx.reflect.provide(TERMINAL_SERVICE, service), 'component-terminal: service')
   ctx.effect(() => ctx.canvas.registerType(terminalKind(tabs, () => t('kind'))), 'component-terminal: kind')
+  const look = followAppearance(ctx, t)
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
-    name: 'canvas.component.body', key: TERMINAL_IMPLEMENTATION, locale, inject: () => ({ tabs }),
+    name: 'canvas.component.body', key: TERMINAL_IMPLEMENTATION, locale, inject: () => ({ tabs, hooks: { look } }),
   }, TerminalTab)), 'component-terminal: body')
 }
 

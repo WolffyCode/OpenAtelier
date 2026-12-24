@@ -39,6 +39,7 @@
         "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-client-ui-primitives",
         "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-theme",
         "@openatelier/shell",
         "@openatelier/hosts"
       ]
@@ -65,8 +66,10 @@
     "@deepseek-ai/dsh-client-ui-session": "workspace:*",
     "@deepseek-ai/dsh-client-ui-settings": "workspace:*",
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-theme": "workspace:*",
     "@deepseek-ai/dsh-error": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
+    "@deepseek-ai/dsh-util-code-language": "workspace:*",
     "@deepseek-ai/dsh-util-text-search": "workspace:*",
     "@openatelier/hosts": "workspace:~",
     "@openatelier/shell": "workspace:~",

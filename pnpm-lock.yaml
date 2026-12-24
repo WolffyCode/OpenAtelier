@@ -1147,6 +1147,9 @@ importers:
       '@openatelier/settings-about':
         specifier: workspace:*
         version: link:../../packages/oa/settings-about
+      '@openatelier/settings-appearance':
+        specifier: workspace:*
+        version: link:../../packages/oa/settings-appearance
       '@openatelier/settings-general':
         specifier: workspace:*
         version: link:../../packages/oa/settings-general
@@ -6744,6 +6747,9 @@ importers:
       '@shikijs/langs':
         specifier: ^4.4.3
         version: 4.4.3
+      '@shikijs/themes':
+        specifier: ^4.4.3
+        version: 4.4.3
       '@types/mdast':
         specifier: ^4.0.4
         version: 4.0.4
@@ -8360,6 +8366,9 @@ importers:
 
   packages/client/ui-theme:
     dependencies:
+      '@deepseek-ai/dsh-util-code-language':
+        specifier: workspace:*
+        version: link:../../util/code-language
       '@deepseek-ai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -8373,9 +8382,6 @@ importers:
       '@deepseek-ai/dsh-client-connection':
         specifier: workspace:*
         version: link:../connection
-      '@deepseek-ai/dsh-client-locale':
-        specifier: workspace:*
-        version: link:../locale
       '@deepseek-ai/dsh-client-shortcuts':
         specifier: workspace:*
         version: link:../shortcuts
@@ -19969,6 +19975,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-subagent':
         specifier: workspace:*
         version: link:../../client/ui-subagent
+      '@deepseek-ai/dsh-client-ui-theme':
+        specifier: workspace:*
+        version: link:../../client/ui-theme
       '@deepseek-ai/dsh-client-ui-user-questions':
         specifier: workspace:*
         version: link:../../client/ui-user-questions
@@ -20008,6 +20017,9 @@ importers:
       '@openatelier/search':
         specifier: workspace:~
         version: link:../search
+      '@openatelier/settings':
+        specifier: workspace:~
+        version: link:../settings
       '@openatelier/shell':
         specifier: workspace:~
         version: link:../shell
@@ -20375,6 +20387,9 @@ importers:
       '@openatelier/hosts':
         specifier: workspace:~
         version: link:../hosts
+      '@openatelier/settings':
+        specifier: workspace:~
+        version: link:../settings
       '@openatelier/ui-brand':
         specifier: workspace:~
         version: link:../ui-brand
@@ -20847,12 +20862,18 @@ importers:
       '@deepseek-ai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../../client/ui-slots
+      '@deepseek-ai/dsh-client-ui-theme':
+        specifier: workspace:*
+        version: link:../../client/ui-theme
       '@deepseek-ai/dsh-error':
         specifier: workspace:*
         version: link:../../util/error
       '@deepseek-ai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@deepseek-ai/dsh-util-code-language':
+        specifier: workspace:*
+        version: link:../../util/code-language
       '@deepseek-ai/dsh-util-text-search':
         specifier: workspace:*
         version: link:../../util/text-search
@@ -20928,6 +20949,51 @@ importers:
       '@openatelier/ui-brand':
         specifier: workspace:~
         version: link:../ui-brand
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.2))(@types/react@19.3.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      playwright:
+        specifier: ^1.49.0
+        version: 1.61.1
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+
+  packages/oa/settings-appearance:
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-client-locale':
+        specifier: workspace:*
+        version: link:../../client/locale
+      '@deepseek-ai/dsh-client-store':
+        specifier: workspace:*
+        version: link:../../client/store
+      '@deepseek-ai/dsh-client-test-runtime':
+        specifier: workspace:*
+        version: link:../../test-support/client-runtime
+      '@deepseek-ai/dsh-client-ui-primitives':
+        specifier: workspace:*
+        version: link:../../client/ui-primitives
+      '@deepseek-ai/dsh-client-ui-renderer':
+        specifier: workspace:*
+        version: link:../../client/ui-renderer
+      '@deepseek-ai/dsh-client-ui-slots':
+        specifier: workspace:*
+        version: link:../../client/ui-slots
+      '@deepseek-ai/dsh-client-ui-theme':
+        specifier: workspace:*
+        version: link:../../client/ui-theme
+      '@deepseek-ai/dsh-util-code-language':
+        specifier: workspace:*
+        version: link:../../util/code-language
+      '@openatelier/hosts':
+        specifier: workspace:~
+        version: link:../hosts
+      '@openatelier/settings':
+        specifier: workspace:~
+        version: link:../settings
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.2))(@types/react@19.3.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

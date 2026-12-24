@@ -21,7 +21,8 @@ export const Config = z.object({
 /**
  * Leave the form of these settings to the page the browser half draws.
  * @param ctx - Host plugin scope.
+ * @param _config - what the user set; only the browser reads it.
  */
-export function apply(ctx: Context): void {
+export function apply(ctx: Context, _config: Config): void {
   ctx.inject(['settings'], (child) => { child.effect(() => child.settings.configure({ auto: false }, ctx.fiber)) })
 }

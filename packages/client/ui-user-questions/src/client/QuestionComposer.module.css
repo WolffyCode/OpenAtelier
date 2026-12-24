@@ -72,8 +72,8 @@
 
 .waitStatus {
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 24px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(24px + var(--oa-shell-font-delta));
   white-space: nowrap;
 }
 
@@ -97,14 +97,14 @@
   /* Eyebrow-to-title gap widened from the figma 2px (user-tuned). */
   margin-bottom: 5px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: calc(11px + var(--oa-shell-font-delta));
+  line-height: calc(16px + var(--oa-shell-font-delta));
 }
 
 .title {
   margin: 0;
-  font-size: 16px;
-  line-height: 22px;
+  font-size: calc(16px + var(--oa-shell-font-delta));
+  line-height: calc(22px + var(--oa-shell-font-delta));
   font-weight: 500;
 }
 
@@ -191,8 +191,8 @@
 .progress {
   padding: 0 4px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 14px;
-  line-height: 24px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(24px + var(--oa-shell-font-delta));
   font-weight: 500;
   white-space: nowrap;
   /* Narrow the plain spaces around the slash without touching glyph tracking. */
@@ -302,9 +302,9 @@
   border-radius: var(--dsw-radius-xs);
   background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   font-weight: 500;
-  line-height: 18px;
+  line-height: calc(18px + var(--oa-shell-font-delta));
 }
 
 /* Multi-select box (figma 1055:41594, user-tuned down to 14×14): a radius-4
@@ -363,8 +363,8 @@
 }
 
 .optionLabel {
-  font-size: 14px;
-  line-height: 24px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(24px + var(--oa-shell-font-delta));
   font-weight: 500;
 }
 
@@ -373,8 +373,8 @@
   border-radius: var(--dsw-radius-xs);
   background: var(--dsw-specific-sidebar-nav-item-active-accent);
   color: var(--dsw-alias-button-info-fill);
-  font-size: 11px;
-  line-height: 18px;
+  font-size: calc(11px + var(--oa-shell-font-delta));
+  line-height: calc(18px + var(--oa-shell-font-delta));
   font-weight: 600;
 }
 
@@ -390,8 +390,8 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
   font-weight: 400;
   scroll-timeline: --description-copy block;
   animation-name: description-clipped;
@@ -465,8 +465,8 @@
   margin: 0;
   padding: 8px 12px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 14px;
-  line-height: 24px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(24px + var(--oa-shell-font-delta));
 }
 
 /* Custom answer row (figma 973:36427): an option-shaped row whose copy is an
@@ -521,8 +521,8 @@
   min-width: 0;
   padding: var(--dsh-answer-field-padding);
   font: inherit;
-  font-size: 14px;
-  line-height: 24px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(24px + var(--oa-shell-font-delta));
   white-space: pre-wrap;
   word-break: break-word;
   overflow-wrap: anywhere;
@@ -597,8 +597,8 @@
   flex: 1;
   min-height: 16px;
   color: var(--dsw-alias-state-error-primary);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: calc(11px + var(--oa-shell-font-delta));
+  line-height: calc(16px + var(--oa-shell-font-delta));
   text-align: right;
 }
 
@@ -616,8 +616,8 @@
   }
 
   .title {
-    font-size: 15px;
-    line-height: 21px;
+    font-size: calc(15px + var(--oa-shell-font-delta));
+    line-height: calc(21px + var(--oa-shell-font-delta));
   }
 
   .option,
@@ -673,8 +673,8 @@
   background: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 14px;
-  line-height: 24px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(24px + var(--oa-shell-font-delta));
 }
 
 .secretInput::placeholder { color: var(--dsw-alias-label-tertiary); }
@@ -682,6 +682,6 @@
 .secretNote {
   margin: 6px 0 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(18px + var(--oa-shell-font-delta));
 }

@@ -29,7 +29,7 @@
 /* They scroll inside the menu, whose background would scroll away with them. */
 .rows { max-height: var(--popup-room); padding: 5px; overflow: hidden auto; }
 .explained { --menu-width: 340px; }
-.option { width: 100%; height: 30px; padding: 0 9px; gap: 9px; font-size: 13px; border-radius: 7px; }
+.option { width: 100%; height: 30px; padding: 0 9px; gap: 9px; font-size: calc(13px + var(--oa-shell-font-delta)); border-radius: 7px; }
 .explained .option { flex-direction: column; align-items: flex-start; gap: 2px; height: auto; padding: 7px 10px; text-align: left; white-space: normal; }
 .detail { color: var(--v-fg-muted); font-size: var(--v-text-sm); line-height: 1.5; white-space: pre-line; }
 .option[aria-current=true] { background: var(--v-wash-3); color: var(--v-fg); }
@@ -56,7 +56,7 @@
   color: var(--v-fg);
 }
 .dialog::backdrop { background: var(--oa-scrim); }
-.dialog h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.dialog h2 { margin: 0; font-size: calc(16px + var(--oa-shell-font-delta)); font-weight: 600; }
 .dialog p { margin: 0; white-space: pre-line; color: var(--v-fg-muted); font-size: var(--v-text-base); line-height: 1.7; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .actions button { padding: 3px 10px; border: 1px solid var(--v-card-border); border-radius: 8px; background: var(--v-island); color: var(--v-fg); font: inherit; font-size: var(--v-text-base); line-height: 1.5; cursor: pointer; }

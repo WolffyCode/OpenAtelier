@@ -98,8 +98,9 @@ function bench(overrides: Partial<Record<string, ReturnType<typeof vi.fn>>> = {}
   }
   const probe = { fastest: overrides.fastest ?? vi.fn(() => Promise.resolve(ok(null))) }
   const track = vi.fn()
+  const forget = vi.fn(() => Promise.resolve(true))
   const ctx = {
-    get: () => ({ enabled, track }),
+    get: () => ({ enabled, track, forget }),
     configForms: { describe: () => ({ getSnapshot: () => ({ view: { namespaces: [] } }), subscribe: () => () => {} }), get: vi.fn((id: string) => `form:${id}`) },
     remote: { pluginManager: plugins, pluginInventory: inventory, pluginRegistryProbe: probe },
   } as never
@@ -112,7 +113,7 @@ function bench(overrides: Partial<Record<string, ReturnType<typeof vi.fn>>> = {}
     await vi.waitFor(() => { expect(state().install.phase).toBe('starting') })
     return state().install.requestId as PluginInstallRequestId
   }
-  return { plugins, inventory, probe, controller, face, state, started, track }
+  return { plugins, inventory, probe, controller, face, state, started, track, forget }
 }
 
 it('hands a custom page the shared configuration form of its entry', () => {
@@ -578,7 +579,7 @@ describe('PluginManagerController', () => {
   })
 
   it('always asks before uninstalling, and cancelling runs nothing', async () => {
-    const { plugins, face, state, controller, track } = bench()
+    const { plugins, face, state, controller, track, forget } = bench()
     await controller.load()
     face.uninstall(BUNDLE.name)
     expect(state().confirm).toEqual({ action: 'uninstall', packageName: BUNDLE.name })
@@ -593,11 +594,20 @@ describe('PluginManagerController', () => {
     await vi.waitFor(() => { expect(plugins.removeBundle).toHaveBeenCalledExactlyOnceWith(BUNDLE.name) })
     expect(track).toHaveBeenCalledExactlyOnceWith('confirm_uninstall_plugin', { plugin_name: BUNDLE.name })
     await vi.waitFor(() => { expect(state().busy).toEqual([]) })
+    expect(forget).toHaveBeenCalledExactlyOnceWith(BUNDLE.name)
     // A refused removal names the action it was.
     plugins.removeBundle.mockResolvedValueOnce(ok({ ...failed(), stage: 'remove', error: { code: 'not-removable' } }) as never)
     face.uninstall(BUNDLE.name)
     face.confirm()
     await vi.waitFor(() => { expect(state().notice).toEqual({ kind: 'failed', action: 'uninstall', error: { code: 'not-removable' }, reason: '', packageName: BUNDLE.name, seq: 1 }) })
+    await vi.waitFor(() => { expect(state().busy).toEqual([]) })
+    plugins.removeBundle.mockResolvedValueOnce(ok({ ...APPLIED, application: 'cancelled' }) as never)
+    face.uninstall(BUNDLE.name)
+    face.confirm()
+    await vi.waitFor(() => { expect(state().notice).toEqual({ kind: 'cancelled', seq: 2 }) })
+    await vi.waitFor(() => { expect(state().busy).toEqual([]) })
+    // A plugin that stays keeps what it set for itself.
+    expect(forget).toHaveBeenCalledOnce()
   })
 
   it('switches rows under their own busy keys and reports what the Host said', async () => {

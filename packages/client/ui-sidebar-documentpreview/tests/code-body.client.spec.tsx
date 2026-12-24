@@ -73,7 +73,8 @@ function installStyles(): void {
 
 describe('CodeBody', () => {
   it('rejects a malformed file address without starting the highlighter', () => {
-    expect(() => CodeBody(props(contents(['plain'], true), { resourceAddress: 'not-a-file-address' }))).toThrow('not a file address')
+    const malformed = props(contents(['plain'], true), { resourceAddress: 'not-a-file-address' })
+    expect(() => render(<CodeBody {...malformed} />)).toThrow('not a file address')
   })
 
   it.each([

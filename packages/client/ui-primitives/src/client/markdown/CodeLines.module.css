@@ -25,6 +25,15 @@
   min-width: 0;
 }
 
+/* The numbers were turned off: the text starts where it does in a block without them. */
+[data-code-gutter='none'] .gutter {
+  display: none;
+}
+
+[data-code-gutter='none'] .content {
+  padding-inline-start: 22px;
+}
+
 [data-code-wrap='true'] .line {
   width: auto;
   white-space: pre-wrap;

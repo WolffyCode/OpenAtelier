@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import type { TerminalViewState } from '@deepseek-ai/dsh-api-terminal-controller/client'
-import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
+import type { ComponentLook, ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { FocusRequest } from '@openatelier/canvas/client/contract'
 import type { TerminalModel } from '../sessions.ts'
 import '@xterm/xterm/css/xterm.css'
@@ -24,7 +24,10 @@ export interface TerminalScreenProps {
   readonly model: TerminalModel
   readonly visible: boolean
   readonly label: string
+  /** The interface theme, which the terminal's colors follow. */
   readonly theme: ThemeSnapshot
+  /** The font and size of its cells. */
+  readonly look: ComponentLook
   /** The canvas's request that the tab take the keyboard. */
   readonly focusRequest: FocusRequest
   /** The body took the keyboard for a request of that number. */
@@ -52,15 +55,15 @@ const FOCUS_REPORTS = new Set(['\x1b[I', '\x1b[O'])
  * @returns the screen's element.
  */
 export function TerminalScreen(
-  { state, model, visible, label, theme, focusRequest, focusTaken, claimFocus, wantsKeyboard }: TerminalScreenProps,
+  { state, model, visible, label, theme, look, focusRequest, focusTaken, claimFocus, wantsKeyboard }: TerminalScreenProps,
 ): ReactNode {
   const element = useRef<HTMLDivElement>(null)
   const terminal = useRef<Terminal>(undefined)
   const fit = useRef<FitAddon>(undefined)
   const colors = useRef<TerminalTheme>(undefined)
   const lastRevision = useRef(0)
-  const fontFamily = terminalFontFamily(theme.fontFamilies.terminal)
-  const fontSize = theme.fontSizes.terminal
+  const fontFamily = terminalFontFamily(look.values.codeFontFamily)
+  const fontSize = look.values.codeFontSize
   const current = useRef({ state, visible, fontFamily, fontSize })
   current.current = { state, visible, fontFamily, fontSize }
   // Read through a ref so that a new function identity does not build the emulator again.

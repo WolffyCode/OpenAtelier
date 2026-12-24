@@ -120,7 +120,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'locale',
     summary: 'Dictionary registry plus locale preference.',
-    description: 'Dictionary registry plus locale preference. Lookup walks the active language\'s declared fallback chain in the entry namespace, then repeats it in the shared common namespace before showing the key itself. Reads go through getLocale; preferences change only through setLocale, while language packs extend the catalog through addLanguage. Continuous sync uses the `locale/change` event or the LocaleFace getSnapshot/subscribe pair installed through `ctx.slots.installLocale`.',
+    description: 'Dictionary registry plus locale preference. Lookup walks the active language\'s declared fallback chain in the entry namespace, then repeats it in the shared common namespace before showing the key itself. Reads go through getLocale; preferences change only through choose or its shorthand setLocale, while language packs extend the catalog through addLanguage. Continuous sync uses the `locale/change` event or the LocaleFace getSnapshot/subscribe pair installed through `ctx.slots.installLocale`.',
     methods: [
       {
         signature: 'getLocale(): LocaleSnapshot',
@@ -142,7 +142,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'setLocale(id: string): void',
-        description: 'Switch the active locale — the only user preference write entry.\n\nThe durable write happens even when the id already matches the active locale, because the active value may be a provisional browser-derived or fallback resolution that nothing has stored yet. Picking the language already on screen is still an explicit choice, and it must survive a different browser sharing the same DSH home. Only the render notification is conditional: republishing an unchanged locale would churn every subscriber for nothing.',
+        description: 'Switch the active locale and keep it as the user\'s choice.\n\nThe durable write happens even when the id already matches the active locale, because the active value may be a provisional browser-derived or fallback resolution that nothing has stored yet. Picking the language already on screen is still an explicit choice, and it must survive a different browser sharing the same DSH home. Only the render notification is conditional: republishing an unchanged choice would churn every subscriber for nothing.',
         parameters: [{ name: 'id', description: 'a registered locale id; unknown ids throw.' }],
       },
       {
@@ -272,14 +272,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the current snapshot (stable reference until the next change).',
       },
       {
-        signature: 'setTheme(id: string): void',
+        signature: 'setTheme(id: string): Promise<boolean>',
         description: 'Switch the theme preference — the only user preference write entry. Built-in preferences are written through the settings scope and every accepted value emits `theme/change`.',
         parameters: [{ name: 'id', description: 'a registered theme id or `system`; unknown ids and built-in preferences the deployment does not offer throw.' }],
+        returns: 'whether it was saved; if not, the stored preference is back.',
       },
       {
-        signature: 'setFontSize(role: FontRole, px: number): void',
+        signature: 'setFontSize(role: FontSizeRole, px: number): Promise<boolean>',
         description: 'Change one role\'s font size. Accepted values are written through the settings scope and emit `theme/change`.',
         parameters: [{ name: 'role', description: 'font role.' }, { name: 'px', description: 'integer px within the role\'s `FONT_SIZE_SPECS` range; out-of-range or fractional values throw.' }],
+        returns: 'whether it was saved; if not, the stored size is back.',
       },
       {
         signature: 'register(definition: ThemeDefinition): () => void',
@@ -469,6 +471,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AgentContext = Omit<Context, \'remote\'> & {\n    readonly remote: ClientRemote & TypertRemoteScopeApi<\'agent\'>;\n};',
   },
   {
+    name: 'AppearanceOverrides',
+    declaration: 'export type AppearanceOverrides = Readonly<Record<string, Readonly<Partial<InheritedValues>>>>;',
+  },
+  {
     name: 'AssistantLiveChunkEvent',
     declaration: 'export interface AssistantLiveChunkEvent {\n    readonly type: \'assistant/live-chunk\';\n    readonly seq: number;\n    readonly time: number;\n    readonly data: {\n        readonly attemptId: LlmAttemptId;\n        readonly turn: number;\n        readonly step: number;\n        readonly chunk: StreamChunk;\n    };\n}',
   },
@@ -621,8 +627,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type FontRole = typeof FONT_ROLES[number];',
   },
   {
+    name: 'FontSizeRole',
+    declaration: 'export type FontSizeRole = typeof FONT_SIZE_ROLES[number];',
+  },
+  {
     name: 'FontSizes',
-    declaration: 'export type FontSizes = Readonly<Record<FontRole, number>>;',
+    declaration: 'export type FontSizes = Readonly<Record<FontSizeRole, number>>;',
   },
   {
     name: 'GlobalStandardProps',
@@ -659,6 +669,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'IconWeight',
     declaration: 'export type IconWeight = \'regular\' | \'medium\';',
+  },
+  {
+    name: 'InheritedValues',
+    declaration: 'export interface InheritedValues {\n    textFontSize: number;\n    codeTheme: CodeThemeId;\n    codeFontFamily: string;\n    codeFontSize: number;\n    codeLineNumbers: boolean;\n    codeWrap: boolean;\n}',
   },
   {
     name: 'InjectFace',
@@ -738,7 +752,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LocaleSnapshot',
-    declaration: 'export interface LocaleSnapshot {\n    active: LocaleId;\n    locales: readonly LocaleDefinition[];\n    revision: number;\n}',
+    declaration: 'export interface LocaleSnapshot {\n    active: LocaleId;\n    preference?: LocaleId;\n    locales: readonly LocaleDefinition[];\n    revision: number;\n}',
   },
   {
     name: 'MainPanelId',
@@ -1178,7 +1192,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ThemeSnapshot',
-    declaration: 'export interface ThemeSnapshot {\n    preference: ThemePreference;\n    allowedPreferences: readonly ThemePreference[];\n    fontSizes: FontSizes;\n    fontFamilies: FontFamilies;\n    active: ThemeDefinition;\n    themes: readonly ThemeDefinition[];\n    revision: number;\n}',
+    declaration: 'export interface ThemeSnapshot {\n    preference: ThemePreference;\n    allowedPreferences: readonly ThemePreference[];\n    fontSizes: FontSizes;\n    fontFamilies: FontFamilies;\n    codeLook: CodeLook;\n    overrides: AppearanceOverrides;\n    active: ThemeDefinition;\n    themes: readonly ThemeDefinition[];\n    revision: number;\n}',
   },
   {
     name: 'ThemeTokenModes',

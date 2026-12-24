@@ -3,12 +3,11 @@ import { useEffect } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@openatelier/settings/client/contract'
 import {
-  SettingsButton, SettingsFailure, SettingsGroup, SettingsNotice, SettingsRow, SettingsSelect, SettingsSwitch, SettingsValue,
+  SettingsButton, SettingsFailure, SettingsGroup, SettingsLinked, SettingsRow, SettingsSelect, SettingsSwitch, SettingsValue,
   type SettingsRestore,
 } from '@openatelier/settings/client/parts'
 import type { DesktopBackgroundState } from '../types.ts'
 import { FOLLOW_SYSTEM, type GeneralModel, type GeneralView } from './general-model.ts'
-import css from './GeneralPage.module.css'
 
 interface PartProps {
   readonly view: GeneralView
@@ -95,23 +94,20 @@ export function GeneralPage({ model, useView, t }: PageProps) {
   const view = useView(state => state)
   const { background, isDesktop, isOffline } = view
   useEffect(() => model.leave, [model])
-  return <>
-    {isOffline && <SettingsNotice title={t('offline')} text={t('offline.about')} />}
-    <div className={css.rows} inert={isOffline} data-offline={isOffline ? '' : undefined}>
-      <SettingsGroup><LanguageRow view={view} model={model} t={t} /></SettingsGroup>
-      <SettingsGroup>
-        <KeepAwakeRow view={view} model={model} t={t} />
-        {isDesktop
-          ? <>
-            <OpenAtLoginRow background={background} model={model} t={t} />
-            <KeepsRunningRow background={background} model={model} t={t} />
-          </>
-          : <>
-            <DesktopOnlyRow name={t('openAtLogin')} t={t} />
-            <DesktopOnlyRow name={t('keepsRunning')} t={t} />
-          </>}
-      </SettingsGroup>
-      {view.hasFailed && <SettingsFailure text={t('failed')} retryLabel={t('failed.retry')} onRetry={model.retry} />}
-    </div>
-  </>
+  return <SettingsLinked isOffline={isOffline} offlineTitle={t('offline')} offlineText={t('offline.about')}>
+    <SettingsGroup><LanguageRow view={view} model={model} t={t} /></SettingsGroup>
+    <SettingsGroup>
+      <KeepAwakeRow view={view} model={model} t={t} />
+      {isDesktop
+        ? <>
+          <OpenAtLoginRow background={background} model={model} t={t} />
+          <KeepsRunningRow background={background} model={model} t={t} />
+        </>
+        : <>
+          <DesktopOnlyRow name={t('openAtLogin')} t={t} />
+          <DesktopOnlyRow name={t('keepsRunning')} t={t} />
+        </>}
+    </SettingsGroup>
+    {view.hasFailed && <SettingsFailure text={t('failed')} retryLabel={t('failed.retry')} onRetry={model.retry} />}
+  </SettingsLinked>
 }

@@ -47,8 +47,8 @@
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(18px + var(--oa-shell-font-delta));
 }
 
 .closeNotice {
@@ -394,8 +394,8 @@
   background-position: right 4px center;
   background-size: 12px 12px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -475,7 +475,7 @@
   border-radius: var(--dsw-radius-sm);
   background: transparent;
   color: inherit;
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   cursor: pointer;
 }
 
@@ -488,7 +488,7 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: calc(11.5px + var(--oa-shell-font-delta));
   color: var(--dsw-alias-label-secondary);
 }
 .trailingActive { flex: 1; margin-left: 0; }

@@ -117,6 +117,12 @@ export function apply(ctx: unknown, config: Config): void {}
       .toMatchObject({ entry: 'packages/oa/library/index.mjs', kind: 'library' })
   })
 
+  it('leaves out an OA package that exports nothing', () => {
+    const { root, write } = fixture()
+    write('packages/oa/deployment/package.json', JSON.stringify({ name: '@test/deployment', private: true }))
+    expect(collectConfigCatalog(root).some(candidate => candidate.pkg === '@test/deployment')).toBe(false)
+  })
+
   it('requires the declared ESM entry even when a conventional source exists', () => {
     const { root, write } = fixture()
     write('packages/oa/library/package.json', JSON.stringify({

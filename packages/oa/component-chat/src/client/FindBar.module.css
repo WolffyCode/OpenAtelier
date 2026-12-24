@@ -37,8 +37,8 @@
   background: none;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
 }
 
 .words::placeholder {
@@ -49,7 +49,7 @@
   flex: none;
   margin: 0 6px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
 }
 
 .count[data-none] {

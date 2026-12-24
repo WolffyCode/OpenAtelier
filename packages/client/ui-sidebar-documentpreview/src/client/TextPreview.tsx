@@ -31,6 +31,7 @@ import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context
 import {
   FileTypeIcon, IconNowrapFillRegular, IconPauseOutlineRegular, IconPlayOutlineRegular,
   IconRefreshOutlineRegular, IconWrapFillRegular, Menu, Tooltip,
+  useCodeLook,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
 // The `files` page type's parameters travel with an open of that kind.
@@ -132,6 +133,8 @@ export function TextPreview({
   const canRead = meta.status !== 'none'
   const file = useMemo(() => hostFileOf(tab.contentId), [tab.contentId])
   const state = useStore(s => s.byTab[tab.id])
+  const look = useCodeLook()
+  const isWrapped = state?.wrap ?? look.wrap
   const definitions = useDocumentPreviews(value => value)
   const unviewable = useMemo(() => unviewableBinaryPath(file.path), [file.path])
   const candidates = useMemo(() => {
@@ -419,22 +422,22 @@ export function TextPreview({
           {selected.wrap === true && (
             // The tooltip names the action while the stable aria name and
             // `aria-pressed` expose the control and its current state.
-            <Tooltip label={t(state.wrap ? 'wrap.disable' : 'wrap.enable')} side="bottom">
+            <Tooltip label={t(isWrapped ? 'wrap.disable' : 'wrap.enable')} side="bottom">
               <button
                 type="button"
                 className={css.tool}
-                aria-pressed={state.wrap}
+                aria-pressed={isWrapped}
                 aria-label={t('wrap.aria')}
                 data-textpreview-tool="wrap"
                 onClick={() => {
-                  actions.toggledWrap(tab.id)
+                  actions.pickedWrap(tab.id, !isWrapped)
                   // Wrapping reflows the lines under a line mark without resizing its scrollport.
                   const body = scrollport
                   /* v8 ignore next -- callback refs bind the scrollport during commit, before user input. */
                   if (body !== null) clearLineMark(body)
                 }}
               >
-                {state.wrap ? <IconNowrapFillRegular /> : <IconWrapFillRegular />}
+                {isWrapped ? <IconNowrapFillRegular /> : <IconWrapFillRegular />}
               </button>
             </Tooltip>
           )}
@@ -469,9 +472,9 @@ export function TextPreview({
     >
       <div
         ref={bindBody}
-        className={clsx(css.body, state.wrap && css.wrap)}
+        className={clsx(css.body, isWrapped && css.wrap)}
         data-textpreview-body
-        data-textpreview-wrap={state.wrap ? '' : undefined}
+        data-textpreview-wrap={isWrapped ? '' : undefined}
         onScrollCapture={(event) => {
           const body = scrollport
           /* v8 ignore next -- callback refs bind the scrollport during commit, before user input. */
@@ -490,7 +493,7 @@ export function TextPreview({
           <LoadingIndicator label={t('loading')} />
         )}
         {content !== undefined && renderSlot('sidebar.right.tab.document', {
-          resourceAddress: tab.contentId, content, wrap: state.wrap, scrollportRef: bindScrollport,
+          resourceAddress: tab.contentId, content, wrap: isWrapped, scrollportRef: bindScrollport,
           addResource: add, setResources: set,
         }, {
           entryKey: selected.id, hookContext: useTabInfo,

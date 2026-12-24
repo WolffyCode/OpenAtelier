@@ -3,7 +3,7 @@
   border: 0;
   border-radius: 7px;
   padding: 4px;
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   color: var(--v-fg-muted);
   background: none;
   cursor: pointer;

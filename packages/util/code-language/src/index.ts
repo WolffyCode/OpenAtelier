@@ -13,6 +13,8 @@
  * @module @deepseek-ai/dsh-util-code-language
  */
 
+export { CODE_THEMES, DEFAULT_CODE_LOOK, type CodeLook, type CodeThemeId } from './code-look.ts'
+
 /**
  * Recognized extensions per canonical language id. Values are lowercase
  * extensions without the dot; the id names the grammar rather than a display

@@ -8,7 +8,7 @@ import { languages } from '@codemirror/language-data'
 import { closeSearchPanel, openSearchPanel, search, searchKeymap, searchPanelOpen, getSearchQuery, setSearchQuery } from '@codemirror/search'
 import { tags, type Tag } from '@lezer/highlight'
 import { announceExcerpt, type SourceExcerpt } from './excerpt.ts'
-import { codeScopeColor, languageForPath } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { codeScopeColor, languageForPath, type DrawnCodeTheme } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** Selected matches beyond this count would make selection drawing and later transactions unresponsive. */
 export const SELECTED_MATCH_LIMIT = 100_000
@@ -36,7 +36,11 @@ const TAG_SCOPES: readonly (readonly [string, readonly Tag[]])[] = [
   ['markup.underline.link', [tags.link, tags.url]],
   ['punctuation', [tags.punctuation]],
 ]
-const codeHighlight = HighlightStyle.define(TAG_SCOPES.map(([scope, tag]) => ({ tag, color: codeScopeColor(scope) })))
+type CodeThemeId = DrawnCodeTheme['theme']
+
+function highlighting(theme: CodeThemeId) {
+  return syntaxHighlighting(HighlightStyle.define(TAG_SCOPES.map(([scope, tag]) => ({ tag, color: codeScopeColor(scope, theme) }))))
+}
 const markLine = StateEffect.define<number>()
 const lineMark = StateField.define<DecorationSet>({
   create: () => Decoration.none,
@@ -58,6 +62,8 @@ const lineMark = StateField.define<DecorationSet>({
 interface PreviewEditorOptions {
   readonly text: string
   readonly wrap: boolean
+  readonly lineNumbers: boolean
+  readonly theme: CodeThemeId
   readonly phrases: Record<string, string>
   readonly label: string
   readonly path: string
@@ -71,11 +77,15 @@ export class PreviewEditor {
   /** CodeMirror view used for source focus, search, and scroll ownership. */
   readonly view: EditorView
   private readonly wrapping = new Compartment()
+  private readonly numbers = new Compartment()
+  private readonly colors = new Compartment()
   private readonly locale = new Compartment()
   private readonly language = new Compartment()
   private destroyed = false
   private text: string
   private wrap: boolean
+  private lineNumbers: boolean
+  private theme: CodeThemeId
   private phrases: Record<string, string>
   private markTimer: ReturnType<typeof setTimeout> | undefined
   private readonly onSelectAll: (limited: boolean) => void
@@ -87,6 +97,8 @@ export class PreviewEditor {
   constructor(parent: HTMLElement, options: PreviewEditorOptions) {
     this.text = options.text
     this.wrap = options.wrap
+    this.lineNumbers = options.lineNumbers
+    this.theme = options.theme
     this.phrases = options.phrases
     this.onSelectAll = options.onSelectAll
     this.view = new EditorView({
@@ -95,14 +107,14 @@ export class PreviewEditor {
         doc: options.text,
         extensions: [
           EditorState.readOnly.of(true), EditorView.editable.of(false), EditorState.allowMultipleSelections.of(true),
-          lineNumbers(), drawSelection(), lineMark,
+          this.numbers.of(options.lineNumbers ? lineNumbers() : []), drawSelection(), lineMark,
           // Any other selection, query, document, or panel change ends a limited select-all.
           EditorView.updateListener.of((update) => {
             if (update.docChanged || searchPanelOpen(update.startState) !== searchPanelOpen(update.state)
               || update.transactions.some(tr => tr.effects.some(effect => effect.is(setSearchQuery))
                 || (tr.selection !== undefined && !tr.isUserEvent('select.search.matches')))) this.onSelectAll(false)
             if (update.selectionSet || update.docChanged) announceExcerpt(update.view.dom, this.excerpt(update.state))
-          }), syntaxHighlighting(codeHighlight),
+          }), this.colors.of(highlighting(options.theme)),
           search({ top: true }), keymap.of([...searchKeymap.filter(binding => binding.scope !== undefined), ...standardKeymap]),
           this.wrapping.of(options.wrap ? EditorView.lineWrapping : []),
           this.locale.of(this.localized(options.phrases, options.label)),
@@ -171,15 +183,17 @@ export class PreviewEditor {
 
   /**
    * Append loaded pages without replacing the editor or its query; any other text change replaces the document.
-   * @param options - current accumulated source, wrap preference, and localized labels.
+   * @param options - current accumulated source, how it is drawn, and localized labels.
    */
-  update(options: Pick<PreviewEditorOptions, 'text' | 'wrap' | 'phrases' | 'label'>): void {
+  update(options: Pick<PreviewEditorOptions, 'text' | 'wrap' | 'lineNumbers' | 'theme' | 'phrases' | 'label'>): void {
     const { state } = this.view
     const previous = this.text
     const effects: StateEffect<unknown>[] = []
     if (this.wrap !== options.wrap) {
       effects.push(this.wrapping.reconfigure(options.wrap ? EditorView.lineWrapping : []), markLine.of(-1))
     }
+    if (this.lineNumbers !== options.lineNumbers) effects.push(this.numbers.reconfigure(options.lineNumbers ? lineNumbers() : []))
+    if (this.theme !== options.theme) effects.push(this.colors.reconfigure(highlighting(options.theme)))
     const localeChanged = Object.entries(options.phrases).some(([key, value]) => this.phrases[key] !== value)
     const reopen = localeChanged && searchPanelOpen(state)
     if (reopen) closeSearchPanel(this.view)
@@ -196,6 +210,8 @@ export class PreviewEditor {
     }
     this.text = options.text
     this.wrap = options.wrap
+    this.lineNumbers = options.lineNumbers
+    this.theme = options.theme
     this.phrases = options.phrases
     if (reopen) {
       const query = getSearchQuery(this.view.state)

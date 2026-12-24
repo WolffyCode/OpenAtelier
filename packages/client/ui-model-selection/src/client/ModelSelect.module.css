@@ -25,8 +25,8 @@
   outline: none;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
   font-weight: 400;
   cursor: pointer;
 }
@@ -161,8 +161,8 @@
 .empty {
   padding: 8px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(18px + var(--oa-shell-font-delta));
 }
 
 .error,
@@ -176,8 +176,8 @@
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-interactive-bg-hover-danger);
   color: var(--dsw-alias-state-error-primary);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: calc(11px + var(--oa-shell-font-delta));
+  line-height: calc(16px + var(--oa-shell-font-delta));
 }
 
 .warning {
@@ -252,7 +252,7 @@
 
 .searchRow .search input {
   padding: 0;
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   line-height: normal;
 }
 
@@ -326,8 +326,8 @@
 .modelName {
   overflow: hidden;
   color: inherit;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(18px + var(--oa-shell-font-delta));
   font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -378,8 +378,8 @@
   border-radius: var(--dsw-radius-md);
   background: transparent;
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
   cursor: pointer;
   text-align: left;
   outline: none;

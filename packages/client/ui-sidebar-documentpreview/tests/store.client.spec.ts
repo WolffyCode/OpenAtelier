@@ -70,18 +70,18 @@ describe('text store', () => {
     const instance = createTextStore().create()
     instance.actions.page(TAB_1, pageValue(1, ['a'], true))
     instance.actions.scrolled(TAB_1, 120)
-    instance.actions.toggledWrap(TAB_1)
+    instance.actions.pickedWrap(TAB_1, true)
     instance.actions.navigated(TAB_1, 3)
     instance.actions.reset(TAB_1)
     expect(instance.getSnapshot().byTab[TAB_1]).toEqual({
-      ...fresh(), loadRevision: 1, scrollTop: 120, wrap: false, revision: 3,
+      ...fresh(), loadRevision: 1, scrollTop: 120, wrap: true, revision: 3,
     })
   })
 
   it('forgets one tab and keeps the rest', () => {
     const instance = createTextStore().create()
-    instance.actions.toggledWrap(TAB_1)
-    instance.actions.toggledWrap(TAB_2)
+    instance.actions.pickedWrap(TAB_1, true)
+    instance.actions.pickedWrap(TAB_2, true)
     instance.actions.forget(TAB_1)
     expect(Object.keys(instance.getSnapshot().byTab)).toEqual([TAB_2])
     // Forgetting an unknown tab is a no-op, not a fault: the abort listener may

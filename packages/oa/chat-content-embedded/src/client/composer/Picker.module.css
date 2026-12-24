@@ -29,7 +29,7 @@
 .segments .panel[data-below] { bottom: auto; top: calc(100% + 8px - var(--shift, 0px)); }
 .grid { position: relative; display: grid; grid-template-columns: var(--cols); gap: 10px; padding: 8px 7px 6px; }
 .grid > div { min-width: 0; }
-.title { height: 24px; padding: 1px 9px; font-size: 12px; color: var(--v-fg-xmuted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title { height: 24px; padding: 1px 9px; font-size: calc(12px + var(--oa-shell-font-delta)); color: var(--v-fg-xmuted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .choices { display: flex; flex-direction: column; max-height: var(--choices, 174px); }
 .list { min-height: 0; overflow: auto; }
 .item { position: relative; margin-bottom: 2px; }
@@ -40,7 +40,7 @@
   width: 21px; height: 27px; background: none; color: var(--v-fg-muted); border: 0; padding: 0; cursor: pointer;
 }
 .retry:disabled { opacity: .5; cursor: default; }
-.row { height: 27px; width: 100%; border-radius: 7px; gap: 7px; font-size: 12.5px; }
+.row { height: 27px; width: 100%; border-radius: 7px; gap: 7px; font-size: calc(12.5px + var(--oa-shell-font-delta)); }
 .row[aria-current=true] { color: var(--dsw-alias-label-primary); }
 @media (hover: hover) and (pointer: fine) {
   .retry:hover, .row:hover, .more:hover { color: var(--dsw-alias-label-primary); }
@@ -53,10 +53,10 @@
 .footer, .more { display: flex; gap: 8px; align-items: center; border-top: 1px solid var(--v-wash-2); }
 .footer { padding: 10px 24px; font-size: var(--v-text-sm); color: var(--v-fg-xmuted); }
 .footer[data-caution=true] { color: var(--v-warning); }
-.more { width: 100%; height: 34px; padding: 0 17px; font-size: 12.5px; }
+.more { width: 100%; height: 34px; padding: 0 17px; font-size: calc(12.5px + var(--oa-shell-font-delta)); }
 @container (width < 560px) {
   .segments .panel { --cols: 88fr 102fr 86fr 90fr; width: min(412px, 100cqw - 18px); }
-  .row { padding: 0 5px; gap: 5px; font-size: 12px; }
+  .row { padding: 0 5px; gap: 5px; font-size: calc(12px + var(--oa-shell-font-delta)); }
   .title { padding-inline: 5px; }
 }
 @container (width < 430px) {

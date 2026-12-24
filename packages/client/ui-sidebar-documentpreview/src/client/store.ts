@@ -57,8 +57,8 @@ export interface TextTabState {
   failure: RemoteFailure | undefined
   /** Scroll offset of the body, in px. */
   scrollTop: number
-  /** Whether long lines wrap instead of scrolling horizontally; on until the reader turns it off. */
-  wrap: boolean
+  /** Whether the reader had long lines wrap or not; undefined while they do as code does here. */
+  wrap: boolean | undefined
   /** The `navigation.revision` the body already answered; absent before the first. */
   revision: number | undefined
 }
@@ -84,7 +84,7 @@ export function fresh(): TextTabState {
     loading: false,
     failure: undefined,
     scrollTop: 0,
-    wrap: true,
+    wrap: undefined,
     revision: undefined,
   }
 }
@@ -107,7 +107,7 @@ type TextActions = {
   failed: (draft: TextState, tabId: TabId, failure: RemoteFailure) => void
   reset: (draft: TextState, tabId: TabId) => void
   scrolled: (draft: TextState, tabId: TabId, scrollTop: number) => void
-  toggledWrap: (draft: TextState, tabId: TabId) => void
+  pickedWrap: (draft: TextState, tabId: TabId, wrap: boolean) => void
   navigated: (draft: TextState, tabId: TabId, revision: number) => void
   forget: (draft: TextState, tabId: TabId) => void
 }
@@ -228,13 +228,13 @@ export function createTextStore(): EngineStoreHandle<TextState, TextActions> {
         bucket(d, tabId).scrollTop = scrollTop
       },
       /**
-       * Switch one tab between wrapped and unwrapped lines.
+       * Wrap the long lines of one tab or not, whatever the settings say.
        * @param d - draft state.
        * @param tabId - the tab being drawn.
+       * @param wrap - whether they wrap.
        */
-      toggledWrap: (d, tabId: TabId) => {
-        const state = bucket(d, tabId)
-        state.wrap = !state.wrap
+      pickedWrap: (d, tabId: TabId, wrap: boolean) => {
+        bucket(d, tabId).wrap = wrap
       },
       /**
        * Record that the body answered one navigation, so a remount restores the

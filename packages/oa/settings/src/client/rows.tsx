@@ -20,6 +20,8 @@ export interface SettingsRowNote {
 export interface SettingsRestore {
   readonly label: string
   readonly run: () => void
+  /** Offered only by the menu of the row, whose description has a button of its own for it. */
+  readonly isInMenuOnly?: boolean
 }
 
 /** One setting. */
@@ -27,9 +29,15 @@ export interface SettingsRowProps {
   /** A picture before the name, 48 px wide; such a row stands a little higher. */
   readonly picture?: ReactNode
   readonly name: string
-  /** One sentence under the name, there for as long as the row is. */
-  readonly description?: string | undefined
+  /** One sentence under the name, there for as long as the row is; buttons in it are `SettingsTextButton`s. */
+  readonly description?: ReactNode
+  /** A smaller line under the description. */
+  readonly detail?: ReactNode
   readonly note?: SettingsRowNote | undefined
+  /** Unique on the page: `ctx.settingsPanel.open(page, anchor)` scrolls to the row and lights it up. */
+  readonly anchor?: string | undefined
+  /** The control shows a value that comes from elsewhere, and is drawn one shade lighter. */
+  readonly isInherited?: boolean
   /** Given while the setting differs from its default. */
   readonly restore?: SettingsRestore | undefined
   /** `active` while the row takes what the user does now, `asked` while another row asks for something of it. */
@@ -45,6 +53,9 @@ export interface SettingsRowProps {
   readonly children?: ReactNode
   readonly marks?: DataMarks
 }
+
+/** The attribute a row's `anchor` is found by. */
+export const SETTINGS_ROW_ANCHOR = 'data-oa-settings-item'
 
 interface Point {
   readonly x: number
@@ -66,7 +77,7 @@ function RestoreMenu({ restore, at, onClose }: { readonly restore: SettingsResto
  * @param props - what the row says, its control and what a press on it does.
  * @returns the row.
  */
-export function SettingsRow({ picture, name, description, note, restore, state, columns = 'control', onOpen, children, marks }: SettingsRowProps) {
+export function SettingsRow({ picture, name, description, detail, anchor, isInherited = false, note, restore, state, columns = 'control', onOpen, children, marks }: SettingsRowProps) {
   const [menuAt, setMenuAt] = useState<Point>()
   const closeMenu = useCallback((): void => { setMenuAt(undefined) }, [])
   const openMenu = (event: MouseEvent): void => {
@@ -74,19 +85,21 @@ export function SettingsRow({ picture, name, description, note, restore, state, 
     event.preventDefault()
     setMenuAt({ x: event.clientX, y: event.clientY })
   }
-  return <li className={css.row} data-columns={columns} data-modified={restore === undefined ? undefined : ''} data-state={state}
-    data-picture={picture === undefined ? undefined : ''} onContextMenu={openMenu} {...marks}>
+  return <li className={css.row} data-columns={columns} data-modified={restore === undefined || restore.isInMenuOnly === true ? undefined : ''} data-state={state}
+    data-picture={picture === undefined ? undefined : ''} data-inherited={isInherited ? '' : undefined}
+    {...{ [SETTINGS_ROW_ANCHOR]: anchor }} onContextMenu={openMenu} {...marks}>
     {picture}
     <div className={css.words}>
       <div className={css.name}>
         {onOpen === undefined ? <span>{name}</span> : <button type="button" className={css.open} onClick={onOpen}>{name}</button>}
-        {restore !== undefined && <Tooltip label={restore.label}>
+        {restore !== undefined && restore.isInMenuOnly !== true && <Tooltip label={restore.label}>
           <button type="button" className={css.restore} aria-label={restore.label} onClick={restore.run}>
             <Icon name="general/undo" size={14} />
           </button>
         </Tooltip>}
       </div>
       {description !== undefined && <p className={css.description}>{description}</p>}
+      {detail !== undefined && <p className={css.detail}>{detail}</p>}
       {note !== undefined && <p className={css.note} data-tone={note.tone} role="status">{note.text}{note.action}</p>}
     </div>
     <div className={css.control}>

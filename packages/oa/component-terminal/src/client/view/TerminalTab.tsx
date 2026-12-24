@@ -8,7 +8,8 @@
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, IconPlusOutlineRegular, useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ComponentLook } from '@deepseek-ai/dsh-client-ui-theme/client'
 import { TERMINAL_KIND, type TerminalId, type TerminalState } from '../contract.ts'
 import type { TerminalTabs } from '../tabs.ts'
 import css from './terminal.module.css'
@@ -20,9 +21,10 @@ const TerminalScreen = lazy(async () => ({ default: (await import('./TerminalScr
 /** What the registration hands the body besides the canvas's own props. */
 export interface TerminalInjected {
   readonly tabs: TerminalTabs
+  readonly hooks: { readonly look: HostObservable<ComponentLook> }
 }
 
-type Props = Pick<PropsRuntime<'canvas.component.body'>, 'useComponentInfo' | 'useTheme'> & PropsLocale<'oaTerminal'> & TerminalInjected
+type Props = Pick<PropsRuntime<'canvas.component.body'>, 'useComponentInfo' | 'useTheme'> & PropsLocale<'oaTerminal'> & InjectFace<TerminalInjected>
 
 /** A button with the plus, for the status line and for the terminal that is gone. */
 function NewTerminalButton({ size, onClick, label }: { readonly size: 'md' | 'sm'; readonly onClick: () => void; readonly label: string }): ReactNode {
@@ -49,9 +51,10 @@ function UnwrittenPrefill({ command, t }: { readonly command: string } & PropsLo
  * @param props - the canvas's hook for the tab, the theme, the terminal tabs and the dictionary.
  * @returns the terminal as it is now.
  */
-export function TerminalTab({ useComponentInfo, useTheme, tabs, t }: Props): ReactNode {
+export function TerminalTab({ useComponentInfo, useTheme, useLook, tabs, t }: Props): ReactNode {
   const info = useComponentInfo<typeof TERMINAL_KIND>()
   const theme = useTheme(value => value)
+  const look = useLook(value => value)
   const { component, actions } = info
   const stateOfTab = component.state
   // The canvas's ways into this tab, as callbacks of their own: the ones on `actions` are methods of that object.
@@ -119,7 +122,7 @@ export function TerminalTab({ useComponentInfo, useTheme, tabs, t }: Props): Rea
       {state.info?.unwrittenPrefill !== undefined
         && <UnwrittenPrefill key={state.info.id} command={state.info.unwrittenPrefill} t={t} />}
       {state.info !== undefined && <Suspense fallback={null}><TerminalScreen state={state} model={model} visible={visible} label={t('kind')}
-        theme={theme} focusRequest={focusRequest} focusTaken={focusTaken} claimFocus={claimFocus}
+        theme={theme} look={look} focusRequest={focusRequest} focusTaken={focusTaken} claimFocus={claimFocus}
         wantsKeyboard={keyboardFor === stateOfTab.terminalId} /></Suspense>}
       {error !== undefined && <p className={css.error} role="alert">{t('failed', { message: error })}</p>}
     </section>

@@ -17,8 +17,8 @@
   outline: none;
   resize: none;
   font: inherit;
-  font-size: 14px;
-  line-height: 24px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(24px + var(--oa-shell-font-delta));
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-specific-input-major);
   box-shadow: 0 0 0 1px var(--dsw-alias-border-l2);

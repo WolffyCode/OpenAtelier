@@ -32,7 +32,7 @@
   max-height: min(480px, calc(100vh - 90px));
   padding: 6px;
   border-radius: 12px;
-  font-size: 14px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
 }
 
 .list [role="menuitem"],
@@ -64,8 +64,8 @@
 
 .words small {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(16px + var(--oa-shell-font-delta));
 }
 
 @media (hover: hover) {

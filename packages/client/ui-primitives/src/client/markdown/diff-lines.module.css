@@ -22,6 +22,22 @@
   padding: 0 22px;
 }
 
+/* Drawn before the marker and never copied; a row whose place in the file is not known leaves the room empty. */
+.numbered .line {
+  position: relative;
+  padding-inline-start: calc(22px + var(--diff-number-width) + 12px);
+}
+
+.numbered .line[data-number]::before {
+  position: absolute;
+  inset-inline-start: 22px;
+  width: var(--diff-number-width);
+  color: var(--dsw-alias-label-tertiary);
+  content: attr(data-number);
+  text-align: end;
+  user-select: none;
+}
+
 [data-code-wrap='true'] .lines.lines {
   width: auto;
 }

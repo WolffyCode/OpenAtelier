@@ -72,7 +72,7 @@ export type { AccessStandardProps, StaticAccessPlugin } from './access.ts'
 export { usePinnedBrowserLanguages } from './locale-env.ts'
 export { responsiveHooks, StaticUiResponsive } from './responsive.ts'
 export type { ResponsiveHookOptions, ResponsiveStandardProps } from './responsive.ts'
-export { themeHooks, themeSnapshot } from './theme.ts'
+export { DEFAULT_COMPONENT_LOOK, defaultAppearance, themeHooks, themeSnapshot } from './theme.ts'
 export type { ThemeHookOptions, ThemeStandardProps } from './theme.ts'
 
 /**

@@ -28,8 +28,8 @@
      fixed instead of flipping with the theme. */
   background: var(--dsw-alias-toast-bg);
   color: var(--dsw-alias-toast-label);
-  font-size: 14px;
-  line-height: 22px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(22px + var(--oa-shell-font-delta));
   box-shadow: var(--dsw-shadow-lv3);
   transform: translateX(-50%);
   animation:

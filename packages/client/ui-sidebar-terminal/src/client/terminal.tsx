@@ -105,8 +105,8 @@ function TerminalScreen({ state, model, visible, label, theme }: {
   const fit = useRef<FitAddon>(undefined)
   const colors = useRef<TerminalTheme>(undefined)
   const lastRevision = useRef(0)
-  const fontFamily = terminalFontFamily(theme.fontFamilies.terminal)
-  const fontSize = theme.fontSizes.terminal
+  const fontFamily = terminalFontFamily(theme.fontFamilies.code)
+  const fontSize = theme.fontSizes.code
   const current = useRef({ state, visible, fontFamily, fontSize })
   current.current = { state, visible, fontFamily, fontSize }
 

@@ -8,6 +8,121 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-catalog-D1 | `scripts/gen-config-catalog.ts` | 配置目录跳过没有入口的 OA 包；外观服务登记归哪份说明；接口目录跟上现在的服务 |
+| 1224-catalog-D1 | `scripts/gen-config-catalog.spec.ts` | 配置目录跳过没有入口的 OA 包；外观服务登记归哪份说明；接口目录跟上现在的服务 |
+| 1224-catalog-D1 | `scripts/gen-cordis-catalog.ts` | 配置目录跳过没有入口的 OA 包；外观服务登记归哪份说明；接口目录跟上现在的服务 |
+| 1224-catalog-D1 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 配置目录跳过没有入口的 OA 包；外观服务登记归哪份说明；接口目录跟上现在的服务 |
+| 1224-appearance-D6 | `packages/client/ui-sidebar-documentpreview/tests/source-editor.client.spec.ts` | 编辑器收主题和行号，用例跟上 |
+| 1224-appearance-D6 | `packages/client/ui-sidebar-documentpreview/tests/source-body.client.spec.tsx` | 编辑器收主题和行号，用例跟上 |
+| 1224-appearance-D6 | `packages/client/ui-sidebar-terminal/tests/terminal-body.client.spec.tsx` | 编辑器收主题和行号，用例跟上 |
+| 1224-appearance-D3 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-commands/src/client/PopupSelectView.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-conversation/src/client/queue/QueueDock.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-conversation/src/client/skeleton/ContextMeter.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-conversation/src/client/skeleton/HeroShell.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-conversation/src/client/skeleton/InputBar.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-input-trigger/src/client/MenuView.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-model-selection/src/client/ModelSelect.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-permission-presets/src/client/PermissionSelect.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/Button.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/Checkbox.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/ConfigField.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/HoverCard.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/Input.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/Menu.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/MenuGroup.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/Modal.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/Pill.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/RiskConfirmation.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/SearchField.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/SegmentedControl.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/SegmentedTabs.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/ShortcutKeys.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/Tag.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/Toast.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/Tooltip.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-user-questions/src/client/PlanReviewPanel.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-user-questions/src/client/QuestionComposer.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D2 | `apps/desktop-host/tests/desktop-bundles.spec.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `apps/web/tests/settings-chrome.e2e.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-layout/src/client/theme-presenter.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-layout/tests/theme-presenter.client.spec.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-plugin-manager/src/client/manager-store.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-plugin-manager/tests/manager-store.client.spec.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-schedule/src/client/TaskManagerPage.module.css` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-settings-account/tests/account.client.spec.tsx` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-settings-account/tests/onboarding.client.spec.tsx` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-sidebar-terminal/src/client/terminal.tsx` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-sidebar-terminal/tests/terminal-body.client.spec.tsx` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/package.json` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/README.i18n.yaml` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/README.md` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/README.zh.md` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/src/boot-theme.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/src/client/appearance.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/src/client/error-codes.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/src/client/index.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/src/index.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/src/styles/base.css` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/src/styles/gradient-shadow-text.css` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/src/theme-settings.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/tests/appearance.client.spec.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/tests/apply.client.spec.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/tests/boot-theme.client.spec.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/tests/config.host.spec.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/tests/theme.client.spec.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/tsconfig.client.json` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/tsconfig.host.json` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/extensions/cordis-client-runner/src/client/guard.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/extensions/cordis-client-runner/tests/guard.client.spec.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/test-support/client-runtime/src/index.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/test-support/client-runtime/src/theme.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D1 | `packages/client/ui-deliverables/src/client/FileDiff.module.css` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-deliverables/src/client/FileDiff.tsx` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/package.json` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/README.i18n.yaml` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/README.md` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/README.zh.md` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/code-highlighting.ts` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/code-look.tsx` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/CodeFrame.module.css` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/CodeFrame.tsx` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/DiffBlock.module.css` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/DiffBlock.tsx` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/index.ts` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/markdown/code-theme.ts` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.module.css` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.tsx` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/markdown/CodeLines.module.css` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/markdown/CodeLines.tsx` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/markdown/diff-fence.ts` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/markdown/diff-lines.module.css` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/markdown/diff-lines.tsx` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/markdown/highlight.ts` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/markdown/JsonBlock.tsx` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/ReadBlock.module.css` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/src/client/ReadBlock.tsx` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/tests/code-card-controls.client.spec.tsx` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/tests/code-look.client.spec.tsx` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/tests/code-theme.client.spec.ts` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-primitives/tests/diff-fence.client.spec.tsx` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-sidebar-documentpreview/src/client/code/CodeBody.tsx` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-sidebar-documentpreview/src/client/source/editor.ts` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-sidebar-documentpreview/src/client/source/source-preview.tsx` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-sidebar-documentpreview/src/client/source/SourceBody.module.css` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-sidebar-documentpreview/src/client/store.ts` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-sidebar-documentpreview/src/client/TextPreview.tsx` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-sidebar-documentpreview/tests/code-body.client.spec.tsx` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-sidebar-documentpreview/tests/face.client.spec.ts` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-sidebar-documentpreview/tests/store.client.spec.ts` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-sidebar-documentpreview/tests/text-preview.client.spec.tsx` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-tool/src/client/tool/components/ToolIo.tsx` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/client/ui-tool/src/client/tool/models/diff-card-model.ts` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/util/code-language/README.i18n.yaml` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/util/code-language/README.md` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/util/code-language/README.zh.md` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/util/code-language/src/code-look.ts` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
+| 1224-appearance-D1 | `packages/util/code-language/src/index.ts` | 代码主题、行号、长行换行由放代码的那一块决定，不写死；改动能带行号 |
 | 1224-corners-D1 | `apps/desktop/src/main.ts` | 主窗口红绿灯组左移 1（x 16 → 15），红灯圆心落在 (22, 20)，跟左栏图标同一列、跟顶栏同一行 |
 | 1224-corners-D1 | `apps/desktop/tests/welcome-startup.spec.ts` | 主窗口红绿灯组左移 1（x 16 → 15），红灯圆心落在 (22, 20)，跟左栏图标同一列、跟顶栏同一行；假 Electron 补上 `app.once`，启动用例重新跑得起来 |
 | 1224-notices-D1 | `apps/desktop/src/ipc.ts` | 通知发成系统通知：显示、收走、点了回到那条、没放行时告诉页面、打开系统设置 |
@@ -725,16 +840,11 @@
 | 0313-D1 | `packages/client/ui-theme/README.i18n.yaml` | 说明部署方可选外观 |
 | 0313-D1 | `packages/client/ui-theme/README.md` | 说明部署方可选外观 |
 | 0313-D1 | `packages/client/ui-theme/README.zh.md` | 说明部署方可选外观 |
-| 0313-D1 | `packages/client/ui-theme/src/client/AppearanceRow.module.css` | 部署方不给的外观方块灰掉 |
-| 0313-D1 | `packages/client/ui-theme/src/client/AppearanceRow.tsx` | 部署方不给的外观方块灰掉 |
 | 0313-D1 | `packages/client/ui-theme/src/client/index.ts` | 主题运行时按可选外观收窄偏好、拒绝不给的外观，快照带可选外观 |
-| 0313-D1 | `packages/client/ui-theme/src/client/settings-store.ts` | 外观行镜像可选外观 |
 | 0313-D1 | `packages/client/ui-theme/src/index.ts` | 部署方配置可选外观，开机注入按它收窄 |
 | 0313-D1 | `packages/client/ui-theme/src/theme-settings.ts` | 可选外观字段、校验和收窄规则 |
-| 0313-D1 | `packages/client/ui-theme/tests/appearance-row.client.spec.tsx` | 验证不给的外观方块灰掉 |
 | 0313-D1 | `packages/client/ui-theme/tests/apply.client.spec.ts` | 设置夹具补可选外观字段 |
 | 0313-D1 | `packages/client/ui-theme/tests/config.host.spec.ts` | 验证可选外观默认值、空列表拒绝和开机注入收窄 |
-| 0313-D1 | `packages/client/ui-theme/tests/settings-store.client.spec.ts` | 验证外观行镜像可选外观 |
 | 0313-D1 | `packages/client/ui-theme/tests/theme.client.spec.ts` | 验证偏好收窄和拒绝不给的外观 |
 | 0313-D1 | `packages/test-support/client-runtime/src/theme.ts` | 主题快照夹具补可选外观字段 |
 | 0313-D2 | `apps/desktop-host/tests/desktop-bundles.spec.ts` | 按桌面三层打包层加一份整行主题 config 的用户层，验证改字号、重启后仍只给深色，部署方改可选外观仍生效 |
@@ -1984,6 +2094,10 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-appearance-D4 | `apps/desktop-host/package.json` | 加外观页的包 @openatelier/settings-appearance |
+| 1224-appearance-D4 | `scripts/verify-package-readme-model-experience.ts` | 加外观页的包 @openatelier/settings-appearance |
+| 1224-appearance-D4 | `tsconfig.base.json` | 加外观页的包 @openatelier/settings-appearance |
+| 1224-appearance-D4 | `tsconfig.client.json` | 加外观页的包 @openatelier/settings-appearance |
 | 1224-general-D3 | `apps/desktop-host/package.json` | 桌面宿主依赖两个新包 |
 | 1224-general-D3 | `apps/desktop-host/tsconfig.json` | 引新包 `packages/oa/power` |
 | 1224-general-D3 | `apps/desktop/package.json` | 桌面版用通用页的桥类型 |
@@ -3824,6 +3938,21 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-appearance-D2 | `packages/client/ui-theme/src/client/AppearanceRow.module.css` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/src/client/AppearanceRow.tsx` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/src/client/FontFamilyRow.module.css` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/src/client/FontFamilyRow.tsx` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/src/client/FontSettingsGroup.module.css` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/src/client/FontSettingsGroup.tsx` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/src/client/FontSizeRow.module.css` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/src/client/FontSizeRow.tsx` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/src/client/locales.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/src/client/settings-store.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/tests/appearance-row.client.spec.tsx` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/tests/font-family-row.client.spec.tsx` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/tests/font-settings-group.client.spec.tsx` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/tests/font-size-row.client.spec.tsx` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
+| 1224-appearance-D2 | `packages/client/ui-theme/tests/settings-store.client.spec.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
 | 0328-E2 | `apps/web/tests/expected/goal-bar/active.expected.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
 | 0328-E2 | `apps/web/tests/expected/goal-bar/blocked.expected.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
 | 0328-E2 | `apps/web/tests/expected/goal-bar/inactive.expected.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
@@ -3900,6 +4029,10 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1224-catalog-D2 | `docs/config-catalog.md` | 配置目录加外观、通知、不休眠和子会话的设置 |
+| 1224-catalog-D2 | `docs/config-catalog.zh.md` | 配置目录加外观、通知、不休眠和子会话的设置 |
+| 1224-catalog-D2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 插槽目录加设置页、字体行和跟随外观的行 |
+| 1224-appearance-D5 | `pnpm-lock.yaml` | 新包 @openatelier/settings-appearance 进锁文件；公共控件直接依赖代码主题包 |
 | 1224-notices-D2 | `pnpm-lock.yaml` | 通知包用配置、设置表单和设置页的共用件 |
 | 1224-canvas-D1 | `pnpm-lock.yaml` | 画布包用设置包的共用件填“画布设计”页 |
 | 1224-general-D4 | `pnpm-lock.yaml` | 两个新包进锁文件 |

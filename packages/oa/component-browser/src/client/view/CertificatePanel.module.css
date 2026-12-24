@@ -67,9 +67,9 @@
 
 .fingerprint {
   margin: 0;
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   font-family: var(--dsw-font-family-mono, monospace);
-  line-height: 18px;
+  line-height: calc(18px + var(--oa-shell-font-delta));
   overflow-wrap: anywhere;
   user-select: text;
 }

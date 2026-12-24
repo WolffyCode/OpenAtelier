@@ -15,7 +15,7 @@
   margin: auto;
   padding: 16px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
   text-align: center;
 }
 
@@ -33,6 +33,6 @@
   box-shadow: var(--dsw-elevation-panel);
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
   cursor: pointer;
 }

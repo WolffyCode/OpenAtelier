@@ -9,6 +9,12 @@
   ],
   "exclude": ["src/contract.ts", "src/client/service.ts"],
   "references": [
+    {
+      "path": "../settings"
+    },
+    {
+      "path": "../../client/ui-theme/tsconfig.client.json"
+    },
     { "path": "../chat-agent-sessions" },
     { "path": "./tsconfig.contract.json" },
     { "path": "./tsconfig.service.json" },

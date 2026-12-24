@@ -756,6 +756,10 @@ export function collectConfigCatalog(scanRoot: string = root): CatalogEntry[] {
       // JavaScript at all — nothing to classify, no Config to catalog.
       continue
     }
+    if (dir.startsWith('packages/oa/') && manifest.exports === undefined) {
+      // A private OA package without exports only composes or starts a host from source: no plugin, no Config.
+      continue
+    }
     pkgDirByName.set(pkg, dir)
     pkgExportsByName.set(pkg, manifest.exports)
     manifests.push({ dir, pkg })

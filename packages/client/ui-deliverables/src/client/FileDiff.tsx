@@ -1,6 +1,6 @@
 /** Shared file comparison for the turn-tail hover preview and the comparison below a file's row. */
 import { useMemo, type ReactNode } from 'react'
-import { Button, languageForPath, useCodeHighlighter } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, languageForPath, useCodeHighlighter, useCodeLook } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { CodeHighlighter, HighlightSpan } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ChangesDiff, ChangesHunk } from '../changes.ts'
@@ -121,9 +121,10 @@ function TextDiff({ diff, t }: { diff: Extract<ChangesDiff, { kind: 'text' }> } 
   const note = noteOf(diff)
   const { hunks, truncated } = useMemo(() => renderedHunks(diff.hunks), [diff.hunks])
   const highlighter = useCodeHighlighter(languageForPath(diff.path))
+  const { lineNumbers, wrap } = useCodeLook()
   const highlights = useMemo(() => hunks.map(hunk => hunkHighlights(hunk, highlighter)), [hunks, highlighter])
   return (
-    <div className={css.body} data-review-view="unified">
+    <div className={css.body} data-review-view="unified" data-code-gutter={lineNumbers ? undefined : 'none'} data-code-wrap={wrap}>
       {note !== undefined && <p className={css.note} data-diff-note={hunks.length === 0 ? 'empty' : 'metadata'}>{t(note)}</p>}
       {diff.coarse && <p className={css.note} data-diff-coarse>{t('diff.coarse')}</p>}
       {truncated && <p className={css.note} data-diff-truncated>{t('diff.truncated', { count: String(MAX_RENDERED_LINES) })}</p>}
