@@ -286,8 +286,9 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     // needs a transparent window background to show through the page.
     ...(process.platform === 'darwin' ? {
       titleBarStyle: 'hiddenInset' as const,
-      // Centred on OpenAtelier's 40-high top row (S15 四): 14 across, so the top at 13 puts their centre at y 20.
-      trafficLightPosition: { x: 16, y: 13 },
+      // 14 across, so the close button's centre is at (22, 20): the corner of the grid OpenAtelier's bars are laid out
+      // on, in the row of its top bar and the column of its left one (packages/oa/shell bar-grid.ts).
+      trafficLightPosition: { x: 15, y: 13 },
       vibrancy: 'sidebar' as const,
       // 'active' keeps the vibrancy material stable when the window blurs;
       // 'followWindow' washes the sidebar out behind an unfocused window.

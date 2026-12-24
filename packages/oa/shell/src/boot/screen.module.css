@@ -34,8 +34,8 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: var(--oa-bar-button);
+  height: var(--oa-bar-button);
   color: var(--oa-fg-icon);
   opacity: 0.4;
 }

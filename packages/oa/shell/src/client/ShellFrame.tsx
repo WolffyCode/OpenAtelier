@@ -3,6 +3,7 @@ import { useEffect, useMemo, type CSSProperties } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { SHELL_STAGE_SLOT, type BAR_BUTTON_SLOT, type BAR_CANVAS_SLOT, type BarInsets } from '../contract.ts'
+import { barGridVariables } from './bar-grid.ts'
 import { placedLayout, type RegisteredBarButtons } from './bar-layout.ts'
 import type { BarLayout, BarVisibility } from '../contract.ts'
 import type { BarButtonDescriptions } from './bar-buttons.ts'
@@ -46,9 +47,9 @@ function WindowTitle({ useCommandTarget, useSessions, t }: TitleProps) {
 }
 
 /**
- * The bars' insets as CSS variables on the frame, for the canvas to cut cards under the bars (S11 1.3) and the bar at
- * the bottom centre to clear the bottom bar: what each edge's bar takes, and the line cards are cut at. An edge without
- * a bar takes nothing and cuts nothing.
+ * CSS variables on the frame: the grid the bars are laid out by, and the bars' insets, for the canvas to cut cards
+ * under the bars (S11 1.3) and the bar at the bottom centre to clear the bottom bar: what each edge's bar takes, and
+ * the line cards are cut at. An edge without a bar takes nothing and cuts nothing.
  * @param insets - what the bars take, from the same model as `ctx.barInsets`.
  * @returns the CSS variables written on the frame.
  */
@@ -56,6 +57,7 @@ function insetVariables(insets: BarInsets): CSSProperties {
   const px = (value: number) => `${String(value)}px`
   const { clip } = insets
   return {
+    ...barGridVariables(),
     '--oa-bar-top': px(insets.top),
     '--oa-bar-left': px(insets.left),
     '--oa-bar-right': px(insets.right),

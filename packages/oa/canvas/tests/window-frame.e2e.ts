@@ -148,16 +148,16 @@ it('puts the canvas capsule at the left in full screen and after the window butt
   // Measured once the row's slide is over: in its last frame a button still stands a pixel short.
   const rowSettled = () => page.locator('[data-oa-bar="top"]').evaluate(row => row.getAnimations().length === 0)
   await expect.poll(rowSettled).toBe(true)
-  await expect.poll(look).toEqual({ ...inWindow, button: 12, square: 16 })
+  await expect.poll(look).toEqual({ ...inWindow, button: 8, square: 12 })
   // The buttons after it come along; the right part stays.
   const [sessionsX, sessionsY] = sessionsInWindow
-  expect(await sessions()).toEqual([sessionsX - 72, sessionsY])
+  expect(await sessions()).toEqual([sessionsX - 76, sessionsY])
   expect(await zoom()).toEqual(zoomInWindow)
   // The canvas menu grows from the button where it now stands.
   await button.click()
   const menu = page.locator('[data-oa-canvas-menu]')
   await menu.waitFor()
-  expect((await menu.boundingBox())?.x).toBe(12)
+  expect((await menu.boundingBox())?.x).toBe(8)
   await page.keyboard.press('Escape')
   await expect.poll(() => menu.count()).toBe(0)
 

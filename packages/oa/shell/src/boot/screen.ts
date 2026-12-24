@@ -18,9 +18,8 @@
 import { FAILED_AT_START_MS } from '@openatelier/hosts/client/contract'
 import { desktopBackendRestart } from '@openatelier/hosts/client/desktop-boot'
 import type { BarLayout } from '../contract.ts'
-import {
-  BAR_EDGES, BOTTOM_BAR_PX, DEFAULT_BAR_LAYOUT, EMPTY_ROW, PLAIN_BUTTON_PX, TOP_ROW_PX, hasButtons,
-} from '../client/bar-layout.ts'
+import { BOTTOM_BAR_PX, PLAIN_BUTTON_PX, TOP_ROW_PX, barGridVariables } from '../client/bar-grid.ts'
+import { BAR_EDGES, DEFAULT_BAR_LAYOUT, EMPTY_ROW, hasButtons } from '../client/bar-layout.ts'
 import bars from '../client/Bars.module.css'
 import { dictionaries, type ShellLocaleKey } from '../client/locales.ts'
 import { OPENATELIER_THEME_TOKENS } from '../client/theme-tokens.ts'
@@ -285,6 +284,7 @@ export class OpenAtelierBootScreen {
    */
   private drawBars(layout: BarLayout): HTMLElement[] {
     const isBottomDrawn = hasButtons(layout.bottom)
+    for (const [name, value] of Object.entries(barGridVariables())) this.root.style.setProperty(name, value)
     this.root.style.setProperty('--oa-bar-bottom', `${String(isBottomDrawn ? BOTTOM_BAR_PX : 0)}px`)
     this.root.style.setProperty('--oa-bar-top', `${String(TOP_ROW_PX)}px`)
     const drawnEdges = BAR_EDGES.filter(edge => edge === 'top' || hasButtons(layout[edge]))
