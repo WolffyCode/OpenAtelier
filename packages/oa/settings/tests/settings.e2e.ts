@@ -20,7 +20,9 @@ const settled = (page: Page): Promise<unknown> => panelOf(page)
 const shownPage = (page: Page): Promise<string | null> => panelOf(page).locator('[data-oa-settings-page]').getAttribute('data-oa-settings-page')
 
 /** The pages that have their content already; the others are blank. */
-const FILLED_PAGES: readonly string[] = ['page/general', 'page/notices', 'page/canvases', 'page/shortcuts', 'page/about']
+const FILLED_PAGES: readonly string[] = [
+  'page/general', 'page/notices', 'page/canvases', 'page/appearance', 'page/shortcuts', 'page/about', 'page/chat', 'page/terminal',
+]
 
 it('opens every page, blank until it is filled, and goes by the keyboard as by the mouse', async () => {
   const { page } = await openCanvas()
@@ -38,26 +40,26 @@ it('opens every page, blank until it is filled, and goes by the keyboard as by t
   }
   expect(await shownPage(page)).toBe('agent-plugins.market')
   await page.keyboard.press('Meta+KeyF')
-  await page.keyboard.type('font')
+  await page.keyboard.type('market')
   await page.keyboard.press('Enter')
-  expect(await shownPage(page)).toBe('appearance.fonts')
+  expect(await shownPage(page)).toBe('ui-plugins.market')
   await page.keyboard.press('ArrowLeft')
   await page.keyboard.press('ArrowLeft')
-  expect(await row(page, 'page/appearance.fonts').count()).toBe(0)
-  expect(await row(page, 'page/appearance').getAttribute('aria-selected')).toBe('true')
+  expect(await row(page, 'page/ui-plugins.market').count()).toBe(0)
+  expect(await row(page, 'page/ui-plugins').getAttribute('aria-selected')).toBe('true')
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   expect(await gear.evaluate(element => element === document.activeElement)).toBe(true)
   // What was folded, and the page, are there again; the folding outlives the window.
   await page.keyboard.press('Meta+Alt+Comma')
-  expect(await shownPage(page)).toBe('appearance.fonts')
+  expect(await shownPage(page)).toBe('ui-plugins.market')
   await page.keyboard.press('Meta+Alt+Comma')
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   await page.reload()
   await page.locator('[data-oa-canvas]').waitFor()
   await gear.click()
   await panelOf(page).waitFor()
-  expect(await row(page, 'page/appearance').getAttribute('aria-expanded')).toBe('false')
+  expect(await row(page, 'page/ui-plugins').getAttribute('aria-expanded')).toBe('false')
   expect(await shownPage(page)).toBe('general')
 })
 
