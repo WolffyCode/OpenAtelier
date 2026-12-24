@@ -36,7 +36,7 @@ it.each([['stable', 'arm64'], ['stable', 'x64'], ['develop', 'arm64'], ['develop
   }, 'darwin', arch)
   expect(config.extraMetadata).toMatchObject({ version, dshDesktopUpdateChannel: channel })
   expect(config.mac.bundleVersion).toBe(version)
-  expect(config.publish).toEqual([{ provider: 'generic', url: `https://download.deepseek.com/dsh-desk/feeds/mac-${arch}/`, channel }])
+  expect(config.publish).toEqual([{ provider: 'generic', url: `https://github.com/WolffyCode/OpenAtelier/releases/download/openatelier-2.0-alpha-mac-${arch}/`, channel }])
 })
 
 it.each(['stable', 'develop', 'nightly'] as const)('accepts a %s prerelease in an unsigned Windows x64 configuration', (channel) => {

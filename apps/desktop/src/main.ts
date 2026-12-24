@@ -4,6 +4,7 @@ import { applicationVersion, identity } from './oa-identity.ts'
 import { installFileActions } from './file-actions.ts'
 import { configurationFailure, channelSaveFailure, configurationMessage } from './update-configuration.ts'
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
+import { applicationBundlePath, desktopUpdateSource } from './update-source.ts'
 import { DesktopUpdateSettings, type DesktopUpdateConfigVersion } from './update-settings.ts'
 import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
@@ -39,7 +40,7 @@ import { installDesktopHostFiles } from './host-files.ts'
 import { installDesktopNotices } from './notices.ts'
 import { installMicrophonePermissions } from './microphone-permissions.ts'
 import { DesktopBackendController } from './backend-controller.ts'
-import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
+import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateInstallAnswer, type DesktopUpdateState } from './ipc.ts'
 import { readDeviceInfo } from './device-info.ts'
 import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale } from './locale.ts'
 import type { DesktopMessages } from './locale.ts'
@@ -464,7 +465,10 @@ async function main(): Promise<void> {
   let updateStopFailure: DesktopHostUncleanExitError | undefined
   let updateState: DesktopUpdateState = { phase: 'idle' }
   let channelState: DesktopChannelState | undefined
-  const updatePresentation = (state: DesktopUpdateState) => ({ ...presentDesktopUpdate(state),
+  const updateSource = desktopUpdateSource()
+  /** The page asked for the running download or installation, and tells its failure itself. */
+  let isPageUpdating = false
+  const updatePresentation = (state: DesktopUpdateState) => ({ ...presentDesktopUpdate(state, updateSource),
     ...(channelState?.error === undefined ? {} : { configurationError: channelState.error }) })
   const systemLanguages = app.getPreferredSystemLanguages()
   let locale = windowsLanguage === undefined
@@ -726,7 +730,7 @@ async function main(): Promise<void> {
           if (workspaceRecovery === recovery) workspaceRecovery = undefined
         })
       }
-      void showUpdateFailure(state).catch((error: unknown) => { console.error(error) })
+      if (!isPageUpdating) void showUpdateFailure(state).catch((error: unknown) => { console.error(error) })
     }
     return state
   }
@@ -815,12 +819,12 @@ async function main(): Promise<void> {
     cachedBundledDshVersion ??= app.isPackaged ? readDesktopRuntime(resources.dsh).release.version : app.getVersion()
   const updates = new DesktopUpdateCoordinator(
     publishUpdate,
-    async () => {
+    async (consent) => {
       await workspaceRecovery
       await startup?.catch(() => undefined)
       const host = backend.host
       if (host === undefined) throw new DesktopUpdatePreparationError('tasks-unavailable', locale.messages.updateTasksUnavailable)
-      const active = await host.updateTasks('inspect')
+      const active = consent === undefined ? await host.updateTasks('inspect') : consent.mayInterrupt
       const parent = currentDialogWindow()
       if (parent === undefined || !await prepareDesktopUpdateWindow(parent, locale.messages.updateFullscreenTimeout)) return false
       const ready = desktopUpdateReadyConfirmation(locale.messages, updates.state.version ?? '', process.platform)
@@ -833,7 +837,7 @@ async function main(): Promise<void> {
       }
       if (isMandatory()) {
         if (!await mandatoryUI?.confirm(updates.state.version ?? '', active)) return false
-      } else {
+      } else if (consent === undefined) {
         const result = await updateDialog.show(parent, confirmation)
         if (result.response !== 0 || isMandatory()) return false
       }
@@ -1134,6 +1138,46 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.updatesOpen, async (event) => {
     assertProductSender(event)
     await openUpdatePrompt()
+  })
+  const updateFromPage = async (run: () => Promise<DesktopUpdateState>): Promise<void> => {
+    isPageUpdating = true
+    try { await run() } finally { isPageUpdating = false }
+  }
+  ipcMain.handle(DESKTOP_IPC.updatesCheck, async (event) => {
+    assertProductSender(event)
+    updateJournal?.action('check-requested')
+    await updateSchedule.check(true)
+    return updatePresentation(updates.state)
+  })
+  ipcMain.handle(DESKTOP_IPC.updatesDownload, async (event, version: unknown) => {
+    assertProductSender(event)
+    if (typeof version !== 'string') throw /* plain-error: The page never sends this. */ new Error('desktop update: a download names the version shown')
+    updateJournal?.action('download-requested')
+    await updateFromPage(() => updates.download(version))
+  })
+  ipcMain.handle(DESKTOP_IPC.updatesCancel, async (event) => {
+    assertProductSender(event)
+    await updates.cancelDownload()
+  })
+  ipcMain.handle(DESKTOP_IPC.updatesInstall, async (
+    event, version: unknown, mayInterrupt: unknown,
+  ): Promise<DesktopUpdateInstallAnswer> => {
+    assertProductSender(event)
+    if (typeof version !== 'string' || typeof mayInterrupt !== 'boolean') {
+      throw /* plain-error: The page never sends this. */ new Error('desktop update: an installation names the version shown')
+    }
+    // A Host that cannot answer is asked again under the lock, whose failure the updater's state reports.
+    const isBusy = mayInterrupt ? false : await backend.host?.updateTasks('inspect').catch((error: unknown) => {
+      console.error(error)
+      return false
+    })
+    if (isBusy === true) return 'interrupts'
+    await updateFromPage(() => updates.install(version, updates.revision, { mayInterrupt }))
+    return 'settled'
+  })
+  ipcMain.handle(DESKTOP_IPC.updatesReveal, (event) => {
+    assertProductSender(event)
+    shell.showItemInFolder(applicationBundlePath())
   })
 
   let configurationPrompt: Promise<void> | undefined

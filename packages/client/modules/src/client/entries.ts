@@ -86,6 +86,11 @@ export class ClientEntries {
     return this.release.change
   }
 
+  /** The same change, also after it was dismissed; undefined only while the Host serves the page's boot release. */
+  get releaseMismatch(): ObservableSnapshot<ClientReleaseChange | undefined> {
+    return this.release.mismatch
+  }
+
   /** Stop announcing the connected Host's release; updates stay paused until the Host returns to the boot release or the page reloads. */
   dismissRelease(): void {
     this.release.dismiss()

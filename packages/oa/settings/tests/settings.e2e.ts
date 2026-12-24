@@ -20,7 +20,7 @@ const settled = (page: Page): Promise<unknown> => panelOf(page)
 const shownPage = (page: Page): Promise<string | null> => panelOf(page).locator('[data-oa-settings-page]').getAttribute('data-oa-settings-page')
 
 /** The pages that have their content already; the others are blank. */
-const FILLED_PAGES: readonly string[] = ['page/shortcuts']
+const FILLED_PAGES: readonly string[] = ['page/shortcuts', 'page/about']
 
 it('opens every page, blank until it is filled, and goes by the keyboard as by the mouse', async () => {
   const { page } = await openCanvas()

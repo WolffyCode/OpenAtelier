@@ -12,12 +12,14 @@ import { WELCOME_IPC } from '../src/welcome-api.ts'
 import { MANDATORY_IPC } from '../src/mandatory-update-ipc.ts'
 import { DesktopHostFatalError, DesktopHostUncleanExitError } from '../src/host-process.ts'
 import { en, zh } from '../src/locale.ts'
+import type { DesktopRestartConsent } from '../src/update-coordinator.ts'
 import { DesktopUpdatePreparationError } from '../src/update-error.ts'
 import { writeCrashReport } from '../src/crash-report.ts'
 import { runOperationReportJob } from '../src/operation-report-job.ts'
 import { REVIVAL_DELAY_MS, REVIVAL_LIMIT } from '../src/backend-revival.ts'
 
 type InvokeEvent = { sender?: unknown; senderFrame: { url: string } }
+type PrepareUpdate = (consent?: DesktopRestartConsent) => Promise<boolean>
 type InvokeHandler = (event: InvokeEvent, ...args: unknown[]) => unknown
 
 const fileDrag = vi.hoisted(() => ({ dispose: vi.fn<() => Promise<void>>(), install: vi.fn() }))
@@ -55,7 +57,7 @@ const harness = await vi.hoisted(async () => {
   const hosts: FakeHost[] = []
   const handlers = new Map<string, InvokeHandler>()
   let pluginsEnabled = false
-  let prepareUpdate: (() => Promise<boolean>) | undefined
+  let prepareUpdate: PrepareUpdate | undefined
   let publishUpdate: ((state: DesktopUpdateState) => DesktopUpdateState) | undefined
   let feedStateOnSwitch: {
     readonly configVersion: string
@@ -84,7 +86,9 @@ const harness = await vi.hoisted(async () => {
   const loginShell = vi.fn((base: NodeJS.ProcessEnv, _config: unknown, _options: { signal?: AbortSignal }) => readLoginShell(base))
   const updateCheck = vi.fn(async (_manual?: boolean): Promise<DesktopUpdateState> => updateState)
   const updateDownload = vi.fn(async (_version: string, _revision?: number): Promise<DesktopUpdateState> => updateState)
-  const updateInstall = vi.fn(async (_version: string, _revision?: number): Promise<DesktopUpdateState> => updateState)
+  const updateInstall = vi.fn(async (
+    _version: string, _revision?: number, _consent?: DesktopRestartConsent,
+  ): Promise<DesktopUpdateState> => updateState)
   const popup = vi.fn<(options: { window: FakeWindow; x?: number; y?: number; callback?: () => void }) => void>()
   const menuBuilder = vi.fn<(template: MenuItemConstructorOptions[]) => { popup: typeof popup }>(() => ({ popup }))
   const menu = Object.assign(menuBuilder, { buildFromTemplate: menuBuilder, setApplicationMenu: vi.fn() })
@@ -254,7 +258,7 @@ const harness = await vi.hoisted(async () => {
     get updateState() { return updateState },
     set updateState(value: DesktopUpdateState) { updateState = value },
     get prepareUpdate() { return prepareUpdate! },
-    set prepareUpdate(value: () => Promise<boolean>) { prepareUpdate = value },
+    set prepareUpdate(value: PrepareUpdate) { prepareUpdate = value },
     get publishUpdate() { return publishUpdate! },
     set publishUpdate(value: (state: DesktopUpdateState) => DesktopUpdateState) { publishUpdate = value },
     get feedStateOnSwitch() { return feedStateOnSwitch },
@@ -407,7 +411,7 @@ vi.mock('../src/update-coordinator.ts', () => ({ DesktopUpdateCoordinator: class
     readonly unlocked: boolean
     readonly bundledDshVersion?: string
   }) | undefined
-  constructor(publish: (state: DesktopUpdateState) => DesktopUpdateState, beforeRestart: () => Promise<boolean>,
+  constructor(publish: (state: DesktopUpdateState) => DesktopUpdateState, beforeRestart: PrepareUpdate,
     _updater: unknown, _enabled: unknown, _version: unknown, _downloadResult: unknown, channel: 'nightly' | 'stable' | 'develop',
     _discard?: unknown, feedState?: () => {
       readonly configVersion: string
@@ -1875,6 +1879,41 @@ describe('desktop main startup', () => {
     await harness.navigated.promise
     return harness.hosts[0]!
   }
+
+  it('answers the page about running work, and asks in no dialog of its own what the page asked', async () => {
+    const host = await readyWorkspace()
+    expect(await invoke(DESKTOP_IPC.updatesStatus, 'app')).toMatchObject({ source: 'none' })
+    harness.updateState = { phase: 'ready', version: '1.0.1' }
+    host.updateTasks.mockResolvedValueOnce(true)
+    expect(await invoke(DESKTOP_IPC.updatesInstall, 'app', '1.0.1', false)).toBe('interrupts')
+    expect(harness.updateInstall).not.toHaveBeenCalled()
+    host.updateTasks.mockClear()
+    expect(await invoke(DESKTOP_IPC.updatesInstall, 'app', '1.0.1', true)).toBe('settled')
+    expect(harness.updateInstall).toHaveBeenCalledExactlyOnceWith('1.0.1', 0, { mayInterrupt: true })
+    // Under the lock, work the user has not agreed to stop refuses the restart, and work they have does not.
+    host.updateTasks.mockResolvedValueOnce(true)
+    await expect(harness.prepareUpdate({ mayInterrupt: false })).rejects.toThrow()
+    expect(host.updateTasks.mock.calls).toEqual([['lock'], ['unlock']])
+    host.updateTasks.mockResolvedValueOnce(true)
+    const preparing = harness.prepareUpdate({ mayInterrupt: true })
+    await host.stopping.promise
+    host.exited.resolve()
+    await expect(preparing).resolves.toBe(true)
+    expect(harness.dialog.showMessageBox).not.toHaveBeenCalled()
+  })
+
+  it('downloads for the page without offering the restart or telling a failure in a dialog', async () => {
+    await readyForUpdate()
+    const failed: DesktopUpdateState = { phase: 'error', failedOperation: 'download', version: '1.0.1', message: 'offline' }
+    harness.updateDownload.mockImplementationOnce(async () => harness.publishUpdate(failed))
+    await invoke(DESKTOP_IPC.updatesDownload, 'app', '1.0.1')
+    harness.updateDownload.mockImplementationOnce(async () => harness.publishUpdate({ phase: 'ready', version: '1.0.1' }))
+    await invoke(DESKTOP_IPC.updatesDownload, 'app', '1.0.1')
+    expect(harness.updateDownload.mock.calls).toEqual([['1.0.1'], ['1.0.1']])
+    expect(harness.updateInstall).not.toHaveBeenCalled()
+    expect(harness.dialog.showMessageBox).not.toHaveBeenCalled()
+    await expect(invoke(DESKTOP_IPC.updatesDownload, 'app', 1)).rejects.toThrow('names the version shown')
+  })
 
   it.each([
     ['win32', ['--updated'], true],

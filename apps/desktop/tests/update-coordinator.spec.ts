@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AppUpdater } from 'electron-updater'
+import { CancellationToken } from 'electron-updater/out/types.js'
 import { DESKTOP_HOST_PROTOCOL_VERSION } from '../src/host-protocol.ts'
 import { parseDesktopRelease } from '../src/release.ts'
 import type { DesktopUpdateState } from '../src/ipc.ts'
@@ -85,6 +86,28 @@ describe('desktop update coordinator', () => {
     f.beforeRestart.mockResolvedValueOnce(false)
     expect(await f.coordinator.install('1.1.0-rc.2')).toEqual({ phase: 'ready', version: '1.1.0-rc.2' })
     expect(f.quitAndInstall).not.toHaveBeenCalled()
+  })
+
+  it('tells what a version brings, and takes a cancelled download back to it', async () => {
+    const f = fixture()
+    const info = { version: '1.1.0-rc.2', releaseNotes: ' One\nTwo ', files: [{ url: 'a.dmg', sha512: '', size: 9 }, { url: 'a.zip', sha512: '', size: 7 }] }
+    const token = new CancellationToken()
+    f.checkForUpdates.mockResolvedValue({ isUpdateAvailable: true, updateInfo: info, cancellationToken: token } as never)
+    const target = { version: '1.1.0-rc.2', notes: 'One\nTwo', bytes: 7 }
+    expect(await f.coordinator.check()).toEqual({ phase: 'available', ...target })
+    f.downloadUpdate.mockImplementationOnce(() => new Promise((_resolve, reject) => { token.on('cancel', () => { reject(new Error('cancelled')) }) }))
+    const downloading = f.coordinator.download(target.version)
+    await vi.waitFor(() => { expect(f.downloadUpdate).toHaveBeenCalled() })
+    expect(f.coordinator.state).toEqual({ phase: 'downloading', ...target, percent: 0 })
+    expect(await f.coordinator.cancelDownload()).toEqual({ phase: 'available', ...target })
+    await downloading
+    expect(f.downloadResult).not.toHaveBeenCalled()
+    expect(await f.coordinator.cancelDownload()).toEqual({ phase: 'available', ...target })
+    expect(await f.coordinator.download(target.version)).toEqual({ phase: 'ready', ...target })
+    // The next download has a token of its own, which nobody has cancelled.
+    expect(f.downloadUpdate.mock.lastCall).toEqual([expect.objectContaining({ cancelled: false })])
+    await f.coordinator.install(target.version, undefined, { mayInterrupt: true })
+    expect(f.beforeRestart).toHaveBeenCalledExactlyOnceWith({ mayInterrupt: true })
   })
 
   it('retains an asynchronous installer failure after quitAndInstall returns', async () => {

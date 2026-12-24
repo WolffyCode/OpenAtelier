@@ -1,6 +1,6 @@
 /** Class names exported by the settings panel stylesheet. */
 declare const classes: Record<
-  | 'layer' | 'shade' | 'panel' | 'nav' | 'back' | 'field' | 'tree' | 'row' | 'arrow' | 'icon' | 'name' | 'host' | 'dot' | 'none'
+  | 'layer' | 'shade' | 'panel' | 'nav' | 'back' | 'field' | 'tree' | 'row' | 'arrow' | 'icon' | 'name' | 'host' | 'dot' | 'mark' | 'gear' | 'gearMark' | 'none'
   | 'main' | 'head' | 'title' | 'path' | 'content',
   string
 >

@@ -23,6 +23,8 @@ export interface DesktopPaths {
   readonly documents: string | undefined
 }
 export function desktopIdentity(channel?: string, appRoot?: string): DesktopIdentity
+export const REPOSITORY_URL: string
+export function desktopUpdateFeedUrl(channel: string | undefined, target: string): string
 export function desktopPaths(identity: DesktopIdentity, home: string, override?: string): DesktopPaths
 export function initializeDesktopRoot(identity: DesktopIdentity, paths: DesktopPaths, version: string): void
 export function configureDesktopEnvironment(environment: Record<string, string | undefined>, identity: DesktopIdentity, paths: DesktopPaths, version: string): void

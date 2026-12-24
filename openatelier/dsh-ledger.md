@@ -13,6 +13,36 @@
 | 1224-notices-D1 | `apps/desktop/src/notices.ts` | 通知发成系统通知：显示、收走、点了回到那条、没放行时告诉页面、打开系统设置 |
 | 1224-notices-D1 | `apps/desktop/src/preload-app.ts` | 通知发成系统通知：显示、收走、点了回到那条、没放行时告诉页面、打开系统设置 |
 | 1224-notices-D1 | `apps/desktop/tests/notices.spec.ts` | 通知发成系统通知：显示、收走、点了回到那条、没放行时告诉页面、打开系统设置 |
+| 1224-about-D2 | `apps/desktop/scripts/electron-builder-config.mjs` | 签名的安装包从 OpenAtelier 自己的 GitHub 发布读更新，不读 DeepSeek 的下载站 |
+| 1224-about-D2 | `apps/desktop/scripts/package-macos.ts` | 签名的安装包从 OpenAtelier 自己的 GitHub 发布读更新，不读 DeepSeek 的下载站 |
+| 1224-about-D2 | `apps/desktop/scripts/packaged-update-feed.d.mts` | 签名的安装包从 OpenAtelier 自己的 GitHub 发布读更新，不读 DeepSeek 的下载站 |
+| 1224-about-D2 | `apps/desktop/scripts/packaged-update-feed.mjs` | 签名的安装包从 OpenAtelier 自己的 GitHub 发布读更新，不读 DeepSeek 的下载站 |
+| 1224-about-D2 | `apps/desktop/tests/desktop-channel-version.spec.ts` | 签名的安装包从 OpenAtelier 自己的 GitHub 发布读更新，不读 DeepSeek 的下载站 |
+| 1224-about-D2 | `apps/desktop/tests/installer-packaging.spec.ts` | 签名的安装包从 OpenAtelier 自己的 GitHub 发布读更新，不读 DeepSeek 的下载站 |
+| 1224-about-D1 | `apps/desktop/README.i18n.yaml` | 写明关于页怎么操作更新，GitHub 上的清单不带安装编号 |
+| 1224-about-D1 | `apps/desktop/README.md` | 写明关于页怎么操作更新，GitHub 上的清单不带安装编号 |
+| 1224-about-D1 | `apps/desktop/README.zh.md` | 写明关于页怎么操作更新，GitHub 上的清单不带安装编号 |
+| 1224-about-D1 | `apps/desktop/src/ipc.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/src/main.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/src/preload-app.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/src/update-coordinator.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/src/update-presentation.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/src/update-source.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/src/updates/electron-updater/provider.ts` | 更新清单在 GitHub 上时，不发安装编号和来源请求头 |
+| 1224-about-D1 | `apps/desktop/tests/expected/update-status-zh.json` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/tests/main-startup.spec.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/tests/preload-app.spec.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/tests/update-coordinator.spec.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/tests/update-presentation.spec.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/desktop/tests/update-provider.spec.ts` | 更新清单在 GitHub 上时，不发安装编号和来源请求头 |
+| 1224-about-D1 | `apps/desktop/tests/update-source.spec.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `packages/client/ui-settings-general/src/types.ts` | 桌面更新桥的类型加上关于页用的几个操作和状态 |
+| 1224-about-D3 | `packages/client/modules/README.i18n.yaml` | 主机换了构建时，撤回提示后仍能查到，关于页据此写明 |
+| 1224-about-D3 | `packages/client/modules/README.md` | 主机换了构建时，撤回提示后仍能查到，关于页据此写明 |
+| 1224-about-D3 | `packages/client/modules/README.zh.md` | 主机换了构建时，撤回提示后仍能查到，关于页据此写明 |
+| 1224-about-D3 | `packages/client/modules/src/client/entries.ts` | 主机换了构建时，撤回提示后仍能查到，关于页据此写明 |
+| 1224-about-D3 | `packages/client/modules/src/client/release-change.ts` | 主机换了构建时，撤回提示后仍能查到，关于页据此写明 |
+| 1224-about-D3 | `packages/client/modules/tests/entries.client.spec.ts` | 主机换了构建时，撤回提示后仍能查到，关于页据此写明 |
 | 1224-keys-D1 | `apps/desktop/src/ipc.ts` | 桌面版能从快捷键页打开存键的文件 |
 | 1224-keys-D1 | `apps/desktop/src/keybindings.ts` | 桌面版能从快捷键页打开存键的文件 |
 | 1224-keys-D1 | `apps/desktop/src/keyboard.ts` | 桌面版能从快捷键页打开存键的文件 |
@@ -1913,6 +1943,10 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-about-D4 | `apps/desktop-host/package.json` | 桌面宿主依赖关于页的插件 |
+| 1224-about-D4 | `scripts/verify-package-readme-model-experience.ts` | 关于页的包不碰模型输入 |
+| 1224-about-D4 | `tsconfig.base.json` | 加关于页 `@openatelier/settings-about` 的源码路径 |
+| 1224-about-D4 | `tsconfig.client.json` | 引新包 `packages/oa/settings-about` |
 | 1224-keys-D4 | `tsconfig.base.json` | 设置页共用件 `@openatelier/settings/client/parts` 指到源码 |
 | 1224-keys-D2 | `tsconfig.base.json` | 加快捷键页 `@openatelier/settings-shortcuts` 的源码路径 |
 | 1224-keys-D2 | `tsconfig.client.json` | 引新包 `packages/oa/settings-shortcuts` |
@@ -3814,6 +3848,7 @@
 | 变更号 | 路径 | 来源 |
 |---|---|---|
 | 1224-notices-D2 | `pnpm-lock.yaml` | 通知包用配置、设置表单和设置页的共用件 |
+| 1224-about-D4 | `pnpm-lock.yaml` | 新包 @openatelier/settings-about 进锁文件 |
 | 1224-keys-D3 | `pnpm-lock.yaml` | 新包 @openatelier/settings-shortcuts 进锁文件 |
 | 1224-settings-D3 | `pnpm-lock.yaml` | 设置包用主机包、搜索索引和错误类型，不再用底座的通用设置包 |
 | 0337-W1 | `pnpm-lock.yaml` | 网页宿主随工作区安装内置界面包 |

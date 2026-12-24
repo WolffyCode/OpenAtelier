@@ -1,6 +1,6 @@
 /** Generic-provider extension attaching source-identification headers only to feed metadata requests. */
 import type { OutgoingHttpHeaders } from 'node:http'
-import type { URL } from 'node:url'
+import { URL } from 'node:url'
 import type { AppUpdater, UpdateCheckResult } from 'electron-updater'
 import { GenericProvider } from 'electron-updater/out/providers/GenericProvider.js'
 import type { ProviderRuntimeOptions } from 'electron-updater/out/providers/Provider.js'
@@ -82,8 +82,14 @@ export function buildDesktopFeedHeaders(
   }
 }
 
+/** The host of public release files. */
+const PUBLIC_FEED_HOST = 'github.com'
+
 /** Sends source-identification headers on `.yml` requests while leaving binary downloads header-clean. */
 export class DesktopUpdateProvider extends GenericProvider {
+  /** A feed anyone reads from a site that is not ours: nothing identifies this installation to it. */
+  private readonly isPublic: boolean
+
   /**
    * @param configuration - Generic feed URL and optional default channel from app-update.yml.
    * @param updater - Owning Electron AppUpdater instance.
@@ -99,6 +105,12 @@ export class DesktopUpdateProvider extends GenericProvider {
     private readonly readDeviceId: () => Promise<string>,
   ) {
     super(configuration, updater, runtimeOptions)
+    this.isPublic = new URL(configuration.url).hostname === PUBLIC_FEED_HOST
+  }
+
+  /** @param value - headers of every metadata request, which carry the library's own installation id. */
+  override setRequestHeaders(value: OutgoingHttpHeaders | null): void {
+    super.setRequestHeaders(this.isPublic ? null : value)
   }
 
   protected override async httpRequest(
@@ -106,6 +118,7 @@ export class DesktopUpdateProvider extends GenericProvider {
     headers?: OutgoingHttpHeaders | null,
     cancellationToken?: UpdateCheckResult['cancellationToken'],
   ): Promise<string | null> {
+    if (this.isPublic) return super.httpRequest(url, headers, cancellationToken)
     const deviceId = await this.readDeviceId()
     const feedHeaders = buildDesktopFeedHeaders(this.readMetadata(), deviceId)
     return super.httpRequest(url, { ...headers, ...feedHeaders }, cancellationToken)
