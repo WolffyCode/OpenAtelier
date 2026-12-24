@@ -112,7 +112,7 @@ it('goes back to the language before when the new one was not stored, and tries 
 
 it('keeps the computer of the backend awake, and says in a browser what only the desktop application does', async () => {
   const { power } = await mountPage()
-  expect(row(KEEP_AWAKE).textContent).toContain('This is the computer the backend runs on')
+  expect(row(KEEP_AWAKE).textContent).toContain('On the backend computer')
   expect(row(OPEN_AT_LOGIN).textContent).toContain('Desktop app only')
   expect(row(KEEPS_RUNNING).textContent).toContain('Desktop app only')
   expect(screen.getAllByRole('switch')).toHaveLength(1)
