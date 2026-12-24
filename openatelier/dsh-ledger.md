@@ -4488,6 +4488,9 @@
 | 0329-K6 | `pnpm-lock.yaml` | 对话卡使用会话服务读取工作目录中的报告、代码行和图片 |
 
 | 0329-R4 | `pnpm-lock.yaml` | 请求卡连到托管服务，确认合并交给外壳 |
+| 1224-plugins-D2 | `docs/config-catalog.md` | 重新生成：界面插件页的配置 |
+| 1224-plugins-D2 | `docs/config-catalog.zh.md` | 重新生成：界面插件页的配置 |
+| 1224-plugins-D2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：设置页底行的插槽 |
 
 ## 迁走
 
