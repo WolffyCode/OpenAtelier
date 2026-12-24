@@ -1944,6 +1944,14 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-general-D3 | `apps/desktop-host/package.json` | 桌面宿主依赖两个新包 |
+| 1224-general-D3 | `apps/desktop-host/tsconfig.json` | 引新包 `packages/oa/power` |
+| 1224-general-D3 | `apps/desktop/package.json` | 桌面版用通用页的桥类型 |
+| 1224-general-D3 | `apps/desktop/tsconfig.host.json` | 桌面版用通用页的桥类型 |
+| 1224-general-D3 | `scripts/verify-package-readme-model-experience.ts` | 两个新包不碰模型输入 |
+| 1224-general-D3 | `tsconfig.base.json` | 加新包 `@openatelier/power`、`@openatelier/settings-general` |
+| 1224-general-D3 | `tsconfig.client.json` | 加新包 `@openatelier/power`、`@openatelier/settings-general` |
+| 1224-general-D3 | `tsconfig.host.json` | 加新包 `@openatelier/power`、`@openatelier/settings-general` |
 | 1224-keys-D4 | `tsconfig.base.json` | 设置页共用件 `@openatelier/settings/client/parts` 指到源码 |
 | 1224-keys-D2 | `tsconfig.base.json` | 加快捷键页 `@openatelier/settings-shortcuts` 的源码路径 |
 | 1224-keys-D2 | `tsconfig.client.json` | 引新包 `packages/oa/settings-shortcuts` |
