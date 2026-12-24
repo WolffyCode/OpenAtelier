@@ -3,7 +3,7 @@ import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client
 import type { ClientReleaseChange } from '@deepseek-ai/dsh-client-modules/client'
 import type { DesktopUpdateControls, DesktopUpdateDetails } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { isNothing, type Interruptions } from './interruptions.ts'
+import { isNothing, type Interruptions } from '@openatelier/settings-host/client/restart'
 import { browserState, desktopState, type UpdateState } from './update-state.ts'
 
 /** The question before a restart. */

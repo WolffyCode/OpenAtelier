@@ -16,7 +16,7 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { closeTopModal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@openatelier/hosts/client/contract'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
-import { SETTINGS_PAGE_SLOT, SETTINGS_PANEL_SERVICE, type SettingsPanelService } from '../contract.ts'
+import { SETTINGS_HOST_SLOT, SETTINGS_PAGE_SLOT, SETTINGS_PANEL_SERVICE, type SettingsPanelService } from '../contract.ts'
 import { GEAR_ICON, Gear, SETTINGS_OPEN_COMMAND } from './Gear.tsx'
 import { dictionaries, SETTINGS_LOCALE } from './locales.ts'
 import { builtInPages } from './pages.ts'
@@ -26,7 +26,7 @@ import type { SettingsNavActions } from './SettingsNav.tsx'
 import { SETTINGS_MODAL } from './SettingsPanel.tsx'
 
 /** The settings UI follows the connected user's access and command target. */
-export const inject = ['slots', 'shortcuts', 'remoteAccess', 'locale', 'uiSession', 'sessions', 'hosts', 'hostStatus']
+export const inject = ['slots', 'shortcuts', 'remoteAccess', 'locale', 'uiSession', 'sessions', 'hosts']
 
 const registrationId = 'openatelier.settings'
 /** Where this computer keeps which rows of the tree are folded. */
@@ -62,12 +62,13 @@ export function apply(ctx: Context): void {
   }
   ctx.remoteAccess.whenAccess('settings/describe', function* () {
     const model = new SettingsModel({
-      hostId: ctx.hosts.local,
+      hosts: ctx.hosts.list, ownHostId: ctx.hosts.local,
       groupLabel: group => t(`group.${group}`),
       folded: createSnapshotStore<unknown>([], { persist: { name: FOLDED_KEY } }),
     })
     for (const page of builtInPages(t)) yield model.register(page)
     yield ctx.locale.subscribe(() => { model.refresh() })
+    yield ctx.hosts.list.subscribe(() => { model.refresh() })
     const service: SettingsPanelService = {
       open: (pageId) => { model.open(pageId) },
       close: () => { model.close() },
@@ -81,6 +82,7 @@ export function apply(ctx: Context): void {
       close: () => { model.close() },
       toggle: (key) => { model.toggle(key) },
       search: (query) => { model.search(query) },
+      showHost: (hostId) => { model.showHost(hostId) },
       bindSearchField: (focus) => {
         focusSearchField = focus
         return () => { if (focusSearchField === focus) focusSearchField = undefined }
@@ -91,11 +93,12 @@ export function apply(ctx: Context): void {
       children: {
         'settings.onboarding': { kind: 'list', scope: 'root' },
         [SETTINGS_PAGE_SLOT]: { kind: 'keyed', scope: 'root' },
+        [SETTINGS_HOST_SLOT]: { kind: 'single', scope: 'root' },
       },
       inject: () => ({
         actions,
         hooks: {
-          view: model.view, hosts: ctx.hosts.list, link: ctx.hostStatus.local.status, shortcutCatalog: ctx.shortcuts.catalog,
+          view: model.view, hosts: ctx.hosts.list, shortcutCatalog: ctx.shortcuts.catalog,
           steps: onboardingSteps(ctx), commandTarget: ctx.uiSession.surfaces.commandTarget,
         },
       }),

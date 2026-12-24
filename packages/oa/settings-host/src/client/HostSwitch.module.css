@@ -1,0 +1,96 @@
+/* The host shown, in the tree of the settings, and the list of all of them. */
+
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 148px;
+  height: 24px;
+  padding: 0 5px 0 8px;
+  border-radius: 7px;
+}
+
+.switch[aria-expanded="true"] {
+  background: var(--oa-border);
+  color: var(--dsw-alias-label-primary);
+}
+
+.switch > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.switch > svg {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.list.list {
+  --dsh-menu-row-height: 48px;
+  width: 320px;
+  max-height: min(480px, calc(100vh - 90px));
+  padding: 6px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.list [role="menuitem"],
+.list [role="menuitemradio"] {
+  border-radius: 9px;
+}
+
+.host {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.words {
+  min-width: 0;
+}
+
+.words > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.words b {
+  font-weight: 500;
+  line-height: 19px;
+}
+
+.words small {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+@media (hover: hover) {
+  .switch:hover {
+    background: var(--oa-border);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+/* The tree of a narrow window has room for the dot alone. */
+@media (width < 900px) {
+  .switch {
+    justify-content: center;
+    width: 34px;
+    height: 30px;
+    padding: 0;
+  }
+
+  .switch > span,
+  .switch > svg {
+    display: none;
+  }
+
+  .switch > i {
+    width: 9px;
+    height: 9px;
+  }
+}

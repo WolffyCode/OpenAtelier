@@ -1,7 +1,9 @@
 /** Copy of the about page, in every language the client ships. */
+import { interruptedCopy } from '@openatelier/settings-host/client/restart'
 
 /** Simplified Chinese: the key-set source of truth. */
 export const zh = {
+  ...interruptedCopy.zh,
   'channel.release': '正式版',
   'channel.beta': 'Beta',
   'channel.alpha': 'Alpha',
@@ -52,18 +54,14 @@ export const zh = {
   'works.text': '许可文件',
   'question': '重启并安装 {version}？',
   'question.confirm': '重启并安装',
-  'question.chats': '{count} 个对话会停下',
-  'question.chats.kept': '重启后能接着聊',
-  'question.terminals': '{count} 个终端会关掉',
   'question.work': '还有任务在跑，会停下',
-  'question.nothing': '没有要停的了',
-  'nameSeparator': '、',
 } satisfies Record<string, string>
 
 /** Keys of the `oaAbout` namespace. */
 export type AboutLocaleKey = keyof typeof zh
 
 const en: Record<AboutLocaleKey, string> = {
+  ...interruptedCopy.en,
   'channel.release': 'Release',
   'channel.beta': 'Beta',
   'channel.alpha': 'Alpha',
@@ -114,15 +112,11 @@ const en: Record<AboutLocaleKey, string> = {
   'works.text': 'License texts',
   'question': 'Restart and install {version}?',
   'question.confirm': 'Restart and install',
-  'question.chats': 'Chats that stop: {count}',
-  'question.chats.kept': 'they can go on afterwards',
-  'question.terminals': 'Terminals that close: {count}',
   'question.work': 'Work is still running and will stop',
-  'question.nothing': 'Nothing is left to stop',
-  'nameSeparator': ', ',
 }
 
 const ja: Record<AboutLocaleKey, string> = {
+  ...interruptedCopy.ja,
   'channel.release': '正式版',
   'channel.beta': 'Beta',
   'channel.alpha': 'Alpha',
@@ -173,15 +167,11 @@ const ja: Record<AboutLocaleKey, string> = {
   'works.text': 'ライセンスの全文',
   'question': '{version} を再起動してインストールしますか？',
   'question.confirm': '再起動してインストール',
-  'question.chats': '停止するチャット：{count}',
-  'question.chats.kept': '再起動後に続けられます',
-  'question.terminals': '閉じるターミナル：{count}',
   'question.work': '実行中の作業が停止します',
-  'question.nothing': '停止するものはなくなりました',
-  'nameSeparator': '、',
 }
 
 const es: Record<AboutLocaleKey, string> = {
+  ...interruptedCopy.es,
   'channel.release': 'Estable',
   'channel.beta': 'Beta',
   'channel.alpha': 'Alpha',
@@ -232,15 +222,11 @@ const es: Record<AboutLocaleKey, string> = {
   'works.text': 'Texto de las licencias',
   'question': '¿Reiniciar e instalar {version}?',
   'question.confirm': 'Reiniciar e instalar',
-  'question.chats': 'Chats que se detienen: {count}',
-  'question.chats.kept': 'podrán continuar después',
-  'question.terminals': 'Terminales que se cierran: {count}',
   'question.work': 'Aún hay trabajo en curso y se detendrá',
-  'question.nothing': 'Ya no queda nada que detener',
-  'nameSeparator': ', ',
 }
 
 const fr: Record<AboutLocaleKey, string> = {
+  ...interruptedCopy.fr,
   'channel.release': 'Stable',
   'channel.beta': 'Bêta',
   'channel.alpha': 'Alpha',
@@ -291,15 +277,11 @@ const fr: Record<AboutLocaleKey, string> = {
   'works.text': 'Texte des licences',
   'question': 'Redémarrer et installer {version} ?',
   'question.confirm': 'Redémarrer et installer',
-  'question.chats': 'Discussions arrêtées : {count}',
-  'question.chats.kept': 'elles pourront reprendre ensuite',
-  'question.terminals': 'Terminaux fermés : {count}',
   'question.work': 'Un travail est en cours et sera arrêté',
-  'question.nothing': 'Il ne reste rien à arrêter',
-  'nameSeparator': ', ',
 }
 
 const de: Record<AboutLocaleKey, string> = {
+  ...interruptedCopy.de,
   'channel.release': 'Stabil',
   'channel.beta': 'Beta',
   'channel.alpha': 'Alpha',
@@ -350,15 +332,11 @@ const de: Record<AboutLocaleKey, string> = {
   'works.text': 'Lizenztexte',
   'question': 'Neu starten und {version} installieren?',
   'question.confirm': 'Neu starten und installieren',
-  'question.chats': 'Angehaltene Chats: {count}',
-  'question.chats.kept': 'danach geht es weiter',
-  'question.terminals': 'Geschlossene Terminals: {count}',
   'question.work': 'Es läuft noch Arbeit, die angehalten wird',
-  'question.nothing': 'Es gibt nichts mehr anzuhalten',
-  'nameSeparator': ', ',
 }
 
 const ru: Record<AboutLocaleKey, string> = {
+  ...interruptedCopy.ru,
   'channel.release': 'Стабильная',
   'channel.beta': 'Beta',
   'channel.alpha': 'Alpha',
@@ -409,15 +387,11 @@ const ru: Record<AboutLocaleKey, string> = {
   'works.text': 'Тексты лицензий',
   'question': 'Перезапустить и установить {version}?',
   'question.confirm': 'Перезапустить и установить',
-  'question.chats': 'Остановится чатов: {count}',
-  'question.chats.kept': 'их можно будет продолжить',
-  'question.terminals': 'Закроется терминалов: {count}',
   'question.work': 'Ещё идёт работа, она остановится',
-  'question.nothing': 'Останавливать больше нечего',
-  'nameSeparator': ', ',
 }
 
 const pt: Record<AboutLocaleKey, string> = {
+  ...interruptedCopy.pt,
   'channel.release': 'Estável',
   'channel.beta': 'Beta',
   'channel.alpha': 'Alpha',
@@ -468,12 +442,7 @@ const pt: Record<AboutLocaleKey, string> = {
   'works.text': 'Texto das licenças',
   'question': 'Reiniciar e instalar {version}?',
   'question.confirm': 'Reiniciar e instalar',
-  'question.chats': 'Conversas que param: {count}',
-  'question.chats.kept': 'podem continuar depois',
-  'question.terminals': 'Terminais que fecham: {count}',
   'question.work': 'Ainda há trabalho em curso, que vai parar',
-  'question.nothing': 'Já não há nada para parar',
-  'nameSeparator': ', ',
 }
 
 /** The locale namespace. */

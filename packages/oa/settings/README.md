@@ -37,11 +37,12 @@ export function apply(ctx: Context): void {
 ```
 
 - A page belongs to a `group`, or to a `parent` page right under a group. Pages of plugins go into `components`.
-- Build the component from the parts in `./client/parts`; their look is in their stylesheet only. `SettingsGroup` is a card of `SettingsRow`s, with a title only where the cards alone do not tell the rows apart. `SettingsHeading` stands over anything that is not such a card, `SettingsSearch` finds in a long list, and `SettingsUndo` takes back what was just done.
+- Build the component from the parts in `./client/parts`; their look is in their stylesheet only. `SettingsGroup` is a card of `SettingsRow`s, with a title only where the cards alone do not tell the rows apart. `SettingsHeading` stands over anything that is not such a card, `SettingsSearch` finds in a long list, `SettingsDone` says what was just done, and `SettingsUndo` takes it back.
 - A row's `columns` sets the width of its end: `control` for one control, `wide` for a link or a sentence with a button, `own` for whatever stands there. A row of its own width keeps its height when a `note` comes or goes. `onOpen` makes the whole row lead to the next page, and `restore` offers the default while the setting differs from it. `picture` stands before the name.
 - At the end of a row stand `SettingsSelect`, `SettingsSwitch`, `SettingsNumber`, `SettingsButton` or, for a value that is only read, `SettingsValue`. `SettingsTextButton` is for words within a line, `SettingsLink` for a page of the web.
 - `SettingsNotice` stands over the cards, `SettingsFailure` under the card that was not saved, and `SettingsQuestion` asks over the whole panel.
 - The component receives `hostId`, the host whose settings are shown, and `close`.
+- The slot `oa.settings.host` stands at the end of the row that heads the `host` group and says which host is shown. Its `showHost(hostId)` turns the panel to another one for as long as the window is open. `@openatelier/settings-host` fills it.
 - `opensFirstChild` marks a page with nothing of its own. `isUnlisted` keeps a page under another one out of the tree; the page over it leads to it with `open`, and the search finds it.
 - `markPage(pageId, label)` puts a dot on the page and on the gear while something new waits there.
 
@@ -61,10 +62,9 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- Every built-in page but General, Notifications, Canvas design, Shortcuts and About, which `@openatelier/settings-general`, `@openatelier/notices`, `@openatelier/canvas`, `@openatelier/settings-shortcuts` and `@openatelier/settings-about` fill, is still blank. The editors registered in `settings.section` stay loaded and have no entry until their page takes them over.
-- The panel shows the local host only.
+- Every built-in page but General, Notifications, Canvas design, Shortcuts, About and Overview, which `@openatelier/settings-general`, `@openatelier/notices`, `@openatelier/canvas`, `@openatelier/settings-shortcuts`, `@openatelier/settings-about` and `@openatelier/settings-host` fill, is still blank. The editors registered in `settings.section` stay loaded and have no entry until their page takes them over.
 - In a window narrower than 900 px the tree keeps only the icons of pages, so a page under another one needs a wider window.
-- The page shown lasts only for the current access grant and plugin lifetime.
+- The page and the host shown last only for the current access grant and plugin lifetime.
 
 ### Dev Note
 

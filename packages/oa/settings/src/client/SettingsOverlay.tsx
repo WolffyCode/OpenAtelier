@@ -5,10 +5,9 @@ import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { HostEntry, HostLinkState, HostLinkStatus } from '@openatelier/hosts/client/contract'
+import type { HostEntry } from '@openatelier/hosts/client/contract'
 import { SETTINGS_PAGES } from '../contract.ts'
 import { openKeys } from './Gear.tsx'
-import type { SettingsLocaleKey } from './locales.ts'
 import type { SettingsView } from './settings-model.ts'
 import { SettingsPanel } from './SettingsPanel.tsx'
 import type { SettingsNavActions } from './SettingsNav.tsx'
@@ -19,22 +18,17 @@ export interface OnboardingStep {
   readonly order: number
 }
 
-type OverlayProps = PropsRuntime<'shell.overlay'> & PropsRenderSlots<'settings.onboarding' | 'oa.settings.page'>
+type OverlayProps = PropsRuntime<'shell.overlay'> & PropsRenderSlots<'settings.onboarding' | 'oa.settings.page' | 'oa.settings.host'>
   & PropsLocale<'oaSettings'> & InjectFace<{
     actions: SettingsNavActions
     hooks: {
       view: HostObservable<SettingsView>
       hosts: HostObservable<readonly HostEntry[]>
-      link: HostObservable<HostLinkStatus>
       shortcutCatalog: HostObservable<readonly ShortcutCatalogEntry[]>
       steps: HostObservable<readonly OnboardingStep[]>
       commandTarget: HostObservable<SessionId | undefined>
     }
   }>
-
-const LINK_WORDS: Readonly<Record<HostLinkState, SettingsLocaleKey>> = {
-  connected: 'host.connected', starting: 'host.connecting', reconnecting: 'host.connecting', failed: 'host.failed',
-}
 
 /** The page that takes over from each of DSH's settings sections, by which the first-run steps ask for one. */
 const PAGE_OF_DSH_SECTION: Readonly<Record<string, string>> = {
@@ -45,19 +39,19 @@ const PAGE_OF_DSH_SECTION: Readonly<Record<string, string>> = {
 }
 
 function Panel(props: OverlayProps) {
-  const { useDocumentPortal, useView, useHosts, useLink, useShortcutCatalog, renderSlot, actions, t } = props
+  const { useDocumentPortal, useView, useHosts, useShortcutCatalog, renderSlot, actions, t } = props
   const Portal = useDocumentPortal()
   const view = useView(state => state)
-  const name = useHosts(hosts => hosts.find(host => host.id === view.hostId)?.name ?? '')
-  const link = useLink(status => status.state)
+  const hostName = useHosts(hosts => hosts.find(host => host.id === view.hostId)?.name ?? '')
   const closeKeys = useShortcutCatalog(openKeys)
   const [isDrawn, setDrawn] = useState(view.isOpen)
   const leave = useCallback(() => { setDrawn(false) }, [])
   if (view.isOpen && !isDrawn) setDrawn(true)
   if (!isDrawn) return null
+  const { showHost, ...navActions } = actions
   return <Portal>
-    <SettingsPanel {...actions} view={view} host={{ name, link, status: t(LINK_WORDS[link]) }} closeKeys={closeKeys} t={t}
-      onGone={leave}>
+    <SettingsPanel {...navActions} view={view} hostName={hostName} hostSwitch={renderSlot('oa.settings.host', { hostId: view.hostId, showHost })}
+      closeKeys={closeKeys} t={t} onGone={leave}>
       {renderSlot('oa.settings.page', { hostId: view.hostId, close: actions.close }, { entryKey: view.pageId })}
     </SettingsPanel>
   </Portal>

@@ -17,6 +17,7 @@
     { "path": "../canvas/tsconfig.client.json" },
     { "path": "../component-terminal" },
     { "path": "../settings" },
+    { "path": "../settings-host" },
     { "path": "../ui-brand" }
   ]
 }

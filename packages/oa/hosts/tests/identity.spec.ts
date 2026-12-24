@@ -1,9 +1,10 @@
 /** Host identity persists independently of the browser lifecycle. */
 import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
-import { hostname, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { computerName } from '../src/computer.ts'
 import LocalHostIdentity from '../src/index.ts'
 
 afterEach(() => { vi.unstubAllEnvs() })
@@ -36,14 +37,14 @@ it('rejects a missing or relative data root before opening files', () => {
 it('concurrent windows and a later restart read the same generated id', async () => {
   const folder = await createRoot()
   const [first, second] = await Promise.all([readIdentity(), readIdentity()])
-  expect(first.name).toBe(hostname())
+  expect(first.name).toBe(await computerName())
   expect(first.id).toMatch(/^[a-f0-9-]{36}$/u)
   expect(second).toEqual(first)
   expect(await readIdentity()).toEqual(first)
-  expect(JSON.parse(await readFile(join(folder, 'host.json'), 'utf8'))).toEqual(first)
+  expect(JSON.parse(await readFile(join(folder, 'host.json'), 'utf8'))).toEqual({ id: first.id })
 })
 
-it.each(['{', '{"id":"invalid","name":"server"}'])('preserves corrupt contents before replacing %s', async (text) => {
+it.each(['{', '{"id":"invalid"}'])('preserves corrupt contents before replacing %s', async (text) => {
   const folder = await createRoot()
   await mkdir(folder)
   await writeFile(join(folder, 'host.json'), text)

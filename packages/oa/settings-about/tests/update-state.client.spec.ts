@@ -2,7 +2,6 @@
 import { expect, it } from 'vitest'
 import type { DesktopUpdateFailureKind, DesktopUpdateDetails } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import { channelOf } from '../src/client/channel.ts'
-import { chatsAtWork, terminalName } from '../src/client/interruptions.ts'
 import { browserState, desktopState } from '../src/client/update-state.ts'
 
 const feed = (state: Partial<DesktopUpdateDetails>): DesktopUpdateDetails => ({ phase: 'idle', source: 'feed', ...state })
@@ -42,19 +41,6 @@ it('names the two builds of a browser by their commits', () => {
   expect(browserState({ page, previous: page, host: { version: '0.3.0', commit: '2222222222bbbb' } }))
     .toEqual({ kind: 'page-old', page: '1111111111', host: '2222222222' })
   expect(browserState({ page, previous: page, host: undefined })).toEqual({ kind: 'page-old', page: '1111111111', host: '?' })
-})
-
-it('counts work under a conversation as that conversation, once', () => {
-  expect(chatsAtWork([
-    { id: 'a', displayTitle: 'Login', isRunning: true },
-    { id: 'a1', parentId: 'a', displayTitle: 'Reader', isRunning: true },
-    { id: 'b', displayTitle: 'Icons', isRunning: false },
-    { id: 'b1', parentId: 'b', displayTitle: 'Drawer', isRunning: true },
-    { id: 'c', displayTitle: 'Idle', isRunning: false },
-    { id: 'd1', parentId: 'gone', displayTitle: 'Orphan', isRunning: true },
-  ])).toEqual(['Login', 'Icons', 'Orphan'])
-  expect(terminalName({ title: 'zsh', cwd: '/Users/me/project' })).toBe('zsh · project')
-  expect(terminalName({ title: 'zsh', cwd: '/' })).toBe('zsh')
 })
 
 it('reads the application off its name', () => {
