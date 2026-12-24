@@ -6697,36 +6697,24 @@ export interface Config {
 ## `@openatelier/agent-claude`
 
 - `inject`: `oaPaseoAgents` · `credentials`
+- `refs`: [`ConnectionConfig`](../packages/oa/agent-directory-paseo/src/index.ts) · [`ConnectionsConfig`](../packages/oa/agent-directory-paseo/src/index.ts)
 - `source`: [`packages/oa/agent-claude/src/index.ts`](../packages/oa/agent-claude/src/index.ts)
 
 ```ts config-catalog
-/** Where Claude Code keeps its own files, and the connections offered besides the user's own account. */
-export interface Config {
+/** Where Claude Code keeps its own files, and the connections it is offered on. A change of the connections applies at once. */
+export interface Config extends ConnectionsConfig<SupplierConfig> {
   /** Claude Code's configuration directory, when the runtime sets `CLAUDE_CONFIG_DIR` for it. Defaults to the home directory. */
   configDirectory?: string
-  /** Other endpoints, such as a relay, and other commands that start Claude Code. */
-  suppliers?: SupplierConfig[]
-  /**
-   * The connection every new Session starts on: the id of one of `suppliers`, or `official` for the user's own account.
-   * Without it a new Session starts on the one used last.
-   */
-  defaultSupplier?: string
 }
 
 /** One connection besides the user's own account: either `baseUrl` and `credential`, or `launch`. */
-export interface SupplierConfig {
-  /** Stays the same for as long as Sessions use the connection. */
-  id: string
-  /** Name shown to the user. */
-  label: string
+export interface SupplierConfig extends ConnectionConfig {
   /** Address of the endpoint. */
   baseUrl?: string
-  /** Name of the key in the credential store. The key itself is never written here. */
+  /** Name of the key in the credential store. The key itself is never written here. An endpoint on this machine needs none. */
   credential?: string
   /** The command, for a connection with a sign-in of its own. */
   launch?: SupplierLaunch | undefined
-  /** Models offered, the default one first. */
-  models: SupplierModel[]
   /** Models for the names of Anthropic's families, which another endpoint may not know. */
   aliases?: ModelAliases
   /** Tools Claude Code may not use on it, such as one the endpoint does not serve. */
@@ -6735,26 +6723,14 @@ export interface SupplierConfig {
 
 /** Another command that starts Claude Code. */
 export interface SupplierLaunch {
-  /** Absolute path of the command. */
+  /** Path of the command, absolute or from `~/`. */
   command: string
   /** Arguments that go before Claude Code's own. They are shown when the user signs in, so none may hold a key. */
   arguments?: string[]
-  /** Absolute path of the configuration directory the command has Claude Code use. */
+  /** Path of the configuration directory the command has Claude Code use, absolute or from `~/`. */
   configDirectory: string
-}
-
-/** A model a connection offers. */
-export interface SupplierModel {
-  /** Identifier the endpoint takes. */
-  id: string
-  /** Name shown for the model. */
-  label: string
-  /** One line about the model. */
-  description?: string
-  /** Thinking levels the endpoint takes for it, from the least to the most. */
-  strengths?: SupplierStrength[]
-  /** The level a new Session starts with, one of `strengths`. Claude Code's own default when absent. */
-  defaultStrength?: string
+  /** Variables it starts with. */
+  environment?: LaunchVariable[]
 }
 
 /** The models Claude Code takes where it, or the model, names one by its family. */
@@ -6763,18 +6739,22 @@ export interface ModelAliases {
   opus?: string
   /** In place of the newest Sonnet. */
   sonnet?: string
+  /** In place of the newest Fable. */
+  fable?: string
   /** In place of the newest Haiku. */
   haiku?: string
   /** For every subagent, whatever its definition or the model asks for. The Session's own model when absent. */
   subagent?: string
 }
 
-/** A thinking level of a model. */
-export interface SupplierStrength {
-  /** Identifier Claude Code takes for the level, such as `low`. */
-  id: string
-  /** Name shown for the level. */
-  label: string
+/** A variable a command starts with: either `value` or `credential`. */
+export interface LaunchVariable {
+  /** Its name. */
+  name: string
+  /** Its value, for one that is no secret. */
+  value?: string
+  /** Name of the value in the credential store, for one that is secret. */
+  credential?: string
 }
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-claude -->
@@ -6785,55 +6765,24 @@ export interface SupplierStrength {
 ## `@openatelier/agent-codex`
 
 - `inject`: `oaPaseoAgents` · `credentials`
+- `refs`: [`ConnectionConfig`](../packages/oa/agent-directory-paseo/src/index.ts) · [`ConnectionsConfig`](../packages/oa/agent-directory-paseo/src/index.ts)
 - `source`: [`packages/oa/agent-codex/src/index.ts`](../packages/oa/agent-codex/src/index.ts)
 
 ```ts config-catalog
-/** Where Codex keeps its own files, and the connections offered besides the user's own account. */
-export interface Config {
+/** Where Codex keeps its own files, and the connections it is offered on. A change of the connections applies at once. */
+export interface Config extends ConnectionsConfig<SupplierConfig> {
   /** Codex's home, when the runtime sets `CODEX_HOME` for it. Defaults to `~/.codex`. */
   configDirectory?: string
-  /** Other endpoints that speak the Responses API, such as a relay, over HTTPS unless on this machine. */
-  suppliers?: SupplierConfig[]
-  /** Connection for new Sessions. Omit to leave the choice to the user. */
-  defaultSupplier?: string
   /** Absolute directory for the Codex home of each connection. Defaults to `oa/codex-homes` in `OA_DATA_ROOT`. */
   homesDirectory?: string
 }
 
-/** One connection besides the user's own account. */
-export interface SupplierConfig {
-  /** Stays the same for as long as Sessions use the connection, since it names the connection's Codex home. */
-  id: string
-  /** Name shown to the user. */
-  label: string
+/** One connection besides the user's own account. Its id names its Codex home. */
+export interface SupplierConfig extends ConnectionConfig {
   /** Address of the endpoint, up to `/v1`. */
   baseUrl: string
-  /** Name of the key in the credential store. The key itself is never written here. */
-  credential: string
-  /** Models offered, the default one first. */
-  models: SupplierModel[]
-}
-
-/** A model a connection offers. */
-export interface SupplierModel {
-  /** Identifier the endpoint takes. */
-  id: string
-  /** Name shown for the model. */
-  label: string
-  /** One line about the model. */
-  description?: string
-  /** Reasoning efforts the endpoint takes for it, from the least to the most. */
-  strengths?: SupplierStrength[]
-  /** The effort a new Session starts with, one of `strengths`. Codex's own default when absent. */
-  defaultStrength?: string
-}
-
-/** A reasoning effort of a model. */
-export interface SupplierStrength {
-  /** Identifier Codex takes for the effort, such as `low`. */
-  id: string
-  /** Name shown for the effort. */
-  label: string
+  /** Name of the key in the credential store. The key itself is never written here. An endpoint on this machine needs none. */
+  credential?: string
 }
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-codex -->
@@ -6891,6 +6840,36 @@ export interface AgentConfig {
 }
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-directory -->
+
+<!-- BEGIN GENERATED config-catalog:@openatelier/agent-directory-builtin -->
+<a id="openatelieragent-directory-builtin"></a>
+
+## `@openatelier/agent-directory-builtin`
+
+- `inject`: `oaHostSource` · `oaProviderRegistry` · `llm` · `agentDefaultModel` · `permissionPresets` · `sessionController` · `workspaceController` · `workspaceRegistry`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/oa/agent-directory-builtin/src/index.ts`](../packages/oa/agent-directory-builtin/src/index.ts)
+
+```ts config-catalog
+/** How the model providers are offered. The providers themselves are configured where they run. */
+export interface Config {
+  /** In the user's order. One that is not among them comes after these and is offered. */
+  suppliers: Volatile<OfferedProvider[]>
+  /** The provider every new conversation starts on. Without it a new conversation starts on the one used last. */
+  defaultSupplier: Volatile<string | undefined>
+}
+
+/** What the user configures about one model provider of DSH besides the provider itself. */
+export interface OfferedProvider {
+  /** The provider's route. */
+  id: string
+  /** The user's own words about it, shown only in the settings. */
+  note?: string
+  /** Whether new conversations are offered it. Defaults to true. */
+  enabled?: boolean
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/agent-directory-builtin -->
 
 <!-- BEGIN GENERATED config-catalog:@openatelier/agent-directory-paseo -->
 <a id="openatelieragent-directory-paseo"></a>
@@ -7282,7 +7261,6 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-user-questions` | — | [`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts) |
 | `@deepseek-ai/dsh-webhook` | `agents` · `agentDefaultModel` · `agentPresets` · `permissionPresets` · `sessionTitle` · `workspaceRegistry` | [`packages/experimental/webhook/src/index.ts`](../packages/experimental/webhook/src/index.ts) |
 | `@deepseek-ai/dsh-working-directory-context` | `systemPrompt` · `workingDirectory` | [`packages/context/working-directory-context/src/index.ts`](../packages/context/working-directory-context/src/index.ts) |
-| `@openatelier/agent-directory-builtin` | `oaHostSource` · `oaProviderRegistry` · `llm` · `agentDefaultModel` · `permissionPresets` · `sessionController` · `workspaceController` · `workspaceRegistry` | [`packages/oa/agent-directory-builtin/src/index.ts`](../packages/oa/agent-directory-builtin/src/index.ts) |
 | `@openatelier/canvas` | `storageDomain` | [`packages/oa/canvas/src/index.ts`](../packages/oa/canvas/src/index.ts) |
 | `@openatelier/change-requests` | `forge` | [`packages/oa/change-requests/src/index.ts`](../packages/oa/change-requests/src/index.ts) |
 | `@openatelier/chat-agent-sessions` | — | [`packages/oa/chat-agent-sessions/src/index.ts`](../packages/oa/chat-agent-sessions/src/index.ts) |
@@ -7301,6 +7279,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@openatelier/settings-appearance` | — | [`packages/oa/settings-appearance/src/index.ts`](../packages/oa/settings-appearance/src/index.ts) |
 | `@openatelier/settings-general` | — | [`packages/oa/settings-general/src/index.ts`](../packages/oa/settings-general/src/index.ts) |
 | `@openatelier/settings-host` | — | [`packages/oa/settings-host/src/index.ts`](../packages/oa/settings-host/src/index.ts) |
+| `@openatelier/settings-models` | `configEditor` · `credentials` · `llm` · `oaHostSource` | [`packages/oa/settings-models/src/index.ts`](../packages/oa/settings-models/src/index.ts) |
 | `@openatelier/settings-shortcuts` | — | [`packages/oa/settings-shortcuts/src/index.ts`](../packages/oa/settings-shortcuts/src/index.ts) |
 | `@openatelier/shell` | — | [`packages/oa/shell/src/index.ts`](../packages/oa/shell/src/index.ts) |
 | `@openatelier/ui-brand` | — | [`packages/oa/ui-brand/src/index.ts`](../packages/oa/ui-brand/src/index.ts) |
