@@ -8,6 +8,12 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-about-D2 | `apps/desktop/scripts/electron-builder-config.mjs` | 签名的安装包从 OpenAtelier 自己的 GitHub 发布读更新，不读 DeepSeek 的下载站 |
+| 1224-about-D2 | `apps/desktop/scripts/package-macos.ts` | 签名的安装包从 OpenAtelier 自己的 GitHub 发布读更新，不读 DeepSeek 的下载站 |
+| 1224-about-D2 | `apps/desktop/scripts/packaged-update-feed.d.mts` | 签名的安装包从 OpenAtelier 自己的 GitHub 发布读更新，不读 DeepSeek 的下载站 |
+| 1224-about-D2 | `apps/desktop/scripts/packaged-update-feed.mjs` | 签名的安装包从 OpenAtelier 自己的 GitHub 发布读更新，不读 DeepSeek 的下载站 |
+| 1224-about-D2 | `apps/desktop/tests/desktop-channel-version.spec.ts` | 签名的安装包从 OpenAtelier 自己的 GitHub 发布读更新，不读 DeepSeek 的下载站 |
+| 1224-about-D2 | `apps/desktop/tests/installer-packaging.spec.ts` | 签名的安装包从 OpenAtelier 自己的 GitHub 发布读更新，不读 DeepSeek 的下载站 |
 | 1224-about-D1 | `apps/desktop/README.i18n.yaml` | 写明关于页怎么操作更新，GitHub 上的清单不带安装编号 |
 | 1224-about-D1 | `apps/desktop/README.md` | 写明关于页怎么操作更新，GitHub 上的清单不带安装编号 |
 | 1224-about-D1 | `apps/desktop/README.zh.md` | 写明关于页怎么操作更新，GitHub 上的清单不带安装编号 |
