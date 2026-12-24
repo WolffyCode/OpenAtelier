@@ -186,6 +186,7 @@
     { "path": "./packages/oa/settings-general/tsconfig.host.json" },
     { "path": "./packages/oa/hosts/tsconfig.host.json" },
     { "path": "./packages/oa/component-files/tsconfig.host.json" },
+    { "path": "./packages/oa/agent-market/tsconfig.host.json" },
     { "path": "./packages/oa/plugin-market/tsconfig.host.json" },
     { "path": "./packages/oa/file-picker/tsconfig.host.json" },
     { "path": "./packages/oa/canvas/tsconfig.host.json" },
