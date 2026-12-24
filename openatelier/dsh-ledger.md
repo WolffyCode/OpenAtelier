@@ -8,6 +8,9 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-small-D1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 验证同一轮只显示一次失败原因 |
+| 1224-small-D1 | `packages/client/ui-chat/src/client/chat/TurnProcessNodeView.tsx` | 失败的轮次保持展开，由说明原因的错误行报告一次 |
+| 1224-small-D1 | `packages/client/ui-chat/src/client/locale.ts` | 失败的轮次保持展开，由说明原因的错误行报告一次 |
 | 1223-small-D2 | `apps/web/tests/expected/settings-chrome/dialog-en.expected.md` | 网页预览页选数据源的那一页在启动屏上面，两份用例等启动屏的标记，跟上改过的字和多行命令的画法，不再查已删的鲸鱼图 |
 | 1223-small-D2 | `apps/web/tests/expected/settings-chrome/dialog-no-browser.expected.md` | 网页预览页选数据源的那一页在启动屏上面，两份用例等启动屏的标记，跟上改过的字和多行命令的画法，不再查已删的鲸鱼图 |
 | 1223-small-D2 | `apps/web/tests/expected/settings-chrome/dialog.expected.md` | 网页预览页选数据源的那一页在启动屏上面，两份用例等启动屏的标记，跟上改过的字和多行命令的画法，不再查已删的鲸鱼图 |

@@ -16,6 +16,8 @@ const messages = {
   stale: 'The request has already been answered',
   busy: 'Work is still in progress',
   'message-first': 'The agent has to be sent an ordinary message first',
+  'directory-restored': 'The agent restarted without the new directory',
+  'directory-unconfirmed': 'The agent did not confirm the original launch',
   'goal-running': 'The goal of the agent could not be paused',
   'login-required': 'No key is stored for the connection',
   'unknown-result': 'Check the result before retrying',
@@ -40,7 +42,7 @@ export type Report = (diagnostic: { provider: ProviderKey; operation: string; ca
 
 /** A missing acknowledgement cannot be treated as a confirmed rejection. */
 export function uncertain(code: FailureCode) {
-  return code === 'offline' || code === 'timeout' || code === 'unknown-result' || code === 'cancelled'
+  return code === 'offline' || code === 'timeout' || code === 'unknown-result' || code === 'directory-unconfirmed' || code === 'cancelled'
 }
 
 /** Keep the cause on the Host error and pass only safe fields to the logger. */

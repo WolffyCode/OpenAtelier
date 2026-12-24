@@ -53,7 +53,7 @@ const binding = z.strictObject({
   recovery: z.enum(['ready', 'requires-resume', 'history-only', 'unknown']),
   actions: z.array(z.enum(capabilities)), problem: z.literal('supplier-removed').optional(),
 })
-const rejection = z.enum(['invalid', 'unsupported', 'not-found', 'conflict', 'stale', 'message-first', 'goal-running', 'login-required', 'storage'])
+const rejection = z.enum(['invalid', 'unsupported', 'not-found', 'conflict', 'stale', 'message-first', 'goal-running', 'directory-restored', 'login-required', 'storage'])
 const storedBlock = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('text'), text: z.string() }),
   z.strictObject({ type: z.literal('resource_link'), uri: z.string(), name: z.string(), mimeType: z.string().optional() }),
