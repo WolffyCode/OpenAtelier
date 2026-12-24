@@ -29,6 +29,7 @@
 | 1224-about-D1 | `apps/desktop/tests/preload-app.spec.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
 | 1224-about-D1 | `apps/desktop/tests/update-coordinator.spec.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
 | 1224-about-D1 | `apps/desktop/tests/update-presentation.spec.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
+| 1224-about-D1 | `apps/web/tests/desktop-updates.e2e.ts` | 假桌面的更新状态写明从哪读更新 |
 | 1224-about-D1 | `apps/desktop/tests/update-provider.spec.ts` | 更新清单在 GitHub 上时，不发安装编号和来源请求头 |
 | 1224-about-D1 | `apps/desktop/tests/update-source.spec.ts` | 设置的关于页能检查、下载、取消、重启安装；状态带更新说明、大小、有没有更新源、位置对不对；壳子不为它弹框 |
 | 1224-about-D1 | `packages/client/ui-settings-general/src/types.ts` | 桌面更新桥的类型加上关于页用的几个操作和状态 |
