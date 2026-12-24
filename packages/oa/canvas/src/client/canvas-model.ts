@@ -22,9 +22,10 @@ import type { IconName } from '@openatelier/ui-brand/client/icons'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   CanvasComponentType, CanvasService, CardName, CardSight, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
-  ComponentKindLook, ComponentWriteResult, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, LinkPointing, NewComponent,
+  CardChoice, ComponentKindLook, ComponentWriteResult, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, LinkDestination,
+  LinkItem, LinkPointing, NewComponent, SceneKind,
   OpenOptions, OpenResult, PlaceDescription, PlaceWords, RevealOptions, WhereChooserWords,
-  SceneRequest, CardStatus, TabStatus, UnfinishedTab,
+  CardStatus, TabStatus, UnfinishedTab,
   UnfinishedWork,
 } from '../contract.ts'
 import { isOutOfReach } from '../contract.ts'
@@ -51,17 +52,12 @@ import type { CameraController } from './camera-controller.ts'
 import type { CanvasRecords, CanvasRecordsView } from './records.ts'
 import { EdgeMarks, type EdgeMarkSource } from './edge-dots.ts'
 import { GRID_KIND } from './grid-kind.ts'
-import { LinkModel, type LinkRoute } from './link-model.ts'
+import { LinkModel, type LinkRoute, type OpenScene } from './link-model.ts'
 import type { ErasedComponentType, TypeRegistry } from './registry.ts'
 
 /** The host part of an identity key for a component that has no host. */
 const CLIENT_HOST = 'client'
 const NO_PLACES: readonly ContentPlace[] = []
-/** The canvas compiles without plugins, when the public discriminated union has no members. */
-type OpenScene = [SceneRequest] extends [never]
-  ? { readonly scene: never; readonly target: never; readonly host?: HostId }
-  : SceneRequest
-
 /** The glyph of a tab whose kind no plugin registers now (S12 三: a card tab without an icon of its own). */
 const UNKNOWN_KIND_GLYPH: IconName = 'general/layout'
 const NO_CARDS: ReadonlySet<CardId> = new Set()
@@ -200,6 +196,14 @@ interface CommitExtras {
   readonly rightOf?: ComponentId | undefined
   /** The new card was put down where the user pointed, so the camera stays where it is (S10 第四节). */
   readonly keepsCamera?: boolean
+  /** Why the camera goes to a card that was there already; `switch` when not given. */
+  readonly move?: CameraMove
+}
+
+/** The tab an open comes from and what its kind opens the content as. */
+interface OpenSource {
+  readonly from: ComponentId
+  readonly item: LinkItem
 }
 
 /** Where in its card's strip a new tab being made goes. */
@@ -313,6 +317,9 @@ export class CanvasModel implements Omit<CanvasService, 'lightDrop'> {
     this.extent = options.extent
     this.links = new LinkModel({
       records, canvas, registry, maximized: this.maximized, write: changes => this.write(changes), newId: options.newId,
+      shownIn: request => this.openPlacesOf(request),
+      cardsShowing: scene => new Set(this.cardsShowing(scene).map(card => card.id)),
+      landingBeside: (source, scene) => this.landingBeside(source, scene),
     })
     const { camera } = options
     this.view = new CardView({
@@ -433,6 +440,64 @@ export class CanvasModel implements Omit<CanvasService, 'lightDrop'> {
 
   pointLink(pointing: LinkPointing | undefined): void {
     this.links.point(pointing)
+  }
+
+  linkDestination(pointing: LinkPointing): LinkDestination | undefined {
+    const end = this.links.destinationOf(pointing)
+    if (end?.kind === 'switch') return { ...end, cardName: this.shownNameOf(end.place.cardId) }
+    if (end?.kind === 'into') return { ...end, cardName: this.shownNameOf(end.cardId) }
+    return end
+  }
+
+  cardChoices(scene: SceneKind): readonly CardChoice[] {
+    const cards = this.cardsShowing(scene).toSorted((left, right) => right.z - left.z)
+    const names = cards.map(card => this.shownNameOf(card.id))
+    return cards.map((card, index) => {
+      const name = names[index] ?? ''
+      const isShared = names.filter(other => other === name).length > 1
+      const where = isShared ? this.whereWordsOf(card.id) : undefined
+      return { cardId: card.id, name, tabCount: this.componentsOf(card.id).length, where }
+    })
+  }
+
+  /**
+   * The name a card goes by in a list of places to open into: the user's own, or that of the tab it shows now.
+   * @param cardId - an open card of the canvas shown.
+   * @returns the name; its tabs' name for a card showing none that is stored.
+   */
+  shownNameOf(cardId: CardId): string {
+    const card = this.cardRecord(cardId)
+    const shownId = card === undefined ? undefined : this.selectedOf(card)
+    const shown = shownId === undefined ? undefined : this.component(shownId)
+    return card?.name ?? (shown === undefined ? this.cardNameOf(cardId)?.name ?? '' : this.tabTitleOf(shown))
+  }
+
+  private whereWordsOf(cardId: CardId): string | undefined {
+    const sight = this.sightOf(cardId)
+    if (sight === undefined) return undefined
+    return sight.isOnScreen ? this.sideWords(sight.side) : this.options.placeCopy('place.outside')
+  }
+
+  /** The open cards of the canvas shown with a tab of a kind that shows a scene. */
+  private cardsShowing(scene: SceneKind): CardRecord[] {
+    const showsScene = (tab: ComponentRecord): boolean => this.options.registry.effective(tab.kind)?.acceptsScene(scene) === true
+    return this.canvasCards().filter(card => card.status === 'open' && this.componentsOf(card.id).some(showsScene))
+  }
+
+  /** The tabs of open cards of the canvas shown that show what a request opens, the top card's first. */
+  private openPlacesOf(request: OpenScene): readonly FocusTarget[] {
+    const canvasId = this.currentCanvasId()
+    return this.placesOf(request).getSnapshot()
+      .filter(place => place.canvasId === canvasId)
+      .toSorted((left, right) => (this.cardRecord(right.cardId)?.z ?? 0) - (this.cardRecord(left.cardId)?.z ?? 0))
+      .map(({ cardId, componentId }) => ({ cardId, componentId }))
+  }
+
+  /** Where a new card for a scene goes beside a card. */
+  private landingBeside(source: CardRecord, scene: SceneKind): WorldRect | undefined {
+    const type = this.options.registry.inForce().find(candidate => candidate.acceptsScene(scene))
+    if (type === undefined) return undefined
+    return this.spotFor(type.defaultSize, { nearCard: source.id })
   }
 
   registerEdgeMarks(source: EdgeMarkSource): () => void {
@@ -1320,6 +1385,22 @@ export class CanvasModel implements Omit<CanvasService, 'lightDrop'> {
       if (shownInOpenCards.length > 1) return this.offerChoice(shownInOpenCards)
     }
     const explicit = options.card === undefined ? undefined : this.openCard(options.card)
+    const item = options.from === undefined ? undefined : this.links.openingOf(options.from, request.scene)
+    const source: OpenSource | undefined = options.from === undefined || item === undefined ? undefined : { from: options.from, item }
+    if (explicit !== undefined && isAlwaysNew && source !== undefined) {
+      return this.arrived(this.openIntoCard(explicit, acceptor.type, hostId, parsed.state, options.userInitiated, source), source, options)
+    }
+    const end = options.from === undefined || explicit !== undefined || isAlwaysNew
+      ? undefined
+      : this.links.destinationOf({ from: options.from, scene: request.scene, open: { request } })
+    if (source?.item.listing !== undefined && end?.kind === 'switch') {
+      const shown = this.component(end.place.componentId)
+      if (shown !== undefined) {
+        this.links.noteLinkedOpen()
+        const revealed = this.revealComponent(shown, options.userInitiated, options.userInitiated, { move: 'browse' })
+        return this.arrived(revealed, source, options)
+      }
+    }
     const from = explicit === undefined ? options.from : undefined
     const linked = from === undefined ? undefined : this.links.routeOf(from, request.scene, isAlwaysNew)
     if (linked === undefined) {
@@ -1329,11 +1410,17 @@ export class CanvasModel implements Omit<CanvasService, 'lightDrop'> {
     }
     // The user opening by a rule is shown, the first times, that ⇧ opens a new card instead (卡片实现规格 20).
     if (options.userInitiated && !isAlwaysNew) this.links.noteLinkedOpen()
-    const outcome = this.openLinked(linked, acceptor.type, parsed.state, hostId, options.userInitiated)
+    const outcome = this.openLinked(linked, acceptor.type, parsed.state, hostId, options.userInitiated, source)
+    return source === undefined ? outcome : this.arrived(outcome, source, options)
+  }
+
+  /** Where the user's open went lights up; an agent's open in the background lights nothing (S9 L7). */
+  private arrived(outcome: StepOutcome<OpenResult>, source: OpenSource, { userInitiated }: OpenOptions): StepOutcome<OpenResult> {
     const { result } = outcome
-    // Where the user's open went lights up; an agent's open in the background lights nothing (S9 L7).
     const isArrival = result.status === 'opened' || result.status === 'revealed'
-    if (options.userInitiated && isArrival) this.links.noteArrival(result.cardId, { componentId: linked.from, scene: request.scene }, result.status === 'revealed')
+    if (userInitiated && isArrival) {
+      this.links.noteArrival(result, { componentId: source.from, scene: source.item.scene }, result.status === 'revealed')
+    }
     return outcome
   }
 
@@ -1526,20 +1613,24 @@ export class CanvasModel implements Omit<CanvasService, 'lightDrop'> {
    */
   private openIntoCard(
     card: CardRecord, type: ErasedComponentType, hostId: HostId | undefined, state: unknown,
-    userInitiated: boolean, openedFrom?: ComponentId,
+    userInitiated: boolean, source?: OpenSource,
   ): StepOutcome<OpenResult> {
+    const isListed = source?.item.listing !== undefined
+    const move: CameraMove = isListed ? 'browse' : 'switch'
     const merge = this.mergeIn(this.componentsOf(card.id), type, hostId, state)
     const kept = merge && this.component(merge.kept)
-    if (kept) return this.revealComponent(kept, userInitiated, userInitiated, { mergedState: merge.state })
-    const extras = openedFrom === undefined ? {} : { openedFrom }
-    return this.commitInto(card, type, hostId, state, userInitiated, extras)
+    if (kept) return this.revealComponent(kept, userInitiated, userInitiated, { mergedState: merge.state, move })
+    if (source === undefined) return this.commitInto(card, type, hostId, state, userInitiated)
+    const rightOf = isListed ? this.selectedOf(card) : undefined
+    return this.commitInto(card, type, hostId, state, userInitiated, { openedFrom: source.from, rightOf, move })
   }
 
   private openLinked(
     route: LinkRoute, type: ErasedComponentType, state: unknown, hostId: HostId | undefined, userInitiated: boolean,
+    source: OpenSource | undefined,
   ): StepOutcome<OpenResult> {
     if (route.kind === 'into') {
-      return this.openIntoCard(route.target, type, hostId, state, userInitiated, route.from)
+      return this.openIntoCard(route.target, type, hostId, state, userInitiated, source)
     }
     const placed = this.newCardRecord(type.defaultSize, { nearCard: route.source.id }, 'pending')
     const card = route.group === undefined ? placed : { ...placed, linkGroups: [route.group] }
@@ -1551,7 +1642,7 @@ export class CanvasModel implements Omit<CanvasService, 'lightDrop'> {
     card: CardRecord, type: ErasedComponentType, hostId: HostId | undefined, state: unknown, userInitiated: boolean,
     extras: CommitExtras = {},
   ): StepOutcome<OpenResult> {
-    const { replacing, isNewCard = false, openedFrom, replacesTab, rightOf, keepsCamera = false } = extras
+    const { replacing, isNewCard = false, openedFrom, replacesTab, rightOf, keepsCamera = false, move = 'switch' } = extras
     const siblings = this.componentsOf(card.id)
     const replaced = siblings.find(sibling => sibling.id === replacesTab)
     const rightOfIndex = siblings.findIndex(sibling => sibling.id === rightOf)
@@ -1587,7 +1678,7 @@ export class CanvasModel implements Omit<CanvasService, 'lightDrop'> {
     if (userInitiated || wasFocused) this.focused.set(committed)
     if (userInitiated) {
       this.requestKeyboard(component.id)
-      if (!keepsCamera) this.bringIntoView(opened, isNewCard ? 'show' : 'switch')
+      if (!keepsCamera) this.bringIntoView(opened, isNewCard ? 'show' : move)
     }
     return { result, written }
   }
@@ -2044,17 +2135,21 @@ export class CanvasModel implements Omit<CanvasService, 'lightDrop'> {
 
   /** A card record placed by step 6: at a point, beside a card, or in a free spot in view. */
   private newCardRecord(size: Extent, placement: Placement, status: CardRecord['status'], id?: CardId): CardRecord {
-    const others = this.worldCards().filter(card => card.status !== 'closed').map(card => this.drawnRectOf(card))
-    const nearCard = placement.nearCard === undefined ? undefined : this.openCard(placement.nearCard)
-    const near = nearCard === undefined || isPinned(nearCard) ? undefined : nearCard
-    const rect = this.placeRect(size, placement, near, others)
     return {
       id: id ?? this.newComponentCardId(),
       canvasId: this.currentCanvasId(),
-      ...this.storedRectOf(rect),
+      ...this.storedRectOf(this.spotFor(size, placement)),
       z: this.topZ() + 1,
       status,
     }
+  }
+
+  /** Where a new card goes among the cards there now, as it is drawn. */
+  private spotFor(size: Extent, placement: Placement): WorldRect {
+    const others = this.worldCards().filter(card => card.status !== 'closed').map(card => this.drawnRectOf(card))
+    const nearCard = placement.nearCard === undefined ? undefined : this.openCard(placement.nearCard)
+    const near = nearCard === undefined || isPinned(nearCard) ? undefined : nearCard
+    return this.placeRect(size, placement, near, others)
   }
 
   private placeRect(size: Extent, placement: Placement, near: CardRecord | undefined, others: readonly WorldRect[]): WorldRect {

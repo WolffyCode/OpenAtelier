@@ -23,6 +23,8 @@ export interface StageShellServices {
   readonly closingCopy: CardClosingCopy
   /** 「后台不在线，连上以后再加」: files let go on a card whose tab's host is out of reach. */
   readonly outOfReachDrop: () => string
+  /** What letting a conversation go on a card does: opens it there, or goes to it when that card shows it already. */
+  readonly sessionDropLabel: (isOpenThere: boolean) => string
   /** What the zoom chip is drawn as on its bar now, from the shell (`ctx.barButtons.anchorOf`); undefined off the bars. */
   readonly zoomChip: () => HTMLElement | undefined
 }

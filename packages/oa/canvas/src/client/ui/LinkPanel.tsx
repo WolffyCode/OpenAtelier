@@ -67,6 +67,8 @@ function anchorOf(panel: OpenLinkPanel, document: Document): PopupAnchor | undef
 interface Names {
   tab(componentId: ComponentId): string
   card(cardId: CardId): string
+  /** The card a scene opens into: for listed content by the tab it shows now, as the list itself names it. */
+  target(feature: LinkFeature): string | undefined
   kind(componentId: ComponentId): string
 }
 
@@ -76,6 +78,13 @@ function namesOf(context: CardContext): Names {
     tab: componentId => stage.tabNameOf(componentId),
     // 卡片实现规格 8.1: the card's name, as the search panel and the card head say it.
     card: cardId => stage.model.cardNameOf(cardId)?.name ?? '',
+    target: ({ item, targetCardId }) => {
+      if (targetCardId === undefined) return undefined
+      if (item.listing === undefined) return stage.model.cardNameOf(targetCardId)?.name ?? ''
+      const count = stage.tabsOf(targetCardId).length
+      const name = stage.model.shownNameOf(targetCardId)
+      return count > 1 ? context.t('card.nameMany', { name, count }) : name
+    },
     kind: (componentId) => {
       const record = stage.model.component(componentId)
       return record === undefined ? '' : stage.registry.effective(record.kind)?.label() ?? record.kind
@@ -87,7 +96,7 @@ function namesOf(context: CardContext): Names {
 function summaryOf(feature: LinkFeature, features: readonly LinkFeature[], names: Names, context: CardContext): string {
   const { t } = context
   if (!feature.hasReceiver) return t('link.state.noReceiver')
-  const target = feature.targetCardId === undefined ? undefined : names.card(feature.targetCardId)
+  const target = names.target(feature)
   if (feature.choice === 'new') return t('link.state.new')
   if (feature.choice === 'existing') return t('link.state.existing', { name: target ?? '' })
   const sameTabMembers = features.filter(other => other.componentId === feature.componentId && other.group === feature.group)
@@ -125,8 +134,9 @@ function Together({ feature, features, names, context }: {
   const links = stage.model.links
   const [isOthersOpen, setOthersOpen] = useState(false)
   const own = features.filter(other => other.componentId === feature.componentId && other.scene !== feature.scene)
-  const others = features.filter(other => other.componentId !== feature.componentId)
-  const target = feature.targetCardId === undefined ? undefined : names.card(feature.targetCardId)
+  // Listed content keeps a card of its own: each list opens by its own rule.
+  const others = features.filter(other => other.componentId !== feature.componentId && other.item.listing === undefined)
+  const target = names.target(feature)
   const mate = (other: LinkFeature, label: string): ReactNode => {
     const isTogether = other.group === feature.group
     return <button
@@ -173,7 +183,10 @@ function Choices({ feature, features, names, context }: {
   const links = stage.model.links
   const isDisabled = !feature.hasReceiver
   const targetCardId = feature.targetCardId
-  const target = targetCardId === undefined ? undefined : names.card(targetCardId)
+  const target = names.target(feature)
+  const isPickable = links.hasPickable(feature.item)
+  // The panel can close with the pointer still on a choice.
+  useEffect(() => () => { links.pointChoice(feature, undefined) }, [links])
   const choices = [
     { choice: 'new', label: t('link.choice.new'), run: () => links.choose(feature, 'new') },
     { choice: 'pin', label: t('link.choice.pin'), run: () => links.choose(feature, 'pin') },
@@ -193,16 +206,21 @@ function Choices({ feature, features, names, context }: {
       const isChosen = feature.choice === item.choice
       // A kind of content nothing shows has only its greyed choices (S9 没有能显示这一类的卡片).
       const isDetailed = isChosen && !isDisabled
+      const isUnpickable = item.choice === 'existing' && !isPickable
+      const isOff = isDisabled || isUnpickable
       return <div key={item.choice}>
         <button
           type='button'
           role='radio'
           className={`${css.row} ${css.option}`}
           aria-checked={isChosen}
-          aria-disabled={isDisabled}
+          aria-disabled={isOff}
+          title={isUnpickable ? t('link.noCardToPick') : undefined}
           data-oa-link-choice={item.choice}
+          onPointerEnter={() => { if (!isOff) links.pointChoice(feature, item.choice) }}
+          onPointerLeave={() => { links.pointChoice(feature, undefined) }}
           onClick={() => {
-            if (isDisabled) return
+            if (isOff) return
             Promise.resolve(item.run()).catch(reportFailure)
           }}
         >
@@ -227,7 +245,7 @@ function Choices({ feature, features, names, context }: {
           {'·'}
           <button type='button' className={css.link} onClick={() => { links.startPicking(feature) }}>{t('link.repick')}</button>
         </div>}
-        {isDetailed && item.choice === 'pin' && <Together feature={feature} features={features} names={names} context={context} />}
+        {isDetailed && item.choice === 'pin' && feature.item.listing === undefined && <Together feature={feature} features={features} names={names} context={context} />}
       </div>
     })}
   </div>
@@ -582,6 +600,7 @@ export function LinkPickLayer({ context }: { readonly context: CardContext }) {
   const cards = useObserved(stage.model.drawn)
   const camera = useObserved(stage.camera.camera)
   const hovered = useObserved(links.pickPointed)
+  const nudges = useObserved(links.pickNudges)
   useEffect(() => {
     if (picking === undefined) return undefined
     const document = globalThis.document
@@ -640,7 +659,11 @@ export function LinkPickLayer({ context }: { readonly context: CardContext }) {
   const from = screenOf(sourceCard)
   const to = hovered === sourceCard ? undefined : screenOf(hovered)
   const preview = from === undefined || to === undefined ? undefined : linkLineShape(from, to, 0)
+  const pickHint = picking.item.listing?.pickHint()
   return <>
+    {pickHint !== undefined && <div key={nudges} className={css.pickStrip} role='status' data-oa-link-pick-strip=''>
+      {pickHint}<span>{context.t('link.pickCancel')}</span>
+    </div>}
     {preview !== undefined && <svg className={css.pickLines} style={colorStyle(picking.item)} data-oa-link-pick-line=''>
       <path className={css.linePreview} d={preview.path} />
       <circle className={css.lineEnd} cx={preview.start.x} cy={preview.start.y} r={3} />

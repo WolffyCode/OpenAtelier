@@ -10,3 +10,9 @@
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
 }
+
+/* The outline of a new card: where a conversation let go would open, and where the open the pointer is on would. */
+.landing {
+  align-items: start;
+  padding-top: 56px;
+}

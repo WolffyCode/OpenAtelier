@@ -19,8 +19,9 @@ const SHOTS = process.env.OA_TREE_SHOTS ?? '/tmp/oa-0316/tree/raw'
 const GALLERY_NOW = new Date(2026, 11, 20, 12, 0).getTime()
 const PAGE = { width: 1440, height: 900 } as const
 const DPR = 2
+const GALLERY_URL = 'http://tree-gallery.test/'
 /** The detail card shows after the pointer rests this long (3.4); the test waits a little past it. */
-const DETAIL_REST_MS = 600
+const DETAIL_REST_MS = 650
 const REST_MARGIN_MS = 200
 
 let browser: Browser | undefined
@@ -54,8 +55,10 @@ async function openScene(name: string): Promise<Page> {
   page.on('pageerror', (error) => { errors.push(error.message) })
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
   await page.clock.setFixedTime(GALLERY_NOW)
-  // An init script does not reach content set on the blank page, so the scene goes in ahead of the bundle.
-  await page.setContent(html.replace('<script>', `<script>window.__TREE_SCENE__=${JSON.stringify(name)}</script><script>`))
+  // Served from an address of its own: a blank page may not read the storage the drawn parts look into.
+  const body = html.replace('<script>', `<script>window.__TREE_SCENE__=${JSON.stringify(name)}</script><script>`)
+  await page.route(GALLERY_URL, route => route.fulfill({ contentType: 'text/html; charset=utf-8', body }))
+  await page.goto(GALLERY_URL)
   await page.waitForFunction('window.oaTreeGallery !== undefined').catch((reason: unknown) => {
     throw new Error(`the gallery did not draw ${name}: ${errors.join(' | ') || String(reason)}`)
   })
@@ -96,8 +99,11 @@ describe('main list (图 01)', () => {
     expect(conversation.height).toBe(28)
     const tree = page.locator('[data-gallery-scene] > div').first()
     expect((await boxOf(tree)).height).toBe((await boxOf(page.locator('[data-gallery-scene]'))).height)
-    const spinner = page.getByRole('img', { name: '运行中' }).first().locator('span')
-    expect(await spinner.evaluate(el => [getComputedStyle(el).width, getComputedStyle(el).height])).toEqual(['10px', '10px'])
+    const dot = rowNamed(page, '补会话过期的测试').getByRole('img', { name: '运行中' })
+    const [dotBox, iconBox] = [await boxOf(dot), await boxOf(dot.locator('..'))]
+    expect([dotBox.width, dotBox.height]).toEqual([7, 7])
+    // The dot hangs 3 past the icon's right edge and 2 below it.
+    expect([dotBox.x + 7 - iconBox.x - iconBox.width, dotBox.y + 7 - iconBox.y - iconBox.height]).toEqual([3, 2])
     const project = await boxOf(rowNamed(page, 'acme-api'))
     const projectTitle = await boxOf(rowNamed(page, 'acme-api').locator('span', { hasText: 'acme-api' }))
     // The words' column: left pad 10, icon 16, gap 10 (3.2); a conversation under a project starts its icon there.
@@ -135,7 +141,7 @@ describe('main list (图 01)', () => {
 })
 
 describe('states (图 03)', () => {
-  it('marks each state before the time, and a folded header with the most pressing inside it', async () => {
+  it('marks each state on the icon, and a folded header with the most pressing inside it', async () => {
     const page = await openScene('03-状态五档')
     await rowNamed(page, 'web-app').click()
     await rowNamed(page, '对话').click()
@@ -146,6 +152,7 @@ describe('states (图 03)', () => {
     await expect.poll(() => stateOf('补会话过期的测试')).toBe('运行中')
     await expect.poll(() => stateOf('整理发版说明')).toBe('待查看')
     expect(await rowNamed(page, '查限流顺序').locator('[role="img"]').count()).toBe(0)
+    expect(await page.locator('[data-unread=true]').allTextContents()).toEqual(['整理发版说明'])
     await expect.poll(() => stateOf('web-app')).toBe('需要输入')
     await expect.poll(() => stateOf('对话')).toBe('待查看')
     await shoot(page, '03-状态五档')
@@ -320,7 +327,7 @@ describe('directory pages (14, 16, 17, 17b)', () => {
     expect(await rowNamed(page, '旧版限流方案').textContent()).toContain('1 小时前归档')
     const before = await boxOf(leaf.getByText('整理失败用例'))
     const parent = await boxOf(child.getByText('测试员：跑端到端'))
-    expect(before.x - parent.x).toBeCloseTo(22, 0)
+    expect(before.x - parent.x).toBeCloseTo(14, 0)
     await root.hover()
     expect(await root.getByRole('button', { name: '恢复' }).count()).toBe(1)
     await leaf.hover()
@@ -345,12 +352,12 @@ describe('directory pages (14, 16, 17, 17b)', () => {
     await hint.waitFor({ timeout: 3000 })
     expect(await hint.textContent()).toBe('父已归档要恢复请恢复它的父对话「补会话过期的测试」')
     await separate.click({ button: 'right' })
-    await page.getByText('只读打开', { exact: true }).waitFor()
+    await page.getByText('打开对话', { exact: true }).waitFor()
     expect(await page.getByRole('menuitem', { name: /恢复|变成独立/ }).count()).toBe(0)
     await page.keyboard.press('Escape')
     const leaf = rowNamed(page, '审查员：看 diff')
     await leaf.click({ button: 'right', position: { x: 200, y: 24 } })
-    await page.getByRole('menuitem', { name: /在 agent对话框中打开/ }).waitFor({ timeout: 3000 })
+    await page.getByRole('menuitem', { name: /打开对话/ }).waitFor({ timeout: 3000 })
     expect(await page.getByRole('menuitem', { name: /恢复|变成独立/ }).count()).toBe(0)
     expect(await page.getByRole('menuitem', { name: /拷贝/ }).getAttribute('aria-haspopup')).toBe('menu')
     await shoot(page, '30e-父已归档')
@@ -395,7 +402,7 @@ describe('directory pages (14, 16, 17, 17b)', () => {
       if (name === '16-只看项目') expect((await boxOf(page.getByText('只看 acme-api').locator('..'))).height).toBe(20)
       else {
         await rowNamed(page, '接口超时统一').click({ button: 'right', position: { x: 200, y: 24 } })
-        await page.getByText('只读打开').waitFor()
+        await page.getByText('打开对话').waitFor()
         expect(await page.getByRole('menuitem', { name: /删除/ }).count()).toBe(0)
         await rowNamed(page, '试 Redis 集群').hover()
       }
@@ -418,7 +425,8 @@ describe('directory pages (14, 16, 17, 17b)', () => {
     const main = await boxOf(menus.first())
     const sub = await boxOf(menus.last())
     expect([main.x - top.x, main.y - top.y]).toEqual([260, 30])
-    expect([sub.x - main.x - main.width, sub.y - main.y]).toEqual([6, group ? 0 : 32])
+    // The menus are as wide as their words, so a gap measured in layout pixels ends a fraction off.
+    expect([Math.round(sub.x - main.x - main.width), sub.y - main.y]).toEqual([6, group ? 0 : 32])
     expect(main.width).toBeLessThan(200)
     expect(sub.width).toBeLessThan(160)
     await checked.hover()
@@ -615,7 +623,7 @@ describe('child conversations (28–30e)', () => {
     const page = await openScene(name)
     const icon = rowNamed(page, reviewer).locator('[data-drag-icon]')
     const metrics = () => icon.evaluate((element) => {
-      const css = getComputedStyle(element)
+      const css = getComputedStyle(element.querySelector('[data-logical]')!)
       const svg = element.querySelector('svg')!.getBoundingClientRect()
       const box = element.getBoundingClientRect()
       return [box.width, box.height, css.borderRadius, css.borderWidth, css.borderColor,

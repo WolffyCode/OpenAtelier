@@ -5,7 +5,7 @@
  * @module
  */
 import {
-  useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode,
+  useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode,
 } from 'react'
 import type { ShortcutCatalogEntry, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type {
@@ -14,9 +14,11 @@ import type {
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PickOptions } from '@openatelier/file-picker/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
-import { resolveTreeKey, type Command, type TreeKey, type ProjectId, type TreeRow, type TreeSnapshot, type TreeModel } from '@openatelier/chat-tree-model'
+import { openTargetOf, resolveTreeKey, type Command, type TreeKey, type ProjectId, type TreeRow, type TreeSnapshot, type TreeModel } from '@openatelier/chat-tree-model'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
+import type { ComponentId } from '@openatelier/canvas/client/contract'
 import type { TreeRegistry } from '../adapter/index.ts'
+import type { PendingOpen, TreeLinks } from '../adapter/links.ts'
 import { DetailCard } from './DetailCard.tsx'
 import { PopupMenu } from './PopupMenu.tsx'
 import { STEP_CAP_LEVEL, type RowEnv } from './rows.tsx'
@@ -31,6 +33,11 @@ type Translate = TranslateNS<'oaChatTree'>
 /** What the registration hands every tab body besides the canvas's own props. */
 export interface ChatTreeInjected {
   readonly registry: TreeRegistry
+  /**
+   * @param id - a tree tab.
+   * @returns where its conversations open.
+   */
+  readonly linksOf: (id: ComponentId) => TreeLinks
   readonly legacyItems: HostObservable<boolean>
   readonly shortcutCatalog: HostObservable<readonly ShortcutCatalogEntry[]>
   /**
@@ -49,12 +56,15 @@ type Props = PropsRuntime<'canvas.component.body'> & PropsRenderFactories & Slot
 export type TreeViewProps = Slots & PropsLocale<'oaChatTree'> & {
   readonly legacyMenu?: PropsRenderFactories['renderFactorySlot'] | undefined
   readonly model: TreeModel
+  readonly links: TreeLinks
   readonly shortcutCatalog: ChatTreeInjected['shortcutCatalog']
   readonly pickFolder: ChatTreeInjected['pickFolder']
 }
 
-/** The pointer rests this long on a row before its detail card shows (3.4). */
-const DETAIL_REST_MS = 600
+/** The pointer rests this long on a row before where it opens lights on the canvas, */
+const POINT_REST_MS = 250
+/** and this long before its detail card shows (3.4). */
+const DETAIL_REST_MS = 650
 /** How often the row times are written again; 「刚刚」 turns into 「1 分钟」 within it. */
 const CLOCK_TICK_MS = 30_000
 /** While offline the retry countdown goes by the second (3.11). */
@@ -115,21 +125,43 @@ function useTreeSnapshot(model: TreeModel): TreeSnapshot {
   return useSyncExternalStore(subscribe, getSnapshot)
 }
 
+/** What the pointer is on, and where the detail card and the canvas are told of it. */
+interface Rest {
+  readonly resting: Resting | undefined
+  readonly rest: (key: TreeKey | null, row: HTMLElement | null) => void
+  readonly pointNew: (isOn: boolean) => void
+}
+
 /**
- * The row the pointer rests on, for its detail card: set after 0.6 seconds, cleared at once when it leaves.
- * @returns the resting row and the function the rows report the pointer to.
+ * The row the pointer rests on: where it opens lights first, then its detail card shows; both go at once when it leaves.
+ * @param links - where the tab's conversations open.
+ * @param openOf - what pressing a row opens; undefined when it opens nothing.
+ * @returns the resting row and the functions the rows and 「新对话」 report the pointer to.
  */
-function useRest(): readonly [Resting | undefined, (key: TreeKey | null, row: HTMLElement | null) => void] {
+function useRest(links: TreeLinks, openOf: (key: TreeKey) => PendingOpen | undefined): Rest {
   const [resting, setResting] = useState<Resting>()
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const timers = useRef<readonly ReturnType<typeof setTimeout>[]>([])
+  const leave = useCallback(() => {
+    for (const timer of timers.current) clearTimeout(timer)
+    timers.current = []
+    links.point(undefined)
+  }, [links])
+  const pointSoon = useCallback((open: PendingOpen) =>
+    setTimeout(() => { links.point(open) }, POINT_REST_MS), [links])
   const rest = useCallback((key: TreeKey | null, row: HTMLElement | null) => {
-    clearTimeout(timer.current)
+    leave()
     setResting(undefined)
     if (key === null || row === null) return
-    timer.current = setTimeout(() => { setResting({ key, row }) }, DETAIL_REST_MS)
-  }, [])
-  useEffect(() => () => { clearTimeout(timer.current) }, [])
-  return [resting, rest]
+    const open = openOf(key)
+    const showDetail = setTimeout(() => { setResting({ key, row }) }, DETAIL_REST_MS)
+    timers.current = open === undefined ? [showDetail] : [showDetail, pointSoon(open)]
+  }, [leave, openOf, pointSoon])
+  const pointNew = useCallback((isOn: boolean) => {
+    leave()
+    if (isOn) timers.current = [pointSoon({})]
+  }, [leave, pointSoon])
+  useEffect(() => leave, [leave])
+  return { resting, rest, pointNew }
 }
 
 function bindingFor(event: KeyboardEvent, catalog: readonly ShortcutCatalogEntry[]): ShortcutCommandId | undefined {
@@ -146,16 +178,17 @@ function bindingFor(event: KeyboardEvent, catalog: readonly ShortcutCatalogEntry
  * @returns the tab's content.
  */
 export function ChatTreeTab({
-  useComponentInfo, renderSlot, renderFactorySlot, t, registry, shortcutCatalog, legacyItems, pickFolder,
+  useComponentInfo, renderSlot, renderFactorySlot, t, registry, linksOf, shortcutCatalog, legacyItems, pickFolder,
 }: Props): ReactNode {
   const info = useComponentInfo<'openatelier.chat-tree'>()
   const model = registry.treeFor(info.component.id)
+  const links = useMemo(() => linksOf(info.component.id), [linksOf, info.component.id])
   // The registry writes this tab's state through the canvas's write entry, which only the mounted body holds.
   useEffect(() => registry.bind(info), [registry, info])
   const subscribeLegacy = useCallback((listener: () => void) => legacyItems.subscribe(listener), [legacyItems])
   const hasLegacy = useSyncExternalStore(subscribeLegacy, () => legacyItems.getSnapshot())
   return (
-    <TreeView legacyMenu={hasLegacy ? renderFactorySlot : undefined} model={model}
+    <TreeView legacyMenu={hasLegacy ? renderFactorySlot : undefined} model={model} links={links}
       renderSlot={renderSlot} t={t} shortcutCatalog={shortcutCatalog} pickFolder={pickFolder} />
   )
 }
@@ -165,7 +198,7 @@ export function ChatTreeTab({
  * @param props - the model, the slot, the dictionary, the key table and the file picker.
  * @returns the tree.
  */
-export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu, pickFolder }: TreeViewProps): ReactNode {
+export function TreeView({ model, links, renderSlot, t, shortcutCatalog, legacyMenu, pickFolder }: TreeViewProps): ReactNode {
   const snapshot = useTreeSnapshot(model)
   const isOffline = snapshot.connection.phase === 'offline'
   const isSkeleton = useDelayed(snapshot.connection.phase === 'loading', SKELETON_DELAY_MS)
@@ -192,7 +225,14 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu, pi
   useEffect(() => {
     if (searching) searchInput.current?.focus()
   }, [searching])
-  const [resting, rest] = useRest()
+  const openOf = useCallback((key: TreeKey): PendingOpen | undefined => {
+    if (model.getSnapshot().selection) return undefined
+    const index = model.indexOf(key)
+    const row = model.rows(index, index + 1)[0]
+    const target = row && openTargetOf(row)
+    return target && { target }
+  }, [model])
+  const { resting, rest, pointNew } = useRest(links, openOf)
   const send = useCallback((command: Command) => { void model.dispatch(command) }, [model])
   const pickProject = useCallback(async (replace?: ProjectId): Promise<void> => {
     const { projects, state } = model.getSnapshot()
@@ -213,9 +253,9 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu, pi
     const row = model.rows(index, index + 1)[0]
     if (row === undefined) return
     rest(null, null)
-    const next = treeMenuOf(model.menu(key), row, { t, projects: snapshot.projects })
+    const next = treeMenuOf(model.menu(key), row, { t, projects: snapshot.projects, links })
     setMenu(next.entries.length ? { label: t('menu.of', { name: rowName(row, t) }), key, at, menu: next } : undefined)
-  }, [model, rest, t, snapshot.projects])
+  }, [model, links, rest, t, snapshot.projects])
   const openDisplayMenu = useCallback((at: OpenMenu['at']): void => {
     rest(null, null)
     if (model.menu('display').length) setMenu({ key: null, label: t('top.display'), at })
@@ -237,7 +277,7 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu, pi
           target: { kind: 'session', value: { sessionId: toDshSessionId(id), displayTitle: rowName(row, t) } },
           dismiss: () => { setMenu(undefined) },
         }),
-        t, projects: snapshot.projects,
+        t, projects: snapshot.projects, links,
       }
       const next = treeMenuOf(groups, row, look)
       setMenu((current) => {
@@ -245,12 +285,20 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu, pi
         return next.entries.length ? { ...current, menu: next } : undefined
       })
     })
-  }, [watchedKey, model, t, snapshot.projects, legacyMenu])
+  }, [watchedKey, model, links, t, snapshot.projects, legacyMenu])
+  const closeMenu = useCallback(() => {
+    links.point(undefined)
+    setMenu(undefined)
+  }, [links])
   const choose = useCallback((id: string): void => {
     const command = shown?.commands.get(id)
-    setMenu(undefined)
+    closeMenu()
     if (command !== undefined) send(command)
-  }, [shown, send])
+  }, [shown, closeMenu, send])
+  const opens = shown?.opens
+  const pointItem = useCallback((id: string | undefined): void => {
+    links.point(id === undefined ? undefined : opens?.get(id))
+  }, [links, opens])
   const pressKey = useCallback((event: KeyboardEvent<HTMLElement>, scope: 'tree' | 'row' | 'edit' | 'search'): void => {
     if (menu) return
     setKeyboardLed(true)
@@ -291,7 +339,6 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu, pi
     renderTrailing: sessionId => renderSlot('sidebar.session.row.trailing', { sessionId: toDshSessionId(sessionId) }),
   }
   const restingDetail = snapshot.editing || snapshot.confirmation || resting === undefined ? undefined : model.detail(resting.key)
-  const closeMenu = useCallback(() => { setMenu(undefined) }, [])
   return (
     <div
       className={`${V1_TOKENS_CLASS} ${css.tree}`}
@@ -306,6 +353,7 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu, pi
         t={t}
         send={send}
         openDisplayMenu={openDisplayMenu}
+        pointNew={pointNew}
       />
       <div
         ref={setScroller}
@@ -331,10 +379,10 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu, pi
       {restingDetail === undefined || resting === undefined
         ? null
         : <DetailCard detail={restingDetail} row={resting.row} title={rowName(restingDetail.row, t)}
-          now={now} t={t} searching={searching} />}
+          now={now} t={t} searching={searching} links={links} />}
       {menu === undefined || !shown?.entries.length
         ? null
-        : <PopupMenu label={menu.label} entries={shown.entries} anchor={menu.at} onChoose={choose} onClose={closeMenu} />}
+        : <PopupMenu label={menu.label} entries={shown.entries} anchor={menu.at} onChoose={choose} onHot={pointItem} onClose={closeMenu} />}
     </div>
   )
 }

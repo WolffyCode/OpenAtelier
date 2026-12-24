@@ -1,7 +1,8 @@
 /**
  * The minimap (C4, S11 1.7, S14 五, S6 6): while the canvas is dragged with ⇧⌘ or a card is moved, a small map of every
  * card on the canvas shown and the view on it comes up; one second after the move stops it fades. It reads the canvas
- * model and the camera only, never the page, so cards the canvas has not drawn (C11) are on it too.
+ * model and the camera only, never the page, so cards the canvas has not drawn (C11) are on it too. It is also up while
+ * the pointer is on something that opens out of sight, with where that is marked.
  * @module
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -57,6 +58,8 @@ export interface MinimapSources {
   /** The shown canvas's range: a one-screen canvas has nothing off screen to map. */
   readonly extent: HostObservable<CanvasExtent>
   readonly registry: MappedKinds
+  /** Where the open the pointer is on goes, as far as that is out of sight. */
+  readonly pointed: HostObservable<readonly WorldRect[]>
   /** The clock the fade waits on; the system one when not given. */
   readonly after?: (ms: number, run: () => void) => () => void
 }
@@ -98,6 +101,9 @@ export class MinimapModel {
    */
   readonly cards: HostObservable<readonly MinimapCard[]>
 
+  /** Where the open the pointer is on goes, out of sight: marked on the map. */
+  readonly pointed: HostObservable<readonly WorldRect[]>
+
   private readonly storage: DeviceStorage
   private readonly pinned: ValueSource<boolean>
   readonly isPinned: HostObservable<boolean>
@@ -110,13 +116,15 @@ export class MinimapModel {
   constructor(sources: MinimapSources) {
     const { drawn, focused, maximized, extent, registry } = sources
     this.storage = sources.storage
+    this.pointed = sources.pointed
     this.pinned = new ValueSource(readPinned(this.storage))
     this.isPinned = this.pinned
     this.after = sources.after ?? SYSTEM_AFTER
-    this.phase = derived([this.moving, maximized, extent, this.isPinned], () => {
+    this.phase = derived([this.moving, maximized, extent, this.isPinned, this.pointed], () => {
       const isWholeCanvasShown = maximized.getSnapshot() !== undefined || extent.getSnapshot().mode === 'fixed'
       if (isWholeCanvasShown) return 'hidden'
-      return this.isPinned.getSnapshot() ? 'shown' : this.moving.getSnapshot()
+      const isAsked = this.isPinned.getSnapshot() || this.pointed.getSnapshot().length > 0
+      return isAsked ? 'shown' : this.moving.getSnapshot()
     })
     this.cards = derived([drawn, focused, registry.revision], () => {
       const focusedCard = focused.getSnapshot()?.cardId

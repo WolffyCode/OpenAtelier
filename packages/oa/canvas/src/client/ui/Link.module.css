@@ -420,6 +420,44 @@
   pointer-events: none;
 }
 
+/* What a click does while the user picks a card for listed content: a strip at the top of the canvas, over the cards. A
+   press on anything that cannot be picked shakes it (each press draws it anew). */
+.pickStrip {
+  position: absolute;
+  top: calc(var(--oa-bar-top, 0px) + 4px);
+  left: 50%;
+  z-index: 40;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: inset 0 0 0 1px var(--oa-border-popup), var(--oa-shadow-popup);
+  color: var(--dsw-alias-label-primary);
+  font-size: 12.5px;
+  white-space: nowrap;
+  translate: -50% 0;
+  pointer-events: none;
+  animation: pick-strip-shake 240ms ease-in-out;
+}
+
+.pickStrip span {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+@keyframes pick-strip-shake {
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pickStrip {
+    animation: none;
+  }
+}
+
 /* ---- lines (S9 三, S6): not drawn unless asked for; full-strength dashes in the kind's colour; selected 2px, glowing, flowing ---- */
 .lines,
 .linesOverCards {

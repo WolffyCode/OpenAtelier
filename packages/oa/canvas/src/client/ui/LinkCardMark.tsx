@@ -3,7 +3,7 @@
  * its card, the light on the card under the pointer or the shade on the others. The outline and the light are the
  * card's own shadow, the shade its own filter (联动.html .card.dest, .card.pickhot, .dimcards): a card's shadow is not
  * clipped by its own overflow, and it goes with the card's place in the stack, so a card over it hides it (主人 12-19).
- * Only the 「开到这张」 chip is an element, inside the card.
+ * Only the chip saying what a press or letting go does there is an element, inside the card.
  * @module
  */
 import { useMemo } from 'react'
@@ -39,13 +39,14 @@ export function linkMarkColor(mark: CardLinkMark | undefined): string | undefine
 }
 
 /**
- * The 「开到这张」 chip on the card under the pointer while picking (联动.html .picklbl): 48 down, 14 from the right.
+ * The chip on the card under the pointer (联动.html .picklbl), 48 down and 14 from the right: 「开到这张」 while picking,
+ * what letting go does while a conversation is dragged over it.
  * @param props - the card's mark and the card context.
  * @returns the chip; nothing on any other card.
  */
 export function LinkPickChip({ mark, context }: { readonly mark: CardLinkMark | undefined; readonly context: CardContext }) {
-  if (mark?.kind !== 'pick-target') return null
+  if (mark?.kind !== 'pick-target' && mark?.kind !== 'drop-target') return null
   return <span className={css.pickChip} data-oa-link-pick-chip=''>
-    <Icon name='link-chain' size={14} />{context.t('link.pickHere')}
+    <Icon name='link-chain' size={14} />{mark.kind === 'drop-target' ? mark.label : context.t('link.pickHere')}
   </span>
 }

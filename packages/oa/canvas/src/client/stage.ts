@@ -13,11 +13,13 @@ import type { ConfirmAnchor, ConfirmLine } from '@openatelier/shell/client/contr
 import type { ContextMenus, ContextMenuTarget, MenuPoint } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import {
   CANVAS_CARD_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_FILES_MENU_TARGET, CANVAS_MENU_TARGET,
-  CANVAS_TAB_MENU_TARGET, type CanvasTabMenuItem, type UnfinishedTab,
+  CANVAS_TAB_MENU_TARGET, type CanvasTabMenuItem, type LinkItem, type SceneKind, type SceneRequest,
+  type UnfinishedTab,
 } from '../contract.ts'
-import { CHAT_KIND, type ChatState } from '@openatelier/component-chat/contract'
+import { CHAT_KIND, CHAT_SCENES, type ChatState } from '@openatelier/component-chat/contract'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { placeHeadAt } from '../layout/placement.ts'
-import { SessionDrops } from './session-drop.ts'
+import { SessionDrops, type SessionOverCard } from './session-drop.ts'
 import { FileDrops } from './file-drop.ts'
 import { HINT_SHOWN_MS } from './gesture-hints.ts'
 import { MinimapModel } from './minimap.ts'
@@ -29,7 +31,7 @@ import { PINNED_Z_BASE } from './ui/screen-placement.ts'
 import { snapMove, snapResize, type SnapGuide } from '../layout/snap.ts'
 import { isPinned } from '../records.ts'
 import { CARD_HEAD_HEIGHT, rectsOverlap, type AreaSize, type Extent, type Point, type WorldRect } from '../layout/world.ts'
-import { derived, sameSet, ValueSource } from './observable.ts'
+import { derived, sameItemsBy, sameSet, ValueSource } from './observable.ts'
 import { clampedIntoArea, screenRectOf, worldRectOf } from './screen-rect.ts'
 import type { CanvasId, CardId, ComponentId, PinnedPlace, ScreenRect } from '../types.ts'
 import type { LinkEdge } from './link-model.ts'
@@ -150,6 +152,20 @@ export interface DetachedTab {
   readonly cardId: CardId
   readonly tabId: ComponentId
   readonly rect: WorldRect
+}
+
+const NOWHERE: readonly WorldRect[] = []
+
+function sameWorldRect(left: WorldRect, right: WorldRect): boolean {
+  return left.x === right.x && left.y === right.y && left.w === right.w && left.h === right.h
+}
+
+// Without plugins the canvas compiles with no scenes, so the one it opens itself is named as one here.
+const CONVERSATION = CHAT_SCENES.conversation as SceneKind
+
+function conversationRequest(session: OaSessionId): SceneRequest {
+  const target: ChatState['target'] = { type: 'session', session }
+  return { scene: CHAT_SCENES.conversation, target: { target } } as SceneRequest
 }
 
 /** What a gesture draws of a card it holds: the sides it moves of a card in the world, or a pinned card's place. */
@@ -346,6 +362,7 @@ export class StageController {
     this.minimap = new MinimapModel({
       storage: shell.storage,
       drawn: model.drawn, focused: model.focused, maximized: model.maximized, extent: model.extent, registry,
+      pointed: derived([model.links.preview, model.drawn], () => this.pointedOutOfSight(), sameItemsBy(sameWorldRect)),
     })
     this.sessionDrops = new SessionDrops((point) => {
       const type = registry.effective(CHAT_KIND)
@@ -355,6 +372,9 @@ export class StageController {
       const state: ChatState = { target: { type: 'session', session } }
       const first = { kind: CHAT_KIND, mode: 'state', state } as const
       model.createDroppedCard(first, camera.worldAt(point)).catch(reportFailure)
+    }, {
+      over: drag => this.lightSessionDrop(drag),
+      drop: (drag) => { this.openSessionInCard(drag) },
     })
     this.fileDrops = new FileDrops({
       labelOf: cardId => model.filesDropLabelOf(cardId),
@@ -367,6 +387,48 @@ export class StageController {
         this.openMenu({ kind: CANVAS_FILES_MENU_TARGET, value: { canvasId: this.canvasId, files } }, point)
       },
     })
+  }
+
+  /** Where the open the pointer is on goes, as far as that is out of sight. */
+  private pointedOutOfSight(): readonly WorldRect[] {
+    const preview = this.model.links.preview.getSnapshot()
+    if (preview === undefined) return NOWHERE
+    const cards = this.model.drawn.getSnapshot().filter(card => preview.cards.includes(card.record.id) && !isPinned(card.record))
+    const rects = [...cards.map(card => card.rect), ...preview.landing === undefined ? [] : [preview.landing]]
+    const seen = this.camera.usableViewport()
+    return rects.filter(rect => !rectsOverlap(rect, seen))
+  }
+
+  /**
+   * Light the card a conversation dragged out of a directory is over.
+   * @param drag - the conversation and the cards; undefined lights none.
+   * @returns whether the card takes it: it shows conversations, and the drag came from a tab that lists them.
+   */
+  private lightSessionDrop(drag: SessionOverCard | undefined): boolean {
+    const from = drag === undefined || this.isMaximized() ? undefined : this.listingTabOf(drag.from)
+    if (drag === undefined || from === undefined || !this.model.links.isPickable(from.item, drag.over)) {
+      this.model.links.drop.set(undefined)
+      return false
+    }
+    const open = { request: conversationRequest(drag.session), into: drag.over }
+    const isOpenThere = this.model.linkDestination({ from: from.tabId, scene: from.item.scene, open })?.kind === 'switch'
+    this.model.links.drop.set({ item: from.item, cardId: drag.over, label: this.shell.sessionDropLabel(isOpenThere) })
+    return true
+  }
+
+  private openSessionInCard(drag: SessionOverCard): void {
+    const from = this.listingTabOf(drag.from)
+    if (from === undefined) return
+    this.model.open(conversationRequest(drag.session), {
+      from: from.tabId, card: drag.over, alwaysNew: true, userInitiated: true,
+    }).catch(reportFailure)
+  }
+
+  /** The tab a card shows, when it lists conversations for the user to open. */
+  private listingTabOf(cardId: CardId): { readonly tabId: ComponentId; readonly item: LinkItem } | undefined {
+    const tabId = this.model.drawn.getSnapshot().find(card => card.record.id === cardId)?.selected
+    const item = tabId === undefined ? undefined : this.model.links.openingOf(tabId, CONVERSATION)
+    return tabId === undefined || item?.listing === undefined ? undefined : { tabId, item }
   }
 
   /** Files dragged in from the system: the card that would take them now. */
@@ -902,12 +964,14 @@ export class StageController {
     const goingTo = new Map<CardId, LinkEdge['items']>()
     const comingFrom = new Map<CardId, LinkEdge['items']>()
     for (const edge of this.model.links.edges.getSnapshot()) {
+      const items = askedItemsOf(edge)
       const isOut = edge.fromCard === cardId && edge.toCard !== cardId
       const isIn = edge.toCard === cardId && edge.fromCard !== cardId
-      if (isOut) addItems(goingTo, edge.toCard, edge.items)
-      if (isIn) addItems(comingFrom, edge.fromCard, edge.items)
+      if (items !== undefined && isOut) addItems(goingTo, edge.toCard, items)
+      if (items !== undefined && isIn) addItems(comingFrom, edge.fromCard, items)
     }
-    return { cardCount: this.model.links.linkedCardCount(cardId).getSnapshot(), lines: this.linkLines(goingTo, comingFrom) }
+    const linkedCards = new Set([...goingTo.keys(), ...comingFrom.keys()])
+    return { cardCount: linkedCards.size, lines: this.linkLines(goingTo, comingFrom) }
   }
 
   /**
@@ -920,8 +984,9 @@ export class StageController {
   private brokenLinksOfTab(tabId: ComponentId, cardId: CardId): BrokenLinks {
     const goingTo = new Map<CardId, LinkEdge['items']>()
     for (const edge of this.model.links.edges.getSnapshot()) {
+      const items = askedItemsOf(edge)
       const isOut = edge.fromComponent === tabId && edge.toCard !== cardId
-      if (isOut) addItems(goingTo, edge.toCard, edge.items)
+      if (items !== undefined && isOut) addItems(goingTo, edge.toCard, items)
     }
     return { cardCount: goingTo.size, lines: this.linkLines(goingTo, new Map()) }
   }
@@ -1242,6 +1307,20 @@ export class StageController {
 
   private readonly arrivals = new Map<ComponentId, number>()
 
+  /**
+   * Open each tab that a press in a list puts into a card's strip to its width, as one merged into it opens.
+   * @returns stop following.
+   */
+  followListedArrivals(): () => void {
+    const { arrival } = this.model.links
+    return arrival.subscribe(() => {
+      const arrived = arrival.getSnapshot()
+      if (arrived === undefined || arrived.wasOpen || arrived.item.listing === undefined) return
+      const isInStrip = this.tabsOf(arrived.cardId).length > 1
+      if (isInStrip) this.expectArrivals([arrived.componentId], 0)
+    })
+  }
+
   /** The merge a release makes now; undefined while the pointer has not rested on a header that takes the card. */
   readonly mergePreview = new ValueSource<MergePreview | undefined>(undefined)
   /** Where the merge chip follows the pointer, relative to the canvas area. */
@@ -1524,6 +1603,12 @@ interface CloseQuestion {
 
 /** A question asked from a menu grows from the point the menu opened at. */
 const MENU_POINT_SIZE = 1
+
+/** The links of a line a close asks about: listed content is opened again by the next press, so losing its line costs nothing. */
+function askedItemsOf(edge: LinkEdge): LinkEdge['items'] | undefined {
+  const [first, ...rest] = edge.items.filter(item => item.listing === undefined)
+  return first === undefined ? undefined : [first, ...rest]
+}
 
 function addItems(byCard: Map<CardId, LinkEdge['items']>, cardId: CardId, items: LinkEdge['items']): void {
   const kept = byCard.get(cardId)

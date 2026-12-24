@@ -217,6 +217,29 @@ describe('conversation card', () => {
     expect([count('a'), count('b')]).toEqual(status === 'written' ? [1, 0] : [0, 1])
   })
 
+  it('uses the conversation of a card nothing is written in for a new one, changing its project with its settings', async () => {
+    const { first, runtime, service, canvas } = await bench()
+    const { cardId } = await first()
+    const isUnwritten = vi.fn(() => false)
+    const carrySettings = vi.fn(() => Promise.resolve())
+    service.registerContentProvider({ id: 'probe', resolve: async () => 'mine', claimNow: () => 'mine', isUnwritten, carrySettings })
+    const create = vi.fn(async () => sid('b'))
+    const reuse = (workspace?: WorkspaceId) => service.reuseUnwritten({ cardId, workspaceId: workspace, create })
+    const shown = () => canvas.components.getSnapshot().map(item => item.state)
+    isUnwritten.mockReturnValue(true)
+    // One that has messages is not a new one, whatever its draft.
+    expect(await reuse()).toBeUndefined()
+    await runtime.sessions.updateSummary(sid('a'), { blank: true })
+    isUnwritten.mockReturnValue(false)
+    expect(await reuse()).toBeUndefined()
+    isUnwritten.mockReturnValue(true)
+    expect(await reuse()).toBe('a')
+    expect(create).not.toHaveBeenCalled()
+    expect(await reuse(workspaceId)).toBe('b')
+    expect(carrySettings).toHaveBeenCalledExactlyOnceWith(sid('b'), sid('a'))
+    expect(shown()).toEqual([state('b')])
+  })
+
   it('sets the new Session like the one shown before any tab shows it', async () => {
     const settings = Promise.withResolvers<undefined>()
     const { switchTab, write, replaceTarget, carrySettings, moveDraft } = await pendingSwitch(settings.promise)
@@ -396,6 +419,9 @@ describe('conversation card', () => {
     if (result.kind !== 'archived' || !('restore' in result)) throw new Error('Missing archive action')
     await result.restore()
     expect(unarchive).toHaveBeenCalledExactlyOnceWith(sid('a'))
+    expect(canvas.type.availability!({ ...ref, state: state('gone') }).getSnapshot().kind).toBe('missing')
+    // Archived in the workspaces, and not in the Session list yet: nothing can show it.
+    await runtime.workspaces.update((draft) => { draft.archivedSessionIds = [sid('gone')] })
     expect(canvas.type.availability!({ ...ref, state: state('gone') }).getSnapshot().kind).toBe('missing')
   })
 

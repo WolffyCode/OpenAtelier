@@ -5,6 +5,16 @@ import type { Aggregate, Id, Priority, Status } from './types.ts'
 
 const urgency: Record<Priority, number> = { done: 0, unread: 1, running: 2, failed: 3, attention: 4 }
 
+/**
+ * Order two states by how pressing they are.
+ * @param left One state.
+ * @param right The other.
+ * @returns Negative when the left one is more pressing.
+ */
+export function byUrgency(left: Priority, right: Priority): number {
+  return urgency[right] - urgency[left]
+}
+
 /** Select the highest priority while preserving independent running work.
  * @param status Current session flags.
  * @returns The activity of a leaf.
