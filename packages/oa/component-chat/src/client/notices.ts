@@ -35,6 +35,8 @@ export interface ChatNoticeCopy {
   readonly allowedOnce: string
   readonly rejected: string
   readonly answered: string
+  /** What the settings call each kind. */
+  readonly listed: Readonly<Record<'approval' | 'question' | 'error' | 'replied' | 'repliedDetail', string>>
 }
 
 /** What the notices read of the conversations. */
@@ -57,17 +59,23 @@ type Pending = NonNullable<SessionStatus['pendingInteraction']>
  */
 function chatKinds(copy: () => ChatNoticeCopy): readonly NoticeKind[] {
   return [
-    { kind: 'chat.replied', level: 'info', icon: 'github/comment', tone: 'primary', defaultEvent: () => copy().replied },
+    {
+      kind: 'chat.replied', level: 'info', icon: 'github/comment', tone: 'primary', defaultEvent: () => copy().replied,
+      listed: () => ({ name: copy().listed.replied, description: copy().listed.repliedDetail }),
+    },
     {
       kind: 'chat.approval', level: 'action', icon: 'status/warning', tone: 'attention',
-      defaultEvent: () => copy().approval, goLabel: () => copy().goApprove,
+      defaultEvent: () => copy().approval, goLabel: () => copy().goApprove, listed: () => ({ name: copy().listed.approval }),
     },
     {
       kind: 'chat.question', level: 'action', icon: 'status/warning', tone: 'attention',
-      defaultEvent: () => copy().question, goLabel: () => copy().goAnswer,
+      defaultEvent: () => copy().question, goLabel: () => copy().goAnswer, listed: () => ({ name: copy().listed.question }),
     },
     // Stopped on an error, the line's button says the notices' own 「去看看」.
-    { kind: 'chat.error', level: 'action', icon: 'status/error', tone: 'danger', defaultEvent: () => copy().error },
+    {
+      kind: 'chat.error', level: 'action', icon: 'status/error', tone: 'danger',
+      defaultEvent: () => copy().error, listed: () => ({ name: copy().listed.error }),
+    },
   ]
 }
 

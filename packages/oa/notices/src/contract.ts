@@ -27,7 +27,7 @@ export type NoticeTone = 'primary' | 'attention' | 'secondary' | 'success' | 'da
 
 /** A notice's kind as its plugin registers it; a notice never posts above its kind's level. */
 export interface NoticeKind {
-  /** Unique across plugins, such as `chat.replied`; the settings turn notices off by kind. */
+  /** Unique across plugins, such as `chat.replied`; the settings turn `info` kinds off, whose notices are then `quiet`. */
   readonly kind: string
   readonly level: NoticeLevel
   readonly icon: IconName
@@ -39,6 +39,8 @@ export interface NoticeKind {
    * localized. Pressed, it goes where the notice points, as the line does. Without one the line says 「去看看」.
    */
   readonly goLabel?: () => string
+  /** How the settings list the kind, localized; by its default phrase when not given. A `quiet` kind is not listed. */
+  readonly listed?: () => { readonly name: string; readonly description?: string }
 }
 
 /** Where a notice goes when the user opens it: a Session's cards, a card or one of its tabs, or a settings page. */
@@ -151,9 +153,10 @@ export interface NoticeChannel {
 export interface NoticesService {
   /**
    * @param pluginId - the plugin posting, which the host records as the notices' source.
+   * @param pluginName - the plugin's name in the settings, localized; its id when not given.
    * @returns the plugin's channel.
    */
-  channel(pluginId: string): NoticeChannel
+  channel(pluginId: string, pluginName?: () => string): NoticeChannel
 }
 
 /** A notice's identity across plugins: its plugin's id and its own. */

@@ -57,6 +57,7 @@ function center(list: readonly NoticeView[], options: {
   readonly isDoNotDisturb?: boolean
   readonly cleared?: ClearedNotices
   readonly opening?: NoticeOpening
+  readonly openSettingsPage?: () => void
 } = {}) {
   const panel = centerPanelStore()
   const notices = createSnapshotStore(list)
@@ -84,6 +85,7 @@ function center(list: readonly NoticeView[], options: {
     whereChooserWords={(name: string, count: number) => wordsOfWhereChooser(name, count, canvasCopy)}
     useCanvasList={hookOf(createSnapshotStore(CANVASES))}
     useCanvasShown={hookOf(createSnapshotStore(SHOWN))}
+    useSettingsPage={select => select(options.openSettingsPage)}
   />)
   act(() => { panel.toggle(bell) })
   return { panel, calls, bell }
@@ -183,10 +185,15 @@ it('says what do not disturb does while it is on, and turns it off from there or
   expect(calls.setDoNotDisturb).toHaveBeenLastCalledWith(true)
 })
 
-it('greys turning notices off by kind, which the settings make later', () => {
+it('goes to the notifications page of the settings from the head and the foot, and offers neither without settings', () => {
+  const openSettingsPage = vi.fn()
+  center([noticeView('a')], { openSettingsPage })
+  fireEvent.click(screen.getByRole('button', { name: '按种类关提醒' }))
+  fireEvent.click(screen.getByRole('button', { name: '按种类关提醒…' }))
+  expect(openSettingsPage).toHaveBeenCalledTimes(2)
+  cleanup()
   center([noticeView('a')])
-  expect(screen.getByRole('button', { name: '按种类关提醒' }).getAttribute('aria-disabled')).toBe('true')
-  expect(screen.getByRole('button', { name: '按种类关提醒…' }).getAttribute('aria-disabled')).toBe('true')
+  expect(screen.queryByRole('button', { name: /按种类关提醒/u })).toBeNull()
 })
 
 it('says there is nothing new when empty', () => {

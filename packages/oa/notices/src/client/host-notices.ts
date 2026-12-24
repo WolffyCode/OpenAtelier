@@ -29,6 +29,8 @@ export interface HostNoticeCopy {
   readonly retry: string
   readonly restart: string
   readonly back: string
+  /** What the settings call the link notice. */
+  readonly listed: string
 }
 
 /**
@@ -37,7 +39,10 @@ export interface HostNoticeCopy {
  */
 function hostKinds(copy: () => HostNoticeCopy): readonly NoticeKind[] {
   return [
-    { kind: 'app.host.link', level: 'action', icon: 'oi/general/remote', tone: 'muted', defaultEvent: () => copy().lost },
+    {
+      kind: 'app.host.link', level: 'action', icon: 'oi/general/remote', tone: 'muted',
+      defaultEvent: () => copy().lost, listed: () => ({ name: copy().listed }),
+    },
     { kind: 'app.host.back', level: 'quiet', icon: 'oi/general/remote', tone: 'muted', defaultEvent: () => copy().back },
   ]
 }

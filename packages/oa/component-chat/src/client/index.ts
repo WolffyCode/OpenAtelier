@@ -211,6 +211,10 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
         goApprove: t('notice.goApprove'), goAnswer: t('notice.goAnswer'),
         allowOnce: t('notice.allowOnce'), reject: t('notice.reject'), allowedOnce: t('notice.allowedOnce'),
         rejected: t('notice.rejected'), answered: t('notice.answered'),
+        listed: {
+          approval: t('noticeKind.approval'), question: t('noticeKind.question'), error: t('noticeKind.error'),
+          replied: t('noticeKind.replied'), repliedDetail: t('noticeKind.replied.detail'),
+        },
       }),
     })
     scope.effect(() => notices.follow(), 'component-chat: notices')

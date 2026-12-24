@@ -70,6 +70,7 @@ export function apply(ctx: Context): void {
     yield ctx.locale.subscribe(() => { model.refresh() })
     const service: SettingsPanelService = {
       open: (pageId) => { model.open(pageId) },
+      close: () => { model.close() },
       registerPage: page => model.register(page),
     }
     const open = () => { model.open() }
