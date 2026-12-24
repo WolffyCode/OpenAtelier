@@ -107,6 +107,7 @@
       - '@openatelier/settings-appearance'
       - '@openatelier/settings-shortcuts'
       - '@openatelier/settings-host'
+      - '@openatelier/settings-models'
       - '@openatelier/settings-about'
       - '@openatelier/plugin-market'
       - '@openatelier/agent-market'
@@ -183,6 +184,9 @@
       name: '@openatelier/settings-shortcuts'
     - id: oa-settings-host
       name: '@openatelier/settings-host'
+    # 每个 CLI 的模型提供方：在设置的“模型与 CLI”页里改，写进用户自己那一层，改完马上生效。
+    - id: oa-settings-models
+      name: '@openatelier/settings-models'
     - id: oa-settings-about
       name: '@openatelier/settings-about'
     # 界面插件的清单、安装和更新。插件仓库还没建，清单的公钥也还没有，所以现在没有哪个插件算官方的。

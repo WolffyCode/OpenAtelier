@@ -23,6 +23,8 @@ Manage embedded DeepSeek Sessions through the Host directory.
 
 Load this plugin after the Host directory and the Session, Workspace, model and permission services. Use the directory for creation, rename, archive and restore. With Session status installed, the provider also offers read acknowledgements.
 
+`suppliers` puts the model routes in order, with a `note` for each and `enabled: false` for one no new conversation is offered. `defaultSupplier` names the route new conversations start on; its first model then becomes the default of the deployment. Both change without a reload.
+
 ## Understand the implementation
 
 The provider lists enabled model routes and permission presets. It creates a fresh Session in the selected Workspace or directory, then reads back the actual identity and choices. Retrying configuration applies only missing choices. Read acknowledgements stop at the latest completion in a published snapshot.

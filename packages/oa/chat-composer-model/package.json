@@ -23,22 +23,23 @@
     "@deepseek-ai/dsh-error": "workspace:*"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-client-ui-permission-presets": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-api-remotes": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-session-status": "workspace:*",
     "@deepseek-ai/dsh-api-session-controller": "workspace:*",
     "@deepseek-ai/dsh-api-settings-controller": "workspace:*",
     "@deepseek-ai/dsh-api-workspace-controller": "workspace:*",
     "@deepseek-ai/dsh-client-ui-conversation": "workspace:*",
     "@deepseek-ai/dsh-client-ui-model-selection": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-permission-presets": "workspace:*",
     "@deepseek-ai/dsh-client-ui-session": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-session-status": "workspace:*",
     "@deepseek-ai/dsh-permission-presets": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
     "@deepseek-ai/dsh-session-stats": "workspace:*",
     "@deepseek-ai/dsh-token-meter": "workspace:*",
     "@openatelier/agent-contracts": "workspace:~",
     "@openatelier/chat-agent-sessions": "workspace:~",
-    "@openatelier/hosts": "workspace:~"
+    "@openatelier/hosts": "workspace:~",
+    "@openatelier/settings": "workspace:~"
   }
 }

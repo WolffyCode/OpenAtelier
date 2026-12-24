@@ -42,7 +42,7 @@ const chosen: Snapshot['chosen'] = {
   mode: modes[sample ? 2 : 1] ?? null, level: sample ? 2 : 5, strengths, isModelLoading: scene === '12-model',
 }
 const picker: NonNullable<Snapshot['picker']> = {
-  path: choice, column: scene === '08' ? 'supplier' : 'model', showsOfficial: true,
+  path: choice, column: scene === '08' ? 'supplier' : 'model',
   applies: 'nextTurn',
   rows: {
     cli: cli.map((row, i) => ({ ...row, icon: ['bot', 'claude', 'codex'][i] ?? 'bot', isDisabled: !sample && i === 2, ...unavailable && i === 2 ? { problem: '未安装' } : {} })),
@@ -79,13 +79,15 @@ const usage = {
 
 function Sample({ width }: { width: number }) {
   const [open, setOpen] = useState(pickerOpen || sample)
-  const [official, setOfficial] = useState(false)
+  const [isFast, setFast] = useState(false)
   const model: Partial<ComposerModel> = {
-    close() { setOpen(false) }, toggle() { setOpen(!open) }, selectMode() {}, showOfficial: setOfficial,
+    close() { setOpen(false) }, toggle() { setOpen(!open) }, selectMode() {}, manage() {},
+    setSwitch(_id, value) { setFast(value === true) },
     allowances: async () => undefined,
   }
   const state: Snapshot = {
-    ...snapshot, context: usage, picker: open ? { ...picker, showsOfficial: official } : null,
+    ...snapshot, context: usage, picker: open ? picker : null,
+    switches: sample ? [{ id: 'fast', kind: 'own', name: '快速', description: '', type: 'boolean', currentValue: isFast }] : [],
   }
   return <div data-gallery-card="" data-conversation-scroll="" style={{
     width, fontFamily: 'system-ui', marginInline: 'auto', containerType: 'inline-size', background: 'var(--dsw-alias-bg-layer-1)',

@@ -8,7 +8,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { ProviderModel } from '../../../paseo-runtime/src/policy.ts'
 import { stopLeftDaemon } from '../../../paseo-runtime/tests/support/left-daemon.ts'
-import type { SupplierModel } from '../../src/suppliers.ts'
+import type { ConnectionModel } from '@openatelier/agent-directory-paseo'
 
 const entryName = 'glm-opencodebay'
 const addressVariable = 'OA_TEST_RELAY_URL'
@@ -67,7 +67,7 @@ export function claudeEnvironment(directory: string): Record<string, string> {
 /** @param entry The relay entry.
  * @returns Its models as the Host's configuration takes them.
  */
-export function relayModels(entry: RelayEntry): SupplierModel[] {
+export function relayModels(entry: RelayEntry): ConnectionModel[] {
   return entry.models.map(({ id, label, thinkingOptions = [] }) => ({
     id, label, strengths: thinkingOptions.map(level => ({ id: level.id, label: level.label })),
   }))

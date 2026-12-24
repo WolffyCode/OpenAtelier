@@ -51,6 +51,7 @@ export function apply(ctx: Context): void {
 - `markPage(pageId, label, count)` 在这一页有新东西时给它和齿轮加一个点；给了 `count` 就在这一页旁边写个数，出了错的是红的。
 - 列着一堆东西供挑选的页，用 `SettingsBar`、`SettingsChips`、`SettingsFinder`、`SettingsTile` 和卡片上的那几种按钮搭；`SettingsDialog` 是盖在设置上面的弹框；`useListLimit` 加 `SettingsListEnd` 让长列表随着滚动一点点画。
 - `isTab` 标明这一页由上一级画成自己的一个页签，顶上的路径写到上一级为止。
+- `hold(ask)` 把正在看的页留住，直到调用它返回的函数：谁要离开这一页，就带着“怎么离开”调用 `ask`，改过的表单可以先问一句。
 - `oa.settings.foot` 按页登记，是页面底下一行，不跟着页面滚动。
 
 <a id="understand-the-implementation"></a>
@@ -72,7 +73,7 @@ export function apply(ctx: Context): void {
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 内置的页除了“通用”“通知”“画布设计”“外观”“快捷键”“关于”和“概览”（由 `@openatelier/settings-general`、`@openatelier/notices`、`@openatelier/canvas`、`@openatelier/settings-appearance`、`@openatelier/settings-shortcuts`、`@openatelier/settings-about`、`@openatelier/settings-host` 填）以及 `@openatelier/plugin-market`、`@openatelier/agent-market` 填的几页，都还是空白；“对话”和“终端”只有跟着外观走的那几行。登记在 `settings.section` 的编辑器仍然加载，但在对应的页接手之前没有入口。
+- 内置的页除了“通用”“通知”“画布设计”“外观”“快捷键”“关于”“概览”和“模型与 CLI”（由 `@openatelier/settings-general`、`@openatelier/notices`、`@openatelier/canvas`、`@openatelier/settings-appearance`、`@openatelier/settings-shortcuts`、`@openatelier/settings-about`、`@openatelier/settings-host`、`@openatelier/settings-models` 填）以及 `@openatelier/plugin-market`、`@openatelier/agent-market` 填的几页，都还是空白；“对话”和“终端”只有跟着外观走的那几行。登记在 `settings.section` 的编辑器仍然加载，但在对应的页接手之前没有入口。
 - 这台电脑的字体由 Chromium 的 Local Font Access 列出。浏览器要先问用户，地址既不是 `https` 也不是本机时会拒绝；名字仍然可以直接写。
 - 窗口窄于 900 像素时，树只剩页的图标，子页要放宽窗口才能打开。
 - 正在看哪一页、哪台主机只保留到权限撤销或插件卸载。

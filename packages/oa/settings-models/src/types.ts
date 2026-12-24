@@ -1,0 +1,113 @@
+/**
+ * What the Models & CLI page and its Host half say to each other.
+ * @module @openatelier/settings-models/types
+ */
+
+/** What a CLI is underneath, which settles what its model providers can be and which settings they have. */
+export type CliKind = 'deepseek' | 'claude' | 'codex'
+
+/**
+ * What a model provider runs on: the CLI's own sign-in, an address with a key, or another command that starts the CLI.
+ */
+export type ProviderWay = 'own' | 'address' | 'command'
+
+/** A protocol a model provider of DeepSeek's agent speaks. */
+export type Protocol = 'openai-completions' | 'openai-responses' | 'anthropic-messages' | 'google-generative-ai'
+
+/** One model of a provider. */
+export interface ProviderModel {
+  /** The name the endpoint takes. */
+  readonly id: string
+  /** The name shown in conversations; the id when empty. */
+  readonly name: string
+  /** Tokens a conversation on it may hold; left to the CLI when absent. */
+  readonly contextWindow?: number
+  /** The levels offered, from the least to the most, by the CLI's own names. */
+  readonly strengths: readonly string[]
+  /** The level a new conversation starts with; left to the CLI when absent. */
+  readonly defaultStrength?: string
+}
+
+/** A variable a command starts with. */
+export interface ProviderVariable {
+  readonly name: string
+  /** Its value; the masked one when it is secret and stored. */
+  readonly value: string
+  /** It is stored as a key is, and only ever shown masked. */
+  readonly isStored: boolean
+}
+
+/** A key as the page may know it. */
+export interface KeyState {
+  readonly isStored: boolean
+  /** Its first and last characters. */
+  readonly preview?: string
+}
+
+/** One model provider of a CLI. */
+export interface ProviderSettings {
+  readonly id: string
+  readonly name: string
+  readonly note: string
+  readonly way: ProviderWay
+  /** New conversations are offered it. */
+  readonly isOn: boolean
+  /** It comes with the CLI and can be neither copied nor removed. */
+  readonly isFixed: boolean
+  readonly address: string
+  /** Only for DeepSeek's agent. */
+  readonly protocol?: Protocol
+  readonly key: KeyState
+  /** The command with its arguments, as typed in a terminal. */
+  readonly command: string
+  /** Where the command keeps its sign-in and settings. */
+  readonly directory: string
+  readonly variables: readonly ProviderVariable[]
+  /** The ones offered, the default first. Empty for the own account while all the CLI reports are offered. */
+  readonly models: readonly ProviderModel[]
+  /** It cannot be used as it is written, in words for the log. */
+  readonly fault?: string
+}
+
+/** What the page shows of one CLI's settings. Whether it runs and is signed in is the agent directory's to say. */
+export interface CliSettings {
+  /** The id the agent directory lists it under. */
+  readonly id: string
+  readonly name: string
+  readonly icon?: string
+  readonly kind: CliKind
+  /** In the order conversations list them. */
+  readonly providers: readonly ProviderSettings[]
+  /** The provider new conversations start on; the one used last when absent. */
+  readonly defaultProviderId?: string
+}
+
+/** Everything the page shows. */
+export interface ModelsSettings {
+  readonly clis: readonly CliSettings[]
+}
+
+/** What to do with a stored key when a provider is saved. */
+export type KeyChange = { readonly kind: 'keep' } | { readonly kind: 'clear' } | { readonly kind: 'set'; readonly value: string }
+
+/** A provider as the user filled it in. */
+export interface ProviderInput extends Omit<ProviderSettings, 'id' | 'key' | 'isOn' | 'isFixed' | 'fault'> {
+  readonly key: KeyChange
+}
+
+/** A field of a provider that cannot be saved as it is. */
+export type ProviderField = 'name' | 'address' | 'key' | 'command' | 'directory' | 'variables' | 'models' | 'model-id' | 'context'
+
+/** Why it cannot. */
+export type ProviderFault = 'missing' | 'malformed' | 'taken' | 'not-found'
+
+/** One thing to put right before a provider can be saved. */
+export interface ProviderIssue {
+  readonly field: ProviderField
+  readonly fault: ProviderFault
+  /** Which model or variable it is about. */
+  readonly index?: number
+}
+
+/** What became of saving a provider. */
+export type SaveResult = { readonly kind: 'saved'; readonly id: string } | { readonly kind: 'refused'; readonly issues: readonly ProviderIssue[] }

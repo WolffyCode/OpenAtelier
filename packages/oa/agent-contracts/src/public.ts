@@ -67,6 +67,8 @@ export type Login = 'checking' | 'authenticated' | 'signed-out' | 'unknown' | 'n
 export interface ModelEntry extends Choice {
   readonly strengths: readonly Choice[]
   readonly defaultStrengthId?: string
+  /** Tokens a conversation on it may hold, as the user wrote it for this connection. */
+  readonly contextWindow?: number
 }
 
 /**
@@ -116,9 +118,12 @@ export interface SupplierEntry {
    * What may keep it from working, as last looked at. It holds no message back: what a message comes to is told in the
    * conversation. `key-missing`: no key is stored for it. `command-failed`: its own command did not answer when it was
    * asked, which a Session can still try. `directory-mismatch`: that command uses another configuration directory than the
-   * deployment names, so what is read from there is not what it goes by.
+   * deployment names, so what is read from there is not what it goes by. `misconfigured`: its settings cannot be used as they
+   * are written, so nothing runs on it; the other connections are not touched by that.
    */
-  readonly problem?: 'signed-out' | 'key-missing' | 'command-failed' | 'directory-mismatch'
+  readonly problem?: 'signed-out' | 'key-missing' | 'command-failed' | 'directory-mismatch' | 'misconfigured'
+  /** Not to be offered to a new conversation. One that is on it goes on. */
+  readonly unlisted?: true
   /**
    * The line that signs in to the account it runs on, for the user to submit at a shell's prompt; it holds no key. Absent
    * where it is not certain that the line reaches that account, and for a connection that runs on a key.
@@ -130,6 +135,8 @@ export interface SupplierEntry {
   readonly personas?: readonly PersonaEntry[]
   readonly models: readonly ModelEntry[]
   readonly defaultModelId?: string
+  /** Every model the agent reports for its own account, where the user picked the ones in `models`. */
+  readonly reportedModels?: readonly ModelEntry[]
 }
 
 /** Input an agent takes beyond text. An absent or false field must not be offered. */
@@ -185,7 +192,7 @@ export interface AgentEntry {
   readonly unreachable?: Unreachable
   readonly login: Login
   readonly detail?: string
-  /** The official connection first. */
+  /** In the order the user gave them. */
   readonly suppliers: readonly SupplierEntry[]
   readonly modes: readonly ModeEntry[]
   readonly defaults: {

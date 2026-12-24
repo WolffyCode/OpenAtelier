@@ -50,13 +50,14 @@ function setup() {
   }
   const recall = new Recall()
   const session = new ComposerSession(source, recall)
-  const view = new Surface(session, 'first')
-  return { view, session, source, recheck, facts, configure, setDraft, recall, update: () => { publish() } }
+  const openSettings = vi.fn()
+  const view = new Surface(session, 'first', openSettings)
+  return { view, openSettings, session, source, recheck, facts, configure, setDraft, recall, update: () => { publish() } }
 }
 
 it('browses without changing the toolbar and uses the provider default before the first pick', async () => {
   const { view, configure, session } = setup()
-  const sibling = new Surface(session, 'second')
+  const sibling = new Surface(session, 'second', vi.fn())
   view.toggle('supplier')
   view.pick('supplier', 'two')
   const snapshot = view.getSnapshot()
@@ -78,31 +79,33 @@ it('browses without changing the toolbar and uses the provider default before th
   expect(view.getSnapshot().picker?.column).toBe('model')
 })
 
-it('keeps an active official connection visible only in the conversation that uses it', () => {
-  const { view, configure } = setup()
-  view.open('model')
+it('offers a connection that is turned off only in the conversation that is on it', () => {
+  const { view, facts, update } = setup()
+  const [one, two] = local.suppliers
+  facts.clis = [{ ...local, suppliers: [{ ...one!, isUnlisted: true as const }, two!] }, other]
+  update()
+  view.open('supplier')
   expect(view.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['one', 'two'])
-  expect(view.getSnapshot().picker?.showsOfficial).toBe(false)
-  const otherChat = setup()
-  otherChat.facts.phase = 'draft'
-  otherChat.view.open('model')
-  expect(otherChat.view.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['one', 'two'])
-  otherChat.view.pick('cli', 'other')
-  expect(otherChat.view.getSnapshot().picker?.rows.supplier).toMatchObject([{ official: true, isSelected: true }])
-  expect(otherChat.view.getSnapshot().picker?.rows.model.map(item => item.id)).toContain('a')
-  otherChat.view.showOfficial(true)
-  expect(otherChat.view.getSnapshot().picker?.rows.supplier).toHaveLength(1)
-  const sibling = new Surface(otherChat.session, 'second')
-  sibling.open('model')
-  expect(sibling.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['one', 'two'])
-  sibling.showOfficial(false)
-  expect(sibling.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['one', 'two'])
-  expect(view.getSnapshot().current).toEqual(initial)
-  expect(configure).not.toHaveBeenCalled()
-  expect(otherChat.configure).not.toHaveBeenCalled()
+  facts.current = { ...initial, supplierId: 'two' }
+  update()
+  expect(view.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['two'])
 })
 
-it('changes only effort on a draft using the official account while the preference is off', () => {
+it('marks the default connection and one something is wrong with, and tells how much a model holds', () => {
+  const { view, facts, update, openSettings } = setup()
+  const [one, two] = local.suppliers
+  facts.clis = [{ ...local, defaultSupplierId: 'two', suppliers: [{ ...one!, models: [{ ...models[0]!, contextWindow: 272_000 }] }, { ...two!, trouble: 'key-missing' }] }]
+  update()
+  view.open('model')
+  const { rows } = view.getSnapshot().picker!
+  expect(rows.supplier.map(({ isDefault, trouble }) => [isDefault, trouble])).toEqual([[undefined, undefined], [true, 'key-missing']])
+  expect(rows.model[0]?.contextWindow).toBe(272_000)
+  view.manage()
+  expect(openSettings).toHaveBeenCalledWith('local')
+  expect(view.getSnapshot().picker).toBeNull()
+})
+
+it('changes only effort on a draft that is on the own account', () => {
   const { facts, view, configure } = setup()
   facts.phase = 'draft'
   view.open('strength')
@@ -151,7 +154,6 @@ it('keeps all models in the keyboard list and ignores composition', () => {
 it('skips disabled runtimes and lets the user cancel a staged switch', () => {
   const { view, configure } = setup()
   view.toggle('cli')
-  view.showOfficial(true)
   view.pick('cli', 'offline')
   expect(view.getSnapshot().picker?.column).toBe('cli')
   view.pickerKey({ key: 'ArrowDown' })
@@ -165,7 +167,6 @@ it('skips disabled runtimes and lets the user cancel a staged switch', () => {
   view.toggle('cli')
   view.pick('cli', 'other')
   view.pick('model', 'b')
-  view.showOfficial(false)
   expect(view.getSnapshot().staged?.modelId).toBe('b')
   expect(configure).not.toHaveBeenCalled()
 })
@@ -295,6 +296,12 @@ it('projects only advertised efforts and labels, and keeps a connection that can
   expect([failing.availability, failing.suppliers]).toEqual(['ready', [cli.suppliers[0]]])
   expect(activeChoice(cli, { provider: 'p', model: 'm' })).toMatchObject({ supplierId: 'p', modelId: 'm', strengthId: 'low' })
   expect(embeddedCli(own, { groups: [], failures: [] }, new Map()).availability).toBe('unavailable')
+  const listed = (id: string, more = {}) => ({ id: id as never, label: 'Named', official: false, status: 'ready' as const, models: [{ id: 'm', label: '', description: '', strengths: [], contextWindow: 7 }], ...more })
+  const arranged = embeddedCli({
+    ...own, suppliers: [listed('failed', { unlisted: true }), listed('p')], defaults: { supplierId: 'p' as never, isSupplierSet: true },
+  }, routes, new Map())
+  expect(arranged.suppliers.map(({ id, label, isUnlisted }) => [id, label, isUnlisted])).toEqual([['failed', 'Named', true], ['p', 'Named', undefined]])
+  expect([arranged.suppliers[1]?.models[0]?.contextWindow, arranged.defaultSupplierId]).toEqual([7, 'p'])
 })
 
 it('derives occupancy and cumulative totals without charging reasoning twice or inventing cost', () => {

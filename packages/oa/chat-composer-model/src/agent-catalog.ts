@@ -17,13 +17,15 @@ function itemOf({ id, label, description }: DirectoryChoice): Item {
 /** Says what is wrong with an agent, and what its modes and switches are, in the interface's language. */
 export type Wording = Pick<AgentSessionsService, 'problemOf' | 'modeWords' | 'switchWords'>
 
-/** What the Host found wrong with it is left out: whether it works shows in the conversation, once something is sent. */
-function supplierOf({ id, label, official, models, defaultModelId }: AgentEntry['suppliers'][number]): SupplierEntry {
+/** What the Host found wrong with it is told and holds nothing back: whether it works shows once something is sent. */
+function supplierOf({ id, label, official, models, defaultModelId, unlisted, problem }: AgentEntry['suppliers'][number]): SupplierEntry {
   return {
-    id, label, official, ...defaultModelId === undefined ? {} : { defaultModelId },
+    id, label, official, ...unlisted ? { isUnlisted: true } : {}, ...problem === undefined ? {} : { trouble: problem },
+    ...defaultModelId === undefined ? {} : { defaultModelId },
     models: models.map(model => ({
       ...itemOf(model), strengths: model.strengths.map(itemOf),
       ...model.defaultStrengthId === undefined ? {} : { defaultStrengthId: model.defaultStrengthId },
+      ...model.contextWindow === undefined ? {} : { contextWindow: model.contextWindow },
     })),
   }
 }
@@ -120,13 +122,13 @@ export function agentChoiceOf({ cliId, supplierId, modelId, strengthId, modeId }
 /**
  * Read what a draft will be started with as a selection of the picker.
  * @param chosen - the choice made for it.
- * @param cli - its agent, whose default connection, or else its first, stands for one the choice does not name, with the model
+ * @param cli - its agent, whose default connection, or else the first offered, stands for one the choice does not name, with the model
  * that connection starts on.
  * @returns the selection.
  */
 export function pickedChoice({ agentId, supplierId, ...settings }: AgentChoice, cli: Cli | undefined): Choice {
   if (supplierId !== undefined) return { ...settings, cliId: agentId, supplierId }
-  const supplier = cli?.suppliers.find(({ id }) => id === cli.defaultSupplierId) ?? cli?.suppliers[0]
+  const supplier = cli?.suppliers.find(({ id }) => id === cli.defaultSupplierId) ?? cli?.suppliers.find(({ isUnlisted }) => !isUnlisted)
   const route = { ...settings, cliId: agentId, supplierId: supplier?.id ?? '' }
   const modelId = settings.modelId ?? supplier?.defaultModelId
   return withModel(route, supplier?.models.find(({ id }) => id === modelId) ?? supplier?.models[0])

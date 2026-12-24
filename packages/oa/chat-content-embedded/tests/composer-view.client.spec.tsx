@@ -28,7 +28,7 @@ function registry(overrides: Partial<Snapshot> = {}) {
     onLocationRequest: () => () => {},
     getSnapshot: () => snapshot as Snapshot,
     subscribe: () => () => {},
-    dispose: disposed, toggle: vi.fn(), close: vi.fn(), showOfficial: vi.fn(), pick: vi.fn(), pickerKey: () => false,
+    dispose: disposed, toggle: vi.fn(), close: vi.fn(), manage: vi.fn(), pick: vi.fn(), pickerKey: () => false,
     setWorkspace: vi.fn(),
     selectMode: vi.fn(), showModes: vi.fn(), selectProject: vi.fn(),
     chooseOtherDirectory: vi.fn(), applyQuickStart: vi.fn(),

@@ -2,13 +2,14 @@
 import { realpathSync } from 'node:fs'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
-import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
-import type { AccountLogin, AgentMode, PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
+import type { AgentId } from '@openatelier/agent-contracts/public'
+import type { AccountLogin, AgentMode, Configured, PaseoAgent } from '@openatelier/agent-directory-paseo'
 import { appCommands } from './commands.ts'
 import { settingsLayers } from './project-settings.ts'
 import {
   answerInput, callIn, commandDirectoryIn, commandIn, detailIn, lastingIn, modesAfter, questionsIn, unshownIn, wideningIn,
 } from './requests.ts'
+import type { SupplierConfig } from './suppliers.ts'
 import { turnFailureCode } from './turn-failure.ts'
 
 /** The id the Host's configuration lists Codex under. */
@@ -68,14 +69,11 @@ function loginOf(): AccountLogin {
 }
 
 /** @param userConfig Codex's own configuration file, read for the user's root markers.
- * @param suppliers Connections besides the user's own account.
- * @param configDirectory Codex's home, when the runtime names one.
- * @param defaultSupplier Initial connection for new Sessions, when configured.
+ * @param configured What the user configures.
+ * @param configDirectory Codex's home, when the runtime names a place.
  * @returns Codex for the private daemon.
  */
-export function codex(
-  userConfig: string, suppliers: readonly PaseoSupplier[] = [], configDirectory?: string, defaultSupplier?: string,
-): PaseoAgent {
+export function codex(userConfig: string, { offered }: Configured<SupplierConfig>, configDirectory?: string): PaseoAgent {
   return {
     id: codexId,
     provider: 'codex',
@@ -104,8 +102,10 @@ export function codex(
     // Paseo 0.22.2 lists the threads of the Codex home the daemon gives Codex, the user's own account's.
     importsSessions: true,
     launchArguments: ({ cwd }) => launchArguments(cwd, userConfig),
-    suppliers,
-    ...defaultSupplier === undefined ? {} : { defaultSupplierId: brandString<SupplierId>(defaultSupplier) },
+    get suppliers() { return offered.suppliers },
+    get ownAccount() { return offered.ownAccount },
+    get defaultSupplierId() { return offered.defaultSupplierId },
+    followSuppliers: offered.followSuppliers,
     // `@` in Codex's own terminal only inserts a path: Codex opens no file a message names, wherever the name is.
     opensMentionsInLastTextOnly: false,
     // Each command item of the history carries the directory Codex ran it in.

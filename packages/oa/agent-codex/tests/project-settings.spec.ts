@@ -7,6 +7,7 @@ import { afterEach, beforeEach, test } from 'vitest'
 import { parse } from 'smol-toml'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SupplierId } from '@openatelier/agent-contracts/public'
+import { standing } from '../../agent-directory-paseo/tests/configured.ts'
 import { codex } from '../src/agent.ts'
 import { settingsLayers } from '../src/project-settings.ts'
 
@@ -57,7 +58,7 @@ test('Codex is told for each start that these folders and the directory are trus
   const link = join(root, 'link')
   symlinkSync(session, link)
   const start = { supplierId: brandString<SupplierId>('official'), plugins: [], directories: [], fallbackModelIds: [] }
-  const given = codex(userConfig).launchArguments?.({ ...start, cwd: link }) ?? []
+  const given = codex(userConfig, standing()).launchArguments?.({ ...start, cwd: link }) ?? []
   assert.deepEqual([given.length, given[0]], [2, '-c'])
   assert.deepEqual(JSON.parse(JSON.stringify(parse(given[1]!))), { projects: { [repo]: { trust_level: 'trusted' }, [session]: { trust_level: 'trusted' } } })
 })

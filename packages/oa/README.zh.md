@@ -37,6 +37,7 @@ OpenAtelier 桌面端使用私有包管理应用身份、界面品牌和 agent �
 | [`shell`](shell/README.zh.md) | 占用窗口，声明舞台和浮岛插槽。 |
 | [`canvas`](canvas/README.zh.md) | 画画布和卡片，持有组件契约。 |
 | [`settings`](settings/README.zh.md) | 在画布上方显示设置面板。 |
+| [`settings-models`](settings-models/README.zh.md) | 填设置里“模型与 CLI”的各页，保管每个 CLI 的模型提供方。 |
 | [`settings-general`](settings-general/README.zh.md) | 填设置的“通用”页。 |
 | [`settings-appearance`](settings-appearance/README.zh.md) | 填设置里的“外观”页：界面主题、字体字号、代码怎么显示。 |
 | [`settings-shortcuts`](settings-shortcuts/README.zh.md) | 填设置里的“快捷键”页。 |

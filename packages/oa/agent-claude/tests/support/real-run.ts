@@ -24,7 +24,8 @@ import { serverResources } from '../../../paseo-runtime/src/resources.ts'
 import { agentProvider } from '../../../agent-directory-paseo/src/provider.ts'
 import { claudeCode } from '../../src/agent.ts'
 import { claudeFiles } from '../../src/settings-files.ts'
-import { type SupplierConfig, suppliersOf } from '../../src/suppliers.ts'
+import { standing } from '../../../agent-directory-paseo/tests/configured.ts'
+import { connectionsOf, type SupplierConfig } from '../../src/suppliers.ts'
 import { claudeEnvironment, redactor, type RelayEntry, relayModels } from './glm-relay.ts'
 
 export const isEnabled = process.env.OA_REAL_CLAUDE_GLM === '1'
@@ -152,8 +153,8 @@ export async function start(run: Run, entry: RelayEntry, secrets = memorySecrets
   const relay = { id: supplierId, label: 'Relay', baseUrl, credential: 'RELAY_KEY', models: relayModels(entry) }
   const otherRelay = { ...relay, id: otherSupplier, label: 'Other relay', models: [...relay.models, { id: missingModel, label: 'Missing' }] }
   const configs = [relay, otherRelay, ...launchers]
-  const suppliers = suppliersOf(configs, { resolve: () => Promise.resolve({ value: key }) })
-  const provider = agentProvider(claudeCode(claudeFiles(paths.claude), { configs, suppliers }), runtime, options, report)
+  const connections = connectionsOf(() => configs, { resolve: () => Promise.resolve({ value: key }) })
+  const provider = agentProvider(claudeCode(claudeFiles(paths.claude), standing(connections)), runtime, options, report)
   const host = new DirectoryHost(store, new Roster([{ id: agentId, label: 'Claude', enabled: true }]), 60_000, report, extensions)
   const unregister = host.register(provider)
   // A stop within the protection of a discovery (65 seconds) leaves the daemon to `stop-later.mjs`, which this run does

@@ -4,6 +4,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@openatelier/chat-agent-sessions/client/service'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { cliSettingsPage, SETTINGS_PAGES } from '@openatelier/settings/client/contract'
 import { agentSource } from './agent-source.ts'
 import { Recall } from './catalog.ts'
 import { carrySettings, resetSettings, type LostSetting } from './carry.ts'
@@ -53,6 +54,11 @@ export function createComposerRegistry(ctx: Context): ComposerRegistry {
   const surfaces = new Map<SessionId, Surface>()
   const stopCommands = pickerCommands(ctx.agentSessions, id => surfaces.get(id))
   let disposed = false
+  const openCliSettings = (cliId: string): void => {
+    const settings = ctx.get('settingsPanel')
+    const page = cliSettingsPage(cliId)
+    settings?.open(settings.hasPage(page) ? page : SETTINGS_PAGES.models)
+  }
   return {
     open(binding, instance) {
       if (disposed) throw new HarnessError('对话目录已关闭', 'OA_COMPOSER_DISPOSED')
@@ -67,7 +73,7 @@ export function createComposerRegistry(ctx: Context): ComposerRegistry {
           surfaces.delete(binding.sessionId)
         }, 'composer: release session')
       }
-      const surface = new Surface(session, instance)
+      const surface = new Surface(session, instance, openCliSettings)
       surfaces.set(binding.sessionId, surface)
       return surface
     },

@@ -6,13 +6,14 @@ import type { PermissionRequest } from '@openatelier/agent-directory-paseo'
 import { nativeResponse, pendingOf as pendingWith } from '../../agent-directory-paseo/src/interactions.ts'
 import { usable } from '../../agent-directory-paseo/src/catalog.ts'
 import { commandList } from '../../agent-directory-paseo/src/commands.ts'
+import { standing } from '../../agent-directory-paseo/tests/configured.ts'
 import { claudeCode } from '../src/agent.ts'
 import { appCommands } from '../src/commands.ts'
 import { lastingIn, modesAfter } from '../src/requests.ts'
 
 const claude = claudeCode({
   settings: '/none/settings.json', sessions: '/none', projects: '/none', agents: '/none/agents',
-})
+}, standing())
 const request = (patch: Partial<PermissionRequest> = {}): PermissionRequest => ({ id: 'p1', provider: 'claude', name: 'Bash', kind: 'tool', ...patch })
 const question = (questions: unknown) => request({ name: 'AskUserQuestion', kind: 'question', input: { questions } })
 const modes = [{ id: 'default', label: 'Default' }, { id: 'acceptEdits', label: 'Accept edits' }]

@@ -1,15 +1,26 @@
 /** Snapshot and command vocabulary for the conversation composer. */
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type { ConfigOption, ModeLevel } from '@openatelier/agent-contracts/public'
+import type { ConfigOption, ModeLevel, SupplierEntry as DirectorySupplier } from '@openatelier/agent-contracts/public'
 
 /** Per-model effort choices, in increasing order. */
-export type ModelChoice = Item & { readonly strengths?: readonly Item[]; readonly defaultStrengthId?: string }
+export type ModelChoice = Item & {
+  readonly strengths?: readonly Item[]
+  readonly defaultStrengthId?: string
+  /** Tokens a conversation on it may hold, where the user or the CLI says so. */
+  readonly contextWindow?: number
+}
+
+/** What the Host found wrong with a connection. */
+export type SupplierTrouble = NonNullable<DirectorySupplier['problem']>
 
 /** One configured connection and its own model namespace. */
 export type SupplierEntry = Item & {
   readonly official: boolean
   readonly models: readonly ModelChoice[]
   readonly defaultModelId?: string
+  /** Turned off in the settings: only the conversation that is on it still shows it. */
+  readonly isUnlisted?: true
+  readonly trouble?: SupplierTrouble
 }
 
 /** Ordered model selector columns. */
@@ -34,6 +45,10 @@ export type Row = Item & {
   readonly notConnected?: true
   readonly problem?: string
   readonly official?: boolean
+  /** The connection every new conversation starts on. */
+  readonly isDefault?: true
+  readonly trouble?: SupplierTrouble
+  readonly contextWindow?: number
 }
 
 /** Danger and explicit acknowledgement are independent preset policies. */
@@ -67,7 +82,6 @@ export type Picker = {
   readonly column: Column
   readonly path: Choice
   readonly rows: Readonly<Record<Column, readonly Row[]>>
-  readonly showsOfficial: boolean
   /** `otherSupplier`: the next turn, and the history goes to a connection that has not seen it. */
   readonly applies: 'draft' | 'nextTurn' | 'otherSupplier' | 'switch' | 'switchWithoutContext'
 }
@@ -231,7 +245,8 @@ export interface ComposerModel {
   toggle(column: Column): void
   close(): void
   showModes(isOpen: boolean): void
-  showOfficial(visible: boolean): void
+  /** Open the settings on the CLI being looked at. */
+  manage(): void
   pick(column: Column, id: string): void
   pickerKey(key: Key): boolean
   selectMode(id: string, confirmed?: boolean): void

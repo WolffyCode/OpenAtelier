@@ -8,6 +8,7 @@ import { test } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SupplierId } from '@openatelier/agent-contracts/public'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
+import { standing } from '../../agent-directory-paseo/tests/configured.ts'
 import { claudeCode } from '../src/agent.ts'
 import { openSessions } from '../src/open-sessions.ts'
 import { personasIn } from '../src/personas.ts'
@@ -41,7 +42,7 @@ test('a Session can start as an agent of the user or the project, the nearest on
   assert.deepEqual(await listed(), [
     ['both', 'From state/agents/both.md', undefined, undefined], ['mine', 'From state/agents/deep/mine.md', 'some-new-mode', true],
   ])
-  const claude = claudeCode({ ...claudeFiles(join(root, 'state')), agents: own })
+  const claude = claudeCode({ ...claudeFiles(join(root, 'state')), agents: own }, standing())
   const start = {
     cwd: repo, supplierId: brandString<SupplierId>('official'), plugins: [], directories: [], personaId: 'both', fallbackModelIds: ['a', 'b'],
   }

@@ -28,7 +28,7 @@ const SYSTEM = ['系统', '·通用', '·通知', '·画布设计', '·外观', 
 /** The same with 界面插件 folded. */
 const SYSTEM_FOLDED = SYSTEM.filter(row => !row.startsWith('··'))
 const COMPONENTS = ['组件', '·对话', '·目录树', '·终端']
-const HOST = ['主机', '·概览', '·模型和 CLI', '·agent 市场', '·模型能力']
+const HOST = ['主机', '·概览', '·模型与 CLI', '·agent 市场', '·模型能力']
 
 it('lists the three groups unfolded and starts on the general page', () => {
   const { model, tree, current, view } = makeModel()
@@ -164,4 +164,22 @@ it('asks for a row again each time, and for none once the panel closed', () => {
   model.open()
   expect(view()).toMatchObject({ pageId: SETTINGS_PAGES.appearance })
   expect(view().askedRow).toBeUndefined()
+})
+
+it('asks before the user leaves a page that holds on, and leaves once they agree', () => {
+  const { model } = makeModel()
+  model.open(SETTINGS_PAGES.models)
+  const asked: (() => void)[] = []
+  const letGo = model.hold((leave) => { asked.push(leave) })
+  model.open(SETTINGS_PAGES.models)
+  expect(asked).toHaveLength(0)
+  model.open(SETTINGS_PAGES.general)
+  model.close()
+  expect([asked.length, model.view.getSnapshot().pageId, model.view.getSnapshot().isOpen]).toEqual([2, SETTINGS_PAGES.models, true])
+  asked[0]?.()
+  expect(model.view.getSnapshot().pageId).toBe(SETTINGS_PAGES.general)
+  model.hold((leave) => { asked.push(leave) })
+  letGo()
+  model.close()
+  expect([asked.length, model.view.getSnapshot().isOpen]).toEqual([3, true])
 })

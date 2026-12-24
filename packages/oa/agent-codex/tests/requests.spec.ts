@@ -4,10 +4,11 @@ import { test } from 'vitest'
 import type { Answer } from '@openatelier/agent-contracts/public'
 import type { PermissionRequest } from '@openatelier/agent-directory-paseo'
 import { nativeResponse, pendingOf } from '../../agent-directory-paseo/src/interactions.ts'
+import { standing } from '../../agent-directory-paseo/tests/configured.ts'
 import { codex } from '../src/agent.ts'
 import { callIn, commandDirectoryIn, unshownIn, wideningIn } from '../src/requests.ts'
 
-const agent = codex('/none/config.toml')
+const agent = codex('/none/config.toml', standing())
 // The modes Paseo 0.22.2 reports for Codex; full access acts without asking.
 const modes = [{ id: 'auto', label: 'Auto' }, { id: 'auto-review', label: 'Auto review' }, { id: 'full-access', label: 'Full access', isUnattended: true }]
 const request = (patch: Partial<PermissionRequest>): PermissionRequest => ({ id: 'p1', provider: 'codex', name: 'CodexBash', kind: 'tool', ...patch })

@@ -3,10 +3,14 @@
  * @module @openatelier/agent-directory-builtin
  */
 import { EventEmitter, on } from 'node:events'
+import type { Volatile } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/cordis-plugin-loader'
+import type {} from '@deepseek-ai/dsh-settings'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import z from '@deepseek-ai/schemastery'
 import type { AgentProvider, HostSource, InstanceId, ProviderRegistry } from '@openatelier/agent-contracts/host'
 import { BuiltinActions } from './actions.ts'
-import { describeBuiltin, type BuiltinHostServices } from './catalog.ts'
+import { describeBuiltin, keepDefault, type BuiltinHostServices, type OfferedProvider } from './catalog.ts'
 import { builtinKey, deepSeekId } from './identity.ts'
 import { BuiltinSessionSource } from './sessions.ts'
 
@@ -15,6 +19,22 @@ export const name = 'oaBuiltinDeepSeek'
 /** The optional reading service is looked up at the time of each operation. */
 export const inject = ['oaHostSource', 'oaProviderRegistry', 'llm', 'agentDefaultModel',
   'permissionPresets', 'sessionController', 'workspaceController', 'workspaceRegistry']
+
+/** How the model providers are offered. The providers themselves are configured where they run. */
+export interface Config {
+  /** In the user's order. One that is not among them comes after these and is offered. */
+  suppliers: Volatile<OfferedProvider[]>
+  /** The provider every new conversation starts on. Without it a new conversation starts on the one used last. */
+  defaultSupplier: Volatile<string | undefined>
+}
+
+/** How the model providers are offered; a change applies at once. */
+export const Config = z.object({
+  suppliers: z.array(z.object({ id: z.string().required(), note: z.string(), enabled: z.boolean() })).default([]).volatile(),
+  defaultSupplier: z.string().volatile(),
+})
+
+export type { OfferedProvider } from './catalog.ts'
 
 const catalogChanged = 'catalog'
 const sessionsChanged = 'sessions'
@@ -34,8 +54,9 @@ async function* revisions(events: EventEmitter, key: string, signal: AbortSignal
 /**
  * Register one embedded agent for the current Host generation.
  * @param ctx Host identity, provider registry and upstream Session services.
+ * @param config How the model providers are offered.
  */
-export function apply(ctx: BuiltinHostServices & { oaHostSource: HostSource; oaProviderRegistry: ProviderRegistry }): void {
+export function apply(ctx: BuiltinHostServices & { oaHostSource: HostSource; oaProviderRegistry: ProviderRegistry }, config: Config): void {
   const hostId = ctx.oaHostSource.local().id
   const instance = brandString<InstanceId>(hostId)
   const source = new BuiltinSessionSource(ctx, instance)
@@ -44,6 +65,16 @@ export function apply(ctx: BuiltinHostServices & { oaHostSource: HostSource; oaP
   const refresh = (): void => { events.emit(catalogChanged) }
   const changed = (): void => { events.emit(sessionsChanged) }
   ctx.on('permission-presets/catalog-changed', refresh)
+  const settle = (): void => {
+    refresh()
+    keepDefault(ctx, config.defaultSupplier.get()).catch((error: unknown) => {
+      ctx.logger.warn('New conversations do not start on the chosen model provider', error)
+    })
+  }
+  ctx.on('loader/volatile-update', settle)
+  ctx.on('llm/adapters-updated', settle)
+  // Picking a model in a conversation moves the default of the next one.
+  ctx.on('settings/document-updated', settle)
   ctx.on('api-session/added', changed)
   ctx.on('api-session/removed', changed)
   ctx.on('api-session/status', changed)
@@ -52,7 +83,9 @@ export function apply(ctx: BuiltinHostServices & { oaHostSource: HostSource; oaP
     key: builtinKey, instance, agentIds: [deepSeekId], presentation: 'embedded',
     async *catalog(_query, signal) {
       for await (const _revision of revisions(events, catalogChanged, signal)) {
-        yield { kind: 'baseline', entries: [await describeBuiltin(ctx, hostId)] }
+        yield { kind: 'baseline', entries: [await describeBuiltin(ctx, hostId, {
+          providers: config.suppliers.get(), defaultProvider: config.defaultSupplier.get(),
+        })] }
       }
     },
     refresh() { refresh(); return Promise.resolve() },

@@ -7,13 +7,25 @@ import type { createHostClient } from '@getpaseo/client/node'
 import type { DelegationLaunch, ProviderRegistry, ResourceSource } from '@openatelier/agent-contracts/host'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import type { PaseoAgent } from './agent.ts'
+import { OwnAccountSchema } from './connections.ts'
 import { agentProvider } from './provider.ts'
 
+export { configured, connectionFields, Connections, isOnThisMachine, misconfigured } from './connections.ts'
+export type {
+  Configured, ConnectionConfig, ConnectionModel, ConnectionsConfig, ConnectionStrength, ConnectionWay, OwnAccountConfig, OwnModelConfig,
+} from './connections.ts'
 export type {
   AccountLogin, AgentMode, AppCommand, CommandCheck, KeptSession,
-  LastingApproval, PaseoAgent, PaseoSupplier, PermissionRequest, QuestionAnswer,
+  LastingApproval, OwnAccount, OwnModel, PaseoAgent, PaseoSupplier, PermissionRequest, QuestionAnswer,
   ReportedCommand,  RequestedCommand, SearchScope, TurnFailure, Widening,
 } from './agent.ts'
+
+/** The schema fields of a {@link ConnectionsConfig}; each connection is checked on its own when it is read. */
+export const connectionsFields = {
+  suppliers: z.array(z.any()).default([]).volatile(),
+  official: OwnAccountSchema.default({}).volatile(),
+  defaultSupplier: z.string().volatile(),
+}
 
 /** Cordis plugin name, and the service agent modules register with. */
 export const name = 'oaPaseoAgents'

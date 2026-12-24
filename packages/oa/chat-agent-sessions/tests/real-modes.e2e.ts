@@ -116,7 +116,7 @@ async function run(setup: Setup, subject: Subject): Promise<void> {
       await card.locator('[data-model-picker]').click()
       await switches.click()
     }
-    await card.getByRole('switch', { name: '显示官方' }).waitFor()
+    await card.locator('[data-agent-switch]').first().waitFor()
     const shown = (await card.locator('[data-agent-switch]').allInnerTexts()).join('\n')
     for (const name of subject.switches) expect(shown).toContain(name)
   })

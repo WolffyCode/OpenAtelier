@@ -3,18 +3,32 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, test } from 'vitest'
+import { afterEach, beforeEach, onTestFinished, test, vi } from 'vitest'
 import { parse } from 'smol-toml'
-import { apply, Config } from '../src/index.ts'
-import { type KeyStore, type SupplierConfig, suppliersOf } from '../src/suppliers.ts'
+import { Config } from '../src/index.ts'
+import { connectionsOf, type KeyStore, type SupplierConfig } from '../src/suppliers.ts'
 
+const fast = { id: 'fast', label: 'Fast', strengths: [{ id: 'low', label: 'Low' }] }
 const relay: SupplierConfig = {
   id: 'relay', label: 'Relay', baseUrl: 'https://relay.example.invalid/v1', credential: 'RELAY_KEY',
-  models: [{ id: 'fast', label: 'Fast', strengths: [{ id: 'low', label: 'Low' }] }, { id: 'big', label: 'Big', description: 'Slow' }],
+  models: [fast, { id: 'big', label: 'Big', description: 'Slow' }],
 }
 let homes: string
 
-beforeEach(() => { homes = realpathSync(mkdtempSync(join(tmpdir(), 'oa-codex-homes-'))) })
+/** @param configs Connections as they are written.
+ * @param directory Where their Codex homes go.
+ * @param keys Where their keys are stored.
+ * @returns Them as the daemon takes them.
+ */
+const suppliersOf = (configs: readonly unknown[], directory: string, keys: KeyStore) => (
+  connectionsOf(() => configs, () => directory, keys).suppliers
+)
+
+beforeEach(() => {
+  homes = realpathSync(mkdtempSync(join(tmpdir(), 'oa-codex-homes-')))
+  const warned = vi.spyOn(process, 'emitWarning').mockImplementation(() => {})
+  onTestFinished(() => { warned.mockRestore() })
+})
 afterEach(() => { rmSync(homes, { recursive: true, force: true }) })
 
 test('a connection gets a Codex home naming its endpoint, and Codex gets the key stored now', async () => {
@@ -48,35 +62,27 @@ test('a connection gets a Codex home naming its endpoint, and Codex gets the key
   assert.equal(await supplier.environment(), undefined)
 })
 
-test('a connection that could not be told apart, placed, reached or used fails the load', () => {
+test('a connection that could not be told apart, placed, reached or used is set aside alone', () => {
   const keys: KeyStore = { resolve: () => Promise.resolve(undefined) }
-  for (const configs of [
-    [{ ...relay, id: 'official' }], [relay, relay], [{ ...relay, id: '../up' }], [{ ...relay, baseUrl: 'relay' }], [{ ...relay, models: [] }],
-    [{ ...relay, baseUrl: 'http://relay.example.invalid/v1' }],
+  const { credential: _credential, ...keyless } = relay
+  const other = { ...relay, id: 'other' }
+  for (const broken of [
+    { ...relay, id: 'official' }, other, { ...relay, id: '../up' }, { ...relay, baseUrl: 'relay' }, { ...relay, models: [] },
+    { ...relay, baseUrl: 'http://relay.example.invalid/v1' }, { ...relay, credential: 'not a name' }, keyless,
   ]) {
-    assert.throws(() => suppliersOf(configs, homes, keys), TypeError, JSON.stringify(configs.map(({ id }) => id)))
+    const [good, bad] = suppliersOf([other, broken], homes, keys)
+    assert.deepEqual([good?.fault, typeof bad?.fault], [undefined, 'string'], JSON.stringify(broken))
   }
-  assert.throws(() => suppliersOf([{ ...relay, credential: 'not a name' }], homes, keys))
   // The key goes in the clear only to this machine.
   for (const local of ['http://127.0.0.1:8080/v1', 'http://localhost:8080/v1', 'http://[::1]:8080/v1']) {
-    assert.equal(suppliersOf([{ ...relay, id: 'local', baseUrl: local }], homes, keys).length, 1, local)
+    assert.equal(suppliersOf([{ ...relay, id: 'local', baseUrl: local }], homes, keys)[0]?.fault, undefined, local)
   }
 })
 
-test('the configuration names each field a connection needs, and connections need a place for their homes', () => {
-  assert.deepEqual(Config({}), { suppliers: [] })
-  const { credential: _credential, ...keyless } = relay
-  assert.throws(() => Config({ suppliers: [keyless] } as never))
-  const host = { oaPaseoAgents: { register: () => () => {} }, credentials: { resolve: () => Promise.resolve(undefined) }, effect: () => {} }
-  const root = process.env.OA_DATA_ROOT
-  delete process.env.OA_DATA_ROOT
-  try {
-    assert.throws(() => { apply(host, Config({ suppliers: [relay] })) }, TypeError)
-    apply(host, Config({ suppliers: [relay], homesDirectory: homes }))
-    assert.ok(statSync(join(homes, 'relay', 'config.toml')).isFile())
-  } finally {
-    if (root !== undefined) process.env.OA_DATA_ROOT = root
-  }
+test('the configuration starts with no connection, and one without a place for its home is set aside', () => {
+  assert.deepEqual(Config({}).suppliers.get(), [])
+  const placeless = connectionsOf(() => [relay], () => { throw new TypeError('no place') }, { resolve: () => Promise.resolve(undefined) })
+  assert.equal(placeless.suppliers[0]?.fault, 'no place')
 })
 
 test('a connection is refused in a project whose settings decide which variables reach the commands Codex runs', async () => {
@@ -129,9 +135,8 @@ test('a connection is refused in a project whose settings decide which variables
 })
 
 test('a model may name the effort a new Session starts with, among those it has', () => {
-  const [model] = relay.models
   const noKeys: KeyStore = { resolve: () => Promise.resolve(undefined) }
-  const withDefault = (defaultStrength: string) => suppliersOf([{ ...relay, models: [{ ...model!, defaultStrength }] }], homes, noKeys)
+  const withDefault = (defaultStrength: string) => suppliersOf([{ ...relay, models: [{ ...fast, defaultStrength }] }], homes, noKeys)
   assert.equal(withDefault('low')[0]?.models[0]?.defaultStrengthId, 'low')
-  assert.throws(() => withDefault('high'), /no effort high for its model fast/u)
+  assert.match(withDefault('high')[0]?.fault ?? '', /no level high for its model fast/u)
 })

@@ -50,6 +50,10 @@
   white-space: nowrap;
 }
 
+.words[data-stacked] small {
+  white-space: normal;
+}
+
 .heading[data-level="list"] h3 {
   font-size: calc(13px + var(--oa-shell-font-delta));
 }

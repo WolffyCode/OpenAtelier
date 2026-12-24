@@ -22,9 +22,9 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用这个包
 
-在 `@openatelier/agent-directory-paseo` 之后加载这个模块，在目录的 agent 配置里列出 `claude-code`，并在 Paseo 运行时里启用 `claude` 提供方。运行时给 Claude Code 单独设了 `CLAUDE_CONFIG_DIR` 时，把同一个目录写进 `configDirectory`。在 `suppliers` 里列出其他兼容 Anthropic 接口的端点：标识、名称、地址、模型，以及密钥在凭据库里的名字。配置里从不写密钥本身。供应商也可以改写 `launch`：另一条能启动 Claude Code 的命令（比如管多个账号的启动器）的绝对路径、放在最前面的 `arguments`，以及这条命令让 Claude Code 使用的 `configDirectory`（绝对路径）。这种供应商不写地址和密钥，因为命令有自己的登录。命令只能由部署配置指定；命令或目录不存在时，加载就报错。
+在 `@openatelier/agent-directory-paseo` 之后加载这个模块，在目录的 agent 配置里列出 `claude-code`，并在 Paseo 运行时里启用 `claude` 提供方。运行时给 Claude Code 单独设了 `CLAUDE_CONFIG_DIR` 时，把同一个目录写进 `configDirectory`。在 `suppliers` 里列出其他兼容 Anthropic 接口的端点：标识、名称、地址、模型，以及密钥在凭据库里的名字。配置里从不写密钥本身。供应商也可以改写 `launch`：另一条能启动 Claude Code 的命令（比如管多个账号的启动器）的路径、放在最前面的 `arguments`、这条命令让 Claude Code 使用的 `configDirectory`，以及另外给它的变量（`environment`），每个写 `value` 或凭据名 `credential`。两个路径写绝对路径或以 `~/` 开头。这种供应商不写地址和密钥，因为命令有自己的登录。地址在本机的可以没有密钥。某个供应商写错了，比如命令或目录不存在，Host 会说出来、不启动它，其余照常。
 
-每个供应商还可以写：每个模型新会话默认的强度（`defaultStrength`）、代替 Anthropic 各系列的模型（`aliases`：`opus`、`sonnet`、`haiku`、`subagent`）、在它上面不许 Claude Code 用的工具（`disallowedTools`）。`defaultSupplier` 指定每个新对话从哪个供应商开始，写 `official` 就是用户自己的账号。不管上次选了什么，也不管这个供应商有没有问题，都从它开始，有问题就显示出来。去掉模块后，已有的 Claude Code 会话仍列在那里，并写明为什么用不了。
+每个供应商还可以写：每个模型新会话默认的强度（`defaultStrength`）、代替 Anthropic 各系列的模型（`aliases`：`opus`、`sonnet`、`haiku`、`fable`、`subagent`）、在它上面不许 Claude Code 用的工具（`disallowedTools`）。`defaultSupplier` 指定每个新对话从哪个供应商开始，写 `official` 就是用户自己的账号。不管上次选了什么，也不管这个供应商有没有问题，都从它开始，有问题就显示出来。供应商写 `enabled: false` 就不再给新对话选，已经用它的对话照常。`official` 对用户自己的账号说同样的事：写了 `enabled: true` 才给选，还可以写明给选哪些模型。模型的 `contextWindow` 在进程启动时作为 `CLAUDE_CODE_MAX_CONTEXT_TOKENS` 交给 Claude Code，Anthropic 自己的模型除外。这些改了不用重新加载就生效，由 [`@openatelier/settings-models`](../settings-models/README.zh.md) 编辑。去掉模块后，已有的 Claude Code 会话仍列在那里，并写明为什么用不了。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

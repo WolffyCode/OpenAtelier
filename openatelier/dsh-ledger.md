@@ -4040,6 +4040,12 @@
 | 1224-about-D4 | `pnpm-lock.yaml` | 新包 @openatelier/settings-about 进锁文件 |
 | 1224-keys-D3 | `pnpm-lock.yaml` | 新包 @openatelier/settings-shortcuts 进锁文件 |
 | 1224-settings-D3 | `pnpm-lock.yaml` | 设置包用主机包、搜索索引和错误类型，不再用底座的通用设置包 |
+| 1224-models-D1 | `apps/desktop-host/package.json` | 桌面宿主依赖模型与 CLI 页的新包 |
+| 1224-models-D1 | `pnpm-lock.yaml` | 模型与 CLI 页的新包 |
+| 1224-models-D1 | `scripts/verify-package-readme-model-experience.ts` | 模型与 CLI 页的包不碰模型输入 |
+| 1224-models-D1 | `tsconfig.base.json` | 加新包 `@openatelier/settings-models` 的源码路径 |
+| 1224-models-D1 | `tsconfig.client.json` | 引新包 `packages/oa/settings-models` |
+| 1224-models-D1 | `tsconfig.host.json` | 引新包 `packages/oa/settings-models` |
 | 1224-market-D1 | `apps/desktop-host/package.json` | 桌面宿主依赖 agent 市场页的新包 |
 | 1224-market-D1 | `pnpm-lock.yaml` | agent 市场页的新包 |
 | 1224-market-D1 | `scripts/verify-package-readme-model-experience.ts` | agent 市场页的包不碰模型输入 |
@@ -4497,6 +4503,9 @@
 | 1224-plugins-D2 | `docs/config-catalog.md` | 重新生成：界面插件页的配置 |
 | 1224-plugins-D2 | `docs/config-catalog.zh.md` | 重新生成：界面插件页的配置 |
 | 1224-plugins-D2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：设置页底行的插槽 |
+| 1224-models-D2 | `docs/config-catalog.md` | 重新生成：agent 的提供方配置 |
+| 1224-models-D2 | `docs/config-catalog.zh.md` | 重新生成：agent 的提供方配置 |
+| 1224-models-D2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：模型与 CLI 页接手后的设置插槽 |
 | 1224-market-D2 | `docs/config-catalog.md` | 重新生成：agent 市场页的配置 |
 | 1224-market-D2 | `docs/config-catalog.zh.md` | 重新生成：agent 市场页的配置 |
 | 1224-market-D2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：agent 市场页接手后的设置插槽 |

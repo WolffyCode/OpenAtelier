@@ -65,7 +65,7 @@ export function dshSource(ctx: Context, binding: SessionBinding, lastListed: Las
     for (const agent of agents.getSnapshot()) {
       if (agent.embedded || agent.availability !== 'ready' || !agent.capabilities.includes('create')) continue
       // Nobody chose this one, so it is one nothing is known to be wrong with.
-      const sound = agent.suppliers.filter(({ status, problem }) => status === 'ready' && problem === undefined)
+      const sound = agent.suppliers.filter(({ status, problem, unlisted }) => status === 'ready' && problem === undefined && !unlisted)
       const cli = agentCli({ ...agent, suppliers: sound }, ctx.agentSessions)
       const ready = cli.suppliers.filter(entry => entry.models.length > 0
         && (!entry.official || cli.login === 'authenticated' || cli.login === 'not-applicable'))

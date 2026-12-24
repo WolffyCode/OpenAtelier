@@ -347,7 +347,7 @@ export class PaseoSessions {
       }
       const snapshot = await loadedProvider(guard, this.agent, input.cwd)
       const { supplier, options } = creationOptions(this.agent, snapshot, input)
-      await this.admit(guard, supplier, input.cwd)
+      await this.admit(guard, supplier, { cwd: input.cwd, model: options.model })
       const config = input.config ?? []
       if (config.length > 0) {
         const switches = await this.options.switches(guard, input.cwd, options.model)
@@ -598,7 +598,7 @@ export class PaseoSessions {
       ...startingIn(modeId), ...chosenIn(this.agent, modeId), [sessionMetadataKey]: proposedId,
       ...supplierMetadata(supplier), ...launchMetadata({ ...resources.carried, directories: [] }),
     }
-    await this.admit(guard, supplier, cwd)
+    await this.admit(guard, supplier, { cwd })
     await this.parts.launches.prepare(guard, { cwd, metadata })
     let taken: AgentSnapshot
     try {
@@ -730,7 +730,7 @@ export class PaseoSessions {
           }
           const supplier = connectionOf(this.agent, now)
           if (supplier) {
-            await supply(guard, supplier, now.cwd)
+            await supply(guard, supplier, now)
           }
           await this.parts.launches.prepare(guard, now)
           await this.enterOwnMode(guard, now, true)
@@ -768,7 +768,7 @@ export class PaseoSessions {
       if (isBusy(found.agent)) {
         throw new ProviderFailure('busy', 'The conversation can only go back between turns')
       }
-      await this.admit(guard, connectionOf(this.agent, found.agent), found.agent.cwd)
+      await this.admit(guard, connectionOf(this.agent, found.agent), found.agent)
       await this.parts.launches.prepare(guard, found.agent)
       const left = found.agent.persistence?.sessionId
       if (scope !== 'files' && left !== undefined) {
@@ -790,12 +790,15 @@ export class PaseoSessions {
   /** The step before a write: the key of a connection other than the agent's own account is in place.
    * @param guard The writing request.
    * @param supplier Connection of the Session, or undefined for the agent's own account.
-   * @param directory Where the Session works.
+   * @param session Where the Session works, and its model.
    */
-  private async admit(guard: Guard<Client>, supplier: PaseoSupplier | undefined, directory: string): Promise<void> {
+  private async admit(
+    guard: Guard<Client>, supplier: PaseoSupplier | undefined,
+    session: { readonly cwd: string; readonly model?: string | null | undefined },
+  ): Promise<void> {
     if (supplier) {
       this.parts.recheck(supplier.id)
-      await supply(guard, supplier, directory)
+      await supply(guard, supplier, session)
     }
   }
 
@@ -806,7 +809,7 @@ export class PaseoSessions {
    * @returns Whether its process was started anew.
    */
   private async makeReady(guard: Guard<Client>, agent: AgentSnapshot): Promise<boolean> {
-    await this.admit(guard, connectionOf(this.agent, agent), agent.cwd)
+    await this.admit(guard, connectionOf(this.agent, agent), agent)
     await this.parts.launches.prepare(guard, agent)
     if (!await this.holdsOldSignIn(guard, agent)) {
       return false
