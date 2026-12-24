@@ -25,6 +25,7 @@
     "apps/desktop-host/tests/**/*.ts",
     "benchmarks/**/*.ts",
     "packages/*/*/tests/**/*.ts",
+    "packages/oa/web-host/*.ts",
     // Compiled by the private Paseo daemon, not into the package.
     "packages/oa/paseo-runtime/plugin/**/*.ts",
     // Vendor suites run under vitest, which never type-checks: these type tests

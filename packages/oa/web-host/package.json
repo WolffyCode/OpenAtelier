@@ -1,0 +1,16 @@
+{
+  "name": "@openatelier/web-host",
+  "version": "0.1.0",
+  "description": "OpenAtelier source Web host",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@deepseek-ai/dsh": "workspace:*",
+    "@deepseek-ai/dsh-app-boot": "workspace:*",
+    "@deepseek-ai/dsh-base": "workspace:*",
+    "@deepseek-ai/dsh-official-bundles": "workspace:*",
+    "@deepseek-ai/dsh-web-app": "workspace:*",
+    "@openatelier/web-deployment": "workspace:~"
+  }
+}
