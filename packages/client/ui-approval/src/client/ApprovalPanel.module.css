@@ -34,15 +34,15 @@
   padding: 10px 16px;
   background: var(--dsw-specific-request-fill);
   color: var(--dsw-specific-request-label);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(18px + var(--oa-shell-font-delta));
 }
 
 .strip > .dot { color: var(--dsw-specific-request-dot); }
 
 .more {
   margin-left: auto;
-  font-size: 12px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
 }
 
 /* The lower edge fades while more follows below it. A box that shows everything has no scroll progress and no fade. */
@@ -83,9 +83,9 @@
 
 .headline {
   color: var(--dsw-alias-label-primary);
-  font-size: 15px;
+  font-size: calc(15px + var(--oa-shell-font-delta));
   font-weight: 500;
-  line-height: 24px;
+  line-height: calc(24px + var(--oa-shell-font-delta));
 }
 
 .heading {
@@ -141,8 +141,8 @@
   overflow-y: auto;
   padding: 24px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
 }
 
 @position-try --dsh-warning-wide-above {
@@ -190,16 +190,16 @@
 .warningTitle {
   margin: 0;
   color: var(--dsw-alias-label-primary);
-  font-size: 15px;
-  line-height: 24px;
+  font-size: calc(15px + var(--oa-shell-font-delta));
+  line-height: calc(24px + var(--oa-shell-font-delta));
   font-weight: 500;
 }
 
 .command {
   color: var(--dsw-alias-label-tertiary);
   font-family: var(--ds-font-family-code);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
   word-break: break-all;
 }
 
@@ -227,7 +227,7 @@
   flex: 0 1 auto;
   min-height: 56px;
   overflow-y: auto;
-  font-size: 13px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
 }
 
 /* A document is what the decision is about and a caution must be read first, so either takes the room above the answers
@@ -254,8 +254,8 @@
   flex: none;
   color: var(--dsw-alias-label-secondary);
   font-family: var(--ds-font-family-code);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(18px + var(--oa-shell-font-delta));
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -270,7 +270,7 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
   text-overflow: ellipsis;
   cursor: pointer;
 }
@@ -289,8 +289,8 @@
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   font: inherit;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -312,7 +312,7 @@
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
   field-sizing: content;
   max-height: 96px;
   resize: none;
@@ -330,8 +330,8 @@
   flex: none;
   min-width: 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
   white-space: nowrap;
 }
 
@@ -384,8 +384,8 @@
   min-width: 0;
   align-items: flex-start;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
 }
 
 .remember > :first-child {
@@ -411,7 +411,7 @@
   align-items: center;
   gap: 12px;
   color: var(--dsw-alias-label-primary);
-  font-size: 16px;
+  font-size: calc(16px + var(--oa-shell-font-delta));
 }
 
 .subject img {
@@ -424,8 +424,8 @@
   overflow-wrap: anywhere;
   white-space: pre-line;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
 }
 
 /* Above the command, and never less than whole: what does not fit is scrolled to. */
@@ -477,8 +477,8 @@
   .command,
   .location,
   .description {
-    font-size: 12px;
-    line-height: 18px;
+    font-size: calc(12px + var(--oa-shell-font-delta));
+    line-height: calc(18px + var(--oa-shell-font-delta));
   }
 
   .commandLine { min-height: 18px; }

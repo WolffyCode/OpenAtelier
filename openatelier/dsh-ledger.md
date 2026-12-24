@@ -8,6 +8,34 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1224-appearance-D3 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-commands/src/client/PopupSelectView.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-conversation/src/client/queue/QueueDock.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-conversation/src/client/skeleton/ContextMeter.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-conversation/src/client/skeleton/HeroShell.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-conversation/src/client/skeleton/InputBar.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-input-trigger/src/client/MenuView.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-model-selection/src/client/ModelSelect.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-permission-presets/src/client/PermissionSelect.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/Button.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/Checkbox.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/ConfigField.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/HoverCard.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/Input.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/Menu.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/MenuGroup.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/Modal.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/Pill.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/RiskConfirmation.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/SearchField.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/SegmentedControl.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/SegmentedTabs.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/ShortcutKeys.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/Tag.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/Toast.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-primitives/src/client/Tooltip.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-user-questions/src/client/PlanReviewPanel.module.css` | 写死的字号改成跟着界面字号走 |
+| 1224-appearance-D3 | `packages/client/ui-user-questions/src/client/QuestionComposer.module.css` | 写死的字号改成跟着界面字号走 |
 | 1224-appearance-D2 | `apps/desktop-host/tests/desktop-bundles.spec.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
 | 1224-appearance-D2 | `apps/web/tests/settings-chrome.e2e.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |
 | 1224-appearance-D2 | `packages/client/ui-layout/src/client/theme-presenter.ts` | 外观设置加界面字号、代码主题、行号、换行；组件能登记自己跟随哪些项、单独设和恢复跟随；旧的字体行和终端字体字号删掉 |

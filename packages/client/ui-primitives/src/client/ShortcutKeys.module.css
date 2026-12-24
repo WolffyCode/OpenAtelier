@@ -4,8 +4,8 @@
   align-items: center;
   gap: 3px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(16px + var(--oa-shell-font-delta));
   white-space: nowrap;
 }
 

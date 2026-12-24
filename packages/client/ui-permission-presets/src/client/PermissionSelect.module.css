@@ -12,8 +12,8 @@
   outline: none;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
   font-weight: 500;
   cursor: pointer;
 }
@@ -69,8 +69,8 @@
 .badge {
   flex: none;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 8px;
-  line-height: 10px;
+  font-size: calc(8px + var(--oa-shell-font-delta));
+  line-height: calc(10px + var(--oa-shell-font-delta));
   font-weight: 500;
   letter-spacing: 0.2px;
 }

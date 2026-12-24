@@ -108,8 +108,8 @@
 
 .copied {
   color: var(--dsw-alias-hovercard-label-primary);
-  font-size: 14px;
-  line-height: 20px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
   text-align: center;
 }
 

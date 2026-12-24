@@ -23,8 +23,8 @@
   padding: 4px 7px 2px;
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: calc(11px + var(--oa-shell-font-delta));
+  line-height: calc(16px + var(--oa-shell-font-delta));
   font-weight: 500;
 }
 

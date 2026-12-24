@@ -8,8 +8,8 @@
   border: none;
   border-radius: var(--dsw-radius-md);
   cursor: pointer;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(22px + var(--oa-shell-font-delta));
   color: var(--dsw-alias-label-primary);
   background: transparent;
   padding: 0 14px;
@@ -27,8 +27,8 @@
 /* Compact controls retain their dimensions across filled and outlined variants. */
 .sm {
   height: 28px;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(18px + var(--oa-shell-font-delta));
   padding: 0 10px;
   border-radius: var(--dsw-radius-sm);
 }

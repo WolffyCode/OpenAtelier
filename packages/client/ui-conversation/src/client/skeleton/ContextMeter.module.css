@@ -62,8 +62,8 @@
   backdrop-filter: var(--dsw-menu-backdrop-filter);
   --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
   box-shadow: var(--dsw-elevation-prominent);
-  font-size: 12px;
-  line-height: 20px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
   color: var(--dsw-alias-label-secondary);
   cursor: default;
   max-width: calc(100vw - 24px);
