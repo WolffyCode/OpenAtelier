@@ -322,7 +322,6 @@ export class ModelsModel {
     if (provider === undefined && providerId !== undefined) return
     this.form = openForm(cli.settings, provider, reportedBy(cli))
     this.refresh()
-    if (this.form.draft.way === 'organization') this.findOrganization(0)
   }
 
   /** The page something is filled in on is gone, and that with it. */
@@ -350,14 +349,11 @@ export class ModelsModel {
   fillOrganization(code: string): void {
     if (this.form === undefined) return
     this.fill(withOrganization(this.form, code))
-    this.findOrganization(TYPING_MS)
+    this.findOrganization()
   }
 
-  /**
-   * Ask where the organization that is filled in is kept, and fill that in where nothing else is.
-   * @param waitMs - how long to wait for the code to be typed to its end.
-   */
-  private findOrganization(waitMs: number): void {
+  /** Ask where the organization whose code was just typed is kept, and fill that in where nothing else is. */
+  private findOrganization(): void {
     const { form } = this
     if (form === undefined) return
     const code = organizationCode(form.draft.organization)
@@ -366,7 +362,7 @@ export class ModelsModel {
     if (code === '') return
     const { promise, resolve } = Promise.withResolvers<void>()
     this.finding = promise
-    this.typing = setTimeout(() => { void this.askForOrganization(form.cliId, code).finally(resolve) }, waitMs)
+    this.typing = setTimeout(() => { void this.askForOrganization(form.cliId, code).finally(resolve) }, TYPING_MS)
   }
 
   private async askForOrganization(cliId: string, code: string): Promise<void> {
@@ -374,9 +370,7 @@ export class ModelsModel {
     const { form } = this
     if (form?.located !== 'asking' || organizationCode(form.draft.organization) !== code) return
     const located: OrganizationPlace = result.ok ? result.value : { kind: 'unsure' }
-    // What is stored may be from before reclaude moved it; only what the user just typed is theirs to put right.
-    const isStored = form.providerId !== undefined && !form.isChanged
-    const isToFill = located.kind === 'found' && (isStored || form.draft.directory.trim() === '')
+    const isToFill = located.kind === 'found' && form.draft.directory.trim() === ''
     this.form = { ...form, located, ...isToFill ? { draft: { ...form.draft, directory: located.directory } } : {} }
     this.form = { ...this.form, issues: toldIssues(this.form) }
     this.refresh()

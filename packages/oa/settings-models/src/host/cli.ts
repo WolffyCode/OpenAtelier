@@ -67,6 +67,11 @@ export interface CliProviders {
    */
   organizationAt?(code: string): Promise<OrganizationPlace>
   /**
+   * @param code - the organization's code.
+   * @returns the folder the CLI last said it keeps it in, without asking it; undefined when it never did.
+   */
+  organizationDirectory?(code: string): string | undefined
+  /**
    * @param id - a provider.
    * @returns the name of its key; undefined for one without.
    */

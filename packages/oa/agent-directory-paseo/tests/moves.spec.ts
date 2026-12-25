@@ -36,7 +36,7 @@ function setup() {
   const report = vi.fn()
   const options = new PaseoOptions(runtime, instance, other, noLaunches)
   const sessions = new PaseoSessions(runtime, instance, other, options, {
-    launches: noLaunches, report, recheck: () => {}, claims: new Map(),
+    launches: noLaunches, report, claims: new Map(),
   })
   return { ...paseo, agent, switched: paseo.calls.switchAgentProvider, report, sessions }
 }

@@ -1,7 +1,7 @@
 /** Connections started by another command than the agent's own, which has a sign-in of its own in a directory of its own. */
 import { accessSync, constants, statSync } from 'node:fs'
 import { userInfo } from 'node:os'
-import { isAbsolute } from 'node:path'
+import { delimiter, isAbsolute, join } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import { type ConnectionConfig, type ConnectionWay, expandedPath, type KeyStore, misconfigured, variablesOf } from './connections.ts'
 
@@ -31,6 +31,17 @@ function isExecutable(command: string): boolean {
     // Missing, or not the user's to run: either way it cannot be started.
     return false
   }
+}
+
+/**
+ * Look for a command the way this process would find it, without starting it.
+ * @param command - its absolute path, or its name.
+ * @returns where it is; undefined when it is not there, or not the user's to run.
+ */
+export function findCommand(command: string): string | undefined {
+  if (command.includes('/')) return isAbsolute(command) && isExecutable(command) ? command : undefined
+  const directories = (process.env.PATH ?? '').split(delimiter).filter(isAbsolute)
+  return directories.map(directory => join(directory, command)).find(isExecutable)
 }
 
 /** How such a connection is started, as far as it is the same for every agent. */

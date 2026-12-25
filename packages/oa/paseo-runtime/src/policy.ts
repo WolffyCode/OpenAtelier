@@ -20,7 +20,7 @@ const builtin = [
  */
 export const standInCommand = '/usr/bin/true'
 
-/** A name of Paseo's for a provider, which is also a command found in the search path. */
+/** A name of Paseo's for a provider. */
 const derivedName = /^[a-z][a-z0-9-]*$/
 
 /** A thinking level a model offers, in Paseo's provider model shape. */
@@ -58,8 +58,8 @@ export interface ProviderModel {
  */
 export interface ProviderSettings {
   /**
-   * For a provider this release does not bring: the one it is a launcher of. It starts the command of its own name, runs as
-   * that one does, and has Sessions of its own.
+   * For a provider this release does not bring: the one it is a launcher of. It runs as that one does, on the command each of
+   * its connections names, and has Sessions of its own.
    */
   readonly extends?: string
   /** Environment of the command, such as an endpoint's address and its token; every value is a string. */
@@ -166,7 +166,7 @@ export function checkedSettings(settings: unknown): ProviderSettings {
 /** @param providers Settings from the deployment by the daemon's provider id.
  * @returns A frozen copy, each checked as `checkedSettings` does.
  * @throws TypeError for a provider this release neither brings nor derives from one it brings, and for a derived one without
- * models: its command would be started to be asked for them, on an account nobody chose.
+ * models: the daemon would start its command to be asked for them.
  */
 export function checkedProviders(providers: Readonly<Record<string, unknown>>): Readonly<Record<string, ProviderSettings>> {
   const checked: Record<string, ProviderSettings> = {}
@@ -220,7 +220,7 @@ export function privateConfig(
 ) {
   const off = { enabled: false }
   const enabled = Object.entries(providers).map(([id, settings]) => {
-    const derived = settings.extends === undefined ? {} : { label: id, command: [id] }
+    const derived = settings.extends === undefined ? {} : { label: id, command: [standInCommand] }
     return [id, { ...settings, ...derived, enabled: true }] as const
   })
   return {

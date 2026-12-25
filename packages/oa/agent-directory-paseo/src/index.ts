@@ -11,10 +11,10 @@ import { OwnAccountSchema, PlaceSchema } from './connections.ts'
 import { agentProvider, newTraffic } from './provider.ts'
 
 export { configured, connectionFields, Connections, isOnThisMachine, expandedPath, misconfigured, variablesOf } from './connections.ts'
-export { signInLine } from './suppliers.ts'
+export { commandLine, signInLine } from './suppliers.ts'
 export { officialSupplier } from './standing.ts'
 export { askCommand, type Question } from './bounded-command.ts'
-export { LaunchSchema, ownCommand, type SupplierLaunch } from './own-command.ts'
+export { findCommand, LaunchSchema, ownCommand, type SupplierLaunch } from './own-command.ts'
 export { type CallFormat, compressedSuffix, isMissing, type LineFinding, readCalls } from './call-log.ts'
 export { pickedFields } from './picked-fields.ts'
 export type {
@@ -24,7 +24,7 @@ export type {
 export type {
   AccountLogin, AgentMode, AppCommand, CommandCheck, KeptSession,
   LastingApproval, OwnAccount, OwnModel, PaseoAgent, PaseoSupplier, PermissionRequest, QuestionAnswer,
-  ReportedCommand, RequestedCommand, SearchScope, SessionRecords, TurnFailure, Widening,
+  RequestedCommand, SearchScope, SessionRecords, TurnFailure, Widening,
 } from './agent.ts'
 
 /** The schema fields of a {@link ConnectionsConfig}; each connection is checked on its own when it is read. */
@@ -90,7 +90,10 @@ export function apply(ctx: Host, config: Config): void {
   }
   ctx.provide(name, {
     register: (agent) => {
-      const place = () => { ctx.oaPaseoRuntime.placeCommand(agent.provider, agent.place?.command) }
+      const place = () => {
+        // One that runs only on connections has its command named by each of them, and the daemon never gets to know it.
+        if (agent.hasOwnAccount !== false) ctx.oaPaseoRuntime.placeCommand(agent.provider, agent.place?.command)
+      }
       place()
       const stop = agent.followSuppliers?.(place)
       const release = ctx.oaProviderRegistry.register(agentProvider(agent, ctx.oaPaseoRuntime, options, report))

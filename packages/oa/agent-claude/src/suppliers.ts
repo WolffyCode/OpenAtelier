@@ -10,8 +10,6 @@ import {
   misconfigured, ownCommand, type SupplierLaunch, variablesOf,
 } from '@openatelier/agent-directory-paseo'
 import { fieldsOf } from '@openatelier/agent-directory/parsing'
-import { checkCommand } from './command-check.ts'
-import { listCommands } from './command-list.ts'
 import {
   addressVariable, aliasVariables, directoryVariable, familyModels, type KeyVariable, keyVariables, type ModelAliases, modePermission,
   modelVariable, takesWindow, windowVariable,
@@ -101,17 +99,15 @@ export type Launched = SupplierConfig & { readonly launch: SupplierLaunch }
  * @returns How it is started.
  */
 export function byCommand(config: Launched, keys: KeyStore, known?: string): ConnectionWay {
-  const { id, launch, aliases } = config
+  const { launch, aliases } = config
   const own = ownCommand(config, launch, keys, { variable: directoryVariable, known })
-  const { directory: configDirectory, places, command: line } = own
+  const { places, command: line } = own
   const environment = async (modelId?: string) => {
     const given = await own.environment()
     return given && { ...given, ...aliasEnvironment(aliases), ...windowEnvironment(config, modelId) }
   }
   return {
     places, command: line, environment, refusalIn: directory => own.refusalIn(directory),
-    check: async shared => checkCommand(id, line, { ...shared, ...await environment() ?? places }, configDirectory),
-    commandsIn: async (directory, signal) => listCommands(line, await environment() ?? places, directory, signal),
   }
 }
 

@@ -1,7 +1,7 @@
 /** What sets Claude Code apart from other agents in the private daemon. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
-import type { AgentId, ModelEntry, SupplierId } from '@openatelier/agent-contracts/public'
+import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
 import { type AgentMode, type Configured, expandedPath, officialSupplier, type PaseoAgent } from '@openatelier/agent-directory-paseo'
 import { callsOf } from './calls.ts'
 import { appCommands, hiddenCommands } from './commands.ts'
@@ -31,10 +31,8 @@ export interface ClaudeIdentity {
   readonly command: string
   /** False for one that only runs on the accounts the user adds. */
   readonly hasOwnAccount: boolean
-  /** What one of those accounts lists. */
-  listedModels?(): readonly ModelEntry[]
-  /** Tells when that changed. It returns what stops it. */
-  followModels?(changed: () => void): () => void
+  /** Whether the command is there, found without starting it, for one that is not to be started to find out. */
+  readonly isInstalled?: () => boolean
 }
 
 const claudeItself: ClaudeIdentity = { id: claudeCodeId, provider: 'claude', label: 'Claude Code', command: 'claude', hasOwnAccount: true }
@@ -93,11 +91,8 @@ export function claudeCode(
     get place() { return offered.place },
     get defaultSupplierId() { return offered.defaultSupplierId },
     newestModelIds,
-    get listedModels() { return identity.listedModels?.() ?? [] },
-    followSuppliers: (changed) => {
-      const stops = [offered.followSuppliers(changed), identity.followModels?.(changed)]
-      return () => { stops.forEach((stop) => { stop?.() }) }
-    },
+    ...identity.isInstalled === undefined ? {} : { isInstalled: identity.isInstalled },
+    followSuppliers: offered.followSuppliers,
     pluginParts,
     mcpTransports: { stdio: true, http: true, sse: true },
     rewinds: ['conversation', 'files'],

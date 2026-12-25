@@ -24,7 +24,9 @@ const freshMs = 5_000
  */
 export type OrganizationAnswer =
   | { readonly kind: 'found'; readonly directory: string }
-  | { readonly kind: 'unknown' | 'revoked' | 'outdated' | 'unsure' }
+  | { readonly kind: 'unknown' }
+  | { readonly kind: 'revoked' }
+  | { readonly kind: 'outdated' | 'unsure' }
 
 /**
  * Write how reclaude is started on an organization; what follows goes to Claude Code as it is.
@@ -34,6 +36,17 @@ export type OrganizationAnswer =
  */
 export function organizationLine(command: string, code: string): readonly [string, ...string[]] {
   return [command, '--org', code, 'cli']
+}
+
+/**
+ * Write how an organization is signed in to, the first time as well as again. That is reclaude's own to do: Claude Code's
+ * `auth login` would sign in to an account beside it.
+ * @param command - the command, a path or its name.
+ * @param code - the organization's code.
+ * @returns the command with its arguments.
+ */
+export function organizationSignIn(command: string, code: string): readonly [string, ...string[]] {
+  return [command, 'login', '--org', code]
 }
 
 /** @param command The command.
@@ -101,7 +114,10 @@ async function answerFor(code: string, said: Awaited<ReturnType<typeof bindingsO
   return { answer: { kind: isRevoked ? 'revoked' : 'unsure' }, directory: undefined }
 }
 
-/** What reclaude said of the organizations, shared by everything on this Host that starts it or reads its files. */
+/**
+ * What reclaude said of the organizations, shared by everything on this Host that starts it or reads its files. It is only asked
+ * for something the user does: filling in a code, asking whether it works, sending a message.
+ */
 class Organizations {
   private readonly asked = new Map<string, { readonly at: number; readonly said: ReturnType<typeof bindingsOf> }>()
   private readonly answers = new Map<string, Known>()
@@ -123,7 +139,8 @@ class Organizations {
     const before = this.answers.get(key)
     const now: Known = { answer, directory: directory ?? before?.directory }
     // Nothing was learned by an answer that did not come, so the one before it still holds.
-    if (answer.kind !== 'unsure' && JSON.stringify(before) !== JSON.stringify(now)) {
+    const isNews = answer.kind !== 'unsure' || before === undefined
+    if (isNews && JSON.stringify(before) !== JSON.stringify(now)) {
       this.answers.set(key, now)
       this.listeners.forEach((listener) => { listener() })
     }

@@ -47,7 +47,7 @@ exit 1
     assert.deepEqual(agents.map(({ id, label, availability, login }) => [id, label, availability, login]), [
       ['claude-code', 'Claude', 'ready', 'signed-out'],
       ['codex', 'Codex', 'ready', 'unknown'],
-      ['reclaude', 'reclaude', 'not-installed', 'unknown'],
+      ['reclaude', 'reclaude', 'not-installed', 'not-applicable'],
     ])
     assert.ok(sandbox.env.OA_DATA_ROOT)
     pid = (JSON.parse(readFileSync(join(sandbox.env.OA_DATA_ROOT, 'paseo/paseo.pid'), 'utf8')) as { pid: number }).pid
