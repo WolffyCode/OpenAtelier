@@ -8,6 +8,7 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1225-models-D5 | `vitest.config.ts` | 单测一律先跑 `openatelier/scripts/test-agent-commands.ts`：按名字启动这台电脑的 claude、codex、reclaude 就报错 |
 | 1225-drop-deepseek-D1 | `.oxlintrc.json` | 卸下来放在一边的代码不查 |
 | 1225-drop-deepseek-D1 | `.oxlintrc.staged.json` | 卸下来放在一边的代码不查 |
 | 1225-drop-deepseek-D1 | `apps/desktop-host/package.json` | 桌面宿主不再依赖内置 DeepSeek agent 的适配包 |
