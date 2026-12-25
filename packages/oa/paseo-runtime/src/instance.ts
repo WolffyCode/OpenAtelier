@@ -73,6 +73,15 @@ export class Instance<C extends Connection> {
    * @param path Its absolute path; undefined to look for it.
    */
   placeCommand(name: string, path: string | undefined): void {
+    if (path !== undefined) {
+      try {
+        this.storage.claim()
+      } catch (error) {
+        if (!(error instanceof IdentityConflict)) throw error
+        // Nothing is put in a home that is not ours. The daemon does not start there either, and that tells why.
+        return
+      }
+    }
     placeCommand(this.storage.home, name, path)
   }
 
