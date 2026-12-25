@@ -560,6 +560,14 @@ describe('QueueDock', () => {
     expect(document.activeElement).toBe(composer)
   })
 
+  it('leaves out what another place shows, and orders the rest among themselves', () => {
+    const { updateQueue, rowOf, order, source, snap } = openStrip()
+    act(() => { source.push({ ...snap, testInbox: { ...snap.testInbox, shownElsewhere: ['a'] } }) })
+    expect(order()).toBe('bc')
+    fireEvent.keyDown(rowOf('c'), { key: 'ArrowUp', altKey: true })
+    expect(updateQueue).toHaveBeenCalledWith('c', { kind: 'move', order: ['b', 'c'], to: 0 })
+  })
+
   it('shows the order of the Host again when the queue changed meanwhile, and sends no more', () => {
     const { updateQueue, rowOf, order, source } = openStrip()
     fireEvent.keyDown(rowOf('c'), { key: 'ArrowUp', altKey: true })

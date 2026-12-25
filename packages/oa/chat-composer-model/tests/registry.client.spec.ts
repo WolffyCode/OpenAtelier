@@ -52,7 +52,7 @@ function setup() {
     agentSessions: { agents, known, signIns,
       seenFrom: (_id: string, entry: { id: string }) => signIns.getSnapshot().get(entry.id) ?? entry,
       sessions: store(new Map()), choices, choose, states: store(new Map()), answered: store(new Map()),
-      offers: store(new Map()),
+      offers: store(new Map()), moves: store(new Map()), planMove: () => {},
       look: () => {},
       lookAgain: () => {},
       onCommand: () => () => {}, limits: async () => undefined,

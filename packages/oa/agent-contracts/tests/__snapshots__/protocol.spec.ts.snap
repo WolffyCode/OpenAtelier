@@ -989,6 +989,7 @@ export type ConversationItem = Pending | {
     kind: 'turn-end';
     reason: ACP.StopReason;
     usage?: TurnUsage;
+    modelId?: string;
 } | {
     kind: 'error';
     code: TurnFailureCode;

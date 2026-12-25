@@ -202,7 +202,7 @@ export const InputBar = memo(function InputBar({
   const awaitsUser = useSessionStatus(statuses =>
     sessionId !== undefined && statuses.get(sessionId)?.pendingInteraction !== undefined)
   // An agent takes a message put into its turn as the answer to what it asks, and the request as refused: it waits.
-  const steeringAvailable = isInterruptible && !awaitsUser
+  const steeringAvailable = isInterruptible && !awaitsUser && input?.queuesOnly !== true
   const canSteerQueue = !locked && !machineBusy && !commandMenuOpen && empty && running && steeringAvailable
     && input.queue.length > 0
 

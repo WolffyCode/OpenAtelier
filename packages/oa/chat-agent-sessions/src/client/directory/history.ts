@@ -128,6 +128,17 @@ export class AgentHistory {
     return this.marks.add(session, { kind: 'rewind', after: last.id, turns: gone.length, withFiles: scope === 'both' }, gone)
   }
 
+  /**
+   * Put the last message of the user into the composer once more; it stays in the conversation as well.
+   * @param session - an open conversation.
+   */
+  async copyLast(session: SessionId): Promise<void> {
+    const last = this.prompts.getSnapshot().get(session)?.at(-1)
+    const images = last === undefined ? [] : await this.filesOf(session, last.images)
+    const binding = this.ctx.sessions.binding(session)
+    if (binding !== undefined && last !== undefined) this.putBack(binding, last.text, images)
+  }
+
   private putBack(binding: SessionBinding, text: string, images: readonly File[]): void {
     const { conversation } = this.ctx
     conversation.input.requestDraftInitialization(binding, { prompt: text, whenDraftExists: 'append' })

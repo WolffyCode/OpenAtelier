@@ -8,6 +8,15 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1225-switch-D3 | `packages/client/ui-conversation/src/client/contract/input.ts` | 输入框可以被告知“接下来发的一律排队” |
+| 1225-switch-D3 | `packages/client/ui-conversation/src/client/input/facade.ts` | 上一条的实现 |
+| 1225-switch-D3 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 被告知以后，回车和按钮都排队，不插话 |
+| 1225-switch-D3 | `packages/client/ui-conversation/tests/draft-attachment-retention.client.spec.ts` | 上面的用例 |
+| 1225-switch-D3 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 上面的用例 |
+| 1225-switch-D2 | `packages/core/agent/src/types.ts` | 待发消息里能标出哪几条由界面别处显示 |
+| 1225-switch-D2 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 排队条不显示标了“别处显示”的那几条，剩下的自己排顺序 |
+| 1225-switch-D2 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 上一条的用例 |
+| 1225-switch-D2 | `packages/client/ui-chat/src/client/index.ts` | 导出“已完成，用时”那一行的组件，OpenAtelier 在前面加上是谁答的 |
 | 1225-pack-D2 | `apps/desktop/tests/prepare-runtime-patches.spec.ts` | 不进包的补丁多了 tsdown 一个 |
 | 1225-pack-D2 | `apps/desktop/scripts/runtime-patch-policy.ts` | tsdown 的补丁只在构建时用，不进桌面包（0326-D1 加补丁时漏了归类） |
 | 1225-pack-D1 | `apps/desktop/scripts/prepare-package-set.ts` | 要打进桌面包的私有包从依赖里读出来，不再手写名单，新加的包不会漏 |

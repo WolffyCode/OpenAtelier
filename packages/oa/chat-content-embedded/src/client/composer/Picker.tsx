@@ -1,12 +1,13 @@
 /** Model segments and the picker. Rows and navigation belong to the card's model. */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { CliMark, Icon } from '@openatelier/ui-brand/client/icons'
 import type { Column, ComposerModel, Picker, Row, Snapshot } from '@openatelier/chat-composer-model'
 import { Switches } from './Switches.tsx'
 import { Links } from './Links.tsx'
 import { usePopup } from './popup.ts'
-import { lockReasonOf, useWords } from './locales.ts'
+import { ComposerHostContext } from './host.ts'
+import { lockReasonOf, tellOfTaker, useWords } from './locales.ts'
 import css from './Picker.module.css'
 import shared from './Composer.module.css'
 
@@ -33,10 +34,26 @@ function namesOf({ official, label, detail }: Row, t: ReturnType<typeof useWords
   return { name: t('official'), detail: t('ownLogin') }
 }
 
+/** What pressing a row does to a conversation that started. */
+function Effect({ picker }: { picker: Picker }) {
+  const t = useWords()
+  const host = useContext(ComposerHostContext)
+  const { applies, handover, signIn } = picker
+  const supplier = picker.rows.supplier.find(row => row.isSelected)
+  if (applies === 'otherSupplier' && supplier !== undefined) {
+    return <footer className={css.footer} data-quiet="">{t('otherSupplier', { name: namesOf(supplier, t).name })}</footer>
+  }
+  if (handover !== undefined) return <footer className={css.footer}>{tellOfTaker('handover.picked', handover, t)}</footer>
+  if (signIn === undefined) return null
+  return <footer className={css.footer}>
+    <span>{t('handover.signInFirst')}</span>
+    <button type="button" className={css.signIn} onClick={() => { host?.takeStep(signIn) }}>{t('step.signIn')}</button>
+  </footer>
+}
+
 function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more: () => void }) {
   const t = useWords()
   const panel = useRef<HTMLDivElement>(null)
-  const supplier = picker.rows.supplier.find(row => row.isSelected)
   const manage = useCallback(() => { model.manage() }, [model])
   const hasMore = snapshot.error !== null || snapshot.switches.some(entry => entry.category !== 'planning')
   useLayoutEffect(() => {
@@ -76,7 +93,7 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
   }, [picker.applies])
   return <MenuSurface role="menu" tabIndex={-1} ref={panel} className={[shared.popover, css.panel].join(' ')}>
     <div className={css.grid}>
-      {columns.map(column => <div key={column}>
+      {columns.map(column => <div key={column} data-column={column}>
         <div className={css.title}>{t(column)}</div>
         <div className={css.choices} data-choices="">
           <div className={css.list} data-list={column}>
@@ -109,10 +126,7 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
       </div>)}
       <Links selection={picker} />
     </div>
-    {picker.applies !== 'draft' && picker.applies !== 'nextTurn' && <footer className={css.footer} data-caution={picker.applies === 'otherSupplier'}>
-      <Icon name={picker.applies === 'otherSupplier' ? 'lucide/shield-alert' : 'lucide/zap'} size={14} />
-      <span>{t(picker.applies, { name: supplier === undefined ? '' : namesOf(supplier, t).name })}</span>
-    </footer>}
+    <Effect picker={picker} />
     <div className={css.ends}>
       <button type="button" className={css.more} data-agent-manage="" onClick={manage}>
         <Icon name="lucide/settings" size={14} />{t('manage')}
@@ -164,7 +178,7 @@ export function PickerPlace({ snapshot, model, children }: Inputs & { children: 
 export function ModelPicker({ snapshot, model }: Inputs) {
   const t = useWords()
   const { picker, chosen, canConfigure } = snapshot
-  const whyLocked = t(lockReasonOf(snapshot))
+  const whyLocked = lockReasonOf(snapshot, t)
   const press = useCallback(() => {
     if (picker) model.close()
     else model.toggle('model')

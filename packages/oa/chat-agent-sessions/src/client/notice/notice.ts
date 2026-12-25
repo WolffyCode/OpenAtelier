@@ -3,6 +3,19 @@ import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
+/** Who goes on with a conversation from a line on, and with how much of it. */
+export interface MoveTold {
+  /** The CLI's icon in the agent catalog. */
+  readonly icon?: string
+  /** Agent and model, before and after. */
+  readonly from: string
+  readonly to: string
+  /** How many entries of the conversation it was given, as text. */
+  readonly itemCount: number
+  /** Older ones were left out. */
+  readonly isShortened: boolean
+}
+
 /** What the agent says. */
 export interface AgentNotice {
   readonly id: string
@@ -15,7 +28,13 @@ export interface AgentNotice {
   /** Long text that opens under the line, such as what a compaction kept. */
   readonly detail?: string
   /** Drawn as a line across the conversation, for what changes from here on. */
-  readonly divider?: 'origin' | 'rewind' | 'model'
+  readonly divider?: 'origin' | 'rewind' | 'model' | 'move' | 'moving'
+  /** For `model`: the icon of the CLI it was with then, in the agent catalog. */
+  readonly icon?: string
+  /** For `move`: who went on from here. */
+  readonly move?: MoveTold
+  /** It came to nothing, so there is nothing to show any more. */
+  readonly isGone?: true
   /** The conversation it is about, which it leads to. */
   readonly opens?: SessionId
 }
@@ -61,7 +80,7 @@ export const noticeDefinition: ConversationNodeDefinition<AgentNotice & { readon
     return notice === undefined ? context.state : { ...notice, seq: context.state.seq }
   },
   buildViewNode: (context) => {
-    if (context.state === undefined) return null
+    if (context.state === undefined || context.state.isGone === true) return null
     const { seq, ...data } = context.state
     return {
       key: context.key, id: context.id, kind: 'agent-notice', target: 'chat', anchorSeq: seq,

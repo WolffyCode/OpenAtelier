@@ -1,6 +1,7 @@
 /** Per-surface browsing, separate from the Session's choice. */
 import { resolvePath, usable, withModel, type Cli, type Recall } from './catalog.ts'
-import type { Choice, Column, Item, Key, Mode, Picker, Row } from './types.ts'
+import type { CliStep } from './hold.ts'
+import type { Choice, Column, HandoverNote, Item, Key, Mode, Picker, Row } from './types.ts'
 
 const COLUMNS: readonly Column[] = ['cli', 'supplier', 'model', 'strength']
 
@@ -15,9 +16,12 @@ export interface Browse {
   recall: Recall
   draft: boolean
   modeChosen?: boolean
-  canCarry: boolean
   /** Whether another CLI can take over a conversation that already started. */
   canSwitch: boolean
+  /** Where the next message takes it already. */
+  staged: Choice | null
+  /** How much its agent left running. */
+  tasks: number
 }
 
 function row(item: Item, selected?: string): Row {
@@ -45,6 +49,53 @@ export function roster(facts: Browse, path: Choice | null) {
   }))
 }
 
+/**
+ * Tell whether somebody else would go on with a started conversation, told what was said before as text.
+ * @param facts - the conversation.
+ * @param choice - what it would run with.
+ * @returns whether it is another CLI or a connection that keeps its conversations elsewhere.
+ */
+export function isHandover(facts: Pick<Browse, 'draft' | 'current' | 'clis'>, choice: Choice): boolean {
+  if (facts.draft || facts.current === null) return false
+  if (choice.cliId !== facts.current.cliId) return true
+  return choice.supplierId !== facts.current.supplierId && resolvePath(facts.clis, choice).supplier?.isElsewhere === true
+}
+
+/** @returns the way to sign in, where a started conversation cannot go before somebody did. */
+function missingSignIn(facts: Browse, choice: Choice): CliStep | undefined {
+  const { cli, supplier } = resolvePath(facts.clis, choice)
+  const isThere = facts.current?.cliId === choice.cliId && facts.current.supplierId === choice.supplierId
+  if (facts.draft || isThere || cli === undefined || supplier?.trouble !== 'signed-out') return undefined
+  const { id, label, icon } = cli
+  return {
+    cli: { id, label, ...icon === undefined ? {} : { icon } }, step: 'signIn', supplierId: supplier.id,
+    ...supplier.signIn === undefined ? {} : { signIn: supplier.signIn },
+  }
+}
+
+const levels: readonly Mode['level'][] = ['ask-always', 'ask-beyond-workspace', 'reviewed', 'never-ask']
+
+function modeOf(facts: Pick<Browse, 'clis'>, choice: Choice | null): Mode | undefined {
+  return resolvePath(facts.clis, choice).cli?.modes.find(({ id }) => id === choice?.modeId)
+}
+
+/**
+ * Say what the user has to know before somebody else goes on.
+ * @param facts - the conversation.
+ * @param choice - what it goes on with.
+ * @returns who that is, and what is lost or different.
+ */
+export function handoverNote(facts: Browse, choice: Choice): HandoverNote {
+  const { cli, supplier } = resolvePath(facts.clis, choice)
+  const isOtherCli = choice.cliId !== facts.current?.cliId
+  const [before, after] = [modeOf(facts, facts.current), modeOf(facts, choice)]
+  const isStricter = before?.level !== undefined && after?.level !== undefined && levels.indexOf(after.level) < levels.indexOf(before.level)
+  return {
+    name: (isOtherCli ? cli?.label : supplier?.label) ?? choice.cliId, isOfficial: !isOtherCli && supplier?.official === true,
+    ...cli?.icon === undefined ? {} : { icon: cli.icon }, tasks: facts.tasks, ...isStricter ? { stricterMode: after.label } : {},
+  }
+}
+
 function visibleSuppliers(cli: Cli, { current }: Browse) {
   return cli.suppliers.filter(({ id, isUnlisted }) => !isUnlisted || (current?.cliId === cli.id && current.supplierId === id))
 }
@@ -66,27 +117,37 @@ export function pickerOf(cursor: Cursor, facts: Browse): Picker {
   const active = facts.current
   const sameCli = active?.cliId === path.cliId
   const sameSupplier = sameCli && active.supplierId === path.supplierId
+  const signIn = missingSignIn(facts, path)
+  /** Told with the CLI, which is what the user looks for, and not once more with its own account. */
+  const isToldAbove = (entry: Cli['suppliers'][number]): boolean => !facts.draft && !sameCli && entry.official && entry.trouble === 'signed-out'
   const rows = {
-    cli: roster(facts, path),
+    cli: roster(facts, path).map((entry) => {
+      const account = facts.clis.find(({ id }) => id === entry.id)?.suppliers.find(({ official }) => official)
+      const isMissing = !facts.draft && entry.id !== active?.cliId && !entry.isDisabled && account?.trouble === 'signed-out'
+      return isMissing ? { ...entry, trouble: account.trouble } : entry
+    }),
     supplier: visible.map(entry => ({
       ...row(entry, path.supplierId), official: entry.official,
       ...entry.id === cli?.defaultSupplierId ? { isDefault: true as const } : {},
-      ...entry.trouble === undefined ? {} : { trouble: entry.trouble },
+      ...entry.trouble === undefined || isToldAbove(entry) ? {} : { trouble: entry.trouble },
     })),
     model: (supplier?.models ?? []).map(item => ({
-      ...row(item, path.modelId), ...item.contextWindow === undefined ? {} : { contextWindow: item.contextWindow },
+      ...row(item, signIn ? undefined : path.modelId), ...item.contextWindow === undefined ? {} : { contextWindow: item.contextWindow },
+      isDisabled: signIn !== undefined,
     })),
-    strength: (model?.strengths ?? []).map(item => row(item, path.strengthId)),
+    strength: (model?.strengths ?? []).map(item => ({
+      ...row(item, signIn ? undefined : path.strengthId), isDisabled: signIn !== undefined,
+    })),
   }
   let applies: Picker['applies'] = 'draft'
-  if (!facts.draft) {
-    applies = facts.canCarry ? 'switch' : 'switchWithoutContext'
-    if (sameCli) applies = sameSupplier ? 'nextTurn' : 'otherSupplier'
+  if (!facts.draft) applies = sameSupplier ? 'nextTurn' : 'otherSupplier'
+  if (isHandover(facts, path)) applies = 'handover'
+  if (signIn !== undefined) applies = 'signIn'
+  return {
+    ...cursor, path, rows, applies, ...signIn === undefined ? {} : { signIn },
+    ...applies === 'handover' ? { handover: handoverNote(facts, path) } : {},
   }
-  return { ...cursor, path, rows, applies }
 }
-
-const levels: readonly Mode['level'][] = ['ask-always', 'ask-beyond-workspace', 'reviewed', 'never-ask']
 
 /**
  * Resolve permission from the conversation, including when a picker outlives a mode change.
@@ -165,7 +226,9 @@ export function pickRow(picker: Picker, target: { column: Column; id: string }, 
     const next = beside(at, 1, facts)
     return { cursor: next.column === 'strength' ? next : null, commit: path }
   }
-  return { cursor: at }
+  // Nothing happens before the next message, so who goes on is settled with the first press. Back with the one it is with, it stays.
+  const isBack = facts.staged !== null && path.cliId === facts.current?.cliId && path.supplierId === facts.current.supplierId
+  return { cursor: at, ...isHandover(facts, path) || isBack ? { commit: path } : {} }
 }
 
 /**

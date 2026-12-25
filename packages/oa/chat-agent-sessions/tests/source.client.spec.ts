@@ -31,7 +31,7 @@ const inputs: AgentInputs = { prompt: { image: true }, images: { mediaTypes: ['i
 function setup() {
   const scope = scopeWith({})
   const pending = vi.fn()
-  const sessions = new AgentSessions(scope.ctx, hostId, pending, translate, () => ({ inputs }) as AgentEntry)
+  const sessions = new AgentSessions(scope.ctx, hostId, pending, translate, () => ({ inputs, suppliers: [] as AgentEntry['suppliers'] }) as AgentEntry, (_id, agent) => agent)
   return { ...scope, pending, sessions }
 }
 
@@ -203,7 +203,10 @@ it('starts a new conversation on the connection the Host sets, and like the one 
     suppliers: availability !== 'ready' ? [] : [{ id: workId, label: 'Work', official: false, status: 'ready', models: [model], defaultModelId: 'opus' }],
   })
   const startingWith = (defaults: AgentEntry['defaults'] | undefined, availability: AgentEntry['availability'] = 'ready') => {
-    const sessions = new AgentSessions(scopeWith({}).ctx, hostId, vi.fn(), translate, () => defaults && agent(defaults, availability))
+    const { ctx } = scopeWith({})
+    const sessions = new AgentSessions(
+      ctx, hostId, vi.fn(), translate, () => defaults && agent(defaults, availability), (_id, known) => known,
+    )
     sessions.update([entryOf(['send'], { supplierId: relayId, modelId: 'glm', modeId: 'plan' })])
     return [sessions.startingSettingsOf(sessionId), sessions.settingsOf(sessionId)]
   }

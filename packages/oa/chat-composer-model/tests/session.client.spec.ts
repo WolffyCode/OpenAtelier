@@ -150,29 +150,21 @@ it('keeps all models in the keyboard list and ignores composition', () => {
   expect(view.getSnapshot().picker).toBeNull()
 })
 
-it('skips disabled runtimes and lets the user cancel a staged switch', () => {
+it('skips disabled runtimes', () => {
   const { view, configure } = setup()
   view.toggle('cli')
   view.pick('cli', 'offline')
   expect(view.getSnapshot().picker?.column).toBe('cli')
   view.pickerKey({ key: 'ArrowDown' })
   expect(view.getSnapshot().picker?.path.cliId).toBe('other')
-  expect(view.getSnapshot().picker?.applies).toBe('switchWithoutContext')
-  view.pick('model', 'a')
-  expect(view.getSnapshot().staged?.cliId).toBe('other')
-  expect(view.getSnapshot().current).toEqual(initial)
-  view.cancelSwitch()
-  expect(view.getSnapshot().staged).toBeNull()
-  view.toggle('cli')
-  view.pick('cli', 'other')
-  view.pick('model', 'b')
-  expect(view.getSnapshot().staged?.modelId).toBe('b')
   expect(configure).not.toHaveBeenCalled()
 })
 
 it('locks a started session without configure and requires acknowledgement for dangerous modes', () => {
   const { view, facts, configure, update } = setup()
   facts.clis = [{ ...local, capabilities: [] }]
+  facts.canSwitch = false
+  update()
   view.toggle('model')
   expect(view.getSnapshot().picker).toBeNull()
   view.selectMode('full', true)
@@ -243,8 +235,7 @@ it('falls back only to a stricter level and blocks a switch with no safe choice'
   facts.clis = [facts.clis[0]!, { ...other, modes: [full, cautious], defaultModeId: 'full' }]
   update()
   view.pick('cli', 'other')
-  view.pick('model', 'a')
-  expect(view.getSnapshot().staged?.modeId).toBe('ask')
+  expect(view.getSnapshot().picker?.path).toMatchObject({ cliId: 'other', modeId: 'ask' })
 })
 
 it('lets a conversation leave a connection that is gone for another of its CLI', () => {

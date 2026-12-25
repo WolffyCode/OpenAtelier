@@ -16,22 +16,31 @@ import type { MessageId as StripItemId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import { RemoteError, remoteErrorOf, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { AgentEntry, AgentId, AgentInputs, Capability, CommandsQuery, HostId, ItemId, MessageId, Pending, QueuedMessage, Row, SessionEntry, SessionRef, Task, TurnUsage } from '@openatelier/agent-contracts/public'
+import type {
+  AgentEntry, AgentId, AgentInputs, Capability, CommandsQuery, ConfigOption, Destination, HostId, ItemId, MessageId, Pending,
+  QueuedMessage, Row, Seat, SessionEntry, SessionRef, Task, TurnUsage,
+} from '@openatelier/agent-contracts/public'
 import { toOaSessionId, toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { AgentCommands, type Speaker } from './directory/commands.ts'
 import { AgentDeliveries } from './directory/deliveries.ts'
 import { AgentHistory } from './directory/history.ts'
 import { imageLimitsOf, refusalOf } from './directory/images.ts'
 import { ConversationMarks, type Mark } from './directory/marks.ts'
+import { PlannedMoves } from './directory/moves.ts'
 import { AgentQueue, inboxOf, whenBusyOf } from './directory/queue.ts'
 import { AgentReading } from './directory/reading.ts'
 import { AgentStates } from './directory/states.ts'
+import { isSignedOut } from './directory/signed-out.ts'
 import { explained, type Translate } from './errors.ts'
 import { AgentTasks, isTaskSession } from './tasks/tasks.ts'
 import type { AgentChoice } from './service.ts'
+import { modelName } from './turns/model-name.ts'
 import { AgentChanges } from './transcript/turn-changes.ts'
+import { messageContent } from './transcript/message.ts'
+import { interleaved, Signals } from './transcript/signals.ts'
 import {
-  earlierTurns, FIRST_WINDOW, RowTranscript, type AnsweredTurn, type TranscriptChange, type TranscriptContext, type TranscriptStart,
+  earlierTurns, FIRST_WINDOW, RowTranscript, seatBefore, type AnsweredTurn, type TranscriptChange, type TranscriptContext,
+  type TranscriptStart,
 } from './transcript/transcript.ts'
 
 /** Answers for the commands of a blank conversation an agent of the directory will start. */
@@ -72,6 +81,8 @@ interface ConversationWindow {
   start: TranscriptStart
   hasEarlier: boolean
   oldest: ItemId | undefined
+  /** Who the conversation was with where the window begins. */
+  seat: Seat | undefined
 }
 
 function oldestOf(rows: readonly Row[]): ItemId | undefined {
@@ -88,6 +99,17 @@ const BASE64_BYTES = 3
 /** Decoded length of base64 content. */
 function bytesOf(data: string): number {
   return Math.floor(data.length / BASE64_CHARACTERS * BASE64_BYTES) - (/=*$/u.exec(data)?.[0].length ?? 0)
+}
+
+/** What this window did with a conversation. `changed`: it goes on with another connection from here. */
+type WindowSignal = 'moving' | 'stayed' | 'changed'
+
+/** A refusal the composer has words of its own for; one without a message is not told twice. */
+const SAID_ELSEWHERE: RemoteResult<never> = { ok: false, error: new RemoteError('session/source-refused', '', {}) }
+
+/** Chinese has no spaces around a Chinese name, which the words leave for a Latin one. */
+function closedUp(words: string): string {
+  return words.replaceAll(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu, '')
 }
 
 function unsupported(): RemoteResult<never> {
@@ -120,6 +142,14 @@ export class AgentSessions implements SessionSource {
   readonly answered = createSnapshotStore<ReadonlyMap<SessionId, AnsweredTurn>>(new Map())
   /** What turns used, by the reply that closed each. */
   readonly usages = createSnapshotStore<ReadonlyMap<string, TurnUsage>>(new Map())
+  /** Who answered each turn of the open conversations, by its number. */
+  readonly authors = createSnapshotStore<ReadonlyMap<SessionId, ReadonlyMap<number, Seat>>>(new Map())
+  /** Where the next message of each conversation takes it. */
+  readonly moves: PlannedMoves
+  /** Tells the open transcript of a conversation what this window does with it. */
+  private readonly signals = new Map<SessionId, Signals<WindowSignal>>()
+  /** Waiting messages that were brought back already, or could not be, after they did not take their conversation away. */
+  private readonly returned = new Set<MessageId>()
   readonly reading: AgentReading
   /** The user's messages, and going back to one. */
   readonly history: AgentHistory
@@ -134,14 +164,24 @@ export class AgentSessions implements SessionSource {
    * @param publishPending - receives the open requests of each followed conversation.
    * @param translate - copy of this package.
    * @param agentOf - an agent of the catalog, undefined for one it does not list.
+   * @param seenFrom - tells of an agent what holds where a conversation works.
    */
   constructor(
     private readonly ctx: Context, private readonly hostId: HostId, private readonly publishPending: PendingSink,
     private readonly translate: Translate, private readonly agentOf: (agent: AgentId) => AgentEntry | undefined,
+    private readonly seenFrom: (session: SessionId, agent: AgentEntry) => AgentEntry,
   ) {
     const refOf = (id: SessionId): SessionRef => this.refOf(id)
     this.deliveries = new AgentDeliveries(ctx, refOf, translate)
     this.states = new AgentStates(ctx, refOf, translate)
+    this.moves = new PlannedMoves({
+      entryOf: id => this.entries.getSnapshot().get(id), states: () => this.states.current.getSnapshot(),
+      isSignedOut: (id, { agentId, supplierId }) => {
+        const agent = this.agentOf(agentId)
+        return agent !== undefined && isSignedOut(this.seenFrom(id, agent), supplierId)
+      },
+    })
+    this.moves.current.subscribe(() => { this.tellMoves() })
     this.reading = new AgentReading(ctx, refOf)
     this.history = new AgentHistory(ctx, refOf, translate, this.marks)
     this.tasks = new AgentTasks(ctx, refOf, translate)
@@ -249,6 +289,7 @@ export class AgentSessions implements SessionSource {
     this.grants.set(new Map([...entries].map(([id, { actions }]) =>
       [id, new Set(actions.flatMap(action => ENDPOINTS[action] ?? []))])))
     this.rows.set([...entries].map(([id, entry]) => this.rowOf(id, entry)))
+    this.moves.refresh()
   }
 
   /** The Session's row, the same object until something in it changed. */
@@ -291,6 +332,8 @@ export class AgentSessions implements SessionSource {
     take()
     const isRowChanged = now()?.queue !== before?.queue || now()?.tasks !== before?.tasks || isTaskSession(sessionId)
     if (isRowChanged) this.publish()
+    else this.moves.refresh()
+    this.bringBack(sessionId)
     if (now()?.commands !== before?.commands) this.commands.changed(sessionId)
   }
 
@@ -342,18 +385,28 @@ export class AgentSessions implements SessionSource {
       const text = content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
       const attachments = content.flatMap(part => part.type === 'image' ? [{ type: part.type, data: part.data, mimeType: part.mediaType }] : [])
       const entry = this.entries.getSnapshot().get(sessionId)
-      const inputs = entry === undefined ? undefined : this.inputsOf(entry.agentId)
+      const to = this.moves.leave(sessionId)
+      // The composer says why, with what can be done about it.
+      if (to === 'failed') return SAID_ELSEWHERE
+      const taker = to?.agentId ?? entry?.agentId
+      const inputs = taker === undefined ? undefined : this.inputsOf(taker)
       const images = attachments.map(({ data, mimeType }) => ({ mediaType: mimeType, bytes: bytesOf(data) }))
       const refusal = refusalOf(images, inputs, this.translate)
-      if (refusal !== undefined) return { ok: false, error: new RemoteError('session/source-refused', refusal, {}) }
-      const whenBusy = whenBusyOf(entry, mode)
-      const sent = this.deliveries.send(sessionId, requestId, { text, attachments, whenBusy }, signal).then((result) => {
+      if (refusal !== undefined) {
+        if (to !== undefined) this.moves.plan(sessionId, to)
+        return { ok: false, error: new RemoteError('session/source-refused', refusal, {}) }
+      }
+      // It never cuts into the turn of an agent the conversation is about to leave.
+      const isLeaving = to !== undefined || this.moves.waitingIn(sessionId) !== undefined
+      const whenBusy = isLeaving ? 'queue' : whenBusyOf(entry, mode)
+      const sent = this.deliveries.send(sessionId, requestId, { text, attachments, whenBusy, to }, signal).then((result) => {
         if (result.ok) this.requests.set(result.value, requestId)
         return result
       })
       this.sending.set(sessionId, sent)
       try {
         const result = await sent
+        if (to !== undefined && this.settleMove(sessionId, to, result)) return SAID_ELSEWHERE
         return result.ok ? { ok: true, value: { accepted: true } } : result
       } finally {
         if (this.sending.get(sessionId) === sent) this.sending.delete(sessionId)
@@ -385,6 +438,96 @@ export class AgentSessions implements SessionSource {
       const { data, mimeType } = result.value
       return { ok: true, value: { data, attachment: { ...attachment, mediaType: mimeType as ImageMediaType, bytes: bytesOf(data) } } }
     },
+  }
+
+  /**
+   * Take in what became of a message that was to take its conversation somewhere.
+   * @returns whether the composer says that it did not.
+   */
+  private settleMove(session: SessionId, to: Destination, result: RemoteResult<MessageId>): boolean {
+    if (result.ok) {
+      this.moves.arrive(session)
+      return false
+    }
+    const code: string | undefined = remoteErrorOf(result.error.cause)?.code
+    if (code === 'oa/not-switched') {
+      this.moves.fail(session, to, result.error.message)
+      return true
+    }
+    // Whether it moved shows in the list. If it did not, the next try takes it there.
+    this.moves.plan(session, to)
+    return false
+  }
+
+  /**
+   * Have the open conversations show which of them are on their way to somebody else, and their composers send nothing into a turn
+   * of an agent that is about to be left.
+   */
+  private tellMoves(): void {
+    const moves = this.moves.current.getSnapshot()
+    for (const [session, signals] of this.signals) {
+      const phase = moves.get(session)?.phase
+      const isRunning = this.states.current.getSnapshot().get(session)?.turn != null
+      signals.push(phase === 'leaving' && !isRunning ? 'moving' : 'stayed')
+      const binding = this.ctx.sessions.binding(session)
+      if (binding !== undefined) this.ctx.conversation.input.for(binding.ctx).setQueuesOnly(phase !== undefined && phase !== 'failed')
+    }
+  }
+
+  /** See `AgentSessionsService.changeWaiting`. */
+  async changeWaiting(session: SessionId, how: 'edit' | 'stay' | 'remove'): Promise<void> {
+    const waiting = this.moves.waitingIn(session)
+    if (waiting === undefined) return
+    const { messageId, to } = waiting
+    this.returned.add(messageId)
+    if (how === 'remove') await this.queue.update(session, brandString<StripItemId>(messageId), { kind: 'remove' })
+    else if (!await this.takeBack(session, messageId)) return
+    this.moves.plan(session, how === 'stay' ? undefined : to)
+  }
+
+  /** Put a waiting message back into the composer, which has to be empty. */
+  private async takeBack(session: SessionId, messageId: MessageId): Promise<boolean> {
+    const binding = this.ctx.sessions.binding(session)
+    const message = this.states.current.getSnapshot().get(session)?.queue?.find(waiting => waiting.messageId === messageId)
+    if (binding === undefined || message === undefined) return false
+    const outcome = await this.ctx.conversation.takeBackQueued(binding, {
+      id: brandString<StripItemId>(messageId), role: 'user', content: messageContent(message.prompt), source: { kind: 'user' },
+    })
+    return outcome === 'taken' || outcome === 'unconfirmed'
+  }
+
+  /** A message that waited and did not take its conversation away, or was held back, goes back into the composer once it is empty. */
+  private bringBack(session: SessionId): void {
+    const move = this.moves.current.getSnapshot().get(session)
+    if (move?.waiting === undefined || (move.phase !== 'failed' && move.phase !== 'chosen') || this.returned.has(move.waiting)) return
+    const binding = this.ctx.sessions.binding(session)
+    if (binding === undefined) return
+    const { draft, attachmentIds, phase } = this.ctx.conversation.input.for(binding.ctx).state.getSnapshot()
+    if (phase !== 'plain' || draft.trim() !== '' || attachmentIds.length > 0) return
+    this.returned.add(move.waiting)
+    this.takeBack(session, move.waiting).then((isBack) => {
+      if (!isBack) return
+      if (move.phase === 'failed') this.moves.fail(session, move.to)
+      else this.moves.plan(session, move.to)
+    }, (error: unknown) => { console.warn('[agent-sessions] a waiting message was not brought back', error) })
+  }
+
+  /** Who a conversation was with before the one it is with now; undefined for one that never moved. */
+  formerOf(entry: SessionEntry | undefined): { readonly seat: Seat; readonly name: string } | undefined {
+    const [former, now] = entry?.segments?.slice(-2) ?? []
+    if (entry === undefined || former === undefined || now === undefined) return undefined
+    const supplierId = former.suppliers.at(-1)?.supplierId
+    const seat: Seat = { agentId: former.agentId, ...supplierId && { supplierId }, ...former.modelId && { modelId: former.modelId } }
+    return { seat, name: this.nameOf(now.agentId, seat) }
+  }
+
+  /** Have the last message once more in the composer, for the one the conversation was with before. Nothing is sent. */
+  async goBack(session: SessionId): Promise<void> {
+    const seat = this.formerOf(this.entries.getSnapshot().get(session))?.seat
+    if (seat?.supplierId === undefined || seat.modelId === undefined) return
+    const { agentId, supplierId, modelId } = seat
+    await this.history.copyLast(session)
+    this.moves.plan(session, { agentId, supplierId, modelId })
   }
 
   /** Have the first waiting message go out now, after the turn it waited for was stopped. */
@@ -435,6 +578,13 @@ export class AgentSessions implements SessionSource {
       now: () => Date.now(),
       changed: (seq, turn, changes) => { this.changes.record(sessionId, seq, { turn, cwd: entry?.cwd ?? '', changes }) },
       origin: this.originOf(entry),
+      moved: ({ from, to, itemCount, isShortened }) => {
+        const icon = to && this.iconOf(to.agentId)
+        const move = { ...icon === undefined ? {} : { icon }, from: this.seatName(from), to: this.seatName(to), itemCount, isShortened }
+        return { title: this.moveTitle(from, to), move }
+      },
+      iconOf: agent => this.iconOf(agent),
+      moving: () => ({ title: closedUp(this.translate('move.leaving', { name: this.takerName(sessionId) })) }),
       changesAfter: message => this.marks.after(sessionId, message).map(mark => this.saidOf(mark)),
       isTask: isTaskSession(sessionId),
       childUpdate: (child, status) => {
@@ -466,6 +616,37 @@ export class AgentSessions implements SessionSource {
     }
   }
 
+  private iconOf(id: AgentId): string | undefined {
+    const agent = this.agentOf(id)
+    return agent?.icon ?? agent?.id
+  }
+
+  /** An agent and its model as the user knows them. */
+  private seatName(seat: Seat | undefined): string {
+    if (seat === undefined) return ''
+    const agent = this.agentOf(seat.agentId)
+    return [agent?.label ?? seat.agentId, modelName(agent, seat.modelId)].filter(Boolean).join(' ')
+  }
+
+  /** Who a conversation goes to: another agent, or another connection of its own. */
+  private nameOf(from: AgentId | undefined, to: Seat | undefined): string {
+    const agent = to && this.agentOf(to.agentId)
+    if (to === undefined || to.agentId !== from) return agent?.label ?? ''
+    const supplier = agent?.suppliers.find(({ id }) => id === to.supplierId)
+    if (supplier?.official === true) return this.translate('move.official')
+    return supplier?.label ?? (to.supplierId && agent?.formerSuppliers?.[to.supplierId]) ?? ''
+  }
+
+  private moveTitle(from: Seat | undefined, to: Seat | undefined): string {
+    const key = to !== undefined && from?.agentId === to.agentId ? 'move.byConnection' : 'move.byAgent'
+    return closedUp(this.translate(key, { name: this.nameOf(from?.agentId, to) }))
+  }
+
+  private takerName(session: SessionId): string {
+    const to = this.moves.current.getSnapshot().get(session)?.to
+    return this.nameOf(this.entries.getSnapshot().get(session)?.agentId, to)
+  }
+
   private saidOf(mark: Mark): ReturnType<TranscriptContext['changesAfter']>[number] {
     if (mark.kind === 'model') return { divider: 'model', title: this.translate('change.model', { model: mark.model }) }
     const title = this.translate(mark.withFiles ? 'change.rewindFiles' : 'change.rewind', { turns: String(mark.turns) })
@@ -480,15 +661,26 @@ export class AgentSessions implements SessionSource {
     }
     const before = modelOf()
     const last = this.history.prompts.getSnapshot().get(session)?.at(-1)
-    const chosen = before?.options.find(({ value }) => value === choice.modelId)
-    const isAnother = chosen !== undefined && chosen.value !== before?.currentValue
-    const unmark = isAnother && last !== undefined
-      ? this.marks.add(session, { kind: 'model', after: last.id, model: chosen.name }) : undefined
+    const name = this.changedName(session, choice, before)
+    const unmark = name === undefined || last === undefined ? undefined : this.marks.add(session, { kind: 'model', after: last.id, model: name })
+    const isOnAnother = choice.supplierId !== undefined && choice.supplierId !== this.entries.getSnapshot().get(session)?.supplierId
     try {
       await this.states.configure(session, choice)
     } finally {
       if (modelOf()?.currentValue !== choice.modelId) unmark?.()
     }
+    if (isOnAnother) this.signals.get(session)?.push('changed')
+  }
+
+  /** What a conversation goes on with from here: another model, or the same one on another connection. */
+  private changedName(
+    session: SessionId, { agentId, supplierId, modelId }: AgentChoice, before: Extract<ConfigOption, { type: 'select' }> | undefined,
+  ): string | undefined {
+    if (modelId !== undefined && modelId !== before?.currentValue) {
+      return before?.options.find(({ value }) => value === modelId)?.name ?? modelName(this.agentOf(agentId), modelId)
+    }
+    const isOnAnother = supplierId !== undefined && supplierId !== this.entries.getSnapshot().get(session)?.supplierId
+    return isOnAnother ? this.nameOf(agentId, { agentId, supplierId }) : undefined
   }
 
   /** The line below the first message of a conversation that goes on from another one. */
@@ -510,9 +702,11 @@ export class AgentSessions implements SessionSource {
     if (!result.ok) return this.refused(result.error)
     const { rows, hasEarlier } = result.value
     this.history.take(sessionId, rows)
-    const { events, start, usages } = earlierTurns(this.contextOf(sessionId), rows, window.start, !hasEarlier)
+    const seat = seatBefore(rows, window.seat)
+    const { events, start, usages, authors } = earlierTurns({ ...this.contextOf(sessionId), seat }, rows, window.start, !hasEarlier)
     this.takeUsages(usages)
-    Object.assign(window, { start, hasEarlier, oldest: oldestOf(rows) ?? window.oldest })
+    this.takeAuthors(sessionId, authors)
+    Object.assign(window, { start, hasEarlier, oldest: oldestOf(rows) ?? window.oldest, seat })
     return { ok: true, value: { records: events.map(recordOf), hasMore: hasEarlier } }
   }
 
@@ -521,10 +715,19 @@ export class AgentSessions implements SessionSource {
     const task = this.tasks.opened.getSnapshot().get(sessionId)
     const { oaConversation } = this.ctx.remote
     let transcript: RowTranscript | undefined
+    const signals = new Signals<WindowSignal>()
+    this.signals.set(sessionId, signals)
     this.deliveries.opened(sessionId)
     try {
       const frames = task === undefined ? oaConversation.follow(ref, {}, signal) : oaConversation.followTask(ref, task.taskId, {}, signal)
-      for await (const frame of frames) {
+      for await (const told of interleaved(frames, signals)) {
+        if ('signal' in told) {
+          if (transcript === undefined) continue
+          const { signal: what } = told
+          yield* this.tell(sessionId, what === 'changed' ? transcript.changed() : transcript.moving(what === 'moving'))
+          continue
+        }
+        const { frame } = told
         // Rows are told only once every message sent from here is known by its request.
         await this.sending.get(sessionId)?.catch(() => undefined)
         switch (frame.kind) {
@@ -535,14 +738,18 @@ export class AgentSessions implements SessionSource {
             const next = (this.windows.get(sessionId)?.cursor ?? -1) + 1
             // DSH takes a window without events only where a log begins; any other one leaves room for earlier turns.
             const start = { ...FIRST_WINDOW, seq: rows.length === 0 ? next : Math.max(next, FIRST_WINDOW.seq) }
-            transcript = new RowTranscript(this.contextOf(sessionId), start, !hasEarlier)
+            const { agentId, supplierId, modelId } = this.entries.getSnapshot().get(sessionId) ?? {}
+            const now: Seat | undefined = agentId && { agentId, ...supplierId && { supplierId }, ...modelId && { modelId } }
+            const seat = seatBefore(rows, now)
+            transcript = new RowTranscript({ ...this.contextOf(sessionId), seat }, start, !hasEarlier)
             const { events, cursor, assistantStream } = transcript.open(frame.page)
-            this.windows.set(sessionId, { cursor, start, hasEarlier, oldest: oldestOf(rows) })
+            this.windows.set(sessionId, { cursor, start, hasEarlier, oldest: oldestOf(rows), seat })
             this.publishPending(sessionId, ref, frame.page.pending)
             this.takeState(sessionId, () => { this.states.set(sessionId, frame.page.state) })
             this.takePlan(sessionId, rows)
             this.takeAnswered(sessionId, transcript.answeredTurn)
             this.takeUsages(transcript.usages)
+            this.takeAuthors(sessionId, transcript.authors, true)
             this.history.take(sessionId, rows, true)
             yield {
               type: 'snapshot', cursor, assistantStream, hasMore: hasEarlier,
@@ -559,6 +766,7 @@ export class AgentSessions implements SessionSource {
             if (transcript !== undefined) {
               const change = transcript.upsert(frame.row)
               this.takeUsages(transcript.usages)
+              this.takeAuthors(sessionId, transcript.authors)
               this.takeAnswered(sessionId, transcript.answeredTurn)
               yield* this.tell(sessionId, change)
             }
@@ -572,6 +780,7 @@ export class AgentSessions implements SessionSource {
             this.takeState(sessionId, () => { this.states.merge(sessionId, frame.state) })
             if (transcript !== undefined) {
               const change = transcript.state(frame.state)
+              this.takeAuthors(sessionId, transcript.authors)
               this.takeAnswered(sessionId, transcript.answeredTurn)
               yield* this.tell(sessionId, change)
             }
@@ -579,6 +788,8 @@ export class AgentSessions implements SessionSource {
         }
       }
     } finally {
+      if (this.signals.get(sessionId) === signals) this.signals.delete(sessionId)
+      this.takeAuthors(sessionId, new Map(), true)
       this.changes.forget(sessionId)
       this.publishPending(sessionId, ref, [])
       this.states.set(sessionId, undefined)
@@ -603,6 +814,17 @@ export class AgentSessions implements SessionSource {
     if (turn === undefined) answered.delete(sessionId)
     else answered.set(sessionId, { turn, supplierId: this.entries.getSnapshot().get(sessionId)?.supplierId })
     this.answered.set(answered)
+  }
+
+  private takeAuthors(session: SessionId, authors: ReadonlyMap<number, Seat>, isWhole = false): void {
+    const all = this.authors.getSnapshot()
+    const known = isWhole ? undefined : all.get(session)
+    const isKnown = [...authors].every(([turn, seat]) => known?.get(turn) === seat)
+    if (isKnown && (!isWhole || !all.has(session))) return
+    const next = new Map(all)
+    if (isWhole && authors.size === 0) next.delete(session)
+    else next.set(session, new Map([...known ?? [], ...authors]))
+    this.authors.set(next)
   }
 
   private takeUsages(usages: ReadonlyMap<string, TurnUsage>): void {

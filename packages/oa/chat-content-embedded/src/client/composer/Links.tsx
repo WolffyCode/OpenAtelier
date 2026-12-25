@@ -29,7 +29,8 @@ function geometry(root: HTMLElement, lists: HTMLElement[]) {
   for (const [index, left] of columns.entries()) {
     const selected = left.rows.find(item => item.selected)
     const right = columns[index + 1]
-    if (!selected || !right) continue
+    // In a narrow card the last column stands below the others.
+    if (!selected || !right || right.left < left.right) continue
     const row = right.rows.find(item => item.selected)
     if (row) lines.push({ from: { x: left.right, y: selected.y }, to: { x: right.left, y: row.y }, key: String(index) })
   }

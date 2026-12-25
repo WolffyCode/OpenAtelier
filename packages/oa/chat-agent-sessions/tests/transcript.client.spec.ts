@@ -1,9 +1,9 @@
 /** Rows of the public protocol told as the Session events the conversation interface is built from. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
-import type { ConversationItem, ItemId, MessageId, Page, PublicUpdate, Row, TurnId } from '@openatelier/agent-contracts/public'
+import type { AgentId, ConversationItem, ItemId, MessageId, Page, PublicUpdate, Row, TurnId } from '@openatelier/agent-contracts/public'
 import { describe, expect, it } from 'vitest'
-import { earlierTurns, isTaskSource, RowTranscript, type TranscriptChange, type TranscriptContext } from '../src/client/transcript/transcript.ts'
+import { earlierTurns, isTaskSource, RowTranscript, seatBefore, type TranscriptChange, type TranscriptContext } from '../src/client/transcript/transcript.ts'
 
 const request = brandString<SessionRequestId>('request')
 
@@ -19,6 +19,9 @@ const context: TranscriptContext = {
   compaction: { running: 'compacting', done: 'compacted', stopped: 'left', failed: 'failed', sizes: (before, after) => `${String(before)}>${String(after)}` },
   requestOf: message => message === 'sent-here' ? request : undefined,
   changesAfter: () => [],
+  moved: ({ to }) => ({ title: `now ${String(to?.agentId)}` }),
+  moving: () => ({ title: 'on its way' }),
+  iconOf: agent => `${agent}-icon`,
 }
 const transcript = (firstSeq = 0) => new RowTranscript(context, { seq: firstSeq, turn: 1 })
 
@@ -71,6 +74,16 @@ it('says once, between two turns, what changed after the first', () => {
   const said = [{ id: 'one/change-0', severity: 'info', title: 'Large from here on', description: '', divider: 'model' }]
   expect(notices(conversation.upsert(user('more', 'two', 'b')))).toEqual(said)
   expect(notices(conversation.upsert(user('and more', 'three', 'c')))).toEqual([])
+  // Another connection answers from now on, which shows before anything is sent, and what was chosen last holds.
+  const connections: typeof changes = [{ title: 'GLM from here on', divider: 'model' }]
+  const other = new RowTranscript({ ...context, changesAfter: () => connections }, { seq: 0, turn: 1 })
+  connections.length = 0
+  other.open(page([user('go', 'one', 'a'), text('ok', 'answer', 'a')]))
+  for (const title of ['GLM from here on', 'Opus from here on']) {
+    connections.splice(0, 1, { title, divider: 'model' })
+    expect(other.changed()?.map(frame => frame.type === 'event' ? frame.event.data : frame)).toMatchObject([{ id: 'one/change-0', title }])
+    expect(other.changed()).toEqual([])
+  }
   // Opened anew, it stands at the same place.
   const again = new RowTranscript({ ...context, changesAfter: message => message === 'one' ? changes : [] }, { seq: 0, turn: 1 })
   const { events } = again.open(page([user('go', 'one', 'a'), user('more', 'two', 'b')]))
@@ -352,4 +365,45 @@ it('shows what came with a message: images as images, files as the composer name
     { type: 'image', attachment: { attachmentId: 'file:///up/a%20b.png', name: 'a b.png', mediaType: 'image/png' } },
     { type: 'text', text: '@"/work/my notes.md"\n\n@C:/work/a.ts\n\n> /work/a.ts\n> one\n> two' },
   ] })
+})
+
+describe('a conversation that goes to somebody else', () => {
+  const [claude, codex] = ['claude', 'codex'].map(id => ({ agentId: brandString<AgentId>(id) })) as [{ agentId: AgentId }, { agentId: AgentId }]
+  const change = (id: string, from: typeof claude, to: typeof claude) =>
+    row(id, { kind: 'update', update: { sessionUpdate: 'agent_change', from, to, itemCount: 2, isShortened: false } }, 'second')
+  const end = (modelId: string, turn: string) => row(`end-${turn}`, { kind: 'turn-end', reason: 'end_turn', modelId }, turn)
+  const rows = () => [
+    user('one', 'u1', 'first'), text('done', 't1', 'first'), end('opus', 'first'),
+    change('move', claude, codex), user('two', 'u2', 'second'), text('done too', 't2', 'second'), end('sol', 'second'),
+  ]
+
+  it('says so between the turns, and knows who answered each', () => {
+    const moved = rows()
+    const told = new RowTranscript({ ...context, seat: seatBefore(moved, codex) }, { seq: 0, turn: 1 })
+    const types = told.open(page(moved)).events.map(({ type }) => type)
+    const at = types.indexOf('oa-agent/notice')
+    expect(types.indexOf('turn/end')).toBeLessThan(at)
+    expect(types.lastIndexOf('turn/start')).toBeGreaterThan(at)
+    expect([...told.authors.values()]).toEqual([{ ...claude, modelId: 'opus' }, { ...codex, modelId: 'sol' }])
+  })
+
+  it('knows the same of the turns before a window', () => {
+    const { authors } = earlierTurns({ ...context, seat: claude }, rows(), { seq: 50, turn: 9 }, true)
+    expect([...authors]).toEqual([[7, { ...claude, modelId: 'opus' }], [8, { ...codex, modelId: 'sol' }]])
+  })
+
+  it('keeps the mark of the one it was with on a line about its model', () => {
+    const told = new RowTranscript({
+      ...context, seat: claude, changesAfter: message => message === 'u1' ? [{ title: 'GLM from here on', divider: 'model' }] : [],
+    }, { seq: 0, turn: 1 })
+    const notices = told.open(page(rows())).events.filter(({ type }) => type === 'oa-agent/notice').map(({ data }) => data)
+    expect(notices).toMatchObject([{ divider: 'model', icon: 'claude-icon' }, { divider: 'move' }])
+  })
+
+  it('takes the line back that it is on its way once it stayed', () => {
+    const told = transcript()
+    told.open(page([user('one')]))
+    const said = [told.moving(true), told.moving(false)].map(frames => frames?.flatMap(frame => frame.type === 'event' ? [frame.event.data] : []))
+    expect(said).toMatchObject([[{ id: 'moving/1', isOngoing: true }], [{ id: 'moving/1', isGone: true }]])
+  })
 })

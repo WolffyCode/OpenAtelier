@@ -826,9 +826,9 @@ export type ConversationItem = Pending
   | { kind: 'update'; update: PublicUpdate }
   /**
    * Reported for a turn that did not run to its normal end, such as `cancelled` for one the user stopped, and as `end_turn`
-   * for one that did when the agent tells what it used.
+   * for one that did when the agent tells what it used or which model it ran on.
    */
-  | { kind: 'turn-end'; reason: ACP.StopReason; usage?: TurnUsage }
+  | { kind: 'turn-end'; reason: ACP.StopReason; usage?: TurnUsage; modelId?: string }
   /** Why a turn failed: what it came from, and the agent's own words. */
   | { kind: 'error'; code: TurnFailureCode; message: string }
 

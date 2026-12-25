@@ -82,6 +82,8 @@ export function createComposerRegistry(ctx: Context): ComposerRegistry {
           sessions.delete(binding)
           surfaces.delete(binding.sessionId)
           noteHold(binding.sessionId, undefined)
+          // Nobody sees any more where the next message was to take it.
+          if (isAgentSession) ctx.agentSessions.planMove(binding.sessionId, undefined)
         }, 'composer: release session')
       }
       const { sessionId } = binding

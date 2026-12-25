@@ -1,6 +1,8 @@
 /** Snapshot and command vocabulary for the conversation composer. */
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { ConfigOption, ModeLevel, SupplierEntry as DirectorySupplier } from '@openatelier/agent-contracts/public'
+import type { PlannedMove } from '@openatelier/chat-agent-sessions/client/service'
+import type { CliStep } from './hold.ts'
 
 /** Per-model effort choices, in increasing order. */
 export type ModelChoice = Item & {
@@ -21,6 +23,10 @@ export type SupplierEntry = Item & {
   /** Turned off in the settings: only the conversation that is on it still shows it. */
   readonly isUnlisted?: true
   readonly trouble?: SupplierTrouble
+  /** The line that signs in to it, where it is certain. */
+  readonly signIn?: string
+  /** It keeps its conversations elsewhere, so that one that moves there is handed over as text. */
+  readonly isElsewhere?: true
 }
 
 /** Ordered model selector columns. */
@@ -82,8 +88,42 @@ export type Picker = {
   readonly column: Column
   readonly path: Choice
   readonly rows: Readonly<Record<Column, readonly Row[]>>
-  /** `otherSupplier`: the next turn, and the history goes to a connection that has not seen it. */
-  readonly applies: 'draft' | 'nextTurn' | 'otherSupplier' | 'switch' | 'switchWithoutContext'
+  /**
+   * `otherSupplier`: at once, and the history goes to a connection that has not seen it. `handover`: with the next message,
+   * which another agent or connection answers. `signIn`: nothing before somebody signs in there.
+   */
+  readonly applies: 'draft' | 'nextTurn' | 'otherSupplier' | 'handover' | 'signIn'
+  /** For `handover`, what it says of it. */
+  readonly handover?: HandoverNote
+  /** For `signIn`, the way there. */
+  readonly signIn?: CliStep
+}
+
+/** What the user has to know before somebody else goes on with a conversation. */
+export type HandoverNote = {
+  /** A CLI, or a connection of the same one. An agent's own account has no name of its own. */
+  readonly name: string
+  readonly isOfficial: boolean
+  readonly icon?: string
+  /** Work the one before left running, which nobody looks after any more. */
+  readonly tasks: number
+  /** The mode it starts in, where there is none like the one before. */
+  readonly stricterMode?: string
+}
+
+/** A conversation about to go to somebody else, or that could not. */
+export type Handover = HandoverNote & {
+  /** As `PlannedMove.phase`. */
+  readonly phase: PlannedMove['phase']
+  /** Who it is with now. */
+  readonly from: string
+  /** The message that waits to take it there; empty for one of images only. */
+  readonly waiting?: string
+  /** A waiting message only comes back into an empty composer. */
+  readonly canTakeBack: boolean
+  /** It failed because nobody is signed in there, and this is the way to it. */
+  readonly signIn?: CliStep
+  readonly reason?: string
 }
 
 /** An outstanding interaction takes precedence over running. */
@@ -120,7 +160,7 @@ export type LocationRequest = {
 }
 
 /** An action or readiness hint rendered by the view. */
-export type HintAction = 'send' | 'newline' | 'steer' | 'queue' | 'requeue' | 'stop' | 'cliLoading' | 'cliMissing'
+export type HintAction = 'send' | 'newline' | 'steer' | 'queue' | 'queueFor' | 'requeue' | 'stop' | 'cliLoading' | 'cliMissing'
 
 /** A null key denotes an unbound hint. */
 export type Hint = {
@@ -202,7 +242,9 @@ export type Snapshot = {
   readonly readiness: 'loading' | 'ready' | 'none'
   readonly clis: readonly Row[]
   readonly current: Choice | null
+  /** What the next message runs with instead, once it took the conversation there. */
   readonly staged: Choice | null
+  readonly handover: Handover | null
   readonly chosen: Chosen | null
   readonly modes: readonly Mode[]
   readonly picker: Picker | null
@@ -217,7 +259,6 @@ export type Snapshot = {
   readonly canConfigure: boolean
   /** False locks {@link switches}. */
   readonly canSetSwitches: boolean
-  readonly canCarry: boolean
   readonly canRefresh: boolean
   readonly isRefreshing: boolean
   readonly isSaving: boolean
@@ -256,7 +297,12 @@ export interface ComposerModel {
   chooseOtherDirectory(): void
   onLocationRequest(listener: (request: LocationRequest) => void): () => void
   applyQuickStart(id: string, prompt: string): void
+  /** Leave the conversation where it is. A message that waits to take it away goes back into the composer. */
   cancelSwitch(): void
+  /** Have the next message try again to take the conversation there. */
+  retrySwitch(): void
+  /** Take the message that waits to take the conversation away back into the composer, or remove it. */
+  changeWaiting(how: 'edit' | 'remove'): void
   refresh(): Promise<void>
   /**
    * Give one of the {@link Snapshot.switches} another value.
@@ -276,20 +322,7 @@ export interface ComposerModel {
 /** The delivery backend owns configuration and new-session acknowledgement. */
 export interface Conversation {
   configure?(choice: Choice): Promise<void>
-  switchAndSend?(input: CreateInput, draft: string): Promise<void>
 }
-
-
-/** Identity of the conversation whose context a new session may inherit. */
-export type SessionRef = { readonly hostId: string; readonly sessionId: string }
-
-
-/** Fields forwarded only to a capable backend. */
-export type CreateInput = Choice & { readonly carryFrom?: SessionRef }
-
-
-/** Saved values returned by a provider. */
-export type SessionEntry = Choice & SessionRef
 
 
 /** Agent capabilities and reported options for the model picker. */
@@ -298,7 +331,7 @@ export type AgentEntry = Item & {
   readonly isUnlisted?: true
   readonly availability: 'ready' | 'unavailable' | 'not-connected'
   readonly login: 'authenticated' | 'not-applicable' | 'unknown'
-  readonly capabilities: readonly ('configure' | 'carry')[]
+  readonly capabilities: readonly 'configure'[]
   readonly suppliers?: readonly SupplierEntry[]
   readonly models: readonly ModelChoice[]
   readonly modes: readonly Mode[]

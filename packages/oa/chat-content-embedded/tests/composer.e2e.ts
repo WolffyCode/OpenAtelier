@@ -420,7 +420,12 @@ async function checkColumns(page: Page) {
   const lists = panel.locator('[data-list]')
   const starts = await lists.evaluateAll(items => items.map(item => item.getBoundingClientRect().top))
   expect(starts).toHaveLength(4)
-  expect(new Set(starts).size).toBe(1)
+  // In a narrow card the efforts lie below the three other columns.
+  const [first = 0, ...others] = starts
+  const efforts = others.pop() ?? 0
+  expect(others).toEqual([first, first])
+  if (card.width > 340) expect(efforts).toBe(first)
+  else expect(efforts).toBeGreaterThan(first)
   expect(menu.x).toBeGreaterThanOrEqual(card.x)
   expect(menu.x + menu.width).toBeLessThanOrEqual(card.x + card.width)
 }

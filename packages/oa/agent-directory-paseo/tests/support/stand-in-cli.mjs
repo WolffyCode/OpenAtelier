@@ -2,7 +2,9 @@
  * Stands in for the `claude`, `codex` and `reclaude` commands behind the released daemon, without a model, an account or the
  * network. It speaks as much of their protocols as the daemon needs, keeps transcripts where they would, and notes each start
  * and each message in the file `STAND_IN_LOG` names. The newest line of a message picks the answer: `SAY <words>` says them,
- * `COUNT <n>` counts slowly, `FAIL <words>` ends the turn with them; anything else is answered with `ok`.
+ * `COUNT <n>` counts slowly, `FAIL <words>` ends the turn with them, `LIMIT` ends it as Codex does without an allowance left,
+ * `LEAVE <n>` leaves so many commands of Claude Code running; anything else is answered with `ok`. In the folder of its files,
+ * `signed-out`, `broken` and `slow` have it be so.
  */
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'node:fs'
@@ -13,6 +15,9 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 let [name, ...args] = process.argv.slice(2)
 const countMs = 100
+const slowMs = 5000
+/** As long as Claude Code takes to find that nobody is signed in. */
+const refusalMs = 1000
 
 function note(entry) {
   if (process.env.STAND_IN_LOG) appendFileSync(process.env.STAND_IN_LOG, `${JSON.stringify({ name, ...entry })}\n`)
@@ -29,6 +34,8 @@ function answerTo(text) {
   if (word === 'SAY') return { parts: [rest] }
   if (word === 'COUNT') return { parts: Array.from({ length: Number(rest) }, (_, index) => `${index + 1}\n`), isSlow: true }
   if (word === 'FAIL') return { parts: [], failure: rest }
+  if (word === 'LIMIT') return { parts: [], failure: 'You have used up your allowance.', failureCode: 'usageLimitExceeded' }
+  if (word === 'LEAVE') return { parts: ['ok'], leaves: Number(rest) }
   return { parts: ['ok'] }
 }
 
@@ -76,7 +83,9 @@ function claude() {
     record(file, { type: 'user', uuid, parentUuid: last, message: { role: 'user', content: blocks }, ...common() })
     send(init())
     send({ type: 'user', message, uuid, session_id: session, parent_tool_use_id: null, isReplay: true })
-    const { parts, isSlow, failure } = answerTo(text)
+    const isSignedOut = existsSync(join(home, 'signed-out'))
+    const { parts, isSlow, failure, leaves = 0 } = isSignedOut ? { parts: [], failure: 'Not logged in · Please run /login' } : answerTo(text)
+    if (isSignedOut) await delay(refusalMs)
     stop = new AbortController()
     const usage = { input_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 5 }
     const said = []
@@ -96,8 +105,13 @@ function claude() {
       id, type: 'message', role: 'assistant', model, stop_reason: 'end_turn', stop_sequence: null, usage,
       content: [{ type: 'text', text: failure ?? said.join('') }],
     }
+    if (leaves > 0) {
+      const tasks = Array.from({ length: leaves }, (_, index) => ({ task_id: `task-${index}`, task_type: 'local_bash', description: `server ${index}` }))
+      send({ type: 'system', subtype: 'background_tasks_changed', tasks, session_id: session, uuid: randomUUID() })
+    }
     const own = randomUUID()
-    send({ type: 'assistant', message: reply, session_id: session, uuid: own, parent_tool_use_id: null, ...(failure === undefined ? {} : { error: 'unknown' }) })
+    const error = isSignedOut ? 'authentication_failed' : 'unknown'
+    send({ type: 'assistant', message: reply, session_id: session, uuid: own, parent_tool_use_id: null, ...(failure === undefined ? {} : { error }) })
     record(file, { type: 'assistant', uuid: own, parentUuid: uuid, requestId: `req_${randomUUID()}`, message: reply, ...common() })
     last = own
     const isOver = failure === undefined && !stop.signal.aborted
@@ -153,7 +167,7 @@ function codex() {
     record(file, { timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'user_message', message: text } })
     const about = { threadId: thread, turnId: id }
     send({ method: 'turn/started', params: { threadId: thread, turn: { id, status: 'inProgress', items: [] } } })
-    const { parts, isSlow, failure } = answerTo(text)
+    const { parts, isSlow, failure, failureCode } = answerTo(text)
     const stop = new AbortController()
     threads.set(thread, { id, stop })
     const item = `msg_${randomUUID()}`
@@ -177,8 +191,9 @@ function codex() {
     threads.set(thread, undefined)
     const outcome = stop.signal.aborted ? 'interrupted' : 'completed'
     const status = failure === undefined ? outcome : 'failed'
-    send({ method: 'turn/completed', params: { threadId: thread, turn: { id, status, items: [], error: failure === undefined ? null : { message: failure } } } })
+    send({ method: 'turn/completed', params: { threadId: thread, turn: { id, status, items: [], error: failure === undefined ? null : { message: failure, codexErrorInfo: failureCode ?? null } } } })
   }
+  const isSlow = existsSync(join(home, 'slow'))
   const methods = {
     initialize: () => ({ result: { userAgent: 'stand-in/0.177.4', codexHome: home, platformFamily: 'unix', platformOs: 'macos' } }),
     'model/list': () => ({ result: { data: [model], nextCursor: null } }),
@@ -230,9 +245,10 @@ function codex() {
       },
     ])),
   }
-  createInterface({ input: process.stdin }).on('line', (line) => {
+  createInterface({ input: process.stdin }).on('line', async (line) => {
     const { id, method, params = {} } = JSON.parse(line)
     if (id === undefined || method === undefined) return
+    if (isSlow && method === 'thread/start') await delay(slowMs)
     const answer = methods[method]?.(params) ?? { error: { code: -32601, message: `method not found: ${method}` } }
     if (methods[method] === undefined) note({ kind: 'unknown-method', method })
     send({ id, ...answer })
@@ -242,9 +258,15 @@ function codex() {
 
 if (name === 'reclaude') {
   // It goes by the organization it is named alone, and gives Claude Code the folder of that one.
+  const folderOf = organization => join(homedir(), '.rec', 'claude', 'accounts', `org-${organization}`, 'config')
+  if (args.join(' ') === 'status --check --json') {
+    const accounts = readdirSync(join(homedir(), '.rec', 'claude', 'accounts')).map(folder => folder.slice('org-'.length))
+    console.log(JSON.stringify({ claude: { bindings: accounts.map(organization => ({ org_id: organization, device_id: 'none' })) } }))
+    process.exit(0)
+  }
   const [option, code, word, ...rest] = args
   if (option !== '--org' || word !== 'cli') process.exit(1)
-  process.env.CLAUDE_CONFIG_DIR = join(homedir(), '.rec', 'claude', 'accounts', `org-${code}`, 'config')
+  process.env.CLAUDE_CONFIG_DIR = folderOf(code)
   args = rest
 }
 if (name === 'codex') codex()

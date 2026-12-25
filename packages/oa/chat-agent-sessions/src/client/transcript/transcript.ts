@@ -12,8 +12,8 @@ import type { LlmAttemptId, MessageId as DshMessageId, ToolCallId } from '@deeps
 import { SessionSeq, type SessionId, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type {
-  ConversationItem, FileChange, ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, SupplierId, TurnFailureCode, TurnId,
-  SessionRef, TurnUsage,
+  AgentId, ConversationItem, FileChange, ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, Seat, SessionState, SupplierId,
+  TurnFailureCode, TurnId, SessionRef, TurnUsage,
 } from '@openatelier/agent-contracts/public'
 import { NOTICE_CHANGE_EVENT, NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
 import { isImageLink, jsonOf, messageContent, pathOf } from './message.ts'
@@ -31,6 +31,7 @@ export interface TranscriptWindow {
 }
 
 type Compaction = Extract<PublicUpdate, { sessionUpdate: 'compaction_update' }>
+type AgentChange = Extract<PublicUpdate, { sessionUpdate: 'agent_change' }>
 
 /** What is said of the agent replacing the conversation so far by a summary. */
 export interface CompactionWords {
@@ -67,6 +68,14 @@ export interface TranscriptContext {
   changesAfter(message: MessageId): readonly Pick<AgentNotice, 'title' | 'divider'>[]
   /** Hears what a finished turn changed in files, with the event that announces it. */
   changed?(seq: number, turn: number, changes: readonly FileChange[]): void
+  /** The icon of an agent in the catalog. */
+  iconOf?(agent: AgentId): string | undefined
+  /** Who the conversation was with where the window begins. */
+  readonly seat?: Seat | undefined
+  /** Says that somebody else went on with the conversation. */
+  moved(change: Pick<AgentChange, 'from' | 'to' | 'itemCount' | 'isShortened'>): Pick<AgentNotice, 'title' | 'move'>
+  /** Said while a message takes it to somebody else. */
+  moving(): Pick<AgentNotice, 'title'>
   /** What the conversation goes on from, said below its first message. */
   readonly origin?: { readonly title: string; readonly session?: SessionId } | undefined
 }
@@ -171,7 +180,16 @@ export class RowTranscript {
   private nextSeq: number
   private time = 0
   private lastMessage: MessageId | undefined
-  private readonly toldChanges = new Set<string>()
+  /** Titles of the changes told, by their notice. */
+  private readonly toldChanges = new Map<string, string>()
+  /** Who answers from here on. */
+  private seat: Seat | undefined
+  /** Who answered each turn, by its number. */
+  readonly authors = new Map<number, Seat>()
+  /** Number of each turn told. */
+  private readonly numbers = new Map<TurnId, number>()
+  private moves = 0
+  private isMoving = false
 
   /**
    * @param context - facts the rows do not carry.
@@ -181,6 +199,7 @@ export class RowTranscript {
   constructor(private readonly context: TranscriptContext, start: TranscriptStart, private isUntold = false) {
     this.nextSeq = start.seq
     this.turns = start.turn - 1
+    this.seat = context.seat
   }
 
   /** Number of the newest turn that was answered, unless the sign-in or key was refused since. */
@@ -240,6 +259,35 @@ export class RowTranscript {
     return this.take()
   }
 
+  /**
+   * Say at once what the user changed between two turns.
+   * @returns the events.
+   */
+  changed(): TranscriptChange {
+    if (this.turn === undefined) this.tellChanges()
+    return this.take()
+  }
+
+  /**
+   * Say that a message takes the conversation to somebody else, until that is so or came to nothing.
+   * @param isUnderWay - whether it does.
+   * @returns the events.
+   */
+  moving(isUnderWay: boolean): TranscriptChange {
+    if (isUnderWay !== this.isMoving) this.tellMoving(isUnderWay)
+    return this.take()
+  }
+
+  private tellMoving(isUnderWay: boolean): void {
+    this.isMoving = isUnderWay
+    if (isUnderWay) this.moves += 1
+    const told: AgentNotice = {
+      id: `moving/${String(this.moves)}`, severity: 'info', description: '', divider: 'moving', ...this.context.moving(),
+      ...isUnderWay ? { isOngoing: true } : { isGone: true },
+    }
+    this.push(isUnderWay ? NOTICE_EVENT : NOTICE_CHANGE_EVENT, told, { ignorable: true })
+  }
+
   private take(): Exclude<SessionFollowFrame, { type: 'snapshot' }>[] {
     const { frames } = this
     this.frames = []
@@ -260,6 +308,7 @@ export class RowTranscript {
       case 'turn-end': {
         const reply = this.replies.get(row.turn)
         if (item.usage !== undefined && reply !== undefined) this.usages.set(reply, item.usage)
+        this.noteAuthor(row.turn, item.modelId)
         if (this.turn !== undefined) this.endTurn(item.reason === 'cancelled' ? STOPPED : COMPLETED)
         return true
       }
@@ -305,8 +354,7 @@ export class RowTranscript {
       case 'compaction_update':
         return this.applyCompaction(row, update)
       case 'agent_change':
-        // Nothing in the interface moves a conversation yet, so there is no place that shows one.
-        return true
+        return this.applyMove(row, update)
     }
   }
 
@@ -348,10 +396,14 @@ export class RowTranscript {
     if (lastMessage === undefined) return
     for (const [index, { title, divider }] of this.context.changesAfter(lastMessage).entries()) {
       const id = `${lastMessage}/change-${String(index)}`
-      const said = this.toldChanges.has(id)
-      this.toldChanges.add(id)
-      const told: AgentNotice = { id, severity: 'info', title, description: '', ...divider === undefined ? {} : { divider } }
-      if (!said) this.push(NOTICE_EVENT, told, { ignorable: true })
+      const said = this.toldChanges.get(id)
+      if (said === title) continue
+      this.toldChanges.set(id, title)
+      const icon = divider === 'model' && this.seat !== undefined ? this.context.iconOf?.(this.seat.agentId) : undefined
+      const told: AgentNotice = {
+        id, severity: 'info', title, description: '', ...divider === undefined ? {} : { divider }, ...icon === undefined ? {} : { icon },
+      }
+      this.push(said === undefined ? NOTICE_EVENT : NOTICE_CHANGE_EVENT, told, { ignorable: true })
     }
   }
 
@@ -408,6 +460,23 @@ export class RowTranscript {
     const told: AgentNotice = { id: row.id, ...notice }
     this.push(known === undefined ? NOTICE_EVENT : NOTICE_CHANGE_EVENT, told, { ignorable: true })
     return true
+  }
+
+  /** The line stands between the turns of the one and those of the other. */
+  private applyMove(row: Row, change: AgentChange): boolean {
+    if (!this.settled.has(row.id)) this.endTurn(COMPLETED)
+    if (this.isMoving) this.tellMoving(false)
+    // What was changed before it left comes first.
+    this.tellChanges()
+    this.seat = change.to ?? this.seat
+    return this.applyNotice(row, { severity: 'info', description: '', divider: 'move', ...this.context.moved(change) })
+  }
+
+  /** The model is only known once the turn is over, which may have been told before. */
+  private noteAuthor(turn: TurnId, modelId: string | undefined): void {
+    const number = this.turn?.id === turn ? this.turn.number : this.numbers.get(turn)
+    const seat = number === undefined ? undefined : this.authors.get(number) ?? this.seat
+    if (number !== undefined && seat !== undefined) this.authors.set(number, { ...seat, ...modelId === undefined ? {} : { modelId } })
   }
 
   private applyCompaction(row: Row, { status, tokensBefore, tokensAfter, summary, error }: Compaction): boolean {
@@ -496,6 +565,8 @@ export class RowTranscript {
     this.tellFileChanges(turn)
     this.append('turn/end', { turn: turn.number, reason })
     if (reason === COMPLETED && turn.hasReply) this.answered = turn.number
+    this.numbers.set(turn.id, turn.number)
+    this.noteAuthor(turn.id, undefined)
     this.closedTurn = turn.id
     this.turn = undefined
   }
@@ -612,6 +683,19 @@ export class RowTranscript {
 }
 
 /**
+ * Tell who a conversation was with before some of its rows.
+ * @param rows - the rows, in any order.
+ * @param after - who it was with after them.
+ * @returns who it was with before the first of them.
+ */
+export function seatBefore(rows: readonly Row[], after: Seat | undefined): Seat | undefined {
+  const changes = rows.toSorted((left, right) => left.order - right.order).flatMap(({ item }) => (
+    item.kind === 'update' && item.update.sessionUpdate === 'agent_change' ? [item.update] : []
+  ))
+  return changes.length === 0 ? after : changes[0]?.from
+}
+
+/**
  * Translate whole turns that come before a window.
  * @param context - facts the rows do not carry.
  * @param rows - the turns, none of them still running.
@@ -620,12 +704,12 @@ export class RowTranscript {
  */
 export function earlierTurns(
   context: TranscriptContext, rows: readonly Row[], window: TranscriptStart, isStart: boolean,
-): { readonly events: readonly SessionWireEvent[]; readonly start: TranscriptStart; readonly usages: ReadonlyMap<string, TurnUsage> } {
+): { readonly events: readonly SessionWireEvent[]; readonly start: TranscriptStart } & Pick<RowTranscript, 'usages' | 'authors'> {
   const page = { rows, state: { turn: null } }
   // A log is numbered forwards, so how far back these turns reach is known only once they were translated.
   const measured = new RowTranscript({ ...context, changed: () => { /* The numbers are not theirs yet. */ } }, { seq: 0, turn: 0 }, isStart)
   const { length } = measured.open(page).events
   const start = { seq: window.seq - length, turn: window.turn - measured.nextTurn }
   const transcript = new RowTranscript(context, start, isStart)
-  return { events: transcript.open(page).events, start, usages: transcript.usages }
+  return { events: transcript.open(page).events, start, usages: transcript.usages, authors: transcript.authors }
 }

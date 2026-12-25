@@ -8,6 +8,7 @@ import { settingsCarrier } from './carried-settings.ts'
 import type { DirectoryLock } from './directory-change.ts'
 import { ConversationPanel, EmbeddedBody, EmbeddedSessions } from './body.tsx'
 import { followHolds } from './held/follow-holds.ts'
+import { CliSteps } from './held/sign-in.ts'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { dictionaries } from './composer/locales.ts'
 import { ComposerView } from './composer/ComposerView.tsx'
@@ -33,7 +34,9 @@ export function apply(ctx: Context): void {
   const sessions = new EmbeddedSessions(ctx)
   const composers = createComposerRegistry(ctx)
   ctx.effect(() => () => { composers.dispose() }, 'embedded: composer models')
-  ctx.effect(() => ctx.slots.inject('conversation.composer', () => followHolds(ctx, composers, translate)), 'embedded: conversations nobody can talk in')
+  const steps = new CliSteps(ctx, composers.holds)
+  ctx.effect(() => () => { steps.dispose() }, 'embedded: signing in')
+  ctx.effect(() => ctx.slots.inject('conversation.composer', () => followHolds(ctx, composers, steps, translate)), 'embedded: conversations nobody can talk in')
   const claim = (target: ConversationTarget, host: HostId | undefined): 'mine' | 'not-mine' => {
     const local = host === undefined || host === ctx.hosts.local
     // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
@@ -87,7 +90,10 @@ export function apply(ctx: Context): void {
     children: { 'oa.chat.embedded.panel': { kind: 'single', scope: 'session' } },
   }, EmbeddedBody)), 'embedded: content')
   ctx.effect(() => ctx.slots.inject('oa.chat.embedded.panel', () => ctx.slots.register({
-    name: 'oa.chat.embedded.panel', inject: () => ({ composers, translate, openReference: sessions.openReference.bind(sessions), home: ctx.remote.$host.home }),
+    name: 'oa.chat.embedded.panel', inject: () => ({
+      composers, translate, openReference: sessions.openReference.bind(sessions), home: ctx.remote.$host.home,
+      takeStep: steps.take.bind(steps),
+    }),
   }, ConversationPanel)), 'embedded: panel')
   ctx.effect(() => ctx.slots.inject('conversation.composer.bar.view', () => ctx.slots.register({
     name: 'conversation.composer.bar.view', priority: COMPOSER_VIEW_PRIORITY,

@@ -245,6 +245,7 @@ export class SessionInputShell implements SessionInput {
   private draftSnapshotCache: { revision: number; value: DraftSnapshot } | undefined
   private attachmentIds: readonly DraftAttachmentId[] = []
   /** The message taken back from the queue as it was put into the draft, until the draft is empty again. */
+  private queuesOnly = false
   private takenBack: { readonly draft: string; readonly attachmentIds: readonly DraftAttachmentId[] } | undefined
   private disposed = false
   /** Conversation store writer for the current semantic document. */
@@ -495,6 +496,12 @@ export class SessionInputShell implements SessionInput {
     if (draft.startsWith(takenBack.draft)) this.setDraft(draft.slice(takenBack.draft.length))
     this.changeAttachments(this.attachmentIds.filter(id => !takenBack.attachmentIds.includes(id)))
     return takenBack.attachmentIds
+  }
+
+  setQueuesOnly(isOn: boolean): void {
+    if (this.queuesOnly === isOn) return
+    this.queuesOnly = isOn
+    this.publish()
   }
 
   /** Append ordered attachment ids unless an admission transaction is locked. */
@@ -1209,6 +1216,7 @@ export class SessionInputShell implements SessionInput {
       ...(core.claim !== undefined ? { claim: core.claim } : {}),
       occurrences: this.projection.occurrences,
       ...this.takenBack === undefined ? {} : { isTakenBack: true },
+      ...this.queuesOnly ? { queuesOnly: true } : {},
       queue: this.deps.inbox?.getSnapshot()?.['next-turn'] ?? EMPTY_QUEUE,
     }
   }

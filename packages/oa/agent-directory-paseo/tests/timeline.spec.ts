@@ -148,7 +148,10 @@ test('an agent that stops after its turn completed fails no turn that went well'
   live.fold(3, reply(failure), undefined, recordedAt)
   const model = { ...done[1]!, turnMetrics: [{ label: 'Model', value: 'opus' }] }
   const read = new TimelineRows('e', [done[0]!, model, turnless(3, reply(failure))], 3)
-  for (const rows of [live, read]) assert.deepEqual(told(rows), [['turn-1', 'hi'], ['turn-1', 'Hello'], ['e:3', 'turn-failed']])
+  const failed = ['e:3', 'turn-failed']
+  assert.deepEqual(told(live), [['turn-1', 'hi'], ['turn-1', 'Hello'], failed])
+  // Read later, the end of the one before also tells its model.
+  assert.deepEqual(told(read), [['turn-1', 'hi'], ['turn-1', 'Hello'], ['turn-1', 'turn-end'], failed])
   // So does one after a turn the user stopped, which stays stopped.
   const stopped = new TimelineRows('e', [...done, turnless(3, reply(failure))], 3, undefined, ['turn-1'])
   assert.deepEqual(told(stopped), [['turn-1', 'hi'], ['turn-1', 'Hello'], ['turn-1', 'turn-end'], ['e:3', 'turn-failed']])
@@ -163,12 +166,13 @@ test('the end of a turn tells what it used, live and read later, where the daemo
     { label: 'Model', value: 'claude-opus-5-6' }, { label: 'Steps', value: '3' }, { label: 'Tokens', value: '12.4K ↑ · 8.3K ↓' }, { label: 'Cache', value: '93%' },
   ]
   const usage = { model: 'claude-opus-5-6', input: '12.4K', output: '8.3K', cacheHit: '93%' }
+  const end = { kind: 'turn-end', reason: 'end_turn', modelId: 'claude-opus-5-6' }
   const live = new TimelineRows('e', done, 2, 'turn-1')
-  assert.deepEqual(live.complete('turn-1', metrics)?.item, { kind: 'turn-end', reason: 'end_turn', usage })
+  assert.deepEqual(live.complete('turn-1', metrics)?.item, { ...end, usage })
   const read = new TimelineRows('e', [done[0]!, { ...done[1]!, turnMetrics: metrics }], 2)
-  for (const rows of [live, read]) assert.deepEqual(publicRows(scripted, rows).at(-1)?.item, { kind: 'turn-end', reason: 'end_turn', usage })
-  // Codex tells its model alone, which is not worth a line.
-  assert.equal(new TimelineRows('e', done, 2, 'turn-1').complete('turn-1', metrics.slice(0, 1)), undefined)
+  for (const rows of [live, read]) assert.deepEqual(publicRows(scripted, rows).at(-1)?.item, { ...end, usage })
+  // Codex tells its model alone, which says who answered.
+  assert.deepEqual(new TimelineRows('e', done, 2, 'turn-1').complete('turn-1', metrics.slice(0, 1))?.item, end)
 })
 
 test('a key an endpoint repeats in its refusal is not shown', () => {

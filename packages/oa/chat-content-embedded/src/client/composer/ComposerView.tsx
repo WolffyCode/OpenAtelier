@@ -5,10 +5,11 @@ import { DraftEditor, InputBarView, type ComposerBarViewProps, type InputNotice 
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { FixedPlace, Greeting, LocationStrip, QuickStarts } from './Location.tsx'
 import { Icon } from '@openatelier/ui-brand/client/icons'
+import { HandoverStrip } from './Handover.tsx'
 import { Tools } from './Tools.tsx'
 import type { ComposerModel, Snapshot, Hint } from '@openatelier/chat-composer-model'
 import { ComposerHostContext, type ComposerHost } from './host.ts'
-import { useWords } from './locales.ts'
+import { tellOfTaker, useWords } from './locales.ts'
 import css from './Composer.module.css'
 
 /**
@@ -59,9 +60,14 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
   const model = useComposerModel(host)
   const snapshot = useSnapshot(model)
   const hint = snapshot?.hint
-  const key = snapshot?.phase === 'running' ? 'running' : hint?.placeholder
+  // Nothing joins the turn of one that is about to be left.
+  const isJoining = snapshot?.phase === 'running' && snapshot.staged === null
+  const key = isJoining ? 'running' : hint?.placeholder
   const placeholder = key && !bar.locked ? t(key) : bar.draft.placeholderText
   const failure = snapshot?.error
+  const handover = snapshot?.handover ?? undefined
+  // While the menu is open, its foot says who goes on.
+  const strip = snapshot?.picker == null && handover?.phase !== 'leaving' ? handover : undefined
   // Another card may have brought the agent back meanwhile, and then this card's failed try says nothing any more.
   const isStillAway = failure?.kind === 'refresh' && snapshot?.clis.some(({ problem }) => problem !== undefined) === true
   return (
@@ -74,7 +80,8 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
     >
       {bar.notice && <Notice key={bar.notice.seq} notice={bar.notice} dismiss={bar.dismissNotice} />}
       {snapshot?.phase === 'draft' && <Greeting />}
-      <div className={css.tray}>
+      <div className={css.tray} data-filled={snapshot?.phase === 'draft' || strip !== undefined ? '' : undefined}>
+        {strip && model && <HandoverStrip handover={strip} model={model} takeStep={host.takeStep} />}
         {snapshot?.phase === 'draft' && model && <LocationStrip model={model} host={host} location={snapshot.location} workspace={bar.workspace} />}
         <div ref={bar.cardRef} className={css.surface} tabIndex={-1} data-composer-card="" data-session-drop-instance={host.instance}
           data-typing-elsewhere={bar.typingElsewhere ? '' : undefined}
@@ -93,7 +100,10 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
       {failure && (failure.kind === 'mode' || isStillAway) && <div role="alert" className={css.notice}>{failure.message}</div>}
       {snapshot && snapshot.phase !== 'draft' && <div className={css.below}>
         <FixedPlace location={snapshot.location} />
-        {hint && <span className={css.hint}>{hint.parts.map(part => formatHint(part.key, t(part.action))).join(' · ')}</span>}
+        {hint && <span className={css.hint}>{hint.parts.map(({ key: chord, action }) => {
+          const words = action === 'queueFor' && handover !== undefined ? tellOfTaker(action, handover, t) : t(action)
+          return formatHint(chord, words)
+        }).join(' · ')}</span>}
       </div>}
       {model && snapshot && <QuickStarts snapshot={snapshot} model={model} />}
     </div>

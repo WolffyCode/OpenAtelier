@@ -20,6 +20,7 @@ import { useQueueMoves } from './queue-moves.ts'
 import css from './QueueDock.module.css'
 
 const EMPTY_QUEUE: InboxState['next-turn'] = []
+const NONE: readonly string[] = []
 const NOT_HANDED_OVER: NonNullable<InboxState['handedOver']> = {}
 /** How far each arrow moves a row. */
 const STEPS: Readonly<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1 }
@@ -117,7 +118,9 @@ export function QueueDock({
 }: QueueDockProps) {
   const inbox = useProjection('inbox') as unknown as InboxState | undefined
   const pendingSubmissions = useSession(s => s.pendingSubmissions)
-  const stored = inbox?.['next-turn'] ?? EMPTY_QUEUE
+  const waiting = inbox?.['next-turn'] ?? EMPTY_QUEUE
+  const elsewhere = inbox?.shownElsewhere ?? NONE
+  const stored = useMemo(() => elsewhere.length === 0 ? waiting : waiting.filter(row => !elsewhere.includes(row.id)), [waiting, elsewhere])
   const storedOrder = useMemo(() => stored.map(row => row.id), [stored])
   const sendMove = useCallback((itemId: MessageId, order: readonly MessageId[], to: number) => (
     updateQueue(itemId, { kind: 'move', order, to })
@@ -132,13 +135,13 @@ export function QueueDock({
     ))
   }, [stored, placed, pendingSubmissions])
   const pendingQueue = useMemo(() => {
-    const admitted = new Set(queue.flatMap(({ source }) => (
+    const admitted = new Set(waiting.flatMap(({ source }) => (
       source.kind === 'user' && 'rpcId' in source ? [source.rpcId] : []
     )))
     return pendingSubmissions.filter(submission => (
       submission.placement === 'queued' && !admitted.has(submission.requestId)
     ))
-  }, [pendingSubmissions, queue])
+  }, [pendingSubmissions, waiting])
   const rowCount = queue.length + pendingQueue.length
   const running = useSession(s => s.running)
   // An agent takes a message put into its turn as the answer to what it asks, and the request as refused.

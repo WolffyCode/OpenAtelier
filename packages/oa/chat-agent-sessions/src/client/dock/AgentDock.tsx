@@ -3,10 +3,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentEntry, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, SessionEntry, SessionState } from '@openatelier/agent-contracts/public'
 import type { Delivery } from '../directory/deliveries.ts'
 import type { AgentChoice } from '../service.ts'
 import { keyOf } from '../errors.ts'
+import { isSignedOut } from '../directory/signed-out.ts'
 import { canGoOnFrom, sessionOf, type DraftOrigins } from '../directory/origins.ts'
 import css from './AgentDock.module.css'
 
@@ -54,11 +55,6 @@ function receiverOf(agent: AgentEntry | undefined, choice: AgentChoice | undefin
   return [agent?.label, supplier?.official === false ? supplier.label : undefined].filter(Boolean).join(' · ')
 }
 
-/** @returns whether nobody is signed in to the account of the connection the user chose. */
-function isSignedOut(agent: AgentEntry | undefined, supplierId: SupplierId | undefined): boolean {
-  return agent?.suppliers.find(({ id }) => id === (supplierId ?? agent.defaults.supplierId))?.problem === 'signed-out'
-}
-
 /** @returns how many the user has seen, which draws the strip again. */
 function see(problem: string): number {
   return seenProblems.add(problem).size
@@ -84,7 +80,9 @@ export function AgentDock({
     .filter(plugin => plugin.problem === 'unusable').map(plugin => plugin.name).join(', '))
   const isHeld = useStates((states) => {
     const state = states.get(sessionId)
-    return state?.queueHeld === true && (state.queue?.length ?? 0) > 0
+    // One that was to take the conversation away is the composer's to tell of.
+    const [first] = state?.queue ?? []
+    return state?.queueHeld === true && first !== undefined && first.to === undefined
   })
   const queueProblem = useStates(states => states.get(sessionId)?.queueProblem)
   // Told while a turn runs only: its end is known before the settings are read again.

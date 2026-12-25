@@ -9,7 +9,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { DraftInitializationOptions, SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { MessageId, OperationId, PromptBlock, Reconciled, SessionRef, WhenBusy } from '@openatelier/agent-contracts/public'
+import type { Destination, MessageId, OperationId, PromptBlock, Reconciled, SessionRef, WhenBusy } from '@openatelier/agent-contracts/public'
 import { explained, type Translate } from '../errors.ts'
 
 /** What goes with a message beside its text. */
@@ -21,6 +21,8 @@ export interface Outgoing {
   readonly attachments?: readonly MessageAttachment[] | undefined
   /** Part of what the directory knows the message by, so another try repeats it. */
   readonly whenBusy?: WhenBusy | undefined
+  /** Where it takes the conversation, also part of that. */
+  readonly to?: Destination | undefined
 }
 
 /** A message that left and whose arrival is not certain. */
@@ -119,11 +121,11 @@ export class AgentDeliveries {
     if (before !== undefined && !isAnotherTry && await this.check(session) === 'unknown') return this.failed('delivery.first')
     const { unsettled } = this.of(session)
     const operationId = unsettled?.operationId ?? brandString<OperationId>(requestId)
-    const { whenBusy } = unsettled ?? message
+    const { whenBusy, to } = unsettled ?? message
     const { text, attachments = [] } = message
     this.leaving.add(session)
     try {
-      return await this.deliver(session, { operationId, text, attachments, whenBusy, isUnclear: false }, signal)
+      return await this.deliver(session, { operationId, text, attachments, whenBusy, to, isUnclear: false }, signal)
     } finally {
       this.leaving.delete(session)
     }
@@ -219,8 +221,11 @@ export class AgentDeliveries {
   private async deliver(
     session: SessionId, { attachments = [], ...message }: Unsettled & Outgoing, signal: AbortSignal | undefined,
   ): Promise<RemoteResult<MessageId>> {
-    const { operationId, text, whenBusy } = message
-    const input = { operationId, prompt: [...text === '' ? [] : [{ type: 'text' as const, text }], ...attachments], ...whenBusy === undefined ? {} : { whenBusy } }
+    const { operationId, text, whenBusy, to } = message
+    const input = {
+      operationId, prompt: [...text === '' ? [] : [{ type: 'text' as const, text }], ...attachments],
+      ...whenBusy === undefined ? {} : { whenBusy }, ...to === undefined ? {} : { to },
+    }
     const isRetry = this.of(session).unsettled !== undefined
     const unsettled: Unsettled = { ...message, ...attachments.length === 0 ? {} : { hasAttachments: true } }
     if (attachments.length > 0) this.attached.set(operationId, attachments)

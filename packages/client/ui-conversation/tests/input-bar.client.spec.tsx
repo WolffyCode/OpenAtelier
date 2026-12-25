@@ -124,6 +124,8 @@ interface BenchOptions {
   busyEnter?: 'queue' | 'steer'
   /** The Session waits for the user's answer to a request. */
   awaitsUser?: boolean
+  /** The input was told that every message waits. */
+  queuesOnly?: boolean
   toggleCommandMenu?: (selection: { start: number; end: number }) => void
   /** The page's `useMobile` answer (absent = a desktop device). */
   mobile?: boolean
@@ -180,6 +182,7 @@ function bench(over?: BenchOptions) {
       : {}),
   })
   if (over?.draft !== undefined && over.draft !== '') shell.setDraft(over.draft)
+  if (over?.queuesOnly === true) shell.setQueuesOnly(true)
   if (over?.attachments !== undefined) shell.addAttachments(over.attachments.map(attachment => attachment.id))
   const stop = vi.fn()
   const retry = vi.fn()
@@ -1035,6 +1038,12 @@ describe('Enter semantics', () => {
     const accelerated = bench({ running: true, draft: 'later too', awaitsUser: true })
     fireEvent.keyDown(accelerated.textarea, { key: 'Enter', ctrlKey: true })
     expect(accelerated.sink).toHaveBeenCalledWith('later too', [], 'queue', expect.any(AbortSignal), expect.any(Function))
+  })
+
+  it('queues every message once it was told that they all wait', () => {
+    const { textarea, sink } = bench({ running: true, draft: 'later', busyEnter: 'steer', queuesOnly: true })
+    fireEvent.keyDown(textarea, { key: 'Enter' })
+    expect(sink).toHaveBeenCalledWith('later', [], 'queue', expect.any(AbortSignal), expect.any(Function))
   })
 
   it('empty-draft Cmd/Ctrl+Enter steers the whole queue instead of submitting', () => {

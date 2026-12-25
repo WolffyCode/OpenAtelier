@@ -3,7 +3,7 @@ import { createContext } from 'react'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { RenderFactorySlot } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ComposerRegistry } from '@openatelier/chat-composer-model'
+import type { CliStep, ComposerRegistry } from '@openatelier/chat-composer-model'
 
 /** The card's share: the plugin's composer models, the Session it shows, and its tab's surface instance. */
 export interface ComposerHost {
@@ -14,6 +14,8 @@ export interface ComposerHost {
   readonly binding: SessionBinding
   /** The tab's component id, the composer's surface instance; one Session in two cards has one per card. */
   readonly instance: string
+  /** Does the step that gets a CLI going, from this card. */
+  readonly takeStep: (step: CliStep) => void
   /**
    * The user gave a directory and the Host is making it a project: the change of directory has begun.
    * @param registered - resolves once the project was picked, or could not be made.
