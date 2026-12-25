@@ -1,6 +1,6 @@
 /** A conversation that goes on with another agent stays the same one, whoever tells of it first, and moves only with a message. */
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { NativeSession, SessionChannel } from '@openatelier/agent-contracts/host'
+import type { AgentProvider, NativeSession, SessionChannel } from '@openatelier/agent-contracts/host'
 import type {
   ConversationFrame, Cursor, Destination, OperationId, Segment, SegmentId, SessionRef, SessionState, SupplierId, TurnId, WhenBusy,
 } from '@openatelier/agent-contracts/public'
@@ -26,10 +26,11 @@ let to: Destination
 const moveHere = vi.fn<NonNullable<SessionChannel['moveHere']>>()
 
 /** The Session as a provider tells it once it has been with so many agents. */
-function sessionAt(fake: ReturnType<typeof provider>, parts: number): NativeSession {
+function sessionAt(fake: ReturnType<typeof provider>, parts: number, past = fake): NativeSession {
   const segments = Array.from({ length: parts }, (_, index): Segment => ({
-    id: brandString<SegmentId>(`${ref.id}/${String(index)}`), agentId: fake.input.agentId, suppliers: [{ supplierId: official, since: index }],
-    ...index === parts - 1 ? {} : { endedAt: index + 1 },
+    id: brandString<SegmentId>(`${ref.id}/${String(index)}`), agentId: (index === parts - 1 ? fake : past).input.agentId,
+    suppliers: [{ supplierId: official, since: index }],
+    ...index === parts - 1 ? {} : { endedAt: index + 1, records: { keys: [`part-${String(index)}`], places: { HOME_OF_AGENT: '/then' } } },
   }))
   return { ...fake.session(ref.id), actions: ['send', 'follow', 'move', 'queue'], updatedAt: 10 + parts, segments }
 }
@@ -151,4 +152,37 @@ it('holds a waiting message that could not move, with what waits after it', asyn
   await vi.waitFor(() => { expect(store.state.queues[0]).toMatchObject({ paused: true }) })
   expect(waiting()).toEqual(['moves', 'after it'])
   expect([(await entry()).agentId, first.channel.send.mock.calls.length]).toEqual([first.input.agentId, 0])
+})
+
+it('has each part read by its own agent, from what the directory keeps, and tells nobody else where that is', async () => {
+  const read = async (id: string) => {
+    const batches = []
+    for await (const { mark } of host.calls(ref, brandString<SegmentId>(id), 'before', live)) batches.push(mark)
+    return batches
+  }
+  const reading = (name: string) => vi.fn<NonNullable<AgentProvider['calls']>>(async function* () {
+    yield await Promise.resolve({ calls: [], mark: name })
+  })
+  const [past, now] = [reading('first'), reading('second')]
+  await host.close()
+  store = await IndexStore.open(root, hostId)
+  host = new DirectoryHost(store, roster, 30_000, vi.fn(), memoryExtensions().extensions)
+  second.created.push(sessionAt(second, 2, first))
+  const leaveFirst = host.register({ ...first.adapter, calls: past })
+  const leaveSecond = host.register({ ...second.adapter, calls: now })
+  await vi.waitFor(async () => { expect((await entry()).agentId).toBe(second.input.agentId) })
+  expect(JSON.stringify(await entry())).not.toContain('part-0')
+  expect(await read(`${ref.id}/0`)).toEqual(['first'])
+  expect(past.mock.calls[0]?.slice(0, 2)).toEqual([
+    { kind: 'segment', records: { keys: ['part-0'], places: { HOME_OF_AGENT: '/then' } }, endedAt: 1 }, 'before',
+  ])
+  expect(await read(`${ref.id}/1`)).toEqual(['second'])
+  expect(now.mock.calls[0]?.[0]).toEqual({ kind: 'session', native: second.session(ref.id).native })
+  await expect(read(`${ref.id}/2`)).rejects.toMatchObject({ details: { code: 'not-found' } })
+  // One that is away holds up only its own part.
+  leaveSecond()
+  expect(await read(`${ref.id}/0`)).toEqual(['first'])
+  await expect(read(`${ref.id}/1`)).rejects.toMatchObject({ details: { code: 'offline' } })
+  leaveFirst()
+  await expect(read(`${ref.id}/0`)).rejects.toMatchObject({ details: { code: 'offline' } })
 })

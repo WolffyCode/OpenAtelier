@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, Command, CommandsQuery, ConversationFrame, CreateInput, Cursor, Destination,
-  EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, Responded, RewindInput, Row,
+  EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, Responded, RewindInput, Row, SegmentId,
   ImportableQuery, ImportableSession, ImportInput, SessionEntry, SessionRef, Capability, OperationId, Reconciled, TaskId,
   QueueChange, SendReceipt, SessionState,
 } from '@openatelier/agent-contracts/public'
@@ -399,10 +399,22 @@ export class DirectoryHost implements ProviderRegistry {
     return { ...route, channel: route.provider.channel }
   }
 
-  /** The model calls of a Session since a mark. An agent that keeps no records of them has none. */
-  async *calls(ref: SessionRef, mark: string | undefined, signal: AbortSignal): AsyncIterable<CallBatch> {
-    const { binding, provider, signal: lifetime } = this.route(ref)
-    if (provider.calls) yield* provider.calls(binding.native, mark, AbortSignal.any([signal, lifetime]))
+  /** The model calls of a segment since a mark. An agent that keeps no records of them has none. */
+  async *calls(ref: SessionRef, segmentId: SegmentId, mark: string | undefined, signal: AbortSignal): AsyncIterable<CallBatch> {
+    this.checkQuery(ref)
+    const row = this.store.state.bindings.find(({ id, removed }) => id === ref.id && !removed)
+    const segment = row?.segments?.find(({ id }) => id === segmentId)
+    if (segment === undefined) throw failure('not-found')
+    const { agentId, records, endedAt } = segment
+    if (records === undefined || endedAt === undefined) {
+      const { binding, provider, signal: lifetime } = this.route(ref)
+      yield* provider.calls?.({ kind: 'session', native: binding.native }, mark, AbortSignal.any([signal, lifetime])) ?? []
+      return
+    }
+    const registration = this.agents.get(agentId)
+    if (registration === undefined) throw failure('offline')
+    const { provider, lifetime } = registration
+    yield* provider.calls?.({ kind: 'segment', records, endedAt }, mark, AbortSignal.any([signal, lifetime.signal])) ?? []
   }
 
   /** @param id Proposed Session id presented during MCP initialization.

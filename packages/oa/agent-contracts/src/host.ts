@@ -32,11 +32,23 @@ export interface NativeRef {
 }
 
 /** A provider may claim an existing OpenAtelier id for a known Session. */
-export type NativeSession = Omit<OA.SessionEntry, 'ref' | 'undelivered' | 'parent' | 'origin' | 'problem'> & {
+export type NativeSession = Omit<OA.SessionEntry, 'ref' | 'undelivered' | 'parent' | 'origin' | 'problem' | 'segments'> & {
   /** The one problem only the provider can see. */
   readonly problem?: Extract<OA.SessionEntry['problem'], 'supplier-removed'>
   readonly native: NativeRef
   readonly claimedId?: OaSessionId
+  readonly segments?: readonly NativeSegment[]
+}
+
+/** With all its agent needs to find its own records of it again, for one that ended. The directory keeps these to itself. */
+export type NativeSegment = OA.Segment & { readonly records?: SegmentRecords }
+
+/** Where an agent's records of an ended segment are, wherever the conversation is now and whatever became of its connection. */
+export interface SegmentRecords {
+  /** The agent's own ids of it. */
+  readonly keys: readonly string[]
+  /** The variables that said where the agent kept it then, empty for its usual place. */
+  readonly places: Readonly<Record<string, string>>
 }
 
 /** Provider changes before directory id resolution. */
@@ -249,6 +261,11 @@ export interface CallBatch {
   readonly gap?: CallGap
 }
 
+/** Whose model calls are read: a Session's as it is now, or those of a segment that ended. */
+export type CallSource =
+  | { readonly kind: 'session'; readonly native: NativeRef }
+  | { readonly kind: 'segment'; readonly records: SegmentRecords; readonly endedAt: number }
+
 /** One registration supplies discovery, Session updates and optional messaging. */
 export interface AgentProvider {
   readonly key: ProviderKey
@@ -278,7 +295,7 @@ export interface AgentProvider {
    * The model calls of a Session, those of its subagents included, from the agent's own records. At least one batch comes,
    * and the last one tells whether something is missing. Absent when the agent keeps no such records.
    */
-  calls?(native: NativeRef, mark: string | undefined, signal: AbortSignal): AsyncIterable<CallBatch>
+  calls?(source: CallSource, mark: string | undefined, signal: AbortSignal): AsyncIterable<CallBatch>
   /** Sessions the agent made elsewhere. One of them is taken over by `create`, with its key as the origin. */
   importable?(query: OA.ImportableQuery, signal: AbortSignal): Promise<readonly OA.ImportableSession[]>
 }
@@ -315,9 +332,11 @@ export interface Directory {
   /** Host-only: what a Session's agent recorded of its model calls. */
   readonly usage: {
     /**
-     * @throws `offline` while no provider serves the Session, `not-found` when it is gone.
+     * Read one segment of a Session, each with a mark of its own. An ended one is read by its own agent, wherever the
+     * conversation is now.
+     * @throws `offline` while no provider serves the segment's agent, `not-found` when the Session or the segment is gone.
      */
-    calls(ref: OA.SessionRef, mark: string | undefined, signal: AbortSignal): AsyncIterable<CallBatch>
+    calls(ref: OA.SessionRef, segmentId: OA.SegmentId, mark: string | undefined, signal: AbortSignal): AsyncIterable<CallBatch>
   }
   readonly catalog: OA.AgentCatalog
   readonly index: OA.SessionIndex
