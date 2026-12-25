@@ -64,6 +64,7 @@
       "@openatelier/settings-models": ["./packages/oa/settings-models/src/index.ts"],
       "@openatelier/settings-models/client": ["./packages/oa/settings-models/src/client/index.ts"],
       "@openatelier/settings-models/client/looks": ["./packages/oa/settings-models/src/client/looks.tsx"],
+      "@openatelier/settings-models/client/setup": ["./packages/oa/settings-models/src/client/setup.ts"],
       "@openatelier/settings-models/rules": ["./packages/oa/settings-models/src/rules.ts"],
       "@openatelier/settings-models/types": ["./packages/oa/settings-models/src/types.ts"],
       "@openatelier/agent-directory": ["./packages/oa/agent-directory/src/index.ts"],

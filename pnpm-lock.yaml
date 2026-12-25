@@ -19817,6 +19817,9 @@ importers:
       '@deepseek-ai/dsh-api-workspace-controller':
         specifier: workspace:*
         version: link:../../api/workspace-controller
+      '@deepseek-ai/dsh-client-store':
+        specifier: workspace:*
+        version: link:../../client/store
       '@deepseek-ai/dsh-client-ui-conversation':
         specifier: workspace:*
         version: link:../../client/ui-conversation
@@ -19832,6 +19835,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-session-status':
         specifier: workspace:*
         version: link:../../client/ui-session-status
+      '@deepseek-ai/dsh-client-ui-slots':
+        specifier: workspace:*
+        version: link:../../client/ui-slots
       '@deepseek-ai/dsh-permission-presets':
         specifier: workspace:*
         version: link:../../interaction/permission-presets
@@ -19938,9 +19944,15 @@ importers:
       '@openatelier/component-chat':
         specifier: workspace:~
         version: link:../component-chat
+      '@openatelier/component-terminal':
+        specifier: workspace:~
+        version: link:../component-terminal
       '@openatelier/hosts':
         specifier: workspace:~
         version: link:../hosts
+      '@openatelier/settings-models':
+        specifier: workspace:~
+        version: link:../settings-models
       '@openatelier/ui-brand':
         specifier: workspace:~
         version: link:../ui-brand
@@ -21432,9 +21444,6 @@ importers:
       '@deepseek-ai/dsh-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
-      '@deepseek-ai/dsh-client-ui-conversation':
-        specifier: workspace:*
-        version: link:../../client/ui-conversation
       '@deepseek-ai/dsh-client-ui-primitives':
         specifier: workspace:*
         version: link:../../client/ui-primitives
