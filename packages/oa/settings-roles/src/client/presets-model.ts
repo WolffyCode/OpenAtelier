@@ -162,6 +162,10 @@ export class PresetsModel {
   private async pickDirectory(): Promise<void> {
     const picked = await this.options.pickDirectory()
     if (picked === undefined) return
+    if (this.state?.unassigned.includes(picked) === true) {
+      this.options.roles.say(this.options.t('directory.unassigned'))
+      return
+    }
     let added: string | undefined
     await this.options.roles.ask(async () => {
       const result = await this.options.remote.addDirectory(picked)

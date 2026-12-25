@@ -35,7 +35,7 @@ const seatsOf = (set: Readonly<Record<string, Set>> = {}): ShownSeat[] => KEYS.m
 const directoryOf = (path: string, set: Readonly<Record<string, Set>> = {}, items: readonly RepositoryItem[] = []) => (
   { path, shownPath: path, seats: seatsOf(set), items }
 )
-const stateOf = (seats: ShownSeat[], ...directories: ReturnType<typeof directoryOf>[]): PresetState => ({ seats, directories, placeOf: {} })
+const stateOf = (seats: ShownSeat[], ...directories: ReturnType<typeof directoryOf>[]): PresetState => ({ seats, directories, unassigned: ['/docs/own'], placeOf: {} })
 
 const openPresets = (options: WindowOptions = {}) => (
   openWindow({ roles: ROLES, models: MODELS, presets: stateOf(seatsOf()), page: 'agent-presets', ...options })
@@ -142,6 +142,15 @@ it('adds a directory and opens it', async () => {
   press('Add folder…')
   await waitFor(() => { expect(page()).toBe('agent-presets./work/new') })
   expect(labels.get('agent-presets./work/new')?.()).toBe('new')
+})
+
+it('does not add the directory of conversations in no project', async () => {
+  const { pick: pickDirectory, asked } = await openPresets()
+  fireEvent.click(screen.getByRole('tab', { name: /^Folders/u }))
+  pickDirectory.mockResolvedValueOnce({ paths: ['/docs/own'] })
+  press('Add folder…')
+  await screen.findByText('Conversations in no project are kept here; they begin as everywhere')
+  expect(asked.addDirectory).not.toHaveBeenCalled()
 })
 
 it('asks before what a repository brings runs, and agrees only to what was shown', async () => {

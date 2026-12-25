@@ -4031,6 +4031,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1225-roles-D5 | `pnpm-lock.yaml` | agent 预设的后台用工作区登记表和“没放进项目”的判断 |
 | 1225-roles-D4 | `docs/config-catalog.md` | 重新生成：agent 角色页的包多了后台那一半 |
 | 1225-roles-D4 | `docs/config-catalog.zh.md` | 重新生成：agent 角色页的包多了后台那一半 |
 | 1225-roles-D4 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：设置插槽的行号跟上新页，补上模型与 CLI 第三批的一项 |

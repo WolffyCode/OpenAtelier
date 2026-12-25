@@ -50,7 +50,10 @@ function open(clis: ModelsSettings, ...cwds: string[]) {
   const { roles } = memoryExtensions()
   const settings = channel(clis)
   const sessions = channel(inFolders(...cwds))
-  const presets = new Presets({ library: roles, models: signal => settings.follow(signal), sessions: signal => sessions.follow(signal) })
+  const unassigned: string[] = []
+  const presets = new Presets({
+    library: roles, models: signal => settings.follow(signal), sessions: signal => sessions.follow(signal), unassigned: () => unassigned,
+  })
   const ending = new AbortController()
   onTestFinished(() => { ending.abort() })
   const reading = presets.follow(ending.signal)
@@ -61,7 +64,7 @@ function open(clis: ModelsSettings, ...cwds: string[]) {
       if (isRight(next.value)) return next.value
     }
   }
-  return { roles, settings, sessions, presets, until, signal: ending.signal }
+  return { roles, settings, sessions, presets, unassigned, until, signal: ending.signal }
 }
 
 function files(entries: Readonly<Record<string, string>>): string {
@@ -91,6 +94,19 @@ it('tells the role of every CLI and provider, everywhere and in each directory',
   expect(roleIds(state, join(root, 'shop'))).toEqual({ 'claude': pages, 'claude/work': pages, 'claude/glm': pages, 'codex': 'general' })
   // A conversation deep in a repository belongs to the repository.
   expect(state.placeOf).toEqual({ [join(root, 'shop/src')]: join(root, 'shop'), [join(root, 'blog')]: join(root, 'blog') })
+})
+
+it('lists no directory for conversations in no project, also when one was kept', async () => {
+  const own = files({})
+  const project = files({})
+  const { roles, sessions, unassigned, until } = open(models(cli('claude', [])))
+  unassigned.push(own)
+  await roles.keepDirectories([own])
+  await roles.assign(own, { cliId: 'claude' }, 'general' as RoleId)
+  sessions.send(inFolders(own, project))
+  const state = await until(({ directories }) => directories.length > 0)
+  expect(state.directories.map(({ path }) => path)).toEqual([project])
+  expect(state.placeOf).toEqual({ [project]: project })
 })
 
 it('forgets what is set for what is removed, and nothing else', async () => {

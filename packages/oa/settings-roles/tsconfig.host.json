@@ -7,7 +7,9 @@
     { "path": "../../../vendor/cordis" },
     { "path": "../../typert/protocol" },
     { "path": "../agent-contracts" },
+    { "path": "../../workspace/workspace" },
     { "path": "../agent-directory" },
+    { "path": "../chat-composer-model" },
     { "path": "../settings-models/tsconfig.host.json" }
   ]
 }

@@ -16,6 +16,8 @@ export interface PresetSources {
   readonly library: RoleLibrary
   readonly models: (signal: AbortSignal) => AsyncIterable<ModelsSettings>
   readonly sessions: (signal: AbortSignal) => AsyncIterable<IndexFrame>
+  /** The directories of conversations in no project. */
+  readonly unassigned: () => readonly string[]
 }
 
 const isRemoved = ({ standing }: CliSettings): boolean => standing === 'removed'
@@ -151,17 +153,19 @@ export class Presets {
   }
 
   private async compute(rules: RoleState, models: ModelsSettings, cwds: readonly string[]): Promise<PresetState> {
+    const unassigned = this.sources.unassigned()
+    const listed = rules.directories.filter(({ path }) => !unassigned.includes(path))
     const kept = rules.directories.map(({ path }) => path)
     const places = await Promise.all(cwds.map(async cwd => [cwd, await placeOf(cwd, kept)] as const))
-    const found = places.flatMap(([cwd, place]) => (place === undefined ? [] : [[cwd, place] as const]))
+    const found = places.flatMap(([cwd, place]) => (place === undefined || unassigned.includes(place) ? [] : [[cwd, place] as const]))
     // Kept once they are seen, so that a directory has its place in the order for good.
     await this.sources.library.keepDirectories([...new Set(found.map(([, place]) => place))])
     const seats = seatsOf(models)
-    const directories = await Promise.all(rules.directories.map(async (entry): Promise<ShownDirectory[]> => {
+    const directories = await Promise.all(listed.map(async (entry): Promise<ShownDirectory[]> => {
       const isThere = await placeOf(entry.path, [entry.path]) !== undefined
       return isThere ? [await directoryOf(rules, entry, seats)] : []
     }))
-    return { seats: rolesOf(rules, undefined, seats), directories: directories.flat(), placeOf: Object.fromEntries(found) }
+    return { seats: rolesOf(rules, undefined, seats), directories: directories.flat(), unassigned, placeOf: Object.fromEntries(found) }
   }
 }
 
