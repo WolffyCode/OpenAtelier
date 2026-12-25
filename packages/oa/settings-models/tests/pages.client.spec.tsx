@@ -395,15 +395,14 @@ it('turns a CLI off and on, dims it, and asks before it is removed, telling what
   expect(open).toHaveBeenLastCalledWith('models')
 })
 
-it('adds a removed CLI again, and lists the ones that cannot be added yet without a way to press them', async () => {
+it('adds a removed CLI again, and lists no other than the ones this application brings', async () => {
   const { show, turnCli, open } = await openPages([codex, claude({ standing: 'removed' })])
   show('models.add')
-  expect([...document.querySelectorAll('h3')].map(title => title.textContent)).toEqual(['Can be added', 'Added', 'Not supported yet'])
-  const unsupported = [...document.querySelectorAll('[data-unsupported]')]
-  expect(unsupported).toHaveLength(45)
-  expect(unsupported.some(entry => entry.querySelector('button, [tabindex]') !== null)).toBe(false)
-  type('Find a CLI', 'gemini')
-  expect(document.querySelectorAll('[data-unsupported]')).toHaveLength(1)
+  expect([...document.querySelectorAll('h3')].map(title => title.textContent)).toEqual(['Can be added', 'Added'])
+  const listed = () => [...document.querySelectorAll<HTMLElement>('[data-cli]')].map(({ dataset }) => dataset.cli)
+  expect(listed()).toEqual(['claude-code', 'codex'])
+  type('Find a CLI', 'cod')
+  expect(listed()).toEqual(['codex'])
   type('Find a CLI', 'no such one')
   screen.getByText('“no such one” is not in the list')
   type('Find a CLI', '')
