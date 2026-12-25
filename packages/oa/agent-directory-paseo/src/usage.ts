@@ -1,5 +1,5 @@
 /** The model calls of a Session, from the files its agent keeps: the daemon passes on only a part of them. */
-import type { CallBatch, InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
+import type { CallBatch, CallSource, InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import type { PaseoAgent, SessionRecords } from './agent.ts'
 import type { PaseoClient as Client } from './client.ts'
@@ -17,19 +17,20 @@ export class PaseoUsage {
    */
   constructor(private readonly runtime: Runtime<Client>, private readonly instance: InstanceId, private readonly agent: PaseoAgent) {}
 
-  /** @param native A Session.
+  /** @param source A Session, or an ended segment of one, for which the daemon is not asked.
    * @param mark Where the last reading ended.
    * @param signal Caller cancellation.
    * @returns Its calls, in batches. An agent that has not begun has none.
    */
-  async *calls(native: NativeRef, mark: string | undefined, signal: AbortSignal): AsyncGenerator<CallBatch> {
-    requireOwnAgent(native, this.agent, this.instance)
-    const records = await this.recordsOf(native, signal)
+  async *calls(source: CallSource, mark: string | undefined, signal: AbortSignal): AsyncGenerator<CallBatch> {
+    const records = source.kind === 'session'
+      ? await this.recordsOf(source.native, signal) : { ...source.records, updatedAt: source.endedAt }
     yield* this.agent.callsOf?.(records, mark, signal) ?? []
   }
 
   /** The daemon is let go before the files are read, which may take long. */
   private recordsOf(native: NativeRef, signal: AbortSignal): Promise<SessionRecords> {
+    requireOwnAgent(native, this.agent, this.instance)
     return withLease(this.runtime, signal, async (guard) => {
       const agent = (await guard.run(client => client.fetchAgent(native.id))).take()?.agent
       if (agent === undefined) throw new ProviderFailure('not-found', 'The daemon has no such agent')

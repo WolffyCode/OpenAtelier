@@ -5,7 +5,7 @@
  * `COUNT <n>` counts slowly, `FAIL <words>` ends the turn with them; anything else is answered with `ok`.
  */
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -167,6 +167,13 @@ function codex() {
     }
     if (failure === undefined) send({ method: 'item/completed', params: { ...about, item: { id: item, type: 'agentMessage', text: said.join('') } } })
     record(file, { timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'agent_message', message: said.join('') } })
+    const tokens = count => ({ input_tokens: 10 * count, cached_input_tokens: 0, output_tokens: 5 * count, total_tokens: 15 * count })
+    const callsBefore = readFileSync(file, 'utf8').split('"token_count"').length - 1
+    record(file, { timestamp: new Date().toISOString(), type: 'turn_context', payload: { model: 'gpt-5.5', turn_id: id } })
+    record(file, {
+      timestamp: new Date().toISOString(), type: 'event_msg',
+      payload: { type: 'token_count', info: { total_token_usage: tokens(callsBefore + 1), last_token_usage: tokens(1) } },
+    })
     threads.set(thread, undefined)
     const outcome = stop.signal.aborted ? 'interrupted' : 'completed'
     const status = failure === undefined ? outcome : 'failed'
@@ -183,7 +190,9 @@ function codex() {
     'thread/loaded/list': () => ({ result: { data: [...threads.keys()] } }),
     'thread/backgroundTerminals/list': () => ({ result: { data: [] } }),
     'thread/start': (params) => {
-      const id = randomUUID()
+      // As Codex names a thread: a UUID of version 7, which starts with the time.
+      const time = Date.now().toString(16).padStart(12, '0')
+      const id = `${time.slice(0, 8)}-${time.slice(8)}-7${randomUUID().slice(15)}`
       const at = new Date().toISOString()
       const day = at.slice(0, 10).replaceAll('-', '/')
       threads.set(id, undefined)
@@ -213,8 +222,10 @@ function codex() {
         const file = fileOf(threadId, from)
         note({ kind: method, home, session: threadId, isFound: file !== undefined })
         if (file === undefined) return failed(`no rollout found for thread id ${threadId}`)
-        mkdirSync(join(home, to), { recursive: true })
-        renameSync(file, join(home, to, basename(file)))
+        // Codex puts it back in the folder of the day its name tells.
+        const day = to === 'sessions' ? basename(file).slice('rollout-'.length, 'rollout-2026-01-01'.length).replaceAll('-', '/') : ''
+        mkdirSync(join(home, to, day), { recursive: true })
+        renameSync(file, join(home, to, day, basename(file)))
         return { result: {} }
       },
     ])),

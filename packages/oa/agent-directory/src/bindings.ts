@@ -40,7 +40,7 @@ export function present(row: Binding, hostId: HostId, { online, problem: standin
     ...row.supplierId === undefined ? {} : { supplierId: row.supplierId },
     ...row.modelId === undefined ? {} : { modelId: row.modelId },
     ...row.modeId === undefined ? {} : { modeId: row.modeId },
-    ...row.segments === undefined ? {} : { segments: row.segments },
+    ...row.segments === undefined ? {} : { segments: row.segments.map(({ records: _, ...segment }) => segment) },
   }
 }
 
@@ -103,7 +103,10 @@ export function bind(state: Snapshot, provider: AgentProvider, session: NativeSe
     archived: session.archived, unread: session.unread, reachable: session.reachable, removed: false,
     status: session.status, recovery: session.recovery, actions: [...session.actions],
     supplierId: session.supplierId, modelId: session.modelId, modeId: session.modeId, problem: session.problem,
-    segments: session.segments?.map(segment => ({ ...segment, suppliers: [...segment.suppliers] })),
+    segments: session.segments?.map(({ records, ...segment }) => ({
+      ...segment, suppliers: [...segment.suppliers],
+      ...records === undefined ? {} : { records: { keys: [...records.keys], places: { ...records.places } } },
+    })),
   }
   if (existing) Object.assign(existing, binding)
   else {

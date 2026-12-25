@@ -97,7 +97,7 @@ export function agentProvider(
     commands: (query, signal) => commands.draft(query, signal),
     ...(agent.importsSessions ? { importable: (query, signal) => history.importable(query, signal) } : {}),
     ...(agent.reportsLimits ? { limits: (query, signal) => history.limits(query, signal) } : {}),
-    ...(agent.callsOf ? { calls: (native, mark, signal) => usage.calls(native, mark, signal) } : {}),
+    ...(agent.callsOf ? { calls: (source, mark, signal) => usage.calls(source, mark, signal) } : {}),
     sessions: signal => sessions.follow(signal),
     recheck: () => { catalog.recheck() },
     create: (request, signal) => sessions.create(request, signal),

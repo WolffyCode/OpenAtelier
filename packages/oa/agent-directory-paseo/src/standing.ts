@@ -4,7 +4,8 @@
  * so it has one segment for each.
  */
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { AgentId, Seat, Segment, SegmentId, SupplierId } from '@openatelier/agent-contracts/public'
+import type { NativeSegment } from '@openatelier/agent-contracts/host'
+import type { AgentId, Seat, SegmentId, SupplierId } from '@openatelier/agent-contracts/public'
 import { type Fields, fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
 import {
   movedMetadataPrefix, type Places, placesMetadataKey, sessionMetadataKey, supplierMetadataKey,
@@ -198,14 +199,14 @@ function written(
  * @param agent Daemon agent.
  * @returns Its segments as the directory lists them, the present one last.
  */
-export function segmentsOf(definition: Pick<PaseoAgent, 'id'>, agent: AgentSnapshot): Segment[] {
+export function segmentsOf(definition: Pick<PaseoAgent, 'id'>, agent: AgentSnapshot): NativeSegment[] {
   const ended = endedSegments(agent)
   const reserved = agent.metadata?.[sessionMetadataKey]
   const session = typeof reserved === 'string' ? reserved : agent.id
   const idOf = (index: number) => brandString<SegmentId>(`${session}/${String(index)}`)
   return [
-    ...ended.map(({ agentId, modelId, lastPromptAt, suppliers, endedAt }, index): Segment => ({
-      id: idOf(index), agentId, suppliers, endedAt, ...(modelId === undefined ? {} : { modelId }),
+    ...ended.map(({ agentId, modelId, lastPromptAt, suppliers, endedAt, keys, places }, index): NativeSegment => ({
+      id: idOf(index), agentId, suppliers, endedAt, records: { keys, places }, ...(modelId === undefined ? {} : { modelId }),
       ...(lastPromptAt === undefined ? {} : { lastPromptAt }),
     })),
     {
