@@ -1,14 +1,14 @@
 /** Answers the pages: what was used, out of the ledger, and what it costs, by the user's settings. */
 import { homedir } from 'node:os'
 import type { CallTokens } from '@openatelier/agent-contracts/host'
-import type { ModelsSettings } from '@openatelier/settings-models/types'
+import type { CliSettings, ModelsSettings } from '@openatelier/settings-models/types'
 import {
   type Dimension, type HousePrices, type ModelPrice, type MoneyStyle, type OwnRate, type PriceSettings, totalOf, type UsageCli,
   type UsageConversation, type UsageFilling, type UsageHouse, type UsageQuery, type UsageReport, type UsageTable,
 } from '../types.ts'
 import { clockOf, dayOf, monthStart, Quarters } from './calendar.ts'
 import { ranked } from './colors.ts'
-import { type HouseLook, houseOf, isAccount, lookOf, lookOfGone } from './houses.ts'
+import { hostOfGone, type HouseLook, houseOf, isAccount, lookOf, lookOfGone } from './houses.ts'
 import type { House, Ledger } from './ledger.ts'
 import { type Levels, levelsOf } from './levels.ts'
 import { hasCheapHours, listedName, listedRate, officialRate, type Rate } from './prices.ts'
@@ -104,7 +104,7 @@ export class Usage {
   rateOf(house: string, modelId: string, call: CallTokens & { readonly at: number }): Rate | undefined {
     const own = this.own.prices().find(price => price.house === house && price.model === modelId)
     if (own !== undefined && isWhole(own)) return own
-    return officialRate(this.hosts.get(house) ?? '', modelId, call)
+    return officialRate(this.hostOf(house), modelId, call)
   }
 
   /** Gives calls without a price the one that is known by now. */
@@ -140,7 +140,7 @@ export class Usage {
     const { models: used } = this.survey()
     const houses = new Set([...this.looks.keys(), ...used.keys()])
     const listed = [...houses].map((house): HousePrices => {
-      const host = this.hosts.get(house) ?? ''
+      const host = this.hostOf(house)
       const models = new Set([...used.get(house) ?? [], ...this.configuredModels.get(house) ?? []])
       return {
         house, ...this.houseShown(house), clis: this.clisOf(house), hasCheapHours: hasCheapHours(host),
@@ -177,9 +177,23 @@ export class Usage {
   }
 
   private houseShown(house: string): UsageHouse {
-    const last = [...this.ledger.houses.values()].findLast(one => one.house === house)
-    const look = this.looks.get(house) ?? lookOfGone(house, last?.name ?? house)
+    const gone = this.lastKnown(house)
+    const look = this.looks.get(house) ?? lookOfGone(gone, this.cliOf(gone))
     return { ...look, isSubscribed: this.isSubscribed(house) }
+  }
+
+  private hostOf(house: string): string {
+    const gone = this.lastKnown(house)
+    return this.hosts.get(house) ?? hostOfGone(gone, this.cliOf(gone))
+  }
+
+  /** A house as calls were recorded last. */
+  private lastKnown(house: string): House {
+    return [...this.ledger.houses.values()].findLast(one => one.house === house) ?? { cli: '', house, name: house }
+  }
+
+  private cliOf({ cli }: House): CliSettings | undefined {
+    return this.settings.clis.find(({ id }) => id === cli)
   }
 
   private modelName(id: string): string {

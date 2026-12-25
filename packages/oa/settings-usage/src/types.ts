@@ -3,6 +3,7 @@
  * @module @openatelier/settings-usage/types
  */
 import type { CallGap, CallTokens } from '@openatelier/agent-contracts/host'
+import type { ProviderWay } from '@openatelier/settings-models/types'
 
 /** A calendar day of the Host, as the number of days since 1970-01-01. */
 export type Day = number
@@ -105,7 +106,7 @@ export interface UsageCli { readonly name: string; readonly icon?: string }
 /** How a house is shown. */
 export interface UsageHouse {
   readonly name: string
-  readonly way: 'own' | 'address' | 'command'
+  readonly way: ProviderWay
   /** It comes with the CLI. */
   readonly isFixed: boolean
   /** The CLI whose picture goes for its account. */
