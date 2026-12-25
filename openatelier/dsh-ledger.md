@@ -4559,6 +4559,9 @@
 | 1225-usage-D4 | `tsconfig.client.json` | 引用量统计包的页面一半 |
 | 1225-usage-D4 | `pnpm-lock.yaml` | 用量统计包的页面依赖 |
 | 1225-usage-D4 | `scripts/gen-cordis-catalog.ts` | 登记后台服务 `oaUsage` 归哪份说明 |
+| 1225-usage-D5 | `docs/config-catalog.md` | 重新生成：用量统计页的单价、订阅、写哪种钱 |
+| 1225-usage-D5 | `docs/config-catalog.zh.md` | 重新生成：用量统计页的单价、订阅、写哪种钱 |
+| 1225-usage-D5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：用量统计页接手后的设置插槽 |
 
 ## 迁走
 
