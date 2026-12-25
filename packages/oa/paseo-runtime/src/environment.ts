@@ -1,6 +1,7 @@
 /** Private supervisor launch settings. Only the desktop shell selects the Node executable. */
 import { lstatSync, mkdirSync, readFileSync, realpathSync, type Stats } from 'node:fs'
-import { isAbsolute, join } from 'node:path'
+import { delimiter, isAbsolute, join } from 'node:path'
+import { commandDirectory } from './commands.ts'
 import { parseObject } from './json.ts'
 
 const directoryMode = 0o700
@@ -74,6 +75,7 @@ export function supervisorEnvironment(
       env[key] = value
     }
   }
+  env.PATH = [commandDirectory(home), ...env.PATH === undefined ? [] : [env.PATH]].join(delimiter)
   if (executable === 'electron') {
     env.ELECTRON_RUN_AS_NODE = '1'
   }

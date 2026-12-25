@@ -21,7 +21,7 @@ test('an agent that is removed keeps its Sessions with the reason, the other goe
   const { runtime } = fakeRuntime(client)
   state.entries = [providerSnapshot(), providerSnapshot({ provider: 'second' })]
   const store = await IndexStore.open(isolation(context).env.OA_DATA_ROOT, hostId)
-  const roster = new Roster([{ id: scripted.id, label: 'One', enabled: true }, { id: second.id, label: 'Two', enabled: true }])
+  const roster = new Roster([{ id: scripted.id, label: 'One' }, { id: second.id, label: 'Two' }])
   const host = new DirectoryHost(store, roster, 2_000, vi.fn(), memoryExtensions().extensions)
   context.onTestFinished(() => host.close())
   const options = { windowRows: 9, backlogLimit: 9, answerTimeoutMs: 99, resources: noResources }

@@ -4,10 +4,13 @@
  */
 import type { ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
+import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 import { RemoteStreamCarrierError } from '@deepseek-ai/dsh-api-gateway/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@openatelier/chat-agent-sessions/client/service'
 import type {} from '@openatelier/component-terminal/client/contract'
 import type {} from '@openatelier/hosts/client/contract'
@@ -15,12 +18,15 @@ import { cliSettingsPage, SETTINGS_FOOT_SLOT, SETTINGS_PAGE_SLOT, SETTINGS_PAGES
 import remote from '@openatelier/settings-models/remote'
 import { declarePluginIcon } from '@openatelier/ui-brand/client/plugin-icons'
 import type { CliSettings, ModelsSettings } from '../types.ts'
+import { AddPage } from './AddPage.tsx'
 import { CliPage } from './CliPage.tsx'
 import { HomePage, type PageInjected, type PageProps } from './HomePage.tsx'
-import { nameOf } from './looks.tsx'
 import { dictionaries, MODELS_LOCALE } from './locales.ts'
-import { ModelsModel, NEW_PROVIDER, providerPage } from './models-model.ts'
+import { ADD_CLI, ModelsModel, NEW_PROVIDER, placePage, providerPage } from './models-model.ts'
+import { PlaceFoot, PlacePage } from './PlacePage.tsx'
 import { ProviderFoot, ProviderPage } from './ProviderPage.tsx'
+import { RemovedLock, type RemovedLockInjected } from './RemovedLock.tsx'
+import { nameOf } from './standing.tsx'
 
 /** What the Remote and the copy need. */
 export const inject = ['slots', 'remote', 'locale']
@@ -35,7 +41,7 @@ interface UnderPage {
   readonly name: string
   readonly label: () => string
   readonly Page: (props: PageProps) => ReactNode
-  readonly hasFoot: boolean
+  readonly Foot?: typeof ProviderFoot
 }
 
 /** Every page there is for what is configured now. */
@@ -43,15 +49,18 @@ function pagesOf(clis: readonly CliSettings[], t: Parameters<typeof nameOf>[1]):
   return clis.flatMap((cli): UnderPage[] => {
     const parent = cliSettingsPage(cli.id)
     const provider = (providerId: string | undefined, name: string, label: () => string): UnderPage => ({
-      id: providerPage(cli.id, providerId ?? NEW_PROVIDER), parent, name, label, hasFoot: true,
+      id: providerPage(cli.id, providerId ?? NEW_PROVIDER), parent, name, label, Foot: ProviderFoot,
       Page: props => ProviderPage({ ...props, cliId: cli.id, providerId }),
     })
     return [
       {
-        id: parent, parent: SETTINGS_PAGES.models, name: cli.name, label: () => cli.name, hasFoot: false,
+        id: parent, parent: SETTINGS_PAGES.models, name: cli.name, label: () => cli.name,
         Page: props => CliPage({ ...props, cliId: cli.id }),
       },
       provider(undefined, '', () => t('provider.add')), ...cli.providers.map(entry => provider(entry.id, entry.name, () => nameOf(entry, t))),
+      ...cli.place === undefined ? [] : [{
+        id: placePage(cli.id), parent, name: cli.name, label: () => t('place'), Foot: PlaceFoot, Page: (props: PageProps) => PlacePage({ ...props, cliId: cli.id }),
+      }],
     ]
   })
 }
@@ -69,7 +78,7 @@ function followPages(ctx: Context, model: ModelsModel, face: () => PageInjected)
       release()
       listed.delete(id)
     }
-    for (const { id, parent, name, label, Page, hasFoot } of pages) {
+    for (const { id, parent, name, label, Page, Foot } of pages) {
       const known = listed.get(id)
       if (known?.name === name) continue
       known?.release()
@@ -78,9 +87,9 @@ function followPages(ctx: Context, model: ModelsModel, face: () => PageInjected)
         ctx.slots.inject(SETTINGS_PAGE_SLOT, () => ctx.slots.register({
           name: SETTINGS_PAGE_SLOT, key: id, locale: MODELS_LOCALE, inject: face,
         }, Page)),
-        ...hasFoot ? [ctx.slots.inject(SETTINGS_FOOT_SLOT, () => ctx.slots.register({
+        ...Foot === undefined ? [] : [ctx.slots.inject(SETTINGS_FOOT_SLOT, () => ctx.slots.register({
           name: SETTINGS_FOOT_SLOT, key: id, locale: MODELS_LOCALE, inject: face,
-        }, ProviderFoot))] : [],
+        }, Foot))],
       ]
       listed.set(id, { name, release: () => { stops.forEach((stop) => { stop() }) } })
     }
@@ -101,7 +110,9 @@ function install(ctx: Context): void {
     remote: {
       save: (...given) => oaModels.save(hostId, ...given), removeProvider: (...given) => oaModels.removeProvider(hostId, ...given),
       order: (...given) => oaModels.order(hostId, ...given), turn: (...given) => oaModels.turn(hostId, ...given),
-      setDefault: (...given) => oaModels.setDefault(hostId, ...given),
+      setDefault: (...given) => oaModels.setDefault(hostId, ...given), turnCli: (...given) => oaModels.turnCli(hostId, ...given),
+      removalOf: (...given) => oaModels.removalOf(hostId, ...given), removeCli: (...given) => oaModels.removeCli(hostId, ...given),
+      savePlace: (...given) => oaModels.savePlace(hostId, ...given),
       checkAddress: (...given) => oaModels.checkAddress(hostId, ...given), listModels: (...given) => oaModels.listModels(hostId, ...given),
     },
     agents: ctx.agentSessions.agents, link: ctx.hostStatus.local.status, refresh: () => ctx.agentSessions.refresh(),
@@ -131,9 +142,31 @@ function install(ctx: Context): void {
   ctx.effect(() => model.follow(), 'settings-models: link and agents')
   ctx.effect(() => ctx.locale.subscribe(model.refresh), 'settings-models: language')
   ctx.effect(() => followPages(ctx, model, face), 'settings-models: pages')
+  ctx.effect(() => ctx.settingsPanel.registerPage({ id: ADD_CLI, parent: SETTINGS_PAGES.models, label: () => t('add'), isUnlisted: true }), 'settings-models: adding a CLI')
+  const textOf = (text: LocalizedText): string => ctx.locale.resolveText(text)
+  ctx.slots.inject(SETTINGS_PAGE_SLOT, () => ctx.slots.register({
+    name: SETTINGS_PAGE_SLOT, key: ADD_CLI, locale: MODELS_LOCALE, inject: face,
+  }, (props: PageProps) => AddPage({ ...props, textOf })))
   ctx.slots.inject(SETTINGS_PAGE_SLOT, () => ctx.slots.register({
     name: SETTINGS_PAGE_SLOT, key: SETTINGS_PAGES.models, locale: MODELS_LOCALE, inject: face,
   }, HomePage))
+  ctx.inject(['conversation'], (scope) => { lockRemoved(scope, model) })
+}
+
+/** A conversation whose CLI is gone can only be read. */
+function lockRemoved(ctx: Context, model: ModelsModel): void {
+  const { blocks } = ctx.conversation
+  ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
+    name: 'conversation.input.dock', id: 'models-removed-lock', order: 4, locale: MODELS_LOCALE,
+    inject: (sessionId: SessionId): RemovedLockInjected => ({
+      sessionId, hooks: { view: model.view, entries: ctx.agentSessions.sessions },
+      block: (reason) => {
+        const block = { reason }
+        blocks.set(sessionId, block)
+        return () => { if (blocks.storeFor(sessionId).getSnapshot() === block) blocks.set(sessionId, undefined) }
+      },
+    }),
+  }, RemovedLock))
 }
 
 /**

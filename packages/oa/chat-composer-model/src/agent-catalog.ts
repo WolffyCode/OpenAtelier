@@ -41,7 +41,8 @@ export function agentCli(entry: AgentEntry, wording: Wording): Cli {
   const { defaults } = entry
   const unavailable = entry.availability === 'not-connected' ? 'not-connected' : 'unavailable'
   return resolveCli({
-    id: entry.id, label: entry.label, ...entry.icon === undefined ? {} : { icon: entry.icon },
+    id: entry.id, label: entry.label, ...entry.unlisted ? { isUnlisted: true } : {},
+    ...entry.icon === undefined ? {} : { icon: entry.icon },
     ...problem === undefined ? {} : { detail: problem },
     availability: problem === undefined ? 'ready' : unavailable,
     login: LOGINS[entry.login],

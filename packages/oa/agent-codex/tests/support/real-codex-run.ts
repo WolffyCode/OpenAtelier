@@ -107,7 +107,7 @@ export async function start(run: Run, key: string, port: number, relayKey: strin
   }
   const connections = connectionsOf(() => [relay], () => paths.homes, { resolve: () => Promise.resolve({ value: relayKey }) })
   const provider = agentProvider(codex(codexConfigFile(paths.codex), standing(connections)), runtime, options, report)
-  const host = new DirectoryHost(store, new Roster([{ id: agentId, label: 'Codex', enabled: true }]), 60_000, report, extensions)
+  const host = new DirectoryHost(store, new Roster([{ id: agentId, label: 'Codex' }]), 60_000, report, extensions)
   const unregister = host.register(provider)
   const stop = async () => {
     unregister()

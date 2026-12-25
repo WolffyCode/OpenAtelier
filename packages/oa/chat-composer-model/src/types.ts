@@ -294,6 +294,8 @@ export type SessionEntry = Choice & SessionRef
 
 /** Agent capabilities and reported options for the model picker. */
 export type AgentEntry = Item & {
+  /** The user turned it off: only the conversations it has go on with it. */
+  readonly isUnlisted?: true
   readonly availability: 'ready' | 'unavailable' | 'not-connected'
   readonly login: 'authenticated' | 'not-applicable' | 'unknown'
   readonly capabilities: readonly ('configure' | 'carry')[]

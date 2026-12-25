@@ -162,14 +162,23 @@ export function withChecks(
   return new Map([...findings].map(([id, found]) => [id, { ...found, ...checks.get(id) }]))
 }
 
+/** Tell where a connection keeps its Sessions now.
+ * @param agent The agent described.
+ * @param supplier The connection, or undefined for the agent's own account.
+ * @returns The variables that say so; undefined for the agent's usual place.
+ */
+export function currentPlaces(agent: Pick<PaseoAgent, 'place'>, supplier: PaseoSupplier | undefined): PaseoSupplier['places'] {
+  return supplier?.places ?? agent.place?.places
+}
+
 /** @param agent The agent described.
  * @param from A connection.
  * @param to Another one.
  * @returns Whether a Session of the first is where the second looks for its own.
  */
-export function sharesSessions({ suppliers }: PaseoAgent, from: SupplierId, to: SupplierId): boolean {
-  const placesOf = (id: SupplierId) => suppliers.find(supplier => supplier.id === id)?.places ?? {}
-  return isDeepStrictEqual(placesOf(from), placesOf(to))
+export function sharesSessions(agent: PaseoAgent, from: SupplierId, to: SupplierId): boolean {
+  const keptAt = (id: SupplierId) => currentPlaces(agent, agent.suppliers.find(supplier => supplier.id === id))
+  return isDeepStrictEqual(keptAt(from), keptAt(to))
 }
 
 /** @param agent The agent described.
@@ -225,6 +234,11 @@ export function placesOf(agent: PaseoAgent, { metadata, labels }: Pick<AgentSnap
   return fieldsOf(metadata?.[placesMetadataKey] ?? agent.suppliers.find(supplier => supplier.id === id)?.places)
 }
 
+/** A Session made before its connection got a place of its own says nothing of it, and goes on. */
+function isUnsaid(kept: unknown, supplier: PaseoSupplier | undefined): boolean {
+  return kept === undefined && supplier?.places !== undefined
+}
+
 /** @param agent The agent described.
  * @param snapshot Daemon agent.
  * @returns The connection its Session goes on with, or undefined for the agent's own account.
@@ -239,7 +253,7 @@ export function connectionOf(
     throw new ProviderFailure('unsupported', 'The connection of this Session was removed')
   }
   const kept = snapshot.metadata?.[placesMetadataKey]
-  if (kept !== undefined && !isDeepStrictEqual(kept, supplier?.places)) {
+  if (!isDeepStrictEqual(kept, currentPlaces(agent, supplier)) && !isUnsaid(kept, supplier)) {
     const reason = 'This model provider now keeps its conversations in another directory than the one this conversation is in, so it cannot go on here.'
     throw new ProviderFailure('unsupported', 'The connection keeps its Sessions elsewhere by now', { reason })
   }
@@ -253,10 +267,10 @@ export function connectionOf(
  * @param session Where the Session works, and its model as far as it is known.
  */
 export async function supply(
-  guard: Guard<Client>, agent: Pick<PaseoAgent, 'ownAccount'>, supplier: PaseoSupplier | undefined,
+  guard: Guard<Client>, agent: Pick<PaseoAgent, 'ownAccount' | 'place'>, supplier: PaseoSupplier | undefined,
   { cwd, model }: { readonly cwd: string; readonly model?: string | null | undefined },
 ): Promise<void> {
-  if (supplier === undefined && agent.ownAccount?.environment === undefined) {
+  if (supplier === undefined && agent.ownAccount?.environment === undefined && agent.place === undefined) {
     return
   }
   if (supplier?.fault !== undefined) {
@@ -266,10 +280,13 @@ export async function supply(
   if (refusal !== undefined) {
     throw new ProviderFailure('unsupported', 'The connection cannot be used in this directory', refusal)
   }
-  const environment = supplier === undefined ? await agent.ownAccount?.environment?.() : await supplier.environment(model ?? undefined)
-  if (!environment) {
+  const { place, ownAccount } = agent
+  const own = supplier === undefined ? await (ownAccount?.environment?.() ?? {}) : await supplier.environment(model ?? undefined)
+  const shared = await (place?.environment() ?? {})
+  if (!own || !shared) {
     throw new ProviderFailure('login-required', 'No key is stored for this connection')
   }
+  const environment = { ...shared, ...place?.places, ...own }
   const { id: supplierId, command } = supplier ?? { id: officialSupplier, command: undefined }
   const input = { supplierId, environment, ...(command === undefined ? {} : { command }) }
   ;(await guard.run(client => client.invokePluginRpc(supplierPlugin, supplyMethod, input))).take()

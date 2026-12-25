@@ -44,6 +44,7 @@ function setup(blank = false) {
   const on = () => () => {}
   const commandsRunning = store<ReadonlySet<string>>(new Set())
   const agents = store<readonly unknown[]>([])
+  const known = store<readonly unknown[]>([])
   const choices = store(new Map<string, unknown>())
   const choose = vi.fn((id: string, choice: unknown) => {
     const next = new Map(choices.getSnapshot())
@@ -58,7 +59,7 @@ function setup(blank = false) {
   })
   const binding = { sessionId: 's', session, ctx: { effect: vi.fn() } }
   const ctx = {
-    agentSessions: { agents, sessions: store(new Map()), choices, choose, states: store(new Map()), offers: store(new Map()),
+    agentSessions: { agents, known, sessions: store(new Map()), choices, choose, states: store(new Map()), offers: store(new Map()),
       look: () => {},
       lookAgain: () => {},
       onCommand: () => () => {}, limits: async () => undefined,
@@ -83,7 +84,7 @@ function setup(blank = false) {
   const left = registry.open(binding as never, 'left')
   const right = registry.open(binding as never, 'right')
   return {
-    registry, left, right, agents, choose, select, directory, directoryFor, catalog,
+    registry, left, right, agents, known, choose, select, directory, directoryFor, catalog,
     block, set, initial, commandsRunning, statuses, input, session,
   }
 }
@@ -173,6 +174,36 @@ it('binds a fresh draft to a usable sender when the embedded CLI cannot run', ()
   agents.set([agent('dsh', { embedded: true }), agent('unknown'), agent('one', { login: 'authenticated' })])
   expect(choose).toHaveBeenCalledWith('s', { agentId: 'one', supplierId: 'own', modelId: 'big' })
   expect(left.getSnapshot().readiness).toBe('ready')
+  registry.dispose()
+})
+
+it('starts a draft on the first agent that is offered once DeepSeek is off or removed, and offers neither', () => {
+  const { agents, known, choose, left, block, registry } = setup(true)
+  const one = agent('one', { login: 'authenticated' })
+  const isOff = [agent('dsh', { embedded: true, unlisted: true }), agent('two', { unlisted: true, login: 'authenticated' }), one]
+  known.set(isOff)
+  agents.set(isOff)
+  expect(choose).toHaveBeenLastCalledWith('s', { agentId: 'one', supplierId: 'own', modelId: 'big' })
+  expect(left.getSnapshot().clis.map(({ id }) => id)).toEqual(['one'])
+  expect(block.getSnapshot()).toBeUndefined()
+  // The one it was to start with is removed as well: DSH does not take the message in its place.
+  known.set(isOff)
+  agents.set([])
+  expect(choose).toHaveBeenLastCalledWith('s', undefined)
+  expect(left.getSnapshot()).toMatchObject({ clis: [], current: null, readiness: 'none' })
+  expect(block.getSnapshot()).toMatchObject({ acceptsText: true })
+  agents.set([one])
+  expect(block.getSnapshot()).toBeUndefined()
+  registry.dispose()
+})
+
+it('goes on listing an agent that is off in the conversation it has', () => {
+  const { left, agents, known, registry } = setup()
+  const listed = [agent('dsh', { embedded: true, unlisted: true }), agent('one')]
+  known.set(listed)
+  agents.set(listed)
+  expect(left.getSnapshot().clis.map(({ id }) => id)).toEqual(['dsh', 'one'])
+  expect(left.getSnapshot().current).toMatchObject({ cliId: 'dsh' })
   registry.dispose()
 })
 

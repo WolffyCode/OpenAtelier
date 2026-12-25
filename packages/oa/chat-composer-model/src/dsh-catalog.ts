@@ -47,7 +47,7 @@ function suppliersOf(routes: Routes, lastListed: LastListed): SupplierEntry[] {
 }
 
 /** How the Host lists the agent DSH runs itself; its connections and default are only told by a Host with a directory. */
-export type EmbeddedAgent = Item & Partial<Pick<AgentEntry, 'suppliers' | 'defaults'>>
+export type EmbeddedAgent = Item & Partial<Pick<AgentEntry, 'suppliers' | 'defaults' | 'unlisted'>>
 
 /** The user's order, names and choice of what is offered, over what the routes tell. */
 function arranged(connections: readonly SupplierEntry[], { suppliers = [] }: EmbeddedAgent): SupplierEntry[] {
@@ -86,12 +86,12 @@ export function embeddedCli(agent: EmbeddedAgent, routes: Routes, lastListed: La
       requiresConfirmation: option.value === FULL_ACCESS || option.value === AUTO_REVIEW,
     }
   })
-  const { id, label, icon, defaults } = agent
+  const { id, label, icon, defaults, unlisted } = agent
   const connections = arranged(suppliersOf(routes, lastListed), agent)
   const ready = connections.some(provider => provider.models.length > 0)
   const problem = routes.failures[0]?.message
   return resolveCli({
-    id, label, ...icon === undefined ? {} : { icon }, availability: ready ? 'ready' : 'unavailable', login: 'not-applicable',
+    id, label, ...unlisted ? { isUnlisted: true } : {}, ...icon === undefined ? {} : { icon }, availability: ready ? 'ready' : 'unavailable', login: 'not-applicable',
     ...ready || problem === undefined ? {} : { detail: problem },
     suppliers: connections, models: [], modes, capabilities: ['configure'],
     ...permissions ? { defaultModeId: permissions.defaultPreset } : {},

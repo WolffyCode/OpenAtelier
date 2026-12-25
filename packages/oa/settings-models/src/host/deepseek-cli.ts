@@ -157,6 +157,15 @@ export class DeepSeekProviders implements CliProviders {
     await this.keys.forget([removed === undefined ? undefined : textIn(removed, 'apiKeyEnv')])
   }
 
+  async clear(): Promise<void> {
+    const [ownKey, ...others] = this.keyNames()
+    await this.rows.others.write(config => ({ ...config, providers: {} }))
+    await this.rows.offering.write(({ suppliers: _suppliers, defaultSupplier: _default, ...config }) => config)
+    await this.rows.own.write(({ apiKeyEnv }) => filled({ apiKeyEnv }))
+    await this.keys.clear(ownKey)
+    await this.keys.forget(others)
+  }
+
   async order(ids: readonly string[]): Promise<void> {
     await this.rows.offering.write((config) => {
       const offered = offeredIn(config)

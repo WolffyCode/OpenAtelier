@@ -1,12 +1,12 @@
 /** The page a provider is filled in on, and the line at its foot that saves it. @module */
-import { useCallback, useEffect, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SettingsButton, SettingsChips, SettingsHeading, SettingsSpinner, SettingsTextButton } from '@openatelier/settings/client/parts'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import { DEEPSEEK_OWN, isSecretName, waysOf } from '../rules.ts'
+import { DEEPSEEK_OWN, waysOf } from '../rules.ts'
 import type { Protocol, ProviderField, ProviderVariable, ProviderWay } from '../types.ts'
-import { Questions } from './CliPage.tsx'
 import { ConfigFile } from './ConfigFile.tsx'
+import { Field, type FieldProps } from './Field.tsx'
 import { PROTOCOLS, type ProviderForm, tooWideModels, withRow, withWay } from './form.ts'
 import { Framed, type PageInjected, type PageProps } from './HomePage.tsx'
 import { ModelMenu } from './ModelMenu.tsx'
@@ -14,13 +14,14 @@ import { ModelTable } from './ModelTable.tsx'
 import { accountOf, type ModelsModel, type ShownCli } from './models-model.ts'
 import type { Words } from './part-props.ts'
 import { isLocalName, PRESETS } from './presets.ts'
+import { Questions } from './Questions.tsx'
+import { Variables } from './Variables.tsx'
 import css from './Models.module.css'
 
 const ADDRESS_EXAMPLES = { claude: 'https://…/anthropic', codex: 'https://…/v1', deepseek: 'https://…/v1' } as const
 const COMMAND_EXAMPLES = { claude: '/usr/local/bin/claude-work', codex: '/usr/local/bin/codex-work', deepseek: '' } as const
 const DIRECTORY_EXAMPLES = { claude: '~/.claude-work', codex: '~/.codex-work', deepseek: '' } as const
 const PROTOCOL_CHIPS = (Object.keys(PROTOCOLS) as Protocol[]).map(id => ({ value: id, label: PROTOCOLS[id] }))
-const VARIABLE_EXAMPLE = 'NAME'
 const NO_PRESET = 'none'
 const NONE_TAKEN: ReadonlySet<string> = new Set()
 const WAY_ICONS = { address: 'lucide/link', command: 'lucide/terminal' } as const
@@ -34,34 +35,9 @@ interface FormProps {
 /** A part of the draft that is one line of text. */
 type TextField = 'name' | 'note' | 'address' | 'command' | 'directory' | 'newKey'
 
-interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'className' | 'onChange' | 'form'> {
-  readonly model: ModelsModel
-  readonly field: TextField
-  readonly label: string
-  readonly note?: string | undefined
-  readonly error: string | undefined
-  readonly isWide?: boolean
-  readonly isCode?: boolean
-  readonly help?: string
-  /** Stands over the field, at the end of its label. */
-  readonly over?: ReactNode
-  /** Told under the field, while nothing is wrong with it. */
-  readonly under?: ReactNode
-  /** Stands within the field, at its end. */
-  readonly end?: ReactNode
-}
-
-function Field({ model, field, label, note, error, isWide = false, isCode = false, help, over, under, end, ...input }: FieldProps) {
-  return <div className={css.field} role="group" aria-label={label} data-wide={isWide ? '' : undefined}>
-    <span>{label}{note !== undefined && <small>{note}</small>}{over}</span>
-    <span className={css.cell} data-bad={error === undefined ? undefined : ''}>
-      <input type="text" autoComplete="off" spellCheck={false} aria-label={label} aria-invalid={error !== undefined} data-code={isCode ? '' : undefined} {...input}
-        onChange={(event) => { model.fill({ [field]: event.target.value }) }} />{end}
-    </span>
-    {error !== undefined && <p role="alert">{error}</p>}
-    {error === undefined && help !== undefined && <p>{help}</p>}
-    {error === undefined && under}
-  </div>
+function DraftField({ model, field, ...props }: Omit<FieldProps, 'onChange'> & { readonly model: ModelsModel; readonly field: TextField }) {
+  const fill = useCallback((value: string): void => { model.fill({ [field]: value }) }, [model, field])
+  return <Field {...props} onChange={fill} />
 }
 
 function errorOf({ issues }: ProviderForm, field: ProviderField, t: Words): string | undefined {
@@ -88,7 +64,7 @@ function KeyField({ form, model, t }: FormProps) {
       {isNeeded && <p data-tone="warn">{t('key.search')}</p>}
     </div>
   }
-  return <Field model={model} field="newKey" label={t('key')} type={isShown ? 'text' : 'password'} isCode={isShown} value={newKey} error={errorOf(form, 'key', t)}
+  return <DraftField model={model} field="newKey" label={t('key')} type={isShown ? 'text' : 'password'} isCode={isShown} value={newKey} error={errorOf(form, 'key', t)}
     placeholder={t(key.isStored ? 'key.replace' : 'key.paste')}
     end={<SettingsTextButton onClick={turnShown}>{t(isShown ? 'key.hide' : 'key.show')}</SettingsTextButton>} />
 }
@@ -161,7 +137,7 @@ function AddressFields({ form, model, t }: FormProps) {
   const pick = useCallback((picked: Protocol): void => { model.fill({ protocol: picked }) }, [model])
   const check = useCallback((): void => { void model.checkAddress() }, [model])
   return <>
-    <Field model={model} field="address" label={t('address')} isCode value={address} placeholder={ADDRESS_EXAMPLES[kind]}
+    <DraftField model={model} field="address" label={t('address')} isCode value={address} placeholder={ADDRESS_EXAMPLES[kind]}
       error={errorOf(form, 'address', t)} under={<CheckLine form={form} t={t} />}
       over={<SettingsTextButton disabled={form.check === 'asking'} onClick={check}>{t('check')}</SettingsTextButton>} />
     <KeyField form={form} model={model} t={t} />
@@ -172,53 +148,15 @@ function AddressFields({ form, model, t }: FormProps) {
   </>
 }
 
-interface VariableProps extends FormProps {
-  readonly variable: ProviderVariable
-  readonly index: number
-  readonly isBad: boolean
-}
-
-function VariableRow({ form, model, t, variable: { name, value, isStored }, index, isBad }: VariableProps) {
-  const { variables } = form.draft
-  const patch = (change: Partial<ProviderVariable>): void => {
-    model.fill({ variables: variables.map((variable, at) => (at === index ? { ...variable, ...change } : variable)) })
-  }
-  const remove = useCallback((): void => { model.fill({ variables: variables.toSpliced(index, 1) }) }, [model, variables, index])
-  return <div className={css.variable}>
-    <span className={css.cell} data-bad={isBad ? '' : undefined}>
-      <input type="text" data-code="" aria-label={t('variable.name')} placeholder={VARIABLE_EXAMPLE} value={name} spellCheck={false} autoComplete="off"
-        onChange={(event) => { patch({ name: event.target.value }) }} />
-    </span>
-    <span className={css.cell}>
-      <input type={isSecretName(name) && !isStored ? 'password' : 'text'} data-code="" aria-label={t('variable.value')}
-        placeholder={t('variable.value')} value={value} spellCheck={false} autoComplete="off"
-        onChange={(event) => { patch({ value: isStored ? event.target.value.replace(value, '') : event.target.value, isStored: false }) }} />
-    </span>
-    <span className={css.remove}><SettingsTextButton aria-label={t('remove.one', { name })} onClick={remove}>{t('remove')}</SettingsTextButton></span>
-  </div>
-}
-
-function Variables({ form, model, t }: FormProps) {
-  const { variables } = form.draft
-  const issue = form.issues.find(({ field }) => field === 'variables')
-  const add = useCallback((): void => { model.fill({ variables: [...variables, { name: '', value: '', isStored: false }] }) }, [model, variables])
-  return <div className={css.field} data-wide="" role="group" aria-label={t('variables')}>
-    <span>{t('variables')}<small>{t('optional')}</small></span>
-    {variables.map((variable, index) => <VariableRow key={index} form={form} model={model} t={t} variable={variable} index={index}
-      isBad={issue?.index === index} />)}
-    {issue !== undefined && <p role="alert">{t(`issue.variables.${issue.fault}` as 'issue.variables.malformed')}</p>}
-    <SettingsTextButton onClick={add}><Icon name="lucide/plus" size={14} />{t('variable.add')}</SettingsTextButton>
-  </div>
-}
-
 function CommandFields({ form, model, t }: FormProps) {
   const { kind, draft: { command, directory } } = form
+  const fillVariables = useCallback((variables: readonly ProviderVariable[]): void => { model.fill({ variables }) }, [model])
   return <>
-    <Field model={model} field="command" isWide isCode label={t('command')} value={command} placeholder={COMMAND_EXAMPLES[kind]}
+    <DraftField model={model} field="command" isWide isCode label={t('command')} value={command} placeholder={COMMAND_EXAMPLES[kind]}
       help={t('command.about')} error={errorOf(form, 'command', t)} />
-    <Field model={model} field="directory" isWide isCode label={t('directory')} value={directory} placeholder={DIRECTORY_EXAMPLES[kind]}
+    <DraftField model={model} field="directory" isWide isCode label={t('directory')} value={directory} placeholder={DIRECTORY_EXAMPLES[kind]}
       help={t('directory.about')} error={errorOf(form, 'directory', t)} />
-    <Variables form={form} model={model} t={t} />
+    <Variables isOptional variables={form.draft.variables} issues={form.issues} t={t} onChange={fillVariables} />
   </>
 }
 
@@ -246,8 +184,8 @@ function Fields({ cli, form, model, t }: FormProps & { readonly cli: ShownCli })
     {isOwn && <p className={css.hint}>{t('own.hint', { name: cli.settings.name })}</p>}
     {!isOwn && <div className={css.fields}>
       {!form.isFixed && <>
-        <Field model={model} field="name" label={t('name')} value={name} placeholder={t('name.example')} error={errorOf(form, 'name', t)} />
-        <Field model={model} field="note" label={t('note')} note={t('optional')} value={note} placeholder={t('note.about')} error={undefined} />
+        <DraftField model={model} field="name" label={t('name')} value={name} placeholder={t('name.example')} error={errorOf(form, 'name', t)} />
+        <DraftField model={model} field="note" label={t('note')} note={t('optional')} value={note} placeholder={t('note.about')} error={undefined} />
       </>}
       {way === 'address' && <AddressFields form={form} model={model} t={t} />}
       {way === 'command' && <CommandFields form={form} model={model} t={t} />}

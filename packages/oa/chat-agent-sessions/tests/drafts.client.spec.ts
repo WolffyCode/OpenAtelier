@@ -3,6 +3,7 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { BeginSubmissionInput } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ComposerMessage, ComposerSender } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { AgentEntry, AgentId, SessionEntry, SupplierId } from '@openatelier/agent-contracts/public'
@@ -160,7 +161,7 @@ it('takes a Session over as another operation once the one before is known to ha
   const { ctx, drafts, sessions, index } = setup()
   const importing = vi.fn<(input: { operationId: string }) => Promise<unknown>>()
   Object.assign(index, { import: importing })
-  const continuations = new Continuations({ ctx, hostId, sessions, drafts, translate })
+  const continuations = new Continuations({ ctx, hostId, sessions, drafts, translate, agents: createSnapshotStore([]) })
   const found = { agentId: choice.agentId, key: 'k', title: 'Kept', cwd: '/work', updatedAt: 1 }
   const take = () => continuations.takeOver(found)
   importing.mockReturnValueOnce(refused('oa/unknown-result')).mockReturnValueOnce(refused('oa/unsupported')).mockReturnValueOnce(succeeded(ref))
@@ -170,6 +171,22 @@ it('takes a Session over as another operation once the one before is known to ha
   const [lost, asked, next] = importing.mock.calls.map(([{ operationId }]) => operationId)
   expect(asked).toBe(lost)
   expect(next).not.toBe(asked)
+})
+
+it('goes on from a conversation with its own agent, or with the first that can once that one is removed or off', async () => {
+  const { ctx, drafts, sessions } = setup()
+  const agentIs = (id: string, more: object = {}) => ({ id, availability: 'ready', capabilities: ['carry-in'], ...more })
+  const entry = { ref, title: 'Kept', agentId: choice.agentId, actions: ['fork'] }
+  vi.spyOn(sessions.entries, 'getSnapshot').mockReturnValue(new Map([[sessionId, entry]]) as never)
+  vi.spyOn(sessions, 'settingsOf').mockReturnValue(choice)
+  const agents = createSnapshotStore<readonly unknown[]>([agentIs('first', { capabilities: [] }), agentIs('second'), agentIs(choice.agentId)])
+  const continuations = new Continuations({ ctx, hostId, sessions, drafts, translate, agents: agents as never })
+  continuations.openBlank = () => Promise.resolve(draft)
+  await continuations.goOnFrom(sessionId)
+  expect(drafts.choiceOf(draft)).toEqual(choice)
+  agents.set([agentIs('first', { capabilities: [] }), agentIs('off', { unlisted: true }), agentIs('second')])
+  await continuations.goOnFrom(sessionId)
+  expect(drafts.choiceOf(draft)).toEqual({ agentId: 'second' })
 })
 
 it('looks again for the switches it could not read when the Session is refused, so that the user can take one back', async () => {

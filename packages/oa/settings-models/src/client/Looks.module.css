@@ -1,0 +1,14 @@
+/* The picture of a CLI or a provider. */
+.tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tile-size);
+  height: var(--tile-size);
+  border-radius: var(--tile-corner);
+  background: radial-gradient(70% 60% at 50% 30%, color-mix(in srgb, var(--models-color) 16%, transparent), transparent), var(--dsw-alias-bg-layer-1);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--models-color) 38%, transparent), 0 6px 14px -6px rgb(0 0 0 / 60%);
+  color: var(--models-color);
+  font-weight: 650;
+  font-size: calc(var(--tile-letter) + var(--oa-shell-font-delta));
+}

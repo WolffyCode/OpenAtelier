@@ -1,5 +1,5 @@
 /** What sets Codex apart from other agents in the private daemon. */
-import { realpathSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
@@ -9,7 +9,8 @@ import { settingsLayers } from './project-settings.ts'
 import {
   answerInput, callIn, commandDirectoryIn, commandIn, detailIn, lastingIn, modesAfter, questionsIn, unshownIn, wideningIn,
 } from './requests.ts'
-import { overridesOf } from './settings.ts'
+import { keyVariable } from './settings-file.ts'
+import { overridesOf, withheldIn } from './settings.ts'
 import type { SupplierConfig } from './suppliers.ts'
 import { turnFailureCode } from './turn-failure.ts'
 
@@ -83,6 +84,17 @@ export function codex(userConfig: string, configured: Configured<SupplierConfig>
     const window = (modelId === undefined ? models[0] : models.find(({ id }) => id === modelId))?.contextWindow
     return window === undefined ? [] : ['-c', `model_context_window=${String(window)}`]
   }
+  const userSettings = (): string | undefined => existsSync(userConfig) ? readFileSync(userConfig, 'utf8') : undefined
+  // Codex passes its environment on to the commands it runs. Said with the start, as the list takes the place of the one in
+  // the user's file, which stays as it is.
+  const withheldArguments = (supplierId: SupplierId): readonly string[] => {
+    const names = configured.secretNames(supplierId)
+    if (names.length === 0) return []
+    const written = supplierId === officialSupplier
+      ? [...withheldIn(userSettings()), ...withheldIn(configured.ownSettings)]
+      : [...withheldIn(connections.configOf(supplierId)?.settings), keyVariable]
+    return ['-c', `shell_environment_policy.exclude=${JSON.stringify([...new Set([...written, ...names])])}`]
+  }
   return {
     id: codexId,
     provider: 'codex',
@@ -107,16 +119,19 @@ export function codex(userConfig: string, configured: Configured<SupplierConfig>
     // conversation goes back, the files stay.
     rewinds: ['conversation'],
     // `codex login` (0.177.4), which writes the sign-in into this home. The other connections run on keys.
-    signIn: { command: 'codex', arguments: ['login'], places: { CODEX_HOME: configDirectory } },
+    get signIn() {
+      return { command: offered.place?.command ?? 'codex', arguments: ['login'], places: { CODEX_HOME: configDirectory } }
+    },
     // Paseo 0.22.2 lists the threads of the Codex home the daemon gives Codex, the user's own account's.
     importsSessions: true,
     // The last override of a key holds, so what the user wrote never takes the trust back.
     launchArguments: ({ cwd, supplierId, modelId }) => [
       ...supplierId === officialSupplier ? overridesOf(configured.ownSettings) : [],
-      ...launchArguments(cwd, userConfig), ...windowArguments(supplierId, modelId),
+      ...withheldArguments(supplierId), ...launchArguments(cwd, userConfig), ...windowArguments(supplierId, modelId),
     ],
     get suppliers() { return offered.suppliers },
     get ownAccount() { return offered.ownAccount },
+    get place() { return offered.place },
     get defaultSupplierId() { return offered.defaultSupplierId },
     followSuppliers: offered.followSuppliers,
     // `@` in Codex's own terminal only inserts a path: Codex opens no file a message names, wherever the name is.

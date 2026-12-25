@@ -115,6 +115,16 @@ export interface PaseoSupplier {
   refusalIn?(directory: string): Promise<{ readonly reason: string } | { readonly keyRisk: KeyRisk } | undefined>
 }
 
+/** Where an agent is on this computer and what it starts with, on whatever connection. */
+export interface AgentPlace {
+  /** Absolute path of its command; the daemon looks for it when absent. */
+  readonly command?: string
+  /** @returns Variables every process of it starts with, unless a connection has its own, or undefined while a secret one is missing. */
+  environment(): Promise<Readonly<Record<string, string>> | undefined>
+  /** Where the connections without a place of their own keep their Sessions, when that is not the agent's usual place. */
+  readonly places?: Readonly<Record<string, string>>
+}
+
 /** How the user wants an agent's own account offered. */
 export interface OwnAccount {
   /** Its place among the connections. */
@@ -249,6 +259,8 @@ export interface PaseoAgent {
    * time; one that did not change stays the same object.
    */
   readonly suppliers: readonly PaseoSupplier[]
+  /** What the user says of the agent on this computer, for every connection of it; read anew each time. */
+  readonly place?: AgentPlace | undefined
   /** How the agent's own account is offered. Everything the daemon reports, before the others, when absent. */
   readonly ownAccount?: OwnAccount | undefined
   /** @returns Stops telling that `suppliers`, `ownAccount`, `defaultSupplierId` or a stored key changed. */

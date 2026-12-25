@@ -2,6 +2,7 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type {
@@ -51,6 +52,17 @@ export function canGoOnFrom(agent: AgentEntry | undefined, source: SessionEntry 
   return agent.id === source.agentId ? source.actions.includes('fork') : agent.capabilities.includes('carry-in')
 }
 
+/**
+ * Find who goes on from a conversation: its own agent, or else the first that can.
+ * @param agents - the agents that are there, in order.
+ * @param source - the conversation.
+ * @returns the agent; undefined when none can now.
+ */
+export function takerOf(agents: readonly AgentEntry[], source: SessionEntry | undefined): AgentEntry | undefined {
+  const able = agents.filter(agent => agent.unlisted !== true && agent.availability === 'ready' && canGoOnFrom(agent, source))
+  return able.find(({ id }) => id === source?.agentId) ?? able[0]
+}
+
 /** Services {@link Continuations} works with. */
 interface Parts {
   readonly ctx: Context
@@ -58,6 +70,7 @@ interface Parts {
   readonly sessions: AgentSessions
   readonly drafts: AgentDrafts
   readonly translate: Translate
+  readonly agents: HostObservable<readonly AgentEntry[]>
 }
 
 /** Starts conversations from earlier ones. */
@@ -70,12 +83,13 @@ export class Continuations {
   constructor(private readonly parts: Parts) {}
 
   /**
-   * Open a blank conversation that goes on from another one with the same agent; the user may choose another agent there.
+   * Open a blank conversation that goes on from another one with the same agent, or with the first that can where that one is
+   * not offered; the user may choose another agent there.
    * @param source - the earlier conversation.
    * @param until - the last user message kept, all of them when absent.
    */
   async goOnFrom(source: SessionId, until?: MessageId): Promise<void> {
-    const { sessions, drafts } = this.parts
+    const { sessions, drafts, agents } = this.parts
     const entry = sessions.entries.getSnapshot().get(source)
     const settings = sessions.settingsOf(source)
     if (entry === undefined || settings === undefined) return
@@ -83,7 +97,9 @@ export class Continuations {
     if (draft === undefined) return
     const { ref, title } = entry
     drafts.origins.set(draft, { ref, title, ...until === undefined ? {} : { until } })
-    drafts.choose(draft, settings)
+    const isOffered = agents.getSnapshot().some(({ id, unlisted }) => id === entry.agentId && unlisted !== true)
+    const taker = isOffered ? undefined : takerOf(agents.getSnapshot(), entry)
+    drafts.choose(draft, taker === undefined ? settings : { agentId: taker.id })
   }
 
   /** See `AgentSessionsService.importable`. */

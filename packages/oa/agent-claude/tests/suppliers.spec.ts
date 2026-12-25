@@ -121,7 +121,8 @@ test('a connection with a command of its own brings the command, its directory a
   assert.deepEqual(await supplier?.check?.(), { problem: 'command-failed' })
 })
 
-test('a command that is signed out, or never gets to Claude Code, is told apart', async () => {
+// Each command is a new file, which macOS looks at before its first start.
+test('a command that is signed out, or never gets to Claude Code, is told apart', { timeout: 20_000 }, async () => {
   const checked = async (answers: Parameters<typeof launcher>[0]) => suppliersOf([launcher(answers).config], noKeys)[0]?.check?.()
   assert.deepEqual(await checked({ status: '{"loggedIn": false}' }), { version: '2.1.360', problem: 'signed-out' })
   assert.deepEqual(await checked({ status: 'device key not found' }), { version: '2.1.360', problem: 'command-failed' })
@@ -268,4 +269,16 @@ test('the settings of a connection go with its start, and those of the own accou
   assert.deepEqual([settingsOn('relay'), settingsOn('plain'), settingsOn('official')], ['{"cleanupPeriodDays":9,"permissions":{"allow":["Read"]}}', undefined, '{"outputStyle":"x"}'])
   assert.deepEqual(await agent.ownAccount?.environment?.(), { REGION: 'east' })
   assert.match(faultsOf([{ ...relay, settings: '[]' }])[0] ?? '', /no JSON object/u)
+})
+
+test('what is said of Claude Code on this computer holds for every connection, and a connection has the last word', async () => {
+  const { command, configDirectory, config } = launcher()
+  const agent = registered({
+    suppliers: [relay, config], place: { command, directory: configDirectory, environment: [{ name: 'HTTPS_PROXY', value: 'http://127.0.0.1:7890' }] },
+  })
+  assert.deepEqual([agent.place?.command, agent.place?.places, await agent.place?.environment()], [
+    command, { CLAUDE_CONFIG_DIR: configDirectory }, { HTTPS_PROXY: 'http://127.0.0.1:7890' },
+  ])
+  assert.deepEqual(agent.signIn, { command, arguments: ['auth', 'login'], places: { CLAUDE_CONFIG_DIR: configDirectory } })
+  assert.equal(registered({}).signIn?.command, 'claude')
 })

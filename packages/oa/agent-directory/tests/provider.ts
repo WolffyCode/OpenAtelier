@@ -13,7 +13,7 @@ export const query = { hostId, cwd: import.meta.dirname }
 export const prompt = { operationId: brandString<OperationId>('send'), prompt: [{ type: 'text', text: 'secret-prompt' }] } as const
 
 /** Every agent the tests register, in the order they are listed. */
-export const roster = new Roster(['remote', 'local', 'extra', 'slow', 'builtin', 'other', 'foreign', 'changed'].map(id => ({ id, label: 'Agent ' + id, enabled: true })))
+export const roster = new Roster(['remote', 'local', 'extra', 'slow', 'builtin', 'other', 'foreign', 'changed'].map(id => ({ id, label: 'Agent ' + id })))
 
 export class Feed<T> {
   private readonly listeners = new Set<(value: T) => void>()

@@ -1,9 +1,9 @@
 /** What only the Host can tell of a provider that is started by a command: whether the command and its directory are there. */
 import { access, constants, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { wordsOf } from '../rules.ts'
-import type { ProviderInput, ProviderIssue, ProviderSettings } from '../types.ts'
+import type { CliPlace, ProviderInput, ProviderIssue, ProviderSettings } from '../types.ts'
 
 /**
  * @param path - a path as the user writes it.
@@ -21,6 +21,33 @@ async function isCommand(path: string): Promise<boolean> {
     // Missing, or not the user's to run: either way it cannot be started.
     return false
   }
+}
+
+/**
+ * Look for a command the way the Host's own processes do.
+ * @param name - the command.
+ * @returns where it is; undefined when it is not in the search path.
+ */
+export async function foundCommand(name: string): Promise<string | undefined> {
+  const { PATH = '' } = process.env
+  for (const directory of PATH.split(delimiter)) {
+    const path = join(directory, name)
+    if (directory !== '' && await isCommand(path)) return path.startsWith(`${homedir()}/`) ? `~${path.slice(homedir().length)}` : path
+  }
+  return undefined
+}
+
+/**
+ * Look for the command and the folder a CLI is said to have.
+ * @param place - what the user filled in.
+ * @returns what is not there.
+ */
+export async function placeFaults({ command, directory }: CliPlace): Promise<ProviderIssue[]> {
+  const isThere = command === '' || await isCommand(expanded(command.trim()))
+  const hasDirectory = directory === '' || await directoryAt(directory) !== undefined
+  return [
+    ...isThere ? [] : [{ field: 'command', fault: 'not-found' } as const], ...hasDirectory ? [] : [{ field: 'directory', fault: 'not-found' } as const],
+  ]
 }
 
 /** The directory itself, whatever links lead to it; undefined when there is none. */

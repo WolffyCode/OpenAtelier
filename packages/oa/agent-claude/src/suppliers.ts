@@ -4,12 +4,13 @@
  * accounts.
  */
 import { accessSync, constants, statSync } from 'node:fs'
-import { homedir, userInfo } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { userInfo } from 'node:os'
+import { isAbsolute } from 'node:path'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import z from '@deepseek-ai/schemastery'
 import {
-  type ConnectionConfig, connectionFields, Connections, type ConnectionWay, isOnThisMachine, type KeyStore, misconfigured, variablesOf,
+  type ConnectionConfig, connectionFields, Connections, type ConnectionWay, expandedPath, isOnThisMachine, type KeyStore, misconfigured,
+  variablesOf,
 } from '@openatelier/agent-directory-paseo'
 import { fieldsOf } from '@openatelier/agent-directory/parsing'
 import { checkCommand } from './command-check.ts'
@@ -88,13 +89,6 @@ export function startingSettings(text: string | undefined): string | undefined {
   return Object.keys(settings).length === 0 ? undefined : JSON.stringify(settings)
 }
 
-/** @param path A path as the user writes it.
- * @returns It with `~/` as this computer's home directory.
- */
-export function expanded(path: string): string {
-  return path.startsWith('~/') ? join(homedir(), path.slice(2)) : path
-}
-
 /** @param command Absolute path of a command.
  * @returns Whether it is there and can be run.
  */
@@ -136,8 +130,8 @@ function windowEnvironment({ models }: SupplierConfig, modelId = models[0]?.id):
 function byCommand(config: SupplierConfig, launch: SupplierLaunch, keys: KeyStore): ConnectionWay {
   const { id, aliases, environment: variables = [] } = config
   const { arguments: fixed = [] } = launch
-  const command = expanded(launch.command)
-  const configDirectory = expanded(launch.configDirectory)
+  const command = expandedPath(launch.command)
+  const configDirectory = expandedPath(launch.configDirectory)
   if (!isAbsolute(command) || !isExecutable(command)) {
     throw misconfigured(`Connection ${id} needs the absolute path of a command that can be run: ${command}`)
   }

@@ -7,14 +7,14 @@ import type { createHostClient } from '@getpaseo/client/node'
 import type { DelegationLaunch, ProviderRegistry, ResourceSource } from '@openatelier/agent-contracts/host'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import type { PaseoAgent } from './agent.ts'
-import { OwnAccountSchema } from './connections.ts'
+import { OwnAccountSchema, PlaceSchema } from './connections.ts'
 import { agentProvider } from './provider.ts'
 
-export { configured, connectionFields, Connections, isOnThisMachine, misconfigured, variablesOf } from './connections.ts'
+export { configured, connectionFields, Connections, isOnThisMachine, expandedPath, misconfigured, variablesOf } from './connections.ts'
 export { officialSupplier } from './suppliers.ts'
 export type {
   Configured, ConnectionConfig, ConnectionModel, ConnectionsConfig, ConnectionStrength, ConnectionVariable,
-  ConnectionWay, KeyStore, OwnAccountConfig, OwnModelConfig,
+  ConnectionWay, KeyStore, OwnAccountConfig, PlaceConfig, OwnModelConfig,
 } from './connections.ts'
 export type {
   AccountLogin, AgentMode, AppCommand, CommandCheck, KeptSession,
@@ -27,6 +27,7 @@ export const connectionsFields = {
   suppliers: z.array(z.any()).default([]).volatile(),
   official: OwnAccountSchema.default({}).volatile(),
   defaultSupplier: z.string().volatile(),
+  place: PlaceSchema.default({}).volatile(),
 }
 
 /** Cordis plugin name, and the service agent modules register with. */
@@ -80,6 +81,15 @@ export function apply(ctx: Host, config: Config): void {
   const { windowRows, backlogLimit, answerTimeoutMs } = config
   const options = { windowRows, backlogLimit, answerTimeoutMs, resources: ctx.oaSessionResources, delegation: ctx.oaAgentDelegation }
   ctx.provide(name, {
-    register: agent => ctx.oaProviderRegistry.register(agentProvider(agent, ctx.oaPaseoRuntime, options, report)),
+    register: (agent) => {
+      const place = () => { ctx.oaPaseoRuntime.placeCommand(agent.provider, agent.place?.command) }
+      place()
+      const stop = agent.followSuppliers?.(place)
+      const release = ctx.oaProviderRegistry.register(agentProvider(agent, ctx.oaPaseoRuntime, options, report))
+      return () => {
+        stop?.()
+        release()
+      }
+    },
   })
 }

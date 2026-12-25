@@ -24,7 +24,7 @@ Host 列出配置里的 agent，分配会话引用，把会话操作交给拥有
 
 部署时通过 `ctx.oaHostSource` 提供本地主机身份，同时注入工作区注册表、凭据库和 Typert。用 `OA_DATA_ROOT` 指定桌面应用的私有数据根目录。
 
-配置项 `agents` 按顺序写明用户能选哪些 agent，每项有标识、名字和图标。提供方登记只说明它能跑其中哪几个：没有提供方的列为 `not-connected`，`enabled: false` 的不列出，配置里没有的登记不生效。agent 关掉或没有提供方时，它的会话仍留在索引里，可以看到但没有可用操作，`problem` 写明原因。
+配置项 `agents` 按顺序写明用户能选哪些 agent，每项有标识、名字和图标。提供方登记只说明它能跑其中哪几个：没有提供方的列为 `not-connected`，配置里没有的登记不生效。配置项 `standings` 按标识写明用户停用或移除了哪些，改了马上生效：`off` 的带 `unlisted`，不能用来新建会话，已有的会话照常；`removed` 的带 `removed`，它的会话只能看、归档、换一个 agent 接着聊。没有提供方时，会话仍留在索引里，可以看到但没有可用操作。两种情况 `problem` 都写明原因。
 
 Host 通过 `ctx.oaAgentDirectory` 汇集服务。提供方在 `ctx.oaProviderRegistry` 登记，调用 `ctx.effect(() => ctx.oaProviderRegistry.register(provider))`。内嵌视图通过 `ctx.oaEmbeddedClaim` 确认正文归属。
 

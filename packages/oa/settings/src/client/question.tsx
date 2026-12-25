@@ -15,8 +15,10 @@ export interface SettingsQuestionProps {
   readonly startsOn?: 'cancel' | 'confirm'
   /** What confirming does cannot be taken back: its button is red. */
   readonly isDanger?: boolean
-  /** 460 px instead of 440, for pictures side by side. */
-  readonly isWide?: boolean
+  /** Another answer, between the two. */
+  readonly other?: { readonly label: string; readonly run: () => void } | undefined
+  /** How wide the box is: 440 px, `pictures` for ones side by side (460 px), or `lists` for what an answer does, line by line (500 px). */
+  readonly holds?: 'words' | 'pictures' | 'lists'
   /** Escape and a press outside the box cancel as well; one function for as long as the question is asked. */
   readonly onCancel: () => void
   readonly onConfirm: () => void
@@ -27,19 +29,22 @@ export interface SettingsQuestionProps {
  * @param props - the question and its answers.
  * @returns the box and the shade behind it.
  */
-export function SettingsQuestion({ title, children, cancelLabel, confirmLabel, startsOn = 'cancel', isDanger = false, isWide = false, onCancel, onConfirm }: SettingsQuestionProps) {
+export function SettingsQuestion({
+  title, children, cancelLabel, confirmLabel, startsOn = 'cancel', isDanger = false, holds = 'words', other, onCancel, onConfirm,
+}: SettingsQuestionProps) {
   const box = useRef<HTMLDivElement>(null)
   useModalLayer(box, true, onCancel)
   const start = { 'data-modal-autofocus': '' }
   return <div className={css.question}>
     <div className={css.questionShade} aria-hidden="true" onClick={onCancel} />
-    <div ref={box} role="alertdialog" aria-modal="true" aria-label={title} data-wide={isWide ? '' : undefined}>
+    <div ref={box} role="alertdialog" aria-modal="true" aria-label={title} data-holds={holds}>
       <div>
         <h2>{title}</h2>
         {children}
       </div>
       <div className={css.answers}>
         <SettingsButton {...startsOn === 'cancel' ? start : {}} onClick={onCancel}>{cancelLabel}</SettingsButton>
+        {other !== undefined && <SettingsButton onClick={other.run}>{other.label}</SettingsButton>}
         <SettingsButton isPrimary={!isDanger} isDanger={isDanger} {...startsOn === 'confirm' ? start : {}} onClick={onConfirm}>{confirmLabel}</SettingsButton>
       </div>
     </div>

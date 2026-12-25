@@ -155,7 +155,7 @@ export async function start(run: Run, entry: RelayEntry, secrets = memorySecrets
   const configs = [relay, otherRelay, ...launchers]
   const connections = connectionsOf(() => configs, { resolve: () => Promise.resolve({ value: key }) })
   const provider = agentProvider(claudeCode(claudeFiles(paths.claude), standing(connections)), runtime, options, report)
-  const host = new DirectoryHost(store, new Roster([{ id: agentId, label: 'Claude', enabled: true }]), 60_000, report, extensions)
+  const host = new DirectoryHost(store, new Roster([{ id: agentId, label: 'Claude' }]), 60_000, report, extensions)
   const unregister = host.register(provider)
   // A stop within the protection of a discovery (65 seconds) leaves the daemon to `stop-later.mjs`, which this run does
   // not start, so the protection is waited out.

@@ -7,7 +7,7 @@ import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { DirectoryHost } from '../src/directory.ts'
 import { IndexStore } from '../src/index-store.ts'
 import { Catalog, Conversations, Index } from '../src/remote.ts'
-import { Roster, type AgentConfig } from '../src/roster.ts'
+import { Roster, type AgentConfig, type AgentStanding } from '../src/roster.ts'
 import { hostId, prompt, provider, query } from './provider.ts'
 import { memoryExtensions } from './support/extensions.ts'
 
@@ -21,15 +21,15 @@ let index: Index
 let chat: Conversations
 
 /** Starts the directory over the same stored index with these agents configured. */
-async function start(agents: AgentConfig[]) {
+async function start(agents: AgentConfig[], standings: Readonly<Record<string, AgentStanding>> = {}) {
   ctx = new Context()
   store = await IndexStore.open(root, hostId)
-  host = new DirectoryHost(store, new Roster(agents), 500, vi.fn(), memoryExtensions().extensions)
+  host = new DirectoryHost(store, new Roster(agents, () => standings), 500, vi.fn(), memoryExtensions().extensions)
   catalog = new Catalog(ctx, host)
   index = new Index(ctx, host)
   chat = new Conversations(ctx, host)
 }
-const agent = (id: string, enabled = true): AgentConfig => ({ id, label: 'Agent ' + id, icon: id, enabled })
+const agent = (id: string): AgentConfig => ({ id, label: 'Agent ' + id, icon: id })
 
 async function stop() {
   await host.close()
@@ -40,18 +40,21 @@ beforeEach((context) => { root = isolation(context).env.OA_DATA_ROOT })
 afterEach(stop)
 
 it('lists exactly the configured agents in order, and says which one nothing here can run', async () => {
-  await start([agent('second'), agent('off', false), agent('remote')])
+  await start([agent('second'), agent('gone'), agent('off'), agent('remote')], { gone: 'removed', off: 'off' })
   const fake = provider()
   fake.adapter.catalog.mockImplementation((_query, signal) => fake.catalog.read(signal, { kind: 'baseline', entries: [fake.entry] }))
   const unlisted = provider('unlisted')
   host.register(fake.adapter)
   host.register(unlisted.adapter)
   host.register(provider('off').adapter)
+  host.register(provider('gone').adapter)
   expect(await catalog.list(query, live)).toMatchObject([
     { id: 'second', label: 'Agent second', icon: 'second', order: 0, availability: 'not-connected', login: 'unknown', capabilities: [] },
-    { id: 'remote', label: 'Agent remote', icon: 'remote', order: 1, availability: 'ready', capabilities: ['create'] },
+    { id: 'gone', label: 'Agent gone', order: 1, removed: true, availability: 'not-connected', capabilities: [] },
+    { id: 'off', order: 2, unlisted: true },
+    { id: 'remote', label: 'Agent remote', icon: 'remote', order: 3, availability: 'ready', capabilities: ['create'] },
   ])
-  for (const id of ['unlisted', 'off', 'second']) {
+  for (const id of ['unlisted', 'off', 'gone', 'second']) {
     await expect(chat.create({ ...fake.input, agentId: brandString<AgentId>(id) }, live)).rejects.toMatchObject({ code: 'oa/not-found' })
   }
   expect(unlisted.adapter.create).not.toHaveBeenCalled()
@@ -65,7 +68,7 @@ it('marks an agent whose provider brings its own conversation interface', async 
   expect(embedded).toEqual([['own', true], ['remote', undefined], ['none', undefined]])
 })
 
-it('keeps the Sessions of an agent that is turned off or no longer served, says why, and serves them again later', async () => {
+it('keeps the Sessions of an agent that is removed or no longer served, says why, and serves them again later', async () => {
   await start([agent('remote')])
   const fake = provider()
   const release = host.register(fake.adapter)
@@ -80,15 +83,19 @@ it('keeps the Sessions of an agent that is turned off or no longer served, says 
   await expect(chat.send(ref, prompt, live)).rejects.toMatchObject({ code: 'oa/offline' })
   await stop()
 
-  await start([agent('remote', false), agent('other')])
+  await start([agent('remote'), agent('other')], { remote: 'removed' })
   host.register(fake.adapter)
   host.register(other.adapter)
-  expect(await index.list(query, live)).toMatchObject([{ ref, problem: 'agent-disabled', reachable: false, actions: [] }])
-  await expect(chat.send(ref, prompt, live)).rejects.toMatchObject({ code: 'oa/offline' })
+  const [removed] = await index.list(query, live)
+  expect(removed).toMatchObject({ ref, problem: 'agent-removed', reachable: true })
+  expect(removed?.actions).toContain('follow')
+  expect(removed?.actions).not.toContain('send')
+  await expect(chat.send(ref, prompt, live)).rejects.toMatchObject({ code: 'oa/unsupported' })
   expect(await chat.create({ ...other.input, operationId: brandString<OperationId>('other') }, live)).toMatchObject({ hostId })
   await stop()
 
-  await start([agent('remote')])
+  // Turned off, it goes on as before.
+  await start([agent('remote')], { remote: 'off' })
   host.register(fake.adapter)
   const again = (await index.list(query, live)).find(row => row.ref.id === ref.id)
   expect(again).toMatchObject({ ref, reachable: true })

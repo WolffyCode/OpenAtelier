@@ -2,21 +2,25 @@
 import { once } from 'node:events'
 import type { Context } from '@deepseek-ai/cordis'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-import { issuesOf } from '../rules.ts'
+import { issuesOf, placeIssues } from '../rules.ts'
 import type {
-  AddressCheck, CliKind, CliSettings, EndpointInput, ModelListing, ModelsSettings, ProviderInput, ProviderIssue, SaveResult,
+  AddressCheck, CliKind, CliPlace, CliSettings, EndpointInput, ModelListing, ModelsSettings, ProviderInput, ProviderIssue, RemovalEffects,
+  SaveResult,
 } from '../types.ts'
 import { fieldsOfMore, secretsIn } from '../more.ts'
 import type { CliProviders } from './cli.ts'
 import { DeepSeekProviders, type RunningModel } from './deepseek-cli.ts'
 import { checkAddress, type Fetch, listModels } from './endpoint.ts'
-import { launchIssues } from './launch-check.ts'
+import { foundCommand, launchIssues, placeFaults } from './launch-check.ts'
 import { Keys } from './keys.ts'
 import { PaseoCliProviders } from './paseo-cli.ts'
 import { type Row, rowOf } from './rows.ts'
+import { Standings } from './standings.ts'
 
 /** A CLI the application knows how to configure. */
 interface Known extends Pick<CliSettings, 'id' | 'name' | 'icon'> {
+  /** What its command is called; absent for the one that comes with the application. */
+  readonly command?: string
   readonly providers: CliProviders
 }
 
@@ -25,6 +29,7 @@ export class CliRegistry {
   private readonly clis: readonly Known[]
   private readonly changes = new EventTarget()
   private readonly keys: Keys
+  private readonly standings: Standings
   private line: Promise<unknown> = Promise.resolve()
 
   /**
@@ -34,14 +39,15 @@ export class CliRegistry {
   constructor(ctx: Context, private readonly ask: Fetch = fetch) {
     const row = (plugin: string): Row => rowOf(ctx.configEditor, plugin)
     const keys = this.keys = new Keys(ctx.credentials, () => new Set(this.clis.flatMap(({ providers }) => providers.keyNames())))
+    this.standings = new Standings(ctx, row('@openatelier/agent-directory'))
     const running = (provider: string) => runningModels(ctx, provider)
     this.clis = [
       { id: 'builtin:deepseek', name: 'DeepSeek', icon: 'deepseek', providers: new DeepSeekProviders({
         own: row('@deepseek-ai/dsh-llm-deepseek-api-key'), others: row('@deepseek-ai/dsh-llm-pi-ai'),
         offering: row('@openatelier/agent-directory-builtin'), running,
       }, keys) },
-      { id: 'claude-code', name: 'Claude', icon: 'claude', providers: new PaseoCliProviders('claude', row('@openatelier/agent-claude'), keys) },
-      { id: 'codex', name: 'Codex', icon: 'codex', providers: new PaseoCliProviders('codex', row('@openatelier/agent-codex'), keys) },
+      { id: 'claude-code', name: 'Claude', icon: 'claude', command: 'claude', providers: new PaseoCliProviders('claude', row('@openatelier/agent-claude'), keys) },
+      { id: 'codex', name: 'Codex', icon: 'codex', command: 'codex', providers: new PaseoCliProviders('codex', row('@openatelier/agent-codex'), keys) },
     ]
     const changed = (): void => { this.changes.dispatchEvent(new Event('change')) }
     // Someone else may write the same settings, such as a hand in the file.
@@ -98,11 +104,61 @@ export class CliRegistry {
   }
 
   /**
+   * Offer a CLI to new conversations or not. One that was removed is taken back, with nothing configured.
+   * @param cliId - the CLI.
+   * @param isOn - whether it is offered.
+   */
+  async turnCli(cliId: string, isOn: boolean): Promise<void> {
+    await this.inTurn(() => this.standings.set(this.known(cliId).id, isOn ? undefined : 'off'))
+  }
+
+  /**
+   * @param cliId - a CLI.
+   * @returns what removing it would do besides forgetting its providers.
+   */
+  async removalOf(cliId: string): Promise<RemovalEffects> {
+    const { providers } = this.known(cliId)
+    return this.standings.effects(cliId, providers.kind === 'deepseek')
+  }
+
+  /**
+   * Remove a CLI: what runs is stopped, its providers and keys are forgotten, and its conversations can only be read.
+   * @param cliId - the CLI.
+   */
+  async removeCli(cliId: string): Promise<void> {
+    await this.inTurn(async () => {
+      const { providers } = this.known(cliId)
+      // Nothing new starts on it while the rest is under way.
+      await this.standings.set(cliId, 'removed')
+      await this.standings.stop(cliId, providers.kind === 'deepseek')
+      await providers.clear()
+    })
+  }
+
+  /**
+   * @param cliId - a CLI.
+   * @param place - where it is, as the user filled it in.
+   * @returns the CLI's id, or what has to be put right first.
+   */
+  async savePlace(cliId: string, place: CliPlace): Promise<SaveResult> {
+    return this.inTurn(async () => {
+      const { providers } = this.known(cliId)
+      if (providers.place === undefined) throw new RemoteError('gateway/bad-request', 'models: this CLI comes with the application', {})
+      const issues = placeIssues(place)
+      if (issues.length === 0) issues.push(...await placeFaults(place))
+      if (issues.length > 0) return { kind: 'refused', issues }
+      await providers.place.save(place)
+      return { kind: 'saved', id: cliId }
+    })
+  }
+
+  /**
+   * @param cliId - the CLI whose proxy is taken.
    * @param address - an address as it is filled in.
    * @returns whether it answers this Host.
    */
-  checkAddress(address: string): Promise<AddressCheck> {
-    return checkAddress(address, this.ask)
+  async checkAddress(cliId: string, address: string): Promise<AddressCheck> {
+    return checkAddress(address, await this.askFor(cliId))
   }
 
   /**
@@ -115,7 +171,17 @@ export class CliRegistry {
     const { providers } = this.known(cliId)
     const isStored = key.kind === 'keep' && providerId !== undefined
     const stored = isStored ? await this.keys.read(providers.keyNameOf(providerId)) : undefined
-    return listModels({ kind: providers.kind, address, protocol, key: key.kind === 'set' ? key.value.trim() : stored }, this.ask)
+    return listModels({ kind: providers.kind, address, protocol, key: key.kind === 'set' ? key.value.trim() : stored }, await this.askFor(cliId))
+  }
+
+  /** The network as the CLI reaches it: through its own proxy when it has one, else as the Host does. */
+  private async askFor(cliId: string): Promise<Fetch> {
+    const proxy = await this.known(cliId).providers.place?.proxy()
+    if (proxy === undefined || proxy === '') return this.ask
+    const { fetch: ask, ProxyAgent } = await import('undici')
+    const dispatcher = new ProxyAgent(proxy)
+    // The two libraries declare the same types apart.
+    return (address, init) => ask(address, { ...init as object, dispatcher }) as never
   }
 
   /** One change after another: each reads what the one before wrote. */
@@ -132,9 +198,17 @@ export class CliRegistry {
   }
 
   private async read(): Promise<ModelsSettings> {
-    const clis = await Promise.all(this.clis.map(async ({ providers, ...cli }) => (
-      { ...cli, kind: providers.kind, ...await providers.read() }
-    )))
+    const clis = await Promise.all(this.clis.map(async ({ providers, command, ...cli }) => {
+      const standing = this.standings.of(cli.id)
+      const found = command === undefined ? undefined : await foundCommand(command)
+      const written = await providers.place?.read()
+      const automatic = found === undefined ? {} : { found }
+      const place = written === undefined ? {} : { place: { ...written, ...automatic } }
+      return {
+        ...cli, kind: providers.kind, ...standing === undefined ? {} : { standing }, ...await providers.read(),
+        ...place,
+      }
+    }))
     return { clis }
   }
 }

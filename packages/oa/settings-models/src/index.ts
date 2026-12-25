@@ -9,9 +9,11 @@ import type {} from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-settings'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@openatelier/agent-directory'
+import type {} from '@deepseek-ai/dsh-api-session-controller'
+import type {} from '@deepseek-ai/dsh-schedule'
 import type { HostId } from '@openatelier/agent-contracts/public'
 import { CliRegistry } from './host/registry.ts'
-import type { AddressCheck, EndpointInput, ModelListing, ModelsSettings, ProviderInput, SaveResult } from './types.ts'
+import type { AddressCheck, CliPlace, EndpointInput, ModelListing, ModelsSettings, ProviderInput, RemovalEffects, SaveResult } from './types.ts'
 
 export type * from './types.ts'
 
@@ -24,7 +26,7 @@ declare module '@deepseek-ai/cordis' {
 
 /** The settings of the CLIs as windows reach them. */
 export default class ModelsService extends TypertRemoteService {
-  static inject = ['configEditor', 'credentials', 'llm', 'oaHostSource']
+  static inject = ['configEditor', 'credentials', 'llm', 'oaHostSource', 'oaAgentDirectory', 'sessionController', 'schedule']
 
   private readonly registry: CliRegistry
 
@@ -104,14 +106,59 @@ export default class ModelsService extends TypertRemoteService {
   }
 
   /**
+   * Offer a CLI to new conversations or not; one that was removed is taken back.
+   * @param hostId - the Host.
+   * @param cliId - the CLI.
+   * @param isOn - whether it is offered.
+   */
+  @Remote
+  turnCli(hostId: HostId, cliId: string, isOn: boolean): Promise<void> {
+    return this.of(hostId).turnCli(cliId, isOn)
+  }
+
+  /**
+   * Say where a CLI is and what it starts with, on whatever provider.
+   * @param hostId - the Host.
+   * @param cliId - the CLI.
+   * @param place - as the user filled it in.
+   * @returns the CLI's id, or what has to be put right first.
+   */
+  @Remote
+  savePlace(hostId: HostId, cliId: string, place: CliPlace): Promise<SaveResult> {
+    return this.of(hostId).savePlace(cliId, place)
+  }
+
+  /**
+   * Tell what removing a CLI does besides forgetting its providers.
+   * @param hostId - the Host.
+   * @param cliId - the CLI.
+   * @returns what it stops and what can only be read then.
+   */
+  @Remote
+  removalOf(hostId: HostId, cliId: string): Promise<RemovalEffects> {
+    return this.of(hostId).removalOf(cliId)
+  }
+
+  /**
+   * Remove a CLI with its providers and keys. Its conversations stay, to be read.
+   * @param hostId - the Host.
+   * @param cliId - the CLI.
+   */
+  @Remote
+  removeCli(hostId: HostId, cliId: string): Promise<void> {
+    return this.of(hostId).removeCli(cliId)
+  }
+
+  /**
    * Ask an address for anything, from this Host. Neither a key nor a model is tried.
    * @param hostId - the Host.
+   * @param cliId - the CLI whose proxy is taken.
    * @param address - the address.
    * @returns whether it answers.
    */
   @Remote
-  checkAddress(hostId: HostId, address: string): Promise<AddressCheck> {
-    return this.of(hostId).checkAddress(address)
+  checkAddress(hostId: HostId, cliId: string, address: string): Promise<AddressCheck> {
+    return this.of(hostId).checkAddress(cliId, address)
   }
 
   /**

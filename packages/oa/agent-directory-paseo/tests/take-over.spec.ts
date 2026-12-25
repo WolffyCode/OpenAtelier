@@ -31,7 +31,7 @@ async function hosts(agent: PaseoAgent) {
   const start = async () => {
     const { runtime } = fakeRuntime(paseo.client)
     const store = await IndexStore.open(cwd, hostId)
-    const roster = new Roster([{ id: 'scripted', label: 'Scripted', enabled: true }])
+    const roster = new Roster([{ id: 'scripted', label: 'Scripted' }])
     const host = new DirectoryHost(store, roster, waitMs, () => {}, memoryExtensions().extensions)
     host.register(agentProvider(agent, runtime, { windowRows: 9, backlogLimit: 9, answerTimeoutMs: 99, resources: noResources }, () => {}))
     return host

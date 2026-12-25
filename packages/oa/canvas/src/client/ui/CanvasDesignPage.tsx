@@ -98,7 +98,7 @@ function Paragraph({ parts }: { readonly parts: ConfirmParagraph }) {
 }
 
 function Question({ question: { request, confirm, cancel }, t }: { readonly question: DesignQuestion; readonly t: Copy }) {
-  return <SettingsQuestion title={request.title} startsOn="confirm" isWide cancelLabel={t('design.cancel')} confirmLabel={request.confirmLabel}
+  return <SettingsQuestion title={request.title} startsOn="confirm" holds="pictures" cancelLabel={t('design.cancel')} confirmLabel={request.confirmLabel}
     onCancel={cancel} onConfirm={confirm}>
     <div className={css.question}>
       {request.figure}

@@ -19,18 +19,20 @@ function owns(provider: AgentProvider, native: NativeRef): boolean {
 interface Standing {
   readonly online: boolean
   readonly problem: SessionEntry['problem']
+  /** Those of the Session its agent still allows. */
+  readonly actions: SessionEntry['actions']
   readonly undelivered: OperationId | undefined
   readonly origin: Origin | undefined
 }
 
 /** Project explicitly so future provider metadata cannot escape through object spread. */
-export function present(row: Binding, hostId: HostId, { online, problem: standing, undelivered, origin }: Standing): SessionEntry {
+export function present(row: Binding, hostId: HostId, { online, problem: standing, actions, undelivered, origin }: Standing): SessionEntry {
   const problem = standing ?? row.problem
   return {
     ref: { hostId, id: row.id }, agentId: row.agentId, cwd: row.cwd, title: row.title, updatedAt: row.updatedAt,
     ...row.parent ? { parent: row.parent } : {},
     archived: row.archived, unread: row.unread, reachable: online && row.reachable, status: row.status,
-    recovery: row.recovery, actions: standing === undefined ? row.actions.slice() : [],
+    recovery: row.recovery, actions: standing === undefined || standing === 'agent-removed' ? actions : [],
     ...problem === undefined ? {} : { problem },
     ...undelivered === undefined ? {} : { undelivered },
     ...origin === undefined ? {} : { origin },
