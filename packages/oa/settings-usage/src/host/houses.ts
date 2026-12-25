@@ -67,10 +67,22 @@ export function lookOf(cli: Pick<CliSettings, 'icon'>, provider: ProviderSetting
   return { name, way, isFixed, place: place ?? '', ...cli.icon === undefined ? {} : { icon: cli.icon } }
 }
 
-/** @param house A house no provider stands for any more.
- * @param name What it was called last.
+/** @param gone A house no provider stands for any more, as when its CLI was removed.
+ * @param cli Its CLI, as far as that is known.
  * @returns How it is shown.
  */
-export function lookOfGone(house: string, name: string): HouseLook {
-  return { name, way: isAccount(house) ? 'command' : 'address', isFixed: false, place: isAccount(house) ? '' : house }
+export function lookOfGone({ house, name }: House, cli: Pick<CliSettings, 'icon'> | undefined): HouseLook {
+  const icon = cli?.icon === undefined ? {} : { icon: cli.icon }
+  // Only the account a CLI comes with has no name of its own.
+  if (name === '') return { name, way: 'own', isFixed: true, place: '', ...icon }
+  return { name, way: isAccount(house) ? 'command' : 'address', isFixed: false, place: isAccount(house) ? '' : house, ...icon }
+}
+
+/** @param gone A house no provider stands for any more.
+ * @param cli Its CLI, as far as that is known.
+ * @returns Host name of the address whose price list goes for it, empty when that is not known.
+ */
+export function hostOfGone({ house, name }: House, cli: Pick<CliSettings, 'kind'> | undefined): string {
+  if (!isAccount(house)) return new URL(`https://${house}`).hostname
+  return name === '' && cli !== undefined ? makers[cli.kind] : ''
 }
