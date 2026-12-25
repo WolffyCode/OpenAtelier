@@ -5,8 +5,10 @@
  */
 import { Service, type Context } from '@deepseek-ai/cordis'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import type {} from '@deepseek-ai/dsh-workspace'
 import type {} from '@openatelier/agent-directory'
 import type { HostId } from '@openatelier/agent-contracts/public'
+import { isUnassignedWorkspace } from '@openatelier/chat-composer-model/unassigned-workspace'
 import type {} from '@openatelier/settings-models'
 import { Presets } from './host/presets.ts'
 import type { PresetState } from './types.ts'
@@ -22,7 +24,7 @@ declare module '@deepseek-ai/cordis' {
 
 /** The presets as windows reach them. Changing them is `ctx.oaAgentRoles`'s. */
 export default class RolePresetService extends TypertRemoteService {
-  static inject = ['oaHostSource', 'oaAgentDirectory', 'oaRoleLibrary', 'oaModels']
+  static inject = ['oaHostSource', 'oaAgentDirectory', 'oaRoleLibrary', 'oaModels', 'workspaceRegistry']
 
   private readonly presets: Presets
 
@@ -33,6 +35,7 @@ export default class RolePresetService extends TypertRemoteService {
     this.presets = new Presets({
       library: ctx.oaRoleLibrary, models: signal => ctx.oaModels.follow(hostId, signal),
       sessions: signal => ctx.oaAgentDirectory.index.follow({ hostId }, signal),
+      unassigned: () => ctx.workspaceRegistry.list().filter(isUnassignedWorkspace).map(({ path }) => path),
     })
   }
 

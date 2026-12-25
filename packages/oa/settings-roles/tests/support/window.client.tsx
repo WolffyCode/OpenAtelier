@@ -55,7 +55,7 @@ export async function openWindow({ roles = [], things = [], agents = [], presets
   ctx.provide('locale', locale)
   slots.installLocale(locale)
   const rolesFeed = feed<Told>({ roles, defaultRoleId: 'general' as never })
-  const presetsFeed = feed<PresetState>(presets ?? { seats: [], directories: [], placeOf: {} })
+  const presetsFeed = feed<PresetState>(presets ?? { seats: [], directories: [], unassigned: [], placeOf: {} })
   const modelsFeed = feed<ModelsSettings>(models ?? { clis: [] })
   const done = (..._asked: unknown[]) => Promise.resolve({ ok: true as const, value: undefined })
   const asked = {

@@ -37,6 +37,8 @@ export interface PresetState {
   readonly seats: readonly ShownSeat[]
   /** In the order they were added. */
   readonly directories: readonly ShownDirectory[]
+  /** Where conversations in no project are. It is OpenAtelier's own directory: it is not listed, and they begin as everywhere. */
+  readonly unassigned: readonly string[]
   /** Which of these a conversation belongs to, by the directory it is in. */
   readonly placeOf: Readonly<Record<string, string>>
 }
