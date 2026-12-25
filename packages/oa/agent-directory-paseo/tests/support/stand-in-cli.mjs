@@ -16,6 +16,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 let [name, ...args] = process.argv.slice(2)
 const countMs = 100
 const slowMs = 5000
+/** As long as Claude Code takes to find that nobody is signed in. */
+const refusalMs = 1000
 
 function note(entry) {
   if (process.env.STAND_IN_LOG) appendFileSync(process.env.STAND_IN_LOG, `${JSON.stringify({ name, ...entry })}\n`)
@@ -83,6 +85,7 @@ function claude() {
     send({ type: 'user', message, uuid, session_id: session, parent_tool_use_id: null, isReplay: true })
     const isSignedOut = existsSync(join(home, 'signed-out'))
     const { parts, isSlow, failure, leaves = 0 } = isSignedOut ? { parts: [], failure: 'Not logged in · Please run /login' } : answerTo(text)
+    if (isSignedOut) await delay(refusalMs)
     stop = new AbortController()
     const usage = { input_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 5 }
     const said = []
