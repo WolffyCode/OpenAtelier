@@ -4581,6 +4581,8 @@
 | 1225-models-D2 | `docs/config-catalog.zh.md` | 重新生成：reclaude 的组织，Codex 按命令启动 |
 | 1225-models-D4 | `docs/config-catalog.md` | 重新生成：私有守护进程的提供方能再加型号 |
 | 1225-models-D4 | `docs/config-catalog.zh.md` | 重新生成：私有守护进程的提供方能再加型号 |
+| 1225-models-D6 | `docs/config-catalog.md` | 重新生成：派生的提供方只由供应商自己的命令启动 |
+| 1225-models-D6 | `docs/config-catalog.zh.md` | 重新生成：派生的提供方只由供应商自己的命令启动 |
 
 ## 迁走
 

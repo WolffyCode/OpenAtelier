@@ -7012,8 +7012,8 @@ export interface PaseoInstallation {
  */
 export interface ProviderSettings {
   /**
-   * For a provider this release does not bring: the one it is a launcher of. It starts the command of its own name, runs as
-   * that one does, and has Sessions of its own.
+   * For a provider this release does not bring: the one it is a launcher of. It runs as that one does, on the command each of
+   * its connections names, and has Sessions of its own.
    */
   readonly extends?: string
   /** Environment of the command, such as an endpoint's address and its token; every value is a string. */
