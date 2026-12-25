@@ -65,16 +65,15 @@ export class Roster {
   /**
    * @param query Host and directory being described.
    * @param reports What registered providers say.
-   * @param embedded Agents whose provider brings its own conversation interface.
    * @returns Every agent of the deployment, in order. One without a provider, or removed, is listed as not connected.
    */
-  entries(query: CatalogQuery, reports: ReadonlyMap<string, AgentReport>, embedded: ReadonlySet<string>): AgentEntry[] {
+  entries(query: CatalogQuery, reports: ReadonlyMap<string, AgentReport>): AgentEntry[] {
     const former = this.choices.formerSuppliers()
     return this.agents.map(({ id, label, icon }, order) => {
       const isServed = this.serves(id as AgentId)
       const report = (isServed ? reports.get(id) : undefined) ?? { ...blankReport(query, id as AgentId), availability: 'not-connected' }
       return {
-        ...report, label, order, ...icon === undefined ? {} : { icon }, ...embedded.has(id) ? { embedded: true } : {},
+        ...report, label, order, ...icon === undefined ? {} : { icon },
         ...former[id] === undefined ? {} : { formerSuppliers: former[id] },
         ...isServed ? {} : { removed: true }, ...isServed && !this.offers(id as AgentId) ? { unlisted: true } : {},
       }

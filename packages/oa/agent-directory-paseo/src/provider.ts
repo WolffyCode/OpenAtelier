@@ -75,7 +75,6 @@ export function agentProvider(
     key: providerKey(agent),
     instance,
     agentIds: [agent.id],
-    presentation: 'public',
     pluginParts: agent.pluginParts,
     channel: {
       follow: (native, from, signal) => timeline.follow(native, from, signal),

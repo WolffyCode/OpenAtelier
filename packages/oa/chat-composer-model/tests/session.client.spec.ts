@@ -4,7 +4,6 @@ import { Recall, resolveCli, type Cli } from '../src/catalog.ts'
 import { ComposerSession, type Facts, type Source } from '../src/session.ts'
 import { Surface } from '../src/surface.ts'
 import { contextOf } from '../src/projections.ts'
-import { activeChoice, embeddedCli } from '../src/dsh-catalog.ts'
 import type { Choice } from '../src/index.ts'
 
 const low = { id: 'low', label: 'Low' }
@@ -278,30 +277,6 @@ it('tells a blank conversation on a connection without a model that Enter sends 
   facts.clis = [{ ...local, suppliers: [{ ...one!, models: [] }, two!] }]
   update()
   expect(view.getSnapshot()).toMatchObject({ readiness: 'ready', hint: { parts: [{ key: null, action: 'cliMissing' }] } })
-})
-
-it('projects only advertised efforts and labels, and keeps a connection that cannot list its models with those it had last', () => {
-  const routes = {
-    groups: [{ id: 'p', name: 'Test provider', models: [
-      { id: 'm', name: 'Test', reasoning: { efforts: [{ id: 'low', name: 'Low' }], defaultEffort: 'low' } },
-    ] }],
-    failures: [{ id: 'failed', name: 'Unavailable', message: 'failed to load' }],
-  }
-  const own = { id: 'dsh', label: 'Own' }
-  const lastListed = new Map()
-  const cli = embeddedCli(own, routes, lastListed)
-  expect(cli).toMatchObject({ id: 'dsh', label: 'Own', availability: 'ready' })
-  expect(cli.suppliers[1]).toEqual({ id: 'failed', label: 'Unavailable', official: false, models: [] })
-  const failing = embeddedCli(own, { groups: [], failures: [{ id: 'p', name: 'Test provider', message: 'failed to load' }] }, lastListed)
-  expect([failing.availability, failing.suppliers]).toEqual(['ready', [cli.suppliers[0]]])
-  expect(activeChoice(cli, { provider: 'p', model: 'm' })).toMatchObject({ supplierId: 'p', modelId: 'm', strengthId: 'low' })
-  expect(embeddedCli(own, { groups: [], failures: [] }, new Map()).availability).toBe('unavailable')
-  const listed = (id: string, more = {}) => ({ id: id as never, label: 'Named', official: false, status: 'ready' as const, models: [{ id: 'm', label: '', description: '', strengths: [], contextWindow: 7 }], ...more })
-  const arranged = embeddedCli({
-    ...own, suppliers: [listed('failed', { unlisted: true }), listed('p')], defaults: { supplierId: 'p' as never, isSupplierSet: true },
-  }, routes, new Map())
-  expect(arranged.suppliers.map(({ id, label, isUnlisted }) => [id, label, isUnlisted])).toEqual([['failed', 'Named', true], ['p', 'Named', undefined]])
-  expect([arranged.suppliers[1]?.models[0]?.contextWindow, arranged.defaultSupplierId]).toEqual([7, 'p'])
 })
 
 it('derives occupancy and cumulative totals without charging reasoning twice or inventing cost', () => {

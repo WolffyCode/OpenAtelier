@@ -3947,6 +3947,13 @@
 | 1225-inline-D1 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/cjk-strong-and-inline-code-url.streaming.txt` | 重录：行内代码里的网址多了 `<wbr>`，文字没变 |
 | 1225-inline-D1 | `packages/client/ui-primitives/tests/markdown-file-links.client.spec.tsx` | 断点落在哪、复制出来的文字不变 |
 | 1225-inline-D1 | `packages/client/ui-chat/tests/reasoning-content.client.spec.tsx` | 长行默认不折（1224-appearance-D1 定的），两块各切各的用例跟上 |
+| 1225-drop-deepseek-D3 | `packages/client/ui-reference/src/client/index.ts` | “@”菜单只列文件和文件夹，不再问 Host 有哪些会话 |
+| 1225-drop-deepseek-D3 | `packages/client/ui-reference/src/client/locales.ts` | 去掉会话候选用的文案 |
+| 1225-drop-deepseek-D3 | `packages/client/ui-reference/locale/zh.json` | 插件介绍改准 |
+| 1225-drop-deepseek-D3 | `packages/client/ui-reference/tests/browser-plugin.client.spec.ts` | 去掉会话候选的用例 |
+| 1225-drop-deepseek-D3 | `packages/client/ui-reference/README.md` | “@”菜单只列文件和文件夹 |
+| 1225-drop-deepseek-D3 | `packages/client/ui-reference/README.zh.md` | “@”菜单只列文件和文件夹 |
+| 1225-drop-deepseek-D3 | `packages/client/ui-reference/README.i18n.yaml` | 中英配对记录 |
 
 ## 删除
 
@@ -4047,6 +4054,8 @@
 | 1225-drop-deepseek-D2 | `docs/config-catalog.md` | 重新生成：去掉内置 DeepSeek agent 的配置 |
 | 1225-drop-deepseek-D2 | `docs/config-catalog.zh.md` | 重新生成：去掉内置 DeepSeek agent 的配置 |
 | 1225-drop-deepseek-D2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 重新生成：包清单去掉内置 DeepSeek agent 的适配包 |
+| 1225-drop-deepseek-D4 | `pnpm-lock.yaml` | 去掉只为内置 DeepSeek agent 装的依赖 |
+| 1225-drop-deepseek-D4 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：插槽声明的行号 |
 | 1225-usage-D3 | `docs/config-catalog.md` | 并入主线后重新生成 |
 | 1225-usage-D3 | `docs/config-catalog.zh.md` | 并入主线后重新生成 |
 | 1225-usage-D2 | `docs/config-catalog.md` | 重新生成：用量记账的新包 |

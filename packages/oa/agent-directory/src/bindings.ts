@@ -79,7 +79,7 @@ export function bind(state: Snapshot, provider: AgentProvider, session: NativeSe
   if (existing && (existing.id !== id || existing.agentId !== agentId || existing.cwd !== cwd)) throw failure('conflict')
   if (reservation) {
     const { input, proposedId } = reservation
-    if (agentId !== input.agentId || cwd !== input.cwd || (id !== proposedId && provider.presentation !== 'embedded')) {
+    if (agentId !== input.agentId || cwd !== input.cwd || id !== proposedId) {
       throw failure('conflict')
     }
     const creation = state.creates.find(row => row.operationId === input.operationId)

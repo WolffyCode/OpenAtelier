@@ -1,13 +1,12 @@
 /** Workspace operations and plugin contributions, bound to the current session target. */
-import { z } from 'zod'
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { WorkspaceArchiveError, type WorkspaceId, type SessionActivity } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { Effect, Id, PluginAction, Ports, Receipt, TreeKey, ProjectId } from '@openatelier/chat-tree-model'
-import { toDshSessionId, toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
+import type { Effect, Id, PluginAction, Ports, Receipt, TreeKey } from '@openatelier/chat-tree-model'
+import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 
 const unavailable = { ok: false, code: 'unavailable' } as const
 
@@ -54,24 +53,6 @@ function pluginEntries(
   return entries
 }
 
-function workLabels(ctx: Context, activities: readonly SessionActivity[]): string[] {
-  const t = ctx.locale.bind('workspace')
-  return activities.map((entry) => {
-    const items = entry.items ?? []
-    const names = items.map(item => item.label ?? item.id).join(t('archive.confirm.listSeparator'))
-    const n = items.length
-    const plural = n === 1 ? 'one' : 'other'
-    const kind: string = entry.kind
-    switch (kind) {
-      case 'turn': return t('archive.confirm.turn')
-      case 'subagent': return t(`archive.confirm.subagents.${plural}`, { n, names })
-      case 'job': return t(`archive.confirm.jobs.${plural}`, { n, names })
-      case 'schedule': return t(`archive.confirm.schedules.${plural}`, { n, names })
-      default: return t(`archive.confirm.other.${plural}`, { kind, n })
-    }
-  })
-}
-
 /** Additional menu data for the built-in catalog.
  * @param ctx Client scope.
  * @returns Action metadata for the model.
@@ -91,72 +72,29 @@ export function menuPorts(ctx: Context): Pick<Ports, 'pluginActions' | 'watchPlu
 }
 
 async function archive(ctx: Context, effect: Extract<Effect, { type: 'archive' }>): Promise<Receipt> {
-  const ids = effect.ids.map(toDshSessionId)
   const changed: Id[] = []
   try {
-    if (effect.project) {
-      const project = brandString<WorkspaceId>(effect.project)
-      const receipt = await ctx.workspaces.archiveAllSessions(project, ids)
-      return { ok: true, changed: receipt.map(toOaSessionId) }
-    }
-    for (const id of ids) {
-      if (ctx.agentSessions.sessions.getSnapshot().has(id)) {
-        await ctx.agentSessions.setArchived(id, true)
-        changed.push(toOaSessionId(id))
-        continue
-      }
-      const added = await ctx.workspaces.archiveSession(id, { stopActivity: effect.stop })
-      if (added) changed.push(toOaSessionId(id))
+    for (const id of effect.ids) {
+      await ctx.agentSessions.setArchived(toDshSessionId(id), true)
+      changed.push(id)
     }
     return { ok: true, changed }
-  } catch (error) {
-    if (error instanceof WorkspaceArchiveError) {
-      const { rpcError } = error
-      if (rpcError.code === 'workspace/archive-changed') return { ok: false, code: 'stale', action: 'archiveProject' }
-      if (rpcError.code === 'workspace/session-active') {
-        return { ok: false, code: 'busy', changed, work: workLabels(ctx, rpcError.details.activity) }
-      }
-      if (rpcError.code === 'workspace/sessions-active') {
-        return {
-          ok: false, code: 'busy', action: 'archiveProject', project: brandString<ProjectId>(rpcError.details.workspaceId),
-          failed: rpcError.details.sessions.map(item => toOaSessionId(item.sessionId)),
-        }
-      }
-    }
+  } catch {
+    // Which ones are left says enough: each is still in the tree.
     return { ok: false, code: 'actionFailed', changed }
   }
 }
 
-const detachFailure = z.object({
-  rpcError: z.object({
-    code: z.literal('workspace/detach-refused'),
-    details: z.object({ reason: z.enum(['active', 'unavailable', 'archived', 'stale', 'failed']) }),
-  }),
-})
-
 async function detach(ctx: Context, effect: Extract<Effect, { type: 'detach' }>): Promise<Receipt> {
+  const id = toDshSessionId(effect.id)
+  const entry = ctx.agentSessions.sessions.getSnapshot().get(id)
+  if (entry?.parent?.id !== effect.parent) return { ok: false, code: 'stale' }
   try {
-    const id = toDshSessionId(effect.id)
-    const entry = ctx.agentSessions.sessions.getSnapshot().get(id)
-    if (entry) {
-      if (entry.parent?.id !== effect.parent) return { ok: false, code: 'stale' }
-      await ctx.agentSessions.detach(id)
-      return { ok: true, changed: [effect.id] }
-    }
-    const changed = await ctx.workspaces.detachSubagent({
-      sessionId: toDshSessionId(effect.id), parentId: toDshSessionId(effect.parent), stopActivity: effect.stop,
-    })
-    return { ok: true, changed: changed ? [effect.id] : [] }
-  } catch (error) {
-    const refusal = detachFailure.safeParse(error)
-    if (!refusal.success) return { ok: false, code: 'actionFailed' }
-    switch (refusal.data.rpcError.details.reason) {
-      case 'active': return { ok: false, code: 'busy' }
-      case 'unavailable': return unavailable
-      case 'archived':
-      case 'stale': return { ok: false, code: 'stale' }
-      case 'failed': return { ok: false, code: 'writeFailed' }
-    }
+    await ctx.agentSessions.detach(id)
+    return { ok: true, changed: [effect.id] }
+  } catch {
+    // It is still under its parent.
+    return { ok: false, code: 'actionFailed' }
   }
 }
 
@@ -166,8 +104,7 @@ async function changeEach(ctx: Context, effect: Extract<Effect, { type: 'unpin' 
   for (const id of effect.ids) {
     const session = toDshSessionId(id)
     try {
-      if (effect.type === 'restore' && ctx.agentSessions.sessions.getSnapshot().has(session)) await ctx.agentSessions.setArchived(session, false)
-      else if (effect.type === 'restore') await ctx.workspaces.unarchiveSession(session)
+      if (effect.type === 'restore') await ctx.agentSessions.setArchived(session, false)
       else if (effect.type === 'unpin') await ctx.workspaces.unpinSession(session)
       else await ctx.uiSession.sessionStatus.mark(session, effect.unread)
       changed.push(id)

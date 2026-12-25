@@ -44,10 +44,10 @@ exit 1
     const deadline = performance.now() + startMs
     while (!existsSync(output) && performance.now() < deadline) await delay(250)
     const agents = JSON.parse(readFileSync(output, 'utf8').split('\n')[0]!) as AgentEntry[]
-    assert.deepEqual(agents.map(({ id, label, availability, login, embedded }) => [id, label, availability, login, embedded]), [
-      ['builtin:deepseek', 'DeepSeek', 'ready', 'not-applicable', true],
-      ['claude-code', 'Claude', 'ready', 'signed-out', undefined],
-      ['codex', 'Codex', 'ready', 'unknown', undefined],
+    assert.deepEqual(agents.map(({ id, label, availability, login }) => [id, label, availability, login]), [
+      ['claude-code', 'Claude', 'ready', 'signed-out'],
+      ['codex', 'Codex', 'ready', 'unknown'],
+      ['reclaude', 'reclaude', 'not-installed', 'unknown'],
     ])
     assert.ok(sandbox.env.OA_DATA_ROOT)
     pid = (JSON.parse(readFileSync(join(sandbox.env.OA_DATA_ROOT, 'paseo/paseo.pid'), 'utf8')) as { pid: number }).pid

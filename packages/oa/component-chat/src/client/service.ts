@@ -54,12 +54,6 @@ export interface ChatContentProvider {
    * own body shows; without it that text is dropped.
    */
   adoptDraft?(target: ConversationTarget, host: HostId | undefined, text: string): void
-  /**
-   * Set a blank conversation that was left and is used again for a new one back to what a new one has: model, planning
-   * and what the agent may do unasked. Without it, a blank conversation is not used again.
-   * @returns whether it is as a new one, read back from it; one that is not is not used.
-   */
-  resetBlank?(target: ConversationTarget, host: HostId | undefined): Promise<boolean>
   /** Whether nothing is written or attached in the draft of a blank conversation; without it, none counts as such. */
   isUnwritten?(target: ConversationTarget, host: HostId | undefined): boolean
   /** Set a blank conversation no tab shows yet to everything another one is set to (see {@link WorkspaceSwitch.carrySettings}). */
