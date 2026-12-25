@@ -34,7 +34,8 @@ function troubleOf({ agent }: ShownCli, { id, key, way, address }: ProviderSetti
   const isLocal = address.startsWith('http://')
   if (entry?.problem === 'misconfigured') return { word: 'misconfigured', isBad: true }
   if (way === 'address' && !key.isStored && !isLocal) return { word: 'noKey', isBad: false }
-  return entry?.problem === 'signed-out' ? { word: 'signedOut', isBad: false, ...entry.signIn === undefined ? {} : { signIn: entry.signIn } } : undefined
+  if (entry?.problem !== 'signed-out') return undefined
+  return { word: 'signedOut', isBad: false, ...entry.signIn !== undefined && { signIn: entry.signIn } }
 }
 
 /** What stands under a provider's name: where it goes to, or what starts it. */

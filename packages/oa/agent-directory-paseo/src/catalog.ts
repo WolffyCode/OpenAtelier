@@ -381,9 +381,9 @@ export class PaseoCatalog {
     const { lease } = guard
     let installation: Installation
     try {
-      installation = this.agent.isInstalled === undefined
-        ? (await guard.run(client => inspectInstallation(client, this.agent.provider))).take()
-        : { availability: this.agent.isInstalled() ? 'installed' : 'not-installed' }
+      const isInstalled = this.agent.isInstalled?.()
+      if (isInstalled === undefined) installation = (await guard.run(client => inspectInstallation(client, this.agent.provider))).take()
+      else installation = { availability: isInstalled ? 'installed' : 'not-installed' }
     } catch (error) {
       // A failed inspection reads as an error. A lost connection, a reader that left or a later check explains it.
       if (!lease.lost.aborted && isCurrent()) {

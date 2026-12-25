@@ -138,9 +138,8 @@ export function supplierEntries(
     const { personas } = found
     // env reads a command containing '=' as another assignment, even when the shell quotes it.
     const isNamed = command !== undefined && !command[0].includes('=')
-    const line = supplier.signIn === undefined
-      ? agent.signIn && isNamed ? signInLine(agent.signIn, supplier) : undefined
-      : commandLine(supplier.signIn)
+    const agentLine = agent.signIn && isNamed ? signInLine(agent.signIn, supplier) : undefined
+    const line = supplier.signIn === undefined ? agentLine : commandLine(supplier.signIn)
     entries.push({
       id, label, official: false, ...standingOf(supplier, found), ...(isUnlisted ? { unlisted: true } : {}),
       models: offered.map((model) => {
