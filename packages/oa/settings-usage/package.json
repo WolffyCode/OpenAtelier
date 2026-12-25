@@ -1,0 +1,46 @@
+{
+  "name": "@openatelier/settings-usage",
+  "description": "Keeps a ledger of every model call for the Usage page of the settings",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-error": "workspace:*",
+    "@earendil-works/pi-ai": "^1.10.0",
+    "@openatelier/agent-contracts": "workspace:*"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/cordis-plugin-loader": "workspace:~",
+    "@deepseek-ai/schemastery": "workspace:~",
+    "@openatelier/agent-directory": "workspace:*",
+    "@openatelier/settings-models": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/cordis-plugin-loader": "workspace:~",
+    "@deepseek-ai/schemastery": "workspace:~",
+    "@openatelier/agent-directory": "workspace:*",
+    "@openatelier/settings-models": "workspace:*"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types",
+    "locale/*.json"
+  ]
+}

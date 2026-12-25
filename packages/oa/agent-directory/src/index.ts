@@ -115,5 +115,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   ctx.provide('oaRoleLibrary', roleLibrary)
   ctx.provide('oaProviderRegistry', host)
   ctx.provide('oaEmbeddedClaim', host)
-  ctx.provide(name, { delegation: host, catalog, index, conversation, extensions: service, roles, registry: host, claim: host })
+  ctx.provide(name, {
+    delegation: host, usage: host, catalog, index, conversation, extensions: service, roles, registry: host, claim: host,
+  })
 }

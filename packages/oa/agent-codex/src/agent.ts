@@ -1,9 +1,11 @@
 /** What sets Codex apart from other agents in the private daemon. */
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
 import { type AccountLogin, type AgentMode, type Configured, officialSupplier, type PaseoAgent } from '@openatelier/agent-directory-paseo'
+import { callsOf } from './calls.ts'
 import { appCommands } from './commands.ts'
 import { settingsLayers } from './project-settings.ts'
 import {
@@ -124,6 +126,7 @@ export function codex(userConfig: string, configured: Configured<SupplierConfig>
     },
     // Paseo 0.22.2 lists the threads of the Codex home the daemon gives Codex, the user's own account's.
     importsSessions: true,
+    callsOf: (session, mark, signal) => callsOf(session.places.CODEX_HOME ?? dirname(userConfig), session, mark, signal),
     // The last override of a key holds, so what the user wrote never takes the trust back.
     launchArguments: ({ cwd, supplierId, modelId }) => [
       ...supplierId === officialSupplier ? overridesOf(configured.ownSettings) : [],

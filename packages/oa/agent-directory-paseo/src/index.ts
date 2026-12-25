@@ -12,6 +12,8 @@ import { agentProvider } from './provider.ts'
 
 export { configured, connectionFields, Connections, isOnThisMachine, expandedPath, misconfigured, variablesOf } from './connections.ts'
 export { officialSupplier } from './suppliers.ts'
+export { type CallFormat, isMissing, type LineFinding, readCalls } from './call-log.ts'
+export { pickedFields } from './picked-fields.ts'
 export type {
   Configured, ConnectionConfig, ConnectionModel, ConnectionsConfig, ConnectionStrength, ConnectionVariable,
   ConnectionWay, KeyStore, OwnAccountConfig, PlaceConfig, OwnModelConfig,
@@ -19,7 +21,7 @@ export type {
 export type {
   AccountLogin, AgentMode, AppCommand, CommandCheck, KeptSession,
   LastingApproval, OwnAccount, OwnModel, PaseoAgent, PaseoSupplier, PermissionRequest, QuestionAnswer,
-  ReportedCommand,  RequestedCommand, SearchScope, TurnFailure, Widening,
+  ReportedCommand, RequestedCommand, SearchScope, SessionRecords, TurnFailure, Widening,
 } from './agent.ts'
 
 /** The schema fields of a {@link ConnectionsConfig}; each connection is checked on its own when it is read. */

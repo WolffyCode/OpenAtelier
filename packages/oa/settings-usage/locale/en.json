@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Usage",
+    "description": "Keeps a ledger of every model call for the Usage page of the settings."
+  }
+}

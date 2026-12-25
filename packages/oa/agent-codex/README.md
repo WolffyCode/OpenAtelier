@@ -56,6 +56,8 @@ An agent plugin brings Codex only its MCP servers, which go with the Session's o
 
 Going back to an earlier message takes back the conversation only: Codex 0.177.4 has no rollback, so the daemon goes on in a fork of the thread from before that message, and the files stay as they are. Sessions made in Codex's terminal or an editor can be taken over; the list is that of the user's own Codex home, so a connection's Sessions, kept in its private home, are not on it, and neither are runs of `codex exec`, which Codex does not list.
 
+The model calls of a Session are read from its rollout files and from those of its subagents' threads (`src/calls.ts`, checked with 0.177.4). A `token_count` line has the running total, comes again when nothing was called, and counts what a cache had as input as well; each call is the difference to the total before. A fork may start with a copy of the earlier lines, so a call is known by its turn and the total after it. Files compressed to `.zst` are not read.
+
 Questions are keyed by their id and keep their header and secrecy. The daemon reads the answers by header, so a question can only be refused when two share one. Every question needs an answer, since the daemon would otherwise answer with each one's first option.
 
 ## Model Experience

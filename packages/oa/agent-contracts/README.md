@@ -37,6 +37,8 @@ A conversation error item carries `turn-failed` when the model or provider ends 
 
 Providers that apply model or permission choices after creation implement the optional Host method `AgentProvider.configure`. The directory persists the actual binding first. Each attempt reads current choices, applies only missing changes and returns the confirmed Session. A failed attempt leaves the operation bound for another attempt with the same id. Providers that create with all choices in one call omit the method.
 
+A provider whose agent records its model calls implements `AgentProvider.calls`. It tells each with a key that stays the same however often it is read, in batches with a mark to go on from. A gap says that some are missing, and the mark then stays before the first record that could not be read.
+
 ## Model Experience
 
 None, as the package only declares types.
