@@ -4056,6 +4056,8 @@
 | 1225-drop-deepseek-D2 | `docs/config-catalog.md` | 重新生成：去掉内置 DeepSeek agent 的配置 |
 | 1225-drop-deepseek-D2 | `docs/config-catalog.zh.md` | 重新生成：去掉内置 DeepSeek agent 的配置 |
 | 1225-drop-deepseek-D2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 重新生成：包清单去掉内置 DeepSeek agent 的适配包 |
+| 1225-drop-deepseek-D4 | `pnpm-lock.yaml` | 去掉只为内置 DeepSeek agent 装的依赖 |
+| 1225-drop-deepseek-D4 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：插槽声明的行号 |
 | 1225-usage-D3 | `docs/config-catalog.md` | 并入主线后重新生成 |
 | 1225-usage-D3 | `docs/config-catalog.zh.md` | 并入主线后重新生成 |
 | 1225-usage-D2 | `docs/config-catalog.md` | 重新生成：用量记账的新包 |
