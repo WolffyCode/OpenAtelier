@@ -15,6 +15,7 @@ import { PaseoOptions } from './options.ts'
 import { PaseoSessions } from './sessions.ts'
 import { PaseoTasks } from './tasks.ts'
 import { PaseoTimeline, type TimelineLimits } from './timeline.ts'
+import { PaseoUsage } from './usage.ts'
 
 /** What a provider is built from, so tests can build it without Cordis. */
 export interface ProviderOptions extends TimelineLimits {
@@ -44,6 +45,7 @@ export function agentProvider(
   const notes = new CallNotes(agent)
   const sessions = new PaseoSessions(runtime, instance, agent, settings, { launches, report, recheck: (id) => { catalog.recheck(id) } })
   const history = new PaseoHistory(runtime, agent)
+  const usage = new PaseoUsage(runtime, instance, agent)
   const tasks = new PaseoTasks(runtime, instance, agent, options)
   const timeline = new PaseoTimeline(runtime, instance, agent, {
     limits: options, options: settings, commands, notes, launches, tasks, report,
@@ -80,6 +82,7 @@ export function agentProvider(
     commands: (query, signal) => commands.draft(query, signal),
     ...(agent.importsSessions ? { importable: (query, signal) => history.importable(query, signal) } : {}),
     ...(agent.reportsLimits ? { limits: (query, signal) => history.limits(query, signal) } : {}),
+    ...(agent.callsOf ? { calls: (native, mark, signal) => usage.calls(native, mark, signal) } : {}),
     sessions: signal => sessions.follow(signal),
     recheck: () => { catalog.recheck() },
     create: (request, signal) => sessions.create(request, signal),

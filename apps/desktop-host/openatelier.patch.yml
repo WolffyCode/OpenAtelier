@@ -191,6 +191,9 @@
     # agent 角色：存在后台的扩展登记表里，还没有哪个 CLI 收得到。
     - id: oa-settings-roles
       name: '@openatelier/settings-roles'
+    # 每次模型调用记一行，只有数字、时间和编号：账本在数据文件夹的 oa/usage.sqlite。
+    - id: oa-settings-usage
+      name: '@openatelier/settings-usage'
     - id: oa-settings-about
       name: '@openatelier/settings-about'
     # 界面插件的清单、安装和更新。插件仓库还没建，清单的公钥也还没有，所以现在没有哪个插件算官方的。

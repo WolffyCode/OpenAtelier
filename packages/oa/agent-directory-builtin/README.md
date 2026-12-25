@@ -29,6 +29,8 @@ Load this plugin after the Host directory and the Session, Workspace, model and 
 
 The provider lists enabled model routes and permission presets. It creates a fresh Session in the selected Workspace or directory, then reads back the actual identity and choices. Retrying configuration applies only missing choices. Read acknowledgements stop at the latest completion in a published snapshot.
 
+The model calls of a Session are read from its event log and from those of the subagents and side conversations it started (`src/calls.ts`). Each has the route of the request header before it. A second settlement of a step takes the place of the first unless a retry started in between.
+
 ## Model Experience
 
 None, as managing Sessions and selecting models make no model requests.

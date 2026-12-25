@@ -209,6 +209,42 @@ export type ProviderMutation =
   | { kind: 'rename'; title: string }
   | { kind: 'archive' | 'unarchive' | 'mark-read' }
 
+/**
+ * Tokens of one model call. The four do not overlap: `input` is what no cache had, and `output` has the thinking in it.
+ */
+export interface CallTokens {
+  readonly input: number
+  readonly cacheRead: number
+  readonly cacheWrite: number
+  readonly output: number
+}
+
+/** One model call as the agent's own records tell it, with nothing of what was said in it. */
+export interface ModelCall extends CallTokens {
+  /** Stays the same however often the call is read, also from a copy of the records. Unique within one provider key. */
+  readonly key: string
+  /** When it ended, in Unix epoch milliseconds. */
+  readonly at: number
+  readonly modelId: string
+  /** The connection it went to, when the records tell; otherwise it is the one the Session was on. */
+  readonly supplierId?: OA.SupplierId
+}
+
+/**
+ * Why some calls of a Session are not known. `unreadable`: the records are not written the way this version knows.
+ * `forbidden`: this process may not read them. `missing`: there are none, as before the first turn, or once the agent has
+ * cleared them away.
+ */
+export type CallGap = 'unreadable' | 'forbidden' | 'missing'
+
+/** Some of a Session's model calls. Ones told before may come again, with the same key. */
+export interface CallBatch {
+  readonly calls: readonly ModelCall[]
+  /** Where to go on from the next time, once the calls are kept. It stays before the first record that could not be read. */
+  readonly mark: string
+  readonly gap?: CallGap
+}
+
 /** One registration supplies discovery, Session updates and optional messaging. */
 export interface AgentProvider {
   readonly key: ProviderKey
@@ -235,6 +271,11 @@ export interface AgentProvider {
   options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
   commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>
   limits?(query: OA.LimitsQuery, signal: AbortSignal): Promise<readonly OA.AccountLimit[]>
+  /**
+   * The model calls of a Session, those of its subagents included, from the agent's own records. At least one batch comes,
+   * and the last one tells whether something is missing. Absent when the agent keeps no such records.
+   */
+  calls?(native: NativeRef, mark: string | undefined, signal: AbortSignal): AsyncIterable<CallBatch>
   /** Sessions the agent made elsewhere. One of them is taken over by `create`, with its key as the origin. */
   importable?(query: OA.ImportableQuery, signal: AbortSignal): Promise<readonly OA.ImportableSession[]>
 }
@@ -259,6 +300,13 @@ export interface Directory {
     accepted(ref: OA.SessionRef, operation: OA.OperationId): boolean
     /** The CLI may initialize MCP before its provider returns the new Session. */
     opening(id: string): boolean
+  }
+  /** Host-only: what a Session's agent recorded of its model calls. */
+  readonly usage: {
+    /**
+     * @throws `offline` while no provider serves the Session, `not-found` when it is gone.
+     */
+    calls(ref: OA.SessionRef, mark: string | undefined, signal: AbortSignal): AsyncIterable<CallBatch>
   }
   readonly catalog: OA.AgentCatalog
   readonly index: OA.SessionIndex

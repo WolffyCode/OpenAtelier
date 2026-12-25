@@ -39,6 +39,8 @@ The Host serializes sends per Session through receipt persistence. If delivery i
 
 Each provider has its own first-frame deadline. A slow agent stays loading. Its cached Sessions remain listed as unreachable until the provider recovers. Creation waits for discovery and login checks to settle. Session observations without a claimed id cannot introduce a binding. Removing a provider interrupts its conversation readers with `oa/offline`.
 
+Host plugins read the model calls of a Session with `usage.calls`, going on from the mark of the last reading. The directory only routes the request to the provider and keeps nothing of it.
+
 A Session starts in the real path of its directory, wherever a link points by then, and nothing is asked about the directory first: the agent runs the hooks and MCP servers it brings, as it does in its own terminal. The same holds for every further directory of a Session, but the root, the home directory and what holds it are never taken, since an agent would get everything the user has.
 
 `image` gives the content of an image a conversation showed: in a message, a reply or the queue. The directory notes their addresses as the frames pass, reads only those, and only what is an image by its content. An image link the queue gave can be sent again as it is.

@@ -60,6 +60,7 @@ async function setup(test: TestContext, reading = true) {
   })
   ctx.provide('workspaceRegistry', { list: () => [workspace], archivedSessionIds: archived })
   ctx.provide('workspaceController', { follow: control, archiveSession: archive, unarchiveSession: restore })
+  ctx.provide('sessionPersistence', {})
   ctx.provide('sessionController', { control, list: listed, create, rename, resolveAgent, selectModel: model })
   if (reading) ctx.provide('sessionStatus', {
     mark,

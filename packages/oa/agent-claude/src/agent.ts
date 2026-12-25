@@ -3,6 +3,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
 import { type AgentMode, type Configured, expandedPath, officialSupplier, type PaseoAgent } from '@openatelier/agent-directory-paseo'
+import { callsOf } from './calls.ts'
 import { appCommands, hiddenCommands } from './commands.ts'
 import { keptSessions } from './kept-sessions.ts'
 import { loginOf } from './login.ts'
@@ -76,6 +77,11 @@ export function claudeCode(files: ClaudeFiles, configured: Configured<SupplierCo
     importsSessions: true,
     openSessions: supplierId => openSessions(filesOf(supplierId).sessions),
     keptSessions: (supplierId, query) => keptSessions(filesOf(supplierId).projects, query),
+    callsOf: (session, mark, signal) => {
+      const elsewhere = session.places[directoryVariable] ?? offered.place?.places?.[directoryVariable]
+      const { projects } = elsewhere === undefined ? files : claudeFiles(elsewhere)
+      return callsOf(projects, session, mark, signal)
+    },
     takesDirectories: true,
     takesFallbackModels: true,
     personasIn: (directory, supplierId) => personasIn(directory, filesOf(supplierId).agents),
