@@ -50,6 +50,8 @@ export function apply(ctx: Context): void {
 - `opensFirstChild` 标明这一页自己没有内容。`isUnlisted` 让归在别的页下面的一页不进左栏：由上一级的页用 `open` 打开，搜索也找得到。
 - 页的 `look` 是图标表里的一个图标，或 `{ plugin }`，用那个插件声明的图标和颜色。
 - `markPage(pageId, label, count)` 在这一页有新东西时给它和齿轮加一个点；给了 `count` 就在这一页旁边写个数，出了错的是红的。
+- `SettingsTabs` 在几面之间切换，卡片里用小号的（`isSmall`）。`SettingsNotice` 给了 `percent`，说的就是正在做的事。
+- `isOpen` 告诉页面设置开没开着；只在设置开着时留着的东西，靠它知道什么时候清掉。
 - 列着一堆东西供挑选的页，用 `SettingsBar`、`SettingsChips`、`SettingsFinder`、`SettingsTile` 和卡片上的那几种按钮搭；`SettingsDialog` 是盖在设置上面的弹框；`useListLimit` 加 `SettingsListEnd` 让长列表随着滚动一点点画。
 - `isTab` 标明这一页由上一级画成自己的一个页签，顶上的路径写到上一级为止。
 - `hold(ask)` 把正在看的页留住，直到调用它返回的函数：谁要离开这一页，就带着“怎么离开”调用 `ask`，改过的表单可以先问一句。

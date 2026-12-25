@@ -4,6 +4,7 @@
  * registering `oa.settings.page` under the same id. A listed page nobody fills is blank.
  * @module @openatelier/settings/client/contract
  */
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { InheritedItem } from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
@@ -38,6 +39,7 @@ export const SETTINGS_PAGES = {
   agentMarketInstalled: 'agent-market.installed',
   agentRoles: 'agent-roles',
   agentPresets: 'agent-presets',
+  usage: 'usage',
 } as const
 
 /**
@@ -139,6 +141,8 @@ export interface SettingsPanelService {
   open(pageId?: string, row?: string): void
   /** Close the settings, for what is under them; nothing while they are closed. */
   close(): void
+  /** Whether the settings are open. */
+  readonly isOpen: HostObservable<boolean>
   /**
    * Be asked before the user leaves the page shown, or closes the settings, for as long as something on it is not saved.
    * @param ask - asks the user; calling what it is given leaves after all.

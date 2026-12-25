@@ -12,7 +12,7 @@ import { agentProvider } from './provider.ts'
 
 export { configured, connectionFields, Connections, isOnThisMachine, expandedPath, misconfigured, variablesOf } from './connections.ts'
 export { officialSupplier } from './suppliers.ts'
-export { type CallFormat, isMissing, type LineFinding, readCalls } from './call-log.ts'
+export { type CallFormat, compressedSuffix, isMissing, type LineFinding, readCalls } from './call-log.ts'
 export { pickedFields } from './picked-fields.ts'
 export type {
   Configured, ConnectionConfig, ConnectionModel, ConnectionsConfig, ConnectionStrength, ConnectionVariable,

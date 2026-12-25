@@ -7,7 +7,9 @@ import type { Dirent } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CallBatch, CallTokens } from '@openatelier/agent-contracts/host'
-import { type CallFormat, isMissing, type LineFinding, pickedFields, readCalls, type SessionRecords } from '@openatelier/agent-directory-paseo'
+import {
+  type CallFormat, compressedSuffix, isMissing, type LineFinding, pickedFields, readCalls, type SessionRecords,
+} from '@openatelier/agent-directory-paseo'
 import { type Fields, fieldsOf, textOf } from '@openatelier/agent-directory/parsing'
 
 const counts = { input_tokens: true, cached_input_tokens: true, cache_write_input_tokens: true, output_tokens: true } as const
@@ -128,16 +130,17 @@ function dayFolders(from: number, until: number): string[] {
 /** @param home Codex's home.
  * @param key A thread's id.
  * @param until When it was used last.
- * @returns Its files. Going back may add another one on a later day. Only names are looked at.
+ * @returns Its files, those Codex has compressed last. Going back may add another one on a later day. Only names are looked at.
  */
 async function rolloutsOf(home: string, key: string, until: number): Promise<string[]> {
   const made = madeAt(key)
   const days = made === undefined ? [] : dayFolders(made, until).map(day => join(home, 'sessions', day))
   const found = await Promise.all([...days, join(home, 'archived_sessions')].map(async (folder) => {
-    const files = (await entriesOf(folder)).filter(entry => entry.isFile() && /\.jsonl$/u.test(entry.name))
+    const files = (await entriesOf(folder)).filter(entry => entry.isFile() && /\.jsonl(?:\.zst)?$/u.test(entry.name))
     return files.filter(({ name }) => name.includes(`-${key}.`) || name.includes(`-${key}_`)).map(({ name }) => join(folder, name))
   }))
-  return found.flat()
+  const isCompressed = (path: string) => path.endsWith(compressedSuffix)
+  return found.flat().toSorted((left, right) => Number(isCompressed(left)) - Number(isCompressed(right)))
 }
 
 /** Reads the calls of a Session.

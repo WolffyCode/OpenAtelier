@@ -16,14 +16,17 @@
 .tabs {
   display: inline-flex;
   gap: 2px;
-  margin-inline-end: auto;
   padding: 2px;
   border: 1px solid var(--oa-border);
   border-radius: 8px;
   background: var(--oa-bg-field);
 }
 
-.bar .tabs button {
+.bar > .tabs {
+  margin-inline-end: auto;
+}
+
+.tabs button {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -34,10 +37,16 @@
   white-space: nowrap;
 }
 
-.bar .tabs button[aria-selected="true"] {
+.tabs button[aria-selected="true"] {
   background: var(--dsw-alias-bg-overlay);
   color: var(--dsw-alias-label-primary);
   font-weight: 500;
+}
+
+.tabs[data-small] button {
+  height: 26px;
+  padding: 0 11px;
+  font-size: calc(13px + var(--oa-shell-font-delta));
 }
 
 .tabs small,
@@ -258,7 +267,7 @@
 }
 
 @media (hover: hover) {
-  .bar .tabs button:hover {
+  .tabs button:hover {
     color: var(--dsw-alias-label-primary);
   }
 

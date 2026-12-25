@@ -1,0 +1,43 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
+  },
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "src/client"
+  ],
+  "references": [
+    {
+      "path": "../../../vendor/cordis"
+    },
+    {
+      "path": "../../../vendor/loader"
+    },
+    {
+      "path": "../../../vendor/schemastery"
+    },
+    {
+      "path": "../../boot/config-editor"
+    },
+    {
+      "path": "../../typert/protocol"
+    },
+    {
+      "path": "../../util/error"
+    },
+    {
+      "path": "../agent-contracts"
+    },
+    {
+      "path": "../agent-directory"
+    },
+    {
+      "path": "../settings-models/tsconfig.host.json"
+    }
+  ]
+}

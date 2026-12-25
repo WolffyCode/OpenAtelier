@@ -28,7 +28,7 @@ const SYSTEM = ['系统', '·通用', '·通知', '·画布设计', '·外观', 
 /** The same with 界面插件 folded. */
 const SYSTEM_FOLDED = SYSTEM.filter(row => !row.startsWith('··'))
 const COMPONENTS = ['组件', '·对话', '·目录树', '·终端']
-const HOST = ['主机', '·概览', '·模型与 CLI', '·agent 市场', '·agent 角色', '·agent 预设']
+const HOST = ['主机', '·概览', '·模型与 CLI', '·agent 市场', '·agent 角色', '·agent 预设', '·用量统计']
 
 it('lists the three groups unfolded and starts on the general page', () => {
   const { model, tree, current, view } = makeModel()
