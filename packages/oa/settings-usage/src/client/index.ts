@@ -5,6 +5,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { RemoteStreamCarrierError } from '@deepseek-ai/dsh-api-gateway/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@openatelier/canvas/client/contract'
@@ -59,7 +60,7 @@ function makeModel(ctx: Context): UsageModel {
     openPage: (pageId, row) => { ctx.settingsPanel.open(pageId, row) },
     showConversation: (id) => {
       ctx.settingsPanel.close()
-      const target = { type: 'session', session: id as OaSessionId } as const
+      const target = { type: 'session', session: brandString<OaSessionId>(id) } as const
       ctx.canvas.open({ scene: CHAT_SCENES.conversation, target: { target } }, { userInitiated: true })
         .catch((error: unknown) => { console.error('settings-usage: the conversation does not open', error) })
     },
