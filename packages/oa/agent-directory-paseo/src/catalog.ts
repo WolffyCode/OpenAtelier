@@ -14,15 +14,18 @@ import { Guard, leases, Moment, type Offer, outlet, scoped, valueOf, withLease }
 import { imageLimits } from './message.ts'
 import { defaultModeId, modeEntries } from './modes.ts'
 import { SnapshotWatch } from './snapshot-watch.ts'
-import { supplierEntries, supplierFindings, type SupplierFindings, withChecks } from './suppliers.ts'
+import { knownLogin, supplierEntries, supplierFindings, type SupplierFindings, withChecks } from './suppliers.ts'
 
 type CheckedLogin = AccountLogin | Extract<Login, 'checking' | 'not-applicable'>
+
+/** The daemon gives the agent's command five seconds. Whoever wants to start a Session does not wait much longer for an answer. */
+const longestLoginMs = 10_000
 
 /** What one check of the command found: its installation, then the account it reports. */
 export interface Check {
   readonly installation: Installation
   readonly login: CheckedLogin
-  /** What was found out about the connections besides the agent's own account. */
+  /** What was found out about the connections. */
   readonly suppliers: ReadonlyMap<SupplierId, SupplierFindings>
   /** Definitions the command can start as. */
   readonly personas: NonNullable<AgentReport['personas']>
@@ -103,7 +106,8 @@ export function agentEntry(
   if (!check) {
     return { ...entry, availability: 'loading', login: 'checking' }
   }
-  const { installation, login } = check
+  const { installation } = check
+  const login = knownLogin(check.login, check.suppliers)
   if (installation.availability !== 'installed') {
     return { ...entry, availability: installation.availability }
   }
@@ -254,15 +258,27 @@ export class PaseoCatalog {
       return known
     }
     this.asked.set(id, supplier)
-    const running: Promise<void> = this.take(supplier, supplier.check()).catch(this.report).finally(() => {
+    const running: Promise<void> = this.answerOf(supplier.check.bind(supplier)).then((answer) => {
+      this.take(supplier, answer)
+    }).finally(() => {
       if (this.asking.get(id) === running) this.asking.delete(id)
     })
     this.asking.set(id, running)
     return running
   }
 
-  private async take(supplier: PaseoSupplier, question: Promise<CommandCheck>): Promise<void> {
-    const answer = await question
+  /** @returns What the command says. That it could not be asked says nothing of the account, so no earlier word of that stands. */
+  private async answerOf(check: NonNullable<PaseoSupplier['check']>): Promise<CommandCheck> {
+    const { place } = this.agent
+    try {
+      return await check(place === undefined ? {} : await place.environment() ?? {})
+    } catch (error) {
+      this.report(error)
+      return { problem: 'command-failed' }
+    }
+  }
+
+  private take(supplier: PaseoSupplier, answer: CommandCheck): void {
     const { id } = supplier
     if (this.asked.get(id) !== supplier) {
       return
@@ -410,6 +426,19 @@ export class PaseoCatalog {
     return { ...check, suppliers, login: this.account.shown(moment) ?? check.login }
   }
 
+  /** @param guard The check's request on its connection.
+   * @returns Who is signed in, or that it is not known: a later answer is shown all the same once it is there (`shown`).
+   */
+  private async loginInTime(guard: Guard<Client>): Promise<AccountLogin> {
+    const over = Promise.withResolvers<AccountLogin>()
+    const timer = setTimeout(() => { over.resolve('unknown') }, longestLoginMs)
+    try {
+      return await Promise.race([this.account.login(guard), over.promise])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   /** Inspection comes first. The account is read only for an installed command. No command starts once the check is
    * late, including when the reader resumes after a frame.
    * @param guard The check's request on its connection.
@@ -445,7 +474,6 @@ export class PaseoCatalog {
     }
     // Not waited for: one that hangs would keep a Session from being created, on every other connection too.
     this.agent.suppliers.forEach(({ id }) => { void this.ask(id) })
-    const login = await this.account.login(guard)
-    yield { installation, login, suppliers: known, personas, settingsProblems }
+    yield { installation, login: await this.loginInTime(guard), suppliers: known, personas, settingsProblems }
   }
 }

@@ -59,6 +59,16 @@ export interface AgentSessionsService {
    */
   readonly known: HostObservable<readonly AgentEntry[]>
   /**
+   * Tell of an agent what holds where a conversation works: a project may have a key of its own for a connection nobody is signed
+   * in to. What is not known yet is looked up, `login` being `checking` meanwhile, and {@link signIns} changes with it.
+   * @param session - the conversation, started or not.
+   * @param agent - one of {@link known}.
+   * @returns it, `signed-out` only where that is certain for the directory.
+   */
+  seenFrom(session: SessionId, agent: AgentEntry): AgentEntry
+  /** Changes whenever {@link seenFrom} may tell something else of the same agent. */
+  readonly signIns: HostObservable<unknown>
+  /**
    * Say why an agent cannot start a conversation now.
    * @param agent - one of {@link agents}.
    * @returns the reason in the interface's language, or undefined when it can.
