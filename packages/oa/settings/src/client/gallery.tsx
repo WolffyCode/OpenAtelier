@@ -15,11 +15,32 @@ export interface SettingsTab {
   readonly count?: number
 }
 
+/** A switch between a few sides. */
+export interface SettingsTabsProps<Id extends string> {
+  /** What it switches, for assistive technology. */
+  readonly label?: string
+  readonly tabs: readonly (SettingsTab & { readonly id: Id })[]
+  readonly shown: Id
+  readonly onPick: (id: Id) => void
+  /** Within a card. */
+  readonly isSmall?: boolean
+}
+
+/**
+ * Draw a switch between a few sides.
+ * @param props - the sides and the one shown.
+ * @returns the switch.
+ */
+export function SettingsTabs<Id extends string>({ label, tabs, shown, onPick, isSmall = false }: SettingsTabsProps<Id>) {
+  return <div className={css.tabs} role="tablist" aria-label={label} data-small={isSmall ? '' : undefined}>
+    {tabs.map(({ id, name, count }) => <button key={id} type="button" role="tab" aria-selected={id === shown} onClick={() => { onPick(id) }}>
+      {name}{count !== undefined && <small>{count}</small>}
+    </button>)}
+  </div>
+}
+
 /** The bar. */
-export interface SettingsBarProps {
-  readonly tabs: readonly SettingsTab[]
-  readonly shown: string
-  readonly onPick: (id: string) => void
+export interface SettingsBarProps extends Pick<SettingsTabsProps<string>, 'tabs' | 'shown' | 'onPick'> {
   /** Stands at its end. */
   readonly children: ReactNode
 }
@@ -31,11 +52,7 @@ export interface SettingsBarProps {
  */
 export function SettingsBar({ tabs, shown, onPick, children }: SettingsBarProps) {
   return <div className={css.bar}>
-    <div className={css.tabs} role="tablist">
-      {tabs.map(({ id, name, count }) => <button key={id} type="button" role="tab" aria-selected={id === shown} onClick={() => { onPick(id) }}>
-        {name}{count !== undefined && <small>{count}</small>}
-      </button>)}
-    </div>
+    <SettingsTabs tabs={tabs} shown={shown} onPick={onPick} />
     {children}
   </div>
 }

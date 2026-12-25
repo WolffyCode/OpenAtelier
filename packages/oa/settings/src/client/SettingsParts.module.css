@@ -443,6 +443,30 @@
   line-height: 24px;
 }
 
+.notice[data-news] {
+  border-color: color-mix(in srgb, var(--oa-focus-ring) 45%, transparent);
+  background: color-mix(in srgb, var(--oa-focus-ring) 12%, transparent);
+}
+
+.notice[data-news] > svg {
+  color: var(--oa-focus-ring);
+}
+
+.progress {
+  display: block;
+  height: 4px;
+  margin-top: 9px;
+  border-radius: 2px;
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.progress i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--oa-focus-ring);
+}
+
 .failure {
   display: flex;
   gap: 10px;

@@ -7133,33 +7133,62 @@ export interface Config {
 
 ## `@openatelier/settings-usage`
 
-- `inject`: `oaHostSource` · `oaAgentDirectory` · `oaModels`
-- `refs`: `CallTokens` (`@openatelier/agent-contracts/host`) · `Volatile` (`@deepseek-ai/cordis`)
+- `inject`: `configEditor` · `oaHostSource` · `oaAgentDirectory` · `oaModels`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
 - `source`: [`packages/oa/settings-usage/src/index.ts`](../packages/oa/settings-usage/src/index.ts)
 
 ```ts config-catalog
-/** The user's prices, and how often calls are read. */
+/** The user's settings, and how often calls are read. */
 export interface Config {
-  /** In place of the listed ones. A change goes for calls from then on, and for earlier ones that had no price. */
+  /** In place of the listed prices. A change goes for calls from then on, and for earlier ones that had no price. */
   prices: Volatile<OwnPrice[]>
+  /** Whether a house is on a subscription, by its address or account. Accounts are and addresses are not when absent. */
+  subscriptions: Volatile<Record<string, boolean>>
+  /** The currency amounts are written in. */
+  currency: Volatile<MoneyStyle['currency']>
+  /** Yuan for a US dollar. */
+  yuanPerDollar: Volatile<number>
+  /** Say what subscriptions would cost by the listed prices, beside what is paid. */
+  showsEstimate: Volatile<boolean>
   /** Milliseconds from the end of a turn until its calls are read. */
   settleMs: number
   /** Milliseconds between two readings of a turn that runs. */
   liveMs: number
   /** Milliseconds until a conversation that could not be read is tried again. */
   retryMs: number
+  /** Milliseconds between two reports to a page while calls keep coming. */
+  reportMs: number
 }
 
-/** What the user pays for a model of a provider, in US dollars for a million tokens. */
-export interface OwnPrice extends Rate {
-  /** Host name of the provider's address, or the CLI's and the provider's id for one that is signed in to. */
-  house: string
+/** What the user pays for a model of a house. A kind that is not filled in is null, and there is no price until all are. */
+export interface OwnPrice extends OwnRate {
+  /** Host name of the provider's address, or the CLI and the provider's id for an account. */
+  readonly house: string
   /** The model's id. */
-  model: string
+  readonly model: string
 }
 
-/** US dollars for a million tokens of each kind. */
-export interface Rate extends CallTokens {}
+/** How amounts of money are written. */
+export interface MoneyStyle {
+  /** What they are written in. */
+  readonly currency: 'CNY' | 'USD'
+  /** Yuan for a US dollar. */
+  readonly rate: number
+  /** Say what subscriptions would cost, beside what is paid. */
+  readonly showsEstimate: boolean
+}
+
+/** A price as it is being filled in. */
+export interface OwnRate {
+  /** For input that was not in the cache. */
+  readonly input: number | null
+  /** For input read from the cache. */
+  readonly cacheRead: number | null
+  /** For input written to the cache. */
+  readonly cacheWrite: number | null
+  /** For output, thinking included. */
+  readonly output: number | null
+}
 ```
 <!-- END GENERATED config-catalog:@openatelier/settings-usage -->
 

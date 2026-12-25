@@ -1,6 +1,6 @@
 {
   "name": "@openatelier/settings-usage",
-  "description": "Keeps a ledger of every model call for the Usage page of the settings",
+  "description": "Fills the Usage pages of the settings out of a ledger of every model call",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
@@ -12,35 +12,94 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./types": {
+      "types": "./lib/types/types.d.ts",
+      "default": "./lib/types/types.js"
+    },
+    "./remote": {
+      "types": "./lib/typert.remote-client.d.ts",
+      "default": "./lib/typert.remote-client.js"
+    },
+    "./typert": {
+      "types": "./lib/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    },
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-gateway",
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@openatelier/canvas",
+        "@openatelier/component-chat",
+        "@openatelier/hosts",
+        "@openatelier/settings",
+        "@openatelier/settings-models",
+        "@openatelier/ui-brand"
+      ],
+      "external": [
+        "@deepseek-ai/dsh-api-gateway/client"
+      ]
+    }
   },
   "scripts": {
     "bundle": "tsdown",
     "watch": "tsdown --watch"
   },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "workspace:~"
+  },
   "dependencies": {
     "@deepseek-ai/dsh-error": "workspace:*",
+    "@deepseek-ai/dsh-typert-protocol": "workspace:*",
     "@earendil-works/pi-ai": "^1.10.0",
     "@openatelier/agent-contracts": "workspace:*"
-  },
-  "peerDependencies": {
-    "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/cordis-plugin-loader": "workspace:~",
-    "@deepseek-ai/schemastery": "workspace:~",
-    "@openatelier/agent-directory": "workspace:*",
-    "@openatelier/settings-models": "workspace:*"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/cordis-plugin-loader": "workspace:~",
+    "@deepseek-ai/dsh-api-gateway": "workspace:*",
+    "@deepseek-ai/dsh-api-remotes": "workspace:*",
+    "@deepseek-ai/dsh-brand": "workspace:*",
+    "@deepseek-ai/dsh-client-locale": "workspace:*",
+    "@deepseek-ai/dsh-client-store": "workspace:*",
+    "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-primitives": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-renderer": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
+    "@deepseek-ai/dsh-config-editor": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
     "@openatelier/agent-directory": "workspace:*",
-    "@openatelier/settings-models": "workspace:*"
+    "@openatelier/canvas": "workspace:~",
+    "@openatelier/component-chat": "workspace:~",
+    "@openatelier/hosts": "workspace:~",
+    "@openatelier/settings": "workspace:~",
+    "@openatelier/settings-models": "workspace:~",
+    "@openatelier/ui-brand": "workspace:~",
+    "@testing-library/react": "^16.3.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "files": [
     "lib/index.js",
-    "lib/types",
+    "lib/client.js",
+    "lib/types/**/*",
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts",
+    "lib/typert.remote-client.d.ts.map",
+    "lib/**/*.js.map",
+    "src",
     "locale/*.json"
   ]
 }

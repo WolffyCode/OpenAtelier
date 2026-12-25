@@ -4554,6 +4554,14 @@
 | 1224-market-D2 | `docs/config-catalog.md` | 重新生成：agent 市场页的配置 |
 | 1224-market-D2 | `docs/config-catalog.zh.md` | 重新生成：agent 市场页的配置 |
 | 1224-market-D2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：agent 市场页接手后的设置插槽 |
+| 1225-usage-D4 | `tsconfig.base.json` | 用量统计包多了页面这一半：加它的 `client`、`types` 源码路径 |
+| 1225-usage-D4 | `tsconfig.host.json` | 用量统计包的后台一半单独编 |
+| 1225-usage-D4 | `tsconfig.client.json` | 引用量统计包的页面一半 |
+| 1225-usage-D4 | `pnpm-lock.yaml` | 用量统计包的页面依赖 |
+| 1225-usage-D4 | `scripts/gen-cordis-catalog.ts` | 登记后台服务 `oaUsage` 归哪份说明 |
+| 1225-usage-D5 | `docs/config-catalog.md` | 重新生成：用量统计页的单价、订阅、写哪种钱 |
+| 1225-usage-D5 | `docs/config-catalog.zh.md` | 重新生成：用量统计页的单价、订阅、写哪种钱 |
+| 1225-usage-D5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：用量统计页接手后的设置插槽 |
 
 ## 迁走
 

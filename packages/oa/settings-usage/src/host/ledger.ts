@@ -8,6 +8,7 @@ import { dirname } from 'node:path'
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { CallGap, CallTokens, ModelCall } from '@openatelier/agent-contracts/host'
+import { totalOf } from '../types.ts'
 import type { Rate } from './prices.ts'
 
 /** The machine code of a ledger another version wrote. */
@@ -94,13 +95,6 @@ const tables = `
   CREATE TABLE readings (session TEXT PRIMARY KEY, mark TEXT, seen INTEGER NOT NULL, gap TEXT, since INTEGER) STRICT;
   CREATE TABLE notes (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 `
-
-/** @param tokens Tokens of a call.
- * @returns All of them.
- */
-export function totalOf({ input, cacheRead, cacheWrite, output }: CallTokens): number {
-  return input + cacheRead + cacheWrite + output
-}
 
 function costOf(tokens: CallTokens, rate: Rate): number {
   const { input, cacheRead, cacheWrite, output } = tokens

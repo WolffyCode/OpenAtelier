@@ -1594,6 +1594,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-subagent SubagentReadOnlyComposer',
       'cua ApplicationApproval',
       '@openatelier/chat-agent-sessions TaskBar',
+      '@openatelier/chat-content-embedded Held',
       '@openatelier/component-chat ComposerAway',
     ],
     replaceRisk: 'none',
@@ -2393,7 +2394,6 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       '@openatelier/chat-agent-sessions AgentDock id \'agent-dock\'',
       '@openatelier/chat-agent-sessions PillDock id \'agent-pills\'',
       '@openatelier/component-chat ConnectionLine id \'oa-connection\'',
-      '@openatelier/settings-models RemovedLock id \'models-removed-lock\'',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.input.dock\', () => ctx.slots.register(\n      { name: \'conversation.input.dock\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
@@ -4884,7 +4884,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.settings.foot\', () => ctx.slots.register(\n      { name: \'oa.settings.foot\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/settings/src/contract.ts:192',
+    source: 'packages/oa/settings/src/contract.ts:196',
   },
   {
     key: 'oa.settings.host',
@@ -4923,7 +4923,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.settings.host\', () => ctx.slots.register(\n      { name: \'oa.settings.host\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/settings/src/contract.ts:194',
+    source: 'packages/oa/settings/src/contract.ts:198',
   },
   {
     key: 'oa.settings.page',
@@ -4969,7 +4969,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.settings.page\', () => ctx.slots.register(\n      { name: \'oa.settings.page\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/settings/src/contract.ts:190',
+    source: 'packages/oa/settings/src/contract.ts:194',
   },
   {
     key: 'oa.shell.bar.button',

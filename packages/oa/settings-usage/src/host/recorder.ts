@@ -71,6 +71,7 @@ export class Recorder {
   private settings: ModelsSettings = { clis: [] }
   /** The conversation that is being read. What it is afterwards is looked at then. */
   private current: string | undefined
+  private isMet = false
   private wake: () => void = () => {}
   private readonly listeners = new Set<() => void>()
 
@@ -81,8 +82,8 @@ export class Recorder {
     this.readings = sources.ledger.readings()
   }
 
-  /** The conversations there are, by id. */
-  get conversations(): ReadonlyMap<string, SessionEntry> { return this.entries }
+  /** The conversations there are, by id; undefined until they are known. */
+  get conversations(): ReadonlyMap<string, SessionEntry> | undefined { return this.isMet ? this.entries : undefined }
 
   /** Where the first reading is, undefined when it is over. */
   get progress(): Filling | undefined { return this.filling }
@@ -128,15 +129,14 @@ export class Recorder {
    */
   async run(signal: AbortSignal): Promise<void> {
     const { directory, hostId, ledger } = this.sources
-    // Until every provider has told its conversations, those of one that starts slowly would seem to be gone.
-    const all = await directory.index.list({ hostId }, signal)
-    for (const entry of all) {
-      this.entries.set(entry.ref.id, entry)
-      this.promptedAt.set(entry.ref.id, entry.lastPromptAt)
+    const reading = async (): Promise<void> => {
+      // Until every provider has told its conversations, those of one that starts slowly cannot be read.
+      const all = await directory.index.list({ hostId }, signal)
+      if (ledger.note(filledNote) === undefined) this.startFilling(all)
+      all.forEach((entry) => { this.meet(entry) })
+      await this.work(signal)
     }
-    if (ledger.note(filledNote) === undefined) this.startFilling(all)
-    all.forEach((entry) => { this.planIfNews(entry) })
-    await Promise.all([this.follow(signal), this.work(signal)])
+    await Promise.all([this.follow(signal), reading()])
   }
 
   private async follow(signal: AbortSignal): Promise<void> {
@@ -150,6 +150,7 @@ export class Recorder {
           for (const { ref } of [...this.entries.values()]) if (!there.has(ref.id)) this.forget(ref)
         }
         entries.forEach((entry) => { this.meet(entry) })
+        this.isMet = true
       }
       this.tell()
       this.wake()

@@ -22,11 +22,11 @@ export type { SettingsFieldProps, SettingsFootProps } from './form.tsx'
 export type { SettingsDialogProps } from './dialog.tsx'
 export {
   SettingsAddButton, SettingsBar, SettingsChips, SettingsFinder, SettingsItemButton, SettingsItemSwitch, SettingsItemTextButton,
-  SettingsNothing, SettingsProgressLine, SettingsRefresh, SettingsSaid, SettingsSpinner, useMinutesSince,
+  SettingsNothing, SettingsProgressLine, SettingsRefresh, SettingsSaid, SettingsSpinner, SettingsTabs, useMinutesSince,
 } from './gallery.tsx'
 export type {
   SettingsAddButtonProps, SettingsBarProps, SettingsChip, SettingsChipsProps, SettingsFinderProps, SettingsNothingProps,
-  SettingsRefreshProps, SettingsTab,
+  SettingsRefreshProps, SettingsTab, SettingsTabsProps,
 } from './gallery.tsx'
 export { SettingsListEnd, SettingsTile, useListLimit } from './lazy.tsx'
 export type { ListLimit } from './lazy.tsx'
@@ -94,6 +94,8 @@ export interface SettingsNoticeProps {
   readonly text: string
   /** Buttons at its end. */
   readonly children?: ReactNode
+  /** Nothing is wrong: something is being done, and this much of a hundred is. */
+  readonly percent?: number
 }
 
 /**
@@ -101,10 +103,14 @@ export interface SettingsNoticeProps {
  * @param props - its words and buttons.
  * @returns the notice.
  */
-export function SettingsNotice({ title, text, children }: SettingsNoticeProps) {
-  return <div className={css.notice} role="alert">
-    <Icon name="lucide/triangle-alert" size={16} />
-    <div><b>{title}</b><p>{text}</p></div>
+export function SettingsNotice({ title, text, children, percent }: SettingsNoticeProps) {
+  const isNews = percent !== undefined
+  return <div className={css.notice} role={isNews ? 'status' : 'alert'} data-news={isNews ? '' : undefined}>
+    <Icon name={isNews ? 'general/refresh' : 'lucide/triangle-alert'} size={16} />
+    <div>
+      <b>{title}</b><p>{text}</p>
+      {isNews && <span className={css.progress}><i style={{ width: `${String(percent)}%` }} /></span>}
+    </div>
     {children}
   </div>
 }

@@ -38,7 +38,7 @@ OpenAtelier 桌面端使用私有包管理应用身份、界面品牌和 agent �
 | [`canvas`](canvas/README.zh.md) | 画画布和卡片，持有组件契约。 |
 | [`settings`](settings/README.zh.md) | 在画布上方显示设置面板。 |
 | [`settings-models`](settings-models/README.zh.md) | 填设置里“模型与 CLI”的各页，保管每个 CLI 的模型提供方。 |
-| [`settings-usage`](settings-usage/README.zh.md) | 给设置里的“用量统计”页记账，每次模型调用一行。 |
+| [`settings-usage`](settings-usage/README.zh.md) | 记下每次模型调用，并填设置里的“用量统计”和“单价”两页。 |
 | [`settings-roles`](settings-roles/README.zh.md) | 填设置里“agent 角色”的各页。 |
 | [`settings-general`](settings-general/README.zh.md) | 填设置的“通用”页。 |
 | [`settings-appearance`](settings-appearance/README.zh.md) | 填设置里的“外观”页：界面主题、字体字号、代码怎么显示。 |

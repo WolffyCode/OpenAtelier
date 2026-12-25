@@ -23,7 +23,7 @@ const shownPage = (page: Page): Promise<string | null> => panelOf(page).locator(
 const FILLED_PAGES: readonly string[] = [
   'page/general', 'page/notices', 'page/canvases', 'page/appearance', 'page/shortcuts', 'page/about', 'page/chat', 'page/terminal',
   'page/ui-plugins', 'page/ui-plugins.installed', 'page/ui-plugins.market', 'page/host-overview', 'page/models',
-  'page/agent-market', 'page/agent-roles', 'page/agent-presets',
+  'page/agent-market', 'page/agent-roles', 'page/agent-presets', 'page/usage',
 ]
 
 it('opens every page, blank until it is filled, and goes by the keyboard as by the mouse', async () => {
@@ -34,13 +34,14 @@ it('opens every page, blank until it is filled, and goes by the keyboard as by t
   expect(await row(page, 'page/general').evaluate(element => element === document.activeElement)).toBe(true)
   const rows = await panelOf(page).getByRole('treeitem').evaluateAll(items => items.map(item => item.getAttribute('data-oa-settings-row') ?? ''))
   const pages = rows.filter(key => key.startsWith('page/'))
-  expect(pages).toHaveLength(18)
+  expect(pages).toHaveLength(19)
   for (const key of pages) {
     await row(page, key).click()
-    const content = await panelOf(page).locator('[data-oa-settings-page]').innerText()
-    expect(content !== '', key).toBe(FILLED_PAGES.includes(key))
+    // Some pages wait for what the Host tells before there is anything to read.
+    const isFilled = async (): Promise<boolean> => await panelOf(page).locator('[data-oa-settings-page]').innerText() !== ''
+    await expect.poll(isFilled, { message: key }).toBe(FILLED_PAGES.includes(key))
   }
-  expect(await shownPage(page)).toBe('agent-presets')
+  expect(await shownPage(page)).toBe('usage')
   await page.keyboard.press('Meta+KeyF')
   await page.keyboard.type('market')
   await page.keyboard.press('Enter')

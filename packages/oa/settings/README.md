@@ -49,6 +49,8 @@ export function apply(ctx: Context): void {
 - `opensFirstChild` marks a page with nothing of its own. `isUnlisted` keeps a page under another one out of the tree; the page over it leads to it with `open`, and the search finds it.
 - A page's `look` is an icon of the table, or `{ plugin }` for the icon and color that plugin declared.
 - `markPage(pageId, label, count)` puts a dot on the page and on the gear while something new waits there; with a `count` the page shows the number, red for what went wrong.
+- `SettingsTabs` switches between a few sides, also within a card (`isSmall`). `SettingsNotice` with a `percent` tells of something that is being done.
+- `isOpen` tells a page that keeps something only for as long as the settings are open when to forget it.
 - A page that lists things to get builds on `SettingsBar`, `SettingsChips`, `SettingsFinder`, `SettingsTile` and the buttons for its cards; `SettingsDialog` is the box over the settings, and `useListLimit` with `SettingsListEnd` draws a long list as it is scrolled.
 - `isTab` marks a page that its parent draws as one of its tabs, so the way at the top ends at the parent.
 - `hold(ask)` keeps the page shown until the returned function is called: whoever wants to leave it calls `ask` with what leaves, so that a changed form can ask first.

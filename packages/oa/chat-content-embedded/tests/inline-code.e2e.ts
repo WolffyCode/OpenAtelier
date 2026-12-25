@@ -4,7 +4,7 @@ import { chromium, type Browser, type Page } from 'playwright'
 import { build } from 'vite'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import type {} from './gallery/inline-code-window.ts'
+import type {} from './gallery/inline-code-window.d.ts'
 
 /** The reply's column in a wide card, in a new one and in the narrowest. */
 const WIDTHS = [608, 408, 228] as const

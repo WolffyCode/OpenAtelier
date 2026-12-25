@@ -83,6 +83,7 @@ export function apply(ctx: Context): void {
     const service: SettingsPanelService = {
       open: (pageId, row) => { model.open(pageId, row) },
       close: () => { model.close() },
+      isOpen: { getSnapshot: () => model.view.getSnapshot().isOpen, subscribe: listener => model.view.subscribe(listener) },
       describeRows: (pageId, rows) => model.describeRows(pageId, rows),
       registerPage: page => model.register(page),
       hasPage: pageId => model.has(pageId),

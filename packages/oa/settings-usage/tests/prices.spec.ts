@@ -32,5 +32,5 @@ it('takes providers with one address for one, and accounts for themselves', () =
   expect(houseOf({ id: 'codex', kind: 'codex' }, { ...at, address: 'https://open.bigmodel.cn/v1' }).house).toBe('open.bigmodel.cn')
   expect(houseOf(claude, { id: 'official', name: 'Claude', way: 'own', address: '' })).toMatchObject({ house: 'claude-code/official', host: 'api.anthropic.com' })
   expect(houseOf(claude, { id: 'work', name: 'Work', way: 'command', address: '' }).house).toBe('claude-code/work')
-  expect(houseFor({ clis: [] }, 'claude-code', 'old')).toEqual({ cli: 'claude-code', house: 'claude-code/old', name: 'old', way: 'gone', host: '' })
+  expect(houseFor({ clis: [] }, 'claude-code', 'old')).toEqual({ cli: 'claude-code', house: 'claude-code/old', name: 'old', host: '' })
 })

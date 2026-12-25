@@ -309,6 +309,22 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--dsw-alias-json-tree-property': { light: '#881391', dark: '#e06c75' },
   '--dsw-alias-json-tree-punctuation': { light: '#202124', dark: '#abb2bf' },
   '--dsw-alias-json-tree-string': { light: '#c41a16', dark: '#98c379' },
+  // The parts of a chart, told apart by color-blind eyes in this order too, then the rest and what has no color of its own.
+  '--oa-chart-1': { light: '#4593e0', dark: '#4593e0' },
+  '--oa-chart-2': { light: '#d17f2e', dark: '#d17f2e' },
+  '--oa-chart-3': { light: '#22a08a', dark: '#22a08a' },
+  '--oa-chart-4': { light: '#b765d8', dark: '#b765d8' },
+  '--oa-chart-5': { light: '#b39a2c', dark: '#b39a2c' },
+  '--oa-chart-6': { light: '#e0637c', dark: '#e0637c' },
+  '--oa-chart-7': { light: '#7f86ea', dark: '#7f86ea' },
+  '--oa-chart-rest': { light: '#7d8492', dark: '#7d8492' },
+  '--oa-chart-plain': { light: '#5b83c9', dark: '#5b83c9' },
+  // How much was used on a day: nothing, then four levels.
+  '--oa-heat-0': { light: '#3b424e', dark: '#3b424e' },
+  '--oa-heat-1': { light: '#416a3f', dark: '#416a3f' },
+  '--oa-heat-2': { light: '#5f9843', dark: '#5f9843' },
+  '--oa-heat-3': { light: '#93c94a', dark: '#93c94a' },
+  '--oa-heat-4': { light: '#dcf78a', dark: '#dcf78a' },
   // The terminal's sixteen ANSI colors.
   '--oa-ansi-black': { light: '#383a42', dark: '#3f4451' },
   '--oa-ansi-red': { light: '#ca1243', dark: '#e05561' },

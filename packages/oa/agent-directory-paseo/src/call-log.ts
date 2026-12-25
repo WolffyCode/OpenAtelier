@@ -2,7 +2,10 @@
  * Reads the model calls out of the log files an agent keeps of its Sessions, going on where the last reading ended. Only
  * numbers, times, ids and the names of models are taken (picked-fields.ts).
  */
-import { open } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { pipeline } from 'node:stream'
+import { createZstdDecompress } from 'node:zlib'
 import type { CallBatch, CallGap, ModelCall } from '@openatelier/agent-contracts/host'
 import { fieldsIn, fieldsOf } from '@openatelier/agent-directory/parsing'
 
@@ -50,12 +53,49 @@ export function isMissing(error: unknown): boolean {
   return error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')
 }
 
+/** @param error Why a file could not be read.
+ * @returns Whether it is compressed and cannot be unpacked.
+ */
+function isBroken(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && /^(?:ZSTD_|Z_|ERR_ZSTD)/u.test(String(error.code))
+}
+
 /** @param line A line that is not looked into.
  * @returns Whether it looks like an object at all.
  */
 function looksLikeObject(line: Buffer): boolean {
   const last = line.at(-1) === carriageReturn ? line.at(-2) : line.at(-1)
   return line.length === 0 || (line.subarray(0, lineStart.length).equals(lineStart) && last === objectEnd)
+}
+
+/** What a file compressed with zstd ends with, beside the name it had before. */
+export const compressedSuffix = '.zst'
+
+/** @param path A file.
+ * @returns The name it had before it was compressed, by which it stays known.
+ */
+function plainPath(path: string): string {
+  return path.endsWith(compressedSuffix) ? path.slice(0, -compressedSuffix.length) : path
+}
+
+/** @param path A file, plain or compressed.
+ * @param offset Where to start, counted in what it holds.
+ * @param signal Ends the reading.
+ * @returns What it holds, part by part. A compressed one is unpacked from its start each time, and never held as a whole.
+ */
+async function* partsOf(path: string, offset: number, signal: AbortSignal): AsyncGenerator<Buffer> {
+  if (!path.endsWith(compressedSuffix)) {
+    yield* createReadStream(path, { start: offset, highWaterMark: chunkBytes, signal })
+    return
+  }
+  let toPass = offset
+  const unpacked = createZstdDecompress()
+  // What fails, also in reading the file, is thrown to the loop below.
+  pipeline(createReadStream(path, { signal }), unpacked, () => {})
+  for await (const part of unpacked as AsyncIterable<Buffer>) {
+    if (toPass < part.length) yield part.subarray(toPass)
+    toPass = Math.max(0, toPass - part.length)
+  }
 }
 
 /** The whole lines of a file from an offset on. A last line without its end is still being written, and left for later.
@@ -65,36 +105,27 @@ function looksLikeObject(line: Buffer): boolean {
  * @returns Lines, each with where the next one starts, in one list for each part read.
  */
 async function* linesOf(path: string, offset: number, signal: AbortSignal): AsyncGenerator<{ line: Buffer; next: number }[]> {
-  const file = await open(path)
-  try {
-    const { size } = await file.stat()
-    // It was written anew. Calls that are read again keep their keys.
-    let position = offset > size ? 0 : offset
-    let started: Buffer[] = []
-    while (position < size) {
-      signal.throwIfAborted()
-      const { buffer, bytesRead } = await file.read(Buffer.allocUnsafe(Math.min(chunkBytes, size - position)), 0, undefined, position)
-      if (bytesRead === 0) return
-      const part = buffer.subarray(0, bytesRead)
-      const lines: { line: Buffer; next: number }[] = []
-      let from = 0
-      for (let end = part.indexOf(newline); end >= 0; end = part.indexOf(newline, from)) {
-        const rest = part.subarray(from, end)
-        lines.push({ line: started.length === 0 ? rest : Buffer.concat([...started, rest]), next: position + end + 1 })
-        started = []
-        from = end + 1
-      }
-      if (from < part.length) started.push(part.subarray(from))
-      position += bytesRead
-      yield lines
+  const isPlain = !path.endsWith(compressedSuffix)
+  // One that got shorter was written anew. Calls that are read again keep their keys.
+  let position = isPlain && offset > (await stat(path)).size ? 0 : offset
+  let started: Buffer[] = []
+  for await (const part of partsOf(path, position, signal)) {
+    const lines: { line: Buffer; next: number }[] = []
+    let from = 0
+    for (let end = part.indexOf(newline); end >= 0; end = part.indexOf(newline, from)) {
+      const rest = part.subarray(from, end)
+      lines.push({ line: started.length === 0 ? rest : Buffer.concat([...started, rest]), next: position + end + 1 })
+      started = []
+      from = end + 1
     }
-  } finally {
-    await file.close()
+    if (from < part.length) started.push(part.subarray(from))
+    position += part.length
+    yield lines
   }
 }
 
 /** Reads the calls of one Session.
- * @param files Its files. One that is gone is left out.
+ * @param files Its files. One that is gone is left out, and so is a compressed one after the same file uncompressed.
  * @param mark Where the last reading ended, as its last batch says.
  * @param format How the files are written.
  * @param signal Ends the reading.
@@ -119,9 +150,10 @@ export async function* readCalls<State>(
   if (waiting.length === 0) gap = 'missing'
   const seen = new Set<string>()
   for (let path = waiting.shift(); path !== undefined; path = waiting.shift()) {
-    if (seen.has(path)) continue
-    seen.add(path)
-    const place = places.get(path)
+    const known = plainPath(path)
+    if (seen.has(known)) continue
+    seen.add(known)
+    const place = places.get(known)
     let state = place?.state ?? format.initial
     /** Reading starts here again until the line can be read. */
     let stuck: Place<State> | undefined
@@ -140,7 +172,7 @@ export async function* readCalls<State>(
           }
           offset = next
         }
-        places.set(path, stuck ?? { offset, state })
+        places.set(known, stuck ?? { offset, state })
         if (calls.size >= batchCalls) {
           yield { calls: [...calls.values()], mark: markNow() }
           calls = new Map()
@@ -148,6 +180,7 @@ export async function* readCalls<State>(
       }
     } catch (error) {
       if (isForbidden(error)) gap = 'forbidden'
+      else if (isBroken(error)) gap ??= 'unreadable'
       else if (!isMissing(error)) throw error
     }
     if (stuck) gap ??= 'unreadable'
