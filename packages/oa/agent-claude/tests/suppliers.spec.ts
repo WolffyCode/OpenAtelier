@@ -6,10 +6,10 @@ import { join } from 'node:path'
 import { beforeEach, onTestFinished, test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SupplierId } from '@openatelier/agent-contracts/public'
-import type { PaseoAgent } from '@openatelier/agent-directory-paseo'
+import type { KeyStore, PaseoAgent } from '@openatelier/agent-directory-paseo'
 import { configuration, type Written } from '../../agent-directory-paseo/tests/configured.ts'
 import { apply, Config } from '../src/index.ts'
-import { connectionsOf, type KeyStore, type SupplierConfig } from '../src/suppliers.ts'
+import { connectionsOf, type SupplierConfig } from '../src/suppliers.ts'
 
 const fast = { id: 'fast', label: 'Fast', strengths: [{ id: 'low', label: 'Low' }] }
 const relay: SupplierConfig = {
@@ -48,7 +48,7 @@ test('a connection offers its models and gives Claude Code the address and the k
     { id: 'big', label: 'Big', description: 'Slow', strengths: [] },
   ]])
   assert.deepEqual(await supplier.environment(), {
-    ANTHROPIC_BASE_URL: relay.baseUrl, ANTHROPIC_AUTH_TOKEN: 'one', ANTHROPIC_DEFAULT_OPUS_MODEL: 'fast', ANTHROPIC_DEFAULT_SONNET_MODEL: 'fast',
+    ANTHROPIC_BASE_URL: relay.baseUrl, ANTHROPIC_AUTH_TOKEN: 'one', ANTHROPIC_MODEL: 'fast', ANTHROPIC_DEFAULT_OPUS_MODEL: 'fast', ANTHROPIC_DEFAULT_SONNET_MODEL: 'fast',
     ANTHROPIC_DEFAULT_FABLE_MODEL: 'fast', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'fast',
   })
   stored.set('RELAY_KEY', 'two')
@@ -74,7 +74,7 @@ test('a connection that cannot be told apart, reached or used is set aside alone
 
 test('the configuration starts with no connection, and takes any so that each is checked on its own', () => {
   const { suppliers, official, defaultSupplier } = Config({})
-  assert.deepEqual([suppliers.get(), official.get(), defaultSupplier.get()], [[], {}, undefined])
+  assert.deepEqual([suppliers.get(), official.get(), defaultSupplier.get()], [[], { environment: [] }, undefined])
   assert.deepEqual(Config({ suppliers: [relay, 'broken'] }).suppliers.get(), [relay, 'broken'])
 })
 
@@ -169,7 +169,7 @@ test('the models Claude Code picks by family, the level it starts with and the t
   const config = { ...relay, aliases, disallowedTools: ['WebSearch', 'WebFetch'], models: [{ ...fast, defaultStrength: 'low' }] }
   const [supplier] = suppliersOf([config], { resolve: () => Promise.resolve({ value: 'k' }) })
   assert.deepEqual(await supplier?.environment(), {
-    ANTHROPIC_BASE_URL: relay.baseUrl, ANTHROPIC_AUTH_TOKEN: 'k', ANTHROPIC_DEFAULT_OPUS_MODEL: 'big', ANTHROPIC_DEFAULT_SONNET_MODEL: 'big',
+    ANTHROPIC_BASE_URL: relay.baseUrl, ANTHROPIC_AUTH_TOKEN: 'k', ANTHROPIC_MODEL: 'fast', ANTHROPIC_DEFAULT_OPUS_MODEL: 'big', ANTHROPIC_DEFAULT_SONNET_MODEL: 'big',
     ANTHROPIC_DEFAULT_FABLE_MODEL: 'fast', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'fast', CLAUDE_CODE_SUBAGENT_MODEL: 'fast',
   })
   assert.equal(supplier?.models[0]?.defaultStrengthId, 'low')
@@ -218,14 +218,14 @@ test('agents and settings are read where the connection\'s own command keeps the
 
 test('a command takes the variables of its connection, a secret one from the store, and paths from the home directory', async () => {
   const { config, command, configDirectory } = launcher()
-  const launch = { ...config.launch!, environment: [{ name: 'REGION', value: 'east' }, { name: 'TEAM_TOKEN', credential: 'TEAM' }] }
-  assert.equal(await suppliersOf([{ ...config, launch }], noKeys)[0]?.environment(), undefined)
-  const [supplier] = suppliersOf([{ ...config, launch }], { resolve: () => Promise.resolve({ value: 'secret' }) })
+  const environment = [{ name: 'REGION', value: 'east' }, { name: 'TEAM_TOKEN', credential: 'TEAM' }]
+  assert.equal(await suppliersOf([{ ...config, environment }], noKeys)[0]?.environment(), undefined)
+  const [supplier] = suppliersOf([{ ...config, environment }], { resolve: () => Promise.resolve({ value: 'secret' }) })
   assert.deepEqual(await supplier?.environment(), {
     USER: userInfo().username, CLAUDE_CONFIG_DIR: configDirectory, REGION: 'east', TEAM_TOKEN: 'secret',
   })
-  const directoryTwice = { ...launch, environment: [{ name: 'CLAUDE_CONFIG_DIR', value: '/elsewhere' }] }
-  assert.match(faultsOf([{ ...config, launch: directoryTwice }])[0] ?? '', /as a variable as well/u)
+  const directoryTwice = [{ name: 'CLAUDE_CONFIG_DIR', value: '/elsewhere' }]
+  assert.match(faultsOf([{ ...config, environment: directoryTwice }])[0] ?? '', /directory as a variable/u)
   assert.ok(faultsOf([{ ...config, launch: { command, configDirectory: '~/oa-none' } }])[0]?.includes(join(homedir(), 'oa-none')))
 })
 
@@ -247,4 +247,25 @@ test('the families Claude Code names get a model the endpoint has', async () => 
   assert.deepEqual(await familiesOf({ ...relay, fallbackModel: 'big', aliases: { haiku: 'fast' } }), ['big', 'big', 'fast'])
   const own = [{ id: 'claude-opus-5-6', label: 'Opus' }, { id: 'claude-haiku-5-5', label: 'Haiku' }]
   assert.deepEqual(await familiesOf({ ...relay, models: own }), ['claude-opus-5-6', 'claude-opus-5-6', 'claude-haiku-5-5'])
+})
+
+test('an endpoint takes its key where it wants it, beside the variables the user gave', async () => {
+  const environment = [{ name: 'API_TIMEOUT_MS', value: '600000' }, { name: 'ANTHROPIC_BASE_URL', value: 'https://elsewhere.example.invalid' }]
+  const [supplier] = suppliersOf([{ ...relay, keyVariable: 'ANTHROPIC_API_KEY', environment }], { resolve: () => Promise.resolve({ value: 'k' }) })
+  const given = await supplier?.environment()
+  assert.deepEqual(
+    ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'API_TIMEOUT_MS', 'ANTHROPIC_BASE_URL'].map(name => given?.[name]), ['k', undefined, '600000', relay.baseUrl],
+  )
+})
+
+test('the settings of a connection go with its start, and those of the own account with that; the mode stays the conversation\'s', async () => {
+  const settings = '{"permissions":{"defaultMode":"plan","allow":["Read"]},"cleanupPeriodDays":9}'
+  const agent = registered({
+    suppliers: [{ ...relay, settings }, { ...relay, id: 'plain', settings: '{"permissions":{"defaultMode":"plan"}}' }],
+    official: { settings: '{"outputStyle":"x"}', environment: [{ name: 'REGION', value: 'east' }] },
+  })
+  const settingsOn = (id: string) => agent.launchSettings?.(brandString<SupplierId>(id))
+  assert.deepEqual([settingsOn('relay'), settingsOn('plain'), settingsOn('official')], ['{"cleanupPeriodDays":9,"permissions":{"allow":["Read"]}}', undefined, '{"outputStyle":"x"}'])
+  assert.deepEqual(await agent.ownAccount?.environment?.(), { REGION: 'east' })
+  assert.match(faultsOf([{ ...relay, settings: '[]' }])[0] ?? '', /no JSON object/u)
 })

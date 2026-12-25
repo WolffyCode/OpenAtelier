@@ -6,6 +6,7 @@ import { Icon } from '@openatelier/ui-brand/client/icons'
 import { DEEPSEEK_OWN, isSecretName, waysOf } from '../rules.ts'
 import type { Protocol, ProviderField, ProviderVariable, ProviderWay } from '../types.ts'
 import { Questions } from './CliPage.tsx'
+import { ConfigFile } from './ConfigFile.tsx'
 import { PROTOCOLS, type ProviderForm, tooWideModels, withRow, withWay } from './form.ts'
 import { Framed, type PageInjected, type PageProps } from './HomePage.tsx'
 import { ModelMenu } from './ModelMenu.tsx'
@@ -263,6 +264,7 @@ function Fields({ cli, form, model, t }: FormProps & { readonly cli: ShownCli })
     {modelsIssue !== undefined && <p className={css.below} data-tone="bad" role="alert">{t('issue.models.missing')}</p>}
     <TooWide form={form} t={t} />
     <Fallback form={form} model={model} t={t} />
+    <ConfigFile form={form} model={model} t={t} />
   </>
 }
 

@@ -11,7 +11,7 @@ import { codex } from './agent.ts'
 import { codexConfigFile } from './project-settings.ts'
 import { connectionsOf, type SupplierConfig } from './suppliers.ts'
 
-export type { KeyStore, SupplierConfig } from './suppliers.ts'
+export type { SupplierConfig } from './suppliers.ts'
 
 /** Cordis plugin name. */
 export const name = 'oaAgentCodex'
@@ -52,6 +52,6 @@ function homesOf(homesDirectory: string | undefined): string {
 export function apply(ctx: Context & { oaPaseoAgents: PaseoAgents }, config: Config): void {
   const { configDirectory, homesDirectory } = config
   const connections = connectionsOf(() => config.suppliers.get(), () => homesOf(homesDirectory), ctx.credentials)
-  const agent = codex(codexConfigFile(configDirectory), configured(ctx, config, connections), configDirectory)
+  const agent = codex(codexConfigFile(configDirectory), configured(ctx, config, connections, ctx.credentials), configDirectory)
   ctx.effect(() => ctx.oaPaseoAgents.register(agent))
 }

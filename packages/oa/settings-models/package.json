@@ -65,9 +65,17 @@
     "@deepseek-ai/dsh-credentials": "workspace:*",
     "@deepseek-ai/dsh-error": "workspace:*",
     "@deepseek-ai/dsh-typert-protocol": "workspace:*",
-    "@openatelier/agent-contracts": "workspace:*"
+    "@openatelier/agent-contracts": "workspace:*",
+    "smol-toml": "^1.9.0"
   },
   "devDependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.1",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/legacy-modes": "^6.5.5",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.15",
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/cordis-plugin-loader": "workspace:~",
     "@deepseek-ai/dsh-api-gateway": "workspace:*",
@@ -81,7 +89,9 @@
     "@deepseek-ai/dsh-config-editor": "workspace:*",
     "@deepseek-ai/dsh-llm": "workspace:*",
     "@deepseek-ai/dsh-settings": "workspace:*",
+    "@lezer/highlight": "^1.2.5",
     "@openatelier/agent-claude": "workspace:*",
+    "@openatelier/agent-codex": "workspace:*",
     "@openatelier/agent-directory": "workspace:*",
     "@openatelier/agent-directory-builtin": "workspace:*",
     "@openatelier/agent-directory-paseo": "workspace:*",

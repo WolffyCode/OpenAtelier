@@ -2,7 +2,7 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
-import type { AgentMode, Configured, PaseoAgent } from '@openatelier/agent-directory-paseo'
+import { type AgentMode, type Configured, officialSupplier, type PaseoAgent } from '@openatelier/agent-directory-paseo'
 import { appCommands, hiddenCommands } from './commands.ts'
 import { keptSessions } from './kept-sessions.ts'
 import { loginOf } from './login.ts'
@@ -13,7 +13,7 @@ import {
 } from './requests.ts'
 import { type ClaudeFiles, claudeFiles } from './settings-files.ts'
 import { settingsProblems } from './settings-problems.ts'
-import { expanded, type SupplierConfig } from './suppliers.ts'
+import { expanded, startingSettings, type SupplierConfig } from './suppliers.ts'
 import { turnFailureCode } from './turn-failure.ts'
 
 /** The id the Host's configuration lists Claude Code under. */
@@ -80,6 +80,9 @@ export function claudeCode(files: ClaudeFiles, configured: Configured<SupplierCo
       ...(fallbackModelIds.length === 0 ? [] : [`--fallback-model=${fallbackModelIds.join(',')}`]),
       ...(configOf(supplierId)?.disallowedTools ?? []).map(tool => `--disallowedTools=${tool}`),
     ],
+    launchSettings: supplierId => startingSettings(
+      supplierId === officialSupplier ? configured.ownSettings : configOf(supplierId)?.settings,
+    ),
     pluginCommandName: (plugin, name) => `${plugin}:${name}`,
     // Its shell tool takes no directory. One the model adds is shown by the daemon, and ignored by Claude Code.
     namesCommandDirectory: false,

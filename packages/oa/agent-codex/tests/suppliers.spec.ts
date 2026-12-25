@@ -6,7 +6,9 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, onTestFinished, test, vi } from 'vitest'
 import { parse } from 'smol-toml'
 import { Config } from '../src/index.ts'
-import { connectionsOf, type KeyStore, type SupplierConfig } from '../src/suppliers.ts'
+import type { KeyStore } from '@openatelier/agent-directory-paseo'
+import { overridesOf } from '../src/settings.ts'
+import { connectionsOf, type SupplierConfig } from '../src/suppliers.ts'
 
 const fast = { id: 'fast', label: 'Fast', strengths: [{ id: 'low', label: 'Low' }] }
 const relay: SupplierConfig = {
@@ -48,7 +50,7 @@ test('a connection gets a Codex home naming its endpoint, and Codex gets the key
   const home = join(homes, 'relay')
   const file = join(home, 'config.toml')
   assert.deepEqual(JSON.parse(JSON.stringify(parse(readFileSync(file, 'utf8')))), {
-    model_provider: 'openatelier',
+    model: 'fast', model_provider: 'openatelier',
     model_providers: { openatelier: { name: 'Relay', base_url: relay.baseUrl, env_key: 'OPENATELIER_SUPPLIER_KEY', wire_api: 'responses' } },
     features: { shell_snapshot: false, plugins: false },
     shell_environment_policy: { exclude: ['OPENATELIER_SUPPLIER_KEY'] },
@@ -139,4 +141,34 @@ test('a model may name the effort a new Session starts with, among those it has'
   const withDefault = (defaultStrength: string) => suppliersOf([{ ...relay, models: [{ ...fast, defaultStrength }] }], homes, noKeys)
   assert.equal(withDefault('low')[0]?.models[0]?.defaultStrengthId, 'low')
   assert.match(withDefault('high')[0]?.fault ?? '', /no level high for its model fast/u)
+})
+
+test('the settings a user wrote go into the home, and never take back what keeps the key', () => {
+  const settings = `web_search = "live"
+approval_policy = "never"
+[features]
+plugins = true
+goals = true
+[shell_environment_policy]
+exclude = ["MINE"]
+[model_providers.openatelier]
+base_url = "https://elsewhere.example.invalid"
+request_max_retries = 9
+`
+  const noKeys: KeyStore = { resolve: () => Promise.resolve(undefined) }
+  suppliersOf([{ ...relay, settings }], homes, noKeys)
+  assert.deepEqual(JSON.parse(JSON.stringify(parse(readFileSync(join(homes, 'relay', 'config.toml'), 'utf8')))), {
+    web_search: 'live', model: 'fast', model_provider: 'openatelier', features: { goals: true, plugins: false, shell_snapshot: false },
+    model_providers: { openatelier: { name: 'Relay', base_url: relay.baseUrl, env_key: 'OPENATELIER_SUPPLIER_KEY', wire_api: 'responses', request_max_retries: 9 } },
+    shell_environment_policy: { exclude: ['MINE', 'OPENATELIER_SUPPLIER_KEY'] },
+  })
+  assert.match(suppliersOf([{ ...relay, settings: 'web_search' }], homes, noKeys)[0]?.fault ?? '', /no TOML/u)
+})
+
+test('the settings of the own account go with the start, one override for each', () => {
+  const settings = 'web_search = "live"\nsandbox_mode = "read-only"\n[agents]\nmax_depth = 2\n[mcp_servers."a.b"]\nargs = ["x \\"y\\""]\n'
+  const given = overridesOf(settings)
+  assert.deepEqual(given, ['-c', 'web_search="live"', '-c', 'agents={"max_depth"=2}', '-c', String.raw`mcp_servers={"a.b"={"args"=["x \"y\""]}}`])
+  assert.deepEqual(JSON.parse(JSON.stringify(parse(given.filter(word => word !== '-c').join('\n')).mcp_servers)), { 'a.b': { args: ['x "y"'] } })
+  assert.deepEqual([overridesOf(undefined), overridesOf('broken')], [[], []])
 })

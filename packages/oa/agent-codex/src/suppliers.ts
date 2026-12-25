@@ -9,13 +9,17 @@
  */
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type CredentialRef, credentialRef } from '@deepseek-ai/dsh-credentials'
+import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import z from '@deepseek-ai/schemastery'
 import {
-  type ConnectionConfig, connectionFields, Connections, isOnThisMachine, misconfigured, type PaseoSupplier,
+  type ConnectionConfig, connectionFields, Connections, isOnThisMachine, type KeyStore, misconfigured, type PaseoSupplier,
+  variablesOf,
 } from '@openatelier/agent-directory-paseo'
+import { fieldsOf, listOf } from '@openatelier/agent-directory/parsing'
 import { stringify } from 'smol-toml'
 import { keyRiskIn } from './project-settings.ts'
+import { keyVariable, providerId, wireApi } from './settings-file.ts'
+import { settingsIn } from './settings.ts'
 
 /** One connection besides the user's own account. Its id names its Codex home. */
 export interface SupplierConfig extends ConnectionConfig {
@@ -27,14 +31,6 @@ export interface SupplierConfig extends ConnectionConfig {
 
 const Supplier: z<SupplierConfig> = z.object({ ...connectionFields, baseUrl: z.string().required(), credential: z.string() })
 
-/** Reads a stored key. The Host's credential service satisfies it. */
-export interface KeyStore {
-  resolve(ref: CredentialRef): Promise<{ readonly value: string } | undefined>
-}
-
-/** The model provider each connection's Codex home names, and the variable its key comes in. */
-const providerId = 'openatelier'
-const keyVariable = 'OPENATELIER_SUPPLIER_KEY'
 const directoryMode = 0o700
 const fileMode = 0o600
 
@@ -66,19 +62,23 @@ function isSafeAddress(address: string): boolean {
 /** @param home The connection's Codex home, created or brought up to date.
  * @param config The connection.
  */
-function writeHome(home: string, { label, baseUrl, credential }: SupplierConfig): void {
+function writeHome(home: string, { label, baseUrl, credential, models, settings: written }: SupplierConfig): void {
+  const own = settingsIn(written)
   mkdirSync(home, { recursive: true, mode: directoryMode })
   chmodSync(home, directoryMode)
+  const providers = fieldsOf(own.model_providers)
+  const environmentPolicy = fieldsOf(own.shell_environment_policy)
   const settings = {
-    model_provider: providerId,
-    model_providers: { [providerId]: {
-      name: label, base_url: baseUrl, ...(credential === undefined ? {} : { env_key: keyVariable }), wire_api: 'responses',
+    ...own, model: models[0]?.id, model_provider: providerId,
+    model_providers: { ...providers, [providerId]: {
+      ...fieldsOf(providers[providerId]),
+      name: label, base_url: baseUrl, ...(credential === undefined ? {} : { env_key: keyVariable }), wire_api: wireApi,
     } },
     // Codex writes a snapshot of its shell's environment into its home, which would put the key on disk (observed
     // with 0.177.4), and passes its environment to the commands it runs. Its plugins would have it fetch OpenAI's
     // public plugin repository at the first start; a connection's Sessions are given MCP servers apart from them.
-    features: { shell_snapshot: false, plugins: false },
-    shell_environment_policy: { exclude: [keyVariable] },
+    features: { ...fieldsOf(own.features), shell_snapshot: false, plugins: false },
+    shell_environment_policy: { ...environmentPolicy, exclude: [...listOf(environmentPolicy.exclude), keyVariable] },
   }
   const file = join(home, 'config.toml')
   writeFileSync(file, `${stringify(settings)}\n`, { mode: fileMode })
@@ -92,7 +92,7 @@ function writeHome(home: string, { label, baseUrl, credential }: SupplierConfig)
  */
 export function connectionsOf(source: () => readonly unknown[], homesOf: () => string, keys: KeyStore): Connections<SupplierConfig> {
   return new Connections(source, written => Supplier(written as SupplierConfig), (config) => {
-    const { id, baseUrl, credential } = config
+    const { id, baseUrl, credential, environment: variables = [] } = config
     // The id names a directory, so it may not climb out of the homes.
     const isReachable = isSafeAddress(baseUrl) && (credential !== undefined || isOnThisMachine(baseUrl))
     if (!/^[\w-]+$/.test(id) || !isReachable) {
@@ -106,9 +106,10 @@ export function connectionsOf(source: () => readonly unknown[], homesOf: () => s
     return {
       refusalIn, places,
       environment: async () => {
-        if (reference === undefined) return places
-        const key = await keys.resolve(reference)
-        return key && { ...places, [keyVariable]: key.value }
+        const own = await variablesOf(variables, keys)
+        const key = reference === undefined ? undefined : await keys.resolve(reference)
+        if (own === undefined || reference !== undefined && key === undefined) return undefined
+        return { ...own, ...places, ...key && { [keyVariable]: key.value } }
       },
     }
   })

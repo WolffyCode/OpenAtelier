@@ -4,8 +4,9 @@ import type { Context } from '@deepseek-ai/cordis'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { issuesOf } from '../rules.ts'
 import type {
-  AddressCheck, CliSettings, EndpointInput, ModelListing, ModelsSettings, ProviderInput, ProviderIssue, SaveResult,
+  AddressCheck, CliKind, CliSettings, EndpointInput, ModelListing, ModelsSettings, ProviderInput, ProviderIssue, SaveResult,
 } from '../types.ts'
+import { fieldsOfMore, secretsIn } from '../more.ts'
 import type { CliProviders } from './cli.ts'
 import { DeepSeekProviders, type RunningModel } from './deepseek-cli.ts'
 import { checkAddress, type Fetch, listModels } from './endpoint.ts'
@@ -81,6 +82,7 @@ export class CliRegistry {
       const before = listed.find(({ id }) => id === providerId)
       if (providerId !== undefined && before === undefined) throw new RemoteError('gateway/bad-request', 'models: there is no such provider', {})
       const issues: ProviderIssue[] = issuesOf(input, { isFixed: before?.isFixed === true, hasKey: before?.key.isStored === true })
+      issues.push(...moreIssues(providers.kind, input))
       if (issues.length === 0) issues.push(...await launchIssues(input, listed.filter(({ id }) => id !== providerId)))
       if (issues.length > 0) return { kind: 'refused', issues }
       return { kind: 'saved', id: await providers.save(providerId, input) }
@@ -134,6 +136,17 @@ export class CliRegistry {
       { ...cli, kind: providers.kind, ...await providers.read() }
     )))
     return { clis }
+  }
+}
+
+/** The page tells which line it is; a key may not get into a configuration file whatever the page does. */
+function moreIssues(kind: CliKind, { more, models }: ProviderInput): ProviderIssue[] {
+  try {
+    const parts = [more, ...models.map(model => model.more)].map(text => fieldsOfMore(kind, text))
+    return parts.some(part => secretsIn(part).length > 0) ? [{ field: 'file', fault: 'secret' }] : []
+  } catch {
+    // Not of the form the CLI's file has.
+    return [{ field: 'file', fault: 'malformed' }]
   }
 }
 

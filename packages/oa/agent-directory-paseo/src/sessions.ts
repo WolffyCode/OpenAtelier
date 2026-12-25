@@ -728,10 +728,7 @@ export class PaseoSessions {
           if (now === undefined || startingMode(now.metadata) === undefined) {
             return
           }
-          const supplier = connectionOf(this.agent, now)
-          if (supplier) {
-            await supply(guard, supplier, now)
-          }
+          await supply(guard, this.agent, connectionOf(this.agent, now), now)
           await this.parts.launches.prepare(guard, now)
           await this.enterOwnMode(guard, now, true)
         }, ({ outcome }) => { valueOf(outcome) }))
@@ -787,7 +784,7 @@ export class PaseoSessions {
     }, ({ outcome }) => { valueOf(outcome) })
   }
 
-  /** The step before a write: the key of a connection other than the agent's own account is in place.
+  /** The step before a write: what the connection starts with, such as its key, is in place.
    * @param guard The writing request.
    * @param supplier Connection of the Session, or undefined for the agent's own account.
    * @param session Where the Session works, and its model.
@@ -798,8 +795,8 @@ export class PaseoSessions {
   ): Promise<void> {
     if (supplier) {
       this.parts.recheck(supplier.id)
-      await supply(guard, supplier, session)
     }
+    await supply(guard, this.agent, supplier, session)
   }
 
   /** What goes before a message: the key of its connection, what its process starts with, and a new process where the one that

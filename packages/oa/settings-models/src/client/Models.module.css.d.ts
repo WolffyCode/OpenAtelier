@@ -3,7 +3,7 @@ declare const classes: Record<
   | 'badge' | 'below' | 'cell' | 'check' | 'cliCard' | 'cliHead' | 'clis' | 'dots' | 'field' | 'fields' | 'first'
   | 'foot' | 'grip' | 'hint' | 'levelCell' | 'levelFirst' | 'levels' | 'modelRow' | 'models' | 'noModels' | 'notice'
   | 'page' | 'provider' | 'providers' | 'remove' | 'standing' | 'start' | 'strengths' | 'table' | 'tableHead'
-  | 'tile' | 'told' | 'top' | 'variable' | 'way' | 'ways' | 'asked' | 'caution' | 'fallback' | 'choice' | 'menuSearch' | 'modelMenu' | 'pick',
+  | 'tile' | 'told' | 'top' | 'variable' | 'way' | 'ways' | 'asked' | 'caution' | 'code' | 'file' | 'path' | 'fallback' | 'choice' | 'menuSearch' | 'modelMenu' | 'pick',
   string
 >
 export default classes

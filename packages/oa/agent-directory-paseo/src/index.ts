@@ -10,9 +10,11 @@ import type { PaseoAgent } from './agent.ts'
 import { OwnAccountSchema } from './connections.ts'
 import { agentProvider } from './provider.ts'
 
-export { configured, connectionFields, Connections, isOnThisMachine, misconfigured } from './connections.ts'
+export { configured, connectionFields, Connections, isOnThisMachine, misconfigured, variablesOf } from './connections.ts'
+export { officialSupplier } from './suppliers.ts'
 export type {
-  Configured, ConnectionConfig, ConnectionModel, ConnectionsConfig, ConnectionStrength, ConnectionWay, OwnAccountConfig, OwnModelConfig,
+  Configured, ConnectionConfig, ConnectionModel, ConnectionsConfig, ConnectionStrength, ConnectionVariable,
+  ConnectionWay, KeyStore, OwnAccountConfig, OwnModelConfig,
 } from './connections.ts'
 export type {
   AccountLogin, AgentMode, AppCommand, CommandCheck, KeptSession,

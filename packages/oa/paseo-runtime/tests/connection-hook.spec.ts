@@ -5,15 +5,20 @@ import { realpathSync } from 'node:fs'
 import { test } from 'vitest'
 import type { PluginServerContext, PluginSessionOpenRequest } from '@getpaseo/plugin/server'
 import contribute from '../plugin/index.server.ts'
-import { placesMetadataKey, supplierMetadataKey } from '../src/supplier-names.ts'
+import { launchMetadataKey, placesMetadataKey, sessionMetadataKey, supplierMetadataKey } from '../src/supplier-names.ts'
 
 type Hook = (event: { request: PluginSessionOpenRequest }) => Promise<PluginSessionOpenRequest>
 
-/** @returns The hook, on a daemon whose Host has handed nothing over. */
-function openingHook(): Hook {
+/** @param handlers Collects what the Host can call, by its name.
+ * @returns The hook, on a daemon whose Host has handed nothing over.
+ */
+function openingHook(handlers = new Map<string, (input: unknown) => unknown>()): Hook {
   const hooks: Hook[] = []
   const context: Pick<PluginServerContext, 'handle' | 'addHook'> = {
-    handle: () => () => {},
+    handle: ({ name }: { readonly name: string }, handler: unknown) => {
+      handlers.set(name, handler as (input: unknown) => unknown)
+      return () => {}
+    },
     addHook: (_name: string, hook: unknown) => {
       hooks.push(hook as Hook)
       return () => {}
@@ -64,4 +69,28 @@ test('the CLI starts in the Session directory without the private runtime path o
     env: { PASEO_AGENT_ID: 'agent-1', PASEO_AGENT_CWD: cwd, PASEO_HOME: '/private', PASEO_WORKSPACE_ID: 'w' }, encoding: 'utf8',
   })
   assert.deepEqual(JSON.parse(out), [cwd, cwd, null, [], ['app-server', '-c', 'projects={"a b"={trust_level="trusted"}}']])
+})
+
+test('the settings of a connection and those of the daemon are given as one, and the daemon\'s win', async () => {
+  const handlers = new Map<string, (input: unknown) => unknown>()
+  const hook = openingHook(handlers)
+  handlers.get('hold')?.({ holdId: 'hold' })
+  handlers.get('supply')?.({ supplierId: 'official', environment: { REGION: 'east' } })
+  const argumentsWith = async (settings: string | undefined, given: readonly string[]) => {
+    await handlers.get('prepare')?.({
+      sessionId: 's', requestId: 'r', holdId: 'hold', forMs: 1000, arguments: ['--last'], instructions: '', mcpServers: {}, ...settings === undefined ? {} : { settings },
+    })
+    const { wrap, env } = await hook(opening('interactive', { [launchMetadataKey]: {}, [sessionMetadataKey]: 's' }))
+    assert.equal(env.REGION, 'east')
+    const [shell, ...words] = wrap ?? []
+    assert.ok(shell)
+    const script = 'console.log(JSON.stringify(process.argv.slice(1)))'
+    return JSON.parse(execFileSync(shell, [...words, process.execPath, '-e', script, 'x', ...given], { encoding: 'utf8' })) as string[]
+  }
+  const own = JSON.stringify({ fastMode: false, language: "it's" })
+  assert.deepEqual(await argumentsWith(undefined, ['a']), ['x', 'a', '--last'])
+  assert.deepEqual(await argumentsWith(own, ['a']), ['x', 'a', '--last', '--settings', own])
+  const merged = await argumentsWith(own, ['--settings', '{"fastMode":true}', 'b'])
+  assert.deepEqual(merged.slice(0, -1), ['x', 'b', '--last', '--settings'])
+  assert.deepEqual(JSON.parse(merged.at(-1) ?? ''), { fastMode: true, language: "it's" })
 })

@@ -43,6 +43,9 @@
       "path": "../agent-claude"
     },
     {
+      "path": "../agent-codex"
+    },
+    {
       "path": "../agent-contracts"
     },
     {

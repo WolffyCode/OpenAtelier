@@ -3,6 +3,8 @@
  * @module @openatelier/settings-models/types
  */
 
+import type { KeyVariable, ModelAliases } from '@openatelier/agent-claude/settings-file'
+
 /** What a CLI is underneath, which settles what its model providers can be and which settings they have. */
 export type CliKind = 'deepseek' | 'claude' | 'codex'
 
@@ -26,9 +28,13 @@ export interface ProviderModel {
   readonly strengths: readonly string[]
   /** The level a new conversation starts with; left to the CLI when absent. */
   readonly defaultStrength?: string
+  /** DeepSeek's agent: what the endpoint is sent for the levels it calls otherwise. */
+  readonly spellings?: Readonly<Record<string, string>>
+  /** DeepSeek's agent: what its settings have of the model besides, a JSON object. */
+  readonly more?: string
 }
 
-/** A variable a command starts with. */
+/** A variable a CLI starts with. */
 export interface ProviderVariable {
   readonly name: string
   /** Its value; the masked one when it is secret and stored. */
@@ -65,6 +71,12 @@ export interface ProviderSettings {
   readonly variables: readonly ProviderVariable[]
   /** Claude by an address: the model for the ones Claude Code names itself; the first one when absent. */
   readonly fallbackModel?: string
+  /** Claude by an address: the models for the names of Anthropic's families, where they are not left to the ones above. */
+  readonly aliases?: ModelAliases
+  /** Claude by an address: the variable its key goes in; the usual one when absent. */
+  readonly keyVariable?: KeyVariable
+  /** What its settings file has besides, as text of the form the file has. It holds no key. */
+  readonly more?: string
   /** The ones offered, the default first. Empty for the own account while all the CLI reports are offered. */
   readonly models: readonly ProviderModel[]
   /** It cannot be used as it is written, in words for the log. */
@@ -98,10 +110,10 @@ export interface ProviderInput extends Omit<ProviderSettings, 'id' | 'key' | 'is
 }
 
 /** A field of a provider that cannot be saved as it is. */
-export type ProviderField = 'name' | 'address' | 'key' | 'command' | 'directory' | 'variables' | 'models' | 'model-id' | 'context'
+export type ProviderField = 'name' | 'address' | 'key' | 'command' | 'directory' | 'variables' | 'models' | 'model-id' | 'context' | 'file'
 
 /** Why it cannot. */
-export type ProviderFault = 'missing' | 'malformed' | 'taken' | 'not-found'
+export type ProviderFault = 'missing' | 'malformed' | 'taken' | 'not-found' | 'secret'
 
 /** One thing to put right before a provider can be saved. */
 export interface ProviderIssue {
