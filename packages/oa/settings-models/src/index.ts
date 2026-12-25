@@ -13,7 +13,7 @@ import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type {} from '@deepseek-ai/dsh-schedule'
 import type { HostId } from '@openatelier/agent-contracts/public'
 import { CliRegistry } from './host/registry.ts'
-import type { AddressCheck, CliPlace, EndpointInput, ModelListing, ModelsSettings, ProviderInput, RemovalEffects, SaveResult } from './types.ts'
+import type { AddressCheck, CliPlace, EndpointInput, LaunchCheck, ModelListing, ModelsSettings, ProviderInput, RemovalEffects, SaveResult } from './types.ts'
 
 export type * from './types.ts'
 
@@ -147,6 +147,19 @@ export default class ModelsService extends TypertRemoteService {
   @Remote
   removeCli(hostId: HostId, cliId: string): Promise<void> {
     return this.of(hostId).removeCli(cliId)
+  }
+
+  /**
+   * Start the command of a provider as it is filled in, to ask it for its version and who is signed in. No message is sent.
+   * @param hostId - the Host.
+   * @param cliId - its CLI.
+   * @param providerId - the provider, whose stored variables are used; null for a new one.
+   * @param input - as the user has it now.
+   * @returns what it says.
+   */
+  @Remote
+  checkLaunch(hostId: HostId, cliId: string, providerId: string | null, input: ProviderInput): Promise<LaunchCheck> {
+    return this.of(hostId).checkLaunch(cliId, providerId ?? undefined, input)
   }
 
   /**

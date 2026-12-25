@@ -3,7 +3,7 @@ import { Fragment, useCallback, useState, type ReactNode } from 'react'
 import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 import { SettingsButton, SettingsHeading, SettingsSearch, SettingsTextButton } from '@openatelier/settings/client/parts'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import { waysOf } from '../rules.ts'
+import { RECLAUDE, waysOf } from '../rules.ts'
 import type { CliSettings } from '../types.ts'
 import { CLI_CATALOG, type CatalogCli } from './cli-catalog.ts'
 import { Framed, type PageProps } from './HomePage.tsx'
@@ -21,11 +21,16 @@ interface EntryProps {
   readonly t: Words
 }
 
+function aboutOf({ id, kind }: CliSettings) {
+  if (id === RECLAUDE) return 'add.about.organizations'
+  return kind === 'deepseek' ? 'add.about.bundled' : 'add.about.installed'
+}
+
 function Addable({ cli, model, t }: EntryProps) {
   const add = useCallback((): void => { model.addCli(cli.id) }, [model, cli.id])
   return <li className={css.entry} data-cli={cli.id}>
     <CliTile cli={cli} size={40} />
-    <div><b title={cli.name}>{cli.name}</b><small>{t(cli.kind === 'deepseek' ? 'add.about.bundled' : 'add.about.installed')}</small></div>
+    <div><b title={cli.name}>{cli.name}</b><small>{t(aboutOf(cli))}</small></div>
     <SettingsButton isSoft aria-label={t('add.one', { name: cli.name })} onClick={add}>{t('provider.addNow')}</SettingsButton>
   </li>
 }
@@ -68,7 +73,7 @@ function AnotherAccount({ clis, removed, model, t }: Pick<EntryProps, 'model' | 
   readonly clis: readonly ShownCli[]
   readonly removed: readonly CliSettings[]
 }) {
-  const takesCommand = ({ kind }: CliSettings): boolean => waysOf(kind).includes('command')
+  const takesCommand = (cli: CliSettings): boolean => waysOf(cli).includes('command')
   const there = clis.map(({ settings }) => settings).filter(takesCommand)
   const names = [...there, ...removed.filter(takesCommand)].map(({ name }) => name).join(t('or'))
   if (there.length === 0) return <p className={css.hint}>{t('add.account.removed', { names })}</p>

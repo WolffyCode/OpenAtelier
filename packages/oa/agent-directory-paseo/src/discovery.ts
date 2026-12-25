@@ -40,9 +40,10 @@ export async function inspectInstallation(client: Inspector, provider: string): 
 /** The daemon refreshes its global snapshot while it builds the diagnostic, so the caller protects this call as a probe.
  * @param client Current daemon lease client.
  * @param agent The agent whose account is read.
- * @returns Account state without keeping the command output.
+ * @returns Account state without keeping the command output; unknown for an agent without an account of its own.
  */
 export async function readLogin(client: Diagnostics, agent: PaseoAgent): Promise<AccountLogin> {
+  if (agent.hasOwnAccount === false) return 'unknown'
   const { diagnostic } = await client.getProviderDiagnostic(agent.provider)
   // The daemon looks where the agent usually keeps its sign-in.
   return agent.place?.places === undefined ? agent.loginOf(diagnostic) : 'unknown'

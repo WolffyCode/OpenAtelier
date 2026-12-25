@@ -33,7 +33,7 @@ test('Claude connections offer off only for models the runtime can run with thin
   const off = { id: 'off', label: 'Off', description: '' }
   const relay = connection({ value: 'key' })
   const models = relay.models.map(model => ({ ...model, strengths: [off, level], defaultStrengthId: 'off' }))
-  const agent = { ...scripted, provider: 'claude', suppliers: [{ ...relay, models }] }
+  const agent: PaseoAgent = { ...scripted, disablesOnlyKnown: true, suppliers: [{ ...relay, models }] }
   const offered = supplierEntries(agent, providerSnapshot()).find(entry => entry.id === relayId)?.models[0]
   assert.deepEqual(offered?.strengths, [level])
   assert.equal(offered?.defaultStrengthId, undefined)
@@ -60,7 +60,7 @@ function setup(login = 'authenticated') {
     sessionsOf(definition).send(native, { operationId, prompt: [{ type: 'text', text: 'hi' }] }, brandString<MessageId>('m1'), signal)
   return { ...paseo, ...doubles, key, agent, sessionsOf, create, send }
 }
-const supplied = (key: string) => ['openatelier-suppliers', 'supply', { supplierId: 'relay', environment: { KEY: key } }]
+const supplied = (key: string) => ['openatelier-suppliers', 'supply', { provider: 'scripted', supplierId: 'relay', environment: { KEY: key } }]
 
 test('a Session on another connection gets its current key before it is created and before each message, signed in or not', async () => {
   const { calls, key, create, send, state } = setup('signed-out')
@@ -155,7 +155,7 @@ test('a connection with a command of its own has it handed over, and a Session r
   await sessionsOf(launching).create({
     resources: carriesNothing, proposedId: brandString<OaSessionId>('oa-1'), input: { operationId, hostId, agentId: agent.id, cwd, supplierId: relayId },
   }, signal)
-  assert.deepEqual(calls.invokePluginRpc.mock.calls[0]?.[2], { supplierId: 'relay', environment: { KEY: 'secret-1' }, command })
+  assert.deepEqual(calls.invokePluginRpc.mock.calls[0]?.[2], { provider: 'scripted', supplierId: 'relay', environment: { KEY: 'secret-1' }, command })
   assert.deepEqual(calls.createAgent.mock.calls[0]?.[0].metadata['oa.places'], places)
   assert.deepEqual([hasOwnSignIn(launching, relayId), hasOwnSignIn(agent, relayId)], [true, false])
 })
@@ -252,4 +252,18 @@ test('a Session goes on only where its connection keeps its Sessions now', () =>
   assert.equal(connectionOf(agent, at({ HOME_OF: '/other' })), undefined)
   assert.throws(() => connectionOf(agent, at()), /keeps its Sessions elsewhere/u)
   assert.throws(() => connectionOf({ suppliers: [] } as never, at({ HOME_OF: '/other' })), /keeps its Sessions elsewhere/u)
+})
+
+test('an agent without an account of its own offers only what the user added, and tells its models beside that', async () => {
+  const { agent } = setup()
+  const own: PaseoAgent = { ...agent, hasOwnAccount: false }
+  const shown = async (definition: PaseoAgent) => {
+    const suppliers = await supplierFindings(definition, cwd)
+    const check = { installation: { availability: 'installed' as const }, login: 'unknown' as const, suppliers, personas: [], settingsProblems: [] }
+    const entry = agentEntry(definition, { hostId, cwd }, providerSnapshot(), check)
+    return [entry.suppliers.map(({ id }) => id), entry.reportedModels?.map(({ id }) => id), entry.capabilities.includes('create')]
+  }
+  assert.deepEqual(await shown(own), [['relay'], ['opus', 'sonnet'], true])
+  assert.deepEqual(await shown({ ...own, suppliers: [] }), [[], ['opus', 'sonnet'], false])
+  assert.deepEqual(await shown(agent), [['official', 'relay'], undefined, true])
 })

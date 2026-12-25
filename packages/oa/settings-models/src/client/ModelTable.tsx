@@ -4,7 +4,7 @@ import { SettingsTextButton } from '@openatelier/settings/client/parts'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { DEEPSEEK_OWN, tokensOf } from '../rules.ts'
 import type { ProviderIssue } from '../types.ts'
-import { type ModelRow, type ProviderForm, withDefaultStrength, withStrength } from './form.ts'
+import { hasCliModels, type ModelRow, type ProviderForm, withDefaultStrength, withStrength } from './form.ts'
 import { Strengths } from './standing.tsx'
 import { ModelMenu } from './ModelMenu.tsx'
 import type { ModelsModel } from './models-model.ts'
@@ -16,8 +16,14 @@ import css from './Models.module.css'
 const DELEGATING = 'ultra'
 const EXAMPLES = { claude: 'glm-5.4', codex: 'gpt-6-astra', deepseek: 'glm-5.4' } as const
 
+const NONE_WORDS = {
+  own: 'models.none.about', address: 'models.none.about', command: 'models.none.about.command', organization: 'models.none.about.organization',
+} as const
+
 interface TableProps {
   readonly form: ProviderForm
+  /** The models the CLI has itself, by their ids. */
+  readonly reported: readonly string[]
   readonly model: ModelsModel
   readonly t: Words
 }
@@ -73,7 +79,7 @@ function LevelMenu({ row, form, model, t, onClose }: Omit<TableProps, 'onClose'>
   </div>
 }
 
-function Row({ row, form, model, t, isDefault, issues, handle, isDragged }: RowProps) {
+function Row({ row, form, reported, model, t, isDefault, issues, handle, isDragged }: RowProps) {
   const [isOpen, setOpen] = useState(false)
   const close = useCallback((): void => { setOpen(false) }, [])
   const { rows, way } = form.draft
@@ -84,7 +90,9 @@ function Row({ row, form, model, t, isDefault, issues, handle, isDragged }: RowP
   }
   const { key: rowKey } = row
   const { listing } = form
-  const listed = listing === undefined || listing === 'asking' ? [] : listing.ids
+  // Another account of the CLI's own service has the models the CLI knows; an address is asked for its own.
+  const asked = listing === undefined || listing === 'asking' ? [] : listing.ids
+  const listed = hasCliModels(form.draft) ? reported : asked
   const taken = new Set(rows.flatMap(other => (other.key === rowKey ? [] : [other.id])))
   const pickModel = useCallback((id: string): void => { model.pickModel(rowKey, id) }, [model, rowKey])
   const remove = useCallback((): void => { model.fill({ rows: rows.filter(other => other.key !== rowKey) }) }, [model, rows, rowKey])
@@ -105,7 +113,7 @@ function Row({ row, form, model, t, isDefault, issues, handle, isDragged }: RowP
       close()
     }}>
     <span className={css.dots} role="button" tabIndex={0} aria-label={t('order', { name })} title={t('model.order')} {...handle}><Icon name="lucide/grip-vertical" size={14} /></span>
-    {way === 'own' && <button type="button" role="checkbox" className={css.check} aria-checked={row.isOn} aria-label={t('model.listed', { name })} onClick={() => { patch({ isOn: !row.isOn }) }}><Icon name="lucide/check" size={12} /></button>}
+    {way === 'own' && <button type="button" role="checkbox" className={css.check} aria-checked={row.isOn} aria-label={t('model.listed', { name })} onClick={() => { model.turnModel(rowKey) }}><Icon name="lucide/check" size={12} /></button>}
     {row.isReported && <>
       <span className={css.told}><b title={name}>{name}</b>{badge}</span>
       <code title={row.id}>{row.id}</code>
@@ -129,7 +137,7 @@ function Row({ row, form, model, t, isDefault, issues, handle, isDragged }: RowP
         {strengths.length === 0 ? <span data-none="">{t('model.noLevels')}</span> : <Strengths kind={form.kind} model={levels} />}
         <Icon name="lucide/chevron-down" size={14} />
       </button>
-      {isOpen && <LevelMenu row={row} form={form} model={model} t={t} onClose={close} />}
+      {isOpen && <LevelMenu row={row} form={form} reported={reported} model={model} t={t} onClose={close} />}
     </span>
     {row.isReported ? <span /> : <span className={css.remove}>
       <SettingsTextButton aria-label={t('remove.one', { name })} onClick={remove}>{t('remove')}</SettingsTextButton>
@@ -143,14 +151,14 @@ function Row({ row, form, model, t, isDefault, issues, handle, isDragged }: RowP
  * @param props - the form and the model that takes the changes.
  * @returns the table, or what is said while there is no model.
  */
-export function ModelTable({ form, model, t }: TableProps) {
+export function ModelTable({ form, reported, model, t }: TableProps) {
   const { rows, way } = form.draft
   const list = useRef<HTMLUListElement>(null)
   const keep = useCallback((keys: readonly string[]): void => {
     model.fill({ rows: keys.flatMap(key => rows.find(row => String(row.key) === key) ?? []) })
   }, [model, rows])
   const { ids, draggedId, handle } = useOrdering(list, rows.map(({ key }) => String(key)), keep)
-  if (rows.length === 0) return <div className={css.noModels}><b>{t('models.none')}</b><p>{t('models.none.about')}</p></div>
+  if (rows.length === 0) return <div className={css.noModels}><b>{t('models.none')}</b><p>{t(NONE_WORDS[way])}</p></div>
   const shown = ids.flatMap(id => rows.find(row => String(row.key) === id) ?? [])
   const firstKey = shown.find(({ isOn, id }) => isOn && id !== '')?.key
   return <div className={css.table} data-way={way}>
@@ -158,7 +166,7 @@ export function ModelTable({ form, model, t }: TableProps) {
       <span />{way === 'own' && <span />}<span>{t('model.name')}</span><span>{t('model.id')}</span>{way !== 'own' && <span>{t('model.window')}</span>}<span>{t('model.levels')}</span><span />
     </div>
     <ul ref={list}>
-      {shown.map(row => <Row key={row.key} row={row} form={form} model={model} t={t} isDefault={row.key === firstKey}
+      {shown.map(row => <Row reported={reported} key={row.key} row={row} form={form} model={model} t={t} isDefault={row.key === firstKey}
         handle={handle(String(row.key))} isDragged={draggedId === String(row.key)}
         issues={form.issues.filter(({ field, index }) => index !== undefined && field !== 'variables' && rows.filter(({ isOn }) => isOn)[index]?.key === row.key)} />)}
     </ul>

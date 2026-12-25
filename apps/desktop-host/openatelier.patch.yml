@@ -143,6 +143,9 @@
           - id: codex
             label: Codex
             icon: codex
+          - id: reclaude
+            label: reclaude
+            icon: reclaude
     - id: oa-agent-delegation
       name: '@openatelier/agent-delegation'
     - id: oa-agent-directory-builtin
@@ -154,12 +157,17 @@
         providers:
           claude: {}
           codex: {}
+          # 从 Claude 派生的一家：底下是 Claude Code，自己的命令、自己的对话。
+          reclaude:
+            extends: claude
     - id: oa-agent-directory-paseo
       name: '@openatelier/agent-directory-paseo'
     - id: oa-agent-claude
       name: '@openatelier/agent-claude'
     - id: oa-agent-codex
       name: '@openatelier/agent-codex'
+    - id: oa-agent-reclaude
+      name: '@openatelier/agent-claude/reclaude'
     # 对话里的合并请求：只要 forge 查和写的那三个包，不要它们的界面，也不要按 DeepSeek 对话记合并请求的那个。
     - id: oa-forge
       name: '@deepseek-ai/dsh-experimental-forge'

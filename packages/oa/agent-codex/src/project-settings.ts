@@ -128,3 +128,32 @@ export async function keyRiskIn(directory: string): Promise<KeyRisk | undefined>
   }
   return handsOn.length === 0 && unreadable.length === 0 ? undefined : { handsOn, unreadable }
 }
+
+/** The settings that have Codex use another service than the account it is signed in to. */
+const serviceSettings = ['model_provider', 'openai_base_url', 'oss_provider', 'profile']
+/** The variables it takes a key from. */
+const serviceVariable = /^(?:OPENAI|CODEX)_/u
+
+/** `codex login status` tells of the account in its home alone, which Codex may not need.
+ * @param sources What a Session is started with and reads: the names of its variables, the settings that go with the start,
+ * the configuration file of its home, and its directory.
+ * @returns Whether it may run on something else. A file that cannot be read may say so.
+ */
+export async function mayRunWithoutSignIn({ variables, settings, userConfig, directory }: {
+  readonly variables: readonly string[]
+  readonly settings: string | undefined
+  readonly userConfig: string
+  readonly directory: string | undefined
+}): Promise<boolean> {
+  if (variables.some(name => serviceVariable.test(name))) return true
+  const layers = directory === undefined ? [] : settingsLayers(directory, userConfig)
+  try {
+    const files = [userConfig, ...layers.map(layer => join(layer, settingsFolder, configFile))]
+    const read = await Promise.all(files.map(file => readFields(file, parse)))
+    const given = settings === undefined ? {} : fieldsOf(parse(settings))
+    return [given, ...read].some(fields => fields !== undefined && serviceSettings.some(name => fields[name] !== undefined))
+  } catch {
+    // Not to be read, or no TOML: Codex may make more of it.
+    return true
+  }
+}

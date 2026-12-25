@@ -5,21 +5,22 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { AgentEntry, SupplierEntry } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, ModelEntry, SupplierEntry } from '@openatelier/agent-contracts/public'
 import { ValueSource } from '@openatelier/canvas/client/observable'
 import type { HostLinkStatus } from '@openatelier/hosts/client/contract'
 import { cliSettingsPage, SETTINGS_PAGES } from '@openatelier/settings/client/contract'
 import type {
-  AddressCheck, CliPlace, CliSettings, EndpointInput, ModelListing, ModelsSettings, ProviderInput, ProviderSettings, RemovalEffects,
-  SaveResult,
+  AddressCheck, CliPlace, CliSettings, EndpointInput, LaunchCheck, ModelListing, ModelsSettings, ProviderInput, ProviderIssue,
+  ProviderSettings, RemovalEffects, SaveResult,
 } from '../types.ts'
-import { DEEPSEEK_OWN } from '../rules.ts'
+import { DEEPSEEK_OWN, RECLAUDE } from '../rules.ts'
 import { readFile } from './config-file.ts'
 import type { Preset } from './presets.ts'
+import type { ModelsLocaleKey } from './locales.ts'
 import { openPlace, type PlaceForm, placeFormIssues, placeOf, type PlaceRow, withRowOpen } from './place-form.ts'
 import {
-  copyOf, type Draft, formIssues, inputOf, isOwnAccount, openForm, type ProviderForm, withPickedModel, withPreset, withReported, withRow,
-  withWay,
+  copyOf, type Draft, formIssues, inputOf, isOwnAccount, openForm, type ProviderForm, usualDirectory, withOrganization, withPickedModel,
+  withPreset, withReported, withRow, withWay,
 } from './form.ts'
 
 type Asked<T> = Promise<RemoteResult<T>>
@@ -36,6 +37,7 @@ export interface ModelsRemote {
   removeCli(cliId: string): Asked<void>
   savePlace(cliId: string, place: CliPlace): Asked<SaveResult>
   checkAddress(cliId: string, address: string): Asked<AddressCheck>
+  checkLaunch(cliId: string, providerId: string | null, input: ProviderInput): Asked<LaunchCheck>
   listModels(cliId: string, providerId: string | null, endpoint: EndpointInput): Asked<ModelListing>
 }
 
@@ -50,6 +52,9 @@ export type Question =
     readonly isOnItsPage: boolean
   }
   | { readonly kind: 'leave'; readonly leave: () => void }
+
+/** What was just done, in the words of the copy. */
+export interface Done { readonly key: ModelsLocaleKey; readonly values?: Readonly<Record<string, string>> }
 
 /** One CLI, as its settings are and as the directory finds it. */
 export interface ShownCli {
@@ -71,6 +76,8 @@ export interface ModelsView {
   readonly question: Question | undefined
   /** What was not done, and trying it again. */
   readonly failure: { readonly text: string; readonly retry: () => void } | undefined
+  /** Told for a moment. */
+  readonly done: Done | undefined
 }
 
 /** What the model is made from. */
@@ -84,7 +91,14 @@ export interface ModelsModelOptions {
   /** Be asked before the user leaves; returns letting go. */
   readonly hold: (ask: (leave: () => void) => void) => () => void
   readonly copyName: (name: string) => string
+  /** What an organization is called that the user gave no name. */
+  readonly organizationName: (code: string) => string
 }
+
+/** How long it is told what was just done. */
+const DONE_SHOWN_MS = 4000
+/** What a command says of itself holds for these alone. */
+const LAUNCH_FIELDS = ['command', 'directory', 'organization', 'variables'] as const
 
 /** The page a CLI is added on. */
 export const ADD_CLI = `${SETTINGS_PAGES.models}.add`
@@ -119,6 +133,8 @@ export class ModelsModel {
   private place: PlaceForm | undefined
   private question: Question | undefined
   private failure: ModelsView['failure']
+  private done: Done | undefined
+  private doneTimer: ReturnType<typeof setTimeout> | undefined
   private release: (() => void) | undefined
   private readonly shown: ValueSource<ModelsView>
   /** What the pages draw. */
@@ -135,7 +151,20 @@ export class ModelsModel {
     const { agents, link } = this.options
     const stops = [agents.subscribe(this.takeReported), link.subscribe(this.refresh)]
     this.takeReported()
-    return () => { stops.forEach((stop) => { stop() }) }
+    return () => {
+      clearTimeout(this.doneTimer)
+      stops.forEach((stop) => { stop() })
+    }
+  }
+
+  private say(key: ModelsLocaleKey, values?: Done['values']): void {
+    clearTimeout(this.doneTimer)
+    this.done = { key, ...values === undefined ? {} : { values } }
+    this.doneTimer = setTimeout(() => {
+      this.done = undefined
+      this.refresh()
+    }, DONE_SHOWN_MS)
+    this.refresh()
   }
 
   /** @param settings - what the Host just told. */
@@ -149,7 +178,7 @@ export class ModelsModel {
     const { form } = this
     const cli = form === undefined ? undefined : this.cliOf(form.cliId)
     if (form === undefined || cli === undefined) return
-    this.form = withReported(form, cli.settings, accountOf(cli))
+    this.form = withReported(form, cli.settings, reportedBy(cli))
     if (this.form !== form) this.refresh()
   }
 
@@ -161,6 +190,15 @@ export class ModelsModel {
   /** Look at the CLIs again, as after the user installed one. */
   readonly recheck = (): void => {
     void this.options.refresh()
+  }
+
+  /**
+   * Look for a CLI again that was not found, and say so when it still is not.
+   * @param cliId - the CLI.
+   */
+  readonly lookAgain = async (cliId: string): Promise<void> => {
+    await this.options.refresh()
+    if (this.cliOf(cliId)?.agent?.availability === 'not-installed') this.say('done.notFound')
   }
 
   /** @param cliId - the CLI whose page to open; undefined for all of them. */
@@ -188,8 +226,8 @@ export class ModelsModel {
   addByCommand(cliId: string): void {
     const cli = this.cliOf(cliId)
     if (cli === undefined) return
-    const form = openForm(cli.settings, undefined, accountOf(cli))
-    this.form = { ...form, draft: withWay(form, 'command', accountOf(cli)) }
+    const form = openForm(cli.settings, undefined, reportedBy(cli))
+    this.form = { ...form, draft: withWay(form, 'command', reportedBy(cli)) }
     this.refresh()
     this.showProvider(cliId)
   }
@@ -235,6 +273,7 @@ export class ModelsModel {
       this.letGo()
       this.place = undefined
       this.showCli(place.cliId)
+      this.say('done.saved')
       return
     }
     const refused = result.ok && result.value.kind === 'refused' ? result.value.issues : []
@@ -255,7 +294,7 @@ export class ModelsModel {
     const cli = this.cliOf(cliId)
     const provider = cli?.settings.providers.find(({ id }) => id === providerId)
     if (cli === undefined || provider === undefined) return
-    this.form = copyOf(openForm(cli.settings, provider, accountOf(cli)), this.options.copyName(provider.name))
+    this.form = copyOf(openForm(cli.settings, provider, reportedBy(cli)), this.options.copyName(provider.name))
     this.refresh()
     this.showProvider(cliId)
     // Held once the page is there: leaving the one before it loses nothing.
@@ -273,7 +312,7 @@ export class ModelsModel {
     if (cli === undefined) return
     const provider = cli.settings.providers.find(({ id }) => id === providerId)
     if (provider === undefined && providerId !== undefined) return
-    this.form = openForm(cli.settings, provider, accountOf(cli))
+    this.form = openForm(cli.settings, provider, reportedBy(cli))
     this.refresh()
   }
 
@@ -291,10 +330,21 @@ export class ModelsModel {
     if (this.form === undefined) return
     // What an address answered says nothing of another one.
     const asked = patch.address === undefined || patch.address === this.form.draft.address ? {} : { check: undefined, listing: undefined }
+    const launch = LAUNCH_FIELDS.some(field => patch[field] !== undefined) ? undefined : this.form.launch
     const areRowsChanged = this.form.areRowsChanged || patch.rows !== undefined
     // A file with something wrong in it stays, so that nothing typed there is lost.
     const file = this.form.file?.problem === undefined ? undefined : this.form.file
-    this.apply({ ...this.form, ...asked, draft: { ...this.form.draft, ...patch }, areRowsChanged, file })
+    this.apply({ ...this.form, ...asked, launch, draft: { ...this.form.draft, ...patch }, areRowsChanged, file })
+  }
+
+  /** @param code - the code of an organization as it is typed. */
+  fillOrganization(code: string): void {
+    if (this.form !== undefined) this.fill(withOrganization(this.form.draft, code))
+  }
+
+  /** Have an organization in the folder its code says again. */
+  readonly resetDirectory = (): void => {
+    if (this.form !== undefined) this.fill({ directory: usualDirectory(this.form.draft) })
   }
 
   /** @param text - the settings file as the user has it now. What it says goes into the fields above it. */
@@ -318,14 +368,20 @@ export class ModelsModel {
   readonly resetFile = (): void => {
     if (this.form === undefined) return
     const next = { ...this.form, file: undefined }
-    this.form = { ...next, issues: next.issues.length === 0 ? [] : formIssues(next) }
+    this.form = { ...next, issues: toldIssues(next) }
     this.refresh()
+  }
+
+  /** Lay the settings file out anew. */
+  readonly formatFile = (): void => {
+    this.resetFile()
+    this.say('done.formatted')
   }
 
   private apply(changed: ProviderForm): void {
     const next = { ...changed, isChanged: true, failure: undefined }
     // Nothing is held against the user while they are still writing; what they were told of goes once it is right.
-    this.form = { ...next, issues: next.issues.length === 0 ? [] : formIssues(next) }
+    this.form = { ...next, issues: toldIssues(next) }
     this.holdOn()
     this.refresh()
   }
@@ -345,7 +401,16 @@ export class ModelsModel {
     const { form } = this
     const cli = form === undefined ? undefined : this.cliOf(form.cliId)
     if (form === undefined || cli === undefined) return
-    this.fill({ rows: withPickedModel(form, key, id, accountOf(cli)) })
+    this.fill({ rows: withPickedModel(form, key, id, reportedBy(cli)) })
+  }
+
+  /** @param key - a model of the CLI's own account, to be offered or not. The last one stays. */
+  turnModel(key: number): void {
+    if (this.form === undefined) return
+    const { rows } = this.form.draft
+    const isLast = rows.filter(({ isOn }) => isOn).length === 1 && rows.some(row => row.key === key && row.isOn)
+    if (isLast) this.say('done.oneModel')
+    else this.fill({ rows: rows.map(row => (row.key === key ? { ...row, isOn: !row.isOn } : row)) })
   }
 
   /** Ask the address whether it is there. */
@@ -356,6 +421,29 @@ export class ModelsModel {
     this.show({ check: 'asking' })
     const result = await this.options.remote.checkAddress(cliId, address)
     if (this.isShowing(form) && this.form?.draft.address === address) this.show({ check: result.ok ? result.value : { kind: 'unreachable' } })
+  }
+
+  /** Start the command as it is filled in and ask it about itself; what is wrong with the fields it needs is told first. */
+  readonly checkLaunch = async (): Promise<void> => {
+    const { form } = this
+    if (form === undefined || form.launch === 'asking') return
+    const needed: ReadonlySet<string> = new Set(LAUNCH_FIELDS)
+    const issues = formIssues(form).filter(({ field }) => needed.has(field))
+    if (issues.length > 0) {
+      this.form = { ...form, issues: form.isTried ? formIssues(form) : issues }
+      this.refresh()
+      return
+    }
+    this.show({ launch: 'asking' })
+    const result = await this.options.remote.checkLaunch(form.cliId, form.providerId ?? null, inputOf(form))
+    // Something of it was changed meanwhile, which the answer is not about.
+    if (!this.isShowing(form) || this.form?.launch !== 'asking') return
+    const answer = result.ok ? result.value : { kind: 'silent' as const }
+    if (answer.kind !== 'refused') this.show({ launch: answer })
+    else {
+      this.form = { ...this.form, launch: undefined, issues: answer.issues }
+      this.refresh()
+    }
   }
 
   /** Ask the endpoint for its models. An empty table gets a row to pick one in. */
@@ -373,7 +461,7 @@ export class ModelsModel {
     if (listing.ids.length > 0 && this.form.draft.rows.length === 0) this.fill({ rows: withRow(this.form) })
   }
 
-  private show(asked: Partial<Pick<ProviderForm, 'check' | 'listing'>>): void {
+  private show(asked: Partial<Pick<ProviderForm, 'check' | 'launch' | 'listing'>>): void {
     if (this.form === undefined) return
     this.form = { ...this.form, ...asked }
     this.refresh()
@@ -385,23 +473,31 @@ export class ModelsModel {
     if (form === undefined || form.isSaving) return
     const issues = formIssues(form)
     if (issues.length > 0) {
-      this.form = { ...form, issues }
+      this.form = { ...form, issues, isTried: true }
       this.refresh()
       return
     }
-    this.form = { ...form, issues: [], isSaving: true, failure: undefined }
+    this.form = { ...form, issues: [], isTried: true, isSaving: true, failure: undefined }
     this.refresh()
-    const result = await this.options.remote.save(form.cliId, form.providerId ?? null, inputOf(form))
+    const input = this.named(inputOf(form))
+    const result = await this.options.remote.save(form.cliId, form.providerId ?? null, input)
     if (!this.isShowing(form)) return
     if (result.ok && result.value.kind === 'saved') {
       this.letGo()
       this.form = undefined
       this.showCli(form.cliId)
+      if (input.way === 'own') this.say('done.saved')
+      else this.say(form.providerId === undefined ? 'done.providerAdded' : 'done.providerSaved', { name: input.name.trim() })
       return
     }
     const refused = result.ok && result.value.kind === 'refused' ? result.value.issues : []
-    this.form = { ...form, issues: refused, isSaving: false, failure: result.ok ? undefined : result.error.message }
+    this.form = { ...form, issues: refused, isTried: true, isSaving: false, failure: result.ok ? undefined : result.error.message }
     this.refresh()
+  }
+
+  private named(input: ProviderInput): ProviderInput {
+    const { way, name, organization = '' } = input
+    return way === 'organization' && name.trim() === '' ? { ...input, name: this.options.organizationName(organization) } : input
   }
 
   /** The user may have gone to another provider while one was saved. */
@@ -430,10 +526,12 @@ export class ModelsModel {
    * @param isOn - whether new conversations are offered it.
    */
   turn(cliId: string, providerId: string, isOn: boolean): void {
+    const isDefault = this.cliOf(cliId)?.settings.defaultProviderId === providerId
     this.change(cliId, cli => ({
       ...withDefault(cli, !isOn && cli.defaultProviderId === providerId ? undefined : cli.defaultProviderId),
       providers: cli.providers.map(provider => (provider.id === providerId ? { ...provider, isOn } : provider)),
     }), () => this.options.remote.turn(cliId, providerId, isOn))
+    if (!isOn && isDefault) this.say('done.defaultOff')
   }
 
   /**
@@ -442,6 +540,11 @@ export class ModelsModel {
    */
   setDefault(cliId: string, providerId: string | undefined): void {
     this.change(cliId, cli => withDefault(cli, providerId), () => this.options.remote.setDefault(cliId, providerId ?? null))
+    const cli = this.cliOf(cliId)?.settings
+    const provider = cli?.providers.find(({ id }) => id === providerId)
+    if (cli === undefined || provider === undefined) this.say('done.lastUsed')
+    else if (provider.way === 'own') this.say('done.ownFirst', { cli: cli.name })
+    else this.say('done.first', { cli: cli.name, name: provider.name })
   }
 
   /**
@@ -466,18 +569,24 @@ export class ModelsModel {
    * @param cliId - the CLI.
    */
   addCli(cliId: string): void {
+    const cli = this.settings?.clis.find(({ id }) => id === cliId)
     this.turnCli(cliId, true)
     this.showCli(cliId)
+    if (cli === undefined) return
+    if (cli.kind === 'deepseek') this.say('done.added.key', { name: cli.name })
+    else this.say(cli.id === RECLAUDE ? 'done.added.organization' : 'done.added', { name: cli.name })
   }
 
   /**
-   * Have a CLI again that was removed, for who is somewhere else. DeepSeek's asks for its key first, as it does nothing without.
+   * Have a CLI again that was removed, for who is somewhere else. One that does nothing without asks for its key, or for an
+   * organization, first.
    * @param cliId - the CLI.
    */
   takeBack(cliId: string): void {
     const kind = this.settings?.clis.find(({ id }) => id === cliId)?.kind
     this.turnCli(cliId, true)
     if (kind === 'deepseek') this.showProvider(cliId, DEEPSEEK_OWN)
+    if (cliId === RECLAUDE) this.showProvider(cliId)
   }
 
   /**
@@ -487,6 +596,8 @@ export class ModelsModel {
   turnCli(cliId: string, isOn: boolean): void {
     this.change(cliId, ({ standing: _before, ...cli }) => ({ ...cli, ...isOn ? {} : { standing: 'off' } }),
       () => this.options.remote.turnCli(cliId, isOn))
+    const name = this.cliOf(cliId)?.settings.name
+    if (!isOn && name !== undefined) this.say('done.off', { name })
   }
 
   /**
@@ -535,10 +646,12 @@ export class ModelsModel {
     if (question?.kind === 'removeCli') {
       const { cliId, isOnItsPage } = question
       if (isOnItsPage) this.showCli(undefined)
+      const name = this.cliOf(cliId)?.settings.name ?? cliId
       this.change(cliId, cli => ({ ...withDefault(cli, undefined), standing: 'removed' }), () => this.options.remote.removeCli(cliId))
+      this.say(cliId === RECLAUDE ? 'done.removed.organizations' : 'done.removed', { name })
     }
     if (question?.kind === 'remove') {
-      const { cliId, provider: { id } } = question
+      const { cliId, provider: { id, name } } = question
       if (this.form?.providerId === id) {
         this.letGo()
         this.form = undefined
@@ -548,6 +661,7 @@ export class ModelsModel {
         ...withDefault(cli, cli.defaultProviderId === id ? undefined : cli.defaultProviderId),
         providers: cli.providers.filter(provider => provider.id !== id),
       }), () => this.options.remote.removeProvider(cliId, id))
+      this.say('done.providerRemoved', { name })
     }
     this.refresh()
   }
@@ -563,6 +677,8 @@ export class ModelsModel {
     void ask().then((result) => {
       if (result.ok) return
       if (this.settings === shown) this.settings = before
+      // It was not done after all.
+      this.done = undefined
       this.failure = { text: result.error.message, retry: () => { this.change(cliId, apply, ask) } }
       this.refresh()
     })
@@ -590,7 +706,7 @@ export class ModelsModel {
       clis: this.settings?.clis.filter(({ standing }) => standing !== 'removed').map(settings => ({ settings, agent: agents.find(({ id }) => id === settings.id) })),
       removed: this.settings?.clis.filter(({ standing }) => standing === 'removed') ?? [],
       isOffline: this.options.link.getSnapshot().state !== 'connected',
-      form: this.form, place: this.place, question: this.question, failure: this.failure,
+      form: this.form, place: this.place, question: this.question, failure: this.failure, done: this.done,
     }
   }
 }
@@ -602,6 +718,23 @@ export class ModelsModel {
  */
 export function accountOf({ agent }: ShownCli): SupplierEntry | undefined {
   return agent?.suppliers.find(({ id }) => isOwnAccount(id))
+}
+
+/**
+ * The models a CLI has itself, as the Host reports them.
+ * @param cli - the CLI.
+ * @returns the models of its own account, or of the CLI where it has none; empty while the directory has not told of any.
+ */
+export function reportedBy(cli: ShownCli): readonly ModelEntry[] {
+  const account = accountOf(cli)
+  return account?.reportedModels ?? account?.models ?? cli.agent?.reportedModels ?? []
+}
+
+/** Nothing is held against the user while they are still writing: what is told is what they were told of, until they tried to save. */
+function toldIssues(form: ProviderForm): readonly ProviderIssue[] {
+  if (form.issues.length === 0) return []
+  const issues = formIssues(form)
+  return form.isTried ? issues : issues.filter(({ field }) => form.issues.some(told => told.field === field))
 }
 
 function withDefault({ defaultProviderId: _before, ...cli }: CliSettings, id: string | undefined): CliSettings {

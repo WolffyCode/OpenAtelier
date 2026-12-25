@@ -136,11 +136,13 @@ export class PaseoHistory {
         )),
       ]
       const elsewhere = this.agent.suppliers.filter(({ places }) => places !== undefined && this.agent.keptSessions !== undefined)
+      const { hasOwnAccount = true } = this.agent
       const ownPlaces = this.agent.place?.places
+      const ownElsewhere = !hasOwnAccount || ownPlaces === undefined ? [] : [{ id: officialSupplier, places: ownPlaces }]
       const lists = await Promise.all([
         // The daemon lists those of the agent's usual place only.
-        ...ownPlaces === undefined ? [this.listed(missingIn(undefined, own), officialSupplier)] : [],
-        ...[...elsewhere, ...ownPlaces === undefined ? [] : [{ id: officialSupplier, places: ownPlaces }]].map(async ({ id, places }) => (
+        ...hasOwnAccount && ownPlaces === undefined ? [this.listed(missingIn(undefined, own), officialSupplier)] : [],
+        ...[...elsewhere, ...ownElsewhere].map(async ({ id, places }) => (
           this.listed(missingIn(places, await this.agent.keptSessions?.(id, { cwd, limit: importableSessions }) ?? []), id)
         )),
       ])

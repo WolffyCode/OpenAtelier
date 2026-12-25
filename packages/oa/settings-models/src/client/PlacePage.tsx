@@ -2,6 +2,7 @@
 import { useCallback, useEffect, type ReactNode } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SettingsButton, SettingsSwitch } from '@openatelier/settings/client/parts'
+import { RECLAUDE } from '../rules.ts'
 import type { ProviderVariable } from '../types.ts'
 import { Questions } from './Questions.tsx'
 import { Field } from './Field.tsx'
@@ -57,17 +58,18 @@ function FoundWords({ found, t }: { readonly found: string | undefined; readonly
 }
 
 function Place({ cli: { settings }, form, model, t }: Pick<TextProps, 'form' | 'model' | 't'> & { readonly cli: ShownCli }) {
-  const { name, kind, place } = settings
+  const { id, name, kind, place } = settings
+  const isOrganized = id === RECLAUDE
   const fillVariables = useCallback((variables: readonly ProviderVariable[]): void => { model.fillPlace({ variables }) }, [model])
   const given = { form, model, t }
   return <>
-    <p className={css.hint}>{t('place.about', { name })}</p>
+    <p className={css.hint}>{t(isOrganized ? 'place.about.organizations' : 'place.about', { name })}</p>
     <ul className={css.place}>
       <TextQuestion row="command" title={t('place.command')} about={<FoundWords found={place?.found} t={t} />} label={t('place.command.where')}
-        example={`/usr/local/bin/${kind}`} {...given} />
+        example={`/usr/local/bin/${isOrganized ? RECLAUDE : kind}`} {...given} />
       <TextQuestion row="proxy" title={t('place.proxy')} about={t('place.proxy.about')}
         label={t('place.proxy.address')} example={PROXY_EXAMPLE} {...given} />
-      {kind === 'claude' && <TextQuestion row="directory" title={t('place.directory')} about={t('place.directory.about')}
+      {kind === 'claude' && !isOrganized && <TextQuestion row="directory" title={t('place.directory')} about={t('place.directory.about')}
         label={t('place.directory.where')} example={DIRECTORY_EXAMPLE} {...given} />}
       <PlaceQuestion row="variables" title={t('place.variables')} about={t('place.variables.about')} form={form} model={model}>
         <Variables variables={form.draft.variables} issues={form.issues} t={t} startsHere={form.opened === 'variables'} onChange={fillVariables} />

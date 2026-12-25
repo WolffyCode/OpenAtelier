@@ -1,5 +1,6 @@
 /**
- * Relays and other endpoints that speak OpenAI's Responses API, configured with a reference to a stored key.
+ * Relays and other endpoints that speak OpenAI's Responses API, configured with a reference to a stored key, and other
+ * commands that start Codex on an account of its own, in a Codex home the user names. Nothing is written into that one.
  *
  * Codex 0.177.4's app server takes no endpoint from its environment (`OPENAI_BASE_URL` and `OPENAI_API_KEY` are
  * ignored, observed), only from a configuration file. So each connection has a Codex home of its own whose
@@ -12,24 +13,30 @@ import { join } from 'node:path'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import z from '@deepseek-ai/schemastery'
 import {
-  type ConnectionConfig, connectionFields, Connections, isOnThisMachine, type KeyStore, misconfigured, type PaseoSupplier,
-  variablesOf,
+  type ConnectionConfig, connectionFields, Connections, type ConnectionWay, isOnThisMachine, type KeyStore, LaunchSchema, misconfigured,
+  ownCommand, type PaseoSupplier, type SupplierLaunch, variablesOf,
 } from '@openatelier/agent-directory-paseo'
 import { fieldsOf, listOf } from '@openatelier/agent-directory/parsing'
 import { stringify } from 'smol-toml'
+import { checkCommand } from './command-check.ts'
 import { keyRiskIn } from './project-settings.ts'
-import { keyVariable, providerId, wireApi } from './settings-file.ts'
+import { homeVariable, keyVariable, providerId, wireApi } from './settings-file.ts'
 import { settingsIn } from './settings.ts'
 
-/** One connection besides the user's own account. Its id names its Codex home. */
+/** One connection besides the user's own account: either `baseUrl` and `credential`, whose id names its Codex home, or `launch`. */
 export interface SupplierConfig extends ConnectionConfig {
   /** Address of the endpoint, up to `/v1`. */
-  baseUrl: string
+  baseUrl?: string
   /** Name of the key in the credential store. The key itself is never written here. An endpoint on this machine needs none. */
   credential?: string
+  /** The command, for a connection with a sign-in of its own. */
+  launch?: SupplierLaunch | undefined
 }
 
-const Supplier: z<SupplierConfig> = z.object({ ...connectionFields, baseUrl: z.string().required(), credential: z.string() })
+/** A connection by address and key. */
+type Endpoint = SupplierConfig & { readonly baseUrl: string }
+
+const Supplier: z<SupplierConfig> = z.object({ ...connectionFields, baseUrl: z.string(), credential: z.string(), launch: LaunchSchema })
 
 const directoryMode = 0o700
 const fileMode = 0o600
@@ -62,7 +69,7 @@ function isSafeAddress(address: string): boolean {
 /** @param home The connection's Codex home, created or brought up to date.
  * @param config The connection.
  */
-function writeHome(home: string, { label, baseUrl, credential, models, settings: written }: SupplierConfig): void {
+function writeHome(home: string, { label, baseUrl, credential, models, settings: written }: Endpoint): void {
   const own = settingsIn(written)
   mkdirSync(home, { recursive: true, mode: directoryMode })
   chmodSync(home, directoryMode)
@@ -85,32 +92,56 @@ function writeHome(home: string, { label, baseUrl, credential, models, settings:
   chmodSync(file, fileMode)
 }
 
+/** @param config A connection by address and key.
+ * @param homes The directory that holds each such connection's Codex home.
+ * @param keys Where its key is stored.
+ * @returns How it is started, its Codex home being written.
+ */
+function byKey(config: Endpoint, homes: () => string, keys: KeyStore): ConnectionWay {
+  const { id, baseUrl, credential, environment: variables = [] } = config
+  // The id names a directory, so it may not climb out of the homes.
+  const isReachable = isSafeAddress(baseUrl) && (credential !== undefined || isOnThisMachine(baseUrl))
+  if (!/^[\w-]+$/.test(id) || !isReachable) {
+    throw misconfigured(`Connection ${id} needs an id made of letters, digits, _ and -, and an HTTPS address or one on this machine`)
+  }
+  const reference = credential === undefined ? undefined : credentialRef(credential)
+  const home = join(homes(), id)
+  writeHome(home, config)
+  // Codex keeps Sessions in its home, so one cannot go on from those of another connection.
+  const places = { [homeVariable]: home }
+  return {
+    refusalIn, places,
+    environment: async () => {
+      const own = await variablesOf(variables, keys)
+      const key = reference === undefined ? undefined : await keys.resolve(reference)
+      if (own === undefined || reference !== undefined && key === undefined) return undefined
+      return { ...own, ...places, ...key && { [keyVariable]: key.value } }
+    },
+  }
+}
+
 /** @param source The connections as they are written now.
- * @param homesOf Tells the directory that holds each connection's Codex home, throwing when none is known.
+ * @param homesOf Tells the directory that holds the Codex home of each connection by address, throwing when none is known.
  * @param keys Where their keys are stored.
- * @returns The connections for the daemon, each with its Codex home written once it can be used.
+ * @returns The connections for the daemon.
  */
 export function connectionsOf(source: () => readonly unknown[], homesOf: () => string, keys: KeyStore): Connections<SupplierConfig> {
   return new Connections(source, written => Supplier(written as SupplierConfig), (config) => {
-    const { id, baseUrl, credential, environment: variables = [] } = config
-    // The id names a directory, so it may not climb out of the homes.
-    const isReachable = isSafeAddress(baseUrl) && (credential !== undefined || isOnThisMachine(baseUrl))
-    if (!/^[\w-]+$/.test(id) || !isReachable) {
-      throw misconfigured(`Connection ${id} needs an id made of letters, digits, _ and -, and an HTTPS address or one on this machine`)
+    const { id, baseUrl, credential, launch, settings } = config
+    if (launch === undefined) {
+      if (baseUrl === undefined) throw misconfigured(`Connection ${id} needs an address, or a command`)
+      return byKey({ ...config, baseUrl }, homesOf, keys)
     }
-    const reference = credential === undefined ? undefined : credentialRef(credential)
-    const home = join(homesOf(), id)
-    writeHome(home, config)
-    // Codex keeps Sessions in its home, so one cannot go on from those of another connection.
-    const places = { CODEX_HOME: home }
+    if (baseUrl !== undefined || credential !== undefined) {
+      throw misconfigured(`Connection ${id} has both a command and an address or key; it takes one or the other`)
+    }
+    // Told here, as they go with each start: Codex would refuse one it cannot read.
+    settingsIn(settings)
+    const own = ownCommand(config, launch, keys, { variable: homeVariable })
+    const { places, command } = own
     return {
-      refusalIn, places,
-      environment: async () => {
-        const own = await variablesOf(variables, keys)
-        const key = reference === undefined ? undefined : await keys.resolve(reference)
-        if (own === undefined || reference !== undefined && key === undefined) return undefined
-        return { ...own, ...places, ...key && { [keyVariable]: key.value } }
-      },
+      places, command, environment: () => own.environment(), refusalIn: directory => own.refusalIn(directory),
+      check: async shared => checkCommand(command, { ...shared, ...await own.environment() ?? places }),
     }
   })
 }

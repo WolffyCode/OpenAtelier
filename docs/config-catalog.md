@@ -6697,7 +6697,7 @@ export interface Config {
 ## `@openatelier/agent-claude`
 
 - `inject`: `oaPaseoAgents` · `credentials`
-- `refs`: [`ConnectionConfig`](../packages/oa/agent-directory-paseo/src/index.ts) · [`ConnectionsConfig`](../packages/oa/agent-directory-paseo/src/index.ts)
+- `refs`: [`ConnectionConfig`](../packages/oa/agent-directory-paseo/src/index.ts) · [`ConnectionsConfig`](../packages/oa/agent-directory-paseo/src/index.ts) · [`SupplierLaunch`](../packages/oa/agent-directory-paseo/src/index.ts)
 - `source`: [`packages/oa/agent-claude/src/index.ts`](../packages/oa/agent-claude/src/index.ts)
 
 ```ts config-catalog
@@ -6730,16 +6730,6 @@ export interface SupplierConfig extends ConnectionConfig {
 /** One of {@link keyVariables}. */
 export type KeyVariable = typeof keyVariables[number]
 
-/** Another command that starts Claude Code. */
-export interface SupplierLaunch {
-  /** Path of the command, absolute or from `~/`. */
-  command: string
-  /** Arguments that go before Claude Code's own. They are shown when the user signs in, so none may hold a key. */
-  arguments?: string[]
-  /** Path of the configuration directory the command has Claude Code use, absolute or from `~/`. */
-  configDirectory: string
-}
-
 /** The models Claude Code takes where it, or the model, names one by its family. */
 export interface ModelAliases {
   /** In place of the newest Opus. */
@@ -6762,7 +6752,7 @@ export interface ModelAliases {
 ## `@openatelier/agent-codex`
 
 - `inject`: `oaPaseoAgents` · `credentials`
-- `refs`: [`ConnectionConfig`](../packages/oa/agent-directory-paseo/src/index.ts) · [`ConnectionsConfig`](../packages/oa/agent-directory-paseo/src/index.ts)
+- `refs`: [`ConnectionConfig`](../packages/oa/agent-directory-paseo/src/index.ts) · [`ConnectionsConfig`](../packages/oa/agent-directory-paseo/src/index.ts) · [`SupplierLaunch`](../packages/oa/agent-directory-paseo/src/index.ts)
 - `source`: [`packages/oa/agent-codex/src/index.ts`](../packages/oa/agent-codex/src/index.ts)
 
 ```ts config-catalog
@@ -6774,12 +6764,14 @@ export interface Config extends ConnectionsConfig<SupplierConfig> {
   homesDirectory?: string
 }
 
-/** One connection besides the user's own account. Its id names its Codex home. */
+/** One connection besides the user's own account: either `baseUrl` and `credential`, whose id names its Codex home, or `launch`. */
 export interface SupplierConfig extends ConnectionConfig {
   /** Address of the endpoint, up to `/v1`. */
-  baseUrl: string
+  baseUrl?: string
   /** Name of the key in the credential store. The key itself is never written here. An endpoint on this machine needs none. */
   credential?: string
+  /** The command, for a connection with a sign-in of its own. */
+  launch?: SupplierLaunch | undefined
 }
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-codex -->
@@ -7047,6 +7039,11 @@ export interface PaseoInstallation {
  * comes through the runtime's plugin (`supplier-names.ts`).
  */
 export interface ProviderSettings {
+  /**
+   * For a provider this release does not bring: the one it is a launcher of. It starts the command of its own name, runs as
+   * that one does, and has Sessions of its own.
+   */
+  readonly extends?: string
   /** Environment of the command, such as an endpoint's address and its token; every value is a string. */
   readonly env?: Readonly<Record<string, string>>
   /** Models the provider offers in place of the ones the command reports. */

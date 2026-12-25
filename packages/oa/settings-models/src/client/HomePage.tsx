@@ -1,7 +1,9 @@
 /** The first page: one card for each CLI. @module */
 import { useCallback, useState, type ReactNode } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { SettingsButton, SettingsFailure, SettingsNotice, SettingsSaid, SettingsSearch, SettingsSpinner, SettingsTextButton } from '@openatelier/settings/client/parts'
+import {
+  SettingsButton, SettingsDone, SettingsFailure, SettingsNotice, SettingsSaid, SettingsSearch, SettingsSpinner, SettingsTextButton,
+} from '@openatelier/settings/client/parts'
 import type { CliSettings } from '../types.ts'
 import { cliColor, CliTile, colorStyle } from './looks.tsx'
 import type { ModelsModel, ModelsView, ShownCli } from './models-model.ts'
@@ -21,6 +23,9 @@ export type PageProps = PropsRuntime<'oa.settings.page'> & PropsLocale<'oaModels
 
 /** What a new conversation on a CLI starts with, in three lines. */
 function StartLines({ cli: { settings: { providers, defaultProviderId } }, t }: { readonly cli: ShownCli; readonly t: Words }) {
+  if (providers.length === 0) return <span className={css.start}>
+    <small>{t('home.starts')}</small><span>{t('home.noOrganization')}</span><em>{t('home.noOrganization.about')}</em>
+  </span>
   const chosen = providers.find(({ id }) => id === defaultProviderId)
   const [model] = chosen?.models ?? []
   const detail = model === undefined ? t('home.count', { count: providers.length }) : [model.name || model.id, model.defaultStrength].filter(Boolean).join(' · ')
@@ -48,13 +53,14 @@ function CliCard({ cli, model, t }: { readonly cli: ShownCli } & Pick<PartProps,
  * @returns the page.
  */
 export function Framed({ view, t, children }: Pick<PartProps, 'view' | 't'> & { readonly children: ReactNode }) {
-  const { isOffline, failure, clis } = view
+  const { isOffline, failure, clis, done } = view
   return <>
     {isOffline && <SettingsNotice title={t('offline')} text={t('offline.about')} />}
     {failure !== undefined && <SettingsFailure text={t('failed', { reason: failure.text })} retryLabel={t('retry')} onRetry={failure.retry} />}
     <div className={css.page} inert={isOffline} data-offline={isOffline ? '' : undefined}>
       {clis === undefined ? <SettingsSpinner /> : children}
     </div>
+    {done !== undefined && <SettingsDone>{t(done.key, done.values)}</SettingsDone>}
   </>
 }
 

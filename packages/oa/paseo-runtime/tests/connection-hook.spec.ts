@@ -75,7 +75,8 @@ test('the settings of a connection and those of the daemon are given as one, and
   const handlers = new Map<string, (input: unknown) => unknown>()
   const hook = openingHook(handlers)
   handlers.get('hold')?.({ holdId: 'hold' })
-  handlers.get('supply')?.({ supplierId: 'official', environment: { REGION: 'east' } })
+  handlers.get('supply')?.({ provider: 'claude', supplierId: 'official', environment: { REGION: 'east' } })
+  handlers.get('supply')?.({ provider: 'other', supplierId: 'official', environment: { REGION: 'west' } })
   const argumentsWith = async (settings: string | undefined, given: readonly string[]) => {
     await handlers.get('prepare')?.({
       sessionId: 's', requestId: 'r', holdId: 'hold', forMs: 1000, arguments: ['--last'], instructions: '', mcpServers: {}, ...settings === undefined ? {} : { settings },
@@ -93,4 +94,20 @@ test('the settings of a connection and those of the daemon are given as one, and
   const merged = await argumentsWith(own, ['--settings', '{"fastMode":true}', 'b'])
   assert.deepEqual(merged.slice(0, -1), ['x', 'b', '--last', '--settings'])
   assert.deepEqual(JSON.parse(merged.at(-1) ?? ''), { fastMode: true, language: "it's" })
+})
+
+test('a command of a connection starts in place of the agent\'s with the daemon\'s arguments, for its own agent alone', async () => {
+  const handlers = new Map<string, (input: unknown) => unknown>()
+  const hook = openingHook(handlers)
+  const script = 'console.log(JSON.stringify(process.argv.slice(1)))'
+  handlers.get('supply')?.({ provider: 'codex', supplierId: 'work', environment: {}, command: [process.execPath, '-e', script, 'own'] })
+  const { request } = opening('interactive', { [supplierMetadataKey]: 'work' })
+  const { wrap: [shell = '', ...words] = [] } = await hook({ request: { ...request, provider: 'codex' } })
+  // Codex is told what to do by a word, Claude by options alone; a runtime may run its script.
+  for (const given of [['app-server', '-c', 'a=1'], ['--resume', 's']]) {
+    for (const found of [['/bin/agent'], ['/bin/node', '/lib/agent.js']]) {
+      assert.deepEqual(JSON.parse(execFileSync(shell, [...words, ...found, ...given], { encoding: 'utf8' })), ['own', ...given])
+    }
+  }
+  await assert.rejects(hook({ request }), /This connection has no key/)
 })

@@ -24,6 +24,7 @@ function takeStep(ctx: Context, { cli: { id }, step, supplierId, signIn }: CliSt
   const terminal = ctx.get('terminal')
   if (step === 'add') setup?.add(id)
   else if (step === 'turnOn') setup?.turnOn(id)
+  else if (step === 'addProvider') setup?.showProvider(id)
   else if (step === 'fillKey') setup?.showProvider(id, supplierId)
   else if (step !== 'signIn' || signIn === undefined || terminal?.canPrefill(signIn) !== true) setup?.showCli(id)
   else {

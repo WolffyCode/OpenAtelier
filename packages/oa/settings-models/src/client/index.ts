@@ -110,11 +110,12 @@ function install(ctx: Context): void {
       order: (...given) => oaModels.order(hostId, ...given), turn: (...given) => oaModels.turn(hostId, ...given),
       setDefault: (...given) => oaModels.setDefault(hostId, ...given), turnCli: (...given) => oaModels.turnCli(hostId, ...given),
       removalOf: (...given) => oaModels.removalOf(hostId, ...given), removeCli: (...given) => oaModels.removeCli(hostId, ...given),
-      savePlace: (...given) => oaModels.savePlace(hostId, ...given),
+      savePlace: (...given) => oaModels.savePlace(hostId, ...given), checkLaunch: (...given) => oaModels.checkLaunch(hostId, ...given),
       checkAddress: (...given) => oaModels.checkAddress(hostId, ...given), listModels: (...given) => oaModels.listModels(hostId, ...given),
     },
     agents: ctx.agentSessions.agents, link: ctx.hostStatus.local.status, refresh: () => ctx.agentSessions.refresh(),
     openPage: (pageId) => { ctx.settingsPanel.open(pageId) }, hold: ask => ctx.settingsPanel.hold(ask), copyName: name => t('copy.name', { name }),
+    organizationName: code => t('organization.named', { code }),
   })
   const signIn = (line: string): void => {
     ctx.settingsPanel.close()

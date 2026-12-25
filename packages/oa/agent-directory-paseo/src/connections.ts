@@ -340,7 +340,7 @@ export interface Configured<Config extends ConnectionConfig> {
  * @returns What the user configures, for as long as the plugin runs.
  */
 export function configured<Config extends ConnectionConfig>(
-  ctx: Pick<Context, 'on'>, config: ConnectionsConfig<Config>, connections: Connections<Config>, keys: KeyStore,
+  ctx: Pick<Context, 'on'>, config: Omit<ConnectionsConfig<Config>, 'suppliers'>, connections: Connections<Config>, keys: KeyStore,
   placedIn: (directory: string) => Pick<AgentPlace, 'places'> = () => ({}),
 ): Configured<Config> {
   const official = (): OwnAccountConfig => config.official.get() as OwnAccountConfig

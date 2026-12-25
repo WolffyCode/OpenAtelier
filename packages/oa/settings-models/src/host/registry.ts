@@ -2,18 +2,21 @@
 import { once } from 'node:events'
 import type { Context } from '@deepseek-ai/cordis'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-import { issuesOf, placeIssues } from '../rules.ts'
+import { checkCommand as checkClaude } from '@openatelier/agent-claude/command-check'
+import { checkCommand as checkCodex } from '@openatelier/agent-codex/command-check'
+import { signInLine } from '@openatelier/agent-directory-paseo'
+import { issuesOf, placeIssues, RECLAUDE } from '../rules.ts'
 import type {
-  AddressCheck, CliKind, CliPlace, CliSettings, EndpointInput, ModelListing, ModelsSettings, ProviderInput, ProviderIssue, RemovalEffects,
-  SaveResult,
+  AddressCheck, CliKind, CliPlace, CliSettings, EndpointInput, LaunchCheck, ModelListing, ModelsSettings, ProviderInput, ProviderIssue,
+  RemovalEffects, SaveResult,
 } from '../types.ts'
 import { fieldsOfMore, secretsIn } from '../more.ts'
 import type { CliProviders } from './cli.ts'
 import { DeepSeekProviders, type RunningModel } from './deepseek-cli.ts'
 import { checkAddress, type Fetch, listModels } from './endpoint.ts'
-import { foundCommand, launchIssues, placeFaults } from './launch-check.ts'
+import { foundCommand, isThereToRun, launchIssues, placeFaults } from './launch-check.ts'
 import { Keys } from './keys.ts'
-import { PaseoCliProviders } from './paseo-cli.ts'
+import { type PaseoCli, PaseoCliProviders } from './paseo-cli.ts'
 import { type Row, rowOf } from './rows.ts'
 import { Standings } from './standings.ts'
 
@@ -41,13 +44,20 @@ export class CliRegistry {
     const keys = this.keys = new Keys(ctx.credentials, () => new Set(this.clis.flatMap(({ providers }) => providers.keyNames())))
     this.standings = new Standings(ctx, row('@openatelier/agent-directory'))
     const running = (provider: string) => runningModels(ctx, provider)
+    const paseoCli = (shown: Pick<CliSettings, 'id' | 'name' | 'icon'>, cli: PaseoCli, plugin: string): Known => (
+      { ...shown, command: cli.command, providers: new PaseoCliProviders(cli, row(plugin), keys) }
+    )
     this.clis = [
       { id: 'builtin:deepseek', name: 'DeepSeek', icon: 'deepseek', providers: new DeepSeekProviders({
         own: row('@deepseek-ai/dsh-llm-deepseek-api-key'), others: row('@deepseek-ai/dsh-llm-pi-ai'),
         offering: row('@openatelier/agent-directory-builtin'), running,
       }, keys) },
-      { id: 'claude-code', name: 'Claude', icon: 'claude', command: 'claude', providers: new PaseoCliProviders('claude', row('@openatelier/agent-claude'), keys) },
-      { id: 'codex', name: 'Codex', icon: 'codex', command: 'codex', providers: new PaseoCliProviders('codex', row('@openatelier/agent-codex'), keys) },
+      paseoCli({ id: 'claude-code', name: 'Claude', icon: 'claude' }, { kind: 'claude', command: 'claude' }, '@openatelier/agent-claude'),
+      paseoCli({ id: 'codex', name: 'Codex', icon: 'codex' }, { kind: 'codex', command: 'codex' }, '@openatelier/agent-codex'),
+      paseoCli(
+        { id: RECLAUDE, name: 'reclaude', icon: 'reclaude' }, { kind: 'claude', command: 'reclaude', isWithoutAccount: true },
+        '@openatelier/agent-claude/reclaude',
+      ),
     ]
     const changed = (): void => { this.changes.dispatchEvent(new Event('change')) }
     // Someone else may write the same settings, such as a hand in the file.
@@ -165,6 +175,29 @@ export class CliRegistry {
       await providers.place.save(place)
       return { kind: 'saved', id: cliId }
     })
+  }
+
+  /**
+   * Start a provider's command as it is filled in, to ask it for its version and who is signed in.
+   * @param cliId - the CLI.
+   * @param providerId - the provider, whose stored variables are used; undefined for a new one.
+   * @param input - as the user has it now.
+   * @returns what it says.
+   */
+  async checkLaunch(cliId: string, providerId: string | undefined, input: ProviderInput): Promise<LaunchCheck> {
+    const { providers } = this.known(cliId)
+    if (providers.launchOf === undefined) throw new RemoteError('gateway/bad-request', 'models: this CLI comes with the application', {})
+    const { line, directory, environment, places } = await providers.launchOf(providerId, input)
+    if (!await isThereToRun(line[0])) return { kind: 'not-found' }
+    const issues = (await launchIssues(input, [])).filter(({ field }) => field === 'directory')
+    if (issues.length > 0) return { kind: 'refused', issues }
+    const isClaude = providers.kind === 'claude'
+    const { version = '', problem } = isClaude
+      ? await checkClaude(providerId ?? 'new', line, environment, directory) : await checkCodex(line, environment)
+    if (problem === undefined) return { kind: 'runs', version }
+    if (problem !== 'signed-out') return { kind: problem === 'directory-mismatch' ? 'elsewhere' : 'silent' }
+    const signIn = { command: line[0], arguments: isClaude ? ['auth', 'login'] : ['login'], places: {} }
+    return { kind: 'signed-out', signIn: signInLine(signIn, { places, command: line }) }
   }
 
   /**

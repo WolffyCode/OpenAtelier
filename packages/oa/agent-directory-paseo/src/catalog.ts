@@ -14,7 +14,7 @@ import { Guard, leases, Moment, type Offer, outlet, scoped, valueOf, withLease }
 import { imageLimits } from './message.ts'
 import { defaultModeId, modeEntries } from './modes.ts'
 import { SnapshotWatch } from './snapshot-watch.ts'
-import { knownLogin, supplierEntries, supplierFindings, type SupplierFindings, withChecks } from './suppliers.ts'
+import { knownLogin, officialModels, supplierEntries, supplierFindings, type SupplierFindings, withChecks } from './suppliers.ts'
 
 type CheckedLogin = AccountLogin | Extract<Login, 'checking' | 'not-applicable'>
 
@@ -132,6 +132,7 @@ export function agentEntry(
       ...startingSupplier(agent, suppliers),
       ...(defaultMode ? { modeId: defaultMode.id } : {}),
     },
+    ...(agent.hasOwnAccount === false ? { reportedModels: officialModels(snapshot) } : {}),
     ...(check.personas.length > 0 ? { personas: check.personas } : {}),
     ...(check.settingsProblems.length > 0 ? { settingsProblems: check.settingsProblems } : {}),
     capabilities: isUsable ? offered : [],

@@ -12,6 +12,14 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
+    "./reclaude": {
+      "types": "./lib/types/reclaude.d.ts",
+      "default": "./lib/types/reclaude.js"
+    },
+    "./command-check": {
+      "types": "./lib/types/command-check.d.ts",
+      "default": "./lib/types/command-check.js"
+    },
     "./settings-file": {
       "types": "./lib/types/settings-file.d.ts",
       "default": "./lib/types/settings-file.js"

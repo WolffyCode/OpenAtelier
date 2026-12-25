@@ -1,9 +1,8 @@
 /** What the command of a connection says of itself: its version and whether it is signed in. */
 import { realpath } from 'node:fs/promises'
 import { text } from 'node:stream/consumers'
-import type { CommandCheck } from '@openatelier/agent-directory-paseo'
+import { askCommand, type CommandCheck } from '@openatelier/agent-directory-paseo'
 import { fieldsIn, textOf } from '@openatelier/agent-directory/parsing'
-import { askCommand } from './bounded-command.ts'
 
 /** Mismatches the log has, since a connection with one is asked again and again. */
 const told = new Set<string>()
@@ -38,7 +37,8 @@ function realPathOf(directory: string): Promise<string> {
   return realpath(directory).catch(() => directory)
 }
 
-/** @param id The connection.
+/** Ask a command that starts Claude Code about itself.
+ * @param id The connection.
  * @param line The command and its first arguments.
  * @param environment Variables of the connection.
  * @param configDirectory The configuration directory the deployment names for it.

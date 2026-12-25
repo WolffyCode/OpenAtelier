@@ -62,8 +62,8 @@ export type HouseLook = Omit<UsageHouse, 'isSubscribed'>
  * @returns How its house is shown.
  */
 export function lookOf(cli: Pick<CliSettings, 'icon'>, provider: ProviderSettings): HouseLook {
-  const { name, way, isFixed, command } = provider
-  const place = way === 'command' ? command.split('/').at(-1) : addressOf(provider)?.host
+  const { name, way, isFixed, command, organization } = provider
+  const place = way === 'command' ? command.split('/').at(-1) : organization ?? addressOf(provider)?.host
   return { name, way, isFixed, place: place ?? '', ...cli.icon === undefined ? {} : { icon: cli.icon } }
 }
 

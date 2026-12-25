@@ -1,11 +1,13 @@
 /** A provider as it is being filled in, and what each thing the user does makes of it. @module */
 import { type KeyVariable, keyVariables, type ModelAliases } from '@openatelier/agent-claude/settings-file'
-import type { ModelEntry, SupplierEntry } from '@openatelier/agent-contracts/public'
-import { DEEPSEEK_OWN, inOrder, issuesOf, OWN_ACCOUNT, strengthsOf, tokensOf, waysOf } from '../rules.ts'
+import type { ModelEntry } from '@openatelier/agent-contracts/public'
+import {
+  DEEPSEEK_OWN, inOrder, issuesOf, organizationCode, organizationDirectory, OWN_ACCOUNT, strengthsOf, tokensOf, waysOf,
+} from '../rules.ts'
 import type { FileProblem } from './config-file.ts'
 import { type Preset, presetModel } from './presets.ts'
 import type {
-  AddressCheck, CliKind, CliSettings, KeyChange, KeyState, ModelListing, ProviderInput,
+  AddressCheck, CliKind, CliSettings, KeyChange, KeyState, LaunchCheck, ModelListing, ProviderInput,
   ProviderIssue, ProviderModel, ProviderSettings, ProviderVariable, Protocol,
 } from '../types.ts'
 
@@ -31,8 +33,10 @@ export interface ModelRow {
 }
 
 /** What is filled in. */
-export interface Draft extends Omit<ProviderInput, 'models' | 'key' | 'fallbackModel' | 'aliases' | 'keyVariable' | 'more'> {
+export interface Draft extends Omit<ProviderInput, 'models' | 'key' | 'fallbackModel' | 'aliases' | 'keyVariable' | 'more' | 'organization'> {
   readonly rows: readonly ModelRow[]
+  /** The code of an organization as it is typed; empty for any other provider. */
+  readonly organization: string
   /** The stored key is being replaced by this one; undefined while it is left alone. */
   readonly newKey: string | undefined
   readonly isKeyCleared: boolean
@@ -60,6 +64,8 @@ export interface ProviderForm {
   readonly areRowsChanged: boolean
   /** What has to be put right, once the user tried to save. */
   readonly issues: readonly ProviderIssue[]
+  /** The user tried to save it: from then on all that is wrong is told. */
+  readonly isTried: boolean
   readonly isSaving: boolean
   /** It was not saved, for this reason. */
   readonly failure: string | undefined
@@ -67,6 +73,8 @@ export interface ProviderForm {
   readonly presetId: string | undefined
   /** What the address answered, for as long as it is not changed. */
   readonly check: 'asking' | AddressCheck | undefined
+  /** What the command said of itself, for as long as nothing of it is changed. */
+  readonly launch: 'asking' | Exclude<LaunchCheck, { readonly kind: 'refused' }> | undefined
   /** The models the endpoint lists; kept only while the form is open. */
   readonly listing: 'asking' | ModelListing | undefined
   /** The settings file as the user typed it, until the fields above it are changed. Absent while it is made from them. */
@@ -107,8 +115,7 @@ function reportedRow(kind: CliKind, entry: ModelEntry, wanted: ProviderModel | u
 }
 
 /** The own account's models: the ones offered in their order, then the others it reports. */
-function ownRows(kind: CliKind, { models }: ProviderSettings, account: SupplierEntry | undefined): ModelRow[] {
-  const reported = account?.reportedModels ?? account?.models ?? []
+function ownRows(kind: CliKind, { models }: ProviderSettings, reported: readonly ModelEntry[]): ModelRow[] {
   if (models.length === 0) return reported.map(model => reportedRow(kind, model, undefined, true))
   const picked = models.map((model) => {
     const known = reported.find(({ id }) => id === model.id)
@@ -118,51 +125,59 @@ function ownRows(kind: CliKind, { models }: ProviderSettings, account: SupplierE
   return [...picked, ...others.map(model => reportedRow(kind, model, undefined, false))]
 }
 
-/** The models Claude Code and Codex have themselves, which a command of its own starts with. */
-function commandRows(kind: CliKind, account: SupplierEntry | undefined): ModelRow[] {
-  return (account?.reportedModels ?? account?.models ?? []).map(entry => rowOf(kind, toldModel(entry)))
+/** Whether a provider runs on another account of the CLI's own service, and so has the CLI's own models. */
+export function hasCliModels({ way }: Pick<ProviderSettings, 'way'>): boolean {
+  return way === 'command' || way === 'organization'
+}
+
+/** The models the CLI has itself, which another account of it starts with. */
+function cliRows(kind: CliKind, reported: readonly ModelEntry[]): ModelRow[] {
+  return reported.map(entry => rowOf(kind, toldModel(entry)))
 }
 
 /**
  * Begin to change a provider, or to add one.
  * @param cli - its CLI.
  * @param provider - the provider; undefined to add one.
- * @param account - the CLI's own account as the Host reports it, for its models.
+ * @param reported - the models the CLI reports.
  * @returns the form.
  */
-export function openForm(cli: CliSettings, provider: ProviderSettings | undefined, account: SupplierEntry | undefined): ProviderForm {
+export function openForm(cli: CliSettings, provider: ProviderSettings | undefined, reported: readonly ModelEntry[]): ProviderForm {
   const { id: cliId, kind } = cli
   const shell = {
-    cliId, kind, issues: [], isSaving: false, isChanged: false, areRowsChanged: false, failure: undefined,
-    presetId: undefined, check: undefined, listing: undefined, file: undefined,
+    cliId, kind, issues: [], isTried: false, isSaving: false, isChanged: false, areRowsChanged: false, failure: undefined,
+    presetId: undefined, check: undefined, launch: undefined, listing: undefined, file: undefined,
   } as const
   if (provider === undefined) {
+    const [way = 'address'] = waysOf(cli)
     return {
       ...shell, providerId: undefined, key: { isStored: false }, isFixed: false, draft: {
-        name: '', note: '', way: waysOf(kind)[0] ?? 'address', address: '', command: '', directory: '', variables: [], rows: [],
+        name: '', note: '', way, address: '', command: '', directory: '', organization: '', variables: [],
+        rows: hasCliModels({ way }) ? cliRows(kind, reported) : [],
         newKey: '', isKeyCleared: false, fallbackModel: '', aliases: {}, keyVariable: keyVariables[0], more: '', ...kind === 'deepseek' ? { protocol: 'openai-completions' } : {},
       },
     }
   }
-  const { id, name, note, way, address, protocol, command, directory, variables, models, key, isFixed, fallbackModel = '', aliases = {}, keyVariable = keyVariables[0], more = '' } = provider
+  const { id, name, note, way, address, protocol, command, directory, organization = '', variables, models, key, isFixed, fallbackModel = '', aliases = {}, keyVariable = keyVariables[0], more = '' } = provider
   const isDeepSeekOwn = id === DEEPSEEK_OWN
-  const rows = way === 'own' ? ownRows(kind, provider, account)
+  const rows = way === 'own' ? ownRows(kind, provider, reported)
     : models.map(model => rowOf(kind, model, isDeepSeekOwn ? { offered: strengthsOf(kind, id), strengths: strengthsOf(kind, id) } : {}))
   return {
     ...shell, providerId: id, key, isFixed, draft: {
-      name, note, way, address, command, directory, variables, rows, newKey: key.isStored ? undefined : '', isKeyCleared: false, fallbackModel,
+      name, note, way, address, command, directory, organization, variables, rows, newKey: key.isStored ? undefined : '', isKeyCleared: false, fallbackModel,
       aliases, keyVariable, more, ...protocol === undefined ? {} : { protocol },
     },
   }
 }
 
-/** A copy starts from everything but the key, which has to be filled in again. */
+/** A copy starts from everything but the key, which has to be filled in again, or of an organization from its models alone. */
 export function copyOf(form: ProviderForm, name: string): ProviderForm {
   const { draft } = form
+  const place = draft.way === 'organization' ? { name: '', organization: '', directory: '' } : { name }
   const variables = draft.variables.map((variable): ProviderVariable => (variable.isStored ? { ...variable, value: '', isStored: false } : variable))
   return {
     ...form, providerId: undefined, key: { isStored: false }, isFixed: false, isChanged: true,
-    draft: { ...draft, name, variables, newKey: '', isKeyCleared: false },
+    draft: { ...draft, ...place, variables, newKey: '', isKeyCleared: false },
   }
 }
 
@@ -191,11 +206,11 @@ function keyChange({ newKey = '', isKeyCleared }: Draft): KeyChange {
  * @returns the provider as the user filled it in.
  */
 export function inputOf({ draft, areRowsChanged }: ProviderForm): ProviderInput {
-  const { rows, newKey: _newKey, isKeyCleared: _isKeyCleared, fallbackModel, aliases, keyVariable, more, ...rest } = draft
+  const { rows, newKey: _newKey, isKeyCleared: _isKeyCleared, fallbackModel, aliases, keyVariable, more, organization, ...rest } = draft
   // An account nothing was picked of goes on offering whatever the CLI reports.
   const isWhole = draft.way === 'own' && !areRowsChanged && rows.every(isAsReported)
   return {
-    ...rest, ...fallbackModel === '' ? {} : { fallbackModel }, ...Object.keys(aliases).length === 0 ? {} : { aliases }, ...more === '' ? {} : { more },
+    ...rest, ...draft.way === 'organization' ? { organization: organizationCode(organization) } : {}, ...fallbackModel === '' ? {} : { fallbackModel }, ...Object.keys(aliases).length === 0 ? {} : { aliases }, ...more === '' ? {} : { more },
     ...keyVariable === keyVariables[0] ? {} : { keyVariable },
     key: keyChange(draft), models: isWhole ? [] : rows.filter(({ isOn }) => isOn).map(modelOf),
   }
@@ -228,12 +243,28 @@ export function withRow({ kind, draft, providerId }: ProviderForm): readonly Mod
  * Turn to another way to run a provider that is being added.
  * @param form - the form.
  * @param way - the way.
- * @param account - the CLI's own account, whose models a command starts with.
+ * @param reported - the models the CLI reports, which another account of it starts with.
  * @returns what is filled in then.
  */
-export function withWay({ draft, kind }: ProviderForm, way: Draft['way'], account: SupplierEntry | undefined): Draft {
+export function withWay({ draft, kind }: ProviderForm, way: Draft['way'], reported: readonly ModelEntry[]): Draft {
   if (draft.way === way) return draft
-  return { ...draft, way, rows: way === 'command' ? commandRows(kind, account) : [] }
+  return { ...draft, way, rows: hasCliModels({ way }) ? cliRows(kind, reported) : [] }
+}
+
+/** The folder an organization has unless the user names another; empty while there is no code. */
+export function usualDirectory({ organization }: Pick<Draft, 'organization'>): string {
+  return organizationDirectory(organizationCode(organization))
+}
+
+/**
+ * Take the code of an organization. Its folder goes with it until the user names another.
+ * @param draft - what is filled in.
+ * @param organization - the code as it is typed.
+ * @returns what is filled in then.
+ */
+export function withOrganization(draft: Draft, organization: string): Pick<Draft, 'organization' | 'directory'> {
+  const isUsual = draft.directory === '' || draft.directory === usualDirectory(draft)
+  return { organization, directory: isUsual ? usualDirectory({ organization }) : draft.directory }
 }
 
 /**
@@ -257,12 +288,12 @@ export function withPreset(form: ProviderForm, preset: Preset | undefined): Prov
  * @param form - the form.
  * @param key - the row.
  * @param id - the model.
- * @param account - the CLI's own account, whose models are known as well.
+ * @param reported - the models the CLI reports, which are known as well.
  * @returns the rows with it.
  */
-export function withPickedModel(form: ProviderForm, key: number, id: string, account: SupplierEntry | undefined): readonly ModelRow[] {
+export function withPickedModel(form: ProviderForm, key: number, id: string, reported: readonly ModelEntry[]): readonly ModelRow[] {
   const { kind, draft } = form
-  const told = account?.models.find(model => model.id === id)
+  const told = reported.find(model => model.id === id)
   const known = presetModel(kind, id) ?? (told === undefined ? undefined : toldModel(told)) ?? { id, name: '', strengths: [] }
   return draft.rows.map((row) => {
     if (row.key !== key) return row
@@ -291,17 +322,16 @@ export function tooWideModels({ kind, draft: { way, rows } }: ProviderForm): str
  * Bring in the models a CLI told of only after the form was opened, as right after the start. What the user filled in stays.
  * @param form - the form.
  * @param cli - its CLI.
- * @param account - the CLI's own account.
+ * @param reported - the models it reports.
  * @returns the form with them.
  */
-export function withReported(form: ProviderForm, cli: CliSettings, account: SupplierEntry | undefined): ProviderForm {
+export function withReported(form: ProviderForm, cli: CliSettings, reported: readonly ModelEntry[]): ProviderForm {
   const { draft, kind, providerId, isChanged } = form
-  const told = account?.reportedModels ?? account?.models ?? []
-  if (told.every(({ id }) => draft.rows.some(row => row.id === id && row.isReported))) return form
-  if (draft.way === 'command' && draft.rows.length === 0) return { ...form, draft: { ...draft, rows: commandRows(kind, account) } }
+  if (reported.every(({ id }) => draft.rows.some(row => row.id === id && row.isReported))) return form
+  if (hasCliModels(draft) && draft.rows.length === 0) return { ...form, draft: { ...draft, rows: cliRows(kind, reported) } }
   const own = cli.providers.find(({ id }) => id === providerId)
   if (draft.way !== 'own' || isChanged || own === undefined) return form
-  return { ...form, draft: { ...draft, rows: ownRows(kind, own, account) } }
+  return { ...form, draft: { ...draft, rows: ownRows(kind, own, reported) } }
 }
 
 /**

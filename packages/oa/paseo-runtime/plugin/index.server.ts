@@ -19,7 +19,8 @@ const launchMetadataKey = 'oa.launch'
 const placesMetadataKey = 'oa.places'
 const places = z.record(z.string(), z.string()).default({})
 const supplied = z.object({
-  supplierId: z.string(), environment: z.record(z.string(), z.string()), command: z.array(z.string()).min(1).optional(),
+  provider: z.string(), supplierId: z.string(),
+  environment: z.record(z.string(), z.string()), command: z.array(z.string()).min(1).optional(),
 })
 const supply = defineRpc({ name: 'supply', input: supplied, output: z.object({}) })
 
@@ -37,8 +38,9 @@ const hold = defineSubscription({ name: 'hold', input: z.object({ holdId: z.stri
 /** What one request of the Host handed over, and until when it holds. */
 interface Handed { readonly launch: z.output<typeof launch>; until: number }
 
-/** Drops the command the daemon found, with the script a runtime such as node would run, and leaves its arguments. */
-const dropCommand = 'while [ "$#" -gt 0 ]; do case "$1" in -*) break;; esac; shift; done; '
+/** Drops the command the daemon found, with the script a runtime such as node would run, and leaves its arguments: they begin
+ * with an option, or with the one word Codex is started with. */
+const dropCommand = 'while [ "$#" -gt 0 ]; do case "$1" in -*|app-server) break;; esac; shift; done; '
 
 /** @param words Words of a command line.
  * @returns Them as a shell takes them literally.
@@ -83,7 +85,9 @@ function launcherWith(
 }
 
 export default function contribute(server: PluginServerContext): () => void {
+  // By agent and connection: every agent calls its own account the same, and two may have a connection of one id.
   const suppliers = new Map<string, Pick<z.output<typeof supplied>, 'environment' | 'command'>>()
+  const keyOf = (provider: string, supplierId: string) => JSON.stringify([provider, supplierId])
   // By Session, then by request of the Host. A Session may be asked for by two requests at once, each of which forgets
   // only its own.
   const launches = new Map<string, Map<string, Handed>>()
@@ -121,8 +125,8 @@ export default function contribute(server: PluginServerContext): () => void {
     if (handed) handed.until = Date.now() + forMs
     return Promise.resolve({})
   })
-  server.handle(supply, ({ supplierId, environment, command }) => {
-    suppliers.set(supplierId, { environment, command })
+  server.handle(supply, ({ provider, supplierId, environment, command }) => {
+    suppliers.set(keyOf(provider, supplierId), { environment, command })
     return Promise.resolve({})
   })
   return server.addHook('agent.open.before', ({ request }) => {
@@ -133,7 +137,8 @@ export default function contribute(server: PluginServerContext): () => void {
     // A Session taken over has no metadata yet when it is opened, and names its connection by a label.
     const supplierId = request.metadata?.[supplierMetadataKey] ?? request.labels[supplierMetadataKey]
     const own = { environment: {}, command: undefined }
-    const supplier = supplierId === undefined ? suppliers.get(ownAccount) ?? own : suppliers.get(String(supplierId))
+    const suppliedTo = (id: string) => suppliers.get(keyOf(request.provider, id))
+    const supplier = supplierId === undefined ? suppliedTo(ownAccount) ?? own : suppliedTo(String(supplierId))
     // Never falls back: the agent would otherwise run on the user's own account.
     if (!supplier) return Promise.reject(new Error('This connection has no key'))
     const { command } = supplier

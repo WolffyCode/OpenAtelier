@@ -8,7 +8,7 @@ import type { ModelsSettings, ProviderInput } from '../src/types.ts'
 /** The packages whose rows are read and written. */
 export const ROWS = {
   own: '@deepseek-ai/dsh-llm-deepseek-api-key', others: '@deepseek-ai/dsh-llm-pi-ai', offering: '@openatelier/agent-directory-builtin',
-  claude: '@openatelier/agent-claude', codex: '@openatelier/agent-codex', directory: '@openatelier/agent-directory',
+  claude: '@openatelier/agent-claude', codex: '@openatelier/agent-codex', reclaude: '@openatelier/agent-claude/reclaude', directory: '@openatelier/agent-directory',
 } as const
 
 /** The only Host there is. */

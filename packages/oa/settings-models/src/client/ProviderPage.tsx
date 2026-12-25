@@ -4,15 +4,15 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import { SettingsButton, SettingsChips, SettingsHeading, SettingsSpinner, SettingsTextButton } from '@openatelier/settings/client/parts'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { DEEPSEEK_OWN, waysOf } from '../rules.ts'
-import type { Protocol, ProviderField, ProviderVariable, ProviderWay } from '../types.ts'
+import type { LaunchCheck, Protocol, ProviderField, ProviderVariable, ProviderWay } from '../types.ts'
 import { ConfigFile } from './ConfigFile.tsx'
 import { Field, type FieldProps } from './Field.tsx'
-import { PROTOCOLS, type ProviderForm, tooWideModels, withRow, withWay } from './form.ts'
+import { PROTOCOLS, type ProviderForm, tooWideModels, usualDirectory, withRow, withWay } from './form.ts'
 import { Framed, type PageInjected, type PageProps } from './HomePage.tsx'
 import { ModelMenu } from './ModelMenu.tsx'
 import { ModelTable } from './ModelTable.tsx'
-import { accountOf, type ModelsModel, type ShownCli } from './models-model.ts'
-import type { Words } from './part-props.ts'
+import { type ModelsModel, reportedBy, type ShownCli } from './models-model.ts'
+import type { PartProps, Words } from './part-props.ts'
 import { isLocalName, PRESETS } from './presets.ts'
 import { Questions } from './Questions.tsx'
 import { Variables } from './Variables.tsx'
@@ -25,6 +25,7 @@ const PROTOCOL_CHIPS = (Object.keys(PROTOCOLS) as Protocol[]).map(id => ({ value
 const NO_PRESET = 'none'
 const NONE_TAKEN: ReadonlySet<string> = new Set()
 const WAY_ICONS = { address: 'lucide/link', command: 'lucide/terminal' } as const
+const ORGANIZATION_EXAMPLE = '0000'
 
 interface FormProps {
   readonly form: ProviderForm
@@ -40,9 +41,11 @@ function DraftField({ model, field, ...props }: Omit<FieldProps, 'onChange'> & {
   return <Field {...props} onChange={fill} />
 }
 
-function errorOf({ issues }: ProviderForm, field: ProviderField, t: Words): string | undefined {
+function errorOf({ issues, draft }: ProviderForm, field: ProviderField, t: Words): string | undefined {
   const issue = issues.find(entry => entry.field === field)
-  return issue === undefined ? undefined : t(`issue.${field}.${issue.fault}` as 'issue.name.missing')
+  // The folder of an organization goes by another name.
+  const told = field === 'directory' && draft.way === 'organization' ? 'path' : field
+  return issue === undefined ? undefined : t(`issue.${told}.${issue.fault}` as 'issue.name.missing')
 }
 
 /** A stored key is only shown by its ends; what is typed in its place is hidden until the user looks at it. */
@@ -148,12 +151,69 @@ function AddressFields({ form, model, t }: FormProps) {
   </>
 }
 
-function CommandFields({ form, model, t }: FormProps) {
+type Launched = Extract<LaunchCheck['kind'], 'runs' | 'signed-out' | 'not-found' | 'elsewhere' | 'silent'>
+const LAUNCH_TONES: Readonly<Record<Launched, 'good' | 'warn' | 'bad'>> = {
+  'runs': 'good', 'signed-out': 'warn', 'not-found': 'bad', 'elsewhere': 'bad', 'silent': 'bad',
+}
+const LAUNCH_ICONS = { good: 'lucide/check', warn: 'lucide/triangle-alert', bad: 'lucide/x' } as const
+/** The same is told of a command and of an organization in words of their own. */
+const LAUNCH_WORDS = {
+  command: { 'runs': 'launch.runs', 'signed-out': 'launch.signedOut', 'not-found': 'launch.notFound', 'elsewhere': 'launch.elsewhere', 'silent': 'launch.silent' },
+  organization: {
+    'runs': 'launch.org.runs', 'signed-out': 'launch.org.signedOut', 'not-found': 'launch.org.notFound', 'elsewhere': 'launch.org.elsewhere', 'silent': 'launch.silent',
+  },
+} as const
+
+interface LaunchProps extends FormProps {
+  readonly cli: ShownCli
+  readonly signIn: PartProps['signIn']
+}
+
+/** What the command said of itself. No message was sent. */
+function LaunchLine({ cli, form: { launch, draft: { way } }, signIn, t }: Omit<LaunchProps, 'model'>) {
+  const line = typeof launch === 'object' && launch.kind === 'signed-out' ? launch.signIn : undefined
+  const goAndSignIn = useCallback((): void => { if (line !== undefined) signIn(line) }, [signIn, line])
+  if (launch === undefined) return null
+  if (launch === 'asking') return <p className={css.asked} role="status"><SettingsSpinner />{t('launch.asking')}</p>
+  const tone = LAUNCH_TONES[launch.kind]
+  const words = LAUNCH_WORDS[way === 'organization' ? 'organization' : 'command'][launch.kind]
+  const version = launch.kind === 'runs' ? launch.version : ''
+  return <p className={css.asked} data-tone={tone} role="status">
+    <Icon name={LAUNCH_ICONS[tone]} size={14} /><span>{t(words, { name: cli.settings.name, version })}</span>
+    {line !== undefined && <SettingsTextButton onClick={goAndSignIn}>{t('mend.signIn')}</SettingsTextButton>}
+  </p>
+}
+
+/** One organization: its code, and the folder that goes with it until the user names another. */
+function OrganizationFields(props: LaunchProps) {
+  const { form, model, t } = props
+  const { name, note, organization, directory } = form.draft
+  const usual = usualDirectory(form.draft)
+  const fill = useCallback((code: string): void => { model.fillOrganization(code) }, [model])
+  const check = useCallback((): void => { void model.checkLaunch() }, [model])
+  return <>
+    <Field isCode autoFocus label={t('organization')} value={organization} placeholder={t('example', { text: ORGANIZATION_EXAMPLE })}
+      error={errorOf(form, 'organization', t)} onChange={fill} />
+    <DraftField model={model} field="name" label={t('name')} note={t('optional')} value={name} placeholder={t('organization.unnamed')} error={undefined} />
+    <DraftField model={model} field="directory" isWide isCode label={t('path')} value={directory} placeholder={t('path.usual')} error={errorOf(form, 'directory', t)}
+      over={<SettingsTextButton disabled={form.launch === 'asking'} onClick={check}>{t('launch.org.check')}</SettingsTextButton>}
+      under={<LaunchLine {...props} />}
+      foot={form.launch === undefined && <p>
+        {t('path.about')}{usual !== '' && directory !== usual && <> <SettingsTextButton onClick={model.resetDirectory}>{t('path.reset')}</SettingsTextButton></>}
+      </p>} />
+    <DraftField model={model} field="note" isWide label={t('note')} note={t('optional')} value={note} placeholder={t('note.about')} error={undefined} />
+  </>
+}
+
+function CommandFields(props: LaunchProps) {
+  const { form, model, t } = props
   const { kind, draft: { command, directory } } = form
+  const check = useCallback((): void => { void model.checkLaunch() }, [model])
   const fillVariables = useCallback((variables: readonly ProviderVariable[]): void => { model.fill({ variables }) }, [model])
   return <>
     <DraftField model={model} field="command" isWide isCode label={t('command')} value={command} placeholder={COMMAND_EXAMPLES[kind]}
-      help={t('command.about')} error={errorOf(form, 'command', t)} />
+      over={<SettingsTextButton disabled={form.launch === 'asking'} onClick={check}>{t('launch.check')}</SettingsTextButton>}
+      under={form.launch === undefined ? <p>{t('command.about')}</p> : <LaunchLine {...props} />} error={errorOf(form, 'command', t)} />
     <DraftField model={model} field="directory" isWide isCode label={t('directory')} value={directory} placeholder={DIRECTORY_EXAMPLES[kind]}
       help={t('directory.about')} error={errorOf(form, 'directory', t)} />
     <Variables isOptional variables={form.draft.variables} issues={form.issues} t={t} onChange={fillVariables} />
@@ -161,9 +221,9 @@ function CommandFields({ form, model, t }: FormProps) {
 }
 
 function Ways({ cli, form, model, t }: FormProps & { readonly cli: ShownCli }) {
-  const ways = waysOf(form.kind)
+  const ways = waysOf(cli.settings).filter(way => way !== 'organization')
   if (form.providerId !== undefined || ways.length < 2) return null
-  const pick = (way: ProviderWay): void => { model.fill(withWay(form, way, accountOf(cli))) }
+  const pick = (way: ProviderWay): void => { model.fill(withWay(form, way, reportedBy(cli))) }
   return <div className={css.ways} role="radiogroup" aria-label={t('provider.add')}>
     {ways.map(way => <button key={way} type="button" role="radio" aria-checked={form.draft.way === way} onClick={() => { pick(way) }}>
       <Icon name={WAY_ICONS[way]} size={20} />
@@ -172,23 +232,26 @@ function Ways({ cli, form, model, t }: FormProps & { readonly cli: ShownCli }) {
   </div>
 }
 
-function Fields({ cli, form, model, t }: FormProps & { readonly cli: ShownCli }) {
+function Fields({ cli, form, model, t, signIn }: LaunchProps) {
   const { way, name, note } = form.draft
   const addModel = useCallback((): void => { model.fill({ rows: withRow(form) }) }, [model, form])
   const list = useCallback((): void => { void model.listModels() }, [model])
   const isOwn = way === 'own'
+  const isOrganization = way === 'organization'
+  const hasName = !form.isFixed && !isOrganization
   const modelsIssue = form.issues.find(({ field }) => field === 'models')
   return <>
     <Ways cli={cli} form={form} model={model} t={t} />
     <Presets form={form} model={model} t={t} />
     {isOwn && <p className={css.hint}>{t('own.hint', { name: cli.settings.name })}</p>}
     {!isOwn && <div className={css.fields}>
-      {!form.isFixed && <>
-        <DraftField model={model} field="name" label={t('name')} value={name} placeholder={t('name.example')} error={errorOf(form, 'name', t)} />
+      {hasName && <>
+        <DraftField model={model} field="name" label={t('name')} value={name} placeholder={t(way === 'command' ? 'name.example.command' : 'name.example')} error={errorOf(form, 'name', t)} />
         <DraftField model={model} field="note" label={t('note')} note={t('optional')} value={note} placeholder={t('note.about')} error={undefined} />
       </>}
       {way === 'address' && <AddressFields form={form} model={model} t={t} />}
-      {way === 'command' && <CommandFields form={form} model={model} t={t} />}
+      {way === 'command' && <CommandFields cli={cli} form={form} model={model} t={t} signIn={signIn} />}
+      {isOrganization && <OrganizationFields cli={cli} form={form} model={model} t={t} signIn={signIn} />}
     </div>}
     {form.kind === 'codex' && way === 'address' && <p className={css.below}>{t('address.responses')}</p>}
     <SettingsHeading title={t('models')} note={t(isOwn ? 'models.about.own' : 'models.about')} isNoteUnder>
@@ -198,7 +261,7 @@ function Fields({ cli, form, model, t }: FormProps & { readonly cli: ShownCli })
       <SettingsButton icon="lucide/plus" onClick={addModel}>{t('model.add')}</SettingsButton>
     </SettingsHeading>
     <ListingLine form={form} t={t} />
-    <ModelTable form={form} model={model} t={t} />
+    <ModelTable form={form} reported={reportedBy(cli).map(({ id }) => id)} model={model} t={t} />
     {modelsIssue !== undefined && <p className={css.below} data-tone="bad" role="alert">{t('issue.models.missing')}</p>}
     <TooWide form={form} t={t} />
     <Fallback form={form} model={model} t={t} />
@@ -212,7 +275,7 @@ function Fields({ cli, form, model, t }: FormProps & { readonly cli: ShownCli })
  * @returns the page.
  */
 export function ProviderPage(
-  { useView, model, t, cliId, providerId }: PageProps & { readonly cliId: string; readonly providerId: string | undefined },
+  { useView, model, t, signIn, cliId, providerId }: PageProps & { readonly cliId: string; readonly providerId: string | undefined },
 ) {
   const view = useView(state => state)
   const cli = view.clis?.find(({ settings }) => settings.id === cliId)
@@ -222,7 +285,7 @@ export function ProviderPage(
   const { form } = view
   const isMine = form?.cliId === cliId && form.providerId === providerId
   return <>
-    <Framed view={view} t={t}>{cli !== undefined && isMine && <Fields cli={cli} form={form} model={model} t={t} />}</Framed>
+    <Framed view={view} t={t}>{cli !== undefined && isMine && <Fields cli={cli} form={form} model={model} t={t} signIn={signIn} />}</Framed>
     <Questions view={view} model={model} t={t} />
   </>
 }

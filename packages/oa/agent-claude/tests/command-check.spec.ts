@@ -7,9 +7,9 @@ import { onTestFinished, test, vi } from 'vitest'
 import { checkCommand } from '../src/command-check.ts'
 
 /** So long that a new file is looked at by macOS, and the one that hangs is over soon. */
-const answerMs = 3000
-vi.mock('../src/bounded-command.ts', async (original) => {
-  const { askCommand, ...others } = await original<typeof import('../src/bounded-command.ts')>()
+const answerMs = 6000
+vi.mock('@openatelier/agent-directory-paseo', async (original) => {
+  const { askCommand, ...others } = await original<typeof import('@openatelier/agent-directory-paseo')>()
   const ask: typeof askCommand = (line, question, read) => askCommand(line, { ...question, answerMs }, read)
   return { ...others, askCommand: ask }
 })

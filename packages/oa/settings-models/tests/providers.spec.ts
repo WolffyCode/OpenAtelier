@@ -1,5 +1,5 @@
 /** The providers of each CLI are read from and written to where the CLI keeps them, and a key is only ever in the store. */
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
@@ -255,4 +255,78 @@ it('removes DeepSeek with its key and pauses the scheduled tasks, which only its
   await host.registry.removeCli(DEEPSEEK)
   expect([host.stopped, [...host.keys.keys()]]).toEqual([['busy', 'on false'], []])
   expect([host.config('own'), host.config('offering'), host.config('others')]).toEqual([{}, {}, { providers: {} }])
+})
+
+/** A folder with a command in it that answers as the CLIs do. */
+function commandThat(says: { readonly claude?: string; readonly codex?: string } = {}) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'oa-models-')))
+  onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
+  const { claude = '{"loggedIn": true}', codex = 'Logged in using ChatGPT' } = says
+  const command = join(root, 'launcher')
+  writeFileSync(command, `#!/bin/sh
+case "$*" in
+  *--version) if [ -n "$CODEX_HOME" ]; then echo 'codex-cli 0.177.4'; else echo '2.1.360 (Claude Code)'; fi ;;
+  *'auth status') [ "$REGION" = east ] && [ "$TEAM_TOKEN" = hush ] || exit 1; echo '${claude}' ;;
+  *'login status') echo '${codex}' >&2 ;;
+esac
+`)
+  chmodSync(command, 0o755)
+  const directory = join(root, 'config')
+  mkdirSync(directory)
+  return { root, command, directory }
+}
+const RECLAUDE = 'reclaude'
+
+it('adds organizations to reclaude: a folder each, no key, no account besides them', async () => {
+  const { root, directory } = commandThat()
+  symlinkSync(directory, join(root, 'link'))
+  const host = openHost()
+  const one = input({ way: 'organization', name: '', organization: 'CODE', directory })
+  const id = idOf(await host.registry.save(RECLAUDE, undefined, one))
+  expect(id).toMatch(/^code-/)
+  expect(host.config('reclaude').suppliers).toEqual([{
+    id, label: 'CODE', organization: 'CODE', directory,
+    models: [expect.objectContaining({ id: 'glm' }) as object],
+  }])
+  expect((await providersOf(host, RECLAUDE)).providers).toMatchObject([{ id, way: 'organization', organization: 'CODE', directory, address: '', key: { isStored: false } }])
+  const taken = { kind: 'refused', issues: [{ field: 'directory', fault: 'taken' }] }
+  for (const same of [directory, `${directory}/`, join(root, 'link')]) expect(await host.registry.save(RECLAUDE, undefined, { ...one, directory: same })).toEqual(taken)
+  expect(await host.registry.save(RECLAUDE, undefined, { ...one, directory: join(root, 'none') })).toMatchObject({ issues: [{ field: 'directory', fault: 'not-found' }] })
+  // The same folder again for the one that has it.
+  idOf(await host.registry.save(RECLAUDE, id, { ...one, name: 'Work' }))
+  await host.registry.change(RECLAUDE, providers => providers.order([id]))
+  await host.registry.removeCli(RECLAUDE)
+  expect(host.config('reclaude')).toEqual({})
+  expect(existsSync(directory)).toBe(true)
+})
+
+it('starts a command as it is filled in, and tells what it says of itself', { timeout: 30_000 }, async () => {
+  const { root, command, directory } = commandThat()
+  const host = openHost({ reclaude: { place: { command, environment: [{ name: 'REGION', value: 'east' }] } } })
+  const variables = [{ name: 'REGION', value: 'east', isStored: false }, { name: 'TEAM_TOKEN', value: 'hush', isStored: false }]
+  const work = input({ way: 'command', name: 'Work', command, directory, variables })
+  expect(await host.registry.checkLaunch(CLAUDE, undefined, work)).toEqual({ kind: 'runs', version: '2.1.360' })
+  // The masked value stands for the stored one.
+  const id = idOf(await host.registry.save(CLAUDE, undefined, work))
+  const shown = (await providersOf(host, CLAUDE)).providers.find(provider => provider.id === id)
+  expect(await host.registry.checkLaunch(CLAUDE, id, { ...work, variables: shown?.variables ?? [] })).toMatchObject({ kind: 'runs' })
+  expect(await host.registry.checkLaunch(CLAUDE, undefined, { ...work, variables: [] })).toEqual({ kind: 'silent' })
+  expect(await host.registry.checkLaunch('codex', undefined, work)).toEqual({ kind: 'runs', version: '0.177.4' })
+  // An organization is started by the command of its CLI, with what is said there.
+  const one = input({ way: 'organization', organization: 'CODE', directory, variables: variables.slice(1) })
+  expect(await host.registry.checkLaunch(RECLAUDE, undefined, one)).toEqual({ kind: 'runs', version: '2.1.360' })
+  expect(await openHost({ reclaude: { place: { command: join(root, 'none') } } }).registry.checkLaunch(RECLAUDE, undefined, one)).toEqual({ kind: 'not-found' })
+  expect(await host.registry.checkLaunch(CLAUDE, undefined, { ...work, command: join(root, 'none') })).toEqual({ kind: 'not-found' })
+  expect(await host.registry.checkLaunch(CLAUDE, undefined, { ...work, directory: join(root, 'none') }))
+    .toEqual({ kind: 'refused', issues: [{ field: 'directory', fault: 'not-found' }] })
+  const out = commandThat({ claude: '{"loggedIn": false}', codex: 'Not logged in' })
+  const signedOut = { ...work, command: out.command, directory: out.directory }
+  const signsIn = async (cliId: string) => {
+    const said = await host.registry.checkLaunch(cliId, undefined, signedOut)
+    return said.kind === 'signed-out' ? said.signIn : said.kind
+  }
+  expect(await signsIn(CLAUDE)).toBe(`env CLAUDE_CONFIG_DIR=${out.directory} ${out.command} auth login`)
+  expect(await signsIn('codex')).toBe(`env CODEX_HOME=${out.directory} ${out.command} login`)
+  const other = commandThat({ claude: `{"loggedIn": true, "configDirectory": "${root}"}` })
+  expect(await host.registry.checkLaunch(CLAUDE, undefined, { ...work, command: other.command, directory: other.directory })).toEqual({ kind: 'elsewhere' })
 })

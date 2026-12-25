@@ -2,12 +2,14 @@
  * What a model provider has to be like, checked by the page as the user types and by the Host before anything is written.
  * @module @openatelier/settings-models/rules
  */
-import type { CliKind, CliPlace, ProviderInput, ProviderIssue, ProviderWay } from './types.ts'
+import type { CliKind, CliPlace, CliSettings, ProviderInput, ProviderIssue, ProviderWay } from './types.ts'
 
 /** The id of the provider every CLI has that runs on its own sign-in. */
 export const OWN_ACCOUNT = 'official'
 /** The provider DeepSeek's agent comes with. */
 export const DEEPSEEK_OWN = 'deepseek-official'
+/** The launcher of Claude Code whose providers are the user's organizations. */
+export const RECLAUDE = 'reclaude'
 
 /** Every level there is, from the least to the most. */
 export const ALL_STRENGTHS: readonly string[] = ['none', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
@@ -148,6 +150,32 @@ function commandIssues({ command, directory }: ProviderInput): ProviderIssue[] {
   return [...pathIssues('command', words === undefined ? undefined : words[0] ?? ''), ...pathIssues('directory', directory.trim())]
 }
 
+/**
+ * Read the code of an organization the way people paste it.
+ * @param text - what was typed, maybe with the `org-` its folder has.
+ * @returns the code alone.
+ */
+export function organizationCode(text: string): string {
+  return text.trim().replace(/^org-/i, '')
+}
+
+/**
+ * Where the launcher keeps an organization.
+ * @param code - the code.
+ * @returns the folder; empty while there is no code.
+ */
+export function organizationDirectory(code: string): string {
+  return code === '' ? '' : `~/.rec/claude/accounts/org-${code}/config`
+}
+
+function organizationIssues({ organization = '', directory }: ProviderInput): ProviderIssue[] {
+  const isCode = !/[\s/\\]/.test(organization)
+  return [
+    ...organization === '' ? [{ field: 'organization', fault: 'missing' } as const] : [],
+    ...isCode ? [] : [{ field: 'organization', fault: 'malformed' } as const], ...pathIssues('directory', directory.trim()),
+  ]
+}
+
 function variableIssues({ variables }: Pick<ProviderInput, 'variables'>): ProviderIssue[] {
   return variables.flatMap(({ name }, index): ProviderIssue[] => {
     const isTaken = variables.findIndex(other => other.name === name) < index
@@ -186,7 +214,7 @@ export interface Checking {
 export function issuesOf(input: ProviderInput, known: Checking): ProviderIssue[] {
   const { isFixed, hasKey } = known
   const { way, name, address, key } = input
-  const needsName = way !== 'own' && !isFixed
+  const needsName = way !== 'own' && way !== 'organization' && !isFixed
   const issues: ProviderIssue[] = needsName && name.trim() === '' ? [{ field: 'name', fault: 'missing' }] : []
   if (way === 'address') {
     if (!isSafeAddress(address)) issues.push({ field: 'address', fault: address.trim() === '' ? 'missing' : 'malformed' })
@@ -195,6 +223,7 @@ export function issuesOf(input: ProviderInput, known: Checking): ProviderIssue[]
     if (isKeyless && !isFixed && !isLocalAddress(address)) issues.push({ field: 'key', fault: 'missing' })
   }
   if (way === 'command') issues.push(...commandIssues(input))
+  if (way === 'organization') issues.push(...organizationIssues(input))
   return [...issues, ...variableIssues(input), ...modelIssues(input)]
 }
 
@@ -219,11 +248,12 @@ export function placeIssues(place: CliPlace): ProviderIssue[] {
 
 /**
  * What a provider can run on.
- * @param kind - what the CLI is.
+ * @param cli - its CLI.
  * @returns the ways a user can add one.
  */
-export function waysOf(kind: CliKind): readonly Exclude<ProviderWay, 'own'>[] {
-  return kind === 'claude' ? ['address', 'command'] : ['address']
+export function waysOf(cli: Pick<CliSettings, 'id' | 'kind'>): readonly Exclude<ProviderWay, 'own'>[] {
+  if (cli.id === RECLAUDE) return ['organization']
+  return cli.kind === 'deepseek' ? ['address'] : ['address', 'command']
 }
 
 const TOKENS = /^\s*(\d[\d,]*(?:\.\d+)?)\s*([km]?)\s*$/i

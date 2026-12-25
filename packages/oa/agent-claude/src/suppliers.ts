@@ -3,14 +3,11 @@
  * to a stored key, or another command that starts Claude Code on an account of its own, such as a launcher for several
  * accounts.
  */
-import { accessSync, constants, statSync } from 'node:fs'
-import { userInfo } from 'node:os'
-import { isAbsolute } from 'node:path'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import z from '@deepseek-ai/schemastery'
 import {
-  type ConnectionConfig, connectionFields, Connections, type ConnectionWay, expandedPath, isOnThisMachine, type KeyStore, misconfigured,
-  variablesOf,
+  type ConnectionConfig, connectionFields, Connections, type ConnectionWay, isOnThisMachine, type KeyStore, LaunchSchema,
+  misconfigured, ownCommand, type SupplierLaunch, variablesOf,
 } from '@openatelier/agent-directory-paseo'
 import { fieldsOf } from '@openatelier/agent-directory/parsing'
 import { checkCommand } from './command-check.ts'
@@ -19,16 +16,6 @@ import {
   addressVariable, aliasVariables, directoryVariable, familyModels, type KeyVariable, keyVariables, type ModelAliases, modePermission,
   modelVariable, takesWindow, windowVariable,
 } from './settings-file.ts'
-
-/** Another command that starts Claude Code. */
-export interface SupplierLaunch {
-  /** Path of the command, absolute or from `~/`. */
-  command: string
-  /** Arguments that go before Claude Code's own. They are shown when the user signs in, so none may hold a key. */
-  arguments?: string[]
-  /** Path of the configuration directory the command has Claude Code use, absolute or from `~/`. */
-  configDirectory: string
-}
 
 /** One connection besides the user's own account: either `baseUrl` and `credential`, or `launch`. */
 export interface SupplierConfig extends ConnectionConfig {
@@ -50,14 +37,10 @@ export interface SupplierConfig extends ConnectionConfig {
   disallowedTools?: string[]
 }
 
-const Launch = z.object({
-  command: z.string().required(), arguments: z.array(z.string()), configDirectory: z.string().required(),
-})
 const Aliases = z.object({ opus: z.string(), sonnet: z.string(), fable: z.string(), haiku: z.string(), subagent: z.string() })
 const Supplier: z<SupplierConfig> = z.object({
   ...connectionFields, baseUrl: z.string(), credential: z.string(), keyVariable: z.union(keyVariables),
-  // Its fields are only required where it is written.
-  launch: z.union([Launch, z.const(undefined)]),
+  launch: LaunchSchema,
   aliases: Aliases, fallbackModel: z.string(), disallowedTools: z.array(z.string()),
 })
 
@@ -89,19 +72,6 @@ export function startingSettings(text: string | undefined): string | undefined {
   return Object.keys(settings).length === 0 ? undefined : JSON.stringify(settings)
 }
 
-/** @param command Absolute path of a command.
- * @returns Whether it is there and can be run.
- */
-function isExecutable(command: string): boolean {
-  try {
-    accessSync(command, constants.X_OK)
-    return statSync(command).isFile()
-  } catch {
-    // Missing, or not the user's to run: either way it cannot be started.
-    return false
-  }
-}
-
 /** @param aliases Models by family.
  * @returns The variables Claude Code reads them from.
  */
@@ -122,38 +92,26 @@ function windowEnvironment({ models }: SupplierConfig, modelId = models[0]?.id):
   return contextWindow === undefined || modelId === undefined || !takesWindow(modelId) ? {} : { [windowVariable]: String(contextWindow) }
 }
 
+/** A connection with a command of its own. */
+export type Launched = SupplierConfig & { readonly launch: SupplierLaunch }
+
 /** @param config A connection with a command.
- * @param launch That command.
  * @param keys Where secret variables are stored.
+ * @param known The one name that may stand for a path: the daemon and the terminal find it themselves.
  * @returns How it is started.
  */
-function byCommand(config: SupplierConfig, launch: SupplierLaunch, keys: KeyStore): ConnectionWay {
-  const { id, aliases, environment: variables = [] } = config
-  const { arguments: fixed = [] } = launch
-  const command = expandedPath(launch.command)
-  const configDirectory = expandedPath(launch.configDirectory)
-  if (!isAbsolute(command) || !isExecutable(command)) {
-    throw misconfigured(`Connection ${id} needs the absolute path of a command that can be run: ${command}`)
-  }
-  const isDirectoryThere = () => statSync(configDirectory, { throwIfNoEntry: false })?.isDirectory() === true
-  if (!isAbsolute(configDirectory) || !isDirectoryThere()) {
-    throw misconfigured(`Connection ${id} needs the absolute path of an existing configuration directory: ${configDirectory}`)
-  }
-  const places = { [directoryVariable]: configDirectory }
-  const line = [command, ...fixed] as const
-  // The daemon has no USER, by which a command finds its own entries in the keychain; a launcher may refuse to start without them.
+export function byCommand(config: Launched, keys: KeyStore, known?: string): ConnectionWay {
+  const { id, launch, aliases } = config
+  const own = ownCommand(config, launch, keys, { variable: directoryVariable, known })
+  const { directory: configDirectory, places, command: line } = own
   const environment = async (modelId?: string) => {
-    const own = await variablesOf(variables, keys)
-    return own && { USER: userInfo().username, ...own, ...places, ...aliasEnvironment(aliases), ...windowEnvironment(config, modelId) }
+    const given = await own.environment()
+    return given && { ...given, ...aliasEnvironment(aliases), ...windowEnvironment(config, modelId) }
   }
   return {
-    places, command: line, environment,
+    places, command: line, environment, refusalIn: directory => own.refusalIn(directory),
     check: async shared => checkCommand(id, line, { ...shared, ...await environment() ?? places }, configDirectory),
     commandsIn: async (directory, signal) => listCommands(line, await environment() ?? places, directory, signal),
-    refusalIn: () => {
-      if (!isExecutable(command)) return Promise.resolve({ reason: `The command of this model provider cannot be run: ${command}` })
-      return Promise.resolve(isDirectoryThere() ? undefined : { reason: `The configuration directory of this model provider is gone: ${configDirectory}` })
-    },
   }
 }
 
@@ -204,6 +162,6 @@ export function connectionsOf(source: () => readonly unknown[], keys: KeyStore):
     if (baseUrl !== undefined || credential !== undefined) {
       throw misconfigured(`Connection ${id} has both a command and an address or key; it takes one or the other`)
     }
-    return byCommand(config, launch, keys)
+    return byCommand({ ...config, launch }, keys)
   })
 }

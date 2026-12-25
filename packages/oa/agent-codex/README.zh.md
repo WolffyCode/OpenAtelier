@@ -54,6 +54,8 @@ Codex 请求批准 MCP 工具调用时，用的是该服务器的表单。守护
 
 供应商的 Codex 目录写明端点和装密钥的变量名；Codex 0.177.4 不从环境变量取端点。密钥在 Codex 进程启动时经守护进程的内存交给它，不进文件、不进参数。这个目录关掉了 Codex 的 shell 快照（它会把密钥写下来），不把密钥交给 Codex 运行的命令，还关掉了 Codex 的插件（否则第一次启动时它会去拉 OpenAI 公开的插件仓库）。项目的设置照样能把 Codex 的环境变量交出去：`shell_environment_policy` 会盖掉这个目录里的规则，`features.shell_snapshot` 会把快照重新打开，MCP 服务器的 `env_vars`、`bearer_token_env_var`、`env_http_headers` 会把变量交给服务器或发到它的地址；`features.plugins` 或启用的 `[plugins.*]` 会把插件带回来，插件带着 Codex 的环境变量运行。所以项目里有其中任何一项（不管指的是哪个变量）、或设置文件读不出时，走供应商的会话会被拒绝，并告诉用户原因。Codex 也能用命令取令牌（`model_providers.<id>.auth`），但那个命令得从某处拿到密钥，Codex 运行的命令同样拿得到。
 
+供应商也可以不写地址和密钥，改写 `launch`：另一条能启动 Codex 的命令、放在最前面的 `arguments`、它用的 Codex 目录（`configDirectory`）。那个目录是用户的，不往里写任何东西；它里面写的项目根标记和不交给命令的变量，对它的会话照样有效，另外的 `settings` 每次启动时带过去。模块向这条命令问版本和 `login status`（`command-check.ts`），只有明写 `Not logged in` 才算没登录；设置让 Codex 用别的服务时也不算（`mayRunWithoutSignIn`）。
+
 agent 插件交给 Codex 的只有 MCP 服务器，跟会话自己的一起带上。Codex 经命令或可流式的 HTTP 连它们。
 
 回到更早的消息只退回对话：Codex 0.177.4 没有回滚，守护进程从那条消息之前分出一个新线程接着做，文件保持原样。在 Codex 终端或编辑器里开的会话可以接手；列出的是用户自己的 Codex 目录里的会话，所以供应商的会话（在它的私有目录里）不在其中，`codex exec` 跑出来的也不在，Codex 不列它们。
@@ -87,6 +89,7 @@ agent 插件交给 Codex 的只有 MCP 服务器，跟会话自己的一起带�
 - 会话一直用建它时的供应商：它的历史在那个供应商的 Codex 目录里，换了供应商读不到。
 - 走供应商的会话用那个供应商的 Codex 目录，不用 `~/.codex`：用户自己的 MCP 服务器、说明、技能和信任过的项目在那里都不生效。
 - 保密提问的答案会原样写进守护进程的历史和 Codex 自己的会话文件。对话里显示成遮住的。
+- 供应商有自己的命令时，守护进程也要先找到 `codex` 命令；找不到，哪个供应商都用不了。
 - `/review`、`/init` 等这里没有对应动作的终端命令不提供：守护进程没有办法执行它们。
 - 项目的 hooks 只在用户在 Codex 自己的配置里信任了那一条时才运行。
 - Codex 0.177.4 在默认模式下提问，要打开 `default_mode_request_user_input` 这个功能；否则只在计划模式里提问。

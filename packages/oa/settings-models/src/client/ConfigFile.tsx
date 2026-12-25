@@ -1,11 +1,11 @@
 /** The settings file at the foot of a provider's page: the same as the fields above it, and whatever they have no place for. @module */
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useCodeTheme } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { SettingsHeading, SettingsTextButton } from '@openatelier/settings/client/parts'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import type { CliKind } from '../types.ts'
 import { CodeEditor } from './code-editor.ts'
-import { type FileProblem, fileOf, noticesOf } from './config-file.ts'
+import { type FileNotice, type FileProblem, fileOf, noticesOf } from './config-file.ts'
 import type { ProviderForm } from './form.ts'
 import type { ModelsModel } from './models-model.ts'
 import type { Words } from './part-props.ts'
@@ -22,6 +22,12 @@ const SHOWN_NOTICES = 3
 function problemWords({ why, name = '', choices = '' }: FileProblem, kind: CliKind, t: Words): string {
   if (why === 'secret') return t(`file.why.secret.${kind}`, { name })
   return t(`file.why.${why}`, { name, choices })
+}
+
+/** One setting of no effect, its name drawn as code. */
+function NoticeLine({ notice: { line, name, why }, t }: { readonly notice: FileNotice; readonly t: Words }) {
+  const [before, after] = t(`file.idle.${why}`, { line, name: '\n' }).split('\n')
+  return <li>{before}<code>{name}</code>{after}</li>
 }
 
 /**
@@ -44,7 +50,12 @@ export function ConfigFile({ form, model, t }: { readonly form: ProviderForm; re
     editor.current?.destroy()
     editor.current = node === null ? null : new CodeEditor(node, { ...latest.current, onChange: (typed) => { model.editFile(typed) } })
   }, [model])
-  useEffect(() => { editor.current?.show(text, problem?.line, theme) }, [text, problem?.line, theme])
+  const notices = useMemo(() => problem === undefined ? noticesOf(form, text) : [], [form, text, problem])
+  const idleLines = notices.map(({ line }) => line).join(' ')
+  useEffect(() => {
+    const idle = idleLines === '' ? [] : idleLines.split(' ').map(Number)
+    editor.current?.show(text, { bad: problem?.line, idle }, theme)
+  }, [text, problem?.line, idleLines, theme])
   const isRefused = issues.some(({ field }) => field === 'file')
   useEffect(() => {
     if (isRefused) frame.current?.scrollIntoView({ block: 'nearest' })
@@ -53,14 +64,20 @@ export function ConfigFile({ form, model, t }: { readonly form: ProviderForm; re
     model.resetFile()
     editor.current?.focus()
   }, [model])
-  const notices = problem === undefined ? noticesOf(form, text) : []
-  const about = t(form.draft.way === 'address' ? 'file.about.address' : 'file.about.own')
+  const format = useCallback((): void => {
+    model.formatFile()
+    editor.current?.focus()
+  }, [model])
+  const { way } = form.draft
+  const isOrganization = way === 'organization'
+  const about = t(way === 'address' ? 'file.about.address' : 'file.about.own')
+  const apart = own === undefined ? about : <>{about}{t('file.apart')} <code className={css.path}>{own}</code></>
   return <>
-    <SettingsHeading title={t('file')} note={own === undefined ? about : <>{about}{t('file.apart')} <code className={css.path}>{own}</code></>} isNoteUnder />
+    <SettingsHeading title={t('file')} note={isOrganization ? t('file.about.organization') : apart} isNoteUnder />
     <section ref={frame} className={css.file} data-bad={problem === undefined ? undefined : ''}>
       <header>
         <span>{name}</span>
-        <SettingsTextButton isQuiet disabled={problem !== undefined} title={problem === undefined ? undefined : t('file.format.not')} onClick={reset}>
+        <SettingsTextButton isQuiet disabled={problem !== undefined} title={problem === undefined ? undefined : t('file.format.not')} onClick={format}>
           {t('file.format')}
         </SettingsTextButton>
       </header>
@@ -73,9 +90,7 @@ export function ConfigFile({ form, model, t }: { readonly form: ProviderForm; re
       {notices.length > 0 && <footer data-tone="warn">
         <Icon name="lucide/triangle-alert" size={15} />
         <ul>
-          {notices.slice(0, SHOWN_NOTICES).map(({ line, name: setting, why }) => (
-            <li key={`${String(line)} ${setting}`}>{t(`file.idle.${why}`, { line, name: setting })}</li>
-          ))}
+          {notices.slice(0, SHOWN_NOTICES).map(notice => <NoticeLine key={`${String(notice.line)} ${notice.name}`} notice={notice} t={t} />)}
           {notices.length > SHOWN_NOTICES && <li>{t('file.idle.more', { count: notices.length - SHOWN_NOTICES })}</li>}
         </ul>
       </footer>}
