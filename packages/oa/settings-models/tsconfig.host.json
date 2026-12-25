@@ -13,6 +13,18 @@
   ],
   "references": [
     {
+      "path": "../../api/session-controller/tsconfig.host.json"
+    },
+    {
+      "path": "../../schedule/schedule"
+    },
+    {
+      "path": "../../core/session"
+    },
+    {
+      "path": "../../util/brand"
+    },
+    {
       "path": "../../../vendor/cordis"
     },
     {

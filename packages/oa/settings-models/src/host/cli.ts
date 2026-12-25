@@ -1,6 +1,6 @@
 /** One CLI's model providers, wherever their settings live. */
 import { randomBytes } from 'node:crypto'
-import type { CliKind, ProviderInput, ProviderSettings } from '../types.ts'
+import type { CliKind, CliPlace, ProviderInput, ProviderSettings } from '../types.ts'
 
 /** What is kept of a CLI's providers. */
 export interface ProviderList {
@@ -24,6 +24,8 @@ export interface CliProviders {
   save(id: string | undefined, input: ProviderInput): Promise<string>
   /** @param id - the provider to forget, together with its key. */
   remove(id: string): Promise<void>
+  /** Forget everything the user configured of the CLI, with every key no other CLI has. */
+  clear(): Promise<void>
   /** @param ids - every provider, in the order conversations list them. */
   order(ids: readonly string[]): Promise<void>
   /**
@@ -33,6 +35,14 @@ export interface CliProviders {
   turn(id: string, isOn: boolean): Promise<void>
   /** @param id - the provider new conversations start on; undefined for the one used last. */
   setDefault(id: string | undefined): Promise<void>
+  /** Where the CLI is; absent for the one that comes with the application. */
+  readonly place?: {
+    read(): Promise<CliPlace>
+    /** @returns the proxy in full, for asking an address the way the CLI would. */
+    proxy(): Promise<string | undefined>
+    /** @param place - one {@link placeIssues} finds nothing wrong with. */
+    save(place: CliPlace): Promise<void>
+  }
   /**
    * @param id - a provider.
    * @returns the name of its key; undefined for one without.

@@ -7,8 +7,8 @@ import { afterEach, beforeEach, test } from 'vitest'
 import { parse } from 'smol-toml'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SupplierId } from '@openatelier/agent-contracts/public'
-import { standing } from '../../agent-directory-paseo/tests/configured.ts'
-import { Connections } from '@openatelier/agent-directory-paseo'
+import { configuration, standing } from '../../agent-directory-paseo/tests/configured.ts'
+import { configured, Connections } from '@openatelier/agent-directory-paseo'
 import { codex } from '../src/agent.ts'
 import { settingsLayers } from '../src/project-settings.ts'
 import type { SupplierConfig } from '../src/suppliers.ts'
@@ -63,6 +63,18 @@ test('Codex is told for each start that these folders and the directory are trus
   const given = codex(userConfig, standing()).launchArguments?.({ ...start, cwd: link }) ?? []
   assert.deepEqual([given.length, given[0]], [2, '-c'])
   assert.deepEqual(JSON.parse(JSON.stringify(parse(given[1]!))), { projects: { [repo]: { trust_level: 'trusted' }, [session]: { trust_level: 'trusted' } } })
+})
+
+test('a secret variable of the CLI reaches Codex and not the commands it runs, besides the ones the user keeps from them', () => {
+  const place = { environment: [{ name: 'MCP_TOKEN', credential: 'stored' }, { name: 'LANG', value: 'C' }] }
+  const { ctx, config } = configuration<SupplierConfig>({ place })
+  const none = new Connections<SupplierConfig>(
+    () => [], written => written as SupplierConfig, () => ({ environment: () => Promise.resolve({}) }),
+  )
+  writeFileSync(userConfig, '[shell_environment_policy]\nexclude = ["MINE"]\n')
+  const agent = codex(userConfig, configured(ctx, config, none, { resolve: () => Promise.resolve(undefined) }))
+  const given = agent.launchArguments?.({ supplierId: brandString<SupplierId>('official'), plugins: [], directories: [], fallbackModelIds: [], cwd: root }) ?? []
+  assert.deepEqual(given.slice(0, 2), ['-c', 'shell_environment_policy.exclude=["MINE","MCP_TOKEN"]'])
 })
 
 test('Codex is told how much the model it starts on holds, where the connection says so', () => {

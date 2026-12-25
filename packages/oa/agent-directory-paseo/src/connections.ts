@@ -3,13 +3,15 @@
  * be used as it is written stands with its fault, and the others go on.
  * @module @openatelier/agent-directory-paseo/connections
  */
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import type { Context, Volatile } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { type CredentialRef, credentialRef } from '@deepseek-ai/dsh-credentials'
 import z from '@deepseek-ai/schemastery'
 import type { ModelEntry, SupplierId } from '@openatelier/agent-contracts/public'
-import type { OwnAccount, PaseoAgent, PaseoSupplier } from './agent.ts'
+import type { AgentPlace, OwnAccount, PaseoAgent, PaseoSupplier } from './agent.ts'
 import { officialSupplier } from './suppliers.ts'
 
 /** A thinking level of a model. */
@@ -59,6 +61,16 @@ export interface ConnectionExtras {
   settings?: string
 }
 
+/** What the user says of the agent on this computer, for every connection of it. */
+export interface PlaceConfig {
+  /** Path of its command, absolute or from `~/`. The daemon looks for it when absent. */
+  command?: string
+  /** Its configuration directory, absolute or from `~/`, for an agent that can have another one. */
+  directory?: string
+  /** Variables every process of it starts with, such as a proxy. A connection's own come before them. */
+  environment?: ConnectionVariable[]
+}
+
 /** What every connection has, whatever it runs on. */
 export interface ConnectionConfig extends ConnectionExtras {
   /** Stays the same for as long as Sessions use the connection, and is no other connection's, also of another agent. */
@@ -101,9 +113,10 @@ export const ConnectionModel: z<ConnectionModel> = z.object({
   id: z.string().required(), label: z.string().required(), description: z.string(), strengths: z.array(Strength),
   defaultStrength: z.string(), contextWindow: z.natural().min(1),
 })
-const extraFields = {
-  environment: z.array(z.object({ name: z.string().required(), value: z.string(), credential: z.string() })), settings: z.string(),
-}
+const Variables = z.array(z.object({ name: z.string().required(), value: z.string(), credential: z.string() }))
+const extraFields = { environment: Variables, settings: z.string() }
+/** The schema of a {@link PlaceConfig}. */
+export const PlaceSchema = z.object({ command: z.string(), directory: z.string(), environment: Variables })
 /** The schema fields of a {@link ConnectionConfig}. */
 export const connectionFields = {
   id: z.string().required(), label: z.string().required(), note: z.string(), enabled: z.boolean(),
@@ -134,6 +147,14 @@ const loopbackHosts: ReadonlySet<string> = new Set(['127.0.0.1', 'localhost', '[
  */
 export function isOnThisMachine(address: string): boolean {
   return loopbackHosts.has(new URL(address).hostname)
+}
+
+/** Read a path the way a user writes it.
+ * @param path The path.
+ * @returns It with `~/` as this computer's home directory.
+ */
+export function expandedPath(path: string): string {
+  return path.startsWith('~/') ? join(homedir(), path.slice(2)) : path
 }
 
 /** Read what the user gave an agent to start with.
@@ -292,6 +313,8 @@ export interface ConnectionsConfig<Config extends ConnectionConfig> {
    * Without it a new Session starts on the one used last.
    */
   defaultSupplier: Volatile<string | undefined>
+  /** What the user says of the agent on this computer. */
+  place: Volatile<PlaceConfig>
 }
 
 /** What the user configures of an agent, read anew each time. */
@@ -300,8 +323,10 @@ export interface Configured<Config extends ConnectionConfig> {
   readonly connections: Connections<Config>
   /** What goes into the agent's own settings for a Session on the user's own account. */
   readonly ownSettings: string | undefined
+  /** The variables a Session on a connection, or on the user's own account, gets whose values are secrets. */
+  secretNames(supplierId: SupplierId): readonly string[]
   /** What the adapter reads of them. */
-  readonly offered: Pick<PaseoAgent, 'suppliers' | 'ownAccount' | 'defaultSupplierId'> & Required<Pick<PaseoAgent, 'followSuppliers'>>
+  readonly offered: Pick<PaseoAgent, 'suppliers' | 'ownAccount' | 'defaultSupplierId' | 'place'> & Required<Pick<PaseoAgent, 'followSuppliers'>>
 }
 
 /** Read what the user configures of an agent, as it is at each time.
@@ -309,18 +334,33 @@ export interface Configured<Config extends ConnectionConfig> {
  * @param config The agent's configuration.
  * @param connections Its connections.
  * @param keys Where secret variables are stored.
+ * @param placedIn Tells how the agent is given another configuration directory, for one that can have it.
  * @returns What the user configures, for as long as the plugin runs.
  */
 export function configured<Config extends ConnectionConfig>(
   ctx: Pick<Context, 'on'>, config: ConnectionsConfig<Config>, connections: Connections<Config>, keys: KeyStore,
+  placedIn: (directory: string) => Pick<AgentPlace, 'places'> = () => ({}),
 ): Configured<Config> {
   const official = (): OwnAccountConfig => config.official.get() as OwnAccountConfig
+  const place = (): AgentPlace => {
+    const { command, directory, environment = [] } = config.place.get() as PlaceConfig
+    return {
+      ...(command === undefined ? {} : { command: expandedPath(command) }), environment: () => variablesOf(environment, keys),
+      ...(directory === undefined ? {} : placedIn(expandedPath(directory))),
+    }
+  }
   return {
     connections,
     get ownSettings() { return official().settings },
+    secretNames: (supplierId) => {
+      const { environment: shared = [] } = config.place.get() as PlaceConfig
+      const { environment: own = [] } = supplierId === officialSupplier ? official() : connections.configOf(supplierId) ?? {}
+      return [...shared, ...own].flatMap(({ name, credential }) => credential === undefined ? [] : [name])
+    },
     offered: {
       get suppliers() { return connections.suppliers },
       get ownAccount() { return ownAccountOf(official(), keys) },
+      get place() { return place() },
       get defaultSupplierId() {
         const id = config.defaultSupplier.get()
         return id === undefined ? undefined : brandString<SupplierId>(id)

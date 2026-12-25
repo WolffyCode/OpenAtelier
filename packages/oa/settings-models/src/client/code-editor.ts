@@ -1,6 +1,6 @@
 /** The editor of a settings file: CodeMirror, as the application shows files with, made writable. @module */
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
-import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from '@codemirror/commands'
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { json } from '@codemirror/lang-json'
 import { bracketMatching, HighlightStyle, indentUnit, StreamLanguage, syntaxHighlighting } from '@codemirror/language'
 import { toml } from '@codemirror/legacy-modes/mode/toml'
@@ -78,7 +78,8 @@ export class CodeEditor {
       lineNumbers(), history(), closeBrackets(), bracketMatching(), indentUnit.of('  '), EditorView.lineWrapping, marks,
       language === 'json' ? json() : StreamLanguage.define(toml), this.colors.of(colors(theme)),
       EditorView.contentAttributes.of({ 'aria-label': label, 'aria-multiline': 'true' }),
-      keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, { key: 'Mod-]', run: indentMore }, { key: 'Mod-[', run: indentLess }]), isTyped,
+      // Tab indents, as in every editor; Escape and then Tab leaves it.
+      keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]), isTyped,
     ] }) })
   }
 

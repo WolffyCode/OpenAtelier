@@ -186,6 +186,10 @@ export interface AgentEntry {
   readonly icon?: string
   /** Its conversations are shown by the interface the agent brings. `Conversation` refuses them as `unsupported`. */
   readonly embedded?: true
+  /** The user turned it off: new Sessions are not offered it, and the ones it has go on. */
+  readonly unlisted?: true
+  /** The user removed it: nothing starts with it, and it is only told of for the Sessions it has, which can be read. */
+  readonly removed?: true
   readonly availability: Availability
   readonly version?: string
   /** Why it is `unreachable`, once an attempt to reach it failed. */
@@ -264,7 +268,7 @@ export interface SessionEntry {
   /** Set while a message's delivery is unknown. Other messages wait until it is sent again or reconciled. */
   readonly undelivered?: OperationId
   /** Why the Session cannot be written to although its history stays. */
-  readonly problem?: 'agent-disabled' | 'agent-not-connected' | 'supplier-removed'
+  readonly problem?: 'agent-removed' | 'agent-not-connected' | 'supplier-removed'
   readonly recovery: 'ready' | 'requires-resume' | 'history-only' | 'unknown'
   readonly actions: readonly Capability[]
   readonly detail?: string

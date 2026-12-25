@@ -16,13 +16,14 @@ import { runningSwitches } from './switches.ts'
 export function agentSource(ctx: Context, binding: SessionBinding): Source {
   const surroundings = surroundingsOf(ctx, binding)
   const { sessionId } = binding
-  const { agents, sessions, states } = ctx.agentSessions
+  // One the user removed still has its name and picture.
+  const { known, sessions, states } = ctx.agentSessions
   return {
     read() {
       const entry = sessions.getSnapshot().get(sessionId)
       const state = states.getSnapshot().get(sessionId) ?? {}
       const { config = [], usage, directories } = state
-      const agent = agents.getSnapshot().find(candidate => candidate.id === entry?.agentId)
+      const agent = known.getSnapshot().find(candidate => candidate.id === entry?.agentId)
       const clis = agent === undefined || entry === undefined ? [] : [runningCli(agent, entry, config, ctx.agentSessions)]
       const pressure = usage?.size === undefined ? undefined : { projectedTokens: usage.used, contextWindow: usage.size }
       return {
@@ -35,7 +36,7 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
       }
     },
     subscribe(listener) {
-      const stops = [surroundings.subscribe(listener), ...[agents, sessions, states].map(store => store.subscribe(listener))]
+      const stops = [surroundings.subscribe(listener), ...[known, sessions, states].map(store => store.subscribe(listener))]
       return () => { for (const stop of stops) stop() }
     },
     refresh: () => ctx.agentSessions.refresh(),

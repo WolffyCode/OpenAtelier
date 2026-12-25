@@ -244,3 +244,12 @@ test('the line that signs in reaches the very account a connection runs on, and 
   assert.deepEqual(linesOf(placed), [['official', 'env AGENT_HOME=/srv/agent agent login']])
   assert.deepEqual(linesOf({ ...scripted, suppliers: agent.suppliers }), [['official', undefined], ['relay', undefined], ['second', undefined]])
 })
+
+test('a Session goes on only where its connection keeps its Sessions now', () => {
+  const place = { environment: () => Promise.resolve({}), places: { HOME_OF: '/other' } }
+  const agent = { suppliers: [], place } as never as Parameters<typeof connectionOf>[0]
+  const at = (places?: Record<string, string>) => ({ metadata: places === undefined ? {} : { 'oa.places': places } })
+  assert.equal(connectionOf(agent, at({ HOME_OF: '/other' })), undefined)
+  assert.throws(() => connectionOf(agent, at()), /keeps its Sessions elsewhere/u)
+  assert.throws(() => connectionOf({ suppliers: [] } as never, at({ HOME_OF: '/other' })), /keeps its Sessions elsewhere/u)
+})

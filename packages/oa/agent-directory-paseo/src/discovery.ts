@@ -44,5 +44,6 @@ export async function inspectInstallation(client: Inspector, provider: string): 
  */
 export async function readLogin(client: Diagnostics, agent: PaseoAgent): Promise<AccountLogin> {
   const { diagnostic } = await client.getProviderDiagnostic(agent.provider)
-  return agent.loginOf(diagnostic)
+  // The daemon looks where the agent usually keeps its sign-in.
+  return agent.place?.places === undefined ? agent.loginOf(diagnostic) : 'unknown'
 }

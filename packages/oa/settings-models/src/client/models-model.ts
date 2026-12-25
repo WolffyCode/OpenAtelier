@@ -10,12 +10,15 @@ import { ValueSource } from '@openatelier/canvas/client/observable'
 import type { HostLinkStatus } from '@openatelier/hosts/client/contract'
 import { cliSettingsPage, SETTINGS_PAGES } from '@openatelier/settings/client/contract'
 import type {
-  AddressCheck, CliSettings, EndpointInput, ModelListing, ModelsSettings, ProviderInput, ProviderSettings, SaveResult,
+  AddressCheck, CliPlace, CliSettings, EndpointInput, ModelListing, ModelsSettings, ProviderInput, ProviderSettings, RemovalEffects,
+  SaveResult,
 } from '../types.ts'
 import { readFile } from './config-file.ts'
 import type { Preset } from './presets.ts'
+import { openPlace, type PlaceForm, placeFormIssues, placeOf, type PlaceRow, withRowOpen } from './place-form.ts'
 import {
   copyOf, type Draft, formIssues, inputOf, isOwnAccount, openForm, type ProviderForm, withPickedModel, withPreset, withReported, withRow,
+  withWay,
 } from './form.ts'
 
 type Asked<T> = Promise<RemoteResult<T>>
@@ -27,12 +30,25 @@ export interface ModelsRemote {
   order(cliId: string, providerIds: readonly string[]): Asked<void>
   turn(cliId: string, providerId: string, isOn: boolean): Asked<void>
   setDefault(cliId: string, providerId: string | null): Asked<void>
-  checkAddress(address: string): Asked<AddressCheck>
+  turnCli(cliId: string, isOn: boolean): Asked<void>
+  removalOf(cliId: string): Asked<RemovalEffects>
+  removeCli(cliId: string): Asked<void>
+  savePlace(cliId: string, place: CliPlace): Asked<SaveResult>
+  checkAddress(cliId: string, address: string): Asked<AddressCheck>
   listModels(cliId: string, providerId: string | null, endpoint: EndpointInput): Asked<ModelListing>
 }
 
 /** What is asked before it is done. */
-export type Question = { readonly kind: 'remove'; readonly cliId: string; readonly provider: ProviderSettings } | { readonly kind: 'leave'; readonly leave: () => void }
+export type Question =
+  | { readonly kind: 'remove'; readonly cliId: string; readonly provider: ProviderSettings }
+  /** `effects` are undefined until the Host has told them. */
+  | {
+    readonly kind: 'removeCli'
+    readonly cliId: string
+    readonly effects: RemovalEffects | undefined
+    readonly isOnItsPage: boolean
+  }
+  | { readonly kind: 'leave'; readonly leave: () => void }
 
 /** One CLI, as its settings are and as the directory finds it. */
 export interface ShownCli {
@@ -43,10 +59,14 @@ export interface ShownCli {
 
 /** What the pages draw. */
 export interface ModelsView {
-  /** Undefined until the Host has told its settings. */
+  /** The ones that are there; undefined until the Host has told its settings. */
   readonly clis: readonly ShownCli[] | undefined
+  /** The ones the user removed, which can be added again. */
+  readonly removed: readonly CliSettings[]
   readonly isOffline: boolean
   readonly form: ProviderForm | undefined
+  /** Where a CLI is, while that is filled in. */
+  readonly place: PlaceForm | undefined
   readonly question: Question | undefined
   /** What was not done, and trying it again. */
   readonly failure: { readonly text: string; readonly retry: () => void } | undefined
@@ -65,6 +85,10 @@ export interface ModelsModelOptions {
   readonly copyName: (name: string) => string
 }
 
+/** The page a CLI is added on. */
+export const ADD_CLI = `${SETTINGS_PAGES.models}.add`
+/** The last part of the page that says where a CLI is. */
+const PLACE = 'place'
 /** The last part of the page a provider is added on. */
 export const NEW_PROVIDER = 'new'
 
@@ -78,10 +102,20 @@ export function providerPage(cliId: string, providerId: string): string {
   return `${cliSettingsPage(cliId)}.${providerId}`
 }
 
+/**
+ * The page that says where a CLI is, under the CLI's.
+ * @param cliId - the CLI.
+ * @returns the page's id.
+ */
+export function placePage(cliId: string): string {
+  return providerPage(cliId, PLACE)
+}
+
 /** The state of the Models & CLI pages. */
 export class ModelsModel {
   private settings: ModelsSettings | undefined
   private form: ProviderForm | undefined
+  private place: PlaceForm | undefined
   private question: Question | undefined
   private failure: ModelsView['failure']
   private release: (() => void) | undefined
@@ -141,6 +175,76 @@ export class ModelsModel {
     this.options.openPage(providerPage(cliId, providerId ?? NEW_PROVIDER))
   }
 
+  /** @param cliId - the CLI to say of where it is. */
+  showPlace(cliId: string): void {
+    this.options.openPage(placePage(cliId))
+  }
+
+  /**
+   * Add a provider that is another command, as for a second account.
+   * @param cliId - the CLI.
+   */
+  addByCommand(cliId: string): void {
+    const cli = this.cliOf(cliId)
+    if (cli === undefined) return
+    const form = openForm(cli.settings, undefined, accountOf(cli))
+    this.form = { ...form, draft: withWay(form, 'command', accountOf(cli)) }
+    this.refresh()
+    this.showProvider(cliId)
+  }
+
+  /** @param cliId - the CLI whose place is filled in, as its page is shown. */
+  beginPlace(cliId: string): void {
+    if (this.place?.cliId === cliId) return
+    const cli = this.cliOf(cliId)
+    this.place = cli === undefined ? undefined : openPlace(cli.settings)
+    this.refresh()
+  }
+
+  /**
+   * @param row - a question of where the CLI is.
+   * @param isOpen - whether it is to be answered.
+   */
+  openPlaceRow(row: PlaceRow, isOpen: boolean): void {
+    if (this.place !== undefined) this.changePlace(withRowOpen(this.place, row, isOpen))
+  }
+
+  /** @param patch - what the user just filled in. */
+  fillPlace(patch: Partial<CliPlace>): void {
+    if (this.place !== undefined) this.changePlace({ ...this.place, draft: { ...this.place.draft, ...patch } })
+  }
+
+  private changePlace(changed: PlaceForm): void {
+    this.place = { ...changed, failure: undefined, issues: changed.issues.length === 0 ? [] : placeFormIssues(changed) }
+    this.holdOn()
+    this.refresh()
+  }
+
+  /** Send where the CLI is, and go back to it once that is stored. */
+  readonly savePlace = async (): Promise<void> => {
+    const { place } = this
+    if (place === undefined || place.isSaving) return
+    const issues = placeFormIssues(place)
+    this.place = { ...place, issues, isSaving: issues.length === 0, failure: undefined }
+    this.refresh()
+    if (issues.length > 0) return
+    const result = await this.options.remote.savePlace(place.cliId, placeOf(place))
+    if (!this.isPlacing(place.cliId)) return
+    if (result.ok && result.value.kind === 'saved') {
+      this.letGo()
+      this.place = undefined
+      this.showCli(place.cliId)
+      return
+    }
+    const refused = result.ok && result.value.kind === 'refused' ? result.value.issues : []
+    this.place = { ...place, issues: refused, failure: result.ok ? undefined : result.error.message }
+    this.refresh()
+  }
+
+  private isPlacing(cliId: string): boolean {
+    return this.place?.cliId === cliId
+  }
+
   /**
    * Fill in a new provider with what another one has.
    * @param cliId - the CLI.
@@ -172,10 +276,11 @@ export class ModelsModel {
     this.refresh()
   }
 
-  /** The page of the provider is gone, and with it what was filled in. */
+  /** The page something is filled in on is gone, and that with it. */
   readonly end = (): void => {
     this.letGo()
     this.form = undefined
+    this.place = undefined
     this.question = undefined
     this.refresh()
   }
@@ -246,9 +351,9 @@ export class ModelsModel {
   readonly checkAddress = async (): Promise<void> => {
     const { form } = this
     if (form === undefined || form.check === 'asking') return
-    const { address } = form.draft
+    const { cliId, draft: { address } } = form
     this.show({ check: 'asking' })
-    const result = await this.options.remote.checkAddress(address)
+    const result = await this.options.remote.checkAddress(cliId, address)
     if (this.isShowing(form) && this.form?.draft.address === address) this.show({ check: result.ok ? result.value : { kind: 'unreachable' } })
   }
 
@@ -305,7 +410,8 @@ export class ModelsModel {
 
   /** Go back to the CLI without saving, asking first when something was filled in. */
   readonly cancel = (): void => {
-    if (this.form !== undefined) this.showCli(this.form.cliId)
+    const cliId = this.form?.cliId ?? this.place?.cliId
+    if (cliId !== undefined) this.showCli(cliId)
   }
 
   /**
@@ -349,6 +455,56 @@ export class ModelsModel {
     this.refresh()
   }
 
+  /** Show the CLIs that can be added. */
+  readonly showAdd = (): void => {
+    this.options.openPage(ADD_CLI)
+  }
+
+  /**
+   * Have a CLI again that was removed, and show it.
+   * @param cliId - the CLI.
+   */
+  addCli(cliId: string): void {
+    this.turnCli(cliId, true)
+    this.showCli(cliId)
+  }
+
+  /**
+   * @param cliId - a CLI, or one that was removed, which is there again then.
+   * @param isOn - whether new conversations are offered it.
+   */
+  turnCli(cliId: string, isOn: boolean): void {
+    this.change(cliId, ({ standing: _before, ...cli }) => ({ ...cli, ...isOn ? {} : { standing: 'off' } }),
+      () => this.options.remote.turnCli(cliId, isOn))
+  }
+
+  /**
+   * Ask whether to remove a CLI, telling what that does.
+   * @param cliId - the CLI.
+   * @param isOnItsPage - whether that is asked on the CLI's own page, which goes with it.
+   */
+  readonly askRemoveCli = async (cliId: string, isOnItsPage: boolean): Promise<void> => {
+    this.question = { kind: 'removeCli', cliId, effects: undefined, isOnItsPage }
+    this.refresh()
+    const result = await this.options.remote.removalOf(cliId)
+    if (!this.isAskingFor(cliId)) return
+    this.question = result.ok ? { kind: 'removeCli', cliId, effects: result.value, isOnItsPage } : undefined
+    if (!result.ok) this.failure = { text: result.error.message, retry: () => { void this.askRemoveCli(cliId, isOnItsPage) } }
+    this.refresh()
+  }
+
+  /** The user may have answered, or gone elsewhere, while the Host was asked. */
+  private isAskingFor(cliId: string): boolean {
+    return this.question?.kind === 'removeCli' && this.question.cliId === cliId
+  }
+
+  /** Turn the CLI off that was to be removed. */
+  readonly onlyTurnOff = (): void => {
+    const { question } = this
+    this.question = undefined
+    if (question?.kind === 'removeCli') this.turnCli(question.cliId, false)
+  }
+
   /** The user thought better of it. */
   readonly dismiss = (): void => {
     this.question = undefined
@@ -362,7 +518,13 @@ export class ModelsModel {
     if (question?.kind === 'leave') {
       this.letGo()
       this.form = undefined
+      this.place = undefined
       question.leave()
+    }
+    if (question?.kind === 'removeCli') {
+      const { cliId, isOnItsPage } = question
+      if (isOnItsPage) this.showCli(undefined)
+      this.change(cliId, cli => ({ ...withDefault(cli, undefined), standing: 'removed' }), () => this.options.remote.removeCli(cliId))
     }
     if (question?.kind === 'remove') {
       const { cliId, provider: { id } } = question
@@ -414,9 +576,10 @@ export class ModelsModel {
   private draw(): ModelsView {
     const agents = this.options.agents.getSnapshot()
     return {
-      clis: this.settings?.clis.map(settings => ({ settings, agent: agents.find(({ id }) => id === settings.id) })),
+      clis: this.settings?.clis.filter(({ standing }) => standing !== 'removed').map(settings => ({ settings, agent: agents.find(({ id }) => id === settings.id) })),
+      removed: this.settings?.clis.filter(({ standing }) => standing === 'removed') ?? [],
       isOffline: this.options.link.getSnapshot().state !== 'connected',
-      form: this.form, question: this.question, failure: this.failure,
+      form: this.form, place: this.place, question: this.question, failure: this.failure,
     }
   }
 }

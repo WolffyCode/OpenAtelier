@@ -1,13 +1,15 @@
 /** The page of one CLI: how it does, and its providers. @module */
 import { useCallback, useRef, type MouseEvent } from 'react'
-import { SettingsButton, SettingsHeading, SettingsQuestion, SettingsSwitch, SettingsTextButton } from '@openatelier/settings/client/parts'
+import { SettingsButton, SettingsHeading, SettingsSwitch, SettingsTextButton } from '@openatelier/settings/client/parts'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { wordsOf } from '../rules.ts'
 import type { ProviderModel, ProviderSettings } from '../types.ts'
 import { Framed, type PageProps } from './HomePage.tsx'
-import { cliColor, CliTile, colorStyle, nameOf, ProviderTile, standingOf, StandingLine, Strengths } from './looks.tsx'
-import { accountOf, type Question, type ShownCli } from './models-model.ts'
+import { cliColor, CliTile, colorStyle, ProviderTile } from './looks.tsx'
+import { accountOf, type ShownCli } from './models-model.ts'
 import type { PartProps } from './part-props.ts'
+import { Questions } from './Questions.tsx'
+import { CliActions, nameOf, standingOf, StandingLine, Strengths } from './standing.tsx'
 import { ORDER_ID, type OrderHandle, useOrdering } from './use-ordering.ts'
 import css from './Models.module.css'
 
@@ -134,12 +136,15 @@ function CliNotice({ cli, model, t, signIn }: CliProps) {
   const line = accountOf(cli)?.signIn
   const mend = useCallback((): void => { if (line !== undefined) signIn(line) }, [signIn, line])
   const showInstall = useCallback((): void => { window.open(INSTALL_PAGES[icon], '_blank', 'noreferrer') }, [icon])
-  if (word === 'ready' || word === 'checking' || word === 'noKey') return null
+  const { id } = cli.settings
+  const showPlace = useCallback((): void => { model.showPlace(id) }, [model, id])
+  if (word === 'off' || word === 'ready' || word === 'checking' || word === 'noKey') return null
   return <div className={css.notice} role="status">
     <Icon name="lucide/triangle-alert" size={16} />
     <p>{t(`notice.${word}`)}</p>
     {word === 'signedOut' && line !== undefined && <SettingsButton isSoft onClick={mend}>{t('mend.signIn')}</SettingsButton>}
     {word === 'notInstalled' && INSTALL_PAGES[icon] !== undefined && <SettingsButton onClick={showInstall}>{t('install')}</SettingsButton>}
+    {word === 'notInstalled' && <SettingsButton onClick={showPlace}>{t('place.elsewhere')}</SettingsButton>}
     {word !== 'signedOut' && <SettingsButton isSoft onClick={model.recheck}>{t(word === 'notInstalled' ? 'recheck' : 'retry')}</SettingsButton>}
   </div>
 }
@@ -153,10 +158,12 @@ function CliDetail({ cli, model, t, signIn }: CliProps) {
   const shown = ids.flatMap(id => providers.find(provider => provider.id === id) ?? [])
   const chosen = providers.find(({ id }) => id === defaultProviderId)
   const add = useCallback((): void => { model.showProvider(settings.id) }, [model, settings.id])
+  const showPlace = useCallback((): void => { model.showPlace(settings.id) }, [model, settings.id])
   return <>
-    <section className={css.cliHead} style={colorStyle(cliColor(settings))}>
+    <section className={css.cliHead} data-off={settings.standing === 'off' ? '' : undefined} style={colorStyle(cliColor(settings))}>
       <CliTile cli={settings} />
       <div><h3 title={settings.name}>{settings.name}</h3><StandingLine cli={cli} t={t} /></div>
+      <CliActions isOnItsPage cli={settings} model={model} t={t} />
     </section>
     <CliNotice cli={cli} model={model} t={t} signIn={signIn} />
     <SettingsHeading title={t('providers')} note={chosen === undefined ? t('providers.last') : t('providers.first', { name: nameOf(chosen, t) })}>
@@ -167,23 +174,8 @@ function CliDetail({ cli, model, t, signIn }: CliProps) {
         handle={handle(provider.id)} isDragged={draggedId === provider.id} />)}
       {providers.length === 1 && <li className={css.first}><button type="button" onClick={add}>{t('provider.addFirst')}</button></li>}
     </ul>
+    {settings.place !== undefined && <button type="button" className={css.rare} onClick={showPlace}>{t('place.open', { name: settings.name })}</button>}
   </>
-}
-
-function questionWords(question: Question, t: PartProps['t']) {
-  if (question.kind === 'leave') return { title: t('leave.title'), about: t('leave.about'), stay: t('leave.stay'), go: t('leave.go') }
-  const { name, way } = question.provider
-  return {
-    title: t('remove.title', { name }), about: t(way === 'command' ? 'remove.about.command' : 'remove.about'), stay: t('cancel'), go: t('remove'),
-  }
-}
-
-/** Ask before a provider is removed, or before what was filled in is thrown away. */
-export function Questions({ view: { question }, model, t }: Pick<PartProps, 'view' | 'model' | 't'>) {
-  if (question === undefined) return null
-  const { title, about, stay, go } = questionWords(question, t)
-  return <SettingsQuestion title={title} isDanger cancelLabel={stay} confirmLabel={go}
-    onCancel={model.dismiss} onConfirm={model.confirm}><p>{about}</p></SettingsQuestion>
 }
 
 /**

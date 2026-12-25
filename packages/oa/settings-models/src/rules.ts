@@ -2,7 +2,7 @@
  * What a model provider has to be like, checked by the page as the user types and by the Host before anything is written.
  * @module @openatelier/settings-models/rules
  */
-import type { CliKind, ProviderInput, ProviderIssue, ProviderWay } from './types.ts'
+import type { CliKind, CliPlace, ProviderInput, ProviderIssue, ProviderWay } from './types.ts'
 
 /** The id of the provider every CLI has that runs on its own sign-in. */
 export const OWN_ACCOUNT = 'official'
@@ -148,7 +148,7 @@ function commandIssues({ command, directory }: ProviderInput): ProviderIssue[] {
   return [...pathIssues('command', words === undefined ? undefined : words[0] ?? ''), ...pathIssues('directory', directory.trim())]
 }
 
-function variableIssues({ variables }: ProviderInput): ProviderIssue[] {
+function variableIssues({ variables }: Pick<ProviderInput, 'variables'>): ProviderIssue[] {
   return variables.flatMap(({ name }, index): ProviderIssue[] => {
     const isTaken = variables.findIndex(other => other.name === name) < index
     if (!isVariableName(name)) return [{ field: 'variables', fault: 'malformed', index }]
@@ -196,6 +196,25 @@ export function issuesOf(input: ProviderInput, known: Checking): ProviderIssue[]
   }
   if (way === 'command') issues.push(...commandIssues(input))
   return [...issues, ...variableIssues(input), ...modelIssues(input)]
+}
+
+/** The variable a CLI takes its proxy from. */
+export const PROXY_VARIABLE = 'HTTPS_PROXY'
+const PROXIES: ReadonlySet<string> = new Set(['http:', 'https:'])
+
+/**
+ * Check what is said of where a CLI is, as far as that can be done without looking at the Host.
+ * @param place - as the user filled it in.
+ * @returns what has to be put right; empty when it can be saved.
+ */
+export function placeIssues(place: CliPlace): ProviderIssue[] {
+  const { command, proxy, directory } = place
+  const twice = proxy === '' ? -1 : place.variables.findIndex(({ name }) => name === PROXY_VARIABLE)
+  const isProxy = proxy === '' || URL.canParse(proxy) && PROXIES.has(new URL(proxy).protocol)
+  return [
+    ...command === '' ? [] : pathIssues('command', command.trim()), ...directory === '' ? [] : pathIssues('directory', directory.trim()),
+    ...isProxy ? [] : [{ field: 'proxy', fault: 'malformed' } as const], ...variableIssues(place), ...twice < 0 ? [] : [{ field: 'variables', fault: 'taken', index: twice } as const],
+  ]
 }
 
 /**

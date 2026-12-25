@@ -1,10 +1,12 @@
 /** The first page: one card for each CLI. @module */
 import { useCallback, useState, type ReactNode } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { SettingsFailure, SettingsNotice, SettingsSaid, SettingsSearch, SettingsSpinner } from '@openatelier/settings/client/parts'
-import { cliColor, CliTile, colorStyle, nameOf, StandingLine } from './looks.tsx'
+import { SettingsButton, SettingsFailure, SettingsNotice, SettingsSaid, SettingsSearch, SettingsSpinner, SettingsTextButton } from '@openatelier/settings/client/parts'
+import type { CliSettings } from '../types.ts'
+import { cliColor, CliTile, colorStyle } from './looks.tsx'
 import type { ModelsModel, ModelsView, ShownCli } from './models-model.ts'
 import type { PartProps, Words } from './part-props.ts'
+import { nameOf, StandingLine } from './standing.tsx'
 import css from './Models.module.css'
 
 /** What a page is given besides its slot's props. */
@@ -32,7 +34,7 @@ function StartLines({ cli: { settings: { providers, defaultProviderId } }, t }: 
 function CliCard({ cli, model, t }: { readonly cli: ShownCli } & Pick<PartProps, 'model' | 't'>) {
   const { settings } = cli
   const open = useCallback((): void => { model.showCli(settings.id) }, [model, settings.id])
-  return <li className={css.cliCard} style={colorStyle(cliColor(settings))} data-cli={settings.id}>
+  return <li className={css.cliCard} style={colorStyle(cliColor(settings))} data-cli={settings.id} data-off={settings.standing === 'off' ? '' : undefined}>
     <CliTile cli={settings} />
     <button type="button" title={settings.name} onClick={open}>{settings.name}</button>
     <StandingLine cli={cli} t={t} />
@@ -56,6 +58,22 @@ export function Framed({ view, t, children }: Pick<PartProps, 'view' | 't'> & { 
   </>
 }
 
+function FirstCli({ cli, model, t }: { readonly cli: CliSettings } & Pick<PartProps, 'model' | 't'>) {
+  const add = useCallback((): void => { model.addCli(cli.id) }, [model, cli.id])
+  return <li><button type="button" className={css.firstCli} style={colorStyle(cliColor(cli))} data-cli={cli.id} onClick={add}>
+    <CliTile cli={cli} /><b>{cli.name}</b><span>{t('provider.addNow')}</span>
+  </button></li>
+}
+
+/** There is no CLI: the ones that can be added, right here. */
+function NoClis({ view: { removed }, model, t }: Pick<PartProps, 'view' | 'model' | 't'>) {
+  return <div className={css.empty}>
+    <b>{t('home.empty')}</b><p>{t('home.empty.about')}</p>
+    <ul>{removed.map(cli => <FirstCli key={cli.id} cli={cli} model={model} t={t} />)}</ul>
+    <SettingsTextButton onClick={model.showAdd}>{t('home.all')}</SettingsTextButton>
+  </div>
+}
+
 /**
  * Draw the CLIs.
  * @param props - the view and the model.
@@ -66,8 +84,12 @@ export function HomePage({ useView, model, t }: PageProps) {
   const [query, setQuery] = useState('')
   const wanted = query.trim().toLowerCase()
   const clis = (view.clis ?? []).filter(({ settings }) => settings.name.toLowerCase().includes(wanted))
+  if (view.clis?.length === 0) return <Framed view={view} t={t}><NoClis view={view} model={model} t={t} /></Framed>
   return <Framed view={view} t={t}>
-    <div className={css.top}><SettingsSearch label={t('home.find')} value={query} onChange={setQuery} /></div>
+    <div className={css.top}>
+      <SettingsSearch label={t('home.find')} value={query} onChange={setQuery} /><i />
+      <SettingsButton icon="lucide/plus" onClick={model.showAdd}>{t('add')}</SettingsButton>
+    </div>
     <ul className={css.clis}>{clis.map(cli => <CliCard key={cli.settings.id} cli={cli} model={model} t={t} />)}</ul>
     {clis.length === 0 && <SettingsSaid>{t('home.nothing')}</SettingsSaid>}
   </Framed>

@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { catalogSource } from '../src/client/adapter/catalog.ts'
 
 const source = <T>(value: T) => ({ getSnapshot: () => value })
-const noAgents = { sessions: source(new Map()), agents: source([]) }
+const noAgents = { sessions: source(new Map()), known: source([]) }
 
 it.each(['blank', 'side'])('does not treat children of a filtered %s parent as orphans', (reason) => {
   const parent = { id: 'root', blank: reason === 'blank', origin: reason === 'side' ? 'side' : undefined }
@@ -121,7 +121,7 @@ it('lists an agent\'s Session under the project of its directory, with what it r
     uiSession: { sessionStatus: { ...source(new Map()), readingReady: source(true) } },
     agentSessions: {
       sessions: source(new Map([['in', entry('/repo', ['send', 'rename', 'archive'])], ['out', entry('/elsewhere', ['unarchive'], true)]])),
-      agents: source([{ id: 'main', label: 'Main', embedded: true }, { id: 'other', label: 'Other' }]),
+      known: source([{ id: 'main', label: 'Main', embedded: true }, { id: 'other', label: 'Other' }]),
     },
     canvas: { components: source([]), focused: source(null) },
     slots: { entries: () => [] },
@@ -149,7 +149,7 @@ it('lists the conversations of the workspace for no project under no project, an
     remoteAccess: { source: () => source(true) },
     uiSession: { sessionStatus: { ...source(new Map()), readingReady: source(true) } },
     agentSessions: {
-      sessions: source(new Map([['agent', { agentId: 'other', cwd: unassigned.path, actions: [], archived: false }]])), agents: source([]),
+      sessions: source(new Map([['agent', { agentId: 'other', cwd: unassigned.path, actions: [], archived: false }]])), known: source([]),
     },
     canvas: { components: source([]), focused: source(null) },
     slots: { entries: () => [] },
@@ -179,7 +179,7 @@ it('has an agent\'s Session at the time of its last message, and one opened belo
     workspaces: { list: source({ phase: 'ready', items: [], archivedSessionIds: [], pinnedSessionIds: [] }) },
     remoteAccess: { source: () => source(true) },
     uiSession: { sessionStatus: { ...source(new Map()), readingReady: source(true) } },
-    agentSessions: { sessions: source(new Map([['agent', entry], ['child', { ...entry, updatedAt: 70 }]])), agents: source([]) },
+    agentSessions: { sessions: source(new Map([['agent', entry], ['child', { ...entry, updatedAt: 70 }]])), known: source([]) },
     canvas: { components: source([]), focused: source(null) },
     slots: { entries: () => [] },
     hostStatus: { local: { status: source({ state: 'ready' }) } },

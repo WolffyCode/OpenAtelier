@@ -215,3 +215,40 @@ it('keeps the settings and variables of the own account, and offers all its mode
   idOf(await host.registry.save(CLAUDE, 'official', input({ way: 'own', models: [], variables: [] })))
   expect(host.config('claude').official).toEqual({ position: 2, enabled: true })
 })
+
+it('turns a CLI off and on, which keeps everything configured of it', async () => {
+  const suppliers = [{ id: 'a', label: 'A', baseUrl: 'https://a.example.invalid', credential: 'A', models: [{ id: 'm', label: 'M' }] }]
+  const host = openHost({ codex: { suppliers }, directory: { timeoutMs: 5 } })
+  await host.registry.turnCli('codex', false)
+  expect([(await providersOf(host, 'codex')).standing, host.config('directory')]).toEqual(['off', { timeoutMs: 5, standings: { codex: 'off' } }])
+  await host.registry.turnCli('codex', true)
+  expect([(await providersOf(host, 'codex')).standing, host.config('directory'), host.config('codex')]).toEqual([undefined, { timeoutMs: 5, standings: {} }, { suppliers }])
+})
+
+it('removes a CLI: what runs is stopped, its providers and keys are gone, and it can be taken back empty', async () => {
+  const supplier = (id: string, credential: string) => ({ id, label: id, baseUrl: 'https://a.example.invalid', credential, models: [{ id: 'm', label: 'M' }] })
+  const conversations = [{ id: 'busy', agentId: CLAUDE, status: 'running' }, { id: 'old', agentId: CLAUDE, status: 'idle' }, { id: 'other', agentId: 'codex', status: 'running' }]
+  const host = openHost({
+    claude: { configDirectory: '/c', official: { enabled: true }, suppliers: [supplier('a', 'OWN'), supplier('b', 'SHARED')], defaultSupplier: 'a' },
+    codex: { suppliers: [supplier('c', 'SHARED')] },
+  }, { conversations, tasks: [{ id: 'task', status: 'active' }] })
+  host.keys.set('OWN', 'k').set('SHARED', 'k')
+  expect(await host.registry.removalOf(CLAUDE)).toEqual({ running: 1, conversations: 2, tasks: 0 })
+  await host.registry.removeCli(CLAUDE)
+  expect([host.stopped, host.config('claude'), host.keys.has('OWN'), host.keys.has('SHARED')]).toEqual([['busy'], { configDirectory: '/c' }, false, true])
+  const removed = await providersOf(host, CLAUDE)
+  expect([removed.standing, removed.providers.map(({ id }) => id)]).toEqual(['removed', ['official']])
+  await host.registry.turnCli(CLAUDE, true)
+  expect((await providersOf(host, CLAUDE)).standing).toBeUndefined()
+})
+
+it('removes DeepSeek with its key and pauses the scheduled tasks, which only its conversations have', async () => {
+  const host = openHost({ own: { reasoningEffort: 'max' }, offering: { defaultSupplier: 'gate' }, others: { providers: { gate: { apiKeyEnv: 'GATE' } } } }, {
+    conversations: [{ id: 'busy', agentId: DEEPSEEK, status: 'needs-input' }], tasks: [{ id: 'on', status: 'active' }, { id: 'over', status: 'ended' }],
+  })
+  host.keys.set('GATE', 'k')
+  expect(await host.registry.removalOf(DEEPSEEK)).toEqual({ running: 1, conversations: 1, tasks: 1 })
+  await host.registry.removeCli(DEEPSEEK)
+  expect([host.stopped, [...host.keys.keys()]]).toEqual([['busy', 'on false'], []])
+  expect([host.config('own'), host.config('offering'), host.config('others')]).toEqual([{}, {}, { providers: {} }])
+})

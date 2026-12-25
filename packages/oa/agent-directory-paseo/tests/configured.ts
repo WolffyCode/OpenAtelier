@@ -2,7 +2,7 @@
 import { createVolatile, updateVolatile } from '@deepseek-ai/cosmokit'
 import type { Context } from '@deepseek-ai/cordis'
 import {
-  type Configured, configured, type ConnectionConfig, Connections, type ConnectionsConfig, type OwnAccountConfig,
+  type Configured, configured, type ConnectionConfig, Connections, type ConnectionsConfig, type OwnAccountConfig, type PlaceConfig,
 } from '../src/connections.ts'
 
 /** The parts of a configuration a test writes. */
@@ -10,6 +10,7 @@ export interface Written {
   suppliers?: readonly unknown[]
   official?: OwnAccountConfig
   defaultSupplier?: string
+  place?: PlaceConfig
 }
 
 /** @param written What is configured at first.
@@ -17,8 +18,9 @@ export interface Written {
  */
 export function configuration<Config extends ConnectionConfig>(written: Written = {}) {
   const listeners = new Set<() => void>()
-  const all = ({ suppliers = [], official = {}, defaultSupplier }: Written) => ({
+  const all = ({ suppliers = [], official = {}, defaultSupplier, place = {} }: Written) => ({
     suppliers: createVolatile(suppliers), official: createVolatile(official), defaultSupplier: createVolatile(defaultSupplier),
+    place: createVolatile(place),
   })
   const config = all(written)
   const tell = () => { listeners.forEach((listener) => { listener() }) }
@@ -36,6 +38,7 @@ export function configuration<Config extends ConnectionConfig>(written: Written 
       updateVolatile(config.suppliers, now.suppliers)
       updateVolatile(config.official, now.official)
       updateVolatile(config.defaultSupplier, now.defaultSupplier)
+      updateVolatile(config.place, now.place)
       tell()
     },
     /** A stored key changed. */

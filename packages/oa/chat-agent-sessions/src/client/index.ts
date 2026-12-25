@@ -34,7 +34,7 @@ import { NoticeRow, OpenParent } from './notice/NoticeRow.tsx'
 import { noticeDefinition } from './notice/notice.ts'
 import { AgentRequests, type Asker } from './requests.ts'
 import { scopesOf } from './directory/history.ts'
-import { canGoOnFrom, Continuations } from './directory/origins.ts'
+import { Continuations, takerOf } from './directory/origins.ts'
 import { MessageActions, type MessageActionsInjected } from './history/MessageActions.tsx'
 import { TurnUsage, type TurnUsageInjected } from './history/TurnUsage.tsx'
 import { RewindDialog, type RewindDialogInjected } from './history/RewindDialog.tsx'
@@ -92,12 +92,13 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({ name: 'tool.call.toolview', key: PLAN_CALL, locale: NS }, PlanCall))
   ctx.inject(['remote.oaAgentCatalog', 'remote.oaSessionIndex', 'remote.oaConversation'], (scope) => {
     const hostId = scope.hosts.local
+    const known = createSnapshotStore<readonly AgentEntry[]>([])
     const agents = createSnapshotStore<readonly AgentEntry[]>([])
     let listed: readonly SessionEntry[] = []
     const translate = scope.locale.bind(NS)
     const translateMode = scope.locale.bind(MODES_NS)
     const translateSwitch = scope.locale.bind(SWITCHES_NS)
-    const agentOf = (id: AgentId | undefined): AgentEntry | undefined => agents.getSnapshot().find(agent => agent.id === id)
+    const agentOf = (id: AgentId | undefined): AgentEntry | undefined => known.getSnapshot().find(agent => agent.id === id)
     const nameOf = (id: AgentId): string => agentOf(id)?.label ?? id
     const said = (key: AgentSessionsKey): Error => /* plain-error: Shown to the user as it is. */ new Error(translate(key))
     const askerOf = (id: SessionId): Asker => {
@@ -134,14 +135,14 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     const drafts = new AgentDrafts(
       scope, hostId, sessions, translate, agentOf, option => switchWords(option, translateSwitch)?.label ?? option.name,
     )
-    const continuations = new Continuations({ ctx: scope, hostId, sessions, drafts, translate })
+    const continuations = new Continuations({ ctx: scope, hostId, sessions, drafts, translate, agents })
     // DSH lists and opens the Sessions of the agent it runs itself, and only the catalog says which that is.
     const update = (): void => {
-      const embedded = new Set(agents.getSnapshot().filter(agent => agent.embedded === true).map(agent => agent.id))
-      if (agents.getSnapshot().length > 0) sessions.update(listed.filter(entry => !embedded.has(entry.agentId)))
+      const embedded = new Set(known.getSnapshot().filter(agent => agent.embedded === true).map(agent => agent.id))
+      if (known.getSnapshot().length > 0) sessions.update(listed.filter(entry => !embedded.has(entry.agentId)))
     }
     scope.effect(() => () => { drafts.dispose() }, 'agent-sessions: drafts')
-    const markFacts = { entries: sessions.entries, choices: drafts.choices, agents }
+    const markFacts = { entries: sessions.entries, choices: drafts.choices, agents: known }
     scope.effect(() => provideAgentMark(agentMark(markFacts)), 'agent-sessions: agent marks')
     scope.inject(['changesSources'], (reviewed) => {
       reviewed.effect(() => reviewed.changesSources.register(sessions.changes), 'agent-sessions: changed files')
@@ -280,7 +281,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     }), 'agent-sessions: rewind command')
     scope.effect(() => sessions.commands.register('fork', async (session) => {
       const entry = sessions.entries.getSnapshot().get(session)
-      if (!agents.getSnapshot().some(agent => canGoOnFrom(agent, entry))) throw said('goOn.notNow')
+      if (takerOf(agents.getSnapshot(), entry) === undefined) throw said('goOn.notNow')
       await continuations.goOnFrom(session)
     }), 'agent-sessions: fork command')
     const pickAdded = (): Promise<string | null> => pickFolder({
@@ -305,7 +306,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       name: 'agent catalog', open: signal => scope.remote.oaAgentCatalog.follow({ hostId }, signal),
       keyOf: entry => entry.id, removedKey: id => id,
       changed: (entries) => {
-        agents.set(entries.toSorted((left, right) => left.order - right.order))
+        const inOrder = entries.toSorted((left, right) => left.order - right.order)
+        known.set(inOrder)
+        agents.set(inOrder.filter(({ removed }) => removed !== true))
         update()
       },
     }), 'agent-sessions: catalog')
@@ -337,7 +340,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       return result.value
     }
     scope.provide('agentSessions', {
-      agents, problemOf: agent => problemOf(agent, translate), modeWords: mode => modeWords(mode, translateMode),
+      agents, known,
+      problemOf: agent => problemOf(agent, translate), modeWords: mode => modeWords(mode, translateMode),
       switchWords: option => switchWords(option, translateSwitch),
       sessions: sessions.entries, choices: drafts.choices,
       planReviews: requests.planReviews,

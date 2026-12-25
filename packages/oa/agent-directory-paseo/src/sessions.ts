@@ -29,7 +29,7 @@ import { creationMode, defaultModeId, modeEntries, mostCautiousModeId, settled, 
 import { checkChange, type PaseoOptions } from './options.ts'
 import { chosenIn, chosenModeId, planningOption } from './planning.ts'
 import { newestFailure, systemErrorPrefix } from './rows.ts'
-import { chosenModel, connectionOf, hasOwnSignIn, placesOf, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
+import { chosenModel, connectionOf, currentPlaces, hasOwnSignIn, placesOf, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
 /** Agent metadata of a Session whose first message still has to take an earlier conversation along. */
@@ -202,15 +202,13 @@ function ownChoices(
   }
 }
 
-/** @param supplier Connection of a Session, or undefined for the agent's own account.
+/** @param agent The agent.
+ * @param supplier Connection of a Session, or undefined for its own account.
  * @returns The metadata that remembers it, and where it keeps the Session.
  */
-function supplierMetadata(supplier: PaseoSupplier | undefined): Record<string, JsonValue> {
-  if (!supplier) {
-    return {}
-  }
-  const { id, places } = supplier
-  return { [supplierMetadataKey]: id, ...(places ? { [placesMetadataKey]: { ...places } } : {}) }
+function supplierMetadata(agent: PaseoAgent, supplier: PaseoSupplier | undefined): Record<string, JsonValue> {
+  const places = currentPlaces(agent, supplier)
+  return { ...(supplier ? { [supplierMetadataKey]: supplier.id } : {}), ...(places ? { [placesMetadataKey]: { ...places } } : {}) }
 }
 
 /** @param text An earlier conversation.
@@ -364,7 +362,7 @@ export class PaseoSessions {
         ? { modeId: planningModeId, metadata: {} } : creationMode(this.agent, options.modeId)
       const metadata = {
         ...starting.metadata, ...chosenIn(this.agent, options.modeId),
-        [sessionMetadataKey]: proposedId, ...supplierMetadata(supplier),
+        [sessionMetadataKey]: proposedId, ...supplierMetadata(this.agent, supplier),
         ...launchMetadata({ ...resources.carried, ...ownChoices(input, supplier?.id ?? officialSupplier) }),
         ...(origin ? { [originKey]: true } : {}),
       }
@@ -585,7 +583,7 @@ export class PaseoSessions {
     const { input: { cwd, supplierId = officialSupplier }, proposedId, resources } = request
     const supplier = connectionOf(this.agent, { metadata: { [supplierMetadataKey]: supplierId } })
     const known = await importedAs(guard, this.agent, key)
-    if (known && !isDeepStrictEqual(placesOf(this.agent, known), supplier?.places ?? {})) {
+    if (known && !isDeepStrictEqual(placesOf(this.agent, known), currentPlaces(this.agent, supplier) ?? {})) {
       const reason = 'A conversation with the same id that another model provider keeps is already here, so this one cannot be taken over.'
       throw new ProviderFailure('conflict', 'The daemon has another Session of this id', { reason })
     }
@@ -596,7 +594,7 @@ export class PaseoSessions {
     const modeId = mostCautiousModeId(this.agent)
     const metadata = {
       ...startingIn(modeId), ...chosenIn(this.agent, modeId), [sessionMetadataKey]: proposedId,
-      ...supplierMetadata(supplier), ...launchMetadata({ ...resources.carried, directories: [] }),
+      ...supplierMetadata(this.agent, supplier), ...launchMetadata({ ...resources.carried, directories: [] }),
     }
     await this.admit(guard, supplier, { cwd })
     await this.parts.launches.prepare(guard, { cwd, metadata })

@@ -270,6 +270,12 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     return { view, read, close }
   }
 
+  /** The user turned an agent on or off, removed one or took one back. */
+  standingsChanged(): void {
+    for (const view of this.catalogs.values()) view.feed.changes.publish()
+    this.sessions.changes.publish()
+  }
+
   private embeddedAgents(): ReadonlySet<AgentId> {
     const providers = [...this.registrations.values()].map(({ provider }) => provider)
     return new Set(providers.filter(({ presentation }) => presentation === 'embedded').flatMap(({ agentIds }) => agentIds))
@@ -324,7 +330,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
 
   private registration(row: Binding): Registration | undefined {
     const current = this.registrations.get(row.native.provider)
-    if (!this.roster.offers(row.agentId) || !current || this.offline.has(current) || current.provider.instance !== row.native.instance
+    if (!this.roster.knows(row.agentId) || !current || this.offline.has(current) || current.provider.instance !== row.native.instance
       || !current.provider.agentIds.includes(row.agentId)) return undefined
     return current
   }
@@ -350,6 +356,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     return present(row, hostId, {
       online: !!this.registration(row),
       problem: this.roster.problem(row.agentId, this.agents.has(row.agentId)),
+      actions: row.actions.filter(action => this.roster.allows(row.agentId, action)),
       undelivered: undelivered?.operationId,
       origin: origin && { ref: { hostId, id: origin.id }, ...origin.until === undefined ? {} : { until: origin.until } },
     })
@@ -386,7 +393,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     if (!binding) throw failure('not-found')
     const registration = this.registration(binding)
     if (!registration || !binding.reachable) throw failure('offline')
-    if (action && !binding.actions.includes(action)) throw failure('unsupported')
+    if (action && !(binding.actions.includes(action) && this.roster.allows(binding.agentId, action))) throw failure('unsupported')
     return { binding, provider: registration.provider, signal: registration.lifetime.signal }
   }
 
@@ -575,7 +582,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     return this.operations.admit(signal, () => this.operations.create(input, async () => {
       const { hostId, agentId, key } = input
       const registration = this.agents.get(agentId)
-      if (!registration) throw failure('not-found')
+      if (!registration || !this.roster.offers(agentId)) throw failure('not-found')
       const { signal: lifetime } = registration.lifetime
       const { supplierId } = input
       const listed = await this.importable({ hostId, agentId }, lifetime)
@@ -838,7 +845,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     this.checkQuery(query)
     check(signal)
     const registration = this.agents.get(query.agentId)
-    if (!registration || !this.roster.offers(query.agentId)) throw failure('not-found')
+    if (!registration || !this.roster.serves(query.agentId)) throw failure('not-found')
     const scope = AbortSignal.any([this.scope(signal), registration.lifetime.signal])
     return callProvider(registration.provider.key, operation, this.report, scope, () =>
       call(registration.provider, scope) ?? Promise.reject(failure('unsupported')))

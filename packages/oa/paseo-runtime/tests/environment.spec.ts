@@ -66,7 +66,8 @@ test('only the explicit supervisor executable controls Electron mode', (context)
     DSH_TOKEN: 'fixture', CLAUDE_CONFIG_DIR: 'fixture', ANTHROPIC_API_KEY: 'fixture',
     SSH_AUTH_SOCK: 'fixture', ELECTRON_RUN_AS_NODE: '1',
   })
-  const expected = { ...keep, PASEO_HOME: env.PASEO_HOME }
+  // Commands the user placed come before the ones the daemon would find.
+  const expected = { ...keep, PATH: `${join(env.PASEO_HOME, 'oa-bin')}:${env.PATH}`, PASEO_HOME: env.PASEO_HOME }
   assert.deepEqual(supervisorEnvironment(input, env.PASEO_HOME, 'node'), expected)
   assert.deepEqual(supervisorEnvironment(input, env.PASEO_HOME, 'electron'), { ...expected, ELECTRON_RUN_AS_NODE: '1' })
   assert.throws(() => supervisorEnvironment(input, '', 'node'), /absolute/)

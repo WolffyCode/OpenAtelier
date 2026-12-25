@@ -13,7 +13,7 @@ export function NotConnected({ t }: { readonly t: Words }) {
 function Questions({ view: { question }, model, t }: PartProps) {
   if (question === undefined) return null
   if (question.kind === 'leave') {
-    return <SettingsQuestion title={t('leave.title')} cancelLabel={t('leave.stay')} other={{ label: t('leave.go'), run: model.leave }}
+    return <SettingsQuestion title={t('leave.title')} cancelLabel={t('leave.stay')} other={{ label: t('leave.go'), run: model.leave, isLosing: true }}
       confirmLabel={t('leave.save')} onCancel={model.dismiss} onConfirm={model.saveAndLeave}>
       <p>{t('leave.about')}</p>
     </SettingsQuestion>

@@ -2,7 +2,8 @@
  * Host registration and lifetime of the OpenAtelier agent directory.
  * @module @openatelier/agent-directory
  */
-import type { Context } from '@deepseek-ai/cordis'
+import type { Context, Volatile } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/cordis-plugin-loader'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-workspace'
 import type {} from '@deepseek-ai/dsh-credentials'
@@ -16,8 +17,9 @@ import { Extensions } from './extensions.ts'
 import { IndexStore, writerHandoffMs } from './index-store.ts'
 import { PluginCopies, SkillCopies } from './plugin-copies.ts'
 import { Roles } from './roles.ts'
-import { type AgentConfig, Roster } from './roster.ts'
+import { type AgentConfig, type AgentStanding, Roster } from './roster.ts'
 
+export type { AgentStanding } from './roster.ts'
 export { trackTurn } from './queue.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -40,6 +42,8 @@ export const inject = ['oaHostSource', 'workspaceRegistry', 'typert', 'credentia
 export interface Config {
   /** Agents users can choose, in the order they are listed. An agent no provider registers is listed as not connected. */
   agents: AgentConfig[]
+  /** The agents the user turned off or removed, by id. A change applies at once. */
+  standings: Volatile<Record<string, AgentStanding>>
   /** Time to wait for a provider snapshot or Session identity, in milliseconds. */
   timeoutMs: number
   /** Time to wait for the previous Host to release the index writer lock, in milliseconds. */
@@ -50,12 +54,12 @@ const Agent: z<AgentConfig> = z.object({
   id: z.string().required(),
   label: z.string().required(),
   icon: z.string(),
-  enabled: z.boolean().default(true),
 })
 
 /** Agents of the deployment, and the directory's wait policy in milliseconds. */
-export const Config: z<Config> = z.object({
+export const Config = z.object({
   agents: z.array(Agent).default([]),
+  standings: z.dict(z.union(['off', 'removed'] as const)).default({}).volatile(),
   timeoutMs: z.natural().min(1).default(10_000),
   writerWaitMs: z.natural().default(writerHandoffMs),
 })
@@ -82,7 +86,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   await skillCopies.clean()
   const earlier = new EarlierTexts(join(root, 'oa', 'earlier'))
   const extensions = new Extensions(extensionStore, ctx.credentials, copies, skillCopies, earlier)
-  const host = new DirectoryHost(store, new Roster(config.agents), config.timeoutMs, (error) => {
+  const host = new DirectoryHost(store, new Roster(config.agents, () => config.standings.get()), config.timeoutMs, (error) => {
     ctx.logger.warn('Agent provider operation failed', error)
   }, extensions)
   ctx.effect(() => {
@@ -93,6 +97,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       host.operations.whenDrained(() => { remove({ kind: 'stopped' }) })
     }
   })
+  ctx.on('loader/volatile-update', () => { host.standingsChanged() })
   const catalog = new Catalog(ctx, host)
   const index = new Index(ctx, host)
   const conversation = new Conversations(ctx, host)

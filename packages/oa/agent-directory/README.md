@@ -23,7 +23,7 @@ The Host lists the configured agents, assigns Session references and routes acti
 
 The deployment supplies the local identity through `ctx.oaHostSource`, the workspace registry, the credential store and Typert. Set `OA_DATA_ROOT` to the private desktop root.
 
-`agents` in the configuration names the agents users can choose, in order, each with its id, label and icon. A provider's registration only says which of them it runs: one without a provider is listed as `not-connected`, one with `enabled: false` is not listed, and a registered agent missing from the configuration is ignored. Sessions of an agent that is off or has no provider stay listed and readable from the index, without actions, and `problem` says why.
+`agents` in the configuration names the agents users can choose, in order, each with its id, label and icon. A provider's registration only says which of them it runs: one without a provider is listed as `not-connected`, and a registered agent missing from the configuration is ignored. `standings` says by id which ones the user turned off or removed, and a change of it applies at once: one that is `off` is `unlisted`, so no new Session starts on it while the ones it has go on; one that is `removed` is marked so, and its Sessions can only be read, archived and gone on from with another agent. Sessions of an agent without a provider stay listed and readable from the index, without actions. In both cases `problem` says why.
 
 The Host uses `ctx.oaAgentDirectory` to group the services. Register a provider through `ctx.oaProviderRegistry` with `ctx.effect(() => ctx.oaProviderRegistry.register(provider))`. The embedded view checks ownership through `ctx.oaEmbeddedClaim`.
 

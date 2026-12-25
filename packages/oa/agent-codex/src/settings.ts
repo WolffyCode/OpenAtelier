@@ -1,6 +1,6 @@
 /** The settings a user writes for one connection, as Codex takes them: in the connection's own home, or as overrides. */
 import { misconfigured } from '@openatelier/agent-directory-paseo'
-import { type Fields, fieldsOf } from '@openatelier/agent-directory/parsing'
+import { type Fields, fieldsOf, listOf } from '@openatelier/agent-directory/parsing'
 import { parse } from 'smol-toml'
 import { modeKeys } from './settings-file.ts'
 
@@ -29,6 +29,18 @@ function inline(value: unknown): string {
     return `{${Object.entries(value).map(([key, item]) => `${JSON.stringify(key)}=${inline(item)}`).join(',')}}`
   }
   return typeof value === 'string' ? JSON.stringify(value) : String(value)
+}
+
+/** @param text Settings of Codex, a connection's or the user's own file.
+ * @returns The variables they keep from the commands Codex runs; none for settings that cannot be read, which Codex tells of.
+ */
+export function withheldIn(text: string | undefined): readonly unknown[] {
+  try {
+    return listOf(fieldsOf(settingsIn(text).shell_environment_policy).exclude)
+  } catch {
+    // Codex refuses to start on such a file and says why.
+    return []
+  }
 }
 
 /** The user's own account keeps its home, so its settings only go with the start.

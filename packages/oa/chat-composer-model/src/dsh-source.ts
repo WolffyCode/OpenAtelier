@@ -3,6 +3,7 @@ import { HarnessError, errorMessage } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { PermissionCatalog, PermissionSelection } from '@deepseek-ai/dsh-permission-presets/client'
+import type { ComposerBlock } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-permission-presets/client'
@@ -33,10 +34,11 @@ const DIRECTORY_ABSENT = { id: 'dsh', label: 'DSH', icon: 'bot' }
 export function dshSource(ctx: Context, binding: SessionBinding, lastListed: LastListed): Source {
   const { sessionId, session } = binding
   const surroundings = surroundingsOf(ctx, binding)
-  const { agents, choices, offers } = ctx.agentSessions
+  const { agents, known, choices, offers } = ctx.agentSessions
   const blocks = ctx.conversation.blocks
   const block = blocks.storeFor(sessionId)
   const selecting = { reason: '正在切换模型…' }
+  const nobody: ComposerBlock = { reason: '没有能用的 CLI', acceptsText: true }
   let disposed = false
   function releaseSelection() {
     // Another feature may have replaced our reason while the Host was saving.
@@ -49,7 +51,10 @@ export function dshSource(ctx: Context, binding: SessionBinding, lastListed: Las
   const breakdown = session.projections.faceOf('contextBreakdown')
   const usage = session.projections.faceOf('tokenUsage')
   const stats = session.projections.faceOf('sessionStats')
-  const embedded = () => agents.getSnapshot().find(agent => agent.embedded === true) ?? DIRECTORY_ABSENT
+  const embedded = () => {
+    const entry = agents.getSnapshot().find(agent => agent.embedded === true)
+    return entry ?? (known.getSnapshot().length === 0 ? DIRECTORY_ABSENT : undefined)
+  }
   let presets: PermissionCatalog | undefined
   let presetError: string | null = null
   let refreshed: Routes | undefined
@@ -58,12 +63,31 @@ export function dshSource(ctx: Context, binding: SessionBinding, lastListed: Las
 
   // Bind the sender as well as the toolbar. A choice already made belongs to the user, even if it later stops working.
   function chooseDefault() {
-    if (choices.getSnapshot().has(sessionId) || surroundings.read().phase !== 'draft') return
+    findDefault()
+    // DSH would take a first message no agent was chosen for, though the user removed its agent or turned it off.
+    const isForNobody = isOwnGone() && surroundings.read().phase === 'draft' && !choices.getSnapshot().has(sessionId)
+    if (isForNobody && !block.getSnapshot()) blocks.set(sessionId, nobody)
+    if (!isForNobody && block.getSnapshot() === nobody) blocks.set(sessionId, undefined)
+  }
+
+  function isOwnGone(): boolean {
+    const entry = embedded()
+    return entry === undefined || 'unlisted' in entry && entry.unlisted
+  }
+
+  function findDefault() {
+    if (surroundings.read().phase !== 'draft') return
+    const chosen = choices.getSnapshot().get(sessionId)
+    const isGone = known.getSnapshot().length > 0
+      && !agents.getSnapshot().some(({ id, unlisted }) => id === chosen?.agentId && unlisted !== true)
+    if (chosen !== undefined && !isGone) return
+    if (chosen !== undefined) ctx.agentSessions.choose(sessionId, undefined)
     const state = directory.store.getSnapshot()
     if (state.status === 'idle' || state.status === 'loading' || state.status === 'selecting') return
-    if (usable(embeddedCli(embedded(), refreshed ?? state, lastListed))) return
+    const own = embedded()
+    if (own !== undefined && !isOwnGone() && usable(embeddedCli(own, refreshed ?? state, lastListed))) return
     for (const agent of agents.getSnapshot()) {
-      if (agent.embedded || agent.availability !== 'ready' || !agent.capabilities.includes('create')) continue
+      if (agent.embedded || agent.unlisted || agent.availability !== 'ready' || !agent.capabilities.includes('create')) continue
       // Nobody chose this one, so it is one nothing is known to be wrong with.
       const sound = agent.suppliers.filter(({ status, problem, unlisted }) => status === 'ready' && problem === undefined && !unlisted)
       const cli = agentCli({ ...agent, suppliers: sound }, ctx.agentSessions)
@@ -94,13 +118,16 @@ export function dshSource(ctx: Context, binding: SessionBinding, lastListed: Las
         localized = { ...presets, options }
       }
       const shared = surroundings.read()
-      const own = embeddedCli(embedded(), refreshed ?? state, lastListed, localized)
-      const offered = agents.getSnapshot().map(agent => agent.embedded === true ? own : agentCli(agent, ctx.agentSessions))
-      const clis = offered.length === 0 ? [own] : offered
+      const entry = embedded()
+      const own = entry === undefined ? undefined : embeddedCli(entry, refreshed ?? state, lastListed, localized)
+      const listed = agents.getSnapshot()
+        .map(agent => (agent.embedded === true && own !== undefined ? own : agentCli(agent, ctx.agentSessions)))
+      const clis = own !== undefined && listed.length === 0 ? [own] : listed
+      const offeredOwn = shared.phase === 'draft' && isOwnGone() ? undefined : own
       // It stands until the agent's own conversation takes this one's place, while the first message is on its way too.
       const chosen = choices.getSnapshot().get(sessionId)
       const current = chosen === undefined
-        ? activeChoice(own, state.current, selection?.currentValue)
+        ? activeChoice(offeredOwn, state.current, selection?.currentValue)
         : pickedChoice(chosen, clis.find(cli => cli.id === chosen.agentId))
       const planning = settings.read().isPlanning
       const switches = chosen === undefined ? [] : draftSwitches(
@@ -183,7 +210,7 @@ export function dshSource(ctx: Context, binding: SessionBinding, lastListed: Las
       ctx.agentSessions.lookAgain(sessionId)
     },
     async configure(choice) {
-      if (choice.cliId !== embedded().id) {
+      if (choice.cliId !== embedded()?.id) {
         ctx.agentSessions.choose(sessionId, keepSwitches(choices.getSnapshot().get(sessionId), agentChoiceOf(choice)))
         return
       }

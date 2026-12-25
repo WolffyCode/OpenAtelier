@@ -168,7 +168,8 @@ export class Delegation {
   private async providers(cwd: string) {
     const query = { hostId: this.hostId, cwd }
     const agents = await this.directory.catalog.list(query, this.signal)
-    return Promise.all(agents.filter(entry => isCli(entry.id)).map(async (entry) => {
+    const isOffered = ({ id, unlisted, removed }: AgentEntry): boolean => isCli(id) && unlisted !== true && removed !== true
+    return Promise.all(agents.filter(isOffered).map(async (entry) => {
       if (entry.availability !== 'loading' && entry.login !== 'checking') return entry
       const known = await this.directory.catalog.list({ ...query, agentId: entry.id }, this.signal)
       return known.find(agent => agent.id === entry.id) ?? entry

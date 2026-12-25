@@ -50,8 +50,13 @@ export interface WaitingPlan {
 
 /** `ctx.agentSessions`. */
 export interface AgentSessionsService {
-  /** Every agent the Host offers, in its order. Empty until the directory answered, and without a directory. */
+  /** Every agent that is there, in the Host's order; one that is `unlisted` is not to be offered. Empty while {@link known} is. */
   readonly agents: HostObservable<readonly AgentEntry[]>
+  /**
+   * The same with the ones the user removed, to name and draw the agents of earlier conversations. Empty until the directory
+   * answered, and without a directory.
+   */
+  readonly known: HostObservable<readonly AgentEntry[]>
   /**
    * Say why an agent cannot start a conversation now.
    * @param agent - one of {@link agents}.

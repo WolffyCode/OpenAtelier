@@ -49,7 +49,7 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
   const membership = new Map<Id, ProjectId>()
   const projectAt = new Map<string, ProjectId>()
   const agentSessions = ctx.agentSessions.sessions.getSnapshot()
-  const agents = ctx.agentSessions.agents.getSnapshot()
+  const agents = ctx.agentSessions.known.getSnapshot()
   const embeddedAgent = agents.find(agent => agent.embedded === true)
   // The workspace for no project is no project: its conversations are listed under 「对话」, in every tree.
   const projects = workspaces.items.filter(workspace => !isUnassignedWorkspace(workspace)).map((workspace) => {
@@ -216,7 +216,7 @@ export function catalogSource(ctx: Context): Source<Catalog> {
   const sources = [
     ctx.sessions.list, ctx.workspaces.list, ctx.uiSession.sessionStatus, ctx.uiSession.sessionStatus.readingReady,
     ctx.canvas.components,
-    ctx.canvas.focused, ctx.hostStatus.local.status, ctx.agentSessions.sessions, ctx.agentSessions.agents,
+    ctx.canvas.focused, ctx.hostStatus.local.status, ctx.agentSessions.sessions, ctx.agentSessions.known,
   ]
   let stops: (() => void)[] = []
   return {

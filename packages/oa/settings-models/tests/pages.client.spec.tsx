@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 /** The pages as the user has them: what they show of each CLI, what a press asks of the Host, and what is asked first. */
 import { EditorView } from '@codemirror/view'
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentEntry, SupplierEntry } from '@openatelier/agent-contracts/public'
 import type { HostId, HostLinkStatus } from '@openatelier/hosts/client/contract'
 import { PluginIconRegistry } from '@openatelier/ui-brand/client/plugin-icons'
@@ -51,6 +53,9 @@ async function openPages(clis: readonly CliSettings[] = [deepseek, claude()], ag
     checkAddress: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: AddressCheck }> => Promise.resolve({ ok: true, value: { kind: 'reached', milliseconds: 7 } })),
     listModels: vi.fn((..._asked: unknown[]) => Promise.resolve({ ok: true as const, value: { ids: ['glm-5.4', 'glm-new'] } })),
     removeProvider: vi.fn(done), order: vi.fn(done), turn: vi.fn(done), setDefault: vi.fn(done),
+    turnCli: vi.fn(done), removeCli: vi.fn(done),
+    removalOf: vi.fn((..._asked: unknown[]) => Promise.resolve({ ok: true as const, value: { running: 1, conversations: 23, tasks: 0 } })),
+    savePlace: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: SaveResult }> => Promise.resolve({ ok: true, value: { kind: 'saved', id: 'x' } })),
   }
   vi.spyOn(remote, '$mount').mockResolvedValue(() => Promise.resolve())
   remote.provideNamespaces({ oaModels: {
@@ -77,18 +82,24 @@ async function openPages(clis: readonly CliSettings[] = [deepseek, claude()], ag
   const refresh = vi.fn(() => Promise.resolve())
   ctx.provide('pluginIcons', new PluginIconRegistry())
   const told = createSnapshotStore(agents)
-  ctx.provide('agentSessions', { agents: told, refresh } as never)
+  const entries = createSnapshotStore<ReadonlyMap<string, unknown>>(new Map())
+  ctx.provide('agentSessions', { agents: told, refresh, sessions: entries } as never)
+  const block = createSnapshotStore<unknown>(undefined)
+  ctx.provide('conversation', { blocks: { set: (_id: string, next: unknown) => { block.set(next) }, storeFor: () => block } } as never)
   ctx.provide('hosts', { local: 'host' } as never)
   ctx.provide('hostStatus', { local: { status: link, reconnect: () => {} }, of: () => undefined } as never)
   ctx.provide('settingsPanel', panel as never)
   ctx.provide('terminal', { open: openTerminal } as never)
-  await runtime.declare({ 'oa.settings.page': { kind: 'keyed', scope: 'root' }, 'oa.settings.foot': { kind: 'keyed', scope: 'root' } })
+  await runtime.declare({
+    'oa.settings.page': { kind: 'keyed', scope: 'root' }, 'oa.settings.foot': { kind: 'keyed', scope: 'root' },
+    'conversation.input.dock': { kind: 'list', scope: 'session' },
+  })
   await runtime.mount(settingsModels)
   await waitFor(() => { expect(pages.size).toBeGreaterThan(0) })
   return {
     ...asked, ...panel, pages, link, tell,
     hear: (next: readonly AgentEntry[]) => { act(() => { told.set(next) }) },
-    openTerminal, refresh, leave: () => ask,
+    openTerminal, refresh, entries, block, runtime, leave: () => ask,
     show: (page: string) => {
       runtime.renderSlot('oa.settings.page', { hostId: 'host' as HostId, close: () => {} }, { entryKey: page })
       if (page.split('.').length > 2) runtime.renderSlot('oa.settings.foot', {}, { entryKey: page })
@@ -114,7 +125,7 @@ it('lists each CLI with how it does and what a new conversation starts on, and f
 it('lists a page for each CLI and provider, and takes it away with the provider', async () => {
   const { pages, tell } = await openPages([claude()])
   expect([...pages].map(([id, label]) => [id, label()])).toEqual([
-    ['models.claude-code', 'Claude'], ['models.claude-code.new', 'Add provider'], ['models.claude-code.official', 'Own account'],
+    ['models.add', 'Add CLI'], ['models.claude-code', 'Claude'], ['models.claude-code.new', 'Add provider'], ['models.claude-code.official', 'Own account'],
     ['models.claude-code.relay', 'relay'], ['models.claude-code.spare', 'spare'],
   ])
   tell([claude({ providers: [own, provider('relay', { name: 'Renamed' })] })])
@@ -311,7 +322,7 @@ it('tests the address alone, and forgets the answer once it is changed', async (
   type('Address', 'https://ai.example')
   press('Test the address')
   expect(await screen.findByText('It answers, in 7 ms. Only the address was tested, not the key or a model')).toBeTruthy()
-  expect(checkAddress).toHaveBeenCalledWith('host', 'https://ai.example')
+  expect(checkAddress).toHaveBeenCalledWith('host', 'claude-code', 'https://ai.example')
   type('Address', 'https://ai.example/v2')
   expect(screen.queryByText(/It answers/)).toBeNull()
 })
@@ -361,4 +372,114 @@ it('takes what is changed in the settings file into the fields above it, and sav
   expect(document.body.textContent).toContain('Line 2: webSearch is not known to it and does nothing')
   press('Save')
   expect(save.mock.lastCall?.[3]).toMatchObject({ address: 'https://again.example.invalid', key: { kind: 'keep' }, more: '{"webSearch":true,"hooks":{"x":"echo"}}' })
+})
+
+const place = { command: '', proxy: '', directory: '', variables: [], found: '/bin/claude' }
+
+it('turns a CLI off and on, dims it, and asks before it is removed, telling what that does', async () => {
+  const { show, turnCli, removeCli, removalOf, open } = await openPages([deepseek, claude({ place: { ...place, proxy: 'http://127.0.0.1:7890' } })])
+  show('models.claude-code')
+  press('Turn Claude off')
+  expect(turnCli).toHaveBeenLastCalledWith('host', 'claude-code', false)
+  expect(document.querySelector('[data-state="off"]')).not.toBeNull()
+  press('Turn Claude on')
+  expect(turnCli).toHaveBeenLastCalledWith('host', 'claude-code', true)
+  press('Remove Claude')
+  expect(removalOf).toHaveBeenCalledWith('host', 'claude-code')
+  const asked = await screen.findByRole('alertdialog', { name: 'Remove Claude?' })
+  await within(asked).findByText(/Earlier conversations: 23/u)
+  expect([...asked.querySelectorAll('li')].map(line => line.textContent)).toEqual([
+    'Providers: Own account, relay, spare', 'Stored keys: relay, spare', 'What is filled in under “Location and proxy”',
+    'Conversations running now: 1. They are stopped first',
+    'Earlier conversations: 23. They can be read but not continued, until it is added again with a provider',
+    'New conversations no longer list it and start on DeepSeek',
+    'What was said in the conversations', 'The Claude on your computer, its sign-in and its settings',
+  ])
+  press('Only turn off', asked)
+  expect(removeCli).not.toHaveBeenCalled()
+  expect(turnCli).toHaveBeenLastCalledWith('host', 'claude-code', false)
+  press('Remove Claude')
+  press('Remove', await screen.findByRole('alertdialog'))
+  expect(removeCli).toHaveBeenCalledWith('host', 'claude-code')
+  expect(open).toHaveBeenLastCalledWith('models')
+})
+
+it('adds a removed CLI again, and lists the ones that cannot be added yet without a way to press them', async () => {
+  const { show, turnCli, open } = await openPages([deepseek, claude({ standing: 'removed' })])
+  show('models.add')
+  expect([...document.querySelectorAll('h3')].map(title => title.textContent)).toEqual(['Can be added', 'Added', 'Not supported yet'])
+  const unsupported = [...document.querySelectorAll('[data-unsupported]')]
+  expect(unsupported).toHaveLength(45)
+  expect(unsupported.some(entry => entry.querySelector('button, [tabindex]') !== null)).toBe(false)
+  type('Find a CLI', 'gemini')
+  expect(document.querySelectorAll('[data-unsupported]')).toHaveLength(1)
+  type('Find a CLI', 'no such one')
+  screen.getByText('“no such one” is not in the list')
+  type('Find a CLI', '')
+  press('Add Claude')
+  expect(turnCli).toHaveBeenCalledWith('host', 'claude-code', true)
+  expect(open).toHaveBeenLastCalledWith('models.claude-code')
+})
+
+it('goes to another command of a CLI from the page CLIs are added on', async () => {
+  const { show, open } = await openPages()
+  show('models.add')
+  press('Claude')
+  expect(open).toHaveBeenLastCalledWith('models.claude-code.new')
+  show('models.claude-code.new')
+  expect(screen.getByRole('radio', { name: /Start Claude by another command/u }).getAttribute('aria-checked')).toBe('true')
+})
+
+it('offers the CLIs to add while there is none', async () => {
+  const { show, turnCli } = await openPages([{ ...deepseek, standing: 'removed' }, claude({ standing: 'removed' })])
+  show('models')
+  screen.getByText('No CLI yet')
+  expect(screen.queryByRole('textbox')).toBeNull()
+  press(/^Claude/u)
+  expect(turnCli).toHaveBeenCalledWith('host', 'claude-code', true)
+})
+
+it('saves where a CLI is: only what is turned on, and says at the field what is wrong', async () => {
+  const { show, savePlace, open } = await openPages([claude({ place })], [agent({ version: '2.1.360' })])
+  show('models.claude-code.place')
+  screen.getByText('Version 2.1.360')
+  screen.getByText('/bin/claude')
+  const turnOn = (name: string) => { fireEvent.click(screen.getByRole('switch', { name })) }
+  turnOn('It needs a proxy')
+  type('Proxy address', 'localhost')
+  press('Save')
+  expect(screen.getByRole('alert').textContent).toMatch(/has to begin with http/u)
+  expect(savePlace).not.toHaveBeenCalled()
+  type('Proxy address', 'http://127.0.0.1:7890')
+  turnOn('It is installed somewhere else')
+  type('Where it is', '/opt/claude')
+  turnOn('It is installed somewhere else')
+  savePlace.mockResolvedValueOnce({ ok: true, value: { kind: 'refused', issues: [{ field: 'proxy', fault: 'malformed' }] } })
+  press('Save')
+  await screen.findByRole('alert')
+  type('Proxy address', 'http://127.0.0.1:7891')
+  press('Save')
+  await waitFor(() => { expect(open).toHaveBeenLastCalledWith('models.claude-code') })
+  expect(savePlace).toHaveBeenLastCalledWith('host', 'claude-code', { command: '', proxy: 'http://127.0.0.1:7891', directory: '', variables: [] })
+})
+
+it('locks a conversation while its CLI is removed, and no other', async () => {
+  const { runtime, entries, block, tell } = await openPages([deepseek, claude({ standing: 'removed' })])
+  const id = brandString<SessionId>('s')
+  await runtime.sessions.add({ id })
+  const reference = runtime.sessions.retain(id)
+  onTestFinished(() => { cleanup(); reference.release() })
+  await reference.ready
+  runtime.renderSlot('conversation.input.dock', {} as never, { session: reference })
+  // One the directory does not hold is DeepSeek's.
+  expect(block.getSnapshot()).toBeUndefined()
+  act(() => { entries.set(new Map([['s', { agentId: 'claude-code' }]])) })
+  expect(block.getSnapshot()).toEqual({ reason: 'Claude was removed, so this conversation can only be read' })
+  tell([deepseek, claude()])
+  await waitFor(() => { expect(block.getSnapshot()).toBeUndefined() })
+  act(() => { entries.set(new Map()) })
+  tell([{ ...deepseek, standing: 'removed' }, claude()])
+  await waitFor(() => { expect(block.getSnapshot()).toEqual({ reason: 'DeepSeek was removed, so this conversation can only be read' }) })
+  await runtime.sessions.updateSessionSnapshot(id, (draft) => { draft.blank = true })
+  expect(block.getSnapshot()).toBeUndefined()
 })

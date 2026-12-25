@@ -33,6 +33,12 @@ export interface Runtime<Client> extends ActivitySource {
    */
   claim(): void
   /**
+   * Say where a command is that the daemon starts agents with; it holds from the next start of one on.
+   * @param name - what the daemon calls it, such as `claude`.
+   * @param path - its absolute path; undefined to have the daemon look for it itself.
+   */
+  placeCommand(name: string, path: string | undefined): void
+  /**
    * Take a lease on the running daemon, starting one if none runs.
    * @param signal - gives up waiting for it.
    * @returns the lease, to be released; rejects when the daemon is replaced or put away meanwhile.
@@ -134,6 +140,10 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
 
   claim() {
     this.isClaimed = true
+  }
+
+  placeCommand(name: string, path: string | undefined) {
+    this.instance.placeCommand(name, path)
   }
 
   private publish(health: Health) {

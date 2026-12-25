@@ -83,6 +83,17 @@ export interface ProviderSettings {
   readonly fault?: string
 }
 
+/** Where a CLI is on the Host and what it starts with, for every provider of it. */
+export interface CliPlace {
+  /** Path of its command; empty while it is looked for. */
+  readonly command: string
+  /** Empty for none. */
+  readonly proxy: string
+  /** Its other settings folder; empty for its usual one. Only Claude has another. */
+  readonly directory: string
+  readonly variables: readonly ProviderVariable[]
+}
+
 /** What the page shows of one CLI's settings. Whether it runs and is signed in is the agent directory's to say. */
 export interface CliSettings {
   /** The id the agent directory lists it under. */
@@ -90,10 +101,30 @@ export interface CliSettings {
   readonly name: string
   readonly icon?: string
   readonly kind: CliKind
+  /** Absent for DeepSeek's agent, which comes with the application. */
+  readonly place?: CliPlace & {
+    /** Where its command is found without being told; absent when it is not. */
+    readonly found?: string
+  }
+  /** Absent for one that is offered. */
+  readonly standing?: CliStanding
   /** In the order conversations list them. */
   readonly providers: readonly ProviderSettings[]
   /** The provider new conversations start on; the one used last when absent. */
   readonly defaultProviderId?: string
+}
+
+/** What the user did with a CLI: turned off, new conversations are not offered it; removed, its old ones can only be read. */
+export type CliStanding = 'off' | 'removed'
+
+/** What removing a CLI does besides forgetting its providers. */
+export interface RemovalEffects {
+  /** Conversations that run now and are stopped. */
+  readonly running: number
+  /** Conversations that can only be read from then on. */
+  readonly conversations: number
+  /** Scheduled tasks that are paused. */
+  readonly tasks: number
 }
 
 /** Everything the page shows. */
@@ -110,7 +141,7 @@ export interface ProviderInput extends Omit<ProviderSettings, 'id' | 'key' | 'is
 }
 
 /** A field of a provider that cannot be saved as it is. */
-export type ProviderField = 'name' | 'address' | 'key' | 'command' | 'directory' | 'variables' | 'models' | 'model-id' | 'context' | 'file'
+export type ProviderField = 'proxy' | 'name' | 'address' | 'key' | 'command' | 'directory' | 'variables' | 'models' | 'model-id' | 'context' | 'file'
 
 /** Why it cannot. */
 export type ProviderFault = 'missing' | 'malformed' | 'taken' | 'not-found' | 'secret'

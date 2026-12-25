@@ -1,10 +1,10 @@
 /** The providers of Claude Code and Codex, which their own plugins keep as `suppliers`, `official` and `defaultSupplier`. */
-import type { ConnectionVariable, OwnAccountConfig } from '@openatelier/agent-directory-paseo'
+import type { ConnectionVariable, OwnAccountConfig, PlaceConfig } from '@openatelier/agent-directory-paseo'
 import type { SupplierConfig } from '@openatelier/agent-claude'
 import { keyVariables } from '@openatelier/agent-claude/settings-file'
 import { fieldsOfMore, isFields, moreOf, withoutSecrets } from '../more.ts'
-import { inOrder, isSecretName, lineOf, OWN_ACCOUNT, wordsOf } from '../rules.ts'
-import type { CliKind, ProviderInput, ProviderModel, ProviderSettings, ProviderVariable } from '../types.ts'
+import { inOrder, isSecretName, lineOf, OWN_ACCOUNT, PROXY_VARIABLE, wordsOf } from '../rules.ts'
+import type { CliKind, CliPlace, ProviderInput, ProviderModel, ProviderSettings, ProviderVariable } from '../types.ts'
 import { type CliProviders, newId, type ProviderList, sorted } from './cli.ts'
 import type { Keys } from './keys.ts'
 import type { Row, RowConfig } from './rows.ts'
@@ -14,6 +14,12 @@ type Written = Partial<SupplierConfig>
 type WrittenModel = SupplierConfig['models'][number]
 
 const KEEP = { kind: 'keep' } as const
+/** An address may have the password of the proxy in it. */
+const PASSWORD_IN_ADDRESS = /:\/\/[^/@]*:[^/@]+@/
+
+function placeIn({ place }: RowConfig): PlaceConfig {
+  return place ?? {}
+}
 
 function suppliersIn({ suppliers }: RowConfig): Written[] {
   return (suppliers ?? []) as Written[]
@@ -125,6 +131,42 @@ export class PaseoCliProviders implements CliProviders {
     await this.keys.forget(namesIn(removed))
   }
 
+  /** Where the CLI is, with the proxy told apart from the other variables. */
+  readonly place = {
+    read: async (): Promise<CliPlace> => {
+      const { command = '', directory = '', environment } = placeIn(this.row.read())
+      const variables = await this.shownVariables(environment)
+      return {
+        command, directory, proxy: variables.find(({ name }) => name === PROXY_VARIABLE)?.value ?? '',
+        variables: variables.filter(({ name }) => name !== PROXY_VARIABLE),
+      }
+    },
+    proxy: async (): Promise<string | undefined> => {
+      const written = placeIn(this.row.read()).environment?.find(({ name }) => name === PROXY_VARIABLE)
+      return written?.credential === undefined ? written?.value : this.keys.read(written.credential)
+    },
+    save: async ({ command, directory, proxy, variables }: CliPlace): Promise<void> => {
+      const before = placeIn(this.row.read())
+      const shown = (await this.shownVariables(before.environment)).find(({ name }) => name === PROXY_VARIABLE)
+      const typed: ProviderVariable = { name: PROXY_VARIABLE, value: proxy.trim(), isStored: false }
+      const kept = shown?.value === proxy ? shown : typed
+      const all = [...proxy === '' ? [] : [kept], ...variables]
+      const environment = await this.storeVariables(before.environment, all, `${this.kind} place`)
+      const place: PlaceConfig = {
+        ...command.trim() === '' ? {} : { command: command.trim() }, ...directory.trim() === '' ? {} : { directory: directory.trim() },
+        ...environment.length === 0 ? {} : { environment },
+      }
+      await this.row.write(({ place: _before, ...config }) => ({ ...config, ...Object.keys(place).length === 0 ? {} : { place } }))
+      await this.keys.forget(namesIn(before))
+    },
+  }
+
+  async clear(): Promise<void> {
+    const names = this.keyNames()
+    await this.row.write(({ suppliers: _suppliers, official: _official, defaultSupplier: _default, place: _place, ...config }) => config)
+    await this.keys.forget(names)
+  }
+
   async order(ids: readonly string[]): Promise<void> {
     await this.row.write(config => ({
       ...config, suppliers: sorted(suppliersIn(config), ids, ({ id }) => id),
@@ -151,7 +193,7 @@ export class PaseoCliProviders implements CliProviders {
 
   keyNames(): readonly string[] {
     const config = this.row.read()
-    return [officialIn(config), ...suppliersIn(config)].flatMap(namesIn)
+    return [placeIn(config), officialIn(config), ...suppliersIn(config)].flatMap(namesIn)
   }
 
   private async ownAccount({ enabled = false, models = [], environment, settings }: OwnAccountConfig): Promise<ProviderSettings> {
@@ -214,7 +256,7 @@ export class PaseoCliProviders implements CliProviders {
     return Promise.all(variables.map(async ({ name, value, isStored }) => {
       const stored = known.find(variable => variable.name === name)?.credential
       if (isStored && stored !== undefined) return { name, credential: stored }
-      if (!isSecretName(name)) return { name, value }
+      if (!isSecretName(name) && !PASSWORD_IN_ADDRESS.test(value)) return { name, value }
       const credential = await this.keys.keep(stored, value === '' ? KEEP : { kind: 'set', value }, `${owner} ${name}`)
       return credential === undefined ? { name, value } : { name, credential }
     }))

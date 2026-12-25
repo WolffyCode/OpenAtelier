@@ -33,27 +33,6 @@
   flex: 0 1 300px;
 }
 
-/* The tile of a CLI or a provider. */
-.tile {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 13px;
-  background: radial-gradient(70% 60% at 50% 30%, color-mix(in srgb, var(--models-color) 16%, transparent), transparent), var(--dsw-alias-bg-layer-1);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--models-color) 38%, transparent), 0 6px 14px -6px rgb(0 0 0 / 60%);
-  color: var(--models-color);
-  font-weight: 650;
-  font-size: calc(17px + var(--oa-shell-font-delta));
-}
-
-.tile[data-size="small"] {
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
-}
-
 /* The state of a CLI. */
 .standing {
   display: flex;
@@ -177,7 +156,7 @@
   background: radial-gradient(60% 190% at 4% 0, color-mix(in srgb, var(--models-color) 24%, transparent), transparent), var(--oa-bg-group);
 }
 
-.cliHead > div {
+.cliHead > div:not(.actions) {
   flex: 1;
   min-width: 0;
 }
@@ -1309,4 +1288,301 @@
 
 .file > footer > button {
   flex: none;
+}
+
+/* What can be done with a whole CLI. */
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.actions > button {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent);
+  color: var(--dsw-alias-label-secondary);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  white-space: nowrap;
+}
+
+.actions > button[data-on] {
+  background: var(--oa-accent-soft);
+  color: var(--dsw-alias-link);
+}
+
+.actions > button[data-remove] {
+  color: var(--oa-danger-soft-fg);
+}
+
+:is(.cliHead, .entry)[data-off] > span:first-child,
+.cliCard[data-off] > :is(span, button),
+.entry[data-off] > div > b {
+  opacity: .45;
+}
+
+.page .rare {
+  margin: 14px 0 0 2px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
+}
+
+.top > i {
+  flex: 1;
+}
+
+/* No CLI, or none by that name. */
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 84px 0 40px;
+  text-align: center;
+}
+
+.empty > p,
+.empty > svg {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.empty > b {
+  font-weight: 600;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+}
+
+.page .empty > ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  margin: 22px 0 18px;
+}
+
+.firstCli {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: 150px;
+  padding: 20px 12px 16px;
+  border-radius: 16px;
+  background: radial-gradient(110% 70% at 0 0, color-mix(in srgb, var(--models-color) 17%, transparent), transparent), var(--oa-bg-group);
+}
+
+.firstCli > b {
+  font-weight: 600;
+  font-size: calc(15px + var(--oa-shell-font-delta));
+}
+
+.firstCli > span:last-child {
+  padding: 4px 14px;
+  border-radius: 8px;
+  background: var(--oa-accent-soft);
+  color: var(--dsw-alias-link);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+}
+
+/* The page a CLI is added on. */
+.find {
+  display: grid;
+  margin: 0 0 12px;
+}
+
+.page .hint button {
+  font-size: inherit;
+}
+
+.entries {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px 12px;
+}
+
+/* What is said of a list belongs to its heading. */
+.page section > .hint {
+  margin: -6px 0 12px;
+}
+
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: var(--oa-bg-group);
+}
+
+.entry > div:not(.actions) {
+  flex: 1;
+  min-width: 0;
+}
+
+.entry > div > :is(b, small) {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.entry b {
+  font-weight: 600;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
+}
+
+.entry small {
+  color: var(--dsw-alias-label-secondary);
+  font-size: calc(12.5px + var(--oa-shell-font-delta));
+  line-height: calc(19px + var(--oa-shell-font-delta));
+}
+
+.entry .actions {
+  gap: 4px;
+}
+
+.entry .actions > button {
+  padding: 0 8px;
+  font-size: calc(12.5px + var(--oa-shell-font-delta));
+}
+
+.entry[data-unsupported] {
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--oa-bg-group) 55%, transparent);
+}
+
+.entry[data-unsupported] > span:first-child {
+  opacity: .55;
+  filter: saturate(.35);
+}
+
+.entry[data-unsupported] b {
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 500;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+}
+
+.entry[data-unsupported] small {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(17px + var(--oa-shell-font-delta));
+}
+
+.entry[data-unsupported] > span:last-child {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid var(--oa-border);
+  border-radius: 6px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: calc(11.5px + var(--oa-shell-font-delta));
+  line-height: calc(19px + var(--oa-shell-font-delta));
+  white-space: nowrap;
+}
+
+/* Where a CLI is: a question a row, with its field under it once it is turned on. */
+.page .place {
+  margin-top: 14px;
+  border: 1px solid var(--oa-border);
+  border-radius: 12px;
+  background: var(--oa-bg-group);
+}
+
+.place > li:not(:first-child) {
+  border-top: 1px solid var(--oa-border);
+}
+
+.place header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 13px 16px;
+}
+
+.place header > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.place h4 {
+  font-weight: 500;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(21px + var(--oa-shell-font-delta));
+}
+
+.place header p {
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+  color: var(--dsw-alias-label-secondary);
+  line-height: calc(22px + var(--oa-shell-font-delta));
+}
+
+.place header code {
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  font-family: var(--ds-font-family-code);
+}
+
+.place > li > div {
+  padding: 2px 16px 18px;
+}
+
+.foot > small {
+  color: var(--dsw-alias-label-secondary);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+}
+
+/* What removing a CLI does. */
+.removal h3 {
+  margin: 16px 0 4px;
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 500;
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
+}
+
+.removal > [data-tone="bad"] h3 {
+  color: var(--oa-danger-soft-fg);
+}
+
+.removal > [data-tone="warn"] h3 {
+  color: var(--oa-attention-fg);
+}
+
+.removal ul {
+  margin: 0;
+  padding: 0 0 0 18px;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+  line-height: calc(22px + var(--oa-shell-font-delta));
+  list-style: disc;
+}
+
+.removal li {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+.removal li::marker {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .actions > button:hover {
+    background: color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent);
+    color: var(--dsw-alias-label-primary);
+  }
+
+  .actions > button[data-remove]:hover {
+    background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 16%, transparent);
+    color: var(--oa-danger-soft-fg);
+  }
+
+  .page .rare:hover {
+    color: var(--dsw-alias-label-primary);
+    text-decoration: underline;
+  }
+
+  .firstCli:hover {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--models-color) 45%, transparent);
+  }
 }

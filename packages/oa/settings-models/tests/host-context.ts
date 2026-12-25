@@ -8,7 +8,7 @@ import type { ModelsSettings, ProviderInput } from '../src/types.ts'
 /** The packages whose rows are read and written. */
 export const ROWS = {
   own: '@deepseek-ai/dsh-llm-deepseek-api-key', others: '@deepseek-ai/dsh-llm-pi-ai', offering: '@openatelier/agent-directory-builtin',
-  claude: '@openatelier/agent-claude', codex: '@openatelier/agent-codex',
+  claude: '@openatelier/agent-claude', codex: '@openatelier/agent-codex', directory: '@openatelier/agent-directory',
 } as const
 
 /** The only Host there is. */
@@ -20,11 +20,22 @@ const ownDefaults = {
   apiKeyEnv: 'DEEPSEEK_API_KEY',
 }
 
+/** What stands outside the settings. */
+interface Elsewhere {
+  readonly conversations: readonly { readonly id: string; readonly agentId: string; readonly status: string }[]
+  readonly tasks: readonly { readonly id: string; readonly status: string }[]
+}
+
 /**
  * @param written - what is configured at first, by the name of the row.
+ * @param there - conversations and scheduled tasks.
  * @returns the registry over it, and what it wrote.
  */
-export function openHost(written: Partial<Record<keyof typeof ROWS, Record<string, unknown>>> = {}) {
+export function openHost(
+  written: Partial<Record<keyof typeof ROWS, Record<string, unknown>>> = {}, there: Partial<Elsewhere> = {},
+) {
+  const { conversations = [], tasks = [] } = there
+  const stopped: string[] = []
   const configs = new Map(Object.entries(ROWS).map(([name, plugin]) => (
     [plugin as string, structuredClone(written[name as keyof typeof ROWS] ?? {})]
   )))
@@ -73,6 +84,17 @@ export function openHost(written: Partial<Record<keyof typeof ROWS, Record<strin
         reasoning: { efforts: efforts[id === 'deepseek-official' ? 'own' : 'others'].map(effort => ({ id: effort })) },
       }),
     },
+    oaHostSource: { local: () => ({ id: hostId }) },
+    oaAgentDirectory: {
+      index: { list: ({ agentId }: { agentId: string }) => Promise.resolve(conversations.filter(entry => entry.agentId === agentId)
+        .map(({ id, status }) => ({ ref: { hostId, id }, status }))) },
+      conversation: { cancel: ({ id }: { id: string }) => { stopped.push(id); return Promise.resolve() } },
+    },
+    sessionController: { cancel: ({ sessionId }: { sessionId: string }) => { stopped.push(sessionId); return Promise.resolve() } },
+    schedule: {
+      catalog: () => Promise.resolve(tasks),
+      edit: ({ id, patch }: { id: string; patch: { active: boolean } }) => { stopped.push(`${id} ${String(patch.active)}`); return Promise.resolve() },
+    },
     logger: { warn: () => {} },
     on: (event: string, listener: () => void) => {
       const known = listeners.get(event) ?? new Set()
@@ -82,7 +104,7 @@ export function openHost(written: Partial<Record<keyof typeof ROWS, Record<strin
   } as never
   const registry = new CliRegistry(ctx)
   return {
-    registry, keys, emit,
+    registry, keys, emit, stopped,
     config: (name: keyof typeof ROWS) => configs.get(ROWS[name]) ?? {},
     /** @returns what a window is told now. */
     async read(): Promise<ModelsSettings> {

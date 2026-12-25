@@ -34,10 +34,10 @@ function row(item: Item, selected?: string): Row {
  * Build the roster even when the picker cannot open.
  * @param facts - session catalog.
  * @param path - highlighted selection.
- * @returns one row per enabled CLI.
+ * @returns one row per CLI that is offered, and the conversation's own.
  */
 export function roster(facts: Browse, path: Choice | null) {
-  return facts.clis.map(cli => ({
+  return facts.clis.filter(({ id, isUnlisted }) => !isUnlisted || id === facts.current?.cliId).map(cli => ({
     ...row(cli, path?.cliId),
     isDisabled: !usable(cli) || (!facts.draft && !facts.canSwitch && cli.id !== facts.current?.cliId),
     ...cli.availability === 'not-connected' ? { notConnected: true as const } : {},

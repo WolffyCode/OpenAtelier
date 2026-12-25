@@ -484,8 +484,12 @@
   line-height: calc(24px + var(--oa-shell-font-delta));
 }
 
-.question > [data-wide] {
+.question > [data-holds="pictures"] {
   --question-width: 460px;
+}
+
+.question > [data-holds="lists"] {
+  --question-width: 500px;
 }
 
 .question h2 {
@@ -506,7 +510,7 @@
   gap: 8px;
 }
 
-.answers > button[data-other] {
+.answers > button[data-losing] {
   color: var(--oa-danger-soft-fg);
 }
 

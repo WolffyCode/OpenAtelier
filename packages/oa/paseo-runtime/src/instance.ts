@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { hostname, userInfo } from 'node:os'
 import type * as Official from '@getpaseo/server/daemon-control'
 import type { createHostClient } from '@getpaseo/client/node'
+import { placeCommand } from './commands.ts'
 import { supervisorEnvironment } from './environment.ts'
 import { endpoint, isLocal } from './policy.ts'
 import { IdentityConflict, ChannelFiles, UnusableDaemon, type PaseoInstallation, type Owner } from './storage.ts'
@@ -65,6 +66,14 @@ export class Instance<C extends Connection> {
   constructor(config: Deployment<C>) {
     this.config = config
     this.storage = new ChannelFiles(config)
+  }
+
+  /** Say where a command is that the daemon starts agents with.
+   * @param name What the daemon calls it.
+   * @param path Its absolute path; undefined to look for it.
+   */
+  placeCommand(name: string, path: string | undefined): void {
+    placeCommand(this.storage.home, name, path)
   }
 
   /** @param signal Cancellation for the shared startup, independent of any one lease.

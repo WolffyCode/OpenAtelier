@@ -7,6 +7,7 @@ import type {} from '@deepseek-ai/dsh-credentials'
 import z from '@deepseek-ai/schemastery'
 import { configured, type ConnectionsConfig, connectionsFields, type PaseoAgents } from '@openatelier/agent-directory-paseo'
 import { claudeCode } from './agent.ts'
+import { directoryVariable } from './settings-file.ts'
 import { claudeFiles } from './settings-files.ts'
 import { connectionsOf, type SupplierConfig } from './suppliers.ts'
 
@@ -35,6 +36,7 @@ export const Config = z.object({
 export function apply(ctx: Context & { oaPaseoAgents: PaseoAgents }, config: Config): void {
   const { configDirectory } = config
   const connections = connectionsOf(() => config.suppliers.get(), ctx.credentials)
-  const agent = claudeCode(claudeFiles(configDirectory), configured(ctx, config, connections, ctx.credentials), configDirectory)
+  const placedIn = (directory: string) => ({ places: { [directoryVariable]: directory } })
+  const agent = claudeCode(claudeFiles(configDirectory), configured(ctx, config, connections, ctx.credentials, placedIn), configDirectory)
   ctx.effect(() => ctx.oaPaseoAgents.register(agent))
 }

@@ -2,7 +2,7 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
-import { type AgentMode, type Configured, officialSupplier, type PaseoAgent } from '@openatelier/agent-directory-paseo'
+import { type AgentMode, type Configured, expandedPath, officialSupplier, type PaseoAgent } from '@openatelier/agent-directory-paseo'
 import { appCommands, hiddenCommands } from './commands.ts'
 import { keptSessions } from './kept-sessions.ts'
 import { loginOf } from './login.ts'
@@ -12,8 +12,9 @@ import {
   answerInput, callIn, commandIn, detailIn, lastingIn, modesAfter, questionsIn, searchScopeIn, unshownIn, wideningIn,
 } from './requests.ts'
 import { type ClaudeFiles, claudeFiles } from './settings-files.ts'
+import { directoryVariable } from './settings-file.ts'
 import { settingsProblems } from './settings-problems.ts'
-import { expanded, startingSettings, type SupplierConfig } from './suppliers.ts'
+import { startingSettings, type SupplierConfig } from './suppliers.ts'
 import { turnFailureCode } from './turn-failure.ts'
 
 /** The id the Host's configuration lists Claude Code under. */
@@ -45,7 +46,8 @@ export function claudeCode(files: ClaudeFiles, configured: Configured<SupplierCo
   // A command of its own has Claude Code use another configuration directory.
   const filesOf = (supplierId: SupplierId | undefined): ClaudeFiles => {
     const launch = configOf(supplierId)?.launch
-    return launch === undefined ? files : claudeFiles(expanded(launch.configDirectory))
+    const elsewhere = launch === undefined ? offered.place?.places?.[directoryVariable] : expandedPath(launch.configDirectory)
+    return elsewhere === undefined ? files : claudeFiles(elsewhere)
   }
   return {
     id: claudeCodeId,
@@ -60,13 +62,17 @@ export function claudeCode(files: ClaudeFiles, configured: Configured<SupplierCo
     hiddenCommands,
     get suppliers() { return offered.suppliers },
     get ownAccount() { return offered.ownAccount },
+    get place() { return offered.place },
     get defaultSupplierId() { return offered.defaultSupplierId },
     followSuppliers: offered.followSuppliers,
     pluginParts,
     mcpTransports: { stdio: true, http: true, sse: true },
     rewinds: ['conversation', 'files'],
     // `claude auth login` (2.1.354), which writes the sign-in where this directory says.
-    signIn: { command: 'claude', arguments: ['auth', 'login'], places: { CLAUDE_CONFIG_DIR: configDirectory } },
+    get signIn() {
+      const { command = 'claude', places } = offered.place ?? {}
+      return { command, arguments: ['auth', 'login'], places: { [directoryVariable]: configDirectory, ...places } }
+    },
     importsSessions: true,
     openSessions: supplierId => openSessions(filesOf(supplierId).sessions),
     keptSessions: (supplierId, query) => keptSessions(filesOf(supplierId).projects, query),
@@ -101,7 +107,7 @@ export function claudeCode(files: ClaudeFiles, configured: Configured<SupplierCo
     modesAfter,
     settingsProblems: (directory) => {
       const launched = connections.configs.filter(({ launch }) => launch !== undefined)
-      return settingsProblems(directory, [files, ...launched.map(({ id }) => filesOf(brandString<SupplierId>(id)))])
+      return settingsProblems(directory, [filesOf(undefined), ...launched.map(({ id }) => filesOf(brandString<SupplierId>(id)))])
     },
     searchScopeIn,
   }
