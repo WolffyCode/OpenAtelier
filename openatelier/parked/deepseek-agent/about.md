@@ -12,6 +12,7 @@
 | `settings-models/` | `packages/oa/settings-models/` 的同名路径 | “模型与 CLI”页里它的提供方怎么读写、设置文件认得哪些项 |
 | `chat-composer-model/` | `packages/oa/chat-composer-model/` 的同名路径 | 输入框里它的模型、力度、权限和计划模式怎么读写 |
 | `chat-agent-sessions/` | `packages/oa/chat-agent-sessions/` 的同名路径 | 输入框上方那排胶囊里它的目标、子 agent 和后台任务，连同用例 |
+| `openatelier-tests/` | `openatelier/tests/0311/` | 在桌面宿主里验它的用例的起法 |
 | `settings-roles/` | `packages/oa/settings-roles/` 的同名路径 | “agent 预设”页里它的工作方式 |
 
 `chat-composer-model/` 和 `chat-agent-sessions/` 从提交 `e5c94a1bf8` 挪出来，其余从 `06f53b5933`，内容没改。只为它写在公共代码里的分支没有单独留文件，在下面几笔提交的改动里。
