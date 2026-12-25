@@ -107,7 +107,8 @@ function claude() {
       send({ type: 'system', subtype: 'background_tasks_changed', tasks, session_id: session, uuid: randomUUID() })
     }
     const own = randomUUID()
-    send({ type: 'assistant', message: reply, session_id: session, uuid: own, parent_tool_use_id: null, ...(failure === undefined ? {} : { error: isSignedOut ? 'authentication_failed' : 'unknown' }) })
+    const error = isSignedOut ? 'authentication_failed' : 'unknown'
+    send({ type: 'assistant', message: reply, session_id: session, uuid: own, parent_tool_use_id: null, ...(failure === undefined ? {} : { error }) })
     record(file, { type: 'assistant', uuid: own, parentUuid: uuid, requestId: `req_${randomUUID()}`, message: reply, ...common() })
     last = own
     const isOver = failure === undefined && !stop.signal.aborted

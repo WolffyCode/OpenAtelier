@@ -75,7 +75,7 @@ it('has the composer show the message that waits to take the conversation away, 
   expect(inboxOf([...queued().queue ?? [], other], () => undefined)).toMatchObject({ shownElsewhere: [waiting] })
 })
 
-const inputs = { prompt: { image: true }, images: { mediaTypes: ['image/png'], maxCount: 1, maxBytes: 3 }, mcp: {}, plugins: [] }
+const inputs: AgentEntry['inputs'] = { prompt: { image: true }, images: { mediaTypes: ['image/png'], maxCount: 1, maxBytes: 3 }, mcp: {}, plugins: [] }
 
 function setup() {
   const composer = { draft: '', phase: 'plain', attachmentIds: [] as string[] }
@@ -88,9 +88,9 @@ function setup() {
       input: { for: () => ({ state: { getSnapshot: () => composer }, setQueuesOnly }), requestDraftInitialization: vi.fn() },
     },
   })
-  const agent = {
-    id: codex, label: 'Codex', inputs, suppliers: [], defaults: {},
-  } as unknown as AgentEntry
+  const agent: AgentEntry = {
+    hostId, id: codex, label: 'Codex', order: 0, availability: 'ready', login: 'unknown', inputs, suppliers: [], modes: [], defaults: {}, capabilities: [],
+  }
   const sessions = new AgentSessions(scope.ctx, hostId, () => {}, translate, () => agent, (_id, seen) => seen)
   onTestFinished(() => { sessions.moves.dispose() })
   sessions.update([entryOf(['send', 'follow', 'queue', 'steer', 'move'])])

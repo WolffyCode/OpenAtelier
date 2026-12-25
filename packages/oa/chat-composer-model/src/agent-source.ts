@@ -43,11 +43,11 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
       const own = agent === undefined || entry === undefined ? undefined : runningCli(agent, entry, config, ctx.agentSessions)
       const canSwitch = own !== undefined && entry?.actions.includes('move') === true
       // In the user's order, the one it is with among them.
-      const clis = canSwitch
-        ? agents.filter(({ id, removed }) => id === own.id || removed !== true).map(candidate => (
-          candidate.id === own.id ? own : agentCli(ctx.agentSessions.seenFrom(sessionId, candidate), ctx.agentSessions)
-        ))
-        : own === undefined ? [] : [own]
+      const clis = agents.flatMap((candidate) => {
+        if (candidate.id === own?.id) return [own]
+        if (!canSwitch || candidate.removed === true) return []
+        return [agentCli(ctx.agentSessions.seenFrom(sessionId, candidate), ctx.agentSessions)]
+      })
       const move = moveNow()
       const pressure = usage?.size === undefined ? undefined : { projectedTokens: usage.used, contextWindow: usage.size }
       return {

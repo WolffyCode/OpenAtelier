@@ -12,7 +12,6 @@ import type {
 } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { SessionSource, SessionSourceCalls } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import type { MessageId as StripItemId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
@@ -37,6 +36,7 @@ import { AgentTasks, isTaskSession } from './tasks/tasks.ts'
 import type { AgentChoice } from './service.ts'
 import { modelName } from './turns/model-name.ts'
 import { AgentChanges } from './transcript/turn-changes.ts'
+import { messageContent } from './transcript/message.ts'
 import { interleaved, Signals } from './transcript/signals.ts'
 import {
   earlierTurns, FIRST_WINDOW, RowTranscript, seatBefore, type AnsweredTurn, type TranscriptChange, type TranscriptContext,
@@ -488,11 +488,11 @@ export class AgentSessions implements SessionSource {
   /** Put a waiting message back into the composer, which has to be empty. */
   private async takeBack(session: SessionId, messageId: MessageId): Promise<boolean> {
     const binding = this.ctx.sessions.binding(session)
-    const queue = this.states.current.getSnapshot().get(session)?.queue ?? []
-    const { 'next-turn': rows } = inboxOf(queue, message => this.requests.get(message)) as unknown as InboxState
-    const row = rows.find(({ id }) => id === String(messageId))
-    if (binding === undefined || row === undefined) return false
-    const outcome = await this.ctx.conversation.takeBackQueued(binding, row)
+    const message = this.states.current.getSnapshot().get(session)?.queue?.find(waiting => waiting.messageId === messageId)
+    if (binding === undefined || message === undefined) return false
+    const outcome = await this.ctx.conversation.takeBackQueued(binding, {
+      id: brandString<StripItemId>(messageId), role: 'user', content: messageContent(message.prompt), source: { kind: 'user' },
+    })
     return outcome === 'taken' || outcome === 'unconfirmed'
   }
 
