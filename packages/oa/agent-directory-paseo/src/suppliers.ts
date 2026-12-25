@@ -51,15 +51,30 @@ function wantedModels(reported: readonly ModelEntry[], wanted: readonly OwnModel
 }
 
 /** What was found out about one connection besides its configuration. */
-export type SupplierFindings = CommandCheck & Pick<SupplierEntry, 'personas'> & { readonly isKeyless?: boolean }
+export type SupplierFindings = CommandCheck & Pick<SupplierEntry, 'personas'> & {
+  readonly isKeyless?: boolean
+  /** It may run without a sign-in, so that none was found says nothing. */
+  readonly mayRunSignedOut?: boolean
+}
+
+/** @param login What the check of the agent's own account says.
+ * @param findings What was found out about the connections.
+ * @returns The same, as far as it tells whether the agent runs on that account.
+ */
+export function knownLogin<L extends Login>(login: L, findings: ReadonlyMap<SupplierId, SupplierFindings>): L | 'unknown' {
+  return login === 'signed-out' && findings.get(officialSupplier)?.mayRunSignedOut === true ? 'unknown' : login
+}
 
 /** @param findings What was found out about a connection.
  * @returns What is wrong with it, if anything.
  */
-function standingOf({ fault }: PaseoSupplier, { isKeyless, problem }: SupplierFindings): Pick<SupplierEntry, 'status' | 'problem'> {
+function standingOf(
+  { fault }: PaseoSupplier, { isKeyless, problem, mayRunSignedOut }: SupplierFindings,
+): Pick<SupplierEntry, 'status' | 'problem'> {
   if (fault !== undefined) return { status: 'unavailable', problem: 'misconfigured' }
   // Whether it works is only known when a message goes out on it: nothing found out before holds one back.
-  const found = isKeyless === true ? 'key-missing' : problem
+  const known = problem === 'signed-out' && mayRunSignedOut === true ? undefined : problem
+  const found = isKeyless === true ? 'key-missing' : known
   return { status: 'ready', ...(found === undefined ? {} : { problem: found }) }
 }
 
@@ -138,18 +153,22 @@ export function supplierEntries(
 
 /** @param agent The agent described.
  * @param directory Directory asked about, absent for the user alone.
- * @returns What is known of each connection without starting a command.
+ * @returns What is known of each connection, the agent's own account among them, without starting a command.
  */
 export async function supplierFindings(
   agent: PaseoAgent, directory: string | undefined,
 ): Promise<ReadonlyMap<SupplierId, SupplierFindings>> {
-  return new Map(await Promise.all(agent.suppliers.map(async (supplier) => {
-    const { id, places, fault } = supplier
-    if (fault !== undefined) return [id, {}] as const
+  const signInOf = async (id: SupplierId): Promise<Pick<SupplierFindings, 'mayRunSignedOut'>> =>
+    await agent.mayRunSignedOut?.(directory, id) === true ? { mayRunSignedOut: true } : {}
+  const others = await Promise.all(agent.suppliers.map(async (supplier): Promise<[SupplierId, SupplierFindings]> => {
+    const { id, places, fault, command } = supplier
+    if (fault !== undefined) return [id, {}]
     const isKeyless = await supplier.environment() === undefined
     const personas = places === undefined ? undefined : await agent.personasIn?.(directory, id)
-    return [id, { isKeyless, ...(personas === undefined ? {} : { personas }) }] as const
-  })))
+    const signIn = command === undefined ? {} : await signInOf(id)
+    return [id, { isKeyless, ...(personas === undefined ? {} : { personas }), ...signIn }]
+  }))
+  return new Map([[officialSupplier, await signInOf(officialSupplier)], ...others])
 }
 
 /** @param findings What is known of the connections.

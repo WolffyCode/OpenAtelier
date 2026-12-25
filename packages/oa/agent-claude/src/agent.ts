@@ -6,7 +6,7 @@ import { type AgentMode, type Configured, expandedPath, officialSupplier, type P
 import { callsOf } from './calls.ts'
 import { appCommands, hiddenCommands } from './commands.ts'
 import { keptSessions } from './kept-sessions.ts'
-import { loginOf } from './login.ts'
+import { loginOf, mayHaveKey } from './login.ts'
 import { openSessions } from './open-sessions.ts'
 import { personasIn } from './personas.ts'
 import {
@@ -105,6 +105,11 @@ export function claudeCode(files: ClaudeFiles, configured: Configured<SupplierCo
     detailIn,
     commandIn,
     loginOf,
+    mayRunSignedOut: (directory, supplierId) => mayHaveKey({
+      variables: configured.variableNames(supplierId),
+      settings: supplierId === officialSupplier ? configured.ownSettings : configOf(supplierId)?.settings,
+      files: filesOf(supplierId), directory,
+    }),
     turnFailureCode,
     unshownIn,
     questionsIn,

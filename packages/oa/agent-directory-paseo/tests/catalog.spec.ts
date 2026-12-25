@@ -1,6 +1,6 @@
 /** Discovery against a structural daemon that answers in the released daemon's shapes and orders. */
 import assert from 'node:assert/strict'
-import { test, vi } from 'vitest'
+import { onTestFinished, test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentReport, ReportFrame } from '@openatelier/agent-contracts/host'
 import type { CatalogQuery, HostId, SupplierId } from '@openatelier/agent-contracts/public'
@@ -816,5 +816,64 @@ test('a command that did not answer is asked again by the next reader and on req
   for (const view of [first, second]) await until(view, entry => workOf(entry)?.version === '1.0.0' && workOf(entry)?.problem === undefined)
   catalog.recheck()
   assert.equal(check.mock.calls.length, 3)
+  controller.abort()
+})
+
+test('a question about the account that hangs is over in time, and its late answer is shown', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => { vi.useRealTimers() })
+  const held = Promise.withResolvers<{ diagnostic: string }>()
+  const { stream } = await follow(({ calls }) => { calls.getProviderDiagnostic.mockReturnValueOnce(held.promise) })
+  assert.equal(entryOf(await next(stream)).login, 'checking')
+  const coming = next(stream)
+  await settle()
+  vi.advanceTimersByTime(10_000)
+  const unsure = entryOf(await coming)
+  assert.deepEqual([unsure.login, unsure.suppliers[0]?.problem, unsure.capabilities.includes('create')], ['unknown', undefined, true])
+  held.resolve({ diagnostic: signedOut })
+  assert.equal(entryOf(await next(stream)).suppliers[0]?.problem, signedOut)
+})
+
+const workId = brandString<SupplierId>('work')
+
+test('a command said to be signed out that can no longer be asked is not held to that, and is asked with what every Session gets', async () => {
+  const { runtime } = fakeRuntime(fakePaseo().client)
+  const failure = new Error('the keychain is locked')
+  const check = vi.fn((_shared: Readonly<Record<string, string>>) => Promise.resolve({ version: '1.0.0', problem: 'signed-out' as const }))
+  const supplier = { id: workId, label: 'Work', models: [], environment: () => Promise.resolve({}), check }
+  const agent = { ...scripted, suppliers: [supplier], place: { environment: () => Promise.resolve({ HTTPS_PROXY: 'http://127.0.0.1:1' }) } }
+  const report = vi.fn()
+  const catalog = new PaseoCatalog(runtime, agent, new PaseoAccount(runtime, agent, vi.fn()), report)
+  const controller = new AbortController()
+  const problemOf = (entry: AgentReport) => entry.suppliers.find(({ id }) => id === workId)?.problem
+  const view = catalog.follow(query, controller.signal)
+  await until(view, entry => problemOf(entry) === 'signed-out')
+  assert.deepEqual(check.mock.calls, [[{ HTTPS_PROXY: 'http://127.0.0.1:1' }]])
+  check.mockRejectedValueOnce(failure)
+  catalog.recheck()
+  await until(view, entry => problemOf(entry) === 'command-failed')
+  assert.deepEqual(report.mock.calls, [[failure]])
+  controller.abort()
+})
+
+test('a missing sign-in is not told where the agent may run without one, and is elsewhere', async () => {
+  const paseo = fakePaseo()
+  paseo.state.diagnostic = signedOut
+  const { runtime } = fakeRuntime(paseo.client)
+  const supplier = {
+    id: workId, label: 'Work', models: [], environment: () => Promise.resolve({}), command: ['/bin/work'] as const,
+    check: () => Promise.resolve({ problem: 'signed-out' as const }),
+  }
+  const mayRunSignedOut = (directory: string | undefined) => Promise.resolve(directory === cwd)
+  const agent = { ...scripted, suppliers: [supplier], mayRunSignedOut }
+  const catalog = new PaseoCatalog(runtime, agent, new PaseoAccount(runtime, agent, vi.fn()), vi.fn())
+  const controller = new AbortController()
+  const seen = async (target: CatalogQuery) => {
+    const view = catalog.follow(target, controller.signal)
+    const { login, suppliers } = await until(view, ({ login: found }) => found !== 'checking' && found !== 'not-applicable')
+    return [login, ...suppliers.map(({ problem }) => problem)]
+  }
+  assert.deepEqual(await seen({ hostId }), [signedOut, signedOut, signedOut])
+  assert.deepEqual(await seen(query), ['unknown', undefined, undefined])
   controller.abort()
 })

@@ -2,7 +2,7 @@
 import { HarnessError, errorMessage } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { AgentEntry, SupplierEntry } from '@openatelier/agent-contracts/public'
+import type { AgentEntry } from '@openatelier/agent-contracts/public'
 import type { PermissionCatalog, PermissionSelection } from '@deepseek-ai/dsh-permission-presets/client'
 import type { ComposerBlock } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
@@ -24,10 +24,12 @@ function presetErrorOf(message: string | null) {
   return message ? { kind: 'mode' as const, message } : null
 }
 
-/** Nothing is known to be wrong with the connection, and somebody is signed in to it. */
-function isSound(supplier: SupplierEntry, { login }: AgentEntry): boolean {
-  const isSignedIn = !supplier.official || login === 'authenticated' || login === 'not-applicable'
-  return canStartOn(supplier) && supplier.problem === undefined && isSignedIn
+/** It is still being found out whether the connection a conversation would start on with this agent can be used. */
+function isUnsettled({ availability, login, suppliers, defaults }: AgentEntry): boolean {
+  if (availability === 'loading') return true
+  const offered = suppliers.filter(canStartOn)
+  const first = offered.find(({ id }) => id === defaults.supplierId) ?? offered[0]
+  return login === 'checking' && first?.official === true
 }
 
 /** The one row there is while the Host has no agent directory. */
@@ -43,7 +45,9 @@ const DIRECTORY_ABSENT = { id: 'dsh', label: 'DSH', icon: 'bot' }
 export function dshSource(ctx: Context, binding: SessionBinding, lastListed: LastListed): Source {
   const { sessionId, session } = binding
   const surroundings = surroundingsOf(ctx, binding)
-  const { agents, known, choices, offers } = ctx.agentSessions
+  const { agents, known, choices, offers, signIns } = ctx.agentSessions
+  /** The agents as they are in the directory of this conversation. */
+  const seen = (entries: readonly AgentEntry[]) => entries.map(agent => ctx.agentSessions.seenFrom(sessionId, agent))
   const blocks = ctx.conversation.blocks
   const block = blocks.storeFor(sessionId)
   const selecting = { reason: '正在切换模型…' }
@@ -95,16 +99,20 @@ export function dshSource(ctx: Context, binding: SessionBinding, lastListed: Las
     if (state.status === 'idle' || state.status === 'loading' || state.status === 'selecting') return
     const own = embedded()
     if (own !== undefined && !isOwnGone() && usable(embeddedCli(own, refreshed ?? state, lastListed))) return
-    // Nobody chose it, so it is one nothing is known to be wrong with; failing that, one that may work all the same.
-    const choice = startOn(isSound) ?? startOn(canStartOn)
+    const choice = firstChoice()
     if (choice !== undefined) ctx.agentSessions.choose(sessionId, agentChoiceOf(choice))
   }
 
-  /** The first agent with a connection like that, on the one of these it starts on. */
-  function startOn(isWanted: (supplier: SupplierEntry, agent: AgentEntry) => boolean): Choice | undefined {
-    for (const agent of agents.getSnapshot()) {
-      if (agent.embedded || agent.unlisted || agent.availability !== 'ready' || !agent.capabilities.includes('create')) continue
-      const suppliers = agent.suppliers.filter(supplier => isWanted(supplier, agent))
+  /**
+   * The first agent, in the user's order, with a connection nothing certain speaks against. One of which that is still being
+   * found out is waited for: the conversation would start on another account unnoticed.
+   */
+  function firstChoice(): Choice | undefined {
+    for (const agent of seen(agents.getSnapshot())) {
+      if (agent.embedded || agent.unlisted) continue
+      if (isUnsettled(agent)) return undefined
+      if (agent.availability !== 'ready' || !agent.capabilities.includes('create')) continue
+      const suppliers = agent.suppliers.filter(canStartOn)
       const cli = agentCli({ ...agent, suppliers }, ctx.agentSessions)
       const choice = usable(cli) ? new Recall().restore(agent.hostId, cli) : null
       if (choice !== null) return choice
@@ -130,7 +138,7 @@ export function dshSource(ctx: Context, binding: SessionBinding, lastListed: Las
       const shared = surroundings.read()
       const entry = embedded()
       const own = entry === undefined ? undefined : embeddedCli(entry, refreshed ?? state, lastListed, localized)
-      const listed = agents.getSnapshot()
+      const listed = seen(agents.getSnapshot())
         .map(agent => (agent.embedded === true && own !== undefined ? own : agentCli(agent, ctx.agentSessions)))
       // A removed one is still what its earlier conversations run with.
       const isOwnMissing = own !== undefined && (listed.length === 0 || shared.phase !== 'draft' && !listed.includes(own))
@@ -165,7 +173,7 @@ export function dshSource(ctx: Context, binding: SessionBinding, lastListed: Las
     },
     findHold() {
       if (!surroundings.isAtRest()) return undefined
-      if (surroundings.read().phase === 'draft') return draftHold(known.getSnapshot())
+      if (surroundings.read().phase === 'draft') return draftHold(seen(known.getSnapshot()))
       const agent = known.getSnapshot().find(entry => entry.embedded === true)
       const { current } = directory.store.getSnapshot()
       const reachable = agent?.suppliers.map(({ id }) => id) ?? []
@@ -195,7 +203,7 @@ export function dshSource(ctx: Context, binding: SessionBinding, lastListed: Las
       ctx.agentSessions.lookAgain(sessionId)
       const disposers = [
         surroundings.subscribe(changed), choices.subscribe(changed),
-        ...[known, agents].map(store => store.subscribe(() => {
+        ...[known, agents, signIns].map(store => store.subscribe(() => {
           chooseDefault()
           listener()
         })),

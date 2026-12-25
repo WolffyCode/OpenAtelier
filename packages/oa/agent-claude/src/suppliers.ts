@@ -148,7 +148,7 @@ function byCommand(config: SupplierConfig, launch: SupplierLaunch, keys: KeyStor
   }
   return {
     places, command: line, environment,
-    check: async () => checkCommand(id, line, await environment() ?? places, configDirectory),
+    check: async shared => checkCommand(id, line, { ...shared, ...await environment() ?? places }, configDirectory),
     commandsIn: async (directory, signal) => listCommands(line, await environment() ?? places, directory, signal),
     refusalIn: () => {
       if (!isExecutable(command)) return Promise.resolve({ reason: `The command of this model provider cannot be run: ${command}` })

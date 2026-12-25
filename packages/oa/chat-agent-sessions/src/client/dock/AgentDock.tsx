@@ -16,6 +16,8 @@ export interface AgentDockInjected {
     readonly deliveries: HostObservable<ReadonlyMap<SessionId, Delivery>>
     readonly states: HostObservable<ReadonlyMap<SessionId, SessionState>>
     readonly agents: HostObservable<readonly AgentEntry[]>
+    /** Changes with what `seenFrom` tells. */
+    readonly signIns: HostObservable<unknown>
     /** Which agent the conversation is with, started or not. */
     readonly entries: HostObservable<ReadonlyMap<SessionId, SessionEntry>>
     readonly choices: HostObservable<ReadonlyMap<SessionId, AgentChoice>>
@@ -23,6 +25,8 @@ export interface AgentDockInjected {
     readonly origins: HostObservable<DraftOrigins>
   }
   readonly sessionId: SessionId
+  /** An agent as it is where the conversation works. */
+  readonly seenFrom: (session: SessionId, agent: AgentEntry) => AgentEntry
   /** Start afresh instead of going on from the earlier conversation. */
   readonly leaveOrigin: () => void
   /** The user read that the earlier conversation was not taken along. */
@@ -70,7 +74,7 @@ function describeProblems(agent: AgentEntry | undefined): string {
  * @returns the strip, or nothing.
  */
 export function AgentDock({
-  input, sessionId, useDeliveries, useStates, useAgents, useEntries, useChoices, useOrigins, leaveOrigin, seeOrigin,
+  input, sessionId, useDeliveries, useStates, useAgents, useEntries, useChoices, useOrigins, useSignIns, seenFrom, leaveOrigin, seeOrigin,
   refreshComposer, putBack, resend, sendWaiting, stopTurn, t,
 }: AgentDockProps) {
   const { unsettled, lost, arrived, isWithoutOrigin } = useDeliveries(deliveries => deliveries.get(sessionId)) ?? {}
@@ -95,8 +99,8 @@ export function AgentDock({
   const chosen = choice?.agentId
   const problems = useAgents(agents => describeProblems(agents.find(agent => agent.id === (startedWith ?? chosen))))
   // One that started says it in the composer's place.
-  const signedOut = useAgents(agents => startedWith === undefined
-    && isSignedOut(agents.find(agent => agent.id === chosen), choice?.supplierId))
+  const draftAgent = useAgents(agents => startedWith === undefined ? agents.find(agent => agent.id === chosen) : undefined)
+  const signedOut = useSignIns(() => draftAgent !== undefined && isSignedOut(seenFrom(sessionId, draftAgent), choice?.supplierId))
   const signedOutProblem = `signed-out ${String(chosen)} ${String(choice?.supplierId)}`
   const origin = useOrigins(origins => origins.get(sessionId))
   const source = useEntries(entries => origin === undefined ? undefined : entries.get(sessionOf(origin.ref)))

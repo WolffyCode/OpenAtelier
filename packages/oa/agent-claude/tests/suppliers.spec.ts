@@ -108,7 +108,7 @@ test('a connection with a command of its own brings the command, its directory a
   const [supplier] = suppliersOf([config], noKeys)
   assert.deepEqual([supplier?.command, supplier?.places], [[command, '--org', '7', 'cli'], { CLAUDE_CONFIG_DIR: configDirectory }])
   assert.deepEqual(await supplier?.environment(), { USER: userInfo().username, CLAUDE_CONFIG_DIR: configDirectory })
-  assert.deepEqual(await supplier?.check?.(), { version: '2.1.360' })
+  assert.deepEqual(await supplier?.check?.({}), { version: '2.1.360' })
   assert.equal(await supplier?.refusalIn?.('/anywhere'), undefined)
   const refusal = async () => {
     const refused = await supplier?.refusalIn?.('/anywhere')
@@ -118,12 +118,12 @@ test('a connection with a command of its own brings the command, its directory a
   assert.match(await refusal(), /directory of this model provider is gone/u)
   chmodSync(command, 0o600)
   assert.match(await refusal(), /cannot be run/u)
-  assert.deepEqual(await supplier?.check?.(), { problem: 'command-failed' })
+  assert.deepEqual(await supplier?.check?.({}), { problem: 'command-failed' })
 })
 
 // Each command is a new file, which macOS looks at before its first start.
 test('a command that is signed out, or never gets to Claude Code, is told apart', { timeout: 20_000 }, async () => {
-  const checked = async (answers: Parameters<typeof launcher>[0]) => suppliersOf([launcher(answers).config], noKeys)[0]?.check?.()
+  const checked = async (answers: Parameters<typeof launcher>[0]) => suppliersOf([launcher(answers).config], noKeys)[0]?.check?.({})
   assert.deepEqual(await checked({ status: '{"loggedIn": false}' }), { version: '2.1.360', problem: 'signed-out' })
   assert.deepEqual(await checked({ status: 'device key not found' }), { version: '2.1.360', problem: 'command-failed' })
   assert.deepEqual(await checked({ version: 'launcher 1.0' }), { problem: 'command-failed' })
@@ -136,7 +136,7 @@ test('a command that uses another directory than the configured one is told apar
   const using = async (directory: (root: string) => string) => {
     const { root, config } = launcher({ status: place => JSON.stringify({ loggedIn: true, configDirectory: directory(place) }) })
     symlinkSync(join(root, 'config'), join(root, 'link'))
-    return suppliersOf([config], noKeys)[0]?.check?.()
+    return suppliersOf([config], noKeys)[0]?.check?.({})
   }
   assert.deepEqual(await using(root => join(root, 'link')), { version: '2.1.360' })
   assert.equal(warned.mock.calls.length, 0)
@@ -144,7 +144,7 @@ test('a command that uses another directory than the configured one is told apar
   const [elsewhere] = suppliersOf([config], noKeys)
   // It is asked again and again, and the log told once.
   for (let time = 0; time < 2; time++) {
-    assert.deepEqual(await elsewhere?.check?.(), { version: '2.1.360', problem: 'directory-mismatch' })
+    assert.deepEqual(await elsewhere?.check?.({}), { version: '2.1.360', problem: 'directory-mismatch' })
   }
   assert.equal(warned.mock.calls.length, 1)
   assert.ok(String(warned.mock.calls[0]?.[0]).includes(root))
