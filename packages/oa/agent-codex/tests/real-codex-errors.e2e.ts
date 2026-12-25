@@ -34,7 +34,7 @@ it.skipIf(!isEnabled)('says what went wrong when the endpoint limits, fails, sto
   const key = `fake-${randomBytes(8).toString('hex')}`
   const fake = await fakeResponses([key])
   onTestFinished(() => fake.close())
-  const { page } = await openCanvas('script', 'dark', [], (sandbox) => {
+  const { page } = await openCanvas('own', 'dark', [], (sandbox) => {
     const offline = useOfflineCodex(sandbox, command!, fake.port, key, offlineConfig(fake.port, limits))
     // Registered before the Host starts, so it runs after the Host stopped.
     onTestFinished(() => offline.stopDaemon())
@@ -107,7 +107,7 @@ it.skipIf(!isEnabled)('says what went wrong when the endpoint limits, fails, sto
 it.skipIf(!isEnabled)('says that the user\'s own account is not signed in when a message fails for it', { timeout: 3 * TURN_MS }, async () => {
   const fake = await fakeResponses([])
   onTestFinished(() => fake.close())
-  const { page } = await openCanvas('script', 'dark', [], (sandbox) => {
+  const { page } = await openCanvas('own', 'dark', [], (sandbox) => {
     const offline = useOfflineCodex(sandbox, command!, fake.port, 'unused', signedOutConfig(fake.port))
     onTestFinished(() => offline.stopDaemon())
     return [offline.patch]
@@ -141,7 +141,7 @@ it.skipIf(!isEnabled)('goes on in the same conversation once the user signed in 
   const fake = await fakeResponses([key])
   onTestFinished(() => fake.close())
   let signIn: (value: string) => void = () => {}
-  const { page } = await openCanvas('script', 'dark', [], (sandbox) => {
+  const { page } = await openCanvas('own', 'dark', [], (sandbox) => {
     const offline = useOfflineCodex(sandbox, command!, fake.port, 'unused', signedOutConfig(fake.port))
     onTestFinished(() => offline.stopDaemon())
     signIn = offline.signIn

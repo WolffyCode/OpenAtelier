@@ -28,7 +28,7 @@ async function openChat(wrongKey?: string) {
   const key = `fake-${randomBytes(8).toString('hex')}`
   const fake = await fakeAnthropic(key)
   onTestFinished(() => fake.close())
-  const { page, sandbox } = await openCanvas('script', 'dark', [], (prepared) => {
+  const { page, sandbox } = await openCanvas('own', 'dark', [], (prepared) => {
     if (wrongKey !== undefined) prepared.env[keyVariable] = wrongKey
     const suppliers = wrongKey === undefined ? {} : { suppliers: fakeSupplier(fake.port, keyVariable) }
     const offline = useOfflineClaude(prepared, command!, fake.port, { env: limits, ...suppliers })

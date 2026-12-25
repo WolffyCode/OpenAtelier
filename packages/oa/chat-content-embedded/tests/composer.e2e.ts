@@ -10,8 +10,13 @@ const surface = '[data-oa-composer] [data-composer-card]'
 const shots = process.env.OA_COMPOSER_SHOTS
 const viewport = { width: 1440, height: 900 }
 
+/** The product's other two CLIs, which this computer does not have. */
+const others = { id: 'oa-agent-directory', config: { agents: [
+  { id: 'fixture-agent', label: 'Claude', icon: 'claude' }, { id: 'codex', label: 'Codex', icon: 'codex' }, { id: 'reclaude', label: 'reclaude', icon: 'reclaude' },
+] } }
+
 async function openChat(locale = 'zh-CN') {
-  const { page, sandbox } = await openCanvas('script')
+  const { page, sandbox } = await openCanvas('script', 'dark', [others])
   const browser = page.context().browser()
   if (!browser) throw new Error('The canvas has no browser')
   const context = await browser.newContext({
@@ -208,9 +213,9 @@ it('browses the narrow CLI list and the full model picker without committing una
   await expect.poll(() => lists.count()).toBe(4)
   expect(await chat.getByRole('menu').locator('input').count()).toBe(0)
   const rows = chat.locator('[data-list=cli]').getByRole('menuitemradio')
-  expect(await rows.filter({ hasText: 'Claude' }).isDisabled()).toBe(true)
-  expect(await rows.filter({ hasText: 'Codex' }).isDisabled()).toBe(true)
-  const refresh = chat.locator('[data-list=cli] button[title="没接上，点一下重新检测"]')
+  await expect.poll(() => rows.filter({ hasText: 'Codex' }).isDisabled()).toBe(true)
+  expect(await rows.filter({ hasText: 'reclaude' }).isDisabled()).toBe(true)
+  const refresh = chat.locator('[data-list=cli] button[title="没有安装"]:not([role])')
   expect(await refresh.count()).toBe(2)
   const centers = await rows.locator('svg').evaluateAll(icons => icons.map((icon) => {
     const rect = icon.getBoundingClientRect()
@@ -221,11 +226,11 @@ it('browses the narrow CLI list and the full model picker without committing una
   expect(new Set(starts).size, JSON.stringify(starts)).toBe(1)
   await refresh.first().click()
   await chat.keyboard.press('ArrowDown')
-  expect(await chat.locator('[data-list=cli] [aria-current=true]').textContent()).toContain('DeepSeek')
+  expect(await chat.locator('[data-list=cli] [aria-current=true]').textContent()).toContain('Claude')
   await chat.keyboard.press('ArrowUp')
-  expect(await chat.locator('[data-list=cli] [aria-current=true]').textContent()).toContain('DeepSeek')
+  expect(await chat.locator('[data-list=cli] [aria-current=true]').textContent()).toContain('Claude')
   await capture(chat, '09')
-  await rows.filter({ hasText: 'DeepSeek' }).click()
+  await rows.filter({ hasText: 'Claude' }).first().click()
   await chat.locator('[data-list=supplier]').waitFor()
   await capture(chat, '09-next')
   await chat.keyboard.press('Escape')
@@ -258,14 +263,13 @@ it('confirms a dangerous mode only after explicit acknowledgement and lets Escap
   await mode.click()
   const danger = chat.locator('[role=menuitem][data-danger=true]').first()
   await danger.waitFor()
-  const next = await danger.textContent()
   await capture(chat, '14')
   await danger.click()
   const dialog = chat.getByRole('dialog')
   await dialog.waitFor()
   expect(await dialog.evaluate(node => node.getBoundingClientRect().width)).toBe(440)
   expect(await chat.evaluate(() => document.activeElement?.textContent)).toBe('切换')
-  expect(await dialog.locator('p').textContent()).toContain('敏感操作')
+  expect(await dialog.locator('p').textContent()).toContain('什么都不问')
   expect(await dialog.locator('h2').textContent()).toBe('切到「完全访问」？')
   await capture(chat, '21')
   await chat.keyboard.press('Escape')
@@ -274,18 +278,18 @@ it('confirms a dangerous mode only after explicit acknowledgement and lets Escap
   await mode.click()
   await danger.click()
   await chat.keyboard.press('Enter')
-  await expect.poll(() => mode.getAttribute('title')).toBe(next)
+  await expect.poll(() => mode.getAttribute('title')).toBe('完全访问')
   await capture(chat, '14-danger')
 })
 
-it('offers copying and branching below a reply, and no rating of it or command for feedback', async () => {
+it('offers copying below a reply, and no rating of it or command for feedback', async () => {
   const { chat } = await openChat()
   await say(chat, '你好')
   await chat.locator('p').filter({ hasText: 'script completed' }).waitFor()
   const copy = chat.locator('[data-oa-card]').getByRole('button', { name: '复制', exact: true }).last()
   await copy.waitFor()
   const names = await copy.evaluate(button => [...button.parentElement?.querySelectorAll('button') ?? []].map(each => each.getAttribute('aria-label')))
-  expect(names).toEqual(['复制', '在新对话中分支'])
+  expect(names).toEqual(['复制'])
   await capture(chat, '0327-回答底下')
   await chat.locator(editor).click()
   await chat.keyboard.insertText('/')
@@ -330,12 +334,10 @@ it('renders the host language on the default English canvas', async () => {
   await page.locator('[data-model-picker]').click()
   await expect.poll(() => page.locator('[data-list]').count()).toBe(4)
   const names = page.locator('[data-list=cli] button:disabled')
-  for (const name of ['Claude', 'Codex']) {
-    const row = names.filter({ hasText: name })
-    expect(await row.getAttribute('title')).toBeTruthy()
-    const label = row.getByText(name, { exact: true })
-    expect(await label.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
-  }
+  const row = names.filter({ hasText: 'Codex' })
+  expect(await row.getAttribute('title')).toBeTruthy()
+  const label = row.getByText('Codex', { exact: true })
+  expect(await label.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
   await capture(page, '07-en')
 })
 

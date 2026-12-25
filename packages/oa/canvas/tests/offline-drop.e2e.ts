@@ -6,9 +6,8 @@
  */
 import type { JSHandle, Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { cards, newChat, openCanvas, reply, say } from './support/composition-window.ts'
+import { cards, givePaths, newChat, openCanvas, referredFiles, reply, say } from './support/composition-window.ts'
 
-const rail = '[aria-label="Pending attachments"]'
 const hintBar = '[data-oa-toast="hint"]'
 const OUT_OF_REACH_HINT = 'Backend offline. Add files once it’s back'
 /** How long the window takes to see the Host gone (G8: the link notices at once, the retries start). */
@@ -43,6 +42,7 @@ async function dropRefused(page: Page, card: Locator, part: Locator, transfer: J
 
 it('refuses files on a conversation card while the Host is down, greys it in the chooser, and takes them once it is back (过目单 141)', async () => {
   const { page, stopHost, startHost } = await openCanvas()
+  await givePaths(page)
   await newChat(page)
   await say(page, '你好')
   await page.locator('p').filter({ hasText: reply }).waitFor()
@@ -53,7 +53,7 @@ it('refuses files on a conversation card while the Host is down, greys it in the
 
   await dropRefused(page, card, card.locator('[data-oa-card-head]'), transfer)
   await dropRefused(page, card, card.locator('[data-oa-card-body]'), transfer)
-  expect(await card.locator(rail).count()).toBe(0)
+  expect(await card.locator(referredFiles).count()).toBe(0)
 
   // On the empty canvas: the chooser lists the conversation, greyed with why on its right; picking it does nothing.
   const stage = page.locator('[data-oa-canvas]')
@@ -67,7 +67,7 @@ it('refuses files on a conversation card while the Host is down, greys it in the
   expect(await offlineRow.innerText()).toContain('Offline')
   // A real press on the greyed row; Playwright would otherwise wait for it to become enabled.
   await offlineRow.click({ force: true })
-  expect(await card.locator(rail).count()).toBe(0)
+  expect(await card.locator(referredFiles).count()).toBe(0)
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
 
@@ -77,7 +77,7 @@ it('refuses files on a conversation card while the Host is down, greys it in the
   await dragOver(head, transfer)
   await expect.poll(() => card.getAttribute('data-file-drop-target')).toBe('')
   await head.dispatchEvent('drop', { dataTransfer: transfer })
-  await card.locator(rail).waitFor()
-  expect(await card.locator(rail).textContent()).toContain('限流方案.md')
+  await card.locator(referredFiles).waitFor()
+  expect(await card.locator(referredFiles).textContent()).toContain('限流方案.md')
   await transfer.dispose()
 })

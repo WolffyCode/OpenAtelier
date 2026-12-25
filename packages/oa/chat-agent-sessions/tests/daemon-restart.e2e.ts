@@ -11,7 +11,7 @@ type Lock = Record<string, unknown> & { pid: number; startedAt: string }
 
 /** A window with a new conversation, whose `claude` command only tells its version and that it is signed in. */
 async function openWindow() {
-  const window = await openCanvas('fixed', 'dark', [], ({ home, env }) => {
+  const window = await openCanvas('own', 'dark', [], ({ home, env }) => {
     const bin = join(home, 'bin')
     mkdirSync(bin)
     writeFileSync(join(bin, 'claude'), `#!/bin/sh

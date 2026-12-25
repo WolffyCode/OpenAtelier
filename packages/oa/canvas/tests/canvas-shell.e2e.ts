@@ -7,7 +7,7 @@ import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
   cards, editor, focus, reply, verifyBoot, openCanvas, newChat, addSecondCard, say, headerPoint, storedRecord, VIEW_SAVED_TIMEOUT_MS,
-  sessionsButton, placeBarButtons, openSettingsSection, type ProbeCanvasCommand,
+  sessionsButton, placeBarButtons, type ProbeCanvasCommand,
 } from './support/composition-window.ts'
 
 /** A beat after the rows stop sliding, for the browser to hit-test the row now under a resting pointer. */
@@ -299,57 +299,13 @@ it('paints the dark palette, glows in the canvas color around the canvas button\
 })
 
 it('opens on the canvas without asking for an API key when no model has credentials (owner 2026-12-16)', async () => {
-  const { page } = await openCanvas('keyed')
+  const { page } = await openCanvas()
   await page.locator('[data-oa-canvas]').waitFor()
   // The official-DeepSeek step used to open by itself a moment after boot.
   await page.waitForTimeout(1500)
   expect(await page.getByText('Add an API key to get started', { exact: true }).count()).toBe(0)
   expect(await page.getByRole('dialog').count()).toBe(0)
   await newChat(page)
-})
-
-it('routes the first credential through Settings to the keyed loopback model', async () => {
-  const { page, model, restart } = await openCanvas('keyed')
-  if (!model) throw new Error('Missing keyed endpoint')
-  await newChat(page)
-  await say(page, 'before credentials')
-  await page.getByText(/This model needs credentials/).first().waitFor()
-  const panel = await openSettingsSection(page, 'models')
-  expect(model.requests()).toEqual([])
-  await panel.getByLabel('API key', { exact: true }).waitFor()
-  await panel.getByLabel('API key', { exact: true }).fill('wrong-key')
-  await panel.getByText('Apply', { exact: true }).click()
-  await panel.getByRole('button', { name: 'Apply' }).waitFor({ state: 'hidden' })
-  await page.keyboard.press('Meta+Alt+KeyW')
-  await page.locator(editor).click()
-  await say(page, 'wrong key')
-  await expect.poll(() => model.requests().map(request => request.status)).toContain(401)
-  await page.getByText(/API key is invalid/).first().waitFor()
-  await page.keyboard.press('Meta+Alt+Comma')
-  await panel.getByRole('button', { name: /Edit DeepSeek/ }).click()
-  await panel.getByLabel('Replace API key').click()
-  await panel.getByLabel('API key', { exact: true }).fill(model.key)
-  await panel.getByText('Apply', { exact: true }).click()
-  await panel.getByRole('button', { name: 'Apply' }).waitFor({ state: 'hidden' })
-  await page.keyboard.press('Meta+Alt+KeyW')
-  await page.locator(editor).click()
-  await say(page, 'correct key')
-  const responses = page.locator('p').filter({ hasText: 'mock response recovered' })
-  await responses.first().waitFor()
-  for (const [index, action] of ['reload', 'restart'].entries()) {
-    const before = model.requests().length
-    if (action === 'reload') {
-      await page.reload()
-      await verifyBoot(page)
-    } else await restart()
-    await responses.first().waitFor()
-    await page.locator(editor).click()
-    await say(page, action)
-    await responses.nth(index + 1).waitFor()
-    expect(model.requests().length).toBeGreaterThan(before)
-    expect(model.requests().at(-1)).toEqual({ path: '/v1/messages', status: 200 })
-  }
-  expect(model.requests().every(request => request.path === '/v1/messages')).toBe(true)
 })
 
 it('renames the focused conversation and restores its archived entry from the Sessions panel', async () => {

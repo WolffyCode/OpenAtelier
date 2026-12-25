@@ -1,0 +1,213 @@
+/**
+ * Test-only stand-in for Claude, loaded as a Host plugin by the canvas window suites. It holds as many conversations as a
+ * test starts, keeps them across a Host restart, names each after its first answer, and answers every message with one
+ * line, or with the scenario the message names.
+ */
+import { randomUUID } from 'node:crypto'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import {
+  channelOf, commands, Conversation, entryOf, Feed, identity, kept, planningOf,
+} from '../../../chat-agent-sessions/tests/support/scripted-agent.mjs'
+import { blocks, treeAfter, treeBefore } from './canvas-agent-answers.mjs'
+
+export const name = 'fixtureCanvasAgent'
+export const inject = ['oaProviderRegistry', 'oaHostSource', 'oaAgentDirectory']
+
+/** How long a held turn goes on when nobody stops it. */
+const HELD_MS = 30_000
+
+const allowOnce = [
+  { optionId: 'yes', name: 'Allow once', kind: 'allow_once' }, { optionId: 'no', name: 'Deny', kind: 'reject_once' },
+]
+
+const output = (text, exitCode) => ({ text, truncated: false, links: [], ...exitCode === undefined ? {} : { exitCode } })
+
+/** Each scenario returns what the conversation answers with at its end; nothing for a turn that was stopped. */
+const scenarios = {
+  link: talk => {
+    writeFileSync(join(talk.cwd, 'canvas-note.txt'), 'canvas\n')
+    return '[Read the note](./canvas-note.txt)'
+  },
+  hold: async (talk, id, text) => {
+    await talk.write(`${id}-text`, 'agent_message_chunk', 'waiting on the card')
+    const stopped = await new Promise((resolve) => {
+      const timer = setTimeout(() => { resolve(false) }, HELD_MS)
+      talk.stop = () => { clearTimeout(timer); resolve(true) }
+    })
+    talk.stop = undefined
+    if (!stopped) return ''
+    const run = /scenario-hold ([01])/u.exec(text)?.[1]
+    if (run !== undefined) appendFileSync(join(process.env.HOME, 'stopped-runs'), run)
+    talk.put(`${id}-end`, { kind: 'turn-end', reason: 'cancelled' })
+    return undefined
+  },
+  approval: async (talk, id) => {
+    const detail = { kind: 'exec', command: 'echo canvas > canvas-note.txt', cwd: talk.cwd }
+    const call = { sessionUpdate: 'tool_call', toolCallId: `${id}-call`, name: 'Bash', kind: 'execute', detail }
+    talk.put(`${id}-tool`, { kind: 'update', update: { ...call, status: 'pending' } })
+    const { optionId } = await talk.ask({
+      kind: 'permission', requestId: `${id}-request`, toolCallId: call.toolCallId, detail, options: allowOnce,
+    })
+    const isAllowed = optionId === 'yes'
+    if (isAllowed) writeFileSync(join(talk.cwd, 'canvas-note.txt'), 'canvas\n')
+    talk.settle(`${id}-tool`, call, isAllowed ? { status: 'completed', output: output('', 0) } : { status: 'failed', outcome: 'denied' })
+    return talk.line
+  },
+  question: async (talk, id) => {
+    const choices = ['Blue', 'Green'].map(label => ({ id: label.toLowerCase(), label, description: '' }))
+    const { answers } = await talk.ask({
+      kind: 'question', requestId: `${id}-request`,
+      questions: [{ id: 'choice', header: 'Color', text: 'Pick a color', multiple: false, allowText: true, secret: false, required: true, choices }],
+    })
+    return `You picked ${answers[0].choiceIds.join()}.`
+  },
+  /** Another conversation, started by this one and sent a message, as the delegation tools of an agent do it. */
+  delegate: async (talk) => {
+    await talk.startChild('tree-child', 'Return the child receipt.')
+    return talk.line
+  },
+  /** Three new files of different kinds. */
+  files: (talk, id) => {
+    const files = { 'src/App.tsx': 'export const App = () => null\n', 'package.json': '{ "name": "demo" }\n', 'readme.md': '# Demo\n' }
+    for (const [index, [file, after]] of Object.entries(files).entries()) {
+      const path = join(talk.cwd, file)
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, after)
+      const toolCallId = `${id}-write-${String(index)}`
+      talk.settle(toolCallId, {
+        sessionUpdate: 'tool_call', toolCallId, name: 'Write', kind: 'edit', detail: { kind: 'files', changes: [{ path, before: null, after }] },
+      }, { status: 'completed' })
+    }
+    return talk.line
+  },
+  independent: () => 'independent child receipt',
+  /** A file written, changed and read, a command that succeeds and one that fails; then code, tables and a picture. */
+  blocks: (talk, id) => {
+    const path = join(talk.cwd, 'src/tree.ts')
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, treeAfter)
+    const step = (index, call, outcome) => {
+      const toolCallId = `fixture-blocks-${String(index)}`
+      talk.settle(`${id}-${toolCallId}`, { sessionUpdate: 'tool_call', toolCallId, ...call }, { status: 'completed', ...outcome })
+    }
+    const exec = command => ({ name: 'Bash', kind: 'execute', detail: { kind: 'exec', command, cwd: talk.cwd } })
+    step(0, { name: 'Write', kind: 'edit', detail: { kind: 'files', changes: [{ path, before: null, after: treeBefore }] } })
+    step(1, { name: 'Edit', kind: 'edit', detail: { kind: 'files', changes: [{ path, before: treeBefore, after: treeAfter }] } })
+    step(2, { name: 'Read', kind: 'read', detail: { kind: 'read', path } }, { output: output(treeAfter) })
+    step(3, exec("printf '✓ tree.spec.ts\\n✓ rows.spec.ts\\n'"), { output: output('✓ tree.spec.ts\n✓ rows.spec.ts', 0) })
+    step(4, exec("echo 'ok src/tree.ts'; exit 1"), { status: 'failed', output: output('ok src/tree.ts', 1), error: 'Exit code 1' })
+    return blocks
+  },
+}
+
+class CanvasConversation extends Conversation {
+  constructor(id, agent) {
+    super()
+    Object.assign(this, { native: { ...identity, id }, sessions: agent.sessions, line: agent.line, keep: agent.keep,
+      startChild: (title, words) => agent.startChild(this, title, words) })
+  }
+
+  save() { this.keep() }
+
+  /** As Claude's: putting a conversation away ends the turn that runs. */
+  mutate(command) {
+    if (command.kind === 'archive') this.stop?.()
+    super.mutate(command)
+  }
+
+  async run(text, attachments) {
+    this.setStatus('running')
+    this.emit({ kind: 'state', state: { turn: this.running(), ...this.waitsNow() } })
+    const id = `t${String(this.turn)}`
+    const answer = await this.answerTo(id, text, attachments)
+    if (answer) {
+      await this.write(`${id}-after`, 'agent_message_chunk', answer)
+      if (this.title === '') this.title = answer.split('\n')[0]
+    }
+    this.unread = true
+    this.setStatus('idle')
+    this.emit({ kind: 'state', state: { turn: null } })
+    this.save()
+  }
+
+  answerTo(id, text, attachments) {
+    if (text.startsWith('/compact')) return this.scripts.compact(id, attachments, text)
+    const scenario = scenarios[/scenario-([a-z]+)/u.exec(text)?.[1]]
+    return scenario === undefined ? this.line : scenario(this, id, text)
+  }
+}
+
+/** What is kept of a conversation across a Host restart. */
+function stored({ native, rows, turn, cursor, announced, archived, unread, title, id, cwd, modelId, modeId, lastPromptAt }) {
+  return { native, rows, turn, cursor, announced, archived, unread, title, id, cwd, modelId, modeId, lastPromptAt }
+}
+
+/** @param config - `line`: what every message is answered with. */
+export function apply(ctx, { line }) {
+  const { id: hostId } = ctx.oaHostSource.local()
+  const entry = entryOf(hostId, { fullDefault: true, reversible: true })
+  const store = join(process.env.HOME, 'canvas-agent.json')
+  const talks = new Map()
+  const sessions = new Feed()
+  const keep = () => { writeFileSync(store, JSON.stringify([...talks.values()].map(stored))) }
+  const startChild = async ({ id, cwd, modelId, modeId }, title, words) => {
+    const { delegation, index } = ctx.oaAgentDirectory
+    const { signal } = new AbortController()
+    const child = await delegation.create({
+      hostId, parent: { hostId, id }, operationId: randomUUID(), agentId: entry.id, cwd, supplierId: 'own', modelId, modeId,
+    }, signal)
+    await index.rename(child, title, signal)
+    await delegation.send(child, { operationId: randomUUID(), prompt: [{ type: 'text', text: words }] }, signal)
+  }
+  const make = (id) => {
+    const talk = new CanvasConversation(id, { sessions, line, keep, startChild })
+    talks.set(id, talk)
+    return talk
+  }
+  if (existsSync(store)) for (const row of JSON.parse(readFileSync(store, 'utf8'))) Object.assign(make(row.native.id), row)
+  const at = ({ id }) => talks.get(id)
+  const provider = {
+    ...identity, key: identity.provider, agentIds: [entry.id], pluginParts: [],
+    refresh: () => Promise.resolve(),
+    commands: () => Promise.resolve(commands),
+    catalog: (_query, signal) => new Feed().read(signal, [{ kind: 'baseline', entries: [entry] }]),
+    options: () => Promise.resolve([planningOf({})]),
+    sessions: signal => sessions.read(signal, [{ kind: 'baseline', entries: [...talks.values()].map(talk => talk.entry()) }]),
+    importable: () => Promise.resolve([]),
+    create: ({ input, proposedId }) => {
+      const talk = make(proposedId)
+      Object.assign(talk, { announced: true, id: proposedId, cwd: input.cwd, modelId: input.modelId, modeId: input.modeId })
+      for (const { configId, value } of input.config ?? []) talk.configure({ configId, value })
+      keep()
+      return Promise.resolve(talk.entry())
+    },
+    mutate: (native, command) => {
+      at(native).mutate(command)
+      keep()
+      return Promise.resolve()
+    },
+    channel: {
+      ...channelOf(at),
+      follow: (native, _from, signal) => {
+        const talk = at(native)
+        return talk.frames.read(signal, [{
+          cursor: String(talk.cursor), kind: 'baseline', page: { state: talk.state(), pending: talk.pending, ...talk.window(false) },
+        }])
+      },
+      earlier: () => Promise.resolve({ rows: [], hasEarlier: false }),
+      reconcile: (native, messageId) =>
+        Promise.resolve(at(native).rows.some(row => row.item.update?.messageId === messageId) ? 'accepted' : 'not-delivered'),
+      send: (native, input, messageId) => {
+        const talk = at(native)
+        const isBusy = talk.status !== 'idle'
+        if (isBusy && input.whenBusy === undefined) throw Object.assign(new Error('A turn runs'), { code: 'busy' })
+        talk.unread = false
+        talk.take({ messageId, prompt: kept(input.prompt) }, isBusy)
+        keep()
+        return Promise.resolve({ operationId: input.operationId, messageId, status: 'accepted' })
+      },
+    },
+  }
+  ctx.effect(() => ctx.oaProviderRegistry.register(provider))
+}
