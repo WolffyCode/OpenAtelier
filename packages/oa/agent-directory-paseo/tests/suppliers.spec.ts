@@ -189,7 +189,7 @@ test('a new Session starts on the connection the deployment chose, with its defa
   assert.deepEqual([model, thinkingOptionId, metadata['oa.supplierId']], ['small', 'low', 'relay'])
   for (const [problem, status] of [[undefined, 'ready'], ['signed-out', 'ready'], ['command-failed', 'ready']] as const) {
     const definition = checked(problem)
-    const answer = await definition.suppliers[0]!.check!()
+    const answer = await definition.suppliers[0]!.check!({})
     const suppliers = withChecks(await supplierFindings(definition, cwd), new Map([[relayId, answer]]))
     const check = { installation: { availability: 'installed' as const }, login: 'authenticated' as const, suppliers, personas: [], settingsProblems: [] }
     const entry = agentEntry(definition, { hostId, cwd }, providerSnapshot(), check)

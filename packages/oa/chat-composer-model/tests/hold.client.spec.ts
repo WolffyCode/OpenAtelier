@@ -40,6 +40,9 @@ it('says nothing before the CLIs are found', () => {
   for (const availability of ['loading', 'not-connected', 'unreachable'] as const) {
     expect(steps([agent('one', { availability, suppliers: [] }), agent('two', { suppliers: [signedOut] })])).toBe(UNSETTLED)
   }
+  // The background process of the last time is about to end; one that did not start is something to look at.
+  const away = (unreachable: Required<AgentEntry>['unreachable']) => steps([agent('one', { availability: 'unreachable', unreachable, suppliers: [] })])
+  expect([away('leaving'), away('failed')]).toEqual([UNSETTLED, ['steps-left', 'one look']])
 })
 
 const started = (more: Partial<Started>) => startedHold({ agent: agent('claude'), supplierId: 'own', reachable: [], isAnswered: false, ...more })

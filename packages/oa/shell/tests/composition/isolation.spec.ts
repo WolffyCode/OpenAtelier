@@ -1,5 +1,5 @@
 /** Check the HTTP fixture independently of the settings UI and browser roster. */
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import { interpolate } from '@deepseek-ai/cordis-plugin-loader'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -43,7 +43,8 @@ it('allows only PATH from a parent containing credentials, proxies and unrelated
   endSandbox(sandbox)
   const { home, env } = sandbox
   for (const name of names) expect(env[name]).not.toBe('parent-' + name)
-  expect(env.PATH).toBe(process.env.PATH)
+  // Nothing but the stand-ins for the code hosts' tools goes before what is installed.
+  expect(env.PATH).toBe([join(home, 'code-host-tools'), process.env.PATH].join(delimiter))
   expect(env.HOME).toBe(home)
   expect(env.DSH_HOME).toBe(join(home, 'data', 'dsh'))
   expect(env.OA_DOCUMENTS_DIRECTORY).toBe(join(home, 'documents'))

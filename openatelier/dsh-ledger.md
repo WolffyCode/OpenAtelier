@@ -3935,6 +3935,13 @@
 
 | 0329-K5 | `packages/client/ui-chat/src/client/index.ts` | 导出回复序号供围栏扩展识别所属消息 |
 | 0329-K5 | `packages/client/ui-chat/src/client/chat/AssistantNodeView.tsx` | 为回复中的扩展提供消息序号 |
+| 1225-inline-D1 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.module.css` | 表格里不折行的格不理会这些断点 |
+| 1225-inline-D1 | `packages/client/ui-primitives/src/client/markdown/MarkdownText.module.css` | 行内代码是一整块，放得下就不断；放不下才在 / . - 后面断。文件链接的宽度算上两侧透明边，命令里文件两边的空格不再丢 |
+| 1225-inline-D1 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 行内代码是一整块，放得下就不断；放不下才在 / . - 后面断。文件链接的宽度算上两侧透明边，命令里文件两边的空格不再丢 |
+| 1225-inline-D1 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/cjk-strong-and-inline-code-url.settled.txt` | 重录：行内代码里的网址多了 `<wbr>`，文字没变 |
+| 1225-inline-D1 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/cjk-strong-and-inline-code-url.streaming.txt` | 重录：行内代码里的网址多了 `<wbr>`，文字没变 |
+| 1225-inline-D1 | `packages/client/ui-primitives/tests/markdown-file-links.client.spec.tsx` | 断点落在哪、复制出来的文字不变 |
+| 1225-inline-D1 | `packages/client/ui-chat/tests/reasoning-content.client.spec.tsx` | 长行默认不折（1224-appearance-D1 定的），两块各切各的用例跟上 |
 
 ## 删除
 

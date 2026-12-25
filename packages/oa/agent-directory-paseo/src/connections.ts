@@ -325,6 +325,8 @@ export interface Configured<Config extends ConnectionConfig> {
   readonly ownSettings: string | undefined
   /** The variables a Session on a connection, or on the user's own account, gets whose values are secrets. */
   secretNames(supplierId: SupplierId): readonly string[]
+  /** All the variables such a Session gets from the user. */
+  variableNames(supplierId: SupplierId): readonly string[]
   /** What the adapter reads of them. */
   readonly offered: Pick<PaseoAgent, 'suppliers' | 'ownAccount' | 'defaultSupplierId' | 'place'> & Required<Pick<PaseoAgent, 'followSuppliers'>>
 }
@@ -349,14 +351,16 @@ export function configured<Config extends ConnectionConfig>(
       ...(directory === undefined ? {} : placedIn(expandedPath(directory))),
     }
   }
+  const variablesFor = (supplierId: SupplierId): readonly ConnectionVariable[] => {
+    const { environment: shared = [] } = config.place.get() as PlaceConfig
+    const { environment: own = [] } = supplierId === officialSupplier ? official() : connections.configOf(supplierId) ?? {}
+    return [...shared, ...own]
+  }
   return {
     connections,
     get ownSettings() { return official().settings },
-    secretNames: (supplierId) => {
-      const { environment: shared = [] } = config.place.get() as PlaceConfig
-      const { environment: own = [] } = supplierId === officialSupplier ? official() : connections.configOf(supplierId) ?? {}
-      return [...shared, ...own].flatMap(({ name, credential }) => credential === undefined ? [] : [name])
-    },
+    secretNames: supplierId => variablesFor(supplierId).flatMap(({ name, credential }) => credential === undefined ? [] : [name]),
+    variableNames: supplierId => variablesFor(supplierId).map(({ name }) => name),
     offered: {
       get suppliers() { return connections.suppliers },
       get ownAccount() { return ownAccountOf(official(), keys) },

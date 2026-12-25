@@ -88,6 +88,21 @@ describe('Markdown file links', () => {
     expect(openFile).toHaveBeenCalledExactlyOnceWith(path, options)
   })
 
+  it('offers long names in inline code and in file links a break after / . and -, and copies them unchanged', () => {
+    const { container } = render(<MarkdownDelegateProvider openFile={vi.fn()}>
+      <MarkdownText text={'`src/.cache/my-file.d.ts` `vim src/a.ts:4 --now` [lib/b.ts](lib/b.ts) then lib/c.ts and `README`'} />
+    </MarkdownDelegateProvider>)
+    const breaks = (element: Element | null | undefined): string | undefined => element?.innerHTML.replace(/<button[^>]*>|<\/button>|<svg.*<\/svg>/gu, '').replaceAll('<wbr>', '|')
+    const [path, command, plain] = container.querySelectorAll('code')
+    expect(breaks(path)).toBe('src/|.cache/|my-|file.|d.|ts')
+    expect(path?.textContent).toBe('src/.cache/my-file.d.ts')
+    expect(breaks(command)).toBe('vim src/|a.|ts:4 --now')
+    expect(breaks(plain)).toBe('README')
+    expect(breaks(container.querySelector('button[title="lib/b.ts"]'))).toBe('lib/|b.|ts')
+    // Running text breaks as prose does: here a short name would be split at the end of a line.
+    expect([...container.querySelectorAll('p > wbr')]).toEqual([])
+  })
+
   it('opens beside on ⇧-click and on a middle click, keeping the line', () => {
     const openFile = vi.fn()
     const view = render(

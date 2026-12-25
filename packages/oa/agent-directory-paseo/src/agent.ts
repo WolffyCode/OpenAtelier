@@ -104,8 +104,11 @@ export interface PaseoSupplier {
   environment(modelId?: string): Promise<Readonly<Record<string, string>> | undefined>
   /** The command it starts in place of the agent's, with arguments that go first. It has a sign-in of its own. */
   readonly command?: readonly [string, ...string[]]
-  /** @returns What its own command says of itself. Present with `command`. */
-  check?(): Promise<CommandCheck>
+  /**
+   * @param shared Variables of the agent's place, which its Sessions start with as well.
+   * @returns What its own command says of itself. Present with `command`.
+   */
+  check?(shared: Readonly<Record<string, string>>): Promise<CommandCheck>
   /**
    * @param signal Nobody waits for them any more.
    * @returns The commands its own command has in a directory, before a Session is there. Present with
@@ -296,6 +299,13 @@ export interface PaseoAgent {
   wideningIn(request: PermissionRequest): Widening
   /** @returns The account state, from the daemon's diagnostic text. Anything unexpected is unknown, not signed out. */
   loginOf(diagnostic: string): AccountLogin
+  /**
+   * Whether a connection nobody is signed in to may run all the same, on something the check of its account does not see, such as
+   * a key in the settings of a project. True as well where that cannot be told.
+   * @param directory Directory a Session would work in, absent for the user alone.
+   * @param supplierId The connection, `official` for the agent's own account.
+   */
+  mayRunSignedOut?(directory: string | undefined, supplierId: SupplierId): Promise<boolean>
   /** @returns What a failed turn came from, by the agent's own code; `turn-failed` for one it does not know. */
   turnFailureCode(failure: TurnFailure): TurnFailureCode
   /** @returns What a tool request is about, where the daemon's detail tells it wrongly or leaves out what the input has. */

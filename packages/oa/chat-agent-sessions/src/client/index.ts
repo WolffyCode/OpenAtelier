@@ -19,11 +19,13 @@ import type { AccountLimit, AgentEntry, AgentId, SessionEntry } from '@openateli
 import type { FilePickerService, PickOptions } from '@openatelier/file-picker/client/contract'
 import type {} from '@openatelier/hosts/client/contract'
 import { SETTINGS_PAGES } from '@openatelier/settings/client/contract'
+import { SignIns } from './directory/sign-ins.ts'
 import { AgentDock, type AgentDockInjected } from './dock/AgentDock.tsx'
 import { EndingActions, GoOnWriting, type EndingAction, type EndingActionsInjected } from './endings/EndingActions.tsx'
 import { ownCommands } from './directory/actions.ts'
 import { AgentDrafts } from './directory/drafts.ts'
 import { follow } from './directory/follow.ts'
+import { followLeaving } from './directory/leaving.ts'
 import { explained, problemOf } from './errors.ts'
 import { modeDictionaries, MODES_NS } from './modes/locales.ts'
 import { modeWords } from './modes/words.ts'
@@ -99,6 +101,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     const translateMode = scope.locale.bind(MODES_NS)
     const translateSwitch = scope.locale.bind(SWITCHES_NS)
     const agentOf = (id: AgentId | undefined): AgentEntry | undefined => known.getSnapshot().find(agent => agent.id === id)
+    const signIns = new SignIns(scope, hostId)
+    const seenFrom = (session: SessionId, agent: AgentEntry): AgentEntry =>
+      signIns.seen(agent, sessions.entries.getSnapshot().get(session)?.cwd ?? scope.sessions.list.getSnapshot().byId[session]?.cwd)
     const nameOf = (id: AgentId): string => agentOf(id)?.label ?? id
     const said = (key: AgentSessionsKey): Error => /* plain-error: Shown to the user as it is. */ new Error(translate(key))
     const askerOf = (id: SessionId): Asker => {
@@ -153,9 +158,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       inject: (sessionId: SessionId): AgentDockInjected => ({
         hooks: {
           deliveries: sessions.deliveries.current, states: sessions.states.current, agents, entries: sessions.entries,
-          choices: drafts.choices, origins: drafts.origins.current,
+          choices: drafts.choices, origins: drafts.origins.current, signIns: signIns.found,
         },
-        sessionId,
+        sessionId, seenFrom,
         leaveOrigin: () => { drafts.origins.set(sessionId, undefined) },
         seeOrigin: () => { sessions.deliveries.seeOrigin(sessionId) },
         sendWaiting: () => sessions.sendWaiting(sessionId),
@@ -314,6 +319,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         update()
       },
     }), 'agent-sessions: catalog')
+    scope.effect(() => followLeaving(agents, () => scope.remote.oaAgentCatalog.refresh({ hostId })), 'agent-sessions: agents on their way')
     scope.effect(() => follow(scope, {
       name: 'agent Session index', open: signal => scope.remote.oaSessionIndex.follow({ hostId }, signal),
       keyOf: entry => entry.ref.id, removedKey: ref => ref.id,
@@ -342,7 +348,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       return result.value
     }
     scope.provide('agentSessions', {
-      agents, known,
+      agents, known, seenFrom, signIns: signIns.found,
       problemOf: agent => problemOf(agent, translate), modeWords: mode => modeWords(mode, translateMode),
       switchWords: option => switchWords(option, translateSwitch),
       sessions: sessions.entries, choices: drafts.choices,
@@ -392,6 +398,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         throw /* plain-error: Shown to the user as it is. */ new Error(problemOf(away, translate), { cause: result.error })
       },
       recheck: () => {
+        signIns.recheck()
         const troubled = agents.getSnapshot().filter(({ suppliers }) => suppliers.some(({ problem }) => problem !== undefined))
         for (const { id: agentId } of troubled) {
           void scope.remote.oaAgentCatalog.recheck({ hostId, agentId }).then((result) => {

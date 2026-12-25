@@ -45,6 +45,8 @@ What a tool gave back is told in the form its DSH view draws: a command with its
 
 Failures are said in the user's words (`errors.ts`); the Host's own messages are for logs. Copy exists in the eight languages of the interface.
 
+An agent that is away because an earlier background process has not ended yet is looked for again every ten seconds (`directory/leaving.ts`), as nothing tells when that is over.
+
 ## Model Experience
 
 None, as the package passes the user's input to the agent directory as it is and draws what comes back.

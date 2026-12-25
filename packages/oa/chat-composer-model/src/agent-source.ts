@@ -18,7 +18,7 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
   const surroundings = surroundingsOf(ctx, binding)
   const { sessionId } = binding
   // One the user removed still has its name and picture.
-  const { known, sessions, states, answered } = ctx.agentSessions
+  const { known, sessions, states, answered, signIns } = ctx.agentSessions
   return {
     read() {
       const entry = sessions.getSnapshot().get(sessionId)
@@ -42,13 +42,15 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
       const { config = [] } = states.getSnapshot().get(sessionId) ?? {}
       const offered = entry.actions.includes('configure') ? config.find(({ category }) => category === 'supplier') : undefined
       const reachable = offered?.type === 'select' ? offered.options.map(({ value }) => value) : []
-      const agent = known.getSnapshot().find(({ id }) => id === entry.agentId)
+      const found = known.getSnapshot().find(({ id }) => id === entry.agentId)
+      const agent = found && ctx.agentSessions.seenFrom(sessionId, found)
       const turn = answered.getSnapshot().get(sessionId)
       const isAnswered = turn !== undefined && turn.supplierId === entry.supplierId
       return startedHold({ agent, supplierId: entry.supplierId, reachable, isAnswered })
     },
     subscribe(listener) {
-      const stops = [surroundings.subscribe(listener), ...[known, sessions, states, answered].map(store => store.subscribe(listener))]
+      const stores = [known, sessions, states, answered, signIns]
+      const stops = [surroundings.subscribe(listener), ...stores.map(store => store.subscribe(listener))]
       return () => { for (const stop of stops) stop() }
     },
     refresh: () => ctx.agentSessions.refresh(),
