@@ -4083,6 +4083,8 @@
 | 1224-models-D1 | `tsconfig.base.json` | 加新包 `@openatelier/settings-models`（连同 `client/looks`）的源码路径，和 Claude、Codex 两个包的 `settings-file` 源码路径 |
 | 1224-models-D1 | `tsconfig.client.json` | 引新包 `packages/oa/settings-models` |
 | 1224-models-D1 | `tsconfig.host.json` | 引新包 `packages/oa/settings-models` |
+| 1225-models-D1 | `tsconfig.base.json` | 加源码路径：Claude 包的 `reclaude`、`command-check`，Codex 包的 `command-check` |
+| 1225-models-D1 | `pnpm-lock.yaml` | 模型与 CLI 页运行时直接用 Claude、Codex 两个包，改成正式依赖 |
 | 1225-talk-D1 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 因为没登录、没填密钥停下的那一行不显示错误码，缺什么由输入框位置的提示说 |
 | 1225-talk-D1 | `packages/client/ui-chat/src/client/locale.ts` | 没填密钥停下的那一行只说“已经做的都留着”，原因不说两遍 |
 | 1225-talk-D1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 没填密钥停下的那一行只说“已经做的都留着” |
