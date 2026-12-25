@@ -8,7 +8,6 @@ interface Part { readonly title: UsageLocaleKey; readonly items: readonly UsageL
 
 const PARTS: readonly Part[] = [
   { title: 'missing.all', items: ['missing.all.elsewhere', 'missing.all.stopped'] },
-  { title: 'missing.deepseek', items: ['missing.deepseek.title'] },
   { title: 'missing.claude', items: ['missing.claude.small', 'missing.claude.cleared'] },
   { title: 'missing.codex', items: ['missing.codex.old'] },
 ]
