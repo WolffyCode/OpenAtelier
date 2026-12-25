@@ -24,6 +24,7 @@ import { EndingActions, GoOnWriting, type EndingAction, type EndingActionsInject
 import { ownCommands } from './directory/actions.ts'
 import { AgentDrafts } from './directory/drafts.ts'
 import { follow } from './directory/follow.ts'
+import { followLeaving } from './directory/leaving.ts'
 import { explained, problemOf } from './errors.ts'
 import { modeDictionaries, MODES_NS } from './modes/locales.ts'
 import { modeWords } from './modes/words.ts'
@@ -314,6 +315,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         update()
       },
     }), 'agent-sessions: catalog')
+    scope.effect(() => followLeaving(agents, () => scope.remote.oaAgentCatalog.refresh({ hostId })), 'agent-sessions: agents on their way')
     scope.effect(() => follow(scope, {
       name: 'agent Session index', open: signal => scope.remote.oaSessionIndex.follow({ hostId }, signal),
       keyOf: entry => entry.ref.id, removedKey: ref => ref.id,
