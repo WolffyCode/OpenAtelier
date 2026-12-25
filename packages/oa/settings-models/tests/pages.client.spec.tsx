@@ -11,7 +11,7 @@ import type { HostId, HostLinkStatus } from '@openatelier/hosts/client/contract'
 import { PluginIconRegistry } from '@openatelier/ui-brand/client/plugin-icons'
 import * as settingsModels from '../src/client/index.ts'
 import type {} from '../src/client/setup.ts'
-import type { LaunchCheck, AddressCheck, CliSettings, ModelsSettings, ProviderSettings, SaveResult } from '../src/types.ts'
+import type { LaunchCheck, AddressCheck, CliSettings, ModelsSettings, OrganizationPlace, ProviderSettings, SaveResult } from '../src/types.ts'
 
 vi.mock('@openatelier/settings-models/remote', () => ({ default: {} }))
 
@@ -35,6 +35,9 @@ const agent = (more: Partial<AgentEntry> = {}): AgentEntry => ({
   inputs: { prompt: {}, mcp: {}, plugins: [] }, ...more,
 } as never)
 
+type Unfound = Exclude<OrganizationPlace['kind'], 'found'>
+const isUnfound = (code: string): code is Unfound => ['unknown', 'revoked', 'outdated', 'unsure'].includes(code)
+
 async function openPages(clis: readonly CliSettings[] = [deepseek, claude()], agents: readonly AgentEntry[] = [agent()]) {
   Element.prototype.scrollIntoView = vi.fn()
   const runtime = await SlotTestRuntime.create()
@@ -51,6 +54,10 @@ async function openPages(clis: readonly CliSettings[] = [deepseek, claude()], ag
     save: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: SaveResult }> => Promise.resolve({ ok: true, value: { kind: 'saved', id: 'x' } })),
     checkAddress: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: AddressCheck }> => Promise.resolve({ ok: true, value: { kind: 'reached', milliseconds: 7 } })),
     checkLaunch: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: LaunchCheck }> => Promise.resolve({ ok: true, value: { kind: 'runs', version: '2.1.360' } })),
+    // The code says what comes of it.
+    findOrganization: vi.fn(async (_host: string, _cli: string, code: string): Promise<{ ok: true; value: OrganizationPlace }> => ({
+      ok: true, value: isUnfound(code) ? { kind: code } : { kind: 'found', directory: `~/kept/${code}` },
+    })),
     listModels: vi.fn((..._asked: unknown[]) => Promise.resolve({ ok: true as const, value: { ids: ['glm-5.4', 'glm-new'] } })),
     removeProvider: vi.fn(done), order: vi.fn(done), turn: vi.fn(done), setDefault: vi.fn(done),
     turnCli: vi.fn(done), removeCli: vi.fn(done),
@@ -495,30 +502,62 @@ it('shows reclaude by its organizations, and leads to adding the first', async (
 })
 
 it('adds an organization by its code: the folder follows it until the user names another', async () => {
-  const { show, save, setup, open } = await openPages([reclaude()], [launcher])
+  const { show, save, setup, open, findOrganization } = await openPages([reclaude()], [launcher])
   act(() => { setup.add('reclaude') })
   expect(open).toHaveBeenLastCalledWith('models.reclaude.new')
   show('models.reclaude.new')
   const valueOf = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name }).value
   press('Add')
   expect(screen.getAllByRole('alert').map(alert => alert.textContent)).toEqual(['Fill in the organization code', 'Fill in the resource path'])
+  type('Organization code', 'org-CO')
+  screen.getByText('Looking for this organization…')
   type('Organization code', 'org-CODE')
-  expect(valueOf('Resource path')).toBe('~/.rec/claude/accounts/org-CODE/config')
+  await waitFor(() => { expect(valueOf('Resource path')).toBe('~/kept/CODE') })
+  // Asked once the typing paused, and not for what was typed on the way.
+  expect(findOrganization.mock.calls).toEqual([['host', 'reclaude', 'CODE']])
   expect(screen.queryAllByRole('alert')).toEqual([])
   type('Resource path', '~/mine')
+  screen.getByText('reclaude actually uses ~/kept/CODE; that is what is saved')
   type('Organization code', 'OTHER')
+  await screen.findByText('reclaude actually uses ~/kept/OTHER; that is what is saved')
   expect(valueOf('Resource path')).toBe('~/mine')
   press('Back to the automatic one')
-  expect(valueOf('Resource path')).toBe('~/.rec/claude/accounts/org-OTHER/config')
+  expect(valueOf('Resource path')).toBe('~/kept/OTHER')
   expect(screen.queryByRole('button', { name: 'Back to the automatic one' })).toBeNull()
+  // Sent before the folder is known, it waits for that.
+  type('Organization code', 'LAST')
+  expect(valueOf('Resource path')).toBe('')
   press('Add')
-  expect(save).toHaveBeenLastCalledWith('host', 'reclaude', null, expect.objectContaining({
-    way: 'organization', name: 'Organization OTHER', organization: 'OTHER', directory: '~/.rec/claude/accounts/org-OTHER/config',
+  await waitFor(() => { expect(save).toHaveBeenLastCalledWith('host', 'reclaude', null, expect.objectContaining({
+    way: 'organization', name: 'Organization LAST', organization: 'LAST', directory: '~/kept/LAST',
     models: [expect.objectContaining({ id: 'opus' }), expect.objectContaining({ id: 'haiku' })],
-  }))
+  })) })
   await waitFor(() => { expect(open).toHaveBeenLastCalledWith('models.reclaude') })
   show('models.reclaude')
-  expect(screen.getByRole('status').textContent).toBe('“Organization OTHER” is added and can be chosen in conversations')
+  expect(screen.getByRole('status').textContent).toBe('“Organization LAST” is added and can be chosen in conversations')
+})
+
+it('opens an organization with the folder reclaude has it in by now', async () => {
+  const { show } = await openPages([reclaude('one')], [launcher])
+  show('models.reclaude.one')
+  const path = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Resource path' }).value
+  expect(path()).toBe('~/teams/one')
+  await waitFor(() => { expect(path()).toBe('~/kept/one') })
+})
+
+it('says why an organization has no folder, and leaves it to the user to fill one in', async () => {
+  const { show, save } = await openPages([reclaude()], [launcher])
+  show('models.reclaude.new')
+  const said = [
+    ['unknown', /has no such organization/u], ['revoked', /no longer use this organization/u], ['outdated', /too old/u], ['unsure', /Fill in the path yourself/u],
+  ] as const
+  for (const [code, words] of said) {
+    type('Organization code', code)
+    await screen.findByText(words)
+  }
+  type('Resource path', '~/mine')
+  press('Add')
+  await waitFor(() => { expect(save).toHaveBeenLastCalledWith('host', 'reclaude', null, expect.objectContaining({ organization: 'unsure', directory: '~/mine' })) })
 })
 
 it('sees whether a command starts, asks for what it needs first, and forgets the answer once something of it is changed', async () => {

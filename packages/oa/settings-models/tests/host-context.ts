@@ -96,6 +96,7 @@ export function openHost(
       edit: ({ id, patch }: { id: string; patch: { active: boolean } }) => { stopped.push(`${id} ${String(patch.active)}`); return Promise.resolve() },
     },
     logger: { warn: () => {} },
+    effect: (run: () => () => void) => run(),
     on: (event: string, listener: () => void) => {
       const known = listeners.get(event) ?? new Set()
       listeners.set(event, known.add(listener))

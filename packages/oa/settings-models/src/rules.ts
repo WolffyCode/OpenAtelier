@@ -159,15 +159,6 @@ export function organizationCode(text: string): string {
   return text.trim().replace(/^org-/i, '')
 }
 
-/**
- * Where the launcher keeps an organization.
- * @param code - the code.
- * @returns the folder; empty while there is no code.
- */
-export function organizationDirectory(code: string): string {
-  return code === '' ? '' : `~/.rec/claude/accounts/org-${code}/config`
-}
-
 function organizationIssues({ organization = '', directory }: ProviderInput): ProviderIssue[] {
   const isCode = !/[\s/\\]/.test(organization)
   return [

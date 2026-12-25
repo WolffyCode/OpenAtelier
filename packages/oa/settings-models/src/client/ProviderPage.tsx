@@ -7,7 +7,7 @@ import { DEEPSEEK_OWN, waysOf } from '../rules.ts'
 import type { LaunchCheck, Protocol, ProviderField, ProviderVariable, ProviderWay } from '../types.ts'
 import { ConfigFile } from './ConfigFile.tsx'
 import { Field, type FieldProps } from './Field.tsx'
-import { PROTOCOLS, type ProviderForm, tooWideModels, usualDirectory, withRow, withWay } from './form.ts'
+import { PROTOCOLS, type ProviderForm, tooWideModels, foundDirectory, withRow, withWay } from './form.ts'
 import { Framed, type PageInjected, type PageProps } from './HomePage.tsx'
 import { ModelMenu } from './ModelMenu.tsx'
 import { ModelTable } from './ModelTable.tsx'
@@ -151,16 +151,19 @@ function AddressFields({ form, model, t }: FormProps) {
   </>
 }
 
-type Launched = Extract<LaunchCheck['kind'], 'runs' | 'signed-out' | 'not-found' | 'elsewhere' | 'silent'>
+type Launched = Exclude<LaunchCheck['kind'], 'refused'>
 const LAUNCH_TONES: Readonly<Record<Launched, 'good' | 'warn' | 'bad'>> = {
   'runs': 'good', 'signed-out': 'warn', 'not-found': 'bad', 'elsewhere': 'bad', 'silent': 'bad',
+  'unknown': 'bad', 'revoked': 'bad', 'outdated': 'bad',
 }
 const LAUNCH_ICONS = { good: 'lucide/check', warn: 'lucide/triangle-alert', bad: 'lucide/x' } as const
+/** What reclaude says of an organization it cannot be started on, or does not say where it is. */
+const PLACE_WORDS = { unknown: 'path.unknown', revoked: 'path.revoked', outdated: 'path.outdated', unsure: 'path.unsure' } as const
 /** The same is told of a command and of an organization in words of their own. */
 const LAUNCH_WORDS = {
-  command: { 'runs': 'launch.runs', 'signed-out': 'launch.signedOut', 'not-found': 'launch.notFound', 'elsewhere': 'launch.elsewhere', 'silent': 'launch.silent' },
+  command: { ...PLACE_WORDS, 'runs': 'launch.runs', 'signed-out': 'launch.signedOut', 'not-found': 'launch.notFound', 'elsewhere': 'launch.elsewhere', 'silent': 'launch.silent' },
   organization: {
-    'runs': 'launch.org.runs', 'signed-out': 'launch.org.signedOut', 'not-found': 'launch.org.notFound', 'elsewhere': 'launch.org.elsewhere', 'silent': 'launch.silent',
+    ...PLACE_WORDS, 'runs': 'launch.org.runs', 'signed-out': 'launch.org.signedOut', 'not-found': 'launch.org.notFound', 'elsewhere': 'launch.org.elsewhere', 'silent': 'launch.silent',
   },
 } as const
 
@@ -184,11 +187,25 @@ function LaunchLine({ cli, form: { launch, draft: { way } }, signIn, t }: Omit<L
   </p>
 }
 
+/** Where reclaude has the organization, as far as that is not simply filled in. */
+function PlaceLine({ form, model, t }: FormProps) {
+  const { located, draft: { directory } } = form
+  const found = foundDirectory(form)
+  if (located === 'asking') return <p className={css.asked} role="status"><SettingsSpinner />{t('path.finding')}</p>
+  if (located !== undefined && located.kind !== 'found') {
+    return <p className={css.asked} data-tone="warn" role="status"><Icon name="lucide/triangle-alert" size={14} /><span>{t(PLACE_WORDS[located.kind])}</span></p>
+  }
+  if (found === undefined || directory.trim() === found) return <p>{t('path.about')}</p>
+  return <p className={css.asked} data-tone="warn" role="status">
+    <Icon name="lucide/triangle-alert" size={14} /><span>{t('path.differs', { path: found })}</span>
+    <SettingsTextButton onClick={model.resetDirectory}>{t('path.reset')}</SettingsTextButton>
+  </p>
+}
+
 /** One organization: its code, and the folder that goes with it until the user names another. */
 function OrganizationFields(props: LaunchProps) {
   const { form, model, t } = props
   const { name, note, organization, directory } = form.draft
-  const usual = usualDirectory(form.draft)
   const fill = useCallback((code: string): void => { model.fillOrganization(code) }, [model])
   const check = useCallback((): void => { void model.checkLaunch() }, [model])
   return <>
@@ -198,9 +215,7 @@ function OrganizationFields(props: LaunchProps) {
     <DraftField model={model} field="directory" isWide isCode label={t('path')} value={directory} placeholder={t('path.usual')} error={errorOf(form, 'directory', t)}
       over={<SettingsTextButton disabled={form.launch === 'asking'} onClick={check}>{t('launch.org.check')}</SettingsTextButton>}
       under={<LaunchLine {...props} />}
-      foot={form.launch === undefined && <p>
-        {t('path.about')}{usual !== '' && directory !== usual && <> <SettingsTextButton onClick={model.resetDirectory}>{t('path.reset')}</SettingsTextButton></>}
-      </p>} />
+      foot={form.launch === undefined && <PlaceLine form={form} model={model} t={t} />} />
     <DraftField model={model} field="note" isWide label={t('note')} note={t('optional')} value={note} placeholder={t('note.about')} error={undefined} />
   </>
 }

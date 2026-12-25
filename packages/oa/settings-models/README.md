@@ -52,7 +52,7 @@ Removing a CLI stops the conversations that run on it, deletes what was written 
 
 A key never goes to the browser; the page gets its ends to show. A new key is stored under a name of its own before the entry names it, and is removed once nothing names it. A command to start a CLI with is checked on the Host: it has to be there, and so has its directory, which no two providers may share. `checkLaunch` starts the command as it is filled in, asks it for its version and who is signed in, and sends no message.
 
-reclaude is a launcher of Claude Code whose providers are organizations: a code, and the folder with the sign-in, the settings and the conversations. `organizationDirectory` in `rules.ts` says where that is as a rule. One command starts all of them; it is looked for, or named under `place`. None is brought along.
+reclaude is a launcher of Claude Code whose providers are organizations: a code, and the folder with the sign-in, the settings and the conversations. The folder is reclaude's to decide: the page asks it for the code that is typed (`findOrganization`) and fills it in, and saving keeps the one reclaude names. Only where reclaude does not say does the folder the user types count. One command starts all of them; it is looked for, or named under `place`. None is brought along.
 
 `endpoint.ts` looks at an endpoint before it is saved. Testing an address sends one request without a key, and any answer within 8 seconds counts. Getting its models sends the key to that address only and follows no redirect. Both go out from the Host, by its proxy. `presets.ts` lists endpoints many use; what is picked becomes an ordinary provider.
 

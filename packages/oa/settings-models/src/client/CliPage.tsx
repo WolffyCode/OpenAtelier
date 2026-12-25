@@ -23,7 +23,7 @@ type CliProps = Pick<PartProps, 'model' | 't' | 'signIn'> & { readonly cli: Show
 
 /** What is wrong with a provider, and what can be done about it. */
 interface Trouble {
-  readonly word: 'noKey' | 'signedOut' | 'commandFailed' | 'otherDirectory' | 'misconfigured'
+  readonly word: 'noKey' | 'signedOut' | 'commandFailed' | 'otherDirectory' | 'misconfigured' | 'organizationUnknown' | 'organizationRevoked' | 'commandOutdated'
   readonly isBad: boolean
   /** The line that signs in, where that is what is missing. */
   readonly signIn?: string
@@ -39,6 +39,9 @@ function troubleOf({ settings, agent }: ShownCli, { id, key, way, address }: Pro
     case 'signed-out': return { word: 'signedOut', isBad: false, ...entry.signIn === undefined ? {} : { signIn: entry.signIn } }
     case 'command-failed': return { word: 'commandFailed', isBad: true }
     case 'directory-mismatch': return { word: 'otherDirectory', isBad: true }
+    case 'organization-unknown': return { word: 'organizationUnknown', isBad: true }
+    case 'organization-revoked': return { word: 'organizationRevoked', isBad: true }
+    case 'command-outdated': return { word: 'commandOutdated', isBad: true }
     default: return undefined
   }
 }

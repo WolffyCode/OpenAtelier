@@ -1,7 +1,7 @@
 /** What sets Claude Code apart from other agents in the private daemon. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
-import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
+import type { AgentId, ModelEntry, SupplierId } from '@openatelier/agent-contracts/public'
 import { type AgentMode, type Configured, expandedPath, officialSupplier, type PaseoAgent } from '@openatelier/agent-directory-paseo'
 import { callsOf } from './calls.ts'
 import { appCommands, hiddenCommands } from './commands.ts'
@@ -31,9 +31,16 @@ export interface ClaudeIdentity {
   readonly command: string
   /** False for one that only runs on the accounts the user adds. */
   readonly hasOwnAccount: boolean
+  /** What one of those accounts lists. */
+  listedModels?(): readonly ModelEntry[]
+  /** Tells when that changed. It returns what stops it. */
+  followModels?(changed: () => void): () => void
 }
 
 const claudeItself: ClaudeIdentity = { id: claudeCodeId, provider: 'claude', label: 'Claude Code', command: 'claude', hasOwnAccount: true }
+
+/** The latest model of each family, the one for most work first (platform.claude.com, models overview, 2026-12-25). */
+const newestModelIds = ['claude-opus-5-6', 'claude-fable-5-2', 'claude-sonnet-5-6', 'claude-haiku-5-5']
 
 /** Claude Code loads a plugin as a whole. */
 const pluginParts: readonly PartSupport[] = ([
@@ -85,7 +92,12 @@ export function claudeCode(
     get ownAccount() { return offered.ownAccount },
     get place() { return offered.place },
     get defaultSupplierId() { return offered.defaultSupplierId },
-    followSuppliers: offered.followSuppliers,
+    newestModelIds,
+    get listedModels() { return identity.listedModels?.() ?? [] },
+    followSuppliers: (changed) => {
+      const stops = [offered.followSuppliers(changed), identity.followModels?.(changed)]
+      return () => { stops.forEach((stop) => { stop?.() }) }
+    },
     pluginParts,
     mcpTransports: { stdio: true, http: true, sse: true },
     rewinds: ['conversation', 'files'],

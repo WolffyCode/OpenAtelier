@@ -1,6 +1,6 @@
 /** What the directory's failures say to the user. The Host's own messages are for logs. */
 import { RemoteError, type RemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
-import type { AgentEntry, FailureCode, KeyRisk } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, ConnectionObstacle, FailureCode, KeyRisk } from '@openatelier/agent-contracts/public'
 import type { AgentSessionsKey } from './locales.ts'
 
 const EXPLAINED: Readonly<Record<string, AgentSessionsKey>> = {
@@ -28,6 +28,11 @@ export const NEVER_MADE: ReadonlySet<string> = new Set([
 /** Copy of this package in the interface's language. */
 export type Translate = (key: AgentSessionsKey, params?: Readonly<Record<string, string>>) => string
 
+/** What keeps a connection from being started has a sentence of its own. */
+function obstacleKey(obstacle: ConnectionObstacle): AgentSessionsKey {
+  return `obstacle.${obstacle}`
+}
+
 /** Name what keeps a connection from being used in a project, file by file, and what to do about it. */
 function explainKeyRisk({ handsOn, unreadable }: KeyRisk, translate: Translate): string {
   return [
@@ -46,6 +51,7 @@ function explainKeyRisk({ handsOn, unreadable }: KeyRisk, translate: Translate):
  */
 export function explain(error: RemoteFailure, translate: Translate): string {
   const { details } = error
+  if ('obstacle' in details) return translate(obstacleKey(details.obstacle))
   if ('keyRisk' in details) return explainKeyRisk(details.keyRisk, translate)
   // An agent's own reason says more than the kind of failure.
   if ('reason' in details && typeof details.reason === 'string') return details.reason

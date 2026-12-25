@@ -389,9 +389,14 @@ test('the private configuration, with and without provider settings, is what the
     assert.deepEqual(parsed.data?.agents?.providers?.claude, { ...settings, enabled: true })
   }
   // A launcher of a provider is one of its own, started by the command of its name.
-  const derived = PersistedConfigSchema.safeParse(privateConfig('/run/daemon.sock', '/run/plugin', checkedProviders({ launcher: { extends: 'claude' } })))
-  assert.deepEqual(derived.data?.agents?.providers?.launcher, { extends: 'claude', label: 'launcher', command: ['launcher'], enabled: true })
-  for (const wrong of [{ launcher: {} }, { launcher: { extends: 'nobody' } }, { claude: { extends: 'codex' } }, { 'a b': { extends: 'claude' } }]) {
+  const models = [{ id: 'opus', label: 'Opus' }]
+  const derived = PersistedConfigSchema.safeParse(privateConfig('/run/daemon.sock', '/run/plugin', checkedProviders({ launcher: { extends: 'claude', models } })))
+  assert.deepEqual(derived.data?.agents?.providers?.launcher, { extends: 'claude', models, label: 'launcher', command: ['launcher'], enabled: true })
+  const extra = PersistedConfigSchema.safeParse(privateConfig('/run/daemon.sock', '/run/plugin', checkedProviders({ claude: { additionalModels: models } })))
+  assert.deepEqual(extra.data?.agents?.providers?.claude, { additionalModels: models, enabled: true })
+  // Without models the daemon would start a derived one's command to ask for them.
+  assert.throws(() => checkedProviders({ launcher: { extends: 'claude' } }), /needs models/u)
+  for (const wrong of [{ launcher: { models } }, { launcher: { extends: 'nobody', models } }, { claude: { extends: 'codex' } }, { 'a b': { extends: 'claude', models } }]) {
     assert.throws(() => checkedProviders(wrong), /Unknown provider/)
   }
 })

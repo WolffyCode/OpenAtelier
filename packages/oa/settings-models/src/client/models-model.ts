@@ -10,16 +10,17 @@ import { ValueSource } from '@openatelier/canvas/client/observable'
 import type { HostLinkStatus } from '@openatelier/hosts/client/contract'
 import { cliSettingsPage, SETTINGS_PAGES } from '@openatelier/settings/client/contract'
 import type {
-  AddressCheck, CliPlace, CliSettings, EndpointInput, LaunchCheck, ModelListing, ModelsSettings, ProviderInput, ProviderIssue,
+  AddressCheck, CliPlace, CliSettings, EndpointInput, LaunchCheck, ModelListing, ModelsSettings,
+  OrganizationPlace, ProviderInput, ProviderIssue,
   ProviderSettings, RemovalEffects, SaveResult,
 } from '../types.ts'
-import { DEEPSEEK_OWN, RECLAUDE } from '../rules.ts'
+import { DEEPSEEK_OWN, organizationCode, RECLAUDE } from '../rules.ts'
 import { readFile } from './config-file.ts'
 import type { Preset } from './presets.ts'
 import type { ModelsLocaleKey } from './locales.ts'
 import { openPlace, type PlaceForm, placeFormIssues, placeOf, type PlaceRow, withRowOpen } from './place-form.ts'
 import {
-  copyOf, type Draft, formIssues, inputOf, isOwnAccount, openForm, type ProviderForm, usualDirectory, withOrganization, withPickedModel,
+  copyOf, type Draft, formIssues, foundDirectory, inputOf, isOwnAccount, openForm, type ProviderForm, withOrganization, withPickedModel,
   withPreset, withReported, withRow, withWay,
 } from './form.ts'
 
@@ -38,6 +39,7 @@ export interface ModelsRemote {
   savePlace(cliId: string, place: CliPlace): Asked<SaveResult>
   checkAddress(cliId: string, address: string): Asked<AddressCheck>
   checkLaunch(cliId: string, providerId: string | null, input: ProviderInput): Asked<LaunchCheck>
+  findOrganization(cliId: string, code: string): Asked<OrganizationPlace>
   listModels(cliId: string, providerId: string | null, endpoint: EndpointInput): Asked<ModelListing>
 }
 
@@ -97,6 +99,8 @@ export interface ModelsModelOptions {
 
 /** How long it is told what was just done. */
 const DONE_SHOWN_MS = 4000
+/** A code is asked about once its typing pauses. */
+const TYPING_MS = 400
 /** What a command says of itself holds for these alone. */
 const LAUNCH_FIELDS = ['command', 'directory', 'organization', 'variables'] as const
 
@@ -136,6 +140,9 @@ export class ModelsModel {
   private done: Done | undefined
   private doneTimer: ReturnType<typeof setTimeout> | undefined
   private release: (() => void) | undefined
+  private typing: ReturnType<typeof setTimeout> | undefined
+  /** Settles once the organization that is filled in was asked about. Whoever sends the form waits for the folder that comes of it. */
+  private finding: Promise<void> = Promise.resolve()
   private readonly shown: ValueSource<ModelsView>
   /** What the pages draw. */
   readonly view: HostObservable<ModelsView>
@@ -153,6 +160,7 @@ export class ModelsModel {
     this.takeReported()
     return () => {
       clearTimeout(this.doneTimer)
+      clearTimeout(this.typing)
       stops.forEach((stop) => { stop() })
     }
   }
@@ -314,6 +322,7 @@ export class ModelsModel {
     if (provider === undefined && providerId !== undefined) return
     this.form = openForm(cli.settings, provider, reportedBy(cli))
     this.refresh()
+    if (this.form.draft.way === 'organization') this.findOrganization(0)
   }
 
   /** The page something is filled in on is gone, and that with it. */
@@ -339,12 +348,45 @@ export class ModelsModel {
 
   /** @param code - the code of an organization as it is typed. */
   fillOrganization(code: string): void {
-    if (this.form !== undefined) this.fill(withOrganization(this.form.draft, code))
+    if (this.form === undefined) return
+    this.fill(withOrganization(this.form, code))
+    this.findOrganization(TYPING_MS)
   }
 
-  /** Have an organization in the folder its code says again. */
+  /**
+   * Ask where the organization that is filled in is kept, and fill that in where nothing else is.
+   * @param waitMs - how long to wait for the code to be typed to its end.
+   */
+  private findOrganization(waitMs: number): void {
+    const { form } = this
+    if (form === undefined) return
+    const code = organizationCode(form.draft.organization)
+    this.show({ located: code === '' ? undefined : 'asking' })
+    clearTimeout(this.typing)
+    if (code === '') return
+    const { promise, resolve } = Promise.withResolvers<void>()
+    this.finding = promise
+    this.typing = setTimeout(() => { void this.askForOrganization(form.cliId, code).finally(resolve) }, waitMs)
+  }
+
+  private async askForOrganization(cliId: string, code: string): Promise<void> {
+    const result = await this.options.remote.findOrganization(cliId, code)
+    const { form } = this
+    if (form?.located !== 'asking' || organizationCode(form.draft.organization) !== code) return
+    const located: OrganizationPlace = result.ok ? result.value : { kind: 'unsure' }
+    // What is stored may be from before reclaude moved it; only what the user just typed is theirs to put right.
+    const isStored = form.providerId !== undefined && !form.isChanged
+    const isToFill = located.kind === 'found' && (isStored || form.draft.directory.trim() === '')
+    this.form = { ...form, located, ...isToFill ? { draft: { ...form.draft, directory: located.directory } } : {} }
+    this.form = { ...this.form, issues: toldIssues(this.form) }
+    this.refresh()
+  }
+
+
+  /** Have an organization in the folder reclaude has it in again. */
   readonly resetDirectory = (): void => {
-    if (this.form !== undefined) this.fill({ directory: usualDirectory(this.form.draft) })
+    const directory = this.form === undefined ? undefined : foundDirectory(this.form)
+    if (directory !== undefined) this.fill({ directory })
   }
 
   /** @param text - the settings file as the user has it now. What it says goes into the fields above it. */
@@ -425,6 +467,7 @@ export class ModelsModel {
 
   /** Start the command as it is filled in and ask it about itself; what is wrong with the fields it needs is told first. */
   readonly checkLaunch = async (): Promise<void> => {
+    if (this.form?.located === 'asking') await this.finding
     const { form } = this
     if (form === undefined || form.launch === 'asking') return
     const needed: ReadonlySet<string> = new Set(LAUNCH_FIELDS)
@@ -461,7 +504,7 @@ export class ModelsModel {
     if (listing.ids.length > 0 && this.form.draft.rows.length === 0) this.fill({ rows: withRow(this.form) })
   }
 
-  private show(asked: Partial<Pick<ProviderForm, 'check' | 'launch' | 'listing'>>): void {
+  private show(asked: Partial<Pick<ProviderForm, 'check' | 'launch' | 'listing' | 'located'>>): void {
     if (this.form === undefined) return
     this.form = { ...this.form, ...asked }
     this.refresh()
@@ -469,6 +512,7 @@ export class ModelsModel {
 
   /** Send what is filled in, and go back to the CLI once it is stored. */
   readonly save = async (): Promise<void> => {
+    if (this.form?.located === 'asking') await this.finding
     const { form } = this
     if (form === undefined || form.isSaving) return
     const issues = formIssues(form)

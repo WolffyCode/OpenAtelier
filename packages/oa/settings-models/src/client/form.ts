@@ -2,12 +2,12 @@
 import { type KeyVariable, keyVariables, type ModelAliases } from '@openatelier/agent-claude/settings-file'
 import type { ModelEntry } from '@openatelier/agent-contracts/public'
 import {
-  DEEPSEEK_OWN, inOrder, issuesOf, organizationCode, organizationDirectory, OWN_ACCOUNT, strengthsOf, tokensOf, waysOf,
+  DEEPSEEK_OWN, inOrder, issuesOf, organizationCode, OWN_ACCOUNT, strengthsOf, tokensOf, waysOf,
 } from '../rules.ts'
 import type { FileProblem } from './config-file.ts'
 import { type Preset, presetModel } from './presets.ts'
 import type {
-  AddressCheck, CliKind, CliSettings, KeyChange, KeyState, LaunchCheck, ModelListing, ProviderInput,
+  AddressCheck, CliKind, CliSettings, KeyChange, KeyState, LaunchCheck, ModelListing, OrganizationPlace, ProviderInput,
   ProviderIssue, ProviderModel, ProviderSettings, ProviderVariable, Protocol,
 } from '../types.ts'
 
@@ -75,6 +75,8 @@ export interface ProviderForm {
   readonly check: 'asking' | AddressCheck | undefined
   /** What the command said of itself, for as long as nothing of it is changed. */
   readonly launch: 'asking' | Exclude<LaunchCheck, { readonly kind: 'refused' }> | undefined
+  /** Where reclaude has the organization of the code that is filled in; undefined while there is no code. */
+  readonly located: 'asking' | OrganizationPlace | undefined
   /** The models the endpoint lists; kept only while the form is open. */
   readonly listing: 'asking' | ModelListing | undefined
   /** The settings file as the user typed it, until the fields above it are changed. Absent while it is made from them. */
@@ -146,7 +148,7 @@ export function openForm(cli: CliSettings, provider: ProviderSettings | undefine
   const { id: cliId, kind } = cli
   const shell = {
     cliId, kind, issues: [], isTried: false, isSaving: false, isChanged: false, areRowsChanged: false, failure: undefined,
-    presetId: undefined, check: undefined, launch: undefined, listing: undefined, file: undefined,
+    presetId: undefined, check: undefined, launch: undefined, located: undefined, listing: undefined, file: undefined,
   } as const
   if (provider === undefined) {
     const [way = 'address'] = waysOf(cli)
@@ -176,7 +178,7 @@ export function copyOf(form: ProviderForm, name: string): ProviderForm {
   const place = draft.way === 'organization' ? { name: '', organization: '', directory: '' } : { name }
   const variables = draft.variables.map((variable): ProviderVariable => (variable.isStored ? { ...variable, value: '', isStored: false } : variable))
   return {
-    ...form, providerId: undefined, key: { isStored: false }, isFixed: false, isChanged: true,
+    ...form, providerId: undefined, key: { isStored: false }, isFixed: false, isChanged: true, located: undefined,
     draft: { ...draft, ...place, variables, newKey: '', isKeyCleared: false },
   }
 }
@@ -251,20 +253,20 @@ export function withWay({ draft, kind }: ProviderForm, way: Draft['way'], report
   return { ...draft, way, rows: hasCliModels({ way }) ? cliRows(kind, reported) : [] }
 }
 
-/** The folder an organization has unless the user names another; empty while there is no code. */
-export function usualDirectory({ organization }: Pick<Draft, 'organization'>): string {
-  return organizationDirectory(organizationCode(organization))
+/** The folder reclaude has the organization in; undefined while that is not known. */
+export function foundDirectory({ located }: Pick<ProviderForm, 'located'>): string | undefined {
+  return typeof located === 'object' && located.kind === 'found' ? located.directory : undefined
 }
 
 /**
- * Take the code of an organization. Its folder goes with it until the user names another.
- * @param draft - what is filled in.
+ * Take the code of an organization. A folder that went with the code before goes, as another one may go with this.
+ * @param form - the form.
  * @param organization - the code as it is typed.
  * @returns what is filled in then.
  */
-export function withOrganization(draft: Draft, organization: string): Pick<Draft, 'organization' | 'directory'> {
-  const isUsual = draft.directory === '' || draft.directory === usualDirectory(draft)
-  return { organization, directory: isUsual ? usualDirectory({ organization }) : draft.directory }
+export function withOrganization(form: ProviderForm, organization: string): Pick<Draft, 'organization' | 'directory'> {
+  const { directory } = form.draft
+  return { organization, directory: directory === foundDirectory(form) ? '' : directory }
 }
 
 /**

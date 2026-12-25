@@ -13,7 +13,10 @@ import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type {} from '@deepseek-ai/dsh-schedule'
 import type { HostId } from '@openatelier/agent-contracts/public'
 import { CliRegistry } from './host/registry.ts'
-import type { AddressCheck, CliPlace, EndpointInput, LaunchCheck, ModelListing, ModelsSettings, ProviderInput, RemovalEffects, SaveResult } from './types.ts'
+import type {
+  AddressCheck, CliPlace, EndpointInput, LaunchCheck, ModelListing, ModelsSettings,
+  OrganizationPlace, ProviderInput, RemovalEffects, SaveResult,
+} from './types.ts'
 
 export type * from './types.ts'
 
@@ -160,6 +163,18 @@ export default class ModelsService extends TypertRemoteService {
   @Remote
   checkLaunch(hostId: HostId, cliId: string, providerId: string | null, input: ProviderInput): Promise<LaunchCheck> {
     return this.of(hostId).checkLaunch(cliId, providerId ?? undefined, input)
+  }
+
+  /**
+   * Ask an organization's CLI where it keeps it. Nothing is changed or signed in.
+   * @param hostId - the Host.
+   * @param cliId - the CLI.
+   * @param code - the organization's code.
+   * @returns the folder, or why there is none.
+   */
+  @Remote
+  findOrganization(hostId: HostId, cliId: string, code: string): Promise<OrganizationPlace> {
+    return this.of(hostId).findOrganization(cliId, code)
   }
 
   /**

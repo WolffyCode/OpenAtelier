@@ -3,18 +3,19 @@ import { once } from 'node:events'
 import type { Context } from '@deepseek-ai/cordis'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { checkCommand as checkClaude } from '@openatelier/agent-claude/command-check'
+import { organizations } from '@openatelier/agent-claude/organizations'
 import { checkCommand as checkCodex } from '@openatelier/agent-codex/command-check'
 import { signInLine } from '@openatelier/agent-directory-paseo'
 import { issuesOf, placeIssues, RECLAUDE } from '../rules.ts'
 import type {
-  AddressCheck, CliKind, CliPlace, CliSettings, EndpointInput, LaunchCheck, ModelListing, ModelsSettings, ProviderInput, ProviderIssue,
-  RemovalEffects, SaveResult,
+  AddressCheck, CliKind, CliPlace, CliSettings, EndpointInput, LaunchCheck, ModelListing, ModelsSettings, OrganizationPlace, ProviderInput,
+  ProviderIssue,  RemovalEffects, SaveResult,
 } from '../types.ts'
 import { fieldsOfMore, secretsIn } from '../more.ts'
 import type { CliProviders } from './cli.ts'
 import { DeepSeekProviders, type RunningModel } from './deepseek-cli.ts'
 import { checkAddress, type Fetch, listModels } from './endpoint.ts'
-import { foundCommand, isThereToRun, launchIssues, placeFaults } from './launch-check.ts'
+import { foundCommand, isSameDirectory, isThereToRun, launchIssues, placeFaults } from './launch-check.ts'
 import { Keys } from './keys.ts'
 import { type PaseoCli, PaseoCliProviders } from './paseo-cli.ts'
 import { type Row, rowOf } from './rows.ts'
@@ -64,6 +65,7 @@ export class CliRegistry {
     ctx.on('settings/document-updated', changed)
     ctx.on('credentials/reference-updated', changed)
     ctx.on('llm/adapters-updated', changed)
+    ctx.effect(() => organizations.follow(changed))
   }
 
   /**
@@ -88,12 +90,13 @@ export class CliRegistry {
   /**
    * @param cliId - the CLI.
    * @param providerId - the provider; undefined to add one.
-   * @param input - as the user filled it in.
+   * @param given - as the user filled it in.
    * @returns its id, or what has to be put right first.
    */
-  async save(cliId: string, providerId: string | undefined, input: ProviderInput): Promise<SaveResult> {
+  async save(cliId: string, providerId: string | undefined, given: ProviderInput): Promise<SaveResult> {
     return this.inTurn(async () => {
       const { providers } = this.known(cliId)
+      const input = await located(providers, given)
       const { providers: listed } = await providers.read()
       const before = listed.find(({ id }) => id === providerId)
       if (providerId !== undefined && before === undefined) throw new RemoteError('gateway/bad-request', 'models: there is no such provider', {})
@@ -189,8 +192,12 @@ export class CliRegistry {
     if (providers.launchOf === undefined) throw new RemoteError('gateway/bad-request', 'models: this CLI comes with the application', {})
     const { line, directory, environment, places } = await providers.launchOf(providerId, input)
     if (!await isThereToRun(line[0])) return { kind: 'not-found' }
+    const { way, organization = '' } = input
+    const place = way === 'organization' ? await providers.organizationAt?.(organization) : undefined
+    if (place?.kind === 'unknown' || place?.kind === 'revoked' || place?.kind === 'outdated') return { kind: place.kind }
     const issues = (await launchIssues(input, [])).filter(({ field }) => field === 'directory')
     if (issues.length > 0) return { kind: 'refused', issues }
+    if (place?.kind === 'found' && !await isSameDirectory(place.directory, directory)) return { kind: 'elsewhere' }
     const isClaude = providers.kind === 'claude'
     const { version = '', problem } = isClaude
       ? await checkClaude(providerId ?? 'new', line, environment, directory) : await checkCodex(line, environment)
@@ -198,6 +205,17 @@ export class CliRegistry {
     if (problem !== 'signed-out') return { kind: problem === 'directory-mismatch' ? 'elsewhere' : 'silent' }
     const signIn = { command: line[0], arguments: isClaude ? ['auth', 'login'] : ['login'], places: {} }
     return { kind: 'signed-out', signIn: signInLine(signIn, { places, command: line }) }
+  }
+
+  /**
+   * @param cliId - the CLI.
+   * @param code - an organization's code.
+   * @returns where the CLI keeps it, or why there is none.
+   */
+  async findOrganization(cliId: string, code: string): Promise<OrganizationPlace> {
+    const { providers } = this.known(cliId)
+    if (providers.organizationAt === undefined) throw new RemoteError('gateway/bad-request', 'models: this CLI has no organizations', {})
+    return providers.organizationAt(code)
   }
 
   /**
@@ -259,6 +277,13 @@ export class CliRegistry {
     }))
     return { clis }
   }
+}
+
+/** An organization is kept in the folder its CLI has it in, whatever was filled in: a conversation is looked for there. */
+async function located(providers: CliProviders, input: ProviderInput): Promise<ProviderInput> {
+  const { way, organization = '' } = input
+  const place = way === 'organization' ? await providers.organizationAt?.(organization) : undefined
+  return place?.kind === 'found' ? { ...input, directory: place.directory } : input
 }
 
 /** The page tells which line it is; a key may not get into a configuration file whatever the page does. */

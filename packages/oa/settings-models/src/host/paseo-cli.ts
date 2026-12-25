@@ -2,12 +2,13 @@
 import { userInfo } from 'node:os'
 import type { ConnectionVariable, OwnAccountConfig, PlaceConfig } from '@openatelier/agent-directory-paseo'
 import type { SupplierConfig } from '@openatelier/agent-claude'
+import { organizationLine, organizations } from '@openatelier/agent-claude/organizations'
 import type { OrganizationConfig } from '@openatelier/agent-claude/reclaude'
 import { directoryVariable, keyVariables } from '@openatelier/agent-claude/settings-file'
 import { homeVariable } from '@openatelier/agent-codex/settings-file'
 import { fieldsOfMore, isFields, moreOf, withoutSecrets } from '../more.ts'
 import { inOrder, isSecretName, lineOf, OWN_ACCOUNT, PROXY_VARIABLE, wordsOf } from '../rules.ts'
-import type { CliKind, CliPlace, ProviderInput, ProviderModel, ProviderSettings, ProviderVariable } from '../types.ts'
+import type { CliKind, CliPlace, OrganizationPlace, ProviderInput, ProviderModel, ProviderSettings, ProviderVariable } from '../types.ts'
 import { type CliProviders, type Launch, newId, type ProviderList, sorted } from './cli.ts'
 import type { Keys } from './keys.ts'
 import { expanded } from './launch-check.ts'
@@ -129,7 +130,8 @@ export class PaseoCliProviders implements CliProviders {
       return id
     }
     const before = suppliersIn(this.row.read()).find(written => written.id === id)
-    const own = id ?? newId(input.name.trim() === '' ? input.organization ?? '' : input.name)
+    // Ids get into logs, where an organization is not to be told by its code or name.
+    const own = id ?? newId(input.way === 'organization' ? input.way : input.name)
     const isAddress = input.way === 'address'
     const keyName = isAddress ? await this.keys.keep(before?.credential, input.key, `${this.kind} ${own}`) : undefined
     const variables = await this.storeVariables(before?.environment, input.variables, own)
@@ -211,9 +213,10 @@ export class PaseoCliProviders implements CliProviders {
 
   async launchOf(id: string | undefined, input: ProviderInput): Promise<Launch> {
     const config = this.row.read()
-    const { command: placed, environment: shared = [] } = placeIn(config)
+    const { environment: shared = [] } = placeIn(config)
     const known = suppliersIn(config).find(written => written.id === id)?.environment ?? []
-    const [command = '', ...rest] = input.way === 'organization' ? [placed ?? this.cli.command] : wordsOf(input.command) ?? []
+    const { organization = '' } = input
+    const [command = '', ...rest] = input.way === 'organization' ? organizationLine(this.command, organization) : wordsOf(input.command) ?? []
     const directory = expanded(input.directory.trim())
     const places = { [this.kind === 'claude' ? directoryVariable : homeVariable]: directory }
     const typed = input.variables.map(({ name, value, isStored }): ConnectionVariable => (
@@ -223,6 +226,21 @@ export class PaseoCliProviders implements CliProviders {
       line: [expanded(command), ...rest], directory, places,
       environment: { USER: userInfo().username, ...await this.valuesOf([...shared, ...typed]), ...places },
     }
+  }
+
+  /** The command of the CLI itself, a path or its name. */
+  private get command(): string {
+    const { command = this.cli.command } = placeIn(this.row.read())
+    return expanded(command)
+  }
+
+  organizationAt(code: string): Promise<OrganizationPlace> {
+    return this.cli.isWithoutAccount ? organizations.look(this.command, code) : Promise.resolve({ kind: 'unsure' })
+  }
+
+  /** Where an organization is: what is written may be another folder by now, as reclaude goes by its own. */
+  private directoryOf({ organization, directory = '' }: Written): string {
+    return organization === undefined ? directory : organizations.directoryOf(this.command, organization) ?? directory
   }
 
   private async valuesOf(variables: readonly ConnectionVariable[]): Promise<Record<string, string>> {
@@ -252,7 +270,7 @@ export class PaseoCliProviders implements CliProviders {
   }
 
   private async settingsOf(written: Written, index: number): Promise<ProviderSettings> {
-    const { organization, directory = '' } = written
+    const { organization } = written
     const way = wayOf(written)
     const { id, label, note = '', enabled = true, baseUrl = '', credential, launch, models, fallbackModel, aliases, keyVariable } = written
     const more = shownMore(this.kind, written)
@@ -260,7 +278,7 @@ export class PaseoCliProviders implements CliProviders {
       // The same stand-in the adapter gives one without a name of its own, so the page can remove it.
       id: id ?? `unnamed-${String(index + 1)}`, name: label ?? id ?? '', note, way, isOn: enabled, isFixed: false,
       address: baseUrl, key: await this.keys.stateOf(credential),
-      command: launch === undefined ? '' : lineOf([launch.command, ...launch.arguments ?? []]), directory: launch?.configDirectory ?? directory,
+      command: launch === undefined ? '' : lineOf([launch.command, ...launch.arguments ?? []]), directory: launch?.configDirectory ?? this.directoryOf(written),
       ...organization === undefined ? {} : { organization },
       variables: await this.shownVariables(written.environment), models: Array.isArray(models) ? models.map(modelOf) : [],
       ...fallbackModel === undefined ? {} : { fallbackModel }, ...aliases === undefined ? {} : { aliases },

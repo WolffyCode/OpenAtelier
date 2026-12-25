@@ -3,8 +3,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { CallBatch, ProviderKey } from '@openatelier/agent-contracts/host'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type {
-  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, DecisionOption, Detail, ImportableSession,
-  KeyRisk, Login, ModeEntry, ModelEntry, Pending, Question,
+  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, ConnectionObstacle, DecisionOption, Detail, ImportableSession,
+  KeyRisk, Login, ModeEntry, ModelEntry, Pending, Question, SupplierEntry,
   SupplierId, TurnFailureCode, Unshown,
 } from '@openatelier/agent-contracts/public'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
@@ -71,7 +71,7 @@ export type ReportedCommand = SlashCommand
 /** What a connection's own command says of itself. */
 export interface CommandCheck {
   readonly version?: string
-  readonly problem?: 'signed-out' | 'command-failed' | 'directory-mismatch'
+  readonly problem?: Exclude<SupplierEntry['problem'], 'key-missing' | 'misconfigured'>
 }
 
 /** How the user signs in to an account of the agent in a terminal. */
@@ -121,10 +121,12 @@ export interface PaseoSupplier {
    */
   readonly places?: Readonly<Record<string, string>>
   /**
-   * @returns Why the key must not be handed over for a Session in a directory: settings there that would pass it on, or
-   * another reason in words for the user. Undefined when nothing speaks against it.
+   * @returns Why the key must not be handed over for a Session in a directory: settings there that would pass it on, what
+   * keeps the connection from being started, or another reason in words for the user. Undefined when nothing speaks against it.
    */
-  refusalIn?(directory: string): Promise<{ readonly reason: string } | { readonly keyRisk: KeyRisk } | undefined>
+  refusalIn?(directory: string): Promise<
+    { readonly reason: string } | { readonly keyRisk: KeyRisk } | { readonly obstacle: ConnectionObstacle } | undefined
+  >
 }
 
 /** Where an agent is on this computer and what it starts with, on whatever connection. */
@@ -181,6 +183,10 @@ export interface PaseoAgent {
   readonly hasOwnAccount?: boolean
   /** The agent refuses to start a model it does not know with its thinking off. */
   readonly disablesOnlyKnown?: true
+  /** The models that are listed before the others the agent reports, by their ids. */
+  readonly newestModelIds?: readonly string[]
+  /** For one without an account of its own: what the command of a connection lists besides the models the daemon knows it by. */
+  readonly listedModels?: readonly ModelEntry[]
   /** Name of the connection that uses the agent's own sign-in and settings. */
   readonly label: string
   /**
@@ -284,7 +290,7 @@ export interface PaseoAgent {
   readonly place?: AgentPlace | undefined
   /** How the agent's own account is offered. Everything the daemon reports, before the others, when absent. */
   readonly ownAccount?: OwnAccount | undefined
-  /** @returns Stops telling that `suppliers`, `ownAccount`, `defaultSupplierId` or a stored key changed. */
+  /** @returns Stops telling that `suppliers`, `ownAccount`, `defaultSupplierId`, `listedModels` or a stored key changed. */
   followSuppliers?(changed: () => void): () => void
   /** The connection every new Session starts on, one of `suppliers`. The first that is offered when absent. */
   readonly defaultSupplierId?: SupplierId | undefined

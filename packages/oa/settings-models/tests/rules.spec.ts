@@ -1,7 +1,7 @@
 /** The rules a provider is checked by, in the page and on the Host. */
 import { expect, it } from 'vitest'
 import {
-  inOrder, isSafeAddress, isSecretName, issuesOf, lineOf, organizationCode, organizationDirectory, strengthsOf, waysOf, wordsOf,
+  inOrder, isSafeAddress, isSecretName, issuesOf, lineOf, organizationCode, strengthsOf, waysOf, wordsOf,
 } from '../src/rules.ts'
 import { input } from './host-context.ts'
 
@@ -25,9 +25,8 @@ it('knows secret names, and puts levels in order with unknown ones last', () => 
   expect(strengthsOf('codex')).toContain('ultra')
 })
 
-it('takes an organization by its code, which its folder follows', () => {
+it('takes an organization by its code', () => {
   expect(['CODE', ' org-CODE ', 'ORG-CODE'].map(organizationCode)).toEqual(['CODE', 'CODE', 'CODE'])
-  expect([organizationDirectory('CODE'), organizationDirectory('')]).toEqual(['~/.rec/claude/accounts/org-CODE/config', ''])
   const issues = (organization: string, directory: string) => issuesOf(input({ way: 'organization', name: '', organization, directory }), { isFixed: false, hasKey: false })
     .map(({ field, fault }) => `${field} ${fault}`)
   expect(issues('CODE', '~/a')).toEqual([])
