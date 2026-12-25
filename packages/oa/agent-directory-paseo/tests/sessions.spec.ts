@@ -38,7 +38,7 @@ function setup() {
   const report = vi.fn()
   const options = new PaseoOptions(doubles.runtime, instance, scripted, noLaunches)
   const sessions = new PaseoSessions(doubles.runtime, instance, scripted, options, {
-    launches: noLaunches, report: () => {}, recheck: () => {},
+    launches: noLaunches, report: () => {},
   })
   return { ...paseo, ...doubles, report, sessions }
 }
@@ -812,7 +812,7 @@ test('a message of unknown outcome is found in the history, stays unknown while 
   assert.equal(await sessions.reconcile(ref('agent-1'), messageId, signal), 'unknown')
   const restarted = new PaseoSessions(
     runtime, instance, scripted, new PaseoOptions(runtime, instance, scripted, noLaunches),
-    { launches: noLaunches, report: () => {}, recheck: () => {} },
+    { launches: noLaunches, report: () => {} },
   )
   assert.equal(await restarted.reconcile(ref('agent-1'), messageId, signal), 'not-delivered')
   state.turns.set('agent-1', [{ item: { type: 'user_message', text: 'hi', messageId } }])

@@ -110,7 +110,7 @@ test.skipIf(!isEnabled)('a conversation on a launcher keeps to its command and d
   let host = await begin()
   try {
     const listed = (await host.host.listAgents({ hostId, cwd }, signal, agentId)).find(({ id }) => id === agentId)
-    run.record('catalog', listed?.suppliers.map(({ id, status, problem, version }) => ({ id, status, problem, version })))
+    run.record('catalog', listed?.suppliers.map(({ id, status, problem }) => ({ id, status, problem })))
     const chosen = { hostId, agentId, cwd, supplierId: work, modelId, strengthId }
     const ref = await host.host.create({ operationId: operation('create'), ...chosen }, signal)
     let talk = talking(run, host.host, ref, signal)
@@ -324,7 +324,7 @@ test.skipIf(given.length === 0)('each launcher given greets and asks before it c
       await talk.close()
     }
     const listed = (await host.listAgents({ hostId, cwd }, signal, agentId)).find(entry => entry.id === agentId)
-    run.record('catalog', listed?.suppliers.map(({ id, status, problem, version }) => ({ id, status, problem, version })))
+    run.record('catalog', listed?.suppliers.map(({ id, status, problem }) => ({ id, status, problem })))
   } catch (error) {
     throw scrubbed(run.redact, error)
   } finally {

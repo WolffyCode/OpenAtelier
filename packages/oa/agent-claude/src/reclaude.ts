@@ -9,14 +9,13 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-credentials'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import z from '@deepseek-ai/schemastery'
-import type { AgentId, ConnectionObstacle, ModelEntry } from '@openatelier/agent-contracts/public'
+import type { AgentId, ConnectionObstacle } from '@openatelier/agent-contracts/public'
 import {
-  configured, type ConnectionConfig, connectionFields, Connections, type ConnectionsConfig, connectionsFields,
-  type ConnectionWay, expandedPath, type KeyStore, type PaseoAgents, type PlaceConfig,
+  commandLine, configured, type ConnectionConfig, connectionFields, Connections, type ConnectionsConfig, connectionsFields,
+  expandedPath, findCommand, type KeyStore, type PaseoAgents, type PlaceConfig,
 } from '@openatelier/agent-directory-paseo'
 import { claudeCode } from './agent.ts'
-import { listModels } from './command-list.ts'
-import { type OrganizationAnswer, organizationLine, organizations } from './organizations.ts'
+import { type OrganizationAnswer, organizationLine, organizations, organizationSignIn } from './organizations.ts'
 import { claudeFiles } from './settings-files.ts'
 import { byCommand, type Launched } from './suppliers.ts'
 
@@ -86,11 +85,10 @@ function codeOf(written: unknown): string | undefined {
  * Take the organizations as connections of Claude Code that are started by the command.
  * @param config - the organizations and the place of the command.
  * @param keys - where secret variables are stored.
- * @param working - told of one that was started and is in order.
  * @returns the connections; each is made anew when the command is somewhere else, or keeps the organization elsewhere.
  */
 export function organizationsOf(
-  config: Pick<Config, 'suppliers' | 'place'>, keys: KeyStore, working: (way: ConnectionWay) => void = () => {},
+  config: Pick<Config, 'suppliers' | 'place'>, keys: KeyStore,
 ): Connections<Launched & Pick<OrganizationConfig, 'organization'>> {
   let last: { readonly from: unknown; readonly told: string; readonly all: readonly unknown[] } | undefined
   const source = (): readonly unknown[] => {
@@ -118,23 +116,17 @@ export function organizationsOf(
     const { launch: { command, configDirectory }, organization: code } = launched
     const placeNow = async (): Promise<OrganizationAnswer> => {
       const before = organizations.known(command, code)
-      // What spoke against it may have been put right since.
-      return before?.kind === 'found' ? before : organizations.look(command, code)
+      // What spoke against it may have been put right since; one that says nothing is not asked with every message.
+      return before?.kind === 'found' || before?.kind === 'unsure' ? before : organizations.look(command, code)
     }
+    const signIn = organizationSignIn(command, code)
     return {
-      ...way,
-      check: async (shared) => {
-        const { kind } = await organizations.look(command, code)
-        const problem = obstacles[kind]
-        if (problem !== undefined) return { problem }
-        const answer = await way.check?.(shared) ?? {}
-        if (answer.problem === undefined) working(way)
-        return answer
-      },
+      ...way, signIn,
       refusalIn: async (directory) => {
         const answer = await placeNow()
         const obstacle = obstacles[answer.kind]
-        if (obstacle !== undefined) return { obstacle }
+        if (obstacle === 'command-outdated') return { obstacle }
+        if (obstacle !== undefined) return { obstacle, signIn: commandLine(signIn) }
         const isElsewhere = answer.kind === 'found' && expandedPath(answer.directory) !== expandedPath(configDirectory)
         // Only until the connection is made anew: this one would have the conversation looked for in the wrong place.
         return isElsewhere ? { obstacle: 'organization-moved' } : way.refusalIn?.(directory)
@@ -147,39 +139,10 @@ export function organizationsOf(
  * @param config The organizations.
  */
 export function apply(ctx: Context & { oaPaseoAgents: PaseoAgents }, config: Config): void {
-  let listed: readonly ModelEntry[] | undefined
-  let isAsking = false
-  const listeners = new Set<() => void>()
-  // The models are the same on every organization, so the first one that works is asked, once.
-  const working = ({ command, environment }: ConnectionWay): void => {
-    if (command === undefined || listed !== undefined || isAsking) return
-    isAsking = true
-    void environment().then(async given => listModels(command, given ?? {})).then((models) => {
-      listed = models
-      listeners.forEach((listener) => { listener() })
-    }).catch(() => {
-      // The models that come with the application stay, and the next check asks again.
-    }).finally(() => { isAsking = false })
-  }
-  const connections = organizationsOf(config, ctx.credentials, working)
-  const known = configured(ctx, config, connections, ctx.credentials)
-  const { followSuppliers } = known.offered
-  const agent = claudeCode(claudeFiles(undefined), known, undefined, {
+  const connections = organizationsOf(config, ctx.credentials)
+  const agent = claudeCode(claudeFiles(undefined), configured(ctx, config, connections, ctx.credentials), undefined, {
     id: brandString<AgentId>(reclaude), provider: reclaude, label: reclaude, command: reclaude, hasOwnAccount: false,
-    listedModels: () => listed ?? [],
-    followModels: (changed) => {
-      listeners.add(changed)
-      return () => { listeners.delete(changed) }
-    },
+    isInstalled: () => findCommand(commandOf(config)) !== undefined,
   })
-  const lookUp = (): void => {
-    const codes = config.suppliers.get().flatMap(written => codeOf(written) ?? [])
-    codes.forEach((code) => { void organizations.look(commandOf(config), code) })
-  }
   ctx.effect(() => ctx.oaPaseoAgents.register(agent))
-  // Before anything is started or read there: the folder that is written may be another one by now.
-  ctx.effect(() => {
-    lookUp()
-    return followSuppliers(lookUp)
-  })
 }

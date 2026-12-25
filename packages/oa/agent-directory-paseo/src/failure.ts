@@ -9,6 +9,8 @@ export interface FailureOptions extends ErrorOptions {
   readonly keyRisk?: KeyRisk | undefined
   /** What keeps the connection from being started. */
   readonly obstacle?: ConnectionObstacle | undefined
+  /** The line that signs in to its account, where that takes the obstacle away. */
+  readonly signIn?: string | undefined
 }
 
 /** A provider failure with a stable public category. */
@@ -17,6 +19,7 @@ export class ProviderFailure extends /* plain-error: The directory maps these co
   readonly reason: string | undefined
   readonly keyRisk: KeyRisk | undefined
   readonly obstacle: ConnectionObstacle | undefined
+  readonly signIn: string | undefined
 
   /** @param code Public category.
    * @param message Host-only diagnostic.
@@ -28,6 +31,7 @@ export class ProviderFailure extends /* plain-error: The directory maps these co
     this.reason = options.reason
     this.keyRisk = options.keyRisk
     this.obstacle = options.obstacle
+    this.signIn = options.signIn
   }
 }
 

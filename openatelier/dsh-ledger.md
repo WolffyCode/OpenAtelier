@@ -8,6 +8,7 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1225-models-D5 | `vitest.config.ts` | 单测一律先跑 `openatelier/scripts/test-agent-commands.ts`：按名字启动这台电脑的 claude、codex、reclaude 就报错 |
 | 1225-drop-deepseek-D1 | `.oxlintrc.json` | 卸下来放在一边的代码不查 |
 | 1225-drop-deepseek-D1 | `.oxlintrc.staged.json` | 卸下来放在一边的代码不查 |
 | 1225-drop-deepseek-D1 | `apps/desktop-host/package.json` | 桌面宿主不再依赖内置 DeepSeek agent 的适配包 |
@@ -4589,6 +4590,8 @@
 | 1225-models-D2 | `docs/config-catalog.zh.md` | 重新生成：reclaude 的组织，Codex 按命令启动 |
 | 1225-models-D4 | `docs/config-catalog.md` | 重新生成：私有守护进程的提供方能再加型号 |
 | 1225-models-D4 | `docs/config-catalog.zh.md` | 重新生成：私有守护进程的提供方能再加型号 |
+| 1225-models-D6 | `docs/config-catalog.md` | 重新生成：派生的提供方只由供应商自己的命令启动 |
+| 1225-models-D6 | `docs/config-catalog.zh.md` | 重新生成：派生的提供方只由供应商自己的命令启动 |
 
 ## 迁走
 

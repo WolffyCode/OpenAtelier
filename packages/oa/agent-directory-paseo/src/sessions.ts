@@ -300,8 +300,6 @@ export class PaseoSessions {
     private readonly parts: {
       readonly launches: PaseoLaunches
       readonly report: (error: unknown) => void
-      /** Has what was wrong with a connection looked at again, while the Session starts on it all the same. */
-      readonly recheck: (id: SupplierId) => void
     },
   ) {}
 
@@ -718,6 +716,8 @@ export class PaseoSessions {
   private async settleLeft(agents: readonly AgentSnapshot[], signal: AbortSignal): Promise<void> {
     const left = agents.filter(({ id, provider, metadata }) => (
       provider === this.agent.provider && startingMode(metadata) !== undefined && !this.settling.has(id)
+      // A connection's own command is only started for what the user does.
+      && this.agent.suppliers.find(supplier => supplier.id === supplierIdOf({ metadata }))?.command === undefined
     ))
     left.forEach(({ id }) => { this.settling.add(id) })
     for (const agent of left) {
@@ -793,9 +793,6 @@ export class PaseoSessions {
     guard: Guard<Client>, supplier: PaseoSupplier | undefined,
     session: { readonly cwd: string; readonly model?: string | null | undefined },
   ): Promise<void> {
-    if (supplier) {
-      this.parts.recheck(supplier.id)
-    }
     await supply(guard, this.agent, supplier, session)
   }
 

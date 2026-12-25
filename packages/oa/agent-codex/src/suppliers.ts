@@ -18,7 +18,6 @@ import {
 } from '@openatelier/agent-directory-paseo'
 import { fieldsOf, listOf } from '@openatelier/agent-directory/parsing'
 import { stringify } from 'smol-toml'
-import { checkCommand } from './command-check.ts'
 import { keyRiskIn } from './project-settings.ts'
 import { homeVariable, keyVariable, providerId, wireApi } from './settings-file.ts'
 import { settingsIn } from './settings.ts'
@@ -141,7 +140,6 @@ export function connectionsOf(source: () => readonly unknown[], homesOf: () => s
     const { places, command } = own
     return {
       places, command, environment: () => own.environment(), refusalIn: directory => own.refusalIn(directory),
-      check: async shared => checkCommand(command, { ...shared, ...await own.environment() ?? places }),
     }
   })
 }

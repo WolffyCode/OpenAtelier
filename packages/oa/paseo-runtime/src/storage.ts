@@ -193,12 +193,18 @@ export class ChannelFiles {
     return privateConfig(listen, pluginDirectory(this.home), this.providers)
   }
 
-  /** @param listen Endpoint selected while no daemon owns the lock. */
-  configure(listen: string): void {
-    if (!lstatSync(this.record, { throwIfNoEntry: false })) {
-      // The home is claimed before anything is in it, or a first start that fails would leave it to nobody.
+  /** Take the home before anything is put in it: with something in it and no record of whose it is, no daemon is started there.
+   * @throws IdentityConflict when it is another installation's, or nobody knows whose.
+   */
+  claim(): void {
+    if (this.owner() === undefined && !lstatSync(this.record, { throwIfNoEntry: false })) {
       write(this.record, { identity: this.identity })
     }
+  }
+
+  /** @param listen Endpoint selected while no daemon owns the lock. */
+  configure(listen: string): void {
+    this.claim()
     installPlugin(this.home)
     write(this.config, this.policy(listen))
   }

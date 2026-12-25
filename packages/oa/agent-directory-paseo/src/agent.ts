@@ -4,11 +4,11 @@ import type { CallBatch, ProviderKey } from '@openatelier/agent-contracts/host'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type {
   AgentEntry, AgentId, AgentInputs, Command, ConfigOption, ConnectionObstacle, DecisionOption, Detail, ImportableSession,
-  KeyRisk, Login, ModeEntry, ModelEntry, Pending, Question, SupplierEntry,
+  KeyRisk, Login, ModeEntry, ModelEntry, Pending, Question,
   SupplierId, TurnFailureCode, Unshown,
 } from '@openatelier/agent-contracts/public'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
-import type { AgentSnapshot, SlashCommand } from './client.ts'
+import type { AgentSnapshot } from './client.ts'
 
 /** What reading the account can find. */
 export type AccountLogin = Extract<Login, 'authenticated' | 'signed-out' | 'unknown'>
@@ -65,13 +65,10 @@ export interface SessionRecords {
   readonly updatedAt: number
 }
 
-/** A command as an agent reports it. */
-export type ReportedCommand = SlashCommand
-
-/** What a connection's own command says of itself. */
+/** What a connection's own command says of itself when the user has it asked. */
 export interface CommandCheck {
   readonly version?: string
-  readonly problem?: Exclude<SupplierEntry['problem'], 'key-missing' | 'misconfigured'>
+  readonly problem?: 'signed-out' | 'command-failed' | 'directory-mismatch'
 }
 
 /** How the user signs in to an account of the agent in a terminal. */
@@ -102,19 +99,13 @@ export interface PaseoSupplier {
    * @returns What the agent's process needs to use it, read anew each time, or undefined while no key is stored.
    */
   environment(modelId?: string): Promise<Readonly<Record<string, string>> | undefined>
-  /** The command it starts in place of the agent's, with arguments that go first. It has a sign-in of its own. */
+  /**
+   * The command it starts in place of the agent's, with arguments that go first. It has a sign-in of its own. It is started for
+   * a Session, or when the user asks how it does, and never to look: a launcher may act for the account whatever it is asked.
+   */
   readonly command?: readonly [string, ...string[]]
-  /**
-   * @param shared Variables of the agent's place, which its Sessions start with as well.
-   * @returns What its own command says of itself. Present with `command`.
-   */
-  check?(shared: Readonly<Record<string, string>>): Promise<CommandCheck>
-  /**
-   * @param signal Nobody waits for them any more.
-   * @returns The commands its own command has in a directory, before a Session is there. Present with
-   * `command`, since the daemon asks only the command it found itself.
-   */
-  commandsIn?(directory: string, signal: AbortSignal): Promise<readonly ReportedCommand[]>
+  /** The whole command that signs in to its account, where that is not `command` with the agent's own arguments. */
+  readonly signIn?: readonly [string, ...string[]]
   /**
    * Variables, none of them secret, that say where the agent keeps the Sessions of this connection, when that is not its
    * usual place. A Session can only move between connections that keep them in the same place.
@@ -125,7 +116,8 @@ export interface PaseoSupplier {
    * keeps the connection from being started, or another reason in words for the user. Undefined when nothing speaks against it.
    */
   refusalIn?(directory: string): Promise<
-    { readonly reason: string } | { readonly keyRisk: KeyRisk } | { readonly obstacle: ConnectionObstacle } | undefined
+    { readonly reason: string } | { readonly keyRisk: KeyRisk }
+    | { readonly obstacle: ConnectionObstacle; readonly signIn?: string } | undefined
   >
 }
 
@@ -181,12 +173,12 @@ export interface PaseoAgent {
   readonly provider: string
   /** False for an agent that runs only on the connections the user adds. Absent for one with an account of its own. */
   readonly hasOwnAccount?: boolean
+  /** @returns Whether its command is there, found without starting it. The daemon, which starts it to find out, is asked when absent. */
+  isInstalled?(): boolean
   /** The agent refuses to start a model it does not know with its thinking off. */
   readonly disablesOnlyKnown?: true
   /** The models that are listed before the others the agent reports, by their ids. */
   readonly newestModelIds?: readonly string[]
-  /** For one without an account of its own: what the command of a connection lists besides the models the daemon knows it by. */
-  readonly listedModels?: readonly ModelEntry[]
   /** Name of the connection that uses the agent's own sign-in and settings. */
   readonly label: string
   /**
@@ -290,7 +282,7 @@ export interface PaseoAgent {
   readonly place?: AgentPlace | undefined
   /** How the agent's own account is offered. Everything the daemon reports, before the others, when absent. */
   readonly ownAccount?: OwnAccount | undefined
-  /** @returns Stops telling that `suppliers`, `ownAccount`, `defaultSupplierId`, `listedModels` or a stored key changed. */
+  /** @returns Stops telling that `suppliers`, `ownAccount`, `defaultSupplierId` or a stored key changed. */
   followSuppliers?(changed: () => void): () => void
   /** The connection every new Session starts on, one of `suppliers`. The first that is offered when absent. */
   readonly defaultSupplierId?: SupplierId | undefined

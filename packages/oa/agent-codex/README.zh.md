@@ -54,7 +54,7 @@ Codex 请求批准 MCP 工具调用时，用的是该服务器的表单。守护
 
 供应商的 Codex 目录写明端点和装密钥的变量名；Codex 0.177.4 不从环境变量取端点。密钥在 Codex 进程启动时经守护进程的内存交给它，不进文件、不进参数。这个目录关掉了 Codex 的 shell 快照（它会把密钥写下来），不把密钥交给 Codex 运行的命令，还关掉了 Codex 的插件（否则第一次启动时它会去拉 OpenAI 公开的插件仓库）。项目的设置照样能把 Codex 的环境变量交出去：`shell_environment_policy` 会盖掉这个目录里的规则，`features.shell_snapshot` 会把快照重新打开，MCP 服务器的 `env_vars`、`bearer_token_env_var`、`env_http_headers` 会把变量交给服务器或发到它的地址；`features.plugins` 或启用的 `[plugins.*]` 会把插件带回来，插件带着 Codex 的环境变量运行。所以项目里有其中任何一项（不管指的是哪个变量）、或设置文件读不出时，走供应商的会话会被拒绝，并告诉用户原因。Codex 也能用命令取令牌（`model_providers.<id>.auth`），但那个命令得从某处拿到密钥，Codex 运行的命令同样拿得到。
 
-供应商也可以不写地址和密钥，改写 `launch`：另一条能启动 Codex 的命令、放在最前面的 `arguments`、它用的 Codex 目录（`configDirectory`）。那个目录是用户的，不往里写任何东西；它里面写的项目根标记和不交给命令的变量，对它的会话照样有效，另外的 `settings` 每次启动时带过去。模块向这条命令问版本和 `login status`（`command-check.ts`），只有明写 `Not logged in` 才算没登录；设置让 Codex 用别的服务时也不算（`mayRunWithoutSignIn`）。
+供应商也可以不写地址和密钥，改写 `launch`：另一条能启动 Codex 的命令、放在最前面的 `arguments`、它用的 Codex 目录（`configDirectory`）。那个目录是用户的，不往里写任何东西；它里面写的项目根标记和不交给命令的变量，对它的会话照样有效，另外的 `settings` 每次启动时带过去。用户点检查时，模块向这条命令问版本和 `login status`（`command-check.ts`），只有明写 `Not logged in` 才算没登录；设置让 Codex 用别的服务时也不算（`mayRunWithoutSignIn`）。
 
 agent 插件交给 Codex 的只有 MCP 服务器，跟会话自己的一起带上。Codex 经命令或可流式的 HTTP 连它们。
 

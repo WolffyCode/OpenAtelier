@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test, vi } from 'vitest'
+import { commandDirectory } from '../src/commands.ts'
 import { PaseoRuntime } from '../src/runtime.ts'
 import { endpoint, isLocal } from '../src/policy.ts'
 import type { Owner } from '../src/storage.ts'
@@ -338,4 +339,39 @@ test('a non-error abort reason still rejects only the cancelled waiter', async (
   assert.equal(error.cause, 'closed')
   resolve(undefined)
   assert.equal((await kept).generation, 1)
+})
+
+test('a command can be placed before the first daemon runs, which then starts all the same', async (context) => {
+  const { runtime, env, starts } = fixture(context)
+  runtime.placeCommand('claude', undefined)
+  assert.deepEqual(readdirSync(env.PASEO_HOME), [])
+  runtime.placeCommand('claude', '/opt/claude')
+  const lease = await runtime.acquire(new AbortController().signal)
+  assert.equal(starts.length, 1)
+  assert.deepEqual(readdirSync(commandDirectory(env.PASEO_HOME)), ['claude'])
+  lease.release()
+})
+
+test('nothing is placed in a home that is not known to be ours, and the log tells once why no daemon starts there', async (context) => {
+  const { runtime, env, report, starts } = fixture(context)
+  writeFileSync(join(env.PASEO_HOME, 'someone'), '')
+  runtime.placeCommand('claude', '/opt/claude')
+  assert.deepEqual(readdirSync(env.PASEO_HOME), ['someone'])
+  for (let time = 0; time < 2; time++) {
+    await assert.rejects(runtime.acquire(new AbortController().signal), /Unclaimed/)
+  }
+  assert.equal(starts.length, 0)
+  assert.deepEqual(report.mock.calls.map(([error]) => String(error)), ['Error: The private daemon did not start: Error: Unclaimed daemon directory'])
+})
+
+test('a daemon that does not start is told again once it had run in between', async (context) => {
+  const { runtime, state, report } = fixture(context)
+  const fails = async () => {
+    state.fail = 2
+    await assert.rejects(runtime.acquire(new AbortController().signal), /already in use/)
+  }
+  await fails()
+  await fails()
+  assert.equal(report.mock.calls.length, 1)
+  assert.match(String(report.mock.calls[0]?.[0]), /did not start: .*already in use/u)
 })

@@ -122,24 +122,19 @@ export interface SupplierEntry {
   readonly official: boolean
   readonly status: 'ready' | 'unavailable'
   /**
-   * What may keep it from working, as last looked at. It holds no message back: what a message comes to is told in the
-   * conversation. `key-missing`: no key is stored for it. `command-failed`: its own command did not answer when it was
-   * asked, which a Session can still try. `directory-mismatch`: that command uses another configuration directory than the
-   * deployment names, so what is read from there is not what it goes by. `misconfigured`: its settings cannot be used as they
-   * are written, so nothing runs on it; the other connections are not touched by that. The others
-   * are told at {@link ConnectionObstacle}.
+   * What may keep it from working, as far as that is known without starting anything. `signed-out`: nobody is signed in to the
+   * agent's own account. `key-missing`: no key is stored for it. `misconfigured`: its settings cannot be used as they are
+   * written, so nothing runs on it; the other connections are not touched by that. The command of a connection is never
+   * started to find out: whether it works is known once a message goes out on it.
    */
-  readonly problem?: 'signed-out' | 'key-missing' | 'command-failed' | 'directory-mismatch' | 'misconfigured'
-    | Exclude<ConnectionObstacle, 'organization-moved'>
+  readonly problem?: 'signed-out' | 'key-missing' | 'misconfigured'
   /** Not to be offered to a new conversation. One that is on it goes on. */
   readonly unlisted?: true
   /**
    * The line that signs in to the account it runs on, for the user to submit at a shell's prompt; it holds no key. Absent
-   * where it is not certain that the line reaches that account, and for a connection that runs on a key.
+   * for a connection that runs on a key.
    */
   readonly signIn?: string
-  /** Version of the command it starts, for a connection with a command of its own. */
-  readonly version?: string
   /** Definitions a new Session can start as on it, in place of `AgentEntry.personas`, when it keeps its own. */
   readonly personas?: readonly PersonaEntry[]
   readonly models: readonly ModelEntry[]
@@ -1009,6 +1004,8 @@ export interface Failure {
   readonly keyRisk?: KeyRisk
   /** What keeps the connection of the Session from being started. */
   readonly obstacle?: ConnectionObstacle
+  /** The line that signs in to the account of that connection, for the user to submit in a terminal, where that helps. */
+  readonly signIn?: string
 }
 
 /**
