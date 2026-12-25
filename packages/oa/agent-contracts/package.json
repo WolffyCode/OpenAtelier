@@ -13,12 +13,14 @@
     "./ids": { "types": "./lib/types/ids.d.ts", "default": "./lib/types/ids.js" },
     "./public": { "types": "./lib/types/public.d.ts", "default": "./lib/types/public.js" },
     "./extensions": { "types": "./lib/types/extensions.d.ts", "default": "./lib/types/extensions.js" },
+    "./roles": { "types": "./lib/types/roles.d.ts", "default": "./lib/types/roles.js" },
     "./host": { "types": "./lib/types/host.d.ts", "default": "./lib/types/host.js" },
     "./package.json": "./package.json"
   },
   "devDependencies": {
     "@agentclientprotocol/sdk": "2.15.0",
     "@deepseek-ai/dsh-brand": "workspace:*",
+    "@deepseek-ai/dsh-package-manifest": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
     "@deepseek-ai/dsh-workspace": "workspace:*"
   }

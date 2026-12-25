@@ -42,7 +42,8 @@ export function apply(ctx: Context): void {
 - At the end of a row stand `SettingsSelect`, `SettingsSwitch`, `SettingsNumber`, `SettingsButton` or, for a value that is only read, `SettingsValue`. `SettingsTextButton` is for words within a line, `SettingsLink` for a page of the web.
 - A row's `anchor` lets `open(pageId, anchor)` scroll to it and light it up once. `describeRows(pageId, rows)` tells the search which rows a page has; a page found by a row opens on it.
 - A component that follows the appearance settings draws its rows with the Factory `oa.settings.inherited`: `renderFactorySlot('oa.settings.inherited', { id, rows: [{ item: 'codeFontSize', name }] })`. Following, a value of its own, following again, a failed save and a lost connection are all in it; `id` is the one registered at `ctx.appearance`. The Factory `oa.settings.font` is a row that picks a font.
-- `SettingsNotice` stands over the cards, `SettingsFailure` under the card that was not saved, and `SettingsQuestion` asks over the whole panel.
+- `SettingsNotice` stands over the cards, `SettingsFailure` under the card that was not saved, and `SettingsQuestion` asks over the whole panel, with a third answer that gives something up where there is one.
+- A page that fills something in puts `SettingsField`s in `SettingsFields`, and draws the line that saves it with `SettingsFoot` in the panel's foot.
 - The component receives `hostId`, the host whose settings are shown, and `close`.
 - The slot `oa.settings.host` stands at the end of the row that heads the `host` group and says which host is shown. Its `showHost(hostId)` turns the panel to another one for as long as the window is open. `@openatelier/settings-host` fills it.
 - `opensFirstChild` marks a page with nothing of its own. `isUnlisted` keeps a page under another one out of the tree; the page over it leads to it with `open`, and the search finds it.

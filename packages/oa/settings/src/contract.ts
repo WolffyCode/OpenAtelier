@@ -36,7 +36,7 @@ export const SETTINGS_PAGES = {
   models: 'models',
   agentMarket: 'agent-market',
   agentMarketInstalled: 'agent-market.installed',
-  agentAbilities: 'agent-abilities',
+  agentRoles: 'agent-roles',
 } as const
 
 /**

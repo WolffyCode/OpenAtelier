@@ -5,9 +5,11 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ResourceSource } from '@openatelier/agent-contracts/host'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { EarlierStore } from '../../src/earlier-texts.ts'
-import type { StoredExtensions } from '../../src/extension-store.ts'
+import { dropGone, nothingStored, type StoredExtensions } from '../../src/extension-store.ts'
 import { PluginCopies, SkillCopies } from '../../src/plugin-copies.ts'
 import { Extensions, type SecretStore } from '../../src/extensions.ts'
+import { Roles } from '../../src/roles.ts'
+import { Changes } from '../../src/subscriptions.ts'
 
 /** What a Session carries when nothing was added. */
 export const carriesNothing = { carried: { pluginIds: [], mcpServerIds: [] } } as const
@@ -53,18 +55,22 @@ export function memorySecrets(records = new Map<string, CredentialRecord>()): Se
 
 /** @param copies Where plugins and skills are copied to, for a test that adds some. */
 export function memoryExtensions(copies = '/nowhere') {
-  let state: StoredExtensions = { formatVersion: 1, plugins: [], skills: [], mcpServers: [], instructions: '' }
+  let state = nothingStored()
   const records = new Map<string, CredentialRecord>()
   const secrets = memorySecrets(records)
   const store = {
+    changes: new Changes(),
     path: join(copies, 'extensions.json'),
     get state() { return state },
     update: <T>(edit: (draft: StoredExtensions) => T): Promise<T> => {
       const draft = structuredClone(state)
       const result = edit(draft)
+      dropGone(draft)
       state = draft
+      store.changes.publish()
       return Promise.resolve(result)
     },
   }
-  return { extensions: new Extensions(store, secrets, new PluginCopies(join(copies, 'plugins')), new SkillCopies(join(copies, 'skills')), memoryEarlier()), store, records }
+  const extensions = new Extensions(store, secrets, new PluginCopies(join(copies, 'plugins')), new SkillCopies(join(copies, 'skills')), memoryEarlier())
+  return { extensions, roles: new Roles(store), store, records }
 }

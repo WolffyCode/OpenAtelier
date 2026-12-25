@@ -137,7 +137,7 @@ export function ServerForm({ writing, model, t }: Pick<PartProps, 'model' | 't'>
   const title = t(server === undefined ? 'server.new' : 'server.edit')
   const looks: Thing = { key: '', kind: 'mcp', title, description: '', version: '', hasIcon: false }
   return <SettingsDialog label={title} className={`${css.box} ${css.narrow}`} style={colorStyle(looks)} closeLabel={t('close')} onClose={model.close}>
-    <header className={css.head}><ThingIcon thing={looks} model={model} /><div><h3>{title}</h3></div></header>
+    <header className={css.head}><ThingIcon thing={looks} pictureOf={model.picture} /><div><h3>{title}</h3></div></header>
     <form className={css.form} onSubmit={submit} data-oa-market-server-form="">
       <Field label={t('server.name')} placeholder={t('server.name.example')} value={draft.name} data-modal-autofocus="" error={errorAt('noName', 'badName', 'ownName', 'taken')}
         onWrite={writeName} />

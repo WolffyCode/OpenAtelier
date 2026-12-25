@@ -214,7 +214,7 @@ export function ThingDialog({ thing, view, model, t }: PartProps & { readonly th
   const place = added?.keptIn ?? view.places?.[thing.kind]
   const placeName = t(added === undefined ? 'fact.goesTo' : 'fact.keptIn')
   return <SettingsDialog label={title} className={css.box} style={colorStyle(thing)} closeLabel={t('close')} onClose={model.close}>
-    <Head title={title} detail={`${t(`kind.${thing.kind}`)} · ${whereFrom(thing, view, t)}`}><ThingIcon thing={thing} model={model} /></Head>
+    <Head title={title} detail={`${t(`kind.${thing.kind}`)} · ${whereFrom(thing, view, t)}`}><ThingIcon thing={thing} pictureOf={model.picture} /></Head>
     <div className={css.body}>
       {about !== '' && <p className={css.lead}>{about}</p>}
       <Notes thing={thing} view={view} t={t} />
@@ -264,7 +264,7 @@ export function DirectoryDialog({ opened, view, model, t }: Omit<PartProps, 'lan
   const { name, description, runs, allows = [], path } = preview
   const place = view.places?.[kind]
   return <SettingsDialog label={name} className={css.box} style={colorStyle(thing)} closeLabel={t('close')} onClose={model.close}>
-    <Head title={name} detail={`${t(`kind.${kind}`)} · ${t('from.directory')}`}><ThingIcon thing={thing} model={model} /></Head>
+    <Head title={name} detail={`${t(`kind.${kind}`)} · ${t('from.directory')}`}><ThingIcon thing={thing} pictureOf={model.picture} /></Head>
     <div className={css.body}>
       {description !== '' && <p className={css.lead}>{description}</p>}
       {failure !== undefined && <Note tone="bad" title={failure} />}
