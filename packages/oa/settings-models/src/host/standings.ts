@@ -5,7 +5,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentStanding } from '@openatelier/agent-directory'
 import type { AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { RemovalEffects } from '../types.ts'
+import type { ProviderSettings, RemovalEffects } from '../types.ts'
 import type { Row, RowConfig } from './rows.ts'
 
 const STOP_MS = 15_000
@@ -38,6 +38,20 @@ export class Standings {
     await this.row.write((config) => {
       const { [cliId]: _before, ...others } = standingsIn(config)
       return { ...config, standings: { ...others, ...standing === undefined ? {} : { [cliId]: standing } } }
+    })
+  }
+
+  /**
+   * Keep what providers were called that are about to go, for the conversations on them.
+   * @param cliId - their CLI.
+   * @param providers - the providers.
+   */
+  async remember(cliId: string, providers: readonly Pick<ProviderSettings, 'id' | 'name'>[]): Promise<void> {
+    if (providers.length === 0) return
+    await this.row.write((config) => {
+      const former = (config.formerSuppliers ?? {}) as Readonly<Record<string, Readonly<Record<string, string>>>>
+      const names = Object.fromEntries(providers.map(({ id, name }) => [id, name]))
+      return { ...config, formerSuppliers: { ...former, [cliId]: { ...former[cliId], ...names } } }
     })
   }
 

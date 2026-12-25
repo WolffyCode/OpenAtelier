@@ -224,7 +224,7 @@ export interface AgentProvider {
   /** After binding, read the actual selections, apply only missing choices and return the confirmed Session. */
   configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>
   mutate(native: NativeRef, command: ProviderMutation, signal: AbortSignal): Promise<void>
-  /** Starts looking again at what was wrong with its connections (`AgentCatalog.recheck`). */
+  /** Starts looking again at what was wrong with its connections and at who is signed in (`AgentCatalog.recheck`). */
   recheck?(): void
   options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
   commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>

@@ -73,6 +73,8 @@
     "@openatelier/hosts": "workspace:~",
     "@openatelier/canvas": "workspace:~",
     "@openatelier/component-chat": "workspace:~",
+    "@openatelier/component-terminal": "workspace:~",
+    "@openatelier/settings-models": "workspace:~",
     "playwright": "^1.49.0",
     "react-dom": "^19.3.1",
     "vite": "8.2.2",

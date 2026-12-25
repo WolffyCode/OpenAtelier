@@ -54,7 +54,8 @@ export async function suppliers(ctx: Context): Promise<SupplierEntry[]> {
     try {
       const models = await ctx.llm.listModels(id)
       return {
-        ...supplier, status: 'ready',
+        // Every adapter lists nothing for a route whose key is missing, and a route that has its key serves some model.
+        ...supplier, status: 'ready', ...models.length === 0 ? { problem: 'key-missing' } : {},
         models: await Promise.all(models.map(async (model) => {
           const { context } = await ctx.llm.resolveModelInfo(id, model.id)
           return {

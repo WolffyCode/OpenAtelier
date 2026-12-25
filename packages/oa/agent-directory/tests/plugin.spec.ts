@@ -59,6 +59,6 @@ it('requires a local deployment identity before creating a store', async () => {
   const ctx = new Context()
   try {
     ctx.provide('oaHostSource', { local: () => ({ id: hostId, name: 'remote', isLocal: false, online: true }) })
-    await expect(directory.apply(ctx, { agents: [], standings: createVolatile({}), timeoutMs: 500 })).rejects.toThrow('Local Host identity')
+    await expect(directory.apply(ctx, { agents: [], standings: createVolatile({}), formerSuppliers: createVolatile({}), timeoutMs: 500 })).rejects.toThrow('Local Host identity')
   } finally { await ctx.fiber.dispose() }
 })

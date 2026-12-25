@@ -4067,6 +4067,12 @@
 | 1224-models-D1 | `tsconfig.base.json` | 加新包 `@openatelier/settings-models`（连同 `client/looks`）的源码路径，和 Claude、Codex 两个包的 `settings-file` 源码路径 |
 | 1224-models-D1 | `tsconfig.client.json` | 引新包 `packages/oa/settings-models` |
 | 1224-models-D1 | `tsconfig.host.json` | 引新包 `packages/oa/settings-models` |
+| 1225-talk-D1 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 因为没登录、没填密钥停下的那一行不显示错误码，缺什么由输入框位置的提示说 |
+| 1225-talk-D1 | `packages/client/ui-chat/src/client/locale.ts` | 没填密钥停下的那一行只说“已经做的都留着”，原因不说两遍 |
+| 1225-talk-D1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 没填密钥停下的那一行只说“已经做的都留着” |
+| 1225-talk-D1 | `pnpm-lock.yaml` | 对话输入框包用到模型与 CLI 页和终端的契约 |
+| 1225-talk-D1 | `scripts/gen-cordis-catalog.ts` | 登记浏览器这半的服务 `cliSetup`，接口写在 `packages/oa/settings-models/README.md` |
+| 1225-talk-D1 | `tsconfig.base.json` | 加 `@openatelier/settings-models/client/setup` 的源码路径 |
 | 1224-market-D1 | `apps/desktop-host/package.json` | 桌面宿主依赖 agent 市场页的新包 |
 | 1224-market-D1 | `pnpm-lock.yaml` | agent 市场页的新包 |
 | 1224-market-D1 | `scripts/verify-package-readme-model-experience.ts` | agent 市场页的包不碰模型输入 |
@@ -4524,6 +4530,8 @@
 | 1224-plugins-D2 | `docs/config-catalog.md` | 重新生成：界面插件页的配置 |
 | 1224-plugins-D2 | `docs/config-catalog.zh.md` | 重新生成：界面插件页的配置 |
 | 1224-plugins-D2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：设置页底行的插槽 |
+| 1225-talk-D2 | `docs/config-catalog.md` | 重新生成：目录配置记着移除的提供方叫什么 |
+| 1225-talk-D2 | `docs/config-catalog.zh.md` | 重新生成：目录配置记着移除的提供方叫什么 |
 | 1224-models-D2 | `docs/config-catalog.md` | 重新生成：agent 的提供方配置 |
 | 1224-models-D2 | `docs/config-catalog.zh.md` | 重新生成：agent 的提供方配置 |
 | 1224-models-D2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：模型与 CLI 页接手后的设置插槽 |

@@ -138,6 +138,7 @@ function failureOf(
 ) {
   // Its code would say no more to the user than that it failed.
   if (message === '') return { message: isAfterWords ? unexplained.afterWords : unexplained.alone, code: '' }
+  if (code === 'login-required') return { message: failures[code], code }
   return { message: failures[code], code, original: message, ...TOLD_BY_AGENT.has(code) ? { isOriginalOpen: true } : {} }
 }
 

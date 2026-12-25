@@ -231,12 +231,14 @@ export class PaseoCatalog {
     }
   }
 
-  /** Asks a command again that had something wrong with it. Every view shows what it answers.
+  /** Asks a command again that had something wrong with it, and for all of them who is signed in to the agent itself as
+   * well. Every view shows what it answers.
    * @param id The connection it belongs to, or every one.
    */
   recheck(id?: SupplierId): void {
     const wrong = [...this.answers].filter(([asked, { problem }]) => problem !== undefined && (id === undefined || asked === id))
     wrong.forEach(([asked]) => { void this.ask(asked) })
+    if (id === undefined) this.account.recheck()
   }
 
   /** @param id A connection.

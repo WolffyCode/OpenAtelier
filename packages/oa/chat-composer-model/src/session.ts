@@ -2,6 +2,7 @@
 import { errorMessage } from '@deepseek-ai/dsh-error'
 import { COMPOSER_KEYS, hintOf } from './behavior.ts'
 import { chosenOf, type Cli, type Recall, resolvePath, usable } from './catalog.ts'
+import { UNSETTLED, type Finding, type Hold } from './hold.ts'
 import { permittedRoute, roster, type Browse } from './picker.ts'
 import { contextOf, locationOf, STARTERS, type Meter, type Places } from './projections.ts'
 import type { AgentSwitch, Allowance, Choice, Conversation, ComposerError, Phase, Snapshot, SwitchChange } from './types.ts'
@@ -35,6 +36,8 @@ export interface Facts {
 export interface Source extends Pick<Conversation, 'configure'> {
   read(): Facts
   subscribe(listener: () => void): () => void
+  /** What keeps the conversation from being talked in, as far as that is known now. */
+  findHold(): Finding
   refresh(): Promise<void>
   /** Has the connections something is wrong with looked at again; what is found arrives through {@link read}. */
   recheck?(): void
@@ -62,9 +65,12 @@ export class ComposerSession {
   private readonly listeners = new Set<() => void>()
   private readonly stop: () => void
   private disposed = false
+  /** What keeps the conversation from being talked in; undefined while nothing does. */
+  hold: Hold | undefined
 
   constructor(readonly source: Source, private readonly recall: Recall) {
     this.stop = source.subscribe(() => { this.publish() })
+    this.lookForHold()
   }
 
   subscribe(listener: () => void) {
@@ -74,7 +80,16 @@ export class ComposerSession {
 
   private publish() {
     if (this.disposed) return
+    this.lookForHold()
     for (const listener of this.listeners) listener()
+  }
+
+  /** What was found stands while a CLI is being looked at again, except that it was removed: now it is there. */
+  private lookForHold() {
+    const found = this.source.findHold()
+    const isStanding = this.hold !== undefined && this.hold.kind !== 'cli-removed'
+    if (found === UNSETTLED && isStanding) return
+    this.hold = found === UNSETTLED ? undefined : found
   }
 
   read() {

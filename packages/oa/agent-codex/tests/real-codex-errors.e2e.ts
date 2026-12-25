@@ -131,7 +131,7 @@ it.skipIf(!isEnabled)('says that the user\'s own account is not signed in when a
   await page.keyboard.insertText('Say hello')
   await page.keyboard.press('Enter')
   const scroll = card.locator('[data-conversation-scroll]')
-  await scroll.getByText('Not signed in, or the key in the settings is wrong').waitFor({ timeout: TURN_MS })
+  await scroll.getByText('What was done is kept').waitFor({ timeout: TURN_MS })
   await shoot('failed-turn')
   if (shots !== undefined) writeFileSync(join(shots, 'codex-login-said.txt'), await scroll.innerText())
 })

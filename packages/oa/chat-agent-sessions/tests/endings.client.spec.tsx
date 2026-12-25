@@ -17,15 +17,17 @@ const agentOf = (id: string): AgentEntry => ({
 const [own, other] = [agentOf('claude'), agentOf('codex')]
 const entry = entryOf(['fork'], { agentId: own.id })
 
-type DrawnProps = Pick<EndingActionsProps, 'sessionId' | 'seq' | 'code' | 'act' | 't' | 'useProjection' | 'useEntries' | 'useAgents'>
+type DrawnProps = Pick<EndingActionsProps, 'sessionId' | 'seq' | 'code' | 'act' | 't' | 'useProjection' | 'useEntries' | 'useAgents' | 'useBlock'>
 
-function drawn(code: string | undefined, { agents = [own, other], ending = null as number | null, sessionId = session } = {}) {
+function drawn(
+  code: string | undefined, { agents = [own, other], ending = null as number | null, sessionId = session, isBlocked = false } = {},
+) {
   const act = vi.fn<EndingActionsProps['act']>(() => Promise.resolve())
   const props: DrawnProps = {
     sessionId, seq: 7, code, act, t: key => key,
     useProjection: (key: string) => key === 'conversationContinuation' ? ending : undefined,
     useEntries: select => select(new Map([[session, entry]])),
-    useAgents: select => select(agents),
+    useAgents: select => select(agents), useBlock: select => select(isBlocked ? { reason: 'not signed in' } : undefined),
   }
   render(<EndingActions {...props as EndingActionsProps} />)
   return act
@@ -41,10 +43,11 @@ it.each([
   await waitFor(() => { expect(act).toHaveBeenCalledExactlyOnceWith(session, action) })
 })
 
-it('offers nothing that would not help: a refused key, another agent where there is none, or a subagent that is only looked at', () => {
+it('offers nothing that would not help: a refused key, another agent where there is none, a subagent that is only looked at, or while nothing can be sent', () => {
   drawn('key-refused')
   drawn('usage-limit', { agents: [own] })
   drawn('turn-failed', { sessionId: subagent })
+  drawn('login-required', { isBlocked: true })
   expect(screen.queryByRole('button')).toBeNull()
 })
 

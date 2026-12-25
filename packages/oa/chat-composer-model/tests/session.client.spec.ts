@@ -46,7 +46,7 @@ function setup() {
   const source: Source = {
     read: () => facts,
     subscribe(listener) { publish = listener; return () => { publish = () => {} } },
-    refresh: vi.fn(async () => {}), recheck, setDraft, configure,
+    findHold: () => undefined, refresh: vi.fn(async () => {}), recheck, setDraft, configure,
   }
   const recall = new Recall()
   const session = new ComposerSession(source, recall)

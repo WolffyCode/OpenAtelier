@@ -33,7 +33,7 @@ The plugin registers a kind of its own, `openatelier.plan`, that shows one plan.
 
 A second kind, `openatelier.scheduled-task`, shows the detail of one scheduled task, drawn by DSH's `schedule.task` factory. Its tab keeps only the task's address, one task has one tab, and deleting the task there closes it.
 
-Where a turn failed with `login-required`, the plugin adds a button that opens a terminal beside the conversation with the connection's `signIn` line left at the prompt; the user submits it. Without a terminal component, without that line, or with one no prompt can hold, there is no button. The plugin reads and keeps nothing of the account.
+Where a turn failed with `login-required`, the plugin adds a button that opens a terminal beside the conversation with the connection's `signIn` line left at the prompt; the user submits it. Without a terminal component, without that line, with one no prompt can hold, once somebody signed in, or while the composer's place says it already, there is no button. The plugin reads and keeps nothing of the account.
 
 With the terminal component installed, a command in a conversation offers **Open in terminal** and **Run again** in its context menu. The latter only leaves the command at the prompt for the user to press Enter. It is disabled, with the reason, for a command of several lines or with invisible characters. When no terminal opens, the reason the terminal component gives is shown.
 

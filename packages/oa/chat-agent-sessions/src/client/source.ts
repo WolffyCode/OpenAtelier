@@ -427,7 +427,7 @@ export class AgentSessions implements SessionSource {
   private contextOf(sessionId: SessionId): TranscriptContext {
     const entry = this.entries.getSnapshot().get(sessionId)
     // The next message starts these agents anew, which ends more than the user would expect of it.
-    const thenSend = (key: 'turn.loginRequired' | 'turn.keyRefused' | 'turn.usageLimit') =>
+    const thenSend = (key: 'turn.keyRefused' | 'turn.usageLimit') =>
       this.translate('turn.thenSend', { said: this.translate(key) })
     return {
       model: { provider: entry?.supplierId ?? entry?.agentId ?? '', model: entry?.modelId ?? '' },
@@ -447,7 +447,8 @@ export class AgentSessions implements SessionSource {
         truncated: this.translate('tool.truncated'), denied: this.translate('tool.denied'), stopped: this.translate('tool.stopped'),
       },
       failures: {
-        'login-required': thenSend('turn.loginRequired'), 'key-refused': thenSend('turn.keyRefused'),
+        // What is missing is said in the composer's place, or by the button beside this.
+        'login-required': this.translate('turn.kept'), 'key-refused': thenSend('turn.keyRefused'),
         'rate-limited': this.translate('turn.rateLimited'), 'usage-limit': thenSend('turn.usageLimit'), 'service-error': this.translate('turn.serviceError'),
         'context-full': this.translate('turn.contextFull'), timeout: this.translate('turn.timeout'), disconnected: this.translate('turn.disconnected'),
         // The row says already that the turn failed, and nothing more is known but the original words.
@@ -554,6 +555,7 @@ export class AgentSessions implements SessionSource {
           case 'upsert':
             this.takePlan(sessionId, [frame.row])
             this.history.take(sessionId, [frame.row])
+            if (frame.row.item.kind === 'error' && frame.row.item.code === 'login-required') this.lookAtAccount(sessionId)
             if (transcript !== undefined) {
               const change = transcript.upsert(frame.row)
               this.takeUsages(transcript.usages)
@@ -582,6 +584,15 @@ export class AgentSessions implements SessionSource {
       this.states.set(sessionId, undefined)
       this.takeAnswered(sessionId, undefined)
     }
+  }
+
+  /** A turn was refused for want of a sign-in, of which the catalog knows nothing yet when it was looked up before. */
+  private lookAtAccount(sessionId: SessionId): void {
+    const agentId = this.entries.getSnapshot().get(sessionId)?.agentId
+    if (agentId === undefined) return
+    void this.ctx.remote.oaAgentCatalog.recheck({ hostId: this.hostId, agentId }).then((result) => {
+      if (!result.ok) console.warn('[agent-sessions] the account was not looked at again', result.error)
+    })
   }
 
   /** Keeps the connection the turn ran on, since another one the conversation moves to is not known to work. */

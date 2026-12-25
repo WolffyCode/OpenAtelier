@@ -19,10 +19,11 @@ export class Surface implements ComposerModel {
    * @param session - the conversation, shared with its other occurrences.
    * @param instance - this occurrence.
    * @param openSettings - opens the settings of a CLI.
+   * @param released - told once this occurrence is gone.
    */
   constructor(
     private readonly session: ComposerSession, private readonly instance: string,
-    private readonly openSettings: (cliId: string) => void,
+    private readonly openSettings: (cliId: string) => void, private readonly released: () => void = () => {},
   ) {
     this.unsubscribe = session.subscribe(() => { this.update() })
   }
@@ -176,5 +177,6 @@ export class Surface implements ComposerModel {
     this.listeners.clear()
     this.requests.clear()
     this.cursor = null
+    this.released()
   }
 }

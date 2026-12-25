@@ -110,6 +110,41 @@ test('a daemon that has not looked at the directory yet is waited for, and is no
   }
 })
 
+test('a Session whose connection was removed can only be moved to one that finds its history, and stays marked when that fails', async () => {
+  const paseo = fakePaseo()
+  const { runtime } = fakeRuntime(paseo.client)
+  const { calls, state } = paseo
+  const place = { HOME_OF_AGENT: '/other' }
+  state.agents = [agentSnapshot({ metadata: { 'oa.supplierId': 'gone', 'oa.places': place } })]
+  const apart = new PaseoOptions(runtime, instance, scripted, noLaunches)
+  await assert.rejects(apart.configure(native, { configId: 'supplier', value: 'official' }, signal), failsWith('unsupported'))
+  state.agents = [agentSnapshot({ metadata: { 'oa.supplierId': 'gone' } })]
+  const options = new PaseoOptions(runtime, instance, scripted, noLaunches)
+  await assert.rejects(options.configure(native, { configId: 'mode', value: 'default' }, signal), failsWith('unsupported'))
+  calls.refreshAgent.mockRejectedValueOnce(new Error('no process'))
+  await assert.rejects(options.configure(native, { configId: 'supplier', value: 'official' }, signal), failsWith('offline'))
+  assert.deepEqual(calls.setAgentMetadata.mock.lastCall, ['agent-1', { 'oa.supplierId': 'gone' }])
+  const moved = await options.configure(native, { configId: 'supplier', value: 'official' }, signal)
+  assert.equal(state.agents[0]?.metadata?.['oa.supplierId'] ?? null, null)
+  assert.ok(!moved.some(({ id }) => id === 'supplier'))
+})
+
+test('a reader of a Session is told when the connections are others, as one may be there to go on with', () => {
+  const changes = new Set<() => void>()
+  const followSuppliers = (changed: () => void) => {
+    changes.add(changed)
+    return () => { changes.delete(changed) }
+  }
+  const options = new PaseoOptions(fakeRuntime(fakePaseo().client).runtime, instance, { ...scripted, followSuppliers }, noLaunches)
+  const told = vi.fn()
+  const stop = options.watch('agent-1', told)
+  changes.forEach((changed) => { changed() })
+  assert.equal(told.mock.calls.length, 1)
+  stop()
+  changes.forEach((changed) => { changed() })
+  assert.equal(told.mock.calls.length, 1)
+})
+
 test('a Session moves to another connection between turns, on that one\'s model, and goes back when the agent does not start', async () => {
   const paseo = fakePaseo()
   const { runtime } = fakeRuntime(paseo.client)

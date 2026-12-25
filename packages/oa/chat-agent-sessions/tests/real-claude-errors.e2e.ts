@@ -137,9 +137,9 @@ it.skipIf(!isEnabled)('tells that nobody is signed in and holds nothing back: a 
   await newChat(page)
   const without = page.locator(cards)
   await start(without, 'Say hello')
-  await without.locator('[role=status]', { hasText: 'This turn did not finish' }).getByText('Not signed in, or the key in the settings is wrong')
+  await without.locator('[role=status]', { hasText: 'This turn did not finish' }).getByText('What was done is kept')
     .waitFor({ timeout: TURN_MS })
-  await without.locator('[data-agent-dock]', { hasText: 'This CLI is not signed in' }).waitFor()
+  await without.locator('[data-oa-held=signed-out]', { hasText: 'is not signed in' }).waitFor()
   await shoot('failed-turn')
   expect(fake.seen).toEqual([])
   // `claude auth status` does not see a key in a project's settings, but the conversation runs on it.

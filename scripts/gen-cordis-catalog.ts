@@ -256,6 +256,7 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   canvases: 'client-side canvas list and the canvas a window shows — packages/oa/canvas/README.md owns the API',
   chatComponent: 'client-side conversation target and content registry — packages/oa/component-chat/README.md owns the API',
   browser: 'client-side browser tabs of the canvas — packages/oa/component-browser/README.md owns the API',
+  cliSetup: 'client-side way to get a CLI going from outside its settings — packages/oa/settings-models/README.md owns the API',
   hosts: 'client-side reachable Host registry — packages/oa/hosts/README.md owns the API',
   hostStatus: 'client-side link state per Host — packages/oa/hosts/README.md owns the API',
   appearance: 'client-side appearance settings components follow or set for themselves — packages/client/ui-theme/README.md owns the API',

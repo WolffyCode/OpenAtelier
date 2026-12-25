@@ -31,12 +31,14 @@ kind: "package-reference"
 | DeepSeek 下的其他提供方 | `dsh-llm-pi-ai` 的 `providers` |
 | DeepSeek 的次序、备注、哪些列出来、默认哪家 | [`agent-directory-builtin`](../agent-directory-builtin/README.zh.md) |
 | CLI 在哪、它的代理和环境变量 | `agent-claude`、`agent-codex` 的 `place` |
-| 哪些 CLI 停用了、移除了 | [`agent-directory`](../agent-directory/README.zh.md) 的 `standings` |
+| 哪些 CLI 停用了、移除了，移除的提供方叫什么 | [`agent-directory`](../agent-directory/README.zh.md) 的 `standings`、`formerSuppliers` |
 | 密钥，以及名字像密钥的环境变量 | 凭据库；配置里只写它们的名字 |
 
 全部写进用户自己那层配置，下一个对话就生效，不用重启。
 
-`./client/looks` 有 CLI 和提供方的图标、颜色和名字，给别的页面用：`CliTile`、`ProviderTile`（`size` 可以是 48、42、40、34、26、20 像素）、`cliColor`、`colorStyle`、`providerNameIn(ctx.locale, provider)`。
+`./client/looks` 有 CLI 和提供方的图标、颜色和名字，给别的页面用：`CliTile`、`ProviderTile`（`size` 可以是 48、42、40、38、34、28、26、20 像素）、`cliColor`、`colorStyle`、`providerNameIn(ctx.locale, provider)`。
+
+`ctx.cliSetup`（`./client/setup`）让别处也能把一个 CLI 弄好：`add` 把移除的加回来，`turnOn` 重新启用，`showProvider`、`showCli`、`showAdd` 打开要用户自己填的那一页。
 
 `oaModels.follow` 推的每份说明里，`standing` 没有就是正常，`off` 是停用，`removed` 是移除。移除的 CLI 还在列表里，它的提供方已经没有了。
 
@@ -45,7 +47,7 @@ kind: "package-reference"
 
 后台这半提供远程接口 `oaModels`。`CliRegistry` 读出每个 CLI 的一份说明，别处改了（比如手改文件）也跟着更新。每类 CLI 在 `CliProviders` 后面有一个适配：Paseo 守护进程的 agent 用 `PaseoCliProviders`，内置的用 `DeepSeekProviders`。改动一个接一个做。提供方里适配不认得的内容原样留着。
 
-移除一个 CLI 时，先停下它正在跑的对话，再把这里写过的东西和存着的密钥删掉，最后标成 `removed`；`Standings` 事先数好会影响多少对话和定时任务。没有删任何对话，电脑上的 CLI 也不动。浏览器这半拦住这类对话的发送，原因写在空输入框里。`cli-catalog.ts` 列着 Paseo 能跑、这里还不能跑的 CLI。
+移除一个 CLI 时，先停下它正在跑的对话，再把这里写过的东西和存着的密钥删掉，最后标成 `removed`；`Standings` 事先数好会影响多少对话和定时任务。没有删任何对话，电脑上的 CLI 也不动。提供方叫什么记在同一处的 `formerSuppliers`，用着它们的旧对话还说得出名字。`cli-catalog.ts` 列着 Paseo 能跑、这里还不能跑的 CLI。
 
 密钥不会到浏览器，页面只拿到头尾几位来显示。新密钥先用自己的名字存好，配置再写上这个名字；没有配置再用到它时就删掉。启动 CLI 的命令在后台检查：命令和它的配置文件夹都要存在，两个提供方不能用同一个文件夹。
 
@@ -72,7 +74,6 @@ kind: "package-reference"
 - Codex 不认得的模型，上下文窗口最多只按 272000 算，写多大都一样。
 - 预设照另一个软件（cc-switch）的清单，没有对着各家接口试过。
 - 只有这个软件带来的 CLI 能停用、移除、添加。
-- 对话里还没有“换个 CLI 接着聊”和“添加回来”的按钮；添加回来要去设置里做。
 
 <a id="dev-note"></a>
 ### 开发备注

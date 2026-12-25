@@ -9,6 +9,7 @@ import { Guard, type Moment } from './leases.ts'
 /** One read on one connection. */
 interface Reading {
   readonly generation: number
+  readonly lease: Lease<Client>
   readonly login: Promise<AccountLogin>
 }
 
@@ -23,7 +24,7 @@ interface Reading {
  */
 export class PaseoAccount {
   private reading: Reading | undefined
-  private latest: { readonly generation: number; readonly login: AccountLogin } | undefined
+  private latest: { readonly of: Reading; readonly login: AccountLogin } | undefined
   private readonly listeners = new Set<() => void>()
 
   /** @param runtime Shared private daemon, whose exit protection covers each read.
@@ -46,6 +47,18 @@ export class PaseoAccount {
     if (this.reading?.generation === guard.lease.generation) {
       this.reading = undefined
     }
+  }
+
+  /** Asks the command again once it has answered, as somebody may have signed in or out in a terminal since. Until it answers
+   * the last answer stands.
+   */
+  recheck(): void {
+    const { reading, latest } = this
+    if (reading === undefined || latest?.of !== reading || reading.lease.lost.aborted) {
+      return
+    }
+    this.reading = undefined
+    this.current(reading.lease)
   }
 
   /** A waiter whose connection was lost stops before it can start or replace the shared read.
@@ -75,7 +88,7 @@ export class PaseoAccount {
    * @returns The latest finished read on that connection, or undefined before one has finished.
    */
   known(generation: number): AccountLogin | undefined {
-    return this.latest?.generation === generation ? this.latest.login : undefined
+    return this.latest?.of.generation === generation ? this.latest.login : undefined
   }
 
   /** @param listener Called when a read finishes, so views can show it.
@@ -90,12 +103,12 @@ export class PaseoAccount {
     if (this.reading?.generation === lease.generation) {
       return this.reading
     }
-    const reading = { generation: lease.generation, login: this.ask(lease) }
+    const reading: Reading = { generation: lease.generation, lease, login: this.ask(lease) }
     this.reading = reading
     void reading.login.then((login) => {
       // A read that outlived its connection describes nothing current, so it is not shown.
       if (this.reading === reading && !lease.lost.aborted) {
-        this.latest = { generation: lease.generation, login }
+        this.latest = { of: reading, login }
         this.changed()
       }
     })
