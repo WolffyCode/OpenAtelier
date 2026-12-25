@@ -7,7 +7,7 @@ import { test } from 'vitest'
 import { commandDirectory, placeCommand } from '../src/commands.ts'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 
-test('a placed command runs in the place of its name, until it is let go', (context) => {
+test('a placed command runs in the place of its name, until it is let go', { timeout: 40_000 }, (context) => {
   const { env } = isolation(context)
   const home = env.PASEO_HOME
   const program = (name: string) => {

@@ -522,12 +522,13 @@ it('adds an organization by its code: the folder follows it until the user names
   expect(screen.getByRole('status').textContent).toBe('“Organization LAST” is added and can be chosen in conversations')
 })
 
-it('opens an organization with the folder reclaude has it in by now', async () => {
-  const { show } = await openPages([reclaude('one')], [launcher])
+it('opens an organization as it is saved, without asking reclaude about it', async () => {
+  const { show, findOrganization } = await openPages([reclaude('one')], [launcher])
   show('models.reclaude.one')
-  const path = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Resource path' }).value
-  expect(path()).toBe('~/teams/one')
-  await waitFor(() => { expect(path()).toBe('~/kept/one') })
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Resource path' }).value).toBe('~/teams/one')
+  expect(findOrganization).not.toHaveBeenCalled()
+  type('Organization code', 'two')
+  await waitFor(() => { expect(findOrganization.mock.calls).toEqual([['host', 'reclaude', 'two']]) })
 })
 
 it('says why an organization has no folder, and leaves it to the user to fill one in', async () => {

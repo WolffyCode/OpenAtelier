@@ -11,6 +11,7 @@ import { codex } from '../src/agent.ts'
 import { codexConfigFile, mayRunWithoutSignIn } from '../src/project-settings.ts'
 import { overridesOf } from '../src/settings.ts'
 import { standing } from '../../agent-directory-paseo/tests/configured.ts'
+import { checkCommand } from '../src/command-check.ts'
 import { connectionsOf, type SupplierConfig } from '../src/suppliers.ts'
 
 const fast = { id: 'fast', label: 'Fast', strengths: [{ id: 'low', label: 'Low' }] }
@@ -192,15 +193,15 @@ case "$1" in --version) echo 'codex-cli 0.177.4';; login) echo 'WARNING: somethi
 `)
   chmodSync(command, 0o755)
   const config: SupplierConfig = { id: 'work', label: 'Work', models: [fast], launch: { command, arguments: ['--org'], configDirectory: home } }
-  return { command, home, config }
+  return { command, home, config, check: () => checkCommand([command, '--org'], { CODEX_HOME: home }) }
 }
 
 test('another command starts Codex in the home the user names, into which nothing is written', async () => {
-  const { command, home, config } = launcher()
+  const { command, home, config, check } = launcher()
   const [supplier] = suppliersOf([config], homes, noKeys)
   assert.deepEqual([supplier?.fault, supplier?.command, supplier?.places], [undefined, [command, '--org'], { CODEX_HOME: home }])
   assert.deepEqual(await supplier?.environment(), { USER: userInfo().username, CODEX_HOME: home })
-  assert.deepEqual(await supplier?.check?.({}), { version: '0.177.4' })
+  assert.deepEqual(await check(), { version: '0.177.4' })
   assert.equal(await supplier?.refusalIn?.(homes), undefined)
   assert.deepEqual(readdirSync(home), [])
   for (const broken of [{ ...config, baseUrl: relay.baseUrl }, { ...config, launch: { command: 'codex', configDirectory: home } }, { ...config, settings: '= no' }]) {
@@ -209,7 +210,7 @@ test('another command starts Codex in the home the user names, into which nothin
 })
 
 test('a command of Codex is signed out only when it says so', async () => {
-  const said = async (status: string) => (await suppliersOf([launcher(status).config], homes, noKeys)[0]?.check?.({}))?.problem
+  const said = async (status: string) => (await launcher(status).check()).problem
   assert.equal(await said('Not logged in'), 'signed-out')
   assert.equal(await said('API key configured - sk-…'), undefined)
   assert.equal(await said('Error checking login status: disk'), 'command-failed')

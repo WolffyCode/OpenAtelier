@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Choice, CreateInput, Login, ModelEntry, SupplierEntry, SupplierId } from '@openatelier/agent-contracts/public'
 import { type Fields, fieldsOf } from '@openatelier/agent-directory/parsing'
 import { placesMetadataKey, supplierMetadataKey, supplierPlugin, supplyMethod } from '@openatelier/paseo-runtime/supplier-names'
-import type { CommandCheck, OwnModel, PaseoAgent, PaseoSupplier, SignIn } from './agent.ts'
+import type { OwnModel, PaseoAgent, PaseoSupplier, SignIn } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import type { Guard } from './leases.ts'
@@ -53,10 +53,10 @@ function wantedModels(reported: readonly ModelEntry[], wanted: readonly OwnModel
   })
 }
 
-/** What was found out about one connection besides its configuration. */
-export type SupplierFindings = CommandCheck & Pick<SupplierEntry, 'personas'> & {
+/** What was found out about one connection besides its configuration, without starting anything. */
+export interface SupplierFindings extends Pick<SupplierEntry, 'personas'> {
   readonly isKeyless?: boolean
-  /** It may run without a sign-in, so that none was found says nothing. */
+  /** For the agent's own account: it may run without a sign-in, so that none was found says nothing. */
   readonly mayRunSignedOut?: boolean
 }
 
@@ -68,17 +68,14 @@ export function knownLogin<L extends Login>(login: L, findings: ReadonlyMap<Supp
   return login === 'signed-out' && findings.get(officialSupplier)?.mayRunSignedOut === true ? 'unknown' : login
 }
 
-/** @param findings What was found out about a connection.
+/** @param supplier A connection.
+ * @param findings What was found out about it.
  * @returns What is wrong with it, if anything.
  */
-function standingOf(
-  { fault }: PaseoSupplier, { isKeyless, problem, mayRunSignedOut }: SupplierFindings,
-): Pick<SupplierEntry, 'status' | 'problem'> {
+function standingOf({ fault }: PaseoSupplier, { isKeyless }: SupplierFindings): Pick<SupplierEntry, 'status' | 'problem'> {
   if (fault !== undefined) return { status: 'unavailable', problem: 'misconfigured' }
   // Whether it works is only known when a message goes out on it: nothing found out before holds one back.
-  const known = problem === 'signed-out' && mayRunSignedOut === true ? undefined : problem
-  const found = isKeyless === true ? 'key-missing' : known
-  return { status: 'ready', ...(found === undefined ? {} : { problem: found }) }
+  return { status: 'ready', ...(isKeyless === true ? { problem: 'key-missing' } : {}) }
 }
 
 /** @param word One word of a command line.
@@ -107,11 +104,6 @@ export function signInLine(signIn: SignIn, supplier?: Pick<PaseoSupplier, 'place
   const set = places.flatMap(([name, value]) => value === undefined ? [] : [`${name}=${value}`])
   return commandLine(['env', ...unset, ...set, ...supplier?.command ?? [signIn.command], ...signIn.arguments])
 }
-
-/** What was found out that leaves open which account a command would sign in to. */
-const uncertain: ReadonlySet<CommandCheck['problem']> = new Set([
-  'command-failed', 'directory-mismatch', 'organization-unknown', 'organization-revoked', 'command-outdated',
-])
 
 /** @param agent The agent described.
  * @param snapshot Its daemon entry.
@@ -143,11 +135,12 @@ export function supplierEntries(
   for (const supplier of agent.suppliers) {
     const { id, label, models: offered, defaultModelId, command, isUnlisted } = supplier
     const found = findings.get(id) ?? {}
-    const { version, personas, problem } = found
+    const { personas } = found
     // env reads a command containing '=' as another assignment, even when the shell quotes it.
-    const isCertain = command !== undefined && !command[0].includes('=') && !uncertain.has(problem)
-    const ownLine = supplier.signIn === undefined || problem === 'command-outdated' ? undefined : commandLine(supplier.signIn)
-    const line = ownLine ?? (agent.signIn === undefined || !isCertain ? undefined : signInLine(agent.signIn, supplier))
+    const isNamed = command !== undefined && !command[0].includes('=')
+    const line = supplier.signIn === undefined
+      ? agent.signIn && isNamed ? signInLine(agent.signIn, supplier) : undefined
+      : commandLine(supplier.signIn)
     entries.push({
       id, label, official: false, ...standingOf(supplier, found), ...(isUnlisted ? { unlisted: true } : {}),
       models: offered.map((model) => {
@@ -158,7 +151,7 @@ export function supplierEntries(
           ...defaultStrengthId === undefined || defaultStrengthId === 'off' ? {} : { defaultStrengthId },
         }
       }),
-      ...(version === undefined ? {} : { version }), ...(personas === undefined ? {} : { personas }),
+      ...(personas === undefined ? {} : { personas }),
       ...(defaultModelId === undefined ? {} : { defaultModelId }),
       ...(line === undefined ? {} : { signIn: line }),
     })
@@ -173,27 +166,15 @@ export function supplierEntries(
 export async function supplierFindings(
   agent: PaseoAgent, directory: string | undefined,
 ): Promise<ReadonlyMap<SupplierId, SupplierFindings>> {
-  const signInOf = async (id: SupplierId): Promise<Pick<SupplierFindings, 'mayRunSignedOut'>> =>
-    await agent.mayRunSignedOut?.(directory, id) === true ? { mayRunSignedOut: true } : {}
   const others = await Promise.all(agent.suppliers.map(async (supplier): Promise<[SupplierId, SupplierFindings]> => {
-    const { id, places, fault, command } = supplier
+    const { id, places, fault } = supplier
     if (fault !== undefined) return [id, {}]
     const isKeyless = await supplier.environment() === undefined
     const personas = places === undefined ? undefined : await agent.personasIn?.(directory, id)
-    const signIn = command === undefined ? {} : await signInOf(id)
-    return [id, { isKeyless, ...(personas === undefined ? {} : { personas }), ...signIn }]
+    return [id, { isKeyless, ...(personas === undefined ? {} : { personas }) }]
   }))
-  return new Map([[officialSupplier, await signInOf(officialSupplier)], ...others])
-}
-
-/** @param findings What is known of the connections.
- * @param checks What their commands say of themselves.
- * @returns Both.
- */
-export function withChecks(
-  findings: ReadonlyMap<SupplierId, SupplierFindings>, checks: ReadonlyMap<SupplierId, CommandCheck>,
-): ReadonlyMap<SupplierId, SupplierFindings> {
-  return new Map([...findings].map(([id, found]) => [id, { ...found, ...checks.get(id) }]))
+  const mayRunSignedOut = await agent.mayRunSignedOut?.(directory, officialSupplier) === true
+  return new Map([[officialSupplier, mayRunSignedOut ? { mayRunSignedOut } : {}], ...others])
 }
 
 /** Tell where a connection keeps its Sessions now.

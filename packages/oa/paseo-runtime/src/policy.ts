@@ -13,7 +13,14 @@ const builtin = [
   'antigravity', 'fx', 'goose', 'hermes', 'hoplite', 'mistral-vibe', 'muse',
 ]
 
-/** A name of Paseo's for a provider, which is also a command found in the search path. */
+/**
+ * What the daemon has as the command of a provider that is a launcher of another one. The daemon starts what it has with
+ * `--version` whenever it lists its providers, and a launcher may act for an account whatever it is asked. So it gets one that
+ * does nothing, and the launcher itself is only named by a connection, for the start of a Session.
+ */
+export const standInCommand = '/usr/bin/true'
+
+/** A name of Paseo's for a provider. */
 const derivedName = /^[a-z][a-z0-9-]*$/
 
 /** A thinking level a model offers, in Paseo's provider model shape. */
@@ -51,8 +58,8 @@ export interface ProviderModel {
  */
 export interface ProviderSettings {
   /**
-   * For a provider this release does not bring: the one it is a launcher of. It starts the command of its own name, runs as
-   * that one does, and has Sessions of its own.
+   * For a provider this release does not bring: the one it is a launcher of. It runs as that one does, on the command each of
+   * its connections names, and has Sessions of its own.
    */
   readonly extends?: string
   /** Environment of the command, such as an endpoint's address and its token; every value is a string. */
@@ -159,7 +166,7 @@ export function checkedSettings(settings: unknown): ProviderSettings {
 /** @param providers Settings from the deployment by the daemon's provider id.
  * @returns A frozen copy, each checked as `checkedSettings` does.
  * @throws TypeError for a provider this release neither brings nor derives from one it brings, and for a derived one without
- * models: its command would be started to be asked for them, on an account nobody chose.
+ * models: the daemon would start its command to be asked for them.
  */
 export function checkedProviders(providers: Readonly<Record<string, unknown>>): Readonly<Record<string, ProviderSettings>> {
   const checked: Record<string, ProviderSettings> = {}
@@ -186,7 +193,7 @@ export function checkedProviders(providers: Readonly<Record<string, unknown>>): 
 export function privateConfig(listen: string, plugin: string, providers: Readonly<Record<string, ProviderSettings>> = {}) {
   const off = { enabled: false }
   const enabled = Object.entries(providers).map(([id, settings]) => {
-    const derived = settings.extends === undefined ? {} : { label: id, command: [id] }
+    const derived = settings.extends === undefined ? {} : { label: id, command: [standInCommand] }
     return [id, { ...settings, ...derived, enabled: true }] as const
   })
   return {

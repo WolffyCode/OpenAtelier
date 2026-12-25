@@ -1,11 +1,9 @@
-/** Taking over a Session through the directory, whose list it has to be in, when its agent does not start; and a first message
- * while a connection's command has not answered yet.
- */
+/** Taking over a Session through the directory, whose list it has to be in, when its agent does not start. */
 import assert from 'node:assert/strict'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { onTestFinished, test, vi } from 'vitest'
+import { onTestFinished, test } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { OperationId, SupplierId } from '@openatelier/agent-contracts/public'
@@ -13,12 +11,12 @@ import { DirectoryHost } from '../../agent-directory/src/directory.ts'
 import { IndexStore } from '../../agent-directory/src/index-store.ts'
 import { Roster } from '../../agent-directory/src/roster.ts'
 import { memoryExtensions, noResources } from '../../agent-directory/tests/support/extensions.ts'
-import type { CommandCheck, PaseoAgent } from '../src/agent.ts'
+import type { PaseoAgent } from '../src/agent.ts'
 import { agentProvider } from '../src/provider.ts'
 import { fakePaseo, fakeRuntime, hostId, providerSnapshot, scripted } from './fake-paseo.ts'
 
 const { signal } = new AbortController()
-const [work, relay, official] = ['work', 'relay', 'official'].map(id => brandString<SupplierId>(id)) as [SupplierId, SupplierId, SupplierId]
+const [work, official] = ['work', 'official'].map(id => brandString<SupplierId>(id)) as [SupplierId, SupplierId]
 const models = [{ id: 'm', label: 'M', description: '', strengths: [] }]
 const waitMs = 2_000
 
@@ -93,25 +91,3 @@ for (const supplierId of [work, official]) {
     await host.close()
   })
 }
-
-test('no connection keeps a Session from being created while a command has not answered for the first time', async () => {
-  const answer = Promise.withResolvers<CommandCheck>()
-  const more = { models, defaultModelId: 'm', environment: () => Promise.resolve({}) }
-  const { start, cwd } = await hosts({
-    ...scripted, defaultSupplierId: work,
-    suppliers: [{ ...more, id: work, label: 'Work', command: ['/x'], check: () => answer.promise }, { ...more, id: relay, label: 'Relay' }],
-  })
-  const host = await start()
-  const create = (supplierId: SupplierId) => host.create({
-    operationId: brandString<OperationId>(supplierId), hostId, agentId: scripted.id, cwd, supplierId,
-  }, signal)
-  await Promise.all([work, relay, official].map(create))
-  const problem = async () => (
-    (await host.listAgents({ hostId, cwd }, signal, scripted.id))[0]?.suppliers.find(({ id }) => id === work)?.problem
-  )
-  assert.equal(await problem(), undefined)
-  // What it says arrives all the same.
-  answer.resolve({ problem: 'command-failed' })
-  await vi.waitFor(async () => { assert.equal(await problem(), 'command-failed') })
-  await host.close()
-})

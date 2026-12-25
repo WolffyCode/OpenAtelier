@@ -240,9 +240,13 @@ export class PaseoCliProviders implements CliProviders {
     return { kind: answer.kind, signIn: commandLine(organizationSignIn(this.command, code)) }
   }
 
+  organizationDirectory(code: string): string | undefined {
+    return organizations.directoryOf(this.command, code)
+  }
+
   /** Where an organization is: what is written may be another folder by now, as reclaude goes by its own. */
   private directoryOf({ organization, directory = '' }: Written): string {
-    return organization === undefined ? directory : organizations.directoryOf(this.command, organization) ?? directory
+    return organization === undefined ? directory : this.organizationDirectory(organization) ?? directory
   }
 
   private async valuesOf(variables: readonly ConnectionVariable[]): Promise<Record<string, string>> {

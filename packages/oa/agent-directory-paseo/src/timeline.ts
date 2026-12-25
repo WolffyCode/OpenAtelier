@@ -114,8 +114,8 @@ interface OpenView {
   readonly reading: { isDue: boolean }
   /** Asks for the settings to be read again. */
   readonly hint: () => void
-  /** What the agent has started, as the reader has it, and whether a read of it is on its way. */
-  readonly started: { tasks: readonly Task[]; isDue: boolean }
+  /** What the agent has started, as the reader has it, whether a read of it is on its way, and whether its commands were asked for. */
+  readonly started: { tasks: readonly Task[]; isDue: boolean; hasCommands: boolean }
 }
 
 /** Live conversations of one agent. */
@@ -263,7 +263,7 @@ export class PaseoTimeline {
         changes.push({ type: 'settings' })
       }
     }
-    const started = { tasks: [] as readonly Task[], isDue: false }
+    const started = { tasks: [] as readonly Task[], isDue: false, hasCommands: false }
     const unwatch = this.parts.options.watch(agentId, hint)
     const leaveUpdates = guard.use(client => client.subscribe((message) => {
       const isOwn = message.type === 'agent_update' && message.agentId === agentId
@@ -284,7 +284,6 @@ export class PaseoTimeline {
       },
       error: (error) => { changes.push({ type: 'failed', error }) },
     })
-    let hasCommands = false
     try {
       await Promise.all([observation.ready, offers.ready])
       while (!ended()) {
@@ -316,17 +315,7 @@ export class PaseoTimeline {
             hasEarlier: page.hasOlder,
           },
         }))
-        // A stopped agent would be started to answer. The catalog answers for it when the user asks.
-        if (!hasCommands && agent.status !== 'closed') {
-          hasCommands = true
-          void this.parts.commands.ask(guard, { agentId }, launchOf(agent.metadata).pluginIds).then((commands) => {
-            changes.push({ type: 'commands', commands })
-          }, (error: unknown) => {
-            if (!scope.aborted) {
-              this.parts.report(error)
-            }
-          })
-        }
+        this.askCommands(guard, agent, { changes, started, scope })
         const view = { agentId, rows, pending, modes: agent.availableModes, settings, reading, hint, started }
         yield* this.apply(changes, view, guard, scope)
       }
@@ -341,6 +330,31 @@ export class PaseoTimeline {
       leaveOffers()
       await Promise.all([observation.release(), offers.release()])
     }
+  }
+
+  /** Has the commands of a Session read, once for each reader. A stopped agent would be started to answer, so the catalog answers
+   * for it when the user asks. One with a command of its connection's own is only known to run while it works on a turn.
+   * @param guard The reader's connection.
+   * @param agent Daemon agent as just read.
+   * @param reader Where the answer goes.
+   */
+  private askCommands(
+    guard: Guard<Client>, agent: AgentSnapshot,
+    { changes, started, scope }: { readonly changes: UpdateBuffer<Change>; readonly started: OpenView['started']; readonly scope: AbortSignal },
+  ): void {
+    const isLaunched = this.agent.suppliers.find(({ id }) => id === supplierIdOf(agent))?.command !== undefined
+    const isUp = isLaunched ? agent.status === 'running' : agent.status !== 'closed'
+    if (started.hasCommands || !isUp) {
+      return
+    }
+    started.hasCommands = true
+    void this.parts.commands.ask(guard, { agentId: agent.id }, launchOf(agent.metadata).pluginIds).then((commands) => {
+      changes.push({ type: 'commands', commands })
+    }, (error: unknown) => {
+      if (!scope.aborted) {
+        this.parts.report(error)
+      }
+    })
   }
 
   /** @param guard The reader's connection.
@@ -437,6 +451,7 @@ export class PaseoTimeline {
         const found = (await guard.run(client => client.fetchAgent(agentId))).take()
         const settings = found ? await this.settings(guard, found.agent) : {}
         if (found) {
+          this.askCommands(guard, found.agent, { changes, started, scope })
           rows.isOwnAccount = hasOwnSignIn(this.agent, supplierIdOf(found.agent))
         }
         const offered = found?.agent.availableModes ?? modes

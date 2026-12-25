@@ -195,14 +195,12 @@ it('does not pass over what it cannot tell of: a draft starts on another account
     return choose.mock.calls.map(([, choice]) => choice)
   }
   const work = { supplierId: 'work', isSupplierSet: true }
-  // The account could not be asked for; the command of the connection failed, or did not answer.
+  // The account could not be asked for.
   expect(started({ login: 'unknown' })).toEqual([{ agentId: 'one', supplierId: 'own', modelId: 'big' }])
-  for (const problem of ['command-failed', 'directory-mismatch', undefined]) {
-    const suppliers = [connection('own'), connection('work', { problem })]
-    expect(started({ login: 'authenticated', suppliers, defaults: work })).toEqual([{ agentId: 'one', supplierId: 'work', modelId: 'big' }])
-    // Its own account does not matter to it.
-    expect(started({ login: 'checking', suppliers, defaults: work })).toEqual([{ agentId: 'one', supplierId: 'work', modelId: 'big' }])
-  }
+  const suppliers = [connection('own'), connection('work')]
+  expect(started({ login: 'authenticated', suppliers, defaults: work })).toEqual([{ agentId: 'one', supplierId: 'work', modelId: 'big' }])
+  // Its own account does not matter to it.
+  expect(started({ login: 'checking', suppliers, defaults: work })).toEqual([{ agentId: 'one', supplierId: 'work', modelId: 'big' }])
   expect(started({ suppliers: [connection('own', { problem: 'signed-out' })] })).toEqual([{ agentId: 'two', supplierId: 'own', modelId: 'big' }])
 })
 

@@ -43,7 +43,7 @@ export function agentProvider(
   const settings = new PaseoOptions(runtime, instance, agent, launches)
   const commands = new PaseoCommands(runtime, agent, usable(agent), launches)
   const notes = new CallNotes(agent)
-  const sessions = new PaseoSessions(runtime, instance, agent, settings, { launches, report, recheck: (id) => { catalog.recheck(id) } })
+  const sessions = new PaseoSessions(runtime, instance, agent, settings, { launches, report })
   const history = new PaseoHistory(runtime, agent)
   const usage = new PaseoUsage(runtime, instance, agent)
   const tasks = new PaseoTasks(runtime, instance, agent, options)

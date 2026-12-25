@@ -468,10 +468,9 @@ export interface SupplierEntry {
     readonly label: string;
     readonly official: boolean;
     readonly status: 'ready' | 'unavailable';
-    readonly problem?: 'signed-out' | 'key-missing' | 'command-failed' | 'directory-mismatch' | 'misconfigured' | Exclude<ConnectionObstacle, 'organization-moved'>;
+    readonly problem?: 'signed-out' | 'key-missing' | 'misconfigured';
     readonly unlisted?: true;
     readonly signIn?: string;
-    readonly version?: string;
     readonly personas?: readonly PersonaEntry[];
     readonly models: readonly ModelEntry[];
     readonly defaultModelId?: string;

@@ -758,64 +758,40 @@ test('a view that resumes after its connection was replaced makes the newer conn
   assert.equal(calls.getProviderDiagnostic.mock.calls.length, 1)
 })
 
-test('the command of a connection is asked once for every view, and again after a refresh', async () => {
+test('no command of a connection is started to describe it, by however many readers and refreshes', async () => {
   const paseo = fakePaseo()
   const { runtime } = fakeRuntime(paseo.client)
-  const answers = [{ version: '1.0.0' }, { problem: 'signed-out' as const }]
-  const check = vi.fn(() => Promise.resolve(answers[Math.min(check.mock.calls.length, answers.length) - 1]!))
-  const supplier = { id: brandString<SupplierId>('work'), label: 'Work', models: [], environment: () => Promise.resolve({}), check }
+  const refusalIn = vi.fn()
+  const environment = vi.fn(() => Promise.resolve({}))
+  const supplier = { id: brandString<SupplierId>('work'), label: 'Work', models: [], environment, refusalIn, command: ['/nowhere/launch'] as const }
   const agent = { ...scripted, suppliers: [supplier] }
   const catalog = new PaseoCatalog(runtime, agent, new PaseoAccount(runtime, agent, vi.fn()), vi.fn())
   const controller = new AbortController()
   const workOf = (entry: AgentReport) => entry.suppliers.find(({ id }) => id === supplier.id)
-  const views = [query, { hostId }].map(target => catalog.follow(target, controller.signal))
-  for (const view of views) await until(view, entry => workOf(entry)?.version === '1.0.0')
-  assert.equal(check.mock.calls.length, 1)
+  for (const target of [query, { hostId }]) {
+    // It is taken to work: nothing found out before holds a message back.
+    const entry = await until(catalog.follow(target, controller.signal), ({ login }) => login !== 'checking' && login !== 'not-applicable')
+    assert.deepEqual([workOf(entry)?.status, workOf(entry)?.problem], ['ready', undefined])
+  }
   await catalog.refresh(query, controller.signal)
-  await until(views[0]!, entry => workOf(entry)?.problem === 'signed-out')
-  assert.equal(check.mock.calls.length, 2)
+  catalog.recheck()
+  // Nor is it asked what would take a look at the command.
+  assert.equal(refusalIn.mock.calls.length, 0)
   controller.abort()
 })
 
-test('a command that did not answer is asked again by the next reader and on request, once at a time, until it does', async () => {
+test('an agent that tells by itself whether it is installed is not started by the daemon to find out', async () => {
   const paseo = fakePaseo()
   const { runtime } = fakeRuntime(paseo.client)
-  const report = vi.fn()
-  let isBroken = true
-  const held: (() => void)[] = []
-  const check = vi.fn(async () => {
-    if (check.mock.calls.length > 1) await new Promise<void>((resolve) => { held.push(resolve) })
-    if (check.mock.calls.length === 2) throw new Error('not even started')
-    return isBroken ? { problem: 'command-failed' as const } : { version: '1.0.0' }
-  })
-  const id = brandString<SupplierId>('work')
-  const agent = { ...scripted, suppliers: [{ id, label: 'Work', models: [], environment: () => Promise.resolve({}), check }] }
-  const catalog = new PaseoCatalog(runtime, agent, new PaseoAccount(runtime, agent, vi.fn()), report)
+  const isInstalled = vi.fn(() => false)
+  const agent = { ...scripted, hasOwnAccount: false, isInstalled }
+  const catalog = new PaseoCatalog(runtime, agent, new PaseoAccount(runtime, agent, vi.fn()), vi.fn())
   const controller = new AbortController()
-  const workOf = (entry: AgentReport) => entry.suppliers.find(supplier => supplier.id === id)
-  const first = catalog.follow(query, controller.signal)
-  const broken = await until(first, entry => workOf(entry)?.problem === 'command-failed')
-  // It holds no message back: whether it starts now is only known by starting it.
-  assert.equal(workOf(broken)?.status, 'ready')
-  catalog.recheck(brandString<SupplierId>('other'))
-  assert.equal(check.mock.calls.length, 1)
-  catalog.recheck(id)
-  catalog.recheck()
-  assert.equal(check.mock.calls.length, 2)
-  held.shift()!()
-  await settle()
-  assert.equal(report.mock.calls.length, 1)
-  // Another reader of the catalog asks as well, and both see what it finds.
-  isBroken = false
-  const second = catalog.follow({ hostId }, controller.signal)
-  await until(second, entry => workOf(entry)?.problem === 'command-failed')
-  await vi.waitFor(() => { assert.equal(check.mock.calls.length, 3) })
-  catalog.recheck()
-  assert.equal(check.mock.calls.length, 3)
-  held.shift()!()
-  for (const view of [first, second]) await until(view, entry => workOf(entry)?.version === '1.0.0' && workOf(entry)?.problem === undefined)
-  catalog.recheck()
-  assert.equal(check.mock.calls.length, 3)
+  await until(catalog.follow(query, controller.signal), ({ availability }) => availability === 'not-installed')
+  isInstalled.mockReturnValue(true)
+  await until(catalog.follow({ hostId }, controller.signal), ({ availability }) => availability === 'ready')
+  assert.equal(paseo.calls.inspectProviderInstallation.mock.calls.length, 0)
+  assert.equal(paseo.calls.getProviderDiagnostic.mock.calls.length, 0)
   controller.abort()
 })
 
@@ -836,33 +812,12 @@ test('a question about the account that hangs is over in time, and its late answ
 
 const workId = brandString<SupplierId>('work')
 
-test('a command said to be signed out that can no longer be asked is not held to that, and is asked with what every Session gets', async () => {
-  const { runtime } = fakeRuntime(fakePaseo().client)
-  const failure = new Error('the keychain is locked')
-  const check = vi.fn((_shared: Readonly<Record<string, string>>) => Promise.resolve({ version: '1.0.0', problem: 'signed-out' as const }))
-  const supplier = { id: workId, label: 'Work', models: [], environment: () => Promise.resolve({}), check }
-  const agent = { ...scripted, suppliers: [supplier], place: { environment: () => Promise.resolve({ HTTPS_PROXY: 'http://127.0.0.1:1' }) } }
-  const report = vi.fn()
-  const catalog = new PaseoCatalog(runtime, agent, new PaseoAccount(runtime, agent, vi.fn()), report)
-  const controller = new AbortController()
-  const problemOf = (entry: AgentReport) => entry.suppliers.find(({ id }) => id === workId)?.problem
-  const view = catalog.follow(query, controller.signal)
-  await until(view, entry => problemOf(entry) === 'signed-out')
-  assert.deepEqual(check.mock.calls, [[{ HTTPS_PROXY: 'http://127.0.0.1:1' }]])
-  check.mockRejectedValueOnce(failure)
-  catalog.recheck()
-  await until(view, entry => problemOf(entry) === 'command-failed')
-  assert.deepEqual(report.mock.calls, [[failure]])
-  controller.abort()
-})
-
 test('a missing sign-in is not told where the agent may run without one, and is elsewhere', async () => {
   const paseo = fakePaseo()
   paseo.state.diagnostic = signedOut
   const { runtime } = fakeRuntime(paseo.client)
   const supplier = {
     id: workId, label: 'Work', models: [], environment: () => Promise.resolve({}), command: ['/bin/work'] as const,
-    check: () => Promise.resolve({ problem: 'signed-out' as const }),
   }
   const mayRunSignedOut = (directory: string | undefined) => Promise.resolve(directory === cwd)
   const agent = { ...scripted, suppliers: [supplier], mayRunSignedOut }
@@ -873,7 +828,7 @@ test('a missing sign-in is not told where the agent may run without one, and is 
     const { login, suppliers } = await until(view, ({ login: found }) => found !== 'checking' && found !== 'not-applicable')
     return [login, ...suppliers.map(({ problem }) => problem)]
   }
-  assert.deepEqual(await seen({ hostId }), [signedOut, signedOut, signedOut])
+  assert.deepEqual(await seen({ hostId }), [signedOut, signedOut, undefined])
   assert.deepEqual(await seen(query), ['unknown', undefined, undefined])
   controller.abort()
 })

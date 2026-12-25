@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { PluginId } from '@openatelier/agent-contracts/extensions'
 import type { Capability, Command, CommandAction, CommandsQuery } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
-import type { PaseoAgent, PaseoSupplier } from './agent.ts'
+import type { PaseoAgent } from './agent.ts'
 import type { PaseoClient as Client, SlashCommand } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import type { PaseoLaunches } from './launches.ts'
@@ -44,18 +44,8 @@ export function commandList(
   return [...actions, ...listed, ...missing].sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/** A question to a connection's command that several callers wait for. */
-interface Asking {
-  readers: number
-  readonly leaving: AbortController
-  readonly answer: Promise<readonly SlashCommand[]>
-}
-
 /** Asks one agent for its commands. */
 export class PaseoCommands {
-  /** What connections' commands are being asked, by connection and directory. */
-  private readonly asking = new Map<string, Asking>()
-
   /** @param runtime Shared private daemon.
    * @param agent The agent served.
    * @param offered What the provider can do.
@@ -68,25 +58,20 @@ export class PaseoCommands {
     private readonly launches: PaseoLaunches,
   ) {}
 
-  /** Starts the agent in the directory for as long as it takes to answer.
+  /** Starts the agent in the directory for as long as it takes to answer. The command of a connection is not started for this:
+   * the interface asks while the user only opens a conversation, so until the first message there are only the others.
    * @param query Host and directory of a Session not created yet.
    * @param signal Caller cancellation.
    * @returns The agent's commands there.
    */
   async draft(query: CommandsQuery, signal: AbortSignal): Promise<readonly Command[]> {
-    const { suppliers, hasOwnAccount } = this.agent
-    // The command alone, without a connection, would run on an account nobody chose.
-    const usable = hasOwnAccount === false ? suppliers.find(({ isUnlisted, fault }) => !isUnlisted && fault === undefined) : undefined
-    const { cwd, pluginIds = [], supplierId = this.agent.defaultSupplierId ?? usable?.id } = query
+    const { cwd, pluginIds = [], supplierId = this.agent.defaultSupplierId } = query
     if (cwd === undefined) {
       throw new ProviderFailure('invalid', 'The commands depend on the directory')
     }
-    const supplier = suppliers.find(({ id }) => id === supplierId)
-    if (supplier?.commandsIn) {
-      return this.ofCommand(supplier, { cwd, pluginIds }, signal)
-    }
-    if (hasOwnAccount === false) {
-      throw new ProviderFailure('offline', 'The agent has no connection yet')
+    const supplier = this.agent.suppliers.find(({ id }) => id === supplierId)
+    if (supplier?.command !== undefined || this.agent.hasOwnAccount === false) {
+      return commandList(this.agent, [], this.offered, await this.launches.pluginCommands(pluginIds))
     }
     const { provider } = this.agent
     return withLease(this.runtime, signal, async (guard) => {
@@ -100,59 +85,6 @@ export class PaseoCommands {
       // is sent to the model. It looks for an agent of this id first, and a draft has none.
       return this.ask(guard, { agentId: randomUUID(), draftConfig: { provider, cwd, model } }, pluginIds)
     }, ({ outcome }) => valueOf(outcome))
-  }
-
-  /** @param supplier A connection with a command of its own.
-   * @param draft Directory of a Session not created yet, and the plugins it will carry.
-   * @param signal Caller cancellation.
-   * @returns The commands there.
-   */
-  private async ofCommand(
-    supplier: PaseoSupplier, { cwd, pluginIds }: { readonly cwd: string; readonly pluginIds: readonly PluginId[] }, signal: AbortSignal,
-  ): Promise<Command[]> {
-    const refusal = supplier.refusalIn === undefined ? undefined : await supplier.refusalIn(cwd)
-    if (refusal !== undefined) {
-      throw new ProviderFailure('unsupported', 'The connection cannot be used in this directory', refusal)
-    }
-    let reported: readonly SlashCommand[]
-    try {
-      reported = await this.reportedIn(supplier, cwd, signal)
-    } catch (error) {
-      signal.throwIfAborted()
-      const reason = error instanceof Error ? error.message : String(error)
-      throw new ProviderFailure('offline', 'The connection did not list its commands', { cause: error, reason })
-    }
-    return commandList(this.agent, reported, this.offered, await this.launches.pluginCommands(pluginIds))
-  }
-
-  /** Asks a connection's command once for everyone who wants its commands in one directory at a time.
-   * @param supplier A connection with a command of its own.
-   * @param cwd The directory.
-   * @param signal Caller cancellation. The command goes on for the others, and ends with the last of them.
-   * @returns What it reports.
-   */
-  private async reportedIn(supplier: PaseoSupplier, cwd: string, signal: AbortSignal): Promise<readonly SlashCommand[]> {
-    signal.throwIfAborted()
-    const key = JSON.stringify([supplier.id, cwd])
-    const leaving = new AbortController()
-    const question = this.asking.get(key) ?? {
-      readers: 0, leaving, answer: supplier.commandsIn?.(cwd, leaving.signal) ?? Promise.resolve([]),
-    }
-    this.asking.set(key, question)
-    question.readers++
-    const { promise: left, reject } = Promise.withResolvers<never>()
-    const leave = () => { reject(signal.reason) }
-    signal.addEventListener('abort', leave, { once: true })
-    try {
-      return await Promise.race([question.answer, left])
-    } finally {
-      signal.removeEventListener('abort', leave)
-      question.readers--
-      if (question.readers === 0) {
-        this.asking.delete(key)
-        question.leaving.abort()
-      }
-    }
   }
 
   /** @param guard The asking request.

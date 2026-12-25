@@ -205,7 +205,7 @@ function modelsOf({ id, models }: ConnectionConfig): ModelEntry[] {
 }
 
 /** How a connection is started: what sets it apart from the others of its agent. */
-export type ConnectionWay = Pick<PaseoSupplier, 'environment' | 'command' | 'check' | 'commandsIn' | 'places' | 'refusalIn' | 'signIn'>
+export type ConnectionWay = Pick<PaseoSupplier, 'environment' | 'command' | 'places' | 'refusalIn' | 'signIn'>
 
 interface Known<Config> {
   readonly written: string

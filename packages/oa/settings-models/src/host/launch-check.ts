@@ -1,7 +1,8 @@
 /** What only the Host can tell of a provider that is started by a command: whether the command and its directory are there. */
 import { access, constants, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { join } from 'node:path'
+import { findCommand } from '@openatelier/agent-directory-paseo'
 import { wordsOf } from '../rules.ts'
 import type { CliPlace, ProviderInput, ProviderIssue, ProviderSettings } from '../types.ts'
 
@@ -28,7 +29,7 @@ async function isCommand(path: string): Promise<boolean> {
  * @returns whether it can be started.
  */
 export async function isThereToRun(command: string): Promise<boolean> {
-  return command.includes('/') ? isCommand(expanded(command)) : await foundCommand(command) !== undefined
+  return command.includes('/') ? isCommand(expanded(command)) : foundCommand(command) !== undefined
 }
 
 /**
@@ -36,13 +37,9 @@ export async function isThereToRun(command: string): Promise<boolean> {
  * @param name - the command.
  * @returns where it is; undefined when it is not in the search path.
  */
-export async function foundCommand(name: string): Promise<string | undefined> {
-  const { PATH = '' } = process.env
-  for (const directory of PATH.split(delimiter)) {
-    const path = join(directory, name)
-    if (directory !== '' && await isCommand(path)) return path.startsWith(`${homedir()}/`) ? `~${path.slice(homedir().length)}` : path
-  }
-  return undefined
+export function foundCommand(name: string): string | undefined {
+  const path = findCommand(name)
+  return path?.startsWith(`${homedir()}/`) ? `~${path.slice(homedir().length)}` : path
 }
 
 /**

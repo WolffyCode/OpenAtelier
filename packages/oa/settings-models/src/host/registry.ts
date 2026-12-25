@@ -89,7 +89,7 @@ export class CliRegistry {
   async save(cliId: string, providerId: string | undefined, given: ProviderInput): Promise<SaveResult> {
     return this.inTurn(async () => {
       const { providers } = this.known(cliId)
-      const input = await located(providers, given)
+      const input = located(providers, given)
       const { providers: listed } = await providers.read()
       const before = listed.find(({ id }) => id === providerId)
       if (providerId !== undefined && before === undefined) throw new RemoteError('gateway/bad-request', 'models: there is no such provider', {})
@@ -257,7 +257,7 @@ export class CliRegistry {
   private async read(): Promise<ModelsSettings> {
     const clis = await Promise.all(this.clis.map(async ({ providers, command, ...cli }) => {
       const standing = this.standings.of(cli.id)
-      const found = await foundCommand(command)
+      const found = foundCommand(command)
       const place = { ...await providers.place.read(), ...found === undefined ? {} : { found } }
       return {
         ...cli, kind: providers.kind, ...standing === undefined ? {} : { standing }, ...await providers.read(),
@@ -269,10 +269,11 @@ export class CliRegistry {
 }
 
 /** An organization is kept in the folder its CLI has it in, whatever was filled in: a conversation is looked for there. */
-async function located(providers: CliProviders, input: ProviderInput): Promise<ProviderInput> {
+function located(providers: CliProviders, input: ProviderInput): ProviderInput {
   const { way, organization = '' } = input
-  const place = way === 'organization' ? await providers.organizationAt?.(organization) : undefined
-  return place?.kind === 'found' ? { ...input, directory: place.directory } : input
+  // The CLI said so as the code was filled in; it is not started again to save.
+  const directory = way === 'organization' ? providers.organizationDirectory?.(organization) : undefined
+  return directory === undefined ? input : { ...input, directory }
 }
 
 /** The page tells which line it is; a key may not get into a configuration file whatever the page does. */

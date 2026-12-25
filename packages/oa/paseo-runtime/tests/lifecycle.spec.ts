@@ -391,7 +391,7 @@ test('the private configuration, with and without provider settings, is what the
   // A launcher of a provider is one of its own, started by the command of its name.
   const models = [{ id: 'opus', label: 'Opus' }]
   const derived = PersistedConfigSchema.safeParse(privateConfig('/run/daemon.sock', '/run/plugin', checkedProviders({ launcher: { extends: 'claude', models } })))
-  assert.deepEqual(derived.data?.agents?.providers?.launcher, { extends: 'claude', models, label: 'launcher', command: ['launcher'], enabled: true })
+  assert.deepEqual(derived.data?.agents?.providers?.launcher, { extends: 'claude', models, label: 'launcher', command: ['/usr/bin/true'], enabled: true })
   const extra = PersistedConfigSchema.safeParse(privateConfig('/run/daemon.sock', '/run/plugin', checkedProviders({ claude: { additionalModels: models } })))
   assert.deepEqual(extra.data?.agents?.providers?.claude, { additionalModels: models, enabled: true })
   // Without models the daemon would start a derived one's command to ask for them.
