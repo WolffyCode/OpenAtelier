@@ -43,10 +43,10 @@ export interface Slot extends CallTokens {
 }
 type OpenSlot = { -readonly [Key in keyof Slot]: Slot[Key] }
 
-/** How far the records of a conversation were read. */
+/** How far the records of a segment were read. */
 export interface Reading {
   readonly mark: string | undefined
-  /** The conversation's `updatedAt` when all of it was read; 0 before. */
+  /** When it had moved last as all of it was read; 0 before. */
   readonly seen: number
   readonly gap?: { readonly kind: CallGap; readonly since: number }
 }
@@ -54,6 +54,8 @@ export interface Reading {
 /** What one reading adds. */
 export interface Entry {
   readonly session: string
+  /** The one of its segments that was read. */
+  readonly segment: string
   readonly calls: readonly { readonly call: ModelCall; readonly house: House; readonly rate: Rate | undefined }[]
   readonly reading: Reading
 }
@@ -76,6 +78,7 @@ type CallRow = {
 }
 
 const tokenColumns = 'input INTEGER NOT NULL, cacheRead INTEGER NOT NULL, cacheWrite INTEGER NOT NULL, output INTEGER NOT NULL'
+// `readings.session` holds the id of a segment. Another name would be another version, and what was counted could not be opened.
 const tables = `
   CREATE TABLE words (id INTEGER PRIMARY KEY, word TEXT NOT NULL UNIQUE) STRICT;
   CREATE TABLE houses (id INTEGER PRIMARY KEY, cli TEXT NOT NULL, house TEXT NOT NULL, name TEXT NOT NULL, UNIQUE (cli, house)) STRICT;
@@ -153,15 +156,15 @@ export class Ledger {
     return () => { this.listeners.delete(listener) }
   }
 
-  /** @param session A conversation.
+  /** @param segment A segment of a conversation.
    * @returns How far it was read, undefined when it never was.
    */
-  reading(session: string): Reading | undefined {
-    const row = this.run('SELECT mark, seen, gap, since FROM readings WHERE session = ?').get(session)
+  reading(segment: string): Reading | undefined {
+    const row = this.run('SELECT mark, seen, gap, since FROM readings WHERE session = ?').get(segment)
     return row && readingIn(row)
   }
 
-  /** @returns How far every conversation was read, by its id. */
+  /** @returns How far every segment was read, by its id. */
   readings(): Map<string, Reading> {
     const rows = this.all<{ session: string }>('SELECT session, mark, seen, gap, since FROM readings')
     return new Map(rows.map(row => [row.session, readingIn(row)]))
@@ -170,14 +173,14 @@ export class Ledger {
   /** Keeps calls and how far they were read. A call that is there keeps its time, conversation, provider and price.
    * @param entry What was read.
    */
-  write({ session, calls, reading }: Entry): void {
+  write({ session, segment, calls, reading }: Entry): void {
     const changes = new Map<string, OpenSlot>()
     this.inOne(() => {
       for (const { call, house, rate } of calls) this.writeCall(session, call, house, rate, changes)
       this.writeSlots(changes)
       const { mark = null, seen, gap } = reading
       this.run('INSERT OR REPLACE INTO readings (session, mark, seen, gap, since) VALUES (?, ?, ?, ?, ?)')
-        .run(session, mark, seen, gap?.kind ?? null, gap?.since ?? null)
+        .run(segment, mark, seen, gap?.kind ?? null, gap?.since ?? null)
     })
     this.apply(changes)
   }

@@ -23,7 +23,7 @@ function setup() {
   let ledger = new Ledger(path)
   onTestFinished(() => { ledger.close() })
   const write = (session: string, calls: readonly ModelCall[], price?: typeof rate, house = claude) => {
-    ledger.write({ session, calls: calls.map(one => ({ call: one, house, rate: price })), reading: { mark: 'k', seen: 1 } })
+    ledger.write({ session, segment: session, calls: calls.map(one => ({ call: one, house, rate: price })), reading: { mark: 'k', seen: 1 } })
   }
   const reopen = () => {
     ledger.close()
@@ -89,11 +89,11 @@ it('writes the calls and how far they were read together or not at all', () => {
 
 it('keeps readings, notes and the newest name of a provider', () => {
   const at = setup()
-  at.ledger.write({ session: 's', calls: [], reading: { mark: undefined, seen: 7, gap: { kind: 'forbidden', since: 5 } } })
+  at.ledger.write({ session: 's', segment: 's/0', calls: [], reading: { mark: undefined, seen: 7, gap: { kind: 'forbidden', since: 5 } } })
   at.ledger.keep('filled', 3)
   at.ledger.name([claude])
   at.ledger.name([{ ...claude, name: 'New name' }])
   const ledger = at.reopen()
-  expect([ledger.reading('s'), ledger.note('filled'), ledger.note('none')]).toEqual([{ mark: undefined, seen: 7, gap: { kind: 'forbidden', since: 5 } }, 3, undefined])
+  expect([ledger.reading('s/0'), ledger.note('filled'), ledger.note('none')]).toEqual([{ mark: undefined, seen: 7, gap: { kind: 'forbidden', since: 5 } }, 3, undefined])
   expect([...ledger.houses.values()]).toEqual([{ ...claude, name: 'New name' }])
 })
