@@ -1,10 +1,9 @@
 /** The two large numbers, tokens and money, and the four kinds of tokens under them. @module */
 import { useCallback } from 'react'
 import { SettingsItemTextButton, SettingsTextButton } from '@openatelier/settings/client/parts'
-import type { UsageSums } from '../types.ts'
+import { totalOf, type UsageSums } from '../types.ts'
 import { isFiltered } from './filter.ts'
 import type { PartProps } from './part-props.ts'
-import { totalOf } from './sums.ts'
 import css from './Usage.module.css'
 
 /** From here on it is said how many times as much it is. */
@@ -59,11 +58,12 @@ function subscribedHouses({ report: { houses: { subscribed } }, names, writing, 
 function Cost(props: PartProps) {
   const { report: { sums, money }, model, writing, t } = props
   const isMetered = sums.metered > 0 || sums.unpriced > 0
+  const cost = sums.metered > 0 ? writing.money(sums.cost, money) : t('cost.unknown')
   const showPrices = useCallback((): void => { model.fillPrices() }, [model])
   return <div data-oa-settings-item="prices">
     <small>{t('cost')}<SettingsTextButton onClick={showPrices}>{t('prices')}</SettingsTextButton></small>
     {isMetered ? <>
-      <b title={writing.exactMoney(sums.cost, money)}>{sums.metered > 0 ? writing.money(sums.cost, money) : t('cost.unknown')}</b>
+      <b title={writing.exactMoney(sums.cost, money)}>{cost}</b>
       <CostAbout {...props} />
     </> : <><b data-none="">{t('cost.none')}</b><p>{subscribedHouses(props)}</p></>}
     {money.showsEstimate && sums.estimate > 0 && <p>{t('cost.estimate', { amount: writing.money(sums.estimate, money) })}</p>}

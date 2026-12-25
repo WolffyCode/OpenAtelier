@@ -10,9 +10,9 @@ import * as settingsModels from '@openatelier/settings-models/client/looks'
 import { PluginIconRegistry } from '@openatelier/ui-brand/client/plugin-icons'
 import * as settingsUsage from '../src/client/index.ts'
 import { dayOf, Quarters } from '../src/host/calendar.ts'
-import { type House, quarterMs, type Slot, totalOf } from '../src/host/ledger.ts'
+import { type House, quarterMs, type Slot } from '../src/host/ledger.ts'
 import { countUsage } from '../src/host/report.ts'
-import type { HousePrices, PriceSettings, UsageHouse, UsageQuery, UsageReport } from '../src/types.ts'
+import { type HousePrices, type PriceSettings, totalOf, type UsageHouse, type UsageQuery, type UsageReport } from '../src/types.ts'
 
 vi.mock('@openatelier/settings-usage/remote', () => ({ default: {} }))
 

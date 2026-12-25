@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { NO_FILTER, withPicked } from '../src/client/filter.ts'
 import { dictionaries } from '../src/client/locales.ts'
-import { streaksOf } from '../src/client/sums.ts'
+import { streaksOf } from '../src/client/streaks.ts'
 import { type Words, Writing } from '../src/client/words.ts'
 
 const writingIn = (language: 'zh' | 'en' | 'ja' | 'de'): Writing => {

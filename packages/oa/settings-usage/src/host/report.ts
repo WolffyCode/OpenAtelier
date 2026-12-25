@@ -4,11 +4,11 @@
  */
 import {
   type Day, type Dimension, providerKey, type UsageChart, type UsageColumn, type UsageFilter, type UsageOption, type UsageQuery,
-  type UsageReport, type UsageRow, type UsageSums, type UsageTable,
+  totalOf, type UsageReport, type UsageRow, type UsageSums, type UsageTable, valueOf,
 } from '../types.ts'
 import { daysIn, type Quarters, weekdayOf } from './calendar.ts'
 import { colored } from './colors.ts'
-import { type House, type Slot, totalOf } from './ledger.ts'
+import type { House, Slot } from './ledger.ts'
 
 /** The weeks of the picture of the days. */
 const shownWeeks = 54
@@ -183,15 +183,6 @@ function firstQuarter(slots: Iterable<Slot>): number | undefined {
   return first
 }
 
-/** @param sums Something counted.
- * @param query What the page goes by.
- * @param showsEstimate Whether subscriptions count by what they would cost.
- * @returns What it is ordered and drawn by.
- */
-function valueOf(sums: UsageSums, { measure }: UsageQuery, showsEstimate: boolean): number {
-  return measure === 'tokens' ? totalOf(sums) : sums.cost + (showsEstimate ? sums.estimate : 0)
-}
-
 /** Counts what a page shows.
  * @param books The ledger's sums and what they are read with.
  * @param query What the page asks for.
@@ -264,7 +255,7 @@ export function countUsage(books: Books, query: UsageQuery): Counted {
   }
 
   const by = query.by ?? dimensionFor(filter, lines.house.size, lines.cli.size)
-  const worth = (line: { readonly sums: UsageSums }) => valueOf(line.sums, query, showsEstimate)
+  const worth = (line: { readonly sums: UsageSums }) => valueOf(line.sums, measure, showsEstimate)
   const tableOf = (all: ReadonlyMap<string, Line>, most: number): UsageTable => {
     const sorted = [...all.values()].toSorted((left, right) => worth(right) - worth(left) || totalOf(right.sums) - totalOf(left.sums))
     return { rows: sorted.slice(0, most).map(line => line.row()), count: all.size }

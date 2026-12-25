@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest'
 import { clockOf, dayOf, Quarters, weekdayOf } from '../src/host/calendar.ts'
 import { colored, ranked } from '../src/host/colors.ts'
-import { type House, quarterMs, type Slot, totalOf } from '../src/host/ledger.ts'
+import { type House, quarterMs, type Slot } from '../src/host/ledger.ts'
 import { levelsOf } from '../src/host/levels.ts'
 import { type Books, countUsage } from '../src/host/report.ts'
-import type { Dimension, UsageColumn, UsageFilter, UsageQuery, UsageRow } from '../src/types.ts'
+import { type Dimension, totalOf, type UsageColumn, type UsageFilter, type UsageQuery, type UsageRow } from '../src/types.ts'
 
 const now = new Date(2026, 11, 24, 21, 50)
 const today = dayOf(now)

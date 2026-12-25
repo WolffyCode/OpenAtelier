@@ -219,6 +219,27 @@ export interface PriceSettings {
 }
 
 /**
+ * Add up tokens.
+ * @param tokens - some of each kind.
+ * @returns all of them.
+ */
+export function totalOf({ input, cacheRead, cacheWrite, output }: CallTokens): number {
+  return input + cacheRead + cacheWrite + output
+}
+
+/**
+ * What the chart, the order of the tables and the shares go by.
+ * @param sums - something counted.
+ * @param measure - tokens or money.
+ * @param showsEstimate - whether subscriptions count by what they would cost.
+ * @returns the number.
+ */
+export function valueOf(sums: UsageSums, measure: Measure, showsEstimate: boolean): number {
+  if (measure === 'tokens') return totalOf(sums)
+  return showsEstimate ? sums.cost + sums.estimate : sums.cost
+}
+
+/**
  * Name a house under one CLI.
  * @param cli - the CLI.
  * @param house - the house.

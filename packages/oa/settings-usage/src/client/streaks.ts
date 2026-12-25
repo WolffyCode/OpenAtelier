@@ -1,22 +1,5 @@
-/** Small sums over what the Host counted. @module */
-import type { CallTokens } from '@openatelier/agent-contracts/host'
-import type { Measure, UsageReport, UsageSums } from '../types.ts'
-
-/** @param tokens - tokens of each kind. @returns all of them. */
-export function totalOf({ input, cacheRead, cacheWrite, output }: CallTokens): number {
-  return input + cacheRead + cacheWrite + output
-}
-
-/**
- * What the shares and bars go by.
- * @param sums - something counted.
- * @param measure - tokens or money.
- * @param showsEstimate - whether subscriptions count by what they would cost.
- * @returns the number.
- */
-export function valueOf(sums: UsageSums, measure: Measure, showsEstimate: boolean): number {
-  return measure === 'tokens' ? totalOf(sums) : sums.cost + (showsEstimate ? sums.estimate : 0)
-}
+/** How often something was used, out of the numbers of each day. @module */
+import type { UsageReport } from '../types.ts'
 
 /** How often something was used in the last year, in days. */
 export interface Streaks {

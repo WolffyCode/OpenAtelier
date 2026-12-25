@@ -26,7 +26,7 @@ const REST = ''
  * @returns the style.
  */
 export function seriesStyle(color: number | undefined): CSSProperties {
-  return { '--usage-color': `var(--usage-color-${color === undefined ? 'rest' : String(color)})` } as CSSProperties
+  return { '--usage-color': `var(--oa-chart-${color === undefined ? 'rest' : String(color + 1)})` } as CSSProperties
 }
 
 function roundTop(value: number): number {
@@ -109,6 +109,7 @@ export function Chart({ wanted, ...props }: PartProps & { readonly wanted: Usage
   const { report: { chart, by, sums }, model, t } = props
   const series = seriesOf(props)
   const isAllSubscribed = sums.metered === 0 && sums.unpriced === 0
+  const reason = isAllSubscribed ? 'chart.subscribed' : 'chart.noCost'
   return <section className={css.chart}>
     <header>
       <h3>{t(`unit.${chart.unit}`)}</h3>
@@ -117,6 +118,6 @@ export function Chart({ wanted, ...props }: PartProps & { readonly wanted: Usage
         <SettingsTabs isSmall label={t('by')} shown={wanted.by ?? by} onPick={model.splitBy} tabs={DIMENSIONS.map(id => ({ id, name: t(`dimension.${id}`) }))} />
         <span>{t('by.end')}</span></div>
     </header>
-    {series.length === 0 ? <p>{t(isAllSubscribed ? 'chart.subscribed' : 'chart.noCost')}</p> : <Plot {...props} series={series} />}
+    {series.length === 0 ? <p>{t(reason)}</p> : <Plot {...props} series={series} />}
   </section>
 }

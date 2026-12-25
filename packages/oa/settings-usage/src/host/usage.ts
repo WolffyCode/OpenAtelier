@@ -2,17 +2,17 @@
 import { homedir } from 'node:os'
 import type { CallTokens } from '@openatelier/agent-contracts/host'
 import type { ModelsSettings } from '@openatelier/settings-models/types'
-import type {
-  Dimension, HousePrices, ModelPrice, MoneyStyle, OwnRate, PriceSettings, UsageCli, UsageConversation, UsageHouse, UsageQuery, UsageReport,
-  UsageTable,
+import {
+  type Dimension, type HousePrices, type ModelPrice, type MoneyStyle, type OwnRate, type PriceSettings, totalOf, type UsageCli,
+  type UsageConversation, type UsageFilling, type UsageHouse, type UsageQuery, type UsageReport, type UsageTable,
 } from '../types.ts'
 import { clockOf, dayOf, monthStart, Quarters } from './calendar.ts'
 import { ranked } from './colors.ts'
 import { type HouseLook, houseOf, isAccount, lookOf, lookOfGone } from './houses.ts'
-import { type House, type Ledger, totalOf } from './ledger.ts'
+import type { House, Ledger } from './ledger.ts'
 import { type Levels, levelsOf } from './levels.ts'
 import { hasCheapHours, listedName, listedRate, officialRate, type Rate } from './prices.ts'
-import type { Recorder } from './recorder.ts'
+import type { Filling, Recorder } from './recorder.ts'
 import { type Counted, countUsage } from './report.ts'
 
 /** What the user pays for a model of a house. A kind that is not filled in is null, and there is no price until all are. */
@@ -130,7 +130,7 @@ export class Usage {
     const filling = this.recorder.progress
     return {
       ...counted, countedAt: clockOf(now), levels: this.levels(monthStart(today)), money, names: this.namesFor(counted, query),
-      filling: filling ? { ...filling, reached: filling.reached === undefined ? null : dayOf(new Date(filling.reached)) } : null,
+      filling: filling === undefined ? null : fillingShown(filling),
       gaps: [...this.recorder.gaps()].map(([cli, { kind, since }]) => ({ cli, kind, since: clockOf(new Date(since)) })),
     }
   }
@@ -244,6 +244,10 @@ export class Usage {
     if (!isFilling) this.ledger.keep(levelsNote, { month, levels })
     return levels
   }
+}
+
+function fillingShown({ done, total, reached }: Filling): UsageFilling {
+  return { done, total, reached: reached === undefined ? null : dayOf(new Date(reached)) }
 }
 
 /** @param path A folder.
