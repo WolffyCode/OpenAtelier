@@ -6813,6 +6813,7 @@ export interface Config {
 ## `@openatelier/agent-directory`
 
 - `inject`: `oaHostSource` · `workspaceRegistry` · `typert` · `credentials`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
 - `source`: [`packages/oa/agent-directory/src/index.ts`](../packages/oa/agent-directory/src/index.ts)
 
 ```ts config-catalog
@@ -6820,6 +6821,8 @@ export interface Config {
 export interface Config {
   /** Agents users can choose, in the order they are listed. An agent no provider registers is listed as not connected. */
   agents: AgentConfig[]
+  /** The agents the user turned off or removed, by id. A change applies at once. */
+  standings: Volatile<Record<string, AgentStanding>>
   /** Time to wait for a provider snapshot or Session identity, in milliseconds. */
   timeoutMs: number
   /** Time to wait for the previous Host to release the index writer lock, in milliseconds. */
@@ -6834,9 +6837,14 @@ export interface AgentConfig {
   label: string
   /** Icon name of the interface's icon set. */
   icon?: string
-  /** Whether it is offered. Sessions of an agent turned off stay readable. */
-  enabled: boolean
 }
+
+/**
+ * What the user did with an agent of the deployment. Kept apart from the list, so one a later release brings is offered.
+ * - `off`: new Sessions are not offered it, and the ones it has go on.
+ * - `removed`: it is not there, and its Sessions can only be read.
+ */
+export type AgentStanding = 'off' | 'removed'
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-directory -->
 
@@ -7278,7 +7286,7 @@ export interface Config {
 | `@openatelier/settings-appearance` | — | [`packages/oa/settings-appearance/src/index.ts`](../packages/oa/settings-appearance/src/index.ts) |
 | `@openatelier/settings-general` | — | [`packages/oa/settings-general/src/index.ts`](../packages/oa/settings-general/src/index.ts) |
 | `@openatelier/settings-host` | — | [`packages/oa/settings-host/src/index.ts`](../packages/oa/settings-host/src/index.ts) |
-| `@openatelier/settings-models` | `configEditor` · `credentials` · `llm` · `oaHostSource` | [`packages/oa/settings-models/src/index.ts`](../packages/oa/settings-models/src/index.ts) |
+| `@openatelier/settings-models` | `configEditor` · `credentials` · `llm` · `oaHostSource` · `oaAgentDirectory` · `sessionController` · `schedule` | [`packages/oa/settings-models/src/index.ts`](../packages/oa/settings-models/src/index.ts) |
 | `@openatelier/settings-shortcuts` | — | [`packages/oa/settings-shortcuts/src/index.ts`](../packages/oa/settings-shortcuts/src/index.ts) |
 | `@openatelier/shell` | — | [`packages/oa/shell/src/index.ts`](../packages/oa/shell/src/index.ts) |
 | `@openatelier/ui-brand` | — | [`packages/oa/ui-brand/src/index.ts`](../packages/oa/ui-brand/src/index.ts) |
