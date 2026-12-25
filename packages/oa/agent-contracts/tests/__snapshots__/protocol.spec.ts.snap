@@ -291,7 +291,7 @@ export interface SessionResources {
     readonly carried: Carried;
     readonly origin?: NativeOrigin;
 }
-export type AgentReport = Omit<OA.AgentEntry, 'label' | 'icon' | 'order' | 'embedded'>;
+export type AgentReport = Omit<OA.AgentEntry, 'label' | 'icon' | 'order'>;
 export type ReportFrame = OA.Change<AgentReport, OA.AgentId>;
 export interface Reservation {
     readonly input: OA.CreateInput;
@@ -348,7 +348,6 @@ export interface AgentProvider {
     readonly key: ProviderKey;
     readonly instance: InstanceId;
     readonly agentIds: readonly OA.AgentId[];
-    readonly presentation: 'embedded' | 'public';
     readonly channel?: SessionChannel;
     readonly pluginParts?: readonly PartSupport[];
     catalog(query: OA.CatalogQuery, signal: AbortSignal): AsyncIterable<ReportFrame>;
@@ -372,9 +371,6 @@ export interface RoleLibrary {
     forgetSeats(isGone: (seat: RoleSeat) => boolean): Promise<void>;
     keepDirectories(paths: readonly string[]): Promise<void>;
 }
-export interface EmbeddedClaim {
-    resolve(ref: OA.SessionRef, signal: AbortSignal): Promise<'mine' | 'not-mine'>;
-}
 export interface Directory {
     readonly delegation: Pick<OA.Conversation, 'create'> & {
         send(ref: OA.SessionRef, input: OA.SendInput & {
@@ -391,7 +387,6 @@ export interface Directory {
     readonly conversation: OA.Conversation;
     readonly extensions: AgentExtensions;
     readonly registry: ProviderRegistry;
-    readonly claim: EmbeddedClaim;
 }
 export type { Activity, ActivityRegistry, ActivitySource, ShutdownReason, StopResult } from '@deepseek-ai/dsh-workspace';
 export type Health = {
@@ -506,7 +501,6 @@ export interface AgentEntry {
     readonly order: number;
     readonly label: string;
     readonly icon?: string;
-    readonly embedded?: true;
     readonly unlisted?: true;
     readonly removed?: true;
     readonly availability: Availability;

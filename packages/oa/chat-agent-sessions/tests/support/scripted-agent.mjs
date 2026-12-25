@@ -636,7 +636,7 @@ export function apply(ctx, config) {
     ], defaults: { modeId: config?.fullDefault === true ? 'free' : 'ask', ...isStandard ? { supplierId: 'relay', isSupplierSet: true } : {} }, ...config?.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: { image: true, embeddedContext: true }, images: { mediaTypes: ['image/png'], maxCount: 2, maxBytes: 1024 * 1024 }, mcp: { stdio: true }, plugins: [], ...config?.tunable === true ? { fallbackModels: true } : {} }, upkeep: [], capabilities: [...config?.limited === true ? ['limits'] : [], ...config?.reversible === true ? ['rewind-conversation', 'rewind-files', 'fork', 'carry-in', 'import', 'add-directory'] : [], 'create', 'send', 'follow', 'configure', 'queue', 'steer'],
   }
   const provider = {
-    key, instance, agentIds: [agentId], presentation: 'public', pluginParts,
+    key, instance, agentIds: [agentId], pluginParts,
     refresh: () => Promise.resolve(),
     commands: () => Promise.resolve(commands),
     limits: () => Promise.resolve([

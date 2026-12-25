@@ -78,23 +78,6 @@ export class StartingDrafts {
   }
 
   /**
-   * Set a blank conversation that is used again back to what a new one has, by the provider that will show it.
-   * @param target - the conversation.
-   * @param host - its host.
-   * @param signal - the tab's signal.
-   * @returns whether it is as a new one.
-   */
-  async resetBlank(target: ConversationTarget, host: HostId | undefined, signal: AbortSignal): Promise<boolean> {
-    try {
-      const provider = await claimantOf(this.providers.getSnapshot(), target, host, signal)
-      return await provider?.resetBlank?.(target, host) ?? false
-    } catch (error) {
-      console.warn('[chat] a blank conversation was not set back and is not used again', error)
-      return false
-    }
-  }
-
-  /**
    * Whether nothing is written in a blank conversation, as the provider showing it says at once.
    * @param target - the conversation.
    * @param host - its host.

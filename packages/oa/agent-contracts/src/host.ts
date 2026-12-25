@@ -151,7 +151,7 @@ export interface SessionResources {
 }
 
 /** What a provider knows of an agent. Its name, icon and place come from the Host's configuration. */
-export type AgentReport = Omit<OA.AgentEntry, 'label' | 'icon' | 'order' | 'embedded'>
+export type AgentReport = Omit<OA.AgentEntry, 'label' | 'icon' | 'order'>
 
 /** Agent reports keyed by logical agent id. */
 export type ReportFrame = OA.Change<AgentReport, OA.AgentId>
@@ -244,7 +244,6 @@ export interface AgentProvider {
   readonly key: ProviderKey
   readonly instance: InstanceId
   readonly agentIds: readonly OA.AgentId[]
-  readonly presentation: 'embedded' | 'public'
   readonly channel?: SessionChannel
   /** The parts of an agent plugin its agents take. Absent when they take none. */
   readonly pluginParts?: readonly PartSupport[]
@@ -292,12 +291,7 @@ export interface RoleLibrary {
   keepDirectories(paths: readonly string[]): Promise<void>
 }
 
-/** Resolves ownership without revealing a native Session id to the browser. */
-export interface EmbeddedClaim {
-  resolve(ref: OA.SessionRef, signal: AbortSignal): Promise<'mine' | 'not-mine'>
-}
-
-/** Host services shared with providers and the embedded conversation owner. */
+/** Host services shared with providers. */
 export interface Directory {
   /** Host-only operations with authenticated message and Session origins. */
   readonly delegation: Pick<OA.Conversation, 'create'> & {
@@ -320,7 +314,6 @@ export interface Directory {
   readonly conversation: OA.Conversation
   readonly extensions: AgentExtensions
   readonly registry: ProviderRegistry
-  readonly claim: EmbeddedClaim
 }
 
 /** The workspace owns activity inspection and shutdown across all providers. */

@@ -13,7 +13,7 @@ export const query = { hostId, cwd: import.meta.dirname }
 export const prompt = { operationId: brandString<OperationId>('send'), prompt: [{ type: 'text', text: 'secret-prompt' }] } as const
 
 /** Every agent the tests register, in the order they are listed. */
-export const roster = new Roster(['remote', 'local', 'extra', 'slow', 'builtin', 'other', 'foreign', 'changed'].map(id => ({ id, label: 'Agent ' + id })))
+export const roster = new Roster(['remote', 'local', 'extra', 'slow', 'other', 'foreign', 'changed'].map(id => ({ id, label: 'Agent ' + id })))
 
 export class Feed<T> {
   private readonly listeners = new Set<(value: T) => void>()
@@ -44,7 +44,7 @@ export class Feed<T> {
   }
 }
 
-export function provider(name = 'remote', presentation: AgentProvider['presentation'] = 'public') {
+export function provider(name = 'remote') {
   const key = brandString<ProviderKey>(name)
   const instance = brandString<InstanceId>('installation')
   const agentId = brandString<AgentId>(name)
@@ -74,7 +74,7 @@ export function provider(name = 'remote', presentation: AgentProvider['presentat
       Promise.resolve({ messageId, operationId: request.operationId, status: 'accepted' })),
   }
   const adapter = {
-    key, instance, presentation, agentIds: [agentId], channel,
+    key, instance, agentIds: [agentId], channel,
     refresh: vi.fn<AgentProvider['refresh']>().mockResolvedValue(undefined),
     catalog: vi.fn<AgentProvider['catalog']>(async function* (_query, signal) {
       yield { kind: 'baseline', entries: [{ ...entry, availability: 'loading', login: 'checking', capabilities: [] }] }

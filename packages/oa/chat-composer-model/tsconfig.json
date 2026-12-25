@@ -15,9 +15,6 @@
       "path": "../../client/ui-slots"
     },
     {
-      "path": "../../client/ui-permission-presets"
-    },
-    {
       "path": "../../util/error"
     },
     {
@@ -28,9 +25,6 @@
     },
     {
       "path": "../chat-agent-sessions"
-    },
-    {
-      "path": "../../api/remotes/tsconfig.client.json"
     },
     {
       "path": "../../client/ui-session-status/tsconfig.client.json"
@@ -48,25 +42,16 @@
       "path": "../../api/workspace-controller/tsconfig.client.json"
     },
     {
-      "path": "../../client/ui-model-selection"
-    },
-    {
       "path": "../../client/ui-session"
     },
     {
       "path": "../../client/ui-conversation/tsconfig.client.json"
     },
     {
-      "path": "../../interaction/permission-presets"
-    },
-    {
       "path": "../../session/session-stats"
     },
     {
       "path": "../../llm/token-meter"
-    },
-    {
-      "path": "../../api/settings-controller"
     },
     {
       "path": "../../core/session"

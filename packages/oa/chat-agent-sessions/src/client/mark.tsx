@@ -25,13 +25,13 @@ interface FollowedCli {
  * Follow the CLI of one conversation.
  * @param facts - the directory's conversations and agents.
  * @param session - the conversation, started or not.
- * @returns the CLI's icon in the agent catalog. A conversation the directory does not hold is the embedded agent's.
+ * @returns the CLI's icon in the agent catalog.
  */
 export function cliOf({ entries, choices, agents }: MarkFacts, session: SessionId): FollowedCli {
   return {
     getSnapshot: () => {
       const chosen = entries.getSnapshot().get(session)?.agentId ?? choices.getSnapshot().get(session)?.agentId
-      const agent = agents.getSnapshot().find(({ id, embedded }) => chosen === undefined ? embedded === true : id === chosen)
+      const agent = agents.getSnapshot().find(({ id }) => id === chosen)
       return agent?.icon ?? agent?.id
     },
     subscribe: (listener) => {

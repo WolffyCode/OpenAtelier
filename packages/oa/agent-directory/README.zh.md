@@ -26,7 +26,7 @@ Host 列出配置里的 agent，分配会话引用，把会话操作交给拥有
 
 配置项 `agents` 按顺序写明用户能选哪些 agent，每项有标识、名字和图标。提供方登记只说明它能跑其中哪几个：没有提供方的列为 `not-connected`，配置里没有的登记不生效。配置项 `standings` 按标识写明用户停用或移除了哪些，改了马上生效：`off` 的带 `unlisted`，不能用来新建会话，已有的会话照常；`removed` 的带 `removed`，它的会话只能看、归档、换一个 agent 接着聊。配置项 `formerSuppliers` 按 agent 和标识记着用户移除的连接叫什么，随各自的 agent 一起说出来，会话还能说出自己原来用的是哪一家。没有提供方时，会话仍留在索引里，可以看到但没有可用操作。两种情况 `problem` 都写明原因。
 
-Host 通过 `ctx.oaAgentDirectory` 汇集服务。提供方在 `ctx.oaProviderRegistry` 登记，调用 `ctx.effect(() => ctx.oaProviderRegistry.register(provider))`。内嵌视图通过 `ctx.oaEmbeddedClaim` 确认正文归属。
+Host 通过 `ctx.oaAgentDirectory` 汇集服务。提供方在 `ctx.oaProviderRegistry` 登记，调用 `ctx.effect(() => ctx.oaProviderRegistry.register(provider))`。
 
 客户端挂载 `@openatelier/agent-directory/remote`，通过 `ctx.oaAgentCatalog` 查找 agent，通过 `ctx.oaSessionIndex` 读取会话摘要和操作会话，通过 `ctx.oaConversation` 新建会话和使用公共正文。`ctx.oaAgentExtensions` 管理会话带的 agent 插件、MCP 服务器和全局说明。`ctx.oaAgentRoles` 管理 agent 角色，以及哪个 CLI、模型提供方、目录先用哪个。后台经 `ctx.oaRoleLibrary` 读它们，由 `@openatelier/agent-directory/role-choice` 判断先用谁。提供方经 `ctx.oaSessionResources` 查会话带了什么。`@openatelier/agent-directory/parsing` 读形状不定的设置文件，`@openatelier/agent-directory/plugin-package` 读插件包。
 
@@ -78,7 +78,6 @@ agent 角色是一整套有名字的系统提示词、skills、MCP 服务器和�
 ## 已知限制与后续工作
 
 - 协议先于实现。没有对应能力的方法和字段返回 `oa/unsupported`。
-- 内嵌正文由对应的提供方持有。对这些会话调用公共正文操作时返回 `oa/unsupported`。
 - Host 用 `writerWaitMs` 限制等待旧写者释放锁的时间，默认 8 秒。异常退出留下的锁会被接管，即使那个 PID 已经属于别的进程。索引损坏时改用最后一次改动之前的那份，坏的留在旁边，名字带上发现的时间；那份也读不了时目录无法启动，两份都原样保留。别的版本写的索引不算损坏：目录无法启动，文件原样不动。
 - 操作记录尚未设置清理期限。索引只存提示词的 SHA-256 摘要，能读到私有文件的人仍可以通过比对摘要猜测短提示词。
 

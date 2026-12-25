@@ -25,7 +25,7 @@ The deployment supplies the local identity through `ctx.oaHostSource`, the works
 
 `agents` in the configuration names the agents users can choose, in order, each with its id, label and icon. A provider's registration only says which of them it runs: one without a provider is listed as `not-connected`, and a registered agent missing from the configuration is ignored. `standings` says by id which ones the user turned off or removed, and a change of it applies at once: one that is `off` is `unlisted`, so no new Session starts on it while the ones it has go on; one that is `removed` is marked so, and its Sessions can only be read, archived and gone on from with another agent. `formerSuppliers` keeps by agent and id what the connections the user removed were called, and each agent is told with its own, so that a Session can still name the one it was on. Sessions of an agent without a provider stay listed and readable from the index, without actions. In both cases `problem` says why.
 
-The Host uses `ctx.oaAgentDirectory` to group the services. Register a provider through `ctx.oaProviderRegistry` with `ctx.effect(() => ctx.oaProviderRegistry.register(provider))`. The embedded view checks ownership through `ctx.oaEmbeddedClaim`.
+The Host uses `ctx.oaAgentDirectory` to group the services. Register a provider through `ctx.oaProviderRegistry` with `ctx.effect(() => ctx.oaProviderRegistry.register(provider))`.
 
 Clients mount `@openatelier/agent-directory/remote`. Use `ctx.oaAgentCatalog` for discovery, `ctx.oaSessionIndex` for Session summaries and actions, and `ctx.oaConversation` for creation and public conversations. `ctx.oaAgentExtensions` manages the agent plugins, MCP servers and instructions Sessions carry. `ctx.oaAgentRoles` manages agent roles and which CLI, model provider or directory begins with which. The Host reads them through `ctx.oaRoleLibrary`, and `@openatelier/agent-directory/role-choice` decides between them. A provider resolves what a Session carries through `ctx.oaSessionResources`. `@openatelier/agent-directory/parsing` reads settings files whose shape is not known, and `@openatelier/agent-directory/plugin-package` reads a plugin.
 
@@ -74,7 +74,6 @@ Prompt content and cache keys stay unchanged.
 ## Known Limitations and Deferred Work
 
 - The protocol is ahead of the implementation. Methods and fields without a capability behind them reject with `oa/unsupported`.
-- A provider with embedded presentation owns its conversation. Public conversation calls return `oa/unsupported` for these Sessions.
 - The Host waits up to `writerWaitMs` for the previous writer to release the lock (8 seconds by default). A lock left by a crash is taken over, also when another process has its PID by then. When the index is damaged, the one before its last change is used and the damaged one is kept beside it under the time it was found. Without a sound one startup is blocked and both remain intact. An index that another version wrote is not damaged: startup is blocked and it stays as it is.
 - Operation records have no expiry. The index stores SHA-256 digests rather than prompt bodies. A reader of the private file can still guess short prompts by comparing digests.
 

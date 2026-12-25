@@ -9,10 +9,9 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { cliSettingsPage, SETTINGS_PAGES } from '@openatelier/settings/client/contract'
 import { agentSource } from './agent-source.ts'
 import { Recall } from './catalog.ts'
-import { carrySettings, resetSettings, type LostSetting } from './carry.ts'
+import { carrySettings, type LostSetting } from './carry.ts'
 import { pickerCommands } from './commands.ts'
-import type { LastListed } from './dsh-catalog.ts'
-import { dshSource } from './dsh-source.ts'
+import { draftSource } from './draft-source.ts'
 import type { Hold } from './hold.ts'
 import { ComposerSession } from './session.ts'
 import type { ComposerModel } from './types.ts'
@@ -37,12 +36,6 @@ export interface ComposerRegistry {
    * @returns what the other one does not have in the end; empty when it has everything.
    */
   carry(from: SessionId, to: SessionId): Promise<readonly LostSetting[]>
-  /**
-   * Set a blank conversation used before back to what a new one has.
-   * @param session - the conversation.
-   * @returns whether it has all of that, read back from it.
-   */
-  reset(session: SessionId): Promise<boolean>
   dispose(): void
 }
 
@@ -54,7 +47,6 @@ export interface ComposerRegistry {
 export function createComposerRegistry(ctx: Context): ComposerRegistry {
   const sessions = new Map<SessionBinding, ComposerSession>()
   const recall = new Recall()
-  const lastListed: LastListed = new Map()
   /** The composers mounted for a conversation: a command's list opens in the last of them. */
   const surfaces = new Map<SessionId, readonly Surface[]>()
   const stopCommands = pickerCommands(ctx.agentSessions, id => surfaces.get(id)?.at(-1))
@@ -80,7 +72,7 @@ export function createComposerRegistry(ctx: Context): ComposerRegistry {
       let session = sessions.get(binding)
       if (!session) {
         const isAgentSession = ctx.agentSessions.sessions.getSnapshot().has(binding.sessionId)
-        const made = new ComposerSession(isAgentSession ? agentSource(ctx, binding) : dshSource(ctx, binding, lastListed), recall)
+        const made = new ComposerSession(isAgentSession ? agentSource(ctx, binding) : draftSource(ctx, binding), recall)
         session = made
         sessions.set(binding, made)
         made.subscribe(() => { noteHold(binding.sessionId, made.hold) })
@@ -110,7 +102,6 @@ export function createComposerRegistry(ctx: Context): ComposerRegistry {
       }
     },
     carry: (from, to) => carrySettings(ctx, from, to),
-    reset: session => resetSettings(ctx, session),
     dispose() {
       disposed = true
       stopCommands()

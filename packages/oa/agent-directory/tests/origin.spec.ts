@@ -73,8 +73,6 @@ it('goes on from its own conversation with a fork, from another agent\'s with it
   const one = agent('remote', { session: 'fork' })
   const two = agent('other', { agent: 'carry-in' })
   const plain = agent('extra')
-  const builtin = provider('builtin', 'embedded')
-  host.register(builtin.adapter)
   const ref = await chat.create(one.input, live)
   const continued = (fake: ReturnType<typeof provider>, name: string, origin: { ref: SessionRef; until?: MessageId }) => (
     chat.create({ ...fake.input, operationId: operation(name), origin }, live)
@@ -89,7 +87,6 @@ it('goes on from its own conversation with a fork, from another agent\'s with it
   const other = await chat.create({ ...two.input, operationId: operation('other') }, live)
   await expect(continued(plain, 'no carry', { ref })).rejects.toThrow(fails('unsupported'))
   await expect(continued(two, 'no fork', { ref: other })).rejects.toThrow(fails('unsupported'))
-  await expect(continued(two, 'builtin', { ref: await chat.create({ ...builtin.input, operationId: operation('builtin session') }, live) })).rejects.toThrow(fails('unsupported'))
   await expect(continued(two, 'gone', { ref: { ...ref, id: brandString<OaSessionId>('gone') } })).rejects.toThrow(fails('not-found'))
   await stop()
   await start()

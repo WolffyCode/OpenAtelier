@@ -7,7 +7,7 @@ import type {} from '@openatelier/paseo-runtime'
 
 /** What runs on the Host at one moment. */
 export interface RunningTasks {
-  /** The live DeepSeek agents, running or not. */
+  /** The live agents of the Host itself, running or not. */
   readonly roster: readonly Agent[]
   /** Whether an agent, a queued message or a background job works. */
   readonly busy: boolean
@@ -57,6 +57,5 @@ export async function inspectTasks(ctx: Context, signal: AbortSignal): Promise<R
  * @returns how many there are; rejects when the private daemon does not answer.
  */
 export async function countRunningChats(ctx: Context, signal: AbortSignal): Promise<number> {
-  const embedded = ctx.agents.list().filter(agent => agent.status === 'running' && agent.session.header.origin !== 'subagent')
-  return embedded.length + (await ctx.get('oaPaseoRuntime')?.countWorking(signal) ?? 0)
+  return await ctx.get('oaPaseoRuntime')?.countWorking(signal) ?? 0
 }
