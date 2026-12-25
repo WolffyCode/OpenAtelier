@@ -191,7 +191,7 @@ it('starts a draft on the first agent that is offered once DeepSeek is off or re
   known.set(isOff)
   agents.set([])
   expect(choose).toHaveBeenLastCalledWith('s', undefined)
-  expect(left.getSnapshot()).toMatchObject({ clis: [], current: null, readiness: 'none' })
+  expect(left.getSnapshot()).toMatchObject({ clis: [], current: null, readiness: 'loading' })
   expect(block.getSnapshot()).toMatchObject({ acceptsText: true })
   agents.set([one])
   expect(block.getSnapshot()).toBeUndefined()

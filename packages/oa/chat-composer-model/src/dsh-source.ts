@@ -152,7 +152,9 @@ export function dshSource(ctx: Context, binding: SessionBinding, lastListed: Las
         ...shared, current, clis, canSwitch: false,
         switches,
         error: state.error ? { kind: 'model', message: state.error } : presetErrorOf(presetError),
-        loading: chosen === undefined && (state.status === 'idle' || state.status === 'loading'), saving: state.status === 'selecting',
+        // With nobody to send to, the CLIs are being looked for; that none will do is said in the composer's place.
+        loading: chosen === undefined && (state.status === 'idle' || state.status === 'loading' || shared.phase === 'draft' && isOwnGone()),
+        saving: state.status === 'selecting',
         meter: {
           pressure: pressure.getSnapshot() as Meter['pressure'],
           breakdown: breakdown.getSnapshot() as Meter['breakdown'],

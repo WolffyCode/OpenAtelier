@@ -47,6 +47,8 @@ kind: "package-reference"
 
 失败用用户看得懂的话说（`errors.ts`），Host 自己的消息只进日志。文案有界面的八种语言。
 
+agent 因为上一个后台进程还没退完而连不上时，每十秒自己重试一次（`directory/leaving.ts`），因为退完了没有谁来通知。
+
 <a id="model-experience"></a>
 ## 模型体验
 

@@ -57,8 +57,10 @@ function itemOf({ id, label, icon }: AgentEntry): Item {
   return { id, label, ...icon === undefined ? {} : { icon } }
 }
 
+/** One whose background process waits for the last one to end is there within a minute. */
 function isSettling({ availability, unreachable }: AgentEntry): boolean {
-  return availability === 'loading' || availability === 'not-connected' || availability === 'unreachable' && unreachable === undefined
+  const isComing = availability === 'unreachable' && (unreachable === undefined || unreachable === 'leaving')
+  return availability === 'loading' || availability === 'not-connected' || isComing
 }
 
 function stepOf(agent: AgentEntry): CliStep {
