@@ -159,7 +159,11 @@ it.each([true, false])('requires the brand dependency and filters platform tarba
   const inputs = join(root, 'inputs')
   mkdirSync(inputs)
   const packages = targetManifests()
-  if (!includeBrand) packages.set('@deepseek-ai/dsh-desktop-host', packed('@deepseek-ai/dsh-desktop-host'))
+  if (!includeBrand) {
+    packages.set('@deepseek-ai/dsh-desktop-host', packed('@deepseek-ai/dsh-desktop-host', {
+      dependencies: Object.fromEntries(plugins.filter(name => name !== '@openatelier/ui-brand').map(name => [name, '1.0.0'])),
+    }))
+  }
   for (const [name, entry] of packages) {
     const stem = name.split('/').at(-1)!
     const folder = join(root, stem, 'package')
