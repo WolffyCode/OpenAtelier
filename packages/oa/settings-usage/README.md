@@ -42,13 +42,15 @@ The page of prices writes the first five to this plugin's own row of the configu
 
 `Recorder` follows the conversations of the agent directory and reads their calls with `usage.calls`, going on from the mark of the last reading. Each agent's own package knows its records: Claude Code's transcripts and Codex's rollout files. The first time, every conversation there is is read, the newest first.
 
+A conversation that moved to another CLI has a segment for each, and each is read by its own agent with a mark of its own. A call belongs to the CLI of its segment, and to the provider that segment was on at the time of the call. An ended segment is not read again once all of it was; while it cannot be read, the others go on, and a gap in it is told of its own CLI.
+
 `Ledger` keeps one row for each call under a key that stays the same however often the call is read. The calls and the mark are written in one transaction, so an end in between neither loses nor repeats any. A call that is there already keeps its conversation, provider and price; only its numbers are replaced. Sums for each quarter of an hour are kept beside the calls and in memory.
 
 A provider with an address is known by the host name, so several CLIs that use it count as one. An account that is signed in to, or a command that starts a CLI, stands for itself.
 
 The price of a call is settled when it is written: the user's own, or else the one listed by the company that made the model, taken from the catalog of `@earendil-works/pi-ai`. A relay has no listed price. DeepSeek charges half outside its busy hours in Beijing, which `holidays.ts` helps to tell. Calls without a price get one as soon as it is known; a price that is there is not changed.
 
-Records that are not written in a known way, or may not be read, leave a gap that is kept with its conversation. Reading starts there again until it succeeds.
+Records that are not written in a known way, or may not be read, leave a gap that is kept with its segment. Reading starts there again until it succeeds.
 
 `Usage` answers the pages from these sums. `countUsage` goes over them once for the whole page: the totals, the picture of the days, the chart, the tables and what can be filtered by all come from the same sums, so they always add up. Days are cut by the Host's time zone and counted from 1970-01-01, so a change of the clock does not matter. The order CLIs, providers and models get their colors in is kept in the ledger, and so are the levels of the picture of the days: colors never change, and the levels are set anew on the first of each month.
 

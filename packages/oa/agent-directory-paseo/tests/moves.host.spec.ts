@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
-import type { AgentId, Destination, HostId, PublicUpdate, SessionRef, SupplierId, WhenBusy } from '@openatelier/agent-contracts/public'
+import type { AgentId, Destination, HostId, PublicUpdate, SegmentId, SessionRef, SupplierId, WhenBusy } from '@openatelier/agent-contracts/public'
 import { test } from 'vitest'
 import { claudeCode, claudeCodeId } from '../../agent-claude/src/agent.ts'
 import { claudeFiles } from '../../agent-claude/src/settings-files.ts'
@@ -200,6 +200,16 @@ test.concurrent('a conversation goes from Claude to Codex and back as the same o
       [`${ref.id}/2`, claudeCodeId, ['work'], true], [`${ref.id}/3`, codexId, ['official'], false],
     ])
     assert.equal((await run.host.listSessions({ hostId }, signal)).length, 1)
+    // What each part used is read from its own agent's records, once for each message it was given.
+    const callsIn = async (part: number) => {
+      const found = []
+      for await (const batch of run.host.calls(ref, brandString<SegmentId>(`${ref.id}/${String(part)}`), undefined, signal)) {
+        found.push(...batch.calls.map(({ input, output }) => [input, output]), ...batch.gap === undefined ? [] : [batch.gap])
+      }
+      return found
+    }
+    const one = [10, 5]
+    assert.deepEqual(await Promise.all([0, 1, 2, 3].map(callsIn)), [[one], [one], [one], [one]])
     // 3. Archived and taken back, each part is where its own agent keeps it.
     const codexFiles = () => [homes.relay, homes.codex].map(home => [transcripts(home, 'sessions'), transcripts(home, 'archived_sessions')])
     assert.deepEqual(codexFiles(), [[1, 0], [1, 0]])
@@ -221,6 +231,8 @@ test.concurrent('a conversation goes from Claude to Codex and back as the same o
     const { session } = lastMessage()
     await chat.answered('SAY five', 'five')
     assert.deepEqual([lastMessage().session, lastMessage().text], [session, 'SAY five'], 'Codex goes on with the Session it had')
+    // Those taken away with the archive and back again are found, and so are the parts of before the restart.
+    assert.deepEqual(await Promise.all([0, 1, 2, 3].map(callsIn)), [[one], [one], [one], [one, one]])
     await chat.answered('sixth words', 'ok', onOtherClaude)
     assert.deepEqual((await seat()).slice(0, 2), [claudeCodeId, 'work'])
     await chat.close()

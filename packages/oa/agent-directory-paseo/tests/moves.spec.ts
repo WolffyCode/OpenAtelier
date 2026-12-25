@@ -144,14 +144,16 @@ test('each part keeps what is needed to read it, over connections in one place a
     agent = change(agent, moving(other, agent, back), { provider: 'scripted', persistence: persistence('c') })
     const [first, second, third] = segmentsOf(scripted, agent)
     const time = (minute: number) => Date.parse(at(minute))
-    assert.deepEqual(first, { id: 'oa-1/0', agentId: scripted.id, modelId: 'opus', suppliers: [{ supplierId: official, since: time(1) }], endedAt: time(2) })
+    assert.deepEqual(first, {
+      id: 'oa-1/0', agentId: scripted.id, modelId: 'opus', suppliers: [{ supplierId: official, since: time(1) }], endedAt: time(2),
+      records: { keys: ['a'], places: { HOME_OF_AGENT: '/own' } },
+    })
     assert.deepEqual(second, {
-      id: 'oa-1/1', agentId: other.id, modelId: 'opus', lastPromptAt: time(3), endedAt: time(5),
+      id: 'oa-1/1', agentId: other.id, modelId: 'opus', lastPromptAt: time(3), endedAt: time(5), records: { keys: ['b'], places: {} },
       suppliers: [{ supplierId: official, since: time(2) }, { supplierId: 'relay', since: time(4) }],
     })
     // The message that is to come with the move is not there yet, and the one before was of another part.
     assert.deepEqual(third, { id: 'oa-1/2', agentId: scripted.id, modelId: 'opus', suppliers: [{ supplierId: official, since: time(5) }] })
-    assert.deepEqual(endedSegments(agent).map(({ keys, places }) => [keys, places]), [[['a'], { HOME_OF_AGENT: '/own' }], [['b'], {}]])
     assert.deepEqual(currentKeys(agent), ['c'])
   } finally {
     vi.useRealTimers()
