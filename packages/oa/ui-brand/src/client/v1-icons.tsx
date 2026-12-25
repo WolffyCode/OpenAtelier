@@ -75,6 +75,7 @@ export const V1_DRAWINGS = {
   'lucide/bot': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M12 8V4H8' /><rect width='16' height='12' x='4' y='8' rx='2' /><path d='M2 14h2' /><path d='M20 14h2' /><path d='M15 13v2' /><path d='M9 13v2' /></> },
   'lucide/book-open': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M12 7v14' /><path d='M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z' /></> },
   'lucide/brush': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m11 10 3 3' /><path d='M6.5 21A3.5 3.5 0 1 0 3 17.5a2.62 2.62 0 0 1-.708 1.792A1 1 0 0 0 3 21z' /><path d='M9.969 17.031 21.378 5.624a1 1 0 0 0-3.002-3.002L6.967 14.031' /></> },
+  'lucide/chart-column': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M3 3v16a2 2 0 0 0 2 2h16' /><path d='M18 17V9' /><path d='M13 17V5' /><path d='M8 17v-3' /></> },
   'lucide/check': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M20 6 9 17l-5-5' /></> },
   'lucide/chevron-down': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m6 9 6 6 6-6' /></> },
   'lucide/chevron-left': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m15 18-6-6 6-6' /></> },

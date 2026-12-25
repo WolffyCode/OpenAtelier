@@ -2,6 +2,7 @@
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { zstdCompressSync } from 'node:zlib'
 import type { CallBatch, ModelCall } from '@openatelier/agent-contracts/host'
 import { expect, it, onTestFinished } from 'vitest'
 import { callsOf } from '../src/calls.ts'
@@ -94,6 +95,32 @@ it('finds the threads of subagents, also on the next reading, and one that was p
   mkdirSync(join(home, 'archived_sessions'))
   renameSync(fileOf(key), join(home, 'archived_sessions', `rollout-2026-12-23T09-04-27-${key}.jsonl`))
   expect((await read()).used).toHaveLength(4)
+})
+
+it('reads a file Codex compressed, goes on with it, and says when it cannot be unpacked', async () => {
+  const { fileOf, write, read } = setup()
+  const first = turn('t1') + count([100, 40, 10], [100, 40, 10])
+  const second = turn('t2') + count([150, 60, 15], [50, 20, 5])
+  const filler = record('response_item', { type: 'message', content: 'x'.repeat(300_000) })
+  write(fileOf(key), first)
+  const before = await read()
+  rmSync(fileOf(key))
+  // Codex may write several frames, one after another.
+  const packed = Buffer.concat([zstdCompressSync(first + filler), zstdCompressSync(second)])
+  writeFileSync(`${fileOf(key)}.zst`, packed)
+  expect(await read(before.mark)).toMatchObject({ gap: undefined, used: [['gpt-6.3-astra', 30, 20, 5]] })
+  expect((await read()).used).toHaveLength(2)
+  // One that is written on is there uncompressed as well.
+  write(fileOf(key), first + filler + second + turn('t3') + count([160, 60, 15], [10, 0, 0]))
+  expect((await read()).used).toHaveLength(3)
+  rmSync(fileOf(key))
+  writeFileSync(`${fileOf(key)}.zst`, packed.subarray(0, packed.length - 20))
+  expect(await read()).toMatchObject({ gap: 'unreadable' })
+  writeFileSync(`${fileOf(key)}.zst`, 'nothing of the kind')
+  const broken = await read()
+  expect(broken).toMatchObject({ gap: 'unreadable', used: [] })
+  writeFileSync(`${fileOf(key)}.zst`, packed)
+  expect((await read(broken.mark)).used).toHaveLength(2)
 })
 
 it.each([

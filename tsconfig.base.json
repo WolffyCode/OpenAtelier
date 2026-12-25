@@ -60,6 +60,8 @@
       "@openatelier/agent-market/client/parts": ["./packages/oa/agent-market/src/client/parts.ts"],
       "@openatelier/agent-market/types": ["./packages/oa/agent-market/src/types.ts"],
       "@openatelier/settings-usage": ["./packages/oa/settings-usage/src/index.ts"],
+      "@openatelier/settings-usage/client": ["./packages/oa/settings-usage/src/client/index.ts"],
+      "@openatelier/settings-usage/types": ["./packages/oa/settings-usage/src/types.ts"],
       "@openatelier/settings-roles": ["./packages/oa/settings-roles/src/index.ts"],
       "@openatelier/settings-roles/types": ["./packages/oa/settings-roles/src/types.ts"],
       "@openatelier/settings-roles/client": ["./packages/oa/settings-roles/src/client/index.ts"],

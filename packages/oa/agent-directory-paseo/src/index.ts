@@ -14,7 +14,7 @@ export { configured, connectionFields, Connections, isOnThisMachine, expandedPat
 export { officialSupplier, signInLine } from './suppliers.ts'
 export { askCommand } from './bounded-command.ts'
 export { LaunchSchema, ownCommand, type SupplierLaunch } from './own-command.ts'
-export { type CallFormat, isMissing, type LineFinding, readCalls } from './call-log.ts'
+export { type CallFormat, compressedSuffix, isMissing, type LineFinding, readCalls } from './call-log.ts'
 export { pickedFields } from './picked-fields.ts'
 export type {
   Configured, ConnectionConfig, ConnectionModel, ConnectionsConfig, ConnectionStrength, ConnectionVariable,

@@ -159,6 +159,7 @@
     { "path": "./packages/oa/agent-market/tsconfig.client.json" },
     { "path": "./packages/oa/settings-models/tsconfig.client.json" },
     { "path": "./packages/oa/settings-roles/tsconfig.client.json" },
+    { "path": "./packages/oa/settings-usage/tsconfig.client.json" },
     { "path": "./packages/oa/plugin-market/tsconfig.client.json" },
     { "path": "./packages/oa/file-picker/tsconfig.client.json" },
     { "path": "./packages/oa/component-terminal" },

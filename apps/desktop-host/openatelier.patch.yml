@@ -109,6 +109,7 @@
       - '@openatelier/settings-host'
       - '@openatelier/settings-models'
       - '@openatelier/settings-roles'
+      - '@openatelier/settings-usage'
       - '@openatelier/settings-about'
       - '@openatelier/plugin-market'
       - '@openatelier/agent-market'

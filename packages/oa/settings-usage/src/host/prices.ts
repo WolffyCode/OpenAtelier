@@ -21,7 +21,7 @@ export interface Rate extends CallTokens {}
 
 /** A listed price, with the higher ones of a large request. */
 interface Listed extends Rate { readonly tiers?: readonly (Rate & { readonly inputTokensAbove: number })[] | undefined }
-interface ListedModel { readonly id: string; readonly baseUrl: string; readonly cost: Listed }
+interface ListedModel { readonly id: string; readonly name: string; readonly baseUrl: string; readonly cost: Listed }
 
 const catalogs = [
   ANT_LING_MODELS, ANTHROPIC_MODELS, DEEPSEEK_MODELS, GOOGLE_MODELS, MINIMAX_CN_MODELS, MINIMAX_MODELS, MISTRAL_MODELS,
@@ -35,6 +35,10 @@ const listed: ReadonlyMap<string, ReadonlyMap<string, Listed>> = new Map(catalog
   const priced = models.filter(({ cost }) => cost.input > 0 && cost.output > 0)
   return [new URL(models[0]?.baseUrl ?? '').hostname, new Map(priced.map(({ id, cost }) => [id, cost]))]
 }))
+
+const names: ReadonlyMap<string, string> = new Map(catalogs.flatMap(catalog => (
+  Object.values(catalog).map(({ id, name }: ListedModel) => [id, name] as const)
+)))
 
 const deepSeek = 'api.deepseek.com'
 /** DeepSeek charges the whole price from 9 to 12 and from 14 to 18 on working days in Beijing, and half of it otherwise. */
@@ -65,4 +69,27 @@ export function officialRate(host: string, modelId: string, call: CallTokens & {
   const asked = call.input + call.cacheRead + call.cacheWrite
   const tier = cost.tiers?.filter(({ inputTokensAbove }) => asked > inputTokensAbove).at(-1)
   return times(tier ?? cost, host === deepSeek && !isPeak(call.at) ? 0.5 : 1)
+}
+
+/** @param modelId A model.
+ * @returns What its maker calls it, undefined when it is not listed.
+ */
+export function listedName(modelId: string): string | undefined {
+  return names.get(modelId)
+}
+
+/** @param host Host name of an address.
+ * @param modelId A model.
+ * @returns Its listed price for an ordinary request, in the busy hours; undefined when it is not known.
+ */
+export function listedRate(host: string, modelId: string): Rate | undefined {
+  const cost = listed.get(host)?.get(modelId)
+  return cost && times(cost, 1)
+}
+
+/** @param host Host name of an address.
+ * @returns Whether its listed prices are halved outside the busy hours.
+ */
+export function hasCheapHours(host: string): boolean {
+  return host === deepSeek
 }

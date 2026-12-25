@@ -16,7 +16,8 @@ const COLORS: readonly PaletteName[] = ['sky', 'lime', 'apricot', 'orchid', 'sky
 const SIZES = {
   48: { corner: 13, mark: 24, letter: 17 }, 42: { corner: 12, mark: 21, letter: 16 }, 40: { corner: 11, mark: 20, letter: 17 },
   38: { corner: 11, mark: 20, letter: 16 }, 28: { corner: 8, mark: 15, letter: 13 },
-  34: { corner: 10, mark: 17, letter: 14 }, 26: { corner: 8, mark: 14, letter: 12 }, 20: { corner: 6, mark: 12, letter: 11 },
+  34: { corner: 10, mark: 17, letter: 14 }, 30: { corner: 9, mark: 16, letter: 13 },
+  26: { corner: 8, mark: 14, letter: 12 }, 20: { corner: 6, mark: 12, letter: 11 },
 } as const
 
 /** The width of a picture in pixels. */
