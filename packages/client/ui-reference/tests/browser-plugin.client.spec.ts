@@ -4,7 +4,7 @@
  * round-trip, and registration lifecycle.
  */
 import { Context, Service } from '@deepseek-ai/cordis'
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -20,25 +20,12 @@ import type {
   CandidateRequest, ClientSessionContext, InputTriggerCandidate, InputTriggerSource,
 } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { FileReferenceCandidate } from '@deepseek-ai/dsh-file-reference/types'
-import type { SessionReferenceMentionCandidate } from '@deepseek-ai/dsh-session-reference/types'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
 
 const sid = (value: string): SessionId => value as SessionId
 const session: ClientSessionContext = { sessionId: sid('target') }
-/** The target session's own workspace: candidates in it are the `sameWorkspace` rows. */
 const HOME = '/Users/dev'
-const CREATED_AT = 1_700_000_000_000
-/** Three days after every fixture's createdAt, so age copy is one fixed bucket. */
-const NOW = CREATED_AT + 3 * 86_400_000
-/** The Host session list dates a row; only a session missing from it falls back to createdAt. */
-const UPDATED_AT = NOW - 3_600_000
-
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'] })
-  vi.setSystemTime(NOW)
-})
-afterEach(() => { vi.useRealTimers() })
 
 type RemoteEnvelope<T> =
   | { ok: true; value: T }
@@ -90,17 +77,6 @@ async function bench(
       { path: 'docs/a b.md', kind: 'file' as const },
     ],
   })),
-  sessions: RemoteLookup<SessionReferenceMentionCandidate> = vi.fn(() => Promise.resolve({
-    ok: true as const,
-    value: [{
-      sessionId: sid('source'),
-      label: 'Research',
-      cwd: `${HOME}/project`,
-      sameWorkspace: false,
-      createdAt: CREATED_AT,
-      mention: '@[Research](dsh-session:InNvdXJjZSI)',
-    }],
-  })),
   listed: Record<string, {
     updatedAt: number
     origin?: 'subagent'
@@ -128,7 +104,6 @@ async function bench(
   }
   new RemoteService(ctx)
   ctx.provide('remote.fileReferences', { list: files })
-  ctx.provide('remote.sessionReferenceResolver', { candidates: sessions })
   ctx.provide('remote.workspaceFiles', { stat })
   ctx.provide('locale', new LocaleRuntime(ctx))
   const sessionStore = new TestSessions(async (action) => { await action() }, ctx)
@@ -160,7 +135,7 @@ describe('apply', () => {
   it('declares its services and releases the @ reference registration on disposal', async () => {
     expect(inject).toEqual([
       'inputTriggers', 'locale', 'sessions', 'remote', 'remote.fileReferences',
-      'remote.sessionReferenceResolver', 'remote.workspaceFiles', 'sidebarRight', 'slots', 'uiConversation',
+      'remote.workspaceFiles', 'sidebarRight', 'slots', 'uiConversation',
     ])
     const { fiber } = await bench()
     let registered: InputTriggerSource | undefined
@@ -182,7 +157,6 @@ describe('apply', () => {
     }
     new RemoteService(ctx)
     ctx.provide('remote.fileReferences', { list: () => Promise.resolve({ ok: true, value: [] }) })
-    ctx.provide('remote.sessionReferenceResolver', { candidates: () => Promise.resolve({ ok: true, value: [] }) })
     ctx.provide('remote.workspaceFiles', { stat: vi.fn() })
     ctx.provide('locale', new LocaleRuntime(ctx))
     const sessions = new TestSessions(async (action) => { await action() }, ctx)
@@ -230,20 +204,17 @@ describe('apply', () => {
 })
 
 describe('candidates', () => {
-  it('waits for initial history before both lookups and releases its reference after they settle', async () => {
+  it('waits for initial history before the lookup and releases its reference after it settles', async () => {
     const opened = Promise.withResolvers<undefined>()
     const response = Promise.withResolvers<RemoteEnvelope<FileReferenceCandidate[]>>()
     const files = vi.fn(() => response.promise)
-    const lookup = vi.fn(() => Promise.resolve({ ok: true as const, value: [] }))
-    const b = await bench(files, lookup, {}, { initialOpen: () => opened.promise })
+    const b = await bench(files, {}, { initialOpen: () => opened.promise })
     try {
       const pending = b.source.candidates(session, request(''))
       expect(b.sessions.retainInfo(session.sessionId).getSnapshot().retainedBy.referenceCandidates).toBe(1)
       expect(files).not.toHaveBeenCalled()
-      expect(lookup).not.toHaveBeenCalled()
       opened.resolve(undefined)
       await vi.waitFor(() => { expect(files).toHaveBeenCalledOnce() })
-      expect(lookup).toHaveBeenCalledOnce()
       expect(b.sessions.retainInfo(session.sessionId).getSnapshot().referenceCount).toBe(2)
       response.resolve({ ok: true, value: [] })
       await expect(pending).resolves.toEqual([])
@@ -257,11 +228,9 @@ describe('candidates', () => {
   it.each([true, false])('refuses an unsuccessful history open (reported error: %s)', async (reported) => {
     const error = new RemoteError('gateway/internal', 'history unavailable', {})
     const files = vi.fn(() => Promise.resolve({ ok: true as const, value: [] }))
-    const lookup = vi.fn(() => Promise.resolve({ ok: true as const, value: [] }))
-    const b = await bench(files, lookup, {}, { snapshot: { openState: 'error', openError: reported ? error : null } })
+    const b = await bench(files, {}, { snapshot: { openState: 'error', openError: reported ? error : null } })
     await expect(b.source.candidates(session, request(''))).rejects.toThrow(reported ? 'history unavailable' : 'is not open')
     expect(files).not.toHaveBeenCalled()
-    expect(lookup).not.toHaveBeenCalled()
     expect(b.sessions.retainInfo(session.sessionId).getSnapshot().referenceCount).toBe(1)
   })
 
@@ -272,12 +241,11 @@ describe('candidates', () => {
     expect(b.sessions.binding(session.sessionId)).toBeUndefined()
   })
 
-  it('cancels a query waiting for history without starting either lookup', async () => {
+  it('cancels a query waiting for history without starting the lookup', async () => {
     const opened = Promise.withResolvers<undefined>()
     const controller = new AbortController()
     const files = vi.fn(() => Promise.resolve({ ok: true as const, value: [] }))
-    const lookup = vi.fn(() => Promise.resolve({ ok: true as const, value: [] }))
-    const b = await bench(files, lookup, {}, { initialOpen: () => opened.promise })
+    const b = await bench(files, {}, { initialOpen: () => opened.promise })
     try {
       const pending = b.source.candidates(session, request('', { signal: controller.signal }))
       const reason = new Error('query cancelled')
@@ -285,85 +253,25 @@ describe('candidates', () => {
       controller.abort(reason)
       await rejected
       expect(files).not.toHaveBeenCalled()
-      expect(lookup).not.toHaveBeenCalled()
       expect(b.sessions.retainInfo(session.sessionId).getSnapshot().referenceCount).toBe(1)
     } finally {
       opened.resolve(undefined)
     }
   })
 
-  it('starts both Remote lookups together and renders files before sessions with stable labels', async () => {
-    let releaseFiles!: () => void
-    let releaseSessions!: () => void
-    const files = vi.fn(() => new Promise<{
-      ok: true
-      value: { path: string; kind: 'file' | 'directory' }[]
-    }>((resolve) => {
-      releaseFiles = () => {
-        resolve({
-          ok: true,
-          value: [
-            { path: 'src', kind: 'directory' },
-            { path: 'docs/a b.md', kind: 'file' },
-          ],
-        })
-      }
-    }))
-    const sessions = vi.fn(() => new Promise<{
-      ok: true
-      value: {
-        sessionId: SessionId
-        label: string
-        cwd: string
-        sameWorkspace: boolean
-        createdAt: number
-        mention: string
-      }[]
-    }>((resolve) => {
-      releaseSessions = () => {
-        resolve({
-          ok: true,
-          value: [{
-            sessionId: sid('source'),
-            label: 'Research',
-            cwd: `${HOME}/project`,
-            sameWorkspace: false,
-            createdAt: CREATED_AT,
-            mention: '@[Research](dsh-session:InNvdXJjZSI)',
-          }],
-        })
-      }
-    }))
-    const { source } = await bench(files, sessions, { source: { updatedAt: UPDATED_AT } })
-    const pending = source.candidates(session, request('re'))
-    await vi.waitFor(() => { expect(files).toHaveBeenCalledTimes(1) })
-    expect(sessions).toHaveBeenCalledTimes(1)
-    releaseSessions()
-    releaseFiles()
-    await expect(pending).resolves.toEqual([
+  it('lists files and folders with stable labels', async () => {
+    const { source } = await bench()
+    await expect(source.candidates(session, request('re'))).resolves.toEqual([
       {
-        name: 'src/',
-        icon: 'folder',
-        section: 'Files & folders',
-        value: JSON.stringify({ kind: 'file', fileKind: 'directory', label: 'src', mention: '@src/' }),
-        drill: true,
+        name: 'src/', icon: 'folder', section: 'Files & folders', drill: true,
+        value: JSON.stringify({ fileKind: 'directory', label: 'src', mention: '@src/' }),
       },
-      expect.objectContaining({
-        name: 'a b.md',
-        description: 'docs',
-        icon: 'file',
-        section: 'Files & folders',
-      }),
-      expect.objectContaining({
-        name: 'Research',
-        description: '~/project · 1h',
-        icon: 'session',
-        section: 'Sessions',
-      }),
+      expect.objectContaining({ name: 'a b.md', description: 'docs', icon: 'file', section: 'Files & folders' }),
     ])
   })
 
-  it('suppresses sessions for an open quoted path and degrades each failed domain independently', async () => {
+
+  it('inserts a file listed for an open quoted path in quotes, and lists none when the lookup failed', async () => {
     const files = vi.fn()
       .mockResolvedValueOnce({
         ok: true as const,
@@ -373,18 +281,7 @@ describe('candidates', () => {
         ok: false as const,
         error: new RemoteError('gateway/internal', 'file scan failed', {}),
       })
-    const sessions = vi.fn(() => Promise.resolve({
-      ok: true as const,
-      value: [{
-        sessionId: sid('source'),
-        label: 'Research',
-        cwd: `${HOME}/project`,
-        sameWorkspace: false,
-        createdAt: CREATED_AT,
-        mention: '@[Research](dsh-session:InNvdXJjZSI)',
-      }],
-    }))
-    const { source } = await bench(files, sessions)
+    const { source } = await bench(files)
     const quoted = await source.candidates(session, request('READ', { quoted: true }))
     expect(quoted).toEqual([expect.objectContaining({ name: 'README.md', icon: 'file' })])
     expect(source.onPick({
@@ -403,10 +300,7 @@ describe('candidates', () => {
         clipboardText: '@"README.md"',
       },
     })
-    expect(sessions).not.toHaveBeenCalled()
-    await expect(source.candidates(session, request('research'))).resolves.toEqual([
-      expect.objectContaining({ name: 'Research', icon: 'session' }),
-    ])
+    await expect(source.candidates(session, request('research'))).resolves.toEqual([])
   })
 
   it('drops a completed result when the query signal was superseded', async () => {
@@ -421,16 +315,12 @@ describe('candidates', () => {
     await expect(pending).resolves.toEqual([])
   })
 
-  it('treats Remote failures as empty domains and filters paths that cannot be mentioned', async () => {
+  it('treats a Remote failure as no files, and filters paths that cannot be mentioned', async () => {
     const files = vi.fn(() => Promise.resolve({
       ok: true as const,
       value: [{ path: 'bad\nname', kind: 'file' as const }],
     }))
-    const sessions = vi.fn(() => Promise.resolve({
-      ok: false as const,
-      error: new RemoteError('gateway/internal', 'session lookup failed', {}),
-    }))
-    const { source } = await bench(files, sessions)
+    const { source } = await bench(files)
     await expect(source.candidates(session, request('bad'))).resolves.toEqual([])
 
     files.mockResolvedValueOnce({
@@ -440,141 +330,6 @@ describe('candidates', () => {
     await expect(source.candidates(session, request('bad'))).resolves.toEqual([])
   })
 
-  it('labels a session without a cwd and still dates it', async () => {
-    const files = vi.fn(() => Promise.resolve({ ok: true as const, value: [] }))
-    const sessions = vi.fn(() => Promise.resolve({
-      ok: true as const,
-      value: [{
-        sessionId: sid('same'),
-        label: 'same',
-        sameWorkspace: false,
-        createdAt: CREATED_AT,
-        mention: '@[same](dsh-session:InNhbWUi)',
-      }],
-    }))
-    const { source } = await bench(files, sessions)
-    await expect(source.candidates(session, request('same'))).resolves.toEqual([
-      expect.objectContaining({
-        name: 'same',
-        description: '(no cwd) · 3d',
-      }),
-    ])
-  })
-
-  it('falls back to the candidate createdAt for a session the Host list does not carry', async () => {
-    const files = vi.fn(() => Promise.resolve({ ok: true as const, value: [] }))
-    const sessions = vi.fn(() => Promise.resolve({
-      ok: true as const,
-      value: [{
-        sessionId: sid('unlisted'),
-        label: 'Unlisted run',
-        cwd: `${HOME}/project`,
-        sameWorkspace: true,
-        createdAt: CREATED_AT,
-        mention: '@[Unlisted run](dsh-session:InVubGlzdGVkIg)',
-      }],
-    }))
-    // A row absent from the list has no durable activity time to read.
-    const { source } = await bench(files, sessions, { other: { updatedAt: UPDATED_AT } })
-    await expect(source.candidates(session, request('unlisted'))).resolves.toEqual([
-      expect.objectContaining({ name: 'Unlisted run', description: '3d' }),
-    ])
-  })
-
-  it('uses current Session titles and groups direct subagents above ordinary Sessions', async () => {
-    const files = vi.fn(() => Promise.resolve({ ok: true as const, value: [] }))
-    const sessions = vi.fn(() => Promise.resolve({
-      ok: true as const,
-      value: [
-        {
-          sessionId: sid('ordinary'),
-          label: 'Ordinary title',
-          displayTitle: 'Ordinary title',
-          cwd: `${HOME}/project`,
-          sameWorkspace: true,
-          createdAt: CREATED_AT,
-          mention: '@[Ordinary title](dsh-session:Im9yZGluYXJ5Ig)',
-        },
-        {
-          sessionId: sid('worker'),
-          label: 'Investigate startup',
-          displayTitle: 'researcher',
-          cwd: `${HOME}/project`,
-          sameWorkspace: true,
-          createdAt: CREATED_AT,
-          mention: '@[researcher](dsh-session:IndvcmtlciI)',
-        },
-      ],
-    }))
-    const { source } = await bench(files, sessions, {
-      worker: {
-        updatedAt: UPDATED_AT,
-        origin: 'subagent', parentId: session.sessionId,
-        projectionValues: { title: 'Investigate startup' },
-      },
-      ordinary: { updatedAt: UPDATED_AT, projectionValues: { title: 'Ordinary title' } },
-    })
-    const candidates = await source.candidates(session, request('worker'))
-    expect(candidates.map(candidate => ({ name: candidate.name, section: candidate.section }))).toEqual([
-      { name: 'researcher', section: 'Subagents' },
-      { name: 'Ordinary title', section: 'Sessions' },
-    ])
-    const [candidate] = candidates
-    expect(source.onPick({
-      candidate: candidate!,
-      session,
-      position: 'inline',
-      via: 'menu',
-      action: 'pick',
-      span: { start: 0, end: 7, draftRev: 1 },
-    })).toEqual({
-      insert: {
-        source: 'reference',
-        ref: '@[researcher](dsh-session:IndvcmtlciI)',
-        label: 'researcher',
-        appearance: 'session',
-        clipboardText: '@[researcher](dsh-session:IndvcmtlciI)',
-      },
-    })
-  })
-
-  it('reads a session opened moments ago as the present, not a zero distance', async () => {
-    const files = vi.fn(() => Promise.resolve({ ok: true as const, value: [] }))
-    const sessions = vi.fn(() => Promise.resolve({
-      ok: true as const,
-      value: [{
-        sessionId: sid('just-now'),
-        label: 'Just now',
-        cwd: `${HOME}/project`,
-        sameWorkspace: true,
-        createdAt: NOW - 1_000,
-        mention: '@[Just now](dsh-session:Imp1c3Qtbm93Ig)',
-      }],
-    }))
-    const { source } = await bench(files, sessions, { 'just-now': { updatedAt: NOW - 1_000 } })
-    await expect(source.candidates(session, request('just'))).resolves.toEqual([
-      expect.objectContaining({ name: 'Just now', description: 'now' }),
-    ])
-  })
-
-  it('dates a session in the current workspace without repeating that workspace', async () => {
-    const files = vi.fn(() => Promise.resolve({ ok: true as const, value: [] }))
-    const sessions = vi.fn(() => Promise.resolve({
-      ok: true as const,
-      value: [{
-        sessionId: sid('sibling'),
-        label: 'Sibling run',
-        cwd: `${HOME}/project`,
-        sameWorkspace: true,
-        createdAt: CREATED_AT,
-        mention: '@[Sibling run](dsh-session:InNpYmxpbmdyIg)',
-      }],
-    }))
-    const { source } = await bench(files, sessions)
-    await expect(source.candidates(session, request('sib'))).resolves.toEqual([
-      expect.objectContaining({ name: 'Sibling run', description: '3d' }),
-    ])
-  })
 })
 
 describe('directory header', () => {
@@ -599,11 +354,11 @@ describe('directory header', () => {
   it('trails the workspace root down to the directory being listed', async () => {
     const { source } = await bench()
     expect(source.header?.(session, { query: 'src/module1/ind', drilled: true })).toEqual([
-      { label: 'Workspace', value: JSON.stringify({ kind: 'file', fileKind: 'directory', label: 'Workspace', mention: '@' }) },
-      { label: 'src', value: JSON.stringify({ kind: 'file', fileKind: 'directory', label: 'src', mention: '@src/' }) },
+      { label: 'Workspace', value: JSON.stringify({ fileKind: 'directory', label: 'Workspace', mention: '@' }) },
+      { label: 'src', value: JSON.stringify({ fileKind: 'directory', label: 'src', mention: '@src/' }) },
       {
         label: 'module1',
-        value: JSON.stringify({ kind: 'file', fileKind: 'directory', label: 'module1', mention: '@src/module1/' }),
+        value: JSON.stringify({ fileKind: 'directory', label: 'module1', mention: '@src/module1/' }),
         current: true,
       },
     ])
@@ -639,8 +394,7 @@ describe('directory header', () => {
       ok: true as const,
       value: [{ path: 'src/module1/index.html', kind: 'file' as const }],
     }))
-    const sessions = vi.fn(() => Promise.resolve({ ok: true as const, value: [] }))
-    const { source } = await bench(files, sessions)
+    const { source } = await bench(files)
     await expect(source.candidates(session, drilledRequest('src/module1/'))).resolves.toEqual([
       expect.objectContaining({ name: 'index.html', icon: 'file' }),
     ])
@@ -690,27 +444,9 @@ describe('pick and codec', () => {
     expect(drill(source, quotedDirectory!)).toEqual({ text: '@"src/', continue: true })
   })
 
-  it('inserts sessions as atomic chips whose clipboard and model forms are canonical mentions', async () => {
-    const { source } = await bench()
-    const candidates = await source.candidates(session, request(''))
-    const candidate = candidates.find(item => item.name === 'Research')!
-    const mention = '@[Research](dsh-session:InNvdXJjZSI)'
-    expect(pick(source, candidate)).toEqual({
-      insert: {
-        source: 'reference',
-        ref: mention,
-        label: 'Research',
-        appearance: 'session',
-        clipboardText: mention,
-      },
-    })
-    expect(source.codec?.clipboardText(mention)).toBe(mention)
-    await expect(source.codec?.serialize(mention, new AbortController().signal)).resolves.toBe(mention)
-  })
-
   it('confirms settled file and folder picks for the picking Session; a drill confirms nothing', async () => {
     const stat = vi.fn<PathStat>(() => new Promise(() => {}))
-    const { ctx, source } = await bench(undefined, undefined, {}, {}, stat)
+    const { ctx, source } = await bench(undefined, {}, {}, stat)
     const [directory, file] = await source.candidates(session, request(''))
     const folderFace = injectedPresence(ctx, 'folder')
     const fileFace = injectedPresence(ctx, 'file')
@@ -727,7 +463,7 @@ describe('pick and codec', () => {
 
   it('writes settled picks by absolute path once the Session directory is known; a drill keeps the listed text', async () => {
     const stat = vi.fn<PathStat>(() => new Promise(() => {}))
-    const { ctx, source, sessions } = await bench(undefined, undefined, {}, {}, stat)
+    const { ctx, source, sessions } = await bench(undefined, {}, {}, stat)
     await sessions.updateSummary(session.sessionId, { cwd: '/workspace' })
     await sessions.setProjection(session.sessionId, 'workingDirectory', '/workspace/.agents/worktrees/w')
     const [directory, file] = await source.candidates(session, request(''))
@@ -777,7 +513,7 @@ describe('pick and codec', () => {
 describe('reference preview', () => {
   it('stats each mention through its rendering Session and aborts outstanding stats on disposal', async () => {
     const stat = vi.fn<PathStat>(() => new Promise(() => {}))
-    const { ctx, fiber } = await bench(undefined, undefined, {}, {}, stat)
+    const { ctx, fiber } = await bench(undefined, {}, {}, stat)
     injectedPresence(ctx, 'file')(session.sessionId).keyedHooks.pathPresence('LICENSE').subscribe(vi.fn())
     injectedPresence(ctx, 'folder')(sid('other')).keyedHooks.pathPresence('docs/').subscribe(vi.fn())
     expect(stat.mock.calls.map(([id, path]) => [id, path])).toEqual([['target', 'LICENSE'], ['other', 'docs/']])

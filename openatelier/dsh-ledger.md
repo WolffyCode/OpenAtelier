@@ -3949,6 +3949,13 @@
 | 1225-inline-D1 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/cjk-strong-and-inline-code-url.streaming.txt` | 重录：行内代码里的网址多了 `<wbr>`，文字没变 |
 | 1225-inline-D1 | `packages/client/ui-primitives/tests/markdown-file-links.client.spec.tsx` | 断点落在哪、复制出来的文字不变 |
 | 1225-inline-D1 | `packages/client/ui-chat/tests/reasoning-content.client.spec.tsx` | 长行默认不折（1224-appearance-D1 定的），两块各切各的用例跟上 |
+| 1225-drop-deepseek-D3 | `packages/client/ui-reference/src/client/index.ts` | “@”菜单只列文件和文件夹，不再问 Host 有哪些会话 |
+| 1225-drop-deepseek-D3 | `packages/client/ui-reference/src/client/locales.ts` | 去掉会话候选用的文案 |
+| 1225-drop-deepseek-D3 | `packages/client/ui-reference/locale/zh.json` | 插件介绍改准 |
+| 1225-drop-deepseek-D3 | `packages/client/ui-reference/tests/browser-plugin.client.spec.ts` | 去掉会话候选的用例 |
+| 1225-drop-deepseek-D3 | `packages/client/ui-reference/README.md` | “@”菜单只列文件和文件夹 |
+| 1225-drop-deepseek-D3 | `packages/client/ui-reference/README.zh.md` | “@”菜单只列文件和文件夹 |
+| 1225-drop-deepseek-D3 | `packages/client/ui-reference/README.i18n.yaml` | 中英配对记录 |
 
 ## 删除
 

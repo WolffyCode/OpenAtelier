@@ -1,15 +1,11 @@
 /**
- * Unified Web `@` reference source. File and session discovery run through
- * the cancellable generated Remote namespaces in parallel with deterministic
- * ordering and labels.
+ * The Web `@` reference source: files and folders, found through the cancellable generated Remote namespace.
  * Candidate requests retain an existing Client Session through completion
  * and wait for its initial history open to succeed before contacting the Host.
  *
  * Rows carry only what distinguishes them: a file names its parent directory
- * (nothing at the workspace root), a directory listing names none because its
- * breadcrumb already does, and a session names its workspace only when that
- * workspace is not the current one. A session is dated from the Host session
- * list, so the `@` menu and the session list never disagree about its age.
+ * (nothing at the workspace root), and a directory listing names none because
+ * its breadcrumb already does.
  *
  * A file or folder mention in sent text renders as a chip only after the
  * Session's filesystem confirms the path exists; picking a listed candidate
@@ -27,7 +23,6 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
-import { relativeTime } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { UserTextNodeProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   FileReference, FolderReference, type FileReferenceInjected, type PathPresenceInjected,
@@ -40,8 +35,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import { formatFileMention } from '@deepseek-ai/dsh-file-reference/grammar'
 import type { FileReferenceCandidate } from '@deepseek-ai/dsh-file-reference/types'
-import type { SessionReferenceMentionCandidate } from '@deepseek-ai/dsh-session-reference/types'
-import { abbreviateHomePath, fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
+import { fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { en, ja, es, fr, de, ru, pt, NS, zh, type ReferenceKey } from './locales.ts'
 import { ReferenceChatTargets } from './chat-targets.ts'
 import { registerReferenceMenu } from './context-menu.ts'
@@ -59,7 +53,7 @@ declare module '@deepseek-ai/cordis' {
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
-    /** File and Session candidates waiting for initial history and their RPC results. */
+    /** File candidates waiting for initial history and their RPC result. */
     referenceCandidates: unknown
   }
 }
@@ -67,11 +61,11 @@ declare module '@deepseek-ai/dsh-api-session-controller/client' {
 /** Required services: the trigger registry, the Remote namespaces, and the copy. */
 export const inject = [
   'inputTriggers', 'locale', 'sessions', 'remote', 'remote.fileReferences',
-  'remote.sessionReferenceResolver', 'remote.workspaceFiles', 'sidebarRight', 'slots', 'uiConversation',
+  'remote.workspaceFiles', 'sidebarRight', 'slots', 'uiConversation',
 ]
 
 /**
- * Register the combined `@file` / `@session` source and independent file/folder text providers.
+ * Register the `@file` source and independent file/folder text providers.
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
@@ -113,7 +107,7 @@ export function apply(ctx: ClientContext): void {
       if (sessions.binding(session.sessionId) === undefined) {
         throw new Error(`reference candidates require a retained session "${session.sessionId}"`)
       }
-      const [fileItems, sessionItems] = await sessions.using(
+      const fileItems = await sessions.using(
         session.sessionId,
         { source: 'referenceCandidates', signal },
         async (reference) => {
@@ -122,50 +116,22 @@ export function apply(ctx: ClientContext): void {
           if (state.openState !== 'open') {
             throw state.openError ?? new Error(`session "${session.sessionId}" is not open`)
           }
-          const fileLookup = ctx.remote.fileReferences.list(session.sessionId, query, signal)
-            .then(result => result.ok ? result.value : [])
-          const sessionLookup = quoted === true
-            ? Promise.resolve([] as SessionReferenceMentionCandidate[])
-            : ctx.remote.sessionReferenceResolver.candidates(session.sessionId, query, signal)
-              .then(result => result.ok ? result.value : [])
-          return Promise.all([fileLookup, sessionLookup])
+          const listed = await ctx.remote.fileReferences.list(session.sessionId, query, signal)
+          return listed.ok ? listed.value : []
         },
       )
       if (signal.aborted) return []
       // The header already names the directory being listed; rows repeat it only
       // when there is no header to carry it.
       const withLocation = crumbsFor(query, quoted === true, drilled, t) === undefined
-      const now = Date.now()
-      const home = ctx.remote.$host.home
-      const listed = sessions.list.getSnapshot().byId
-      const sessionRows = sessionItems.map((candidate) => {
-        const summary = listed[candidate.sessionId]
-        const child = summary?.origin === 'subagent' && summary.parentId === session.sessionId
-        return {
-          child,
-          row: sessionCandidate(
-            candidate,
-            candidate.displayTitle ?? candidate.label,
-            summary?.updatedAt ?? candidate.createdAt,
-            now,
-            home,
-            t(child ? 'section.subagents' : 'section.sessions'),
-            t,
-          ),
-        }
-      })
-      return [
-        ...fileItems.flatMap(candidate => fileCandidate(candidate, quoted === true, withLocation, t)),
-        ...sessionRows.filter(item => item.child).map(item => item.row),
-        ...sessionRows.filter(item => !item.child).map(item => item.row),
-      ]
+      return fileItems.flatMap(candidate => fileCandidate(candidate, quoted === true, withLocation, t))
     },
     header(_session: ClientSessionContext, req) {
       return crumbsFor(req.query, req.quoted === true, req.drilled, t)
     },
     onPick({ candidate, session, action }) {
       const value = parseCandidate(candidate.value)
-      if (value?.kind === 'file') {
+      if (value !== undefined) {
         // A directory row carries two verbs: the settling pick resolves the
         // folder itself as an atomic reference, while the drill action (Tab /
         // row chevron / a header crumb) keeps the literal descent text and
@@ -183,17 +149,6 @@ export function apply(ctx: ClientContext): void {
             label: value.fileKind === 'directory' ? `${value.label}/` : value.label,
             appearance: value.fileKind === 'directory' ? 'folder' : 'file',
             clipboardText: mention,
-          },
-        }
-      }
-      if (value?.kind === 'session') {
-        return {
-          insert: {
-            source: 'reference',
-            ref: value.mention,
-            label: value.label,
-            appearance: 'session',
-            clipboardText: value.mention,
           },
         }
       }
@@ -231,9 +186,11 @@ function absoluteMention(mention: string, directory: string | undefined): string
   return formatFileMention({ path, kind: 'file' }, mention.startsWith('@"')) ?? mention
 }
 
-type ReferenceCandidateValue =
-  | { kind: 'file'; fileKind: FileReferenceCandidate['kind']; label: string; mention: string }
-  | { kind: 'session'; label: string; mention: string }
+interface ReferenceCandidateValue {
+  readonly fileKind: FileReferenceCandidate['kind']
+  readonly label: string
+  readonly mention: string
+}
 
 /**
  * The breadcrumb of a drilled directory listing, from the workspace root down
@@ -279,7 +236,7 @@ function crumbsFor(
 
 /** Project one directory destination as the drill payload `onPick` already understands. */
 function directoryValue(label: string, mention: string): string {
-  const value: ReferenceCandidateValue = { kind: 'file', fileKind: 'directory', label, mention }
+  const value: ReferenceCandidateValue = { fileKind: 'directory', label, mention }
   return JSON.stringify(value)
 }
 
@@ -296,7 +253,6 @@ function fileCandidate(
   const parent = slash < 0 ? '' : candidate.path.slice(0, slash)
   const directory = candidate.kind === 'directory'
   const value: ReferenceCandidateValue = {
-    kind: 'file',
     fileKind: candidate.kind,
     label: name,
     mention,
@@ -311,36 +267,6 @@ function fileCandidate(
     value: JSON.stringify(value),
     ...(directory ? { drill: true } : {}),
   }]
-}
-
-function sessionCandidate(
-  candidate: SessionReferenceMentionCandidate,
-  label: string,
-  updatedAt: number,
-  now: number,
-  home: string | undefined,
-  section: string,
-  t: Translate,
-) {
-  const { unit, n } = relativeTime(updatedAt, now)
-  const age = unit === 'now' ? t('time.now') : t(`time.${unit}`, { n })
-  // Candidates are ranked by workspace affinity, so the location only tells
-  // the user something when it is not the workspace they are already in.
-  const location = candidate.sameWorkspace
-    ? undefined
-    : candidate.cwd === undefined ? t('candidate.noCwd') : abbreviateHomePath(candidate.cwd, home)
-  const value: ReferenceCandidateValue = {
-    kind: 'session',
-    label,
-    mention: candidate.mention,
-  }
-  return {
-    name: label,
-    description: location === undefined ? age : `${location} · ${age}`,
-    icon: 'session' as const,
-    section,
-    value: JSON.stringify(value),
-  }
 }
 
 function parseCandidate(value: string | undefined): ReferenceCandidateValue | undefined {

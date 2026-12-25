@@ -3,43 +3,43 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-reference/README.md
 /:
-  en: 891fa9f998222b74
-  zh: 5eed64a6df09c534
+  en: fccd97b6ef6c7315
+  zh: 4a1c3d159c0bfa09
 /deepseek-ai-dsh-client-ui-reference:
   en: 78a7e99d2d912768
   zh: 0c2e12bc70916265
 /deepseek-ai-dsh-client-ui-reference/summary:
-  en: b432736e4f5e0cdc
-  zh: a659230dc780c1b6
+  en: bc478de1c66da2ba
+  zh: ba5547d1c771c421
 /deepseek-ai-dsh-client-ui-reference/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /deepseek-ai-dsh-client-ui-reference/use-this-package:
-  en: 779a9a534eaad38b
-  zh: 3dd159a2c35702d6
+  en: decbb8b00e23836c
+  zh: 33bfe9ac914bb9dd
 /deepseek-ai-dsh-client-ui-reference/use-this-package/what-a-pick-inserts:
-  en: 42d284edad3b2e0a
-  zh: 6a60ecc918ef79b6
+  en: 4d8258015f4ec04e
+  zh: 7859b9682907f6e0
 /deepseek-ai-dsh-client-ui-reference/use-this-package/drag-a-session-onto-the-composer:
-  en: 54a618ffb5597cad
-  zh: 8c97888b3b32778d
+  en: 44f782ad0d263d42
+  zh: dd181730188c0e1b
 /deepseek-ai-dsh-client-ui-reference/use-this-package/sent-file-and-folder-mentions:
   en: 87c27115eae5a660
   zh: a9a20431928072ec
 /deepseek-ai-dsh-client-ui-reference/use-this-package/failure-behavior:
-  en: 386bbd9dc0a2c322
-  zh: 3014a367157532b7
+  en: 7b65871e98042420
+  zh: 1de3e1d3530c29ed
 /deepseek-ai-dsh-client-ui-reference/understand-the-implementation:
   en: dbfe93987c800112
   zh: 200d477cc8cd8a1a
 /deepseek-ai-dsh-client-ui-reference/understand-the-implementation/candidate-flow:
-  en: 6c77da1e946f72e1
-  zh: b7b8e1e1d4f5a102
+  en: afc39e365ecf6ac9
+  zh: a88a5af798d6c30e
 /deepseek-ai-dsh-client-ui-reference/understand-the-implementation/session-drops:
-  en: 62f19c5ffd09bb0a
+  en: 1865b4f5eb41bb40
   zh: 000a7fb60fd32921
 /deepseek-ai-dsh-client-ui-reference/understand-the-implementation/serialization:
-  en: 6cc38e41e5eca719
+  en: 0293769b41f52766
   zh: 4a1e58a57f216d23
 /deepseek-ai-dsh-client-ui-reference/further-exploration:
   en: 157b1bcf84b5c11b
