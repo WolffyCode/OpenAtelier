@@ -36,7 +36,7 @@ function registry(overrides: Partial<Snapshot> = {}) {
   }))
   const composers: ComposerRegistry = {
     holds: { getSnapshot: () => new Map(), subscribe: () => () => {} },
-    open: opened, lockForDirectory: vi.fn(), carry: vi.fn(), reset: vi.fn(), dispose: vi.fn(),
+    open: opened, lockForDirectory: vi.fn(), carry: vi.fn(), dispose: vi.fn(),
   }
   return { composers, opened, disposed }
 }

@@ -18,9 +18,9 @@ const COMPOSER_VIEW_PRIORITY = -1
 
 /** Services used by the embedded DSH renderer. */
 export const inject = [
-  'agentSessions', 'locale', 'permissionOptions', 'chatComponent', 'canvas',
-  'sessions', 'conversation', 'slots', 'hosts', 'hostStatus', 'modelDirectories', 'workspaces',
-  'uiSession', 'uiSession.sessionStatus', 'sessionSources', 'remote', 'remote.models', 'remote.permissionPresets',
+  'agentSessions', 'locale', 'chatComponent', 'canvas',
+  'sessions', 'conversation', 'slots', 'hosts', 'hostStatus', 'workspaces',
+  'uiSession', 'uiSession.sessionStatus', 'sessionSources', 'remote',
 ]
 
 /**
@@ -59,10 +59,6 @@ export function apply(ctx: Context): void {
       const binding = bindingOf(target)
       if (binding === undefined) return
       ctx.conversation.input.requestDraftInitialization(binding, { prompt: text, whenDraftExists: 'replace', releaseAttachments: true })
-    },
-    resetBlank: (target) => {
-      // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
-      return target.type === 'session' ? composers.reset(toDshSessionId(target.session)) : Promise.resolve(true)
     },
     isUnwritten: (target) => {
       const draft = inputOf(target)?.state.getSnapshot()

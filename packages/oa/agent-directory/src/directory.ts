@@ -14,7 +14,7 @@ import type {
 } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
-  AgentProvider, AgentReport, CallBatch, EmbeddedClaim, Mutation, NativeOrigin, NativeRef, ProviderKey, ProviderRegistry,
+  AgentProvider, AgentReport, CallBatch, Mutation, NativeOrigin, NativeRef, ProviderKey, ProviderRegistry,
   SessionChannel,
 } from '@openatelier/agent-contracts/host'
 import { applyFrame, type Registration, present } from './bindings.ts'
@@ -135,7 +135,7 @@ class AgentView {
 }
 
 /** State shared by all three Cordis services and both Host-only registration ports. */
-export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
+export class DirectoryHost implements ProviderRegistry {
   private readonly registrations = new Map<ProviderKey, Registration>()
   private readonly agents = new Map<AgentId, Registration>()
   private readonly catalogs = new Map<string, AgentView>()
@@ -260,7 +260,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     const view = this.catalogs.get(key) ?? new AgentView(query, this.timeoutMs, this.report)
     this.catalogs.set(key, view)
     const release = view.feed.retain(this.registrations.values(), signal)
-    const read = () => this.roster.entries(query, view.entries, this.embeddedAgents())
+    const read = () => this.roster.entries(query, view.entries)
     const close = (): void => {
       release()
       if (!view.feed.active && this.catalogs.get(key) === view) this.catalogs.delete(key)
@@ -274,11 +274,6 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   standingsChanged(): void {
     for (const view of this.catalogs.values()) view.feed.changes.publish()
     this.sessions.changes.publish()
-  }
-
-  private embeddedAgents(): ReadonlySet<AgentId> {
-    const providers = [...this.registrations.values()].map(({ provider }) => provider)
-    return new Set(providers.filter(({ presentation }) => presentation === 'embedded').flatMap(({ agentIds }) => agentIds))
   }
 
   async listAgents(query: CatalogQuery, signal: AbortSignal, target?: AgentId): Promise<readonly AgentEntry[]> {
@@ -400,7 +395,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   private channel(ref: SessionRef, action: Capability) {
     if (action === 'send') this.checkOpen(ref)
     const route = this.route(ref, action)
-    if (!route.provider.channel || route.provider.presentation === 'embedded') throw failure('unsupported')
+    if (!route.provider.channel) throw failure('unsupported')
     return { ...route, channel: route.provider.channel }
   }
 
@@ -408,17 +403,6 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   async *calls(ref: SessionRef, mark: string | undefined, signal: AbortSignal): AsyncIterable<CallBatch> {
     const { binding, provider, signal: lifetime } = this.route(ref)
     if (provider.calls) yield* provider.calls(binding.native, mark, AbortSignal.any([signal, lifetime]))
-  }
-
-  async resolve(ref: SessionRef, signal: AbortSignal) {
-    this.checkQuery(ref)
-    check(signal)
-    if (this.store.state.creates.some(row => row.proposedId === ref.id && row.phase === 'reserved')) {
-      await this.sessions.changes.until(() => !this.store.state.creates.some(row =>
-        row.proposedId === ref.id && row.phase === 'reserved'), this.scope(signal))
-    }
-    const { provider } = this.route(ref)
-    return provider.presentation === 'embedded' ? 'mine' as const : 'not-mine' as const
   }
 
   /** @param id Proposed Session id presented during MCP initialization.
@@ -541,9 +525,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       if (!isOffered(agent, input)) throw failure('invalid')
       if (input.parent) {
         this.checkOpen(input.parent)
-        if (registration.provider.presentation === 'embedded' || this.route(input.parent).provider.presentation === 'embedded') {
-          throw failure('unsupported')
-        }
+        this.route(input.parent)
       }
       const origin = this.originOf(input, agent)
       const cwd = await realDirectory(input.cwd)
@@ -557,8 +539,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   /** The conversation a new Session continues. Its agent must be able to, and the earlier Session must be readable. */
   private originOf({ origin, agentId }: CreateInput, agent: AgentEntry): NativeOrigin | undefined {
     if (!origin) return undefined
-    const { binding, provider } = this.route(origin.ref)
-    if (provider.presentation === 'embedded') throw failure('unsupported')
+    const { binding } = this.route(origin.ref)
     const isOwn = binding.agentId === agentId
     if (isOwn ? !binding.actions.includes('fork') : !agent.capabilities.includes('carry-in')) throw failure('unsupported')
     return { kind: 'session', native: binding.native, ...origin.until === undefined ? {} : { until: origin.until } }

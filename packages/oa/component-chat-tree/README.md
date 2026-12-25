@@ -54,7 +54,7 @@ Prompt content and cache keys stay unchanged.
 ## Known Limitations and Deferred Work
 
 - The adapter currently supplies ordinary conversations. Add notices for unsupported types when group chats and superagents arrive.
-- The current source identifies conversations as DeepSeek and does not report missing directories. Use actual CLI and directory status when the services provide them.
+- Missing directories are not reported. Show them when the services provide directory status.
 - Only roots are listed. Decide how to show children whose parent is absent before enabling nested conversations.
 
 ### Dev Note

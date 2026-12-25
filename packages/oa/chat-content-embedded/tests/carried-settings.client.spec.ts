@@ -12,8 +12,8 @@ const words: ComposerWords = (key, params) => zh[key].replace('{names}', typeof 
 it('names every setting that did not come along, before the directory is changed', async () => {
   const carry = vi.fn<() => Promise<readonly LostSetting[]>>(() => Promise.resolve([]))
   const carrySettings = settingsCarrier({ carry }, words)
-  carry.mockResolvedValueOnce([{ kind: 'mode' }, { kind: 'planning' }, { kind: 'switch', name: '语气' }])
-  await expect(carrySettings(to, from)).rejects.toThrow('「模式、先做计划、语气」没能带到新文件夹')
+  carry.mockResolvedValueOnce([{ kind: 'switch', name: '语气' }, { kind: 'persona' }])
+  await expect(carrySettings(to, from)).rejects.toThrow(`「语气、${zh.persona}」没能带到新文件夹`)
   await expect(carrySettings(to, from)).resolves.toBeUndefined()
   expect(carry).toHaveBeenLastCalledWith(from, to)
 })

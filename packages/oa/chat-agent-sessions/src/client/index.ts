@@ -61,7 +61,7 @@ export type { AgentChoice, AgentSessionsService, ShowStarted } from './service.t
 /** Services of the conversation interface and the Host the directory belongs to. */
 export const inject = [
   'remote', 'sessions', 'sessionSources', 'conversation', 'uiConversation', 'slots', 'approvalRequests', 'questionRequests',
-  'sidebarRight', 'locale', 'hosts', 'remoteAccess', 'uiSession', 'uiWorkspace', 'uiSession.sessionStatus', 'jobs', 'uiGoal',
+  'sidebarRight', 'locale', 'hosts', 'remoteAccess', 'uiSession', 'uiWorkspace', 'uiSession.sessionStatus',
 ]
 
 /** Before DSH's own bar of a subagent nobody can write to (ui-subagent's -10). */

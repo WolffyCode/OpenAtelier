@@ -10,7 +10,6 @@ import type { SessionState, SessionEntry } from '@openatelier/agent-contracts/pu
 import type { ShowSession } from '../service.ts'
 import type { AgentSessions } from '../source.ts'
 import { agentPills, type TaskActions } from './agent-pills.ts'
-import { dshPills } from './dsh-pills.ts'
 import type { PillFacts, PillTask } from './pills.ts'
 
 /** The facts behind the pills of every conversation. */
@@ -31,14 +30,11 @@ export class PillSources {
   of(session: SessionId): HostObservable<PillFacts> {
     const { sessions } = this
     const { current } = sessions.states
-    // A conversation the directory lists only later has nothing of DSH's to show meanwhile.
-    const own = sessions.owns(session) || this.ctx.sessions.binding(session) === undefined ? undefined : dshPills(this.ctx, session)
     let entries: ReadonlyMap<SessionId, SessionEntry> | undefined
     let told: SessionState | undefined
     let facts: PillFacts | undefined
     return {
       getSnapshot: () => {
-        if (own !== undefined && !sessions.owns(session)) return own.getSnapshot()
         const state = current.getSnapshot().get(session)
         const latest = sessions.entries.getSnapshot()
         if (facts === undefined || entries !== latest || state?.tasks !== told?.tasks
@@ -67,7 +63,6 @@ export class PillSources {
       },
       subscribe: (listener) => {
         const stops = [sessions.entries.subscribe(listener), current.subscribe(listener)]
-        if (own !== undefined) stops.push(own.subscribe(listener))
         return () => { for (const stop of stops) stop() }
       },
     }

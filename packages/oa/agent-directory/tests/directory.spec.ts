@@ -63,7 +63,6 @@ it('persists a single empty creation before publishing and reuses only the same 
   expect(readFileSync(path, 'utf8')).toContain(first.id)
   expect(statSync(path).mode & 0o777).toBe(0o600)
   expect(statSync(join(root, 'oa/contract')).mode & 0o777).toBe(0o700)
-  expect(await host.resolve(first, live)).toBe('not-mine')
   await expect(chat.create({ ...input, cwd: '/other' }, live)).rejects.toMatchObject({ code: 'oa/conflict' })
   const second = await chat.create({ ...input, operationId: brandString<OperationId>('other') }, live)
   expect(first.id).not.toEqual(second.id)
@@ -98,7 +97,7 @@ it('shares one provider subscription and removes only the final reader', async (
 })
 
 it('rejects duplicate registrations and keeps delayed disposal from removing the next generation', async () => {
-  const other = provider('local', 'embedded')
+  const other = provider('local')
   expect(() => host.register(fake.adapter)).toThrow('Conflicting')
   expect(() => host.register({ ...other.adapter, agentIds: fake.adapter.agentIds })).toThrow('Conflicting')
   expect(() => host.register({ ...other.adapter, agentIds: [other.entry.id, other.entry.id] })).toThrow('Conflicting')
@@ -109,39 +108,23 @@ it('rejects duplicate registrations and keeps delayed disposal from removing the
   expect(await listed(query)).toHaveLength(3)
   const ref = await chat.create(fake.input, live)
   remove()
-  await expect(host.resolve(ref, live)).rejects.toMatchObject({ code: 'oa/offline' })
+  await expect(chat.send(ref, prompt, live)).rejects.toMatchObject({ code: 'oa/offline' })
   expect(await index.list(query, live)).toMatchObject([{ reachable: false, archived: false }])
   host.register(fake.adapter)
   remove()
-  expect(await host.resolve(ref, live)).toBe('not-mine')
   await catalog.refresh(query, live)
   expect(fake.adapter.refresh).toHaveBeenCalledOnce()
   expect(other.adapter.refresh).toHaveBeenCalledOnce()
 })
 
-it('routes metadata to the actual built-in id and refuses public conversation calls', async () => {
-  const builtin = provider('builtin', 'embedded')
-  host.register(builtin.adapter)
-  const actual = builtin.session('actual')
-  builtin.adapter.create.mockResolvedValue(actual)
-  const ref = await chat.create({ ...builtin.input, modeId: 'selected', modelId: 'selected' }, live)
-  expect(ref.id).toBe(actual.claimedId)
-  expect(await host.resolve(ref, live)).toBe('mine')
+it('routes metadata to the provider of a Session', async () => {
+  const ref = await chat.create(fake.input, live)
   await index.rename(ref, 'renamed', live)
   await index.archive(ref, live)
   await index.unarchive(ref, live)
   await index.markRead(ref, live)
-  expect(builtin.adapter.mutate.mock.calls.map(call => call[1].kind)).toEqual(['rename', 'archive', 'unarchive', 'mark-read'])
+  expect(fake.adapter.mutate.mock.calls.map(call => call[1].kind)).toEqual(['rename', 'archive', 'unarchive', 'mark-read'])
   await expect(index.rename(ref, ' ', live)).rejects.toMatchObject({ code: 'oa/invalid' })
-  for (const operation of [
-    () => chat.send(ref, prompt, live),
-    () => chat.respond(ref, requestId, answer, live),
-    () => chat.cancel(ref, live),
-    () => chat.follow(ref, undefined, live)[Symbol.asyncIterator]().next(),
-  ]) await expect(operation()).rejects.toMatchObject({ code: 'oa/unsupported' })
-  expect(fake.channel.send).not.toHaveBeenCalled()
-  await expect(chat.create({ ...builtin.input, operationId: brandString<OperationId>('collision') }, live))
-    .rejects.toMatchObject({ code: 'oa/conflict' })
 })
 
 it('keeps accepted writes after caller cancellation, freezes admission and drains once', async () => {
@@ -151,7 +134,6 @@ it('keeps accepted writes after caller cancellation, freezes admission and drain
   const opening = chat.create(fake.input, controller.signal)
   await vi.waitFor(() => { expect(fake.adapter.create).toHaveBeenCalledOnce() })
   const id = fake.adapter.create.mock.calls[0]![0].proposedId
-  const claim = host.resolve({ hostId, id }, live)
   await expect(chat.create({ ...fake.input, cwd: '/different' }, live)).rejects.toMatchObject({ code: 'oa/conflict' })
   controller.abort()
   await expect(opening).rejects.toMatchObject({ code: 'oa/cancelled' })
@@ -161,7 +143,6 @@ it('keeps accepted writes after caller cancellation, freezes admission and drain
   expect(await host.operations.stop()).toMatchObject({ kind: 'pending' })
   created.resolve(fake.session(id))
   await drain
-  expect(await claim).toBe('not-mine')
   expect(await host.operations.inspect()).toBe('idle')
   host.operations.thaw()
   expect(await chat.create(fake.input, live)).toEqual({ hostId, id })
@@ -350,7 +331,7 @@ it('leaves out a session whose identifier the index cannot store and keeps the r
 })
 
 it('waits for each catalog baseline but isolates a failed source and its stale disposer', async () => {
-  const local = provider('local', 'embedded')
+  const local = provider('local')
   const start = Promise.withResolvers<undefined>()
   local.adapter.catalog.mockImplementation(async function* (_query, signal) {
     await start.promise
@@ -621,7 +602,7 @@ it('rejects unowned observations, duplicate claims and identity changes atomical
   })).rejects.toMatchObject({ code: 'oa/storage' })
   await expect(store.update((state) => {
     state.creates[0]!.phase = 'bound'
-    bind(state, { ...adapter, presentation: 'embedded' }, session('reassigned'), reserved)
+    bind(state, adapter, session('reassigned'), reserved)
   })).rejects.toMatchObject({ code: 'oa/conflict' })
   expect(readFileSync(path, 'utf8')).toBe(before)
 })
@@ -672,7 +653,7 @@ it('enforces per-Session capabilities and never treats incoming agent text as a 
 })
 
 it('retains another provider when replacing a baseline and rejects late Session frames', async () => {
-  const local = provider('local', 'embedded')
+  const local = provider('local')
   const foreign = local.session('local')
   await store.update(state => bind(state, local.adapter, foreign))
   const read = index.follow(query, live)[Symbol.asyncIterator]()
@@ -729,15 +710,7 @@ it.each(['frame', 'failure'])('ignores late conversation %s after cancellation',
   expect(fake.channel.cancel).not.toHaveBeenCalled()
 })
 
-it('reports a timeout while creation is pending and never guesses presentation', async () => {
-  const delayed = Promise.withResolvers<NativeSession>()
-  fake.adapter.create.mockReturnValueOnce(delayed.promise)
-  const pending = chat.create(fake.input, live)
-  await vi.waitFor(() => { expect(fake.adapter.create).toHaveBeenCalledOnce() })
-  const id = fake.adapter.create.mock.calls[0]![0].proposedId
-  await expect(host.resolve({ hostId, id }, AbortSignal.timeout(10))).rejects.toMatchObject({ code: 'oa/timeout' })
-  delayed.resolve(fake.session(id))
-  await pending
+it('refuses a list and a freeze whose caller is gone', async () => {
   await expect(index.list(query, AbortSignal.abort())).rejects.toMatchObject({ code: 'oa/cancelled' })
   await expect(host.operations.freeze(AbortSignal.abort())).rejects.toMatchObject({ code: 'oa/cancelled' })
 })
@@ -804,7 +777,7 @@ it('discards an index frame that arrives after the final reader leaves', async (
 })
 
 it('a provider whose catalog never answers must not hide another provider', async () => {
-  const slow = provider('slow', 'embedded')
+  const slow = provider('slow')
   slow.adapter.catalog.mockImplementation(async function* (_query, signal) {
     await new Promise<void>((resolve) => { signal.addEventListener('abort', () => { resolve() }, { once: true }) })
   })
@@ -817,7 +790,7 @@ it('a provider whose catalog never answers must not hide another provider', asyn
 
 it('a provider whose Session feed never answers must not hide another provider', async () => {
   const ref = await chat.create(fake.input, live)
-  const slow = provider('slow', 'embedded')
+  const slow = provider('slow')
   slow.adapter.sessions.mockImplementation(async function* (signal) {
     await new Promise<void>((resolve) => { signal.addEventListener('abort', () => { resolve() }, { once: true }) })
   })
@@ -1221,7 +1194,7 @@ it.each(['receipt-first', 'baseline-first', 'lost-receipt'])('keeps a %s binding
   await expect(created).rejects.toMatchObject({ code: 'oa/invalid', details: { stage: 'configure', retryable: true } })
   expect(store.state.creates[0]).toMatchObject({ phase: 'bound', proposedId: id })
   expect(store.state.creates[0]).not.toHaveProperty('failure')
-  await expect(host.resolve({ hostId, id }, live)).rejects.toMatchObject({ code: 'oa/busy' })
+  await expect(chat.send({ hostId, id }, prompt, live)).rejects.toMatchObject({ code: 'oa/busy' })
   const ref = await chat.create(options, live)
   expect(ref.id).toBe(id)
   expect((await stream.next()).value).toMatchObject({ entry: { ref, modelId: 'selected', modeId: 'selected' } })
