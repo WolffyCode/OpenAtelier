@@ -24,8 +24,6 @@ kind: "package-reference"
 
 注入 `agentSessions`，类型从 `./client/service` 引。`agents` 列出 Host 提供的 agent，`sessions` 是目录对每个会话的描述，`choices` 是每个空白对话选中的 agent。`choose(draft, choice)` 选定由谁来开始空白对话，发出第一条消息时才建会话。管页签的界面用 `showStarted` 登记，让页签改为显示这个会话。`states` 说明每个打开的会话现在的情况，`planReviews` 按批准卡打开计划用的地址给出正在等批准的计划，答过的不在里面，`configure` 让它换设置继续，`onCommand(action, run)` 执行 `/` 命令代表的动作。`setArchived` 归档或恢复会话，`refresh` 重新查找 agent，`recheck` 让 Host 只重查有问题的连接。`copyDraft(from, to)` 让另一个目录里的空白对话照这一个原样开始，并告诉调用方那个目录已知不提供哪几样。发第一条消息时才发现某个开关或人设不提供，就去掉它、说出是哪一样，用户再发一次才开始。
 
-目录条目标了 `embedded` 的 agent 自带对话，它的会话留给 DSH。
-
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
@@ -41,7 +39,7 @@ kind: "package-reference"
 
 `RowTranscript`（`transcript/transcript.ts`）把行读成 DSH 会话事件。DSH 只往日志后面追加，而一行可以原地变化，所以后续事件说不清的变化会重开窗口，编号接着被替换的窗口往下排。有内容的窗口从很大的编号开始，给之后加载的更早轮次留出位置。
 
-输入框上方的一排胶囊（`dock/PillDock.tsx`）显示任何一个对话的目标、子 agent、后台命令和待办，不管由谁来跑。目录里的对话从会话状态取（`dock/agent-pills.ts`），DSH 自己的对话从它的子 agent 目录、后台任务和 `uiGoal` 取（`dock/dsh-pills.ts`）；待办两边都用 DSH 的 `todos` 投影。改目标用 agent 自己的命令，当作用户的消息发出去；编辑回到输入框里。有请求等用户处理时不能暂停、恢复、清除：Paseo 会让 Claude 把插话当成拒绝那个请求。没有暂停的 agent 正在跑时也不能清除，它可能只把命令当成一句话。创建子 agent 的那一步（`tasks/TaskCall.tsx`）就是 DSH 的 `ToolRow`，点它打开子 agent 的对话，那里由 `tasks/TaskBar.tsx` 占输入框的位置，`tasks/TaskBrief.tsx` 在它收到的每件事上面写明是主对话交给它的；DSH 自己的子 agent 收到的事不是用户消息，由 `tasks/TaskTrigger.tsx` 画，别的起因照旧交给 DSH。`mark.tsx` 提供所用 agent 的标，DSH 把它画在正在跑的那一行和这些步骤上。
+输入框上方的一排胶囊（`dock/PillDock.tsx`）显示对话的目标、子 agent、后台命令和待办，不管由哪个 agent 来跑。这些从目录里那个会话的状态取（`dock/agent-pills.ts`），待办用 DSH 的 `todos` 投影。改目标用 agent 自己的命令，当作用户的消息发出去；编辑回到输入框里。有请求等用户处理时不能暂停、恢复、清除：Paseo 会让 Claude 把插话当成拒绝那个请求。没有暂停的 agent 正在跑时也不能清除，它可能只把命令当成一句话。创建子 agent 的那一步（`tasks/TaskCall.tsx`）就是 DSH 的 `ToolRow`，点它打开子 agent 的对话，那里由 `tasks/TaskBar.tsx` 占输入框的位置，`tasks/TaskBrief.tsx` 在它收到的每件事上面写明是主对话交给它的；DSH 自己的子 agent 收到的事不是用户消息，由 `tasks/TaskTrigger.tsx` 画，别的起因照旧交给 DSH。`mark.tsx` 提供所用 agent 的标，DSH 把它画在正在跑的那一行和这些步骤上。
 
 工具的返回按对应 DSH 视图要的形式给：命令带退出码，文件带 agent 给的行号，网页搜索带找到的页面。开头被截掉的输出会说明，被拒绝和被停止分开说。不经过模型就有回答的命令按 DSH 自己的命令来讲，agent 在回复之外的提示用本包的一种行（`notice/`）。
 

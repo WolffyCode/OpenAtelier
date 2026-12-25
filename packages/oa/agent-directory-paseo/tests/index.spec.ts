@@ -38,8 +38,8 @@ test('the provider is one agent of this installation, with every Session action 
   const { runtime, calls, state } = setup()
   const limits = { windowRows: 7, backlogLimit: 9, answerTimeoutMs: 11 }
   const provider = agentProvider(scripted, runtime, { ...limits, resources: noResources }, vi.fn())
-  const { key, instance, agentIds, presentation } = provider
-  assert.deepEqual([key, instance, agentIds, presentation], [scriptedKey, 'installation-1', [scripted.id], 'public'])
+  const { key, instance, agentIds } = provider
+  assert.deepEqual([key, instance, agentIds], [scriptedKey, 'installation-1', [scripted.id]])
   const created = await provider.create({ resources: carriesNothing, proposedId: brandString<OaSessionId>('oa-1'), input: { operationId, hostId, agentId: scripted.id, cwd: '/work/project', modeId: 'default' } }, signal)
   assert.equal(created.claimedId, 'oa-1')
   const native: NativeRef = created.native

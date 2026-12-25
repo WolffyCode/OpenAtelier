@@ -238,19 +238,6 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     return [...taken]
   }
 
-  /**
-   * Make the Session of a new conversation. The blank one used for it may be one the user left, set to more than a new
-   * one has, such as doing everything unasked: it is set back first, or another one is made.
-   */
-  private async createFresh(request: WorkspaceCreateRequest, taken: readonly SessionId[], signal: AbortSignal): Promise<SessionId> {
-    const { ids, byId } = this.ctx.sessions.list.getSnapshot()
-    const id = await request.create(taken)
-    if (byId[id]?.blank !== true) return id
-    if (await this.starting.resetBlank(conversationTargetOf(id), this.ctx.hosts.local, signal)) return id
-    if (signal.aborted) return id
-    return request.create([...new Set([...taken, ...ids.filter(known => byId[known]?.blank === true)])])
-  }
-
   private async initialize(
     request: WorkspaceCreateRequest,
     signal: AbortSignal,
@@ -299,8 +286,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   private async startSession(
     request: WorkspaceCreateRequest, signal: AbortSignal, origin: 'init' | 'picker',
   ): Promise<ChatState | undefined> {
-    const fresh = { ...request, create: (taken: readonly SessionId[]) => this.createFresh(request, taken, signal) }
-    const state = await this.initialize(fresh, signal, origin)
+    const state = await this.initialize(request, signal, origin)
     if (state !== undefined) await this.starting.settle(signal, state.target, this.ctx.hosts.local)
     return state
   }

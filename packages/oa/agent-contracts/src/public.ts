@@ -193,8 +193,6 @@ export interface AgentEntry {
   /** May be empty while loading. Render the localized loading state from availability. */
   readonly label: string
   readonly icon?: string
-  /** Its conversations are shown by the interface the agent brings. `Conversation` refuses them as `unsupported`. */
-  readonly embedded?: true
   /** The user turned it off: new Sessions are not offered it, and the ones it has go on. */
   readonly unlisted?: true
   /** The user removed it: nothing starts with it, and it is only told of for the Sessions it has, which can be read. */

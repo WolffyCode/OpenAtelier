@@ -104,7 +104,7 @@ export function AgentDock({
   const signedOutProblem = `signed-out ${String(chosen)} ${String(choice?.supplierId)}`
   const origin = useOrigins(origins => origins.get(sessionId))
   const source = useEntries(entries => origin === undefined ? undefined : entries.get(sessionOf(origin.ref)))
-  const taker = useAgents(agents => agents.find(agent => chosen === undefined ? agent.embedded === true : agent.id === chosen))
+  const taker = useAgents(agents => agents.find(agent => agent.id === chosen))
   const [isBusy, setBusy] = useState(false)
   const [, setSeen] = useState(0)
   const isWriting = input.phase === 'plain'

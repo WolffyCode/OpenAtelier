@@ -64,14 +64,6 @@ it('lists exactly the configured agents in order, and says which one nothing her
   expect(unlisted.adapter.create).not.toHaveBeenCalled()
 })
 
-it('marks an agent whose provider brings its own conversation interface', async () => {
-  await start([agent('own'), agent('remote'), agent('none')])
-  host.register(provider('own', 'embedded').adapter)
-  host.register(provider().adapter)
-  const embedded = (await catalog.list(query, live)).map(entry => [entry.id, entry.embedded])
-  expect(embedded).toEqual([['own', true], ['remote', undefined], ['none', undefined]])
-})
-
 it('keeps the Sessions of an agent that is removed or no longer served, says why, and serves them again later', async () => {
   await start([agent('remote')])
   const fake = provider()
