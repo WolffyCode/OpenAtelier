@@ -1011,6 +1011,8 @@ export interface Failure {
   readonly keyRisk?: KeyRisk
   /** What keeps the connection of the Session from being started. */
   readonly obstacle?: ConnectionObstacle
+  /** The line that signs in to the account of that connection, for the user to submit in a terminal, where that helps. */
+  readonly signIn?: string
 }
 
 /**

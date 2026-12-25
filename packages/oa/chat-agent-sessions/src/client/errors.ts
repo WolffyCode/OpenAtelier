@@ -51,7 +51,7 @@ function explainKeyRisk({ handsOn, unreadable }: KeyRisk, translate: Translate):
  */
 export function explain(error: RemoteFailure, translate: Translate): string {
   const { details } = error
-  if ('obstacle' in details) return translate(obstacleKey(details.obstacle))
+  if ('obstacle' in details) return translate(obstacleKey(details.obstacle), { command: 'signIn' in details ? details.signIn : '' })
   if ('keyRisk' in details) return explainKeyRisk(details.keyRisk, translate)
   // An agent's own reason says more than the kind of failure.
   if ('reason' in details && typeof details.reason === 'string') return details.reason

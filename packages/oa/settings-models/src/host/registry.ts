@@ -3,9 +3,9 @@ import { once } from 'node:events'
 import type { Context } from '@deepseek-ai/cordis'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { checkCommand as checkClaude } from '@openatelier/agent-claude/command-check'
-import { organizations } from '@openatelier/agent-claude/organizations'
+import { organizations, organizationSignIn } from '@openatelier/agent-claude/organizations'
 import { checkCommand as checkCodex } from '@openatelier/agent-codex/command-check'
-import { signInLine } from '@openatelier/agent-directory-paseo'
+import { commandLine, signInLine } from '@openatelier/agent-directory-paseo'
 import { issuesOf, placeIssues, RECLAUDE } from '../rules.ts'
 import type {
   AddressCheck, CliKind, CliPlace, CliSettings, EndpointInput, LaunchCheck, ModelListing, ModelsSettings, OrganizationPlace, ProviderInput,
@@ -184,7 +184,7 @@ export class CliRegistry {
     if (!await isThereToRun(line[0])) return { kind: 'not-found' }
     const { way, organization = '' } = input
     const place = way === 'organization' ? await providers.organizationAt?.(organization) : undefined
-    if (place?.kind === 'unknown' || place?.kind === 'revoked' || place?.kind === 'outdated') return { kind: place.kind }
+    if (place !== undefined && place.kind !== 'found' && place.kind !== 'unsure') return place
     const issues = (await launchIssues(input, [])).filter(({ field }) => field === 'directory')
     if (issues.length > 0) return { kind: 'refused', issues }
     if (place?.kind === 'found' && !await isSameDirectory(place.directory, directory)) return { kind: 'elsewhere' }
@@ -193,6 +193,7 @@ export class CliRegistry {
       ? await checkClaude(providerId ?? 'new', line, environment, directory) : await checkCodex(line, environment)
     if (problem === undefined) return { kind: 'runs', version }
     if (problem !== 'signed-out') return { kind: problem === 'directory-mismatch' ? 'elsewhere' : 'silent' }
+    if (way === 'organization') return { kind: 'signed-out', signIn: commandLine(organizationSignIn(line[0], organization)) }
     const signIn = { command: line[0], arguments: isClaude ? ['auth', 'login'] : ['login'], places: {} }
     return { kind: 'signed-out', signIn: signInLine(signIn, { places, command: line }) }
   }

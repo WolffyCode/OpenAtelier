@@ -154,18 +154,21 @@ export type SaveResult = { readonly kind: 'saved'; readonly id: string } | { rea
  */
 export type OrganizationPlace =
   | { readonly kind: 'found'; readonly directory: string }
-  | { readonly kind: 'unknown' | 'revoked' | 'outdated' | 'unsure' }
+  /** `signIn` is the line that signs in to it, for the user to submit in a terminal. */
+  | { readonly kind: 'unknown' | 'revoked'; readonly signIn: string }
+  | { readonly kind: 'outdated' }
+  | { readonly kind: 'unsure' }
 
 /** What came of starting a provider's command to ask it about itself. No message is sent. */
 export type LaunchCheck =
   | { readonly kind: 'runs'; readonly version: string }
   /** `signIn` is the line that signs in, for the user to submit in a terminal. */
-  | { readonly kind: 'signed-out'; readonly signIn: string }
+  | { readonly kind: 'signed-out' | 'unknown' | 'revoked'; readonly signIn: string }
   /**
    * `not-found`: there is no such command. `elsewhere`: it uses another folder. `silent`: it did not answer as the CLI does.
    * `unknown`, `revoked` and `outdated` are what reclaude says of an organization ({@link OrganizationPlace}).
    */
-  | { readonly kind: 'not-found' | 'elsewhere' | 'silent' | 'unknown' | 'revoked' | 'outdated' }
+  | { readonly kind: 'not-found' | 'elsewhere' | 'silent' | 'outdated' }
   | { readonly kind: 'refused'; readonly issues: readonly ProviderIssue[] }
 
 /** An endpoint as it is filled in, saved or not. */

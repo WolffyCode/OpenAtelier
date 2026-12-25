@@ -29,7 +29,7 @@ const messages = {
 const transient = new Set<FailureCode>(['busy', 'offline', 'timeout', 'cancelled'])
 
 /** Only the stable category and safe message travel to the client. */
-export function failure(code: FailureCode, cause?: unknown, stage?: 'configure', why: Pick<Failure, 'reason' | 'keyRisk' | 'obstacle'> = {}) {
+export function failure(code: FailureCode, cause?: unknown, stage?: 'configure', why: Pick<Failure, 'reason' | 'keyRisk' | 'obstacle' | 'signIn'> = {}) {
   const message = messages[code]
   const details = {
     code, message, retryable: stage !== undefined || transient.has(code),
@@ -52,13 +52,14 @@ export function providerFailure(error: unknown, provider: ProviderKey, operation
   if (typeof detail === 'object' && detail !== null && 'code' in detail
     && typeof detail.code === 'string' && Object.hasOwn(messages, detail.code)) {
     if (remote && (detail.code === 'conflict' || detail.code === 'storage')) report({ provider, operation, category: detail.code })
+    const signIn = 'signIn' in detail && typeof detail.signIn === 'string' ? detail.signIn : undefined
     const reason = 'reason' in detail && typeof detail.reason === 'string' ? detail.reason : undefined
     // Made by our own provider in this process.
     const keyRisk = 'keyRisk' in detail ? detail.keyRisk as KeyRisk | undefined : undefined
     const obstacle = 'obstacle' in detail ? detail.obstacle as ConnectionObstacle | undefined : undefined
     return failure(detail.code as FailureCode, error, undefined, {
       ...reason === undefined ? {} : { reason }, ...keyRisk === undefined ? {} : { keyRisk },
-      ...obstacle === undefined ? {} : { obstacle },
+      ...obstacle === undefined ? {} : { obstacle }, ...signIn === undefined ? {} : { signIn },
     })
   }
   if (signal.aborted && error instanceof Error && error.name === 'AbortError') return failure('cancelled', error)

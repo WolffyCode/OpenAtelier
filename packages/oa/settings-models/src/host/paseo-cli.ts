@@ -1,8 +1,8 @@
 /** The providers of Claude Code, Codex and reclaude, which their own plugins keep as `suppliers`, `official` and `defaultSupplier`. */
 import { userInfo } from 'node:os'
-import type { ConnectionVariable, OwnAccountConfig, PlaceConfig } from '@openatelier/agent-directory-paseo'
+import { commandLine, type ConnectionVariable, type OwnAccountConfig, type PlaceConfig } from '@openatelier/agent-directory-paseo'
 import type { SupplierConfig } from '@openatelier/agent-claude'
-import { organizationLine, organizations } from '@openatelier/agent-claude/organizations'
+import { organizationLine, organizations, organizationSignIn } from '@openatelier/agent-claude/organizations'
 import type { OrganizationConfig } from '@openatelier/agent-claude/reclaude'
 import { directoryVariable, keyVariables } from '@openatelier/agent-claude/settings-file'
 import { homeVariable } from '@openatelier/agent-codex/settings-file'
@@ -234,8 +234,10 @@ export class PaseoCliProviders implements CliProviders {
     return expanded(command)
   }
 
-  organizationAt(code: string): Promise<OrganizationPlace> {
-    return this.cli.isWithoutAccount ? organizations.look(this.command, code) : Promise.resolve({ kind: 'unsure' })
+  async organizationAt(code: string): Promise<OrganizationPlace> {
+    const answer = this.cli.isWithoutAccount ? await organizations.look(this.command, code) : { kind: 'unsure' as const }
+    if (answer.kind !== 'unknown' && answer.kind !== 'revoked') return answer
+    return { kind: answer.kind, signIn: commandLine(organizationSignIn(this.command, code)) }
   }
 
   /** Where an organization is: what is written may be another folder by now, as reclaude goes by its own. */

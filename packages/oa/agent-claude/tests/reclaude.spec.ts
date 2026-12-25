@@ -51,6 +51,7 @@ test('each organization is started by its code, and all of them follow the one c
   assert.deepEqual(agent.suppliers.map(supplier => supplier.command), [lineOf('code-one'), lineOf('code-two'), undefined])
   assert.deepEqual([placeOf(agent), placeOf(agent, 1)], [join(home, '.rec/claude/accounts/org-code-one/config'), join(home, '.rec/claude/accounts/dev-2/config')])
   assert.deepEqual(await agent.suppliers[1]?.check?.({}), { version: '2.1.360' })
+  assert.deepEqual(agent.suppliers[1]?.signIn, [command, 'login', '--org', 'code-two'])
   // Nothing was started without an organization, and nothing was asked of the account but where it is.
   assert.deepEqual(calls().filter(call => !/^--org code-\w+ cli |^status --check --json$/u.test(call)), [])
   const elsewhere = join(home, 'elsewhere')
@@ -86,7 +87,9 @@ test('an organization that is not there, or may no longer be used, tells why and
   assert.deepEqual(await Promise.all(agent.suppliers.map(async supplier => supplier.check?.({}))), [
     { problem: 'organization-revoked' }, { problem: 'organization-unknown' },
   ])
-  assert.deepEqual(await agent.suppliers[0]?.refusalIn?.(home), { obstacle: 'organization-revoked' })
+  assert.deepEqual(await agent.suppliers[0]?.refusalIn?.(home), {
+    obstacle: 'organization-revoked', signIn: `${command} login --org code-out`,
+  })
   // Its conversations are still read where they are.
   assert.equal(placeOf(agent), join(home, '.rec/claude/accounts/dev-1/config'))
   assert.deepEqual([...new Set(calls())], ['status --check --json'])
@@ -94,6 +97,7 @@ test('an organization that is not there, or may no longer be used, tells why and
   old.explains('Usage: reclaude [options]')
   const { agent: outdated } = running({ suppliers: [organization('one', old.keeps('org-code-one', 'code-one'))], place: { command: old.command } })
   assert.deepEqual(await outdated.suppliers[0]?.check?.({}), { problem: 'command-outdated' })
+  assert.deepEqual(await outdated.suppliers[0]?.refusalIn?.(home), { obstacle: 'command-outdated' })
 })
 
 test('an organization that is not said to be anywhere is tried in the folder that is written', { timeout: 40_000 }, async () => {

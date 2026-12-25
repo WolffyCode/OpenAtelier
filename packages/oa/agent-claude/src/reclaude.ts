@@ -11,12 +11,12 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import z from '@deepseek-ai/schemastery'
 import type { AgentId, ConnectionObstacle, ModelEntry } from '@openatelier/agent-contracts/public'
 import {
-  configured, type ConnectionConfig, connectionFields, Connections, type ConnectionsConfig, connectionsFields,
+  commandLine, configured, type ConnectionConfig, connectionFields, Connections, type ConnectionsConfig, connectionsFields,
   type ConnectionWay, expandedPath, type KeyStore, type PaseoAgents, type PlaceConfig,
 } from '@openatelier/agent-directory-paseo'
 import { claudeCode } from './agent.ts'
 import { listModels } from './command-list.ts'
-import { type OrganizationAnswer, organizationLine, organizations } from './organizations.ts'
+import { type OrganizationAnswer, organizationLine, organizations, organizationSignIn } from './organizations.ts'
 import { claudeFiles } from './settings-files.ts'
 import { byCommand, type Launched } from './suppliers.ts'
 
@@ -121,8 +121,9 @@ export function organizationsOf(
       // What spoke against it may have been put right since.
       return before?.kind === 'found' ? before : organizations.look(command, code)
     }
+    const signIn = organizationSignIn(command, code)
     return {
-      ...way,
+      ...way, signIn,
       check: async (shared) => {
         const { kind } = await organizations.look(command, code)
         const problem = obstacles[kind]
@@ -134,7 +135,8 @@ export function organizationsOf(
       refusalIn: async (directory) => {
         const answer = await placeNow()
         const obstacle = obstacles[answer.kind]
-        if (obstacle !== undefined) return { obstacle }
+        if (obstacle === 'command-outdated') return { obstacle }
+        if (obstacle !== undefined) return { obstacle, signIn: commandLine(signIn) }
         const isElsewhere = answer.kind === 'found' && expandedPath(answer.directory) !== expandedPath(configDirectory)
         // Only until the connection is made anew: this one would have the conversation looked for in the wrong place.
         return isElsewhere ? { obstacle: 'organization-moved' } : way.refusalIn?.(directory)

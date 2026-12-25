@@ -1105,6 +1105,7 @@ export interface Failure {
     readonly reason?: string;
     readonly keyRisk?: KeyRisk;
     readonly obstacle?: ConnectionObstacle;
+    readonly signIn?: string;
 }
 export interface KeyRisk {
     readonly handsOn: readonly {

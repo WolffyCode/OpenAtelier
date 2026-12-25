@@ -32,8 +32,10 @@ const agent = (more: Partial<AgentEntry> = {}): AgentEntry => ({
   inputs: { prompt: {}, mcp: {}, plugins: [] }, ...more,
 } as never)
 
-type Unfound = Exclude<OrganizationPlace['kind'], 'found'>
-const isUnfound = (code: string): code is Unfound => ['unknown', 'revoked', 'outdated', 'unsure'].includes(code)
+const signIn = 'reclaude login --org CODE'
+const unfound: Readonly<Record<string, OrganizationPlace>> = {
+  unknown: { kind: 'unknown', signIn }, revoked: { kind: 'revoked', signIn }, outdated: { kind: 'outdated' }, unsure: { kind: 'unsure' },
+}
 
 async function openPages(clis: readonly CliSettings[] = [codex, claude()], agents: readonly AgentEntry[] = [agent()]) {
   Element.prototype.scrollIntoView = vi.fn()
@@ -53,7 +55,7 @@ async function openPages(clis: readonly CliSettings[] = [codex, claude()], agent
     checkLaunch: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: LaunchCheck }> => Promise.resolve({ ok: true, value: { kind: 'runs', version: '2.1.360' } })),
     // The code says what comes of it.
     findOrganization: vi.fn(async (_host: string, _cli: string, code: string): Promise<{ ok: true; value: OrganizationPlace }> => ({
-      ok: true, value: isUnfound(code) ? { kind: code } : { kind: 'found', directory: `~/kept/${code}` },
+      ok: true, value: unfound[code] ?? { kind: 'found', directory: `~/kept/${code}` },
     })),
     listModels: vi.fn((..._asked: unknown[]) => Promise.resolve({ ok: true as const, value: { ids: ['glm-5.4', 'glm-new'] } })),
     removeProvider: vi.fn(done), order: vi.fn(done), turn: vi.fn(done), setDefault: vi.fn(done),
@@ -532,7 +534,7 @@ it('says why an organization has no folder, and leaves it to the user to fill on
   const { show, save } = await openPages([reclaude()], [launcher])
   show('models.reclaude.new')
   const said = [
-    ['unknown', /has no such organization/u], ['revoked', /no longer use this organization/u], ['outdated', /too old/u], ['unsure', /Fill in the path yourself/u],
+    ['unknown', /has no such organization.*run reclaude login --org CODE/u], ['revoked', /Run reclaude login --org CODE/u], ['outdated', /too old/u], ['unsure', /Fill in the path yourself/u],
   ] as const
   for (const [code, words] of said) {
     type('Organization code', code)

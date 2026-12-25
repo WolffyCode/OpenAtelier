@@ -16,7 +16,7 @@ folder=$(cat "$HOME/folders/$2" 2>/dev/null) || exit 1
 shift 3
 case "$*" in
   --version) echo '2.1.360 (Claude Code)' ;;
-  'auth status') echo "{\\"loggedIn\\": true, \\"configDirectory\\": \\"$folder\\"}" ;;
+  'auth status') if [ -f "$HOME/signed-out" ]; then echo '{"loggedIn": false}'; exit 1; fi; echo "{\\"loggedIn\\": true, \\"configDirectory\\": \\"$folder\\"}" ;;
   *stream-json*) read -r line; cat "$HOME/models" ;;
 esac
 `
@@ -46,6 +46,8 @@ export interface FakeReclaude {
   readonly keeps: (name: string, code: string) => string
   /** It does not answer any more when it is asked for its organizations. */
   readonly hang: () => void
+  /** Nobody is signed in to its organizations from now on. */
+  readonly signsOut: () => void
   /** @param text - what it prints of its use. */
   readonly explains: (text: string) => void
 }
@@ -81,6 +83,7 @@ export function fakeReclaude(): FakeReclaude {
       return `~/${directory}`
     },
     hang: () => { write('slow', '') },
+    signsOut: () => { write('signed-out', '') },
     explains: (text) => { write('help', text) },
   }
 }

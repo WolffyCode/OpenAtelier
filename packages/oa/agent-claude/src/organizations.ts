@@ -24,7 +24,9 @@ const freshMs = 5_000
  */
 export type OrganizationAnswer =
   | { readonly kind: 'found'; readonly directory: string }
-  | { readonly kind: 'unknown' | 'revoked' | 'outdated' | 'unsure' }
+  | { readonly kind: 'unknown' }
+  | { readonly kind: 'revoked' }
+  | { readonly kind: 'outdated' | 'unsure' }
 
 /**
  * Write how reclaude is started on an organization; what follows goes to Claude Code as it is.
@@ -34,6 +36,17 @@ export type OrganizationAnswer =
  */
 export function organizationLine(command: string, code: string): readonly [string, ...string[]] {
   return [command, '--org', code, 'cli']
+}
+
+/**
+ * Write how an organization is signed in to, the first time as well as again. That is reclaude's own to do: Claude Code's
+ * `auth login` would sign in to an account beside it.
+ * @param command - the command, a path or its name.
+ * @param code - the organization's code.
+ * @returns the command with its arguments.
+ */
+export function organizationSignIn(command: string, code: string): readonly [string, ...string[]] {
+  return [command, 'login', '--org', code]
 }
 
 /** @param command The command.

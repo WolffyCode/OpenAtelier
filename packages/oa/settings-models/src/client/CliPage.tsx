@@ -39,7 +39,7 @@ function troubleOf({ agent }: ShownCli, { id, key, way, address }: ProviderSetti
     case 'command-failed': return { word: 'commandFailed', isBad: true }
     case 'directory-mismatch': return { word: 'otherDirectory', isBad: true }
     case 'organization-unknown': return { word: 'organizationUnknown', isBad: true }
-    case 'organization-revoked': return { word: 'organizationRevoked', isBad: true }
+    case 'organization-revoked': return { word: 'organizationRevoked', isBad: true, ...entry.signIn === undefined ? {} : { signIn: entry.signIn } }
     case 'command-outdated': return { word: 'commandOutdated', isBad: true }
     default: return undefined
   }

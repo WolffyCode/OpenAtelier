@@ -88,6 +88,14 @@ function quoted(word: string): string {
   return !word.startsWith('=') && /^[\w%+,./:=@-]+$/u.test(word) ? word : `'${word.replaceAll("'", String.raw`'\''`)}'`
 }
 
+/** Write a command for a terminal.
+ * @param words The command and its arguments.
+ * @returns The line, which a shell takes apart into the same words.
+ */
+export function commandLine(words: readonly string[]): string {
+  return words.map(quoted).join(' ')
+}
+
 /** Write the line a user signs in with.
  * @param signIn How the agent's accounts are signed in to.
  * @param supplier A connection with a command of its own, or undefined for the agent's own account.
@@ -97,7 +105,7 @@ export function signInLine(signIn: SignIn, supplier?: Pick<PaseoSupplier, 'place
   const places = Object.entries(supplier?.places ?? signIn.places)
   const unset = places.flatMap(([name, value]) => value === undefined ? ['-u', name] : [])
   const set = places.flatMap(([name, value]) => value === undefined ? [] : [`${name}=${value}`])
-  return ['env', ...unset, ...set, ...supplier?.command ?? [signIn.command], ...signIn.arguments].map(quoted).join(' ')
+  return commandLine(['env', ...unset, ...set, ...supplier?.command ?? [signIn.command], ...signIn.arguments])
 }
 
 /** What was found out that leaves open which account a command would sign in to. */
@@ -138,6 +146,8 @@ export function supplierEntries(
     const { version, personas, problem } = found
     // env reads a command containing '=' as another assignment, even when the shell quotes it.
     const isCertain = command !== undefined && !command[0].includes('=') && !uncertain.has(problem)
+    const ownLine = supplier.signIn === undefined || problem === 'command-outdated' ? undefined : commandLine(supplier.signIn)
+    const line = ownLine ?? (agent.signIn === undefined || !isCertain ? undefined : signInLine(agent.signIn, supplier))
     entries.push({
       id, label, official: false, ...standingOf(supplier, found), ...(isUnlisted ? { unlisted: true } : {}),
       models: offered.map((model) => {
@@ -150,7 +160,7 @@ export function supplierEntries(
       }),
       ...(version === undefined ? {} : { version }), ...(personas === undefined ? {} : { personas }),
       ...(defaultModelId === undefined ? {} : { defaultModelId }),
-      ...(agent.signIn === undefined || !isCertain ? {} : { signIn: signInLine(agent.signIn, supplier) }),
+      ...(line === undefined ? {} : { signIn: line }),
     })
   }
   return entries.toSpliced(ownAccount?.position ?? 0, 0, ...own)

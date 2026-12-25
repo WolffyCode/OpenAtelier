@@ -230,7 +230,7 @@ it('adds organizations to reclaude: the folder reclaude has each in, no key, no 
   const place = { command }
   const host = openHost({ reclaude: { place } })
   expect(await host.registry.findOrganization(RECLAUDE, 'CODE')).toEqual({ kind: 'found', directory })
-  expect(await host.registry.findOrganization(RECLAUDE, 'NONE')).toEqual({ kind: 'unknown' })
+  expect(await host.registry.findOrganization(RECLAUDE, 'NONE')).toEqual({ kind: 'unknown', signIn: `${command} login --org NONE` })
   await expect(host.registry.findOrganization('codex', 'CODE')).resolves.toEqual({ kind: 'unsure' })
   // Whatever was typed, it is kept where reclaude goes by.
   mkdirSync(join(home, 'mine'))
@@ -269,16 +269,21 @@ it('shows an organization in the folder reclaude has it in by now', { timeout: 4
 })
 
 it('sees whether an organization works, and tells why not before anything is started on it', { timeout: 40_000 }, async () => {
-  const { home, command, has, keeps, calls, explains } = fakeReclaude()
+  const { home, command, has, keeps, calls, explains, signsOut } = fakeReclaude()
   has([{ org_id: 'CODE', device_id: 'dev-1' }, { org_id: 'OUT', device_id: 'dev-2', revoked: true }])
   const directory = keeps('org-CODE', 'CODE')
   keeps('dev-2', 'OUT')
   const host = openHost({ reclaude: { place: { command } } })
   const check = (organization: string, at = directory) => host.registry.checkLaunch(RECLAUDE, undefined, input({ way: 'organization', organization, directory: at }))
-  expect([await check('OUT'), await check('NONE'), await check('CODE', home)]).toEqual([{ kind: 'revoked' }, { kind: 'unknown' }, { kind: 'elsewhere' }])
+  expect([await check('OUT'), await check('NONE'), await check('CODE', home)]).toEqual([
+    { kind: 'revoked', signIn: `${command} login --org OUT` }, { kind: 'unknown', signIn: `${command} login --org NONE` }, { kind: 'elsewhere' },
+  ])
   expect(calls().filter(call => !call.startsWith('status'))).toEqual([])
   expect(await check('CODE')).toEqual({ kind: 'runs', version: '2.1.360' })
   expect(calls().filter(call => !call.startsWith('status')).toSorted()).toEqual(['--org CODE cli --version', '--org CODE cli auth status'])
+  // It is reclaude that signs in to an organization, not Claude Code under it.
+  signsOut()
+  expect(await check('CODE')).toEqual({ kind: 'signed-out', signIn: `${command} login --org CODE` })
   has(undefined)
   explains('Usage: reclaude [options]')
   const again = join(home, 'again')

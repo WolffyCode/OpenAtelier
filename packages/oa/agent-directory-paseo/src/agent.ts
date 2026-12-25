@@ -104,6 +104,8 @@ export interface PaseoSupplier {
   environment(modelId?: string): Promise<Readonly<Record<string, string>> | undefined>
   /** The command it starts in place of the agent's, with arguments that go first. It has a sign-in of its own. */
   readonly command?: readonly [string, ...string[]]
+  /** The whole command that signs in to its account, where that is not `command` with the agent's own arguments. */
+  readonly signIn?: readonly [string, ...string[]]
   /**
    * @param shared Variables of the agent's place, which its Sessions start with as well.
    * @returns What its own command says of itself. Present with `command`.
@@ -125,7 +127,8 @@ export interface PaseoSupplier {
    * keeps the connection from being started, or another reason in words for the user. Undefined when nothing speaks against it.
    */
   refusalIn?(directory: string): Promise<
-    { readonly reason: string } | { readonly keyRisk: KeyRisk } | { readonly obstacle: ConnectionObstacle } | undefined
+    { readonly reason: string } | { readonly keyRisk: KeyRisk }
+    | { readonly obstacle: ConnectionObstacle; readonly signIn?: string } | undefined
   >
 }
 

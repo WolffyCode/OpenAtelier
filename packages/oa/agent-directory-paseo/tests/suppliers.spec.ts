@@ -240,6 +240,9 @@ test('the line that signs in reaches the very account a connection runs on, and 
     linesOf({ ...agent, suppliers: [{ ...launcher, command }] })[1]?.[1]
   assert.equal(withCommand(['/opt/a=b/agent']), undefined)
   assert.equal(withCommand(['agent', '=login']), "env 'AGENT_HOME=/Users/me/second home' agent '=login' auth login")
+  // A launcher that signs in by itself says how, whatever is wrong with what it starts.
+  const byItself = { ...agent, suppliers: [{ ...launcher, signIn: ['launch', 'login', '--org', '7 b'] as const }] }
+  assert.deepEqual(linesOf(byItself, 'command-failed')[1], ['second', "launch login --org '7 b'"])
   const placed = { ...agent, suppliers: [], signIn: { command: 'agent', arguments: ['login'], places: { AGENT_HOME: '/srv/agent' } } }
   assert.deepEqual(linesOf(placed), [['official', 'env AGENT_HOME=/srv/agent agent login']])
   assert.deepEqual(linesOf({ ...scripted, suppliers: agent.suppliers }), [['official', undefined], ['relay', undefined], ['second', undefined]])

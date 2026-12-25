@@ -11,7 +11,7 @@ import { OwnAccountSchema, PlaceSchema } from './connections.ts'
 import { agentProvider } from './provider.ts'
 
 export { configured, connectionFields, Connections, isOnThisMachine, expandedPath, misconfigured, variablesOf } from './connections.ts'
-export { officialSupplier, signInLine } from './suppliers.ts'
+export { officialSupplier, commandLine, signInLine } from './suppliers.ts'
 export { askCommand, type Question } from './bounded-command.ts'
 export { LaunchSchema, ownCommand, type SupplierLaunch } from './own-command.ts'
 export { type CallFormat, compressedSuffix, isMissing, type LineFinding, readCalls } from './call-log.ts'
