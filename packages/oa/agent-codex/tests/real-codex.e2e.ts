@@ -22,7 +22,7 @@ it.skipIf(!isEnabled)('chats with the real codex command: approve, refuse, stop,
   const key = `fake-${randomBytes(8).toString('hex')}`
   const fake = await fakeResponses([key])
   onTestFinished(() => fake.close())
-  const { page, stopHost, startHost } = await openCanvas('script', 'dark', [], (sandbox) => {
+  const { page, stopHost, startHost } = await openCanvas('own', 'dark', [], (sandbox) => {
     const offline = useOfflineCodex(sandbox, command!, fake.port, key)
     // Registered before the Host starts, so it runs after the Host stopped.
     onTestFinished(() => offline.stopDaemon())

@@ -22,7 +22,7 @@ async function openBroken() {
   const fake = await fakeAnthropic(key)
   onTestFinished(() => fake.close())
   const files = { broken: '', log: '' }
-  const { page } = await openCanvas('script', 'dark', [], (prepared) => {
+  const { page } = await openCanvas('own', 'dark', [], (prepared) => {
     const directory = join(prepared.home, 'launcher')
     const configDirectory = join(directory, 'config')
     mkdirSync(configDirectory, { recursive: true, mode: 0o700 })

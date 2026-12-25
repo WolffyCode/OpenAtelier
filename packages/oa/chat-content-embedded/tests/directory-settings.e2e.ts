@@ -7,27 +7,16 @@ import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
-  addSecondCard, cards, chooseFolder, editor, newChat, openCanvas, pickHeld, promptsOf, reply, sessionShown,
+  addSecondCard, cards, chooseFolder, editor, newChat, NO_PROJECT_FOLDER, openCanvas, pickHeld, promptsOf, reply, sessionShown,
 } from '../../canvas/tests/support/composition-window.ts'
 
 /** The product's directory listing the scripted agent in place of the installed ones. */
 const directory = { id: 'oa-agent-directory', config: { agents: [
-  { id: 'builtin:deepseek', label: 'Own' }, { id: 'fixture-agent', label: 'Fixture' },
+  { id: 'fixture-agent', label: 'Fixture' },
 ] } }
 const scriptedAgent = join(import.meta.dirname, '../../chat-agent-sessions/tests/support/scripted-agent.mjs')
 /** How long a setting the Host says it took is waited for. */
 const SETTING_MS = 15_000
-
-/** The command lines the window runs from now on, each as its Session and the line, noted once the Host answered. */
-function commandsOf(page: Page) {
-  const lines: { session: string; line: string }[] = []
-  page.on('response', (response) => {
-    if (!response.url().endsWith('/api/commands/execute')) return
-    const { payload } = response.request().postDataJSON() as { payload: { args: { agentId: string; line: string } } }
-    lines.push({ session: payload.args.agentId, line: payload.args.line.trim() })
-  })
-  return lines
-}
 
 async function setMode(page: Page, card: Locator, name: string) {
   await card.locator('[data-mode]').click()
@@ -45,7 +34,7 @@ async function send(page: Page, card: Locator, text: string) {
 
 /** A window with a new conversation left to the scripted agent. */
 async function agentDraft(agent: object = {}) {
-  const window = await openCanvas('script', 'dark', [directory, { id: 'fixture-scripted-agent', name: scriptedAgent, config: agent }])
+  const window = await openCanvas('own', 'dark', [directory, { id: 'fixture-scripted-agent', name: scriptedAgent, config: agent }])
   const { page } = window
   await newChat(page)
   const card = page.locator(cards).last()
@@ -58,7 +47,7 @@ async function agentDraft(agent: object = {}) {
 }
 
 it('lists the official account next to the others and remembers the explicit choice', async () => {
-  const { page } = await openCanvas('script', 'dark', [directory, {
+  const { page } = await openCanvas('own', 'dark', [directory, {
     id: 'fixture-scripted-agent', name: scriptedAgent, config: { connected: true, tunable: true, models: 10 },
   }])
   await newChat(page)
@@ -84,33 +73,36 @@ it('lists the official account next to the others and remembers the explicit cho
   await card.getByRole('dialog').waitFor({ state: 'hidden' })
 })
 
-it('stays read-only and planning in the directory picked', async () => {
+/** What the conversations the window starts from now on are made with. */
+function startedBy(page: Page) {
+  const started: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/oaConversation/create')) started.push(JSON.stringify(request.postDataJSON()))
+  })
+  return started
+}
+
+it('goes on asking and planning in the directory picked', async () => {
   const { page, sandbox } = await openCanvas()
   await newChat(page)
   const card = page.locator(cards)
-  await setMode(page, card, 'Read Only')
-  const commands = commandsOf(page)
+  await setMode(page, card, 'Always ask')
   await card.getByRole('button', { name: 'Attachments' }).click()
   await card.getByRole('menuitemcheckbox', { name: 'Plan mode' }).click()
-  await expect.poll(() => commands.map(({ line }) => line)).toEqual(['/plan'])
   const planning = card.getByRole('button', { name: /Plan mode/i })
   await planning.waitFor()
   const { isReplaced, release } = await pickHeld(page, sandbox.home)
-  const prompts = promptsOf(page)
-  // Set on the new conversation already, though no tab shows it yet.
-  const carried = commands.slice(1)
-  expect(carried.map(({ line }) => line)).toEqual(['/plan', '/permission read-only'])
   expect(await planning.isDisabled()).toBe(true)
   release()
   await expect.poll(isReplaced).toBe(true)
-  expect(await modeOf(card)).toContain('Read Only')
+  expect(await modeOf(card)).toContain('Always ask')
   await planning.waitFor()
+  const [prompts, started] = [promptsOf(page), startedBy(page)]
   await send(page, card, 'look around')
   await page.locator('p').filter({ hasText: reply }).waitFor()
-  const session = await sessionShown(page)
-  expect(prompts).toEqual([{ session, text: 'look around' }])
-  expect(new Set(carried.map(each => each.session))).toEqual(new Set([session]))
-  expect(await modeOf(card)).toContain('Read Only')
+  expect(prompts).toEqual([{ folder: 'Picked folder', text: 'look around' }])
+  for (const part of ['"modeId":"ask"', '"configId":"plan_mode","value":true']) expect(started[0]).toContain(part)
+  expect(await modeOf(card)).toContain('Always ask')
 })
 
 it('starts the agent chosen before, set as it was, in the directory picked', async () => {
@@ -120,11 +112,7 @@ it('starts the agent chosen before, set as it was, in the directory picked', asy
   const planning = card.locator('[data-planning]')
   await expect.poll(() => planning.count()).toBe(1)
   const { isReplaced, release } = await pickHeld(page, sandbox.home)
-  const prompts = promptsOf(page)
-  const started: unknown[] = []
-  page.on('request', (request) => {
-    if (request.url().endsWith('/api/oaConversation/create')) started.push(request.postDataJSON())
-  })
+  const started = startedBy(page)
   expect(await planning.isDisabled()).toBe(true)
   release()
   await expect.poll(isReplaced).toBe(true)
@@ -134,64 +122,31 @@ it('starts the agent chosen before, set as it was, in the directory picked', asy
   await send(page, card, 'edit the note')
   await card.getByText('The note now says card.').waitFor()
   expect(started).toHaveLength(1)
-  expect(JSON.stringify(started[0])).toMatch(/Picked folder/u)
+  expect(started[0]).toMatch(/Picked folder/u)
   for (const part of ['"agentId":"fixture-agent"', '"modelId":"small"', '"modeId":"edits"', '"configId":"plan_mode","value":true']) {
-    expect(JSON.stringify(started[0])).toContain(part)
+    expect(started[0]).toContain(part)
   }
-  // The built-in one was sent nothing.
-  expect(prompts).toEqual([])
 })
 
-it('changes nothing when the mode cannot be taken along, and says which setting it was', { timeout: 60_000 }, async () => {
-  const { page, sandbox } = await openCanvas()
-  await newChat(page)
-  const card = page.locator(cards)
-  await setMode(page, card, 'Read Only')
+it('changes nothing when a switch cannot be taken along, and says which it was', { timeout: 60_000 }, async () => {
+  const { page, card, sandbox } = await agentDraft({ tunable: true, plainFolder: 'Picked folder' })
+  await card.locator('[data-model-picker]').click()
+  await card.locator('[data-agent-switches]').click()
+  const quick = card.getByRole('dialog', { name: 'Advanced' }).getByRole('switch', { name: 'Fast mode' })
+  await quick.click()
+  await expect.poll(() => quick.getAttribute('aria-checked')).toBe('true')
+  await page.keyboard.press('Escape')
   const left = await sessionShown(page)
-  // The Host takes the command and has no such mode, so nothing changes.
-  const asked = Promise.withResolvers<undefined>()
-  await page.route('**/api/commands/execute', async (route) => {
-    asked.resolve(undefined)
-    await route.continue({ postData: (route.request().postData() ?? '').replace('/permission read-only', '/permission no-such-mode') })
-  })
   mkdirSync(join(sandbox.home, 'Picked folder'))
-  await chooseFolder(page, join(sandbox.home, 'Picked folder'))
-  await asked.promise
-  await card.getByText('“Access mode” could not be taken to the new directory').waitFor({ timeout: SETTING_MS })
+  await chooseFolder(page, join(sandbox.home, 'Picked folder'), card)
+  await card.getByText('“Fast mode” could not be taken to the new directory').waitFor({ timeout: SETTING_MS })
   expect(await sessionShown(page)).toBe(left)
-  expect(await modeOf(card)).toContain('Read Only')
   await expect.poll(() => card.getByRole('button', { name: 'Choose a project' }).isEnabled()).toBe(true)
   // The conversation goes on as before.
   const prompts = promptsOf(page)
-  await send(page, card, 'look around')
-  await page.locator('p').filter({ hasText: reply }).waitFor()
-  expect(prompts).toEqual([{ session: left, text: 'look around' }])
-})
-
-it.each(['the toolbar', 'a command line'])('changes no directory until a setting made by %s is answered', async (by) => {
-  const { page } = await openCanvas()
-  await newChat(page)
-  const card = page.locator(cards)
-  const directory = card.locator('button[title="Directory"]')
-  const [asked, answer] = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()]
-  await page.route('**/api/commands/execute', async (route) => {
-    const response = await route.fetch()
-    asked.resolve(undefined)
-    await answer.promise
-    await route.fulfill({ response })
-  })
-  expect(await directory.isEnabled()).toBe(true)
-  if (by === 'the toolbar') {
-    await card.locator('[data-mode]').click()
-    await page.getByRole('menuitem', { name: 'Read Only' }).click()
-  } else {
-    await send(page, card, '/plan')
-    await page.keyboard.press('Enter')
-  }
-  await asked.promise
-  await expect.poll(() => directory.isDisabled()).toBe(true)
-  answer.resolve(undefined)
-  await expect.poll(() => directory.isEnabled()).toBe(true)
+  await send(page, card, 'edit the note')
+  await card.getByText('The note now says card.').waitFor()
+  expect(prompts).toEqual([{ folder: NO_PROJECT_FOLDER, text: 'edit the note' }])
 })
 
 it('starts the agent in the directory picked without asking about it', async () => {
@@ -203,17 +158,17 @@ it('starts the agent in the directory picked without asking about it', async () 
   await card.getByText('The note now says card.').waitFor()
 })
 
-it('starts a new conversation with Full access, also on a blank one left read-only, and asks before going back to it', async () => {
+it('starts a new conversation with Full access, also on a blank one left asking, and asks before going back to it', async () => {
   const { page, sandbox } = await openCanvas()
   await newChat(page)
   const { first, second } = await addSecondCard(page)
   expect(await modeOf(second)).toMatch(/full access/iu)
-  await setMode(page, second, 'Read Only')
+  await setMode(page, second, 'Always ask')
   const left = await sessionShown(page)
   mkdirSync(join(sandbox.home, 'Picked folder'))
   await chooseFolder(page, join(sandbox.home, 'Picked folder'), second)
   await expect.poll(() => sessionShown(page)).not.toBe(left)
-  await expect.poll(() => modeOf(second)).toContain('Read Only')
+  await expect.poll(() => modeOf(second)).toContain('Always ask')
   const known = await page.locator(cards).evaluateAll(all => all.map(card => card.getAttribute('data-oa-card')))
   // A new one goes to the directory of the conversation the user is in: the one left.
   await first.locator(editor).click()
@@ -222,9 +177,9 @@ it('starts a new conversation with Full access, also on a blank one left read-on
   await third.locator('[data-mode]').waitFor()
   expect(await sessionShown(page)).toBe(left)
   expect(await modeOf(third)).toMatch(/full access/iu)
-  await setMode(page, third, 'Workspace Write')
+  await setMode(page, third, 'Don’t ask inside the workspace')
   await third.locator('[data-mode]').click()
   await page.getByRole('menuitem', { name: /full access/iu }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click()
-  expect(await modeOf(third)).toContain('Workspace Write')
+  expect(await modeOf(third)).toContain('Don’t ask inside the workspace')
 })

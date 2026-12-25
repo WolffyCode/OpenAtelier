@@ -17,7 +17,7 @@ const findKey = 'Meta+Alt+KeyF'
 const support = join(import.meta.dirname, 'support')
 /** The product's directory listing the scripted agent in place of the installed ones. */
 const directory = { id: 'oa-agent-directory', config: { agents: [
-  { id: 'builtin:deepseek', label: 'Own' }, { id: 'fixture-agent', label: 'Fixture', icon: 'claude' },
+  { id: 'fixture-agent', label: 'Fixture', icon: 'claude' },
 ] } }
 
 type Page = Awaited<ReturnType<typeof openCanvas>>['page']
@@ -75,7 +75,7 @@ function shownWhole(part: Locator): Promise<boolean> {
 
 /** A window with a new conversation left to the scripted agent. */
 async function agentDraft(agent: object = {}) {
-  const window = await openCanvas('script', 'dark', [
+  const window = await openCanvas('own', 'dark', [
     directory, { id: 'fixture-scripted-agent', name: join(support, 'scripted-agent.mjs'), config: agent },
   ])
   const { page } = window

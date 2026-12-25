@@ -1,7 +1,7 @@
 /** Offline web-profile fixture for headless canvas tests. */
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -14,7 +14,6 @@ const loopback = '127.0.0.1'
 const fixtureRoot = import.meta.dirname
 const startupTimeoutMs = 60_000
 const shutdownTimeoutMs = 10_000
-const modelKey = 'canvas-fixture-key'
 const webAnnouncement = 'dsh web: '
 const deploymentPatch = 'openatelier.patch.yml'
 /** Nobody installs an agent's command here, as they do beside Node or in a folder of their own. */
@@ -132,33 +131,9 @@ function launch(sandbox: Sandbox, args: string[], readyUrl: (line: string) => st
   }
 }
 
-/** Start the keyed Messages endpoint independently of the Host so request counts span restarts.
- * @param sandbox - Temporary directories owned by the test.
- * @returns Local provider URL, synthetic credential, HTTP outcomes and teardown.
- */
-export async function startKeyedModel(sandbox: Sandbox) {
-  const model = launch(sandbox, [
-    '--import', 'tsx', '--import', join(fixtureRoot, 'mock-audit.mjs'), 'packages/test-support/llm-mock-server/src/bin.ts',
-    '--host', loopback, '--port', '0', '--api-key', modelKey, '--sequence', 'success', '--repeat-last',
-  ], (line) => {
-    const event = JSON.parse(line) as { type: string; baseURL?: string }
-    if (event.type === 'ready') return event.baseURL
-    return undefined
-  })
-  const baseURL = await model.url
-  const report = join(sandbox.home, 'model-requests.jsonl')
-  return {
-    baseURL, key: modelKey, stop: model.stop,
-    requests() {
-      if (!existsSync(report)) return []
-      return readFileSync(report, 'utf8').trim().split('\n').map(line => JSON.parse(line) as { path: string; status: number })
-    },
-  }
-}
-
 /** Launch the source Web profile using only the local fixture endpoints.
  * @param sandbox - Temporary directories retained across restarts.
- * @param options - Probe overlay and optional keyed model. Omission selects fixed replies.
+ * @param options - Probe overlay, and what goes under it.
  * @returns Login URL, a crash of the Host, and a teardown that validates the complete network record.
  */
 export async function startCanvasWeb(sandbox: Sandbox, options: {
@@ -167,27 +142,16 @@ export async function startCanvasWeb(sandbox: Sandbox, options: {
   probe?: string
   /** Further patches, applied before the probe. */
   overlays?: readonly string[]
-  scripted?: boolean
-  model?: Awaited<ReturnType<typeof startKeyedModel>>
 }) {
-  const { model, probe } = options
-  const env = { ...sandbox.env }
-  if (model) {
-    const endpoint = new URL(model.baseURL)
-    assert.equal(endpoint.hostname, loopback)
-    assert.equal(endpoint.pathname, '/v1')
-    env.OA_TEST_MESSAGES_URL = model.baseURL
-  }
-  const fixture = options.scripted ? 'scripted-model.patch.yml' : 'fixed-model.patch.yml'
+  const { env } = sandbox
   const patches = [
     // What the markets list is on the network, which no test may reach.
     join(fixtureRoot, 'no-market.patch.yml'),
     ...(options.overlays ?? []),
-    ...(probe ? [probe] : []),
-    join(fixtureRoot, model ? 'keyed-model.patch.yml' : fixture),
+    ...(options.probe ? [options.probe] : []),
   ]
   const network = new SmokeChannel(sandbox.home, env)
-  const host = launch({ home: sandbox.home, env }, [
+  const host = launch(sandbox, [
     '--import', 'tsx/esm', '--import', resolve('apps/desktop/scripts/smoke-network.mjs'),
     'packages/oa/web-host/start.ts', '--profile', 'web',
     ...patches.flatMap(path => ['--patch', resolve(path)]),
@@ -196,7 +160,7 @@ export async function startCanvasWeb(sandbox: Sandbox, options: {
   host.child.on('message', network.attach(host.child))
   const url = await host.url
   try {
-    await network.check(model?.baseURL ?? url)
+    await network.check(url)
   } catch (error) {
     await host.stop()
     throw error

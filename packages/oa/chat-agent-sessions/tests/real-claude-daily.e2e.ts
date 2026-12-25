@@ -32,7 +32,7 @@ function shooter(page: Page) {
 /** A conversation with the real command, its first turn over. */
 async function startedChat(prepare?: (page: Page) => Promise<void>) {
   if (entry === undefined) throw new Error('The relay is not set up')
-  const { page } = await openCanvas('script', 'dark', [], (sandbox) => {
+  const { page } = await openCanvas('own', 'dark', [], (sandbox) => {
     const relay = useRelay(sandbox, entry)
     onTestFinished(() => relay.stopDaemon())
     return [relay.patch]
@@ -273,7 +273,7 @@ it.skipIf(!entry)('goes back with the files, goes on in a new conversation and w
 
 it.skipIf(!entry)('takes over a conversation started in the terminal and goes on with it', { timeout: 4 * TURN_MS }, async () => {
   if (entry === undefined) return
-  const { page } = await openCanvas('script', 'dark', [], (sandbox) => {
+  const { page } = await openCanvas('own', 'dark', [], (sandbox) => {
     const relay = useRelay(sandbox, entry)
     onTestFinished(() => relay.stopDaemon())
     // The terminal of the same user: the same home and the same Claude directory the Host's command uses.

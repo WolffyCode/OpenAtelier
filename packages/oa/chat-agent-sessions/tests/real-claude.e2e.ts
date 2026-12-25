@@ -18,7 +18,7 @@ it.skipIf(!entry)('chats with the real command: approve, refuse, stop, reopen an
   if (entry === undefined) return
   let redact = (text: string): string => text
   try {
-    const { page, stopHost, startHost } = await openCanvas('script', 'dark', [], (sandbox) => {
+    const { page, stopHost, startHost } = await openCanvas('own', 'dark', [], (sandbox) => {
       const relay = useRelay(sandbox, entry)
       redact = relay.redact
       // Registered before the Host starts, so it runs after the Host stopped.

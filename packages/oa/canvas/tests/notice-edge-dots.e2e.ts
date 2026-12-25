@@ -40,7 +40,7 @@ it('puts an amber dot at the edge for a card out of sight waiting for approval, 
   const { page } = await openCanvas('script')
   await newChat(page)
   await page.locator('[aria-label^="Access mode"]').click()
-  await page.getByRole('menuitem', { name: 'Read Only' }).click()
+  await page.getByRole('menuitem', { name: 'Always ask' }).click()
   await page.locator(editor).click()
   await say(page, 'scenario-approval')
   // The same request also rolls out of the bell with its own button (S11 2.1); this one is the card's.
@@ -89,7 +89,7 @@ it('sticks the dot to the right bar\'s inner edge for a card gone off to the rig
   const { page } = await openCanvas('script')
   await newChat(page)
   await page.locator('[aria-label^="Access mode"]').click()
-  await page.getByRole('menuitem', { name: 'Read Only' }).click()
+  await page.getByRole('menuitem', { name: 'Always ask' }).click()
   await page.locator(editor).click()
   await say(page, 'scenario-approval')
   await page.locator(cards).getByRole('button', { name: 'Allow once' }).waitFor()
