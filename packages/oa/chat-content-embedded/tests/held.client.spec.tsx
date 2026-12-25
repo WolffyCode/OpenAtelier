@@ -2,6 +2,8 @@
 /** What stands in the place of a composer nobody can use for now, and what a press on it does. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ComposerModel, ComposerRegistry, DraftHold, Hold, Snapshot, StartedHold } from '@openatelier/chat-composer-model'
 import type { ComposerHost } from '../src/client/composer/host.ts'
@@ -13,19 +15,20 @@ import { Held, type HeldInjected, type HeldProps } from '../src/client/held/Held
 afterEach(cleanup)
 beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} }) })
 
+const session = brandString<SessionId>('s')
 const claude = { id: 'claude-code', label: 'Claude', icon: 'claude' }
 const words: ComposerWords = (key: keyof typeof zh, params = {}) =>
   Object.entries(params).reduce<string>((text, [name, value]) => text.replace(`{${name}}`, String(value)), zh[key])
 
 /** The slot, the services and one conversation, as `followHolds` has them. */
 function setup() {
-  const holds = createSnapshotStore<ReadonlyMap<string, Hold>>(new Map())
+  const holds = createSnapshotStore<ReadonlyMap<SessionId, Hold>>(new Map())
   const toggle = vi.fn()
   const snapshot: Partial<Snapshot> = { phase: 'idle', picker: null, switches: [], clis: [], error: null }
   const model: Partial<ComposerModel> = {
     getSnapshot: () => snapshot as Snapshot, subscribe: () => () => {}, dispose: () => {}, toggle, close: () => {},
   }
-  const composers: Partial<ComposerRegistry> = { holds: holds as never, open: () => model as ComposerModel }
+  const composers: Partial<ComposerRegistry> = { holds, open: () => model as ComposerModel }
   const cliSetup = { add: vi.fn(), turnOn: vi.fn(), showProvider: vi.fn(), showCli: vi.fn(), showAdd: vi.fn() }
   const terminal = { canPrefill: (line: string) => line !== 'odd', open: vi.fn(() => Promise.resolve({ status: 'opened' })) }
   const recheck = vi.fn()
@@ -49,14 +52,14 @@ function setup() {
     },
   }
   const stop = followHolds(ctx as never, composers as ComposerRegistry, words)
-  const host: Partial<ComposerHost> = { composers: composers as ComposerRegistry, binding: { sessionId: 's', ctx: {} } as never, instance: 'tab' }
-  const hold = (next?: Hold) => { act(() => { holds.set(new Map(next === undefined ? [] : [['s', next]])) }) }
+  const host: Partial<ComposerHost> = { composers: composers as ComposerRegistry, binding: { sessionId: session, ctx: {} } as never, instance: 'tab' }
+  const hold = (next?: Hold) => { act(() => { holds.set(new Map(next === undefined ? [] : [[session, next]])) }) }
   const show = () => {
     const [entry] = taken
     if (entry === undefined) throw new Error('nothing took the composer over')
     const { hooks: _hooks, ...injected } = entry.inject()
     const props: Partial<HeldProps> = {
-      ...injected, sessionId: 's' as never, useHolds: (select => select(holds.getSnapshot())) as HeldProps['useHolds'],
+      ...injected, sessionId: session, useHolds: select => select(holds.getSnapshot()),
     }
     render(<ComposerLanguage.Provider value={words}>
       <ComposerHostContext.Provider value={host as ComposerHost}><Held {...props as HeldProps} /></ComposerHostContext.Provider>

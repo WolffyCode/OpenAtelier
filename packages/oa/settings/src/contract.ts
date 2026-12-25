@@ -37,6 +37,7 @@ export const SETTINGS_PAGES = {
   agentMarket: 'agent-market',
   agentMarketInstalled: 'agent-market.installed',
   agentRoles: 'agent-roles',
+  agentPresets: 'agent-presets',
 } as const
 
 /**

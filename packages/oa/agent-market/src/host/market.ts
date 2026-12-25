@@ -1,8 +1,8 @@
 /** The market of this Host: its sources, what is being fetched, and what the sources have newer than what was added. @module */
 import { randomUUID } from 'node:crypto'
 import { posix } from 'node:path'
-import type { ExtensionLibrary, NewerVersion } from '@openatelier/agent-contracts/host'
-import type { McpServerId, PluginId, SkillId } from '@openatelier/agent-contracts/extensions'
+import type { ExtensionLibrary } from '@openatelier/agent-contracts/host'
+import type { McpServerId, NewerVersion, PluginId, SkillId } from '@openatelier/agent-contracts/extensions'
 import { JobQueue, type JobRun, type JobSteps } from '@openatelier/plugin-market/host/jobs'
 import { StateFollowers } from '@openatelier/plugin-market/host/state-followers'
 import {

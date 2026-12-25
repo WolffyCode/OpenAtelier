@@ -35,7 +35,7 @@ type OverlayProps = PropsRuntime<'shell.overlay'>
 const PAGE_OF_DSH_SECTION: Readonly<Record<string, string>> = {
   'general': SETTINGS_PAGES.general,
   'models': SETTINGS_PAGES.models,
-  'agent-presets': SETTINGS_PAGES.models,
+  'agent-presets': SETTINGS_PAGES.agentPresets,
   'remote-connection': SETTINGS_PAGES.hostOverview,
 }
 

@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Roles de agente",
-    "description": "Crea, cambia y quita roles de agente en los ajustes, y elige el predeterminado."
+    "title": "Roles y preajustes de agente",
+    "description": "Crea, cambia y quita roles de agente en los ajustes, y define con cuál empieza cada CLI, proveedor y carpeta."
   }
 }

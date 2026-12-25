@@ -1,6 +1,6 @@
 /** Whether a newer version may take the place of the one in use without the user looking at it. */
 import { isDeepStrictEqual } from 'node:util'
-import type { NewerVersion } from '@openatelier/agent-contracts/host'
+import type { NewerVersion } from '@openatelier/agent-contracts/extensions'
 import type { Staged } from './plugin-copies.ts'
 import type { PluginPackage } from './plugin-package.ts'
 

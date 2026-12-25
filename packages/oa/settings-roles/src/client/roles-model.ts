@@ -128,6 +128,11 @@ export class RolesModel {
     this.options.openPage(SETTINGS_PAGES.agentRoles)
   }
 
+  /** Go to where roles are given to CLIs. */
+  readonly showPresets = (): void => {
+    this.options.openPage(SETTINGS_PAGES.agentPresets)
+  }
+
   /** @param roleId - the role whose page to open. */
   readonly edit = (roleId: string): void => {
     this.options.openPage(rolePage(roleId as RoleId))
@@ -301,7 +306,12 @@ export class RolesModel {
     this.refresh()
   }
 
-  private async ask(run: () => Asked<void>, done?: () => void): Promise<void> {
+  /**
+   * Have the Host do something; what comes of it when it cannot is shown with a way to try again.
+   * @param run - asks for it.
+   * @param done - follows once it is done.
+   */
+  async ask(run: () => Asked<void>, done?: () => void): Promise<void> {
     this.failure = undefined
     const result = await run()
     if (result.ok) done?.()
@@ -309,7 +319,8 @@ export class RolesModel {
     this.refresh()
   }
 
-  private say(words: string): void {
+  /** @param words - one line about what was just done. */
+  say(words: string): void {
     clearTimeout(this.saidTimer)
     this.said = words
     this.saidTimer = setTimeout(() => {

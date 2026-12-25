@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "agent 角色",
-    "description": "在设置里建、改和移除 agent 角色，挑哪个是默认。"
+    "title": "agent 角色和预设",
+    "description": "在设置里建、改和移除 agent 角色，定哪个 CLI、提供方和目录先用哪个。"
   }
 }

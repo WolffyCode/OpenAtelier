@@ -42,6 +42,10 @@ const role = z.strictObject({
   id: roleId, name: localized, description: localized, prompt: localized, picture: z.enum(pictures).exactOptional(),
   skillIds: z.array(skillId), mcpServerIds: z.array(mcpServerId), pluginIds: z.array(pluginId),
 })
+const assignments = z.array(z.strictObject({ cliId: z.string().min(1), providerId: z.string().min(1).exactOptional(), roleId }))
+const directoryRoles = z.strictObject({
+  path: z.string().refine(isAbsolute), assignments, leftOut: z.array(z.string().min(1)), agreed: z.array(z.string().min(1)),
+})
 const firstRoles = (): z.output<typeof role>[] => [role.parse(FIRST_ROLE)]
 const content = z.strictObject({
   formatVersion: z.literal(formatVersion),
@@ -66,6 +70,9 @@ const content = z.strictObject({
   /** Absent in a file from before there were any. */
   roles: z.array(role).min(1).default(firstRoles),
   defaultRoleId: roleId.default(FIRST_ROLE.id),
+  /** Who has which role in every directory, and what is set for single ones. */
+  assignments: assignments.default([]),
+  directories: z.array(directoryRoles).default([]),
 })
 
 /** Everything stored. */
@@ -73,11 +80,11 @@ export type StoredExtensions = z.output<typeof content>
 
 /** @returns What there is before the user adds or sets anything. */
 export function nothingStored(): StoredExtensions {
-  return { formatVersion, plugins: [], skills: [], mcpServers: [], instructions: '', roles: firstRoles(), defaultRoleId: FIRST_ROLE.id }
+  return content.parse({ formatVersion, plugins: [], mcpServers: [], instructions: '' })
 }
 
 /**
- * Take out of the roles what is no longer there.
+ * Take out of the roles what is no longer there, and roles that are gone from whoever had them.
  * @param draft What is about to be stored.
  */
 export function dropGone(draft: StoredExtensions): void {
@@ -87,6 +94,8 @@ export function dropGone(draft: StoredExtensions): void {
     kept.mcpServerIds = kept.mcpServerIds.filter(isKept(draft.mcpServers))
     kept.pluginIds = kept.pluginIds.filter(isKept(draft.plugins))
   }
+  const hasRole = isKept(draft.roles)
+  for (const place of [draft, ...draft.directories]) place.assignments = place.assignments.filter(assignment => hasRole(assignment.roleId))
 }
 
 /** The file has one writer: the Host that holds the lock of the Session index beside it. */

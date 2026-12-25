@@ -227,6 +227,8 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   oaConversation: 'Conversation remote service for the private desktop profile — packages/oa/agent-directory/README.md',
   oaAgentExtensions: 'Agent extension remote service for the private desktop profile — packages/oa/agent-directory/README.md',
   oaAgentRoles: 'Agent role remote service for the private desktop profile — packages/oa/agent-directory/README.md',
+  oaRoleLibrary: 'Agent roles for Host plugins of the private desktop profile — packages/oa/agent-directory/README.md',
+  oaRolePresets: 'Agent preset remote service for the private desktop profile — packages/oa/settings-roles/README.md',
   oaChangeRequests: 'Change request remote service for the private desktop profile — packages/oa/change-requests/README.md',
   cuaEnabled: 'profile activation for native providers and preview services — packages/computer-use/cua/README.md',
   cuaInputPreference: 'profile setting for native Computer Use — packages/computer-use/cua/README.md owns its storage and precedence',

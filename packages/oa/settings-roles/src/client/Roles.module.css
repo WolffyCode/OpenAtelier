@@ -9,7 +9,7 @@
   opacity: .5;
 }
 
-.page :is(p, h4, h5, ul, dl, dd) {
+.page :where(p, h4, h5, ul, dl, dd) {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -53,11 +53,16 @@
 }
 
 .letter {
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
   font-weight: 600;
-  font-size: 17px;
+}
+
+.markLetter {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 15px;
+  font-weight: 600;
+  font-size: 12.5px;
 }
 
 /* Every row of cards is as high as the highest, so all cards are of one size. */

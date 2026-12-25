@@ -116,14 +116,15 @@ function Names({ form: { roleId, draft: { name, description }, fault }, model, t
  * @param props - the view, the model, and which role it is; none for a new one.
  * @returns the page.
  */
-export function RolePage({ useView, model, pictureOf, t, roleId }: PageProps & { readonly roleId: RoleId | undefined }) {
+export function RolePage({ useView, usePlaces, model, pictureOf, t, roleId }: PageProps & { readonly roleId: RoleId | undefined }) {
   const view = useView(state => state)
+  const places = usePlaces(known => known)
   const { form } = view
   const isKnown = view.roles !== undefined
   useEffect(() => { if (isKnown) model.begin(roleId) }, [model, roleId, isKnown])
   useEffect(() => model.end, [model])
   const isMine = form !== undefined && form.roleId === roleId
-  return <Framed view={view} model={model} t={t}>
+  return <Framed view={view} places={places} model={model} t={t}>
     {isMine && <div className={css.role}>
       <Names form={form} model={model} t={t} />
       <Contents form={form} view={view} model={model} pictureOf={pictureOf} t={t} />
