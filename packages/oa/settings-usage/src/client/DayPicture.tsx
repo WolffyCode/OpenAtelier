@@ -32,17 +32,25 @@ function levelOf(tokens: number, levels: UsageReport['levels']): Level {
   return 1 + levels.filter(level => tokens >= level).length as Level
 }
 
-/** The outline around some days: the first and the last week may be only a part of one. */
-function outline(from: number, to: number): string {
+type Corner = readonly [week: number, day: number]
+
+/** The outlines around some days: the first and the last week may be only a part of one, and then two that do not touch. */
+function outlines(from: number, to: number): readonly (readonly Corner[])[] {
   const [firstWeek, firstDay] = [Math.floor(from / WEEK_DAYS), from % WEEK_DAYS]
   const [lastWeek, lastDay] = [Math.floor(to / WEEK_DAYS), to % WEEK_DAYS]
-  const at = (step: number): string => String(step * PITCH + 0.5)
-  const box = (week: number, top: number, bottom: number): string => `M${at(week)} ${at(top)}H${at(week + 1)}V${at(bottom + 1)}H${at(week)}Z`
-  if (firstWeek === lastWeek) return box(firstWeek, firstDay, lastDay)
+  const box = (week: number, top: number, bottom: number): readonly Corner[] => (
+    [[week, top], [week + 1, top], [week + 1, bottom + 1], [week, bottom + 1]]
+  )
+  if (firstWeek === lastWeek) return [box(firstWeek, firstDay, lastDay)]
   const areApart = lastWeek === firstWeek + 1 && lastDay < firstDay
-  if (areApart) return box(firstWeek, firstDay, WEEK_DAYS - 1) + box(lastWeek, 0, lastDay)
-  return `M${at(firstWeek)} ${at(firstDay)}H${at(firstWeek + 1)}V${at(0)}H${at(lastWeek + 1)}V${at(lastDay + 1)}H${at(lastWeek)}V${at(WEEK_DAYS)}H${at(firstWeek)}Z`
+  if (areApart) return [box(firstWeek, firstDay, WEEK_DAYS - 1), box(lastWeek, 0, lastDay)]
+  return [[
+    [firstWeek, firstDay], [firstWeek + 1, firstDay], [firstWeek + 1, 0], [lastWeek + 1, 0], [lastWeek + 1, lastDay + 1],
+    [lastWeek, lastDay + 1], [lastWeek, WEEK_DAYS], [firstWeek, WEEK_DAYS],
+  ]]
 }
+
+const pointsOf = (corners: readonly Corner[]): string => corners.flat().map(step => step * PITCH + 0.5).join(' ')
 
 /** @returns the weeks a month begins in, with a day of it. */
 function monthsOf(from: Day): { readonly week: number; readonly day: Day }[] {
@@ -141,7 +149,9 @@ export function DayPicture(props: PartProps) {
       <div className={css.window}><div className={css.weeks} style={{ width: WEEKS * PITCH - 3 }}>
         <div className={css.months} aria-hidden="true">{months.map(({ week, day }) => <span key={week} style={{ left: week * PITCH }}>{writing.month(day)}</span>)}</div>
         <Squares days={days} levels={levels} point={point} leave={leave} model={model} writing={writing} t={t} />
-        {isOutlined && <svg width={WEEKS * PITCH} height={WEEK_DAYS * PITCH} aria-hidden="true"><path d={outline(first, to - days.from)} /></svg>}
+        {isOutlined && <svg width={WEEKS * PITCH} height={WEEK_DAYS * PITCH} aria-hidden="true">
+          {outlines(first, to - days.from).map(pointsOf).map(points => <polygon key={points} points={points} />)}
+        </svg>}
       </div></div>
     </div>
     <Legend levels={levels} writing={writing} t={t} />

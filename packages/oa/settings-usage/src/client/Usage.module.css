@@ -587,7 +587,7 @@
   pointer-events: none;
 }
 
-.weeks path {
+.weeks polygon {
   fill: none;
   stroke: var(--dsw-alias-label-primary);
   stroke-width: 1.25;

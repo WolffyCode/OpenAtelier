@@ -37,8 +37,9 @@ it('opens every page, blank until it is filled, and goes by the keyboard as by t
   expect(pages).toHaveLength(19)
   for (const key of pages) {
     await row(page, key).click()
-    const content = await panelOf(page).locator('[data-oa-settings-page]').innerText()
-    expect(content !== '', key).toBe(FILLED_PAGES.includes(key))
+    // Some pages wait for what the Host tells before there is anything to read.
+    const isFilled = async (): Promise<boolean> => await panelOf(page).locator('[data-oa-settings-page]').innerText() !== ''
+    await expect.poll(isFilled, { message: key }).toBe(FILLED_PAGES.includes(key))
   }
   expect(await shownPage(page)).toBe('usage')
   await page.keyboard.press('Meta+KeyF')
