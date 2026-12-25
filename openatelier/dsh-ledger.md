@@ -4564,6 +4564,8 @@
 | 1225-usage-D5 | `docs/config-catalog.md` | 重新生成：用量统计页的单价、订阅、写哪种钱 |
 | 1225-usage-D5 | `docs/config-catalog.zh.md` | 重新生成：用量统计页的单价、订阅、写哪种钱 |
 | 1225-usage-D5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：用量统计页接手后的设置插槽 |
+| 1225-models-D2 | `docs/config-catalog.md` | 重新生成：reclaude 的组织，Codex 按命令启动 |
+| 1225-models-D2 | `docs/config-catalog.zh.md` | 重新生成：reclaude 的组织，Codex 按命令启动 |
 
 ## 迁走
 
