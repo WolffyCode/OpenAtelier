@@ -14,7 +14,7 @@ button.caption { cursor: pointer; }
 }
 .details {
   display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 14px; width: fit-content; max-width: 100%;
-  margin: 8px auto 0; padding: 10px 16px; border-radius: 12px; background: var(--dsw-alias-bg-layer-2);
+  margin: 8px auto 0; padding: 10px 16px; border-radius: 12px; background: var(--oa-bg-group);
   color: var(--dsw-alias-label-primary); font-size: calc(12.5px + var(--dsh-content-font-delta, 0px)); line-height: 20px;
 }
 .details dt { color: var(--dsw-alias-label-tertiary); }

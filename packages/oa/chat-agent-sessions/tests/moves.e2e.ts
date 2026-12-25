@@ -42,6 +42,7 @@ function cardOf(page: Page, card: Locator) {
     await card.locator('[data-model-picker]').click()
     for (const name of names) await card.getByRole('menuitemradio', { name }).first().click()
   }
+  const openPicker = () => card.locator('[data-model-picker]').click()
   const say = async (text: string) => {
     await type(text)
     await page.keyboard.press('Enter')
@@ -65,18 +66,22 @@ function cardOf(page: Page, card: Locator) {
     })
     expect(bad, what).toEqual([])
   }
-  const shoot = async (scene: string, only: readonly (typeof sizes)[number][] = sizes) => {
+  /** @param reopen - brings back what a change of the size closes. */
+  const shoot = async (scene: string, reopen?: () => Promise<void>) => {
     if (shots === undefined) return
     mkdirSync(shots, { recursive: true })
-    for (const size of only) {
+    for (const size of sizes) {
+      await page.keyboard.press('Escape')
       await resizeCard(page, card, size)
+      await reopen?.()
       await page.waitForTimeout(350)
       await checkFit(`${scene} ${String(size.width)}`)
       await card.screenshot({ path: join(shots, `${scene}-${String(size.width)}.png`) })
     }
-    if (only.length > 1) await resizeCard(page, card, sizes[0])
+    await resizeCard(page, card, sizes[0])
+    await reopen?.()
   }
-  return { card, input, strip, type, pick, say, settled, press, shoot, checkFit }
+  return { card, input, strip, openPicker, type, pick, say, settled, press, shoot, checkFit }
 }
 
 /** A window in the language of the drafts, with a new conversation. */
@@ -130,6 +135,7 @@ async function openWindow() {
     const row = it.card.getByRole('menuitemradio', { name: cli, exact: true })
     await expect.poll(() => row.isEnabled(), { timeout: DAEMON_MS }).toBe(true)
     await row.click()
+    if (cli === 'Claude') await it.card.getByRole('menuitemradio', { name: '官方' }).click()
     await it.card.locator('[data-column=model] [role=menuitemradio]').first().click()
     await page.keyboard.press('Escape')
     await resizeCard(page, it.card, sizes[0])
@@ -140,14 +146,14 @@ async function openWindow() {
 
 it('goes on with another CLI with the next message, and back, telling who answered what, also after a restart', { timeout: TEST_MS }, async () => {
   const { start, open, takersOf, messages, restart, set } = await openWindow()
-  const { page, id, card, input, strip, say, type, pick, settled, press, shoot } = await start()
+  const { page, id, card, input, strip, say, type, pick, settled, press, shoot, openPicker } = await start()
   await say(first)
   await settled()
   await shoot('sw')
   expect(await card.locator('[data-oa-author]').count()).toBe(0)
   await pick('Codex')
   await card.getByText('发下一条时换成 Codex，只带最近的对话，图片和思考不带').waitFor()
-  await shoot('swpick')
+  await shoot('swpick', openPicker)
   await page.keyboard.press('Escape')
   // Changed their mind: nothing happens.
   await press('不换了')
@@ -164,11 +170,14 @@ it('goes on with another CLI with the next message, and back, telling who answer
   expect(await other.strip.count()).toBe(0)
   await other.say('说一句别的')
   await expect.poll(() => takersOf('说一句别的')).toEqual(['claude'])
+  await expect.poll(() => card.getByText('ok', { exact: true }).count()).toBe(2)
   await settled()
   set('.codex', 'slow', true)
   await input.click()
   await page.keyboard.press('Enter')
   await card.getByText('正在交给 Codex…').waitFor()
+  // It is in the conversation already, and out of the composer.
+  await card.getByText(next, { exact: true }).waitFor()
   await shoot('swgoing')
   await card.getByText('Codex 从这里接手').waitFor({ timeout: DAEMON_MS })
   set('.codex', 'slow', false)
@@ -208,13 +217,13 @@ it('goes on with another CLI with the next message, and back, telling who answer
 
 it('waits for the turn that runs, and gives the message to the other CLI once', { timeout: TEST_MS }, async () => {
   const { start, takersOf } = await openWindow()
-  const { page, card, input, strip, say, pick, settled, press, shoot } = await start()
+  const { page, card, input, strip, say, pick, settled, press, shoot, openPicker } = await start()
   const isShooting = shots !== undefined
   await say(`${first}\nCOUNT ${isShooting ? '400' : '80'}`)
   await card.locator('[data-phase=running]').waitFor({ timeout: DAEMON_MS })
   await pick('Codex')
   await card.getByText('发下一条时换成 Codex').waitFor()
-  await shoot('swrunpick')
+  await shoot('swrunpick', openPicker)
   await page.keyboard.press('Escape')
   await card.getByText('↩ 排队给 Codex · Esc 停止').waitFor()
   await shoot('swrun')
@@ -229,7 +238,15 @@ it('waits for the turn that runs, and gives the message to the other CLI once', 
   await page.keyboard.press('Enter')
   await strip.getByText('这一轮跑完由 Codex 接手').waitFor()
   expect(takersOf(next)).toEqual([])
-  if (isShooting) await card.locator('[data-action=stop]').click()
+  expect(await card.getByText('正在交给').count()).toBe(0)
+  if (isShooting) {
+    // Stopped, the message is the user's again, and goes there when they send it.
+    await card.locator('[data-action=stop]').click()
+    await expect.poll(() => input.innerText()).toBe(next)
+    await strip.getByText('下一条起由 Codex 接手').waitFor()
+    await input.click()
+    await page.keyboard.press('Enter')
+  }
   await card.getByText('Codex 从这里接手').waitFor({ timeout: DAEMON_MS })
   await settled()
   await page.waitForTimeout(1500)
@@ -269,7 +286,7 @@ it('stays where it was with everything back in the composer when the other one d
   await shoot('swfail')
   await pick('Claude')
   await card.getByText('登录后才能换').waitFor()
-  await shoot('swlogin')
+  await shoot('swlogin', () => pick('Claude'))
   await page.keyboard.press('Escape')
   // Signed in elsewhere: ready again, and nothing was sent.
   set('.claude', 'signed-out', false)
@@ -303,7 +320,7 @@ it('changes at once to a connection that knows the conversation, and hands it ov
   await claude.settled()
   await claude.pick('GLM')
   await claude.card.getByText('马上生效，之前的对话会整段发给 GLM').waitFor()
-  await claude.shoot('swsame')
+  await claude.shoot('swsame', () => claude.pick('GLM'))
   await claude.card.getByRole('menuitemradio', { name: 'GLM 5.4' }).click()
   await claude.page.keyboard.press('Escape')
   await claude.card.getByText('从这里换成 GLM 5.4').waitFor({ timeout: DAEMON_MS })
@@ -314,7 +331,7 @@ it('changes at once to a connection that knows the conversation, and hands it ov
   await reclaude.settled()
   await reclaude.pick('租用')
   await reclaude.card.getByText('发下一条时换成 租用，只带最近的对话，图片和思考不带').waitFor()
-  await reclaude.shoot('swfrom')
+  await reclaude.shoot('swfrom', reclaude.openPicker)
   await reclaude.page.keyboard.press('Escape')
   await reclaude.say(next)
   await reclaude.card.getByText('从这里换成租用').waitFor({ timeout: DAEMON_MS })

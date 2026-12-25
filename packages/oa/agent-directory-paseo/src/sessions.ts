@@ -647,6 +647,8 @@ export class PaseoSessions {
       throw new ProviderFailure('busy', 'The conversation can only move between turns')
     }
     try {
+      // A launcher may keep the connection elsewhere by now. Once it was asked, the connection is one in that place.
+      await this.agent.suppliers.find(({ id }) => id === to.supplierId)?.refusalIn?.(agent.cwd)
       const { supplier, options } = creationOptions(this.agent, await loadedProvider(guard, this.agent, agent.cwd), to)
       const provider = await this.storeFor(guard, supplier)
       if (provider === agent.provider) {
@@ -664,8 +666,11 @@ export class PaseoSessions {
       await guard.write(client => client.setAgentMetadata(agent.id, patch))
       return { provider, options, after: { ...noGoal, ...chosenIn(this.agent, options.modeId), ...brought } }
     } catch (error) {
-      const { reason = reasonOf(error), keyRisk } = error instanceof ProviderFailure ? error : { keyRisk: undefined }
-      throw new ProviderFailure('not-switched', 'The conversation was not ready to move', { cause: error, reason: proseWithoutKeys(reason), keyRisk })
+      const known: Partial<ProviderFailure> = error instanceof ProviderFailure ? error : {}
+      const { reason = reasonOf(error), keyRisk, obstacle, signIn } = known
+      throw new ProviderFailure('not-switched', 'The conversation was not ready to move', {
+        cause: error, reason: proseWithoutKeys(reason), keyRisk, obstacle, signIn,
+      })
     }
   }
 

@@ -186,6 +186,7 @@ export class RowTranscript {
   /** Number of each turn told. */
   private readonly numbers = new Map<TurnId, number>()
   private moves = 0
+  private isMoving = false
 
   /**
    * @param context - facts the rows do not carry.
@@ -261,13 +262,18 @@ export class RowTranscript {
    * @returns the events.
    */
   moving(isUnderWay: boolean): TranscriptChange {
+    if (isUnderWay !== this.isMoving) this.tellMoving(isUnderWay)
+    return this.take()
+  }
+
+  private tellMoving(isUnderWay: boolean): void {
+    this.isMoving = isUnderWay
     if (isUnderWay) this.moves += 1
     const told: AgentNotice = {
       id: `moving/${String(this.moves)}`, severity: 'info', description: '', divider: 'moving', ...this.context.moving(),
       ...isUnderWay ? { isOngoing: true } : { isGone: true },
     }
     this.push(isUnderWay ? NOTICE_EVENT : NOTICE_CHANGE_EVENT, told, { ignorable: true })
-    return this.take()
   }
 
   private take(): Exclude<SessionFollowFrame, { type: 'snapshot' }>[] {
@@ -443,6 +449,7 @@ export class RowTranscript {
   /** The line stands between the turns of the one and those of the other. */
   private applyMove(row: Row, change: AgentChange): boolean {
     if (!this.settled.has(row.id)) this.endTurn(COMPLETED)
+    if (this.isMoving) this.tellMoving(false)
     this.seat = change.to ?? this.seat
     return this.applyNotice(row, { severity: 'info', description: '', divider: 'move', ...this.context.moved(change) })
   }

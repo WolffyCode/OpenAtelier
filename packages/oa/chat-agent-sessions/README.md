@@ -31,6 +31,8 @@ Inject `agentSessions` and import its types from `./client/service`. `agents` li
 
 `AgentCommands` (`directory/commands.ts`) lists what the agent offers after `/`, for a blank conversation too. The agent's own commands are sent as text; one that names an action of the interface is run by whoever registered it, and is left out while nobody did. `AgentQueue` (`directory/queue.ts`) shows waiting messages on DSH's queue strip, and `AgentReading` (`directory/reading.ts`) tells `uiSession.sessionStatus` of replies the user has not seen.
 
+A conversation goes to another agent, or to a connection that keeps its conversations elsewhere, with its next message. Until then the choice is kept in this window alone (`moves`, `planMove`; `directory/moves.ts`), so nothing moves by itself, and it is gone once no tab shows the conversation. A message sent while a turn runs waits for its end and is shown by the composer, not by the queue strip (`changeWaiting`). When the other one does not start or nobody is signed in there, the conversation stays, and the message with its attachments is in the composer again. In the conversation a line says who went on from there and what they were given (`notice/MoveDivider.tsx`), and the line above each turn names who answered it once that was not always the same one (`turns/TurnHeader.tsx`).
+
 The modes of every agent go by the same four names, with a line on how that agent keeps to the level (`modes/`). They are worded by level and practice, never by agent, for the composer, the approval card and the advanced settings alike (`modeWords`). A mode nothing is known of keeps the agent's own name, with a warning. The switches known here, such as the fast mode, are worded in one place too, with their values (`switches/`, `switchWords`), by id and never by agent; any other keeps what the agent says. Planning first is one of them, found by its category; `/plan` turns it on, before the first message too. The card of a plan opens with the mode chosen for the conversation, whichever that is. Going on in another one that may act without asking is confirmed first.
 
 The first message starts the agent, which takes seconds. The draft shows it at once, with the running status, and its composer is empty meanwhile (`AgentDrafts.start`, by `SubmissionHandle.show`). The new conversation is sent the message before it takes the draft's place in the tab, so the message is there throughout. When the agent does not start, the message leaves the conversation, the composer has the text and attachments again, and says what went wrong until the user closes it.
@@ -57,7 +59,8 @@ Prompt content and cache keys stay unchanged.
 
 - Messages carry text only; attachments are refused.
 - A queued message that was changed waits behind the others.
-- The connection of a started conversation cannot be changed, and an agent's own switches are not shown.
+- An agent's own switches are not shown.
+- Images are checked against the limits of the agent the conversation is with while they are added, and against those of the one it goes to when the message is sent.
 - Whether an agent of the directory reached its goal is not known, so the goal stays until the user ends it. One the agent set itself is not shown.
 - What a background command of the directory's agents wrote is not shown while it runs.
 - What a turn used is told for Claude Code only, in its rounded figures and without the whole.

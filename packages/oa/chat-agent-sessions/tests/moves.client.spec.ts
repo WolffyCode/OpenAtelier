@@ -10,7 +10,7 @@ import { PlannedMoves } from '../src/client/directory/moves.ts'
 import { inboxOf } from '../src/client/directory/queue.ts'
 import { AgentSessions } from '../src/client/source.ts'
 import { interleaved, Signals } from '../src/client/transcript/signals.ts'
-import { entryOf, hostId, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
+import { entryOf, feed, hostId, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
 
 const codex = brandString<AgentId>('codex')
 const own = brandString<SupplierId>('own')
@@ -58,6 +58,10 @@ it('tells of the message that waits for the turn to end, and that it did not tak
   facts.states.set(sessionId, queued())
   moves.arrive(sessionId)
   expect(now()).toEqual({ to, phase: 'waiting', waiting })
+  // The user stopped the turn, and with it what was to follow.
+  facts.states.set(sessionId, queued({ queueHeld: true }))
+  moves.refresh()
+  expect(now()).toEqual({ to, phase: 'chosen', waiting })
   facts.states.set(sessionId, queued({ queueHeld: true, queueProblem: 'oa/not-switched' }))
   moves.refresh()
   expect(now()).toEqual({ to, phase: 'failed', waiting })
@@ -75,11 +79,13 @@ const inputs = { prompt: { image: true }, images: { mediaTypes: ['image/png'], m
 
 function setup() {
   const composer = { draft: '', phase: 'plain', attachmentIds: [] as string[] }
+  const setQueuesOnly = vi.fn()
   const takeBackQueued = vi.fn(() => Promise.resolve('taken'))
   const scope = scopeWith({
     sessions: { binding: () => ({ ctx: {} }) },
     conversation: {
-      takeBackQueued, input: { for: () => ({ state: { getSnapshot: () => composer } }), requestDraftInitialization: vi.fn() },
+      takeBackQueued,
+      input: { for: () => ({ state: { getSnapshot: () => composer }, setQueuesOnly }), requestDraftInitialization: vi.fn() },
     },
   })
   const agent = {
@@ -92,7 +98,7 @@ function setup() {
     sessionId, requestId: brandString<SessionRequestId>(id), content: [{ type: 'text', text: 'hi' }], mode: 'steer',
   }, new AbortController().signal)
   const sent = () => scope.conversation.send.mock.calls.map(([, input]) => input as { to?: Destination; whenBusy?: string })
-  return { ...scope, sessions, send, sent, takeBackQueued, now: () => sessions.moves.current.getSnapshot().get(sessionId) }
+  return { ...scope, sessions, send, sent, takeBackQueued, setQueuesOnly, now: () => sessions.moves.current.getSnapshot().get(sessionId) }
 }
 
 beforeEach(() => { localStorage.clear() })
@@ -119,6 +125,28 @@ it('leaves the conversation where it was when it could not move, and says why in
   conversation.send.mockReturnValueOnce(refused('oa/login-required'))
   expect(await send('r2')).toMatchObject({ ok: false })
   expect(now()).toEqual({ to, phase: 'chosen' })
+})
+
+it('puts a message back into the composer that was held back when the turn was stopped, still for the other one', async () => {
+  const { sessions, conversation, takeBackQueued, setQueuesOnly, now } = setup()
+  const frames = feed()
+  conversation.follow.mockImplementation((_ref: unknown, _from: unknown, signal: AbortSignal) => frames.read(signal))
+  const leaving = new AbortController()
+  const follow = sessions.session.follow({ address: { kind: 'session', sessionId } }, leaving.signal)[Symbol.asyncIterator]()
+  frames.push({ cursor: '1' as never, kind: 'baseline', page: { state: queued(), rows: [], pending: [], hasEarlier: false } })
+  await follow.next()
+  expect(now()?.phase).toBe('waiting')
+  // Nothing that is sent meanwhile joins the turn either.
+  expect(setQueuesOnly).toHaveBeenLastCalledWith(true)
+  expect(takeBackQueued).not.toHaveBeenCalled()
+  void follow.next()
+  await Promise.resolve()
+  await vi.waitFor(() => {
+    frames.push({ cursor: '2' as never, kind: 'state', state: queued({ queueHeld: true }) })
+    expect(takeBackQueued).toHaveBeenCalledOnce()
+  })
+  await vi.waitFor(() => { expect(now()).toEqual({ to, phase: 'chosen' }) })
+  leaving.abort()
 })
 
 it.each([['edit', to], ['stay', undefined]] as const)('takes a waiting message back into the composer to %s', async (how, destination) => {

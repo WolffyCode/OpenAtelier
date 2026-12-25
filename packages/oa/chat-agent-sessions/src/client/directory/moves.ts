@@ -83,8 +83,10 @@ export class PlannedMoves {
   }
 
   /** The message that is to take a conversation somewhere once its turn is over. */
-  waitingIn(session: SessionId): { readonly messageId: MessageId; readonly to: Destination } | undefined {
-    for (const { messageId, to } of this.facts.states().get(session)?.queue ?? []) if (to !== undefined) return { messageId, to }
+  waitingIn(session: SessionId): { readonly messageId: MessageId; readonly to: Destination; readonly isSending: boolean } | undefined {
+    for (const { messageId, to, isSending = false } of this.facts.states().get(session)?.queue ?? []) {
+      if (to !== undefined) return { messageId, to, isSending }
+    }
     return undefined
   }
 
@@ -98,14 +100,16 @@ export class PlannedMoves {
       else if (move.isSignedOut === true && !this.facts.isSignedOut(session, move.to)) this.planned.set(session, { to: move.to, phase: 'chosen' })
     }
     const next = new Map<SessionId, PlannedMove>(this.planned)
-    for (const [session, { queueProblem }] of this.facts.states()) {
+    for (const [session, { queueProblem, queueHeld }] of this.facts.states()) {
       const waiting = this.waitingIn(session)
       if (waiting === undefined || next.has(session)) continue
-      const { to, messageId } = waiting
+      const { to, messageId, isSending } = waiting
+      // One held back since the turn was stopped goes when the user sends it.
+      let phase: PlannedMove['phase'] = queueHeld === true ? 'chosen' : 'waiting'
+      if (isSending) phase = 'leaving'
+      if (queueProblem !== undefined) phase = 'failed'
       const isSignedOut = queueProblem !== undefined && this.facts.isSignedOut(session, to)
-      next.set(session, {
-        to, waiting: messageId, phase: queueProblem === undefined ? 'waiting' : 'failed', ...isSignedOut ? { isSignedOut } : {},
-      })
+      next.set(session, { to, waiting: messageId, phase, ...isSignedOut ? { isSignedOut } : {} })
     }
     if (JSON.stringify([...next]) !== JSON.stringify([...this.current.getSnapshot()])) this.current.set(next)
   }

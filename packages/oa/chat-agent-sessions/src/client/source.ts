@@ -173,6 +173,7 @@ export class AgentSessions implements SessionSource {
         return agent !== undefined && isSignedOut(this.seenFrom(id, agent), supplierId)
       },
     })
+    this.moves.current.subscribe(() => { this.tellMoves() })
     this.reading = new AgentReading(ctx, refOf)
     this.history = new AgentHistory(ctx, refOf, translate, this.marks)
     this.tasks = new AgentTasks(ctx, refOf, translate)
@@ -390,8 +391,6 @@ export class AgentSessions implements SessionSource {
       // It never cuts into the turn of an agent the conversation is about to leave.
       const isLeaving = to !== undefined || this.moves.waitingIn(sessionId) !== undefined
       const whenBusy = isLeaving ? 'queue' : whenBusyOf(entry, mode)
-      const signals = to === undefined ? undefined : this.signals.get(sessionId)
-      signals?.push('moving')
       const sent = this.deliveries.send(sessionId, requestId, { text, attachments, whenBusy, to }, signal).then((result) => {
         if (result.ok) this.requests.set(result.value, requestId)
         return result
@@ -399,7 +398,6 @@ export class AgentSessions implements SessionSource {
       this.sending.set(sessionId, sent)
       try {
         const result = await sent
-        if (to !== undefined && !result.ok) signals?.push('stayed')
         if (to !== undefined && this.settleMove(sessionId, to, result)) return SAID_ELSEWHERE
         return result.ok ? { ok: true, value: { accepted: true } } : result
       } finally {
@@ -453,6 +451,21 @@ export class AgentSessions implements SessionSource {
     return false
   }
 
+  /**
+   * Have the open conversations show which of them are on their way to somebody else, and their composers send nothing into a turn
+   * of an agent that is about to be left.
+   */
+  private tellMoves(): void {
+    const moves = this.moves.current.getSnapshot()
+    for (const [session, signals] of this.signals) {
+      const phase = moves.get(session)?.phase
+      const isRunning = this.states.current.getSnapshot().get(session)?.turn != null
+      signals.push(phase === 'leaving' && !isRunning ? 'moving' : 'stayed')
+      const binding = this.ctx.sessions.binding(session)
+      if (binding !== undefined) this.ctx.conversation.input.for(binding.ctx).setQueuesOnly(phase !== undefined && phase !== 'failed')
+    }
+  }
+
   /** See `AgentSessionsService.changeWaiting`. */
   async changeWaiting(session: SessionId, how: 'edit' | 'stay' | 'remove'): Promise<void> {
     const waiting = this.moves.waitingIn(session)
@@ -475,17 +488,19 @@ export class AgentSessions implements SessionSource {
     return outcome === 'taken' || outcome === 'unconfirmed'
   }
 
-  /** A message that waited and then did not take its conversation away goes back into the composer, once there is room. */
+  /** A message that waited and did not take its conversation away, or was held back, goes back into the composer once it is empty. */
   private bringBack(session: SessionId): void {
     const move = this.moves.current.getSnapshot().get(session)
-    if (move?.phase !== 'failed' || move.waiting === undefined || this.returned.has(move.waiting)) return
+    if (move?.waiting === undefined || (move.phase !== 'failed' && move.phase !== 'chosen') || this.returned.has(move.waiting)) return
     const binding = this.ctx.sessions.binding(session)
     if (binding === undefined) return
     const { draft, attachmentIds, phase } = this.ctx.conversation.input.for(binding.ctx).state.getSnapshot()
     if (phase !== 'plain' || draft.trim() !== '' || attachmentIds.length > 0) return
     this.returned.add(move.waiting)
     this.takeBack(session, move.waiting).then((isBack) => {
-      if (isBack) this.moves.fail(session, move.to)
+      if (!isBack) return
+      if (move.phase === 'failed') this.moves.fail(session, move.to)
+      else this.moves.plan(session, move.to)
     }, (error: unknown) => { console.warn('[agent-sessions] a waiting message was not brought back', error) })
   }
 

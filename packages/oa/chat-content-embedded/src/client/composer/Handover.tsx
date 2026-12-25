@@ -79,7 +79,7 @@ export function HandoverStrip(props: Props): ReactNode {
       <span className={css.mark} style={colorStyle(cliColor(icon === undefined ? {} : { icon }))}>
         <CliMark cliId={icon} size={MARK_PX} />
       </span>
-      <p><b>{t(isWaiting ? 'handover.afterTurn' : 'handover.next', { name: takerName(handover, t) })}</b><span>{about}</span></p>
+      <p><b>{t(phase === 'waiting' ? 'handover.afterTurn' : 'handover.next', { name: takerName(handover, t) })}</b><span>{about}</span></p>
       <div className={css.actions}>
         <StripButton isDisabled={isWaiting && !canTakeBack} onPress={stay}>{t('handover.stay')}</StripButton>
       </div>

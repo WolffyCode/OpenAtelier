@@ -60,7 +60,9 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
   const model = useComposerModel(host)
   const snapshot = useSnapshot(model)
   const hint = snapshot?.hint
-  const key = snapshot?.phase === 'running' ? 'running' : hint?.placeholder
+  // Nothing joins the turn of one that is about to be left.
+  const isJoining = snapshot?.phase === 'running' && snapshot.staged === null
+  const key = isJoining ? 'running' : hint?.placeholder
   const placeholder = key && !bar.locked ? t(key) : bar.draft.placeholderText
   const failure = snapshot?.error
   const handover = snapshot?.handover ?? undefined
