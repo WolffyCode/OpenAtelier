@@ -5,8 +5,11 @@
 import type { AgentEntry, SupplierEntry } from '@openatelier/agent-contracts/public'
 import type { Item } from './types.ts'
 
-/** What gets a CLI going. `look`: it is there and does not run, and its settings say what is wrong. */
-export type Step = 'add' | 'turnOn' | 'fillKey' | 'signIn' | 'install' | 'look'
+/**
+ * What gets a CLI going. `addProvider`: it is there and runs on nothing yet. `look`: it is there and does not run, and its
+ * settings say what is wrong.
+ */
+export type Step = 'add' | 'addProvider' | 'turnOn' | 'fillKey' | 'signIn' | 'install' | 'look'
 
 /** One CLI a new conversation could start with, one step away from that. */
 export interface CliStep {
@@ -68,6 +71,7 @@ function stepOf(agent: AgentEntry): CliStep {
   if (agent.removed) return { cli, step: 'add' }
   if (agent.unlisted) return { cli, step: 'turnOn' }
   if (agent.availability === 'not-installed') return { cli, step: 'install' }
+  if (agent.availability === 'ready' && agent.suppliers.length === 0) return { cli, step: 'addProvider' }
   const offered = agent.suppliers.filter(({ unlisted }) => !unlisted)
   const account = offered.find(({ problem }) => problem === 'signed-out')
   if (account !== undefined) {

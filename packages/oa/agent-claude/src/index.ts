@@ -11,7 +11,7 @@ import { directoryVariable } from './settings-file.ts'
 import { claudeFiles } from './settings-files.ts'
 import { connectionsOf, type SupplierConfig } from './suppliers.ts'
 
-export type { SupplierConfig, SupplierLaunch } from './suppliers.ts'
+export type { SupplierConfig } from './suppliers.ts'
 
 /** Cordis plugin name. */
 export const name = 'oaAgentClaude'

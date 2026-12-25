@@ -1267,7 +1267,15 @@
   color: var(--oa-danger-soft-fg);
 }
 
-.file > footer[data-tone="warn"] {
+.file > footer[data-tone="warn"] > svg {
+  color: var(--oa-attention-fg);
+}
+
+.file > footer code {
+  font-family: var(--ds-font-family-code);
+}
+
+.code :global(.cm-idleNumber) {
   color: var(--oa-attention-fg);
 }
 

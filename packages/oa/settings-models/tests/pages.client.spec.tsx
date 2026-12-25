@@ -11,7 +11,7 @@ import type { HostId, HostLinkStatus } from '@openatelier/hosts/client/contract'
 import { PluginIconRegistry } from '@openatelier/ui-brand/client/plugin-icons'
 import * as settingsModels from '../src/client/index.ts'
 import type {} from '../src/client/setup.ts'
-import type { AddressCheck, CliSettings, ModelsSettings, ProviderSettings, SaveResult } from '../src/types.ts'
+import type { LaunchCheck, AddressCheck, CliSettings, ModelsSettings, ProviderSettings, SaveResult } from '../src/types.ts'
 
 vi.mock('@openatelier/settings-models/remote', () => ({ default: {} }))
 
@@ -50,6 +50,7 @@ async function openPages(clis: readonly CliSettings[] = [deepseek, claude()], ag
   const asked = {
     save: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: SaveResult }> => Promise.resolve({ ok: true, value: { kind: 'saved', id: 'x' } })),
     checkAddress: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: AddressCheck }> => Promise.resolve({ ok: true, value: { kind: 'reached', milliseconds: 7 } })),
+    checkLaunch: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: LaunchCheck }> => Promise.resolve({ ok: true, value: { kind: 'runs', version: '2.1.360' } })),
     listModels: vi.fn((..._asked: unknown[]) => Promise.resolve({ ok: true as const, value: { ids: ['glm-5.4', 'glm-new'] } })),
     removeProvider: vi.fn(done), order: vi.fn(done), turn: vi.fn(done), setDefault: vi.fn(done),
     turnCli: vi.fn(done), removeCli: vi.fn(done),
@@ -468,4 +469,108 @@ it('gets a CLI going from elsewhere: DeepSeek taken back asks for its key, anoth
   expect(open).toHaveBeenLastCalledWith(`models.${deepseek.id}.deepseek-official`)
   act(() => { setup.showProvider('claude-code') })
   expect(open).toHaveBeenLastCalledWith('models.claude-code.new')
+})
+
+const reclaude = (...codes: string[]): CliSettings => ({
+  id: 'reclaude', name: 'reclaude', icon: 'reclaude', kind: 'claude', place, providers: codes.map(code => provider(code, {
+    way: 'organization', name: `Team ${code}`, organization: code, directory: `~/teams/${code}`, address: '', key: { isStored: false },
+  })),
+})
+const launcher = agent({ id: 'reclaude' as never, label: 'reclaude', suppliers: [], reportedModels: account.models })
+
+it('shows reclaude by its organizations, and leads to adding the first', async () => {
+  const { show, open, tell } = await openPages([reclaude()], [launcher])
+  show('models')
+  expect(document.querySelector('[data-cli]')?.textContent).toBe('reclaudeNo organization addedNew conversations start onNo organization yetOpen it to add one')
+  show('models.reclaude')
+  expect(document.body.textContent).not.toContain('used last')
+  press('Add an organization; its code is all it takes')
+  expect(open).toHaveBeenLastCalledWith('models.reclaude.new')
+  tell([reclaude('one')])
+  await waitFor(() => { expect(card('one').textContent).toContain('Organization code one') })
+  expect(within(card('one')).getByTitle('~/teams/one')).toBeTruthy()
+  screen.getByRole('button', { name: 'Add another organization; its code is all it takes' })
+  press('Remove', card('one'))
+  expect(screen.getByRole('alertdialog').textContent).toContain('what is in its resource path stays')
+})
+
+it('adds an organization by its code: the folder follows it until the user names another', async () => {
+  const { show, save, setup, open } = await openPages([reclaude()], [launcher])
+  act(() => { setup.add('reclaude') })
+  expect(open).toHaveBeenLastCalledWith('models.reclaude.new')
+  show('models.reclaude.new')
+  const valueOf = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name }).value
+  press('Add')
+  expect(screen.getAllByRole('alert').map(alert => alert.textContent)).toEqual(['Fill in the organization code', 'Fill in the resource path'])
+  type('Organization code', 'org-CODE')
+  expect(valueOf('Resource path')).toBe('~/.rec/claude/accounts/org-CODE/config')
+  expect(screen.queryAllByRole('alert')).toEqual([])
+  type('Resource path', '~/mine')
+  type('Organization code', 'OTHER')
+  expect(valueOf('Resource path')).toBe('~/mine')
+  press('Back to the automatic one')
+  expect(valueOf('Resource path')).toBe('~/.rec/claude/accounts/org-OTHER/config')
+  expect(screen.queryByRole('button', { name: 'Back to the automatic one' })).toBeNull()
+  press('Add')
+  expect(save).toHaveBeenLastCalledWith('host', 'reclaude', null, expect.objectContaining({
+    way: 'organization', name: 'Organization OTHER', organization: 'OTHER', directory: '~/.rec/claude/accounts/org-OTHER/config',
+    models: [expect.objectContaining({ id: 'opus' }), expect.objectContaining({ id: 'haiku' })],
+  }))
+  await waitFor(() => { expect(open).toHaveBeenLastCalledWith('models.reclaude') })
+  show('models.reclaude')
+  expect(screen.getByRole('status').textContent).toBe('“Organization OTHER” is added and can be chosen in conversations')
+})
+
+it('sees whether a command starts, asks for what it needs first, and forgets the answer once something of it is changed', async () => {
+  const { show, checkLaunch, openTerminal } = await openPages()
+  show('models.claude-code.new')
+  fireEvent.click(screen.getByRole('radio', { name: /Start Claude by another command/ }))
+  press('See if it starts')
+  // The name is not needed for that, and not asked for yet.
+  expect(screen.getAllByRole('alert').map(alert => alert.textContent)).toEqual(['Fill in its command', 'Fill in its settings folder'])
+  expect(checkLaunch).not.toHaveBeenCalled()
+  type('Command', '/bin/claude-work')
+  type('Settings folder', '~/.claude-work')
+  press('See if it starts')
+  expect(checkLaunch).toHaveBeenLastCalledWith('host', 'claude-code', null, expect.objectContaining({ command: '/bin/claude-work', directory: '~/.claude-work' }))
+  await screen.findByText('It starts: Claude 2.1.360, signed in')
+  type('Name', 'Work')
+  screen.getByText('It starts: Claude 2.1.360, signed in')
+  type('Settings folder', '~/.claude-other')
+  expect(screen.queryByText(/^It starts/u)).toBeNull()
+  checkLaunch.mockResolvedValueOnce({ ok: true, value: { kind: 'signed-out', signIn: 'claude-work auth login' } })
+  press('See if it starts')
+  await screen.findByText('It starts, but nobody is signed in')
+  press('Sign in')
+  expect(openTerminal).toHaveBeenCalledWith({ prefill: 'claude-work auth login' })
+  checkLaunch.mockResolvedValueOnce({ ok: true, value: { kind: 'refused', issues: [{ field: 'directory', fault: 'not-found' }] } })
+  press('See if it starts')
+  expect((await screen.findByRole('alert')).textContent).toMatch(/no such folder/u)
+})
+
+it('says for a moment what was done, and nothing of what was not', async () => {
+  const { show, turnCli, turn } = await openPages([deepseek, claude({ defaultProviderId: 'relay' })])
+  show('models.claude-code')
+  press('Turn Claude off')
+  expect(screen.getByRole('status').textContent).toContain('Claude is off')
+  press('Turn Claude on')
+  fireEvent.click(within(card('relay')).getByRole('switch'))
+  expect(screen.getByRole('status').textContent).toContain('It was the default')
+  press('Make default', card('spare'))
+  expect(screen.getByRole('status').textContent).toBe('New conversations with Claude start on “spare”')
+  turnCli.mockResolvedValueOnce({ ok: false, error: { message: 'disk full' } } as never)
+  press('Turn Claude off')
+  await screen.findByRole('alert')
+  expect(screen.queryByText(/Claude is off/u)).toBeNull()
+  expect(turn).toHaveBeenCalledTimes(1)
+})
+
+it('keeps at least one model of the own account', async () => {
+  const { show } = await openPages()
+  show('models.claude-code.official')
+  const boxes = () => screen.getAllByRole('checkbox')
+  fireEvent.click(boxes()[0]!)
+  fireEvent.click(boxes()[1]!)
+  expect(boxes().map(box => box.getAttribute('aria-checked'))).toEqual(['false', 'true'])
+  screen.getByText('Keep at least one')
 })

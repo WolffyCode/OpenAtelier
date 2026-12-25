@@ -33,6 +33,8 @@ it('names what each CLI lacks once none will do', () => {
     agent('ds', { availability: 'disabled', suppliers: [keyless] }), agent('claude', { suppliers: [signedOut, keyless] }), agent('codex', { unlisted: true }),
     agent('none', { availability: 'not-installed', suppliers: [] }), agent('old', { availability: 'error', suppliers: [] }), agent('gone', { removed: true }),
   ])).toEqual(['steps-left', 'ds fillKey', 'claude signIn', 'codex turnOn', 'none install', 'old look'])
+  // One that runs only on what the user adds has nothing yet.
+  expect(steps([agent('bare', { suppliers: [] })])).toEqual(['steps-left', 'bare addProvider'])
 })
 
 it('says nothing before the CLIs are found', () => {

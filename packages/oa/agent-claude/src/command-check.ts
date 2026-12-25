@@ -1,9 +1,8 @@
 /** What the command of a connection says of itself: its version and whether it is signed in. */
 import { realpath } from 'node:fs/promises'
 import { text } from 'node:stream/consumers'
-import type { CommandCheck } from '@openatelier/agent-directory-paseo'
+import { askCommand, type CommandCheck } from '@openatelier/agent-directory-paseo'
 import { fieldsIn, textOf } from '@openatelier/agent-directory/parsing'
-import { askCommand } from './bounded-command.ts'
 
 /** Mismatches the log has, since a connection with one is asked again and again. */
 const told = new Set<string>()

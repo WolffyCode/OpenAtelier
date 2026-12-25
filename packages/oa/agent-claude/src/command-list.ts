@@ -5,9 +5,8 @@
  * stream-JSON protocol, which sends nothing to a model and leaves no transcript (measured on 2.1.354).
  */
 import { createInterface } from 'node:readline'
-import type { ReportedCommand } from '@openatelier/agent-directory-paseo'
+import { askCommand, type ReportedCommand } from '@openatelier/agent-directory-paseo'
 import { type Fields, fieldsIn, fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
-import { askCommand } from './bounded-command.ts'
 
 const question = { type: 'control_request', request_id: 'commands', request: { subtype: 'initialize' } }
 /** As the daemon starts a Session, as far as the list depends on it. */

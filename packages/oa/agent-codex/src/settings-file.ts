@@ -6,6 +6,8 @@
 
 /** The model provider each connection's configuration names. */
 export const providerId = 'openatelier'
+/** Where Codex is told its home, which has its configuration, its sign-in and its Sessions. */
+export const homeVariable = 'CODEX_HOME'
 /** The variable the key of a connection comes in. */
 export const keyVariable = 'OPENATELIER_SUPPLIER_KEY'
 /** The one way a connection may speak: Codex has no other. */

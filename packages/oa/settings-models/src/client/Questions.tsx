@@ -1,6 +1,7 @@
 /** What is asked before it is done: removing a provider or a CLI, and leaving what was not saved. @module */
 import { SettingsQuestion, SettingsSpinner } from '@openatelier/settings/client/parts'
-import type { CliSettings } from '../types.ts'
+import { RECLAUDE } from '../rules.ts'
+import type { CliSettings, ProviderWay } from '../types.ts'
 import type { ModelsView, Question, ShownCli } from './models-model.ts'
 import type { PartProps, Words } from './part-props.ts'
 import { nameOf } from './standing.tsx'
@@ -10,6 +11,10 @@ type AskedProps = Pick<PartProps, 'view' | 'model' | 't'>
 type Removal = Extract<Question, { readonly kind: 'removeCli' }>
 
 const NAMED_PROVIDERS = 5
+/** What removing a provider leaves alone hangs on what it runs on. */
+const REMOVALS = {
+  own: 'remove.about', address: 'remove.about', command: 'remove.about.command', organization: 'remove.about.organization',
+} as const satisfies Readonly<Record<ProviderWay, string>>
 
 function namesOf(providers: CliSettings['providers'], t: Words): string {
   const names = providers.slice(0, NAMED_PROVIDERS).map(provider => nameOf(provider, t)).join(t('and'))
@@ -20,7 +25,8 @@ function deletedBy({ settings: { providers, place } }: ShownCli, t: Words): stri
   const withKeys = providers.filter(({ key }) => key.isStored)
   const isPlaceSet = place !== undefined && [place.command, place.proxy, place.directory, place.variables].some(({ length }) => length > 0)
   return [
-    t('removeCli.providers', { names: namesOf(providers, t) }), ...withKeys.length === 0 ? [] : [t('removeCli.keys', { names: namesOf(withKeys, t) })],
+    ...providers.length === 0 ? [] : [t('removeCli.providers', { names: namesOf(providers, t) })],
+    ...withKeys.length === 0 ? [] : [t('removeCli.keys', { names: namesOf(withKeys, t) })],
     ...isPlaceSet ? [t('removeCli.place')] : [],
   ]
 }
@@ -37,6 +43,7 @@ function affectedBy({ settings }: ShownCli, { running, conversations, tasks }: N
 }
 
 function keptBy({ settings: { id, name, kind } }: ShownCli, clis: ModelsView['clis'], t: Words): string[] {
+  if (id === RECLAUDE) return [t('removeCli.kept'), t('removeCli.installed.organizations', { name })]
   if (kind !== 'deepseek') return [t('removeCli.kept'), t('removeCli.installed', { name })]
   const hasOthers = clis?.some(({ settings }) => settings.id !== id) ?? false
   return [t('removeCli.kept'), ...hasOthers ? [t('removeCli.others')] : []]
@@ -65,7 +72,7 @@ function wordsOf(question: Exclude<Question, Removal>, t: Words) {
   if (question.kind === 'leave') return { title: t('leave.title'), about: t('leave.about'), stay: t('leave.stay'), go: t('leave.go') }
   const { name, way } = question.provider
   return {
-    title: t('remove.title', { name }), about: t(way === 'command' ? 'remove.about.command' : 'remove.about'), stay: t('cancel'), go: t('remove'),
+    title: t('remove.title', { name }), about: t(REMOVALS[way]), stay: t('cancel'), go: t('remove'),
   }
 }
 

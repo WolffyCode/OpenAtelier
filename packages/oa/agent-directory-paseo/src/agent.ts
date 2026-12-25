@@ -177,6 +177,10 @@ export interface PaseoAgent {
   readonly id: AgentId
   /** The daemon's identifier of its provider. */
   readonly provider: string
+  /** False for an agent that runs only on the connections the user adds. Absent for one with an account of its own. */
+  readonly hasOwnAccount?: boolean
+  /** The agent refuses to start a model it does not know with its thinking off. */
+  readonly disablesOnlyKnown?: true
   /** Name of the connection that uses the agent's own sign-in and settings. */
   readonly label: string
   /**

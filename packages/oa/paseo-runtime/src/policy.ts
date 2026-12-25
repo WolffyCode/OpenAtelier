@@ -10,8 +10,11 @@ const forbiddenPorts = new Set([6767, 7897])
 /** Every provider this release brings. Only the ones the deployment names are enabled. */
 const builtin = [
   'claude', 'codex', 'copilot', 'opencode', 'pi', 'omp', 'cursor', 'mock',
-  'antigravity', 'fx', 'goose', 'hermes', 'hoplite', 'muse',
+  'antigravity', 'fx', 'goose', 'hermes', 'hoplite', 'mistral-vibe', 'muse',
 ]
+
+/** A name of Paseo's for a provider, which is also a command found in the search path. */
+const derivedName = /^[a-z][a-z0-9-]*$/
 
 /** A thinking level a model offers, in Paseo's provider model shape. */
 export interface ThinkingOption {
@@ -47,6 +50,11 @@ export interface ProviderModel {
  * comes through the runtime's plugin (`supplier-names.ts`).
  */
 export interface ProviderSettings {
+  /**
+   * For a provider this release does not bring: the one it is a launcher of. It starts the command of its own name, runs as
+   * that one does, and has Sessions of its own.
+   */
+  readonly extends?: string
   /** Environment of the command, such as an endpoint's address and its token; every value is a string. */
   readonly env?: Readonly<Record<string, string>>
   /** Models the provider offers in place of the ones the command reports. */
@@ -56,7 +64,7 @@ export interface ProviderSettings {
 }
 
 type Field = 'text' | 'string' | 'boolean' | 'strings' | 'env' | 'models' | 'options'
-const settingFields: Readonly<Record<string, Field>> = { env: 'env', models: 'models', disallowedTools: 'strings' }
+const settingFields: Readonly<Record<string, Field>> = { extends: 'text', env: 'env', models: 'models', disallowedTools: 'strings' }
 const modelFields: Readonly<Record<string, Field>> = {
   id: 'text', label: 'text', description: 'string', isDefault: 'boolean', thinkingOptions: 'options',
 }
@@ -148,15 +156,18 @@ export function checkedSettings(settings: unknown): ProviderSettings {
 
 /** @param providers Settings from the deployment by the daemon's provider id.
  * @returns A frozen copy, each checked as `checkedSettings` does.
- * @throws TypeError for a provider this release does not bring.
+ * @throws TypeError for a provider this release neither brings nor derives from one it brings.
  */
 export function checkedProviders(providers: Readonly<Record<string, unknown>>): Readonly<Record<string, ProviderSettings>> {
   const checked: Record<string, ProviderSettings> = {}
   for (const [id, settings] of Object.entries(providers)) {
-    if (!builtin.includes(id)) {
+    const known = checkedSettings(settings)
+    const isBuiltin = builtin.includes(id)
+    const isDerived = known.extends !== undefined && builtin.includes(known.extends) && derivedName.test(id)
+    if (isBuiltin === isDerived || isBuiltin && known.extends !== undefined) {
       throw /* plain-error: Deployment settings fail loud at load. */ new TypeError(`Unknown provider: ${id}`)
     }
-    checked[id] = checkedSettings(settings)
+    checked[id] = known
   }
   return Object.freeze(checked)
 }
@@ -168,7 +179,10 @@ export function checkedProviders(providers: Readonly<Record<string, unknown>>): 
  */
 export function privateConfig(listen: string, plugin: string, providers: Readonly<Record<string, ProviderSettings>> = {}) {
   const off = { enabled: false }
-  const enabled = Object.entries(providers).map(([id, settings]) => [id, { ...settings, enabled: true }] as const)
+  const enabled = Object.entries(providers).map(([id, settings]) => {
+    const derived = settings.extends === undefined ? {} : { label: id, command: [id] }
+    return [id, { ...settings, ...derived, enabled: true }] as const
+  })
   return {
     daemon: {
       listen, relay: off, cors: { allowedOrigins: [] }, tools: off,

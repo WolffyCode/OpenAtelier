@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, test, vi } from 'vitest'
 import { PaseoRuntime } from '../src/runtime.ts'
-import { privateConfig } from '../src/policy.ts'
+import { checkedProviders, privateConfig } from '../src/policy.ts'
 import { IdentityConflict, type Owner } from '../src/storage.ts'
 import { fixture, readJson } from './fixture.ts'
 
@@ -387,6 +387,12 @@ test('the private configuration, with and without provider settings, is what the
     const parsed = PersistedConfigSchema.safeParse(privateConfig('/run/daemon.sock', '/run/plugin', { claude: settings }))
     assert.equal(parsed.success, true)
     assert.deepEqual(parsed.data?.agents?.providers?.claude, { ...settings, enabled: true })
+  }
+  // A launcher of a provider is one of its own, started by the command of its name.
+  const derived = PersistedConfigSchema.safeParse(privateConfig('/run/daemon.sock', '/run/plugin', checkedProviders({ launcher: { extends: 'claude' } })))
+  assert.deepEqual(derived.data?.agents?.providers?.launcher, { extends: 'claude', label: 'launcher', command: ['launcher'], enabled: true })
+  for (const wrong of [{ launcher: {} }, { launcher: { extends: 'nobody' } }, { claude: { extends: 'codex' } }, { 'a b': { extends: 'claude' } }]) {
+    assert.throws(() => checkedProviders(wrong), /Unknown provider/)
   }
 })
 

@@ -216,6 +216,11 @@ export interface AgentEntry {
    * Absent when there are none. A refresh reads them again.
    */
   readonly personas?: readonly PersonaEntry[]
+  /**
+   * The models the agent reports, for one that runs only on connections the user adds. One with an account of its own has them
+   * there (`SupplierEntry.reportedModels`, or `models`).
+   */
+  readonly reportedModels?: readonly ModelEntry[]
   /** Settings files the agent could not read, whose settings do not apply. */
   readonly settingsProblems?: readonly { readonly path: string; readonly message: string }[]
   readonly capabilities: readonly Capability[]

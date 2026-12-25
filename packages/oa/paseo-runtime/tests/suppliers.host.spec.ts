@@ -99,7 +99,7 @@ test('a connection\'s environment reaches only its own Sessions, stays out of ev
     await assert.rejects(run('early', relay), /This connection has no key/)
     assert.equal(existsSync(log), false)
     await client.invokePluginRpc(supplierPlugin, supplyMethod, {
-      supplierId: 'relay', environment: { ANTHROPIC_BASE_URL: address, ANTHROPIC_AUTH_TOKEN: key },
+      provider: 'claude', supplierId: 'relay', environment: { ANTHROPIC_BASE_URL: address, ANTHROPIC_AUTH_TOKEN: key },
     })
     await run('relay', relay)
     await run('own', {})
@@ -122,7 +122,7 @@ test('a connection\'s own command is started with the daemon\'s arguments in pla
     const work = { [supplierMetadataKey]: 'work', [sessionMetadataKey]: 'one', [launchMetadataKey]: {} }
     await assert.rejects(run('early', work), /This connection has no key/)
     await client.invokePluginRpc(supplierPlugin, supplyMethod, {
-      supplierId: 'work', environment: { CLAUDE_CONFIG_DIR: '/accounts/7' }, command: [other, '--org', "7's", 'cli'],
+      provider: 'claude', supplierId: 'work', environment: { CLAUDE_CONFIG_DIR: '/accounts/7' }, command: [other, '--org', "7's", 'cli'],
     })
     await client.observePluginRpc(supplierPlugin, holdMethod, { holdId: 'h1' }, { signal: AbortSignal.timeout(startMs) }).ready
     await client.invokePluginRpc(supplierPlugin, prepareMethod, {

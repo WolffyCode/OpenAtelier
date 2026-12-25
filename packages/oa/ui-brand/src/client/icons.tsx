@@ -212,6 +212,8 @@ export function Icon({ name, size, className, label }: IconProps) {
 /** The mark of each CLI that has one, by the CLI's icon in the agent catalog: on its own, and among the steps of a conversation. */
 const CLI_MARKS: ReadonlyMap<string, { readonly plain: IconName; readonly quiet: IconName }> = new Map([
   ['claude', { plain: 'cli/claude', quiet: 'cli/claude-quiet' }],
+  // Underneath it is Claude Code.
+  ['reclaude', { plain: 'cli/claude', quiet: 'cli/claude-quiet' }],
   ['codex', { plain: 'cli/codex', quiet: 'cli/codex-quiet' }],
   ['deepseek', { plain: 'cli/deepseek', quiet: 'cli/deepseek' }],
 ])

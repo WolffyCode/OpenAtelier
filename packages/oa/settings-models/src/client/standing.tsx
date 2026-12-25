@@ -26,7 +26,7 @@ export function CliActions({ cli: { id, name, standing }, model, t, isOnItsPage 
 
 /** How a CLI does: what its state is called, how much that matters, and what can be done about it. */
 export interface Standing {
-  readonly word: 'off' | 'ready' | 'checking' | 'noKey' | 'signedOut' | 'notInstalled' | 'broken'
+  readonly word: 'off' | 'ready' | 'checking' | 'noOrganization' | 'noKey' | 'signedOut' | 'notInstalled' | 'broken'
   readonly tone: 'good' | 'plain' | 'warn' | 'bad'
 }
 
@@ -43,6 +43,7 @@ export function standingOf({ settings, agent }: ShownCli): Standing {
   if (agent === undefined || agent.availability === 'loading') return { word: 'checking', tone: 'plain' }
   if (agent.availability === 'not-installed') return { word: 'notInstalled', tone: 'warn' }
   if (agent.availability !== 'ready') return { word: 'broken', tone: 'bad' }
+  if (providers.length === 0) return { word: 'noOrganization', tone: 'warn' }
   // Its own sign-in matters only to who uses it: the other providers run on their keys.
   const usesOwn = providers.length === 1 || providers.some(({ id, isOn }) => id === OWN_ACCOUNT && isOn)
   return agent.login === 'signed-out' && usesOwn ? { word: 'signedOut', tone: 'warn' } : READY

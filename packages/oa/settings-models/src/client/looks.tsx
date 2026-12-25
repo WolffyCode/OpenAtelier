@@ -10,7 +10,7 @@ import type { CliSettings, ProviderSettings } from '../types.ts'
 import { MODELS_LOCALE } from './locales.ts'
 import css from './Looks.module.css'
 
-const CLI_COLORS: Readonly<Record<string, PaletteName>> = { deepseek: 'sky', claude: 'apricot', codex: 'paper' }
+const CLI_COLORS: Readonly<Record<string, PaletteName>> = { deepseek: 'sky', claude: 'apricot', codex: 'paper', reclaude: 'orchid' }
 const COLORS: readonly PaletteName[] = ['sky', 'lime', 'apricot', 'orchid', 'sky-light', 'lime-deep', 'apricot-light', 'graphite']
 /** Each size a picture comes in, in pixels, with its corner and what stands in it. */
 const SIZES = {
@@ -60,13 +60,16 @@ export function CliTile({ cli, size = 48 }: { readonly cli: Pick<CliSettings, 'i
 /** What tells a provider's picture. */
 export type PicturedProvider = Pick<ProviderSettings, 'isFixed' | 'way' | 'name'>
 
-/** Draw the picture of a provider: its CLI's for the one it comes with, a terminal for a command, else its first letter. */
+/**
+ * Draw the picture of a provider: its CLI's for the one it comes with and for an organization, a terminal for a command, else its
+ * first letter.
+ */
 export function ProviderTile({ cli, provider, size = 40 }: {
   readonly cli: Pick<CliSettings, 'icon'>
   readonly provider: PicturedProvider
   readonly size?: TileSize
 }) {
-  if (provider.isFixed) return <CliTile cli={cli} size={size} />
+  if (provider.isFixed || provider.way === 'organization') return <CliTile cli={cli} size={size} />
   if (provider.way === 'command') return <Tile color={cliColor(cli)} size={size}>{mark => <Icon name="lucide/terminal" size={mark} />}</Tile>
   const letter = /[\p{L}\p{N}]/u.exec(provider.name)?.[0].toUpperCase() ?? '?'
   return <Tile color={nameColor(provider.name)} size={size}>{() => letter}</Tile>

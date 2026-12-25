@@ -22,9 +22,9 @@ export function choice(id: string, name: string, description: string | undefined
 }
 
 /** @param snapshot The agent's daemon entry.
- * @returns Models of the agent's own account a user may select.
+ * @returns The models the agent reports that a user may select.
  */
-function officialModels(snapshot: ProviderSnapshot): ModelEntry[] {
+export function officialModels(snapshot: ProviderSnapshot): ModelEntry[] {
   const selectable = (snapshot.models ?? []).filter(model => model.isSelectable !== false)
   return selectable.map(({ id, label, description, thinkingOptions, defaultThinkingOptionId }) => ({
     ...choice(id, label, description),
@@ -89,7 +89,7 @@ function quoted(word: string): string {
  * @param supplier A connection with a command of its own, or undefined for the agent's own account.
  * @returns The line that signs in to that account, whatever the terminal's own variables are.
  */
-function signInLine(signIn: SignIn, supplier?: PaseoSupplier): string {
+export function signInLine(signIn: SignIn, supplier?: Pick<PaseoSupplier, 'places' | 'command'>): string {
   const places = Object.entries(supplier?.places ?? signIn.places)
   const unset = places.flatMap(([name, value]) => value === undefined ? ['-u', name] : [])
   const set = places.flatMap(([name, value]) => value === undefined ? [] : [`${name}=${value}`])
@@ -112,7 +112,7 @@ export function supplierEntries(
   const { ownAccount } = agent
   const models = officialModels(snapshot)
   const own: SupplierEntry[] = []
-  if (models.length > 0) {
+  if (models.length > 0 && agent.hasOwnAccount !== false) {
     const reported = snapshot.models?.find(model => model.isDefault && models.some(({ id }) => id === model.id))
     const offered = ownAccount?.models === undefined ? models : wantedModels(models, ownAccount.models)
     const defaultModel = ownAccount?.models === undefined ? reported : offered[0]
@@ -125,7 +125,6 @@ export function supplierEntries(
       ...(agent.signIn === undefined ? {} : { signIn: signInLine(agent.signIn) }),
     })
   }
-  // Claude rejects 'off' before starting unless the model is in its own list of models supporting it.
   const canDisable = new Set(models.filter(model => model.strengths.some(level => level.id === 'off')).map(model => model.id))
   for (const supplier of agent.suppliers) {
     const { id, label, models: offered, defaultModelId, command, isUnlisted } = supplier
@@ -136,7 +135,7 @@ export function supplierEntries(
     entries.push({
       id, label, official: false, ...standingOf(supplier, found), ...(isUnlisted ? { unlisted: true } : {}),
       models: offered.map((model) => {
-        if (agent.provider !== 'claude' || canDisable.has(model.id)) return model
+        if (agent.disablesOnlyKnown !== true || canDisable.has(model.id)) return model
         const { defaultStrengthId, strengths, ...rest } = model
         return {
           ...rest, strengths: strengths.filter(level => level.id !== 'off'),
@@ -296,9 +295,12 @@ export function connectionOf(
  * @param session Where the Session works, and its model as far as it is known.
  */
 export async function supply(
-  guard: Guard<Client>, agent: Pick<PaseoAgent, 'ownAccount' | 'place'>, supplier: PaseoSupplier | undefined,
+  guard: Guard<Client>, agent: Pick<PaseoAgent, 'provider' | 'hasOwnAccount' | 'ownAccount' | 'place'>, supplier: PaseoSupplier | undefined,
   { cwd, model }: { readonly cwd: string; readonly model?: string | null | undefined },
 ): Promise<void> {
+  if (supplier === undefined && agent.hasOwnAccount === false) {
+    throw new ProviderFailure('unsupported', 'The agent has no account of its own')
+  }
   if (supplier === undefined && agent.ownAccount?.environment === undefined && agent.place === undefined) {
     return
   }
@@ -317,6 +319,6 @@ export async function supply(
   }
   const environment = { ...shared, ...place?.places, ...own }
   const { id: supplierId, command } = supplier ?? { id: officialSupplier, command: undefined }
-  const input = { supplierId, environment, ...(command === undefined ? {} : { command }) }
+  const input = { provider: agent.provider, supplierId, environment, ...(command === undefined ? {} : { command }) }
   ;(await guard.run(client => client.invokePluginRpc(supplierPlugin, supplyMethod, input))).take()
 }

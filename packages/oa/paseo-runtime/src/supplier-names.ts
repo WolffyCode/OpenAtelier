@@ -2,7 +2,10 @@
 
 /** The plugin's id in the daemon. */
 export const supplierPlugin = 'openatelier-suppliers'
-/** Takes a connection's `{ supplierId, environment, command }` and keeps it in memory. `command` is started in place of the agent's. */
+/**
+ * Takes a connection's `{ provider, supplierId, environment, command }` and keeps it in memory for that agent. `command` is
+ * started in place of the agent's.
+ */
 export const supplyMethod = 'supply'
 /**
  * Takes what one Session's agent starts with, `{ sessionId, requestId, holdId, forMs, arguments, mcpServers, instructions }`,

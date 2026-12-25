@@ -22,6 +22,8 @@ export interface Question {
   /** Variables of the connection. */
   readonly environment: Readonly<Record<string, string>>
   readonly directory?: string
+  /** Where its answer is; its output unless named. The other one is dropped. */
+  readonly answersOn?: 'stderr'
   /** What it is sent. Its input then stays open until it has answered. */
   readonly input?: string
   /** Ends the question for a caller who left. */
@@ -73,6 +75,7 @@ async function letLeave(child: ChildProcess, group: number): Promise<void> {
   child.stdin?.end()
   // What it still prints must not hold up its end.
   child.stdout?.resume()
+  child.stderr?.resume()
   for (let waited = 0; waited < leaveMs && !isLeft(); waited += pollMs) await delay(pollMs)
   if (!isLeft()) await endGroup(group)
 }
@@ -86,14 +89,17 @@ async function letLeave(child: ChildProcess, group: number): Promise<void> {
  * @throws When it does not start, gives no answer in time, or the caller left.
  */
 export async function askCommand<T>(
-  line: readonly string[], { environment, directory, input, signal, answerMs = longestAnswerMs }: Question,
+  line: readonly string[], { environment, directory, answersOn, input, signal, answerMs = longestAnswerMs }: Question,
   read: (output: Readable) => Promise<T>,
 ): Promise<T> {
   signal?.throwIfAborted()
   const [command = '', ...rest] = line
   const child = spawn(command, rest, {
-    ...(directory === undefined ? {} : { cwd: directory }), env: environmentOf(environment), detached: true, stdio: ['pipe', 'pipe', 'ignore'],
+    ...(directory === undefined ? {} : { cwd: directory }), env: environmentOf(environment), detached: true, stdio: ['pipe', 'pipe', 'pipe'],
   })
+  const [output, other] = answersOn === 'stderr' ? [child.stderr, child.stdout] : [child.stdout, child.stderr]
+  // Read all the same, or the command would wait for that once there is much of it.
+  other.resume()
   // It may be gone before it has read the question, which the missing answer tells.
   child.stdin.on('error', () => {})
   // Waited for below while the question is open; one after that concerns nobody.
@@ -111,11 +117,12 @@ export async function askCommand<T>(
     throw error
   }
   try {
-    const answer = await Promise.race([read(child.stdout), over(), failed()])
+    const answer = await Promise.race([read(output), over(), failed()])
     if (child.pid !== undefined) void letLeave(child, child.pid)
     return answer
   } catch (error) {
-    child.stdout.destroy()
+    output.destroy()
+    other.destroy()
     if (child.pid !== undefined) void endGroup(child.pid)
     throw error
   } finally {

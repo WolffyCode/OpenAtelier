@@ -13,7 +13,7 @@ function formOf(kind: CliKind, more: Partial<ProviderSettings> = {}): ProviderFo
     command: '', directory: '', variables: [], models: [{ id: 'big', name: 'Big', strengths: ['low', 'high'], defaultStrength: 'high', contextWindow: 272_000 }, { id: 'small', name: 'Small', strengths: [] }],
     ...kind === 'deepseek' ? { protocol: 'openai-completions' } : {}, ...more,
   }
-  return openForm({ id: 'cli', name: 'CLI', kind, providers: [provider] }, provider, undefined)
+  return openForm({ id: 'cli', name: 'CLI', kind, providers: [provider] }, provider, [])
 }
 
 function edited(form: ProviderForm, change: (text: string) => string): ProviderForm {
