@@ -16,6 +16,14 @@
       "types": "./lib/types/client/index.d.ts",
       "default": "./lib/client.js"
     },
+    "./client/contract": {
+      "types": "./lib/types/client/contract.d.ts",
+      "default": "./lib/types/client/contract.js"
+    },
+    "./client/parts": {
+      "types": "./lib/types/client/parts.d.ts",
+      "default": "./lib/types/client/parts.js"
+    },
     "./types": {
       "types": "./lib/types/types.d.ts",
       "default": "./lib/types/types.js"

@@ -23,7 +23,7 @@ const shownPage = (page: Page): Promise<string | null> => panelOf(page).locator(
 const FILLED_PAGES: readonly string[] = [
   'page/general', 'page/notices', 'page/canvases', 'page/appearance', 'page/shortcuts', 'page/about', 'page/chat', 'page/terminal',
   'page/ui-plugins', 'page/ui-plugins.installed', 'page/ui-plugins.market', 'page/host-overview', 'page/models',
-  'page/agent-market', 'page/agent-abilities',
+  'page/agent-market', 'page/agent-roles',
 ]
 
 it('opens every page, blank until it is filled, and goes by the keyboard as by the mouse', async () => {
@@ -40,7 +40,7 @@ it('opens every page, blank until it is filled, and goes by the keyboard as by t
     const content = await panelOf(page).locator('[data-oa-settings-page]').innerText()
     expect(content !== '', key).toBe(FILLED_PAGES.includes(key))
   }
-  expect(await shownPage(page)).toBe('agent-abilities')
+  expect(await shownPage(page)).toBe('agent-roles')
   await page.keyboard.press('Meta+KeyF')
   await page.keyboard.type('market')
   await page.keyboard.press('Enter')

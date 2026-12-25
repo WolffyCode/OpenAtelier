@@ -27,7 +27,7 @@ The deployment supplies the local identity through `ctx.oaHostSource`, the works
 
 The Host uses `ctx.oaAgentDirectory` to group the services. Register a provider through `ctx.oaProviderRegistry` with `ctx.effect(() => ctx.oaProviderRegistry.register(provider))`. The embedded view checks ownership through `ctx.oaEmbeddedClaim`.
 
-Clients mount `@openatelier/agent-directory/remote`. Use `ctx.oaAgentCatalog` for discovery, `ctx.oaSessionIndex` for Session summaries and actions, and `ctx.oaConversation` for creation and public conversations. `ctx.oaAgentExtensions` manages the agent plugins, MCP servers and instructions Sessions carry. A provider resolves what a Session carries through `ctx.oaSessionResources`. `@openatelier/agent-directory/parsing` reads settings files whose shape is not known, and `@openatelier/agent-directory/plugin-package` reads a plugin.
+Clients mount `@openatelier/agent-directory/remote`. Use `ctx.oaAgentCatalog` for discovery, `ctx.oaSessionIndex` for Session summaries and actions, and `ctx.oaConversation` for creation and public conversations. `ctx.oaAgentExtensions` manages the agent plugins, MCP servers and instructions Sessions carry. `ctx.oaAgentRoles` manages agent roles. A provider resolves what a Session carries through `ctx.oaSessionResources`. `@openatelier/agent-directory/parsing` reads settings files whose shape is not known, and `@openatelier/agent-directory/plugin-package` reads a plugin.
 
 ## Understand the implementation
 
@@ -51,7 +51,9 @@ A Session may continue another one (`origin`). Its own agent must offer `fork` o
 
 A plugin or MCP server that is turned off cannot be chosen for a Session, and a Session created with it before does not get it the next time its agent starts. An agent that runs keeps it until then. The instructions are the user's current ones at each start of an agent, in every Session.
 
-The extensions are stored in `oa/contract/extensions.json`, the secrets of MCP servers in the credential store alone. `ExtensionState` gives the absolute path of every copy (`directory`), and in `places` the directories the copies go to and that file, so no client puts a path together. A new Session settles the ids it carries: the ones chosen, or everything enabled the agent can take. The provider keeps the ids and asks what they stand for before each start of the agent.
+An agent role is a named set of a system prompt, skills, MCP servers and plugins (`src/roles.ts`). One of them is always the default, which cannot be removed until another takes its place. The application comes with one role, whose texts are kept in every language of the interface until the user saves it (`src/first-role.ts`). What is removed from the Host leaves every role in the same write. No agent is given a role yet, so changing one changes no Session.
+
+The extensions and roles are stored in `oa/contract/extensions.json`, the secrets of MCP servers in the credential store alone. `ExtensionState` gives the absolute path of every copy (`directory`), and in `places` the directories the copies go to and that file, so no client puts a path together. A new Session settles the ids it carries: the ones chosen, or everything enabled the agent can take. The provider keeps the ids and asks what they stand for before each start of the agent.
 
 Before retrying an unconfirmed creation, the Host requests a fresh Session baseline from the original installation. A later matching Session claim supersedes an earlier creation rejection. Cancellation leaves the result unconfirmed. After fixing the cause of a rejection, retry with the same operation id and input first. Use a new id only if a terminal rejection is replayed. Prompt and title text keep their whitespace. Blank text and NUL characters are invalid.
 

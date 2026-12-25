@@ -510,6 +510,10 @@
   gap: 8px;
 }
 
+.answers > button[data-losing] {
+  color: var(--oa-danger-soft-fg);
+}
+
 @media (hover: hover) {
   .row:has(.open):hover {
     background: var(--dsw-alias-interactive-bg-hover);

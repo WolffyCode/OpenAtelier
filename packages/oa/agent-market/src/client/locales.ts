@@ -59,7 +59,7 @@ export const zh = {
   'none.added.about': '从市场添加，或者从本地导入',
   'none.added.go': '去市场',
   'added.about': '这些都已经拉到本地。用哪些，去{page}里配',
-  'added.about.go': '模型能力',
+  'added.about.go': 'agent 角色',
   'usableBy': '能给',
   'from.hand': '自己加的',
   'from.directory': '本地导入',
@@ -237,8 +237,6 @@ export const zh = {
   'pick.confirm': '看看里面',
   'mark.trouble': '{count} 个要处理',
   'mark.newer': '{count} 个有新的',
-  'abilities.none': '这一页还没做好',
-  'abilities.none.about': '以后在这里决定每个 CLI 带哪些 skills、MCP、插件',
 } as const
 
 /** The page's copy keys. */
@@ -299,7 +297,7 @@ const en: Record<AgentMarketLocaleKey, string> = {
   'none.added.about': 'Add something from the market, or import it from this computer',
   'none.added.go': 'Go to the market',
   'added.about': 'These are on this computer. Set which are used under {page}',
-  'added.about.go': 'Model abilities',
+  'added.about.go': 'Agent roles',
   'usableBy': 'Usable by',
   'from.hand': 'Added by hand',
   'from.directory': 'From this computer',
@@ -477,8 +475,6 @@ const en: Record<AgentMarketLocaleKey, string> = {
   'pick.confirm': 'Look inside',
   'mark.trouble': '{count} need attention',
   'mark.newer': '{count} have something newer',
-  'abilities.none': 'This page is not ready yet',
-  'abilities.none.about': 'Here you will choose which skills, MCP servers and plugins each CLI gets',
 }
 
 const ja: Record<AgentMarketLocaleKey, string> = {
@@ -536,7 +532,7 @@ const ja: Record<AgentMarketLocaleKey, string> = {
   'none.added.about': 'マーケットから追加するか、このコンピューターから取り込みます',
   'none.added.go': 'マーケットへ',
   'added.about': 'このコンピューターにあります。どれを使うかは{page}で設定します',
-  'added.about.go': 'モデルの機能',
+  'added.about.go': 'エージェントの役割',
   'usableBy': '使えるエージェント：',
   'from.hand': '手動で追加',
   'from.directory': 'このコンピューターから',
@@ -714,8 +710,6 @@ const ja: Record<AgentMarketLocaleKey, string> = {
   'pick.confirm': '中を見る',
   'mark.trouble': '{count} 件の対応が必要です',
   'mark.newer': '{count} 件に新しい版があります',
-  'abilities.none': 'このページは準備中です',
-  'abilities.none.about': 'ここで各 CLI に渡す skills・MCP・プラグインを選べるようになります',
 }
 
 const es: Record<AgentMarketLocaleKey, string> = {
@@ -773,7 +767,7 @@ const es: Record<AgentMarketLocaleKey, string> = {
   'none.added.about': 'Añade algo del mercado o impórtalo de este equipo',
   'none.added.go': 'Ir al mercado',
   'added.about': 'Están en este equipo. Cuáles se usan se decide en {page}',
-  'added.about.go': 'Capacidades del modelo',
+  'added.about.go': 'Roles de agente',
   'usableBy': 'Puede usarlo',
   'from.hand': 'Añadido a mano',
   'from.directory': 'De este equipo',
@@ -951,8 +945,6 @@ const es: Record<AgentMarketLocaleKey, string> = {
   'pick.confirm': 'Ver el contenido',
   'mark.trouble': '{count} necesitan atención',
   'mark.newer': '{count} tienen novedades',
-  'abilities.none': 'Esta página aún no está lista',
-  'abilities.none.about': 'Aquí elegirás qué skills, MCP y plugins recibe cada CLI',
 }
 
 const fr: Record<AgentMarketLocaleKey, string> = {
@@ -1010,7 +1002,7 @@ const fr: Record<AgentMarketLocaleKey, string> = {
   'none.added.about': 'Ajoutez depuis le marché ou importez de cet ordinateur',
   'none.added.go': 'Aller au marché',
   'added.about': 'Ils sont sur cet ordinateur. Lesquels servent se règle dans {page}',
-  'added.about.go': 'Capacités du modèle',
+  'added.about.go': 'Rôles d’agent',
   'usableBy': 'Utilisable par',
   'from.hand': 'Ajouté à la main',
   'from.directory': 'De cet ordinateur',
@@ -1188,8 +1180,6 @@ const fr: Record<AgentMarketLocaleKey, string> = {
   'pick.confirm': 'Regarder dedans',
   'mark.trouble': '{count} demandent votre attention',
   'mark.newer': '{count} ont du nouveau',
-  'abilities.none': 'Cette page n’est pas encore prête',
-  'abilities.none.about': 'Vous choisirez ici les skills, MCP et plugins de chaque CLI',
 }
 
 const de: Record<AgentMarketLocaleKey, string> = {
@@ -1247,7 +1237,7 @@ const de: Record<AgentMarketLocaleKey, string> = {
   'none.added.about': 'Füge etwas aus dem Markt hinzu oder importiere es von diesem Computer',
   'none.added.go': 'Zum Markt',
   'added.about': 'Sie liegen auf diesem Computer. Welche genutzt werden, legst du unter {page} fest',
-  'added.about.go': 'Modellfähigkeiten',
+  'added.about.go': 'Agent-Rollen',
   'usableBy': 'Nutzbar für',
   'from.hand': 'Von Hand hinzugefügt',
   'from.directory': 'Von diesem Computer',
@@ -1425,8 +1415,6 @@ const de: Record<AgentMarketLocaleKey, string> = {
   'pick.confirm': 'Hineinsehen',
   'mark.trouble': '{count} brauchen Aufmerksamkeit',
   'mark.newer': '{count} haben Neues',
-  'abilities.none': 'Diese Seite ist noch nicht fertig',
-  'abilities.none.about': 'Hier legst du fest, welche Skills, MCP-Server und Plugins jede CLI bekommt',
 }
 
 const ru: Record<AgentMarketLocaleKey, string> = {
@@ -1484,7 +1472,7 @@ const ru: Record<AgentMarketLocaleKey, string> = {
   'none.added.about': 'Добавьте из маркета или импортируйте с этого компьютера',
   'none.added.go': 'В маркет',
   'added.about': 'Они на этом компьютере. Какие использовать, задаётся в разделе {page}',
-  'added.about.go': 'Возможности модели',
+  'added.about.go': 'Роли агента',
   'usableBy': 'Доступно для',
   'from.hand': 'Добавлено вручную',
   'from.directory': 'С этого компьютера',
@@ -1662,8 +1650,6 @@ const ru: Record<AgentMarketLocaleKey, string> = {
   'pick.confirm': 'Посмотреть',
   'mark.trouble': 'Требуют внимания: {count}',
   'mark.newer': 'Есть новое: {count}',
-  'abilities.none': 'Эта страница ещё не готова',
-  'abilities.none.about': 'Здесь вы выберете skills, MCP и плагины для каждой CLI',
 }
 
 const pt: Record<AgentMarketLocaleKey, string> = {
@@ -1721,7 +1707,7 @@ const pt: Record<AgentMarketLocaleKey, string> = {
   'none.added.about': 'Adicione do mercado ou importe deste computador',
   'none.added.go': 'Ir ao mercado',
   'added.about': 'Estão neste computador. Quais são usados define-se em {page}',
-  'added.about.go': 'Capacidades do modelo',
+  'added.about.go': 'Papéis de agente',
   'usableBy': 'Utilizável por',
   'from.hand': 'Adicionado à mão',
   'from.directory': 'Deste computador',
@@ -1899,8 +1885,6 @@ const pt: Record<AgentMarketLocaleKey, string> = {
   'pick.confirm': 'Ver o conteúdo',
   'mark.trouble': '{count} precisam de atenção',
   'mark.newer': '{count} têm novidades',
-  'abilities.none': 'Esta página ainda não está pronta',
-  'abilities.none.about': 'Aqui escolherá que skills, MCP e plugins recebe cada CLI',
 }
 
 /** Every language of the page. */

@@ -28,7 +28,7 @@ Host 列出配置里的 agent，分配会话引用，把会话操作交给拥有
 
 Host 通过 `ctx.oaAgentDirectory` 汇集服务。提供方在 `ctx.oaProviderRegistry` 登记，调用 `ctx.effect(() => ctx.oaProviderRegistry.register(provider))`。内嵌视图通过 `ctx.oaEmbeddedClaim` 确认正文归属。
 
-客户端挂载 `@openatelier/agent-directory/remote`，通过 `ctx.oaAgentCatalog` 查找 agent，通过 `ctx.oaSessionIndex` 读取会话摘要和操作会话，通过 `ctx.oaConversation` 新建会话和使用公共正文。`ctx.oaAgentExtensions` 管理会话带的 agent 插件、MCP 服务器和全局说明。提供方经 `ctx.oaSessionResources` 查会话带了什么。`@openatelier/agent-directory/parsing` 读形状不定的设置文件，`@openatelier/agent-directory/plugin-package` 读插件包。
+客户端挂载 `@openatelier/agent-directory/remote`，通过 `ctx.oaAgentCatalog` 查找 agent，通过 `ctx.oaSessionIndex` 读取会话摘要和操作会话，通过 `ctx.oaConversation` 新建会话和使用公共正文。`ctx.oaAgentExtensions` 管理会话带的 agent 插件、MCP 服务器和全局说明。`ctx.oaAgentRoles` 管理 agent 角色。提供方经 `ctx.oaSessionResources` 查会话带了什么。`@openatelier/agent-directory/parsing` 读形状不定的设置文件，`@openatelier/agent-directory/plugin-package` 读插件包。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -53,7 +53,9 @@ agent 只从 Host 自己的拷贝加载插件，拷贝放在数据根目录的 `
 
 停用的插件或 MCP 服务器不能选给会话，之前带着它建的会话，下次启动 agent 时也不再带上；正在跑的 agent 保留到那时为止。全局说明在每个会话里都用 agent 启动那一刻的内容。
 
-这些设置存在 `oa/contract/extensions.json`，MCP 服务器的密钥只存在凭据库。`ExtensionState` 给出每份拷贝的绝对路径（`directory`），并在 `places` 里给出拷贝放进哪些目录、这个文件在哪，客户端不用自己拼路径。新会话定下自己带的标识：用户选的，或者启用着而且这家 agent 收得了的全部。提供方保存标识，每次起 agent 之前再问它们现在代表什么。
+agent 角色是一整套有名字的系统提示词、skills、MCP 服务器和插件（`src/roles.ts`）。总有一个是默认的，它不能移除，要先换成别的。软件自带一个，用户保存它之前，它的文字带着界面的每种语言（`src/first-role.ts`）。从 Host 移除的东西，同一次写入就从每个角色里去掉。还没有 agent 收得到角色，所以改角色不影响会话。
+
+这些设置和角色存在 `oa/contract/extensions.json`，MCP 服务器的密钥只存在凭据库。`ExtensionState` 给出每份拷贝的绝对路径（`directory`），并在 `places` 里给出拷贝放进哪些目录、这个文件在哪，客户端不用自己拼路径。新会话定下自己带的标识：用户选的，或者启用着而且这家 agent 收得了的全部。提供方保存标识，每次起 agent 之前再问它们现在代表什么。
 
 重试尚未确认的创建时，Host 向原安装实例重新请求会话基线。之后收到匹配预留号的会话时，实际绑定取代先前的创建失败。取消操作表示结果尚未确认。处理拒绝原因后，先用同一操作号和相同输入重试。若目录原样重放确定失败，再换新操作号。正文和标题保留原文的空白，拒绝纯空白与空字符。
 

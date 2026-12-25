@@ -49,7 +49,7 @@ describe('walkPartitionProblems', () => {
   it.each([
     ['oaHostSource', 'index'], ['oaAgentDirectory', 'index'], ['oaProviderRegistry', 'index'],
     ['oaEmbeddedClaim', 'index'], ['oaAgentCatalog', 'remote'], ['oaSessionIndex', 'remote'],
-    ['oaConversation', 'remote'], ['oaAgentExtensions', 'remote'], ['oaSessionResources', 'index'],
+    ['oaConversation', 'remote'], ['oaAgentExtensions', 'remote'], ['oaAgentRoles', 'remote'], ['oaSessionResources', 'index'],
   ])('requires a documented owner for the private service ctx.%s', (key, file) => {
     const { input, maps } = baseline()
     const source = `packages/oa/agent-directory/src/${file}.ts`

@@ -37,8 +37,9 @@ function reachOfPlugin({ inputs }: AgentEntry, parts: readonly PartSupport[] | u
  * @param read - of a plugin that is on this computer: how the agents take its parts.
  * @returns how.
  */
-export function reachOf(agent: AgentEntry, { kind, added, item }: Pick<Thing, 'kind' | 'added' | 'item'>, read = added?.reach): Reach {
+export function reachOf(agent: AgentEntry, thing: Pick<Thing, 'kind' | 'added' | 'item'>, read = thing.added?.reach): Reach {
   const { inputs } = agent
+  const { kind, added, item } = thing
   if (kind === 'skill') return { kind: inputs.skills === true ? 'whole' : 'not-connected' }
   if (kind === 'plugin') return reachOfPlugin(agent, read?.find(({ agentId }) => agentId === agent.id)?.parts ?? (read === undefined ? undefined : []))
   const type = added?.server?.transport.type ?? item?.server?.type

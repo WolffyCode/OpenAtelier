@@ -43,7 +43,8 @@ export function apply(ctx: Context): void {
 - 行的右边放 `SettingsSelect`、`SettingsSwitch`、`SettingsNumber`、`SettingsButton`，只读的值用 `SettingsValue`。`SettingsTextButton` 是一行字里的文字按钮，`SettingsLink` 是网页链接。
 - 行有 `anchor` 时，`open(pageId, anchor)` 会滚到这一行并亮一下。`describeRows(pageId, rows)` 告诉搜索这一页有哪些行；靠某一行搜到的页，打开时停在那一行。
 - 跟着外观走的组件用 Factory `oa.settings.inherited` 画自己的行：`renderFactorySlot('oa.settings.inherited', { id, rows: [{ item: 'codeFontSize', name }] })`。跟随、单独设、恢复跟随、没存上、后台断开都在里面；`id` 是在 `ctx.appearance` 登记的编号。Factory `oa.settings.font` 是一行挑字体。
-- `SettingsNotice` 放在卡的上面，`SettingsFailure` 放在没存上的那张卡下面，`SettingsQuestion` 在整个面板上问一句。
+- `SettingsNotice` 放在卡的上面，`SettingsFailure` 放在没存上的那张卡下面，`SettingsQuestion` 在整个面板上问一句，除了两个答案，还能有第三个放弃什么的答案。
+- 要填东西的页，把 `SettingsField` 放在 `SettingsFields` 里，用 `SettingsFoot` 画面板底部保存的那一行。
 - 组件收到 `hostId`（正在看哪台主机的设置）和 `close`。
 - 插槽 `oa.settings.host` 在“主机”组标题那一行的右边，写明正在看哪台主机。它的 `showHost(hostId)` 让面板换看另一台，窗口开着时一直有效。由 `@openatelier/settings-host` 填。
 - `opensFirstChild` 标明这一页自己没有内容。`isUnlisted` 让归在别的页下面的一页不进左栏：由上一级的页用 `open` 打开，搜索也找得到。

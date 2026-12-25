@@ -13,10 +13,12 @@ import type {
   AgentExtensions, ExtensionState, McpServerEntry, McpServerId, McpServerInput, PluginEntry, PluginId, PluginPreview,
   SkillEntry, SkillId, SkillPreview,
 } from '@openatelier/agent-contracts/extensions'
+import type { AgentRoles, RoleId, RoleInput, RoleState } from '@openatelier/agent-contracts/roles'
 import { failure } from './failures.ts'
 import type { Resume } from './types.ts'
 import type { Extensions } from './extensions.ts'
 import type { DirectoryHost } from './directory.ts'
+import type { Roles } from './roles.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -24,6 +26,7 @@ declare module '@deepseek-ai/cordis' {
     oaSessionIndex: Index
     oaConversation: Conversations
     oaAgentExtensions: ExtensionService
+    oaAgentRoles: RoleService
   }
 }
 
@@ -328,5 +331,38 @@ export class ExtensionService extends TypertRemoteService implements AgentExtens
   private async manage<T>(hostId: HostId, signal: AbortSignal, change: (extensions: Extensions) => Promise<T>): Promise<T> {
     this.host.checkQuery({ hostId })
     return this.host.operations.admit(signal, () => change(this.host.extensions))
+  }
+}
+
+/** The agent roles of this Host, as windows reach them. */
+export class RoleService extends TypertRemoteService implements AgentRoles {
+  constructor(ctx: Context, private readonly host: DirectoryHost, private readonly roles: Roles) {
+    super(ctx, 'oaAgentRoles')
+  }
+
+  @Remote({ mode: 'stream' })
+  follow(hostId: HostId, signal: AbortSignal): AsyncIterable<RoleState> {
+    this.host.checkQuery({ hostId })
+    return this.roles.follow(signal)
+  }
+
+  @Remote
+  async saveRole(hostId: HostId, input: RoleInput, signal: AbortSignal): Promise<RoleId> {
+    return this.manage(hostId, signal, () => this.roles.save(input))
+  }
+
+  @Remote
+  async removeRole(hostId: HostId, id: RoleId, signal: AbortSignal): Promise<void> {
+    await this.manage(hostId, signal, () => this.roles.remove(id))
+  }
+
+  @Remote
+  async setDefaultRole(hostId: HostId, id: RoleId, signal: AbortSignal): Promise<void> {
+    await this.manage(hostId, signal, () => this.roles.setDefault(id))
+  }
+
+  private async manage<T>(hostId: HostId, signal: AbortSignal, change: () => Promise<T>): Promise<T> {
+    this.host.checkQuery({ hostId })
+    return this.host.operations.admit(signal, change)
   }
 }

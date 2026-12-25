@@ -1,0 +1,493 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  font-size: calc(14px + var(--oa-shell-font-delta));
+}
+
+.page[data-offline] {
+  opacity: .5;
+}
+
+.page :is(p, h4, h5, ul, dl, dd) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.page .notConnected {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 14px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
+}
+
+.notConnected svg {
+  flex: none;
+}
+
+.page .about {
+  margin-bottom: 16px;
+  color: var(--dsw-alias-label-secondary);
+  line-height: calc(22px + var(--oa-shell-font-delta));
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  margin-bottom: 14px;
+}
+
+.top > div {
+  flex: 0 1 240px;
+  margin: 0;
+}
+
+.top > i {
+  flex: 1;
+}
+
+.letter {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  font-weight: 600;
+  font-size: 17px;
+}
+
+/* Every row of cards is as high as the highest, so all cards are of one size. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 16px;
+}
+
+.card {
+  isolation: isolate;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 18px 20px 12px;
+  border-radius: 16px;
+  background: var(--oa-bg-group);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  transition: background .16s;
+}
+
+.card[data-default] {
+  background: radial-gradient(90% 90% at 0 0, color-mix(in srgb, var(--oa-focus-ring) 13%, transparent), transparent), var(--oa-bg-group);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--oa-focus-ring) 70%, transparent);
+}
+
+.card header {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.card header > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.card h4 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  font-size: calc(15px + var(--oa-shell-font-delta));
+  line-height: calc(22px + var(--oa-shell-font-delta));
+}
+
+.card h4 > button {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The name's button covers the card; the other buttons stand over it. */
+.card h4 > button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+}
+
+.card h4 > button:focus-visible {
+  outline: none;
+}
+
+.card h4 > button:focus-visible::after {
+  outline: 2px solid var(--oa-focus-ring);
+  outline-offset: 2px;
+}
+
+.card h4 > i {
+  flex: none;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: var(--oa-accent-soft);
+  color: var(--dsw-specific-request-label);
+  font-weight: 500;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  font-style: normal;
+  line-height: calc(20px + var(--oa-shell-font-delta));
+}
+
+.card header p {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  line-height: calc(20px + var(--oa-shell-font-delta));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card dl {
+  display: grid;
+  grid-template-columns: minmax(44px, max-content) minmax(0, 1fr);
+  gap: 3px 10px;
+  margin: 14px 0 8px;
+  line-height: calc(21px + var(--oa-shell-font-delta));
+}
+
+.card dt {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.card dd {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card dd[data-empty] {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.card footer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  margin: auto -8px 0;
+}
+
+.card footer > i {
+  flex: 1;
+}
+
+.card footer > span {
+  overflow: hidden;
+  padding: 0 10px;
+  color: var(--oa-attention-fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card footer > button {
+  position: relative;
+  z-index: 1;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+}
+
+.card footer > button[data-main] {
+  color: var(--dsw-specific-request-label);
+}
+
+.card footer > button[data-remove] {
+  color: var(--oa-danger-soft-fg);
+}
+
+.templates {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 12px;
+  min-height: 150px;
+  box-sizing: border-box;
+  padding: 18px;
+  border: 1px dashed var(--oa-border-strong);
+  border-radius: 16px;
+  color: var(--dsw-alias-label-secondary);
+  text-align: center;
+}
+
+.templates > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.templates button {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--oa-border);
+  border-radius: 9px;
+  color: var(--dsw-alias-label-primary);
+}
+
+/* The prompt reaches to 24 px over the foot; the page itself leaves 40. */
+.role {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: -16px;
+}
+
+.contents {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--oa-border);
+  border-radius: 14px;
+  background: var(--oa-bg-group);
+}
+
+.contents[data-fills] {
+  flex: 1;
+}
+
+.contents[data-fills]:focus-within {
+  border-color: var(--oa-border-strong);
+}
+
+.contents > header {
+  position: sticky;
+  top: -2px;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--oa-border);
+  border-radius: 13px 13px 0 0;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, var(--oa-bg-group));
+}
+
+/* What scrolls by does not show beside the round corners. */
+.contents > header::before {
+  content: "";
+  position: absolute;
+  inset: -3px -1px 50%;
+  z-index: -1;
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.contents > header::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: inherit;
+  box-shadow: 0 0 0 1px var(--oa-border);
+}
+
+.contents [role="tablist"] {
+  display: flex;
+  gap: 2px;
+  margin-inline-end: auto;
+}
+
+.contents [role="tab"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 8px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  white-space: nowrap;
+}
+
+.contents [role="tab"][aria-selected="true"] {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 12%, var(--oa-bg-group));
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+
+.contents [role="tab"] > small {
+  color: var(--dsw-alias-label-tertiary);
+  font-weight: 400;
+  font-size: inherit;
+}
+
+.contents [role="tab"] > i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--oa-attention-fg);
+}
+
+.contents > header > div:not([role]) {
+  flex: 0 1 210px;
+  margin: 0;
+}
+
+.contents > header > button {
+  font-size: calc(13px + var(--oa-shell-font-delta));
+}
+
+.contents > textarea {
+  flex: 1 0 auto;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 170px;
+  padding: 18px 20px 12px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  line-height: calc(25px + var(--oa-shell-font-delta));
+  resize: none;
+  field-sizing: content;
+}
+
+.contents > textarea::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.contents > .under {
+  padding: 0 20px 14px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
+}
+
+.things > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 12px;
+  box-sizing: border-box;
+  min-height: 60px;
+  overflow: hidden;
+  padding: 9px 18px 9px 16px;
+}
+
+.things > li:not(:first-child) {
+  border-top: 1px solid var(--oa-border);
+}
+
+.things > li:not([data-carried]) > span:first-child {
+  filter: grayscale(1);
+  opacity: .55;
+}
+
+.things > li > div {
+  min-width: 0;
+}
+
+.things h5 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+  font-size: inherit;
+  line-height: calc(21px + var(--oa-shell-font-delta));
+}
+
+.things h5 > :is(b, small),
+.things li p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.things h5 > b {
+  flex: 0 1 auto;
+  font-weight: 500;
+}
+
+.things h5 > small {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: calc(12px + var(--oa-shell-font-delta));
+}
+
+.things li p {
+  margin-top: 1px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(19px + var(--oa-shell-font-delta));
+}
+
+.things > li:not([data-carried]) h5 > b {
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 400;
+}
+
+.things > li:not([data-carried]) p {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.things p[data-tone="warn"] {
+  color: var(--oa-attention-fg);
+}
+
+.things p[data-tone="bad"] {
+  color: var(--oa-danger-soft-fg);
+}
+
+.things p > button {
+  position: relative;
+  z-index: 1;
+  margin-inline-start: 8px;
+}
+
+.things code {
+  font: calc(12px + var(--oa-shell-font-delta)) / 19px var(--ds-font-family-code);
+}
+
+/* A press anywhere on the row is one on its switch, which reaches beyond the row on every side. */
+.turn {
+  display: grid;
+}
+
+.turn > button::before {
+  content: "";
+  position: absolute;
+  inset-block: -40px;
+  inset-inline: -2000px -18px;
+}
+
+@media (hover: hover) {
+  .card:not([data-default]):hover {
+    background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, var(--oa-bg-group));
+  }
+
+  .card footer > button:hover {
+    background: var(--dsw-alias-bg-overlay);
+  }
+
+  .templates button:hover {
+    border-color: var(--oa-border-strong);
+  }
+
+  .things > li:hover {
+    background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
+  }
+}

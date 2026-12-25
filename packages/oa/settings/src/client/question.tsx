@@ -4,7 +4,7 @@ import { useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { SettingsButton } from './buttons.tsx'
 import css from './SettingsParts.module.css'
 
-/** What is asked, and its two answers. */
+/** What is asked, and its answers. */
 export interface SettingsQuestionProps {
   readonly title: string
   /** What the answer does: a sentence, or rows of the page's own. */
@@ -15,8 +15,8 @@ export interface SettingsQuestionProps {
   readonly startsOn?: 'cancel' | 'confirm'
   /** What confirming does cannot be taken back: its button is red. */
   readonly isDanger?: boolean
-  /** Another answer, between the two. */
-  readonly other?: { readonly label: string; readonly run: () => void } | undefined
+  /** A third answer, between the two; the words of one that gives something up are red. */
+  readonly other?: { readonly label: string; readonly run: () => void; readonly isLosing?: true } | undefined
   /** How wide the box is: 440 px, `pictures` for ones side by side (460 px), or `lists` for what an answer does, line by line (500 px). */
   readonly holds?: 'words' | 'pictures' | 'lists'
   /** Escape and a press outside the box cancel as well; one function for as long as the question is asked. */
@@ -44,7 +44,7 @@ export function SettingsQuestion({
       </div>
       <div className={css.answers}>
         <SettingsButton {...startsOn === 'cancel' ? start : {}} onClick={onCancel}>{cancelLabel}</SettingsButton>
-        {other !== undefined && <SettingsButton onClick={other.run}>{other.label}</SettingsButton>}
+        {other !== undefined && <SettingsButton data-losing={other.isLosing ? '' : undefined} onClick={other.run}>{other.label}</SettingsButton>}
         <SettingsButton isPrimary={!isDanger} isDanger={isDanger} {...startsOn === 'confirm' ? start : {}} onClick={onConfirm}>{confirmLabel}</SettingsButton>
       </div>
     </div>

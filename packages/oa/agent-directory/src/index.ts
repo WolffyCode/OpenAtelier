@@ -9,13 +9,14 @@ import type {} from '@deepseek-ai/dsh-workspace'
 import type {} from '@deepseek-ai/dsh-credentials'
 import type { Directory, HostSource, EmbeddedClaim, ExtensionLibrary, ProviderRegistry, ResourceSource } from '@openatelier/agent-contracts/host'
 import { isAbsolute, join } from 'node:path'
-import { Catalog, Conversations, ExtensionService, Index } from './remote.ts'
+import { Catalog, Conversations, ExtensionService, Index, RoleService } from './remote.ts'
 import { DirectoryHost } from './directory.ts'
 import { EarlierTexts } from './earlier-texts.ts'
 import { ExtensionStore } from './extension-store.ts'
 import { Extensions } from './extensions.ts'
 import { IndexStore, writerHandoffMs } from './index-store.ts'
 import { PluginCopies, SkillCopies } from './plugin-copies.ts'
+import { Roles } from './roles.ts'
 import { type AgentConfig, type AgentStanding, Roster } from './roster.ts'
 
 export type { AgentStanding } from './roster.ts'
@@ -101,9 +102,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const index = new Index(ctx, host)
   const conversation = new Conversations(ctx, host)
   const service = new ExtensionService(ctx, host)
+  const roles = new RoleService(ctx, host, new Roles(extensionStore))
   ctx.provide('oaSessionResources', extensions)
   ctx.provide('oaExtensionLibrary', extensions)
   ctx.provide('oaProviderRegistry', host)
   ctx.provide('oaEmbeddedClaim', host)
-  ctx.provide(name, { delegation: host, catalog, index, conversation, extensions: service, registry: host, claim: host })
+  ctx.provide(name, { delegation: host, catalog, index, conversation, extensions: service, roles, registry: host, claim: host })
 }

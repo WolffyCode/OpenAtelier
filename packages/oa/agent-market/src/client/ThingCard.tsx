@@ -1,13 +1,16 @@
 /** The card of a thing: in the market, and among what was added. */
 import type { ReactNode } from 'react'
+import type { AgentEntry } from '@openatelier/agent-contracts/public'
 import { SettingsItemButton, SettingsProgressLine, SettingsSpinner } from '@openatelier/settings/client/parts'
-import { Icon } from '@openatelier/ui-brand/client/icons'
+import { CliMark, Icon } from '@openatelier/ui-brand/client/icons'
 import { conditionOf } from './condition.ts'
 import type { PartProps } from './part-props.ts'
 import { isOfUse, reachOf } from './reach.ts'
-import { AgentMarks, colorStyle, ThingIcon } from './ThingIcon.tsx'
+import { colorStyle, ThingIcon } from './ThingIcon.tsx'
 import { isBusy, jobOf, type Thing } from './things.ts'
 import css from './AgentMarket.module.css'
+
+const CLI_MARK = 14
 
 interface CardProps extends PartProps {
   readonly thing: Thing
@@ -26,6 +29,13 @@ export function isOutOfReach({ sourceId }: Thing, { sources }: PartProps['view']
   return sources.find(source => source.id === sourceId)?.failure === 'network'
 }
 
+/** The agents that can use a thing, as their marks. */
+function AgentMarks({ agents, about }: { readonly agents: readonly AgentEntry[]; readonly about: string }) {
+  return <span className={css.marks}>
+    {agents.map(({ id, label, icon }) => <i key={id} title={`${about} ${label}`} aria-label={label} role="img"><CliMark cliId={icon} size={CLI_MARK} /></i>)}
+  </span>
+}
+
 function Card({ thing, isSourceKnown = false, view, model, t, foot }: CardProps & { readonly foot: ReactNode }) {
   // What a plugin has inside is known once it is here.
   const isKnown = thing.kind !== 'plugin' || thing.added !== undefined
@@ -34,7 +44,7 @@ function Card({ thing, isSourceKnown = false, view, model, t, foot }: CardProps 
   const condition = conditionOf(thing, job, t)
   return <article className={css.card} style={colorStyle(thing)} data-oa-market-thing={thing.key} data-kind={thing.kind}>
     <header>
-      <ThingIcon thing={thing} model={model} />
+      <ThingIcon thing={thing} pictureOf={model.picture} />
       <div>
         <h4><button type="button" className={css.open} title={thing.title} onClick={() => { model.open(thing.key) }}>{thing.title}</button></h4>
         <p>{t(`kind.${thing.kind}`)}{!isSourceKnown && <><i aria-hidden="true">·</i><span>{whereFrom(thing, view, t)}</span></>}</p>

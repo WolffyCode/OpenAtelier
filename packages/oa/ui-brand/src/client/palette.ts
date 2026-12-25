@@ -35,6 +35,28 @@ export function paletteVar(name: string): string {
   return `var(${paletteToken(known)})`
 }
 
+/** The hues things are told apart by when nobody gave them one. */
+const NAME_COLORS: readonly PaletteName[] = ['sky', 'lime', 'apricot', 'orchid', 'sky-light', 'lime-deep', 'apricot-light', 'graphite']
+
+/**
+ * The hue of something nobody gave one.
+ * @param name - what the user knows it by.
+ * @returns the hue, always the same for the same name.
+ */
+export function nameColor(name: string): PaletteName {
+  const sum = Array.from(name, letter => letter.codePointAt(0) ?? 0).reduce((total, code) => total + code, 0)
+  return NAME_COLORS[sum % NAME_COLORS.length] ?? FALLBACK
+}
+
+/**
+ * The letter that stands for something without a picture.
+ * @param name - what the user knows it by.
+ * @returns its first letter or digit.
+ */
+export function initialOf(name: string): string {
+  return /[\p{L}\p{N}]/u.exec(name)?.[0].toUpperCase() ?? '?'
+}
+
 /**
  * The canvas colors (S13 四.2, 令牌.css --project-color-1～9): openIdea's nine project colors, in the order a new canvas
  * takes the next unused one. A canvas keeps the name; the shell's theme gives each its value.

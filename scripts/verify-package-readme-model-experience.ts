@@ -216,6 +216,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/oa/settings': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/power': { kind: 'none', reason: 'Holds the computer awake and counts running work. No model input or Session events.' },
   'packages/oa/settings-models': { kind: 'none', reason: 'Edits which connections and models a conversation can be started on. No model input or Session events.' },
+  'packages/oa/settings-roles': { kind: 'none', reason: 'Edits agent roles, which no agent is given yet. No model input or Session events.' },
   'packages/oa/settings-general': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/settings-about': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/settings-appearance': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
