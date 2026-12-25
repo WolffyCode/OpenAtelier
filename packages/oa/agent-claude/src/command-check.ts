@@ -37,7 +37,8 @@ function realPathOf(directory: string): Promise<string> {
   return realpath(directory).catch(() => directory)
 }
 
-/** @param id The connection.
+/** Ask a command that starts Claude Code about itself.
+ * @param id The connection.
  * @param line The command and its first arguments.
  * @param environment Variables of the connection.
  * @param configDirectory The configuration directory the deployment names for it.

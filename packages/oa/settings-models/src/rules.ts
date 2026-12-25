@@ -251,9 +251,9 @@ export function placeIssues(place: CliPlace): ProviderIssue[] {
  * @param cli - its CLI.
  * @returns the ways a user can add one.
  */
-export function waysOf({ id, kind }: Pick<CliSettings, 'id' | 'kind'>): readonly Exclude<ProviderWay, 'own'>[] {
-  if (id === RECLAUDE) return ['organization']
-  return kind === 'deepseek' ? ['address'] : ['address', 'command']
+export function waysOf(cli: Pick<CliSettings, 'id' | 'kind'>): readonly Exclude<ProviderWay, 'own'>[] {
+  if (cli.id === RECLAUDE) return ['organization']
+  return cli.kind === 'deepseek' ? ['address'] : ['address', 'command']
 }
 
 const TOKENS = /^\s*(\d[\d,]*(?:\.\d+)?)\s*([km]?)\s*$/i

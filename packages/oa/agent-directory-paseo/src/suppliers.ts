@@ -85,7 +85,8 @@ function quoted(word: string): string {
   return !word.startsWith('=') && /^[\w%+,./:=@-]+$/u.test(word) ? word : `'${word.replaceAll("'", String.raw`'\''`)}'`
 }
 
-/** @param signIn How the agent's accounts are signed in to.
+/** Write the line a user signs in with.
+ * @param signIn How the agent's accounts are signed in to.
  * @param supplier A connection with a command of its own, or undefined for the agent's own account.
  * @returns The line that signs in to that account, whatever the terminal's own variables are.
  */

@@ -105,7 +105,7 @@ export interface UsageCli { readonly name: string; readonly icon?: string }
 /** How a house is shown. */
 export interface UsageHouse {
   readonly name: string
-  readonly way: 'own' | 'address' | 'command'
+  readonly way: 'own' | 'address' | 'command' | 'organization'
   /** It comes with the CLI. */
   readonly isFixed: boolean
   /** The CLI whose picture goes for its account. */

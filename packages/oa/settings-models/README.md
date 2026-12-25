@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private plugin fills the Models & CLI pages of the settings and keeps the model providers of every CLI: DeepSeek, Claude and Codex.
+This private plugin fills the Models & CLI pages of the settings and keeps the model providers of every CLI: DeepSeek, Claude, Codex and reclaude.
 
 ## Table of Contents
 
@@ -27,10 +27,11 @@ Load it with the configuration editor, the credential store, the model adapters 
 | What | Kept in |
 |---|---|
 | Providers of Claude and Codex | `suppliers`, `official` and `defaultSupplier` of the [`agent-claude`](../agent-claude/README.md) and [`agent-codex`](../agent-codex/README.md) entries |
+| Organizations of reclaude | `suppliers` and `defaultSupplier` of the `agent-claude/reclaude` entry |
 | DeepSeek's own provider | the `dsh-llm-deepseek-api-key` entry |
 | Other providers of DeepSeek | `providers` of the `dsh-llm-pi-ai` entry |
 | Order, notes, what is offered and the default of DeepSeek | the [`agent-directory-builtin`](../agent-directory-builtin/README.md) entry |
-| Where a CLI is, its proxy and its variables | `place` of the `agent-claude` and `agent-codex` entries |
+| Where a CLI is, its proxy and its variables | `place` of the `agent-claude`, `agent-codex` and `agent-claude/reclaude` entries |
 | Which CLIs are off or removed, and what removed providers were called | `standings` and `formerSuppliers` of the [`agent-directory`](../agent-directory/README.md) entry |
 | Keys, and variables whose names speak of a secret | the credential store; the entries hold their names |
 
@@ -49,7 +50,9 @@ The Host half offers the Remote `oaModels`. `CliRegistry` reads one description 
 
 Removing a CLI stops the conversations that run on it, deletes what was written here and the stored keys, and then marks it `removed`; `Standings` counts beforehand how many conversations and scheduled tasks that concerns. No conversation is deleted, and the CLI on the computer is left alone. What providers were called is kept in `formerSuppliers` of the same entry, so that the conversations on them go on naming them. `cli-catalog.ts` lists the CLIs Paseo runs and this application does not yet.
 
-A key never goes to the browser; the page gets its ends to show. A new key is stored under a name of its own before the entry names it, and is removed once nothing names it. A command to start a CLI with is checked on the Host: it has to be there, and so has its directory, which no two providers may share.
+A key never goes to the browser; the page gets its ends to show. A new key is stored under a name of its own before the entry names it, and is removed once nothing names it. A command to start a CLI with is checked on the Host: it has to be there, and so has its directory, which no two providers may share. `checkLaunch` starts the command as it is filled in, asks it for its version and who is signed in, and sends no message.
+
+reclaude is a launcher of Claude Code whose providers are organizations: a code, and the folder with the sign-in, the settings and the conversations. `organizationDirectory` in `rules.ts` says where that is as a rule. One command starts all of them; it is looked for, or named under `place`. None is brought along.
 
 `endpoint.ts` looks at an endpoint before it is saved. Testing an address sends one request without a key, and any answer within 8 seconds counts. Getting its models sends the key to that address only and follows no redirect. Both go out from the Host, by its proxy. `presets.ts` lists endpoints many use; what is picked becomes an ordinary provider.
 
@@ -73,6 +76,7 @@ Prompt content and cache keys stay unchanged.
 - The level a new conversation starts with is one for all models of a DeepSeek provider, since its adapters keep one for the route.
 - Codex takes at most 272000 as the context window of a model it has no entry of, whatever is written.
 - The presets are those of another application (cc-switch) and were not tried against their endpoints.
+- A provider of Claude that starts another launcher of organizations stays where it is; nothing is moved to reclaude.
 - Only the CLIs this application brings can be turned off, removed and added.
 
 <a id="dev-note"></a>

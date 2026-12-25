@@ -387,6 +387,7 @@
 }
 
 .first > button {
+  justify-content: center;
   min-height: 120px;
   padding: 0 16px;
   border: 1px dashed var(--oa-border-strong);

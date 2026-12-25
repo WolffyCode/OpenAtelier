@@ -52,12 +52,13 @@ export interface OwnCommand extends Required<Pick<ConnectionWay, 'places' | 'com
  * @throws When the command or the directory is not there.
  */
 export function ownCommand(
-  { id, environment: variables = [] }: ConnectionConfig, launch: SupplierLaunch, keys: KeyStore,
-  { variable, known }: { readonly variable: string; readonly known?: string | undefined },
+  config: ConnectionConfig, launch: SupplierLaunch, keys: KeyStore,
+  agent: { readonly variable: string; readonly known?: string | undefined },
 ): OwnCommand {
+  const { id, environment: variables = [] } = config
   const command = expandedPath(launch.command)
   const directory = expandedPath(launch.configDirectory)
-  const isStartable = () => command === known || isAbsolute(command) && isExecutable(command)
+  const isStartable = () => command === agent.known || isAbsolute(command) && isExecutable(command)
   const isDirectoryThere = () => statSync(directory, { throwIfNoEntry: false })?.isDirectory() === true
   if (!isStartable()) {
     throw misconfigured(`Connection ${id} needs the absolute path of a command that can be run: ${command}`)
@@ -65,7 +66,7 @@ export function ownCommand(
   if (!isAbsolute(directory) || !isDirectoryThere()) {
     throw misconfigured(`Connection ${id} needs the absolute path of an existing configuration directory: ${directory}`)
   }
-  const places = { [variable]: directory }
+  const places = { [agent.variable]: directory }
   return {
     directory, places, command: [command, ...launch.arguments ?? []],
     environment: async () => {

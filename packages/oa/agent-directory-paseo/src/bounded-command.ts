@@ -89,9 +89,10 @@ async function letLeave(child: ChildProcess, group: number): Promise<void> {
  * @throws When it does not start, gives no answer in time, or the caller left.
  */
 export async function askCommand<T>(
-  line: readonly string[], { environment, directory, answersOn, input, signal, answerMs = longestAnswerMs }: Question,
+  line: readonly string[], question: Question,
   read: (output: Readable) => Promise<T>,
 ): Promise<T> {
+  const { environment, directory, answersOn, input, signal, answerMs = longestAnswerMs } = question
   signal?.throwIfAborted()
   const [command = '', ...rest] = line
   const child = spawn(command, rest, {
