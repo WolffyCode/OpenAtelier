@@ -16,7 +16,7 @@ const HOST_MS = 60_000
 
 it.skipIf(!entry)('warns of what a call does beyond the usual, and carries it out once allowed', { timeout: 6 * TURN_MS }, async () => {
   if (entry === undefined) throw new Error('The relay is not set up')
-  const { page } = await openCanvas('script', 'dark', [], (sandbox) => {
+  const { page } = await openCanvas('own', 'dark', [], (sandbox) => {
     const relay = useRelay(sandbox, entry)
     onTestFinished(() => relay.stopDaemon())
     return [relay.patch]

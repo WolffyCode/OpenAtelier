@@ -5,9 +5,7 @@
  */
 import type { JSHandle, Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { addSecondCard, cards, newChat, openCanvas } from './support/composition-window.ts'
-
-const rail = '[aria-label="Pending attachments"]'
+import { addSecondCard, cards, givePaths, newChat, openCanvas, referredFiles } from './support/composition-window.ts'
 
 async function noteTransfer(page: Page): Promise<JSHandle<DataTransfer>> {
   return page.evaluateHandle(() => {
@@ -23,6 +21,7 @@ async function dragOver(target: Locator, transfer: JSHandle<DataTransfer>) {
 
 it('lights only the conversation card under a file drag, and a drop on its head goes into its input (L6)', async () => {
   const { page } = await openCanvas()
+  await givePaths(page)
   await newChat(page)
   const { first, second } = await addSecondCard(page)
   const transfer = await noteTransfer(page)
@@ -49,15 +48,16 @@ it('lights only the conversation card under a file drag, and a drop on its head 
 
   await dragOver(first.locator('[data-oa-card-head]'), transfer)
   await first.locator('[data-oa-card-head]').dispatchEvent('drop', { dataTransfer: transfer })
-  await first.locator(rail).waitFor()
-  expect(await first.locator(rail).textContent()).toContain('限流方案.md')
-  expect(await second.locator(rail).count()).toBe(0)
+  await first.locator(referredFiles).waitFor()
+  expect(await first.locator(referredFiles).textContent()).toContain('限流方案.md')
+  expect(await second.locator(referredFiles).count()).toBe(0)
   await expect.poll(() => page.locator('[data-file-drop-target]').count()).toBe(0)
   await transfer.dispose()
 })
 
 it('asks which conversation files let go on the empty canvas go into, then puts them there (L6)', async () => {
   const { page } = await openCanvas()
+  await givePaths(page)
   await newChat(page)
   const { first, second } = await addSecondCard(page)
   const transfer = await noteTransfer(page)
@@ -71,9 +71,9 @@ it('asks which conversation files let go on the empty canvas go into, then puts 
   expect(await rows.nth(2).textContent()).toBe('New conversation')
   // The second card is focused, so it is the one being looked at: listed first; pick the other.
   await rows.nth(1).click()
-  await first.locator(rail).waitFor()
-  expect(await first.locator(rail).textContent()).toContain('限流方案.md')
-  expect(await second.locator(rail).count()).toBe(0)
+  await first.locator(referredFiles).waitFor()
+  expect(await first.locator(referredFiles).textContent()).toContain('限流方案.md')
+  expect(await second.locator(referredFiles).count()).toBe(0)
   expect(await page.locator(cards).count()).toBe(2)
   await transfer.dispose()
 })

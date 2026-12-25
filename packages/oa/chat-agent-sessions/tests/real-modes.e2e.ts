@@ -42,7 +42,7 @@ const planFor = (name: string) => (
 )
 
 async function run(setup: Setup, subject: Subject): Promise<void> {
-  const { page: first } = await openCanvas('script', 'dark', [], setup)
+  const { page: first } = await openCanvas('own', 'dark', [], setup)
   const page = await openAnotherWindow(first, VIEWPORT, { locale: 'zh-CN', deviceScaleFactor: 2 })
   const shoot = async (name: string) => {
     if (shots === undefined) return

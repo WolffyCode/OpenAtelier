@@ -11,7 +11,7 @@ import { basename, join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright'
 import { expect, onTestFinished } from 'vitest'
 import { chooseByPath } from '../../../file-picker/tests/support/pick.ts'
-import { isolatedEnvironment, startCanvasWeb, startKeyedModel } from '../../../shell/tests/composition/isolation.ts'
+import { isolatedEnvironment, startCanvasWeb } from '../../../shell/tests/composition/isolation.ts'
 import { endSandbox } from '../../../shell/tests/composition/sandbox-end.ts'
 import { additions, disabled, required } from '../../../shell/tests/composition/roster.ts'
 
@@ -23,7 +23,21 @@ export const ORPHAN_SCENE = 'fixture/orphan'
 /** One more plugin row the window's Host loads; one without a name changes the config of a row the product has. */
 interface PluginRow { readonly id: string; readonly name?: string; readonly config?: object }
 
-function overlay(home: string, scripted: boolean, plugins: readonly PluginRow[] = []) {
+/**
+ * Who answers in the window: `fixed` and `script` are the stand-in for Claude (canvas-agent.mjs), which answers with
+ * `reply` or `scriptedReply`, and with the scenarios messages name; `own` leaves the agents to the suite and the product.
+ */
+export type WindowAgent = 'fixed' | 'script' | 'own'
+
+/** The directory with the stand-in as its only agent, and the stand-in. */
+function standIn(line: string): PluginRow[] {
+  return [
+    { id: 'oa-agent-directory', config: { agents: [{ id: 'fixture-agent', label: 'Claude', icon: 'claude' }] } },
+    { id: 'canvas-agent', name: join(import.meta.dirname, 'canvas-agent.mjs'), config: { line } },
+  ]
+}
+
+function overlay(home: string, agent: WindowAgent, plugins: readonly PluginRow[] = []) {
   const root = join(home, 'probe')
   mkdirSync(root)
   const name = '@fixture/oa-probe'
@@ -39,12 +53,8 @@ function overlay(home: string, scripted: boolean, plugins: readonly PluginRow[] 
         let releaseTreeItem
         const filledSections=new Set()
         window.__OA_PROBE__={
-          ...(${scripted} ? {
-            treeChild:()=>Object.values(ctx.sessions.list.getSnapshot().byId).filter(row=>row.origin==='subagent')
-              .map(({id,parentId,running})=>({id,parentId,running,mode:ctx.sessions.subagentAddress(id)?.mode,
-                released:ctx.workspaces.list.getSnapshot().detached?.some(record=>record.sessionId===id)??false})),
-            releaseTreeChild:(sessionId,parentId)=>ctx.workspaces.detachSubagent({sessionId,parentId,stopActivity:false}),
-          } : {}),
+          treeChildren:()=>Object.values(ctx.sessions.list.getSnapshot().byId).filter(row=>row.origin==='subagent')
+            .map(({id,parentId})=>({id,parentId})),
           legacyTreeItem:()=>slots.inject('sidebar.workspaces.session.menu.item',()=>slots.register(
             {name:'sidebar.workspaces.session.menu.item',id:'fixture.legacy',order:700},
             ({sessionId,displayTitle,useMenuOpenState})=>{
@@ -180,9 +190,10 @@ function overlay(home: string, scripted: boolean, plugins: readonly PluginRow[] 
     }
   })})`)
   const patch = join(root, 'probe.yml')
-  const insert: PluginRow[] = [{ id: 'oa-probe', name: join(root, 'index.js') }, ...plugins.filter(row => row.name !== undefined)]
-  const changed = plugins.filter(row => row.name === undefined)
-  if (scripted) insert.push({ id: 'canvas-script', name: join(import.meta.dirname, 'scripted-model.mjs') })
+  const lines = { fixed: [reply], script: [scriptedReply], own: [] }[agent]
+  const rows = [...lines.flatMap(standIn), ...plugins]
+  const insert: PluginRow[] = [{ id: 'oa-probe', name: join(root, 'index.js') }, ...rows.filter(row => row.name !== undefined)]
+  const changed = rows.filter(row => row.name === undefined)
   // What a suite throws away goes to a folder of its own, never to the trash of whoever runs it.
   const files: PluginRow = { id: 'oa-component-files', config: { trashFolder: join(home, 'trash'), clipboardName: `openatelier-test-${basename(home)}` } }
   writeFileSync(patch, JSON.stringify([{ insert }, files, ...changed]))
@@ -209,8 +220,8 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   /** Register or withdraw a Session menu contribution while the menu is open. */
   treeItem(enabled: boolean): void
   legacyTreeItem(): void
-  treeChild(): { id: string; parentId: string; running: boolean; mode?: string; released: boolean }[]
-  releaseTreeChild(sessionId: string, parentId: string): Promise<boolean>
+  /** The conversations others started, each with the one that did. */
+  treeChildren(): { id: string; parentId: string }[]
   required: string[]
   ready(): boolean
   sessions(): [string, string | undefined][]
@@ -294,7 +305,9 @@ type ProbeFacts = Pick<OaProbe, 'states' | 'root' | 'content' | 'children' | 're
 export const cards = '[data-oa-card]'
 export const editor = '[data-composer-input][contenteditable=true]'
 export const focus = editor + ':focus'
+/** What the stand-in answers in a `fixed` window, and in a `script` one. */
 export const reply = 'canvas test reply'
+export const scriptedReply = 'script completed'
 
 export async function verifyBoot(page: Page) {
   await page.waitForFunction('!!window.__OA_PROBE__')
@@ -472,16 +485,13 @@ export async function openAnotherWindow(
 }
 
 export async function openCanvas(
-  mode: 'fixed' | 'keyed' | 'script' = 'fixed', colorScheme: 'dark' | 'light' = 'dark', plugins: readonly PluginRow[] = [],
+  agent: WindowAgent = 'fixed', colorScheme: 'dark' | 'light' = 'dark', plugins: readonly PluginRow[] = [],
   prepare: (sandbox: ReturnType<typeof isolatedEnvironment>) => readonly string[] = () => [],
 ) {
   const sandbox = isolatedEnvironment()
   endSandbox(sandbox)
   const overlays = prepare(sandbox)
-  const probe = overlay(sandbox.home, mode === 'script', plugins)
-  const model = mode === 'keyed' ? await startKeyedModel(sandbox) : undefined
-  if (model) onTestFinished(model.stop)
-  const options = model ? { probe, overlays, model } : { probe, overlays, scripted: mode === 'script' }
+  const options = { probe: overlay(sandbox.home, agent, plugins), overlays }
   let web = await startCanvasWeb(sandbox, options)
   onTestFinished(() => web.stop())
   const browser = await chromium.launch({ headless: true })
@@ -500,7 +510,7 @@ export async function openCanvas(
     await launch(page, web.url, false)
   }
   return {
-    page, sandbox, model, stopHost, startHost, allowErrors,
+    page, sandbox, stopHost, startHost, allowErrors,
     /** @param meanwhile - done while no Host runs. */
     restart: (meanwhile = () => {}) => again(async () => {
       await stopHost()
@@ -681,14 +691,36 @@ export async function pickHeld(page: Page, home: string, card: Locator = page.lo
   return { input, isReplaced, release }
 }
 
-/** The messages the window sends from now on, each as the Session it goes to and its text. */
+/**
+ * Give the window the desktop application's way to the path of a dropped file, which a browser does not tell: an agent
+ * reads such a file itself, so its conversation takes the path only.
+ * @param page - the window.
+ */
+export async function givePaths(page: Page) {
+  await page.evaluate(() => {
+    Object.defineProperty(window, '__DSH_HOST_PATHS__', { value: { pathFor: (file: File) => `/dropped/${file.name}` }, configurable: true })
+  })
+}
+
+/** The files an input refers to. */
+export const referredFiles = `${editor} [data-composer-chip="reference"]`
+
+/** The directory of a conversation in no project, by its last name. */
+export const NO_PROJECT_FOLDER = 'default-workspace'
+
+/** The first messages of the conversations the window starts from now on, each with the last name of the directory it starts in. */
 export function promptsOf(page: Page) {
-  const prompts: { session: string; text: string }[] = []
+  const prompts: { folder: string; text: string }[] = []
+  let folder = ''
   page.on('request', (request) => {
-    if (!request.url().endsWith('/api/session/prompt')) return
-    const { payload } = request.postDataJSON() as { payload: { args: { request: { sessionId: string; content: { text: string }[] } } } }
-    const { sessionId, content } = payload.args.request
-    prompts.push({ session: sessionId, text: content.map(({ text }) => text).join('') })
+    if (request.url().endsWith('/api/oaConversation/create')) {
+      const { payload } = request.postDataJSON() as { payload: { args: { input: { cwd: string } } } }
+      folder = basename(payload.args.input.cwd)
+    }
+    if (request.url().endsWith('/api/oaConversation/send')) {
+      const { payload } = request.postDataJSON() as { payload: { args: { input: { prompt: { text?: string }[] } } } }
+      prompts.push({ folder, text: payload.args.input.prompt.map(({ text = '' }) => text).join('') })
+    }
   })
   return prompts
 }

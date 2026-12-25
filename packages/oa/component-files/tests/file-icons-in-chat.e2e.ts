@@ -1,6 +1,6 @@
 /**
  * The file icons outside the tree, on the application's own surfaces: a file attached to a message, the files a turn
- * changed, and those it hands over (headless, a real Host, a scripted model, the sandbox's own folders).
+ * changed (headless, a real Host, a stand-in for Claude, the sandbox's own folders).
  */
 import type { Page } from 'playwright'
 import { expect, it } from 'vitest'
@@ -17,7 +17,7 @@ function themedBeside(page: Page, name: string) {
   })), { timeout: ANSWER_TIMEOUT })
 }
 
-it('draws the theme\'s icons on attachments, changed files and files handed over', { timeout: TIMEOUT }, async () => {
+it('draws the theme\'s icons on attachments and changed files', { timeout: TIMEOUT }, async () => {
   const { page } = await openCanvas('script')
   await newChat(page)
   await page.getByRole('button', { name: 'Attachments', exact: true }).click()
@@ -33,7 +33,7 @@ it('draws the theme\'s icons on attachments, changed files and files handed over
   await say(page, 'scenario-files')
   await page.getByText('script completed').waitFor({ timeout: ANSWER_TIMEOUT })
   await themedBeside(page, 'readme.md').toBe(true)
-  await shoot(page, '31-交付物')
+  await shoot(page, '31-改动')
   await page.locator('li').filter({ hasText: 'package.json' }).last().scrollIntoViewIfNeeded()
   await shoot(page, '32-改动列表')
 })

@@ -24,7 +24,7 @@ it.skipIf(!isEnabled)('says what went wrong when the endpoint refuses the key, l
   const key = `fake-${randomBytes(8).toString('hex')}`
   const fake = await fakeAnthropic(key)
   onTestFinished(() => fake.close())
-  const { page } = await openCanvas('script', 'dark', [], (sandbox) => {
+  const { page } = await openCanvas('own', 'dark', [], (sandbox) => {
     sandbox.env[keyVariable] = key
     const offline = useOfflineClaude(sandbox, command!, fake.port, { env: limits, suppliers: fakeSupplier(fake.port, keyVariable) })
     // Registered before the Host starts, so it runs after the Host stopped.
@@ -106,7 +106,7 @@ it.skipIf(!isEnabled)('tells that nobody is signed in and holds nothing back: a 
   const key = `fake-${randomBytes(8).toString('hex')}`
   const fake = await fakeAnthropic(key)
   onTestFinished(() => fake.close())
-  const { page, sandbox } = await openCanvas('script', 'dark', [], (prepared) => {
+  const { page, sandbox } = await openCanvas('own', 'dark', [], (prepared) => {
     const offline = useOfflineClaude(prepared, command!, fake.port, { env: limits })
     onTestFinished(() => offline.stopDaemon())
     return [offline.patch]

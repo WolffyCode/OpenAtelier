@@ -21,7 +21,7 @@ async function openWindow() {
   let revoke = (): void => {}
   const row = (id: string, config: object) => ({ id, config })
   const plugins: { id: string; config: object }[] = []
-  const window = await openCanvas('fixed', 'dark', plugins, ({ home, env }) => {
+  const window = await openCanvas('own', 'dark', plugins, ({ home, env }) => {
     const bin = join(home, 'bin')
     mkdirSync(bin)
     const { command, has, keeps, calls, strays } = reclaudeIn(home)

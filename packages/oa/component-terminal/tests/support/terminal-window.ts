@@ -44,7 +44,7 @@ function terminalProbePatch(home: string, clientSource: string): string {
   writeFileSync(join(root, 'index.js'), 'export function apply() {}')
   writeFileSync(join(root, 'client.js'), clientSource)
   type Inserted = { id: string; name: string }
-  const canvasPatch = JSON.parse(readFileSync(probeOverlay(home, true), 'utf8')) as { insert: Inserted[] }[]
+  const canvasPatch = JSON.parse(readFileSync(probeOverlay(home, 'script'), 'utf8')) as { insert: Inserted[] }[]
   const first = canvasPatch[0]
   if (first === undefined) throw new Error('The canvas probe patch inserts nothing')
   first.insert.push({ id: 'oa-terminal-probe', name: join(root, 'index.js') })
@@ -83,7 +83,7 @@ export async function openTerminalWindow(probeSource: string): Promise<TerminalW
   const sandbox = isolatedEnvironment()
   endSandbox(sandbox)
   const probe = terminalProbePatch(sandbox.home, probeSource)
-  let web = await startCanvasWeb(sandbox, { probe, scripted: true })
+  let web = await startCanvasWeb(sandbox, { probe })
   let isStopped = false
   const stopHost = async (): Promise<void> => {
     if (isStopped) return
@@ -103,7 +103,7 @@ export async function openTerminalWindow(probeSource: string): Promise<TerminalW
     await stopHost()
     isStopped = false
     // The same port keeps the window's origin, so what the window kept in its storage is still there.
-    web = await startCanvasWeb(sandbox, { probe, scripted: true, port: new URL(url).port })
+    web = await startCanvasWeb(sandbox, { probe, port: new URL(url).port })
     onTestFinished(stopHost)
     await page.goto(url)
     await verifyBoot(page)

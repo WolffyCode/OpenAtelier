@@ -27,7 +27,7 @@ it.skipIf(!isEnabled)('names what is not shown of a change, an MCP call and a fo
   const outside = mkdtempSync(join(homedir(), '.oa-codex-approvals-'))
   onTestFinished(() => { rmSync(outside, { recursive: true, force: true }) })
   writeFileSync(join(outside, 'old.txt'), 'before\n')
-  const { page } = await openCanvas('script', 'dark', [], (sandbox) => {
+  const { page } = await openCanvas('own', 'dark', [], (sandbox) => {
     const offline = useOfflineCodex(sandbox, command!, fake.port, key)
     onTestFinished(() => offline.stopDaemon())
     return [offline.patch]
