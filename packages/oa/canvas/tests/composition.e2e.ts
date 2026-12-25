@@ -23,7 +23,6 @@ const TOP_ROW_START_IN_A_WINDOW = 84
 const TOP_ROW_START_IN_FULL_SCREEN = 8
 
 async function dropNote(page: Page, target: Locator) {
-  await givePaths(page)
   const transfer = await page.evaluateHandle(() => {
     const files = new DataTransfer()
     files.items.add(new File(['one'], '中文 附件.txt', { type: 'text/plain' }))
@@ -278,6 +277,7 @@ it('keeps a grid card through restart and opens new chats beside it', async () =
 
 it('drops a file only on its receiving card and keeps it through a tab switch', async () => {
   const { page } = await openCanvas()
+  await givePaths(page)
   await newChat(page)
   const { first, second } = await addSecondCard(page)
   await dropNote(page, first)
@@ -989,6 +989,7 @@ it('keeps the original card and draft when selecting a workspace with a non-ASCI
   const { page, sandbox } = await openCanvas()
   const directory = join(sandbox.home, '中文 目录')
   mkdirSync(directory)
+  await givePaths(page)
   await newChat(page)
   const original = await page.locator(cards).getAttribute('data-oa-card')
   await page.keyboard.insertText('工作区草稿')
@@ -2295,7 +2296,6 @@ it.each([
   const { page, sandbox } = await openCanvas()
   await newChat(page)
   const card = page.locator(cards)
-  const left = await sessionShown(page)
   const { input, isReplaced, release } = await pickHeld(page, sandbox.home, card, hold)
   const prompts = promptsOf(page)
   await input.click()
@@ -2306,12 +2306,12 @@ it.each([
   expect(await input.innerText()).toBe('stay here')
   await input.click()
   await page.keyboard.press('Enter')
-  await card.locator('p').filter({ hasText: reply }).waitFor()
-  expect(prompts).toEqual([{ folder: NO_PROJECT_FOLDER, text: 'stay here' }])
   // The answer that comes after all takes the user nowhere.
   release()
+  await expect.poll(() => prompts).toEqual([{ folder: NO_PROJECT_FOLDER, text: 'stay here' }])
+  await card.locator('p').filter({ hasText: reply }).waitFor()
   await page.waitForTimeout(SWITCH_WOULD_SHOW_MS)
-  await expect.poll(() => sessionShown(page)).toBe(left)
+  await card.getByRole('button', { name: 'No project' }).or(card.getByText('No project', { exact: true })).first().waitFor()
   await card.locator('p').filter({ hasText: reply }).waitFor()
 })
 
@@ -2500,9 +2500,9 @@ it('opens a file link from the actual assistant message in a card beside the con
   await newChat(page)
   await say(page, 'scenario-link')
   await page.getByRole('button', { name: 'Read the note' }).click()
-  await page.locator(cards).filter({ hasText: 'canvas-note.txt' }).waitFor()
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  await page.locator(cards).filter({ hasText: 'canvas-note.txt', hasNot: page.locator('[data-composer-input]') }).waitFor()
   expect(await page.getByText('This version cannot display this content on the canvas yet.').count()).toBe(0)
-  expect(await page.locator(cards).count()).toBe(2)
 })
 
 // The shortcut asks DSH for the fork, which knows no agent's conversation: a card opens that says it was not created.

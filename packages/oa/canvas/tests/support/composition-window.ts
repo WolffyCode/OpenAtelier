@@ -190,7 +190,8 @@ function overlay(home: string, agent: WindowAgent, plugins: readonly PluginRow[]
     }
   })})`)
   const patch = join(root, 'probe.yml')
-  const rows = [...agent === 'own' ? [] : standIn(agent === 'fixed' ? reply : scriptedReply), ...plugins]
+  const lines = { fixed: [reply], script: [scriptedReply], own: [] }[agent]
+  const rows = [...lines.flatMap(standIn), ...plugins]
   const insert: PluginRow[] = [{ id: 'oa-probe', name: join(root, 'index.js') }, ...rows.filter(row => row.name !== undefined)]
   const changed = rows.filter(row => row.name === undefined)
   // What a suite throws away goes to a folder of its own, never to the trash of whoever runs it.

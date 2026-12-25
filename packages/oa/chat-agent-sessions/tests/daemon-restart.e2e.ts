@@ -7,16 +7,11 @@ import { newChat, openCanvas } from '../../canvas/tests/support/composition-wind
 /** The daemon starts and looks for the commands. */
 const DAEMON_MS = 60_000
 
-/** Claude beside an agent that is always there, so the input stays when Claude cannot be used. */
-const directory = { id: 'oa-agent-directory', config: { agents: [
-  { id: 'fixture-agent', label: 'Stand-in' }, { id: 'claude-code', label: 'Claude', icon: 'claude' },
-] } }
-
 type Lock = Record<string, unknown> & { pid: number; startedAt: string }
 
 /** A window with a new conversation, whose `claude` command only tells its version and that it is signed in. */
 async function openWindow() {
-  const window = await openCanvas('fixed', 'dark', [directory], ({ home, env }) => {
+  const window = await openCanvas('own', 'dark', [], ({ home, env }) => {
     const bin = join(home, 'bin')
     mkdirSync(bin)
     writeFileSync(join(bin, 'claude'), `#!/bin/sh
