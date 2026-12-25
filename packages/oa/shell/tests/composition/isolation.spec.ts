@@ -1,4 +1,5 @@
 /** Check the HTTP fixture independently of the settings UI and browser roster. */
+import { existsSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import { interpolate } from '@deepseek-ai/cordis-plugin-loader'
@@ -31,7 +32,7 @@ it('counts authentication failures as well as successful Messages requests on lo
   }
 })
 
-it('allows only PATH from a parent containing credentials, proxies and unrelated settings', () => {
+it('takes nothing from a parent containing credentials, proxies and unrelated settings', () => {
   const names = [
     'PASEO_HOME', 'PASEO_TOKEN', 'DEEPSEEK_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY',
     'HTTPS_PROXY', 'http_proxy', 'ALL_PROXY', 'NO_PROXY', 'OA_DATA_ROOT', 'DSH_HOME',
@@ -43,8 +44,7 @@ it('allows only PATH from a parent containing credentials, proxies and unrelated
   endSandbox(sandbox)
   const { home, env } = sandbox
   for (const name of names) expect(env[name]).not.toBe('parent-' + name)
-  // Nothing but the stand-ins for the code hosts' tools goes before what is installed.
-  expect(env.PATH).toBe([join(home, 'code-host-tools'), process.env.PATH].join(delimiter))
+  expect(env.PATH).toBe([join(home, 'code-host-tools'), '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(delimiter))
   expect(env.HOME).toBe(home)
   expect(env.DSH_HOME).toBe(join(home, 'data', 'dsh'))
   expect(env.OA_DOCUMENTS_DIRECTORY).toBe(join(home, 'documents'))
@@ -84,3 +84,12 @@ it('boots the desktop defaults on a loopback Web Host and completes its network 
     await web.stop()
   }
 }, 90_000)
+
+it('finds no agent installed on this computer, whose account a suite must never use', () => {
+  const sandbox = isolatedEnvironment()
+  endSandbox(sandbox)
+  const folders = (sandbox.env.PATH ?? '').split(delimiter)
+  for (const command of ['claude', 'codex', 'reclaude', 'recodex']) {
+    expect(folders.filter(folder => existsSync(join(folder, command)))).toEqual([])
+  }
+})
