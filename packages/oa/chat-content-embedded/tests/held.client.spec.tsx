@@ -25,7 +25,7 @@ function setup() {
   const model: Partial<ComposerModel> = {
     getSnapshot: () => snapshot as Snapshot, subscribe: () => () => {}, dispose: () => {}, toggle, close: () => {},
   }
-  const composers = { holds, open: () => model } as unknown as ComposerRegistry
+  const composers: Partial<ComposerRegistry> = { holds: holds as never, open: () => model as ComposerModel }
   const cliSetup = { add: vi.fn(), turnOn: vi.fn(), showProvider: vi.fn(), showCli: vi.fn(), showAdd: vi.fn() }
   const terminal = { canPrefill: (line: string) => line !== 'odd', open: vi.fn(() => Promise.resolve({ status: 'opened' })) }
   const recheck = vi.fn()
@@ -48,16 +48,18 @@ function setup() {
       },
     },
   }
-  const stop = followHolds(ctx as never, composers, words)
-  const host = { composers, binding: { sessionId: 's', ctx: {} }, instance: 'tab' } as unknown as ComposerHost
+  const stop = followHolds(ctx as never, composers as ComposerRegistry, words)
+  const host: Partial<ComposerHost> = { composers: composers as ComposerRegistry, binding: { sessionId: 's', ctx: {} } as never, instance: 'tab' }
   const hold = (next?: Hold) => { act(() => { holds.set(new Map(next === undefined ? [] : [['s', next]])) }) }
   const show = () => {
     const [entry] = taken
     if (entry === undefined) throw new Error('nothing took the composer over')
     const { hooks: _hooks, ...injected } = entry.inject()
-    const props = { ...injected, sessionId: 's', useHolds: (select: (value: ReadonlyMap<string, Hold>) => unknown) => select(holds.getSnapshot()) }
+    const props: Partial<HeldProps> = {
+      ...injected, sessionId: 's' as never, useHolds: (select => select(holds.getSnapshot())) as HeldProps['useHolds'],
+    }
     render(<ComposerLanguage.Provider value={words}>
-      <ComposerHostContext.Provider value={host}><Held {...props as unknown as HeldProps} /></ComposerHostContext.Provider>
+      <ComposerHostContext.Provider value={host as ComposerHost}><Held {...props as HeldProps} /></ComposerHostContext.Provider>
     </ComposerLanguage.Provider>)
   }
   return { hold, show, stop, taken, blocks, cliSetup, terminal, recheck, focus, toggle }
