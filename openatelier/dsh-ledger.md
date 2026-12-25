@@ -4029,6 +4029,8 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1225-roles-D2 | `docs/config-catalog.md` | 重新生成：agent 角色页的新包 |
+| 1225-roles-D2 | `docs/config-catalog.zh.md` | 重新生成：agent 角色页的新包 |
 | 1224-catalog-D2 | `docs/config-catalog.md` | 配置目录加外观、通知、不休眠和子会话的设置 |
 | 1224-catalog-D2 | `docs/config-catalog.zh.md` | 配置目录加外观、通知、不休眠和子会话的设置 |
 | 1224-catalog-D2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 插槽目录加设置页、字体行和跟随外观的行 |
