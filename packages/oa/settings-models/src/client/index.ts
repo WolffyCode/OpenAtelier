@@ -4,7 +4,6 @@
  */
 import type { ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
-import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 import { RemoteStreamCarrierError } from '@deepseek-ai/dsh-api-gateway/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
@@ -143,10 +142,9 @@ function install(ctx: Context): void {
   ctx.effect(() => ctx.locale.subscribe(model.refresh), 'settings-models: language')
   ctx.effect(() => followPages(ctx, model, face), 'settings-models: pages')
   ctx.effect(() => ctx.settingsPanel.registerPage({ id: ADD_CLI, parent: SETTINGS_PAGES.models, label: () => t('add'), isUnlisted: true }), 'settings-models: adding a CLI')
-  const textOf = (text: LocalizedText): string => ctx.locale.resolveText(text)
   ctx.slots.inject(SETTINGS_PAGE_SLOT, () => ctx.slots.register({
     name: SETTINGS_PAGE_SLOT, key: ADD_CLI, locale: MODELS_LOCALE, inject: face,
-  }, (props: PageProps) => AddPage({ ...props, textOf })))
+  }, AddPage))
   ctx.slots.inject(SETTINGS_PAGE_SLOT, () => ctx.slots.register({
     name: SETTINGS_PAGE_SLOT, key: SETTINGS_PAGES.models, locale: MODELS_LOCALE, inject: face,
   }, HomePage))
