@@ -22,7 +22,7 @@ it('still names and prices what a removed CLI used, once its providers are gone'
   })
   usage.take({ clis: [claude, codex] })
   const call = (key: string, modelId: string) => ({ key, at: Date.now(), modelId, input: 10, cacheRead: 0, cacheWrite: 0, output: 1 })
-  ledger.write({ session: 'a', reading: { mark: '', seen: 1 }, calls: [
+  ledger.write({ session: 'a', segment: 'a/0', reading: { mark: '', seen: 1 }, calls: [
     { call: call('1', 'deepseek-v4-pro'), house: { cli: 'claude-code', house: 'api.deepseek.com', name: 'DeepSeek' }, rate: undefined },
     { call: call('2', 'sol'), house: { cli: 'codex', house: 'codex/official', name: '' }, rate: undefined },
   ] })
