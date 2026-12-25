@@ -8,6 +8,8 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1225-roles-D3 | `packages/preset/agent-preset-registry/src/display.ts` | “开发者工具关着时不列 PTC、极简”的判断搬到公共显示层，设置里的工作方式也用它 |
+| 1225-roles-D3 | `packages/client/ui-agent-preset/src/client/settings-store.ts` | 那条判断改从公共显示层转出，用它的几处不变 |
 | 1224-catalog-D1 | `scripts/gen-config-catalog.ts` | 配置目录跳过没有入口的 OA 包；外观服务登记归哪份说明；接口目录跟上现在的服务 |
 | 1224-catalog-D1 | `scripts/gen-config-catalog.spec.ts` | 配置目录跳过没有入口的 OA 包；外观服务登记归哪份说明；接口目录跟上现在的服务 |
 | 1224-catalog-D1 | `scripts/gen-cordis-catalog.ts` | 配置目录跳过没有入口的 OA 包；外观服务登记归哪份说明；接口目录跟上现在的服务 |
@@ -4029,6 +4031,12 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1225-roles-D3 | `pnpm-lock.yaml` | agent 预设页用到的包 |
+| 1225-roles-D3 | `scripts/gen-cordis-catalog.ts` | agent 预设的两个后台服务归哪份说明 |
+| 1225-roles-D3 | `scripts/gen-cordis-catalog-partition.spec.ts` | agent 预设的后台服务归哪份说明 |
+| 1225-roles-D3 | `tsconfig.base.json` | 加 `@openatelier/settings-roles/types`、角色判断和仓库根目录两个公开入口的源码路径 |
+| 1225-roles-D3 | `tsconfig.client.json` | `packages/oa/settings-roles` 分成两半，引界面那一半 |
+| 1225-roles-D3 | `tsconfig.host.json` | `packages/oa/settings-roles` 分成两半，引后台那一半 |
 | 1225-roles-D2 | `docs/config-catalog.md` | 重新生成：agent 角色页的新包 |
 | 1225-roles-D2 | `docs/config-catalog.zh.md` | 重新生成：agent 角色页的新包 |
 | 1224-catalog-D2 | `docs/config-catalog.md` | 配置目录加外观、通知、不休眠和子会话的设置 |
