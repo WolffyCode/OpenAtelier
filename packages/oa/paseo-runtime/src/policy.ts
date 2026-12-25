@@ -13,6 +13,13 @@ const builtin = [
   'antigravity', 'fx', 'goose', 'hermes', 'hoplite', 'mistral-vibe', 'muse',
 ]
 
+/**
+ * What the daemon has as the command of a provider that is a launcher of another one. The daemon starts what it has with
+ * `--version` whenever it lists its providers, and a launcher may act for an account whatever it is asked. So it gets one that
+ * does nothing, and the launcher itself is only named by a connection, for the start of a Session.
+ */
+export const standInCommand = '/usr/bin/true'
+
 /** A name of Paseo's for a provider, which is also a command found in the search path. */
 const derivedName = /^[a-z][a-z0-9-]*$/
 
@@ -185,7 +192,7 @@ const unlistedModels: readonly ProviderModel[] = [{ id: 'unlisted', label: 'unli
  * @param settings Its settings.
  * @param id The daemon's id of the same agent with its Sessions in another place.
  * @param places That place.
- * @returns What the daemon is told of it. The command is the provider's own, so that its version is looked up once.
+ * @returns What the daemon is told of it. They share a command, so that its version is looked up once.
  */
 export function storeSettings(base: string, settings: ProviderSettings, id: string, places: Places) {
   const { extends: builtinBase, env, models = unlistedModels, disallowedTools } = settings
@@ -195,7 +202,7 @@ export function storeSettings(base: string, settings: ProviderSettings, id: stri
     return { ...own, extends: base, env: { ...places } }
   }
   const refused = disallowedTools === undefined ? {} : { disallowedTools }
-  return { ...own, extends: builtinBase, command: [base], ...refused, env: { ...env, ...places } }
+  return { ...own, extends: builtinBase, command: [standInCommand], ...refused, env: { ...env, ...places } }
 }
 
 /** What the daemon is told of a provider that keeps Sessions in another place. */

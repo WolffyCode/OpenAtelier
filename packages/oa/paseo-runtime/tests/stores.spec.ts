@@ -51,7 +51,7 @@ test('a daemon that was not told, because its connection was gone, is told by th
   assert.deepEqual([told, starts.length], [[[work]], 1])
 })
 
-test('a launcher of another agent keeps its base, its environment and its refused tools in every place', async (context) => {
+test('a launcher of another agent keeps its base, its environment and its refused tools in every place, and is never started to look', async (context) => {
   const { config, configFile } = fixture(context)
   const launcher = { extends: 'claude', env: { A: '1' }, models: [{ id: 'm', label: 'M' }], disallowedTools: ['Bash'] }
   const runtime = new PaseoRuntime({ ...config, providers: { launcher } })
@@ -59,6 +59,8 @@ test('a launcher of another agent keeps its base, its environment and its refuse
   await runtime.acquire(signal)
   const { providers } = (readJson(configFile) as Settings).agents
   const store = (providers as Record<string, object>)[storeProvider('launcher', places)]
-  assert.partialDeepStrictEqual(store, { extends: 'claude', env: { A: '1', ...places }, models: launcher.models, disallowedTools: ['Bash'] })
+  assert.partialDeepStrictEqual(store, {
+    extends: 'claude', command: ['/usr/bin/true'], env: { A: '1', ...places }, models: launcher.models, disallowedTools: ['Bash'],
+  })
   await assert.rejects(runtime.keepStore('codex', places), /Unknown provider: codex/)
 })
