@@ -4043,7 +4043,7 @@
 | 1224-models-D1 | `apps/desktop-host/package.json` | 桌面宿主依赖模型与 CLI 页的新包 |
 | 1224-models-D1 | `pnpm-lock.yaml` | 模型与 CLI 页的新包 |
 | 1224-models-D1 | `scripts/verify-package-readme-model-experience.ts` | 模型与 CLI 页的包不碰模型输入 |
-| 1224-models-D1 | `tsconfig.base.json` | 加新包 `@openatelier/settings-models` 的源码路径 |
+| 1224-models-D1 | `tsconfig.base.json` | 加新包 `@openatelier/settings-models`（连同 `client/looks`）的源码路径，和 Claude、Codex 两个包的 `settings-file` 源码路径 |
 | 1224-models-D1 | `tsconfig.client.json` | 引新包 `packages/oa/settings-models` |
 | 1224-models-D1 | `tsconfig.host.json` | 引新包 `packages/oa/settings-models` |
 | 1224-market-D1 | `apps/desktop-host/package.json` | 桌面宿主依赖 agent 市场页的新包 |

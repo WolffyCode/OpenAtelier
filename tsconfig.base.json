@@ -58,6 +58,7 @@
       "@openatelier/agent-market/types": ["./packages/oa/agent-market/src/types.ts"],
       "@openatelier/settings-models": ["./packages/oa/settings-models/src/index.ts"],
       "@openatelier/settings-models/client": ["./packages/oa/settings-models/src/client/index.ts"],
+      "@openatelier/settings-models/client/looks": ["./packages/oa/settings-models/src/client/looks.tsx"],
       "@openatelier/settings-models/rules": ["./packages/oa/settings-models/src/rules.ts"],
       "@openatelier/settings-models/types": ["./packages/oa/settings-models/src/types.ts"],
       "@openatelier/agent-directory": ["./packages/oa/agent-directory/src/index.ts"],
