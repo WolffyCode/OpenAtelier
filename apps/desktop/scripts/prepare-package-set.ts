@@ -27,19 +27,6 @@ import { capture } from '../../../scripts/release/process.ts'
 import { tarballFiles } from '../../../scripts/release/tarball.ts'
 import { desktopTargetPlatform, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
 
-/**
- * Private packages shipped outside the public DSH release family: the plugins, and the 0311 Host plugins with the
- * contracts and identity they need at run time. The Host plugins ship inactive until a deployment enables them.
- */
-export const desktopPlugins = [
-  'ui-brand', 'hosts', 'shell', 'canvas', 'settings', 'component-browser', 'component-chat',
-  'component-chat-tree', 'component-editor', 'component-files', 'component-terminal', 'file-picker', 'chat-agent-sessions',
-  'chat-content-embedded', 'chat-cards',
-  'dsh-open-bridge', 'search', 'notices',
-  'agent-contracts', 'identity', 'agent-directory', 'agent-directory-paseo', 'agent-claude', 'agent-codex', 'paseo-runtime',
-  'change-requests',
-]
-
 const DSH_PACKAGE = '@deepseek-ai/dsh'
 const ROOT_PACKAGES = [DSH_PACKAGE, DESKTOP_HOST_PACKAGE] as const
 const APP_ROOT = resolve(import.meta.dirname, '..')
@@ -47,6 +34,32 @@ const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
 
 const REQUIRED_DEPENDENCY_SECTIONS = ['dependencies', 'peerDependencies'] as const
 const OPTIONAL_DEPENDENCY_SECTION = 'optionalDependencies'
+const PRIVATE_SCOPE = '@openatelier/'
+
+/**
+ * Follow the private Host's dependencies through `packages/oa`, whose folders are called after their packages.
+ * @returns Folder names in the order they are first needed.
+ */
+function privateHostPackages(): string[] {
+  const needed = new Set<string>()
+  const follow = (directory: string): void => {
+    const manifest = JSON.parse(readFileSync(join(REPOSITORY_ROOT, directory, 'package.json'), 'utf8')) as Record<string, unknown>
+    for (const section of REQUIRED_DEPENDENCY_SECTIONS) {
+      for (const dependency of dependencyNames(manifest, section)) {
+        if (!dependency.startsWith(PRIVATE_SCOPE)) continue
+        const folder = dependency.slice(PRIVATE_SCOPE.length)
+        if (needed.has(folder)) continue
+        needed.add(folder)
+        follow(`packages/oa/${folder}`)
+      }
+    }
+  }
+  follow('apps/desktop-host')
+  return [...needed]
+}
+
+/** Private packages shipped outside the public DSH release family. Read from the manifests, so a new one is never left out. */
+export const desktopPlugins: readonly string[] = privateHostPackages()
 
 /** Packed package information needed to form the local Desktop closure. */
 export interface PackedDesktopPackage {
@@ -166,7 +179,7 @@ export function prepareDesktopPackageSet(
 ): void {
   const selected = selectDesktopPackageClosure(packedPackages(inputs), target)
   for (const plugin of desktopPlugins) {
-    const name = '@openatelier/' + plugin
+    const name = PRIVATE_SCOPE + plugin
     if (!selected.some(packed => packed.manifest.name === name)) {
       throw new Error('desktop package set: missing ' + name + ' production dependency')
     }
