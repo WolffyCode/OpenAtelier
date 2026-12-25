@@ -553,6 +553,7 @@ export interface Segment {
         readonly since: number;
     }[];
     readonly modelId?: string;
+    readonly lastPromptAt?: number;
     readonly endedAt?: number;
 }
 export interface SessionEntry {

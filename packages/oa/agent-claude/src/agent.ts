@@ -110,7 +110,8 @@ export function claudeCode(
     openSessions: supplierId => openSessions(filesOf(supplierId).sessions),
     keptSessions: (supplierId, query) => keptSessions(filesOf(supplierId).projects, query),
     callsOf: (session, mark, signal) => {
-      const elsewhere = session.places[directoryVariable] ?? offered.place?.places?.[directoryVariable]
+      // Without one it was kept where the user's own account keeps its files, whatever is configured by now.
+      const elsewhere = session.places[directoryVariable]
       const { projects } = elsewhere === undefined ? files : claudeFiles(elsewhere)
       return callsOf(projects, session, mark, signal)
     },

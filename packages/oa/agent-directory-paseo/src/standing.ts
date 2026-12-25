@@ -31,6 +31,7 @@ interface Stay { readonly supplierId: SupplierId; readonly since: number }
 export interface EndedSegment {
   readonly agentId: AgentId
   readonly modelId?: string
+  readonly lastPromptAt?: number
   /** The connections it was on, which all keep their Sessions in one place. Never empty. */
   readonly suppliers: readonly Stay[]
   /** The agent's own ids of it. */
@@ -73,8 +74,10 @@ function movedOf({ provider, metadata }: Standing): Moved | undefined {
     earlier: listOf(earlier).map((segment): EndedSegment => {
       const fields = fieldsOf(segment)
       const modelId = textOf(fields.modelId)
+      const { lastPromptAt } = fields
       return {
         agentId: brandString<AgentId>(String(fields.agentId)), ...(modelId === undefined ? {} : { modelId }),
+        ...(typeof lastPromptAt === 'number' ? { lastPromptAt } : {}),
         suppliers: staysOf(fields.suppliers),
         keys: listOf(fields.keys).filter(key => typeof key === 'string'), places: placesIn(fields.places), endedAt: Number(fields.endedAt),
       }
@@ -130,6 +133,16 @@ function currentStays(agent: Pick<AgentSnapshot, 'provider' | 'metadata' | 'crea
   return movedOf(agent)?.suppliers ?? [{ supplierId: supplierIdOf(agent), since: Date.parse(agent.createdAt) }]
 }
 
+/** @param agent Daemon agent.
+ * @returns When the user last sent a message to its present segment, which the daemon only tells of the whole conversation. One
+ * taken over may have had its last message before the daemon knew of it.
+ */
+function lastPromptIn(agent: AgentSnapshot): { readonly lastPromptAt?: number } {
+  const lastPromptAt = agent.lastUserMessageAt ? Date.parse(agent.lastUserMessageAt) : undefined
+  const [first] = movedOf(agent)?.earlier.length ? currentStays(agent) : []
+  return lastPromptAt === undefined || first !== undefined && lastPromptAt < first.since ? {} : { lastPromptAt }
+}
+
 /** @param agent Daemon agent as just read.
  * @param supplierId Another connection that keeps its Sessions in the same place.
  * @returns The change of its metadata that says the same Session goes on there.
@@ -152,7 +165,8 @@ export function moving(
 ): Record<string, JsonValue> {
   const now = Date.now()
   const ended: EndedSegment = {
-    agentId: definition.id, ...(agent.model ? { modelId: agent.model } : {}), suppliers: currentStays(agent), keys: currentKeys(agent),
+    agentId: definition.id, ...(agent.model ? { modelId: agent.model } : {}), ...lastPromptIn(agent),
+    suppliers: currentStays(agent), keys: currentKeys(agent),
     places: placesIn(keptPlaces(agent)), endedAt: now,
   }
   return written(to.provider, {
@@ -189,10 +203,14 @@ export function segmentsOf(definition: Pick<PaseoAgent, 'id'>, agent: AgentSnaps
   const session = typeof reserved === 'string' ? reserved : agent.id
   const idOf = (index: number) => brandString<SegmentId>(`${session}/${String(index)}`)
   return [
-    ...ended.map(({ agentId, modelId, suppliers, endedAt }, index): Segment => ({
+    ...ended.map(({ agentId, modelId, lastPromptAt, suppliers, endedAt }, index): Segment => ({
       id: idOf(index), agentId, suppliers, endedAt, ...(modelId === undefined ? {} : { modelId }),
+      ...(lastPromptAt === undefined ? {} : { lastPromptAt }),
     })),
-    { id: idOf(ended.length), agentId: definition.id, suppliers: currentStays(agent), ...(agent.model ? { modelId: agent.model } : {}) },
+    {
+      id: idOf(ended.length), agentId: definition.id, suppliers: currentStays(agent), ...(agent.model ? { modelId: agent.model } : {}),
+      ...lastPromptIn(agent),
+    },
   ]
 }
 

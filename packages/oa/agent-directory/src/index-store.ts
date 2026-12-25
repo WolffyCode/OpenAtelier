@@ -53,7 +53,7 @@ const binding = z.strictObject({
   recovery: z.enum(['ready', 'requires-resume', 'history-only', 'unknown']),
   segments: z.array(z.strictObject({
     id: identifier<SegmentId>(), agentId, suppliers: z.array(z.strictObject({ supplierId: identifier<SupplierId>(), since: z.number() })),
-    modelId: z.string().exactOptional(), endedAt: z.number().exactOptional(),
+    modelId: z.string().exactOptional(), lastPromptAt: z.number().exactOptional(), endedAt: z.number().exactOptional(),
   })).optional(),
   actions: z.array(z.enum(capabilities)), problem: z.literal('supplier-removed').optional(),
 })

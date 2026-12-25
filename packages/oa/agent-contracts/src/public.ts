@@ -280,6 +280,8 @@ export interface Segment {
   readonly suppliers: readonly { readonly supplierId: SupplierId; readonly since: number }[]
   /** The model it ended on, or is on now. */
   readonly modelId?: string
+  /** When the user sent it a message last. Absent before the first one: its agent has recorded nothing then. */
+  readonly lastPromptAt?: number
   /** Absent for the present one. */
   readonly endedAt?: number
 }
