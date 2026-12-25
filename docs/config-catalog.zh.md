@@ -6853,7 +6853,7 @@ export type AgentStanding = 'off' | 'removed'
 
 ## `@openatelier/agent-directory-builtin`
 
-- `inject`: `oaHostSource` · `oaProviderRegistry` · `llm` · `agentDefaultModel` · `permissionPresets` · `sessionController` · `workspaceController` · `workspaceRegistry`
+- `inject`: `oaHostSource` · `oaProviderRegistry` · `llm` · `agentDefaultModel` · `permissionPresets` · `sessionController` · `sessionPersistence` · `workspaceController` · `workspaceRegistry`
 - `refs`: `Volatile` (`@deepseek-ai/cordis`)
 - `source`: [`packages/oa/agent-directory-builtin/src/index.ts`](../packages/oa/agent-directory-builtin/src/index.ts)
 
@@ -7127,6 +7127,41 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@openatelier/power -->
+
+<!-- BEGIN GENERATED config-catalog:@openatelier/settings-usage -->
+<a id="openateliersettings-usage"></a>
+
+## `@openatelier/settings-usage`
+
+- `inject`: `oaHostSource` · `oaAgentDirectory` · `oaModels`
+- `refs`: `CallTokens` (`@openatelier/agent-contracts/host`) · `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/oa/settings-usage/src/index.ts`](../packages/oa/settings-usage/src/index.ts)
+
+```ts config-catalog
+/** The user's prices, and how often calls are read. */
+export interface Config {
+  /** In place of the listed ones. A change goes for calls from then on, and for earlier ones that had no price. */
+  prices: Volatile<OwnPrice[]>
+  /** Milliseconds from the end of a turn until its calls are read. */
+  settleMs: number
+  /** Milliseconds between two readings of a turn that runs. */
+  liveMs: number
+  /** Milliseconds until a conversation that could not be read is tried again. */
+  retryMs: number
+}
+
+/** What the user pays for a model of a provider, in US dollars for a million tokens. */
+export interface OwnPrice extends Rate {
+  /** Host name of the provider's address, or the CLI's and the provider's id for one that is signed in to. */
+  house: string
+  /** The model's id. */
+  model: string
+}
+
+/** US dollars for a million tokens of each kind. */
+export interface Rate extends CallTokens {}
+```
+<!-- END GENERATED config-catalog:@openatelier/settings-usage -->
 
 ## 无配置的可加载插件
 
