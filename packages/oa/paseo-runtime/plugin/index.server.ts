@@ -12,12 +12,12 @@ import { z } from 'zod'
 type McpServers = PluginSessionOpenRequest['mcpServers']
 
 const supplierMetadataKey = 'oa.supplierId'
+const movedMetadataPrefix = 'oa.connection.'
+const moved = z.object({ suppliers: z.array(z.object({ supplierId: z.string() })).min(1) })
 /** What the Host calls the agent's own account, which a Session on it does not name. */
 const ownAccount = 'official'
 const sessionMetadataKey = 'oa.sessionId'
 const launchMetadataKey = 'oa.launch'
-const placesMetadataKey = 'oa.places'
-const places = z.record(z.string(), z.string()).default({})
 const supplied = z.object({
   provider: z.string(), supplierId: z.string(),
   environment: z.record(z.string(), z.string()), command: z.array(z.string()).min(1).optional(),
@@ -130,15 +130,18 @@ export default function contribute(server: PluginServerContext): () => void {
     return Promise.resolve({})
   })
   return server.addHook('agent.open.before', ({ request }) => {
-    // Reading history starts no agent, but has to look where the connection keeps it.
-    if (request.purpose === 'history') {
-      return Promise.resolve({ ...request, env: { ...request.env, ...places.parse(request.metadata?.[placesMetadataKey]) } })
-    }
-    // A Session taken over has no metadata yet when it is opened, and names its connection by a label.
-    const supplierId = request.metadata?.[supplierMetadataKey] ?? request.labels[supplierMetadataKey]
+    // Reading history starts no agent, and the provider says where it is kept.
+    if (request.purpose === 'history') return Promise.resolve(request)
+    // Of a Session that moves here the metadata tells where it goes, under the name of this provider. One taken over has none
+    // yet when it is opened, and names its connection by a label.
+    const movedHere = moved.safeParse(request.metadata?.[movedMetadataPrefix + request.provider]).data
+    const supplierId = movedHere?.suppliers.at(-1)?.supplierId
+      ?? request.metadata?.[supplierMetadataKey]
+      ?? request.labels[supplierMetadataKey]
     const own = { environment: {}, command: undefined }
     const suppliedTo = (id: string) => suppliers.get(keyOf(request.provider, id))
-    const supplier = supplierId === undefined ? suppliedTo(ownAccount) ?? own : suppliedTo(String(supplierId))
+    const supplier = supplierId === undefined || supplierId === ownAccount
+      ? suppliedTo(ownAccount) ?? own : suppliedTo(String(supplierId))
     // Never falls back: the agent would otherwise run on the user's own account.
     if (!supplier) return Promise.reject(new Error('This connection has no key'))
     const { command } = supplier

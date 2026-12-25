@@ -298,12 +298,20 @@ export interface Reservation {
     readonly proposedId: OaSessionId;
     readonly resources: SessionResources;
 }
-export interface Delivery extends Omit<OA.SendInput, 'whenBusy' | 'from'> {
+export interface Delivery extends Omit<OA.SendInput, 'whenBusy' | 'from' | 'to'> {
     readonly whenBusy?: Exclude<OA.WhenBusy, 'queue'>;
+}
+export interface Move {
+    readonly from: OA.AgentId;
+    readonly to: OA.Destination;
 }
 export interface SessionChannel {
     follow(native: NativeRef, from: OA.Cursor | undefined, signal: AbortSignal): AsyncIterable<OA.ConversationFrame>;
     send(native: NativeRef, input: Delivery, id: OA.MessageId, signal: AbortSignal): Promise<OA.SendReceipt>;
+    moveHere?(native: NativeRef, input: Omit<Delivery, 'whenBusy'>, move: Move, id: OA.MessageId, signal: AbortSignal): Promise<{
+        readonly receipt: OA.SendReceipt;
+        readonly session: NativeSession;
+    }>;
     respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<OA.Responded>;
     cancel(native: NativeRef, signal: AbortSignal): Promise<void>;
     configure?(native: NativeRef, change: OA.ConfigChange, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>;
@@ -425,6 +433,7 @@ export type MessageId = Branded<'openatelier.messageId'>;
 export type RequestId = Branded<'openatelier.requestId'>;
 export type TurnId = Branded<'openatelier.turnId'>;
 export type SupplierId = Branded<'openatelier.supplierId'>;
+export type SegmentId = Branded<'openatelier.segmentId'>;
 export type TaskId = Branded<'openatelier.taskId'>;
 export interface SessionRef {
     readonly hostId: HostId;
@@ -463,10 +472,9 @@ export interface SupplierEntry {
     readonly label: string;
     readonly official: boolean;
     readonly status: 'ready' | 'unavailable';
-    readonly problem?: 'signed-out' | 'key-missing' | 'command-failed' | 'directory-mismatch' | 'misconfigured' | Exclude<ConnectionObstacle, 'organization-moved'>;
+    readonly problem?: 'signed-out' | 'key-missing' | 'misconfigured';
     readonly unlisted?: true;
     readonly signIn?: string;
-    readonly version?: string;
     readonly personas?: readonly PersonaEntry[];
     readonly models: readonly ModelEntry[];
     readonly defaultModelId?: string;
@@ -526,10 +534,26 @@ export interface AgentEntry {
     }[];
     readonly capabilities: readonly Capability[];
 }
-export type Capability = 'create' | 'send' | 'follow' | 'cancel' | 'respond' | 'rename' | 'archive' | 'unarchive' | 'mark-read' | 'configure' | 'steer' | 'queue' | 'interrupt' | 'reconcile' | 'add-directory' | 'rewind-conversation' | 'rewind-files' | 'fork' | 'carry-in' | 'import' | 'limits' | 'earlier' | 'search' | 'follow-task' | 'stop-task' | 'archive-task';
+export type Capability = 'create' | 'send' | 'follow' | 'cancel' | 'respond' | 'rename' | 'archive' | 'unarchive' | 'mark-read' | 'configure' | 'move' | 'steer' | 'queue' | 'interrupt' | 'reconcile' | 'add-directory' | 'rewind-conversation' | 'rewind-files' | 'fork' | 'carry-in' | 'import' | 'limits' | 'earlier' | 'search' | 'follow-task' | 'stop-task' | 'archive-task';
 export interface Origin {
     readonly ref: SessionRef;
     readonly until?: MessageId;
+}
+export interface Seat {
+    readonly agentId: AgentId;
+    readonly supplierId?: SupplierId;
+    readonly modelId?: string;
+}
+export interface Segment {
+    readonly id: SegmentId;
+    readonly agentId: AgentId;
+    readonly suppliers: readonly {
+        readonly supplierId: SupplierId;
+        readonly since: number;
+    }[];
+    readonly modelId?: string;
+    readonly lastPromptAt?: number;
+    readonly endedAt?: number;
 }
 export interface SessionEntry {
     readonly parent?: SessionRef;
@@ -546,6 +570,7 @@ export interface SessionEntry {
     readonly supplierId?: SupplierId;
     readonly modelId?: string;
     readonly modeId?: string;
+    readonly segments?: readonly Segment[];
     readonly origin?: Origin;
     readonly undelivered?: OperationId;
     readonly problem?: 'agent-removed' | 'agent-not-connected' | 'supplier-removed';
@@ -722,11 +747,16 @@ export type PromptBlock = TextBlock | ImageBlock | LinkBlock | ExcerptBlock;
 export type Attachment = LinkBlock | ExcerptBlock;
 export type ReplyBlock = TextBlock | LinkBlock;
 export type WhenBusy = 'steer' | 'queue' | 'interrupt';
+export interface Destination extends Required<Seat> {
+    readonly strengthId?: string;
+    readonly modeId: string;
+}
 export interface SendInput {
     readonly from?: SessionRef;
     readonly operationId: OperationId;
     readonly prompt: readonly PromptBlock[];
     readonly whenBusy?: WhenBusy;
+    readonly to?: Destination;
 }
 export interface SendReceipt {
     readonly operationId: OperationId;
@@ -918,6 +948,12 @@ export type PublicUpdate = {
     limit?: number;
     retryAt?: number;
     reason: string;
+} | {
+    sessionUpdate: 'agent_change';
+    from?: Seat;
+    to?: Seat;
+    itemCount: number;
+    isShortened: boolean;
 } | ({
     sessionUpdate: 'notice';
     description?: string;
@@ -956,6 +992,7 @@ export interface QueuedMessage {
     readonly messageId: MessageId;
     readonly prompt: readonly PromptBlock[];
     readonly queuedAt: number;
+    readonly to?: Destination;
 }
 export interface Usage {
     readonly used: number;
@@ -1090,7 +1127,7 @@ export interface Conversation {
     stopTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
     archiveTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
 }
-export type FailureCode = 'invalid' | 'unsupported' | 'offline' | 'not-found' | 'conflict' | 'directory-restored' | 'directory-unconfirmed' | 'stale' | 'busy' | 'message-first' | 'goal-running' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled';
+export type FailureCode = 'invalid' | 'unsupported' | 'offline' | 'not-found' | 'conflict' | 'directory-restored' | 'directory-unconfirmed' | 'not-switched' | 'stale' | 'busy' | 'message-first' | 'goal-running' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled';
 export type TurnFailureCode = 'login-required' | 'key-refused' | 'rate-limited' | 'usage-limit' | 'service-error' | 'timeout' | 'disconnected' | 'context-full' | 'turn-failed';
 export interface Failure {
     readonly code: FailureCode;
@@ -1099,6 +1136,7 @@ export interface Failure {
     readonly reason?: string;
     readonly keyRisk?: KeyRisk;
     readonly obstacle?: ConnectionObstacle;
+    readonly signIn?: string;
 }
 export interface KeyRisk {
     readonly handsOn: readonly {

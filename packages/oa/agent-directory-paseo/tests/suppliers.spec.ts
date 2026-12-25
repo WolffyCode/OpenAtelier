@@ -1,5 +1,6 @@
 /** Sessions on another connection: what is offered, what the daemon is handed first, and what a removed connection leaves. */
 import assert from 'node:assert/strict'
+import { storeProvider } from '@openatelier/paseo-runtime/supplier-names'
 import { test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeSession } from '@openatelier/agent-contracts/host'
@@ -10,7 +11,7 @@ import { agentEntry } from '../src/catalog.ts'
 import { PaseoOptions } from '../src/options.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { PaseoSessions } from '../src/sessions.ts'
-import { hasOwnSignIn, supplierEntries, supplierFindings, withChecks, connectionOf } from '../src/suppliers.ts'
+import { hasOwnSignIn, supplierEntries, supplierFindings, connectionOf } from '../src/suppliers.ts'
 import { carriesNothing } from '../../agent-directory/tests/support/extensions.ts'
 import { fakePaseo, fakeRuntime, hostId, next, noLaunches, providerSnapshot, scripted } from './fake-paseo.ts'
 
@@ -49,7 +50,7 @@ function setup(login = 'authenticated') {
     const instance = brandString<InstanceId>('installation-1')
     return new PaseoSessions(
       doubles.runtime, instance, definition, new PaseoOptions(doubles.runtime, instance, definition, noLaunches),
-      { launches: noLaunches, report: () => {}, recheck: () => {} },
+      { launches: noLaunches, report: () => {}, claims: new Map() },
     )
   }
   const create = (choices: Partial<CreateInput> = {}) => sessionsOf(agent).create({
@@ -121,7 +122,7 @@ test('a Session whose connection was removed keeps its history, says so and take
   const frames = sessionsOf(scripted).follow(signal)[Symbol.asyncIterator]()
   const baseline = await next(frames)
   assert.deepEqual(baseline.kind === 'baseline' && baseline.entries.map(({ problem, actions, supplierId }) => [problem, actions, supplierId]), [
-    ['supplier-removed', ['follow', 'earlier', 'search', 'follow-task', 'fork', 'configure', 'stop-task', 'archive-task', 'rename', 'archive'], 'relay'],
+    ['supplier-removed', ['follow', 'earlier', 'search', 'follow-task', 'fork', 'configure', 'move', 'stop-task', 'archive-task', 'rename', 'archive'], 'relay'],
   ])
   await frames.return?.(undefined)
   await assert.rejects(send(session, scripted), { code: 'unsupported' })
@@ -150,12 +151,15 @@ test('the catalog lists the account first, says what is missing, and offers crea
 test('a connection with a command of its own has it handed over, and a Session remembers where its history is', async () => {
   const { calls, agent, sessionsOf } = setup()
   const places = { AGENT_HOME: '/accounts/7' }
+  const provider = storeProvider(agent.provider, places)
   const command = ['/bin/launcher', '--org', '7'] as const
   const launching: PaseoAgent = { ...agent, suppliers: agent.suppliers.map(supplier => ({ ...supplier, command, places })) }
   await sessionsOf(launching).create({
     resources: carriesNothing, proposedId: brandString<OaSessionId>('oa-1'), input: { operationId, hostId, agentId: agent.id, cwd, supplierId: relayId },
   }, signal)
-  assert.deepEqual(calls.invokePluginRpc.mock.calls[0]?.[2], { provider: 'scripted', supplierId: 'relay', environment: { KEY: 'secret-1' }, command })
+  assert.deepEqual(calls.invokePluginRpc.mock.calls[0]?.[2], { provider, supplierId: 'relay', environment: { KEY: 'secret-1' }, command })
+  // The daemon keeps Sessions of another place apart, and archives one where its provider keeps it.
+  assert.equal(calls.createAgent.mock.calls[0]?.[0].provider, provider)
   assert.deepEqual(calls.createAgent.mock.calls[0]?.[0].metadata['oa.places'], places)
   assert.deepEqual([hasOwnSignIn(launching, relayId), hasOwnSignIn(agent, relayId)], [true, false])
 })
@@ -173,30 +177,21 @@ test('the connection the deployment chose is told before anything else is known 
   assert.deepEqual(defaultsOf(agent), Array.from({ length: 3 }, () => ({ isSupplierSet: false })))
 })
 
-test('a new Session starts on the connection the deployment chose, with its defaults and whatever is wrong with it', async () => {
+test('a new Session starts on the connection the deployment chose, with its defaults', async () => {
   const { calls, agent, sessionsOf } = setup()
   const [relay] = agent.suppliers
   assert.ok(relay)
   const models = relay.models.map(model => (model.id === 'small' ? { ...model, defaultStrengthId: 'low' } : model))
-  const checked = (problem?: 'signed-out' | 'command-failed'): PaseoAgent => ({
-    ...agent, defaultSupplierId: relayId,
-    suppliers: [{ ...relay, models, check: () => Promise.resolve({ version: '2.0.0', ...(problem === undefined ? {} : { problem }) }) }],
-  })
-  await sessionsOf(checked()).create({
+  const definition: PaseoAgent = { ...agent, defaultSupplierId: relayId, suppliers: [{ ...relay, models }] }
+  await sessionsOf(definition).create({
     resources: carriesNothing, proposedId: brandString<OaSessionId>('oa-1'), input: { operationId, hostId, agentId: agent.id, cwd },
   }, signal)
   const { model, thinkingOptionId, metadata } = calls.createAgent.mock.calls[0]![0]
   assert.deepEqual([model, thinkingOptionId, metadata['oa.supplierId']], ['small', 'low', 'relay'])
-  for (const [problem, status] of [[undefined, 'ready'], ['signed-out', 'ready'], ['command-failed', 'ready']] as const) {
-    const definition = checked(problem)
-    const answer = await definition.suppliers[0]!.check!({})
-    const suppliers = withChecks(await supplierFindings(definition, cwd), new Map([[relayId, answer]]))
-    const check = { installation: { availability: 'installed' as const }, login: 'authenticated' as const, suppliers, personas: [], settingsProblems: [] }
-    const entry = agentEntry(definition, { hostId, cwd }, providerSnapshot(), check)
-    assert.deepEqual([entry.defaults.supplierId, entry.defaults.isSupplierSet], ['relay', true])
-    const listed = entry.suppliers.find(({ id }) => id === relayId)
-    assert.deepEqual([listed?.status, listed?.problem, listed?.version], [status, problem, '2.0.0'])
-  }
+  const suppliers = await supplierFindings(definition, cwd)
+  const check = { installation: { availability: 'installed' as const }, login: 'authenticated' as const, suppliers, personas: [], settingsProblems: [] }
+  const entry = agentEntry(definition, { hostId, cwd }, providerSnapshot(), check)
+  assert.deepEqual([entry.defaults.supplierId, entry.defaults.isSupplierSet], ['relay', true])
 })
 
 test('a Session is not gone on with once its connection keeps its Sessions in another directory', () => {
@@ -204,17 +199,17 @@ test('a Session is not gone on with once its connection keeps its Sessions in an
   const [relay] = agent.suppliers
   const kept = { 'oa.supplierId': 'relay', 'oa.places': { AGENT_HOME: '/accounts/7' } }
   const keeping = (places?: Record<string, string>): PaseoAgent => ({ ...agent, suppliers: [{ ...relay!, ...(places ? { places } : {}) }] })
-  assert.equal(connectionOf(keeping({ AGENT_HOME: '/accounts/7' }), { metadata: kept })?.id, relayId)
+  assert.equal(connectionOf(keeping({ AGENT_HOME: '/accounts/7' }), { provider: 'scripted', metadata: kept })?.id, relayId)
   for (const places of [{ AGENT_HOME: '/accounts/8' }, undefined]) {
-    assert.throws(() => connectionOf(keeping(places), { metadata: kept }), (error: unknown) => (
+    assert.throws(() => connectionOf(keeping(places), { provider: 'scripted', metadata: kept }), (error: unknown) => (
       error instanceof ProviderFailure && error.code === 'unsupported' && /another directory/u.test(error.reason ?? '') && !error.reason?.includes('/accounts')
     ))
   }
   // One from before this was remembered goes on.
-  assert.equal(connectionOf(keeping({ AGENT_HOME: '/accounts/8' }), { metadata: { 'oa.supplierId': 'relay' } })?.id, relayId)
+  assert.equal(connectionOf(keeping({ AGENT_HOME: '/accounts/8' }), { provider: 'scripted', metadata: { 'oa.supplierId': 'relay' } })?.id, relayId)
 })
 
-test('the line that signs in reaches the very account a connection runs on, and is left out where that is not certain', () => {
+test('the line that signs in reaches the very account a connection runs on, and is left out where none does', () => {
   const launcher: PaseoSupplier = {
     ...connection({ value: 'secret-1' }), id: brandString<SupplierId>('second'), command: ['/opt/it\'s here/launch', 'work'],
     places: { AGENT_HOME: '/Users/me/second home' },
@@ -225,21 +220,18 @@ test('the line that signs in reaches the very account a connection runs on, and 
   }
   // The agent's own account is offered only with the models the daemon reports for it.
   const snapshot = providerSnapshot({ models: [{ provider: scripted.provider, id: 'large', label: 'Large' }] })
-  const linesOf = (definition: PaseoAgent, problem?: 'signed-out' | 'directory-mismatch' | 'command-failed') =>
-    supplierEntries(definition, snapshot, 'signed-out', new Map([[launcher.id, problem === undefined ? {} : { problem }]]))
-      .map(({ id, signIn }) => [id, signIn])
+  const linesOf = (definition: PaseoAgent) => supplierEntries(definition, snapshot, 'signed-out').map(({ id, signIn }) => [id, signIn])
   // A terminal's own AGENT_HOME would lead to another account. A connection on a key has no account to sign in to.
   const own = ['official', 'env -u AGENT_HOME agent auth login']
   const second = String.raw`env 'AGENT_HOME=/Users/me/second home' '/opt/it'\''s here/launch' work auth login`
   assert.deepEqual(linesOf(agent), [own, ['relay', undefined], ['second', second]])
-  assert.deepEqual(linesOf(agent, 'signed-out'), linesOf(agent))
-  for (const problem of ['directory-mismatch', 'command-failed'] as const) {
-    assert.deepEqual(linesOf(agent, problem), [own, ['relay', undefined], ['second', undefined]])
-  }
   const withCommand = (command: NonNullable<PaseoSupplier['command']>) =>
     linesOf({ ...agent, suppliers: [{ ...launcher, command }] })[1]?.[1]
   assert.equal(withCommand(['/opt/a=b/agent']), undefined)
   assert.equal(withCommand(['agent', '=login']), "env 'AGENT_HOME=/Users/me/second home' agent '=login' auth login")
+  // A launcher that signs in by itself says how.
+  const byItself = { ...agent, suppliers: [{ ...launcher, signIn: ['launch', 'login', '--org', '7 b'] as const }] }
+  assert.deepEqual(linesOf(byItself)[1], ['second', "launch login --org '7 b'"])
   const placed = { ...agent, suppliers: [], signIn: { command: 'agent', arguments: ['login'], places: { AGENT_HOME: '/srv/agent' } } }
   assert.deepEqual(linesOf(placed), [['official', 'env AGENT_HOME=/srv/agent agent login']])
   assert.deepEqual(linesOf({ ...scripted, suppliers: agent.suppliers }), [['official', undefined], ['relay', undefined], ['second', undefined]])
@@ -248,7 +240,7 @@ test('the line that signs in reaches the very account a connection runs on, and 
 test('a Session goes on only where its connection keeps its Sessions now', () => {
   const place = { environment: () => Promise.resolve({}), places: { HOME_OF: '/other' } }
   const agent = { suppliers: [], place } as never as Parameters<typeof connectionOf>[0]
-  const at = (places?: Record<string, string>) => ({ metadata: places === undefined ? {} : { 'oa.places': places } })
+  const at = (places?: Record<string, string>) => ({ provider: 'scripted', metadata: places === undefined ? {} : { 'oa.places': places } })
   assert.equal(connectionOf(agent, at({ HOME_OF: '/other' })), undefined)
   assert.throws(() => connectionOf(agent, at()), /keeps its Sessions elsewhere/u)
   assert.throws(() => connectionOf({ suppliers: [] } as never, at({ HOME_OF: '/other' })), /keeps its Sessions elsewhere/u)
@@ -266,7 +258,6 @@ test('an agent without an account of its own offers only what the user added, an
   assert.deepEqual(await shown(own), [['relay'], ['opus', 'sonnet'], true])
   assert.deepEqual(await shown({ ...own, suppliers: [] }), [[], ['opus', 'sonnet'], false])
   assert.deepEqual(await shown(agent), [['official', 'relay'], undefined, true])
-  // The latest come first, and what a connection's command lists besides comes last.
-  const listed = ['sonnet', 'fresh'].map(id => ({ id, label: id, description: '', strengths: [] }))
-  assert.deepEqual((await shown({ ...own, newestModelIds: ['sonnet'], listedModels: listed }))[1], ['sonnet', 'opus', 'fresh'])
+  // The latest come first.
+  assert.deepEqual((await shown({ ...own, newestModelIds: ['sonnet'] }))[1], ['sonnet', 'opus'])
 })

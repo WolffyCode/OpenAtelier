@@ -3,7 +3,8 @@ import { onTestFinished, expect, test, vi } from 'vitest'
 import type { ConnectionConfig } from '../src/connections.ts'
 import { configured, Connections } from '../src/connections.ts'
 import { misconfigured } from '../src/connections.ts'
-import { chosenModel, officialSupplier, supplierEntries, supply } from '../src/suppliers.ts'
+import { officialSupplier } from '../src/standing.ts'
+import { chosenModel, supplierEntries, supply } from '../src/suppliers.ts'
 import { configuration } from './configured.ts'
 import { providerSnapshot as ready, scripted } from './fake-paseo.ts'
 
@@ -47,7 +48,7 @@ test('a connection that cannot be used is listed with that, offers nothing and s
   ])
   const input = { cwd: '/w' } as Parameters<typeof chosenModel>[2]
   expect(chosenModel(agent, ready(), input).supplier?.id).toBe('relay')
-  await expect(supply({} as never, agent, agent.suppliers[0], { cwd: '/w' })).rejects.toThrow(/needs an address/u)
+  await expect(supply({} as never, agent, agent.suppliers[0], { provider: agent.provider, cwd: '/w' })).rejects.toThrow(/needs an address/u)
 })
 
 test('what is turned off is not offered, and the own account is while it is the only one', () => {

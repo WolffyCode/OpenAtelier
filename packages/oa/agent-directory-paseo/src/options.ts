@@ -1,9 +1,8 @@
 /** What can be changed about a Session: the mode, connection, model and thinking level every agent has, and the agent's own switches. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
-import type { ConfigChange, ConfigOption, ConfigValue, OptionsQuery, SessionState, SupplierEntry, SupplierId, TurnId } from '@openatelier/agent-contracts/public'
+import type { ConfigChange, ConfigOption, ConfigValue, Destination, OptionsQuery, SessionState, SupplierEntry, SupplierId, TurnId } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
-import { supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import type { PaseoAgent } from './agent.ts'
 import { AgentLine } from './agent-line.ts'
@@ -16,7 +15,8 @@ import { loadedProvider } from './loaded-provider.ts'
 import { isStricter, modeEntries } from './modes.ts'
 import { chooseMode, chosenModeId, isPlanning, planningOption, planningSwitch, switchOwnPlanning, switchPlanning } from './planning.ts'
 import { foreignAgent, isBusy } from './sessions.ts'
-import { connectionOf, isRemoved, sharesSessions, supplierEntries, supplierIdOf, supply } from './suppliers.ts'
+import { reconnected, supplierIdOf } from './standing.ts'
+import { connectionOf, isRemoved, sharesSessions, supplierEntries, supply } from './suppliers.ts'
 
 type SelectOption = Extract<ConfigOption, { type: 'select' }>
 
@@ -162,8 +162,6 @@ export class PaseoOptions {
   private readonly watchers = new Map<string, Set<() => void>>()
   /** Turns that go on in a mode the user has replaced since, by agent. Gone with the Host, as is the turn. */
   private readonly outrun = new Map<string, { readonly turnId: string; readonly inMode: string | null; readonly chosen: string }>()
-  /** Every request that changes what an agent runs with goes through it, also one of another part. */
-  readonly line = new AgentLine()
   /** What tells an agent its mode (`goals.ts`). Kept in the order of the line. */
   readonly handed = new HandedMessages()
 
@@ -171,12 +169,15 @@ export class PaseoOptions {
    * @param instance Installation that owns the agents.
    * @param agent The agent served.
    * @param launches What the agent's process starts with.
+   * @param line Every request that changes what an agent runs with goes through it, also one of another part, and of another
+   * agent's provider, which the Session may move to.
    */
   constructor(
     private readonly runtime: Runtime<Client>,
     private readonly instance: InstanceId,
     private readonly agent: PaseoAgent,
     private readonly launches: PaseoLaunches,
+    readonly line = new AgentLine(),
   ) {
     // What a Session can be moved to is among its options. It lasts as long as the agent, whose registration made both.
     this.agent.followSuppliers?.(() => { [...this.watchers.keys()].forEach((id) => { this.announce(id) }) })
@@ -405,13 +406,47 @@ export class PaseoOptions {
       // a removed one, so of that only the mark is put back.
       const isEarlierGone = isRemoved(this.agent, earlier.supplierId)
       await undone(error, isEarlierGone
-        ? () => this.mark(guard, agent.id, { [supplierMetadataKey]: earlier.supplierId })
+        ? () => this.mark(guard, agent.id, reconnected(agent, earlier.supplierId))
         : () => this.move(guard, agent, earlier.supplierId, earlier.model), 'unknown-result')
       if (error instanceof ProviderFailure && error.reason !== undefined) {
         throw error
       }
       throw new ProviderFailure('offline', 'The agent did not start on the other connection', { cause: error })
     }
+  }
+
+  /** Puts a Session that is with this agent already on what a move to it asks for, inside the line of the agent.
+   * @param guard The moving request.
+   * @param agent Daemon agent as just read, between turns.
+   * @param to What it is to run with.
+   * @returns The agent afterwards.
+   */
+  async adopt(guard: Guard<Client>, agent: AgentSnapshot, to: Destination): Promise<AgentSnapshot> {
+    if (!sharesSessions(this.agent, agent, to.supplierId)) {
+      throw new ProviderFailure('unsupported', 'The other connection does not see the history of this Session')
+    }
+    if (supplierIdOf(agent) !== to.supplierId) {
+      await this.reconnect(guard, agent, to.supplierId)
+    }
+    const read = async () => (await guard.run(client => client.fetchAgent(agent.id))).take()?.agent ?? agent
+    const wanted = [[modelOption, to.modelId], [strengthOption, to.strengthId], [modeOption, to.modeId]] as const
+    for (const [configId, value] of wanted) {
+      const now = await read()
+      const options = await this.read(guard, now)
+      const option = options.find(({ id }) => id === configId)
+      if (value === undefined || option === undefined || option.currentValue === value) continue
+      const change = { configId, value }
+      checkChange(options, change)
+      await supply(guard, this.agent, connectionOf(this.agent, now), now)
+      await this.launches.prepare(guard, now)
+      try {
+        const changing = guard.write(client => applied(client, this.agent, now, change))
+        await changing
+      } catch (error) {
+        throw delivered(error)
+      }
+    }
+    return read()
   }
 
   /** @param guard The changing request.
@@ -421,7 +456,7 @@ export class PaseoOptions {
    */
   private async move(guard: Guard<Client>, agent: AgentSnapshot, supplierId: string, model: string | null): Promise<void> {
     const { metadata, id: agentId } = agent
-    const mark = { [supplierMetadataKey]: this.agent.suppliers.find(({ id }) => id === supplierId)?.id ?? null }
+    const mark = reconnected(agent, brandString<SupplierId>(supplierId))
     await this.restart(guard, { ...agent, metadata: { ...metadata, ...mark } }, mark)
     if (model === null) {
       return

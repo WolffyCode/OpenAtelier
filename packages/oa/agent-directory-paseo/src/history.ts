@@ -3,14 +3,14 @@ import { isDeepStrictEqual } from 'node:util'
 import type { InstanceId, NativeOrigin } from '@openatelier/agent-contracts/host'
 import type { AccountLimit, ImportableQuery, ImportableSession, LimitsQuery, SupplierId } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
-import { sessionMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
+import { isProviderOf, sessionMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { KeptSession, PaseoAgent, PaseoSupplier } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, TimelineEntry, TimelinePage, TimelineQuery } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import { isPauseSentHere } from './goals.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
-import { leftBehind } from './sessions.ts'
-import { officialSupplier, placesOf, supplierIdOf } from './suppliers.ts'
+import { currentKeys, endedSegments, officialSupplier, placesIn, supplierIdOf } from './standing.ts'
+import { placesOf } from './suppliers.ts'
 
 const pageRows = 200
 const importableSessions = 200
@@ -39,7 +39,7 @@ async function agentsOf(guard: Guard<Client>): Promise<AgentSnapshot[]> {
  */
 export async function importedAs(guard: Guard<Client>, agent: PaseoAgent, key: string): Promise<AgentSnapshot | undefined> {
   const agents = await agentsOf(guard)
-  return agents.find(({ provider, persistence }) => provider === agent.provider && persistence?.sessionId === key)
+  return agents.find(({ provider, persistence }) => isProviderOf(agent.provider, provider) && persistence?.sessionId === key)
 }
 
 /** A command sent here, which may stand in the middle of a turn, is none. */
@@ -116,15 +116,23 @@ export class PaseoHistory {
       const request = { providers: [provider], limit: importableSessions, ...(cwd === undefined ? {} : { cwd }) }
       const { entries } = (await guard.run(client => client.fetchRecentProviderSessions(request))).take()
       const agents = await agentsOf(guard)
+      const isOwn = (agent: AgentSnapshot) => isProviderOf(provider, agent.provider)
       const isClaimed = ({ metadata }: AgentSnapshot) => metadata?.[sessionMetadataKey] !== undefined
       // A transcript copied to another connection's directory has the same id there, and is another Session.
       const missingIn = (places: PaseoSupplier['places'], sessions: readonly KeptSession[]) => {
-        const there = agents.filter(agent => isClaimed(agent) && isDeepStrictEqual(placesOf(this.agent, agent), places ?? {}))
-        const known = new Set(there.flatMap(({ persistence, metadata }) => [persistence?.sessionId, ...leftBehind(metadata)]))
+        const isThere = (kept: PaseoSupplier['places']) => isDeepStrictEqual(kept, places ?? {})
+        const claimed = agents.filter(isClaimed)
+        const known = new Set([
+          ...claimed.filter(agent => isOwn(agent) && isThere(placesIn(placesOf(this.agent, agent)))).flatMap(currentKeys),
+          // A conversation that went on with another agent since.
+          ...claimed.flatMap(endedSegments)
+            .filter(segment => segment.agentId === agentId && isThere(segment.places))
+            .flatMap(({ keys }) => keys),
+        ])
         return sessions.filter(({ key }) => !known.has(key))
       }
       // The daemon lists none it has an agent for, also when that was left by a take-over that did not finish.
-      const abandoned = agents.filter(agent => agent.provider === provider && !agent.internal && !agent.background && !isClaimed(agent)
+      const abandoned = agents.filter(agent => isOwn(agent) && !agent.internal && !agent.background && !isClaimed(agent)
         && isDeepStrictEqual(placesOf(this.agent, agent), {}) && (cwd === undefined || agent.cwd === cwd))
       const own = [
         ...entries.map((entry): KeptSession => ({
@@ -170,7 +178,7 @@ export class PaseoHistory {
     return withLease(this.runtime, signal, async (guard) => {
       const agents = await agentsOf(guard)
       const running = agents.find(agent => (
-        agent.provider === this.agent.provider && agent.status !== 'closed' && !agent.archivedAt && supplierIdOf(agent) === supplierId
+        isProviderOf(this.agent.provider, agent.provider) && agent.status !== 'closed' && !agent.archivedAt && supplierIdOf(agent) === supplierId
       ))
       if (!running || supplierId !== officialSupplier) {
         return []

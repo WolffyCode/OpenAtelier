@@ -12,7 +12,7 @@ import { type CredentialRef, credentialRef } from '@deepseek-ai/dsh-credentials'
 import z from '@deepseek-ai/schemastery'
 import type { ModelEntry, SupplierId } from '@openatelier/agent-contracts/public'
 import type { AgentPlace, OwnAccount, PaseoAgent, PaseoSupplier } from './agent.ts'
-import { officialSupplier } from './suppliers.ts'
+import { officialSupplier } from './standing.ts'
 
 /** A thinking level of a model. */
 export interface ConnectionStrength {
@@ -205,7 +205,7 @@ function modelsOf({ id, models }: ConnectionConfig): ModelEntry[] {
 }
 
 /** How a connection is started: what sets it apart from the others of its agent. */
-export type ConnectionWay = Pick<PaseoSupplier, 'environment' | 'command' | 'check' | 'commandsIn' | 'places' | 'refusalIn'>
+export type ConnectionWay = Pick<PaseoSupplier, 'environment' | 'command' | 'places' | 'refusalIn' | 'signIn'>
 
 interface Known<Config> {
   readonly written: string

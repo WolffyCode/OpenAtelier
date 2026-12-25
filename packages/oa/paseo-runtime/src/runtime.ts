@@ -6,6 +6,7 @@ import type { Health, OfflineReason } from '@openatelier/agent-contracts/host'
 import { ProbeWindow, protectionMs } from './activity.ts'
 import { Instance, StillLeaving, type Connection, type Deployment } from './instance.ts'
 import { IdentityConflict, type Owner } from './storage.ts'
+import type { Places } from './supplier-names.ts'
 
 /** Milliseconds one shutdown may take. */
 export const stopBudgetMs = 6_000
@@ -38,6 +39,14 @@ export interface Runtime<Client> extends ActivitySource {
    * @param path - its absolute path; undefined to have the daemon look for it itself.
    */
   placeCommand(name: string, path: string | undefined): void
+  /**
+   * Have the daemon keep Sessions of a provider in another place as well, under the id `storeProvider` gives. It goes on with
+   * what it does meanwhile, and every later daemon has that place too.
+   * @param base - the daemon's id of the provider, one of the deployment's.
+   * @param places - the variables that say where.
+   * @returns settles once the daemon that runs knows of it, at once while none does.
+   */
+  keepStore(base: string, places: Places): Promise<void>
   /**
    * Take a lease on the running daemon, starting one if none runs.
    * @param signal - gives up waiting for it.
@@ -124,6 +133,8 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
   private stopping: Promise<StopResult> | undefined
   private frozen = false
   private isClaimed = false
+  /** Why the daemon did not start, as the log has it: whoever needs it goes on trying, and it is told once. */
+  private toldFailure: string | undefined
   private timer: NodeJS.Timeout | undefined
   private readonly config: Deployment<C>
   readonly installationId: string
@@ -144,6 +155,13 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
 
   placeCommand(name: string, path: string | undefined) {
     this.instance.placeCommand(name, path)
+  }
+
+  async keepStore(base: string, places: Places): Promise<void> {
+    this.instance.storage.addStore(base, places)
+    if (this.current) {
+      await this.instance.tellStores(this.current.client)
+    }
   }
 
   private publish(health: Health) {
@@ -215,17 +233,28 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
           }),
         }
         this.current = session
+        this.toldFailure = undefined
         this.publish({ state: 'online', generation: session.generation })
         return session
       } catch (error) {
         const reason = offlineReason(error)
-        if (reason === 'identity' || attempt >= retries || this.frozen || given.signal.aborted) {
+        const isGivenUp = this.frozen || given.signal.aborted
+        if (reason === 'identity' || attempt >= retries || isGivenUp) {
+          if (!isGivenUp) this.tellFailure(error)
           this.publish({ state: 'offline', reason })
           throw error
         }
         await delay(retryDelayMs)
       }
     }
+  }
+
+  private tellFailure(error: unknown) {
+    const failure = `The private daemon did not start: ${String(error)}`
+    if (failure !== this.toldFailure) {
+      this.config.report(/* plain-error: Reported to the Host log only. */ new Error(failure, { cause: error }))
+    }
+    this.toldFailure = failure
   }
 
   private disconnected(client: C) {
@@ -236,9 +265,8 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
     this.detach(session)
     this.publish({ state: 'offline', reason: 'disconnect' })
     if (!this.frozen) {
-      // Connection errors are already published by connect for all observers.
-      void this.ensureOnline().catch((error: unknown) => {
-        this.config.report(error)
+      void this.ensureOnline().catch(() => {
+        // Told and published by `connect`.
       })
     }
   }

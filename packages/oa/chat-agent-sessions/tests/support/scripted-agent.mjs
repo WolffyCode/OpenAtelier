@@ -621,7 +621,7 @@ export function entryOf(hostId, config) {
       models: [{ id: 'large', label: 'Large', description: '', strengths: [{ id: 'low', label: 'Low', description: '' }, { id: 'high', label: 'High', description: '' }], defaultStrengthId: 'low' }, { id: 'small', label: 'Small', description: '', strengths: [] },
       ...Array.from({ length: config.models ?? 0 }, (_, index) => ({ id: `more-${String(index + 1)}`, label: `More ${String(index + 1)}`, description: '', strengths: [] }))],
     }, ...config.connected === true ? [{
-      id: 'relay', label: 'Relay', official: false, status: 'ready', ...config.standard === true ? { problem: 'command-failed' } : {}, defaultModelId: 'far', models: [{ id: 'far', label: 'Far', description: '', strengths: [] }],
+      id: 'relay', label: 'Relay', official: false, status: 'ready', defaultModelId: 'far', models: [{ id: 'far', label: 'Far', description: '', strengths: [] }],
     }] : []],
     modes: [
       { id: 'ask', label: 'Ask', description: '', standing: { level: 'ask-always', practice: 'asks-before-changes' }, unattended: false },
@@ -662,7 +662,7 @@ export function channelOf(at) {
 
 /**
  * @param config - `refused` fails that many times to start a conversation;
- * `forgetful` has a conversation go on without the earlier one; `tunable` gives it switches of its own, except in a directory named `plainFolder`; `reversible` lets it go back, be gone on from and take conversations over; `limited` has its account report allowances; `connected` gives the agent a second connection; `standard` has every conversation start on that one, whose command did not answer; `models` that many models more; `keyless` has it go without an MCP server; `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
+ * `forgetful` has a conversation go on without the earlier one; `tunable` gives it switches of its own, except in a directory named `plainFolder`; `reversible` lets it go back, be gone on from and take conversations over; `limited` has its account report allowances; `connected` gives the agent a second connection; `standard` has every conversation start on that one; `models` that many models more; `keyless` has it go without an MCP server; `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
  */
 export function apply(ctx, config) {
   const { id: hostId } = ctx.oaHostSource.local()

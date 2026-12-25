@@ -1,7 +1,7 @@
 /** Messages that wait for a turn to end. The Host hands them over one at a time, with no window open as well. */
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
-  ConversationFrame, ImageBlock, MessageId, PromptBlock, QueueChange, QueuedMessage, SessionRef, SessionState,
+  ConversationFrame, Destination, ImageBlock, MessageId, PromptBlock, QueueChange, QueuedMessage, SessionRef, SessionState,
 } from '@openatelier/agent-contracts/public'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import { failure } from './failures.ts'
@@ -22,7 +22,7 @@ export interface QueuePorts {
   /** Whether the Session provider is registered and can be followed now. */
   readonly ready: (id: OaSessionId) => boolean
   /** Finds where a Session takes messages, or throws when it takes none now. */
-  readonly select: (ref: SessionRef) => SendTarget
+  readonly select: (ref: SessionRef, to: Destination | undefined) => SendTarget
   /** Time before a Session that could not be followed or was busy is tried again. */
   readonly retryMs: number
 }
@@ -51,6 +51,8 @@ export function trackTurn(progress: TurnProgress, frame: ConversationFrame, obse
 
 interface Watch extends TurnProgress {
   readonly controller: AbortController
+  /** The message handed over last. */
+  awaited?: MessageId
   retry?: ReturnType<typeof setTimeout>
 }
 
@@ -185,11 +187,12 @@ export class Queues {
   view(id: OaSessionId): Pick<SessionState, 'queue' | 'queueHeld' | 'queueRevision' | 'queueProblem'> {
     const queue = this.of(id)
     if (!queue) return { queue: [], queueHeld: false }
-    const items = queue.items.map(({ messageId, queuedAt, blocks }): QueuedMessage => {
+    const items = queue.items.map(({ messageId, queuedAt, blocks, to }): QueuedMessage => {
       const isSending = this.isSending(id, messageId)
       const isUnclear = !isSending && this.isHandedOver(this.store.state, id, messageId)
       return {
-        messageId, queuedAt, prompt: blocks.map(shownBlock), ...isSending ? { isSending } : {}, ...isUnclear ? { isUnclear } : {},
+        messageId, queuedAt, prompt: blocks.map(shownBlock), ...to === undefined ? {} : { to },
+        ...isSending ? { isSending } : {}, ...isUnclear ? { isUnclear } : {},
       }
     })
     const { problem, revision } = queue
@@ -251,8 +254,8 @@ export class Queues {
       let observed = false
       for (const { item } of rows) {
         if (item.kind !== 'update' || item.update.sessionUpdate !== 'user_message_chunk') continue
-        // The one waited for shows in a new window as well as by itself.
-        if (!page) observed = true
+        // The one waited for shows in a new window as well as by itself, as when the conversation moved with it.
+        if (!page || item.update.messageId === watch.awaited) observed = true
         await this.operations.confirm(ref.id, item.update.messageId, 'accepted')
       }
       if (trackTurn(watch, frame, observed)) this.wake(ref.id)
@@ -269,6 +272,7 @@ export class Queues {
     if (this.store.state.sends.some(send => send.id === id && send.status === 'unknown')) return
     watch.isIdle = false
     watch.hasBegun = false
+    watch.awaited = item.messageId
     const ref = { id, hostId: this.store.state.hostId }
     this.operations.admit(watch.controller.signal, () => this.deliver(ref, item, 'turn-end')).catch((error: unknown) => {
       // Changed by the user just before: what is first now goes instead.
@@ -298,13 +302,17 @@ export class Queues {
     this.sending.set(id, messageId)
     try {
       const prompt = await this.restored(id, item)
-      const target = this.ports.select(ref)
-      const { actions, status: now } = target.binding
+      const { to } = item
+      const { actions, status: now } = this.ports.select(ref, to).binding
       // An agent takes a message put into its turn as the answer to what it asks, and the request as refused.
       if (reason === 'user' && now === 'needs-input') throw failure('busy')
+      // It would have to join the turn of an agent the conversation is about to leave. After a turn the index may be behind.
+      if (reason === 'user' && to !== undefined && now === 'running') throw failure('busy')
       const whenBusy = actions.includes('steer') ? 'steer' : 'interrupt'
-      const input = { operationId, prompt, ...item.from ? { from: item.from } : {}, ...reason === 'user' ? { whenBusy } as const : {} }
-      const { status } = await this.operations.send(ref, input, () => this.ports.select(ref), { messageId, digest, reason })
+      const input = { operationId, prompt, ...item.from ? { from: item.from } : {}, ...to === undefined ? {} : { to },
+        ...reason === 'user' && to === undefined ? { whenBusy } as const : {},
+      }
+      const { status } = await this.operations.send(ref, input, () => this.ports.select(ref, to), { messageId, digest, reason })
       if (status === 'unknown') throw failure('unknown-result')
     } finally {
       this.sending.delete(id)

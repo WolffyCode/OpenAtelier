@@ -1,0 +1,240 @@
+/**
+ * Stands in for the `claude`, `codex` and `reclaude` commands behind the released daemon, without a model, an account or the
+ * network. It speaks as much of their protocols as the daemon needs, keeps transcripts where they would, and notes each start
+ * and each message in the file `STAND_IN_LOG` names. The newest line of a message picks the answer: `SAY <words>` says them,
+ * `COUNT <n>` counts slowly, `FAIL <words>` ends the turn with them; anything else is answered with `ok`.
+ */
+import { randomUUID } from 'node:crypto'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { setTimeout as delay } from 'node:timers/promises'
+
+let [name, ...args] = process.argv.slice(2)
+const countMs = 100
+
+function note(entry) {
+  if (process.env.STAND_IN_LOG) appendFileSync(process.env.STAND_IN_LOG, `${JSON.stringify({ name, ...entry })}\n`)
+}
+
+function send(message) {
+  process.stdout.write(`${JSON.stringify(message)}\n`)
+}
+
+/** @returns The parts an answer comes in, and why the turn fails, if it does. */
+function answerTo(text) {
+  const newest = text.trim().split('\n').at(-1)
+  const [, word, rest = ''] = /^([A-Z]+)(?: (.*))?$/u.exec(newest) ?? []
+  if (word === 'SAY') return { parts: [rest] }
+  if (word === 'COUNT') return { parts: Array.from({ length: Number(rest) }, (_, index) => `${index + 1}\n`), isSlow: true }
+  if (word === 'FAIL') return { parts: [], failure: rest }
+  return { parts: ['ok'] }
+}
+
+function record(file, entry) {
+  mkdirSync(dirname(file), { recursive: true })
+  appendFileSync(file, `${JSON.stringify(entry)}\n`)
+}
+
+/** Files under a directory. */
+function filesIn(directory) {
+  return existsSync(directory) ? readdirSync(directory, { recursive: true, encoding: 'utf8' }).map(file => join(directory, file)) : []
+}
+
+function claude() {
+  const home = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude')
+  if (args.includes('--version')) return console.log('2.1.354 (Claude Code)')
+  if (args[0] === 'auth') {
+    return console.log(JSON.stringify({ loggedIn: !existsSync(join(home, 'signed-out')), configDirectory: home }))
+  }
+  if (!args.includes('stream-json')) process.exit(1)
+  const valueOf = (option) => {
+    const joined = args.find(arg => arg.startsWith(`${option}=`))
+    return joined?.slice(option.length + 1) ?? (args.includes(option) ? args[args.indexOf(option) + 1] : undefined)
+  }
+  if (existsSync(join(home, 'broken'))) {
+    console.error('this command does not start here')
+    process.exit(1)
+  }
+  const session = valueOf('--resume') ?? valueOf('--session-id') ?? randomUUID()
+  let model = valueOf('--model') ?? 'stand-in'
+  let mode = valueOf('--permission-mode') ?? 'default'
+  const file = join(home, 'projects', process.cwd().replaceAll(/[^a-zA-Z0-9]/gu, '-'), `${session}.jsonl`)
+  note({ kind: 'start', home, args, session, isResumed: args.some(arg => arg.startsWith('--resume')) })
+  const common = () => ({ sessionId: session, cwd: process.cwd(), timestamp: new Date().toISOString(), version: '2.1.354', isSidechain: false, userType: 'external' })
+  let last = null
+  let stop = new AbortController()
+  const init = () => ({
+    type: 'system', subtype: 'init', session_id: session, uuid: randomUUID(), cwd: process.cwd(), model, permissionMode: mode, tools: [], mcp_servers: [],
+    slash_commands: [], apiKeySource: 'none', claude_code_version: '2.1.354', output_style: 'default', agents: [], skills: [], plugins: [],
+  })
+  const turn = async ({ message, uuid = randomUUID() }) => {
+    const blocks = typeof message.content === 'string' ? [{ type: 'text', text: message.content }] : message.content
+    const text = blocks.filter(block => block.type === 'text').map(block => block.text).join('\n')
+    note({ kind: 'message', home, session, model, mode, text, images: blocks.filter(({ type }) => type === 'image').length })
+    record(file, { type: 'user', uuid, parentUuid: last, message: { role: 'user', content: blocks }, ...common() })
+    send(init())
+    send({ type: 'user', message, uuid, session_id: session, parent_tool_use_id: null, isReplay: true })
+    const { parts, isSlow, failure } = answerTo(text)
+    stop = new AbortController()
+    const usage = { input_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 5 }
+    const said = []
+    const id = `msg_${randomUUID()}`
+    const stream = event => send({ type: 'stream_event', event, session_id: session, uuid: randomUUID(), parent_tool_use_id: null })
+    if (failure === undefined) {
+      stream({ type: 'message_start', message: { id, type: 'message', role: 'assistant', model, content: [], usage } })
+      stream({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
+      for (const part of parts) {
+        if (isSlow) await delay(countMs, undefined, { signal: stop.signal }).catch(() => {})
+        if (stop.signal.aborted) break
+        said.push(part)
+        stream({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: part } })
+      }
+    }
+    const reply = {
+      id, type: 'message', role: 'assistant', model, stop_reason: 'end_turn', stop_sequence: null, usage,
+      content: [{ type: 'text', text: failure ?? said.join('') }],
+    }
+    const own = randomUUID()
+    send({ type: 'assistant', message: reply, session_id: session, uuid: own, parent_tool_use_id: null, ...(failure === undefined ? {} : { error: 'unknown' }) })
+    record(file, { type: 'assistant', uuid: own, parentUuid: uuid, requestId: `req_${randomUUID()}`, message: reply, ...common() })
+    last = own
+    const isOver = failure === undefined && !stop.signal.aborted
+    send({
+      type: 'result', subtype: isOver ? 'success' : 'error_during_execution', is_error: !isOver, duration_ms: 1, duration_api_ms: 1, num_turns: 1,
+      result: failure ?? said.join(''), errors: isOver ? [] : [failure ?? 'interrupted'], session_id: session, uuid: randomUUID(), total_cost_usd: 0, usage,
+      modelUsage: {}, permission_denials: [], stop_reason: 'end_turn',
+    })
+  }
+  let turns = Promise.resolve()
+  createInterface({ input: process.stdin }).on('line', (line) => {
+    const message = JSON.parse(line)
+    if (message.type === 'user') turns = turns.then(() => turn(message))
+    if (message.type !== 'control_request') return
+    const { request, request_id } = message
+    if (request.subtype === 'set_model') model = request.model ?? model
+    if (request.subtype === 'set_permission_mode') mode = request.mode
+    if (request.subtype === 'interrupt') stop.abort()
+    const response = request.subtype === 'initialize'
+      ? { commands: [], agents: [], output_style: 'default', available_output_styles: [], models: [{ value: 'default', displayName: 'Default', description: '' }], account: {} } : {}
+    send({ type: 'control_response', response: { subtype: 'success', request_id, response } })
+  }).on('close', () => { void turns.then(() => process.exit(0)) })
+}
+
+function codex() {
+  const home = process.env.CODEX_HOME ?? join(homedir(), '.codex')
+  if (args.includes('--version')) return console.log('codex-cli 0.177.4')
+  if (!args.includes('app-server')) process.exit(1)
+  if (existsSync(join(home, 'broken'))) {
+    console.error('this command does not start here')
+    process.exit(1)
+  }
+  const threads = new Map()
+  const model = {
+    id: 'gpt-5.5', model: 'gpt-5.5', displayName: 'GPT-5.5', description: '', hidden: false, isDefault: true, inputModalities: ['text', 'image'],
+    supportedReasoningEfforts: ['low', 'high'].map(reasoningEffort => ({ reasoningEffort, description: '' })), defaultReasoningEffort: 'low',
+  }
+  note({ kind: 'start', home, args })
+  const fileOf = (id, directory) => filesIn(join(home, directory)).find(file => file.endsWith(`-${id}.jsonl`))
+  const threadOf = id => ({ id, sessionId: id, preview: '', cwd: process.cwd(), modelProvider: 'stand-in', createdAt: 0, updatedAt: 0, status: { type: 'idle' }, turns: [] })
+  const opened = (id, params) => ({
+    thread: threadOf(id), model: params.model ?? model.id, modelProvider: 'stand-in', cwd: process.cwd(), approvalPolicy: params.approvalPolicy ?? 'on-request',
+    approvalsReviewer: 'user', sandbox: { type: 'workspaceWrite', writableRoots: [], networkAccess: false }, reasoningEffort: 'low',
+  })
+  const failed = message => ({ error: { code: -32600, message } })
+  const turn = async (thread, id, params) => {
+    const text = params.input.filter(({ type }) => type === 'text').map(part => part.text).join('\n')
+    note({
+      kind: 'message', home, session: thread, model: params.model, sandbox: params.sandboxPolicy?.type, effort: params.effort, text,
+      images: params.input.filter(({ type }) => type !== 'text').length,
+    })
+    const file = fileOf(thread, 'sessions')
+    record(file, { timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'user_message', message: text } })
+    const about = { threadId: thread, turnId: id }
+    send({ method: 'turn/started', params: { threadId: thread, turn: { id, status: 'inProgress', items: [] } } })
+    const { parts, isSlow, failure } = answerTo(text)
+    const stop = new AbortController()
+    threads.set(thread, { id, stop })
+    const item = `msg_${randomUUID()}`
+    const said = []
+    if (failure === undefined) send({ method: 'item/started', params: { ...about, item: { id: item, type: 'agentMessage', text: '' } } })
+    for (const part of parts) {
+      if (isSlow) await delay(countMs, undefined, { signal: stop.signal }).catch(() => {})
+      if (stop.signal.aborted) break
+      said.push(part)
+      send({ method: 'item/agentMessage/delta', params: { ...about, itemId: item, delta: part } })
+    }
+    if (failure === undefined) send({ method: 'item/completed', params: { ...about, item: { id: item, type: 'agentMessage', text: said.join('') } } })
+    record(file, { timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'agent_message', message: said.join('') } })
+    threads.set(thread, undefined)
+    const outcome = stop.signal.aborted ? 'interrupted' : 'completed'
+    const status = failure === undefined ? outcome : 'failed'
+    send({ method: 'turn/completed', params: { threadId: thread, turn: { id, status, items: [], error: failure === undefined ? null : { message: failure } } } })
+  }
+  const methods = {
+    initialize: () => ({ result: { userAgent: 'stand-in/0.177.4', codexHome: home, platformFamily: 'unix', platformOs: 'macos' } }),
+    'model/list': () => ({ result: { data: [model], nextCursor: null } }),
+    'collaborationMode/list': () => ({ result: { data: [] } }),
+    'skills/list': () => ({ result: { data: [] } }),
+    'config/read': () => ({ result: { config: {} } }),
+    getUserSavedConfig: () => ({ result: { config: {} } }),
+    'thread/list': () => ({ result: { data: [], nextCursor: null } }),
+    'thread/loaded/list': () => ({ result: { data: [...threads.keys()] } }),
+    'thread/backgroundTerminals/list': () => ({ result: { data: [] } }),
+    'thread/start': (params) => {
+      const id = randomUUID()
+      const at = new Date().toISOString()
+      const day = at.slice(0, 10).replaceAll('-', '/')
+      threads.set(id, undefined)
+      record(join(home, 'sessions', day, `rollout-${at.slice(0, 19).replaceAll(':', '-')}-${id}.jsonl`), {
+        timestamp: at, type: 'session_meta', payload: { id, timestamp: at, cwd: process.cwd(), originator: 'stand-in', cli_version: '0.177.4', source: 'vscode' },
+      })
+      return { result: opened(id, params) }
+    },
+    'thread/resume': (params) => {
+      const { threadId } = params
+      if (fileOf(threadId, 'sessions') === undefined) return failed(`no rollout found for thread id ${threadId}`)
+      threads.set(threadId, undefined)
+      return { result: opened(threadId, params) }
+    },
+    'thread/read': ({ threadId }) => (fileOf(threadId, 'sessions') ? { result: { thread: threadOf(threadId) } } : failed(`thread not found: ${threadId}`)),
+    'turn/start': (params) => {
+      const id = randomUUID()
+      setImmediate(() => { void turn(params.threadId, id, params) })
+      return { result: { turn: { id, status: 'inProgress', items: [], error: null } } }
+    },
+    'turn/interrupt': ({ threadId }) => {
+      threads.get(threadId)?.stop.abort()
+      return { result: {} }
+    },
+    ...Object.fromEntries([['thread/archive', 'sessions', 'archived_sessions'], ['thread/unarchive', 'archived_sessions', 'sessions']].map(([method, from, to]) => [
+      method, ({ threadId }) => {
+        const file = fileOf(threadId, from)
+        note({ kind: method, home, session: threadId, isFound: file !== undefined })
+        if (file === undefined) return failed(`no rollout found for thread id ${threadId}`)
+        mkdirSync(join(home, to), { recursive: true })
+        renameSync(file, join(home, to, basename(file)))
+        return { result: {} }
+      },
+    ])),
+  }
+  createInterface({ input: process.stdin }).on('line', (line) => {
+    const { id, method, params = {} } = JSON.parse(line)
+    if (id === undefined || method === undefined) return
+    const answer = methods[method]?.(params) ?? { error: { code: -32601, message: `method not found: ${method}` } }
+    if (methods[method] === undefined) note({ kind: 'unknown-method', method })
+    send({ id, ...answer })
+    if (method === 'thread/start') send({ method: 'thread/started', params: { thread: answer.result.thread } })
+  }).on('close', () => process.exit(0))
+}
+
+if (name === 'reclaude') {
+  // It goes by the organization it is named alone, and gives Claude Code the folder of that one.
+  const [option, code, word, ...rest] = args
+  if (option !== '--org' || word !== 'cli') process.exit(1)
+  process.env.CLAUDE_CONFIG_DIR = join(homedir(), '.rec', 'claude', 'accounts', `org-${code}`, 'config')
+  args = rest
+}
+if (name === 'codex') codex()
+else claude()

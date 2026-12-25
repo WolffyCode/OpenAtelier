@@ -7,6 +7,7 @@ import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contrac
 import type { Controls } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { configOptions, PaseoOptions } from '../src/options.ts'
+import { supplierIdOf } from '../src/standing.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, hostId, noLaunches, providerSnapshot, scripted, scriptedKey } from './fake-paseo.ts'
 
 const instance = brandString<InstanceId>('installation-1')
@@ -110,6 +111,12 @@ test('a daemon that has not looked at the directory yet is waited for, and is no
   }
 })
 
+/** @returns The connection an agent's metadata puts its Session on. */
+function connectionIn({ calls }: ReturnType<typeof fakePaseo>): unknown {
+  const [agentId, patch] = calls.setAgentMetadata.mock.lastCall!
+  return [agentId, supplierIdOf({ provider: scripted.provider, metadata: patch })]
+}
+
 test('a Session whose connection was removed can only be moved to one that finds its history, and stays marked when that fails', async () => {
   const paseo = fakePaseo()
   const { runtime } = fakeRuntime(paseo.client)
@@ -123,9 +130,9 @@ test('a Session whose connection was removed can only be moved to one that finds
   await assert.rejects(options.configure(native, { configId: 'mode', value: 'default' }, signal), failsWith('unsupported'))
   calls.refreshAgent.mockRejectedValueOnce(new Error('no process'))
   await assert.rejects(options.configure(native, { configId: 'supplier', value: 'official' }, signal), failsWith('offline'))
-  assert.deepEqual(calls.setAgentMetadata.mock.lastCall, ['agent-1', { 'oa.supplierId': 'gone' }])
+  assert.deepEqual(connectionIn(paseo), ['agent-1', 'gone'])
   const moved = await options.configure(native, { configId: 'supplier', value: 'official' }, signal)
-  assert.equal(state.agents[0]?.metadata?.['oa.supplierId'] ?? null, null)
+  assert.equal(supplierIdOf(state.agents[0]!), 'official')
   assert.ok(!moved.some(({ id }) => id === 'supplier'))
 })
 
@@ -167,14 +174,14 @@ test('a Session moves to another connection between turns, on that one\'s model,
   await options.configure(native, { configId: 'mode', value: 'default' }, signal)
   assert.equal(calls.invokePluginRpc.mock.calls.length, 3)
   await options.configure(native, { configId: 'supplier', value: 'official' }, signal)
-  assert.deepEqual(calls.setAgentMetadata.mock.lastCall, ['agent-1', { 'oa.supplierId': null }])
+  assert.deepEqual(connectionIn(paseo), ['agent-1', 'official'])
   calls.refreshAgent.mockRejectedValueOnce(new Error('no process'))
   await assert.rejects(options.configure(native, { configId: 'supplier', value: 'relay' }, signal), failsWith('offline'))
-  assert.deepEqual(calls.setAgentMetadata.mock.lastCall, ['agent-1', { 'oa.supplierId': null }])
+  assert.deepEqual(connectionIn(paseo), ['agent-1', 'official'])
   // On the new connection the earlier model is unknown, so everything goes back when the model does not take.
   calls.setAgentModel.mockRejectedValueOnce(new Error('unknown model'))
   await assert.rejects(options.configure(native, { configId: 'supplier', value: 'relay' }, signal), failsWith('offline'))
-  assert.deepEqual(calls.setAgentMetadata.mock.lastCall, ['agent-1', { 'oa.supplierId': null }])
+  assert.deepEqual(connectionIn(paseo), ['agent-1', 'official'])
   assert.deepEqual(calls.setAgentModel.mock.lastCall, ['agent-1', 'opus'])
   assert.ok(calls.refreshAgent.mock.invocationCallOrder.at(-1)! > calls.setAgentMetadata.mock.invocationCallOrder.at(-1)!)
   state.agents = [agentSnapshot({ status: 'running' })]

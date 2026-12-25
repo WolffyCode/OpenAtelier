@@ -166,7 +166,9 @@ interface LaunchProps extends FormProps {
 
 /** What the command said of itself. No message was sent. */
 function LaunchLine({ cli, form: { launch, draft: { way } }, signIn, t }: Omit<LaunchProps, 'model'>) {
-  const line = typeof launch === 'object' && launch.kind === 'signed-out' ? launch.signIn : undefined
+  const command = typeof launch === 'object' && 'signIn' in launch ? launch.signIn : undefined
+  // One reclaude does not know may only be mistyped.
+  const line = typeof launch === 'object' && launch.kind === 'unknown' ? undefined : command
   const goAndSignIn = useCallback((): void => { if (line !== undefined) signIn(line) }, [signIn, line])
   if (launch === undefined) return null
   if (launch === 'asking') return <p className={css.asked} role="status"><SettingsSpinner />{t('launch.asking')}</p>
@@ -174,7 +176,7 @@ function LaunchLine({ cli, form: { launch, draft: { way } }, signIn, t }: Omit<L
   const words = LAUNCH_WORDS[way === 'organization' ? 'organization' : 'command'][launch.kind]
   const version = launch.kind === 'runs' ? launch.version : ''
   return <p className={css.asked} data-tone={tone} role="status">
-    <Icon name={LAUNCH_ICONS[tone]} size={14} /><span>{t(words, { name: cli.settings.name, version })}</span>
+    <Icon name={LAUNCH_ICONS[tone]} size={14} /><span>{t(words, { name: cli.settings.name, version, command: command ?? '' })}</span>
     {line !== undefined && <SettingsTextButton onClick={goAndSignIn}>{t('mend.signIn')}</SettingsTextButton>}
   </p>
 }
@@ -185,7 +187,10 @@ function PlaceLine({ form, model, t }: FormProps) {
   const found = foundDirectory(form)
   if (located === 'asking') return <p className={css.asked} role="status"><SettingsSpinner />{t('path.finding')}</p>
   if (located !== undefined && located.kind !== 'found') {
-    return <p className={css.asked} data-tone="warn" role="status"><Icon name="lucide/triangle-alert" size={14} /><span>{t(PLACE_WORDS[located.kind])}</span></p>
+    const command = 'signIn' in located ? located.signIn : ''
+    return <p className={css.asked} data-tone="warn" role="status">
+      <Icon name="lucide/triangle-alert" size={14} /><span>{t(PLACE_WORDS[located.kind], { command })}</span>
+    </p>
   }
   if (found === undefined || directory.trim() === found) return <p>{t('path.about')}</p>
   return <p className={css.asked} data-tone="warn" role="status">

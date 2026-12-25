@@ -38,7 +38,7 @@ function setup() {
   const report = vi.fn()
   const options = new PaseoOptions(doubles.runtime, instance, scripted, noLaunches)
   const sessions = new PaseoSessions(doubles.runtime, instance, scripted, options, {
-    launches: noLaunches, report: () => {}, recheck: () => {},
+    launches: noLaunches, report: () => {}, claims: new Map(),
   })
   return { ...paseo, ...doubles, report, sessions }
 }
@@ -55,6 +55,7 @@ test('a daemon agent maps to the native view with its claimed id and recovery st
     native: ref('agent-1'), claimedId: 'oa-9', agentId: scripted.id, title: 'Fix it', cwd,
     updatedAt: Date.parse('2026-12-15T00:00:01.000Z'), lastPromptAt: Date.parse('2026-12-15T00:00:00.000Z'), archived: true, unread: true, reachable: true,
     status: 'idle', supplierId: 'official', modelId: 'opus', modeId: 'default', recovery: 'ready',
+    segments: [{ id: 'oa-9/0', agentId: scripted.id, modelId: 'opus', suppliers: [{ supplierId: 'official', since: Date.parse('2026-12-15T00:00:00.000Z') }] }],
     actions: ['follow', 'earlier', 'search', 'follow-task', 'fork', 'rename', 'unarchive', 'mark-read'],
   })
   const bare = nativeSession(scripted, agentSnapshot({ model: null, currentModeId: null, metadata: { 'oa.sessionId': 7 } }), instance)
@@ -73,7 +74,7 @@ test('the time of the last message is the user\'s own, whatever else changes the
 })
 
 const reads = ['follow', 'earlier', 'search', 'follow-task', 'fork']
-const writes = ['configure', 'send', 'cancel', 'respond', 'reconcile', 'queue']
+const writes = ['configure', 'move', 'send', 'cancel', 'respond', 'reconcile', 'queue']
 const intoTurn = ['steer', 'interrupt']
 const manages = ['stop-task', 'archive-task', 'rename', 'archive']
 
@@ -812,7 +813,7 @@ test('a message of unknown outcome is found in the history, stays unknown while 
   assert.equal(await sessions.reconcile(ref('agent-1'), messageId, signal), 'unknown')
   const restarted = new PaseoSessions(
     runtime, instance, scripted, new PaseoOptions(runtime, instance, scripted, noLaunches),
-    { launches: noLaunches, report: () => {}, recheck: () => {} },
+    { launches: noLaunches, report: () => {}, claims: new Map() },
   )
   assert.equal(await restarted.reconcile(ref('agent-1'), messageId, signal), 'not-delivered')
   state.turns.set('agent-1', [{ item: { type: 'user_message', text: 'hi', messageId } }])

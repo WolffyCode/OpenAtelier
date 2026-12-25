@@ -14,13 +14,13 @@ const directory = { id: 'oa-agent-directory', config: { agents: [
 
 type Lock = Record<string, unknown> & { pid: number; startedAt: string }
 
-/** A window with a new conversation, whose `claude` command only tells its version and that it is signed out. */
+/** A window with a new conversation, whose `claude` command only tells its version and that it is signed in. */
 async function openWindow() {
   const window = await openCanvas('fixed', 'dark', [directory], ({ home, env }) => {
     const bin = join(home, 'bin')
     mkdirSync(bin)
     writeFileSync(join(bin, 'claude'), `#!/bin/sh
-case "$1" in --version) echo "2.1.353 (Claude Code)"; exit 0;; auth) echo '{"loggedIn": false}'; exit 0;; esac
+case "$1" in --version) echo "2.1.353 (Claude Code)"; exit 0;; auth) echo '{"loggedIn": true}'; exit 0;; esac
 exit 1
 `, { mode: 0o700 })
     env.PATH = [bin, env.PATH].join(delimiter)
@@ -78,20 +78,22 @@ it('offers Claude after the Host was restarted, killed, and killed with a daemon
   expect(isRunning(pid)).toBe(false)
 })
 
-it('says why Claude cannot be reached, and reaches it with the next check once that is mended', { timeout: 5 * DAEMON_MS }, async () => {
-  const { page, restart, readLock, writeLock, claude, openPicker, canChoose } = await openWindow()
+it('leads to the settings while Claude cannot be reached, and reaches it with the next look once that is mended', { timeout: 5 * DAEMON_MS }, async () => {
+  const { page, restart, readLock, writeLock, canChoose } = await openWindow()
   await canChoose()
   const lock = readLock()
   await restart(() => { writeLock({ ...lock, startedAt: '2026-01-01T00:00:00.000Z' }) })
-  await openPicker()
-  const check = page.getByRole('button', { name: 'Check again Claude' })
-  const why = /^Cannot be reached: the records in its data directory do not match/u
-  await expect.poll(() => check.getAttribute('title'), { timeout: DAEMON_MS }).toMatch(why)
-  await check.click()
-  await page.getByRole('alert').filter({ hasText: why }).waitFor()
+  await page.getByRole('button', { name: /^Claude/u }).filter({ hasText: 'Check' }).click({ timeout: DAEMON_MS })
+  const settings = page.locator('[data-shortcut-modal=settings]')
+  const lookAgain = settings.getByRole('button', { name: 'Try again' })
+  await settings.getByText('Does not start').first().waitFor()
+  await lookAgain.click()
+  await settings.getByText('Does not start').first().waitFor()
   expect(isRunning(lock.pid)).toBe(true)
   writeLock(lock)
-  await check.click()
-  await expect.poll(() => claude.isEnabled(), { timeout: DAEMON_MS }).toBe(true)
-  await page.getByRole('alert').filter({ hasText: why }).waitFor({ state: 'hidden' })
+  await lookAgain.click()
+  await settings.getByText('Does not start').first().waitFor({ state: 'hidden', timeout: DAEMON_MS })
+  await page.keyboard.press('Escape')
+  await settings.waitFor({ state: 'detached' })
+  await canChoose()
 })

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contracts/host'
-import type { ConversationFrame, ItemId } from '@openatelier/agent-contracts/public'
+import type { ConversationFrame, ItemId, SupplierId } from '@openatelier/agent-contracts/public'
+import type { PaseoAgent } from '../src/agent.ts'
 import { CallNotes } from '../src/call-notes.ts'
 import { usable } from '../src/catalog.ts'
 import { PaseoCommands } from '../src/commands.ts'
@@ -244,7 +245,7 @@ test('a finished call says when it ended, and the state names the running turn',
   }
 })
 
-function setup(windowRows = 50, backlogLimit = 100) {
+function setup(windowRows = 50, backlogLimit = 100, definition: PaseoAgent = scripted) {
   const paseo = fakePaseo()
   const doubles = fakeRuntime(paseo.client)
   paseo.state.agents = [agentSnapshot()]
@@ -256,7 +257,7 @@ function setup(windowRows = 50, backlogLimit = 100) {
   const reported: unknown[] = []
   const report = (error: unknown) => { reported.push(error) }
   const parts = { limits: { windowRows, backlogLimit }, options, commands, notes, launches: noLaunches, tasks, report }
-  const timeline = new PaseoTimeline(doubles.runtime, instance, scripted, parts)
+  const timeline = new PaseoTimeline(doubles.runtime, instance, definition, parts)
   // Most tests watch the history alone. The one about commands opens a Session whose agent runs.
   paseo.state.agents[0]!.status = 'closed'
   return { ...paseo, ...doubles, timeline, notes, options, reported }
@@ -695,6 +696,24 @@ test('commands come once the running agent answers, and one that cannot is only 
   await vi.waitFor(() => { assert.equal(failing.reported.length, 1) })
   leaving.abort()
   assert.equal((await ended).done, true)
+})
+
+test('opening a Session on a command of its connection does not start it for its commands, which come once it works on a turn', async () => {
+  const work = { id: brandString<SupplierId>('work'), label: 'Work', models: [], environment: () => Promise.resolve({}), command: ['/nowhere/launch'] as const }
+  const { timeline, state, calls, listeners } = setup(50, 100, { ...scripted, suppliers: [work] })
+  Object.assign(state, { commands: [{ name: 'review', description: '', argumentHint: '' }] })
+  const agent = state.agents[0]!
+  Object.assign(agent, { status: 'idle', metadata: { ...agent.metadata, 'oa.supplierId': work.id } })
+  const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
+  await next(frames)
+  const later = next(frames)
+  await new Promise(setImmediate)
+  assert.equal(calls.listCommands.mock.calls.length, 0)
+  agent.status = 'running'
+  for (const listener of listeners) listener({ type: 'agent_update', agentId: 'agent-1', payload: { kind: 'remove', agentId: 'agent-1' } })
+  assert.ok(await later)
+  await vi.waitFor(() => { assert.equal(calls.listCommands.mock.calls.length, 1) })
+  await frames.return?.(undefined)
 })
 
 test('a message that joins a running turn says so, and an answer typed hidden is never shown', () => {

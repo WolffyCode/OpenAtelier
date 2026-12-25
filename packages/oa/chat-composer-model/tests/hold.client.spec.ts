@@ -23,7 +23,7 @@ const steps = (known: readonly AgentEntry[]) => {
 it('has a new conversation wait for nothing while one CLI will do, also one that may turn out to work', () => {
   const off = agent('off', { unlisted: true })
   expect(steps([agent('gone', { removed: true }), off, agent('one')])).toBeUndefined()
-  expect(steps([off, agent('one', { suppliers: [signedOut, supplier('odd', { problem: 'command-failed' })] })])).toBeUndefined()
+  expect(steps([off, agent('one', { suppliers: [signedOut, supplier('odd')] })])).toBeUndefined()
 })
 
 it('names what each CLI lacks once none will do', () => {

@@ -47,12 +47,12 @@ it('shows the mode the agent says it is in over the one the list has, and one th
 
 it('says what the Host found wrong with a connection and lists it as before, before and after the start', () => {
   const models = [{ id: 'big', label: 'Big', description: '', strengths: [] }]
-  const listed = (problem?: 'signed-out' | 'key-missing' | 'command-failed' | 'directory-mismatch') => {
+  const listed = (problem?: 'signed-out' | 'key-missing' | 'misconfigured') => {
     const relay = { id: brandString<SupplierId>('relay'), label: 'Relay', official: false, status: 'ready' as const, models }
     const checked: AgentEntry = { ...entry, suppliers: [{ ...relay, ...problem === undefined ? {} : { problem } }] }
     return [agentCli(checked, wording).suppliers, runningCli(checked, { ...session, supplierId: relay.id }, [], wording).suppliers]
   }
-  for (const problem of ['signed-out', 'key-missing', 'command-failed', 'directory-mismatch'] as const) {
+  for (const problem of ['signed-out', 'key-missing', 'misconfigured'] as const) {
     expect(listed(problem)).toEqual(listed().map(suppliers => suppliers.map(supplier => ({ ...supplier, trouble: problem }))))
   }
 })

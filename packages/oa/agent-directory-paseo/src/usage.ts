@@ -5,7 +5,8 @@ import type { PaseoAgent, SessionRecords } from './agent.ts'
 import type { PaseoClient as Client } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import { valueOf, withLease } from './leases.ts'
-import { leftBehind, requireOwnAgent } from './sessions.ts'
+import { requireOwnAgent } from './sessions.ts'
+import { currentKeys, placesIn } from './standing.ts'
 import { placesOf } from './suppliers.ts'
 
 /** Finds the files of a Session and has its agent read them. */
@@ -32,14 +33,8 @@ export class PaseoUsage {
     return withLease(this.runtime, signal, async (guard) => {
       const agent = (await guard.run(client => client.fetchAgent(native.id))).take()?.agent
       if (agent === undefined) throw new ProviderFailure('not-found', 'The daemon has no such agent')
-      const { persistence, metadata, updatedAt } = agent
-      const said = Object.entries(placesOf(this.agent, agent))
-      return {
-        // What the conversation went back from was called as well.
-        keys: [...persistence ? [persistence.sessionId] : [], ...leftBehind(metadata)],
-        places: Object.fromEntries(said.flatMap(([name, place]) => (typeof place === 'string' ? [[name, place]] : []))),
-        updatedAt: Date.parse(updatedAt),
-      }
+      // What the conversation went back from was called as well.
+      return { keys: currentKeys(agent), places: placesIn(placesOf(this.agent, agent)), updatedAt: Date.parse(agent.updatedAt) }
     }, ({ outcome }) => valueOf(outcome))
   }
 }

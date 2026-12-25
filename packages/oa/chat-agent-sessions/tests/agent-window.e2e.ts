@@ -559,7 +559,7 @@ it('goes on over another connection of the agent, on its own model', async () =>
   await shoot(page, '40-connection')
 })
 
-it('starts every new conversation on the connection set as the default, also after another was used, and offers one whose check failed', async () => {
+it('starts every new conversation on the connection set as the default, also after another was used', async () => {
   const { page, card, say } = await agentDraft({ standard: true })
   await say('edit the note')
   await card.getByText('The note now says card.').waitFor()
@@ -568,10 +568,7 @@ it('starts every new conversation on the connection set as the default, also aft
   await next.getByRole('menuitemradio', { name: 'Fixture' }).click()
   await expect.poll(() => next.getByRole('menuitemradio', { name: /Relay/u }).getAttribute('aria-checked')).toBe('true')
   await shoot(page, '41-default-connection-menu')
-  expect((await next.locator('[data-list=supplier]').innerText()).split('\n')).toEqual([
-    'Official', 'Relay', 'Its command does not answer', 'Default',
-  ])
-  expect(await next.getByRole('menu').getByRole('button', { name: /Check again/u }).count()).toBe(0)
+  expect((await next.locator('[data-list=supplier]').innerText()).split('\n')).toEqual(['Official', 'Relay', 'Default'])
   await next.getByRole('menuitemradio', { name: 'Far' }).click()
   await page.keyboard.press('Escape')
   const chosen = next.locator('[data-model-picker]')
