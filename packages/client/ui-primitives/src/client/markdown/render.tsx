@@ -354,7 +354,7 @@ function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderConte
       // authored text, not a parsed destination, so no normalizeUri: port,
       // path, and query render unchanged.
       const href = inlineCodeHttpUrl(value)
-      if (href !== undefined) return <code key={key}>{renderSafeLink(href, [value], 'link')}</code>
+      if (href !== undefined) return <code key={key}>{renderSafeLink(href, [breakable(value)], 'link')}</code>
       // A token the owner's file-mention vocabulary recognizes opens that
       // file; the resolver, not this renderer, decides what names a file.
       // Inside an anchor the token stays inert — a button cannot nest there.
@@ -371,12 +371,12 @@ function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderConte
               {...mention.contextMenuProps}
             >
               <LinkIconMedium kind={classifyLinkPath(value)} className={css.linkIcon} />
-              {value}
+              {breakable(value)}
             </button>
           </code>
         )
       }
-      return <code key={key}>{context.inLink || context.streaming ? value : linkedText(value, true)}</code>
+      return <code key={key}>{context.inLink || context.streaming ? breakable(value) : linkedText(value, true)}</code>
     }
     case 'html':
       // No HTML parser enters the pipeline: raw HTML is literal text, or nothing where the owner omits it.
@@ -610,27 +610,45 @@ function anchorWrapsOnlyImages(children: Md.PhrasingContent[]): boolean {
  * @param link - where it leads.
  * @param children - the text it covers, styled as its surroundings are.
  * @param key - identity among its siblings.
+ * @param breaks - whether a file link too long for its line breaks between the parts of the name; command output keeps its lines.
  * @returns the link, or only its text where the surrounding view cannot open it.
  */
-export function renderLiteralLink(link: LiteralLink, children: ReactNode[], key: Key): ReactNode {
+export function renderLiteralLink(link: LiteralLink, children: ReactNode[], key: Key, breaks = false): ReactNode {
   if (link.kind === 'url') return renderSafeLink(link.href, children, key, false)
   const file = { path: link.path, ...link.line === undefined ? {} : { line: link.line } }
-  return <MarkdownFileLink key={key} file={file} glyph={false}>{children}</MarkdownFileLink>
+  return <MarkdownFileLink key={key} file={file} glyph={false} breaks={breaks}>{children}</MarkdownFileLink>
+}
+
+/** After a slash, and after a dot or hyphen inside a name; a leading dot or the dashes of an option stay with their word. */
+const NAME_BREAK = /(?<=[/\\])(?=[^/\\])|(?<=[\p{L}\p{N}][.-])(?=[\p{L}\p{N}])/u
+
+/**
+ * Let a name too long for its line break between its parts rather than anywhere. Only for boxes that move to the next
+ * line whole: in running text a short name would break here too.
+ */
+function breakable(text: string): ReactNode {
+  const parts = text.split(NAME_BREAK)
+  if (parts.length === 1) return text
+  return parts.map((part, index) => <Fragment key={index}>{index > 0 && <wbr />}{part}</Fragment>)
 }
 
 /** Keep the spelling of a text while what it names can be opened; a complete inline code token may name a file alone. */
 function linkedText(text: string, inline = false): ReactNode {
-  if (inline && isFileName(text)) return renderLiteralLink({ start: 0, end: text.length, kind: 'file', path: text }, [text], 'file')
+  if (inline && isFileName(text)) return renderLiteralLink({ start: 0, end: text.length, kind: 'file', path: text }, [breakable(text)], 'file', true)
   // In a command written as inline code an address is an argument, so there only a whole token is one to open.
   const links = literalLinks(text).filter(({ kind, start, end }) => !inline || kind === 'file' || end - start === text.length)
-  if (links.length === 0) return text
+  const written = (part: string): ReactNode => inline ? breakable(part) : part
+  if (links.length === 0) return written(text)
   const parts: ReactNode[] = []
   let cursor = 0
   for (const link of links) {
-    parts.push(text.slice(cursor, link.start), renderLiteralLink(link, [text.slice(link.start, link.end)], link.start))
+    parts.push(
+      <Fragment key={`before-${link.start}`}>{written(text.slice(cursor, link.start))}</Fragment>,
+      renderLiteralLink(link, [written(text.slice(link.start, link.end))], link.start, true),
+    )
     cursor = link.end
   }
-  parts.push(text.slice(cursor))
+  parts.push(<Fragment key="rest">{written(text.slice(cursor))}</Fragment>)
   return parts
 }
 
@@ -671,7 +689,7 @@ function renderAnchor(url: string, children: ReactNode[], key: Key, glyph = true
   const file = parseFileLink(url)
   if (file !== undefined) {
     if (streaming) return <Fragment key={key}>{children}</Fragment>
-    return <MarkdownFileLink key={key} file={file} glyph={glyph}>{children}</MarkdownFileLink>
+    return <MarkdownFileLink key={key} file={file} glyph={glyph} breaks>{children}</MarkdownFileLink>
   }
   return renderSafeLink(normalizeUri(url), children, key, glyph)
 }
@@ -685,9 +703,10 @@ function openFileOptions(line: number | undefined, isBeside: boolean): MarkdownO
   return { ...line === undefined ? {} : { line }, ...isBeside ? { preferNewPane: true } : {} }
 }
 
-function MarkdownFileLink({ file, glyph, children }: {
+function MarkdownFileLink({ file, glyph, breaks, children }: {
   readonly file: { path: string; line?: number }
   readonly glyph: boolean
+  readonly breaks: boolean
   readonly children: ReactNode[]
 }): ReactNode {
   const { openFile, pointFile, fileImages, getTriggerProps } = useMarkdownDelegate()
@@ -732,7 +751,7 @@ function MarkdownFileLink({ file, glyph, children }: {
       }}
     >
       {glyph && <LinkIconMedium kind={classifyLinkPath(file.path)} className={css.linkIcon} />}
-      {children}
+      {breaks ? children.map(child => typeof child === 'string' ? breakable(child) : child) : children}
     </button>
   )
   if (src === undefined || preview === undefined) return anchor

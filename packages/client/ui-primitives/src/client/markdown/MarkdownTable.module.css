@@ -70,6 +70,9 @@
 .scroll :is(th, td):global(.md-cell-number) { text-align: end; white-space: nowrap; }
 .scroll :is(th, td):global(.md-cell-mark) { text-align: center; white-space: nowrap; }
 
+/* A <wbr> breaks even where white space does not wrap; only a long cell folds its names. */
+.scroll :is(th, td):not(:global(.md-cell-long)) wbr { display: none; }
+
 @media (hover: hover) {
   .scroll tbody tr:hover td {
     background: var(--dsw-alias-card-fill);
