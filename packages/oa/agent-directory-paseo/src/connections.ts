@@ -221,11 +221,13 @@ export class Connections<Config extends ConnectionConfig> {
   /** @param source The connections as they are written now; the same list for as long as they stay the same.
    * @param parse Checks one, throwing when it is not of the right form.
    * @param wayOf Tells how one is started, throwing when it cannot be.
+   * @param follow Tells when how they are started changed although nothing written did. It returns what stops that.
    */
   constructor(
     private readonly source: () => readonly unknown[],
     private readonly parse: (written: unknown) => Config,
     private readonly wayOf: (config: Config) => ConnectionWay,
+    readonly follow: (changed: () => void) => () => void = () => () => {},
   ) {}
 
   /** The connections as the daemon takes them. One that did not change is the same object as before. */
@@ -370,7 +372,7 @@ export function configured<Config extends ConnectionConfig>(
         return id === undefined ? undefined : brandString<SupplierId>(id)
       },
       followSuppliers: (changed) => {
-        const stops = [ctx.on('loader/volatile-update', changed), ctx.on('credentials/reference-updated', changed)]
+        const stops = [ctx.on('loader/volatile-update', changed), ctx.on('credentials/reference-updated', changed), connections.follow(changed)]
         return () => { stops.forEach((stop) => { stop() }) }
       },
     },

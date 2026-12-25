@@ -409,5 +409,6 @@ it('gives the reason an agent states itself, and the kind of failure without one
     '/work/app/.codex/config.toml cannot be read, so it is not known whether it does',
     'Remove or correct these and send again, or switch to your own Codex account',
   ])
+  expect(explain(failure({ obstacle: 'organization-revoked' }), translate)).toContain('may no longer use this organization')
   expect(explain(failure({}), translate)).toContain('cannot be reached')
 })

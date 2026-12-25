@@ -266,4 +266,7 @@ test('an agent without an account of its own offers only what the user added, an
   assert.deepEqual(await shown(own), [['relay'], ['opus', 'sonnet'], true])
   assert.deepEqual(await shown({ ...own, suppliers: [] }), [[], ['opus', 'sonnet'], false])
   assert.deepEqual(await shown(agent), [['official', 'relay'], undefined, true])
+  // The latest come first, and what a connection's command lists besides comes last.
+  const listed = ['sonnet', 'fresh'].map(id => ({ id, label: id, description: '', strengths: [] }))
+  assert.deepEqual((await shown({ ...own, newestModelIds: ['sonnet'], listedModels: listed }))[1], ['sonnet', 'opus', 'fresh'])
 })

@@ -62,6 +62,12 @@ test('a connection with a command of its own is asked itself, also as the defaul
   assert.deepEqual([await namesOn(both, 'work'), commandsIn.mock.calls.length, calls.listCommands.mock.calls.length], [['theirs'], 1, 0])
   assert.deepEqual([await namesOn(both, 'relay'), await namesOn(both)], [['own'], ['own']])
   assert.deepEqual(await namesOn({ ...both, defaultSupplierId: brandString<SupplierId>('work') }), ['theirs'])
+  // Without an account of its own it is asked on a connection, never by itself.
+  const launcher = { ...both, hasOwnAccount: false }
+  assert.deepEqual(await namesOn({ ...launcher, suppliers: [{ ...supplier('off'), isUnlisted: true as const }, ...suppliers] }), ['theirs'])
+  const asked = calls.listCommands.mock.calls.length
+  await assert.rejects(namesOn({ ...launcher, suppliers: [] }), failsWith('offline'))
+  assert.equal(calls.listCommands.mock.calls.length, asked)
   commandsIn.mockRejectedValueOnce(new Error('no answer'))
   await assert.rejects(namesOn(both, 'work'), failsWith('offline'))
 })

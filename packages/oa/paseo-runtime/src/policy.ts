@@ -57,14 +57,16 @@ export interface ProviderSettings {
   readonly extends?: string
   /** Environment of the command, such as an endpoint's address and its token; every value is a string. */
   readonly env?: Readonly<Record<string, string>>
-  /** Models the provider offers in place of the ones the command reports. */
+  /** Models the provider offers in place of the ones the command reports, which is then not started to be asked for them. */
   readonly models?: readonly ProviderModel[]
+  /** Models the provider offers besides those, such as ones this release does not know yet. A default among them is the only one. */
+  readonly additionalModels?: readonly ProviderModel[]
   /** Tools the command may not use. */
   readonly disallowedTools?: readonly string[]
 }
 
 type Field = 'text' | 'string' | 'boolean' | 'strings' | 'env' | 'models' | 'options'
-const settingFields: Readonly<Record<string, Field>> = { extends: 'text', env: 'env', models: 'models', disallowedTools: 'strings' }
+const settingFields: Readonly<Record<string, Field>> = { extends: 'text', env: 'env', models: 'models', additionalModels: 'models', disallowedTools: 'strings' }
 const modelFields: Readonly<Record<string, Field>> = {
   id: 'text', label: 'text', description: 'string', isDefault: 'boolean', thinkingOptions: 'options',
 }
@@ -156,7 +158,8 @@ export function checkedSettings(settings: unknown): ProviderSettings {
 
 /** @param providers Settings from the deployment by the daemon's provider id.
  * @returns A frozen copy, each checked as `checkedSettings` does.
- * @throws TypeError for a provider this release neither brings nor derives from one it brings.
+ * @throws TypeError for a provider this release neither brings nor derives from one it brings, and for a derived one without
+ * models: its command would be started to be asked for them, on an account nobody chose.
  */
 export function checkedProviders(providers: Readonly<Record<string, unknown>>): Readonly<Record<string, ProviderSettings>> {
   const checked: Record<string, ProviderSettings> = {}
@@ -166,6 +169,9 @@ export function checkedProviders(providers: Readonly<Record<string, unknown>>): 
     const isDerived = known.extends !== undefined && builtin.includes(known.extends) && derivedName.test(id)
     if (isBuiltin === isDerived || isBuiltin && known.extends !== undefined) {
       throw /* plain-error: Deployment settings fail loud at load. */ new TypeError(`Unknown provider: ${id}`)
+    }
+    if (isDerived && !known.models?.length) {
+      throw /* plain-error: Deployment settings fail loud at load. */ new TypeError(`Provider needs models: ${id}`)
     }
     checked[id] = known
   }

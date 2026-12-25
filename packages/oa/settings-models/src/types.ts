@@ -148,13 +148,24 @@ export interface ProviderIssue {
 /** What became of saving a provider. */
 export type SaveResult = { readonly kind: 'saved'; readonly id: string } | { readonly kind: 'refused'; readonly issues: readonly ProviderIssue[] }
 
+/**
+ * Where reclaude keeps an organization. `found`: in `directory`, from `~/`. `unknown`: it has none of that code. `revoked`: this
+ * computer may no longer use it. `outdated`: this reclaude cannot be started on one organization. `unsure`: it did not say.
+ */
+export type OrganizationPlace =
+  | { readonly kind: 'found'; readonly directory: string }
+  | { readonly kind: 'unknown' | 'revoked' | 'outdated' | 'unsure' }
+
 /** What came of starting a provider's command to ask it about itself. No message is sent. */
 export type LaunchCheck =
   | { readonly kind: 'runs'; readonly version: string }
   /** `signIn` is the line that signs in, for the user to submit in a terminal. */
   | { readonly kind: 'signed-out'; readonly signIn: string }
-  /** `not-found`: there is no such command. `elsewhere`: it uses another folder. `silent`: it did not answer as the CLI does. */
-  | { readonly kind: 'not-found' | 'elsewhere' | 'silent' }
+  /**
+   * `not-found`: there is no such command. `elsewhere`: it uses another folder. `silent`: it did not answer as the CLI does.
+   * `unknown`, `revoked` and `outdated` are what reclaude says of an organization ({@link OrganizationPlace}).
+   */
+  | { readonly kind: 'not-found' | 'elsewhere' | 'silent' | 'unknown' | 'revoked' | 'outdated' }
   | { readonly kind: 'refused'; readonly issues: readonly ProviderIssue[] }
 
 /** An endpoint as it is filled in, saved or not. */

@@ -53,7 +53,7 @@ test('the commands come from the answer to the first request, whatever a launche
 })
 
 test('a command that does not start or answer is no empty list', async () => {
-  await assert.rejects(commandThat(['not signed in'], true).list(), /did not list its commands/u)
-  await assert.rejects(commandThat([{ type: 'control_response', response: { subtype: 'error', error: 'no' } }]).list(), /did not list/u)
+  await assert.rejects(commandThat(['not signed in'], true).list(), /did not say what it has/u)
+  await assert.rejects(commandThat([{ type: 'control_response', response: { subtype: 'error', error: 'no' } }]).list(), /did not say/u)
   await assert.rejects(listCommands(['/none/launch'], {}, tmpdir()), /ENOENT/u)
 })

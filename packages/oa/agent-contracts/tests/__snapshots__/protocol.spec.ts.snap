@@ -457,12 +457,13 @@ export interface ModeEntry extends Choice {
     };
     readonly unattended: boolean;
 }
+export type ConnectionObstacle = 'organization-unknown' | 'organization-revoked' | 'organization-moved' | 'command-outdated';
 export interface SupplierEntry {
     readonly id: SupplierId;
     readonly label: string;
     readonly official: boolean;
     readonly status: 'ready' | 'unavailable';
-    readonly problem?: 'signed-out' | 'key-missing' | 'command-failed' | 'directory-mismatch' | 'misconfigured';
+    readonly problem?: 'signed-out' | 'key-missing' | 'command-failed' | 'directory-mismatch' | 'misconfigured' | Exclude<ConnectionObstacle, 'organization-moved'>;
     readonly unlisted?: true;
     readonly signIn?: string;
     readonly version?: string;
@@ -1097,6 +1098,7 @@ export interface Failure {
     readonly retryable: boolean;
     readonly reason?: string;
     readonly keyRisk?: KeyRisk;
+    readonly obstacle?: ConnectionObstacle;
 }
 export interface KeyRisk {
     readonly handsOn: readonly {

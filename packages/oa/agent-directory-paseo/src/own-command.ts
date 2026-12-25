@@ -61,10 +61,10 @@ export function ownCommand(
   const isStartable = () => command === agent.known || isAbsolute(command) && isExecutable(command)
   const isDirectoryThere = () => statSync(directory, { throwIfNoEntry: false })?.isDirectory() === true
   if (!isStartable()) {
-    throw misconfigured(`Connection ${id} needs the absolute path of a command that can be run: ${command}`)
+    throw misconfigured(`Connection ${id} needs the absolute path of a command that can be run`)
   }
   if (!isAbsolute(directory) || !isDirectoryThere()) {
-    throw misconfigured(`Connection ${id} needs the absolute path of an existing configuration directory: ${directory}`)
+    throw misconfigured(`Connection ${id} needs the absolute path of an existing configuration directory`)
   }
   const places = { [agent.variable]: directory }
   return {
