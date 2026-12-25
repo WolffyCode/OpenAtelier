@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Papéis de agente",
-    "description": "Crie, altere e remova papéis de agente nas configurações e escolha o padrão."
+    "title": "Papéis e predefinições de agente",
+    "description": "Crie, altere e remova papéis de agente nas configurações e defina com qual cada CLI, provedor e pasta começa."
   }
 }

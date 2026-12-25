@@ -29,6 +29,14 @@
       "types": "./lib/types/plugin-package.d.ts",
       "default": "./lib/types/plugin-package.js"
     },
+    "./role-choice": {
+      "types": "./lib/types/role-choice.d.ts",
+      "default": "./lib/types/role-choice.js"
+    },
+    "./repository-root": {
+      "types": "./lib/types/repository-root.d.ts",
+      "default": "./lib/types/repository-root.js"
+    },
     "./types": {
       "types": "./lib/types/types.d.ts",
       "default": "./lib/types/types.js"

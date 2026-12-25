@@ -29,6 +29,7 @@ it.each(['local', 'official'])('owns and releases both %s hero slots and the cop
       guideStandardExplanation: 'For questions about DSH, use dsh-doc.',
       guideCordisExplanation: 'Customize DSH. Add capabilities to DSH.',
       guideCordisUsage: 'Create a DSH plugin.',
+      nav: 'Agent presets',
     })
     locale.register('schedule.manager', 'en', {
       'recommend.pluginCompat.description': 'When a new DSH version ships',
@@ -53,6 +54,7 @@ it.each(['local', 'official'])('owns and releases both %s hero slots and the cop
     expect(preset('guideStandardExplanation')).toBe('For questions about OpenAtelier, use dsh-doc.')
     expect(preset('guideCordisExplanation')).toBe('Customize OpenAtelier. Add capabilities to OpenAtelier.')
     expect(preset('guideCordisUsage')).toBe('Create a DSH plugin.')
+    expect(preset('nav')).toBe('Work modes')
     const schedule = locale.bind('schedule.manager')
     expect(schedule('recommend.pluginCompat.description')).toBe('When a new DSH version ships')
     expect(schedule('recommend.pluginCompat.prompt')).toBe('Check for a new DSH version.')

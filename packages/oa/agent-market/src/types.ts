@@ -3,8 +3,7 @@
  * @module @openatelier/agent-market/types
  */
 import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
-import type { McpNeed, McpServerId, PluginId, SkillId } from '@openatelier/agent-contracts/extensions'
-import type { NewerVersion } from '@openatelier/agent-contracts/host'
+import type { McpNeed, McpServerId, NewerVersion, PluginId, SkillId } from '@openatelier/agent-contracts/extensions'
 import type { QueuedJob } from '@openatelier/plugin-market/types'
 
 /** What a source may give. */

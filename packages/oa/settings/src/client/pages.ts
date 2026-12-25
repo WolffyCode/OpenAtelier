@@ -25,6 +25,7 @@ const PAGES: readonly (Named<SettingsTopPage> | Named<SettingsSubPage>)[] = [
   { id: SETTINGS_PAGES.agentMarket, group: 'host', look: { icon: 'lucide/bot' }, name: 'page.agentMarket' },
   { id: SETTINGS_PAGES.agentMarketInstalled, parent: SETTINGS_PAGES.agentMarket, isUnlisted: true, isTab: true, name: 'page.installed' },
   { id: SETTINGS_PAGES.agentRoles, group: 'host', look: { icon: 'lucide/user' }, name: 'page.agentRoles' },
+  { id: SETTINGS_PAGES.agentPresets, group: 'host', look: { icon: 'lucide/sliders-horizontal' }, name: 'page.agentPresets' },
 ]
 
 /**

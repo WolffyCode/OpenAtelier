@@ -1,20 +1,12 @@
 // @vitest-environment jsdom
 /** The pages of agent roles as the user has them: what they show, what a press asks of the Host, and what is asked first. */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { expect, it, onTestFinished, vi } from 'vitest'
-import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
-import type { AgentRole, RoleInput, RoleState } from '@openatelier/agent-contracts/roles'
+import { expect, it } from 'vitest'
+import type { AgentRole } from '@openatelier/agent-contracts/roles'
 import type { AgentEntry } from '@openatelier/agent-contracts/public'
 import type { Thing } from '@openatelier/agent-market/client/contract'
-import type { HostId, HostLinkStatus } from '@openatelier/hosts/client/contract'
-import { PluginIconRegistry } from '@openatelier/ui-brand/client/plugin-icons'
-import * as settingsRoles from '../src/client/index.ts'
+import { openWindow, press, roleOf } from './support/window.client.tsx'
 
-const roleOf = (id: string, more: Partial<AgentRole> = {}): AgentRole => (
-  { id, name: id, description: `About ${id}`, prompt: '', skillIds: [], mcpServerIds: [], pluginIds: [], ...more } as never
-)
 const general = roleOf('general', { name: { en: 'General', zh: '通用' }, picture: 'general', skillIds: ['pdf'] as never })
 const thingOf = (kind: Thing['kind'], id: string, more: object = {}): Thing => ({
   key: id, kind, title: id, description: `What ${id} does`, version: '', hasIcon: false,
@@ -33,66 +25,10 @@ const agentOf = (id: string, label: string, plugins: readonly string[]): AgentEn
 } as never)
 const AGENTS = [agentOf('codex', 'Codex', ['mcp-servers']), agentOf('deepseek', 'DeepSeek', [])]
 
-async function openPages(roles: readonly AgentRole[] = [general], things: readonly Thing[] = THINGS) {
-  const runtime = await SlotTestRuntime.create()
-  onTestFinished(() => runtime.dispose())
-  const { ctx, slots, remote } = runtime
-  const locale = new LocaleRuntime(ctx)
-  ctx.provide('locale', locale)
-  slots.installLocale(locale)
-  const waiting: RoleState[] = [{ roles, defaultRoleId: 'general' as never }]
-  let wake: (() => void) | undefined
-  const tell = (state: RoleState): void => { act(() => { waiting.push(state); wake?.() }) }
-  const done = (..._asked: unknown[]) => Promise.resolve({ ok: true as const, value: undefined })
-  type Saved = { ok: true; value: string } | { ok: false; error: { code: string; message: string } }
-  const asked = {
-    saveRole: vi.fn((_host: string, _input: RoleInput): Promise<Saved> => Promise.resolve({ ok: true, value: 'made' })),
-    removeRole: vi.fn(done), setDefaultRole: vi.fn(done),
-  }
-  remote.provideNamespaces({ oaAgentRoles: {
-    ...asked, follow: async function* (_host: string, signal: AbortSignal) {
-      signal.addEventListener('abort', () => { wake?.() })
-      while (!signal.aborted) {
-        const next = waiting.shift()
-        if (next === undefined) await new Promise<void>((resolve) => { wake = resolve })
-        else yield next
-      }
-    },
-  } })
-  const link = createSnapshotStore<HostLinkStatus>({ state: 'connected' } as never)
-  const added = createSnapshotStore<readonly Thing[] | undefined>(things)
-  const market = { added, pictureOf: () => Promise.resolve(undefined), show: vi.fn() }
-  const labels = new Map<string, () => string>()
-  let holding: ((leave: () => void) => void) | undefined
-  let page = 'agent-roles'
-  const show = (id: string): void => {
-    page = id
-    runtime.renderSlot('oa.settings.page', { hostId: 'host' as HostId, close: () => {} }, { entryKey: id })
-    runtime.renderSlot('oa.settings.foot', {}, { entryKey: id })
-  }
-  const open = vi.fn((id: string): void => {
-    const go = (): void => { holding = undefined; show(id) }
-    if (holding === undefined || id === page) go()
-    else holding(go)
-  })
-  ctx.provide('pluginIcons', new PluginIconRegistry())
-  ctx.provide('agentMarket', market)
-  ctx.provide('agentSessions', { agents: createSnapshotStore(AGENTS) } as never)
-  ctx.provide('hosts', { local: 'host' } as never)
-  ctx.provide('hostStatus', { local: { status: link } } as never)
-  ctx.provide('settingsPanel', {
-    open, hold: (ask: (leave: () => void) => void) => { holding = ask; return () => { if (holding === ask) holding = undefined } },
-    registerPage: ({ id, label }: { id: string; label: () => string }) => { labels.set(id, label); return () => { labels.delete(id) } },
-  } as never)
-  await runtime.declare({ 'oa.settings.page': { kind: 'keyed', scope: 'root' }, 'oa.settings.foot': { kind: 'keyed', scope: 'root' } })
-  await runtime.mount(settingsRoles)
-  await waitFor(() => { expect(labels.size).toBeGreaterThan(1) })
-  show('agent-roles')
-  await screen.findByText(/no CLI uses them yet/u)
-  return { asked, tell, open, market, link, labels, page: () => page }
-}
+const openPages = (roles: readonly AgentRole[] = [general], things: readonly Thing[] = THINGS) => (
+  openWindow({ roles, things, agents: AGENTS })
+)
 
-const press = (name: string | RegExp, where: HTMLElement = document.body): void => { fireEvent.click(within(where).getByRole('button', { name })) }
 const type = (label: string, value: string): void => { fireEvent.change(screen.getByRole('textbox', { name: label }), { target: { value } }) }
 const card = (id: string): HTMLElement => document.querySelector<HTMLElement>(`[data-oa-role="${id}"]`)!
 const names = (): (string | null)[] => [...document.querySelectorAll('[data-oa-role] h4 button')].map(element => element.textContent)
