@@ -22,10 +22,13 @@ export function choice(id: string, name: string, description: string | undefined
 }
 
 /** @param snapshot The agent's daemon entry.
+ * @param first The models that come before the others, by their ids.
  * @returns The models the agent reports that a user may select.
  */
-export function officialModels(snapshot: ProviderSnapshot): ModelEntry[] {
+export function officialModels(snapshot: ProviderSnapshot, first: readonly string[] = []): ModelEntry[] {
+  const placeOf = ({ id }: { readonly id: string }) => first.includes(id) ? first.indexOf(id) : first.length
   const selectable = (snapshot.models ?? []).filter(model => model.isSelectable !== false)
+    .toSorted((left, right) => placeOf(left) - placeOf(right))
   return selectable.map(({ id, label, description, thinkingOptions, defaultThinkingOptionId }) => ({
     ...choice(id, label, description),
     strengths: (thinkingOptions ?? []).map(option => choice(option.id, option.label, option.description)),
@@ -98,7 +101,9 @@ export function signInLine(signIn: SignIn, supplier?: Pick<PaseoSupplier, 'place
 }
 
 /** What was found out that leaves open which account a command would sign in to. */
-const uncertain: ReadonlySet<CommandCheck['problem']> = new Set(['command-failed', 'directory-mismatch'])
+const uncertain: ReadonlySet<CommandCheck['problem']> = new Set([
+  'command-failed', 'directory-mismatch', 'organization-unknown', 'organization-revoked', 'command-outdated',
+])
 
 /** @param agent The agent described.
  * @param snapshot Its daemon entry.
@@ -111,7 +116,7 @@ export function supplierEntries(
 ): SupplierEntry[] {
   const entries: SupplierEntry[] = []
   const { ownAccount } = agent
-  const models = officialModels(snapshot)
+  const models = officialModels(snapshot, agent.newestModelIds)
   const own: SupplierEntry[] = []
   if (models.length > 0 && agent.hasOwnAccount !== false) {
     const reported = snapshot.models?.find(model => model.isDefault && models.some(({ id }) => id === model.id))

@@ -173,13 +173,19 @@ export interface AgentExtensions {
     removeMcpServer(hostId: HostId, id: McpServerId, signal: AbortSignal): Promise<void>;
     setInstructions(hostId: HostId, text: string, signal: AbortSignal): Promise<void>;
 }
+export interface NewerVersion {
+    readonly fingerprint: string;
+    readonly runs: readonly PluginRun[];
+    readonly allows: readonly PluginAllowance[];
+}
 "
 `;
 
 exports[`preserves the host declaration snapshot 1`] = `
-"import type { Branded } from '@deepseek-ai/dsh-brand';
+"import type { RoleSeat, RoleState } from './roles.ts';
+import type { Branded } from '@deepseek-ai/dsh-brand';
 import type * as ACP from '@agentclientprotocol/sdk';
-import type { AgentExtensions, ExtensionState, MarketOrigin, McpNeed, McpServerId, McpTransport, PartSupport, PluginAllowance, PluginContents, PluginId, PluginRun, SkillId } from './extensions.ts';
+import type { AgentExtensions, ExtensionState, MarketOrigin, McpNeed, McpServerId, McpTransport, NewerVersion, PartSupport, PluginContents, PluginId, SkillId } from './extensions.ts';
 import type * as OA from './public.ts';
 import type { OaSessionId } from './ids.ts';
 export type ProviderKey = Branded<'openatelier.providerKey'>;
@@ -254,11 +260,6 @@ export interface ListedServer {
     }>;
     readonly needs: readonly McpNeed[];
 }
-export interface NewerVersion {
-    readonly fingerprint: string;
-    readonly runs: readonly PluginRun[];
-    readonly allows: readonly PluginAllowance[];
-}
 export type Adoption = {
     readonly kind: 'added';
     readonly id: PluginId | SkillId | McpServerId;
@@ -325,6 +326,24 @@ export type ProviderMutation = {
 } | {
     kind: 'archive' | 'unarchive' | 'mark-read';
 };
+export interface CallTokens {
+    readonly input: number;
+    readonly cacheRead: number;
+    readonly cacheWrite: number;
+    readonly output: number;
+}
+export interface ModelCall extends CallTokens {
+    readonly key: string;
+    readonly at: number;
+    readonly modelId: string;
+    readonly supplierId?: OA.SupplierId;
+}
+export type CallGap = 'unreadable' | 'forbidden' | 'missing';
+export interface CallBatch {
+    readonly calls: readonly ModelCall[];
+    readonly mark: string;
+    readonly gap?: CallGap;
+}
 export interface AgentProvider {
     readonly key: ProviderKey;
     readonly instance: InstanceId;
@@ -342,10 +361,16 @@ export interface AgentProvider {
     options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>;
     commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>;
     limits?(query: OA.LimitsQuery, signal: AbortSignal): Promise<readonly OA.AccountLimit[]>;
+    calls?(native: NativeRef, mark: string | undefined, signal: AbortSignal): AsyncIterable<CallBatch>;
     importable?(query: OA.ImportableQuery, signal: AbortSignal): Promise<readonly OA.ImportableSession[]>;
 }
 export interface ProviderRegistry {
     register(provider: AgentProvider): () => void;
+}
+export interface RoleLibrary {
+    follow(signal: AbortSignal): AsyncIterable<RoleState>;
+    forgetSeats(isGone: (seat: RoleSeat) => boolean): Promise<void>;
+    keepDirectories(paths: readonly string[]): Promise<void>;
 }
 export interface EmbeddedClaim {
     resolve(ref: OA.SessionRef, signal: AbortSignal): Promise<'mine' | 'not-mine'>;
@@ -357,6 +382,9 @@ export interface Directory {
         }, signal: AbortSignal): Promise<OA.SendReceipt>;
         accepted(ref: OA.SessionRef, operation: OA.OperationId): boolean;
         opening(id: string): boolean;
+    };
+    readonly usage: {
+        calls(ref: OA.SessionRef, mark: string | undefined, signal: AbortSignal): AsyncIterable<CallBatch>;
     };
     readonly catalog: OA.AgentCatalog;
     readonly index: OA.SessionIndex;
@@ -434,12 +462,13 @@ export interface ModeEntry extends Choice {
     };
     readonly unattended: boolean;
 }
+export type ConnectionObstacle = 'organization-unknown' | 'organization-revoked' | 'organization-moved' | 'command-outdated';
 export interface SupplierEntry {
     readonly id: SupplierId;
     readonly label: string;
     readonly official: boolean;
     readonly status: 'ready' | 'unavailable';
-    readonly problem?: 'signed-out' | 'key-missing' | 'command-failed' | 'directory-mismatch' | 'misconfigured';
+    readonly problem?: 'signed-out' | 'key-missing' | 'command-failed' | 'directory-mismatch' | 'misconfigured' | Exclude<ConnectionObstacle, 'organization-moved'>;
     readonly unlisted?: true;
     readonly signIn?: string;
     readonly version?: string;
@@ -487,6 +516,7 @@ export interface AgentEntry {
     readonly login: Login;
     readonly detail?: string;
     readonly suppliers: readonly SupplierEntry[];
+    readonly formerSuppliers?: Readonly<Record<string, string>>;
     readonly modes: readonly ModeEntry[];
     readonly defaults: {
         readonly supplierId?: SupplierId;
@@ -495,6 +525,7 @@ export interface AgentEntry {
     };
     readonly inputs: AgentInputs;
     readonly personas?: readonly PersonaEntry[];
+    readonly reportedModels?: readonly ModelEntry[];
     readonly settingsProblems?: readonly {
         readonly path: string;
         readonly message: string;
@@ -1073,6 +1104,7 @@ export interface Failure {
     readonly retryable: boolean;
     readonly reason?: string;
     readonly keyRisk?: KeyRisk;
+    readonly obstacle?: ConnectionObstacle;
 }
 export interface KeyRisk {
     readonly handsOn: readonly {
