@@ -172,13 +172,23 @@ export function currentPlaces(agent: Pick<PaseoAgent, 'place'>, supplier: PaseoS
 }
 
 /** @param agent The agent described.
- * @param from A connection.
- * @param to Another one.
- * @returns Whether a Session of the first is where the second looks for its own.
+ * @param id Connection of a Session.
+ * @returns Whether it was removed since.
  */
-export function sharesSessions(agent: PaseoAgent, from: SupplierId, to: SupplierId): boolean {
-  const keptAt = (id: SupplierId) => currentPlaces(agent, agent.suppliers.find(supplier => supplier.id === id))
-  return isDeepStrictEqual(keptAt(from), keptAt(to))
+export function isRemoved({ suppliers }: Pick<PaseoAgent, 'suppliers'>, id: SupplierId): boolean {
+  return id !== officialSupplier && !suppliers.some(supplier => supplier.id === id)
+}
+
+/** @param agent The agent described.
+ * @param snapshot Daemon agent.
+ * @param to A connection.
+ * @returns Whether its Session is where that connection looks for its own. Of a removed connection only the Session tells where.
+ */
+export function sharesSessions(agent: PaseoAgent, snapshot: Pick<AgentSnapshot, 'metadata'>, to: SupplierId): boolean {
+  const from = supplierIdOf(snapshot)
+  const placesAt = (id: SupplierId) => currentPlaces(agent, agent.suppliers.find(supplier => supplier.id === id))
+  const kept = isRemoved(agent, from) ? snapshot.metadata?.[placesMetadataKey] : placesAt(from)
+  return isDeepStrictEqual(kept, placesAt(to))
 }
 
 /** @param agent The agent described.

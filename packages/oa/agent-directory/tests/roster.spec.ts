@@ -21,10 +21,14 @@ let index: Index
 let chat: Conversations
 
 /** Starts the directory over the same stored index with these agents configured. */
-async function start(agents: AgentConfig[], standings: Readonly<Record<string, AgentStanding>> = {}) {
+async function start(
+  agents: AgentConfig[], standings: Readonly<Record<string, AgentStanding>> = {},
+  formerSuppliers: Readonly<Record<string, Readonly<Record<string, string>>>> = {},
+) {
   ctx = new Context()
   store = await IndexStore.open(root, hostId)
-  host = new DirectoryHost(store, new Roster(agents, () => standings), 500, vi.fn(), memoryExtensions().extensions)
+  const roster = new Roster(agents, { standings: () => standings, formerSuppliers: () => formerSuppliers })
+  host = new DirectoryHost(store, roster, 500, vi.fn(), memoryExtensions().extensions)
   catalog = new Catalog(ctx, host)
   index = new Index(ctx, host)
   chat = new Conversations(ctx, host)
@@ -40,7 +44,7 @@ beforeEach((context) => { root = isolation(context).env.OA_DATA_ROOT })
 afterEach(stop)
 
 it('lists exactly the configured agents in order, and says which one nothing here can run', async () => {
-  await start([agent('second'), agent('gone'), agent('off'), agent('remote')], { gone: 'removed', off: 'off' })
+  await start([agent('second'), agent('gone'), agent('off'), agent('remote')], { gone: 'removed', off: 'off' }, { remote: { 'glm-1': 'GLM' } })
   const fake = provider()
   fake.adapter.catalog.mockImplementation((_query, signal) => fake.catalog.read(signal, { kind: 'baseline', entries: [fake.entry] }))
   const unlisted = provider('unlisted')
@@ -52,7 +56,7 @@ it('lists exactly the configured agents in order, and says which one nothing her
     { id: 'second', label: 'Agent second', icon: 'second', order: 0, availability: 'not-connected', login: 'unknown', capabilities: [] },
     { id: 'gone', label: 'Agent gone', order: 1, removed: true, availability: 'not-connected', capabilities: [] },
     { id: 'off', order: 2, unlisted: true },
-    { id: 'remote', label: 'Agent remote', icon: 'remote', order: 3, availability: 'ready', capabilities: ['create'] },
+    { id: 'remote', label: 'Agent remote', icon: 'remote', order: 3, availability: 'ready', capabilities: ['create'], formerSuppliers: { 'glm-1': 'GLM' } },
   ])
   for (const id of ['unlisted', 'off', 'gone', 'second']) {
     await expect(chat.create({ ...fake.input, agentId: brandString<AgentId>(id) }, live)).rejects.toMatchObject({ code: 'oa/not-found' })

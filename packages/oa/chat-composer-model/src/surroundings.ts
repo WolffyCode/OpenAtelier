@@ -23,6 +23,8 @@ export interface Surroundings {
   /** @returns the disposer of every subscription. */
   subscribe(listener: () => void): () => void
   setDraft(text: string, instance: string): void
+  /** Whether it is read and nobody is at work in it, so that it is for the user to go on. False while the Host is away. */
+  isAtRest(): boolean
 }
 
 /**
@@ -39,20 +41,30 @@ export function surroundingsOf(ctx: Context, binding: SessionBinding): Surroundi
   const workspaces = ctx.workspaces.list
   const { commandsRunning } = ctx.sessionSources
   const { hosts, hostStatus: links } = ctx
+  const phaseNow = (): Phase => {
+    const status = statuses.getSnapshot().get(sessionId)
+    const snapshot = session.getSnapshot()
+    if (status?.pendingInteraction) return 'awaiting'
+    if (status?.running ?? snapshot.running) return 'running'
+    return snapshot.blank ? 'draft' : 'idle'
+  }
   return {
+    isAtRest() {
+      const { openState, awaitingFirstTurn } = session.getSnapshot()
+      const isOnline = links.of(hosts.local)?.status.getSnapshot().state === 'connected'
+      const phase = phaseNow()
+      const isSending = input.state.getSnapshot().phase === 'sending' || awaitingFirstTurn
+      return isOnline && openState === 'open' && !isSending && (phase === 'idle' || phase === 'draft')
+    },
     read(directory, further = []) {
-      const status = statuses.getSnapshot().get(sessionId)
       const snapshot = session.getSnapshot()
       const draft = input.state.getSnapshot()
-      let phase: Phase = snapshot.blank ? 'draft' : 'idle'
-      if (status?.running ?? snapshot.running) phase = 'running'
-      if (status?.pendingInteraction) phase = 'awaiting'
       const computers = hosts.list.getSnapshot().map(host => ({
         id: host.id, name: host.name, isLocal: host.id === hosts.local,
         online: links.of(host.id)?.status.getSnapshot().state === 'connected',
       }))
       return {
-        phase, busy: draft.phase !== 'plain' && draft.phase !== 'claimed',
+        phase: phaseNow(), busy: draft.phase !== 'plain' && draft.phase !== 'claimed',
         draft: draft.draft, attachments: draft.attachmentIds.length > 0, isTakenBack: draft.isTakenBack === true,
         isStarting: draft.phase === 'sending' && (snapshot.blank || snapshot.awaitingFirstTurn),
         isCommandRunning: commandsRunning.getSnapshot().has(sessionId),

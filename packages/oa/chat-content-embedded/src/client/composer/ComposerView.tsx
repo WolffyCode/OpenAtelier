@@ -1,5 +1,5 @@
 /** The composer of a canvas conversation card: the 'conversation.composer.bar.view' entry. */
-import { useCallback, useContext, useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { DraftEditor, InputBarView, type ComposerBarViewProps, type InputNotice } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
@@ -24,14 +24,15 @@ export function ComposerView(props: ComposerBarViewProps): ReactNode {
 }
 
 /**
- * Hold this card's composer model while the view is mounted: one per Session binding and surface instance, released
+ * Hold a model of this card's composer while the view is mounted: one per Session binding and surface instance, released
  * with the view (the registry keeps what the binding shares).
  * @param host - the card's composer share.
  * @returns the model, absent until the first commit has opened it.
  */
-function useComposerModel(host: ComposerHost): ComposerModel | undefined {
+export function useComposerModel(host: ComposerHost): ComposerModel | undefined {
   const [model, setModel] = useState<ComposerModel>()
-  useEffect(() => {
+  // Before anything is painted: a conversation nobody can talk in never shows its composer for a moment.
+  useLayoutEffect(() => {
     const opened = host.composers.open(host.binding, host.instance)
     setModel(opened)
     return () => {
@@ -47,7 +48,7 @@ function useComposerModel(host: ComposerHost): ComposerModel | undefined {
  * @param model - the composer model, or nothing while it opens.
  * @returns the current snapshot.
  */
-function useSnapshot(model: ComposerModel | undefined): Snapshot | undefined {
+export function useSnapshot(model: ComposerModel | undefined): Snapshot | undefined {
   const subscribe = useCallback((listener: () => void) => model?.subscribe(listener) ?? (() => {}), [model])
   const read = useCallback(() => model?.getSnapshot(), [model])
   return useSyncExternalStore(subscribe, read)
@@ -89,8 +90,6 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
         </div>
       </div>
       {snapshot?.isChangingDirectory && <div role="status" className={css.below}><span>{t('changingDirectory')}</span></div>}
-      {snapshot?.phase === 'draft' && !snapshot.isChangingDirectory && snapshot.readiness === 'none' &&
-        <div role="status" className={css.below}>{t('cliMissing')}</div>}
       {failure && (failure.kind === 'mode' || isStillAway) && <div role="alert" className={css.notice}>{failure.message}</div>}
       {snapshot && snapshot.phase !== 'draft' && <div className={css.below}>
         <FixedPlace location={snapshot.location} />

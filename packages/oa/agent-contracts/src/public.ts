@@ -198,6 +198,8 @@ export interface AgentEntry {
   readonly detail?: string
   /** In the order the user gave them. */
   readonly suppliers: readonly SupplierEntry[]
+  /** What the connections were called that the user removed, by their id, to name the one an earlier Session was on. */
+  readonly formerSuppliers?: Readonly<Record<string, string>>
   readonly modes: readonly ModeEntry[]
   readonly defaults: {
     readonly supplierId?: SupplierId

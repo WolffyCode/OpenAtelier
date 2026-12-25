@@ -216,7 +216,7 @@ export function apply(ctx: Context): void {
       },
     }), 'open bridge: terminal actions')
   })
-  ctx.inject(['slots', 'terminal'], (scope) => {
+  ctx.inject(['slots', 'terminal', 'conversation'], (scope) => {
     const offer = async (session: SessionId, prefill: string): Promise<void> => {
       const from = originComponent(scope, session)
       const result = await scope.terminal.open({ ...from === undefined ? {} : { from }, prefill })
@@ -224,8 +224,10 @@ export function apply(ctx: Context): void {
     }
     scope.effect(() => scope.slots.inject('conversation.chat.turn-error.actions', () => scope.slots.register({
       name: 'conversation.chat.turn-error.actions', id: 'agent-sign-in', order: -1, locale,
-      inject: (): SignInInjected => ({
-        hooks: { entries: scope.agentSessions.sessions, agents: scope.agentSessions.agents },
+      inject: (sessionId: SessionId): SignInInjected => ({
+        hooks: {
+          entries: scope.agentSessions.sessions, agents: scope.agentSessions.agents, block: scope.conversation.blocks.storeFor(sessionId),
+        },
         canOffer: line => scope.terminal.canPrefill(line),
         offer: (session, line) => { void offer(session, line) },
       }),

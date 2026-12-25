@@ -3,9 +3,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentEntry, SessionEntry, SessionState, SupplierEntry, SupplierId } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
 import type { Delivery } from '../directory/deliveries.ts'
-import type { AnsweredTurn } from '../transcript/transcript.ts'
 import type { AgentChoice } from '../service.ts'
 import { keyOf } from '../errors.ts'
 import { canGoOnFrom, sessionOf, type DraftOrigins } from '../directory/origins.ts'
@@ -19,8 +18,6 @@ export interface AgentDockInjected {
     readonly agents: HostObservable<readonly AgentEntry[]>
     /** Which agent the conversation is with, started or not. */
     readonly entries: HostObservable<ReadonlyMap<SessionId, SessionEntry>>
-    /** The newest answered turn of each conversation. */
-    readonly answered: HostObservable<ReadonlyMap<SessionId, AnsweredTurn>>
     readonly choices: HostObservable<ReadonlyMap<SessionId, AgentChoice>>
     /** What blank conversations go on from. */
     readonly origins: HostObservable<DraftOrigins>
@@ -53,10 +50,9 @@ function receiverOf(agent: AgentEntry | undefined, choice: AgentChoice | undefin
   return [agent?.label, supplier?.official === false ? supplier.label : undefined].filter(Boolean).join(' · ')
 }
 
-/** @returns the connection in use when nobody is signed in to its account. */
-function signedOutOf(agent: AgentEntry | undefined, supplierId: SupplierId | undefined): SupplierEntry | undefined {
-  const supplier = agent?.suppliers.find(({ id }) => id === (supplierId ?? agent.defaults.supplierId))
-  return supplier?.problem === 'signed-out' ? supplier : undefined
+/** @returns whether nobody is signed in to the account of the connection the user chose. */
+function isSignedOut(agent: AgentEntry | undefined, supplierId: SupplierId | undefined): boolean {
+  return agent?.suppliers.find(({ id }) => id === (supplierId ?? agent.defaults.supplierId))?.problem === 'signed-out'
 }
 
 /** @returns how many the user has seen, which draws the strip again. */
@@ -74,7 +70,7 @@ function describeProblems(agent: AgentEntry | undefined): string {
  * @returns the strip, or nothing.
  */
 export function AgentDock({
-  input, sessionId, useDeliveries, useStates, useAgents, useEntries, useAnswered, useChoices, useOrigins, leaveOrigin, seeOrigin,
+  input, sessionId, useDeliveries, useStates, useAgents, useEntries, useChoices, useOrigins, leaveOrigin, seeOrigin,
   refreshComposer, putBack, resend, sendWaiting, stopTurn, t,
 }: AgentDockProps) {
   const { unsettled, lost, arrived, isWithoutOrigin } = useDeliveries(deliveries => deliveries.get(sessionId)) ?? {}
@@ -98,14 +94,10 @@ export function AgentDock({
   const choice = useChoices(choices => choices.get(sessionId))
   const chosen = choice?.agentId
   const problems = useAgents(agents => describeProblems(agents.find(agent => agent.id === (startedWith ?? chosen))))
-  const supplierId = useEntries(entries => entries.get(sessionId)?.supplierId) ?? choice?.supplierId
-  const signedOut = useAgents(agents => signedOutOf(agents.find(agent => agent.id === (startedWith ?? chosen)), supplierId))
-  // An answer there says more than the check of the account, which does not see every key.
-  const isAnswered = useAnswered((turns) => {
-    const answered = turns.get(sessionId)
-    return answered !== undefined && answered.supplierId === supplierId
-  })
-  const signedOutProblem = `signed-out ${String(startedWith ?? chosen)} ${String(supplierId)}`
+  // One that started says it in the composer's place.
+  const signedOut = useAgents(agents => startedWith === undefined
+    && isSignedOut(agents.find(agent => agent.id === chosen), choice?.supplierId))
+  const signedOutProblem = `signed-out ${String(chosen)} ${String(choice?.supplierId)}`
   const origin = useOrigins(origins => origins.get(sessionId))
   const source = useEntries(entries => origin === undefined ? undefined : entries.get(sessionOf(origin.ref)))
   const taker = useAgents(agents => agents.find(agent => chosen === undefined ? agent.embedded === true : agent.id === chosen))
@@ -165,7 +157,7 @@ export function AgentDock({
   const whyHeld = queueProblem === undefined ? undefined : t(keyOf(queueProblem))
   if (isHeld) return <Strip text={t(whyHeld === undefined ? 'queue.held' : 'queue.refused')} {...whyHeld === undefined ? {} : { detail: whyHeld }} action={t('queue.sendNow')} isBusy={isBusy} onAct={goOn} />
   // A key may do as well, so the user can put it away.
-  if (signedOut !== undefined && !isAnswered && !seenProblems.has(signedOutProblem)) {
+  if (signedOut && !seenProblems.has(signedOutProblem)) {
     return <Strip text={t('error.login')} detail={t('account.maybeKey')} action={t('settings.seen')} onAct={seeSignedOut} isWhole />
   }
   if (problems !== '' && !seenProblems.has(problems)) {

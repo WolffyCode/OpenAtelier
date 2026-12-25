@@ -35,6 +35,7 @@ function registry(overrides: Partial<Snapshot> = {}) {
     cancelSwitch: vi.fn(), refresh: () => Promise.resolve(), allowances: () => Promise.resolve([]), setSwitch: vi.fn(),
   }))
   const composers: ComposerRegistry = {
+    holds: { getSnapshot: () => new Map(), subscribe: () => () => {} },
     open: opened, lockForDirectory: vi.fn(), carry: vi.fn(), reset: vi.fn(), dispose: vi.fn(),
   }
   return { composers, opened, disposed }
@@ -78,7 +79,6 @@ it('forgets a failed check once every CLI can be used', () => {
 
 it.each([
   [{ isChangingDirectory: true }, '正在换文件夹'],
-  [{ readiness: 'none' as const }, '先装好并登录一个 CLI，才能发'],
   [{ error: { kind: 'mode' as const, message: '计划模式未切换，请重试' } }, '计划模式未切换，请重试'],
   [{ error: { kind: 'refresh' as const, message: '上一次的还没退完' }, clis: [away] }, '上一次的还没退完'],
 ] as const)('explains a blocked or failed draft action', (state, reason) => {

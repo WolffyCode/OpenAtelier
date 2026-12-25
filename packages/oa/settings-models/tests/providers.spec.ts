@@ -238,6 +238,10 @@ it('removes a CLI: what runs is stopped, its providers and keys are gone, and it
   expect([host.stopped, host.config('claude'), host.keys.has('OWN'), host.keys.has('SHARED')]).toEqual([['busy'], { configDirectory: '/c' }, false, true])
   const removed = await providersOf(host, CLAUDE)
   expect([removed.standing, removed.providers.map(({ id }) => id)]).toEqual(['removed', ['official']])
+  // Its conversations go on naming the provider they were on.
+  expect(host.config('directory').formerSuppliers).toEqual({ [CLAUDE]: { a: 'a', b: 'b' } })
+  await host.registry.removeProvider('codex', 'c')
+  expect(host.config('directory').formerSuppliers).toEqual({ [CLAUDE]: { a: 'a', b: 'b' }, codex: { c: 'c' } })
   await host.registry.turnCli(CLAUDE, true)
   expect((await providersOf(host, CLAUDE)).standing).toBeUndefined()
 })

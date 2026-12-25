@@ -3,6 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@openatelier/chat-agent-sessions/client/service'
 import { agentChoiceOf, runningChoice, runningCli } from './agent-catalog.ts'
+import { startedHold } from './hold.ts'
 import type { Source } from './session.ts'
 import { surroundingsOf } from './surroundings.ts'
 import { runningSwitches } from './switches.ts'
@@ -17,7 +18,7 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
   const surroundings = surroundingsOf(ctx, binding)
   const { sessionId } = binding
   // One the user removed still has its name and picture.
-  const { known, sessions, states } = ctx.agentSessions
+  const { known, sessions, states, answered } = ctx.agentSessions
   return {
     read() {
       const entry = sessions.getSnapshot().get(sessionId)
@@ -35,8 +36,19 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
         },
       }
     },
+    findHold() {
+      const entry = sessions.getSnapshot().get(sessionId)
+      if (entry === undefined || !surroundings.isAtRest()) return undefined
+      const { config = [] } = states.getSnapshot().get(sessionId) ?? {}
+      const offered = entry.actions.includes('configure') ? config.find(({ category }) => category === 'supplier') : undefined
+      const reachable = offered?.type === 'select' ? offered.options.map(({ value }) => value) : []
+      const agent = known.getSnapshot().find(({ id }) => id === entry.agentId)
+      const turn = answered.getSnapshot().get(sessionId)
+      const isAnswered = turn !== undefined && turn.supplierId === entry.supplierId
+      return startedHold({ agent, supplierId: entry.supplierId, reachable, isAnswered })
+    },
     subscribe(listener) {
-      const stops = [surroundings.subscribe(listener), ...[known, sessions, states].map(store => store.subscribe(listener))]
+      const stops = [surroundings.subscribe(listener), ...[known, sessions, states, answered].map(store => store.subscribe(listener))]
       return () => { for (const stop of stops) stop() }
     },
     refresh: () => ctx.agentSessions.refresh(),

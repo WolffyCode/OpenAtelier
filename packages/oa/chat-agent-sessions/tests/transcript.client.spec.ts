@@ -287,10 +287,11 @@ describe('a live change', () => {
     expect(late.upsert(row('late', { kind: 'error', code: 'disconnected', message: 'gone' }))).toMatchObject([
       { event: { type: 'turn/start' } }, { event: { type: 'turn/end', data: { reason: { kind: 'error', error: { message: 'Lost' } } } } },
     ])
+    // What was refused is said in the composer's place, with the way to sign in.
     const signedOut = live()
     signedOut.upsert(user('go'))
     expect(signedOut.upsert(row('error', { kind: 'error', code: 'login-required', message: '401' }))?.at(-1))
-      .toMatchObject({ event: { type: 'turn/end', data: { reason: { kind: 'error', error: { message: 'Sign in', code: 'login-required', original: '401' } } } } })
+      .toMatchObject({ event: { type: 'turn/end', data: { reason: { kind: 'error', error: { message: 'Sign in', code: 'login-required' } } } } })
     const stopped = live()
     stopped.upsert(user('go'))
     expect(stopped.upsert(row('end', { kind: 'turn-end', reason: 'cancelled' }))?.at(-1))

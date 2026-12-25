@@ -104,6 +104,19 @@ export class CliRegistry {
   }
 
   /**
+   * @param cliId - the CLI.
+   * @param providerId - the provider to forget; the conversations on it go on naming it.
+   */
+  async removeProvider(cliId: string, providerId: string): Promise<void> {
+    await this.inTurn(async () => {
+      const { providers } = this.known(cliId)
+      const { providers: listed } = await providers.read()
+      await this.standings.remember(cliId, listed.filter(({ id }) => id === providerId))
+      await providers.remove(providerId)
+    })
+  }
+
+  /**
    * Offer a CLI to new conversations or not. One that was removed is taken back, with nothing configured.
    * @param cliId - the CLI.
    * @param isOn - whether it is offered.
@@ -131,6 +144,8 @@ export class CliRegistry {
       // Nothing new starts on it while the rest is under way.
       await this.standings.set(cliId, 'removed')
       await this.standings.stop(cliId, providers.kind === 'deepseek')
+      const { providers: listed } = await providers.read()
+      await this.standings.remember(cliId, listed.filter(({ isFixed }) => !isFixed))
       await providers.clear()
     })
   }

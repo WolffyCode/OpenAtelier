@@ -20,9 +20,9 @@ const agent: AgentEntry = {
   suppliers: [{ ...supplier, id: own, signIn: 'agent login' }, { ...supplier, id: relay, official: false }],
 }
 
-type DrawnProps = Pick<SignInActionProps, 'sessionId' | 'seq' | 'code' | 'useEntries' | 'useAgents' | 'canOffer' | 'offer' | 't'>
+type DrawnProps = Pick<SignInActionProps, 'sessionId' | 'seq' | 'code' | 'useEntries' | 'useAgents' | 'useBlock' | 'canOffer' | 'offer' | 't'>
 
-function drawn(code: string, supplierId = own, canOffer = true) {
+function drawn(code: string, supplierId = own, canOffer = true, isBlocked = false, login: AgentEntry['login'] = 'unknown') {
   const entry: SessionEntry = {
     ref: { hostId, id: brandString<OaSessionId>('one') }, agentId, supplierId, title: '', cwd: '/work', updatedAt: 1, archived: false,
     unread: false, reachable: true, status: 'idle', recovery: 'ready', actions: [],
@@ -30,7 +30,8 @@ function drawn(code: string, supplierId = own, canOffer = true) {
   const offer = vi.fn()
   const props: DrawnProps = {
     sessionId: session, seq: 1, code, offer, canOffer: () => canOffer, t: key => key,
-    useEntries: select => select(new Map([[session, entry]])), useAgents: select => select([agent]),
+    useEntries: select => select(new Map([[session, entry]])), useAgents: select => select([{ ...agent, login }]),
+    useBlock: select => select(isBlocked ? { reason: 'not signed in' } : undefined),
   }
   render(<SignInAction {...props as SignInActionProps} />)
   return offer
@@ -42,9 +43,11 @@ it('hands the line of the account the conversation runs on to a terminal', () =>
   expect(offer).toHaveBeenCalledExactlyOnceWith(session, 'agent login')
 })
 
-it('is absent for a refused key, where the line is not known, and where no prompt can hold it', () => {
+it('is absent for a refused key, where the line is not known, where no prompt can hold it, where the composer\'s place says it, and once somebody signed in', () => {
   drawn('key-refused')
   drawn('login-required', relay)
   drawn('login-required', own, false)
+  drawn('login-required', own, true, true)
+  drawn('login-required', own, true, false, 'authenticated')
   expect(screen.queryByRole('button')).toBeNull()
 })

@@ -1,17 +1,16 @@
 // @vitest-environment jsdom
 /** The pages as the user has them: what they show of each CLI, what a press asks of the Host, and what is asked first. */
 import { EditorView } from '@codemirror/view'
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { brandString } from '@deepseek-ai/dsh-brand'
 import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentEntry, SupplierEntry } from '@openatelier/agent-contracts/public'
 import type { HostId, HostLinkStatus } from '@openatelier/hosts/client/contract'
 import { PluginIconRegistry } from '@openatelier/ui-brand/client/plugin-icons'
 import * as settingsModels from '../src/client/index.ts'
+import type {} from '../src/client/setup.ts'
 import type { AddressCheck, CliSettings, ModelsSettings, ProviderSettings, SaveResult } from '../src/types.ts'
 
 vi.mock('@openatelier/settings-models/remote', () => ({ default: {} }))
@@ -82,24 +81,20 @@ async function openPages(clis: readonly CliSettings[] = [deepseek, claude()], ag
   const refresh = vi.fn(() => Promise.resolve())
   ctx.provide('pluginIcons', new PluginIconRegistry())
   const told = createSnapshotStore(agents)
-  const entries = createSnapshotStore<ReadonlyMap<string, unknown>>(new Map())
-  ctx.provide('agentSessions', { agents: told, refresh, sessions: entries } as never)
-  const block = createSnapshotStore<unknown>(undefined)
-  ctx.provide('conversation', { blocks: { set: (_id: string, next: unknown) => { block.set(next) }, storeFor: () => block } } as never)
+  ctx.provide('agentSessions', { agents: told, refresh } as never)
   ctx.provide('hosts', { local: 'host' } as never)
   ctx.provide('hostStatus', { local: { status: link, reconnect: () => {} }, of: () => undefined } as never)
   ctx.provide('settingsPanel', panel as never)
   ctx.provide('terminal', { open: openTerminal } as never)
   await runtime.declare({
     'oa.settings.page': { kind: 'keyed', scope: 'root' }, 'oa.settings.foot': { kind: 'keyed', scope: 'root' },
-    'conversation.input.dock': { kind: 'list', scope: 'session' },
   })
   await runtime.mount(settingsModels)
   await waitFor(() => { expect(pages.size).toBeGreaterThan(0) })
   return {
     ...asked, ...panel, pages, link, tell,
     hear: (next: readonly AgentEntry[]) => { act(() => { told.set(next) }) },
-    openTerminal, refresh, entries, block, runtime, leave: () => ask,
+    openTerminal, refresh, setup: ctx.cliSetup, leave: () => ask,
     show: (page: string) => {
       runtime.renderSlot('oa.settings.page', { hostId: 'host' as HostId, close: () => {} }, { entryKey: page })
       if (page.split('.').length > 2) runtime.renderSlot('oa.settings.foot', {}, { entryKey: page })
@@ -463,23 +458,14 @@ it('saves where a CLI is: only what is turned on, and says at the field what is 
   expect(savePlace).toHaveBeenLastCalledWith('host', 'claude-code', { command: '', proxy: 'http://127.0.0.1:7891', directory: '', variables: [] })
 })
 
-it('locks a conversation while its CLI is removed, and no other', async () => {
-  const { runtime, entries, block, tell } = await openPages([deepseek, claude({ standing: 'removed' })])
-  const id = brandString<SessionId>('s')
-  await runtime.sessions.add({ id })
-  const reference = runtime.sessions.retain(id)
-  onTestFinished(() => { cleanup(); reference.release() })
-  await reference.ready
-  runtime.renderSlot('conversation.input.dock', {} as never, { session: reference })
-  // One the directory does not hold is DeepSeek's.
-  expect(block.getSnapshot()).toBeUndefined()
-  act(() => { entries.set(new Map([['s', { agentId: 'claude-code' }]])) })
-  expect(block.getSnapshot()).toEqual({ reason: 'Claude was removed, so this conversation can only be read' })
-  tell([deepseek, claude()])
-  await waitFor(() => { expect(block.getSnapshot()).toBeUndefined() })
-  act(() => { entries.set(new Map()) })
-  tell([{ ...deepseek, standing: 'removed' }, claude()])
-  await waitFor(() => { expect(block.getSnapshot()).toEqual({ reason: 'DeepSeek was removed, so this conversation can only be read' }) })
-  await runtime.sessions.updateSessionSnapshot(id, (draft) => { draft.blank = true })
-  expect(block.getSnapshot()).toBeUndefined()
+it('gets a CLI going from elsewhere: DeepSeek taken back asks for its key, another one is just there again', async () => {
+  const { setup, turnCli, open } = await openPages([{ ...deepseek, standing: 'removed' }, claude({ standing: 'removed' })])
+  act(() => { setup.add('claude-code') })
+  expect(turnCli).toHaveBeenLastCalledWith('host', 'claude-code', true)
+  expect(open).not.toHaveBeenCalled()
+  act(() => { setup.add(deepseek.id) })
+  expect(turnCli).toHaveBeenLastCalledWith('host', deepseek.id, true)
+  expect(open).toHaveBeenLastCalledWith(`models.${deepseek.id}.deepseek-official`)
+  act(() => { setup.showProvider('claude-code') })
+  expect(open).toHaveBeenLastCalledWith('models.claude-code.new')
 })

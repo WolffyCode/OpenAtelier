@@ -1,5 +1,5 @@
 /** Model segments and the picker. Rows and navigation belong to the card's model. */
-import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { CliMark, Icon } from '@openatelier/ui-brand/client/icons'
 import type { Column, ComposerModel, Picker, Row, Snapshot } from '@openatelier/chat-composer-model'
@@ -125,20 +125,21 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
 }
 
 /**
- * Display the card's selected values separately from the path being browsed.
- * @param props - model and current snapshot.
- * @returns model segments and their open menu.
+ * Keep the picker where it is opened from: open, it stands above that, takes the arrow keys and closes on a press elsewhere.
+ * @param props - the model, its snapshot and what opens the picker.
+ * @returns both.
  */
-export function ModelPicker({ snapshot, model }: Inputs) {
-  const t = useWords()
-  const { picker, chosen, canConfigure } = snapshot
-  const whyLocked = t(lockReasonOf(snapshot))
+export function PickerPlace({ snapshot, model, children }: Inputs & { children: ReactNode }) {
+  const { picker } = snapshot
+  const isOpen = picker !== null
   const root = useRef<HTMLDivElement>(null)
-  const [advanced, setAdvanced] = useState(false)
+  const [isAdvanced, setAdvanced] = useState(false)
   const more = useCallback(() => { setAdvanced(true) }, [])
-  usePopup(root, picker !== null || advanced, () => { model.close(); setAdvanced(false) })
-  function navigate(event: KeyboardEvent) {
-    if (!picker || advanced || (event.target instanceof HTMLButtonElement && event.key === 'Enter')) return
+  // Opened again, it begins with the models.
+  useEffect(() => { if (!isOpen) setAdvanced(false) }, [isOpen])
+  usePopup(root, isOpen, () => { model.close() })
+  const navigate = useCallback((event: KeyboardEvent) => {
+    if (!isOpen || isAdvanced || (event.target instanceof HTMLButtonElement && event.key === 'Enter')) return
     const handled = model.pickerKey({
       key: event.key, ctrl: event.ctrlKey, meta: event.metaKey, shift: event.shiftKey, alt: event.altKey,
       composing: event.nativeEvent.isComposing, repeat: event.repeat,
@@ -147,7 +148,27 @@ export function ModelPicker({ snapshot, model }: Inputs) {
       event.preventDefault()
       event.stopPropagation()
     }
-  }
+  }, [isOpen, isAdvanced, model])
+  return <div ref={root} className={css.segments} data-draft={snapshot.phase === 'draft'} onKeyDown={navigate}>
+    {children}
+    {picker && !isAdvanced && <Menu snapshot={snapshot} picker={picker} model={model} more={more} />}
+    {picker && isAdvanced && <Switches snapshot={snapshot} model={model} />}
+  </div>
+}
+
+/**
+ * Display the card's selected values separately from the path being browsed.
+ * @param props - model and current snapshot.
+ * @returns model segments and their open menu.
+ */
+export function ModelPicker({ snapshot, model }: Inputs) {
+  const t = useWords()
+  const { picker, chosen, canConfigure } = snapshot
+  const whyLocked = t(lockReasonOf(snapshot))
+  const press = useCallback(() => {
+    if (picker) model.close()
+    else model.toggle('model')
+  }, [picker, model])
   if (!chosen || snapshot.readiness === 'loading') return <div className={css.status}
     title={snapshot.clis.map(row => row.problem).filter(Boolean).join('\n')}>
     {snapshot.readiness === 'loading' ? t('loading') : t('empty')}
@@ -160,20 +181,14 @@ export function ModelPicker({ snapshot, model }: Inputs) {
   const strength = strengths[level]?.label ?? ''
   const failed = snapshot.readiness === 'none' || cli.isDisabled || supplier.kind === 'missing'
     || (snapshot.error !== null && snapshot.error.kind !== 'refresh')
-  return <div ref={root} className={css.segments} data-draft={snapshot.phase === 'draft'} onKeyDown={navigate}>
-    <button type="button" className={css.segment} data-model-picker="" aria-expanded={!!picker || advanced}
+  return <PickerPlace snapshot={snapshot} model={model}>
+    <button type="button" className={css.segment} data-model-picker="" aria-expanded={!!picker}
       aria-haspopup="menu" aria-label={[t('model'), cli.label, supplierLabel, name, strength].join(' ')}
-      title={canConfigure ? [cli.label, supplierLabel].join(' · ') : whyLocked} disabled={!canConfigure}
-      onClick={() => {
-        if (picker) { setAdvanced(false); model.close() }
-        else model.toggle('model')
-      }}>
+      title={canConfigure ? [cli.label, supplierLabel].join(' · ') : whyLocked} disabled={!canConfigure} onClick={press}>
       <span data-column="cli"><CliMark cliId={cli.icon} size={markPx} /></span>
       <b data-column="model" className={css.name} data-failed={failed}>{name}</b>
       {strength && <span data-column="strength" className={css.strength}>{strength}</span>}
       <Icon name="lucide/chevron-down" size={12} />
     </button>
-    {picker && !advanced && <Menu snapshot={snapshot} picker={picker} model={model} more={more} />}
-    {picker && advanced && <Switches snapshot={snapshot} model={model} />}
-  </div>
+  </PickerPlace>
 }

@@ -6,6 +6,7 @@
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AccountLimit, AgentEntry, AgentId, CommandAction, ConfigChange, ConfigOption, ImportableSession, PersonaEntry, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
+import type { AnsweredTurn } from './transcript/transcript.ts'
 import type { ModeWords } from './modes/words.ts'
 import type { SwitchWords } from './switches/words.ts'
 
@@ -84,6 +85,11 @@ export interface AgentSessionsService {
   readonly planReviews: HostObservable<ReadonlyMap<string, WaitingPlan>>
   /** What holds now for those of {@link sessions} that are open. */
   readonly states: HostObservable<ReadonlyMap<SessionId, SessionState>>
+  /**
+   * The newest answered turn of each open one and the connection it ran on. None while its sign-in or key was refused since,
+   * and before it is read.
+   */
+  readonly answered: HostObservable<ReadonlyMap<SessionId, AnsweredTurn>>
   /**
    * Have an open conversation go on with another model, strength or mode of its agent.
    * @param session - one of {@link states}.

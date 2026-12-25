@@ -44,6 +44,8 @@ export interface Config {
   agents: AgentConfig[]
   /** The agents the user turned off or removed, by id. A change applies at once. */
   standings: Volatile<Record<string, AgentStanding>>
+  /** Names of the connections the user removed, by agent and id, to go on naming them in earlier conversations. */
+  formerSuppliers: Volatile<Record<string, Record<string, string>>>
   /** Time to wait for a provider snapshot or Session identity, in milliseconds. */
   timeoutMs: number
   /** Time to wait for the previous Host to release the index writer lock, in milliseconds. */
@@ -60,6 +62,7 @@ const Agent: z<AgentConfig> = z.object({
 export const Config = z.object({
   agents: z.array(Agent).default([]),
   standings: z.dict(z.union(['off', 'removed'] as const)).default({}).volatile(),
+  formerSuppliers: z.dict(z.dict(z.string())).default({}).volatile(),
   timeoutMs: z.natural().min(1).default(10_000),
   writerWaitMs: z.natural().default(writerHandoffMs),
 })
@@ -86,7 +89,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   await skillCopies.clean()
   const earlier = new EarlierTexts(join(root, 'oa', 'earlier'))
   const extensions = new Extensions(extensionStore, ctx.credentials, copies, skillCopies, earlier)
-  const host = new DirectoryHost(store, new Roster(config.agents, () => config.standings.get()), config.timeoutMs, (error) => {
+  const host = new DirectoryHost(store, new Roster(config.agents, {
+    standings: () => config.standings.get(), formerSuppliers: () => config.formerSuppliers.get(),
+  }), config.timeoutMs, (error) => {
     ctx.logger.warn('Agent provider operation failed', error)
   }, extensions)
   ctx.effect(() => {

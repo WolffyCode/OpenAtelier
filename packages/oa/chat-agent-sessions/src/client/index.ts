@@ -153,7 +153,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       inject: (sessionId: SessionId): AgentDockInjected => ({
         hooks: {
           deliveries: sessions.deliveries.current, states: sessions.states.current, agents, entries: sessions.entries,
-          answered: sessions.answered, choices: drafts.choices, origins: drafts.origins.current,
+          choices: drafts.choices, origins: drafts.origins.current,
         },
         sessionId,
         leaveOrigin: () => { drafts.origins.set(sessionId, undefined) },
@@ -266,7 +266,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     }, GoOnWriting))
     scope.slots.inject('conversation.chat.turn-error.actions', () => scope.slots.register({
       name: 'conversation.chat.turn-error.actions', id: 'agent-ending', order: 0, locale: NS,
-      inject: (): EndingActionsInjected => ({ hooks: { entries: sessions.entries, agents }, act: helpAfter }),
+      inject: (sessionId: SessionId): EndingActionsInjected => ({
+        hooks: { entries: sessions.entries, agents, block: scope.conversation.blocks.storeFor(sessionId) }, act: helpAfter,
+      }),
     }, EndingActions))
     scope.slots.inject('shell.overlay', () => scope.slots.register({
       name: 'shell.overlay', id: 'agent-rewind', locale: NS,
@@ -348,7 +350,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       offers: drafts.offers.current, look: (draft) => { drafts.offers.look(draft) },
       lookAgain: (draft) => { drafts.offers.lookAgain(draft) },
       keepDrafts: (kept) => { drafts.keep(kept) },
-      states: sessions.states.current, configure: (session, choice) => sessions.configure(session, choice),
+      states: sessions.states.current, answered: sessions.answered, configure: (session, choice) => sessions.configure(session, choice),
       limits, settingsOf: session => sessions.settingsOf(session),
       startingSettingsOf: session => sessions.startingSettingsOf(session),
       change: (session, change) => sessions.states.change(session, change),
