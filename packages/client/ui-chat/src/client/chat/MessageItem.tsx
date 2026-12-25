@@ -197,10 +197,14 @@ function TurnErrorItem({ node, actions, t }: {
         </details>}
       </div>
       {/* The original words carry the provider's code; ours says nothing to the user beside them. */}
-      {node.code !== undefined && node.code !== 'INTERRUPTED' && node.original === undefined && <code className={css.turnErrorCode}>{node.code}</code>}
+      {node.code !== undefined && !UNCODED.has(node.code) && node.original === undefined
+        && <code className={css.turnErrorCode}>{node.code}</code>}
     </div>
   )
 }
+
+/** Failures whose code says nothing more: what is missing for the last two is said, with the way to it, in the composer's place. */
+const UNCODED: ReadonlySet<string> = new Set(['INTERRUPTED', 'MISSING_CREDENTIAL', 'login-required'])
 
 /** Failures that are a limit reached, not something that went wrong. */
 const LIMIT_CODES: ReadonlySet<string> = new Set(['QUOTA', 'ACCOUNT_QUOTA', 'usage-limit', 'context-full'])

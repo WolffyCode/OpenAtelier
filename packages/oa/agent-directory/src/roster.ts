@@ -19,6 +19,13 @@ export interface AgentConfig {
  */
 export type AgentStanding = 'off' | 'removed'
 
+/** What the user did in the settings, as it is now. */
+export interface UserChoices {
+  readonly standings: () => Readonly<Record<string, AgentStanding>>
+  /** Names of the connections that were removed, by agent and id. */
+  readonly formerSuppliers: () => Readonly<Record<string, Readonly<Record<string, string>>>>
+}
+
 /** What a Session of a removed agent still does: it is read, put away, and gone on from with another agent. */
 const readingActions: ReadonlySet<Capability> = new Set([
   'follow', 'cancel', 'rename', 'archive', 'unarchive', 'mark-read', 'reconcile', 'earlier', 'search', 'follow-task', 'stop-task', 'archive-task',
@@ -28,16 +35,16 @@ const readingActions: ReadonlySet<Capability> = new Set([
 export class Roster {
   /**
    * @param agents The agents of the deployment.
-   * @param standings What the user did with them, as it is now.
+   * @param choices What the user did with them.
    */
   constructor(
     private readonly agents: readonly AgentConfig[],
-    private readonly standings: () => Readonly<Record<string, AgentStanding>> = () => ({}),
+    private readonly choices: UserChoices = { standings: () => ({}), formerSuppliers: () => ({}) },
   ) {}
 
   /** @returns Whether its Sessions can go on. */
   serves(id: AgentId): boolean {
-    return this.knows(id) && this.standings()[id] !== 'removed'
+    return this.knows(id) && this.choices.standings()[id] !== 'removed'
   }
 
   /** @returns Whether the deployment has it, removed by the user or not. */
@@ -52,7 +59,7 @@ export class Roster {
 
   /** @returns Whether a new Session can start with it. */
   offers(id: AgentId): boolean {
-    return this.serves(id) && this.standings()[id] !== 'off'
+    return this.serves(id) && this.choices.standings()[id] !== 'off'
   }
 
   /**
@@ -62,11 +69,13 @@ export class Roster {
    * @returns Every agent of the deployment, in order. One without a provider, or removed, is listed as not connected.
    */
   entries(query: CatalogQuery, reports: ReadonlyMap<string, AgentReport>, embedded: ReadonlySet<string>): AgentEntry[] {
+    const former = this.choices.formerSuppliers()
     return this.agents.map(({ id, label, icon }, order) => {
       const isServed = this.serves(id as AgentId)
       const report = (isServed ? reports.get(id) : undefined) ?? { ...blankReport(query, id as AgentId), availability: 'not-connected' }
       return {
         ...report, label, order, ...icon === undefined ? {} : { icon }, ...embedded.has(id) ? { embedded: true } : {},
+        ...former[id] === undefined ? {} : { formerSuppliers: former[id] },
         ...isServed ? {} : { removed: true }, ...isServed && !this.offers(id as AgentId) ? { unlisted: true } : {},
       }
     })

@@ -189,6 +189,7 @@
     { "path": "./packages/oa/component-files/tsconfig.host.json" },
     { "path": "./packages/oa/agent-market/tsconfig.host.json" },
     { "path": "./packages/oa/settings-models/tsconfig.host.json" },
+    { "path": "./packages/oa/settings-roles/tsconfig.host.json" },
     { "path": "./packages/oa/plugin-market/tsconfig.host.json" },
     { "path": "./packages/oa/file-picker/tsconfig.host.json" },
     { "path": "./packages/oa/canvas/tsconfig.host.json" },

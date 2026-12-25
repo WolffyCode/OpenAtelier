@@ -1,10 +1,16 @@
 /** The agent roles of this Host, kept beside what they carry. */
 import { randomUUID } from 'node:crypto'
+import { isAbsolute } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { AgentRole, RoleId, RoleInput, RoleState } from '@openatelier/agent-contracts/roles'
-import type { ExtensionStore } from './extension-store.ts'
+import type { AgentRole, RoleId, RoleInput, RoleSeat, RoleState } from '@openatelier/agent-contracts/roles'
+import type { RoleLibrary } from '@openatelier/agent-contracts/host'
+import type { ExtensionStore, StoredExtensions } from './extension-store.ts'
 import { failure } from './failures.ts'
+import { rootOf } from './repository-root.ts'
+import { isSameSeat } from './role-choice.ts'
+
+type StoredDirectory = StoredExtensions['directories'][number]
 
 /** A role that was not saved by the user has a name in every language, and none of them may be taken. */
 function hasName({ name }: Pick<AgentRole, 'name'>, wanted: string): boolean {
@@ -12,7 +18,7 @@ function hasName({ name }: Pick<AgentRole, 'name'>, wanted: string): boolean {
 }
 
 /** Reads and changes the roles. */
-export class Roles {
+export class Roles implements RoleLibrary {
   constructor(private readonly store: Pick<ExtensionStore, 'state' | 'update' | 'changes'>) {}
 
   /**
@@ -23,8 +29,8 @@ export class Roles {
     let shown: RoleState | undefined
     while (!signal.aborted) {
       const { state } = this.store
-      const { roles, defaultRoleId } = state
-      const now: RoleState = { roles, defaultRoleId }
+      const { roles, defaultRoleId, assignments, directories } = state
+      const now: RoleState = { roles, defaultRoleId, assignments, directories }
       if (!isDeepStrictEqual(now, shown)) yield now
       shown = now
       try {
@@ -73,6 +79,91 @@ export class Roles {
       state.defaultRoleId = id
     })
   }
+
+  /**
+   * @param directory Absolute directory; undefined for all of them.
+   * @param seat Whose role it is.
+   * @param id The role; undefined to follow again.
+   */
+  async assign(directory: string | undefined, { cliId, providerId }: RoleSeat, id: RoleId | undefined): Promise<void> {
+    const seat: RoleSeat = { cliId, ...providerId === undefined ? {} : { providerId } }
+    await this.store.update((state) => {
+      if (id !== undefined && !state.roles.some(role => role.id === id)) throw failure('not-found')
+      const place = directory === undefined ? state : directoryIn(state, directory)
+      const others = place.assignments.filter(assignment => !isSameSeat(assignment, seat))
+      place.assignments = id === undefined ? others : [...others, { ...seat, roleId: id }]
+    })
+  }
+
+  /** @param directory The directory where everything follows again. */
+  async followAgain(directory: string): Promise<void> {
+    await this.store.update((state) => {
+      const place = directoryIn(state, directory)
+      place.assignments = []
+      place.leftOut = []
+    })
+  }
+
+  /**
+   * @param directory A directory the user chose.
+   * @returns The path it is kept under.
+   */
+  async addDirectory(directory: string): Promise<string> {
+    const path = await rootOf(directory)
+    if (path === undefined) throw failure('invalid')
+    await this.store.update((state) => { directoryIn(state, path) })
+    return path
+  }
+
+  /**
+   * @param directory The directory whose repository brings it.
+   * @param itemId What is used or not.
+   * @param isLeftOut Whether it is not.
+   */
+  async leaveOut(directory: string, itemId: string, isLeftOut: boolean): Promise<void> {
+    await this.store.update((state) => {
+      const place = directoryIn(state, directory)
+      const others = place.leftOut.filter(id => id !== itemId)
+      place.leftOut = isLeftOut ? [...others, itemId] : others
+    })
+  }
+
+  /**
+   * @param directory The directory whose repository would run it.
+   * @param fingerprints What the user has seen.
+   */
+  async agree(directory: string, fingerprints: readonly string[]): Promise<void> {
+    await this.store.update((state) => {
+      const place = directoryIn(state, directory)
+      place.agreed = [...new Set([...place.agreed, ...fingerprints])]
+    })
+  }
+
+  /** @param paths Directories conversations are in, each as {@link placeOf} gives it. */
+  async keepDirectories(paths: readonly string[]): Promise<void> {
+    const isKept = (path: string): boolean => this.store.state.directories.some(entry => entry.path === path)
+    if (paths.every(isKept)) return
+    await this.store.update((state) => { for (const path of paths) directoryIn(state, path) })
+  }
+
+  /** @param isGone Whether a CLI or a model provider was removed. What was set for it is forgotten. */
+  async forgetSeats(isGone: (seat: RoleSeat) => boolean): Promise<void> {
+    const { assignments, directories } = this.store.state
+    if (![assignments, ...directories.map(place => place.assignments)].flat().some(isGone)) return
+    await this.store.update((state) => {
+      for (const place of [state, ...state.directories]) place.assignments = place.assignments.filter(assignment => !isGone(assignment))
+    })
+  }
+}
+
+/** What is set for a directory, which is kept from now on when it was not. */
+function directoryIn(state: StoredExtensions, path: string): StoredDirectory {
+  const known = state.directories.find(entry => entry.path === path)
+  if (known !== undefined) return known
+  if (!isAbsolute(path)) throw failure('invalid')
+  const added: StoredDirectory = { path, assignments: [], leftOut: [], agreed: [] }
+  state.directories.push(added)
+  return added
 }
 
 /** Read afresh, since a wait can end it. */

@@ -60,3 +60,26 @@ test('a request that is no longer live cannot make its connection read the accou
   assert.equal(await account.login(new Guard(lease, signal)), 'authenticated')
   assert.equal(calls.getProviderDiagnostic.mock.calls.length, 1)
 })
+
+test('an account is asked about again, once at a time, and shown as before until it answers', async () => {
+  const { client, calls, state } = fakePaseo()
+  const { runtime, acquire } = fakeRuntime(client)
+  const account = new PaseoAccount(runtime, scripted, vi.fn())
+  const lease = await acquire(signal)
+  account.recheck()
+  assert.equal(calls.getProviderDiagnostic.mock.calls.length, 0)
+  state.diagnostic = 'signed-out'
+  assert.equal(await account.login(new Guard(lease, signal)), 'signed-out')
+  const answer = Promise.withResolvers<{ diagnostic: string }>()
+  calls.getProviderDiagnostic.mockReturnValueOnce(answer.promise)
+  account.recheck()
+  account.recheck()
+  assert.equal(account.known(lease.generation), 'signed-out')
+  answer.resolve({ diagnostic: 'authenticated' })
+  assert.equal(await account.login(new Guard(lease, signal)), 'authenticated')
+  // Somebody may have signed out as well.
+  state.diagnostic = 'signed-out'
+  account.recheck()
+  assert.equal(await account.login(new Guard(lease, signal)), 'signed-out')
+  assert.equal(calls.getProviderDiagnostic.mock.calls.length, 3)
+})

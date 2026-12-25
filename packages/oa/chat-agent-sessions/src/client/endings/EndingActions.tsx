@@ -1,6 +1,7 @@
 /** In the line that says the last turn failed or was cut off: the one thing that gets the conversation going again. */
 import { useCallback } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ComposerBlock } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentEntry, SessionEntry } from '@openatelier/agent-contracts/public'
 import { canGoOnFrom } from '../directory/origins.ts'
@@ -15,6 +16,8 @@ export interface EndingActionsInjected {
   readonly hooks: {
     readonly entries: HostObservable<ReadonlyMap<SessionId, SessionEntry>>
     readonly agents: HostObservable<readonly AgentEntry[]>
+    /** Why nothing can be sent now, which is said in the composer's place with the way out of it. */
+    readonly block: HostObservable<ComposerBlock | undefined>
   }
   /** Carry one out; rejects when it could not be. */
   readonly act: (session: SessionId, action: EndingAction) => Promise<void>
@@ -59,16 +62,17 @@ export function GoOnWriting({ sessionId, act, t }: GoOnWritingProps) {
  * @param props - why the turn ended, its conversation and what can be done.
  * @returns the button, or nothing.
  */
-export function EndingActions({ sessionId, seq, code, useProjection, useEntries, useAgents, act, t }: EndingActionsProps) {
+export function EndingActions({ sessionId, seq, code, useProjection, useEntries, useAgents, useBlock, act, t }: EndingActionsProps) {
   const isContinuable = useProjection('conversationContinuation') === seq
   const action = actionFor(code, isContinuable)
   const entry = useEntries(entries => entries.get(sessionId))
   const hasAnother = useAgents(agents => agents.some(agent => agent.id !== entry?.agentId && canGoOnFrom(agent, entry)))
+  const isBlocked = useBlock(block => block !== undefined)
   const { run, isBusy, failure } = useAction()
   const press = useCallback(() => {
     if (action !== undefined) run(() => act(sessionId, action))
   }, [run, act, sessionId, action])
   // Nothing can be said to a subagent that is only looked at.
-  if (action === undefined || isTaskSession(sessionId) || (action === 'another' && !hasAnother)) return null
+  if (action === undefined || isBlocked || isTaskSession(sessionId) || (action === 'another' && !hasAnother)) return null
   return <button type="button" disabled={isBusy} title={failure} data-oa-ending={action} onClick={press}>{t(`ending.${action}`)}</button>
 }

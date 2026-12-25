@@ -9,6 +9,12 @@
   ],
   "references": [
     {
+      "path": "../../client/store"
+    },
+    {
+      "path": "../../client/ui-slots"
+    },
+    {
       "path": "../../client/ui-permission-presets"
     },
     {

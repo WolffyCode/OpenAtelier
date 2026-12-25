@@ -8,9 +8,7 @@ import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 import { RemoteStreamCarrierError } from '@deepseek-ai/dsh-api-gateway/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@openatelier/chat-agent-sessions/client/service'
 import type {} from '@openatelier/component-terminal/client/contract'
 import type {} from '@openatelier/hosts/client/contract'
@@ -25,7 +23,7 @@ import { dictionaries, MODELS_LOCALE } from './locales.ts'
 import { ADD_CLI, ModelsModel, NEW_PROVIDER, placePage, providerPage } from './models-model.ts'
 import { PlaceFoot, PlacePage } from './PlacePage.tsx'
 import { ProviderFoot, ProviderPage } from './ProviderPage.tsx'
-import { RemovedLock, type RemovedLockInjected } from './RemovedLock.tsx'
+import type {} from './setup.ts'
 import { nameOf } from './standing.tsx'
 
 /** What the Remote and the copy need. */
@@ -150,23 +148,11 @@ function install(ctx: Context): void {
   ctx.slots.inject(SETTINGS_PAGE_SLOT, () => ctx.slots.register({
     name: SETTINGS_PAGE_SLOT, key: SETTINGS_PAGES.models, locale: MODELS_LOCALE, inject: face,
   }, HomePage))
-  ctx.inject(['conversation'], (scope) => { lockRemoved(scope, model) })
-}
-
-/** A conversation whose CLI is gone can only be read. */
-function lockRemoved(ctx: Context, model: ModelsModel): void {
-  const { blocks } = ctx.conversation
-  ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
-    name: 'conversation.input.dock', id: 'models-removed-lock', order: 4, locale: MODELS_LOCALE,
-    inject: (sessionId: SessionId): RemovedLockInjected => ({
-      sessionId, hooks: { view: model.view, entries: ctx.agentSessions.sessions },
-      block: (reason) => {
-        const block = { reason }
-        blocks.set(sessionId, block)
-        return () => { if (blocks.storeFor(sessionId).getSnapshot() === block) blocks.set(sessionId, undefined) }
-      },
-    }),
-  }, RemovedLock))
+  ctx.provide('cliSetup', {
+    add: (cliId) => { model.takeBack(cliId) }, turnOn: (cliId) => { model.turnCli(cliId, true) },
+    showProvider: (cliId, providerId) => { model.showProvider(cliId, providerId) },
+    showCli: (cliId) => { model.showCli(cliId) }, showAdd: model.showAdd,
+  })
 }
 
 /**

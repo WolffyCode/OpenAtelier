@@ -29,7 +29,7 @@ import { creationMode, defaultModeId, modeEntries, mostCautiousModeId, settled, 
 import { checkChange, type PaseoOptions } from './options.ts'
 import { chosenIn, chosenModeId, planningOption } from './planning.ts'
 import { newestFailure, systemErrorPrefix } from './rows.ts'
-import { chosenModel, connectionOf, currentPlaces, hasOwnSignIn, placesOf, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
+import { chosenModel, connectionOf, currentPlaces, hasOwnSignIn, isRemoved, placesOf, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
 /** Agent metadata of a Session whose first message still has to take an earlier conversation along. */
@@ -155,18 +155,20 @@ export function nativeSession(definition: PaseoAgent, agent: AgentSnapshot, inst
   const needsInput = agent.pendingPermissions.length > 0
   const reachable = agent.providerUnavailable !== true
   const supplierId = supplierIdOf(agent)
-  const isRemoved = supplierId !== officialSupplier && !definition.suppliers.some(({ id }) => id === supplierId)
+  const isWithoutSupplier = isRemoved(definition, supplierId)
   let recovery: SessionEntry['recovery'] = 'ready'
   if (isClosed) {
     recovery = agent.persistence ? 'requires-resume' : 'history-only'
   }
   const archived = Boolean(agent.archivedAt)
   const unread = agent.requiresAttention === true
-  // A Session goes on with a reachable provider and its connection while it can continue and was not put away.
-  const canGoOn = reachable && !archived && !isRemoved && recovery !== 'history-only'
+  // A Session goes on with a reachable provider while it can continue and was not put away.
+  const canGoOn = reachable && !archived && recovery !== 'history-only'
+  const now = isBusy(agent) ? midTurn : betweenTurns(definition)
+  // Without its connection it takes nothing before it is given another one.
+  const going: readonly Capability[] = isWithoutSupplier ? ['configure'] : ['configure', ...writes, ...now]
   // What an agent left running can be stopped whatever became of its connection.
   const tidying: readonly Capability[] = reachable && !archived ? ['stop-task', 'archive-task'] : []
-  const now = isBusy(agent) ? midTurn : betweenTurns(definition)
   const managing: Capability[] = ['rename', archived ? 'unarchive' : 'archive', ...unread ? ['mark-read' as const] : []]
   return {
     native: { provider: providerKey(definition), instance, id: brandString<NativeId>(agent.id) },
@@ -181,11 +183,11 @@ export function nativeSession(definition: PaseoAgent, agent: AgentSnapshot, inst
     reachable,
     status: needsInput ? 'needs-input' : statuses[agent.status],
     supplierId,
-    ...(isRemoved ? { problem: 'supplier-removed' } : {}),
+    ...(isWithoutSupplier ? { problem: 'supplier-removed' } : {}),
     ...(agent.model ? { modelId: agent.model } : {}),
     ...(modeId ? { modeId } : {}),
     recovery,
-    actions: [...reads, ...canGoOn ? ['configure' as const, ...writes, ...now] : [], ...tidying, ...managing],
+    actions: [...reads, ...canGoOn ? going : [], ...tidying, ...managing],
   }
 }
 

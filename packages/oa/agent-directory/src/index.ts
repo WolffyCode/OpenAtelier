@@ -7,7 +7,7 @@ import type {} from '@deepseek-ai/cordis-plugin-loader'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-workspace'
 import type {} from '@deepseek-ai/dsh-credentials'
-import type { Directory, HostSource, EmbeddedClaim, ExtensionLibrary, ProviderRegistry, ResourceSource } from '@openatelier/agent-contracts/host'
+import type { Directory, HostSource, EmbeddedClaim, ExtensionLibrary, ProviderRegistry, RoleLibrary, ResourceSource } from '@openatelier/agent-contracts/host'
 import { isAbsolute, join } from 'node:path'
 import { Catalog, Conversations, ExtensionService, Index, RoleService } from './remote.ts'
 import { DirectoryHost } from './directory.ts'
@@ -30,6 +30,7 @@ declare module '@deepseek-ai/cordis' {
     oaEmbeddedClaim: EmbeddedClaim
     oaSessionResources: ResourceSource
     oaExtensionLibrary: ExtensionLibrary
+    oaRoleLibrary: RoleLibrary
   }
 }
 
@@ -44,6 +45,8 @@ export interface Config {
   agents: AgentConfig[]
   /** The agents the user turned off or removed, by id. A change applies at once. */
   standings: Volatile<Record<string, AgentStanding>>
+  /** Names of the connections the user removed, by agent and id, to go on naming them in earlier conversations. */
+  formerSuppliers: Volatile<Record<string, Record<string, string>>>
   /** Time to wait for a provider snapshot or Session identity, in milliseconds. */
   timeoutMs: number
   /** Time to wait for the previous Host to release the index writer lock, in milliseconds. */
@@ -60,6 +63,7 @@ const Agent: z<AgentConfig> = z.object({
 export const Config = z.object({
   agents: z.array(Agent).default([]),
   standings: z.dict(z.union(['off', 'removed'] as const)).default({}).volatile(),
+  formerSuppliers: z.dict(z.dict(z.string())).default({}).volatile(),
   timeoutMs: z.natural().min(1).default(10_000),
   writerWaitMs: z.natural().default(writerHandoffMs),
 })
@@ -86,7 +90,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   await skillCopies.clean()
   const earlier = new EarlierTexts(join(root, 'oa', 'earlier'))
   const extensions = new Extensions(extensionStore, ctx.credentials, copies, skillCopies, earlier)
-  const host = new DirectoryHost(store, new Roster(config.agents, () => config.standings.get()), config.timeoutMs, (error) => {
+  const host = new DirectoryHost(store, new Roster(config.agents, {
+    standings: () => config.standings.get(), formerSuppliers: () => config.formerSuppliers.get(),
+  }), config.timeoutMs, (error) => {
     ctx.logger.warn('Agent provider operation failed', error)
   }, extensions)
   ctx.effect(() => {
@@ -102,9 +108,11 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const index = new Index(ctx, host)
   const conversation = new Conversations(ctx, host)
   const service = new ExtensionService(ctx, host)
-  const roles = new RoleService(ctx, host, new Roles(extensionStore))
+  const roleLibrary = new Roles(extensionStore)
+  const roles = new RoleService(ctx, host, roleLibrary)
   ctx.provide('oaSessionResources', extensions)
   ctx.provide('oaExtensionLibrary', extensions)
+  ctx.provide('oaRoleLibrary', roleLibrary)
   ctx.provide('oaProviderRegistry', host)
   ctx.provide('oaEmbeddedClaim', host)
   ctx.provide(name, {

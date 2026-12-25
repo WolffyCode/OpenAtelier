@@ -5,6 +5,7 @@
 import { EventEmitter, on } from 'node:events'
 import type { Volatile } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
+import type {} from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-settings'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import z from '@deepseek-ai/schemastery'
@@ -74,6 +75,9 @@ export function apply(ctx: BuiltinHostServices & { oaHostSource: HostSource; oaP
   }
   ctx.on('loader/volatile-update', settle)
   ctx.on('llm/adapters-updated', settle)
+  ctx.on('llm/models-updated', settle)
+  // A key that came or went is all there may be to a provider starting or stopping to serve.
+  ctx.on('credentials/reference-updated', settle)
   // Picking a model in a conversation moves the default of the next one.
   ctx.on('settings/document-updated', settle)
   ctx.on('api-session/added', changed)

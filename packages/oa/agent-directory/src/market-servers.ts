@@ -1,7 +1,7 @@
 /** MCP servers a market lists, as this Host stores them. */
 import { createHash } from 'node:crypto'
-import type { McpNeed, McpServerEntry } from '@openatelier/agent-contracts/extensions'
-import type { ListedServer, NewerVersion } from '@openatelier/agent-contracts/host'
+import type { McpNeed, McpServerEntry, NewerVersion } from '@openatelier/agent-contracts/extensions'
+import type { ListedServer } from '@openatelier/agent-contracts/host'
 import type { StoredExtensions } from './extension-store.ts'
 import { serversOf } from './parsing.ts'
 

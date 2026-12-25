@@ -16,7 +16,7 @@ import { loadedProvider } from './loaded-provider.ts'
 import { isStricter, modeEntries } from './modes.ts'
 import { chooseMode, chosenModeId, isPlanning, planningOption, planningSwitch, switchOwnPlanning, switchPlanning } from './planning.ts'
 import { foreignAgent, isBusy } from './sessions.ts'
-import { connectionOf, sharesSessions, supplierEntries, supplierIdOf, supply } from './suppliers.ts'
+import { connectionOf, isRemoved, sharesSessions, supplierEntries, supplierIdOf, supply } from './suppliers.ts'
 
 type SelectOption = Extract<ConfigOption, { type: 'select' }>
 
@@ -78,9 +78,11 @@ export function configOptions(agent: PaseoAgent, snapshot: AgentSnapshot, provid
   const suppliers: readonly SupplierEntry[] = provider ? supplierEntries(agent, provider) : []
   const supplier = suppliers.find(({ id }) => id === supplierIdOf(snapshot))
   const isOpen = ({ id, unlisted, status }: SupplierEntry) => id === supplier?.id || (unlisted !== true && status === 'ready')
-  const reachable = supplier ? suppliers.filter(entry => isOpen(entry) && sharesSessions(agent, supplier.id, entry.id)) : []
-  if (supplier && reachable.length > 1) {
-    select(supplierOption, 'Connection', supplier.id, valuesOf(reachable, supplier.id))
+  const supplierId = supplierIdOf(snapshot)
+  const reachable = supplier || isRemoved(agent, supplierId)
+    ? suppliers.filter(entry => isOpen(entry) && sharesSessions(agent, snapshot, entry.id)) : []
+  if (reachable.some(({ id }) => id !== supplierId)) {
+    select(supplierOption, 'Connection', supplierId, valuesOf(reachable, supplierId))
   }
   const modelId = snapshot.model ?? supplier?.defaultModelId
   if (modelId !== undefined) {
@@ -175,7 +177,10 @@ export class PaseoOptions {
     private readonly instance: InstanceId,
     private readonly agent: PaseoAgent,
     private readonly launches: PaseoLaunches,
-  ) {}
+  ) {
+    // What a Session can be moved to is among its options. It lasts as long as the agent, whose registration made both.
+    this.agent.followSuppliers?.(() => { [...this.watchers.keys()].forEach((id) => { this.announce(id) }) })
+  }
 
   /** The daemon announces no change of a switch, so readers of the same Session are told here.
    * @param agentId Agent watched.
@@ -354,11 +359,23 @@ export class PaseoOptions {
   private async restart(guard: Guard<Client>, agent: AgentSnapshot, patch: Record<string, JsonValue>): Promise<void> {
     await supply(guard, this.agent, connectionOf(this.agent, agent), agent)
     await this.launches.prepare(guard, agent)
+    await this.mark(guard, agent.id, patch)
     try {
-      const marking = guard.write(client => client.setAgentMetadata(agent.id, patch))
-      await marking
       const starting = guard.write(client => startAnew(client, this.agent, agent.id))
       await starting
+    } catch (error) {
+      throw delivered(error)
+    }
+  }
+
+  /** @param guard The changing request.
+   * @param agentId Agent to change.
+   * @param patch The change of its metadata.
+   */
+  private async mark(guard: Guard<Client>, agentId: string, patch: Record<string, JsonValue>): Promise<void> {
+    try {
+      const marking = guard.write(client => client.setAgentMetadata(agentId, patch))
+      await marking
     } catch (error) {
       throw delivered(error)
     }
@@ -384,8 +401,12 @@ export class PaseoOptions {
     try {
       await this.move(guard, agent, target.id, model)
     } catch (error) {
-      // Its process may run on the new connection with the earlier model, which that connection does not know.
-      await undone(error, () => this.move(guard, agent, earlier.supplierId, earlier.model), 'unknown-result')
+      // Its process may run on the new connection with the earlier model, which that connection does not know. Nothing runs on
+      // a removed one, so of that only the mark is put back.
+      const isEarlierGone = isRemoved(this.agent, earlier.supplierId)
+      await undone(error, isEarlierGone
+        ? () => this.mark(guard, agent.id, { [supplierMetadataKey]: earlier.supplierId })
+        : () => this.move(guard, agent, earlier.supplierId, earlier.model), 'unknown-result')
       if (error instanceof ProviderFailure && error.reason !== undefined) {
         throw error
       }
@@ -418,8 +439,7 @@ export class PaseoOptions {
    * @returns Whether that is one of the agent's that keeps its Sessions elsewhere.
    */
   private keepsSessionFrom(agent: AgentSnapshot, value: ConfigChange['value']): boolean {
-    const current = supplierIdOf(agent)
-    return typeof value === 'string' && !sharesSessions(this.agent, current, brandString<SupplierId>(value))
+    return typeof value === 'string' && !sharesSessions(this.agent, agent, brandString<SupplierId>(value))
   }
 
   /** @param query Host, directory and model of a Session not created yet.

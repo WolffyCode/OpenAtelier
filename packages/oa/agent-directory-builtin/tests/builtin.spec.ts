@@ -130,7 +130,7 @@ it('updates credentials and catalog choices on refresh without claiming CLI logi
   const abort = new AbortController()
   const reader = provider.catalog({ hostId }, abort.signal)[Symbol.asyncIterator]()
   models.mockResolvedValueOnce([])
-  expect((await reader.next()).value).toMatchObject({ entries: [{ availability: 'disabled', login: 'not-applicable' }] })
+  expect((await reader.next()).value).toMatchObject({ entries: [{ availability: 'disabled', login: 'not-applicable', suppliers: [{ problem: 'key-missing' }] }] })
   selection.model = 'selected'
   await provider.refresh({ hostId }, live)
   expect((await reader.next()).value).toMatchObject({ entries: [{ availability: 'ready', defaults: { supplierId, modeId: 'strict' }, suppliers: [{ defaultModelId: modelId }] }] })

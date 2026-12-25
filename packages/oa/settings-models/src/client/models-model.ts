@@ -13,6 +13,7 @@ import type {
   AddressCheck, CliPlace, CliSettings, EndpointInput, ModelListing, ModelsSettings, ProviderInput, ProviderSettings, RemovalEffects,
   SaveResult,
 } from '../types.ts'
+import { DEEPSEEK_OWN } from '../rules.ts'
 import { readFile } from './config-file.ts'
 import type { Preset } from './presets.ts'
 import { openPlace, type PlaceForm, placeFormIssues, placeOf, type PlaceRow, withRowOpen } from './place-form.ts'
@@ -467,6 +468,16 @@ export class ModelsModel {
   addCli(cliId: string): void {
     this.turnCli(cliId, true)
     this.showCli(cliId)
+  }
+
+  /**
+   * Have a CLI again that was removed, for who is somewhere else. DeepSeek's asks for its key first, as it does nothing without.
+   * @param cliId - the CLI.
+   */
+  takeBack(cliId: string): void {
+    const kind = this.settings?.clis.find(({ id }) => id === cliId)?.kind
+    this.turnCli(cliId, true)
+    if (kind === 'deepseek') this.showProvider(cliId, DEEPSEEK_OWN)
   }
 
   /**

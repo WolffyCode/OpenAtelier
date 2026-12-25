@@ -2,11 +2,12 @@
  * Host registration, native Session routing and lifecycle types.
  * @module @openatelier/agent-contracts/host
  */
+import type { RoleSeat, RoleState } from './roles.ts'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type * as ACP from '@agentclientprotocol/sdk'
 import type {
-  AgentExtensions, ExtensionState, MarketOrigin, McpNeed, McpServerId, McpTransport, PartSupport, PluginAllowance, PluginContents, PluginId,
-  PluginRun, SkillId,
+  AgentExtensions, ExtensionState, MarketOrigin, McpNeed, McpServerId, McpTransport, NewerVersion, PartSupport, PluginContents, PluginId,
+  SkillId,
 } from './extensions.ts'
 import type * as OA from './public.ts'
 import type { OaSessionId } from './ids.ts'
@@ -115,13 +116,6 @@ export interface ListedServer {
   readonly name: string
   readonly transport: McpTransport<{ readonly name: string; readonly value: string }>
   readonly needs: readonly McpNeed[]
-}
-
-/** What a newer version would run, reach and allow, for the user to look at before it is taken. */
-export interface NewerVersion {
-  readonly fingerprint: string
-  readonly runs: readonly PluginRun[]
-  readonly allows: readonly PluginAllowance[]
 }
 
 /** What became of something a market handed over. */
@@ -266,7 +260,7 @@ export interface AgentProvider {
   /** After binding, read the actual selections, apply only missing choices and return the confirmed Session. */
   configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>
   mutate(native: NativeRef, command: ProviderMutation, signal: AbortSignal): Promise<void>
-  /** Starts looking again at what was wrong with its connections (`AgentCatalog.recheck`). */
+  /** Starts looking again at what was wrong with its connections and at who is signed in (`AgentCatalog.recheck`). */
   recheck?(): void
   options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
   commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>
@@ -283,6 +277,19 @@ export interface AgentProvider {
 /** Registration returns a disposer scoped to that registration. */
 export interface ProviderRegistry {
   register(provider: AgentProvider): () => void
+}
+
+/** The agent roles of this Host, for whoever knows the CLIs and directories they are set for. */
+export interface RoleLibrary {
+  /** The roles and who has them, and again after every change. */
+  follow(signal: AbortSignal): AsyncIterable<RoleState>
+  /**
+   * Forget what is set for CLIs and model providers that were removed.
+   * @param isGone - whether one was.
+   */
+  forgetSeats(isGone: (seat: RoleSeat) => boolean): Promise<void>
+  /** Keep directories conversations are in, in the order they are given. */
+  keepDirectories(paths: readonly string[]): Promise<void>
 }
 
 /** Resolves ownership without revealing a native Session id to the browser. */

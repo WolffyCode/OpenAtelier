@@ -68,7 +68,7 @@ export default class ModelsService extends TypertRemoteService {
    */
   @Remote
   async removeProvider(hostId: HostId, cliId: string, providerId: string): Promise<void> {
-    await this.of(hostId).change(cliId, providers => providers.remove(providerId))
+    await this.of(hostId).removeProvider(cliId, providerId)
   }
 
   /**

@@ -6821,6 +6821,8 @@ export interface Config {
   agents: AgentConfig[]
   /** The agents the user turned off or removed, by id. A change applies at once. */
   standings: Volatile<Record<string, AgentStanding>>
+  /** Names of the connections the user removed, by agent and id, to go on naming them in earlier conversations. */
+  formerSuppliers: Volatile<Record<string, Record<string, string>>>
   /** Time to wait for a provider snapshot or Session identity, in milliseconds. */
   timeoutMs: number
   /** Time to wait for the previous Host to release the index writer lock, in milliseconds. */
@@ -7320,7 +7322,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@openatelier/settings-general` | — | [`packages/oa/settings-general/src/index.ts`](../packages/oa/settings-general/src/index.ts) |
 | `@openatelier/settings-host` | — | [`packages/oa/settings-host/src/index.ts`](../packages/oa/settings-host/src/index.ts) |
 | `@openatelier/settings-models` | `configEditor` · `credentials` · `llm` · `oaHostSource` · `oaAgentDirectory` · `sessionController` · `schedule` | [`packages/oa/settings-models/src/index.ts`](../packages/oa/settings-models/src/index.ts) |
-| `@openatelier/settings-roles` | — | [`packages/oa/settings-roles/src/index.ts`](../packages/oa/settings-roles/src/index.ts) |
+| `@openatelier/settings-roles` | `oaHostSource` · `oaAgentDirectory` · `oaRoleLibrary` · `oaModels` | [`packages/oa/settings-roles/src/index.ts`](../packages/oa/settings-roles/src/index.ts) |
 | `@openatelier/settings-shortcuts` | — | [`packages/oa/settings-shortcuts/src/index.ts`](../packages/oa/settings-shortcuts/src/index.ts) |
 | `@openatelier/shell` | — | [`packages/oa/shell/src/index.ts`](../packages/oa/shell/src/index.ts) |
 | `@openatelier/ui-brand` | — | [`packages/oa/ui-brand/src/index.ts`](../packages/oa/ui-brand/src/index.ts) |

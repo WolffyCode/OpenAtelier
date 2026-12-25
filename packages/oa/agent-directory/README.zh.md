@@ -24,11 +24,11 @@ Host 列出配置里的 agent，分配会话引用，把会话操作交给拥有
 
 部署时通过 `ctx.oaHostSource` 提供本地主机身份，同时注入工作区注册表、凭据库和 Typert。用 `OA_DATA_ROOT` 指定桌面应用的私有数据根目录。
 
-配置项 `agents` 按顺序写明用户能选哪些 agent，每项有标识、名字和图标。提供方登记只说明它能跑其中哪几个：没有提供方的列为 `not-connected`，配置里没有的登记不生效。配置项 `standings` 按标识写明用户停用或移除了哪些，改了马上生效：`off` 的带 `unlisted`，不能用来新建会话，已有的会话照常；`removed` 的带 `removed`，它的会话只能看、归档、换一个 agent 接着聊。没有提供方时，会话仍留在索引里，可以看到但没有可用操作。两种情况 `problem` 都写明原因。
+配置项 `agents` 按顺序写明用户能选哪些 agent，每项有标识、名字和图标。提供方登记只说明它能跑其中哪几个：没有提供方的列为 `not-connected`，配置里没有的登记不生效。配置项 `standings` 按标识写明用户停用或移除了哪些，改了马上生效：`off` 的带 `unlisted`，不能用来新建会话，已有的会话照常；`removed` 的带 `removed`，它的会话只能看、归档、换一个 agent 接着聊。配置项 `formerSuppliers` 按 agent 和标识记着用户移除的连接叫什么，随各自的 agent 一起说出来，会话还能说出自己原来用的是哪一家。没有提供方时，会话仍留在索引里，可以看到但没有可用操作。两种情况 `problem` 都写明原因。
 
 Host 通过 `ctx.oaAgentDirectory` 汇集服务。提供方在 `ctx.oaProviderRegistry` 登记，调用 `ctx.effect(() => ctx.oaProviderRegistry.register(provider))`。内嵌视图通过 `ctx.oaEmbeddedClaim` 确认正文归属。
 
-客户端挂载 `@openatelier/agent-directory/remote`，通过 `ctx.oaAgentCatalog` 查找 agent，通过 `ctx.oaSessionIndex` 读取会话摘要和操作会话，通过 `ctx.oaConversation` 新建会话和使用公共正文。`ctx.oaAgentExtensions` 管理会话带的 agent 插件、MCP 服务器和全局说明。`ctx.oaAgentRoles` 管理 agent 角色。提供方经 `ctx.oaSessionResources` 查会话带了什么。`@openatelier/agent-directory/parsing` 读形状不定的设置文件，`@openatelier/agent-directory/plugin-package` 读插件包。
+客户端挂载 `@openatelier/agent-directory/remote`，通过 `ctx.oaAgentCatalog` 查找 agent，通过 `ctx.oaSessionIndex` 读取会话摘要和操作会话，通过 `ctx.oaConversation` 新建会话和使用公共正文。`ctx.oaAgentExtensions` 管理会话带的 agent 插件、MCP 服务器和全局说明。`ctx.oaAgentRoles` 管理 agent 角色，以及哪个 CLI、模型提供方、目录先用哪个。后台经 `ctx.oaRoleLibrary` 读它们，由 `@openatelier/agent-directory/role-choice` 判断先用谁。提供方经 `ctx.oaSessionResources` 查会话带了什么。`@openatelier/agent-directory/parsing` 读形状不定的设置文件，`@openatelier/agent-directory/plugin-package` 读插件包。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

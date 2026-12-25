@@ -1,0 +1,32 @@
+{
+  "extends": "../../../tsconfig.base.client.json",
+  "compilerOptions": { "rootDir": "src", "outDir": "lib/types", "tsBuildInfoFile": "lib/tsconfig.client.tsbuildinfo" },
+  "include": ["src/client"],
+  "references": [
+    { "path": "./tsconfig.host.json" },
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../typert/protocol" },
+    { "path": "../../util/package-manifest" },
+    { "path": "../../api/gateway/tsconfig.client.json" },
+    { "path": "../../api/remotes/tsconfig.client.json" },
+    { "path": "../../api/session-controller/tsconfig.client.json" },
+    { "path": "../../client/locale/tsconfig.client.json" },
+    { "path": "../../client/ui-agent-preset" },
+    { "path": "../../client/ui-primitives" },
+    { "path": "../../client/ui-renderer" },
+    { "path": "../../client/ui-session" },
+    { "path": "../../client/ui-settings/tsconfig.client.json" },
+    { "path": "../../client/ui-slots" },
+    { "path": "../../preset/agent-preset-registry" },
+    { "path": "../agent-contracts" },
+    { "path": "../agent-directory" },
+    { "path": "../agent-market/tsconfig.client.json" },
+    { "path": "../canvas/tsconfig.client.json" },
+    { "path": "../chat-agent-sessions" },
+    { "path": "../file-picker/tsconfig.contract.json" },
+    { "path": "../hosts/tsconfig.client.json" },
+    { "path": "../settings" },
+    { "path": "../settings-models/tsconfig.client.json" },
+    { "path": "../ui-brand" }
+  ]
+}

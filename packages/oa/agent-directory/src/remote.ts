@@ -13,7 +13,7 @@ import type {
   AgentExtensions, ExtensionState, McpServerEntry, McpServerId, McpServerInput, PluginEntry, PluginId, PluginPreview,
   SkillEntry, SkillId, SkillPreview,
 } from '@openatelier/agent-contracts/extensions'
-import type { AgentRoles, RoleId, RoleInput, RoleState } from '@openatelier/agent-contracts/roles'
+import type { AgentRoles, RoleId, RoleInput, RoleSeat, RoleState } from '@openatelier/agent-contracts/roles'
 import { failure } from './failures.ts'
 import type { Resume } from './types.ts'
 import type { Extensions } from './extensions.ts'
@@ -359,6 +359,31 @@ export class RoleService extends TypertRemoteService implements AgentRoles {
   @Remote
   async setDefaultRole(hostId: HostId, id: RoleId, signal: AbortSignal): Promise<void> {
     await this.manage(hostId, signal, () => this.roles.setDefault(id))
+  }
+
+  @Remote
+  async assignRole(hostId: HostId, directory: string | null, seat: RoleSeat, id: RoleId | null, signal: AbortSignal): Promise<void> {
+    await this.manage(hostId, signal, () => this.roles.assign(directory ?? undefined, seat, id ?? undefined))
+  }
+
+  @Remote
+  async followAgain(hostId: HostId, directory: string, signal: AbortSignal): Promise<void> {
+    await this.manage(hostId, signal, () => this.roles.followAgain(directory))
+  }
+
+  @Remote
+  async addDirectory(hostId: HostId, directory: string, signal: AbortSignal): Promise<string> {
+    return this.manage(hostId, signal, () => this.roles.addDirectory(directory))
+  }
+
+  @Remote
+  async leaveOut(hostId: HostId, directory: string, itemId: string, isLeftOut: boolean, signal: AbortSignal): Promise<void> {
+    await this.manage(hostId, signal, () => this.roles.leaveOut(directory, itemId, isLeftOut))
+  }
+
+  @Remote
+  async agree(hostId: HostId, directory: string, fingerprints: readonly string[], signal: AbortSignal): Promise<void> {
+    await this.manage(hostId, signal, () => this.roles.agree(directory, fingerprints))
   }
 
   private async manage<T>(hostId: HostId, signal: AbortSignal, change: () => Promise<T>): Promise<T> {

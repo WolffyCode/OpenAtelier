@@ -3,6 +3,8 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@openatelier/chat-agent-sessions/client/service'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { cliSettingsPage, SETTINGS_PAGES } from '@openatelier/settings/client/contract'
 import { agentSource } from './agent-source.ts'
@@ -11,12 +13,15 @@ import { carrySettings, resetSettings, type LostSetting } from './carry.ts'
 import { pickerCommands } from './commands.ts'
 import type { LastListed } from './dsh-catalog.ts'
 import { dshSource } from './dsh-source.ts'
+import type { Hold } from './hold.ts'
 import { ComposerSession } from './session.ts'
 import type { ComposerModel } from './types.ts'
 import { Surface } from './surface.ts'
 
 /** A Session may have multiple editors, each with its own picker. */
 export interface ComposerRegistry {
+  /** What keeps the conversations that are shown from being talked in; one that nothing keeps is not in it. */
+  readonly holds: HostObservable<ReadonlyMap<SessionId, Hold>>
   open(binding: SessionBinding, instance: string): ComposerModel
   /**
    * Lock a blank conversation while its directory changes: nothing can be set or sent, its text can still be typed.
@@ -50,9 +55,18 @@ export function createComposerRegistry(ctx: Context): ComposerRegistry {
   const sessions = new Map<SessionBinding, ComposerSession>()
   const recall = new Recall()
   const lastListed: LastListed = new Map()
-  /** The composer last mounted for a conversation, where a command's list opens. */
-  const surfaces = new Map<SessionId, Surface>()
-  const stopCommands = pickerCommands(ctx.agentSessions, id => surfaces.get(id))
+  /** The composers mounted for a conversation: a command's list opens in the last of them. */
+  const surfaces = new Map<SessionId, readonly Surface[]>()
+  const stopCommands = pickerCommands(ctx.agentSessions, id => surfaces.get(id)?.at(-1))
+  const holds = createSnapshotStore<ReadonlyMap<SessionId, Hold>>(new Map())
+  const noteHold = (id: SessionId, hold: Hold | undefined): void => {
+    const known = holds.getSnapshot()
+    if (JSON.stringify(known.get(id)) === JSON.stringify(hold)) return
+    const next = new Map(known)
+    if (hold === undefined) next.delete(id)
+    else next.set(id, hold)
+    holds.set(next)
+  }
   let disposed = false
   const openCliSettings = (cliId: string): void => {
     const settings = ctx.get('settingsPanel')
@@ -60,21 +74,29 @@ export function createComposerRegistry(ctx: Context): ComposerRegistry {
     settings?.open(settings.hasPage(page) ? page : SETTINGS_PAGES.models)
   }
   return {
+    holds,
     open(binding, instance) {
       if (disposed) throw new HarnessError('对话目录已关闭', 'OA_COMPOSER_DISPOSED')
       let session = sessions.get(binding)
       if (!session) {
         const isAgentSession = ctx.agentSessions.sessions.getSnapshot().has(binding.sessionId)
-        session = new ComposerSession(isAgentSession ? agentSource(ctx, binding) : dshSource(ctx, binding, lastListed), recall)
-        sessions.set(binding, session)
+        const made = new ComposerSession(isAgentSession ? agentSource(ctx, binding) : dshSource(ctx, binding, lastListed), recall)
+        session = made
+        sessions.set(binding, made)
+        made.subscribe(() => { noteHold(binding.sessionId, made.hold) })
+        noteHold(binding.sessionId, made.hold)
         binding.ctx.effect(() => () => {
           sessions.get(binding)?.dispose()
           sessions.delete(binding)
           surfaces.delete(binding.sessionId)
+          noteHold(binding.sessionId, undefined)
         }, 'composer: release session')
       }
-      const surface = new Surface(session, instance, openCliSettings)
-      surfaces.set(binding.sessionId, surface)
+      const { sessionId } = binding
+      const surface = new Surface(session, instance, openCliSettings, () => {
+        surfaces.set(sessionId, (surfaces.get(sessionId) ?? []).filter(other => other !== surface))
+      })
+      surfaces.set(sessionId, [...surfaces.get(sessionId) ?? [], surface])
       return surface
     },
     lockForDirectory(session, reason) {

@@ -54,12 +54,13 @@ function setup(blank = false) {
   })
   const statuses = store<ReadonlyMap<string, unknown>>(new Map())
   const input = store({ draft: 'message', phase: 'plain', attachmentIds: [] })
-  const session = Object.assign(store({ blank, running: false, awaitingFirstTurn: false }), {
+  const session = Object.assign(store({ blank, running: false, awaitingFirstTurn: false, openState: 'open' }), {
     projections: { faceOf: (name: string) => store(name === 'plan' ? { active: false, pending: false } : undefined) },
   })
   const binding = { sessionId: 's', session, ctx: { effect: vi.fn() } }
   const ctx = {
-    agentSessions: { agents, known, sessions: store(new Map()), choices, choose, states: store(new Map()), offers: store(new Map()),
+    agentSessions: { agents, known, sessions: store(new Map()), choices, choose, states: store(new Map()), answered: store(new Map()),
+      offers: store(new Map()),
       look: () => {},
       lookAgain: () => {},
       onCommand: () => () => {}, limits: async () => undefined,
@@ -272,15 +273,42 @@ it('goes on showing the agent that was picked, unchangeable, while the first mes
   const draft = input.getSnapshot()
   input.set({ ...draft, phase: 'sending' })
   // The conversation shows the message already, so it is blank no more.
-  session.set({ blank: false, running: false, awaitingFirstTurn: true })
+  session.set({ ...session.getSnapshot(), blank: false, awaitingFirstTurn: true })
   expect(left.getSnapshot()).toMatchObject({ current, isStarting: true, canConfigure: false, canSetSwitches: false })
   // It did not start: the draft is back, and the choice can be changed.
-  session.set({ blank: true, running: false, awaitingFirstTurn: false })
+  session.set({ ...session.getSnapshot(), blank: true, awaitingFirstTurn: false })
   input.set(draft)
   expect(left.getSnapshot()).toMatchObject({ phase: 'draft', current, isStarting: false, canConfigure: true })
   // A later message locks nothing.
-  session.set({ blank: false, running: false, awaitingFirstTurn: false })
+  session.set({ ...session.getSnapshot(), blank: false, awaitingFirstTurn: false })
   input.set({ ...draft, phase: 'sending' })
   expect(left.getSnapshot().isStarting).toBe(false)
+  registry.dispose()
+})
+
+it('tells what holds a conversation while it is at rest, and forgets it once that is over', () => {
+  const { registry, agents, known, block, session, statuses } = setup(true)
+  const keyless = { id: 'p', label: 'Own', official: false, status: 'ready', problem: 'key-missing', models: [] }
+  const tell = (...listed: unknown[]) => {
+    known.set(listed)
+    agents.set(listed.filter(entry => !(entry as { removed?: true }).removed))
+  }
+  expect(registry.holds.getSnapshot().size).toBe(0)
+  tell(agent('dsh', { embedded: true, removed: true }), agent('one', { removed: true }))
+  expect(registry.holds.getSnapshot().get('s' as never)).toMatchObject({ kind: 'no-cli', steps: [{ step: 'add' }, { step: 'add' }] })
+  // Nothing goes to DSH in the place of a CLI that is not there.
+  expect(block.getSnapshot()).toMatchObject({ acceptsText: true })
+  tell(agent('dsh', { embedded: true, removed: true }), agent('one', { availability: 'loading', suppliers: [] }))
+  expect(registry.holds.getSnapshot().get('s' as never)).toMatchObject({ kind: 'no-cli' })
+  tell(agent('dsh', { embedded: true, removed: true }), agent('one'))
+  expect(registry.holds.getSnapshot().size).toBe(0)
+  expect(block.getSnapshot()).toBeUndefined()
+  // Started, it is DSH's: its own provider counts, once no turn runs.
+  tell(agent('dsh', { embedded: true, suppliers: [keyless] }), agent('one'))
+  statuses.set(new Map([['s', { running: true }]]))
+  session.set({ ...session.getSnapshot(), blank: false })
+  expect(registry.holds.getSnapshot().size).toBe(0)
+  statuses.set(new Map())
+  expect(registry.holds.getSnapshot().get('s' as never)).toMatchObject({ kind: 'key-missing', name: 'Own', supplierId: 'p' })
   registry.dispose()
 })

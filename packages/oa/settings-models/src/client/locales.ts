@@ -275,7 +275,6 @@ export const zh = {
   'removeCli.installed': '电脑上装的 {name}，和它自己的登录、设置',
   'removeCli.others': '别的 CLI 照常用，它们起标题、压缩上下文都不靠 DeepSeek',
   'issue.proxy.malformed': '地址要以 http:// 或 https:// 开头，比如 http://127.0.0.1:7890',
-  'conversation.removed': '{name} 已经移除，这个对话只能看',
 } as const
 
 /** A key of the copy. */
@@ -553,7 +552,6 @@ export const en: Record<ModelsLocaleKey, string> = {
   'removeCli.installed': 'The {name} on your computer, its sign-in and its settings',
   'removeCli.others': 'The other CLIs: their titles and context compaction do not depend on DeepSeek',
   'issue.proxy.malformed': 'It has to begin with http:// or https://, such as http://127.0.0.1:7890',
-  'conversation.removed': '{name} was removed, so this conversation can only be read',
 }
 
 /** Japanese. */
@@ -828,7 +826,6 @@ export const ja: Record<ModelsLocaleKey, string> = {
   'removeCli.installed': 'コンピューター上の {name} と、そのログインや設定',
   'removeCli.others': 'ほかの CLI。タイトル付けやコンテキストの圧縮は DeepSeek に依存しません',
   'issue.proxy.malformed': 'http:// または https:// で始めてください。例：http://127.0.0.1:7890',
-  'conversation.removed': '{name} は削除されたため、この会話は閲覧のみです',
 }
 
 /** Spanish. */
@@ -1103,7 +1100,6 @@ export const es: Record<ModelsLocaleKey, string> = {
   'removeCli.installed': '{name} en tu equipo, con su sesión y sus ajustes',
   'removeCli.others': 'Las demás CLI: sus títulos y la compactación del contexto no dependen de DeepSeek',
   'issue.proxy.malformed': 'Debe empezar por http:// o https://, por ejemplo http://127.0.0.1:7890',
-  'conversation.removed': '{name} se quitó; esta conversación solo se puede leer',
 }
 
 /** French. */
@@ -1378,7 +1374,6 @@ export const fr: Record<ModelsLocaleKey, string> = {
   'removeCli.installed': '{name} sur votre ordinateur, avec sa session et ses réglages',
   'removeCli.others': 'Les autres CLI : leurs titres et la compaction du contexte ne dépendent pas de DeepSeek',
   'issue.proxy.malformed': 'Elle doit commencer par http:// ou https://, par exemple http://127.0.0.1:7890',
-  'conversation.removed': '{name} a été retirée ; cette conversation est en lecture seule',
 }
 
 /** German. */
@@ -1653,7 +1648,6 @@ export const de: Record<ModelsLocaleKey, string> = {
   'removeCli.installed': '{name} auf deinem Computer samt Anmeldung und Einstellungen',
   'removeCli.others': 'Die anderen CLIs: Titel und Kontextkomprimierung hängen nicht von DeepSeek ab',
   'issue.proxy.malformed': 'Sie muss mit http:// oder https:// beginnen, etwa http://127.0.0.1:7890',
-  'conversation.removed': '{name} wurde entfernt; diese Unterhaltung ist nur noch lesbar',
 }
 
 /** Russian. */
@@ -1928,7 +1922,6 @@ export const ru: Record<ModelsLocaleKey, string> = {
   'removeCli.installed': '{name} на компьютере, его вход и настройки',
   'removeCli.others': 'Другие CLI: их заголовки и сжатие контекста не зависят от DeepSeek',
   'issue.proxy.malformed': 'Адрес должен начинаться с http:// или https://, например http://127.0.0.1:7890',
-  'conversation.removed': '{name} удалён, эту беседу можно только читать',
 }
 
 /** Portuguese. */
@@ -2203,7 +2196,6 @@ export const pt: Record<ModelsLocaleKey, string> = {
   'removeCli.installed': '{name} no seu computador, com login e configurações',
   'removeCli.others': 'As outras CLIs: os títulos e a compactação do contexto não dependem do DeepSeek',
   'issue.proxy.malformed': 'Deve começar com http:// ou https://, como http://127.0.0.1:7890',
-  'conversation.removed': '{name} foi removida; esta conversa só pode ser lida',
 }
 
 /** Every language. */
