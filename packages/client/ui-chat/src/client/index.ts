@@ -57,6 +57,7 @@ export type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 
 export { AssistantSequence } from './chat/AssistantNodeView.tsx'
+export { TurnProcessNodeView } from './chat/TurnProcessNodeView.tsx'
 export { TurnTriggerNodeView } from './chat/TurnTriggerNodeView.tsx'
 export { TurnUsageView, type TurnUsageViewProps } from './chat/TurnUsagePanel.tsx'
 export { isRunningTool, isSettledTool } from './contract/chat-nodes.ts'
