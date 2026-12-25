@@ -52,7 +52,8 @@ export function storeProvider(base: string, places: Places | undefined): string 
   return `${base}-${createHash('sha256').update(JSON.stringify(inOrder)).digest('hex').slice(0, storeDigits)}`
 }
 
-/** @param base The daemon's provider an agent runs on.
+/** Tell the providers `storeProvider` names for an agent from all others.
+ * @param base The daemon's provider an agent runs on.
  * @param provider A provider of the daemon.
  * @returns Whether it is that one, or keeps Sessions of the agent in another place.
  */

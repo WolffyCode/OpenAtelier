@@ -168,7 +168,8 @@ function codex() {
     if (failure === undefined) send({ method: 'item/completed', params: { ...about, item: { id: item, type: 'agentMessage', text: said.join('') } } })
     record(file, { timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'agent_message', message: said.join('') } })
     threads.set(thread, undefined)
-    const status = failure !== undefined ? 'failed' : stop.signal.aborted ? 'interrupted' : 'completed'
+    const outcome = stop.signal.aborted ? 'interrupted' : 'completed'
+    const status = failure === undefined ? outcome : 'failed'
     send({ method: 'turn/completed', params: { threadId: thread, turn: { id, status, items: [], error: failure === undefined ? null : { message: failure } } } })
   }
   const methods = {

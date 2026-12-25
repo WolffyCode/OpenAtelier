@@ -189,11 +189,13 @@ const unlistedModels: readonly ProviderModel[] = [{ id: 'unlisted', label: 'unli
  */
 export function storeSettings(base: string, settings: ProviderSettings, id: string, places: Places) {
   const { extends: builtinBase, env, models = unlistedModels, disallowedTools } = settings
-  // The daemon adds the environment and the refused tools of a provider it brings to those of one derived from it.
-  const inherited = builtinBase === undefined
-    ? { extends: base }
-    : { extends: builtinBase, command: [base], ...(disallowedTools === undefined ? {} : { disallowedTools }) }
-  return { ...inherited, label: id, env: { ...(builtinBase === undefined ? {} : env), ...places }, models, enabled: true }
+  const own = { label: id, models, enabled: true }
+  if (builtinBase === undefined) {
+    // The daemon adds the environment and the refused tools of a provider it brings to those of one derived from it.
+    return { ...own, extends: base, env: { ...places } }
+  }
+  const refused = disallowedTools === undefined ? {} : { disallowedTools }
+  return { ...own, extends: builtinBase, command: [base], ...refused, env: { ...env, ...places } }
 }
 
 /** What the daemon is told of a provider that keeps Sessions in another place. */

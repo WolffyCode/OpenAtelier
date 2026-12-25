@@ -138,7 +138,7 @@ it('keeps where a waiting message goes, moves with it once the turn ends, and ne
   push(first, { turn: null })
   await vi.waitFor(async () => { expect((await entry()).agentId).toBe(second.input.agentId) })
   expect(moveHere.mock.calls.map(([, { operationId }]) => operationId)).toEqual(['moves', 'moves'])
-  expect(waiting()).toEqual([])
+  await vi.waitFor(() => { expect(waiting()).toEqual([]) })
 })
 
 it('holds a waiting message that could not move, with what waits after it', async () => {

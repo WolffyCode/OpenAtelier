@@ -100,7 +100,8 @@ export function supplierIdOf(standing: Standing): SupplierId {
 export function keptPlaces(standing: Standing): Fields | undefined {
   const moved = movedOf(standing)
   const created = standing.metadata?.[placesMetadataKey]
-  return moved === undefined ? created === undefined ? undefined : fieldsOf(created) : moved.places
+  if (moved !== undefined) return moved.places
+  return created === undefined ? undefined : fieldsOf(created)
 }
 
 /** @param standing Daemon agent.
