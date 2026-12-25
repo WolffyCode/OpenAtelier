@@ -178,9 +178,11 @@
 }
 
 .markdown :not(pre) > code {
-  display: inline-flex;
-  align-items: center;
+  /* One box: a name that fits a line moves there whole, and a longer one reads on from the line it starts on. */
+  display: inline-block;
+  baseline-source: first;
   box-sizing: border-box;
+  max-width: 100%;
   font: var(--dsw-font-markdown-code);
   font-family: var(--ds-font-family-code);
   font-size: 0.875em !important;
@@ -298,7 +300,8 @@
 }
 
 .fileLink {
-  max-width: 100%;
+  /* With the transparent side borders, which reach 3px past its place on either side. */
+  max-width: calc(100% + 6px);
   text-align: inherit;
 }
 
@@ -377,13 +380,11 @@
 }
 
 .compact :not(pre) > code {
-  display: inline;
   font: inherit;
   font-family: var(--ds-font-family-code);
   font-size: 1em !important;
   border-radius: var(--dsw-radius-xs);
   padding: 0 3px;
-  box-decoration-break: clone;
 }
 
 .markdown.compact :global(.md-code-block) {

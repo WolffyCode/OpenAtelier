@@ -58,11 +58,11 @@ describe('reasoning Content Factory', () => {
     </>)
     const first = within(view.getByTestId('first')).getByRole('button', { name: 'Wrap lines' })
     const second = within(view.getByTestId('second')).getByRole('button', { name: 'Wrap lines' })
-    expect(first.getAttribute('aria-pressed')).toBe('true')
-    expect(second.getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(first)
     expect(first.getAttribute('aria-pressed')).toBe('false')
-    expect(second.getAttribute('aria-pressed')).toBe('true')
+    expect(second.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(first)
+    expect(first.getAttribute('aria-pressed')).toBe('true')
+    expect(second.getAttribute('aria-pressed')).toBe('false')
   })
 
   it('restores the registered default after a wrapping plugin unloads and removes the Factory with its owner', async () => {
