@@ -6823,6 +6823,8 @@ export interface Config {
   agents: AgentConfig[]
   /** The agents the user turned off or removed, by id. A change applies at once. */
   standings: Volatile<Record<string, AgentStanding>>
+  /** Names of the connections the user removed, by agent and id, to go on naming them in earlier conversations. */
+  formerSuppliers: Volatile<Record<string, Record<string, string>>>
   /** Time to wait for a provider snapshot or Session identity, in milliseconds. */
   timeoutMs: number
   /** Time to wait for the previous Host to release the index writer lock, in milliseconds. */

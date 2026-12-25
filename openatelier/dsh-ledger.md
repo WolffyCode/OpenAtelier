@@ -4518,6 +4518,8 @@
 | 1224-plugins-D2 | `docs/config-catalog.md` | 重新生成：界面插件页的配置 |
 | 1224-plugins-D2 | `docs/config-catalog.zh.md` | 重新生成：界面插件页的配置 |
 | 1224-plugins-D2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：设置页底行的插槽 |
+| 1225-talk-D2 | `docs/config-catalog.md` | 重新生成：目录配置记着移除的提供方叫什么 |
+| 1225-talk-D2 | `docs/config-catalog.zh.md` | 重新生成：目录配置记着移除的提供方叫什么 |
 | 1224-models-D2 | `docs/config-catalog.md` | 重新生成：agent 的提供方配置 |
 | 1224-models-D2 | `docs/config-catalog.zh.md` | 重新生成：agent 的提供方配置 |
 | 1224-models-D2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：模型与 CLI 页接手后的设置插槽 |
