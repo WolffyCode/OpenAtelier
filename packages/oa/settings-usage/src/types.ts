@@ -223,8 +223,8 @@ export interface PriceSettings {
  * @param tokens - some of each kind.
  * @returns all of them.
  */
-export function totalOf({ input, cacheRead, cacheWrite, output }: CallTokens): number {
-  return input + cacheRead + cacheWrite + output
+export function totalOf(tokens: CallTokens): number {
+  return tokens.input + tokens.cacheRead + tokens.cacheWrite + tokens.output
 }
 
 /**
