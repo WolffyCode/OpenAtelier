@@ -365,6 +365,15 @@ describe('a queued message moved into the composer', () => {
     expect(b.shell.snapshot.isTakenBack).toBeUndefined()
   })
 
+  it('can be told that every message waits, until it is told otherwise', async () => {
+    const b = await queued()
+    b.shell.setQueuesOnly(true)
+    b.shell.setDraft('next')
+    expect(b.shell.snapshot.queuesOnly).toBe(true)
+    b.shell.setQueuesOnly(false)
+    expect(b.shell.snapshot).not.toHaveProperty('queuesOnly')
+  })
+
   it('leaves the composer again when it was sent meanwhile, but not what the user added', async () => {
     const b = await queued()
     const sent = new RemoteError('session/queue-item-not-found', 'gone', { itemId })

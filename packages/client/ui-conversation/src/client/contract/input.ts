@@ -245,6 +245,11 @@ export interface SessionInput extends InputTarget {
    */
   dropTakenBack(): readonly DraftAttachmentId[]
   /**
+   * Have every message wait for the end of the running turn, whatever Enter does otherwise.
+   * @param isOn - whether it does from now on.
+   */
+  setQueuesOnly(isOn: boolean): void
+  /**
    * Return the keyboard to a composer with the caret it last held, for
    * callers that took focus away from it (an overlay that held its own).
    * @param instance - which composer, when the Session shows in several (its
@@ -366,6 +371,8 @@ export interface InputState {
   readonly occurrences: readonly Occurrence[]
   /** The draft is a message taken back from the queue. */
   readonly isTakenBack?: true
+  /** A message sent now always waits for the end of the running turn. */
+  readonly queuesOnly?: true
   /** Messages still waiting for their own turn. */
   readonly queue: InboxState['next-turn']
 }
