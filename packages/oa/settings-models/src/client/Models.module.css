@@ -1409,11 +1409,6 @@
   gap: 10px 12px;
 }
 
-/* What is said of a list belongs to its heading. */
-.page section > .hint {
-  margin: -6px 0 12px;
-}
-
 .entry {
   display: flex;
   align-items: center;
@@ -1455,39 +1450,6 @@
 .entry .actions > button {
   padding: 0 8px;
   font-size: calc(12.5px + var(--oa-shell-font-delta));
-}
-
-.entry[data-unsupported] {
-  padding: 10px 12px;
-  background: color-mix(in srgb, var(--oa-bg-group) 55%, transparent);
-}
-
-.entry[data-unsupported] > span:first-child {
-  opacity: .55;
-  filter: saturate(.35);
-}
-
-.entry[data-unsupported] b {
-  color: var(--dsw-alias-label-secondary);
-  font-weight: 500;
-  font-size: calc(13px + var(--oa-shell-font-delta));
-}
-
-.entry[data-unsupported] small {
-  color: var(--dsw-alias-label-tertiary);
-  font-size: calc(12px + var(--oa-shell-font-delta));
-  line-height: calc(17px + var(--oa-shell-font-delta));
-}
-
-.entry[data-unsupported] > span:last-child {
-  flex: none;
-  padding: 0 7px;
-  border: 1px solid var(--oa-border);
-  border-radius: 6px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: calc(11.5px + var(--oa-shell-font-delta));
-  line-height: calc(19px + var(--oa-shell-font-delta));
-  white-space: nowrap;
 }
 
 /* Where a CLI is: a question a row, with its field under it once it is turned on. */
