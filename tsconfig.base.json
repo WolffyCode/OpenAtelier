@@ -77,7 +77,6 @@
       "@openatelier/agent-directory/repository-root": ["./packages/oa/agent-directory/src/repository-root.ts"],
       "@openatelier/agent-directory/role-choice": ["./packages/oa/agent-directory/src/role-choice.ts"],
       "@openatelier/agent-directory/types": ["./packages/oa/agent-directory/src/types.ts"],
-      "@openatelier/agent-directory-builtin": ["./packages/oa/agent-directory-builtin/src/index.ts"],
       "@openatelier/agent-claude": ["./packages/oa/agent-claude/src/index.ts"],
       "@openatelier/agent-claude/command-check": ["./packages/oa/agent-claude/src/command-check.ts"],
       "@openatelier/agent-claude/reclaude": ["./packages/oa/agent-claude/src/reclaude.ts"],

@@ -8,6 +8,13 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1225-drop-deepseek-D1 | `.oxlintrc.json` | 卸下来放在一边的代码不查 |
+| 1225-drop-deepseek-D1 | `.oxlintrc.staged.json` | 卸下来放在一边的代码不查 |
+| 1225-drop-deepseek-D1 | `apps/desktop-host/package.json` | 桌面宿主不再依赖内置 DeepSeek agent 的适配包 |
+| 1225-drop-deepseek-D1 | `apps/desktop/scripts/prepare-package-set.ts` | 打包清单去掉内置 DeepSeek agent 的适配包 |
+| 1225-drop-deepseek-D1 | `scripts/verify-package-readme-model-experience.ts` | 检查名单去掉内置 DeepSeek agent 的适配包 |
+| 1225-drop-deepseek-D1 | `tsconfig.base.json` | 去掉内置 DeepSeek agent 适配包的源码路径 |
+| 1225-drop-deepseek-D1 | `tsconfig.host.json` | 去掉内置 DeepSeek agent 适配包的引用 |
 | 1225-roles-D3 | `packages/preset/agent-preset-registry/src/display.ts` | “开发者工具关着时不列 PTC、极简”的判断搬到公共显示层，设置里的工作方式也用它 |
 | 1225-roles-D3 | `packages/client/ui-agent-preset/src/client/settings-store.ts` | 那条判断改从公共显示层转出，用它的几处不变 |
 | 1224-catalog-D1 | `scripts/gen-config-catalog.ts` | 配置目录跳过没有入口的 OA 包；外观服务登记归哪份说明；接口目录跟上现在的服务 |
@@ -4038,6 +4045,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1225-drop-deepseek-D1 | `pnpm-lock.yaml` | 去掉内置 DeepSeek agent 适配包和它带来的依赖 |
 | 1225-usage-D3 | `docs/config-catalog.md` | 并入主线后重新生成 |
 | 1225-usage-D3 | `docs/config-catalog.zh.md` | 并入主线后重新生成 |
 | 1225-usage-D2 | `docs/config-catalog.md` | 重新生成：用量记账的新包 |

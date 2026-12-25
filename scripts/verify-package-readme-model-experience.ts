@@ -189,7 +189,6 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/oa/identity': { kind: 'indirect', reason: 'The launcher supplies channel metadata consumed by the model request adapter.' },
   'packages/oa/agent-contracts': { kind: 'none', reason: 'Agent protocol types. No runtime code, model input or Session events.' },
   'packages/oa/agent-directory': { kind: 'none', reason: 'Session routing and indexing add no model input.' },
-  'packages/oa/agent-directory-builtin': { kind: 'none', reason: 'The provider manages built-in Sessions without constructing model requests.' },
   'packages/oa/agent-claude': { kind: 'none', reason: 'The module describes Claude Code to the Paseo adapter without adding model instructions.' },
   'packages/oa/agent-codex': { kind: 'none', reason: 'The module describes Codex to the Paseo adapter without adding model instructions.' },
   'packages/oa/agent-directory-paseo': { kind: 'none', reason: 'The provider transports user input without adding model instructions.' },
