@@ -65,8 +65,6 @@ export function HandoverStrip(props: Props): ReactNode {
   const t = useWords()
   const { phase, icon, tasks, stricterMode, waiting, canTakeBack } = handover
   const stay = useCallback(() => { model.cancelSwitch() }, [model])
-  // The conversation itself says so from here on.
-  if (phase === 'leaving') return null
   if (phase === 'failed') return <Failed {...props} />
   const isWaiting = waiting !== undefined
   const lost = [

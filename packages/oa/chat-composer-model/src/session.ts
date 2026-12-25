@@ -1,7 +1,7 @@
 /** State shared by all mounted occurrences of one retained conversation. */
 import { errorMessage } from '@deepseek-ai/dsh-error'
 import { COMPOSER_KEYS, hintOf } from './behavior.ts'
-import { chosenOf, type Cli, type Recall, resolvePath, usable } from './catalog.ts'
+import { chosenOf, type Cli, type Recall, resolvePath, usable, withModel } from './catalog.ts'
 import { UNSETTLED, type Finding, type Hold } from './hold.ts'
 import { handoverNote, isHandover, permittedRoute, roster, type Browse } from './picker.ts'
 import { contextOf, locationOf, STARTERS, type Meter, type Places } from './projections.ts'
@@ -102,7 +102,8 @@ export class ComposerSession {
     const { move } = this.source.read()
     if (move?.phase !== 'chosen' || move.to.modeId !== undefined) return
     const { browse } = this.read()
-    const route = permittedRoute(move.to, browse)
+    const { model } = resolvePath(browse.clis, move.to)
+    const route = permittedRoute(withModel(move.to, model), browse)
     this.source.plan?.(route?.modeId === undefined ? undefined : route)
   }
 

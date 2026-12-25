@@ -19,13 +19,14 @@ const entry = entryOf(['fork'], { agentId: own.id })
 
 type DrawnProps = Pick<
   EndingActionsProps,
-  'sessionId' | 'seq' | 'code' | 'act' | 't' | 'useProjection' | 'useEntries' | 'useAgents' | 'useBlock' | 'formerOf'
+  'sessionId' | 'seq' | 'code' | 'act' | 't' | 'useProjection' | 'useEntries' | 'useAgents' | 'useBlock' | 'useMoves' | 'formerOf'
 >
 
 function drawn(
   code: string | undefined,
   {
     agents = [own, other], ending = null as number | null, sessionId = session, isBlocked = false, former = undefined as string | undefined,
+    isLeaving = false,
   } = {},
 ) {
   const act = vi.fn<EndingActionsProps['act']>(() => Promise.resolve())
@@ -33,6 +34,7 @@ function drawn(
     sessionId, seq: 7, code, act, formerOf: () => former, t: key => key,
     useProjection: (key: string) => key === 'conversationContinuation' ? ending : undefined,
     useEntries: select => select(new Map([[session, entry]])),
+    useMoves: select => select(new Map(isLeaving ? [[sessionId, { to: { agentId: other.id, supplierId: 'own', modelId: 'm' }, phase: 'chosen' }]] : []) as never),
     useAgents: select => select(agents), useBlock: select => select(isBlocked ? { reason: 'not signed in' } : undefined),
   }
   render(<EndingActions {...props as EndingActionsProps} />)
@@ -69,4 +71,7 @@ it('goes back to the one before where the one that took over has nothing left', 
   expect(screen.getAllByRole('button').map(({ textContent }) => textContent)).toEqual(['ending.again', 'ending.back'])
   fireEvent.click(screen.getByRole('button', { name: 'ending.back' }))
   await waitFor(() => { expect(act).toHaveBeenCalledExactlyOnceWith(session, 'back') })
+  cleanup()
+  drawn('usage-limit', { former: 'Claude', isLeaving: true })
+  expect(screen.queryByRole('button')).toBeNull()
 })

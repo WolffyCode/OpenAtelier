@@ -253,9 +253,15 @@ function codex() {
 
 if (name === 'reclaude') {
   // It goes by the organization it is named alone, and gives Claude Code the folder of that one.
+  const folderOf = organization => join(homedir(), '.rec', 'claude', 'accounts', `org-${organization}`, 'config')
+  if (args.join(' ') === 'status --check --json') {
+    const accounts = readdirSync(join(homedir(), '.rec', 'claude', 'accounts')).map(folder => folder.slice('org-'.length))
+    console.log(JSON.stringify({ claude: { bindings: accounts.map(organization => ({ org_id: organization, device_id: 'none' })) } }))
+    process.exit(0)
+  }
   const [option, code, word, ...rest] = args
   if (option !== '--org' || word !== 'cli') process.exit(1)
-  process.env.CLAUDE_CONFIG_DIR = join(homedir(), '.rec', 'claude', 'accounts', `org-${code}`, 'config')
+  process.env.CLAUDE_CONFIG_DIR = folderOf(code)
   args = rest
 }
 if (name === 'codex') codex()

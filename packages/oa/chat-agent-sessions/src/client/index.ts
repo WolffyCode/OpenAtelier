@@ -281,7 +281,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     scope.slots.inject('conversation.chat.turn-error.actions', () => scope.slots.register({
       name: 'conversation.chat.turn-error.actions', id: 'agent-ending', order: 0, locale: NS,
       inject: (sessionId: SessionId): EndingActionsInjected => ({
-        hooks: { entries: sessions.entries, agents, block: scope.conversation.blocks.storeFor(sessionId) }, act: helpAfter,
+        hooks: {
+          entries: sessions.entries, agents, block: scope.conversation.blocks.storeFor(sessionId), moves: sessions.moves.current,
+        },
+        act: helpAfter,
         formerOf: entry => sessions.formerOf(entry)?.name,
       }),
     }, EndingActions))

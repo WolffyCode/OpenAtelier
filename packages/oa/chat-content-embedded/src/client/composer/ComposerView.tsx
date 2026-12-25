@@ -66,6 +66,8 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
   const placeholder = key && !bar.locked ? t(key) : bar.draft.placeholderText
   const failure = snapshot?.error
   const handover = snapshot?.handover ?? undefined
+  // While the menu is open, its foot says who goes on.
+  const strip = snapshot?.picker == null && handover?.phase !== 'leaving' ? handover : undefined
   const taker = handover === undefined ? '' : takerName(handover, t)
   // Another card may have brought the agent back meanwhile, and then this card's failed try says nothing any more.
   const isStillAway = failure?.kind === 'refresh' && snapshot?.clis.some(({ problem }) => problem !== undefined) === true
@@ -79,8 +81,8 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
     >
       {bar.notice && <Notice key={bar.notice.seq} notice={bar.notice} dismiss={bar.dismissNotice} />}
       {snapshot?.phase === 'draft' && <Greeting />}
-      <div className={css.tray} data-filled={snapshot?.phase === 'draft' || (handover !== undefined && handover.phase !== 'leaving') ? '' : undefined}>
-        {handover && model && <HandoverStrip handover={handover} model={model} takeStep={host.takeStep} />}
+      <div className={css.tray} data-filled={snapshot?.phase === 'draft' || strip !== undefined ? '' : undefined}>
+        {strip && model && <HandoverStrip handover={strip} model={model} takeStep={host.takeStep} />}
         {snapshot?.phase === 'draft' && model && <LocationStrip model={model} host={host} location={snapshot.location} workspace={bar.workspace} />}
         <div ref={bar.cardRef} className={css.surface} tabIndex={-1} data-composer-card="" data-session-drop-instance={host.instance}
           data-typing-elsewhere={bar.typingElsewhere ? '' : undefined}

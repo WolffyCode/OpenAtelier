@@ -18,8 +18,8 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import { RemoteError, remoteErrorOf, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type {
-  AgentEntry, AgentId, AgentInputs, Capability, CommandsQuery, Destination, HostId, ItemId, MessageId, Pending, QueuedMessage, Row, Seat,
-  SessionEntry, SessionRef, Task, TurnUsage,
+  AgentEntry, AgentId, AgentInputs, Capability, CommandsQuery, ConfigOption, Destination, HostId, ItemId, MessageId, Pending,
+  QueuedMessage, Row, Seat, SessionEntry, SessionRef, Task, TurnUsage,
 } from '@openatelier/agent-contracts/public'
 import { toOaSessionId, toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { AgentCommands, type Speaker } from './directory/commands.ts'
@@ -648,15 +648,24 @@ export class AgentSessions implements SessionSource {
     }
     const before = modelOf()
     const last = this.history.prompts.getSnapshot().get(session)?.at(-1)
-    const chosen = before?.options.find(({ value }) => value === choice.modelId)
-    const isAnother = chosen !== undefined && chosen.value !== before?.currentValue
-    const unmark = isAnother && last !== undefined
-      ? this.marks.add(session, { kind: 'model', after: last.id, model: chosen.name }) : undefined
+    const name = this.changedName(session, choice, before)
+    const unmark = name === undefined || last === undefined ? undefined : this.marks.add(session, { kind: 'model', after: last.id, model: name })
     try {
       await this.states.configure(session, choice)
     } finally {
       if (modelOf()?.currentValue !== choice.modelId) unmark?.()
     }
+  }
+
+  /** What a conversation goes on with from here: another model, or the same one on another connection. */
+  private changedName(
+    session: SessionId, { agentId, supplierId, modelId }: AgentChoice, before: Extract<ConfigOption, { type: 'select' }> | undefined,
+  ): string | undefined {
+    if (modelId !== undefined && modelId !== before?.currentValue) {
+      return before?.options.find(({ value }) => value === modelId)?.name ?? modelName(this.agentOf(agentId), modelId)
+    }
+    const isOnAnother = supplierId !== undefined && supplierId !== this.entries.getSnapshot().get(session)?.supplierId
+    return isOnAnother ? this.nameOf(agentId, { agentId, supplierId }) : undefined
   }
 
   /** The line below the first message of a conversation that goes on from another one. */

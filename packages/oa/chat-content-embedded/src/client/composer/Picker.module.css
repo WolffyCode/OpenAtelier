@@ -82,11 +82,12 @@
   .row { padding: 0 4px; gap: 4px; font-size: calc(11.5px + var(--oa-shell-font-delta)); }
   /* Four columns side by side leave no room for the names, so the last one lies below the others. */
   .grid > [data-column=strength] { grid-column: 1 / -1; padding-top: 4px; border-top: 1px solid var(--v-wash-2); }
-  .grid > [data-column=strength] .title { display: none; }
+  .grid > [data-column=strength] .title, .grid > [data-column=strength]:has(.list:empty) { display: none; }
   .grid > [data-column=strength] .list { display: flex; }
   .grid > [data-column=strength] .item { flex: 1 1 auto; margin: 0; }
   .grid > [data-column=strength] .name { text-align: center; }
   .footer { padding-left: 11px; }
+  .more { padding: 0 11px; }
 }
 @container (max-width: 300px) {
   .segment .name, .segment > svg { display: none; }

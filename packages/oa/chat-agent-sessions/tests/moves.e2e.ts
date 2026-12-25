@@ -26,6 +26,7 @@ interface Note {
   readonly kind: string
   readonly name: string
   readonly text: string
+  readonly images: number
 }
 
 const models = [{ id: 'opus', label: 'Opus 5.6' }, { id: 'sonnet', label: 'Sonnet 5.6' }]
@@ -34,6 +35,7 @@ const models = [{ id: 'opus', label: 'Opus 5.6' }, { id: 'sonnet', label: 'Sonne
 function cardOf(page: Page, card: Locator) {
   const input = card.locator(editor)
   const strip = card.locator('[data-oa-handover]')
+  const images = card.getByRole('button', { name: /shot\.png/u }).first()
   const type = async (text: string) => {
     await input.click()
     await page.keyboard.insertText(text)
@@ -46,6 +48,16 @@ function cardOf(page: Page, card: Locator) {
   const say = async (text: string) => {
     await type(text)
     await page.keyboard.press('Enter')
+  }
+  const pasteImage = async () => {
+    const data = (await page.screenshot({ clip: { x: 0, y: 0, width: 80, height: 60 } })).toString('base64')
+    await input.click()
+    await input.evaluate((element, bytes) => {
+      const transfer = new DataTransfer()
+      transfer.items.add(new File([Uint8Array.from(atob(bytes), character => character.charCodeAt(0))], 'shot.png', { type: 'image/png' }))
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }))
+    }, data)
+    await images.waitFor()
   }
   const settled = () => card.locator('[data-phase=idle]').waitFor({ timeout: DAEMON_MS })
   const press = (name: string) => card.getByRole('button', { name, exact: true }).click()
@@ -81,7 +93,7 @@ function cardOf(page: Page, card: Locator) {
     await resizeCard(page, card, sizes[0])
     await reopen?.()
   }
-  return { card, input, strip, openPicker, type, pick, say, settled, press, shoot, checkFit }
+  return { card, input, strip, images, pasteImage, openPicker, type, pick, say, settled, press, shoot, checkFit }
 }
 
 /** A window in the language of the drafts, with a new conversation. */
@@ -99,15 +111,19 @@ async function openWindow() {
       chmodSync(path, 0o755)
     }
     env.PATH = [bin, env.PATH].join(delimiter)
-    const organization = (id: string, label: string) => {
-      const directory = join('.rec', 'claude', 'accounts', `org-${id}`, 'config')
-      mkdirSync(join(home, directory), { recursive: true })
-      return { id, label, organization: id, directory: `~/${directory}`, models }
+    // Where the settings say it is, and where the command has it, which is only found out by asking it.
+    const organization = (id: string, label: string, written = id) => {
+      const [directory] = [written, id].map((name) => {
+        const place = join('.rec', 'claude', 'accounts', `org-${name}`, 'config')
+        mkdirSync(join(home, place), { recursive: true })
+        return `~/${place}`
+      })
+      return { id, label, organization: id, directory, models }
     }
     const relay = { id: 'glm', label: 'GLM', baseUrl: 'http://127.0.0.1:9', models: [{ id: 'glm-5.4', label: 'GLM 5.4' }] }
     plugins.push(
-      { id: 'oa-agent-claude', config: { suppliers: [relay] } },
-      { id: 'oa-agent-reclaude', config: { suppliers: [organization('kun', 'kun'), organization('rent', '租用')], defaultSupplier: 'kun' } },
+      { id: 'oa-agent-claude', config: { suppliers: [relay], official: { enabled: true } } },
+      { id: 'oa-agent-reclaude', config: { suppliers: [organization('kun', 'kun'), organization('rent', '租用', 'rent-before')], defaultSupplier: 'kun' } },
     )
     return []
   })
@@ -153,6 +169,8 @@ it('goes on with another CLI with the next message, and back, telling who answer
   expect(await card.locator('[data-oa-author]').count()).toBe(0)
   await pick('Codex')
   await card.getByText('发下一条时换成 Codex，只带最近的对话，图片和思考不带').waitFor()
+  // Said in one place at a time.
+  expect(await strip.count()).toBe(0)
   await shoot('swpick', openPicker)
   await page.keyboard.press('Escape')
   // Changed their mind: nothing happens.
@@ -254,17 +272,19 @@ it('waits for the turn that runs, and gives the message to the other CLI once', 
 })
 
 it('stays where it was with everything back in the composer when the other one does not start or nobody is signed in', { timeout: TEST_MS }, async () => {
-  const { start, takersOf, set } = await openWindow()
-  const { page, card, input, strip, say, pick, settled, press, shoot } = await start()
+  const { start, takersOf, messages, set } = await openWindow()
+  const { page, card, input, strip, images, pasteImage, say, pick, settled, press, shoot } = await start()
   await say(`${first}\nLEAVE 2`)
   await settled()
-  set('.codex', 'broken', true)
   await pick('Codex')
   await page.keyboard.press('Escape')
   await strip.getByText('后台那 2 件不再管').waitFor({ timeout: DAEMON_MS })
   await shoot('swbg')
+  set('.codex', 'broken', true)
+  await pasteImage()
   await say(next)
   await strip.getByText('没换成，Codex 打不开').waitFor({ timeout: DAEMON_MS })
+  await images.waitFor()
   expect(await input.innerText()).toBe(next)
   expect(await card.locator('[data-model-picker]').getAttribute('aria-label')).toContain('Claude')
   await shoot('swfail2')
@@ -276,6 +296,7 @@ it('stays where it was with everything back in the composer when the other one d
   await card.getByText('Codex 从这里接手').waitFor({ timeout: DAEMON_MS })
   await settled()
   expect(takersOf(next)).toEqual(['codex'])
+  expect(messages().at(-1)?.images).toBe(1)
   // Nobody is signed in to the one before any more, which shows as soon as it is looked at again.
   set('.claude', 'signed-out', true)
   await pick('Claude')
@@ -338,4 +359,40 @@ it('changes at once to a connection that knows the conversation, and hands it ov
   await reclaude.settled()
   expect(takersOf(next)).toEqual(['reclaude'])
   await reclaude.shoot('swfromd')
+})
+
+it('forgets the choice with the last card of the conversation, and shows it in every card there is', { timeout: TEST_MS }, async () => {
+  const { start, takersOf } = await openWindow()
+  const { page, id, card, strip, say, pick, settled } = await start()
+  await say(first)
+  await settled()
+  const session = (await page.evaluate<[string, string][]>('window.__OA_PROBE__.sessions()'))[0]?.[1] ?? ''
+  const openAgain = async () => {
+    const known = await page.locator(cards).count()
+    expect(await page.evaluate(which => window.__OA_PROBE__.openAgain(which), session)).toBe('opened')
+    await expect.poll(() => page.locator(cards).count()).toBe(known + 1)
+    const ids = await page.locator(cards).evaluateAll(list => list.map(one => one.getAttribute('data-oa-card') ?? ''))
+    return ids
+  }
+  const other = (await openAgain()).find(one => one !== id) ?? ''
+  const second = cardOf(page, page.locator(`[data-oa-card="${other}"]`))
+  await pick('Codex')
+  await page.keyboard.press('Escape')
+  await strip.waitFor()
+  await second.strip.getByText('下一条起由 Codex 接手').waitFor()
+  await second.press('不换了')
+  await strip.waitFor({ state: 'detached' })
+  await pick('Codex')
+  await page.keyboard.press('Escape')
+  await strip.waitFor()
+  for (const one of [card, second.card]) {
+    await one.getByRole('button', { name: '关闭卡片' }).click()
+    await one.waitFor({ state: 'detached' })
+  }
+  const [last = ''] = await openAgain()
+  const third = cardOf(page, page.locator(`[data-oa-card="${last}"]`))
+  await third.card.locator('[data-phase=idle]').waitFor({ timeout: DAEMON_MS })
+  expect(await third.strip.count()).toBe(0)
+  await third.say(next)
+  await expect.poll(() => takersOf(next), { timeout: DAEMON_MS }).toEqual(['claude'])
 })
