@@ -4031,6 +4031,10 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1225-usage-D3 | `docs/config-catalog.md` | 并入主线后重新生成 |
+| 1225-usage-D3 | `docs/config-catalog.zh.md` | 并入主线后重新生成 |
+| 1225-usage-D2 | `docs/config-catalog.md` | 重新生成：用量记账的新包 |
+| 1225-usage-D2 | `docs/config-catalog.zh.md` | 重新生成：用量记账的新包 |
 | 1225-roles-D5 | `pnpm-lock.yaml` | agent 预设的后台用工作区登记表和“没放进项目”的判断 |
 | 1225-roles-D4 | `docs/config-catalog.md` | 重新生成：agent 角色页的包多了后台那一半 |
 | 1225-roles-D4 | `docs/config-catalog.zh.md` | 重新生成：agent 角色页的包多了后台那一半 |
@@ -4054,6 +4058,11 @@
 | 1224-about-D4 | `pnpm-lock.yaml` | 新包 @openatelier/settings-about 进锁文件 |
 | 1224-keys-D3 | `pnpm-lock.yaml` | 新包 @openatelier/settings-shortcuts 进锁文件 |
 | 1224-settings-D3 | `pnpm-lock.yaml` | 设置包用主机包、搜索索引和错误类型，不再用底座的通用设置包 |
+| 1225-usage-D1 | `apps/desktop-host/package.json` | 桌面宿主依赖用量记账的新包 |
+| 1225-usage-D1 | `pnpm-lock.yaml` | 用量记账的新包，和内置 DeepSeek 包读会话日志用到的依赖 |
+| 1225-usage-D1 | `scripts/verify-package-readme-model-experience.ts` | 用量记账的包不碰模型输入 |
+| 1225-usage-D1 | `tsconfig.base.json` | 加新包 `@openatelier/settings-usage` 的源码路径 |
+| 1225-usage-D1 | `tsconfig.host.json` | 引新包 `packages/oa/settings-usage` |
 | 1225-roles-D1 | `apps/desktop-host/package.json` | 桌面宿主依赖 agent 角色页的新包 |
 | 1225-roles-D1 | `pnpm-lock.yaml` | agent 角色页的新包 |
 | 1225-roles-D1 | `scripts/gen-cordis-catalog.ts` | agent 角色的远程服务归哪份说明 |

@@ -14,7 +14,7 @@ import type {
 } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
-  AgentProvider, AgentReport, EmbeddedClaim, Mutation, NativeOrigin, NativeRef, ProviderKey, ProviderRegistry,
+  AgentProvider, AgentReport, CallBatch, EmbeddedClaim, Mutation, NativeOrigin, NativeRef, ProviderKey, ProviderRegistry,
   SessionChannel,
 } from '@openatelier/agent-contracts/host'
 import { applyFrame, type Registration, present } from './bindings.ts'
@@ -402,6 +402,12 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     const route = this.route(ref, action)
     if (!route.provider.channel || route.provider.presentation === 'embedded') throw failure('unsupported')
     return { ...route, channel: route.provider.channel }
+  }
+
+  /** The model calls of a Session since a mark. An agent that keeps no records of them has none. */
+  async *calls(ref: SessionRef, mark: string | undefined, signal: AbortSignal): AsyncIterable<CallBatch> {
+    const { binding, provider, signal: lifetime } = this.route(ref)
+    if (provider.calls) yield* provider.calls(binding.native, mark, AbortSignal.any([signal, lifetime]))
   }
 
   async resolve(ref: SessionRef, signal: AbortSignal) {

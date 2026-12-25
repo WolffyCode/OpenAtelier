@@ -11,6 +11,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import z from '@deepseek-ai/schemastery'
 import type { AgentProvider, HostSource, InstanceId, ProviderRegistry } from '@openatelier/agent-contracts/host'
 import { BuiltinActions } from './actions.ts'
+import { builtinCalls } from './calls.ts'
 import { describeBuiltin, keepDefault, type BuiltinHostServices, type OfferedProvider } from './catalog.ts'
 import { builtinKey, deepSeekId } from './identity.ts'
 import { BuiltinSessionSource } from './sessions.ts'
@@ -19,7 +20,7 @@ import { BuiltinSessionSource } from './sessions.ts'
 export const name = 'oaBuiltinDeepSeek'
 /** The optional reading service is looked up at the time of each operation. */
 export const inject = ['oaHostSource', 'oaProviderRegistry', 'llm', 'agentDefaultModel',
-  'permissionPresets', 'sessionController', 'workspaceController', 'workspaceRegistry']
+  'permissionPresets', 'sessionController', 'sessionPersistence', 'workspaceController', 'workspaceRegistry']
 
 /** How the model providers are offered. The providers themselves are configured where they run. */
 export interface Config {
@@ -93,6 +94,7 @@ export function apply(ctx: BuiltinHostServices & { oaHostSource: HostSource; oaP
       }
     },
     refresh() { refresh(); return Promise.resolve() },
+    calls: (native, mark, signal) => builtinCalls(ctx, native, mark, signal),
     async *sessions(signal) {
       signal.throwIfAborted()
       const lifetime = new AbortController()

@@ -1,6 +1,6 @@
 /** What the daemon does not know about one command-line agent. Everything else here works for all of them alike. */
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { ProviderKey } from '@openatelier/agent-contracts/host'
+import type { CallBatch, ProviderKey } from '@openatelier/agent-contracts/host'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type {
   AgentEntry, AgentId, AgentInputs, Command, ConfigOption, DecisionOption, Detail, ImportableSession,
@@ -55,6 +55,15 @@ export type SearchScope = Pick<Extract<Detail, { kind: 'search' }>, 'path' | 'gl
 
 /** A Session of the agent's own as the agent keeps it. `key` is its id there. */
 export type KeptSession = Pick<ImportableSession, 'key' | 'title' | 'cwd' | 'updatedAt'>
+
+/** Where an agent keeps what it recorded of a Session. */
+export interface SessionRecords {
+  /** The agent's own ids of it: the one it goes on under, and those it left behind when it went back. */
+  readonly keys: readonly string[]
+  /** The variables that say where the files are, empty for the agent's own directory. */
+  readonly places: Readonly<Record<string, string>>
+  readonly updatedAt: number
+}
 
 /** A command as an agent reports it. */
 export type ReportedCommand = SlashCommand
@@ -221,6 +230,11 @@ export interface PaseoAgent {
   keptSessions?(
     supplierId: SupplierId, query: { readonly cwd?: string | undefined; readonly limit: number },
   ): Promise<readonly KeptSession[]>
+  /**
+   * The model calls of a Session, those of its subagents included, from the agent's own files. Only numbers, times, ids and
+   * the names of models may be taken from them. Absent when it keeps none.
+   */
+  callsOf?(session: SessionRecords, mark: string | undefined, signal: AbortSignal): AsyncIterable<CallBatch>
   /** Set when the daemon knows how much of the allowances of its account is used. */
   readonly reportsLimits?: true
   /** Set when it can work in further directories, through `launchArguments`. */
