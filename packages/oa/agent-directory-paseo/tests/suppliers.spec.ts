@@ -208,14 +208,14 @@ test('a Session is not gone on with once its connection keeps its Sessions in an
   const [relay] = agent.suppliers
   const kept = { 'oa.supplierId': 'relay', 'oa.places': { AGENT_HOME: '/accounts/7' } }
   const keeping = (places?: Record<string, string>): PaseoAgent => ({ ...agent, suppliers: [{ ...relay!, ...(places ? { places } : {}) }] })
-  assert.equal(connectionOf(keeping({ AGENT_HOME: '/accounts/7' }), { metadata: kept })?.id, relayId)
+  assert.equal(connectionOf(keeping({ AGENT_HOME: '/accounts/7' }), { provider: 'scripted', metadata: kept })?.id, relayId)
   for (const places of [{ AGENT_HOME: '/accounts/8' }, undefined]) {
-    assert.throws(() => connectionOf(keeping(places), { metadata: kept }), (error: unknown) => (
+    assert.throws(() => connectionOf(keeping(places), { provider: 'scripted', metadata: kept }), (error: unknown) => (
       error instanceof ProviderFailure && error.code === 'unsupported' && /another directory/u.test(error.reason ?? '') && !error.reason?.includes('/accounts')
     ))
   }
   // One from before this was remembered goes on.
-  assert.equal(connectionOf(keeping({ AGENT_HOME: '/accounts/8' }), { metadata: { 'oa.supplierId': 'relay' } })?.id, relayId)
+  assert.equal(connectionOf(keeping({ AGENT_HOME: '/accounts/8' }), { provider: 'scripted', metadata: { 'oa.supplierId': 'relay' } })?.id, relayId)
 })
 
 test('the line that signs in reaches the very account a connection runs on, and is left out where that is not certain', () => {
@@ -252,7 +252,7 @@ test('the line that signs in reaches the very account a connection runs on, and 
 test('a Session goes on only where its connection keeps its Sessions now', () => {
   const place = { environment: () => Promise.resolve({}), places: { HOME_OF: '/other' } }
   const agent = { suppliers: [], place } as never as Parameters<typeof connectionOf>[0]
-  const at = (places?: Record<string, string>) => ({ metadata: places === undefined ? {} : { 'oa.places': places } })
+  const at = (places?: Record<string, string>) => ({ provider: 'scripted', metadata: places === undefined ? {} : { 'oa.places': places } })
   assert.equal(connectionOf(agent, at({ HOME_OF: '/other' })), undefined)
   assert.throws(() => connectionOf(agent, at()), /keeps its Sessions elsewhere/u)
   assert.throws(() => connectionOf({ suppliers: [] } as never, at({ HOME_OF: '/other' })), /keeps its Sessions elsewhere/u)

@@ -285,7 +285,8 @@ export function conversationItem(item: Item, rowId: string, context: RowContext)
       }
     case 'provider_switch': {
       const move = context.moves?.get(item.fromSessionId ?? '')
-      return { kind: 'update', update: { sessionUpdate: 'agent_change', ...move, isShortened: item.context.truncated } }
+      const { includedItems: itemCount, truncated: isShortened } = item.context
+      return { kind: 'update', update: { sessionUpdate: 'agent_change', ...move, itemCount, isShortened } }
     }
     case 'notification':
       return { kind: 'update', update: { sessionUpdate: 'notice', severity: item.level, title: item.message } }

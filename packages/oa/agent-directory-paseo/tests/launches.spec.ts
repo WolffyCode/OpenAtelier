@@ -176,8 +176,8 @@ test('a request that hands a Session over twice renews it with one timer, which 
   onTestFinished(() => { vi.useRealTimers() })
   const guard = new Guard(lease, signal)
   // As when a restart failed and the Session is put back as it was.
-  await launches.prepare(guard, { cwd: '/work', metadata })
-  await launches.prepare(guard, { cwd: '/work', metadata })
+  await launches.prepare(guard, { provider: 'scripted', cwd: '/work', metadata })
+  await launches.prepare(guard, { provider: 'scripted', cwd: '/work', metadata })
   await vi.advanceTimersByTimeAsync(10_000)
   assert.equal(renewals(), 1)
   await guard.end(() => {})

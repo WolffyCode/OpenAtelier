@@ -953,6 +953,7 @@ export type PublicUpdate = {
     sessionUpdate: 'agent_change';
     from?: Seat;
     to?: Seat;
+    itemCount: number;
     isShortened: boolean;
 } | ({
     sessionUpdate: 'notice';

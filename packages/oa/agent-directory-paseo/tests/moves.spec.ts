@@ -8,8 +8,9 @@ import { type PaseoAgent, providerKey } from '../src/agent.ts'
 import type { AgentSnapshot } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { PaseoOptions } from '../src/options.ts'
+import { conversationItem } from '../src/rows.ts'
 import { nativeSession, PaseoSessions } from '../src/sessions.ts'
-import { currentKeys, endedSegments, moving, reconnected, segmentsOf } from '../src/standing.ts'
+import { currentKeys, endedSegments, movesOf, moving, reconnected, segmentsOf } from '../src/standing.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, noLaunches, providerSnapshot, scripted } from './fake-paseo.ts'
 
 const instance = brandString<InstanceId>('installation-1')
@@ -32,18 +33,12 @@ function setup() {
     metadata: { 'oa.sessionId': 'oa-1', 'oa.left.before': true, 'oa.goal': 'finish', 'oa.launch': { personaId: 'reviewer' } },
   })
   paseo.state.agents = [agent]
-  const switched = vi.fn<typeof paseo.client.switchAgentProvider>(async (_id, { provider, text, messageId: id }) => {
-    agent.provider = provider
-    agent.persistence = { provider, sessionId: 'second' }
-    paseo.state.turns.set(agent.id, [{ item: { type: 'user_message', text, messageId: id } }])
-  })
-  Object.assign(paseo.client, { switchAgentProvider: switched })
   const report = vi.fn()
   const options = new PaseoOptions(runtime, instance, other, noLaunches)
   const sessions = new PaseoSessions(runtime, instance, other, options, {
     launches: noLaunches, report, recheck: () => {}, claims: new Map(),
   })
-  return { ...paseo, agent, switched, report, sessions }
+  return { ...paseo, agent, switched: paseo.calls.switchAgentProvider, report, sessions }
 }
 
 /** The daemon answered that it did not do it, as the official client tells it. */
@@ -60,7 +55,7 @@ test('the message goes with the move, with its images, and what the other agent 
   const { receipt, session } = await sessions.moveHere(native, words(image), move, messageId, signal)
   assert.deepEqual([receipt.status, receipt.messageId, session.agentId], ['accepted', messageId, other.id])
   assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
-  const [[id, asked]] = switched.mock.calls as [Parameters<typeof switched>]
+  const [id, asked] = switched.mock.calls[0]!
   assert.partialDeepStrictEqual(asked, { provider: 'other', model: 'sonnet', modeId: 'default', text: 'go on', messageId })
   assert.deepEqual([id, asked.images], [agent.id, [{ data: image.data, mimeType: image.mimeType }]])
   // Known before the process of the other agent starts, which finds its connection by it.
@@ -68,7 +63,7 @@ test('the message goes with the move, with its images, and what the other agent 
   assert.equal(agent.metadata?.['oa.goal'], undefined)
   assert.ok(!('personaId' in (agent.metadata?.['oa.launch'] as object)))
   assert.deepEqual(endedSegments(agent).map(({ agentId, keys }) => [agentId, keys]), [[scripted.id, ['first', 'before']]])
-  assert.deepEqual(currentKeys(agent), ['second'])
+  assert.deepEqual(currentKeys(agent), ['other-session'])
   assert.equal(report.mock.calls.length, 0)
 })
 
@@ -99,6 +94,18 @@ test('one that failed after the move is told by whether the message arrived', as
     throw refusal('lost the answer')
   })
   assert.equal((await sessions.moveHere(native, words(), move, next, signal)).receipt.status, 'accepted')
+})
+
+test('the history tells who took over from whom, and how much it was given', async () => {
+  const { sessions, agent } = run
+  await sessions.moveHere(native, words(), move, messageId, signal)
+  const context = { includedItems: 12, truncated: true, charCount: 10, budgetChars: 10 }
+  const item = { type: 'provider_switch', fromProvider: 'scripted', toProvider: 'other', fromSessionId: 'first', context } as const
+  const moves = movesOf(other, agent)
+  assert.deepEqual(conversationItem(item, 'row', { ...scripted, isOwnAccount: true, notes: new Map(), moves }), { kind: 'update', update: {
+    sessionUpdate: 'agent_change', from: { agentId: scripted.id, supplierId: official, modelId: 'opus' },
+    to: { agentId: other.id, supplierId: official }, itemCount: 12, isShortened: true,
+  } })
 })
 
 test('without an answer nobody says that it did not move, and no other message goes meanwhile', async () => {

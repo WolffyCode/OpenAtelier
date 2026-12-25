@@ -301,6 +301,13 @@ export function fakePaseo() {
       return state.background
     }),
     stopAgentBackgroundWork: vi.fn(async (_agentId: string, _item: BackgroundItem) => {}),
+    // The other agent goes on in a Session of its own, whose first turn begins with the message.
+    switchAgentProvider: vi.fn(async (agentId: string, options: Parameters<PaseoClient['switchAgentProvider']>[1]) => {
+      const { provider, model, modeId, text, messageId } = options
+      const persistence = { provider, sessionId: `${provider}-session` }
+      change(agentId, { provider, model, currentModeId: modeId, persistence, status: 'running' })
+      state.turns.set(agentId, [{ item: { type: 'user_message', text, messageId } }])
+    }),
     listAgentQueue: vi.fn(async (_agentId: string) => ({ items: state.queue.items, held: state.queue.held })),
     rewindAgent: vi.fn(async (_agentId: string, _messageId: string, _mode: 'conversation' | 'files' | 'both'): Promise<unknown> => ({})),
     buildAgentForkContext: vi.fn(async (_agentId: string, _options: { boundaryCursor?: { epoch: string; seq: number } }) => ({

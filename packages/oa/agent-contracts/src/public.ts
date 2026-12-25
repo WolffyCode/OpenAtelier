@@ -811,9 +811,9 @@ export type PublicUpdate =
   | { sessionUpdate: 'model_retry'; attempt?: number; limit?: number; retryAt?: number; reason: string }
   /**
    * OpenAtelier's own: from here on another agent, or another connection, goes on with the conversation. Either side is absent
-   * where it is not known. `isShortened`: it was given only the latest part of what was said before.
+   * where it is not known. It was given `itemCount` of the entries before, as text; `isShortened` when older ones were left out.
    */
-  | { sessionUpdate: 'agent_change'; from?: Seat; to?: Seat; isShortened: boolean }
+  | { sessionUpdate: 'agent_change'; from?: Seat; to?: Seat; itemCount: number; isShortened: boolean }
   | ({ sessionUpdate: 'notice'; description?: string } & Pick<ACP.Notice, 'title'> & { severity: 'info' | 'warning' | 'error' })
 
 /** What one turn used, as far as the agent tells, in its own rounded figures such as `12.4K`. */
