@@ -23,6 +23,14 @@ export const resolutionBaseline = {
   reviewed: '2cc4f6581bc2f0a4434722f96b64c9793c6bb637',
 }
 
+/**
+ * 1224-models-D1 added two source paths to tsconfig.base.json without touching the ledger, and was merged into alpha-2.0
+ * before anyone ran this check on it. Its history is shared, so the commit stays as it is; the user agreed on 2026-12-24 to
+ * let this one through. Only the missing ledger change is forgiven: every other rule holds for it, and what it edits has to
+ * be in the ledger under its change already. A later commit that forgets the ledger is corrected before it is merged.
+ */
+const mergedWithoutLedger = '2e61a95ce189ba72e2ccccba45f6af1f857ecb6a'
+
 type Row = { id: string, path: string, section: string, line: string, lineNumber: number, copies?: string[] }
 type Edit = { path: string, status: string }
 
@@ -123,7 +131,11 @@ function matches(row: Row, edit: Edit) {
   return row.path === edit.path && edit.status !== 'D' && (row.section === '生成物') === generated.test(row.path)
 }
 
-function checkCommit(commit: string) {
+/**
+ * Check a commit of one parent by its subject, its files and its ledger rows.
+ * @param commit - the commit's full hash.
+ */
+export function checkCommit(commit: string): void {
   const message = git('show', '-s', '--format=%B', commit)
   const upstream = message.startsWith('dsh:')
   const changed = edits(`${commit}^`, commit)
@@ -136,12 +148,15 @@ function checkCommit(commit: string) {
   const fail = (reason: string) => { throw new Error(`${commit.slice(0, 10)} ${reason}`) }
   if (!upstream && touched[0]) fail(`expected dsh: for ${touched[0].path}`)
   if (upstream && changed.some(edit => product.test(edit.path) && edit.path !== ledger)) fail('mixed product and upstream edits')
-  if (upstream && (!touched.length || !changed.some(edit => edit.path === ledger))) fail('upstream edits require a ledger update')
+  const isForgiven = commit === mergedWithoutLedger
+  const hasLedger = changed.some(edit => edit.path === ledger)
+  if (upstream && (!touched.length || !hasLedger && !isForgiven)) fail('upstream edits require a ledger update')
   for (const row of [...added, ...removed]) {
     if (!ids.has(row.id) || (!upstream && row.section !== '生成物')) fail(`unexpected ledger change ${row.id} ${row.path}`)
   }
+  const recorded = isForgiven ? rows.filter(row => ids.has(row.id)) : [...added, ...removed]
   for (const edit of touched) {
-    if (![...added, ...removed].some(row => matches(row, edit) || (row.section !== moved && row.path === edit.path))) fail(`missing ledger change for ${edit.path}`)
+    if (!recorded.some(row => matches(row, edit) || (row.section !== moved && row.path === edit.path))) fail(`missing ledger change for ${edit.path}`)
   }
   for (const edit of changed.filter(edit => generated.test(edit.path))) {
     if (!rows.some(row => matches(row, edit) && ids.has(row.id))) fail(`unattributed generated file ${edit.path}`)

@@ -5,7 +5,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
-import { git, historyJoin } from './check-dsh-ledger.ts'
+import { checkCommit, git, historyJoin } from './check-dsh-ledger.ts'
 
 test('checks both cumulative changes and transient commits after the snapshot merge', () => {
   const folder = mkdtempSync(join(tmpdir(), 'oa-ledger-'))
@@ -187,4 +187,28 @@ test('checks both cumulative changes and transient commits after the snapshot me
   // Anything else merged in still has to be an upstream merge.
   mergeLines(merged, incoming, merged)
   assert.throws(() => verify(), /Unexpected merge/)
+})
+
+const forgiven = '2e61a95ce189ba72e2ccccba45f6af1f857ecb6a'
+
+test('lets the one commit through that was merged without its ledger change', () => {
+  assert.doesNotThrow(() => { checkCommit(forgiven) })
+})
+
+test('refuses the same edit without a ledger change in any other commit', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'oa-ledger-'))
+  const objects = resolve(git('rev-parse', '--git-common-dir'), 'objects')
+  const env = { ...process.env, GIT_ALTERNATE_OBJECT_DIRECTORIES: objects,
+    GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'test@example.org', GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'test@example.org' }
+  const run = (...args: string[]) => execFileSync('git', args, { cwd: folder, env, encoding: 'utf8' }).trim()
+  try {
+    run('init', '-q')
+    const again = run('commit-tree', `${forgiven}^{tree}`, '-p', `${forgiven}^`, '-m', run('show', '-s', '--format=%B', forgiven))
+    assert.notEqual(again, forgiven)
+    const script = resolve('openatelier/scripts/check-dsh-ledger.ts')
+    const check = `import(${JSON.stringify(script)}).then(({ checkCommit }) => { checkCommit(${JSON.stringify(again)}) })`
+    assert.throws(() => execFileSync(process.execPath, ['-e', check], { cwd: folder, env, stdio: 'pipe' }), /upstream edits require a ledger update/u)
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
 })
