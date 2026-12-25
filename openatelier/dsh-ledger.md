@@ -8,6 +8,8 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1225-pack-D2 | `apps/desktop/tests/prepare-runtime-patches.spec.ts` | 不进包的补丁多了 tsdown 一个 |
+| 1225-pack-D2 | `apps/desktop/scripts/runtime-patch-policy.ts` | tsdown 的补丁只在构建时用，不进桌面包（0326-D1 加补丁时漏了归类） |
 | 1225-pack-D1 | `apps/desktop/scripts/prepare-package-set.ts` | 要打进桌面包的私有包从依赖里读出来，不再手写名单，新加的包不会漏 |
 | 1225-pack-D1 | `apps/desktop/tests/prepare-package-set.spec.ts` | 缺品牌包的用例只去掉品牌包这一个依赖 |
 | 1225-models-D5 | `vitest.config.ts` | 单测一律先跑 `openatelier/scripts/test-agent-commands.ts`：按名字启动这台电脑的 claude、codex、reclaude 就报错 |
