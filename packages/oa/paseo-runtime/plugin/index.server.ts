@@ -12,6 +12,8 @@ import { z } from 'zod'
 type McpServers = PluginSessionOpenRequest['mcpServers']
 
 const supplierMetadataKey = 'oa.supplierId'
+/** What the Host calls the agent's own account, which a Session on it does not name. */
+const ownAccount = 'official'
 const sessionMetadataKey = 'oa.sessionId'
 const launchMetadataKey = 'oa.launch'
 const placesMetadataKey = 'oa.places'
@@ -24,7 +26,8 @@ const supply = defineRpc({ name: 'supply', input: supplied, output: z.object({})
 const request = { sessionId: z.string(), requestId: z.string() }
 const launch = z.object({
   ...request, holdId: z.string(), forMs: z.number().int().positive(),
-  arguments: z.array(z.string()), instructions: z.string(), mcpServers: z.record(z.string(), z.custom<McpServers[string]>()),
+  arguments: z.array(z.string()), settings: z.string().optional(), instructions: z.string(),
+  mcpServers: z.record(z.string(), z.custom<McpServers[string]>()),
 })
 const prepare = defineRpc({ name: 'prepare', input: launch, output: z.object({}) })
 const release = defineRpc({ name: 'release', input: z.object(request), output: z.object({}) })
@@ -48,15 +51,25 @@ function quoted(words: readonly string[]): string {
  * another command in its place with the daemon's own arguments.
  * @param command The command to start, with arguments that go first. Absent for the one the daemon found.
  * @param added Arguments that go after those of the daemon.
+ * @param settings A JSON object with entries for `--settings`. The daemon may pass one of its own, such as for the fast
+ * mode, and the agent goes by the last one alone, so the two are made one in which the daemon's entries win.
  * @returns A launcher without the private daemon's environment.
  */
-function launcherWith(command: readonly string[] | undefined, added: readonly string[]): Pick<PluginSessionOpenRequest, 'wrap'> {
+function launcherWith(
+  command: readonly string[] | undefined, added: readonly string[], settings?: string,
+): Pick<PluginSessionOpenRequest, 'wrap'> {
   // The daemon also puts its id back into Codex's shell by a command-line override.
+  const merge = settings === undefined ? [] : [
+    '  elif [ "$count" -ge 2 ] && [ "$1" = --settings ]; then',
+    '    theirs=$2; ours="${ours%\\}},${theirs#\\{}"; shift 2; count=$((count-2))',
+  ]
   const clean = [
+    ...settings === undefined ? [] : [`ours=${quoted([settings])}`],
     'count=$#',
     'while [ "$count" -gt 0 ]; do',
     '  if [ "$count" -ge 3 ] && [ "$1" = app-server ] && [ "$2" = -c ] && [ "$3" = "shell_environment_policy.set.PASEO_AGENT_ID=\\"$PASEO_AGENT_ID\\"" ]; then',
     '    shift 3; set -- "$@" app-server; count=$((count-3))',
+    ...merge,
     '  else',
     '    word=$1; shift; set -- "$@" "$word"; count=$((count-1))',
     '  fi',
@@ -65,7 +78,8 @@ function launcherWith(command: readonly string[] | undefined, added: readonly st
     'unset OLDPWD PASEO_HOME PASEO_AGENT_ID PASEO_AGENT_CWD PASEO_WORKSPACE_ID',
   ].join('\n')
   const start = command === undefined ? 'exec ' : `${dropCommand}exec ${quoted(command)}`
-  return { wrap: ['/bin/sh', '-c', `${clean}\n${start}"$@" ${quoted(added)}`, 'sh'] }
+  const last = settings === undefined ? '' : ' --settings "$ours"'
+  return { wrap: ['/bin/sh', '-c', `${clean}\n${start}"$@" ${quoted(added)}${last}`, 'sh'] }
 }
 
 export default function contribute(server: PluginServerContext): () => void {
@@ -118,7 +132,8 @@ export default function contribute(server: PluginServerContext): () => void {
     }
     // A Session taken over has no metadata yet when it is opened, and names its connection by a label.
     const supplierId = request.metadata?.[supplierMetadataKey] ?? request.labels[supplierMetadataKey]
-    const supplier = supplierId === undefined ? { environment: {}, command: undefined } : suppliers.get(String(supplierId))
+    const own = { environment: {}, command: undefined }
+    const supplier = supplierId === undefined ? suppliers.get(ownAccount) ?? own : suppliers.get(String(supplierId))
     // Never falls back: the agent would otherwise run on the user's own account.
     if (!supplier) return Promise.reject(new Error('This connection has no key'))
     const { command } = supplier
@@ -134,7 +149,7 @@ export default function contribute(server: PluginServerContext): () => void {
     return Promise.resolve({
       ...request, env, mcpServers: { ...request.mcpServers, ...brought.mcpServers },
       ...(brought.instructions === '' ? {} : { appendSystemPrompt: [...request.appendSystemPrompt ?? [], brought.instructions] }),
-      ...launcherWith(command, brought.arguments),
+      ...launcherWith(command, brought.arguments, brought.settings),
     })
   })
 }

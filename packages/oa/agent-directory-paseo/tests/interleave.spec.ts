@@ -285,7 +285,7 @@ async function enumerate(options: Options): Promise<{ count: number; results: Se
 
 /** Schedules run per order: every schedule within two deviations. A change in what the enumeration reaches shows here. */
 const oneConnectionCounts = [167, 159, 177]
-const acrossCounts = [519, 583]
+const acrossCounts = [512, 578]
 const deliveryOrders = [['P', 'Q', 'P', 'R'], ['P', 'P', 'Q', 'R'], ['P', 'Q', 'R', 'P']]
 
 test('three messages on one connection: a lost answer, held gates and early starts never let two messages own the agent', async () => {

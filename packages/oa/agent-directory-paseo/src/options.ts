@@ -270,10 +270,7 @@ export class PaseoOptions {
         await this.reconnect(guard, found.agent, String(change.value))
       } else {
         // The daemon starts a closed agent to change it.
-        const supplier = connectionOf(this.agent, found.agent)
-        if (supplier) {
-          await supply(guard, supplier, found.agent)
-        }
+        await supply(guard, this.agent, connectionOf(this.agent, found.agent), found.agent)
         await this.launches.prepare(guard, found.agent)
         try {
           if (change.configId === modeOption || this.agent.switchCategories[change.configId] === 'planning') {
@@ -355,10 +352,7 @@ export class PaseoOptions {
    * @param patch The change of its metadata.
    */
   private async restart(guard: Guard<Client>, agent: AgentSnapshot, patch: Record<string, JsonValue>): Promise<void> {
-    const supplier = connectionOf(this.agent, agent)
-    if (supplier) {
-      await supply(guard, supplier, agent)
-    }
+    await supply(guard, this.agent, connectionOf(this.agent, agent), agent)
     await this.launches.prepare(guard, agent)
     try {
       const marking = guard.write(client => client.setAgentMetadata(agent.id, patch))

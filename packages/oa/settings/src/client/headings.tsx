@@ -8,7 +8,7 @@ import css from './SettingsHeadings.module.css'
 export interface SettingsHeadingProps {
   readonly title: string
   /** Said after the title, in grey. */
-  readonly note?: string | undefined
+  readonly note?: ReactNode
   /** The note stands under the title instead. */
   readonly isNoteUnder?: boolean
   /** Said after that, to be noticed. */

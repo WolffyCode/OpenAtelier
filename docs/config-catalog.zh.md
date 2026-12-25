@@ -6715,6 +6715,8 @@ export interface SupplierConfig extends ConnectionConfig {
   baseUrl?: string
   /** Name of the key in the credential store. The key itself is never written here. An endpoint on this machine needs none. */
   credential?: string
+  /** The variable the key goes in. `ANTHROPIC_AUTH_TOKEN` when absent. */
+  keyVariable?: KeyVariable
   /** The command, for a connection with a sign-in of its own. */
   launch?: SupplierLaunch | undefined
   /** Models for the names of Anthropic's families, which another endpoint may not know. */
@@ -6727,6 +6729,9 @@ export interface SupplierConfig extends ConnectionConfig {
   disallowedTools?: string[]
 }
 
+/** One of {@link keyVariables}. */
+export type KeyVariable = typeof keyVariables[number]
+
 /** Another command that starts Claude Code. */
 export interface SupplierLaunch {
   /** Path of the command, absolute or from `~/`. */
@@ -6735,8 +6740,6 @@ export interface SupplierLaunch {
   arguments?: string[]
   /** Path of the configuration directory the command has Claude Code use, absolute or from `~/`. */
   configDirectory: string
-  /** Variables it starts with. */
-  environment?: LaunchVariable[]
 }
 
 /** The models Claude Code takes where it, or the model, names one by its family. */
@@ -6751,16 +6754,6 @@ export interface ModelAliases {
   haiku?: string
   /** For every subagent, whatever its definition or the model asks for. The Session's own model when absent. */
   subagent?: string
-}
-
-/** A variable a command starts with: either `value` or `credential`. */
-export interface LaunchVariable {
-  /** Its name. */
-  name: string
-  /** Its value, for one that is no secret. */
-  value?: string
-  /** Name of the value in the credential store, for one that is secret. */
-  credential?: string
 }
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-claude -->

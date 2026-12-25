@@ -20,7 +20,7 @@ function agentWith(written: Parameters<typeof configuration>[0]) {
     if (address === undefined) throw misconfigured(`Connection ${id} needs an address`)
     return { environment: () => Promise.resolve({ ADDRESS: address }) }
   })
-  const { offered } = configured(source.ctx, source.config, connections)
+  const { offered } = configured(source.ctx, source.config, connections, { resolve: () => Promise.resolve(undefined) })
   const agent = Object.defineProperties({ ...scripted }, Object.getOwnPropertyDescriptors(offered))
   return { source, agent }
 }
@@ -47,7 +47,7 @@ test('a connection that cannot be used is listed with that, offers nothing and s
   ])
   const input = { cwd: '/w' } as Parameters<typeof chosenModel>[2]
   expect(chosenModel(agent, ready(), input).supplier?.id).toBe('relay')
-  await expect(supply({} as never, agent.suppliers[0]!, { cwd: '/w' })).rejects.toThrow(/needs an address/u)
+  await expect(supply({} as never, agent, agent.suppliers[0], { cwd: '/w' })).rejects.toThrow(/needs an address/u)
 })
 
 test('what is turned off is not offered, and the own account is while it is the only one', () => {

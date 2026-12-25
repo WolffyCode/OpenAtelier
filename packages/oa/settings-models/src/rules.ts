@@ -27,7 +27,9 @@ const DEEPSEEK_OWN_STRENGTHS: readonly string[] = ['off', 'low', 'high', 'max']
 
 const LOOPBACK: ReadonlySet<string> = new Set(['127.0.0.1', 'localhost', '[::1]'])
 const VARIABLE = /^[A-Za-z_]\w*$/
-const SECRET_NAME = /KEY|TOKEN|SECRET|PASS/i
+/** `…_TOKENS` is a number of them. */
+const SECRET_NAME = /KEY|TOKEN(?!S$)|SECRET|PASS/i
+const PLACES: ReadonlySet<string> = new Set(['CLAUDE_CONFIG_DIR', 'CODEX_HOME'])
 
 /**
  * The levels the user can offer for a model.
@@ -132,14 +134,26 @@ function pathIssues(field: 'command' | 'directory', path: string | undefined): P
   return isWholePath(path) ? [] : [{ field, fault: 'malformed' }]
 }
 
-function commandIssues({ command, directory, variables }: ProviderInput): ProviderIssue[] {
+/**
+ * Whether the user may give a variable of that name: where a CLI keeps its files is a setting of its own.
+ * @param name - the name.
+ * @returns whether it can be used.
+ */
+export function isVariableName(name: string): boolean {
+  return VARIABLE.test(name) && !PLACES.has(name)
+}
+
+function commandIssues({ command, directory }: ProviderInput): ProviderIssue[] {
   const words = wordsOf(command)
-  const named = variables.flatMap(({ name }, index): ProviderIssue[] => {
+  return [...pathIssues('command', words === undefined ? undefined : words[0] ?? ''), ...pathIssues('directory', directory.trim())]
+}
+
+function variableIssues({ variables }: ProviderInput): ProviderIssue[] {
+  return variables.flatMap(({ name }, index): ProviderIssue[] => {
     const isTaken = variables.findIndex(other => other.name === name) < index
-    if (!VARIABLE.test(name) || name === 'CLAUDE_CONFIG_DIR' || name === 'CODEX_HOME') return [{ field: 'variables', fault: 'malformed', index }]
+    if (!isVariableName(name)) return [{ field: 'variables', fault: 'malformed', index }]
     return isTaken ? [{ field: 'variables', fault: 'taken', index }] : []
   })
-  return [...pathIssues('command', words === undefined ? undefined : words[0] ?? ''), ...pathIssues('directory', directory.trim()), ...named]
 }
 
 function modelIssues({ models, way }: ProviderInput): ProviderIssue[] {
@@ -181,7 +195,7 @@ export function issuesOf(input: ProviderInput, known: Checking): ProviderIssue[]
     if (isKeyless && !isFixed && !isLocalAddress(address)) issues.push({ field: 'key', fault: 'missing' })
   }
   if (way === 'command') issues.push(...commandIssues(input))
-  return [...issues, ...modelIssues(input)]
+  return [...issues, ...variableIssues(input), ...modelIssues(input)]
 }
 
 /**

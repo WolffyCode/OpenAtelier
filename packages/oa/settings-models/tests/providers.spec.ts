@@ -42,7 +42,7 @@ it('changes a provider without losing what the page does not show, and keeps a k
   }
   const host = openHost({ claude: { configDirectory: '/c', suppliers: [before], defaultSupplier: 'relay' } })
   host.keys.set('RELAY', 'kept')
-  idOf(await host.registry.save(CLAUDE, 'relay', input({ name: 'Renamed', key: { kind: 'keep' } })))
+  idOf(await host.registry.save(CLAUDE, 'relay', input({ name: 'Renamed', key: { kind: 'keep' }, aliases: { haiku: 'small' }, more: '{"permissions":{"deny":["WebSearch"]}}' })))
   expect(host.config('claude')).toMatchObject({
     configDirectory: '/c', defaultSupplier: 'relay',
     suppliers: [{ id: 'relay', label: 'Renamed', credential: 'RELAY', aliases: { haiku: 'small' }, disallowedTools: ['WebSearch'], models: [{ description: 'Good' }] }],
@@ -108,9 +108,9 @@ it('starts Claude Code by another command: the line is taken apart, secret varia
     variables: [{ name: 'REGION', value: 'east', isStored: false }, { name: 'TEAM_TOKEN', value: 'hush', isStored: false }],
   })
   const id = idOf(await host.registry.save(CLAUDE, undefined, work))
-  const { launch } = (host.config('claude').suppliers as [{ launch: Record<string, unknown> }])[0]
-  expect(launch).toEqual({
-    command, arguments: ['--org', '7'], configDirectory: join(root, 'config'),
+  const { launch, environment } = (host.config('claude').suppliers as [Record<string, unknown>])[0]
+  expect({ launch, environment }).toEqual({
+    launch: { command, arguments: ['--org', '7'], configDirectory: join(root, 'config') },
     environment: [{ name: 'REGION', value: 'east' }, { name: 'TEAM_TOKEN', credential: expect.stringMatching(/TEAM_TOKEN/) as string }],
   })
   expect([...host.keys.values()]).toContain('hush')
@@ -164,11 +164,11 @@ it('keeps what a model of DeepSeek has besides, and does not write down what onl
   const host = openHost({ others: { providers: { gate: { displayName: 'Gate', baseURL: 'https://g.example.invalid', headers: { 'X-Team': 'a' }, api: 'openai-completions', models: [written, spelled] } } } })
   const gate = (await providersOf(host, DEEPSEEK)).providers.find(({ id }) => id === 'gate')!
   expect(gate.models).toEqual([
-    { id: 'unsized', name: 'Catalog unsized', strengths: ['low', 'high'], contextWindow: 64_000 },
-    { id: 'spelled', name: 'Spelled', strengths: ['off', 'high'], contextWindow: 1_048_576 },
+    { id: 'unsized', name: 'Catalog unsized', strengths: ['low', 'high'], contextWindow: 64_000, more: '{"input":["text","image"]}' },
+    { id: 'spelled', name: 'Spelled', strengths: ['off', 'high'], contextWindow: 1_048_576, spellings: { high: 'ultra' } },
   ])
   const [first, second] = gate.models
-  idOf(await host.registry.save(DEEPSEEK, 'gate', input({ name: 'Gate', address: gate.address, protocol: gate.protocol!, models: [first!, { ...second!, strengths: ['off', 'low', 'high'] }] })))
+  idOf(await host.registry.save(DEEPSEEK, 'gate', input({ name: 'Gate', address: gate.address, protocol: gate.protocol!, more: gate.more!, models: [first!, { ...second!, strengths: ['off', 'low', 'high'] }] })))
   expect((host.config('others').providers as Record<string, unknown>).gate).toMatchObject({
     headers: { 'X-Team': 'a' }, models: [written, { ...spelled, reasoningEfforts: { off: null, low: 'low', high: 'ultra' } }],
   })
@@ -185,4 +185,33 @@ it('tells a window of a change made elsewhere, and of each one once', async () =
   expect((change.value as ModelsSettings).clis[0]?.providers[0]?.key).toEqual({ isStored: false })
   ending.abort()
   expect((await told.next()).done).toBe(true)
+})
+
+it('keeps what the settings file has besides, and never a key in it', async () => {
+  const host = openHost()
+  const more = '{"cleanupPeriodDays":9,"permissions":{"deny":["WebSearch"]}}'
+  const id = idOf(await host.registry.save(CLAUDE, undefined, input({ more, keyVariable: 'ANTHROPIC_API_KEY', aliases: { haiku: 'glm' }, variables: [{ name: 'TEAM_TOKEN', value: 'hush', isStored: false }] })))
+  expect(host.config('claude').suppliers).toMatchObject([{ settings: '{"cleanupPeriodDays":9}', disallowedTools: ['WebSearch'], keyVariable: 'ANTHROPIC_API_KEY', aliases: { haiku: 'glm' }, environment: [{ name: 'TEAM_TOKEN' }] }])
+  expect(JSON.stringify(host.config('claude'))).not.toContain('hush')
+  const shown = (await providersOf(host, CLAUDE)).providers.find(provider => provider.id === id)
+  expect([shown?.more, shown?.keyVariable, shown?.aliases, shown?.variables[0]?.value]).toEqual([more, 'ANTHROPIC_API_KEY', { haiku: 'glm' }, 'hus…'])
+  const refused = async (cliId: string, text: string) => host.registry.save(cliId, undefined, input({ more: text }))
+  expect(await refused('codex', '[mcp_servers.x]\nhttp_headers = { Authorization = "Bearer abcdefghijkl" }')).toEqual({ kind: 'refused', issues: [{ field: 'file', fault: 'secret' }] })
+  expect(await refused(CLAUDE, '[]')).toEqual({ kind: 'refused', issues: [{ field: 'file', fault: 'malformed' }] })
+})
+
+it('hides a key someone wrote into the settings by hand', async () => {
+  const settings = '[mcp_servers.x]\nhttp_headers = { Authorization = "Bearer abcdefghijkl" }'
+  const host = openHost({ codex: { suppliers: [{ id: 'gate', label: 'Gate', baseUrl: 'https://g.example.invalid', models: [{ id: 'm', label: 'M' }], settings }] } })
+  const gate = (await providersOf(host, 'codex')).providers.find(({ id }) => id === 'gate')
+  expect(gate?.more).toBe('[mcp_servers.x]\nhttp_headers = { Authorization = "••••••••" }')
+})
+
+it('keeps the settings and variables of the own account, and offers all its models while none was picked', async () => {
+  const host = openHost({ claude: { official: { position: 2, enabled: true } } })
+  const variables = [{ name: 'REGION', value: 'east', isStored: false }]
+  idOf(await host.registry.save(CLAUDE, 'official', input({ way: 'own', models: [], variables, more: '{"language":"zh"}' })))
+  expect(host.config('claude').official).toEqual({ position: 2, enabled: true, environment: [{ name: 'REGION', value: 'east' }], settings: '{"language":"zh"}' })
+  idOf(await host.registry.save(CLAUDE, 'official', input({ way: 'own', models: [], variables: [] })))
+  expect(host.config('claude').official).toEqual({ position: 2, enabled: true })
 })

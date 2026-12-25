@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** The pages as the user has them: what they show of each CLI, what a press asks of the Host, and what is asked first. */
+import { EditorView } from '@codemirror/view'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
@@ -336,4 +337,28 @@ it('keeps the fallback model of Claude, which the first model stands in for', as
   fireEvent.change(screen.getByLabelText('Key', { selector: 'input' }), { target: { value: 'k-1' } })
   press('Add')
   expect(save.mock.lastCall?.[3]).toMatchObject({ fallbackModel: 'glm-5.3-flash' })
+})
+
+it('takes what is changed in the settings file into the fields above it, and saves nothing while a line of it is wrong', async () => {
+  const { show, save } = await openPages()
+  show('models.claude-code.relay')
+  const editor = EditorView.findFromDOM(document.querySelector<HTMLElement>('.cm-editor')!)!
+  const change = (from: string, to: string): void => {
+    const at = editor.state.doc.toString().indexOf(from)
+    act(() => { editor.dispatch({ changes: { from: at, to: at + from.length, insert: to } }) })
+  }
+  expect(editor.state.doc.toString()).toContain('"ANTHROPIC_AUTH_TOKEN": "sk-1…9"')
+  change('https://relay.example.invalid/v1', 'https://moved.example.invalid')
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Address' }).value).toBe('https://moved.example.invalid')
+  type('Address', 'https://again.example.invalid')
+  expect(editor.state.doc.toString()).toContain('https://again.example.invalid')
+  change('{', '{\n  "webSearch": true,\n  "hooks": { "x": "Bearer abcdefghijkl" },')
+  expect(screen.getByRole('alert').textContent).toContain('Line 3: x is a key and cannot be here')
+  press('Save')
+  expect(save).not.toHaveBeenCalled()
+  change('Bearer abcdefghijkl', 'echo')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(document.body.textContent).toContain('Line 2: webSearch is not known to it and does nothing')
+  press('Save')
+  expect(save.mock.lastCall?.[3]).toMatchObject({ address: 'https://again.example.invalid', key: { kind: 'keep' }, more: '{"webSearch":true,"hooks":{"x":"echo"}}' })
 })

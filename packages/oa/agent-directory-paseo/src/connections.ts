@@ -6,7 +6,7 @@
 import type { Context, Volatile } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type {} from '@deepseek-ai/dsh-credentials'
+import { type CredentialRef, credentialRef } from '@deepseek-ai/dsh-credentials'
 import z from '@deepseek-ai/schemastery'
 import type { ModelEntry, SupplierId } from '@openatelier/agent-contracts/public'
 import type { OwnAccount, PaseoAgent, PaseoSupplier } from './agent.ts'
@@ -36,8 +36,31 @@ export interface ConnectionModel {
   contextWindow?: number
 }
 
+/** Reads a stored key. The Host's credential service satisfies it. */
+export interface KeyStore {
+  resolve(ref: CredentialRef): Promise<{ readonly value: string } | undefined>
+}
+
+/** A variable an agent starts with: either `value` or `credential`. */
+export interface ConnectionVariable {
+  /** Its name. */
+  name: string
+  /** Its value, for one that is no secret. */
+  value?: string
+  /** Name of the value in the credential store, for one that is secret. */
+  credential?: string
+}
+
+/** What an agent is given of the user's own besides its models. */
+export interface ConnectionExtras {
+  /** Variables its process starts with. */
+  environment?: ConnectionVariable[]
+  /** What goes into the agent's own settings for a Session on it, as the agent's settings file has it. It holds no key. */
+  settings?: string
+}
+
 /** What every connection has, whatever it runs on. */
-export interface ConnectionConfig {
+export interface ConnectionConfig extends ConnectionExtras {
   /** Stays the same for as long as Sessions use the connection, and is no other connection's, also of another agent. */
   id: string
   /** Name shown to the user. */
@@ -63,7 +86,7 @@ export interface OwnModelConfig {
 }
 
 /** How the agent's own account is offered. */
-export interface OwnAccountConfig {
+export interface OwnAccountConfig extends ConnectionExtras {
   /** Whether new conversations are offered it besides the other connections. Defaults to false. */
   enabled?: boolean
   /** Its place among the connections. Defaults to 0. */
@@ -78,14 +101,17 @@ export const ConnectionModel: z<ConnectionModel> = z.object({
   id: z.string().required(), label: z.string().required(), description: z.string(), strengths: z.array(Strength),
   defaultStrength: z.string(), contextWindow: z.natural().min(1),
 })
+const extraFields = {
+  environment: z.array(z.object({ name: z.string().required(), value: z.string(), credential: z.string() })), settings: z.string(),
+}
 /** The schema fields of a {@link ConnectionConfig}. */
 export const connectionFields = {
   id: z.string().required(), label: z.string().required(), note: z.string(), enabled: z.boolean(),
-  models: z.array(ConnectionModel).required(),
+  models: z.array(ConnectionModel).required(), ...extraFields,
 }
 /** The schema of an {@link OwnAccountConfig}. */
 export const OwnAccountSchema = z.object({
-  enabled: z.boolean(), position: z.natural(),
+  enabled: z.boolean(), position: z.natural(), ...extraFields,
   models: z.union([
     z.array(z.object({ id: z.string().required(), label: z.string(), strengths: z.array(z.string()), defaultStrength: z.string() })),
     z.const(undefined),
@@ -110,12 +136,28 @@ export function isOnThisMachine(address: string): boolean {
   return loopbackHosts.has(new URL(address).hostname)
 }
 
+/** Read what the user gave an agent to start with.
+ * @param variables Variables as the user configured them.
+ * @param keys Where the secret ones are stored.
+ * @returns Them with their values, or undefined while a secret one is missing.
+ */
+export async function variablesOf(variables: readonly ConnectionVariable[], keys: KeyStore): Promise<Record<string, string> | undefined> {
+  const found: Record<string, string> = {}
+  for (const { name, value, credential } of variables) {
+    const given = credential === undefined ? value : (await keys.resolve(credentialRef(credential)))?.value
+    if (given === undefined) return undefined
+    found[name] = given
+  }
+  return found
+}
+
 /** @param config How the user wants the agent's own account offered.
+ * @param keys Where its secret variables are stored.
  * @returns It as the adapter takes it.
  */
-export function ownAccountOf({ enabled = false, position = 0, models }: OwnAccountConfig): OwnAccount {
+export function ownAccountOf({ enabled = false, position = 0, models, environment = [] }: OwnAccountConfig, keys: KeyStore): OwnAccount {
   return {
-    position, isUnlisted: !enabled,
+    position, isUnlisted: !enabled, environment: () => variablesOf(environment, keys),
     ...(models === undefined ? {} : {
       models: models.map(({ id, label, strengths, defaultStrength }) => ({
         id, ...(label === undefined ? {} : { label }), ...(strengths === undefined ? {} : { strengthIds: strengths }),
@@ -256,6 +298,8 @@ export interface ConnectionsConfig<Config extends ConnectionConfig> {
 export interface Configured<Config extends ConnectionConfig> {
   /** The connections besides the user's own account. */
   readonly connections: Connections<Config>
+  /** What goes into the agent's own settings for a Session on the user's own account. */
+  readonly ownSettings: string | undefined
   /** What the adapter reads of them. */
   readonly offered: Pick<PaseoAgent, 'suppliers' | 'ownAccount' | 'defaultSupplierId'> & Required<Pick<PaseoAgent, 'followSuppliers'>>
 }
@@ -264,16 +308,19 @@ export interface Configured<Config extends ConnectionConfig> {
  * @param ctx The agent's plugin context, which tells when its configuration or a stored key changes.
  * @param config The agent's configuration.
  * @param connections Its connections.
+ * @param keys Where secret variables are stored.
  * @returns What the user configures, for as long as the plugin runs.
  */
 export function configured<Config extends ConnectionConfig>(
-  ctx: Pick<Context, 'on'>, config: ConnectionsConfig<Config>, connections: Connections<Config>,
+  ctx: Pick<Context, 'on'>, config: ConnectionsConfig<Config>, connections: Connections<Config>, keys: KeyStore,
 ): Configured<Config> {
+  const official = (): OwnAccountConfig => config.official.get() as OwnAccountConfig
   return {
     connections,
+    get ownSettings() { return official().settings },
     offered: {
       get suppliers() { return connections.suppliers },
-      get ownAccount() { return ownAccountOf(config.official.get() as OwnAccountConfig) },
+      get ownAccount() { return ownAccountOf(official(), keys) },
       get defaultSupplierId() {
         const id = config.defaultSupplier.get()
         return id === undefined ? undefined : brandString<SupplierId>(id)

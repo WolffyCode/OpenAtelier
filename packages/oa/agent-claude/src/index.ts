@@ -10,7 +10,7 @@ import { claudeCode } from './agent.ts'
 import { claudeFiles } from './settings-files.ts'
 import { connectionsOf, type SupplierConfig } from './suppliers.ts'
 
-export type { KeyStore, LaunchVariable, ModelAliases, SupplierConfig, SupplierLaunch } from './suppliers.ts'
+export type { SupplierConfig, SupplierLaunch } from './suppliers.ts'
 
 /** Cordis plugin name. */
 export const name = 'oaAgentClaude'
@@ -35,6 +35,6 @@ export const Config = z.object({
 export function apply(ctx: Context & { oaPaseoAgents: PaseoAgents }, config: Config): void {
   const { configDirectory } = config
   const connections = connectionsOf(() => config.suppliers.get(), ctx.credentials)
-  const agent = claudeCode(claudeFiles(configDirectory), configured(ctx, config, connections), configDirectory)
+  const agent = claudeCode(claudeFiles(configDirectory), configured(ctx, config, connections, ctx.credentials), configDirectory)
   ctx.effect(() => ctx.oaPaseoAgents.register(agent))
 }

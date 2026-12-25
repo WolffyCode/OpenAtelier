@@ -12,6 +12,7 @@ import { cliSettingsPage, SETTINGS_PAGES } from '@openatelier/settings/client/co
 import type {
   AddressCheck, CliSettings, EndpointInput, ModelListing, ModelsSettings, ProviderInput, ProviderSettings, SaveResult,
 } from '../types.ts'
+import { readFile } from './config-file.ts'
 import type { Preset } from './presets.ts'
 import {
   copyOf, type Draft, formIssues, inputOf, isOwnAccount, openForm, type ProviderForm, withPickedModel, withPreset, withReported, withRow,
@@ -184,9 +185,41 @@ export class ModelsModel {
     if (this.form === undefined) return
     // What an address answered says nothing of another one.
     const asked = patch.address === undefined || patch.address === this.form.draft.address ? {} : { check: undefined, listing: undefined }
-    const next = { ...this.form, ...asked, draft: { ...this.form.draft, ...patch }, isChanged: true, failure: undefined }
+    const areRowsChanged = this.form.areRowsChanged || patch.rows !== undefined
+    // A file with something wrong in it stays, so that nothing typed there is lost.
+    const file = this.form.file?.problem === undefined ? undefined : this.form.file
+    this.apply({ ...this.form, ...asked, draft: { ...this.form.draft, ...patch }, areRowsChanged, file })
+  }
+
+  /** @param text - the settings file as the user has it now. What it says goes into the fields above it. */
+  editFile(text: string): void {
+    if (this.form === undefined) return
+    const reading = readFile(this.form, text)
+    if ('problem' in reading) {
+      this.apply({ ...this.form, file: { text, problem: reading.problem } })
+      return
+    }
+    const { address, rows } = reading.draft
+    const { draft, areRowsChanged } = this.form
+    const isElsewhere = address !== undefined && address !== draft.address
+    this.apply({
+      ...this.form, ...isElsewhere ? { check: undefined, listing: undefined } : {}, draft: { ...draft, ...reading.draft }, file: { text },
+      areRowsChanged: areRowsChanged || rows !== undefined,
+    })
+  }
+
+  /** Make the settings file from the fields above it again, whatever was typed there. */
+  readonly resetFile = (): void => {
+    if (this.form === undefined) return
+    const next = { ...this.form, file: undefined }
+    this.form = { ...next, issues: next.issues.length === 0 ? [] : formIssues(next) }
+    this.refresh()
+  }
+
+  private apply(changed: ProviderForm): void {
+    const next = { ...changed, isChanged: true, failure: undefined }
     // Nothing is held against the user while they are still writing; what they were told of goes once it is right.
-    this.form = { ...next, issues: this.form.issues.length === 0 ? [] : formIssues(next) }
+    this.form = { ...next, issues: next.issues.length === 0 ? [] : formIssues(next) }
     this.holdOn()
     this.refresh()
   }

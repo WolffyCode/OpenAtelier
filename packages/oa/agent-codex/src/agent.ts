@@ -3,12 +3,13 @@ import { realpathSync } from 'node:fs'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
-import type { AccountLogin, AgentMode, Configured, PaseoAgent } from '@openatelier/agent-directory-paseo'
+import { type AccountLogin, type AgentMode, type Configured, officialSupplier, type PaseoAgent } from '@openatelier/agent-directory-paseo'
 import { appCommands } from './commands.ts'
 import { settingsLayers } from './project-settings.ts'
 import {
   answerInput, callIn, commandDirectoryIn, commandIn, detailIn, lastingIn, modesAfter, questionsIn, unshownIn, wideningIn,
 } from './requests.ts'
+import { overridesOf } from './settings.ts'
 import type { SupplierConfig } from './suppliers.ts'
 import { turnFailureCode } from './turn-failure.ts'
 
@@ -73,7 +74,8 @@ function loginOf(): AccountLogin {
  * @param configDirectory Codex's home, when the runtime names a place.
  * @returns Codex for the private daemon.
  */
-export function codex(userConfig: string, { connections, offered }: Configured<SupplierConfig>, configDirectory?: string): PaseoAgent {
+export function codex(userConfig: string, configured: Configured<SupplierConfig>, configDirectory?: string): PaseoAgent {
+  const { connections, offered } = configured
   // For this start only: Codex keeps the number when the Session goes on with another model. For a model it has no entry of,
   // it takes at most 272000 (codex-rs/models-manager/src/model_info.rs, c320b5c69e).
   const windowArguments = (supplierId: SupplierId, modelId: string | undefined): readonly string[] => {
@@ -108,7 +110,11 @@ export function codex(userConfig: string, { connections, offered }: Configured<S
     signIn: { command: 'codex', arguments: ['login'], places: { CODEX_HOME: configDirectory } },
     // Paseo 0.22.2 lists the threads of the Codex home the daemon gives Codex, the user's own account's.
     importsSessions: true,
-    launchArguments: ({ cwd, supplierId, modelId }) => [...launchArguments(cwd, userConfig), ...windowArguments(supplierId, modelId)],
+    // The last override of a key holds, so what the user wrote never takes the trust back.
+    launchArguments: ({ cwd, supplierId, modelId }) => [
+      ...supplierId === officialSupplier ? overridesOf(configured.ownSettings) : [],
+      ...launchArguments(cwd, userConfig), ...windowArguments(supplierId, modelId),
+    ],
     get suppliers() { return offered.suppliers },
     get ownAccount() { return offered.ownAccount },
     get defaultSupplierId() { return offered.defaultSupplierId },

@@ -4,6 +4,7 @@
  */
 import type { OfferedProvider } from '@openatelier/agent-directory-builtin'
 import { DEEPSEEK_OWN, inOrder } from '../rules.ts'
+import { fieldsOfMore, moreOf, withoutSecrets } from '../more.ts'
 import type { Protocol, ProviderInput, ProviderModel, ProviderSettings } from '../types.ts'
 import { type CliProviders, filled, newId, type ProviderList, sorted } from './cli.ts'
 import type { Keys } from './keys.ts'
@@ -68,6 +69,32 @@ function effortsIn(model: WrittenModel | undefined): Readonly<Record<string, unk
   return typeof efforts === 'object' && efforts !== null ? efforts as Readonly<Record<string, unknown>> : undefined
 }
 
+/** The levels the endpoint calls otherwise. `off` is sent as nothing. */
+function spellingsOf(model: WrittenModel | undefined): Readonly<Record<string, string>> | undefined {
+  const efforts = Object.entries(effortsIn(model) ?? {})
+  const own = efforts.filter((effort): effort is [string, string] => typeof effort[1] === 'string' && effort[1] !== effort[0])
+  return own.length === 0 ? undefined : Object.fromEntries(own)
+}
+
+/** What a model is written with that the page does not show. */
+function moreOfModel(model: Partial<WrittenModel>): string | undefined {
+  const { id: _id, name: _name, contextWindow: _window, reasoningEfforts: _efforts, ...rest } = model
+  return withoutSecrets('deepseek', moreOf(rest))
+}
+
+/** What a provider is written with that the page does not show. */
+function moreOfProfile(profile: Profile): string | undefined {
+  const {
+    displayName: _name, api: _api, baseURL: _address, apiKeyEnv: _key, reasoning: _reasoning, reasoningEffort: _effort,
+    models: _models, modelOverrides: _overrides, ...rest
+  } = profile
+  return withoutSecrets('deepseek', moreOf(rest))
+}
+
+function besides(more: string | undefined): { readonly more?: string } {
+  return more === undefined ? {} : { more }
+}
+
 function isSame(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((entry, index) => entry === right[index])
 }
@@ -103,9 +130,15 @@ export class DeepSeekProviders implements CliProviders {
     const before = profilesIn(this.rows.others.read())[own]
     const keyName = await this.keys.keep(before === undefined ? undefined : textIn(before, 'apiKeyEnv'), input.key, `deepseek ${own}`)
     const running = before === undefined ? [] : await this.rows.running(own)
-    await this.rows.others.write(config => ({
-      ...config, providers: { ...profilesIn(config), [own]: profileOf(input, profilesIn(config)[own], keyName, running) },
-    }))
+    try {
+      await this.rows.others.write(config => ({
+        ...config, providers: { ...profilesIn(config), [own]: profileOf(input, profilesIn(config)[own], keyName, running) },
+      }))
+    } catch (error) {
+      // The adapter does not take it as it is written: a key stored for it just now is of no use to anyone.
+      await this.keys.forget([keyName])
+      throw error
+    }
     if (input.key.kind === 'clear') await this.keys.clear(keyName)
     await this.offer(own, provider => ({ ...provider, note: input.note.trim() }))
     return own
@@ -170,17 +203,19 @@ export class DeepSeekProviders implements CliProviders {
     const config = this.rows.own.readWhole()
     const running = await this.rows.running(DEEPSEEK_OWN)
     const strength = textIn(config, 'reasoningEffort')
-    const models = modelsIn(config).map(({ id, name, contextWindow }): ProviderModel => {
-      const known = running.find(model => model.id === id)
+    const models = modelsIn(config).map((model): ProviderModel => {
+      const { id, name, contextWindow } = model
+      const known = running.find(entry => entry.id === id)
       const held = typeof contextWindow === 'number' ? contextWindow : known?.contextWindow
       return {
         id, name: typeof name === 'string' ? name : known?.name ?? id, strengths: known?.strengths ?? ['off', 'low', 'high', 'max'],
         ...held === undefined ? {} : { contextWindow: held }, ...strength === undefined ? {} : { defaultStrength: strength },
+        ...besides(moreOfModel(model)),
       }
     })
     return {
       ...this.shell(DEEPSEEK_OWN, offered), name: 'DeepSeek', isFixed: true, address: textIn(config, 'baseURL') ?? DEFAULT_ADDRESS,
-      key: await this.keys.stateOf(textIn(config, 'apiKeyEnv') ?? DEFAULT_KEY), models,
+      key: await this.keys.stateOf(textIn(config, 'apiKeyEnv') ?? DEFAULT_KEY), models, ...besides(moreOfProfile(this.rows.own.read())),
     }
   }
 
@@ -196,15 +231,17 @@ export class DeepSeekProviders implements CliProviders {
       const offeredStrengths = strengths.length === 0 && model.reasoningEfforts !== false ? known?.strengths ?? [] : strengths
       const { name, contextWindow } = model
       const held = typeof contextWindow === 'number' ? contextWindow : known?.contextWindow
+      const spellings = spellingsOf(model)
       return {
         id: model.id, name: typeof name === 'string' ? name : known?.name ?? model.id, strengths: offeredStrengths,
         ...held === undefined ? {} : { contextWindow: held },
         ...strength !== undefined && offeredStrengths.includes(strength) ? { defaultStrength: strength } : {},
+        ...spellings === undefined ? {} : { spellings }, ...besides(moreOfModel(model)),
       }
     })
     return {
       ...this.shell(id, offered), name: textIn(profile, 'displayName') ?? id, isFixed: false, address: textIn(profile, 'baseURL') ?? '',
-      protocol: (textIn(profile, 'api') ?? DEFAULT_PROTOCOL) as Protocol, key: await this.keys.stateOf(textIn(profile, 'apiKeyEnv')), models,
+      protocol: (textIn(profile, 'api') ?? DEFAULT_PROTOCOL) as Protocol, key: await this.keys.stateOf(textIn(profile, 'apiKeyEnv')), models, ...besides(moreOfProfile(profile)),
     }
   }
 
@@ -221,34 +258,34 @@ export class DeepSeekProviders implements CliProviders {
     const address = input.address.trim()
     const strength = input.models.find(model => model.defaultStrength !== undefined)?.defaultStrength
     const isUntouched = JSON.stringify(input.models) === JSON.stringify(before.models)
-    await this.rows.own.write(({ reasoningEffort: _strength, ...config }) => ({
-      ...config, ...address === before.address ? {} : { baseURL: address }, ...strength === undefined ? {} : { reasoningEffort: strength },
+    await this.rows.own.write(({ apiKeyEnv, baseURL, models }) => ({
+      ...fieldsOfMore('deepseek', input.more), ...filled({ apiKeyEnv, baseURL, models }),
+      ...address === before.address ? {} : { baseURL: address }, ...strength === undefined ? {} : { reasoningEffort: strength },
       // An untouched list is not written: DeepSeek's own keeps following what the account is offered.
-      ...isUntouched ? {} : { models: input.models.map(model => ownModel(model, modelsIn(whole))) },
+      ...isUntouched ? {} : { models: input.models.map(ownModel) },
     }))
     if (input.key.kind === 'clear') await this.keys.clear(name)
   }
 }
 
-function ownModel({ id, name, contextWindow }: ProviderModel, before: readonly WrittenModel[]): Record<string, unknown> {
-  const known = before.find(model => model.id === id) ?? {}
-  return { ...known, ...filled({ id, name: name.trim() === '' ? id : name.trim(), contextWindow }) }
+function ownModel({ id, name, contextWindow, more }: ProviderModel): Record<string, unknown> {
+  return { ...fieldsOfMore('deepseek', more), ...filled({ id, name: name.trim() === '' ? id : name.trim(), contextWindow }) }
 }
 
-/** A model as it is written: what the page does not show stays, and what only the catalog says is not written down. */
+/** A model as it is written: what only the catalog says is not written down. */
 function modelProfile(model: ProviderModel, before: WrittenModel | undefined, known: RunningModel | undefined): Record<string, unknown> {
-  const { id, name, contextWindow, strengths } = model
-  const { name: _name, contextWindow: _window, reasoningEfforts, ...rest }: Partial<WrittenModel> = before ?? {}
+  const { id, name, contextWindow, strengths, spellings = {}, more } = model
+  const { name: _name, contextWindow: _window, reasoningEfforts }: Partial<WrittenModel> = before ?? {}
   const levels = inOrder(strengths)
-  const spelled = effortsIn(before)
-  const isOfCatalog = reasoningEfforts === undefined && known !== undefined && isSame(levels, inOrder(known.strengths))
+  const isUnwritten = reasoningEfforts === undefined && Object.keys(spellings).length === 0
+  const isOfCatalog = isUnwritten && known !== undefined && isSame(levels, inOrder(known.strengths))
   const efforts = levels.length === 0 ? false : Object.fromEntries(levels.map((level) => {
     // Only `off` may go without a name of the endpoint's own.
     const plain = level === 'off' ? null : level
-    return [level, spelled !== undefined && level in spelled ? spelled[level] : plain]
+    return [level, spellings[level] ?? plain]
   }))
   return filled({
-    ...rest, id, name: name.trim() === '' || name.trim() === known?.name && _name === undefined ? undefined : name.trim(),
+    ...fieldsOfMore('deepseek', more), id, name: name.trim() === '' || name.trim() === known?.name && _name === undefined ? undefined : name.trim(),
     contextWindow: contextWindow === known?.contextWindow && _window === undefined ? undefined : contextWindow,
     reasoningEfforts: isOfCatalog ? undefined : efforts,
   })
@@ -257,11 +294,10 @@ function modelProfile(model: ProviderModel, before: WrittenModel | undefined, kn
 function profileOf(
   input: ProviderInput, before: Profile | undefined, keyName: string | undefined, running: readonly RunningModel[],
 ): Profile {
-  const { models: _models, modelOverrides: _overrides, reasoning: _reasoning, ...rest } = before ?? {}
   const written = modelsIn(before ?? {})
   const strength = input.models.find(model => model.defaultStrength !== undefined)?.defaultStrength
   return filled({
-    ...rest, displayName: input.name.trim(), baseURL: input.address.trim(), api: input.protocol ?? DEFAULT_PROTOCOL,
+    ...fieldsOfMore('deepseek', input.more), displayName: input.name.trim(), baseURL: input.address.trim(), api: input.protocol ?? DEFAULT_PROTOCOL,
     apiKeyEnv: keyName, reasoning: strength,
     models: input.models.map(model => (
       modelProfile(model, written.find(({ id }) => id === model.id), running.find(({ id }) => id === model.id))

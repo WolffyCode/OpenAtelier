@@ -53,5 +53,5 @@ export function standing<Config extends ConnectionConfig>(
   ),
 ): Configured<Config> {
   const { ctx, config } = configuration<Config>()
-  return configured(ctx, config, connections)
+  return configured(ctx, config, connections, { resolve: () => Promise.resolve(undefined) })
 }

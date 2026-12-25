@@ -123,6 +123,8 @@ export interface OwnAccount {
   readonly isUnlisted: boolean
   /** The models offered, the default one first; all the daemon reports when absent. */
   readonly models?: readonly OwnModel[]
+  /** @returns Variables its process starts with, read anew each time, or undefined while a secret one is missing. */
+  environment?(): Promise<Readonly<Record<string, string>> | undefined>
 }
 
 /** A model of the agent's own account. */
@@ -235,6 +237,11 @@ export interface PaseoAgent {
     /** Models to go on with, in this order. */
     readonly fallbackModelIds: readonly string[]
   }): readonly string[]
+  /**
+   * @returns Settings its command starts with as `--settings`, a JSON object with at least one entry, over those of the
+   * user's own files. Absent for an agent that takes its settings another way, undefined when there are none.
+   */
+  launchSettings?(supplierId: SupplierId): string | undefined
   /** @returns What a command or skill of a plugin is called after `/`, for an agent that loads plugins. */
   pluginCommandName?(plugin: string, name: string): string
   /**

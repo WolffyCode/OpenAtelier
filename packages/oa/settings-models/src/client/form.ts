@@ -1,6 +1,8 @@
 /** A provider as it is being filled in, and what each thing the user does makes of it. @module */
+import { type KeyVariable, keyVariables, type ModelAliases } from '@openatelier/agent-claude/settings-file'
 import type { ModelEntry, SupplierEntry } from '@openatelier/agent-contracts/public'
 import { DEEPSEEK_OWN, inOrder, issuesOf, OWN_ACCOUNT, strengthsOf, tokensOf, waysOf } from '../rules.ts'
+import type { FileProblem } from './config-file.ts'
 import { type Preset, presetModel } from './presets.ts'
 import type {
   AddressCheck, CliKind, CliSettings, KeyChange, KeyState, ModelListing, ProviderInput,
@@ -22,16 +24,26 @@ export interface ModelRow {
   readonly isReported: boolean
   /** Conversations are offered it. */
   readonly isOn: boolean
+  /** What is sent for the levels the endpoint calls otherwise; only the settings file shows it. */
+  readonly spellings: Readonly<Record<string, string>> | undefined
+  /** What only the settings file has of it. */
+  readonly more: string | undefined
 }
 
 /** What is filled in. */
-export interface Draft extends Omit<ProviderInput, 'models' | 'key' | 'fallbackModel'> {
+export interface Draft extends Omit<ProviderInput, 'models' | 'key' | 'fallbackModel' | 'aliases' | 'keyVariable' | 'more'> {
   readonly rows: readonly ModelRow[]
   /** The stored key is being replaced by this one; undefined while it is left alone. */
   readonly newKey: string | undefined
   readonly isKeyCleared: boolean
   /** Empty for the first model. */
   readonly fallbackModel: string
+  /** The families whose model is not left to the ones above; only the settings file shows them. */
+  readonly aliases: ModelAliases
+  /** Claude: the variable the key goes in; only the settings file shows it. */
+  readonly keyVariable: KeyVariable
+  /** What only the settings file has; empty for nothing. */
+  readonly more: string
 }
 
 /** Which provider is filled in, and how far that is. */
@@ -44,6 +56,8 @@ export interface ProviderForm {
   readonly isFixed: boolean
   readonly draft: Draft
   readonly isChanged: boolean
+  /** The models were changed, and not only what stands around them. */
+  readonly areRowsChanged: boolean
   /** What has to be put right, once the user tried to save. */
   readonly issues: readonly ProviderIssue[]
   readonly isSaving: boolean
@@ -55,15 +69,24 @@ export interface ProviderForm {
   readonly check: 'asking' | AddressCheck | undefined
   /** The models the endpoint lists; kept only while the form is open. */
   readonly listing: 'asking' | ModelListing | undefined
+  /** The settings file as the user typed it, until the fields above it are changed. Absent while it is made from them. */
+  readonly file: { readonly text: string; readonly problem?: FileProblem } | undefined
 }
 
 let lastKey = 0
 
-function rowOf(kind: CliKind, model: ProviderModel, more: Partial<ModelRow> = {}): ModelRow {
-  const { id, name, contextWindow, strengths, defaultStrength } = model
+/**
+ * Put a model into the table.
+ * @param kind - what the CLI is.
+ * @param model - the model.
+ * @param given - what the row has otherwise than the model says.
+ * @returns the row.
+ */
+export function rowOf(kind: CliKind, model: ProviderModel, given: Partial<ModelRow> = {}): ModelRow {
+  const { id, name, contextWindow, strengths, defaultStrength, spellings, more } = model
   return {
     key: ++lastKey, id, name, window: contextWindow === undefined ? '' : String(contextWindow), strengths, defaultStrength,
-    offered: inOrder([...new Set([...strengthsOf(kind), ...strengths])]), isReported: false, isOn: true, ...more,
+    offered: inOrder([...new Set([...strengthsOf(kind), ...strengths])]), isReported: false, isOn: true, spellings, more, ...given,
   }
 }
 
@@ -110,25 +133,25 @@ function commandRows(kind: CliKind, account: SupplierEntry | undefined): ModelRo
 export function openForm(cli: CliSettings, provider: ProviderSettings | undefined, account: SupplierEntry | undefined): ProviderForm {
   const { id: cliId, kind } = cli
   const shell = {
-    cliId, kind, issues: [], isSaving: false, isChanged: false, failure: undefined,
-    presetId: undefined, check: undefined, listing: undefined,
+    cliId, kind, issues: [], isSaving: false, isChanged: false, areRowsChanged: false, failure: undefined,
+    presetId: undefined, check: undefined, listing: undefined, file: undefined,
   } as const
   if (provider === undefined) {
     return {
       ...shell, providerId: undefined, key: { isStored: false }, isFixed: false, draft: {
         name: '', note: '', way: waysOf(kind)[0] ?? 'address', address: '', command: '', directory: '', variables: [], rows: [],
-        newKey: '', isKeyCleared: false, fallbackModel: '', ...kind === 'deepseek' ? { protocol: 'openai-completions' } : {},
+        newKey: '', isKeyCleared: false, fallbackModel: '', aliases: {}, keyVariable: keyVariables[0], more: '', ...kind === 'deepseek' ? { protocol: 'openai-completions' } : {},
       },
     }
   }
-  const { id, name, note, way, address, protocol, command, directory, variables, models, key, isFixed, fallbackModel = '' } = provider
+  const { id, name, note, way, address, protocol, command, directory, variables, models, key, isFixed, fallbackModel = '', aliases = {}, keyVariable = keyVariables[0], more = '' } = provider
   const isDeepSeekOwn = id === DEEPSEEK_OWN
   const rows = way === 'own' ? ownRows(kind, provider, account)
     : models.map(model => rowOf(kind, model, isDeepSeekOwn ? { offered: strengthsOf(kind, id), strengths: strengthsOf(kind, id) } : {}))
   return {
     ...shell, providerId: id, key, isFixed, draft: {
       name, note, way, address, command, directory, variables, rows, newKey: key.isStored ? undefined : '', isKeyCleared: false, fallbackModel,
-      ...protocol === undefined ? {} : { protocol },
+      aliases, keyVariable, more, ...protocol === undefined ? {} : { protocol },
     },
   }
 }
@@ -143,12 +166,13 @@ export function copyOf(form: ProviderForm, name: string): ProviderForm {
   }
 }
 
-function modelOf({ id, name, window, strengths, defaultStrength, isReported }: ModelRow): ProviderModel {
+function modelOf({ id, name, window, strengths, defaultStrength, isReported, spellings, more }: ModelRow): ProviderModel {
   const contextWindow = tokensOf(window)
   return {
     // The account's own names are the CLI's to give, also after it changed them.
     id: id.trim(), name: isReported ? '' : name.trim(), strengths, ...contextWindow === undefined ? {} : { contextWindow },
-    ...defaultStrength === undefined ? {} : { defaultStrength },
+    ...defaultStrength === undefined ? {} : { defaultStrength }, ...spellings === undefined ? {} : { spellings },
+    ...more === undefined ? {} : { more },
   }
 }
 
@@ -166,11 +190,15 @@ function keyChange({ newKey = '', isKeyCleared }: Draft): KeyChange {
  * @param form - the form.
  * @returns the provider as the user filled it in.
  */
-export function inputOf({ draft, isChanged }: ProviderForm): ProviderInput {
-  const { rows, newKey: _newKey, isKeyCleared: _isKeyCleared, fallbackModel, ...rest } = draft
+export function inputOf({ draft, areRowsChanged }: ProviderForm): ProviderInput {
+  const { rows, newKey: _newKey, isKeyCleared: _isKeyCleared, fallbackModel, aliases, keyVariable, more, ...rest } = draft
   // An account nothing was picked of goes on offering whatever the CLI reports.
-  const isWhole = draft.way === 'own' && !isChanged && rows.every(isAsReported)
-  return { ...rest, ...fallbackModel === '' ? {} : { fallbackModel }, key: keyChange(draft), models: isWhole ? [] : rows.filter(({ isOn }) => isOn).map(modelOf) }
+  const isWhole = draft.way === 'own' && !areRowsChanged && rows.every(isAsReported)
+  return {
+    ...rest, ...fallbackModel === '' ? {} : { fallbackModel }, ...Object.keys(aliases).length === 0 ? {} : { aliases }, ...more === '' ? {} : { more },
+    ...keyVariable === keyVariables[0] ? {} : { keyVariable },
+    key: keyChange(draft), models: isWhole ? [] : rows.filter(({ isOn }) => isOn).map(modelOf),
+  }
 }
 
 /**
@@ -181,7 +209,8 @@ export function inputOf({ draft, isChanged }: ProviderForm): ProviderInput {
 export function formIssues(form: ProviderForm): readonly ProviderIssue[] {
   const input = inputOf(form)
   const issues = issuesOf(input, { isFixed: form.isFixed, hasKey: form.key.isStored })
-  const isEmptied = form.draft.way === 'own' && form.draft.rows.length > 0 && input.models.length === 0 && form.isChanged
+  if (form.file?.problem !== undefined) issues.push({ field: 'file', fault: 'malformed' })
+  const isEmptied = form.draft.way === 'own' && form.draft.rows.length > 0 && input.models.length === 0 && form.areRowsChanged
   return isEmptied ? [...issues, { field: 'models', fault: 'missing' }] : issues
 }
 
@@ -217,7 +246,7 @@ export function withPreset(form: ProviderForm, preset: Preset | undefined): Prov
   const { draft, kind } = form
   const { name = '', address = '', models = [], protocol = draft.protocol } = preset ?? {}
   return {
-    ...form, presetId: preset?.id, check: undefined, listing: undefined, issues: [],
+    ...form, presetId: preset?.id, check: undefined, listing: undefined, issues: [], file: undefined,
     draft: { ...draft, name, address, rows: models.map(model => rowOf(kind, model)), ...protocol === undefined ? {} : { protocol } },
   }
 }

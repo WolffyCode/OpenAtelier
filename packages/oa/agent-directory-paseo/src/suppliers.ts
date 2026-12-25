@@ -248,24 +248,29 @@ export function connectionOf(
 
 /** Hands the connection's environment and command to the daemon's memory, before anything that may start the agent's process.
  * @param guard The request that needs it.
- * @param supplier Connection of the Session.
+ * @param agent The agent started.
+ * @param supplier Connection of the Session, or undefined for the agent's own account.
  * @param session Where the Session works, and its model as far as it is known.
  */
 export async function supply(
-  guard: Guard<Client>, supplier: PaseoSupplier, { cwd, model }: { readonly cwd: string; readonly model?: string | null | undefined },
+  guard: Guard<Client>, agent: Pick<PaseoAgent, 'ownAccount'>, supplier: PaseoSupplier | undefined,
+  { cwd, model }: { readonly cwd: string; readonly model?: string | null | undefined },
 ): Promise<void> {
-  if (supplier.fault !== undefined) {
+  if (supplier === undefined && agent.ownAccount?.environment === undefined) {
+    return
+  }
+  if (supplier?.fault !== undefined) {
     throw new ProviderFailure('unsupported', supplier.fault, { reason: 'The settings of this model provider cannot be used as they are written.' })
   }
-  const refusal = await supplier.refusalIn?.(cwd)
+  const refusal = await supplier?.refusalIn?.(cwd)
   if (refusal !== undefined) {
     throw new ProviderFailure('unsupported', 'The connection cannot be used in this directory', refusal)
   }
-  const environment = await supplier.environment(model ?? undefined)
+  const environment = supplier === undefined ? await agent.ownAccount?.environment?.() : await supplier.environment(model ?? undefined)
   if (!environment) {
     throw new ProviderFailure('login-required', 'No key is stored for this connection')
   }
-  const { id: supplierId, command } = supplier
+  const { id: supplierId, command } = supplier ?? { id: officialSupplier, command: undefined }
   const input = { supplierId, environment, ...(command === undefined ? {} : { command }) }
   ;(await guard.run(client => client.invokePluginRpc(supplierPlugin, supplyMethod, input))).take()
 }

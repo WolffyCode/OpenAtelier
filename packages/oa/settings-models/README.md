@@ -43,6 +43,8 @@ A key never goes to the browser; the page gets its ends to show. A new key is st
 
 `endpoint.ts` looks at an endpoint before it is saved. Testing an address sends one request without a key, and any answer within 8 seconds counts. Getting its models sends the key to that address only and follows no redirect. Both go out from the Host, by its proxy. `presets.ts` lists endpoints many use; what is picked becomes an ordinary provider.
 
+`more.ts` finds keys in what a settings file has besides the fields: such a file is refused, and one written by hand is shown with the key hidden. In the browser half `config-file.ts` writes the settings file of a provider from the form and reads it back; `file-text.ts` tells which line is wrong. A setting the CLI does not know, or that the conversation's mode decides, is kept and named under the editor.
+
 `rules.ts` holds what both halves decide alike: the levels of each CLI, how a command line is split, and which addresses are taken. The browser half has one `ModelsModel` for all pages. It says at the first attempt to save what is wrong with a form, asks before a changed form is left, and shows a switch, an order or a removal at once, taking it back when the Host does not.
 
 <a id="model-experience"></a>
