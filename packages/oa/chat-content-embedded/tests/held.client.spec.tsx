@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** What stands in the place of a composer nobody can use for now, and what a press on it does. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -10,6 +10,7 @@ import type { ComposerHost } from '../src/client/composer/host.ts'
 import { ComposerHostContext } from '../src/client/composer/host.ts'
 import { ComposerLanguage, zh, type ComposerWords } from '../src/client/composer/locales.ts'
 import { followHolds } from '../src/client/held/follow-holds.ts'
+import { CliSteps } from '../src/client/held/sign-in.ts'
 import { Held, type HeldInjected, type HeldProps } from '../src/client/held/Held.tsx'
 
 afterEach(cleanup)
@@ -37,7 +38,7 @@ function setup() {
   const taken: { select: (props: { sessionId: string }) => object | null; inject: () => HeldInjected }[] = []
   const ctx = {
     get: (name: string) => ({ cliSetup, terminal })[name],
-    agentSessions: { recheck },
+    agentSessions: { recheck, known: createSnapshotStore([]), moves: createSnapshotStore(new Map()) },
     conversation: {
       blocks: {
         storeFor: (id: string) => ({ getSnapshot: () => blocks.get(id) }), set: (id: string, block: unknown) => { blocks.set(id, block) },
@@ -51,7 +52,9 @@ function setup() {
       },
     },
   }
-  const stop = followHolds(ctx as never, composers as ComposerRegistry, words)
+  const steps = new CliSteps(ctx as never, holds)
+  onTestFinished(() => { steps.dispose() })
+  const stop = followHolds(ctx as never, composers as ComposerRegistry, steps, words)
   const host: Partial<ComposerHost> = { composers: composers as ComposerRegistry, binding: { sessionId: session, ctx: {} } as never, instance: 'tab' }
   const hold = (next?: Hold) => { act(() => { holds.set(new Map(next === undefined ? [] : [[session, next]])) }) }
   const show = () => {

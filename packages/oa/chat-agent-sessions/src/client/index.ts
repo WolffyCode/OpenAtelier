@@ -37,6 +37,7 @@ import { noticeDefinition } from './notice/notice.ts'
 import { AgentRequests, type Asker } from './requests.ts'
 import { scopesOf } from './directory/history.ts'
 import { Continuations, takerOf } from './directory/origins.ts'
+import { TurnHeader, type TurnHeaderInjected } from './turns/TurnHeader.tsx'
 import { MessageActions, type MessageActionsInjected } from './history/MessageActions.tsx'
 import { TurnUsage, type TurnUsageInjected } from './history/TurnUsage.tsx'
 import { RewindDialog, type RewindDialogInjected } from './history/RewindDialog.tsx'
@@ -70,6 +71,8 @@ const TASK_BAR_PRIORITY = -11
 const TASK_CALL_PRIORITY = -1
 /** Before DSH's own row of what began a turn. */
 const TASK_TRIGGER_PRIORITY = -1
+/** Before DSH's own line above a finished turn. */
+const TURN_HEADER_PRIORITY = -1
 
 /**
  * Mount the directory's Remote services and offer its Sessions to the conversation interface.
@@ -135,7 +138,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       return picked?.paths[0] ?? null
     }
     const requests = new AgentRequests(scope, translate, askerOf)
-    const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate, agentOf)
+    const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate, agentOf, seenFrom)
     const drafts = new AgentDrafts(
       scope, hostId, sessions, translate, agentOf, option => switchWords(option, translateSwitch)?.label ?? option.name,
     )
@@ -230,6 +233,14 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         }
       },
     }, TaskTrigger))
+    scope.effect(() => () => { sessions.moves.dispose() }, 'agent-sessions: planned moves')
+    for (const store of [known, signIns.found]) scope.effect(() => store.subscribe(() => { sessions.moves.refresh() }), 'agent-sessions: who can take over')
+    scope.slots.inject('conversation.chat.node', () => scope.slots.register({
+      name: 'conversation.chat.node', key: 'turn-process', priority: TURN_HEADER_PRIORITY, locale: 'chat',
+      inject: (): TurnHeaderInjected => ({
+        hooks: { authors: sessions.authors, entries: sessions.entries, known, moves: sessions.moves.current },
+      }),
+    }, TurnHeader))
     scope.slots.inject('conversation.composer', () => scope.slots.register({
       name: 'conversation.composer', priority: TASK_BAR_PRIORITY, locale: PILLS_NS,
       select: selectTask,
@@ -255,6 +266,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         await continuations.goOnFrom(session)
         return
       }
+      if (action === 'back') {
+        await sessions.goBack(session)
+        return
+      }
       const words: PromptContentPart[] = [{ type: 'text', text: translate('ending.continue') }]
       const done = action === 'compact'
         ? await sessions.commands.execute(session, '/compact') : await scope.sessions.binding(session)?.session.prompt(words, 'queue')
@@ -267,6 +282,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       name: 'conversation.chat.turn-error.actions', id: 'agent-ending', order: 0, locale: NS,
       inject: (sessionId: SessionId): EndingActionsInjected => ({
         hooks: { entries: sessions.entries, agents, block: scope.conversation.blocks.storeFor(sessionId) }, act: helpAfter,
+        formerOf: entry => sessions.formerOf(entry)?.name,
       }),
     }, EndingActions))
     scope.slots.inject('shell.overlay', () => scope.slots.register({
@@ -347,6 +363,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       lookAgain: (draft) => { drafts.offers.lookAgain(draft) },
       keepDrafts: (kept) => { drafts.keep(kept) },
       states: sessions.states.current, answered: sessions.answered, configure: (session, choice) => sessions.configure(session, choice),
+      moves: sessions.moves.current, planMove: (session, to) => { sessions.moves.plan(session, to) },
+      changeWaiting: (session, how) => sessions.changeWaiting(session, how),
       limits, settingsOf: session => sessions.settingsOf(session),
       startingSettingsOf: session => sessions.startingSettingsOf(session),
       change: (session, change) => sessions.states.change(session, change),

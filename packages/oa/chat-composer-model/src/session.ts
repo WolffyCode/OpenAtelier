@@ -3,9 +3,9 @@ import { errorMessage } from '@deepseek-ai/dsh-error'
 import { COMPOSER_KEYS, hintOf } from './behavior.ts'
 import { chosenOf, type Cli, type Recall, resolvePath, usable } from './catalog.ts'
 import { UNSETTLED, type Finding, type Hold } from './hold.ts'
-import { permittedRoute, roster, type Browse } from './picker.ts'
+import { handoverNote, isHandover, permittedRoute, roster, type Browse } from './picker.ts'
 import { contextOf, locationOf, STARTERS, type Meter, type Places } from './projections.ts'
-import type { AgentSwitch, Allowance, Choice, Conversation, ComposerError, Phase, Snapshot, SwitchChange } from './types.ts'
+import type { AgentSwitch, Allowance, Choice, Conversation, ComposerError, Handover, Phase, Snapshot, SwitchChange } from './types.ts'
 
 /** Current provider data and editor facts. */
 export interface Facts {
@@ -28,6 +28,10 @@ export interface Facts {
   /** The first message is on its way with what was chosen. */
   isStarting: boolean
   canSwitch: boolean
+  /** Where the next message takes the conversation, as far as that is settled. */
+  move?: Pick<Handover, 'phase' | 'waiting' | 'signIn' | 'reason'> & { readonly to: Choice }
+  /** How much the agent left running. */
+  tasks?: number
   /** What else the agent lets the user set. */
   switches?: readonly AgentSwitch[]
 }
@@ -44,6 +48,10 @@ export interface Source extends Pick<Conversation, 'configure'> {
   setDraft(text: string, instance: string): void
   /** Gives one of the switches another value; the change arrives through {@link read}. */
   setSwitch?(id: string, value: SwitchChange): Promise<void>
+  /** Has the next message take the conversation to somebody else, or leaves it where it is. */
+  plan?(to: Choice | undefined): void
+  /** See `AgentSessionsService.changeWaiting`. */
+  changeWaiting?(how: 'edit' | 'stay' | 'remove'): Promise<void>
   /** Absent for a conversation whose agent has no account to ask about. */
   allowances?(): Promise<readonly Allowance[] | undefined>
 }
@@ -54,9 +62,13 @@ function exists(clis: readonly Cli[], choice: Choice | null) {
   return !choice?.strengthId || model.strengths?.some(item => item.id === choice.strengthId) === true
 }
 
+function isSameChoice(left: Choice, right: Choice): boolean {
+  return left.cliId === right.cliId && left.supplierId === right.supplierId && left.modelId === right.modelId
+    && left.strengthId === right.strengthId && left.modeId === right.modeId
+}
+
 /** One selection transaction at a time. The original route stays authoritative until acknowledgement. */
 export class ComposerSession {
-  private staged: Choice | null = null
   private modeChosen = false
   private saving = false
   private isChangingDirectory = false
@@ -80,8 +92,18 @@ export class ComposerSession {
 
   private publish() {
     if (this.disposed) return
+    this.completeMove()
     this.lookForHold()
     for (const listener of this.listeners) listener()
+  }
+
+  /** One asked for without a mode gets the one that lets it do no more than now. */
+  private completeMove() {
+    const { move } = this.source.read()
+    if (move?.phase !== 'chosen' || move.to.modeId !== undefined) return
+    const { browse } = this.read()
+    const route = permittedRoute(move.to, browse)
+    this.source.plan?.(route?.modeId === undefined ? undefined : route)
   }
 
   /** What was found stands while a CLI is being looked at again, except that it was removed: now it is there. */
@@ -96,13 +118,17 @@ export class ComposerSession {
     const facts = this.source.read()
     const { current, clis, phase, places, isStarting } = facts
     const draft = phase === 'draft'
-    const selected = this.staged ?? current
+    const { move, tasks = 0 } = facts
+    const staged = move !== undefined && move.phase !== 'failed' ? move.to : null
+    const selected = staged ?? current
     const { cli } = resolvePath(clis, current)
     const { isChangingDirectory } = this
-    const canConfigure = !isChangingDirectory && !isStarting && (draft || cli?.capabilities.includes('configure') === true)
-    const canCarry = cli?.capabilities.includes('carry') === true
+    // A message that waits to take the conversation away has settled who goes on: it is taken back first.
+    const isLocked = isChangingDirectory || isStarting || move?.phase === 'leaving' || move?.waiting !== undefined
+    const canConfigure = !isLocked && (draft || facts.canSwitch || cli?.capabilities.includes('configure') === true)
     const browse: Browse = {
-      current, clis, draft, modeChosen: this.modeChosen, recall: this.recall, host: places.hostId, canCarry, canSwitch: facts.canSwitch,
+      current, clis, draft, modeChosen: this.modeChosen, recall: this.recall, host: places.hostId,
+      canSwitch: facts.canSwitch, staged, tasks,
     }
     const chosen = chosenOf(clis, selected, facts.loading)
     const modes = (resolvePath(clis, selected).cli?.modes ?? []).map(mode => ({
@@ -122,16 +148,26 @@ export class ComposerSession {
     const clisForMenu = roster(browse, selected)
     const showStarters = draft && !facts.draft && !facts.attachments
     const base: Omit<Snapshot, 'picker' | 'isModeMenuOpen'> = {
-      phase, location, quickStarts: showStarters ? STARTERS : [], hint: hintOf(phase, canSend ? readiness : 'none', facts.isTakenBack),
+      phase, location, quickStarts: showStarters ? STARTERS : [], hint: hintOf(phase, canSend ? readiness : 'none', facts.isTakenBack, staged !== null),
       context: contextOf(facts.meter, resolvePath(clis, current).model?.label ?? current?.modelId),
       canEdit, queueKey: COMPOSER_KEYS.running[1].key, readiness, clis: clisForMenu,
-      current, staged: this.staged, chosen, modes, canConfigure, canCarry, isChangingDirectory, isStarting,
+      current, staged, chosen, modes, canConfigure, isChangingDirectory, isStarting,
       canSetSwitches: !isChangingDirectory && !isStarting && !isSaving,
       canRefresh: clisForMenu.some(entry => entry.isDisabled) || readiness === 'none' || !!facts.error,
       isRefreshing: this.refreshing, isSaving, switches: facts.switches ?? [],
-      error: this.error ?? facts.error,
+      error: this.error ?? facts.error, handover: move === undefined ? null : this.handoverOf(move, browse, facts),
     }
     return { base, browse, unassigned, facts }
+  }
+
+  private handoverOf(
+    { to, phase, waiting, signIn, reason }: NonNullable<Facts['move']>, browse: Browse, { draft, attachments }: Facts,
+  ): Handover {
+    return {
+      ...handoverNote(browse, to), phase, from: resolvePath(browse.clis, browse.current).cli?.label ?? '',
+      canTakeBack: draft.trim() === '' && !attachments, ...waiting === undefined ? {} : { waiting },
+      ...signIn === undefined ? {} : { signIn }, ...reason === undefined ? {} : { reason },
+    }
   }
 
   private async save(choice: Choice, configure: (choice: Choice) => Promise<void>, kind: ComposerError['kind'] = 'model') {
@@ -142,7 +178,6 @@ export class ComposerSession {
       await configure(choice)
       if (this.disposed) return
       this.recall.remember(this.source.read().places.hostId, choice)
-      this.staged = null
     } catch (error) {
       this.error = { kind, message: errorMessage(error) }
     } finally {
@@ -154,15 +189,22 @@ export class ComposerSession {
   commit(selection: Choice, selectsMode = false) {
     const { base, browse } = this.read()
     if (this.disposed || base.isSaving || !base.canConfigure) return
-    const choice = selectsMode ? selection : permittedRoute(selection, browse)
+    const { staged, current } = base
+    // The mode the user picked for whoever goes on stays while they look for another model there.
+    const keepsMode = staged?.cliId === selection.cliId && staged.modeId !== undefined
+    const kept = keepsMode ? { ...selection, modeId: staged.modeId } : permittedRoute(selection, browse)
+    const choice = selectsMode ? selection : kept
     if (!choice || !exists(browse.clis, choice)) return
     if (selectsMode) this.modeChosen = true
-    if (!browse.draft && base.current?.cliId !== choice.cliId) {
-      this.staged = choice
-      this.error = null
-      this.publish()
+    this.error = null
+    if (isHandover(browse, choice)) {
+      const isSignedOut = resolvePath(browse.clis, choice).supplier?.trouble === 'signed-out'
+      if (!isSignedOut && choice.modeId !== undefined) this.source.plan?.(choice)
       return
     }
+    if (base.handover !== null) this.source.plan?.(undefined)
+    if (current !== null && isSameChoice(current, choice)) return
+    if (!browse.draft && resolvePath(browse.clis, current).cli?.capabilities.includes('configure') !== true) return
     const configure = this.source.configure?.bind(this.source)
     const kind = choice.modeId !== base.current?.modeId ? 'mode' : 'model'
     if (configure) void this.save(choice, configure, kind)
@@ -198,11 +240,29 @@ export class ComposerSession {
     }
   }
 
+  /** Leave the conversation where it is. */
   cancelSwitch() {
-    if (this.disposed || this.saving) return
-    this.staged = null
-    this.error = null
-    this.publish()
+    const { move } = this.source.read()
+    if (this.disposed || move === undefined) return
+    if (move.waiting === undefined) this.source.plan?.(undefined)
+    else void this.changeWaiting('stay')
+  }
+
+  /** Have the next message try once more to take the conversation there. */
+  retrySwitch() {
+    const { move } = this.source.read()
+    if (this.disposed || move === undefined) return
+    if (move.waiting === undefined) this.source.plan?.(move.to)
+    else void this.changeWaiting('edit')
+  }
+
+  async changeWaiting(how: 'edit' | 'stay' | 'remove') {
+    try {
+      await this.source.changeWaiting?.(how)
+    } catch (error) {
+      this.error = { kind: 'mode', message: errorMessage(error) }
+      this.publish()
+    }
   }
 
   async refresh() {

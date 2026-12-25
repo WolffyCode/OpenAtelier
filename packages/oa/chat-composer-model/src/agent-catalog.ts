@@ -18,10 +18,10 @@ function itemOf({ id, label, description }: DirectoryChoice): Item {
 export type Wording = Pick<AgentSessionsService, 'problemOf' | 'modeWords' | 'switchWords'>
 
 /** What the Host found wrong with it is told and holds nothing back: whether it works shows once something is sent. */
-function supplierOf({ id, label, official, models, defaultModelId, unlisted, problem }: AgentEntry['suppliers'][number]): SupplierEntry {
+function supplierOf({ id, label, official, models, defaultModelId, unlisted, problem, signIn }: AgentEntry['suppliers'][number]): SupplierEntry {
   return {
     id, label, official, ...unlisted ? { isUnlisted: true } : {}, ...problem === undefined ? {} : { trouble: problem },
-    ...defaultModelId === undefined ? {} : { defaultModelId },
+    ...defaultModelId === undefined ? {} : { defaultModelId }, ...signIn === undefined ? {} : { signIn },
     models: models.map(model => ({
       ...itemOf(model), strengths: model.strengths.map(itemOf),
       ...model.defaultStrengthId === undefined ? {} : { defaultStrengthId: model.defaultStrengthId },
@@ -64,19 +64,25 @@ export function agentCli(entry: AgentEntry, wording: Wording): Cli {
  * @param session - the conversation.
  * @param config - what can be changed about it now, with the values in use.
  * @param wording - says why the agent cannot be used, and what its modes are.
- * @returns the agent, with the connections the conversation can move to, or its own alone when it has to stay.
+ * @returns the agent, with the connections the conversation can move to, or its own alone when it has to stay. Those that keep
+ * their conversations elsewhere are marked.
  */
 export function runningCli(entry: AgentEntry, session: SessionEntry, config: readonly ConfigOption[], wording: Wording): Cli {
   const canChange = session.actions.includes('configure') && config.length > 0
   const offered = config.find(option => option.category === 'supplier')
   const reachable = offered?.type === 'select' ? offered.options.map(({ value }) => value) : [session.supplierId]
-  const suppliers = session.supplierId === undefined
-    ? entry.suppliers : entry.suppliers.filter(({ id }) => reachable.some(value => value === id))
+  const isReachable = (id: string): boolean => session.supplierId === undefined || reachable.some(value => value === id)
+  const canMove = session.actions.includes('move')
+  const suppliers = canMove ? entry.suppliers : entry.suppliers.filter(({ id }) => isReachable(id))
   // The mode it is in is shown even when the agent no longer offers it: nothing is known of that one.
   const modeId = modeIn(session, config)
   const isListed = modeId === undefined || entry.modes.some(({ id }) => id === modeId)
   const modes = isListed ? entry.modes : [...entry.modes, { id: modeId, label: modeId, description: '', unattended: true }]
-  return { ...agentCli({ ...entry, suppliers, modes }, wording), capabilities: canChange ? ['configure'] : [] }
+  const cli = agentCli({ ...entry, suppliers, modes }, wording)
+  return {
+    ...cli, capabilities: canChange ? ['configure'] : [],
+    suppliers: cli.suppliers.map(supplier => isReachable(supplier.id) ? supplier : { ...supplier, isElsewhere: true }),
+  }
 }
 
 function valueIn(config: readonly ConfigOption[], category: ConfigOption['category']): string | undefined {

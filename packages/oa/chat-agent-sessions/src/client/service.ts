@@ -5,7 +5,7 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AccountLimit, AgentEntry, AgentId, CommandAction, ConfigChange, ConfigOption, ImportableSession, PersonaEntry, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
+import type { AccountLimit, AgentEntry, AgentId, CommandAction, ConfigChange, ConfigOption, Destination, ImportableSession, MessageId, PersonaEntry, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
 import type { AnsweredTurn } from './transcript/transcript.ts'
 import type { ModeWords } from './modes/words.ts'
 import type { SwitchWords } from './switches/words.ts'
@@ -23,6 +23,28 @@ export interface AgentChoice {
   readonly fallbackModelIds?: readonly string[]
   /** Values of {@link DraftOffer.options} that are not the default. */
   readonly config?: readonly ConfigChange[]
+}
+
+/** Who is to go on with a conversation. The composer adds the mode where none is said. */
+export type MoveTarget = Omit<Destination, 'modeId'> & Partial<Pick<Destination, 'modeId'>>
+
+/**
+ * What becomes of a conversation with its next message: another agent goes on with it, or another connection that keeps its
+ * conversations elsewhere.
+ */
+export interface PlannedMove {
+  readonly to: MoveTarget
+  /**
+   * `chosen`: the next message takes it there. `leaving`: one is on its way. `waiting`: one waits for the turn to end.
+   * `failed`: it did not move, and is where it was.
+   */
+  readonly phase: 'chosen' | 'leaving' | 'waiting' | 'failed'
+  /** The message in the queue that is to take it there, also after that failed. */
+  readonly waiting?: MessageId
+  /** It failed because nobody is signed in there. */
+  readonly isSignedOut?: true
+  /** Why it failed otherwise, in the user's words. */
+  readonly reason?: string
 }
 
 /** What a blank conversation can be started with beyond connection, model and mode. A part is absent while it is not known. */
@@ -107,6 +129,22 @@ export interface AgentSessionsService {
    * @returns once the agent took it; rejects with the reason in the user's words.
    */
   configure(session: SessionId, choice: AgentChoice): Promise<void>
+  /** Where the next message of each conversation takes it; one that stays is not in it. */
+  readonly moves: HostObservable<ReadonlyMap<SessionId, PlannedMove>>
+  /**
+   * Have the next message of a conversation take it somewhere. Nothing moves before one is sent.
+   * @param session - one of {@link sessions}.
+   * @param to - who goes on with it; undefined to leave it where it is. A message that waits to take it away is not touched.
+   */
+  planMove(session: SessionId, to: MoveTarget | undefined): void
+  /**
+   * Take back or remove the message that waits to take a conversation away.
+   * @param session - one of {@link sessions}.
+   * @param how - `edit`: into the empty composer, and the next message still moves the conversation. `stay`: the same, but it
+   * stays where it is. `remove`: the message goes, and the next one still moves the conversation.
+   * @returns once that is done; rejects with the reason in the user's words when it could not be.
+   */
+  changeWaiting(session: SessionId, how: 'edit' | 'stay' | 'remove'): Promise<void>
   /**
    * Ask what is left of the allowances of the account a conversation runs on.
    * @param session - one of {@link sessions}.

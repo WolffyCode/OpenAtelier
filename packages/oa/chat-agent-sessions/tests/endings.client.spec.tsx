@@ -17,14 +17,20 @@ const agentOf = (id: string): AgentEntry => ({
 const [own, other] = [agentOf('claude'), agentOf('codex')]
 const entry = entryOf(['fork'], { agentId: own.id })
 
-type DrawnProps = Pick<EndingActionsProps, 'sessionId' | 'seq' | 'code' | 'act' | 't' | 'useProjection' | 'useEntries' | 'useAgents' | 'useBlock'>
+type DrawnProps = Pick<
+  EndingActionsProps,
+  'sessionId' | 'seq' | 'code' | 'act' | 't' | 'useProjection' | 'useEntries' | 'useAgents' | 'useBlock' | 'formerOf'
+>
 
 function drawn(
-  code: string | undefined, { agents = [own, other], ending = null as number | null, sessionId = session, isBlocked = false } = {},
+  code: string | undefined,
+  {
+    agents = [own, other], ending = null as number | null, sessionId = session, isBlocked = false, former = undefined as string | undefined,
+  } = {},
 ) {
   const act = vi.fn<EndingActionsProps['act']>(() => Promise.resolve())
   const props: DrawnProps = {
-    sessionId, seq: 7, code, act, t: key => key,
+    sessionId, seq: 7, code, act, formerOf: () => former, t: key => key,
     useProjection: (key: string) => key === 'conversationContinuation' ? ending : undefined,
     useEntries: select => select(new Map([[session, entry]])),
     useAgents: select => select(agents), useBlock: select => select(isBlocked ? { reason: 'not signed in' } : undefined),
@@ -56,4 +62,11 @@ it('takes up a failed turn of DSH itself only where its record says it can be', 
   expect(screen.queryByRole('button')).toBeNull()
   drawn('SERVER', { ending: 7 })
   expect(screen.getByRole('button', { name: 'ending.again' })).toBeTruthy()
+})
+
+it('goes back to the one before where the one that took over has nothing left', async () => {
+  const act = drawn('usage-limit', { former: 'Claude' })
+  expect(screen.getAllByRole('button').map(({ textContent }) => textContent)).toEqual(['ending.again', 'ending.back'])
+  fireEvent.click(screen.getByRole('button', { name: 'ending.back' }))
+  await waitFor(() => { expect(act).toHaveBeenCalledExactlyOnceWith(session, 'back') })
 })

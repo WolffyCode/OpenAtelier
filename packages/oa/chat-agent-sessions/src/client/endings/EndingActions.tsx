@@ -9,7 +9,7 @@ import { useAction } from '../action.tsx'
 import { isTaskSession } from '../tasks/tasks.ts'
 
 /** What the user can do about the way a turn ended. */
-export type EndingAction = 'again' | 'another' | 'goOn' | 'compact'
+export type EndingAction = 'again' | 'another' | 'back' | 'goOn' | 'compact'
 
 /** What the plugin gives the actions of one conversation. */
 export interface EndingActionsInjected {
@@ -19,6 +19,8 @@ export interface EndingActionsInjected {
     /** Why nothing can be sent now, which is said in the composer's place with the way out of it. */
     readonly block: HostObservable<ComposerBlock | undefined>
   }
+  /** Who the conversation was with before, by name; undefined for one that never moved. */
+  readonly formerOf: (entry: SessionEntry | undefined) => string | undefined
   /** Carry one out; rejects when it could not be. */
   readonly act: (session: SessionId, action: EndingAction) => Promise<void>
 }
@@ -62,7 +64,9 @@ export function GoOnWriting({ sessionId, act, t }: GoOnWritingProps) {
  * @param props - why the turn ended, its conversation and what can be done.
  * @returns the button, or nothing.
  */
-export function EndingActions({ sessionId, seq, code, useProjection, useEntries, useAgents, useBlock, act, t }: EndingActionsProps) {
+export function EndingActions({
+  sessionId, seq, code, useProjection, useEntries, useAgents, useBlock, formerOf, act, t,
+}: EndingActionsProps) {
   const isContinuable = useProjection('conversationContinuation') === seq
   const action = actionFor(code, isContinuable)
   const entry = useEntries(entries => entries.get(sessionId))
@@ -72,6 +76,16 @@ export function EndingActions({ sessionId, seq, code, useProjection, useEntries,
   const press = useCallback(() => {
     if (action !== undefined) run(() => act(sessionId, action))
   }, [run, act, sessionId, action])
+  const former = formerOf(entry)
+  const again = useCallback(() => { run(() => act(sessionId, 'again')) }, [run, act, sessionId])
+  const goBack = useCallback(() => { run(() => act(sessionId, 'back')) }, [run, act, sessionId])
+  // Whoever took over cannot go on, and the one before still could.
+  if (code === 'usage-limit' && former !== undefined && !isBlocked && !isTaskSession(sessionId)) {
+    return <>
+      <button type="button" disabled={isBusy} title={failure} data-oa-ending="again" onClick={again}>{t('ending.again')}</button>
+      <button type="button" disabled={isBusy} title={failure} data-oa-ending="back" onClick={goBack}>{t('ending.back', { name: former })}</button>
+    </>
+  }
   // Nothing can be said to a subagent that is only looked at.
   if (action === undefined || isBlocked || isTaskSession(sessionId) || (action === 'another' && !hasAnother)) return null
   return <button type="button" disabled={isBusy} title={failure} data-oa-ending={action} onClick={press}>{t(`ending.${action}`)}</button>

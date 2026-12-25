@@ -30,6 +30,8 @@ export function whenBusyOf(entry: SessionEntry | undefined, mode: 'queue' | 'ste
  */
 export function inboxOf(queue: readonly QueuedMessage[], requestOf: (message: MessageId) => SessionRequestId | undefined): InboxWireState {
   const handedOver: Record<string, 'sending' | 'unclear'> = {}
+  // The composer shows the one that takes the conversation to somebody else, and what can be done about it.
+  const shownElsewhere = queue.flatMap(({ messageId, to }) => to === undefined ? [] : [messageId])
   for (const { messageId, isSending, isUnclear } of queue) {
     if (isSending === true) handedOver[messageId] = 'sending'
     if (isUnclear === true) handedOver[messageId] = 'unclear'
@@ -44,6 +46,7 @@ export function inboxOf(queue: readonly QueuedMessage[], requestOf: (message: Me
       }
     }),
     ...Object.keys(handedOver).length === 0 ? {} : { handedOver },
+    ...shownElsewhere.length === 0 ? {} : { shownElsewhere },
   }
 }
 
@@ -77,9 +80,11 @@ export class AgentQueue {
     if (action.kind === 'steer') change = { messageId, kind: 'steer' }
     if (action.kind === 'move') {
       const { order, to } = action
-      const isSameOrder = queue.length === order.length && queue.every((item, index) => item.messageId === String(order[index]))
-      if (!isSameOrder || revision === undefined) throw gone()
-      change = { messageId, kind: 'move', to, revision }
+      const shown = queue.filter(item => item.to === undefined)
+      const isSameOrder = shown.length === order.length && shown.every((item, index) => item.messageId === String(order[index]))
+      const next = shown[to]
+      if (!isSameOrder || next === undefined || revision === undefined) throw gone()
+      change = { messageId, kind: 'move', to: queue.indexOf(next), revision }
     }
     const result = await this.ctx.remote.oaConversation.changeQueue(this.refOf(session), change)
     if (result.ok) return

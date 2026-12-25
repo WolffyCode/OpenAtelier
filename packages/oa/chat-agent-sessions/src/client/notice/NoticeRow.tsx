@@ -5,9 +5,10 @@ import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import type { ShowSession } from '../service.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { MoveDivider, MovingDivider } from './MoveDivider.tsx'
 import css from './NoticeRow.module.css'
 
-const DIVIDER_ICONS = { origin: 'lucide/git-fork', rewind: 'lucide/rotate-ccw' } as const
+const DIVIDER_ICONS = { origin: 'lucide/git-fork', rewind: 'lucide/rotate-ccw', move: 'lucide/git-fork' } as const
 
 const STATES = { info: 'idle', warning: 'warning', error: 'error' } as const
 
@@ -43,7 +44,9 @@ export function OpenParent(
  * @returns the line.
  */
 export function NoticeRow({ node, sessionId, show, t }: Pick<ChatNodeViewProps<'agent-notice'>, 'node' | 'sessionId'> & NoticeInjected & PropsLocale<'oaAgentSessions'>) {
-  const { severity, title, description, detail, isOngoing, opens, divider } = node.data
+  const { severity, title, description, detail, isOngoing, opens, divider, move } = node.data
+  if (divider === 'moving') return <MovingDivider title={title} />
+  if (divider === 'move' && move !== undefined) return <MoveDivider title={title} move={move} t={t} />
   if (divider !== undefined) {
     return <FlowDivider icon={divider === 'model' ? <AgentMark sessionId={sessionId} size={14} /> : <Icon name={DIVIDER_ICONS[divider]} size={14} />} label={title}
       action={opens === undefined ? undefined : <OpenOriginal session={opens} show={show} t={t} />} />

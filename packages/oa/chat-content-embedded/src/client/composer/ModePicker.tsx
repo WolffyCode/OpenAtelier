@@ -88,7 +88,7 @@ export function ModePicker({ snapshot, model }: { snapshot: Snapshot; model: Com
     if (same?.detail === pending.detail && same?.label === pending.label) model.selectMode(pending.id, true)
   }, [model, pending, snapshot.modes])
   if (!current) return null
-  const whyLocked = t(lockReasonOf(snapshot))
+  const whyLocked = lockReasonOf(snapshot, t)
   return <div ref={root}>
     <button type="button" className={css.mode} data-mode="" data-draft={snapshot.phase === 'draft'} data-danger={current.dangerous} aria-label={t('mode') + ' ' + current.label}
       disabled={!snapshot.canConfigure || snapshot.isSaving} aria-expanded={open}

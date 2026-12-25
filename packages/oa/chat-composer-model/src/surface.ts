@@ -121,9 +121,17 @@ export class Surface implements ComposerModel {
   }
 
   cancelSwitch() {
-    if (this.closed || !this.getSnapshot().staged) return
+    if (this.closed) return
     this.cursor = null
     this.session.cancelSwitch()
+  }
+
+  retrySwitch() {
+    if (!this.closed) this.session.retrySwitch()
+  }
+
+  changeWaiting(how: 'edit' | 'remove') {
+    if (!this.closed) void this.session.changeWaiting(how)
   }
 
   refresh() {

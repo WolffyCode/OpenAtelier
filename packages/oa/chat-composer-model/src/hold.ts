@@ -82,6 +82,17 @@ function stepOf(agent: AgentEntry): CliStep {
 }
 
 /**
+ * Tell the way to sign in to a connection.
+ * @param agent - its agent.
+ * @param supplierId - the connection.
+ * @returns the step.
+ */
+export function signInStep(agent: AgentEntry, supplierId: string): CliStep {
+  const signIn = agent.suppliers.find(({ id }) => id === supplierId)?.signIn
+  return { cli: itemOf(agent), step: 'signIn', supplierId, ...signIn === undefined ? {} : { signIn } }
+}
+
+/**
  * Find out whether a new conversation can start with anything.
  * @param known - every agent, with the removed ones; empty while the directory has not answered.
  * @returns what keeps it, or undefined while one agent will do.

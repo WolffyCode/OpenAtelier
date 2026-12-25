@@ -286,7 +286,8 @@ export function conversationItem(item: Item, rowId: string, context: RowContext)
     case 'provider_switch': {
       const move = context.moves?.get(item.fromSessionId ?? '')
       const { includedItems: itemCount, truncated: isShortened } = item.context
-      return { kind: 'update', update: { sessionUpdate: 'agent_change', ...move, itemCount, isShortened } }
+      const to = move && { ...move.to, ...(item.toModel ? { modelId: item.toModel } : {}) }
+      return { kind: 'update', update: { sessionUpdate: 'agent_change', ...move, ...(to ? { to } : {}), itemCount, isShortened } }
     }
     case 'notification':
       return { kind: 'update', update: { sessionUpdate: 'notice', severity: item.level, title: item.message } }
@@ -362,16 +363,24 @@ function lengthen(row: HeldRow, item: Item, seq: number): boolean {
 /** How the daemon writes the input and output of a turn (paseo 0.22.2 providers/metrics formatTokenPair). */
 const tokenPair = /^(\S+) ↑ · (\S+) ↓$/u
 
+const valueIn = (metrics: readonly AgentMetric[], name: string) => metrics.find(({ label }) => label === name)?.value
+
+/** @param metrics What the daemon tells of a turn.
+ * @returns The model it ran on, when it tells.
+ */
+function modelIn(metrics: readonly AgentMetric[]): string | undefined {
+  return valueIn(metrics, 'Model')
+}
+
 /** @param metrics What the daemon tells of a turn.
  * @returns What the turn used, or undefined when it does not tell its tokens, as for Codex.
  */
 function usageIn(metrics: readonly AgentMetric[]): TurnUsage | undefined {
-  const valueOf = (name: string) => metrics.find(({ label }) => label === name)?.value
-  const [, input, output] = tokenPair.exec(valueOf('Tokens') ?? '') ?? []
+  const [, input, output] = tokenPair.exec(valueIn(metrics, 'Tokens') ?? '') ?? []
   if (input === undefined || output === undefined) {
     return undefined
   }
-  const [model, cacheHit] = [valueOf('Model'), valueOf('Cache')]
+  const [model, cacheHit] = [modelIn(metrics), valueIn(metrics, 'Cache')]
   return { input, output, ...(model === undefined ? {} : { model }), ...(cacheHit === undefined ? {} : { cacheHit }) }
 }
 
@@ -388,6 +397,8 @@ export class TimelineRows {
   private readonly completed = new Set<string>()
   /** What turns used, by turn. */
   private readonly usages = new Map<string, TurnUsage>()
+  /** The model each turn that completed ran on. */
+  private readonly models = new Map<string, string>()
   /** What is known of calls besides their rows. */
   readonly notes: Map<string, CallNote>
   /** The task each call started. */
@@ -509,7 +520,7 @@ export class TimelineRows {
 
   /** @param turnId A turn that ran to its end, or undefined when the daemon does not name it: then it is the newest one.
    * @param metrics What the daemon tells of it.
-   * @returns The turn's end, when it tells what the turn used.
+   * @returns The turn's end, when it tells what the turn used or ran on.
    */
   complete(turnId: string | undefined, metrics: readonly AgentMetric[] = []): Row | undefined {
     const id = turnId ?? this.rows.at(-1)?.turnId
@@ -520,6 +531,10 @@ export class TimelineRows {
     const usage = usageIn(metrics)
     if (usage) {
       this.usages.set(id, usage)
+    }
+    const model = modelIn(metrics)
+    if (model !== undefined) {
+      this.models.set(id, model)
     }
     return this.end(id)
   }
@@ -580,16 +595,17 @@ export class TimelineRows {
     return found.filter(row => row !== undefined)
   }
 
-  /** @returns The end of every turn held that was stopped or tells what it used, right after the turn's last row. */
+  /** @returns The end of every turn held that was stopped or tells what it used or ran on, right after the turn's last row. */
   ends(): Row[] {
-    return [...new Set([...this.stopped, ...this.usages.keys()])].flatMap((turnId) => {
+    return [...new Set([...this.stopped, ...this.usages.keys(), ...this.models.keys()])].flatMap((turnId) => {
       const usage = this.usages.get(turnId)
+      const modelId = this.models.get(turnId)
       const reason = this.stopped.has(turnId) ? 'cancelled' : 'end_turn'
       const last = this.rows.findLast(row => row.turnId === turnId)
       if (!last) return []
       return [{
         id: brandString<ItemId>(`${this.epoch}:${turnId}:end`), turn: brandString<TurnId>(turnId), order: last.anchor + turnEndOffset,
-        item: { kind: 'turn-end', reason, ...(usage ? { usage } : {}) },
+        item: { kind: 'turn-end', reason, ...(usage ? { usage } : {}), ...(modelId === undefined ? {} : { modelId }) },
       }]
     })
   }
