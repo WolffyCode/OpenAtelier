@@ -4,7 +4,7 @@ import '../../../../client/ui-theme/src/styles/base.css'
 import {
   codeToolbarLabels, MarkdownDelegateProvider, MarkdownText, markdownTableLabels, type MarkdownLabels,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type {} from './inline-code-window.ts'
+import type {} from './inline-code-window.d.ts'
 
 const spelled = (key: string): string => key
 const labels: MarkdownLabels = {
