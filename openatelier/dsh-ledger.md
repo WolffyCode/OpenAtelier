@@ -4578,6 +4578,8 @@
 | 1225-usage-D5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：用量统计页接手后的设置插槽 |
 | 1225-models-D2 | `docs/config-catalog.md` | 重新生成：reclaude 的组织，Codex 按命令启动 |
 | 1225-models-D2 | `docs/config-catalog.zh.md` | 重新生成：reclaude 的组织，Codex 按命令启动 |
+| 1225-models-D4 | `docs/config-catalog.md` | 重新生成：私有守护进程的提供方能再加型号 |
+| 1225-models-D4 | `docs/config-catalog.zh.md` | 重新生成：私有守护进程的提供方能再加型号 |
 
 ## 迁走
 

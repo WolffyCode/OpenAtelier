@@ -7016,8 +7016,10 @@ export interface ProviderSettings {
   readonly extends?: string
   /** Environment of the command, such as an endpoint's address and its token; every value is a string. */
   readonly env?: Readonly<Record<string, string>>
-  /** Models the provider offers in place of the ones the command reports. */
+  /** Models the provider offers in place of the ones the command reports, which is then not started to be asked for them. */
   readonly models?: readonly ProviderModel[]
+  /** Models the provider offers besides those, such as ones this release does not know yet. A default among them is the only one. */
+  readonly additionalModels?: readonly ProviderModel[]
   /** Tools the command may not use. */
   readonly disallowedTools?: readonly string[]
 }
