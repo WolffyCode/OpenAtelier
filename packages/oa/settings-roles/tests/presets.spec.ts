@@ -119,7 +119,7 @@ it('lists what a repository brings, and asks again once a server runs something 
     '.git/HEAD': '', '.claude/skills/release-check/SKILL.md': '---\ndescription: Goes through the list\n---\nx', '.agents/skills/other/SKILL.md': '---\nname: lint\n---\nx',
     '.claude/agents/copy.md': '---\nname: copy-editor\ndescription: Changes the tone\n---\nx', '.mcp.json': server('node'),
   })
-  const { roles, sessions, until } = open(models(cli('claude', [])), root)
+  const { roles, presets, until } = open(models(cli('claude', [])), root)
   const itemsOf = ({ directories }: PresetState) => directories[0]?.items ?? []
   const first = itemsOf(await until(({ directories }) => directories.length === 1))
   expect(first.map(({ id, description }) => [id, description])).toEqual([
@@ -134,6 +134,6 @@ it('lists what a repository brings, and asks again once a server runs something 
   expect(agreed[1]).toMatchObject({ id: 'skill/lint', isLeftOut: true })
   expect(agreed[2]?.run?.isAgreed).toBe(true)
   writeFileSync(join(root, '.mcp.json'), server('deno'))
-  sessions.send(inFolders(root, tmpdir()))
+  presets.look()
   expect(itemsOf(await until(state => itemsOf(state)[2]?.run?.command === 'deno db.js'))[2]?.run?.isAgreed).toBe(false)
 })

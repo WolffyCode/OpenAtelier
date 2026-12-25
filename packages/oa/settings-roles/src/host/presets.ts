@@ -65,10 +65,19 @@ class Folders {
   }
 }
 
+const LOOK = 'look'
+
 /** Reads the sources together. */
 export class Presets {
+  private readonly looks = new EventTarget()
+
   /** @param sources - where everything comes from. */
   constructor(private readonly sources: PresetSources) {}
+
+  /** Read again what the repositories bring: nothing tells of a change to their files. */
+  look(): void {
+    this.looks.dispatchEvent(new Event(LOOK))
+  }
 
   /**
    * @param signal - ends it.
@@ -108,6 +117,10 @@ export class Presets {
     signal.addEventListener('abort', ring, { once: true })
     let told: PresetState | undefined
     let seen: readonly unknown[] = []
+    this.looks.addEventListener(LOOK, () => {
+      seen = []
+      ring()
+    }, { signal: scope })
     try {
       while (!isOver(signal)) {
         await bell.promise

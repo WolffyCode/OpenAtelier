@@ -60,4 +60,14 @@ export default class RolePresetService extends TypertRemoteService {
     if (this.ctx.oaHostSource.local().id !== hostId) throw new RemoteError('gateway/bad-request', 'presets: there is no such Host', {})
     return this.presets.follow(signal)
   }
+
+  /**
+   * Read again what the repositories bring; whoever follows is told when that changed.
+   * @param hostId - the Host.
+   */
+  @Remote
+  look(hostId: HostId): void {
+    if (this.ctx.oaHostSource.local().id !== hostId) throw new RemoteError('gateway/bad-request', 'presets: there is no such Host', {})
+    this.presets.look()
+  }
 }

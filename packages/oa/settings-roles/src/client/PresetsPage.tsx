@@ -1,5 +1,5 @@
 /** The page of agent presets: which role a new conversation begins with, everywhere and in each directory. */
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { RoleId } from '@openatelier/agent-contracts/roles'
 import { SettingsBar, SettingsButton, SettingsFinder } from '@openatelier/settings/client/parts'
 import { CliGrid, Finder, useFinding } from './CliGrid.tsx'
@@ -38,6 +38,7 @@ function Everywhere({ clis, ...parts }: PresetPartProps & { readonly clis: reado
 function Directories(parts: PresetPartProps) {
   const { view: { directories }, model, t } = parts
   const [query, setQuery] = useState('')
+  useEffect(model.look, [model])
   return <>
     <Bar {...parts}><div className={css.finder}>
       {directories.length > 0 && <SettingsFinder label={t('directory.find')} query={query} onChange={setQuery} />}

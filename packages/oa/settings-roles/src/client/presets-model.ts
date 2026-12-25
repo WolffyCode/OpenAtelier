@@ -24,6 +24,8 @@ export interface PresetsRemote {
   addDirectory(directory: string): Asked<string>
   leaveOut(directory: string, itemId: string, isLeftOut: boolean): Asked<void>
   agree(directory: string, fingerprints: readonly string[]): Asked<void>
+  /** Read the repositories again. */
+  look(): Asked<void>
 }
 
 /** A directory with its roles. */
@@ -146,6 +148,12 @@ export class PresetsModel {
   followAgain({ path, name }: Pick<DirectoryView, 'path' | 'name'>): void {
     const { roles, remote } = this.options
     void roles.ask(() => remote.followAgain(path), () => { roles.say(this.options.t('said.followAll', { directory: name })) })
+  }
+
+  /** Have the repositories read again, as the user comes to what they bring. */
+  readonly look = (): void => {
+    // What was read before stays shown, and the page itself says when the Host is away.
+    this.options.remote.look().catch((error: unknown) => { console.error('settings-roles: the repositories were not read again', error) })
   }
 
   /** Have the user pick a directory, and open its page. */

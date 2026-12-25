@@ -150,8 +150,9 @@ it('asks before what a repository brings runs, and agrees only to what was shown
   )
   const skill = { id: 'skill/check', kind: 'skill', name: 'check', description: 'Looks', isLeftOut: false } as const
   const own = { id: 'agent/editor', kind: 'agent', name: 'editor', description: 'Edits', isLeftOut: false } as const
-  const { asked, open, tellPresets } = await openPresets({ presets: stateOf(seatsOf(), directoryOf('/work/shop', {}, [skill, server('one', false), own])) })
+  const { asked, look, open, tellPresets } = await openPresets({ presets: stateOf(seatsOf(), directoryOf('/work/shop', {}, [skill, server('one', false), own])) })
   act(() => { open('agent-presets./work/shop') })
+  expect(look).toHaveBeenCalledWith('host')
   const item = (id: string): HTMLElement => document.querySelector<HTMLElement>(`[data-oa-repository-item="${id}"]`)!
   press('Leave out', item('skill/check'))
   expect(asked.leaveOut).toHaveBeenCalledWith('host', '/work/shop', 'skill/check', true)

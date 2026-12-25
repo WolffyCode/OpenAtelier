@@ -128,7 +128,7 @@ function followStream<Value>(
 
 function makePresets(ctx: Context, roles: RolesModel): PresetsModel {
   const hostId = ctx.hosts.local
-  const { oaAgentRoles } = ctx.remote
+  const { oaAgentRoles, oaRolePresets } = ctx.remote
   const { commandTarget } = ctx.uiSession.surfaces
   const { sessions } = ctx.agentSessions
   const t = ctx.locale.bind(ROLES_LOCALE)
@@ -136,7 +136,7 @@ function makePresets(ctx: Context, roles: RolesModel): PresetsModel {
     remote: {
       assignRole: (...asked) => oaAgentRoles.assignRole(hostId, ...asked), followAgain: path => oaAgentRoles.followAgain(hostId, path),
       addDirectory: path => oaAgentRoles.addDirectory(hostId, path), leaveOut: (...asked) => oaAgentRoles.leaveOut(hostId, ...asked),
-      agree: (...asked) => oaAgentRoles.agree(hostId, ...asked),
+      agree: (...asked) => oaAgentRoles.agree(hostId, ...asked), look: () => oaRolePresets.look(hostId),
     },
     roles, modes: followWorkModes(ctx), t, nameOf: provider => providerNameIn(ctx.locale, provider),
     currentDirectory: derived([commandTarget, sessions, ctx.sessions.list], () => {

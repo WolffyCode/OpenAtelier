@@ -1,5 +1,5 @@
 /** The page of one directory: what is set in it alone, and what its repository brings along. */
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { SettingsButton, SettingsHeading, SettingsQuestion } from '@openatelier/settings/client/parts'
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import { PluginTile } from '@openatelier/ui-brand/client/plugin-icons'
@@ -90,6 +90,7 @@ function Directory({ directory, ...parts }: PresetPartProps & { readonly directo
   const { model, t } = parts
   const { clis, shownPath, path } = directory
   const finding = useFinding(clis)
+  useEffect(model.look, [model])
   const followAgain = useCallback((): void => { model.followAgain(directory) }, [model, directory])
   return <>
     <NotConnected t={t} />

@@ -31,7 +31,7 @@ kind: "package-reference"
 
 后台那一半提供 Remote `ctx.oaRolePresets`。它把用户设的、有哪些 CLI、全部对话的目录合在一起，对每个 CLI 和模型提供方说出新对话会先用哪个角色、从哪来的、这里没设的话会是谁。由 `@openatelier/agent-directory/role-choice` 的 `roleOfSeat` 判断，页面从不自己算。改动交给 `ctx.oaAgentRoles`。
 
-有过对话的目录，或者用户加进来的，会列出来。同一个 Git 仓库的几个工作区都算主工作区那一个。`repository.ts` 读仓库自带的 skills、MCP 服务器和 agent。MCP 服务器要用户看过它运行什么才带上；它的指纹跟着声明变，变了会再问。
+有过对话的目录，或者用户加进来的，会列出来。同一个 Git 仓库的几个工作区都算主工作区那一个。`repository.ts` 读仓库自带的 skills、MCP 服务器和 agent。MCP 服务器要用户看过它运行什么才带上；它的指纹跟着声明变，变了会再问。用户来看目录时，由 `look` 把这些文件重读一遍。
 
 CLI 或提供方移除后，给它设的一起去掉：模型页标成 `removed` 的 CLI，或者 CLI 的清单里已经没有的提供方。停用的留着设过的，只是不列。
 

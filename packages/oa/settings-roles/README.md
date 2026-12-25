@@ -29,7 +29,7 @@ It takes no configuration. The roles are kept by [`@openatelier/agent-directory`
 
 The Host half offers the Remote `ctx.oaRolePresets`. It puts together what the user set, the CLIs and the directories of all conversations, and tells for every CLI and model provider the role a new conversation would begin with, where that comes from and what it would be if nothing were set there. `roleOfSeat` of `@openatelier/agent-directory/role-choice` decides that; the pages never do. Changes go to `ctx.oaAgentRoles`.
 
-A directory is listed once a conversation was in it, or once the user adds it. All worktrees of one Git repository count as its main one. `repository.ts` reads the skills, MCP servers and agents a repository brings. An MCP server is left out until the user has seen what it runs; its fingerprint changes with its declaration, so it is asked about again.
+A directory is listed once a conversation was in it, or once the user adds it. All worktrees of one Git repository count as its main one. `repository.ts` reads the skills, MCP servers and agents a repository brings. An MCP server is left out until the user has seen what it runs; its fingerprint changes with its declaration, so it is asked about again. The files are read again as the user comes to the directories, by `look`.
 
 What is set for a CLI or provider goes once that is removed: a CLI the models page marks as `removed`, or a provider its CLI no longer lists. One that is turned off keeps what is set and is not listed.
 

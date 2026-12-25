@@ -67,8 +67,9 @@ export async function openWindow({ roles = [], things = [], agents = [], presets
   const presetsOfDsh = ['standard', 'chat', 'ptc'].map(id => ({ id, isDefault: id === 'standard' }))
   const modes = { list: () => Promise.resolve({ ok: true as const, value: { presets: presetsOfDsh } }) }
   const settings = { update: vi.fn(done) }
+  const look = vi.fn(done)
   remote.provideNamespaces({
-    oaAgentRoles: { ...asked, ...rolesFeed.remote }, oaRolePresets: presetsFeed.remote,
+    oaAgentRoles: { ...asked, ...rolesFeed.remote }, oaRolePresets: { ...presetsFeed.remote, look },
     oaModels: modelsFeed.remote, agentPresets: modes, settings,
   })
   vi.spyOn(remote, '$mount').mockResolvedValue(() => Promise.resolve())
@@ -111,7 +112,7 @@ export async function openWindow({ roles = [], things = [], agents = [], presets
   show(first)
   await screen.findByText(/no CLI uses them yet/u)
   return {
-    asked, settings, pick, open, market, link, labels, page: () => page,
+    asked, look, settings, pick, open, market, link, labels, page: () => page,
     tell: rolesFeed.tell, tellPresets: presetsFeed.tell, tellModels: modelsFeed.tell,
     talkIn: (session: string | undefined): void => { act(() => { commandTarget.set(session) }) },
   }
