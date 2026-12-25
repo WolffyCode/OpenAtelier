@@ -6,6 +6,7 @@ import type { Health, OfflineReason } from '@openatelier/agent-contracts/host'
 import { ProbeWindow, protectionMs } from './activity.ts'
 import { Instance, StillLeaving, type Connection, type Deployment } from './instance.ts'
 import { IdentityConflict, type Owner } from './storage.ts'
+import type { Places } from './supplier-names.ts'
 
 /** Milliseconds one shutdown may take. */
 export const stopBudgetMs = 6_000
@@ -38,6 +39,14 @@ export interface Runtime<Client> extends ActivitySource {
    * @param path - its absolute path; undefined to have the daemon look for it itself.
    */
   placeCommand(name: string, path: string | undefined): void
+  /**
+   * Have the daemon keep Sessions of a provider in another place as well, under the id `storeProvider` gives. It goes on with
+   * what it does meanwhile, and every later daemon has that place too.
+   * @param base - the daemon's id of the provider, one of the deployment's.
+   * @param places - the variables that say where.
+   * @returns settles once the daemon that runs knows of it, at once while none does.
+   */
+  keepStore(base: string, places: Places): Promise<void>
   /**
    * Take a lease on the running daemon, starting one if none runs.
    * @param signal - gives up waiting for it.
@@ -146,6 +155,13 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
 
   placeCommand(name: string, path: string | undefined) {
     this.instance.placeCommand(name, path)
+  }
+
+  async keepStore(base: string, places: Places): Promise<void> {
+    this.instance.storage.addStore(base, places)
+    if (this.current) {
+      await this.instance.tellStores(this.current.client)
+    }
   }
 
   private publish(health: Health) {

@@ -9,7 +9,8 @@ import type { ShutdownReason } from '@deepseek-ai/dsh-workspace'
 import { preparePaseoHome } from './environment.ts'
 import { isObject, parseObject } from './json.ts'
 import { installPlugin, isPluginIntact, pluginDirectory } from './suppliers.ts'
-import { checkedProviders, isLocal, privateConfig, type ProviderSettings } from './policy.ts'
+import { checkedProviders, isLocal, privateConfig, type ProviderSettings, storeSettings, type StoreSettings } from './policy.ts'
+import { type Places, storeProvider } from './supplier-names.ts'
 
 const formatVersion = 1
 const mode = 0o600
@@ -118,12 +119,32 @@ function write(path: string, value: object) {
   renameSync(temp, path)
 }
 
+/** A provider with its Sessions in another place than its usual one. */
+interface Store { readonly base: string; readonly places: Places }
+
+/** @param value The journal of stores read back from disk.
+ * @returns The stores in it. What is not of this form is not one.
+ */
+function parseStores(value: unknown): Store[] {
+  const listed = isObject(value) && Array.isArray(value.stores) ? value.stores as readonly unknown[] : []
+  return listed.flatMap((store) => {
+    if (!isObject(store) || !isText(store.base) || !isObject(store.places)) return []
+    const places = Object.entries(store.places).filter((entry): entry is [string, string] => isText(entry[1]))
+    return [{ base: store.base, places: Object.fromEntries(places) }]
+  })
+}
+
 /** Owns channel validation, config publication and recovery journal. */
 export class ChannelFiles {
   readonly home: string
   /** Journal of the daemon this installation owns. */
   readonly record: string
   private readonly config: string
+  /**
+   * Every place Sessions were ever kept in. The daemon does not tell of a Session whose provider it does not have, so one is
+   * never taken out, also when its connection was removed.
+   */
+  private readonly storesFile: string
   private readonly identity: object
   private readonly providers: Readonly<Record<string, ProviderSettings>>
 
@@ -142,6 +163,43 @@ export class ChannelFiles {
     this.identity = { formatVersion, installationId, channel, home: 'paseo' }
     this.record = join(contract, 'paseo-instance.json')
     this.config = join(this.home, 'config.json')
+    this.storesFile = join(contract, 'paseo-stores.json')
+  }
+
+  /** Remember a place Sessions of a provider are kept in, so that every daemon from now on has it.
+   * @param base The daemon's id of the provider, one of the deployment's.
+   * @param places The place.
+   */
+  addStore(base: string, places: Places): void {
+    if (this.providers[base] === undefined) {
+      throw /* plain-error: A wrong deployment fails loud. */ new TypeError(`Unknown provider: ${base}`)
+    }
+    const stores = parseStores(read(this.storesFile))
+    if (!stores.some(store => store.base === base && isDeepStrictEqual(store.places, places))) {
+      write(this.storesFile, { stores: [...stores, { base, places }] })
+    }
+  }
+
+  /** @returns What the daemon is told of each place, by its id there. */
+  private stores(): Readonly<Record<string, StoreSettings>> {
+    return Object.fromEntries(parseStores(read(this.storesFile)).flatMap(({ base, places }) => {
+      const settings = this.providers[base]
+      const id = storeProvider(base, places)
+      return settings === undefined ? [] : [[id, storeSettings(base, settings, id, places)] as const]
+    }))
+  }
+
+  /** @returns What the daemon was last told of its providers, which it writes down itself when it is told of another. */
+  private told(): Readonly<Record<string, unknown>> {
+    const config = read(this.config)
+    const agents = isObject(config) ? config.agents : undefined
+    return isObject(agents) && isObject(agents.providers) ? agents.providers : {}
+  }
+
+  /** @returns The places the daemon has not been told of. */
+  untoldStores(): Readonly<Record<string, StoreSettings>> {
+    const told = this.told()
+    return Object.fromEntries(Object.entries(this.stores()).filter(([id]) => told[id] === undefined))
   }
 
   /** @returns Verified journal, including a completed installation's last endpoint. None before the first daemon ran. */
@@ -189,8 +247,8 @@ export class ChannelFiles {
     write(this.record, { identity: this.identity, owner })
   }
 
-  private policy(listen: string) {
-    return privateConfig(listen, pluginDirectory(this.home), this.providers)
+  private policy(listen: string, stores: Readonly<Record<string, StoreSettings>>) {
+    return privateConfig(listen, pluginDirectory(this.home), this.providers, stores)
   }
 
   /** Take the home before anything is put in it: with something in it and no record of whose it is, no daemon is started there.
@@ -206,14 +264,17 @@ export class ChannelFiles {
   configure(listen: string): void {
     this.claim()
     installPlugin(this.home)
-    write(this.config, this.policy(listen))
+    write(this.config, this.policy(listen, this.stores()))
   }
 
   /** @param listen Listener reported by the owned lock.
    * @throws UnusableDaemon when the daemon runs with other settings or another plugin than this release gives it.
    */
   verify(listen: string): void {
-    if (!isDeepStrictEqual(read(this.config), this.policy(listen))) {
+    // It can be told of another place while it runs, so one it was not told of yet does not make it unusable.
+    const told = this.told()
+    const stores = Object.fromEntries(Object.entries(this.stores()).filter(([id]) => told[id] !== undefined))
+    if (!isDeepStrictEqual(read(this.config), this.policy(listen, stores))) {
       throw new UnusableDaemon('Private daemon policy changed')
     }
     if (!isPluginIntact(this.home)) {

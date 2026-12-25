@@ -33,6 +33,8 @@ interface RuntimeFixture {
   close: Mock<() => Promise<void>>
   /** Sockets the clients were opened on, in order. */
   targets: string[]
+  /** Providers the running daemon was told of, by request. */
+  told: string[][]
   report: Mock
   stopLater: Mock
   unsubscribe: Mock
@@ -95,6 +97,7 @@ export function fixture(context: TestContext): RuntimeFixture {
     }
   }
   const targets: string[] = []
+  const told: string[][] = []
   /** Closes a listener without unlinking its socket, as after a crash. */
   async function abandonedSocket(path: string) {
     const server = createServer()
@@ -176,6 +179,13 @@ export function fixture(context: TestContext): RuntimeFixture {
         },
         close,
         fetchAgents: async () => ({ entries: state.working }),
+        // The daemon writes down what it was told, as Paseo does.
+        async patchDaemonConfig({ providers }) {
+          told.push(Object.keys(providers))
+          const config = readJson(configFile) as { agents: { providers: object } }
+          Object.assign(config.agents.providers, providers)
+          writeFileSync(configFile, JSON.stringify(config), { mode: 0o600 })
+        },
         getLastServerInfoMessage: () => ({ serverId: state.serverId, version }),
         subscribeConnectionStatus(listener) {
           listeners.push(listener)
@@ -185,8 +195,10 @@ export function fixture(context: TestContext): RuntimeFixture {
     },
   }
   const runtime = new PaseoRuntime(config)
-  return { runtime, config, starts, stops, state, env, listeners, close, targets, report, stopLater, unsubscribe, configFile, record, lock,
-    lockFile, socket, channel: ownerChannel, terminal, cleanups, leftovers, retire }
+  return {
+    runtime, config, starts, stops, state, env, listeners, close, targets, told, report, stopLater, unsubscribe, configFile, record, lock,
+    lockFile, socket, channel: ownerChannel, terminal, cleanups, leftovers, retire,
+  }
 }
 
 /** @param from An abandoned socket.

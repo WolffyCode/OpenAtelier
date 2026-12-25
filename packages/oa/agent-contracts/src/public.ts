@@ -34,6 +34,9 @@ export type TurnId = Branded<'openatelier.turnId'>
 /** Identifies a connection configured for one agent, such as its own sign-in or a relay. */
 export type SupplierId = Branded<'openatelier.supplierId'>
 
+/** Identifies a part of a conversation that ran on one agent. It is no other part's, on the whole Host, and never changes. */
+export type SegmentId = Branded<'openatelier.segmentId'>
+
 /** Identifies a subagent or background command within one Session. */
 export type TaskId = Branded<'openatelier.taskId'>
 
@@ -233,6 +236,7 @@ export interface AgentEntry {
  * Session, what this one can do now, so `steer` appears only while a turn runs.
  *
  * - `configure`: change a config option of an open Session.
+ * - `move`: go on with another agent, or on a connection `configure` does not offer, by a message with `SendInput.to`.
  * - `steer`, `queue`, `interrupt`: accepted values of `SendInput.whenBusy`. `queue` also covers withdrawing and
  *   promoting a queued message, so a Session keeps it between turns.
  * - `reconcile`: ask about a message whose delivery is unknown.
@@ -247,12 +251,35 @@ export interface AgentEntry {
  */
 export type Capability = 'create' | 'send' | 'follow' | 'cancel' | 'respond'
   | 'rename' | 'archive' | 'unarchive' | 'mark-read'
-  | 'configure' | 'steer' | 'queue' | 'interrupt' | 'reconcile'
+  | 'configure' | 'move' | 'steer' | 'queue' | 'interrupt' | 'reconcile'
   | 'add-directory' | 'rewind-conversation' | 'rewind-files' | 'fork' | 'carry-in' | 'import'
   | 'limits' | 'earlier' | 'search' | 'follow-task' | 'stop-task' | 'archive-task'
 
 /** An earlier conversation a Session continues. `until` is the last user message kept, all of them when absent. */
 export interface Origin { readonly ref: SessionRef; readonly until?: MessageId }
+
+/** An agent with a connection and a model of it. `supplierId` is absent where the agent tells none. */
+export interface Seat { readonly agentId: AgentId; readonly supplierId?: SupplierId; readonly modelId?: string }
+
+/**
+ * A part of a conversation that ran in one Session of an agent's own. A conversation that moves to another agent, or to a
+ * connection that keeps its Sessions elsewhere, begins another one, also when it moves back.
+ */
+export interface Segment {
+  readonly id: SegmentId
+  readonly agentId: AgentId
+  /**
+   * The connections it was on and since when, in milliseconds since the epoch, the present one last. Never empty. It can go
+   * from one to another within the segment where both keep their Sessions in one place.
+   */
+  readonly suppliers: readonly { readonly supplierId: SupplierId; readonly since: number }[]
+  /** The model it ended on, or is on now. */
+  readonly modelId?: string
+  /** When the user sent it a message last. Absent before the first one: its agent has recorded nothing then. */
+  readonly lastPromptAt?: number
+  /** Absent for the present one. */
+  readonly endedAt?: number
+}
 
 /** Directory view of a Session, including the actions currently available. */
 export interface SessionEntry {
@@ -273,6 +300,8 @@ export interface SessionEntry {
   readonly supplierId?: SupplierId
   readonly modelId?: string
   readonly modeId?: string
+  /** In their order, the present one last. More than one once the conversation has moved. Absent when its agent tells none. */
+  readonly segments?: readonly Segment[]
   readonly origin?: Origin
   /** Set while a message's delivery is unknown. Other messages wait until it is sent again or reconciled. */
   readonly undelivered?: OperationId
@@ -523,6 +552,12 @@ export type ReplyBlock = TextBlock | LinkBlock
 /** What to do with a message while a turn runs. `steer` joins the turn, `interrupt` replaces it. */
 export type WhenBusy = 'steer' | 'queue' | 'interrupt'
 
+/** Where a conversation goes on: an agent, one of its connections, and what it runs with there. */
+export interface Destination extends Required<Seat> {
+  readonly strengthId?: string
+  readonly modeId: string
+}
+
 /** A retry uses the same operation id and prompt. */
 export interface SendInput {
   /** Only the Host may identify another Session as the sender. */
@@ -531,6 +566,13 @@ export interface SendInput {
   readonly prompt: readonly PromptBlock[]
   /** Absent to refuse the message as `busy` while a turn runs. Without effect on an idle Session. */
   readonly whenBusy?: WhenBusy
+  /**
+   * Has the conversation go on there with this message, as the same Session. The other agent is given the latest part of the
+   * conversation as text, without images and thoughts. It never cuts into a turn: while one runs only `queue` is taken. A
+   * failure of code `not-switched` leaves the Session as it was, with the message undelivered; after any other the Session tells
+   * in `segments` where it is.
+   */
+  readonly to?: Destination
 }
 
 /** An unknown delivery outcome requires reconciliation before another send. */
@@ -762,6 +804,11 @@ export type PublicUpdate =
   | { sessionUpdate: 'command_run'; name: string; input: string; status: 'in_progress' | 'completed' | 'failed'; output?: string }
   /** OpenAtelier's own: a model request failed and is made again. The agent may not count the attempts. */
   | { sessionUpdate: 'model_retry'; attempt?: number; limit?: number; retryAt?: number; reason: string }
+  /**
+   * OpenAtelier's own: from here on another agent, or another connection, goes on with the conversation. Either side is absent
+   * where it is not known. It was given `itemCount` of the entries before, as text; `isShortened` when older ones were left out.
+   */
+  | { sessionUpdate: 'agent_change'; from?: Seat; to?: Seat; itemCount: number; isShortened: boolean }
   | ({ sessionUpdate: 'notice'; description?: string } & Pick<ACP.Notice, 'title'> & { severity: 'info' | 'warning' | 'error' })
 
 /** What one turn used, as far as the agent tells, in its own rounded figures such as `12.4K`. */
@@ -806,6 +853,8 @@ export interface QueuedMessage {
   readonly messageId: MessageId
   readonly prompt: readonly PromptBlock[]
   readonly queuedAt: number
+  /** The conversation moves there with it, once its turn comes. */
+  readonly to?: Destination
 }
 
 /** ACP's `usage_update`: tokens in the context, the size of the window and what the Session has cost, where known. */
@@ -978,11 +1027,12 @@ export interface Conversation {
  * Stable failure categories shared by all three services. `message-first`: the agent goes by the mode it is told with an
  * ordinary message, and none has told it this one, so what it would do by itself has to wait. `goal-running`: it could not be
  * had to pause its goal, which would go on in the mode before, so the mode was not changed. `login-required`: no key is stored
- * for the connection. A directory change failed with the previous launch restored (directory-restored), or the agent
+ * for the connection. `not-switched`: the conversation did not move to the other agent and is on the one before, which was not
+ * given the message. A directory change failed with the previous launch restored (directory-restored), or the agent
  * did not confirm that it could resume even with the previous launch (directory-unconfirmed).
  */
 export type FailureCode = 'invalid' | 'unsupported' | 'offline' | 'not-found' | 'conflict'
-  | 'directory-restored' | 'directory-unconfirmed'
+  | 'directory-restored' | 'directory-unconfirmed' | 'not-switched'
   | 'stale' | 'busy' | 'message-first' | 'goal-running' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled'
 
 /**

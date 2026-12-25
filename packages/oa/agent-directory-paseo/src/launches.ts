@@ -9,9 +9,9 @@ import { plainName, reachOf, readPluginServers, type PluginServer } from '@opena
 import { holdMethod, launchMetadataKey, prepareMethod, releaseMethod, renewMethod, sessionMetadataKey, supplierPlugin } from '@openatelier/paseo-runtime/supplier-names'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import type { PaseoAgent } from './agent.ts'
-import type { AgentSnapshot, PaseoClient as Client } from './client.ts'
+import type { PaseoClient as Client } from './client.ts'
 import type { Guard } from './leases.ts'
-import { supplierIdOf } from './suppliers.ts'
+import { type Standing, supplierIdOf } from './standing.ts'
 
 type Metadata = Readonly<Record<string, unknown>>
 
@@ -68,12 +68,12 @@ export function launchOf(metadata: Metadata | undefined): Launch {
   }
 }
 
-/** @param metadata An agent's metadata.
+/** @param standing An agent.
  * @returns The models its Session can go on with on the connection it is on now.
  */
-function fallbackModels(metadata: Metadata | undefined): readonly string[] {
-  const { fallback } = launchOf(metadata)
-  return fallback && fallback.supplierId === supplierIdOf({ metadata }) ? fallback.modelIds : []
+function fallbackModels(standing: Standing): readonly string[] {
+  const { fallback } = launchOf(standing.metadata)
+  return fallback && fallback.supplierId === supplierIdOf(standing) ? fallback.modelIds : []
 }
 
 /** @param pairs Named values.
@@ -128,7 +128,7 @@ export class PaseoLaunches {
    */
   async prepare(
     guard: Guard<Client>,
-    agent: { readonly cwd: string; readonly metadata?: Metadata | undefined; readonly model?: string | null | undefined },
+    agent: Standing & { readonly cwd: string; readonly model?: string | null | undefined },
   ): Promise<void> {
     const { cwd, metadata, model } = agent
     const launch = launchOf(metadata)
@@ -136,7 +136,7 @@ export class PaseoLaunches {
     if (typeof sessionId !== 'string') {
       return
     }
-    const supplierId = supplierIdOf({ metadata })
+    const supplierId = supplierIdOf(agent)
     const { plugins, mcpServers, instructions } = await this.resources.resolve(launch)
     const loaded = plugins.flatMap(({ directory }) => (directory === undefined ? [] : [directory]))
     const local = this.delegation?.launch(sessionId)
@@ -145,7 +145,7 @@ export class PaseoLaunches {
     const input = {
       sessionId, ...(settings === undefined ? {} : { settings }), instructions: local ? [instructions, guidance].filter(Boolean).join('\n') : instructions,
       arguments: [...this.agent.launchArguments?.({
-        cwd, supplierId, plugins: loaded, directories: launch.directories, fallbackModelIds: fallbackModels(metadata),
+        cwd, supplierId, plugins: loaded, directories: launch.directories, fallbackModelIds: fallbackModels(agent),
         ...(launch.personaId === undefined ? {} : { personaId: launch.personaId }), ...(model ? { modelId: model } : {}),
       }) ?? [], ...local ? this.agent.delegationArguments ?? [] : []],
       mcpServers: {
@@ -227,12 +227,12 @@ export class PaseoLaunches {
     return ready
   }
 
-  /** @param metadata The agent's metadata.
+  /** @param standing The agent.
    * @returns What the reader of the Session is shown of it.
    */
-  async shown(metadata: AgentSnapshot['metadata']): Promise<Brought> {
-    const launch = launchOf(metadata)
-    const fallbackModelIds = fallbackModels(metadata)
+  async shown(standing: Standing): Promise<Brought> {
+    const launch = launchOf(standing.metadata)
+    const fallbackModelIds = fallbackModels(standing)
     const { plugins, mcpServers } = await this.resources.resolve(launch)
     return {
       directories: launch.directories,

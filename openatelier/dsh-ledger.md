@@ -2604,8 +2604,6 @@
 | 0313-D208 | `tsconfig.base.json` | 加通知插件 `@openatelier/notices/client` 子路径的源码路径（官方包清单的产品用途检查要它能解析到源码，E6） |
 | 0313-D47 | `THIRD_PARTY_NOTICES.md` | 由 `gen-third-party-notices` 生成：搜索插件为拼音首字母加了 pinyin-pro（MIT） |
 | 0311-D29 | `THIRD_PARTY_NOTICES.md` | 开发依赖清单加 `@getpaseo/plugin` |
-| 0311-D145 | `patches/@getpaseo__server@0.22.2.patch` | Codex 原生归档和取消归档按读取历史的方式取得对话所属连接的 CODEX_HOME |
-| 0311-D145 | `pnpm-workspace.yaml` | 登记 Paseo server 0.22.2 的补丁 |
 | 0326-D1 | `patches/tsdown@0.22.2.patch` | tsdown 0.22.2 的命令行入口打开了 Node 编译缓存，又每次用带随机参数的新地址加载配置，缓存只增不复用，一次 host 打包多约 2600 个文件；用 pnpm patch 去掉打开缓存的调用 |
 | 0326-D1 | `pnpm-workspace.yaml` | 登记 tsdown 0.22.2 的补丁 |
 | 0326-D1 | `THIRD_PARTY_NOTICES.md` | 重生成：排正 pinyin-pro 一行的顺序 |
@@ -4509,7 +4507,7 @@
 | 0323-P6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡登记的行号变了 |
 | 0323-P7 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：锁输入框的类型、对话卡登记的行号变了 |
 | 0326-P1 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡登记的行号变了 |
-| 0311-D145 | `pnpm-lock.yaml` | Paseo server 0.22.2 带补丁的解析 |
+| 1225-switch-D1 | `pnpm-lock.yaml` | Paseo server 0.22.2 不再打补丁的解析 |
 | 0326-D1 | `pnpm-lock.yaml` | tsdown 0.22.2 带补丁的解析 |
 | 0327-D21 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：列目录和监听带目录版本 |
 | 0327-D21 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：目录树正在列的状态改了 |

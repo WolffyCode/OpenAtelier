@@ -137,8 +137,9 @@ test('a Session starts as the chosen agent, and its fallback models go along onl
     const lease = await runtime.acquire(signal)
     const launches = new PaseoLaunches(loading, noResources, () => {})
     const handed = vi.spyOn(lease.client, 'invokePluginRpc')
-    await launches.prepare(new Guard(lease, signal), { cwd: '/work', metadata: { ...metadata, ...moved } })
-    const { personaId, fallbackModelIds } = await launches.shown({ ...metadata, ...moved })
+    const agent = { provider: loading.provider, cwd: '/work', metadata: { ...metadata, ...moved } }
+    await launches.prepare(new Guard(lease, signal), agent)
+    const { personaId, fallbackModelIds } = await launches.shown(agent)
     const { requestId: _request, holdId: _hold, forMs: _for, ...given } = handed.mock.lastCall?.[2] as Record<string, unknown>
     return [given, personaId, fallbackModelIds]
   }
@@ -175,8 +176,8 @@ test('a request that hands a Session over twice renews it with one timer, which 
   onTestFinished(() => { vi.useRealTimers() })
   const guard = new Guard(lease, signal)
   // As when a restart failed and the Session is put back as it was.
-  await launches.prepare(guard, { cwd: '/work', metadata })
-  await launches.prepare(guard, { cwd: '/work', metadata })
+  await launches.prepare(guard, { provider: 'scripted', cwd: '/work', metadata })
+  await launches.prepare(guard, { provider: 'scripted', cwd: '/work', metadata })
   await vi.advanceTimersByTimeAsync(10_000)
   assert.equal(renewals(), 1)
   await guard.end(() => {})

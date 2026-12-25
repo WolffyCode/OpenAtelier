@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { ActivitySource, ProviderKey, AgentProvider, Reservation, SessionChannel, SessionResources } from '@openatelier/agent-contracts/host'
+import type { ActivitySource, Delivery, NativeSession, ProviderKey, AgentProvider, Reservation, SessionResources } from '@openatelier/agent-contracts/host'
 import type { CreateInput, ImportInput, MessageId, OperationId, SendInput, SendReceipt, SessionRef } from '@openatelier/agent-contracts/public'
 import { bind } from './bindings.ts'
 import { nativeKey, type Binding, type IndexStore, type Snapshot } from './index-store.ts'
@@ -12,6 +12,13 @@ import { waitFor } from './subscriptions.ts'
 
 function digest(parts: readonly unknown[]): string {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex')
+}
+
+/** @param input A message as the user sent it.
+ * @returns What another try has to have in common with it.
+ */
+function digestOf({ prompt, whenBusy, from, to }: SendInput): string {
+  return digest([prompt, whenBusy, from, ...to === undefined ? [] : [to]])
 }
 
 class Pending<T> {
@@ -32,8 +39,11 @@ class Pending<T> {
 /** Where a Session takes messages now. */
 export interface SendTarget {
   readonly binding: Binding
-  readonly channel: SessionChannel
+  /** The provider that takes the message, another one than the binding's when the Session moves. */
+  readonly provider: AgentProvider
   readonly signal: AbortSignal
+  /** @returns The receipt, with the Session as it is afterwards when it was to move. */
+  deliver(input: Delivery, id: MessageId): Promise<{ readonly receipt: SendReceipt; readonly session?: NativeSession }>
 }
 
 /** A message that waited, and what has it sent now. */
@@ -271,7 +281,7 @@ export class Operations implements ActivitySource {
   async enqueue(ref: SessionRef, input: Outgoing, paused = false): Promise<SendReceipt> {
     const { id } = ref
     const { operationId } = input
-    const hash = digest([input.prompt, input.whenBusy, input.from])
+    const hash = digestOf(input)
     return this.serialize(id, async () => {
       const waiting = waitingIn(this.store.state, id)?.items ?? []
       const sent = this.sent(id, operationId)
@@ -289,7 +299,7 @@ export class Operations implements ActivitySource {
           state.queues.push(queue)
         }
         if (paused) queue.paused = true
-        queue.items.push({ from: input.from, operationId, messageId, digest: hash, queuedAt: Date.now(), blocks })
+        queue.items.push({ from: input.from, to: input.to, operationId, messageId, digest: hash, queuedAt: Date.now(), blocks })
         queue.revision++
       })
       return { operationId, messageId, status: 'accepted' }
@@ -306,7 +316,7 @@ export class Operations implements ActivitySource {
   async send(ref: SessionRef, input: Outgoing, select: () => SendTarget, waited?: Waited): Promise<SendReceipt> {
     const { id } = ref
     const { operationId, prompt, whenBusy } = input
-    const hash = waited?.digest ?? digest([prompt, whenBusy, input.from])
+    const hash = waited?.digest ?? digestOf(input)
     return this.sends.once(JSON.stringify([id, operationId]), hash, () => this.serialize(id, async () => {
       const wasHeld = this.isHeld(id)
       const stops = this.stops.get(id)
@@ -320,7 +330,8 @@ export class Operations implements ActivitySource {
       } else if (this.store.state.sends.some(row => row.id === id && row.status === 'unknown')) {
         throw failure('busy')
       }
-      const { channel, signal, binding } = select()
+      const target = select()
+      const { provider, signal, binding } = target
       const messageId = previous?.messageId ?? waited?.messageId ?? input.reservedId ?? brandString<MessageId>(randomUUID())
       if (!previous) {
         await this.persist(binding.native.provider, 'send', (state) => {
@@ -335,7 +346,11 @@ export class Operations implements ActivitySource {
         signal.throwIfAborted()
         // The queue is the directory's own, so an agent only ever hears of a message it is to take now.
         const now = { operationId, prompt, ...whenBusy === undefined || whenBusy === 'queue' ? {} : { whenBusy } }
-        receipt = await channel.send(binding.native, now, messageId, signal)
+        const delivered = await target.deliver(now, messageId)
+        receipt = delivered.receipt
+        const { session } = delivered
+        // The provider's own word of it may come later, and the next message has to find it.
+        if (session !== undefined) await this.store.update(state => bind(state, provider, session))
         signal.throwIfAborted()
       } catch (error) {
         const problem = providerFailure(error, binding.native.provider, 'send', this.report, signal)

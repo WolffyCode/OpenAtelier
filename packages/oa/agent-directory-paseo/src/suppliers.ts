@@ -1,16 +1,13 @@
 /** The connections of an agent: its own account, offered from the daemon's models, and the configured others. */
 import { isDeepStrictEqual } from 'node:util'
-import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Choice, CreateInput, Login, ModelEntry, SupplierEntry, SupplierId } from '@openatelier/agent-contracts/public'
 import { type Fields, fieldsOf } from '@openatelier/agent-directory/parsing'
-import { placesMetadataKey, supplierMetadataKey, supplierPlugin, supplyMethod } from '@openatelier/paseo-runtime/supplier-names'
+import { sessionMetadataKey, storeProvider, supplierMetadataKey, supplierPlugin, supplyMethod } from '@openatelier/paseo-runtime/supplier-names'
 import type { OwnModel, PaseoAgent, PaseoSupplier, SignIn } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import type { Guard } from './leases.ts'
-
-/** The connection that uses the command's own sign-in and settings. */
-export const officialSupplier = brandString<SupplierId>('official')
+import { keptPlaces, officialSupplier, type Standing, supplierIdOf } from './standing.ts'
 
 /** @param id Identifier the agent takes.
  * @param name Name shown.
@@ -186,6 +183,14 @@ export function currentPlaces(agent: Pick<PaseoAgent, 'place'>, supplier: PaseoS
 }
 
 /** @param agent The agent described.
+ * @param supplier The connection, or undefined for the agent's own account.
+ * @returns The daemon's provider a new Session on it runs on.
+ */
+export function providerFor(agent: Pick<PaseoAgent, 'place' | 'provider'>, supplier: PaseoSupplier | undefined): string {
+  return storeProvider(agent.provider, currentPlaces(agent, supplier))
+}
+
+/** @param agent The agent described.
  * @param id Connection of a Session.
  * @returns Whether it was removed since.
  */
@@ -198,10 +203,10 @@ export function isRemoved({ suppliers }: Pick<PaseoAgent, 'suppliers'>, id: Supp
  * @param to A connection.
  * @returns Whether its Session is where that connection looks for its own. Of a removed connection only the Session tells where.
  */
-export function sharesSessions(agent: PaseoAgent, snapshot: Pick<AgentSnapshot, 'metadata'>, to: SupplierId): boolean {
+export function sharesSessions(agent: PaseoAgent, snapshot: Standing, to: SupplierId): boolean {
   const from = supplierIdOf(snapshot)
   const placesAt = (id: SupplierId) => currentPlaces(agent, agent.suppliers.find(supplier => supplier.id === id))
-  const kept = isRemoved(agent, from) ? snapshot.metadata?.[placesMetadataKey] : placesAt(from)
+  const kept = isRemoved(agent, from) ? keptPlaces(snapshot) : placesAt(from)
   return isDeepStrictEqual(kept, placesAt(to))
 }
 
@@ -228,7 +233,9 @@ export interface ChosenModel {
  * @returns The connection and model.
  * @throws When the choice, or the default that stands for it, is not offered.
  */
-export function chosenModel(agent: PaseoAgent, snapshot: ProviderSnapshot, input: CreateInput): ChosenModel {
+export function chosenModel(
+  agent: PaseoAgent, snapshot: ProviderSnapshot, input: Pick<CreateInput, 'supplierId' | 'modelId' | 'strengthId'>,
+): ChosenModel {
   const entries = supplierEntries(agent, snapshot)
   const wanted = input.supplierId ?? agent.defaultSupplierId
   const entry = wanted === undefined ? entries.find(({ unlisted, status }) => !unlisted && status === 'ready') : entries.find(({ id }) => id === wanted)
@@ -241,21 +248,14 @@ export function chosenModel(agent: PaseoAgent, snapshot: ProviderSnapshot, input
   return { supplier, modelId: model.id, strengthId: input.strengthId ?? (supplier && model.defaultStrengthId) }
 }
 
-/** @param snapshot Daemon agent.
- * @returns The connection its Session was created with.
- */
-export function supplierIdOf(snapshot: { readonly metadata?: Readonly<Record<string, unknown>> | undefined }): SupplierId {
-  const id = snapshot.metadata?.[supplierMetadataKey]
-  return typeof id === 'string' ? brandString<SupplierId>(id) : officialSupplier
-}
-
 /** @param agent The agent described.
  * @param snapshot Daemon agent. One just taken over names its connection by a label only.
  * @returns Where its Session is kept, by the variables of its connection; empty for the agent's own directory.
  */
-export function placesOf(agent: PaseoAgent, { metadata, labels }: Pick<AgentSnapshot, 'metadata' | 'labels'>): Fields {
-  const id = metadata?.[supplierMetadataKey] ?? labels[supplierMetadataKey]
-  return fieldsOf(metadata?.[placesMetadataKey] ?? agent.suppliers.find(supplier => supplier.id === id)?.places)
+export function placesOf(agent: PaseoAgent, snapshot: Standing & Pick<AgentSnapshot, 'labels'>): Fields {
+  const isClaimed = snapshot.metadata?.[sessionMetadataKey] !== undefined
+  const id = isClaimed ? supplierIdOf(snapshot) : snapshot.labels[supplierMetadataKey]
+  return fieldsOf(keptPlaces(snapshot) ?? agent.suppliers.find(supplier => supplier.id === id)?.places)
 }
 
 /** A Session made before its connection got a place of its own says nothing of it, and goes on. */
@@ -268,15 +268,13 @@ function isUnsaid(kept: unknown, supplier: PaseoSupplier | undefined): boolean {
  * @returns The connection its Session goes on with, or undefined for the agent's own account.
  * @throws When the connection is no longer configured, or keeps its Sessions elsewhere since this one was made.
  */
-export function connectionOf(
-  agent: PaseoAgent, snapshot: { readonly metadata?: Readonly<Record<string, unknown>> | undefined },
-): PaseoSupplier | undefined {
+export function connectionOf(agent: PaseoAgent, snapshot: Standing): PaseoSupplier | undefined {
   const id = supplierIdOf(snapshot)
   const supplier = agent.suppliers.find(candidate => candidate.id === id)
   if (!supplier && id !== officialSupplier) {
     throw new ProviderFailure('unsupported', 'The connection of this Session was removed')
   }
-  const kept = snapshot.metadata?.[placesMetadataKey]
+  const kept = keptPlaces(snapshot)
   if (!isDeepStrictEqual(kept, currentPlaces(agent, supplier)) && !isUnsaid(kept, supplier)) {
     const reason = 'This model provider now keeps its conversations in another directory than the one this conversation is in, so it cannot go on here.'
     throw new ProviderFailure('unsupported', 'The connection keeps its Sessions elsewhere by now', { reason })
@@ -292,7 +290,7 @@ export function connectionOf(
  */
 export async function supply(
   guard: Guard<Client>, agent: Pick<PaseoAgent, 'provider' | 'hasOwnAccount' | 'ownAccount' | 'place'>, supplier: PaseoSupplier | undefined,
-  { cwd, model }: { readonly cwd: string; readonly model?: string | null | undefined },
+  { provider, cwd, model }: { readonly provider: string; readonly cwd: string; readonly model?: string | null | undefined },
 ): Promise<void> {
   if (supplier === undefined && agent.hasOwnAccount === false) {
     throw new ProviderFailure('unsupported', 'The agent has no account of its own')
@@ -315,6 +313,6 @@ export async function supply(
   }
   const environment = { ...shared, ...place?.places, ...own }
   const { id: supplierId, command } = supplier ?? { id: officialSupplier, command: undefined }
-  const input = { provider: agent.provider, supplierId, environment, ...(command === undefined ? {} : { command }) }
+  const input = { provider, supplierId, environment, ...(command === undefined ? {} : { command }) }
   ;(await guard.run(client => client.invokePluginRpc(supplierPlugin, supplyMethod, input))).take()
 }

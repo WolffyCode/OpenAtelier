@@ -234,6 +234,9 @@ export function goalPausedAt(metadata: AgentSnapshot['metadata']): number | null
   return typeof at === 'number' ? at : null
 }
 
+/** The change of the metadata for a Session that goes on with another agent, which was given no goal. */
+export const noGoal: Metadata = { [goalKey]: null, [pausedKey]: null }
+
 const isOwn = (turnId: string | undefined): boolean => turnId?.startsWith(ownTurn) === true
 
 /** @param client Connected daemon.

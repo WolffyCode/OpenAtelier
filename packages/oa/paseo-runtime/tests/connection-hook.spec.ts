@@ -5,7 +5,7 @@ import { realpathSync } from 'node:fs'
 import { test } from 'vitest'
 import type { PluginServerContext, PluginSessionOpenRequest } from '@getpaseo/plugin/server'
 import contribute from '../plugin/index.server.ts'
-import { launchMetadataKey, placesMetadataKey, sessionMetadataKey, supplierMetadataKey } from '../src/supplier-names.ts'
+import { launchMetadataKey, movedMetadataPrefix, sessionMetadataKey, supplierMetadataKey } from '../src/supplier-names.ts'
 
 type Hook = (event: { request: PluginSessionOpenRequest }) => Promise<PluginSessionOpenRequest>
 
@@ -43,13 +43,23 @@ function opening(purpose: PluginSessionOpenRequest['purpose'], metadata: PluginS
   }
 }
 
-test('reading history looks where the connection kept it, starts no command and needs nothing handed over', async () => {
+test('reading history starts no command and needs nothing handed over', async () => {
   const open = openingHook()
-  const kept = await open(opening('history', { [supplierMetadataKey]: 'work', [placesMetadataKey]: { CLAUDE_CONFIG_DIR: '/accounts/7' } }))
-  assert.deepEqual([kept.env, kept.wrap], [{ LANG: 'C', CLAUDE_CONFIG_DIR: '/accounts/7' }, undefined])
-  // One without a place of its own is read from the agent's own directory.
-  assert.deepEqual((await open(opening('history', { [supplierMetadataKey]: 'relay' }))).env, { LANG: 'C' })
+  const { request } = opening('history', { [supplierMetadataKey]: 'work' })
+  assert.deepEqual(await open({ request }), request)
   await assert.rejects(open(opening('interactive', { [supplierMetadataKey]: 'work' })), /This connection has no key/)
+})
+
+test('a Session that moves starts on the connection it goes to, and on the one it had where it did not move to', async () => {
+  const handlers = new Map<string, (input: unknown) => unknown>()
+  const hook = openingHook(handlers)
+  handlers.get('supply')?.({ provider: 'claude', supplierId: 'glm', environment: { ON: 'glm' } })
+  handlers.get('supply')?.({ provider: 'codex', supplierId: 'official', environment: { ON: 'codex' } })
+  const metadata = { [supplierMetadataKey]: 'glm', [`${movedMetadataPrefix}codex`]: { suppliers: [{ supplierId: 'relay' }, { supplierId: 'official' }] } }
+  const on = async (provider: string) => (await hook({ request: { ...opening('interactive', metadata).request, provider } })).env.ON
+  assert.deepEqual([await on('claude'), await on('codex')], ['glm', 'codex'])
+  // Never the user's own account in place of a connection it does not know.
+  await assert.rejects(on('codex-0123456789ab'), /This connection has no key/)
 })
 
 test('the CLI starts in the Session directory without the private runtime path or id override', async () => {
