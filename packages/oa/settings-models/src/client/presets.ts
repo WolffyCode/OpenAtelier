@@ -4,15 +4,13 @@
  * (src/config/*ProviderPresets.ts), and none was tried against its endpoint.
  * @module
  */
-import type { CliKind, Protocol, ProviderModel } from '../types.ts'
+import type { CliKind, ProviderModel } from '../types.ts'
 
 /** One endpoint to pick. */
 export interface Preset {
   readonly id: string
   readonly name: string
   readonly address: string
-  /** Only for DeepSeek's agent. */
-  readonly protocol?: Protocol
   readonly models: readonly ProviderModel[]
 }
 
@@ -72,22 +70,6 @@ export const PRESETS: Readonly<Record<CliKind, readonly Preset[]>> = {
     { id: 'ark', name: 'Volcengine Ark', address: 'https://ark.cn-beijing.volces.com/api/coding/v3', models: ark },
     { id: 'openrouter', name: 'OpenRouter', address: 'https://openrouter.ai/api/v1', models: [] },
     { id: 'ollama', name: 'Ollama', address: 'http://localhost:11434/v1', models: ollama },
-  ],
-  deepseek: [
-    {
-      id: 'anthropic', name: 'Anthropic', address: 'https://api.anthropic.com', protocol: 'anthropic-messages',
-      models: [model('claude-opus-5-5', 'Claude Opus 5.5', 1_000_000, TO_MAX)],
-    },
-    {
-      id: 'openai', name: 'OpenAI', address: 'https://api.openai.com/v1', protocol: 'openai-responses',
-      models: [model('gpt-6-astra', 'GPT-6 Astra', 272_000, TO_MAX)],
-    },
-    { id: 'kimi', name: 'Kimi', address: 'https://api.moonshot.cn/v1', protocol: 'openai-completions', models: kimi },
-    { id: 'glm', name: 'GLM', address: 'https://open.bigmodel.cn/api/paas/v4', protocol: 'openai-completions', models: glm(1_000_000) },
-    {
-      id: 'gemini', name: 'Gemini', address: 'https://generativelanguage.googleapis.com', protocol: 'google-generative-ai',
-      models: [model('gemini-3.8-flash', 'Gemini 3.8 Flash', 1_048_576, TO_HIGH)],
-    },
   ],
 }
 

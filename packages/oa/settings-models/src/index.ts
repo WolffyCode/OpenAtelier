@@ -5,12 +5,9 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-config-editor'
 import type {} from '@deepseek-ai/dsh-credentials'
-import type {} from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-settings'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@openatelier/agent-directory'
-import type {} from '@deepseek-ai/dsh-api-session-controller'
-import type {} from '@deepseek-ai/dsh-schedule'
 import type { HostId } from '@openatelier/agent-contracts/public'
 import { CliRegistry } from './host/registry.ts'
 import type {
@@ -29,7 +26,7 @@ declare module '@deepseek-ai/cordis' {
 
 /** The settings of the CLIs as windows reach them. */
 export default class ModelsService extends TypertRemoteService {
-  static inject = ['configEditor', 'credentials', 'llm', 'oaHostSource', 'oaAgentDirectory', 'sessionController', 'schedule']
+  static inject = ['configEditor', 'credentials', 'oaHostSource', 'oaAgentDirectory']
 
   private readonly registry: CliRegistry
 

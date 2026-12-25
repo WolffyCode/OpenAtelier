@@ -34,13 +34,12 @@ import { directoryPage, PresetsModel } from './presets-model.ts'
 import { PresetsPage } from './PresetsPage.tsx'
 import { RoleFoot, RolePage } from './RolePage.tsx'
 import { rolePage, RolesModel } from './roles-model.ts'
-import { followWorkModes } from './work-modes.ts'
 
 /** What the copy and the roles need. */
 export const inject = ['slots', 'remote', 'locale']
 /** What the pages need besides: they are there once the canvas is, while this window may read the settings. */
 const PAGE_SERVICES = [
-  'remote.oaAgentRoles', 'remote.oaRolePresets', 'remote.oaModels', 'remote.agentPresets', 'remote.settings', 'configForms',
+  'remote.oaAgentRoles', 'remote.oaRolePresets', 'remote.oaModels',
   'agentMarket', 'agentSessions', 'filePicker', 'hosts', 'hostStatus', 'sessions', 'settingsPanel', 'uiSession',
 ]
 /** Where the user last picked a directory. */
@@ -138,7 +137,7 @@ function makePresets(ctx: Context, roles: RolesModel): PresetsModel {
       addDirectory: path => oaAgentRoles.addDirectory(hostId, path), leaveOut: (...asked) => oaAgentRoles.leaveOut(hostId, ...asked),
       agree: (...asked) => oaAgentRoles.agree(hostId, ...asked), look: () => oaRolePresets.look(hostId),
     },
-    roles, modes: followWorkModes(ctx), t, nameOf: provider => providerNameIn(ctx.locale, provider),
+    roles, t, nameOf: provider => providerNameIn(ctx.locale, provider),
     currentDirectory: derived([commandTarget, sessions, ctx.sessions.list], () => {
       const id = commandTarget.getSnapshot()
       return id === undefined ? undefined : sessions.getSnapshot().get(id)?.cwd ?? ctx.sessions.list.getSnapshot().byId[id]?.cwd

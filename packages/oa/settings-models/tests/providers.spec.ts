@@ -8,7 +8,6 @@ import { fakeReclaude } from '../../agent-claude/tests/support/fake-reclaude.ts'
 import { input, openHost } from './host-context.ts'
 
 const CLAUDE = 'claude-code'
-const DEEPSEEK = 'builtin:deepseek'
 
 function idOf(result: SaveResult): string {
   if (result.kind === 'refused') throw new Error(JSON.stringify(result.issues))
@@ -130,60 +129,17 @@ it('starts Claude Code by another command: the line is taken apart, secret varia
   expect([...host.keys.values()]).not.toContain('hush')
 })
 
-it('shows the provider DeepSeek comes with, and writes only what was changed of it', async () => {
-  const host = openHost()
-  const [own] = (await providersOf(host, DEEPSEEK)).providers
-  expect(own).toMatchObject({ id: 'deepseek-official', isFixed: true, address: 'https://api.deepseek.com/anthropic', key: { isStored: true }, models: [{ id: 'deepseek-flash', contextWindow: 1_048_576, strengths: ['off', 'low', 'high', 'max'] }] })
-  const same = input({ name: '', address: own!.address, key: { kind: 'keep' }, models: own!.models })
-  idOf(await host.registry.save(DEEPSEEK, 'deepseek-official', same))
-  expect(host.config('own')).toEqual({})
-  idOf(await host.registry.save(DEEPSEEK, 'deepseek-official', { ...same, models: [{ ...own!.models[0]!, contextWindow: 500_000, defaultStrength: 'max' }] }))
-  expect(host.config('own')).toEqual({ reasoningEffort: 'max', models: [{ id: 'deepseek-flash', name: 'DeepSeek Flash', contextWindow: 500_000, inputModalities: ['text', 'image'] }] })
-})
-
-it('adds another provider to DeepSeek and keeps its order, note and default beside it', async () => {
-  const host = openHost()
-  const id = idOf(await host.registry.save(DEEPSEEK, undefined, input({ note: 'plan', protocol: 'anthropic-messages' })))
-  expect(host.config('others')).toEqual({ providers: { [id]: {
-    displayName: 'GLM', baseURL: 'https://relay.example.invalid/api', api: 'anthropic-messages', reasoning: 'high', apiKeyEnv: expect.stringMatching(/^OA_DEEPSEEK_/) as string,
-    models: [{ id: 'glm', name: 'GLM', contextWindow: 1_000_000, reasoningEfforts: { low: 'low', high: 'high' } }],
-  } } })
-  await host.registry.change(DEEPSEEK, providers => providers.order([id, 'deepseek-official']))
-  await host.registry.change(DEEPSEEK, providers => providers.setDefault(id))
-  await host.registry.change(DEEPSEEK, providers => providers.turn('deepseek-official', false))
-  expect(host.config('offering')).toEqual({ defaultSupplier: id, suppliers: [{ id, note: 'plan' }, { id: 'deepseek-official', enabled: false }] })
-  const cli = await providersOf(host, DEEPSEEK)
-  expect(cli.providers.map(({ id: shown, note, isOn }) => [shown, note, isOn])).toEqual([[id, 'plan', true], ['deepseek-official', '', false]])
-  await host.registry.change(DEEPSEEK, providers => providers.remove(id))
-  expect([host.config('others'), host.config('offering')]).toEqual([{ providers: {} }, { suppliers: [{ id: 'deepseek-official', enabled: false }] }])
-  expect([...host.keys.keys()]).toEqual(['DEEPSEEK_API_KEY'])
-})
-
-it('keeps what a model of DeepSeek has besides, and does not write down what only the catalog says', async () => {
-  const written = { id: 'unsized', input: ['text', 'image'] }
-  const spelled = { id: 'spelled', name: 'Spelled', reasoningEfforts: { off: null, high: 'ultra' } }
-  const host = openHost({ others: { providers: { gate: { displayName: 'Gate', baseURL: 'https://g.example.invalid', headers: { 'X-Team': 'a' }, api: 'openai-completions', models: [written, spelled] } } } })
-  const gate = (await providersOf(host, DEEPSEEK)).providers.find(({ id }) => id === 'gate')!
-  expect(gate.models).toEqual([
-    { id: 'unsized', name: 'Catalog unsized', strengths: ['low', 'high'], contextWindow: 64_000, more: '{"input":["text","image"]}' },
-    { id: 'spelled', name: 'Spelled', strengths: ['off', 'high'], contextWindow: 1_048_576, spellings: { high: 'ultra' } },
-  ])
-  const [first, second] = gate.models
-  idOf(await host.registry.save(DEEPSEEK, 'gate', input({ name: 'Gate', address: gate.address, protocol: gate.protocol!, more: gate.more!, models: [first!, { ...second!, strengths: ['off', 'low', 'high'] }] })))
-  expect((host.config('others').providers as Record<string, unknown>).gate).toMatchObject({
-    headers: { 'X-Team': 'a' }, models: [written, { ...spelled, reasoningEfforts: { off: null, low: 'low', high: 'ultra' } }],
-  })
-})
-
 it('tells a window of a change made elsewhere, and of each one once', async () => {
-  const host = openHost()
+  const relay = { id: 'relay', label: 'Relay', baseUrl: 'https://relay.example.invalid', credential: 'RELAY', models: [{ id: 'm', label: 'M' }] }
+  const host = openHost({ claude: { suppliers: [relay] } })
+  host.keys.set('RELAY', 'kept')
   const ending = new AbortController()
   const told = host.registry.follow(ending.signal)
   await told.next()
-  host.keys.delete('DEEPSEEK_API_KEY')
-  host.emit('llm/adapters-updated')
+  host.keys.delete('RELAY')
+  host.emit('credentials/reference-updated')
   const change = await told.next()
-  expect((change.value as ModelsSettings).clis[0]?.providers[0]?.key).toEqual({ isStored: false })
+  expect((change.value as ModelsSettings).clis[0]?.providers.find(({ id }) => id === 'relay')?.key).toEqual({ isStored: false })
   ending.abort()
   expect((await told.next()).done).toBe(true)
 })
@@ -232,9 +188,9 @@ it('removes a CLI: what runs is stopped, its providers and keys are gone, and it
   const host = openHost({
     claude: { configDirectory: '/c', official: { enabled: true }, suppliers: [supplier('a', 'OWN'), supplier('b', 'SHARED')], defaultSupplier: 'a' },
     codex: { suppliers: [supplier('c', 'SHARED')] },
-  }, { conversations, tasks: [{ id: 'task', status: 'active' }] })
+  }, { conversations })
   host.keys.set('OWN', 'k').set('SHARED', 'k')
-  expect(await host.registry.removalOf(CLAUDE)).toEqual({ running: 1, conversations: 2, tasks: 0 })
+  expect(await host.registry.removalOf(CLAUDE)).toEqual({ running: 1, conversations: 2 })
   await host.registry.removeCli(CLAUDE)
   expect([host.stopped, host.config('claude'), host.keys.has('OWN'), host.keys.has('SHARED')]).toEqual([['busy'], { configDirectory: '/c' }, false, true])
   const removed = await providersOf(host, CLAUDE)
@@ -245,17 +201,6 @@ it('removes a CLI: what runs is stopped, its providers and keys are gone, and it
   expect(host.config('directory').formerSuppliers).toEqual({ [CLAUDE]: { a: 'a', b: 'b' }, codex: { c: 'c' } })
   await host.registry.turnCli(CLAUDE, true)
   expect((await providersOf(host, CLAUDE)).standing).toBeUndefined()
-})
-
-it('removes DeepSeek with its key and pauses the scheduled tasks, which only its conversations have', async () => {
-  const host = openHost({ own: { reasoningEffort: 'max' }, offering: { defaultSupplier: 'gate' }, others: { providers: { gate: { apiKeyEnv: 'GATE' } } } }, {
-    conversations: [{ id: 'busy', agentId: DEEPSEEK, status: 'needs-input' }], tasks: [{ id: 'on', status: 'active' }, { id: 'over', status: 'ended' }],
-  })
-  host.keys.set('GATE', 'k')
-  expect(await host.registry.removalOf(DEEPSEEK)).toEqual({ running: 1, conversations: 1, tasks: 1 })
-  await host.registry.removeCli(DEEPSEEK)
-  expect([host.stopped, [...host.keys.keys()]]).toEqual([['busy', 'on false'], []])
-  expect([host.config('own'), host.config('offering'), host.config('others')]).toEqual([{}, {}, { providers: {} }])
 })
 
 /** A folder with a command in it that answers as the CLIs do. */

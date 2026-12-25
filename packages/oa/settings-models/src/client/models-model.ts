@@ -14,7 +14,7 @@ import type {
   OrganizationPlace, ProviderInput, ProviderIssue,
   ProviderSettings, RemovalEffects, SaveResult,
 } from '../types.ts'
-import { DEEPSEEK_OWN, organizationCode, RECLAUDE } from '../rules.ts'
+import { organizationCode, RECLAUDE } from '../rules.ts'
 import { readFile } from './config-file.ts'
 import type { Preset } from './presets.ts'
 import type { ModelsLocaleKey } from './locales.ts'
@@ -493,10 +493,10 @@ export class ModelsModel {
   readonly listModels = async (): Promise<void> => {
     const { form } = this
     if (form === undefined || form.listing === 'asking') return
-    const { address, protocol } = form.draft
+    const { address } = form.draft
     this.show({ listing: 'asking' })
     const result = await this.options.remote.listModels(form.cliId, form.providerId ?? null, {
-      address, key: inputOf(form).key, ...protocol === undefined ? {} : { protocol },
+      address, key: inputOf(form).key,
     })
     if (!this.isShowing(form) || this.form?.draft.address !== address) return
     const listing = result.ok ? result.value : { ids: [] }
@@ -616,20 +616,16 @@ export class ModelsModel {
     const cli = this.settings?.clis.find(({ id }) => id === cliId)
     this.turnCli(cliId, true)
     this.showCli(cliId)
-    if (cli === undefined) return
-    if (cli.kind === 'deepseek') this.say('done.added.key', { name: cli.name })
-    else this.say(cli.id === RECLAUDE ? 'done.added.organization' : 'done.added', { name: cli.name })
+    if (cli !== undefined) this.say(cli.id === RECLAUDE ? 'done.added.organization' : 'done.added', { name: cli.name })
   }
 
   /**
-   * Have a CLI again that was removed, for who is somewhere else. One that does nothing without asks for its key, or for an
-   * organization, first.
+   * Have a CLI again that was removed, for who is somewhere else. One that does nothing without an
+   * organization asks for it first.
    * @param cliId - the CLI.
    */
   takeBack(cliId: string): void {
-    const kind = this.settings?.clis.find(({ id }) => id === cliId)?.kind
     this.turnCli(cliId, true)
-    if (kind === 'deepseek') this.showProvider(cliId, DEEPSEEK_OWN)
     if (cliId === RECLAUDE) this.showProvider(cliId)
   }
 

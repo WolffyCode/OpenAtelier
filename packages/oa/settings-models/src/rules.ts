@@ -6,8 +6,6 @@ import type { CliKind, CliPlace, CliSettings, ProviderInput, ProviderIssue, Prov
 
 /** The id of the provider every CLI has that runs on its own sign-in. */
 export const OWN_ACCOUNT = 'official'
-/** The provider DeepSeek's agent comes with. */
-export const DEEPSEEK_OWN = 'deepseek-official'
 /** The launcher of Claude Code whose providers are the user's organizations. */
 export const RECLAUDE = 'reclaude'
 
@@ -16,16 +14,13 @@ export const ALL_STRENGTHS: readonly string[] = ['none', 'off', 'minimal', 'low'
 
 /**
  * The levels a CLI takes: Claude's of Paseo 0.22.2 (providers/claude/model-manifest.js), Codex's of its own protocol
- * (codex-rs/protocol/src/openai_models.rs, without `persistent`, which no model of its catalog has), DeepSeek's of
- * dsh-llm-pi-ai. Codex takes names it does not know as well.
+ * (codex-rs/protocol/src/openai_models.rs, without `persistent`, which no model of its catalog has). Codex takes names it
+ * does not know as well.
  */
 const STRENGTHS: Readonly<Record<CliKind, readonly string[]>> = {
   claude: ['low', 'medium', 'high', 'xhigh', 'max'],
   codex: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
-  deepseek: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
 }
-/** The levels of the provider DeepSeek's agent comes with, which are not to be chosen from. */
-const DEEPSEEK_OWN_STRENGTHS: readonly string[] = ['off', 'low', 'high', 'max']
 
 const LOOPBACK: ReadonlySet<string> = new Set(['127.0.0.1', 'localhost', '[::1]'])
 const VARIABLE = /^[A-Za-z_]\w*$/
@@ -36,11 +31,10 @@ const PLACES: ReadonlySet<string> = new Set(['CLAUDE_CONFIG_DIR', 'CODEX_HOME'])
 /**
  * The levels the user can offer for a model.
  * @param kind - what the CLI is.
- * @param providerId - the provider, for the one with levels of its own.
  * @returns the levels, from the least to the most.
  */
-export function strengthsOf(kind: CliKind, providerId?: string): readonly string[] {
-  return kind === 'deepseek' && providerId === DEEPSEEK_OWN ? DEEPSEEK_OWN_STRENGTHS : STRENGTHS[kind]
+export function strengthsOf(kind: CliKind): readonly string[] {
+  return STRENGTHS[kind]
 }
 
 /**
@@ -242,9 +236,8 @@ export function placeIssues(place: CliPlace): ProviderIssue[] {
  * @param cli - its CLI.
  * @returns the ways a user can add one.
  */
-export function waysOf(cli: Pick<CliSettings, 'id' | 'kind'>): readonly Exclude<ProviderWay, 'own'>[] {
-  if (cli.id === RECLAUDE) return ['organization']
-  return cli.kind === 'deepseek' ? ['address'] : ['address', 'command']
+export function waysOf(cli: Pick<CliSettings, 'id'>): readonly Exclude<ProviderWay, 'own'>[] {
+  return cli.id === RECLAUDE ? ['organization'] : ['address', 'command']
 }
 
 const TOKENS = /^\s*(\d[\d,]*(?:\.\d+)?)\s*([km]?)\s*$/i

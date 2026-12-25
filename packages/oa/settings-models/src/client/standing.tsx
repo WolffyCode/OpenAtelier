@@ -26,7 +26,7 @@ export function CliActions({ cli: { id, name, standing }, model, t, isOnItsPage 
 
 /** How a CLI does: what its state is called, how much that matters, and what can be done about it. */
 export interface Standing {
-  readonly word: 'off' | 'ready' | 'checking' | 'noOrganization' | 'noKey' | 'signedOut' | 'notInstalled' | 'broken'
+  readonly word: 'off' | 'ready' | 'checking' | 'noOrganization' | 'signedOut' | 'notInstalled' | 'broken'
   readonly tone: 'good' | 'plain' | 'warn' | 'bad'
 }
 
@@ -34,12 +34,8 @@ const READY: Standing = { word: 'ready', tone: 'good' }
 
 /** @param cli - a CLI. @returns whether it can be used, as far as that is known. */
 export function standingOf({ settings, agent }: ShownCli): Standing {
-  const { kind, providers, standing } = settings
+  const { providers, standing } = settings
   if (standing === 'off') return { word: 'off', tone: 'plain' }
-  if (kind === 'deepseek') {
-    const hasKey = providers.some(({ key, address }) => key.isStored || address.startsWith('http://'))
-    return hasKey ? READY : { word: 'noKey', tone: 'warn' }
-  }
   if (agent === undefined || agent.availability === 'loading') return { word: 'checking', tone: 'plain' }
   if (agent.availability === 'not-installed') return { word: 'notInstalled', tone: 'warn' }
   if (agent.availability !== 'ready') return { word: 'broken', tone: 'bad' }

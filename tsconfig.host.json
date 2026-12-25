@@ -177,7 +177,6 @@
     { "path": "./packages/oa/agent-delegation" },
     { "path": "./packages/oa/agent-directory" },
     { "path": "./packages/oa/change-requests" },
-    { "path": "./packages/oa/agent-directory-builtin" },
     { "path": "./packages/oa/agent-directory-paseo" },
     { "path": "./packages/oa/agent-claude" },
     { "path": "./packages/oa/agent-codex" },

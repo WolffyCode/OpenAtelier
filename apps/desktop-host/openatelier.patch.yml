@@ -19,6 +19,14 @@
   disabled: true
 - id: deepseek-chat-import
   disabled: true
+# 定时任务只会让底座自带的 agent 去跑，OA 的对话都不用它。
+- id: schedule
+  disabled: true
+- id: ui-schedule
+  disabled: true
+# “@”里能引的对话只有底座自己的那些，OA 的对话不在里面。
+- id: session-reference
+  disabled: true
 # Reconnect after a drop at 1, 2, 4, 8, 16, 30 seconds and every 30 from there (S16 三); each delay is drawn between
 # half that and that, and the lost-connection notice says the one drawn.
 - id: connection
@@ -134,9 +142,6 @@
       name: '@openatelier/agent-directory'
       config:
         agents:
-          - id: builtin:deepseek
-            label: DeepSeek
-            icon: deepseek
           - id: claude-code
             label: Claude
             icon: claude
@@ -148,8 +153,6 @@
             icon: reclaude
     - id: oa-agent-delegation
       name: '@openatelier/agent-delegation'
-    - id: oa-agent-directory-builtin
-      name: '@openatelier/agent-directory-builtin'
     # 私有守护进程，第一次有人要用时才启动。
     - id: oa-paseo-runtime
       name: '@openatelier/paseo-runtime'

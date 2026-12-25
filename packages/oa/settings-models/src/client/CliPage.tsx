@@ -29,12 +29,11 @@ interface Trouble {
   readonly signIn?: string
 }
 
-function troubleOf({ settings, agent }: ShownCli, { id, key, way, address }: ProviderSettings): Trouble | undefined {
+function troubleOf({ agent }: ShownCli, { id, key, way, address }: ProviderSettings): Trouble | undefined {
   const entry = agent?.suppliers.find(supplier => supplier.id === id)
   const isLocal = address.startsWith('http://')
   if (entry?.problem === 'misconfigured') return { word: 'misconfigured', isBad: true }
   if (way === 'address' && !key.isStored && !isLocal) return { word: 'noKey', isBad: false }
-  if (settings.kind === 'deepseek') return undefined
   switch (entry?.problem) {
     case 'signed-out': return { word: 'signedOut', isBad: false, ...entry.signIn === undefined ? {} : { signIn: entry.signIn } }
     case 'command-failed': return { word: 'commandFailed', isBad: true }
@@ -149,7 +148,7 @@ function CliNotice({ cli, model, t, signIn }: CliProps) {
   const { id } = cli.settings
   const showPlace = useCallback((): void => { model.showPlace(id) }, [model, id])
   const lookAgain = useCallback((): void => { void model.lookAgain(id) }, [model, id])
-  if (word === 'off' || word === 'ready' || word === 'checking' || word === 'noKey' || word === 'noOrganization') return null
+  if (word === 'off' || word === 'ready' || word === 'checking' || word === 'noOrganization') return null
   return <div className={css.notice} role="status">
     <Icon name="lucide/triangle-alert" size={16} />
     <p>{t(`notice.${word}`)}</p>
@@ -193,7 +192,7 @@ function CliDetail({ cli, model, t, signIn }: CliProps) {
         handle={handle(provider.id)} isDragged={draggedId === provider.id} />)}
       {providers.length < 2 && <li className={css.first}><button type="button" onClick={add}>{t(firstWords(isOrganized, providers.length))}</button></li>}
     </ul>
-    {settings.place !== undefined && <button type="button" className={css.rare} onClick={showPlace}>{t('place.open', { name: settings.name })}</button>}
+    <button type="button" className={css.rare} onClick={showPlace}>{t('place.open', { name: settings.name })}</button>
   </>
 }
 

@@ -3,11 +3,11 @@ import { useCallback, useEffect, useState } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SettingsButton, SettingsChips, SettingsHeading, SettingsSpinner, SettingsTextButton } from '@openatelier/settings/client/parts'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import { DEEPSEEK_OWN, waysOf } from '../rules.ts'
-import type { LaunchCheck, Protocol, ProviderField, ProviderVariable, ProviderWay } from '../types.ts'
+import { waysOf } from '../rules.ts'
+import type { LaunchCheck, ProviderField, ProviderVariable, ProviderWay } from '../types.ts'
 import { ConfigFile } from './ConfigFile.tsx'
 import { Field, type FieldProps } from './Field.tsx'
-import { PROTOCOLS, type ProviderForm, tooWideModels, foundDirectory, withRow, withWay } from './form.ts'
+import { foundDirectory, type ProviderForm, tooWideModels, withRow, withWay } from './form.ts'
 import { Framed, type PageInjected, type PageProps } from './HomePage.tsx'
 import { ModelMenu } from './ModelMenu.tsx'
 import { ModelTable } from './ModelTable.tsx'
@@ -18,10 +18,9 @@ import { Questions } from './Questions.tsx'
 import { Variables } from './Variables.tsx'
 import css from './Models.module.css'
 
-const ADDRESS_EXAMPLES = { claude: 'https://…/anthropic', codex: 'https://…/v1', deepseek: 'https://…/v1' } as const
-const COMMAND_EXAMPLES = { claude: '/usr/local/bin/claude-work', codex: '/usr/local/bin/codex-work', deepseek: '' } as const
-const DIRECTORY_EXAMPLES = { claude: '~/.claude-work', codex: '~/.codex-work', deepseek: '' } as const
-const PROTOCOL_CHIPS = (Object.keys(PROTOCOLS) as Protocol[]).map(id => ({ value: id, label: PROTOCOLS[id] }))
+const ADDRESS_EXAMPLES = { claude: 'https://…/anthropic', codex: 'https://…/v1' } as const
+const COMMAND_EXAMPLES = { claude: '/usr/local/bin/claude-work', codex: '/usr/local/bin/codex-work' } as const
+const DIRECTORY_EXAMPLES = { claude: '~/.claude-work', codex: '~/.codex-work' } as const
 const NO_PRESET = 'none'
 const NONE_TAKEN: ReadonlySet<string> = new Set()
 const WAY_ICONS = { address: 'lucide/link', command: 'lucide/terminal' } as const
@@ -56,7 +55,6 @@ function KeyField({ form, model, t }: FormProps) {
   const clear = useCallback((): void => { model.fill({ isKeyCleared: true }) }, [model])
   const turnShown = useCallback((): void => { setShown(before => !before) }, [])
   if (newKey === undefined) {
-    const isNeeded = form.providerId === DEEPSEEK_OWN && isKeyCleared
     return <div className={css.field} role="group" aria-label={t('key')}>
       <span>{t('key')}</span>
       <span className={css.cell} data-read="">
@@ -64,7 +62,6 @@ function KeyField({ form, model, t }: FormProps) {
         <SettingsTextButton onClick={change}>{t('key.change')}</SettingsTextButton>
         {!isKeyCleared && <SettingsTextButton onClick={clear}>{t('key.clear')}</SettingsTextButton>}
       </span>
-      {isNeeded && <p data-tone="warn">{t('key.search')}</p>}
     </div>
   }
   return <DraftField model={model} field="newKey" label={t('key')} type={isShown ? 'text' : 'password'} isCode={isShown} value={newKey} error={errorOf(form, 'key', t)}
@@ -136,18 +133,13 @@ function Fallback({ form, model, t }: FormProps) {
 }
 
 function AddressFields({ form, model, t }: FormProps) {
-  const { kind, providerId, draft: { address, protocol } } = form
-  const pick = useCallback((picked: Protocol): void => { model.fill({ protocol: picked }) }, [model])
+  const { kind, draft: { address } } = form
   const check = useCallback((): void => { void model.checkAddress() }, [model])
   return <>
     <DraftField model={model} field="address" label={t('address')} isCode value={address} placeholder={ADDRESS_EXAMPLES[kind]}
       error={errorOf(form, 'address', t)} under={<CheckLine form={form} t={t} />}
       over={<SettingsTextButton disabled={form.check === 'asking'} onClick={check}>{t('check')}</SettingsTextButton>} />
     <KeyField form={form} model={model} t={t} />
-    {kind === 'deepseek' && providerId !== DEEPSEEK_OWN && <div className={css.field} data-wide="" role="group" aria-label={t('protocol')}>
-      <span>{t('protocol')}</span>
-      <SettingsChips label={t('protocol')} shown={protocol ?? 'openai-completions'} chips={PROTOCOL_CHIPS} onPick={pick} />
-    </div>}
   </>
 }
 

@@ -1,7 +1,5 @@
 /** Turning a CLI off, removing it and taking it back. What is kept of that is the agent directory's to say. */
 import type { Context } from '@deepseek-ai/cordis'
-import type { ScheduleCatalogEntry } from '@deepseek-ai/dsh-schedule'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentStanding } from '@openatelier/agent-directory'
 import type { AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -17,7 +15,7 @@ function standingsIn({ standings }: RowConfig): Readonly<Record<string, AgentSta
 /** The CLIs the user turned off or removed, and what depends on one. */
 export class Standings {
   /**
-   * @param ctx - reaches the conversations and the scheduled tasks.
+   * @param ctx - reaches the conversations.
    * @param row - the agent directory's configuration.
    */
   constructor(private readonly ctx: Context, private readonly row: Row) {}
@@ -57,37 +55,25 @@ export class Standings {
 
   /**
    * @param cliId - a CLI.
-   * @param isScheduled - scheduled tasks run in its conversations.
    * @returns what removing it would do.
    */
-  async effects(cliId: string, isScheduled: boolean): Promise<RemovalEffects> {
-    const [conversations, tasks] = await Promise.all([this.conversations(cliId), isScheduled ? this.activeTasks() : []])
-    return { running: conversations.filter(isRunning).length, conversations: conversations.length, tasks: tasks.length }
+  async effects(cliId: string): Promise<RemovalEffects> {
+    const conversations = await this.conversations(cliId)
+    return { running: conversations.filter(isRunning).length, conversations: conversations.length }
   }
 
   /**
    * Stop what runs, before the CLI is gone.
    * @param cliId - the CLI.
-   * @param isEmbedded - its conversations are this Host's own.
    */
-  async stop(cliId: string, isEmbedded: boolean): Promise<void> {
+  async stop(cliId: string): Promise<void> {
     const signal = AbortSignal.timeout(STOP_MS)
     const running = (await this.conversations(cliId)).filter(isRunning)
-    const stopped = running.map(async ({ ref }) => {
-      if (isEmbedded) this.ctx.sessionController.cancel({ sessionId: brandString<SessionId>(ref.id) })
-      else await this.ctx.oaAgentDirectory.conversation.cancel(ref, signal)
-    })
+    const stopped = running.map(({ ref }) => this.ctx.oaAgentDirectory.conversation.cancel(ref, signal))
     for (const result of await Promise.allSettled(stopped)) {
       // One that ended by itself meanwhile has nothing to stop, and one that does not answer must not keep the CLI.
       if (result.status === 'rejected') this.ctx.logger.warn('settings-models: a conversation of a removed CLI was not stopped', result.reason)
     }
-    if (!isEmbedded) return
-    const { schedule } = this.ctx
-    for (const { id } of await this.activeTasks()) await schedule.edit({ action: 'update', id, patch: { active: false } })
-  }
-
-  private async activeTasks(): Promise<readonly ScheduleCatalogEntry[]> {
-    return (await this.ctx.schedule.catalog()).filter(({ status }) => status === 'active')
   }
 
   private conversations(cliId: string): Promise<readonly SessionEntry[]> {

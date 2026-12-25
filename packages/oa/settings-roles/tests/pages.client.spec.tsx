@@ -17,13 +17,13 @@ const THINGS = [
   thingOf('mcp', 'github', { missing: [{ name: 'TOKEN', isSecret: true, isRequired: true }] }),
   thingOf('plugin', 'hookify', {
     runs: [{ kind: 'hook', name: 'Stop', command: 'python3 stop.py' }, { kind: 'mcp-server', name: 'web', command: 'https://example.com' }],
-    reach: [{ agentId: 'codex', parts: [{ part: 'commands', support: 'unsupported' }] }, { agentId: 'deepseek', parts: [] }],
+    reach: [{ agentId: 'codex', parts: [{ part: 'commands', support: 'unsupported' }] }, { agentId: 'reclaude', parts: [] }],
   }),
 ]
 const agentOf = (id: string, label: string, plugins: readonly string[]): AgentEntry => ({
   id, label, inputs: { prompt: {}, mcp: { stdio: true }, plugins: ['mcp-servers', 'commands'].map(part => ({ part, support: plugins.includes(part) ? 'native' : 'unsupported' })) },
 } as never)
-const AGENTS = [agentOf('codex', 'Codex', ['mcp-servers']), agentOf('deepseek', 'DeepSeek', [])]
+const AGENTS = [agentOf('codex', 'Codex', ['mcp-servers']), agentOf('reclaude', 'reclaude', [])]
 
 const openPages = (roles: readonly AgentRole[] = [general], things: readonly Thing[] = THINGS) => (
   openWindow({ roles, things, agents: AGENTS })
@@ -91,8 +91,8 @@ it('says what a thing runs once it is turned on, who cannot use it, and what it 
   press('Edit')
   tab(/^Plugins/u)
   expect(row('hookify').textContent).toContain('Codex cannot use it: it only has commands')
-  // DeepSeek takes no plugins at all yet, which is not this one's doing.
-  expect(row('hookify').textContent).not.toContain('DeepSeek')
+  // reclaude takes no plugins at all here, which is not this one's doing.
+  expect(row('hookify').textContent).not.toContain('reclaude')
   expect(row('hookify').textContent).toContain('What hookify does')
   fireEvent.click(screen.getByRole('switch', { name: 'Include hookify' }))
   expect(row('hookify').textContent).toContain('can read the model key: Stop: python3 stop.py')

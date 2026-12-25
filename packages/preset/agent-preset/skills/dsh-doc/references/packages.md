@@ -138,7 +138,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-client-ui-skill` | no | Web skill references and the dedicated skill tool row |
 | `@deepseek-ai/dsh-client-ui-slots` | no | Slot registry pure core: typed ordinary Slots and reusable Component Factories, derived props, Store seats, and renderer installation |
 | `@deepseek-ai/dsh-client-ui-subagent` | no | Subagent conversation catalog, continuation routing UI, and '@' reference source |
-| `@deepseek-ai/dsh-client-ui-theme` | yes | Theme plugin: Host bootstrap for the pre-plugin palette; ThemeRuntime for light/dark/system state and icon replacements; --dsw-* token styles and Appearance settings row |
+| `@deepseek-ai/dsh-client-ui-theme` | yes | Theme plugin: Host bootstrap for the pre-plugin palette; ThemeRuntime for light/dark/system state and icon replacements; --dsw-* token styles; AppearanceRuntime for what components set for themselves |
 | `@deepseek-ai/dsh-client-ui-tool` | no | Client Tool call-tree renderer and keyed per-tool presentation slot |
 | `@deepseek-ai/dsh-client-ui-trajectory` | yes | Trajectory event ledger and timing overview with live tool-result inspection |
 | `@deepseek-ai/dsh-client-ui-user-questions` | no | Web ask_user_question composer takeover and plan-review presentation UI |
@@ -408,9 +408,10 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 |---|---|---|
 | `@openatelier/agent-claude` | yes | Claude Code for the OpenAtelier agent directory |
 | `@openatelier/agent-codex` | yes | Codex for the OpenAtelier agent directory |
+| `@openatelier/agent-delegation` | yes | Local Session delegation through MCP |
 | `@openatelier/agent-directory` | yes | OpenAtelier agent catalog, Session index and conversation routing |
-| `@openatelier/agent-directory-builtin` | no | OpenAtelier built-in DeepSeek Session provider |
 | `@openatelier/agent-directory-paseo` | yes | OpenAtelier Session provider for Paseo agents |
+| `@openatelier/agent-market` | yes | Fetches skills, MCP servers and plugins for agents from markets, and fills their page of the settings |
 | `@openatelier/canvas` | no | OpenAtelier infinite canvas, cards and the component contract |
 | `@openatelier/change-requests` | no | OpenAtelier pull requests and merge requests in conversations |
 | `@openatelier/chat-agent-sessions` | no | Conversations of the OpenAtelier agent directory in the DSH conversation interface |
@@ -425,10 +426,20 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@openatelier/dsh-open-bridge` | no | OpenAtelier handler of DSH right-sidebar open requests |
 | `@openatelier/file-picker` | no | The dialog for choosing files and folders in OpenAtelier, with the ctx.filePicker service |
 | `@openatelier/hosts` | no | OpenAtelier host list and host identity |
-| `@openatelier/notices` | no | OpenAtelier notices: one way to tell the user something, and the center, rolling line and edge dots drawn from it |
+| `@openatelier/notices` | yes | OpenAtelier notices: one way to tell the user something, and the center, rolling line and edge dots drawn from it |
 | `@openatelier/paseo-runtime` | yes | Private Paseo process and client lifecycle for OpenAtelier |
+| `@openatelier/plugin-market` | yes | Finds, installs and updates the interface plugins of OpenAtelier, and fills their pages of the settings |
+| `@openatelier/power` | yes | Knows whether work runs on the Host and keeps its computer awake meanwhile |
 | `@openatelier/search` | no | OpenAtelier search panel: one tab per provider over the canvas shown |
 | `@openatelier/settings` | no | OpenAtelier settings panel over the canvas |
+| `@openatelier/settings-about` | no | The About page of the OpenAtelier settings |
+| `@openatelier/settings-appearance` | no | The Appearance page of the OpenAtelier settings |
+| `@openatelier/settings-general` | no | The General page of the OpenAtelier settings |
+| `@openatelier/settings-host` | no | The host switch and the Overview page of the OpenAtelier settings |
+| `@openatelier/settings-models` | no | Fills the Models & CLI page of the settings and keeps the model providers of every CLI |
+| `@openatelier/settings-roles` | no | The Agent roles and Agent presets pages of the OpenAtelier settings, and which role each CLI would begin with |
+| `@openatelier/settings-shortcuts` | no | The Shortcuts page of the OpenAtelier settings |
+| `@openatelier/settings-usage` | yes | Fills the Usage pages of the settings out of a ledger of every model call |
 | `@openatelier/shell` | no | OpenAtelier window shell around the canvas |
 | `@openatelier/ui-brand` | no | OpenAtelier desktop brand slots and localized product copy |
 

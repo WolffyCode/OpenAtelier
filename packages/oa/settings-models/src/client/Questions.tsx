@@ -23,7 +23,7 @@ function namesOf(providers: CliSettings['providers'], t: Words): string {
 
 function deletedBy({ settings: { providers, place } }: ShownCli, t: Words): string[] {
   const withKeys = providers.filter(({ key }) => key.isStored)
-  const isPlaceSet = place !== undefined && [place.command, place.proxy, place.directory, place.variables].some(({ length }) => length > 0)
+  const isPlaceSet = [place.command, place.proxy, place.directory, place.variables].some(({ length }) => length > 0)
   return [
     ...providers.length === 0 ? [] : [t('removeCli.providers', { names: namesOf(providers, t) })],
     ...withKeys.length === 0 ? [] : [t('removeCli.keys', { names: namesOf(withKeys, t) })],
@@ -31,22 +31,18 @@ function deletedBy({ settings: { providers, place } }: ShownCli, t: Words): stri
   ]
 }
 
-function affectedBy({ settings }: ShownCli, { running, conversations, tasks }: NonNullable<Removal['effects']>, clis: ModelsView['clis'], t: Words): string[] {
+function affectedBy({ settings }: ShownCli, { running, conversations }: NonNullable<Removal['effects']>, clis: ModelsView['clis'], t: Words): string[] {
   const next = clis?.find(({ settings: { id, standing } }) => id !== settings.id && standing === undefined)
   const goesOnWith = next === undefined ? t('removeCli.last') : t('removeCli.next', { name: next.settings.name })
   return [
     ...running === 0 ? [] : [t('removeCli.running', { count: running })],
     ...conversations === 0 ? [] : [t('removeCli.conversations', { count: conversations })],
-    ...tasks === 0 ? [] : [t('removeCli.tasks', { count: tasks })],
     ...settings.standing === 'off' ? [] : [goesOnWith],
   ]
 }
 
-function keptBy({ settings: { id, name, kind } }: ShownCli, clis: ModelsView['clis'], t: Words): string[] {
-  if (id === RECLAUDE) return [t('removeCli.kept'), t('removeCli.installed.organizations', { name })]
-  if (kind !== 'deepseek') return [t('removeCli.kept'), t('removeCli.installed', { name })]
-  const hasOthers = clis?.some(({ settings }) => settings.id !== id) ?? false
-  return [t('removeCli.kept'), ...hasOthers ? [t('removeCli.others')] : []]
+function keptBy({ settings: { id, name } }: ShownCli, t: Words): string[] {
+  return [t('removeCli.kept'), t(id === RECLAUDE ? 'removeCli.installed.organizations' : 'removeCli.installed', { name })]
 }
 
 function Listed({ title, tone, lines }: { readonly title: string; readonly tone?: 'bad' | 'warn'; readonly lines: readonly string[] }) {
@@ -63,7 +59,7 @@ function CliRemoval({ question: { cliId, effects }, view: { clis }, model, t }: 
     <div className={css.removal}>
       <Listed title={t('removeCli.deleted')} tone="bad" lines={deletedBy(cli, t)} />
       {effects === undefined ? <SettingsSpinner /> : <Listed title={t('removeCli.affected')} tone="warn" lines={affectedBy(cli, effects, clis, t)} />}
-      <Listed title={t('removeCli.untouched')} lines={keptBy(cli, clis, t)} />
+      <Listed title={t('removeCli.untouched')} lines={keptBy(cli, t)} />
     </div>
   </SettingsQuestion>
 }

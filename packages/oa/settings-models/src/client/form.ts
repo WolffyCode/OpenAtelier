@@ -2,13 +2,13 @@
 import { type KeyVariable, keyVariables, type ModelAliases } from '@openatelier/agent-claude/settings-file'
 import type { ModelEntry } from '@openatelier/agent-contracts/public'
 import {
-  DEEPSEEK_OWN, inOrder, issuesOf, organizationCode, OWN_ACCOUNT, strengthsOf, tokensOf, waysOf,
+  inOrder, issuesOf, organizationCode, OWN_ACCOUNT, strengthsOf, tokensOf, waysOf,
 } from '../rules.ts'
 import type { FileProblem } from './config-file.ts'
 import { type Preset, presetModel } from './presets.ts'
 import type {
   AddressCheck, CliKind, CliSettings, KeyChange, KeyState, LaunchCheck, ModelListing, OrganizationPlace, ProviderInput,
-  ProviderIssue, ProviderModel, ProviderSettings, ProviderVariable, Protocol,
+  ProviderIssue, ProviderModel, ProviderSettings, ProviderVariable,
 } from '../types.ts'
 
 /** A model in the table, with its window as it is typed. */
@@ -26,10 +26,6 @@ export interface ModelRow {
   readonly isReported: boolean
   /** Conversations are offered it. */
   readonly isOn: boolean
-  /** What is sent for the levels the endpoint calls otherwise; only the settings file shows it. */
-  readonly spellings: Readonly<Record<string, string>> | undefined
-  /** What only the settings file has of it. */
-  readonly more: string | undefined
 }
 
 /** What is filled in. */
@@ -93,10 +89,10 @@ let lastKey = 0
  * @returns the row.
  */
 export function rowOf(kind: CliKind, model: ProviderModel, given: Partial<ModelRow> = {}): ModelRow {
-  const { id, name, contextWindow, strengths, defaultStrength, spellings, more } = model
+  const { id, name, contextWindow, strengths, defaultStrength } = model
   return {
     key: ++lastKey, id, name, window: contextWindow === undefined ? '' : String(contextWindow), strengths, defaultStrength,
-    offered: inOrder([...new Set([...strengthsOf(kind), ...strengths])]), isReported: false, isOn: true, spellings, more, ...given,
+    offered: inOrder([...new Set([...strengthsOf(kind), ...strengths])]), isReported: false, isOn: true, ...given,
   }
 }
 
@@ -156,18 +152,16 @@ export function openForm(cli: CliSettings, provider: ProviderSettings | undefine
       ...shell, providerId: undefined, key: { isStored: false }, isFixed: false, draft: {
         name: '', note: '', way, address: '', command: '', directory: '', organization: '', variables: [],
         rows: hasCliModels({ way }) ? cliRows(kind, reported) : [],
-        newKey: '', isKeyCleared: false, fallbackModel: '', aliases: {}, keyVariable: keyVariables[0], more: '', ...kind === 'deepseek' ? { protocol: 'openai-completions' } : {},
+        newKey: '', isKeyCleared: false, fallbackModel: '', aliases: {}, keyVariable: keyVariables[0], more: '',
       },
     }
   }
-  const { id, name, note, way, address, protocol, command, directory, organization = '', variables, models, key, isFixed, fallbackModel = '', aliases = {}, keyVariable = keyVariables[0], more = '' } = provider
-  const isDeepSeekOwn = id === DEEPSEEK_OWN
-  const rows = way === 'own' ? ownRows(kind, provider, reported)
-    : models.map(model => rowOf(kind, model, isDeepSeekOwn ? { offered: strengthsOf(kind, id), strengths: strengthsOf(kind, id) } : {}))
+  const { id, name, note, way, address, command, directory, organization = '', variables, models, key, isFixed, fallbackModel = '', aliases = {}, keyVariable = keyVariables[0], more = '' } = provider
+  const rows = way === 'own' ? ownRows(kind, provider, reported) : models.map(model => rowOf(kind, model))
   return {
     ...shell, providerId: id, key, isFixed, draft: {
       name, note, way, address, command, directory, organization, variables, rows, newKey: key.isStored ? undefined : '', isKeyCleared: false, fallbackModel,
-      aliases, keyVariable, more, ...protocol === undefined ? {} : { protocol },
+      aliases, keyVariable, more,
     },
   }
 }
@@ -183,13 +177,12 @@ export function copyOf(form: ProviderForm, name: string): ProviderForm {
   }
 }
 
-function modelOf({ id, name, window, strengths, defaultStrength, isReported, spellings, more }: ModelRow): ProviderModel {
+function modelOf({ id, name, window, strengths, defaultStrength, isReported }: ModelRow): ProviderModel {
   const contextWindow = tokensOf(window)
   return {
     // The account's own names are the CLI's to give, also after it changed them.
     id: id.trim(), name: isReported ? '' : name.trim(), strengths, ...contextWindow === undefined ? {} : { contextWindow },
-    ...defaultStrength === undefined ? {} : { defaultStrength }, ...spellings === undefined ? {} : { spellings },
-    ...more === undefined ? {} : { more },
+    ...defaultStrength === undefined ? {} : { defaultStrength },
   }
 }
 
@@ -236,9 +229,8 @@ export function formIssues(form: ProviderForm): readonly ProviderIssue[] {
  * @param form - the form.
  * @returns the rows with it.
  */
-export function withRow({ kind, draft, providerId }: ProviderForm): readonly ModelRow[] {
-  const strengths = providerId === DEEPSEEK_OWN ? strengthsOf(kind, providerId) : []
-  return [...draft.rows, rowOf(kind, { id: '', name: '', strengths }, providerId === DEEPSEEK_OWN ? { offered: strengths } : {})]
+export function withRow({ kind, draft }: ProviderForm): readonly ModelRow[] {
+  return [...draft.rows, rowOf(kind, { id: '', name: '', strengths: [] })]
 }
 
 /**
@@ -277,10 +269,10 @@ export function withOrganization(form: ProviderForm, organization: string): Pick
  */
 export function withPreset(form: ProviderForm, preset: Preset | undefined): ProviderForm {
   const { draft, kind } = form
-  const { name = '', address = '', models = [], protocol = draft.protocol } = preset ?? {}
+  const { name = '', address = '', models = [] } = preset ?? {}
   return {
     ...form, presetId: preset?.id, check: undefined, listing: undefined, issues: [], file: undefined,
-    draft: { ...draft, name, address, rows: models.map(model => rowOf(kind, model)), ...protocol === undefined ? {} : { protocol } },
+    draft: { ...draft, name, address, rows: models.map(model => rowOf(kind, model)) },
   }
 }
 
@@ -337,17 +329,16 @@ export function withReported(form: ProviderForm, cli: CliSettings, reported: rea
 }
 
 /**
- * The level a new conversation starts with. DeepSeek's agent keeps one for the whole provider, the others one per model.
+ * The level a new conversation starts with on a model.
  * @param form - the form.
  * @param key - the row it was picked in.
  * @param strength - the level; the one picked already is let go.
  * @returns the rows with it.
  */
-export function withDefaultStrength({ kind, draft }: ProviderForm, key: number, strength: string): readonly ModelRow[] {
+export function withDefaultStrength({ draft }: ProviderForm, key: number, strength: string): readonly ModelRow[] {
   const isLetGo = draft.rows.find(row => row.key === key)?.defaultStrength === strength
   return draft.rows.map((row) => {
-    const isMeant = row.key === key || kind === 'deepseek'
-    if (!isMeant) return row
+    if (row.key !== key) return row
     const has = row.strengths.includes(strength)
     return { ...row, defaultStrength: isLetGo || !has ? undefined : strength }
   })
@@ -385,10 +376,4 @@ export function strengthRuns(kind: CliKind, strengths: readonly string[]): reado
 /** Whether a provider is the CLI's own account. */
 export function isOwnAccount(providerId: string | undefined): boolean {
   return providerId === OWN_ACCOUNT
-}
-
-/** The protocols of DeepSeek's agent, with the names their makers give them. */
-export const PROTOCOLS: Readonly<Record<Protocol, string>> = {
-  'openai-completions': 'OpenAI Chat Completions', 'openai-responses': 'OpenAI Responses',
-  'anthropic-messages': 'Anthropic Messages', 'google-generative-ai': 'Gemini API',
 }

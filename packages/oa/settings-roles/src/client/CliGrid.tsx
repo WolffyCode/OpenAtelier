@@ -10,7 +10,6 @@ import css from './Presets.module.css'
 import { roleIn } from './presets-model.ts'
 import { type CliSeats, type FoundCli, foundClis, type Narrowing, ownSeats, type Seat } from './seats.ts'
 import { QuietRow, SeatRole, SeatRow } from './SeatRow.tsx'
-import { WorkModePicker } from './WorkModePicker.tsx'
 
 const HEAD_TILE = 42
 
@@ -93,12 +92,10 @@ function ranked(providers: readonly Seat[], total: number, first: ReadonlySet<st
 }
 
 function CliCard({ found, own, finding, place, onOpen, ...parts }: CliCardProps) {
-  const { t, view, model } = parts
+  const { t, model } = parts
   const { cli, own: seat, providers, total } = found
   const rows = ranked(providers, total, finding.first).slice(0, CARD_ROWS)
-  const hasModes = cli.kind === 'deepseek' && place === undefined && view.modes.length > 0
-  const about = <><span data-yields={hasModes ? '' : undefined}>{total === 0 ? t('providers.none') : t('providers.count', { count: total })}</span>
-    {hasModes && <WorkModePicker modes={view.modes} onPick={model.setMode} t={t} />}</>
+  const about = <span>{total === 0 ? t('providers.none') : t('providers.count', { count: total })}</span>
   return <PresetCard isHeadSeat style={colorStyle(cliColor(cli))} data-own={seat.shown.isOwn ? '' : undefined} data-oa-preset-card={cli.id}
     tile={<CliTile cli={cli} size={HEAD_TILE} />} title={<span title={cli.name}>{cli.name}</span>} about={about}
     end={<SeatRole seat={seat} place={place} {...parts} />} foot={footOf(found, own, t)}

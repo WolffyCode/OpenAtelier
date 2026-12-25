@@ -232,11 +232,12 @@ it('starts a draft on the first agent that is offered once DeepSeek is off or re
   expect(left.getSnapshot().clis.map(({ id }) => id)).toEqual(['one'])
   expect(block.getSnapshot()).toBeUndefined()
   // The one it was to start with is removed as well: DSH does not take the message in its place.
-  known.set(isOff)
+  known.set(isOff.map(entry => ({ ...entry, removed: true })))
   agents.set([])
   expect(choose).toHaveBeenLastCalledWith('s', undefined)
   expect(left.getSnapshot()).toMatchObject({ clis: [], current: null, readiness: 'loading' })
   expect(block.getSnapshot()).toMatchObject({ acceptsText: true })
+  known.set([one])
   agents.set([one])
   expect(block.getSnapshot()).toBeUndefined()
   registry.dispose()
@@ -249,6 +250,18 @@ it('goes on listing an agent that is off in the conversation it has', () => {
   agents.set(listed)
   expect(left.getSnapshot().clis.map(({ id }) => id)).toEqual(['dsh', 'one'])
   expect(left.getSnapshot().current).toMatchObject({ cliId: 'dsh' })
+  registry.dispose()
+})
+
+it('keeps the agent chosen for a draft while the directory is only being told of', () => {
+  const { registry, known, agents, choose } = setup(true)
+  choose('s', { agentId: 'two' })
+  choose.mockClear()
+  known.set([agent('one'), agent('two', { login: 'authenticated' })])
+  agents.set(known.getSnapshot())
+  expect(choose).not.toHaveBeenCalled()
+  known.set([agent('one'), agent('two', { removed: true })])
+  expect(choose).toHaveBeenCalledWith('s', undefined)
   registry.dispose()
 })
 

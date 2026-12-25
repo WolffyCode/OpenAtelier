@@ -35,8 +35,6 @@ What is set for a CLI or provider goes once that is removed: a CLI the models pa
 
 `PresetCard` is the only card, for a CLI and for a directory. Its measures stand once, in `Presets.module.css`.
 
-The work mode on DeepSeek's card is DSH's own default agent preset. It is read and written where DSH keeps it, so it holds already.
-
 ### Agent roles
 
 One `RolesModel` stands behind these pages. A role that is being filled in is only in the model until it is saved, and whoever leaves its page is asked first. What the role carried as its page was opened leads the lists and stays there, so nothing moves while it is turned on and off. What runs commands says so in the line under its name once it is turned on, until the role is saved.
