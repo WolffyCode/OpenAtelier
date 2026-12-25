@@ -4031,6 +4031,8 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1225-usage-D3 | `docs/config-catalog.md` | 并入主线后重新生成 |
+| 1225-usage-D3 | `docs/config-catalog.zh.md` | 并入主线后重新生成 |
 | 1225-usage-D2 | `docs/config-catalog.md` | 重新生成：用量记账的新包 |
 | 1225-usage-D2 | `docs/config-catalog.zh.md` | 重新生成：用量记账的新包 |
 | 1225-roles-D5 | `pnpm-lock.yaml` | agent 预设的后台用工作区登记表和“没放进项目”的判断 |

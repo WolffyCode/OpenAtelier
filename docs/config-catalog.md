@@ -7322,7 +7322,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@openatelier/settings-general` | — | [`packages/oa/settings-general/src/index.ts`](../packages/oa/settings-general/src/index.ts) |
 | `@openatelier/settings-host` | — | [`packages/oa/settings-host/src/index.ts`](../packages/oa/settings-host/src/index.ts) |
 | `@openatelier/settings-models` | `configEditor` · `credentials` · `llm` · `oaHostSource` · `oaAgentDirectory` · `sessionController` · `schedule` | [`packages/oa/settings-models/src/index.ts`](../packages/oa/settings-models/src/index.ts) |
-| `@openatelier/settings-roles` | `oaHostSource` · `oaAgentDirectory` · `oaRoleLibrary` · `oaModels` | [`packages/oa/settings-roles/src/index.ts`](../packages/oa/settings-roles/src/index.ts) |
+| `@openatelier/settings-roles` | `oaHostSource` · `oaAgentDirectory` · `oaRoleLibrary` · `oaModels` · `workspaceRegistry` | [`packages/oa/settings-roles/src/index.ts`](../packages/oa/settings-roles/src/index.ts) |
 | `@openatelier/settings-shortcuts` | — | [`packages/oa/settings-shortcuts/src/index.ts`](../packages/oa/settings-shortcuts/src/index.ts) |
 | `@openatelier/shell` | — | [`packages/oa/shell/src/index.ts`](../packages/oa/shell/src/index.ts) |
 | `@openatelier/ui-brand` | — | [`packages/oa/ui-brand/src/index.ts`](../packages/oa/ui-brand/src/index.ts) |
