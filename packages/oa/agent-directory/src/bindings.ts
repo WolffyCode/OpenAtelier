@@ -40,16 +40,42 @@ export function present(row: Binding, hostId: HostId, { online, problem: standin
     ...row.supplierId === undefined ? {} : { supplierId: row.supplierId },
     ...row.modelId === undefined ? {} : { modelId: row.modelId },
     ...row.modeId === undefined ? {} : { modeId: row.modeId },
+    ...row.segments === undefined ? {} : { segments: row.segments },
   }
+}
+
+/** Whether a binding is of the same agent of the same daemon, whichever provider has it. */
+function isSameNative(row: Binding, { native }: NativeSession): boolean {
+  return row.native.instance === native.instance && row.native.id === native.id
+}
+
+/** Take a Session that went on with another agent to that one's provider.
+ * @returns Its binding, or undefined when it did not: each move adds a segment, so fewer of them are of before.
+ */
+function moved(state: Snapshot, id: OaSessionId, session: NativeSession): Binding | undefined {
+  const { native, agentId, segments = [] } = session
+  const row = state.bindings.find(entry => entry.id === id && isSameNative(entry, session))
+  if (!row || segments.length <= (row.segments?.length ?? 0)) return undefined
+  const creation = state.creates.find(entry => entry.proposedId === id)
+  for (const entry of creation ? [creation] : []) {
+    entry.provider = native.provider
+    entry.agentId = agentId
+  }
+  row.native = native
+  row.agentId = agentId
+  return row
 }
 
 /** Match a receipt or provider observation against both sides of the same binding. */
 export function bind(state: Snapshot, provider: AgentProvider, session: NativeSession, reservation?: Reservation): OaSessionId {
   const { native, claimedId, agentId, cwd } = session
   if (!owns(provider, native) || !provider.agentIds.includes(agentId)) throw failure('conflict')
-  const existing = state.bindings.find(row => nativeKey(row.native) === nativeKey(native))
-  const id = claimedId ?? existing?.id ?? reservation?.proposedId
+  const known = state.bindings.find(row => nativeKey(row.native) === nativeKey(native))
+  const id = claimedId ?? known?.id ?? reservation?.proposedId
   if (!id) throw failure('conflict')
+  const existing = known ?? moved(state, id, session)
+  // The provider it left may still tell of it as it was there.
+  if (existing === undefined && state.bindings.some(row => row.id === id && isSameNative(row, session))) return id
   if (existing && (existing.id !== id || existing.agentId !== agentId || existing.cwd !== cwd)) throw failure('conflict')
   if (reservation) {
     const { input, proposedId } = reservation
@@ -77,6 +103,7 @@ export function bind(state: Snapshot, provider: AgentProvider, session: NativeSe
     archived: session.archived, unread: session.unread, reachable: session.reachable, removed: false,
     status: session.status, recovery: session.recovery, actions: [...session.actions],
     supplierId: session.supplierId, modelId: session.modelId, modeId: session.modeId, problem: session.problem,
+    segments: session.segments?.map(segment => ({ ...segment, suppliers: [...segment.suppliers] })),
   }
   if (existing) Object.assign(existing, binding)
   else {

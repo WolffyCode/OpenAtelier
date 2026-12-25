@@ -164,9 +164,12 @@ export interface Reservation {
 }
 
 /** A message as a provider is given it. */
-export interface Delivery extends Omit<OA.SendInput, 'whenBusy' | 'from'> {
+export interface Delivery extends Omit<OA.SendInput, 'whenBusy' | 'from' | 'to'> {
   readonly whenBusy?: Exclude<OA.WhenBusy, 'queue'>
 }
+
+/** Where a Session comes from and goes to. */
+export interface Move { readonly from: OA.AgentId; readonly to: OA.Destination }
 
 /** Optional public conversation transport for one provider. */
 export interface SessionChannel {
@@ -178,6 +181,13 @@ export interface SessionChannel {
    * The directory keeps the queue, so without `whenBusy` a message is refused as busy while a turn runs.
    */
   send(native: NativeRef, input: Delivery, id: OA.MessageId, signal: AbortSignal): Promise<OA.SendReceipt>
+  /**
+   * Has a Session of any agent of this instance go on with the message on one of this provider's, and report it as `send`
+   * does. With `not-switched` nothing has changed. It answers with the Session as it is then, whose `native` keeps its id.
+   */
+  moveHere?(
+    native: NativeRef, input: Omit<Delivery, 'whenBusy'>, move: Move, id: OA.MessageId, signal: AbortSignal,
+  ): Promise<{ readonly receipt: OA.SendReceipt; readonly session: NativeSession }>
   respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<OA.Responded>
   cancel(native: NativeRef, signal: AbortSignal): Promise<void>
   /** The rest is optional: a provider offers a capability only with the method behind it. */

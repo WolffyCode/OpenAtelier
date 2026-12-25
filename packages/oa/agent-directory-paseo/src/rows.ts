@@ -11,6 +11,7 @@ import type { TimelineEntry } from './client.ts'
 import { isPauseSentHere } from './goals.ts'
 import { toolDetail } from './interactions.ts'
 import { messageOf } from './message.ts'
+import type { Moves } from './standing.ts'
 
 type Item = TimelineEntry['item']
 type ToolCall = Extract<Item, { type: 'tool_call' }>
@@ -35,6 +36,8 @@ export interface RowContext extends Pick<PaseoAgent, 'namesCommandDirectory' | '
   /** Whether the daemon recorded no turn for the row. */
   readonly isTurnless?: boolean
   readonly notes: ReadonlyMap<string, CallNote>
+  /** Between which agents the conversation went as it left one, by the agent's own id of its Session there. */
+  readonly moves?: Moves
   /** The task each call started. */
   readonly tasks?: ReadonlyMap<string, TaskId>
   /** Whether a user message joined a turn already running. */
@@ -280,6 +283,10 @@ export function conversationItem(item: Item, rowId: string, context: RowContext)
           ...(item.preTokens === undefined ? {} : { tokensBefore: item.preTokens }),
         },
       }
+    case 'provider_switch': {
+      const move = context.moves?.get(item.fromSessionId ?? '')
+      return { kind: 'update', update: { sessionUpdate: 'agent_change', ...move, isShortened: item.context.truncated } }
+    }
     case 'notification':
       return { kind: 'update', update: { sessionUpdate: 'notice', severity: item.level, title: item.message } }
     default:
@@ -388,6 +395,8 @@ export class TimelineRows {
   private isPausing = false
   /** The events of such commands and their answers. */
   private readonly passed = new Set<number>()
+  /** Between which agents the conversation went. */
+  moves: Moves = new Map()
   /** Whether the Session runs on the agent's own account now. The history does not tell on which connection a turn ran. */
   isOwnAccount = true
 
@@ -493,7 +502,7 @@ export class TimelineRows {
     const isFailure = turnFailureIn(item, true) !== undefined
     const hasEnded = last !== undefined && (this.completed.has(last.turnId) || this.stopped.has(last.turnId))
     const isOver = hasEnded || (last !== undefined && turnFailureIn(last.item, last.isTurnless) !== undefined)
-    const isOwnTurn = last === undefined || item.type === 'user_message' || (isFailure && isOver)
+    const isOwnTurn = last === undefined || item.type === 'user_message' || item.type === 'provider_switch' || (isFailure && isOver)
     return isOwnTurn ? `${this.epoch}:${String(seq)}` : last.turnId
   }
 
@@ -694,7 +703,7 @@ export function publicRow(agent: PaseoAgent, rows: TimelineRows, row: HeldRow): 
   const isStopped = rows.end(row.turnId) !== undefined
   const item = conversationItem(row.item, id, {
     ...agent, isOwnAccount: rows.isOwnAccount, isTurnless: row.isTurnless, isSteered: row.isSteered, isStopped,
-    notes: rows.notes, tasks: rows.started,
+    notes: rows.notes, moves: rows.moves, tasks: rows.started,
   })
   return item && {
     id: brandString<ItemId>(id), turn: brandString<TurnId>(row.turnId), order: row.anchor,

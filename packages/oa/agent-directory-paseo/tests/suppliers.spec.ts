@@ -1,5 +1,6 @@
 /** Sessions on another connection: what is offered, what the daemon is handed first, and what a removed connection leaves. */
 import assert from 'node:assert/strict'
+import { storeProvider } from '@openatelier/paseo-runtime/supplier-names'
 import { test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeSession } from '@openatelier/agent-contracts/host'
@@ -49,7 +50,7 @@ function setup(login = 'authenticated') {
     const instance = brandString<InstanceId>('installation-1')
     return new PaseoSessions(
       doubles.runtime, instance, definition, new PaseoOptions(doubles.runtime, instance, definition, noLaunches),
-      { launches: noLaunches, report: () => {}, recheck: () => {} },
+      { launches: noLaunches, report: () => {}, recheck: () => {}, claims: new Map() },
     )
   }
   const create = (choices: Partial<CreateInput> = {}) => sessionsOf(agent).create({
@@ -121,7 +122,7 @@ test('a Session whose connection was removed keeps its history, says so and take
   const frames = sessionsOf(scripted).follow(signal)[Symbol.asyncIterator]()
   const baseline = await next(frames)
   assert.deepEqual(baseline.kind === 'baseline' && baseline.entries.map(({ problem, actions, supplierId }) => [problem, actions, supplierId]), [
-    ['supplier-removed', ['follow', 'earlier', 'search', 'follow-task', 'fork', 'configure', 'stop-task', 'archive-task', 'rename', 'archive'], 'relay'],
+    ['supplier-removed', ['follow', 'earlier', 'search', 'follow-task', 'fork', 'configure', 'move', 'stop-task', 'archive-task', 'rename', 'archive'], 'relay'],
   ])
   await frames.return?.(undefined)
   await assert.rejects(send(session, scripted), { code: 'unsupported' })
@@ -150,12 +151,15 @@ test('the catalog lists the account first, says what is missing, and offers crea
 test('a connection with a command of its own has it handed over, and a Session remembers where its history is', async () => {
   const { calls, agent, sessionsOf } = setup()
   const places = { AGENT_HOME: '/accounts/7' }
+  const provider = storeProvider(agent.provider, places)
   const command = ['/bin/launcher', '--org', '7'] as const
   const launching: PaseoAgent = { ...agent, suppliers: agent.suppliers.map(supplier => ({ ...supplier, command, places })) }
   await sessionsOf(launching).create({
     resources: carriesNothing, proposedId: brandString<OaSessionId>('oa-1'), input: { operationId, hostId, agentId: agent.id, cwd, supplierId: relayId },
   }, signal)
-  assert.deepEqual(calls.invokePluginRpc.mock.calls[0]?.[2], { provider: 'scripted', supplierId: 'relay', environment: { KEY: 'secret-1' }, command })
+  assert.deepEqual(calls.invokePluginRpc.mock.calls[0]?.[2], { provider, supplierId: 'relay', environment: { KEY: 'secret-1' }, command })
+  // The daemon keeps Sessions of another place apart, and archives one where its provider keeps it.
+  assert.equal(calls.createAgent.mock.calls[0]?.[0].provider, provider)
   assert.deepEqual(calls.createAgent.mock.calls[0]?.[0].metadata['oa.places'], places)
   assert.deepEqual([hasOwnSignIn(launching, relayId), hasOwnSignIn(agent, relayId)], [true, false])
 })

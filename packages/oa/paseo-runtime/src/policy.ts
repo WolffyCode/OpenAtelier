@@ -2,7 +2,7 @@
 import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
-import { supplierPlugin } from './supplier-names.ts'
+import { type Places, supplierPlugin } from './supplier-names.ts'
 
 const maxSocketBytes = 103
 const localhost = '127.0.0.1'
@@ -172,12 +172,37 @@ export function checkedProviders(providers: Readonly<Record<string, unknown>>): 
   return Object.freeze(checked)
 }
 
+/** Without a list of its own the daemon starts a provider's command to ask for its models. No Session is offered from this one. */
+const unlistedModels: readonly ProviderModel[] = [{ id: 'unlisted', label: 'unlisted' }]
+
+/** @param base The daemon's id of the provider.
+ * @param settings Its settings.
+ * @param id The daemon's id of the same agent with its Sessions in another place.
+ * @param places That place.
+ * @returns What the daemon is told of it. The command is the provider's own, so that its version is looked up once.
+ */
+export function storeSettings(base: string, settings: ProviderSettings, id: string, places: Places) {
+  const { extends: builtinBase, env, models = unlistedModels, disallowedTools } = settings
+  // The daemon adds the environment and the refused tools of a provider it brings to those of one derived from it.
+  const inherited = builtinBase === undefined
+    ? { extends: base }
+    : { extends: builtinBase, command: [base], ...(disallowedTools === undefined ? {} : { disallowedTools }) }
+  return { ...inherited, label: id, env: { ...(builtinBase === undefined ? {} : env), ...places }, models, enabled: true }
+}
+
+/** What the daemon is told of a provider that keeps Sessions in another place. */
+export type StoreSettings = ReturnType<typeof storeSettings>
+
 /** @param listen Private socket or loopback endpoint.
  * @param plugin Directory of the runtime's own plugin.
  * @param providers The providers enabled, with their settings.
+ * @param stores The same agents with their Sessions in other places.
  * @returns Complete persisted configuration before the daemon boots.
  */
-export function privateConfig(listen: string, plugin: string, providers: Readonly<Record<string, ProviderSettings>> = {}) {
+export function privateConfig(
+  listen: string, plugin: string, providers: Readonly<Record<string, ProviderSettings>> = {},
+  stores: Readonly<Record<string, StoreSettings>> = {},
+) {
   const off = { enabled: false }
   const enabled = Object.entries(providers).map(([id, settings]) => {
     const derived = settings.extends === undefined ? {} : { label: id, command: [id] }
@@ -196,7 +221,7 @@ export function privateConfig(listen: string, plugin: string, providers: Readonl
     pluginsEnabled: true,
     plugins: { [supplierPlugin]: { source: 'directory', path: plugin, enabled: true, required: true } },
     agents: {
-      providers: Object.fromEntries([...builtin.map(id => [id, off] as const), ...enabled]),
+      providers: { ...Object.fromEntries([...builtin.map(id => [id, off] as const), ...enabled]), ...stores },
       resumeOnStartup: false,
       skills: { selection: { mode: 'custom', skills: [] } },
     },

@@ -18,6 +18,7 @@ const messages = {
   'message-first': 'The agent has to be sent an ordinary message first',
   'directory-restored': 'The agent restarted without the new directory',
   'directory-unconfirmed': 'The agent did not confirm the original launch',
+  'not-switched': 'The conversation stayed with the agent it was on',
   'goal-running': 'The goal of the agent could not be paused',
   'login-required': 'No key is stored for the connection',
   'unknown-result': 'Check the result before retrying',

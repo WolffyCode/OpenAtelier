@@ -137,8 +137,9 @@ test('a Session starts as the chosen agent, and its fallback models go along onl
     const lease = await runtime.acquire(signal)
     const launches = new PaseoLaunches(loading, noResources, () => {})
     const handed = vi.spyOn(lease.client, 'invokePluginRpc')
-    await launches.prepare(new Guard(lease, signal), { cwd: '/work', metadata: { ...metadata, ...moved } })
-    const { personaId, fallbackModelIds } = await launches.shown({ ...metadata, ...moved })
+    const agent = { provider: loading.provider, cwd: '/work', metadata: { ...metadata, ...moved } }
+    await launches.prepare(new Guard(lease, signal), agent)
+    const { personaId, fallbackModelIds } = await launches.shown(agent)
     const { requestId: _request, holdId: _hold, forMs: _for, ...given } = handed.mock.lastCall?.[2] as Record<string, unknown>
     return [given, personaId, fallbackModelIds]
   }

@@ -1,4 +1,5 @@
 /** An agent's conversations in the private daemon: the newest history window merged with live rows, and the open requests. */
+import { setTimeout as delay } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
@@ -7,6 +8,7 @@ import type {
   TaskId, TurnId, Usage,
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
+import { isProviderOf } from '@openatelier/paseo-runtime/supplier-names'
 import type { SessionOutboundMessage } from '@getpaseo/protocol/messages'
 import type { PaseoAgent, PermissionRequest } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, TimelineEntry, TimelineMatches, TimelinePage } from './client.ts'
@@ -20,7 +22,8 @@ import { type Brought, launchOf, type PaseoLaunches } from './launches.ts'
 import type { PaseoOptions } from './options.ts'
 import { foreignAgent, requireOwnAgent, stoppedTurn, stoppedTurns } from './sessions.ts'
 import { cursorOf, publicRow, publicRows, TimelineRows } from './rows.ts'
-import { hasOwnSignIn, supplierIdOf } from './suppliers.ts'
+import { movesOf, supplierIdOf } from './standing.ts'
+import { hasOwnSignIn } from './suppliers.ts'
 import { changesTasks, type PaseoTasks, taskEvents } from './tasks.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
@@ -52,6 +55,9 @@ export interface TimelineParts {
   /** Host warning for commands that could not be read: the conversation goes on without them. */
   readonly report: (error: unknown) => void
 }
+
+/** Between looks at an agent that is moving. */
+const arrivalPollMs = 50
 
 const turnEnds = new Set(['turn_completed', 'turn_failed', 'turn_canceled'])
 
@@ -166,6 +172,7 @@ export class PaseoTimeline {
     const entries = page.entries.filter(({ seqStart }) => seqStart < anchor)
     const rows = new TimelineRows(page.epoch, entries, anchor - 1, undefined, stoppedTurns(page.agent), notes)
     rows.isOwnAccount = page.agent === null || hasOwnSignIn(this.agent, supplierIdOf(page.agent))
+    rows.moves = page.agent === null ? new Map() : movesOf(this.agent, page.agent)
     rows.link(page.byCall)
     return { rows: publicRows(this.agent, rows), hasEarlier: page.hasOlder }
   }
@@ -301,6 +308,7 @@ export class PaseoTimeline {
         const endSeq = page.endCursor?.seq ?? -1
         const rows = new TimelineRows(page.epoch, page.entries, endSeq, agent.activeTurn?.turnId, stoppedTurns(agent), notes)
         rows.isOwnAccount = hasOwnSignIn(this.agent, supplierIdOf(agent))
+        rows.moves = movesOf(this.agent, agent)
         const pending = new Map(page.agent.pendingPermissions.map(request => [request.id, request]))
         const settings = await this.settings(guard, agent)
         const { tasks, byCall } = await this.parts.tasks.read(guard, agent)
@@ -357,7 +365,7 @@ export class PaseoTimeline {
       : { goalPausedAt: goalPausedAt(agent.metadata), goal: goalShown(this.agent, agent.metadata) }
     const modeWaits = options.modeWaits(agent)
     const config = await options.read(guard, agent)
-    return { modeWaits, config, ...await launches.shown(agent.metadata), ...(usage ? { usage } : {}), ...goal }
+    return { modeWaits, config, ...await launches.shown(agent), ...(usage ? { usage } : {}), ...goal }
   }
 
   /** @param agentId Followed agent.
@@ -375,6 +383,23 @@ export class PaseoTimeline {
     const row = held && publicRow(this.agent, rows, held)
     if (row) {
       yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursorOf(guard.lease.generation, rows), kind: 'upsert', row }))
+    }
+  }
+
+  /** The mark of a move is told before the agent has moved, and what the agent remembers of it only shows then. With another
+   * agent's provider the conversation is not told of here any more: the directory follows it there.
+   * @param guard The reader's connection.
+   * @param agentId Followed agent.
+   * @param provider The daemon's provider it goes to.
+   * @param scope Ends the wait.
+   * @returns Settles once the conversation can be read anew here, or with the scope.
+   */
+  private async arrived(guard: Guard<Client>, agentId: string, provider: string, scope: AbortSignal): Promise<void> {
+    const isHere = isProviderOf(this.agent.provider, provider)
+    while (!scope.aborted) {
+      const found = isHere ? (await guard.run(client => client.fetchAgent(agentId))).take() : undefined
+      if (found?.agent.provider === provider) return
+      await delay(arrivalPollMs, undefined, { signal: scope }).catch(() => { /* The scope ended, which the loop sees. */ })
     }
   }
 
@@ -485,6 +510,10 @@ export class PaseoTimeline {
         }
         // Another timeline, or a missing event: the daemon's own page is the only safe merge.
         if (epoch !== rows.epoch || seq !== rows.endSeq + 1) {
+          return
+        }
+        if (event.item.type === 'provider_switch') {
+          await this.arrived(guard, agentId, event.item.toProvider, scope)
           return
         }
         if (rows.passOver(seq, event.item, event.turnId)) {

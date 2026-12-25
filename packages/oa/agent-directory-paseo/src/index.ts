@@ -8,10 +8,11 @@ import type { DelegationLaunch, ProviderRegistry, ResourceSource } from '@openat
 import type { Runtime } from '@openatelier/paseo-runtime'
 import type { PaseoAgent } from './agent.ts'
 import { OwnAccountSchema, PlaceSchema } from './connections.ts'
-import { agentProvider } from './provider.ts'
+import { agentProvider, newTraffic } from './provider.ts'
 
 export { configured, connectionFields, Connections, isOnThisMachine, expandedPath, misconfigured, variablesOf } from './connections.ts'
-export { officialSupplier, signInLine } from './suppliers.ts'
+export { signInLine } from './suppliers.ts'
+export { officialSupplier } from './standing.ts'
 export { askCommand } from './bounded-command.ts'
 export { LaunchSchema, ownCommand, type SupplierLaunch } from './own-command.ts'
 export { type CallFormat, compressedSuffix, isMissing, type LineFinding, readCalls } from './call-log.ts'
@@ -83,7 +84,10 @@ export function apply(ctx: Host, config: Config): void {
   // The registry is there only in the Host that holds the write lock of the data directory.
   ctx.oaPaseoRuntime.claim()
   const { windowRows, backlogLimit, answerTimeoutMs } = config
-  const options = { windowRows, backlogLimit, answerTimeoutMs, resources: ctx.oaSessionResources, delegation: ctx.oaAgentDelegation }
+  const options = {
+    windowRows, backlogLimit, answerTimeoutMs,
+    resources: ctx.oaSessionResources, delegation: ctx.oaAgentDelegation, traffic: newTraffic(),
+  }
   ctx.provide(name, {
     register: (agent) => {
       const place = () => { ctx.oaPaseoRuntime.placeCommand(agent.provider, agent.place?.command) }

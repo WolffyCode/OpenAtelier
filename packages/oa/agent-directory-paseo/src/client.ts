@@ -157,6 +157,20 @@ export interface PaseoClient {
     images?: { data: string; mimeType: string }[]
     attachments?: ConversationText[]
   }): Promise<unknown>
+  /**
+   * Has the same agent go on with another provider, which gets the end of the conversation as text and then the message. The new
+   * process starts before the old one goes. Refused while a turn runs. A failure after the move leaves it moved.
+   */
+  switchAgentProvider(agentId: string, options: {
+    provider: string
+    model: string
+    modeId: string
+    thinkingOptionId?: string
+    text: string
+    messageId: string
+    images?: { data: string; mimeType: string }[]
+    attachments?: ConversationText[]
+  }): Promise<unknown>
   listAgentQueue(agentId: string): Promise<{ readonly items: readonly QueuedItem[]; readonly held: boolean }>
   /** Closes the agent's process and opens it again from its history. */
   refreshAgent(agentId: string): Promise<unknown>

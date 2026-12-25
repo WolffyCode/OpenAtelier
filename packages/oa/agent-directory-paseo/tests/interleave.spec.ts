@@ -109,6 +109,7 @@ function world(options: Options) {
   const clients = [clientOf(1), clientOf(2)]
   const runtime: Runtime<PaseoClient> = {
     placeCommand: () => {},
+    keepStore: () => Promise.resolve(),
     countWorking: () => Promise.resolve(0),
     installationId: 'installation-1', claim: vi.fn(), get health() { return { state: 'online' as const, generation } },
     acquire: async (): Promise<Lease<PaseoClient>> => ({
@@ -118,7 +119,7 @@ function world(options: Options) {
   }
   const sessions = new PaseoSessions(
     runtime, instance, scripted, new PaseoOptions(runtime, instance, scripted, noLaunches),
-    { launches: noLaunches, report: () => {}, recheck: () => {} },
+    { launches: noLaunches, report: () => {}, recheck: () => {}, claims: new Map() },
   )
   return {
     gates, receipts, answered, interrupts, staleCalls, sessions, daemon,

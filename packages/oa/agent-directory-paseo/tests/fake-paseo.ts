@@ -406,6 +406,7 @@ export function fakeRuntime(client: PaseoClient) {
   })
   const runtime: Runtime<PaseoClient> = {
     placeCommand: () => {},
+    keepStore: () => Promise.resolve(),
     countWorking: () => Promise.resolve(0),
     installationId: 'installation-1',
     acquire,

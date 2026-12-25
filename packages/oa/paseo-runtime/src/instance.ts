@@ -5,7 +5,7 @@ import type * as Official from '@getpaseo/server/daemon-control'
 import type { createHostClient } from '@getpaseo/client/node'
 import { placeCommand } from './commands.ts'
 import { supervisorEnvironment } from './environment.ts'
-import { endpoint, isLocal } from './policy.ts'
+import { endpoint, isLocal, type StoreSettings } from './policy.ts'
 import { IdentityConflict, ChannelFiles, UnusableDaemon, type PaseoInstallation, type Owner } from './storage.ts'
 
 type Control = Pick<typeof Official, 'readDaemonInstance' | 'startDaemonInstance' | 'stopDaemonInstance'>
@@ -15,6 +15,7 @@ type Lock = Official.DaemonInstance
 /** A structural client lets lifecycle tests disconnect without running a server. */
 export interface Connection extends Pick<Client, 'connect' | 'close' | 'subscribeConnectionStatus'> {
   getLastServerInfoMessage(): { serverId: string; version?: string | null } | null
+  patchDaemonConfig(config: { providers: Record<string, StoreSettings> }): Promise<unknown>
   fetchAgents(query: { filter: { statuses: ('initializing' | 'running')[] }; page: { limit: number } }): Promise<{ readonly entries: readonly unknown[] }>
 }
 
@@ -74,6 +75,16 @@ export class Instance<C extends Connection> {
    */
   placeCommand(name: string, path: string | undefined): void {
     placeCommand(this.storage.home, name, path)
+  }
+
+  /** Tell the daemon of the places it does not know yet. It goes on with what it does meanwhile.
+   * @param client Connected daemon.
+   */
+  async tellStores(client: C): Promise<void> {
+    const providers = this.storage.untoldStores()
+    if (Object.keys(providers).length > 0) {
+      await client.patchDaemonConfig({ providers })
+    }
   }
 
   /** @param signal Cancellation for the shared startup, independent of any one lease.
@@ -146,6 +157,8 @@ export class Instance<C extends Connection> {
       if (info?.serverId !== lock.serverId || info.version !== server.version) {
         throw new IdentityConflict('Unexpected server handshake')
       }
+      await this.tellStores(client)
+      signal.throwIfAborted()
       const { pid, startedAt, version, listen } = owner
       const online: Owner = { pid, startedAt, version, listen, serverId: info.serverId, ownerEndpoint: channel, stage: 'online' }
       // Also over an earlier Host's request to stop the daemon: `stop-later.mjs` leaves it alone once the journal changed.

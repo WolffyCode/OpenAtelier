@@ -5,7 +5,7 @@ import { mkdir, lstat, readdir, readFile, open, rename, unlink } from 'node:fs/p
 import { dirname, isAbsolute, join, normalize } from 'node:path'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { brandString, type Branded } from '@deepseek-ai/dsh-brand'
-import type { ImageBlock, PromptBlock, HostId, AgentId, Capability, OperationId, MessageId, SupplierId } from '@openatelier/agent-contracts/public'
+import type { ImageBlock, PromptBlock, HostId, AgentId, Capability, OperationId, MessageId, SegmentId, SupplierId } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { NativeRef, ProviderKey, InstanceId, NativeId } from '@openatelier/agent-contracts/host'
 import { z } from 'zod'
@@ -39,7 +39,7 @@ const operation = { operationId: identifier<OperationId>(), digest: z.string().r
 /** Every capability, so the compiler reports one the index would refuse to store. */
 const capabilities = Object.keys({
   create: true, send: true, follow: true, cancel: true, respond: true, rename: true, archive: true, unarchive: true,
-  'mark-read': true, configure: true, steer: true, queue: true, interrupt: true, reconcile: true,
+  'mark-read': true, configure: true, move: true, steer: true, queue: true, interrupt: true, reconcile: true,
   'add-directory': true, 'rewind-conversation': true,
   'rewind-files': true, fork: true, 'carry-in': true, import: true, limits: true, earlier: true, search: true,
   'follow-task': true, 'stop-task': true, 'archive-task': true,
@@ -51,9 +51,13 @@ const binding = z.strictObject({
   supplierId: identifier<SupplierId>().optional(), modelId: z.string().optional(), modeId: z.string().optional(),
   status: z.enum(['idle', 'running', 'needs-input', 'error', 'closed']),
   recovery: z.enum(['ready', 'requires-resume', 'history-only', 'unknown']),
+  segments: z.array(z.strictObject({
+    id: identifier<SegmentId>(), agentId, suppliers: z.array(z.strictObject({ supplierId: identifier<SupplierId>(), since: z.number() })),
+    modelId: z.string().exactOptional(), endedAt: z.number().exactOptional(),
+  })).optional(),
   actions: z.array(z.enum(capabilities)), problem: z.literal('supplier-removed').optional(),
 })
-const rejection = z.enum(['invalid', 'unsupported', 'not-found', 'conflict', 'stale', 'message-first', 'goal-running', 'directory-restored', 'login-required', 'storage'])
+const rejection = z.enum(['invalid', 'unsupported', 'not-found', 'conflict', 'stale', 'message-first', 'goal-running', 'directory-restored', 'not-switched', 'login-required', 'storage'])
 const storedBlock = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('text'), text: z.string() }),
   z.strictObject({ type: z.literal('resource_link'), uri: z.string(), name: z.string(), mimeType: z.string().optional() }),
@@ -68,6 +72,10 @@ const waiting = z.strictObject({
   problem: rejection.optional(),
   items: z.array(z.strictObject({
     ...operation, ...sender, messageId: identifier<MessageId>(), queuedAt: z.number(), blocks: z.array(storedBlock),
+    /** The conversation moves there with it. */
+    to: z.strictObject({
+      agentId, supplierId: identifier<SupplierId>(), modelId: z.string(), strengthId: z.string().exactOptional(), modeId: z.string(),
+    }).optional(),
   })),
 })
 type StoredBlock = z.output<typeof storedBlock>
@@ -331,7 +339,8 @@ export class IndexStore {
       const now = next.bindings.find(row => row.id === id)
       return was?.reachable !== now?.reachable || was?.removed !== now?.removed
     })
-    if (areQueuesChanged || areSendsChanged || routesChanged) for (const notify of this.listeners) notify()
+    const isMoved = next.bindings.some(row => before.bindings.some(was => was.id === row.id && was.native.provider !== row.native.provider))
+    if (areQueuesChanged || areSendsChanged || routesChanged || isMoved) for (const notify of this.listeners) notify()
   }
 
   async close(): Promise<void> {

@@ -4,6 +4,7 @@ import type { AgentProvider, DelegationLaunch, InstanceId, ResourceSource } from
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { PaseoAccount } from './account.ts'
 import { type PaseoAgent, providerKey } from './agent.ts'
+import { AgentLine } from './agent-line.ts'
 import { CallNotes } from './call-notes.ts'
 import { PaseoCatalog, usable } from './catalog.ts'
 import type { PaseoClient } from './client.ts'
@@ -12,7 +13,7 @@ import { PaseoHistory } from './history.ts'
 import { PaseoInteractions } from './interactions.ts'
 import { PaseoLaunches } from './launches.ts'
 import { PaseoOptions } from './options.ts'
-import { PaseoSessions } from './sessions.ts'
+import { type DeliveryClaims, PaseoSessions } from './sessions.ts'
 import { PaseoTasks } from './tasks.ts'
 import { PaseoTimeline, type TimelineLimits } from './timeline.ts'
 import { PaseoUsage } from './usage.ts'
@@ -23,6 +24,19 @@ export interface ProviderOptions extends TimelineLimits {
   /** What the plugins and servers of a Session stand for. */
   readonly resources: ResourceSource
   readonly delegation?: DelegationLaunch
+  /** What the providers of one daemon have in common; one of its own when absent. */
+  readonly traffic?: Traffic
+}
+
+/** What goes on with the agents of one daemon. A Session can move from one provider to another, which has to see both. */
+export interface Traffic {
+  readonly line: AgentLine
+  readonly claims: DeliveryClaims
+}
+
+/** @returns The traffic of a daemon nothing goes on with yet. */
+export function newTraffic(): Traffic {
+  return { line: new AgentLine(), claims: new Map() }
 }
 
 /** One agent as the Paseo provider of one installation: its catalog, Sessions, conversation and answers share the
@@ -40,10 +54,13 @@ export function agentProvider(
   const account = new PaseoAccount(runtime, agent, report)
   const catalog = new PaseoCatalog(runtime, agent, account, report)
   const launches = new PaseoLaunches(agent, options.resources, report, options.delegation)
-  const settings = new PaseoOptions(runtime, instance, agent, launches)
+  const { line, claims } = options.traffic ?? newTraffic()
+  const settings = new PaseoOptions(runtime, instance, agent, launches, line)
   const commands = new PaseoCommands(runtime, agent, usable(agent), launches)
   const notes = new CallNotes(agent)
-  const sessions = new PaseoSessions(runtime, instance, agent, settings, { launches, report, recheck: (id) => { catalog.recheck(id) } })
+  const sessions = new PaseoSessions(runtime, instance, agent, settings, {
+    launches, report, claims, recheck: (id) => { catalog.recheck(id) },
+  })
   const history = new PaseoHistory(runtime, agent)
   const usage = new PaseoUsage(runtime, instance, agent)
   const tasks = new PaseoTasks(runtime, instance, agent, options)
@@ -63,6 +80,7 @@ export function agentProvider(
     channel: {
       follow: (native, from, signal) => timeline.follow(native, from, signal),
       send: (native, input, id, signal) => sessions.send(native, input, id, signal),
+      moveHere: (native, input, move, id, signal) => sessions.moveHere(native, input, move, id, signal),
       reconcile: (native, id, signal) => sessions.reconcile(native, id, signal),
       earlier: (native, before, signal) => timeline.earlier(native, before, signal),
       search: (native, input, signal) => timeline.search(native, input, signal),

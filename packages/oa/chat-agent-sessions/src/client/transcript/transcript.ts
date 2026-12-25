@@ -304,6 +304,9 @@ export class RowTranscript {
         })
       case 'compaction_update':
         return this.applyCompaction(row, update)
+      case 'agent_change':
+        // Nothing in the interface moves a conversation yet, so there is no place that shows one.
+        return true
     }
   }
 
