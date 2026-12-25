@@ -45,10 +45,7 @@ it('finds the list of models with or without the version in the address', async 
   expect(asked.map(({ headers }) => [headers.authorization, headers['x-api-key']])).toEqual([['Bearer k-1', 'k-1'], ['Bearer k-1', undefined]])
 })
 
-it('reads the list the way Google writes it, and says nothing of one it cannot read', async () => {
-  const google = await serve((_request, response) => { response.end(JSON.stringify({ models: [{ name: 'models/gemini' }] })) })
-  expect(await listModels({ kind: 'deepseek', address: google.address, protocol: 'google-generative-ai', key: 'g' }, fetch)).toEqual({ ids: ['gemini'] })
-  expect(google.asked[0]).toMatchObject({ url: '/v1beta/models', headers: { 'x-goog-api-key': 'g' } })
+it('says nothing of a list it cannot read', async () => {
   const page = await serve((_request, response) => { response.end('<html>') })
   expect(await listModels({ kind: 'claude', address: page.address, key: undefined }, fetch)).toEqual({ ids: [] })
 })

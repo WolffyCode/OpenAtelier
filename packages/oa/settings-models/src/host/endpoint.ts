@@ -1,6 +1,6 @@
 /** Looking at an endpoint before it is saved: whether its address answers, and which models it lists. */
 import { isSafeAddress } from '../rules.ts'
-import type { AddressCheck, CliKind, ModelListing, Protocol } from '../types.ts'
+import type { AddressCheck, CliKind, ModelListing } from '../types.ts'
 
 const PATIENCE_MS = 8000
 /** The most a list of models may take, far above what any endpoint sends. */
@@ -15,8 +15,6 @@ export type Fetch = (address: string, init: RequestInit) => Promise<Response>
 export interface Endpoint {
   readonly kind: CliKind
   readonly address: string
-  /** Only for DeepSeek's agent; the other CLIs speak one protocol each. */
-  readonly protocol?: Protocol | undefined
   readonly key: string | undefined
 }
 
@@ -47,36 +45,28 @@ export async function checkAddress(address: string, ask: Fetch): Promise<Address
   }
 }
 
-function protocolOf({ kind, protocol }: Endpoint): Protocol {
-  if (kind === 'claude') return 'anthropic-messages'
-  return kind === 'codex' ? 'openai-responses' : protocol ?? 'openai-completions'
-}
-
 /** The addresses a list may be at: some endpoints are given with their version, others without. */
-function listingsOf(address: string, protocol: Protocol): string[] {
+function listingsOf(address: string): string[] {
   const base = address.trim().replace(/\/+$/, '')
-  const versions = protocol === 'google-generative-ai' ? ['v1beta'] : ['v1']
   const isVersioned = /\/v\d+(?:beta)?$/.test(base)
-  return isVersioned ? [`${base}/models`] : [...versions.map(version => `${base}/${version}/models`), `${base}/models`]
+  return isVersioned ? [`${base}/models`] : [`${base}/v1/models`, `${base}/models`]
 }
 
-function headersOf(protocol: Protocol, key: string | undefined): Record<string, string> {
+function headersOf(kind: CliKind, key: string | undefined): Record<string, string> {
   if (key === undefined) return {}
-  if (protocol === 'google-generative-ai') return { 'x-goog-api-key': key }
   const bearer = { authorization: `Bearer ${key}` }
-  return protocol === 'anthropic-messages' ? { ...bearer, 'x-api-key': key, 'anthropic-version': ANTHROPIC_VERSION } : bearer
+  return kind === 'claude' ? { ...bearer, 'x-api-key': key, 'anthropic-version': ANTHROPIC_VERSION } : bearer
 }
 
-/** The ids in an answer: `data[].id` as OpenAI and Anthropic write it, `models[].name` as Google does. */
+/** The ids in an answer: `data[].id`, as OpenAI and Anthropic write it. */
 function idsIn(answer: unknown): string[] {
   if (typeof answer !== 'object' || answer === null) return []
-  const { data, models } = answer as { readonly data?: unknown; readonly models?: unknown }
-  const listed: unknown[] = [data, models].find(Array.isArray) ?? []
+  const { data } = answer as { readonly data?: unknown }
+  const listed: unknown[] = Array.isArray(data) ? data : []
   const ids = listed.flatMap((entry) => {
     if (typeof entry !== 'object' || entry === null) return []
-    const { id, name } = entry as { readonly id?: unknown; readonly name?: unknown }
-    const told = id ?? name
-    return typeof told === 'string' && told !== '' ? [told.replace(/^models\//, '')] : []
+    const { id } = entry as { readonly id?: unknown }
+    return typeof id === 'string' && id !== '' ? [id] : []
   })
   return [...new Set(ids)]
 }
@@ -100,13 +90,12 @@ async function textOf({ body }: Response): Promise<string | undefined> {
  * @returns the ids it lists; none when it does not say.
  */
 export async function listModels(endpoint: Endpoint, ask: Fetch): Promise<ModelListing> {
-  const { address, key } = endpoint
+  const { kind, address, key } = endpoint
   if (!isSafeAddress(address.trim())) return { ids: [] }
-  const protocol = protocolOf(endpoint)
   const signal = AbortSignal.timeout(PATIENCE_MS)
-  for (const listing of listingsOf(address, protocol)) {
+  for (const listing of listingsOf(address)) {
     try {
-      const answer = await ask(listing, { redirect: 'manual', headers: headersOf(protocol, key), signal })
+      const answer = await ask(listing, { redirect: 'manual', headers: headersOf(kind, key), signal })
       const text = answer.ok ? await textOf(answer) : undefined
       if (!answer.ok) await answer.body?.cancel()
       const ids = text === undefined ? [] : idsIn(JSON.parse(text))

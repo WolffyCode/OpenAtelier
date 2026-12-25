@@ -21,9 +21,8 @@ interface EntryProps {
   readonly t: Words
 }
 
-function aboutOf({ id, kind }: CliSettings) {
-  if (id === RECLAUDE) return 'add.about.organizations'
-  return kind === 'deepseek' ? 'add.about.bundled' : 'add.about.installed'
+function aboutOf({ id }: CliSettings) {
+  return id === RECLAUDE ? 'add.about.organizations' : 'add.about.installed'
 }
 
 function Addable({ cli, model, t }: EntryProps) {

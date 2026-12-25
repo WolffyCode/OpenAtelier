@@ -1,4 +1,4 @@
-/** Project DSH metadata without opening a session or retaining its log. */
+/** Project the conversations and workspaces without opening a Session. */
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
@@ -44,18 +44,13 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
   const list = ctx.sessions.list.getSnapshot()
   const workspaces = ctx.workspaces.list.getSnapshot()
   const table = ctx.uiSession.sessionStatus.getSnapshot()
-  const detached = new Map(workspaces.detached?.map(record => [record.sessionId, record]))
-  const archived = new Set(workspaces.archivedSessionIds)
-  const membership = new Map<Id, ProjectId>()
   const projectAt = new Map<string, ProjectId>()
   const agentSessions = ctx.agentSessions.sessions.getSnapshot()
   const agents = ctx.agentSessions.known.getSnapshot()
-  const embeddedAgent = agents.find(agent => agent.embedded === true)
   // The workspace for no project is no project: its conversations are listed under 「对话」, in every tree.
   const projects = workspaces.items.filter(workspace => !isUnassignedWorkspace(workspace)).map((workspace) => {
     const id = brandString<ProjectId>(workspace.workspaceId)
     projectAt.set(workspace.path, id)
-    for (const member of workspace.sessionIds) membership.set(toOaSessionId(member), id)
     const can: Capability[] = ['new', 'reveal']
     const allowed = (action: string) => allows(ctx.remoteAccess.source('workspace', workspace.workspaceId, action))
     if (allowed('workspace/rename')) can.push('rename')
@@ -68,88 +63,23 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
   const sessions: TreeSession[] = []
   const edges: Edge[] = []
   const listed = new Set(list.ids)
-  const summaries = Object.values(list.byId)
-  const children = new Map<string, string[]>()
-  const hidden = new Set<string>()
-  for (const summary of summaries) {
-    if (summary.blank || summary.origin === 'side' || (!listed.has(summary.id) && summary.origin !== 'subagent')) {
-      hidden.add(summary.id)
-    }
-    if (summary.origin === 'subagent' && summary.parentId && !detached.has(summary.id)) {
-      const ids = children.get(summary.parentId) ?? []
-      ids.push(summary.id)
-      children.set(summary.parentId, ids)
-    }
-  }
-  // A filtered parent still exists. Its descendants cannot be promoted as deleted-parent roots.
-  for (const parent of hidden) {
-    for (const id of children.get(parent) ?? []) hidden.add(id)
-  }
-  for (const summary of summaries) {
-    if (hidden.has(summary.id)) continue
-    const id = toOaSessionId(summary.id)
-    const archivedAt = workspaces.archivedAtById?.[summary.id]
-    const flags = table.get(summary.id)
-    const projections = list.projectionsBySession[summary.id]?.values
-    const lastPromptAt = projections?.sessionListMetadata?.lastPromptAt
-    const lastPrompt = lastPromptAt == null ? {} : { lastPromptAt }
-    const timing = projections?.subagentTiming
-    const lastActiveAt = timing?.active?.through ?? timing?.lastTurnEndedAt
+  for (const summary of Object.values(list.byId)) {
     const agentSession = agentSessions.get(summary.id)
-    const release = detached.get(summary.id)
-    if (release?.workspaceId && !membership.has(id)) membership.set(id, brandString<ProjectId>(release.workspaceId))
-    if (!release && summary.origin === 'subagent') {
+    if (agentSession === undefined || !listed.has(summary.id) && summary.origin !== 'subagent') continue
+    const id = toOaSessionId(summary.id)
+    if (summary.origin === 'subagent') {
       if (!summary.parentId) continue
-      const role = agentSession?.parent ? 'logical' : 'agent'
+      const role = agentSession.parent ? 'logical' : 'agent'
       edges.push({ role, parent: toOaSessionId(summary.parentId), child: id, order: summary.createdAt ?? Number.MAX_SAFE_INTEGER })
     }
-    for (const child of projections?.subagentCatalog ?? []) {
-      if (child.mode === 'external' || detached.has(child.id)) continue
-      edges.push({ role: 'agent', parent: id, child: toOaSessionId(child.id), order: child.createdAt })
-    }
-    if (agentSession !== undefined) {
-      const { cwd, archived: isArchived } = agentSession
-      sessions.push({
-        id, kind: 'ordinary', title: summary.title?.trim() || null, project: projectAt.get(cwd) ?? null,
-        archived: isArchived, cwd, ...lastPrompt, lastActiveAt: agentSession.updatedAt,
-        can: agentCapabilities(agentSession), ...cliOf(agents.find(agent => agent.id === agentSession.agentId)),
-        status: {
-          running: summary.running, unread: false, failed: agentSession.status === 'error',
-          ...interaction(flags?.pendingInteraction?.kind ?? (agentSession.status === 'needs-input' ? 'approval' : undefined)),
-        },
-      })
-      continue
-    }
-    const title = summary.origin === 'subagent' ? summary.displayTitle : summary.title
-    const allowed = (action: string) => allows(ctx.remoteAccess.source('session', summary.id, action))
-    const can: Capability[] = ['open']
-    if (!release && summary.origin === 'subagent' && summary.parentId && summary.cwd && !archived.has(summary.id)
-      && ctx.sessions.subagentAddress(summary.id)?.mode === 'continuable' && allowed('workspace/detachSubagent')) {
-      can.push('detach')
-    }
-    if (allowed('session/rename')) can.push('rename')
-    if (allowed('session/cancel')) can.push('stop')
-    if (allowed('workspace/archiveSession')) can.push('archive')
-    if (allowed('workspace/unarchiveSession')) can.push('restore')
-    if (allowed('workspace/pinSession')) can.push('pin')
-    if (allowed('workspace/unpinSession')) can.push('unpin')
-    if (allowed('sessionStatus/mark') && ctx.uiSession.sessionStatus.readingReady.getSnapshot()) can.push('read', 'unread')
-    // The forest assigns a child its parent's project after this projection.
-    if (summary.cwd) can.push('reveal')
+    const lastPromptAt = list.projectionsBySession[summary.id]?.values.sessionListMetadata?.lastPromptAt
+    const { cwd, archived } = agentSession
+    const asked = table.get(summary.id)?.pendingInteraction?.kind ?? (agentSession.status === 'needs-input' ? 'approval' : undefined)
     sessions.push({
-      id, kind: 'ordinary', title: title?.trim() || null, project: membership.get(id) ?? null,
-      archived: archived.has(summary.id), can,
-      ...(release ? { detached: { parent: toOaSessionId(release.parentId), at: release.detachedAt } } : {}),
-      ...(archivedAt === undefined ? {} : { archivedAt }),
-      ...(summary.createdAt === undefined ? {} : { createdAt: summary.createdAt }),
-      ...cliOf(embeddedAgent),
-      status: {
-        running: flags?.running ?? summary.running, unread: flags?.completionUnread ?? false,
-        failed: flags?.completionFailed ?? false, ...interaction(flags?.pendingInteraction?.kind),
-      },
-      ...(summary.cwd ? { cwd: summary.cwd } : {}),
-      ...lastPrompt,
-      ...(lastActiveAt === undefined ? {} : { lastActiveAt }),
+      id, kind: 'ordinary', title: summary.title?.trim() || null, project: projectAt.get(cwd) ?? null,
+      archived, cwd, ...lastPromptAt == null ? {} : { lastPromptAt }, lastActiveAt: agentSession.updatedAt,
+      can: agentCapabilities(agentSession), ...cliOf(agents.find(agent => agent.id === agentSession.agentId)),
+      status: { running: summary.running, unread: false, failed: agentSession.status === 'error', ...interaction(asked) },
     })
   }
   const open = new Set<Id>()

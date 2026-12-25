@@ -15,7 +15,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { PromptContentPart } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import remote from '@openatelier/agent-directory/remote'
-import type { AccountLimit, AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { AccountLimit, AgentEntry, AgentId } from '@openatelier/agent-contracts/public'
 import type { FilePickerService, PickOptions } from '@openatelier/file-picker/client/contract'
 import type {} from '@openatelier/hosts/client/contract'
 import { SETTINGS_PAGES } from '@openatelier/settings/client/contract'
@@ -96,7 +96,6 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     const hostId = scope.hosts.local
     const known = createSnapshotStore<readonly AgentEntry[]>([])
     const agents = createSnapshotStore<readonly AgentEntry[]>([])
-    let listed: readonly SessionEntry[] = []
     const translate = scope.locale.bind(NS)
     const translateMode = scope.locale.bind(MODES_NS)
     const translateSwitch = scope.locale.bind(SWITCHES_NS)
@@ -141,11 +140,6 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       scope, hostId, sessions, translate, agentOf, option => switchWords(option, translateSwitch)?.label ?? option.name,
     )
     const continuations = new Continuations({ ctx: scope, hostId, sessions, drafts, translate, agents })
-    // DSH lists and opens the Sessions of the agent it runs itself, and only the catalog says which that is.
-    const update = (): void => {
-      const embedded = new Set(known.getSnapshot().filter(agent => agent.embedded === true).map(agent => agent.id))
-      if (known.getSnapshot().length > 0) sessions.update(listed.filter(entry => !embedded.has(entry.agentId)))
-    }
     scope.effect(() => () => { drafts.dispose() }, 'agent-sessions: drafts')
     const markFacts = { entries: sessions.entries, choices: drafts.choices, agents: known }
     scope.effect(() => provideAgentMark(agentMark(markFacts)), 'agent-sessions: agent marks')
@@ -316,17 +310,13 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         const inOrder = entries.toSorted((left, right) => left.order - right.order)
         known.set(inOrder)
         agents.set(inOrder.filter(({ removed }) => removed !== true))
-        update()
       },
     }), 'agent-sessions: catalog')
     scope.effect(() => followLeaving(agents, () => scope.remote.oaAgentCatalog.refresh({ hostId })), 'agent-sessions: agents on their way')
     scope.effect(() => follow(scope, {
       name: 'agent Session index', open: signal => scope.remote.oaSessionIndex.follow({ hostId }, signal),
       keyOf: entry => entry.ref.id, removedKey: ref => ref.id,
-      changed: (entries) => {
-        listed = entries
-        update()
-      },
+      changed: (entries) => { sessions.update(entries) },
     }), 'agent-sessions: index')
     scope.inject(['settingsPanel'], (settings) => {
       const pages = { plugins: SETTINGS_PAGES.agentMarketInstalled, memory: SETTINGS_PAGES.models } as const

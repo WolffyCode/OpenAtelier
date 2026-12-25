@@ -6842,36 +6842,6 @@ export type AgentStanding = 'off' | 'removed'
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-directory -->
 
-<!-- BEGIN GENERATED config-catalog:@openatelier/agent-directory-builtin -->
-<a id="openatelieragent-directory-builtin"></a>
-
-## `@openatelier/agent-directory-builtin`
-
-- `inject`: `oaHostSource` · `oaProviderRegistry` · `llm` · `agentDefaultModel` · `permissionPresets` · `sessionController` · `sessionPersistence` · `workspaceController` · `workspaceRegistry`
-- `refs`: `Volatile` (`@deepseek-ai/cordis`)
-- `source`: [`packages/oa/agent-directory-builtin/src/index.ts`](../packages/oa/agent-directory-builtin/src/index.ts)
-
-```ts config-catalog
-/** How the model providers are offered. The providers themselves are configured where they run. */
-export interface Config {
-  /** In the user's order. One that is not among them comes after these and is offered. */
-  suppliers: Volatile<OfferedProvider[]>
-  /** The provider every new conversation starts on. Without it a new conversation starts on the one used last. */
-  defaultSupplier: Volatile<string | undefined>
-}
-
-/** What the user configures about one model provider of DSH besides the provider itself. */
-export interface OfferedProvider {
-  /** The provider's route. */
-  id: string
-  /** The user's own words about it, shown only in the settings. */
-  note?: string
-  /** Whether new conversations are offered it. Defaults to true. */
-  enabled?: boolean
-}
-```
-<!-- END GENERATED config-catalog:@openatelier/agent-directory-builtin -->
-
 <!-- BEGIN GENERATED config-catalog:@openatelier/agent-directory-paseo -->
 <a id="openatelieragent-directory-paseo"></a>
 
@@ -7349,7 +7319,7 @@ export interface OwnRate {
 | `@openatelier/settings-appearance` | — | [`packages/oa/settings-appearance/src/index.ts`](../packages/oa/settings-appearance/src/index.ts) |
 | `@openatelier/settings-general` | — | [`packages/oa/settings-general/src/index.ts`](../packages/oa/settings-general/src/index.ts) |
 | `@openatelier/settings-host` | — | [`packages/oa/settings-host/src/index.ts`](../packages/oa/settings-host/src/index.ts) |
-| `@openatelier/settings-models` | `configEditor` · `credentials` · `llm` · `oaHostSource` · `oaAgentDirectory` · `sessionController` · `schedule` | [`packages/oa/settings-models/src/index.ts`](../packages/oa/settings-models/src/index.ts) |
+| `@openatelier/settings-models` | `configEditor` · `credentials` · `oaHostSource` · `oaAgentDirectory` | [`packages/oa/settings-models/src/index.ts`](../packages/oa/settings-models/src/index.ts) |
 | `@openatelier/settings-roles` | `oaHostSource` · `oaAgentDirectory` · `oaRoleLibrary` · `oaModels` · `workspaceRegistry` | [`packages/oa/settings-roles/src/index.ts`](../packages/oa/settings-roles/src/index.ts) |
 | `@openatelier/settings-shortcuts` | — | [`packages/oa/settings-shortcuts/src/index.ts`](../packages/oa/settings-shortcuts/src/index.ts) |
 | `@openatelier/shell` | — | [`packages/oa/shell/src/index.ts`](../packages/oa/shell/src/index.ts) |

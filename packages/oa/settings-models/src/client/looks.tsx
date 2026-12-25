@@ -10,7 +10,7 @@ import type { CliSettings, ProviderSettings } from '../types.ts'
 import { MODELS_LOCALE } from './locales.ts'
 import css from './Looks.module.css'
 
-const CLI_COLORS: Readonly<Record<string, PaletteName>> = { deepseek: 'sky', claude: 'apricot', codex: 'paper', reclaude: 'orchid' }
+const CLI_COLORS: Readonly<Record<string, PaletteName>> = { claude: 'apricot', codex: 'paper', reclaude: 'orchid' }
 const COLORS: readonly PaletteName[] = ['sky', 'lime', 'apricot', 'orchid', 'sky-light', 'lime-deep', 'apricot-light', 'graphite']
 /** Each size a picture comes in, in pixels, with its corner and what stands in it. */
 const SIZES = {

@@ -15,7 +15,6 @@ import css from './Models.module.css'
 const FILES: Readonly<Record<CliKind, { readonly name: string; readonly language: 'json' | 'toml'; readonly own?: string }>> = {
   claude: { name: 'settings.json', language: 'json', own: '~/.claude/settings.json' },
   codex: { name: 'config.toml', language: 'toml', own: '~/.codex/config.toml' },
-  deepseek: { name: 'provider.json', language: 'json' },
 }
 const SHOWN_NOTICES = 3
 

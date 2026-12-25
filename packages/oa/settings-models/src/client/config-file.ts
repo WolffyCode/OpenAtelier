@@ -9,12 +9,11 @@ import {
   settingsKeys as claudeKeys, takesWindow, windowVariable,
 } from '@openatelier/agent-claude/settings-file'
 import { keyVariable as codexKeyVariable, modeKeys, providerId, settingsKeys as codexKeys, wireApi } from '@openatelier/agent-codex/settings-file'
-import { MODEL_KEYS, OWN_MODEL_KEYS, OWN_PROVIDER_KEYS, PROVIDER_KEYS } from '../deepseek-keys.ts'
 import { type Fields, fieldsOfMore, HIDDEN, isFields, moreOf, type Path, secretsIn } from '../more.ts'
-import { DEEPSEEK_OWN, inOrder, isVariableName, strengthsOf, tokensOf } from '../rules.ts'
-import type { Protocol, ProviderModel, ProviderVariable } from '../types.ts'
+import { isVariableName, tokensOf } from '../rules.ts'
+import type { ProviderVariable } from '../types.ts'
 import { lineInJson, lineInToml, readJson, readToml, type FormFault } from './file-text.ts'
-import { type Draft, type ModelRow, PROTOCOLS, type ProviderForm, rowOf } from './form.ts'
+import { type Draft, type ModelRow, type ProviderForm, rowOf } from './form.ts'
 
 /** What keeps a file from being saved. */
 export interface FileProblem {
@@ -273,93 +272,6 @@ function readCodex(form: ProviderForm, fields: Fields, text: string): Partial<Dr
   }
 }
 
-// DeepSeek's agent: provider.json
-
-function modelFields({ id, name, strengths, spellings = {}, more, ...row }: ModelRow, isOwn: boolean): Fields {
-  const window = windowOf(row as ModelRow)
-  const levels = strengths.map(level => [level, spellings[level] ?? (level === 'off' ? null : level)])
-  return {
-    id: id.trim(), ...name.trim() === '' || name.trim() === id.trim() ? {} : { name: name.trim() },
-    ...window === undefined ? {} : { contextWindow: window },
-    ...isOwn || levels.length === 0 ? {} : { reasoningEfforts: Object.fromEntries(levels) }, ...fieldsOfMore('deepseek', more),
-  }
-}
-
-function deepSeekFields({ providerId: id, draft }: ProviderForm): Fields {
-  const isOwn = id === DEEPSEEK_OWN
-  const { name, address, protocol, more, rows } = draft
-  const strength = rows.find(row => row.defaultStrength !== undefined)?.defaultStrength
-  const shell = isOwn ? { baseURL: address } : { displayName: name, api: protocol, baseURL: address }
-  const strengthName = isOwn ? 'reasoningEffort' : 'reasoning'
-  const starting = strength === undefined ? {} : { [strengthName]: strength }
-  return { ...shell, ...starting, ...fieldsOfMore('deepseek', more), models: namedRows(draft).map(row => modelFields(row, isOwn)) }
-}
-
-const MODALITIES = ['text', 'image'] as const
-const HEADER = /^[\w-]+$/
-
-function choiceAt(value: unknown, path: Path, choices: readonly string[]): string | undefined {
-  if (value === undefined || typeof value === 'string' && choices.includes(value)) return value
-  throw new Misfit(path, 'choice', choices)
-}
-
-function readModel(form: ProviderForm, value: unknown, index: number, strength: string | undefined): ModelRow {
-  const { kind, providerId: id, draft: { rows } } = form
-  const at = (...steps: Path): Path => ['models', index, ...steps]
-  if (!isFields(value)) throw new Misfit(at(), 'object')
-  const modelId = textAt(value, 'id', at('id'))
-  if (modelId.trim() === '') throw new Misfit(at(), 'modelId')
-  const isOwn = id === DEEPSEEK_OWN
-  const modalities = isOwn ? 'inputModalities' : 'input'
-  const accepted = value[modalities]
-  if (accepted !== undefined && !(Array.isArray(accepted) && accepted.every(item => MODALITIES.some(name => name === item)))) {
-    throw new Misfit(at(modalities), 'choice', MODALITIES)
-  }
-  countAt(value, 'maxTokens', at('maxTokens'))
-  const { reasoningEfforts: written } = value
-  const efforts = written === false || isOwn ? {} : fieldsAt(value, 'reasoningEfforts', at('reasoningEfforts'))
-  const levels = strengthsOf(kind, id)
-  const spelled = Object.entries(efforts).map(([level, sent]): [string, string] => {
-    choiceAt(level, at('reasoningEfforts', level), levels)
-    if (typeof sent !== 'string' && !(level === 'off' && sent === null)) throw new Misfit(at('reasoningEfforts', level), 'text')
-    return [level, sent ?? 'off']
-  })
-  const strengths = isOwn ? levels : inOrder(spelled.map(([level]) => level))
-  const spellings = Object.fromEntries(spelled.filter(([level, sent]) => level !== sent))
-  const known = rows.find(row => row.id.trim() === modelId)
-  // A name that is the id again is left out of the file.
-  const unwritten = known !== undefined && known.name === known.id ? known.name : ''
-  const model: ProviderModel = { id: modelId, name: textAt(value, 'name', at('name')) || unwritten, strengths }
-  const more = moreOf(without(value, ['id', 'name', 'contextWindow', ...isOwn ? [] : ['reasoningEfforts']]))
-  const { key } = known ?? rowOf(kind, model)
-  return {
-    ...rowOf(kind, model, isOwn ? { offered: levels } : {}), key, window: countAt(value, 'contextWindow', at('contextWindow')),
-    defaultStrength: strength !== undefined && strengths.includes(strength) ? strength : undefined,
-    spellings: Object.keys(spellings).length === 0 ? undefined : spellings, more,
-  }
-}
-
-function readDeepSeek(form: ProviderForm, fields: Fields): Partial<Draft> {
-  const isOwn = form.providerId === DEEPSEEK_OWN
-  const { models = [], apiKey } = fields
-  const strengthName = isOwn ? 'reasoningEffort' : 'reasoning'
-  const strength = choiceAt(fields[strengthName], [strengthName], strengthsOf('deepseek', form.providerId))
-  const protocol = isOwn ? undefined : choiceAt(fields.api, ['api'], Object.keys(PROTOCOLS)) as Protocol | undefined
-  if (!isOwn && protocol === undefined) throw new Misfit(['api'], 'choice', Object.keys(PROTOCOLS))
-  const badHeader = Object.keys(fieldsAt(fields, 'headers')).find(name => !HEADER.test(name))
-  if (badHeader !== undefined) throw new Misfit(['headers', badHeader], 'variable')
-  if (!Array.isArray(models)) throw new Misfit(['models'], 'list')
-  const rows = models.map((model, index) => readModel(form, model, index, strength))
-  const twice = rows.findIndex((row, index) => rows.findIndex(({ id }) => id === row.id) < index)
-  if (twice >= 0) throw new Misfit(['models', twice, 'id'], 'modelTwice')
-  const known = isOwn ? ['baseURL', 'reasoningEffort'] : ['displayName', 'api', 'baseURL', 'reasoning', 'modelOverrides']
-  return {
-    address: textAt(fields, 'baseURL'), rows, more: moreOf(without(fields, [...known, 'models', 'apiKey', 'apiKeyEnv'])) ?? '',
-    ...isOwn ? {} : { name: textAt(fields, 'displayName') }, ...protocol === undefined ? {} : { protocol },
-    ...apiKey === undefined ? {} : readKey(form, textAt(fields, 'apiKey'), ['apiKey']),
-  }
-}
-
 // All of them
 
 /**
@@ -370,7 +282,7 @@ function readDeepSeek(form: ProviderForm, fields: Fields): Partial<Draft> {
  */
 export function fileOf(form: ProviderForm, words: FileWords): string {
   if (form.kind === 'codex') return codexText(form, words)
-  return JSON.stringify(form.kind === 'claude' ? claudeFields(form) : deepSeekFields(form), undefined, 2)
+  return JSON.stringify(claudeFields(form), undefined, 2)
 }
 
 /**
@@ -387,9 +299,9 @@ export function readFile(form: ProviderForm, text: string): FileReading {
   const nameOf = (path: Path): string => path.findLast(step => typeof step === 'string') ?? ''
   try {
     const { value } = reading
-    const read = { claude: readClaude, codex: readCodex, deepseek: readDeepSeek }[form.kind]
+    const read = { claude: readClaude, codex: readCodex }[form.kind]
     const draft = read(form, value, text)
-    const shown = form.kind === 'claude' ? without(value, ['env']) : without(value, ['apiKey'])
+    const shown = form.kind === 'claude' ? without(value, ['env']) : value
     const [secret] = secretsIn(shown)
     if (secret !== undefined) return { problem: { line: lineOf(secret.path), why: 'secret', name: nameOf(secret.path) } }
     return { draft }
@@ -407,26 +319,16 @@ function idleIn(form: ProviderForm, fields: Fields): readonly { readonly path: P
     const permissions = isFields(fields.permissions) ? fields.permissions : {}
     return [...unknown(fields, claudeKeys), ...permissions[modePermission] === undefined ? [] : [{ path: ['permissions', modePermission], why: 'mode' as const }]]
   }
-  if (form.kind === 'codex') {
-    const providers = isFields(fields.model_providers) ? fields.model_providers : {}
-    const own = isFields(providers[providerId]) ? providers[providerId] : {}
-    const isGiven = form.draft.way === 'address'
-    const fixed: readonly (readonly [Path, unknown, string])[] = [
-      [['model_provider'], fields.model_provider, providerId], [['model_providers', providerId, 'env_key'], own.env_key, codexKeyVariable],
-      [['model_providers', providerId, 'wire_api'], own.wire_api, wireApi],
-    ]
-    return [
-      ...unknown(fields, codexKeys), ...Object.keys(fields).filter(name => modeKeys.has(name)).map(name => ({ path: [name], why: 'mode' as const })),
-      ...fixed.filter(([, value, only]) => isGiven && value !== undefined && value !== only).map(([path]) => ({ path, why: 'fixed' as const })),
-    ]
-  }
-  const isOwn = form.providerId === DEEPSEEK_OWN
-  const models = Array.isArray(fields.models) ? fields.models as unknown[] : []
-  const named = without(fields, ['apiKey', 'apiKeyEnv'])
-  const modelKeys = isOwn ? OWN_MODEL_KEYS : MODEL_KEYS
+  const providers = isFields(fields.model_providers) ? fields.model_providers : {}
+  const own = isFields(providers[providerId]) ? providers[providerId] : {}
+  const isGiven = form.draft.way === 'address'
+  const fixed: readonly (readonly [Path, unknown, string])[] = [
+    [['model_provider'], fields.model_provider, providerId], [['model_providers', providerId, 'env_key'], own.env_key, codexKeyVariable],
+    [['model_providers', providerId, 'wire_api'], own.wire_api, wireApi],
+  ]
   return [
-    ...unknown(named, isOwn ? OWN_PROVIDER_KEYS : PROVIDER_KEYS), ...fields.apiKeyEnv === undefined ? [] : [{ path: ['apiKeyEnv'], why: 'fixed' as const }],
-    ...models.flatMap((model, index) => (isFields(model) ? unknown(model, modelKeys, ['models', index]) : [])),
+    ...unknown(fields, codexKeys), ...Object.keys(fields).filter(name => modeKeys.has(name)).map(name => ({ path: [name], why: 'mode' as const })),
+    ...fixed.filter(([, value, only]) => isGiven && value !== undefined && value !== only).map(([path]) => ({ path, why: 'fixed' as const })),
   ]
 }
 

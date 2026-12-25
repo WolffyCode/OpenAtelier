@@ -13,12 +13,6 @@
   ],
   "references": [
     {
-      "path": "../../api/session-controller/tsconfig.host.json"
-    },
-    {
-      "path": "../../schedule/schedule"
-    },
-    {
       "path": "../../core/session"
     },
     {
@@ -40,9 +34,6 @@
       "path": "../../credentials/credentials"
     },
     {
-      "path": "../../llm/llm"
-    },
-    {
       "path": "../../settings/settings"
     },
     {
@@ -62,9 +53,6 @@
     },
     {
       "path": "../agent-directory"
-    },
-    {
-      "path": "../agent-directory-builtin"
     },
     {
       "path": "../agent-directory-paseo"

@@ -91,8 +91,9 @@ export function dshSource(ctx: Context, binding: SessionBinding, lastListed: Las
   function findDefault() {
     if (surroundings.read().phase !== 'draft') return
     const chosen = choices.getSnapshot().get(sessionId)
+    // `known` alone: it is told of a change before `agents` is.
     const isGone = known.getSnapshot().length > 0
-      && !agents.getSnapshot().some(({ id, unlisted }) => id === chosen?.agentId && unlisted !== true)
+      && !known.getSnapshot().some(({ id, unlisted, removed }) => id === chosen?.agentId && unlisted !== true && removed !== true)
     if (chosen !== undefined && !isGone) return
     if (chosen !== undefined) ctx.agentSessions.choose(sessionId, undefined)
     const state = directory.store.getSnapshot()

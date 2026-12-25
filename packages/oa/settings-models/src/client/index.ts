@@ -56,9 +56,9 @@ function pagesOf(clis: readonly CliSettings[], t: Parameters<typeof nameOf>[1]):
         Page: props => CliPage({ ...props, cliId: cli.id }),
       },
       provider(undefined, '', () => t('provider.add')), ...cli.providers.map(entry => provider(entry.id, entry.name, () => nameOf(entry, t))),
-      ...cli.place === undefined ? [] : [{
-        id: placePage(cli.id), parent, name: cli.name, label: () => t('place'), Foot: PlaceFoot, Page: (props: PageProps) => PlacePage({ ...props, cliId: cli.id }),
-      }],
+      {
+        id: placePage(cli.id), parent, name: cli.name, label: () => t('place'), Foot: PlaceFoot, Page: props => PlacePage({ ...props, cliId: cli.id }),
+      },
     ]
   })
 }

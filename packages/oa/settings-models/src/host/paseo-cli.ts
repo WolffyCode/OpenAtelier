@@ -81,7 +81,7 @@ function turned({ enabled: _enabled, ...written }: Written, isOn: boolean): Writ
 
 /** Which CLI the providers are of. */
 export interface PaseoCli {
-  readonly kind: Exclude<CliKind, 'deepseek'>
+  readonly kind: CliKind
   /** Its command, as it is looked for. */
   readonly command: string
   /** It runs on what the user adds alone. */
@@ -90,7 +90,7 @@ export interface PaseoCli {
 
 /** Claude Code's, Codex's or reclaude's providers. */
 export class PaseoCliProviders implements CliProviders {
-  readonly kind: Exclude<CliKind, 'deepseek'>
+  readonly kind: CliKind
 
   /**
    * @param cli - which it is.

@@ -24,7 +24,6 @@
     "@openatelier/agent-codex": "workspace:*",
     "@openatelier/agent-delegation": "workspace:*",
     "@openatelier/agent-directory": "workspace:*",
-    "@openatelier/agent-directory-builtin": "workspace:*",
     "@openatelier/agent-directory-paseo": "workspace:*",
     "@openatelier/canvas": "workspace:*",
     "@openatelier/change-requests": "workspace:*",

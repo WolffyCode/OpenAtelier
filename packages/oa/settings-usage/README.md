@@ -40,7 +40,7 @@ The page of prices writes the first five to this plugin's own row of the configu
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-`Recorder` follows the conversations of the agent directory and reads their calls with `usage.calls`, going on from the mark of the last reading. Each agent's own package knows its records: Claude Code's transcripts, Codex's rollout files, the event log of DeepSeek's agent. The first time, every conversation there is is read, the newest first.
+`Recorder` follows the conversations of the agent directory and reads their calls with `usage.calls`, going on from the mark of the last reading. Each agent's own package knows its records: Claude Code's transcripts and Codex's rollout files. The first time, every conversation there is is read, the newest first.
 
 `Ledger` keeps one row for each call under a key that stays the same however often the call is read. The calls and the mark are written in one transaction, so an end in between neither loses nor repeats any. A call that is there already keeps its conversation, provider and price; only its numbers are replaced. Sums for each quarter of an hour are kept beside the calls and in memory.
 
@@ -68,7 +68,6 @@ Prompt content and cache keys stay unchanged.
 <a id="known-limitations-and-deferred-work"></a>
 
 - Calls of a conversation that changed its provider before the first reading all go to the provider it is on then.
-- The call that names a DeepSeek conversation leaves no usage in its log and is not counted.
 - Models the price catalog does not have yet are left out of what subscriptions would cost, which is then too low.
 - Claude's price for an hour of caching and the higher prices of a fast mode are not told apart, so those calls are estimated too low.
 - Weekends always count as DeepSeek's cheaper hours, also the ones worked in place of a holiday.

@@ -7,7 +7,7 @@ export const additions = [
 ].map(name => ({ id: 'oa-' + name, name: '@openatelier/' + name }))
 /** Added to the Host only, so no page loads them. */
 export const hostAdditions = [
-  ...['agent-directory', 'agent-delegation', 'agent-directory-builtin', 'paseo-runtime', 'agent-directory-paseo', 'agent-claude', 'agent-codex', 'change-requests', 'power']
+  ...['agent-directory', 'agent-delegation', 'paseo-runtime', 'agent-directory-paseo', 'agent-claude', 'agent-codex', 'change-requests', 'power']
     .map(name => ({ id: 'oa-' + name, name: '@openatelier/' + name })),
   { id: 'oa-agent-reclaude', name: '@openatelier/agent-claude/reclaude' },
   { id: 'oa-forge', name: '@deepseek-ai/dsh-experimental-forge' },

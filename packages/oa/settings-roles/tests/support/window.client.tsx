@@ -96,9 +96,6 @@ export async function openWindow({ roles = [], things = [], agents = [], presets
   ctx.provide('agentMarket', market)
   ctx.provide('agentSessions', { agents: createSnapshotStore(agents), sessions } as never)
   Object.assign(ctx.uiSession.surfaces, { commandTarget })
-  ctx.provide('configForms', {
-    get: () => createSnapshotStore({}), developerTools: { enabled: createSnapshotStore(false) },
-  } as never)
   ctx.provide('filePicker', { pick } as never)
   ctx.provide('hosts', { local: 'host' } as never)
   ctx.provide('hostStatus', { local: { status: link } } as never)

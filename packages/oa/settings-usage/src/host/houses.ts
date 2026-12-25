@@ -4,7 +4,7 @@ import type { UsageHouse } from '../types.ts'
 import type { House } from './ledger.ts'
 
 /** Whose price list goes for an account that is signed in to. */
-const makers: Readonly<Record<CliKind, string>> = { claude: 'api.anthropic.com', codex: 'api.openai.com', deepseek: 'api.deepseek.com' }
+const makers: Readonly<Record<CliKind, string>> = { claude: 'api.anthropic.com', codex: 'api.openai.com' }
 
 /** A model provider as calls are recorded and paid for. */
 export interface KnownHouse extends House {
