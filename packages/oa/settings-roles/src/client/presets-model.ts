@@ -13,7 +13,6 @@ import type { PresetState, RepositoryItem, ShownSeat } from '../types.ts'
 import type { RolesModel, RolesView, ShownRole } from './roles-model.ts'
 import type { Words } from './part-props.ts'
 import { type CliSeats, cliSeatsOf, ownSeats } from './seats.ts'
-import type { WorkMode, WorkModes } from './work-modes.ts'
 
 type Asked<T> = Promise<RemoteResult<T>>
 
@@ -55,7 +54,6 @@ export interface PresetsView {
   readonly directories: readonly DirectoryView[]
   /** The roles page's own view, which has the roles, the link and what was just done. */
   readonly roles: RolesView
-  readonly modes: readonly WorkMode[]
   /** Where each role is set, in words. */
   readonly places: ReadonlyMap<RoleId, readonly string[]>
 }
@@ -64,7 +62,6 @@ export interface PresetsView {
 export interface PresetsModelOptions {
   readonly remote: PresetsRemote
   readonly roles: RolesModel
-  readonly modes: WorkModes
   /** The directory of the current conversation. */
   readonly currentDirectory: HostObservable<string | undefined>
   readonly nameOf: (provider: ProviderSettings) => string
@@ -108,10 +105,10 @@ export class PresetsModel {
     this.view = this.shown
   }
 
-  /** Follow the roles, the work modes and the current conversation. @returns stops it. */
+  /** Follow the roles and the current conversation. @returns stops it. */
   follow(): () => void {
-    const { roles, modes, currentDirectory } = this.options
-    const stops = [roles.view, modes.view, currentDirectory].map(source => source.subscribe(this.refresh))
+    const { roles, currentDirectory } = this.options
+    const stops = [roles.view, currentDirectory].map(source => source.subscribe(this.refresh))
     this.refresh()
     return () => { stops.forEach((stop) => { stop() }) }
   }
@@ -196,11 +193,6 @@ export class PresetsModel {
     void this.options.roles.ask(() => this.options.remote.agree(path, fingerprints))
   }
 
-  /** @param modeId - how DeepSeek's agent works in new conversations. */
-  readonly setMode = (modeId: string): void => {
-    void this.options.roles.ask(() => this.options.modes.set(modeId))
-  }
-
   /** @param roleId - the role of whatever has none of its own. */
   readonly setDefault = (roleId: RoleId): void => { this.options.roles.setDefault(roleId) }
 
@@ -223,7 +215,7 @@ export class PresetsModel {
   }
 
   private draw(): PresetsView {
-    const { roles, modes, currentDirectory, nameOf } = this.options
+    const { roles, currentDirectory, nameOf } = this.options
     const { state, models } = this
     const isKnown = state !== undefined && models !== undefined
     const cwd = currentDirectory.getSnapshot()
@@ -234,7 +226,6 @@ export class PresetsModel {
     return {
       side: this.side, places: isKnown ? this.placesOf(state, models) : new Map(),
       clis: isKnown ? cliSeatsOf(models.clis, state.seats, nameOf) : undefined, directories, roles: roles.view.getSnapshot(),
-      modes: modes.view.getSnapshot(),
     }
   }
 

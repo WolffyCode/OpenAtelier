@@ -6,16 +6,13 @@
 import type { KeyVariable, ModelAliases } from '@openatelier/agent-claude/settings-file'
 
 /** What a CLI is underneath, which settles what its model providers can be and which settings they have. */
-export type CliKind = 'deepseek' | 'claude' | 'codex'
+export type CliKind = 'claude' | 'codex'
 
 /**
  * What a model provider runs on: the CLI's own sign-in, an address with a key, another command that starts the CLI, or an
  * organization, which has a sign-in of its own in a folder of its own and is started by the CLI's one command.
  */
 export type ProviderWay = 'own' | 'address' | 'command' | 'organization'
-
-/** A protocol a model provider of DeepSeek's agent speaks. */
-export type Protocol = 'openai-completions' | 'openai-responses' | 'anthropic-messages' | 'google-generative-ai'
 
 /** One model of a provider. */
 export interface ProviderModel {
@@ -29,10 +26,6 @@ export interface ProviderModel {
   readonly strengths: readonly string[]
   /** The level a new conversation starts with; left to the CLI when absent. */
   readonly defaultStrength?: string
-  /** DeepSeek's agent: what the endpoint is sent for the levels it calls otherwise. */
-  readonly spellings?: Readonly<Record<string, string>>
-  /** DeepSeek's agent: what its settings have of the model besides, a JSON object. */
-  readonly more?: string
 }
 
 /** A variable a CLI starts with. */
@@ -62,8 +55,6 @@ export interface ProviderSettings {
   /** It comes with the CLI and can be neither copied nor removed. */
   readonly isFixed: boolean
   readonly address: string
-  /** Only for DeepSeek's agent. */
-  readonly protocol?: Protocol
   readonly key: KeyState
   /** The command with its arguments, as typed in a terminal. */
   readonly command: string
@@ -104,8 +95,7 @@ export interface CliSettings {
   readonly name: string
   readonly icon?: string
   readonly kind: CliKind
-  /** Absent for DeepSeek's agent, which comes with the application. */
-  readonly place?: CliPlace & {
+  readonly place: CliPlace & {
     /** Where its command is found without being told; absent when it is not. */
     readonly found?: string
   }
@@ -126,8 +116,6 @@ export interface RemovalEffects {
   readonly running: number
   /** Conversations that can only be read from then on. */
   readonly conversations: number
-  /** Scheduled tasks that are paused. */
-  readonly tasks: number
 }
 
 /** Everything the page shows. */
@@ -172,8 +160,6 @@ export type LaunchCheck =
 /** An endpoint as it is filled in, saved or not. */
 export interface EndpointInput {
   readonly address: string
-  /** Only for DeepSeek's agent. */
-  readonly protocol?: Protocol
   /** `keep` stands for the key stored for the provider. */
   readonly key: KeyChange
 }

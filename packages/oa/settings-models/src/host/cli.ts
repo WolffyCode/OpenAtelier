@@ -45,8 +45,8 @@ export interface CliProviders {
   turn(id: string, isOn: boolean): Promise<void>
   /** @param id - the provider new conversations start on; undefined for the one used last. */
   setDefault(id: string | undefined): Promise<void>
-  /** Where the CLI is; absent for the one that comes with the application. */
-  readonly place?: {
+  /** Where the CLI is. */
+  readonly place: {
     read(): Promise<CliPlace>
     /** @returns the proxy in full, for asking an address the way the CLI would. */
     proxy(): Promise<string | undefined>
@@ -54,12 +54,12 @@ export interface CliProviders {
     save(place: CliPlace): Promise<void>
   }
   /**
-   * How a provider would be started as it is filled in; absent for a CLI that comes with the application.
+   * How a provider would be started as it is filled in.
    * @param id - the provider, whose stored variables are used; undefined for a new one.
    * @param input - as the user has it now.
    * @returns the command, its folder and its variables.
    */
-  launchOf?(id: string | undefined, input: ProviderInput): Promise<Launch>
+  launchOf(id: string | undefined, input: ProviderInput): Promise<Launch>
   /**
    * @param id - a provider.
    * @returns the name of its key; undefined for one without.

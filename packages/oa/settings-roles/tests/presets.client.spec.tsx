@@ -26,7 +26,7 @@ const cliOf = (id: string, name: string, kind: string, providers: readonly objec
   { id, name, icon: kind, kind, providers, ...more }
 )
 const MODELS = { clis: [
-  cliOf('ds', 'DeepSeek', 'deepseek', []), cliOf('claude', 'Claude', 'claude', providersOf('Alpha', 'Beta', 'Gamma', 'Delta')),
+  cliOf('ds', 'reclaude', 'claude', []), cliOf('claude', 'Claude', 'claude', providersOf('Alpha', 'Beta', 'Gamma', 'Delta')),
   cliOf('codex', 'Codex', 'codex', [...providersOf('Relay'), { ...providersOf('Off')[0], isOn: false }]),
   cliOf('old', 'Old one', 'codex', [], { standing: 'off' }),
 ] } as object as ModelsSettings
@@ -100,14 +100,6 @@ it('finds a CLI or a provider, and can leave only what is set', async () => {
   fireEvent.click(screen.getByRole('checkbox', { name: 'Only set ones 2' }))
   press('Add provider', card('codex'))
   expect(page()).toBe('models.codex')
-})
-
-it('sets the work mode of DeepSeek where DSH keeps it, and offers no mode DSH hides', async () => {
-  const { settings } = await openPresets()
-  fireEvent.click(await within(card('ds')).findByRole('button', { name: /^Work mode of DeepSeek/u }))
-  expect(screen.getAllByRole('menuitemradio')).toHaveLength(2)
-  fireEvent.click(screen.getAllByRole('menuitemradio')[1]!)
-  expect(settings.update).toHaveBeenCalledWith('agent-preset-registry', { selectedDefault: 'chat' }, undefined)
 })
 
 it('lists directories, the one of the current conversation first, then those something is set in', async () => {

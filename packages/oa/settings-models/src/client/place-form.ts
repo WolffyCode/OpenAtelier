@@ -24,10 +24,9 @@ const NEW_VARIABLE = { name: '', value: '', isStored: false } as const
 /**
  * Open the page of a CLI, with every question open that has an answer.
  * @param cli - the CLI.
- * @returns the page; undefined for a CLI that comes with the application.
+ * @returns the page.
  */
-export function openPlace({ id, place }: CliSettings): PlaceForm | undefined {
-  if (place === undefined) return undefined
+export function openPlace({ id, place }: CliSettings): PlaceForm {
   const { command, proxy, directory, variables } = place
   const draft: CliPlace = { command, proxy, directory, variables }
   return { cliId: id, draft, open: new Set(ROWS.filter(row => draft[row].length > 0)), issues: [], isSaving: false }

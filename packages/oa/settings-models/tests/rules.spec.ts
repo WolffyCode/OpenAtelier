@@ -21,7 +21,6 @@ it('knows secret names, and puts levels in order with unknown ones last', () => 
   expect(['API_KEY', 'authToken', 'DB_PASSWORD', 'CLIENT_SECRET'].every(isSecretName)).toBe(true)
   expect(isSecretName('REGION')).toBe(false)
   expect(inOrder(['max', 'mine', 'off', 'low'])).toEqual(['off', 'low', 'max', 'mine'])
-  expect(strengthsOf('deepseek', 'deepseek-official')).toEqual(['off', 'low', 'high', 'max'])
   expect(strengthsOf('codex')).toContain('ultra')
 })
 
@@ -36,8 +35,7 @@ it('takes an organization by its code, which its folder follows', () => {
 })
 
 it('knows what the providers of each CLI can run on', () => {
-  expect(waysOf({ id: 'reclaude', kind: 'claude' })).toEqual(['organization'])
-  expect(waysOf({ id: 'claude-code', kind: 'claude' })).toEqual(['address', 'command'])
-  expect(waysOf({ id: 'codex', kind: 'codex' })).toEqual(['address', 'command'])
-  expect(waysOf({ id: 'builtin:deepseek', kind: 'deepseek' })).toEqual(['address'])
+  expect(waysOf({ id: 'reclaude' })).toEqual(['organization'])
+  expect(waysOf({ id: 'claude-code' })).toEqual(['address', 'command'])
+  expect(waysOf({ id: 'codex' })).toEqual(['address', 'command'])
 })

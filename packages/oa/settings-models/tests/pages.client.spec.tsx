@@ -20,11 +20,8 @@ const provider = (id: string, more: Partial<ProviderSettings> = {}): ProviderSet
   command: '', directory: '', variables: [], models: [{ id: 'big', name: 'Big', strengths: ['low', 'medium', 'high'], defaultStrength: 'high', contextWindow: 272_000 }], ...more,
 })
 const own = provider('official', { name: '', way: 'own', isOn: false, isFixed: true, address: '', key: { isStored: false }, models: [] })
-const claude = (more: Partial<CliSettings> = {}): CliSettings => ({ id: 'claude-code', name: 'Claude', icon: 'claude', kind: 'claude', providers: [own, provider('relay'), provider('spare')], ...more })
-const deepseek: CliSettings = {
-  id: 'builtin:deepseek', name: 'DeepSeek', icon: 'deepseek', kind: 'deepseek',
-  providers: [provider('deepseek-official', { name: 'DeepSeek', isFixed: true, key: { isStored: false }, models: [{ id: 'flash', name: 'Flash', strengths: ['off', 'low', 'high', 'max'] }] })],
-}
+const claude = (more: Partial<CliSettings> = {}): CliSettings => ({ id: 'claude-code', name: 'Claude', icon: 'claude', kind: 'claude', place: { command: '', proxy: '', directory: '', variables: [] }, providers: [own, provider('relay'), provider('spare')], ...more })
+const codex: CliSettings = { id: 'codex', name: 'Codex', icon: 'codex', kind: 'codex', place: { command: '', proxy: '', directory: '', variables: [] }, providers: [own, provider('gate')] }
 const level = (id: string) => ({ id, label: id, description: '' })
 const account: SupplierEntry = {
   id: 'official', label: 'Claude Code', official: true, status: 'ready', signIn: 'claude auth login',
@@ -35,7 +32,7 @@ const agent = (more: Partial<AgentEntry> = {}): AgentEntry => ({
   inputs: { prompt: {}, mcp: {}, plugins: [] }, ...more,
 } as never)
 
-async function openPages(clis: readonly CliSettings[] = [deepseek, claude()], agents: readonly AgentEntry[] = [agent()]) {
+async function openPages(clis: readonly CliSettings[] = [codex, claude()], agents: readonly AgentEntry[] = [agent()]) {
   Element.prototype.scrollIntoView = vi.fn()
   const runtime = await SlotTestRuntime.create()
   onTestFinished(() => runtime.dispose())
@@ -54,7 +51,7 @@ async function openPages(clis: readonly CliSettings[] = [deepseek, claude()], ag
     listModels: vi.fn((..._asked: unknown[]) => Promise.resolve({ ok: true as const, value: { ids: ['glm-5.4', 'glm-new'] } })),
     removeProvider: vi.fn(done), order: vi.fn(done), turn: vi.fn(done), setDefault: vi.fn(done),
     turnCli: vi.fn(done), removeCli: vi.fn(done),
-    removalOf: vi.fn((..._asked: unknown[]) => Promise.resolve({ ok: true as const, value: { running: 1, conversations: 23, tasks: 0 } })),
+    removalOf: vi.fn((..._asked: unknown[]) => Promise.resolve({ ok: true as const, value: { running: 1, conversations: 23 } })),
     savePlace: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: SaveResult }> => Promise.resolve({ ok: true, value: { kind: 'saved', id: 'x' } })),
   }
   vi.spyOn(remote, '$mount').mockResolvedValue(() => Promise.resolve())
@@ -108,10 +105,10 @@ const type = (label: string, value: string): void => { fireEvent.change(screen.g
 const card = (id: string): HTMLElement => document.querySelector<HTMLElement>(`[data-provider="${id}"]`)!
 
 it('lists each CLI with how it does and what a new conversation starts on, and finds one by its name', async () => {
-  const { show, open } = await openPages([deepseek, claude({ defaultProviderId: 'relay' })])
+  const { show, open } = await openPages([codex, claude({ defaultProviderId: 'relay' })])
   show('models')
   const cards = [...document.querySelectorAll('[data-cli]')].map(element => element.textContent)
-  expect(cards).toEqual(['DeepSeekNo keyNew conversations start onThe one used last1 providers', 'ClaudeReadyNew conversations start onrelayBig · high'])
+  expect(cards).toEqual(['CodexChecking…New conversations start onThe one used last2 providers', 'ClaudeReadyNew conversations start onrelayBig · high'])
   type('Find a CLI', 'cla')
   expect(document.querySelectorAll('[data-cli]')).toHaveLength(1)
   press('Claude')
@@ -122,7 +119,7 @@ it('lists a page for each CLI and provider, and takes it away with the provider'
   const { pages, tell } = await openPages([claude()])
   expect([...pages].map(([id, label]) => [id, label()])).toEqual([
     ['models.add', 'Add CLI'], ['models.claude-code', 'Claude'], ['models.claude-code.new', 'Add provider'], ['models.claude-code.official', 'Own account'],
-    ['models.claude-code.relay', 'relay'], ['models.claude-code.spare', 'spare'],
+    ['models.claude-code.relay', 'relay'], ['models.claude-code.spare', 'spare'], ['models.claude-code.place', 'Location and proxy'],
   ])
   tell([claude({ providers: [own, provider('relay', { name: 'Renamed' })] })])
   await waitFor(() => { expect([...pages.keys()]).not.toContain('models.claude-code.spare') })
@@ -245,7 +242,7 @@ it('starts Claude by another command with the models of its own account', async 
 })
 
 it('takes in the models the CLI tells of only after the page was opened', async () => {
-  const { show, hear } = await openPages([deepseek, claude()], [])
+  const { show, hear } = await openPages([codex, claude()], [])
   show('models.claude-code.new')
   fireEvent.click(screen.getByRole('radio', { name: /Start Claude by another command/ }))
   type('Name', 'Work')
@@ -270,17 +267,6 @@ it('offers only the checked models of the own account', async () => {
   fireEvent.click(screen.getByRole('checkbox', { name: 'List Opus in conversations' }))
   press('Save')
   expect(save.mock.lastCall?.[3]).toMatchObject({ models: [{ id: 'haiku', name: '' }] })
-})
-
-it('has one first level for the whole of DeepSeek’s own provider', async () => {
-  const [first] = deepseek.providers
-  const { show, save } = await openPages([{ ...deepseek, providers: [{ ...first!, key: { isStored: true }, models: [...first!.models, { id: 'pro', name: 'Pro', strengths: ['off', 'low', 'high', 'max'] }] }] }], [])
-  show('models.builtin:deepseek.deepseek-official')
-  press('Levels of Flash')
-  expect(screen.queryAllByRole('checkbox')).toEqual([])
-  fireEvent.click(screen.getAllByRole('button', { name: 'Use first' })[3]!)
-  press('Save')
-  expect(save.mock.lastCall?.[3]).toMatchObject({ models: [{ id: 'flash', defaultStrength: 'max' }, { id: 'pro', defaultStrength: 'max' }] })
 })
 
 it('copies a provider without its key, and asks before what is filled in is thrown away', async () => {
@@ -373,7 +359,7 @@ it('takes what is changed in the settings file into the fields above it, and sav
 const place = { command: '', proxy: '', directory: '', variables: [], found: '/bin/claude' }
 
 it('turns a CLI off and on, dims it, and asks before it is removed, telling what that does', async () => {
-  const { show, turnCli, removeCli, removalOf, open } = await openPages([deepseek, claude({ place: { ...place, proxy: 'http://127.0.0.1:7890' } })])
+  const { show, turnCli, removeCli, removalOf, open } = await openPages([codex, claude({ place: { ...place, proxy: 'http://127.0.0.1:7890' } })])
   show('models.claude-code')
   press('Turn Claude off')
   expect(turnCli).toHaveBeenLastCalledWith('host', 'claude-code', false)
@@ -388,7 +374,7 @@ it('turns a CLI off and on, dims it, and asks before it is removed, telling what
     'Providers: Own account, relay, spare', 'Stored keys: relay, spare', 'What is filled in under “Location and proxy”',
     'Conversations running now: 1. They are stopped first',
     'Earlier conversations: 23. They can be read but not continued, until it is added again with a provider',
-    'New conversations no longer list it and start on DeepSeek',
+    'New conversations no longer list it and start on Codex',
     'What was said in the conversations', 'The Claude on your computer, its sign-in and its settings',
   ])
   press('Only turn off', asked)
@@ -401,7 +387,7 @@ it('turns a CLI off and on, dims it, and asks before it is removed, telling what
 })
 
 it('adds a removed CLI again, and lists the ones that cannot be added yet without a way to press them', async () => {
-  const { show, turnCli, open } = await openPages([deepseek, claude({ standing: 'removed' })])
+  const { show, turnCli, open } = await openPages([codex, claude({ standing: 'removed' })])
   show('models.add')
   expect([...document.querySelectorAll('h3')].map(title => title.textContent)).toEqual(['Can be added', 'Added', 'Not supported yet'])
   const unsupported = [...document.querySelectorAll('[data-unsupported]')]
@@ -427,7 +413,7 @@ it('goes to another command of a CLI from the page CLIs are added on', async () 
 })
 
 it('offers the CLIs to add while there is none', async () => {
-  const { show, turnCli } = await openPages([{ ...deepseek, standing: 'removed' }, claude({ standing: 'removed' })])
+  const { show, turnCli } = await openPages([{ ...codex, standing: 'removed' }, claude({ standing: 'removed' })])
   show('models')
   screen.getByText('No CLI yet')
   expect(screen.queryByRole('textbox')).toBeNull()
@@ -459,14 +445,11 @@ it('saves where a CLI is: only what is turned on, and says at the field what is 
   expect(savePlace).toHaveBeenLastCalledWith('host', 'claude-code', { command: '', proxy: 'http://127.0.0.1:7891', directory: '', variables: [] })
 })
 
-it('gets a CLI going from elsewhere: DeepSeek taken back asks for its key, another one is just there again', async () => {
-  const { setup, turnCli, open } = await openPages([{ ...deepseek, standing: 'removed' }, claude({ standing: 'removed' })])
+it('gets a CLI going from elsewhere: one that was removed is just there again', async () => {
+  const { setup, turnCli, open } = await openPages([{ ...codex, standing: 'removed' }, claude({ standing: 'removed' })])
   act(() => { setup.add('claude-code') })
   expect(turnCli).toHaveBeenLastCalledWith('host', 'claude-code', true)
   expect(open).not.toHaveBeenCalled()
-  act(() => { setup.add(deepseek.id) })
-  expect(turnCli).toHaveBeenLastCalledWith('host', deepseek.id, true)
-  expect(open).toHaveBeenLastCalledWith(`models.${deepseek.id}.deepseek-official`)
   act(() => { setup.showProvider('claude-code') })
   expect(open).toHaveBeenLastCalledWith('models.claude-code.new')
 })
@@ -549,7 +532,7 @@ it('sees whether a command starts, asks for what it needs first, and forgets the
 })
 
 it('says for a moment what was done, and nothing of what was not', async () => {
-  const { show, turnCli, turn } = await openPages([deepseek, claude({ defaultProviderId: 'relay' })])
+  const { show, turnCli, turn } = await openPages([codex, claude({ defaultProviderId: 'relay' })])
   show('models.claude-code')
   press('Turn Claude off')
   expect(screen.getByRole('status').textContent).toContain('Claude is off')

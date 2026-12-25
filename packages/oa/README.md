@@ -23,7 +23,6 @@ The OpenAtelier desktop build uses private packages for application identity, br
 | [`agent-contracts`](agent-contracts/README.md) | Declares public agent services and Host registration types. |
 | [`agent-delegation`](agent-delegation/README.md) | Lets local Sessions open and manage child Sessions. |
 | [`agent-directory`](agent-directory/README.md) | Routes Session operations through registered providers. |
-| [`agent-directory-builtin`](agent-directory-builtin/README.md) | Adapts built-in Sessions to the directory. |
 | [`agent-directory-paseo`](agent-directory-paseo/README.md) | Adapts Paseo agents to the directory. |
 | [`agent-claude`](agent-claude/README.md) | Describes Claude Code to the Paseo adapter. |
 | [`agent-codex`](agent-codex/README.md) | Describes Codex to the Paseo adapter. |

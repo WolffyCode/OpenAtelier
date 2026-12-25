@@ -41,7 +41,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`Recorder` 跟着 agent 目录里的对话，用 `usage.calls` 读它们的调用，从上次读到的标记接着读。各个 agent 自己的包认得自己的记录：Claude Code 的会话文件、Codex 的 rollout 文件、DeepSeek agent 的事件日志。第一次会把现有的对话全读一遍，从新到旧。
+`Recorder` 跟着 agent 目录里的对话，用 `usage.calls` 读它们的调用，从上次读到的标记接着读。各个 agent 自己的包认得自己的记录：Claude Code 的会话文件、Codex 的 rollout 文件。第一次会把现有的对话全读一遍，从新到旧。
 
 `Ledger` 每次调用记一行，编号不管读多少遍都一样。调用和标记在同一次提交里写入，中途退出既不会丢也不会重。已经有的一行保留它的对话、提供方和价，只换数字。每一刻钟的合计跟明细放在一起，内存里也有一份。
 
@@ -69,7 +69,6 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - 第一次读之前就换过提供方的对话，调用全算在它当时所在的那家。
-- 给 DeepSeek 对话起标题的那次调用，日志里没有用量，没算。
 - 折算订阅时，官方价目录里还没有的模型不算在内，折出来的数会偏低。
 - Claude 一小时缓存的价、快速模式的加价没有分开算，这些调用会估低。
 - 周末一律按 DeepSeek 的空闲时段算，调休上班的周末也是。

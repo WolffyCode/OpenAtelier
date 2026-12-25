@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { SettingsTextButton } from '@openatelier/settings/client/parts'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import { DEEPSEEK_OWN, tokensOf } from '../rules.ts'
+import { tokensOf } from '../rules.ts'
 import type { ProviderIssue } from '../types.ts'
 import { hasCliModels, type ModelRow, type ProviderForm, withDefaultStrength, withStrength } from './form.ts'
 import { Strengths } from './standing.tsx'
@@ -14,7 +14,7 @@ import css from './Models.module.css'
 
 /** A level of Codex that does more than think harder. */
 const DELEGATING = 'ultra'
-const EXAMPLES = { claude: 'glm-5.4', codex: 'gpt-6-astra', deepseek: 'glm-5.4' } as const
+const EXAMPLES = { claude: 'glm-5.4', codex: 'gpt-6-astra' } as const
 
 const NONE_WORDS = {
   own: 'models.none.about', address: 'models.none.about', command: 'models.none.about.command', organization: 'models.none.about.organization',
@@ -39,7 +39,6 @@ interface RowProps extends TableProps {
 
 function LevelMenu({ row, form, model, t, onClose }: Omit<TableProps, 'onClose'> & { readonly row: ModelRow; readonly onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null)
-  const isSet = form.providerId === DEEPSEEK_OWN
   const { rows } = form.draft
   useEffect(() => {
     box.current?.scrollIntoView({ block: 'nearest' })
@@ -61,14 +60,14 @@ function LevelMenu({ row, form, model, t, onClose }: Omit<TableProps, 'onClose'>
     change(withStrength(row, level))
   }
   return <div ref={box} className={css.levels} role="group" aria-label={t('levels.of', { name: row.name || row.id })}>
-    <small>{t(isSet ? 'levels.set' : 'levels.pick')}</small>
+    <small>{t('levels.pick')}</small>
     {row.offered.map((level) => {
       const isOffered = row.strengths.includes(level)
       const isFirst = row.defaultStrength === level
       return <div key={level}>
-        {isSet ? <span>{level}</span> : <button type="button" role="checkbox" aria-checked={isOffered} onClick={() => { change(withStrength(row, level)) }}>
+        <button type="button" role="checkbox" aria-checked={isOffered} onClick={() => { change(withStrength(row, level)) }}>
           <i><Icon name="lucide/check" size={11} /></i>{level}{level === DELEGATING && <small>{t('levels.delegates')}</small>}
-        </button>}
+        </button>
         {isOffered && <button type="button" className={css.levelFirst} aria-pressed={isFirst} onClick={() => { model.fill({ rows: withDefaultStrength(form, row.key, level) }) }}>
           {t(isFirst ? 'levels.first' : 'levels.setFirst')}
         </button>}
