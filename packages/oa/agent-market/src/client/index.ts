@@ -19,7 +19,8 @@ import type {} from '@openatelier/hosts/client/contract'
 import { SETTINGS_PAGE_SLOT, SETTINGS_PAGES } from '@openatelier/settings/client/contract'
 import { declarePluginIcon } from '@openatelier/ui-brand/client/plugin-icons'
 import type { AgentMarketFrame } from '../types.ts'
-import { AbilitiesPage, ADD_ANCHOR, AgentMarketPage, SOURCES_ANCHOR } from './AgentMarketPage.tsx'
+import { ADD_ANCHOR, AgentMarketPage, SOURCES_ANCHOR } from './AgentMarketPage.tsx'
+import { AGENT_MARKET_SERVICE, type AgentMarketFace } from './contract.ts'
 import { AGENT_MARKET_LOCALE, dictionaries } from './locales.ts'
 import { AgentMarketModel } from './market-model.ts'
 import { jobOf, urgencyOf } from './things.ts'
@@ -137,9 +138,18 @@ function install(ctx: Context): void {
       }),
     }, AgentMarketPage))
   }
-  ctx.slots.inject(SETTINGS_PAGE_SLOT, () => ctx.slots.register({
-    name: SETTINGS_PAGE_SLOT, key: SETTINGS_PAGES.agentAbilities, locale: AGENT_MARKET_LOCALE,
-  }, AbilitiesPage))
+  const face: AgentMarketFace = {
+    added: derived([model.view], () => {
+      const { isLoading, added } = model.view.getSnapshot()
+      return isLoading ? undefined : added
+    }),
+    pictureOf: model.picture,
+    show: (key) => {
+      ctx.settingsPanel.open(SETTINGS_PAGES.agentMarketInstalled)
+      model.open(key)
+    },
+  }
+  ctx.effect(() => ctx.reflect.provide(AGENT_MARKET_SERVICE, face), 'agent-market: ctx.agentMarket')
 }
 
 /**

@@ -18,7 +18,11 @@ export function jobWords({ kind, phase, percent = 0, failure = 'unknown' }: Mark
   return phase === 'downloading' ? t('job.downloading', { percent }) : t('job.checking')
 }
 
-/** @param needs - what a server needs. @returns their names. */
+/**
+ * Name what a server needs, in a list.
+ * @param needs - what it needs.
+ * @returns their names.
+ */
 export function namesOf(needs: readonly { readonly name: string }[]): string {
   return needs.map(({ name }) => name).join(', ')
 }

@@ -267,7 +267,7 @@ function Added({ narrowing, openPage, ...parts }: PageProps & { readonly narrowi
     <SettingsFinder label={t('find.added')} query={narrowing.query} onChange={narrowing.find} />
     <Filters sources={origins} kinds={kinds} narrowing={{ ...narrowing, sourceId, kind }} t={t} />
     <p className={css.away}><span>{before}
-      <SettingsItemTextButton id={SETTINGS_PAGES.agentAbilities} run={openPage}>{t('added.about.go')}</SettingsItemTextButton>{after}</span></p>
+      <SettingsItemTextButton id={SETTINGS_PAGES.agentRoles} run={openPage}>{t('added.about.go')}</SettingsItemTextButton>{after}</span></p>
     <div className={css.grid}>
       {things.slice(0, limit).map(thing => <SettingsTile key={thing.key}><AddedCard {...parts} thing={thing} /></SettingsTile>)}
     </div>
@@ -343,13 +343,4 @@ PropsRuntime<'oa.settings.page'> & PropsLocale<'oaAgentMarket'> & InjectFace<Age
     </div>
     <Overlays {...parts} />
   </>
-}
-
-/**
- * Say what the page of abilities will be for.
- * @param props - the copy.
- * @returns the words.
- */
-export function AbilitiesPage({ t }: PropsRuntime<'oa.settings.page'> & PropsLocale<'oaAgentMarket'>) {
-  return <SettingsNothing icon="lucide/sliders-horizontal" title={t('abilities.none')}><p>{t('abilities.none.about')}</p></SettingsNothing>
 }

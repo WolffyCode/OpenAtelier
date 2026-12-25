@@ -21,7 +21,7 @@ Agent catalog, Session index, conversation and provider types.
 
 ## Use this package
 
-Import the three services from `@openatelier/agent-contracts/public` with `import type`. The browser addresses Sessions by Host and OpenAtelier id. Host plugins use `@openatelier/agent-contracts/host` for provider registration and native references. Agent plugins, MCP servers and shared instructions are declared in `@openatelier/agent-contracts/extensions`. Import `OaSessionId` from `@openatelier/agent-contracts/ids`. Its brand differs from the DSH Session id.
+Import the three services from `@openatelier/agent-contracts/public` with `import type`. The browser addresses Sessions by Host and OpenAtelier id. Host plugins use `@openatelier/agent-contracts/host` for provider registration and native references. Agent plugins, MCP servers and shared instructions are declared in `@openatelier/agent-contracts/extensions`. Those of agent roles are in `@openatelier/agent-contracts/roles`. Import `OaSessionId` from `@openatelier/agent-contracts/ids`. Its brand differs from the DSH Session id.
 
 ## Understand the implementation
 

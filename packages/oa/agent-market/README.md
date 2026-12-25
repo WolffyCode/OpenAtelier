@@ -38,6 +38,8 @@ A source is an `https` address the user picks kinds for: `skill`, `mcp` or `plug
 | Repository of skills | Folders with a `SKILL.md` |
 | Registry of MCP servers | The `/v0.1/servers` interface of the public registry |
 
+Other browser plugins get what is on the Host from `ctx.agentMarket`, which also opens one of these things (`@openatelier/agent-market/client/contract`); `@openatelier/agent-market/client/parts` draws their pictures and tells which agents can use them.
+
 Fetching a repository needs `git` on the Host. A private one is read with the login that `git` has there; no account is kept here.
 
 <a id="understand-the-implementation"></a>
@@ -76,7 +78,7 @@ Prompt content and cache keys stay unchanged.
 <a id="known-limitations-and-deferred-work"></a>
 ## Known Limitations and Deferred Work
 
-- What each agent uses is not chosen here. The Model abilities page will do that and is empty so far.
+- What each agent uses is not chosen here. The Agent roles page gathers them into sets, which no agent is given yet.
 - No agent takes single skills yet, so the page names every agent as not connected for them.
 - A registry finds servers by name alone and gives no total, so the page shows none.
 

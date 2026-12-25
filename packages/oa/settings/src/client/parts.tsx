@@ -17,6 +17,8 @@ export type { SettingsNumberProps, SettingsSelectOption, SettingsSelectProps, Se
 export { SettingsDone, SettingsHeading, SettingsSearch, SettingsUndo } from './headings.tsx'
 export type { SettingsHeadingProps, SettingsSearchProps, SettingsUndoProps } from './headings.tsx'
 export { SettingsDialog } from './dialog.tsx'
+export { SettingsField, SettingsFields, SettingsFoot } from './form.tsx'
+export type { SettingsFieldProps, SettingsFootProps } from './form.tsx'
 export type { SettingsDialogProps } from './dialog.tsx'
 export {
   SettingsAddButton, SettingsBar, SettingsChips, SettingsFinder, SettingsItemButton, SettingsItemSwitch, SettingsItemTextButton,

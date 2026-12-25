@@ -2,7 +2,7 @@
 declare const classes: Record<
   | 'about' | 'asking' | 'away' | 'block' | 'body' | 'box' | 'card' | 'danger' | 'done' | 'facts' | 'field' | 'filters'
   | 'foot' | 'form' | 'grid' | 'grip' | 'head' | 'hint' | 'kinds' | 'lead' | 'manage' | 'marks' | 'narrow' | 'need'
-  | 'note' | 'open' | 'page' | 'placeholder' | 'removed' | 'segments' | 'sources' | 'start' | 'tile' | 'variable',
+  | 'note' | 'open' | 'page' | 'placeholder' | 'removed' | 'segments' | 'sources' | 'start' | 'variable',
   string
 >
 export default classes

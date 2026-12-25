@@ -1,0 +1,1 @@
+{"version":3,"file":"index.mjs","names":[],"sources":["../src/index.ts"],"sourcesContent":["/** Host half of the settings shell plugin; the plugin is browser-only. */\nexport function apply(): void {}\n"],"mappings":";;AACA,SAAgB,QAAc,CAAC"}

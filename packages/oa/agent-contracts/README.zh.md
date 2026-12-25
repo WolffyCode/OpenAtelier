@@ -22,7 +22,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-用 `import type` 从 `@openatelier/agent-contracts/public` 引入三个服务。浏览器通过主机和 OA 会话标识定位会话。Host 插件从 `@openatelier/agent-contracts/host` 引入提供方登记和原生引用类型。agent 插件、MCP 服务器和全局说明的类型在 `@openatelier/agent-contracts/extensions`。从 `@openatelier/agent-contracts/ids` 引入 `OaSessionId`，其品牌与 DSH 会话标识不同。
+用 `import type` 从 `@openatelier/agent-contracts/public` 引入三个服务。浏览器通过主机和 OA 会话标识定位会话。Host 插件从 `@openatelier/agent-contracts/host` 引入提供方登记和原生引用类型。agent 插件、MCP 服务器和全局说明的类型在 `@openatelier/agent-contracts/extensions`，agent 角色的在 `@openatelier/agent-contracts/roles`。从 `@openatelier/agent-contracts/ids` 引入 `OaSessionId`，其品牌与 DSH 会话标识不同。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

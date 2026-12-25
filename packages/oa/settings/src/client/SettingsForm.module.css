@@ -1,0 +1,115 @@
+/* What a page is made of that fills something in (form.tsx). */
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 20px;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--oa-border);
+  border-radius: 14px;
+  background: var(--oa-bg-group);
+  font-size: calc(14px + var(--oa-shell-font-delta));
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-width: 0;
+}
+
+.field > span:first-child {
+  font-weight: 500;
+  line-height: calc(21px + var(--oa-shell-font-delta));
+}
+
+.field small {
+  margin-inline-start: 8px;
+  color: var(--dsw-alias-label-tertiary);
+  font-weight: 400;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: 1;
+}
+
+.field > p {
+  margin: 0;
+  color: var(--oa-danger-soft-fg);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
+}
+
+.cell {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--oa-border-field);
+  border-radius: 8px;
+  background: var(--oa-bg-field);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+}
+
+/* The field's own edge shows the focus. */
+.cell:focus-within {
+  border-color: var(--oa-focus-ring);
+}
+
+.cell[data-bad] {
+  border-color: var(--dsw-alias-state-error-primary);
+}
+
+.cell > input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.cell > input::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px max(var(--settings-page-inset), calc((100% - 896px) / 2));
+  border-top: 1px solid var(--oa-border);
+}
+
+.foot > p {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: calc(13px + var(--oa-shell-font-delta));
+  line-height: calc(20px + var(--oa-shell-font-delta));
+}
+
+.foot > p[role="alert"] {
+  color: var(--oa-danger-soft-fg);
+}
+
+.foot > button {
+  min-width: 80px;
+}
+
+.foot > button[data-remove] {
+  color: var(--oa-danger-soft-fg);
+}
+
+.foot > hr {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 14px;
+  border: 0;
+  background: var(--oa-border-strong);
+}

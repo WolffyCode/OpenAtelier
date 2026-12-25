@@ -13,6 +13,9 @@
       "path": "../../util/brand"
     },
     {
+      "path": "../../util/package-manifest"
+    },
+    {
       "path": "../../workspace/workspace"
     }
   ]

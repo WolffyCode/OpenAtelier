@@ -38,6 +38,8 @@ kind: "package-reference"
 | 放 skills 的仓库 | 文件夹里有 `SKILL.md` |
 | MCP 登记处 | 有公共登记处的 `/v0.1/servers` 接口 |
 
+别的浏览器插件从 `ctx.agentMarket` 拿主机上已有的东西，也能打开其中一样（`@openatelier/agent-market/client/contract`）；`@openatelier/agent-market/client/parts` 画它的图标，并说出哪些 agent 用得上。
+
 拉仓库要主机上有 `git`。私有仓库用那台主机上 `git` 自己的登录去读，这里不存账号。
 
 <a id="understand-the-implementation"></a>
@@ -76,7 +78,7 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 每个 agent 用哪些，不在这里选。以后由“模型能力”页来选，那一页现在是空的。
+- 每个 agent 用哪些，不在这里选。“agent 角色”页把它们收成一整套，还没有 agent 收得到。
 - 还没有 agent 接单个的 skills，所以页面上写每一家都还没接上。
 - 登记处只能按名字找，也不给总数，所以页面不写个数。
 
