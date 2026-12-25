@@ -111,6 +111,7 @@ function install(ctx: Context): void {
       setDefault: (...given) => oaModels.setDefault(hostId, ...given), turnCli: (...given) => oaModels.turnCli(hostId, ...given),
       removalOf: (...given) => oaModels.removalOf(hostId, ...given), removeCli: (...given) => oaModels.removeCli(hostId, ...given),
       savePlace: (...given) => oaModels.savePlace(hostId, ...given), checkLaunch: (...given) => oaModels.checkLaunch(hostId, ...given),
+      findOrganization: (...given) => oaModels.findOrganization(hostId, ...given),
       checkAddress: (...given) => oaModels.checkAddress(hostId, ...given), listModels: (...given) => oaModels.listModels(hostId, ...given),
     },
     agents: ctx.agentSessions.agents, link: ctx.hostStatus.local.status, refresh: () => ctx.agentSessions.refresh(),

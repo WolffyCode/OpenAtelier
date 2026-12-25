@@ -69,6 +69,7 @@ export function openHost(
       conversation: { cancel: ({ id }: { id: string }) => { stopped.push(id); return Promise.resolve() } },
     },
     logger: { warn: () => {} },
+    effect: (run: () => () => void) => run(),
     on: (event: string, listener: () => void) => {
       const known = listeners.get(event) ?? new Set()
       listeners.set(event, known.add(listener))

@@ -4096,6 +4096,7 @@
 | 1224-models-D1 | `tsconfig.host.json` | 引新包 `packages/oa/settings-models` |
 | 1225-models-D1 | `tsconfig.base.json` | 加源码路径：Claude 包的 `reclaude`、`command-check`，Codex 包的 `command-check` |
 | 1225-models-D1 | `pnpm-lock.yaml` | 模型与 CLI 页运行时直接用 Claude、Codex 两个包，改成正式依赖 |
+| 1225-models-D3 | `tsconfig.base.json` | 加源码路径：Claude 包的 `organizations`（reclaude 的组织怎么启动、放在哪） |
 | 1225-talk-D1 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 因为没登录、没填密钥停下的那一行不显示错误码，缺什么由输入框位置的提示说 |
 | 1225-talk-D1 | `packages/client/ui-chat/src/client/locale.ts` | 没填密钥停下的那一行只说“已经做的都留着”，原因不说两遍 |
 | 1225-talk-D1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 没填密钥停下的那一行只说“已经做的都留着” |
@@ -4577,6 +4578,8 @@
 | 1225-usage-D5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：用量统计页接手后的设置插槽 |
 | 1225-models-D2 | `docs/config-catalog.md` | 重新生成：reclaude 的组织，Codex 按命令启动 |
 | 1225-models-D2 | `docs/config-catalog.zh.md` | 重新生成：reclaude 的组织，Codex 按命令启动 |
+| 1225-models-D4 | `docs/config-catalog.md` | 重新生成：私有守护进程的提供方能再加型号 |
+| 1225-models-D4 | `docs/config-catalog.zh.md` | 重新生成：私有守护进程的提供方能再加型号 |
 
 ## 迁走
 

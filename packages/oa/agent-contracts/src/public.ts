@@ -110,6 +110,13 @@ export interface ModeEntry extends Choice {
   readonly unattended: boolean
 }
 
+/**
+ * What keeps a connection from being started that runs on an organization of its command. `organization-unknown`,
+ * `organization-revoked`: the command has no such organization, or may no longer use it. `organization-moved`: it keeps it
+ * elsewhere since a moment ago, so the next try finds it. `command-outdated`: it is too old to be started on one organization.
+ */
+export type ConnectionObstacle = 'organization-unknown' | 'organization-revoked' | 'organization-moved' | 'command-outdated'
+
 /** One connection of an agent. Its address and credentials never reach the browser. */
 export interface SupplierEntry {
   readonly id: SupplierId
@@ -122,9 +129,11 @@ export interface SupplierEntry {
    * conversation. `key-missing`: no key is stored for it. `command-failed`: its own command did not answer when it was
    * asked, which a Session can still try. `directory-mismatch`: that command uses another configuration directory than the
    * deployment names, so what is read from there is not what it goes by. `misconfigured`: its settings cannot be used as they
-   * are written, so nothing runs on it; the other connections are not touched by that.
+   * are written, so nothing runs on it; the other connections are not touched by that. The others
+   * are told at {@link ConnectionObstacle}.
    */
   readonly problem?: 'signed-out' | 'key-missing' | 'command-failed' | 'directory-mismatch' | 'misconfigured'
+    | Exclude<ConnectionObstacle, 'organization-moved'>
   /** Not to be offered to a new conversation. One that is on it goes on. */
   readonly unlisted?: true
   /**
@@ -1048,6 +1057,8 @@ export interface Failure {
   readonly reason?: string
   /** Why the key of the connection was not handed over, so nothing was started. */
   readonly keyRisk?: KeyRisk
+  /** What keeps the connection of the Session from being started. */
+  readonly obstacle?: ConnectionObstacle
 }
 
 /**

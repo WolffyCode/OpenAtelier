@@ -69,6 +69,15 @@ async function directoryAt(path: string): Promise<string | undefined> {
   }
 }
 
+/**
+ * @param one - a folder as it is written.
+ * @param other - another one.
+ * @returns whether they are the same folder, whatever links lead there.
+ */
+export async function isSameDirectory(one: string, other: string): Promise<boolean> {
+  return await directoryAt(one) === await directoryAt(other)
+}
+
 /** Whether a provider keeps its sign-in in a folder of its own. */
 function hasFolder({ way }: Pick<ProviderSettings, 'way'>): boolean {
   return way === 'command' || way === 'organization'

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir, userInfo } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { beforeEach, onTestFinished, test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SupplierId } from '@openatelier/agent-contracts/public'
@@ -130,7 +130,7 @@ test('a command that is signed out, or never gets to Claude Code, is told apart'
   assert.deepEqual(await checked({ status: '{\n  "loggedIn": true,\n  "org": {"id": 7}\n}' }), { version: '2.1.360' })
 })
 
-test('a command that uses another directory than the configured one is told apart, and only the log names the two', async () => {
+test('a command that uses another directory than the configured one is told apart, and the log names neither', async () => {
   const warned = vi.spyOn(process, 'emitWarning').mockImplementation(() => {})
   onTestFinished(() => { warned.mockRestore() })
   const using = async (directory: (root: string) => string) => {
@@ -140,25 +140,24 @@ test('a command that uses another directory than the configured one is told apar
   }
   assert.deepEqual(await using(root => join(root, 'link')), { version: '2.1.360' })
   assert.equal(warned.mock.calls.length, 0)
-  const { root, config } = launcher({ status: JSON.stringify({ loggedIn: true, configDirectory: '/accounts/8' }) })
+  const { config } = launcher({ status: JSON.stringify({ loggedIn: true, configDirectory: '/accounts/8' }) })
   const [elsewhere] = suppliersOf([config], noKeys)
   // It is asked again and again, and the log told once.
   for (let time = 0; time < 2; time++) {
     assert.deepEqual(await elsewhere?.check?.({}), { version: '2.1.360', problem: 'directory-mismatch' })
   }
   assert.equal(warned.mock.calls.length, 1)
-  assert.ok(String(warned.mock.calls[0]?.[0]).includes(root))
-  assert.match(String(warned.mock.calls[0]?.[0]), /work is configured with .*config, but its command uses \/accounts\/8/u)
+  assert.equal(warned.mock.calls[0]?.[0], 'Connection work is configured with another configuration directory than its command uses')
 })
 
 test('a command or directory that is not there, or a second way to connect, sets the connection aside and is named', () => {
   const { root, command, configDirectory, config } = launcher()
   const withLaunch = (launch: Partial<NonNullable<SupplierConfig['launch']>>) => [{ ...config, launch: { command, configDirectory, ...launch } }]
   for (const [configs, words] of [
-    [withLaunch({ command: 'launcher' }), /absolute path of a command that can be run: launcher/u],
-    [withLaunch({ command: join(root, 'missing') }), /missing/u], [withLaunch({ command: root }), /can be run/u],
+    [withLaunch({ command: 'launcher' }), /absolute path of a command that can be run/u],
+    [withLaunch({ command: join(root, 'missing') }), /can be run/u], [withLaunch({ command: root }), /can be run/u],
     [withLaunch({ configDirectory: 'config' }), /existing configuration directory/u],
-    [withLaunch({ configDirectory: join(root, 'none') }), /none/u], [withLaunch({ configDirectory: command }), /existing/u],
+    [withLaunch({ configDirectory: join(root, 'none') }), /existing/u], [withLaunch({ configDirectory: command }), /existing/u],
     [[{ ...config, baseUrl: 'https://relay.example.invalid' }], /both a command and an address/u],
   ] as const) {
     assert.match(faultsOf(configs)[0] ?? '', words)
@@ -227,7 +226,8 @@ test('a command takes the variables of its connection, a secret one from the sto
   })
   const directoryTwice = [{ name: 'CLAUDE_CONFIG_DIR', value: '/elsewhere' }]
   assert.match(faultsOf([{ ...config, environment: directoryTwice }])[0] ?? '', /directory as a variable/u)
-  assert.ok(faultsOf([{ ...config, launch: { command, configDirectory: '~/oa-none' } }])[0]?.includes(join(homedir(), 'oa-none')))
+  const fromHome = [{ ...config, launch: { command, configDirectory: `~/${relative(homedir(), configDirectory)}` } }]
+  assert.equal((await suppliersOf(fromHome, noKeys)[0]?.environment())?.CLAUDE_CONFIG_DIR, configDirectory)
 })
 
 test('Claude Code is told how much a model holds that is not one of its own', async () => {

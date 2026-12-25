@@ -58,8 +58,8 @@ export async function checkCommand(
   }
   const { directory, isSignedIn } = status
   if (directory !== undefined && await realPathOf(directory) !== await realPathOf(configDirectory)) {
-    // The paths are for whoever writes the deployment's settings; the interface only says that they differ.
-    const warning = `Connection ${id} is configured with ${configDirectory}, but its command uses ${directory}`
+    // Without the paths: a folder may be called after the organization it is of.
+    const warning = `Connection ${id} is configured with another configuration directory than its command uses`
     if (!told.has(warning)) process.emitWarning(warning)
     told.add(warning)
     return { version, problem: 'directory-mismatch' }

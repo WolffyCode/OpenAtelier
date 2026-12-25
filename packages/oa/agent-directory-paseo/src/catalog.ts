@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { AgentReport, Health, OfflineReason, ReportFrame } from '@openatelier/agent-contracts/host'
 import type {
-  Availability, CatalogQuery, Capability, Login, SupplierEntry, SupplierId, Unreachable,
+  Availability, CatalogQuery, Capability, Login, ModelEntry, SupplierEntry, SupplierId, Unreachable,
 } from '@openatelier/agent-contracts/public'
 import type { PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import type { PaseoAccount } from './account.ts'
@@ -81,6 +81,15 @@ function startingSupplier({ defaultSupplierId }: PaseoAgent, suppliers: readonly
   return { ...(first ? { supplierId: first.id } : {}), isSupplierSet: false }
 }
 
+/** @param agent An agent that runs only on connections the user adds.
+ * @param snapshot Its entry in the daemon snapshot.
+ * @returns The models the daemon knows it by, and what a connection's own command listed besides.
+ */
+function reportedModels(agent: PaseoAgent, snapshot: ProviderSnapshot): ModelEntry[] {
+  const known = officialModels(snapshot, agent.newestModelIds)
+  return [...known, ...(agent.listedModels ?? []).filter(({ id }) => !known.some(model => model.id === id))]
+}
+
 /** Build the public entry from the daemon's view. Unknown or missing information never reads as ready.
  * @param agent The agent described.
  * @param query Host and directory being described.
@@ -132,7 +141,7 @@ export function agentEntry(
       ...startingSupplier(agent, suppliers),
       ...(defaultMode ? { modeId: defaultMode.id } : {}),
     },
-    ...(agent.hasOwnAccount === false ? { reportedModels: officialModels(snapshot) } : {}),
+    ...(agent.hasOwnAccount === false ? { reportedModels: reportedModels(agent, snapshot) } : {}),
     ...(check.personas.length > 0 ? { personas: check.personas } : {}),
     ...(check.settingsProblems.length > 0 ? { settingsProblems: check.settingsProblems } : {}),
     capabilities: isUsable ? offered : [],

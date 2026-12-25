@@ -74,13 +74,19 @@ export class PaseoCommands {
    * @returns The agent's commands there.
    */
   async draft(query: CommandsQuery, signal: AbortSignal): Promise<readonly Command[]> {
-    const { cwd, pluginIds = [], supplierId = this.agent.defaultSupplierId } = query
+    const { suppliers, hasOwnAccount } = this.agent
+    // The command alone, without a connection, would run on an account nobody chose.
+    const usable = hasOwnAccount === false ? suppliers.find(({ isUnlisted, fault }) => !isUnlisted && fault === undefined) : undefined
+    const { cwd, pluginIds = [], supplierId = this.agent.defaultSupplierId ?? usable?.id } = query
     if (cwd === undefined) {
       throw new ProviderFailure('invalid', 'The commands depend on the directory')
     }
-    const supplier = this.agent.suppliers.find(({ id }) => id === supplierId)
+    const supplier = suppliers.find(({ id }) => id === supplierId)
     if (supplier?.commandsIn) {
       return this.ofCommand(supplier, { cwd, pluginIds }, signal)
+    }
+    if (hasOwnAccount === false) {
+      throw new ProviderFailure('offline', 'The agent has no connection yet')
     }
     const { provider } = this.agent
     return withLease(this.runtime, signal, async (guard) => {
@@ -104,6 +110,10 @@ export class PaseoCommands {
   private async ofCommand(
     supplier: PaseoSupplier, { cwd, pluginIds }: { readonly cwd: string; readonly pluginIds: readonly PluginId[] }, signal: AbortSignal,
   ): Promise<Command[]> {
+    const refusal = supplier.refusalIn === undefined ? undefined : await supplier.refusalIn(cwd)
+    if (refusal !== undefined) {
+      throw new ProviderFailure('unsupported', 'The connection cannot be used in this directory', refusal)
+    }
     let reported: readonly SlashCommand[]
     try {
       reported = await this.reportedIn(supplier, cwd, signal)

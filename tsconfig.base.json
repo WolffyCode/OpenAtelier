@@ -79,6 +79,7 @@
       "@openatelier/agent-directory/types": ["./packages/oa/agent-directory/src/types.ts"],
       "@openatelier/agent-claude": ["./packages/oa/agent-claude/src/index.ts"],
       "@openatelier/agent-claude/command-check": ["./packages/oa/agent-claude/src/command-check.ts"],
+      "@openatelier/agent-claude/organizations": ["./packages/oa/agent-claude/src/organizations.ts"],
       "@openatelier/agent-claude/reclaude": ["./packages/oa/agent-claude/src/reclaude.ts"],
       "@openatelier/agent-claude/settings-file": ["./packages/oa/agent-claude/src/settings-file.ts"],
       "@openatelier/agent-codex": ["./packages/oa/agent-codex/src/index.ts"],
