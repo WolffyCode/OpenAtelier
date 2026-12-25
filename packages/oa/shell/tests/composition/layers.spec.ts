@@ -4,7 +4,7 @@ import { composeEntries, loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import { disabledDesktopRows } from '../../../../../apps/desktop-host/src/desktop-bundles.ts'
 import { expect, it } from 'vitest'
 
-import { additions, disabled, hostAdditions, required } from './roster.ts'
+import { additions, disabled, disabledForAgent, hostAdditions, required } from './roster.ts'
 
 it.each(['desktop', 'web'])('composes the %s canvas roster without activating packages', (profile) => {
   const read = (file: string) => loadOverlayPatches(profile, resolve(file))
@@ -18,9 +18,9 @@ it.each(['desktop', 'web'])('composes the %s canvas roster without activating pa
   expect(byId.size).toBe(rows.length)
   expect(rows).toHaveLength(original.length + additions.length + hostAdditions.length + 1)
   expect(rows.some(row => row.name?.includes('liveshare') || row.id?.includes('liveshare'))).toBe(false)
-  for (const id of disabled) expect(byId.get(id)?.disabled, id).toBe(true)
+  for (const id of [...disabled, ...disabledForAgent]) expect(byId.get(id)?.disabled, id).toBe(true)
   for (const entry of [...additions, ...hostAdditions]) expect(byId.get(entry.id)).toMatchObject(entry)
-  const overridden = new Set([...disabledDesktopRows, ...disabled])
+  const overridden = new Set([...disabledDesktopRows, ...disabled, ...disabledForAgent])
   for (const row of original) {
     if (!overridden.has(row.id ?? '')) expect(byId.get(row.id)?.disabled, row.id).toEqual(row.disabled)
   }
