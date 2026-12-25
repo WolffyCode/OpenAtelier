@@ -7,7 +7,7 @@ import { Switches } from './Switches.tsx'
 import { Links } from './Links.tsx'
 import { usePopup } from './popup.ts'
 import { ComposerHostContext } from './host.ts'
-import { lockReasonOf, takerName, useWords } from './locales.ts'
+import { lockReasonOf, tellOfTaker, useWords } from './locales.ts'
 import css from './Picker.module.css'
 import shared from './Composer.module.css'
 
@@ -43,7 +43,7 @@ function Effect({ picker }: { picker: Picker }) {
   if (applies === 'otherSupplier' && supplier !== undefined) {
     return <footer className={css.footer} data-quiet="">{t('otherSupplier', { name: namesOf(supplier, t).name })}</footer>
   }
-  if (handover !== undefined) return <footer className={css.footer}>{t('handover.picked', { name: takerName(handover, t) })}</footer>
+  if (handover !== undefined) return <footer className={css.footer}>{tellOfTaker('handover.picked', handover, t)}</footer>
   if (signIn === undefined) return null
   return <footer className={css.footer}>
     <span>{t('handover.signInFirst')}</span>

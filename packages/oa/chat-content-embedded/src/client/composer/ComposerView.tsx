@@ -9,7 +9,7 @@ import { HandoverStrip } from './Handover.tsx'
 import { Tools } from './Tools.tsx'
 import type { ComposerModel, Snapshot, Hint } from '@openatelier/chat-composer-model'
 import { ComposerHostContext, type ComposerHost } from './host.ts'
-import { takerName, useWords } from './locales.ts'
+import { tellOfTaker, useWords } from './locales.ts'
 import css from './Composer.module.css'
 
 /**
@@ -68,7 +68,6 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
   const handover = snapshot?.handover ?? undefined
   // While the menu is open, its foot says who goes on.
   const strip = snapshot?.picker == null && handover?.phase !== 'leaving' ? handover : undefined
-  const taker = handover === undefined ? '' : takerName(handover, t)
   // Another card may have brought the agent back meanwhile, and then this card's failed try says nothing any more.
   const isStillAway = failure?.kind === 'refresh' && snapshot?.clis.some(({ problem }) => problem !== undefined) === true
   return (
@@ -101,7 +100,10 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
       {failure && (failure.kind === 'mode' || isStillAway) && <div role="alert" className={css.notice}>{failure.message}</div>}
       {snapshot && snapshot.phase !== 'draft' && <div className={css.below}>
         <FixedPlace location={snapshot.location} />
-        {hint && <span className={css.hint}>{hint.parts.map(part => formatHint(part.key, t(part.action, { name: taker }))).join(' · ')}</span>}
+        {hint && <span className={css.hint}>{hint.parts.map(({ key: chord, action }) => {
+          const words = action === 'queueFor' && handover !== undefined ? tellOfTaker(action, handover, t) : t(action)
+          return formatHint(chord, words)
+        }).join(' · ')}</span>}
       </div>}
       {model && snapshot && <QuickStarts snapshot={snapshot} model={model} />}
     </div>

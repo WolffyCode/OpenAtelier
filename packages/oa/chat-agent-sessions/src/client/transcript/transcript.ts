@@ -12,8 +12,8 @@ import type { LlmAttemptId, MessageId as DshMessageId, ToolCallId } from '@deeps
 import { SessionSeq, type SessionId, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type {
-  ConversationItem, FileChange, ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, Seat, SessionState, SupplierId, TurnFailureCode,
-  TurnId, SessionRef, TurnUsage,
+  AgentId, ConversationItem, FileChange, ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, Seat, SessionState, SupplierId,
+  TurnFailureCode, TurnId, SessionRef, TurnUsage,
 } from '@openatelier/agent-contracts/public'
 import { NOTICE_CHANGE_EVENT, NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
 import { isImageLink, jsonOf, messageContent, pathOf } from './message.ts'
@@ -68,6 +68,8 @@ export interface TranscriptContext {
   changesAfter(message: MessageId): readonly Pick<AgentNotice, 'title' | 'divider'>[]
   /** Hears what a finished turn changed in files, with the event that announces it. */
   changed?(seq: number, turn: number, changes: readonly FileChange[]): void
+  /** The icon of an agent in the catalog. */
+  iconOf?(agent: AgentId): string | undefined
   /** Who the conversation was with where the window begins. */
   readonly seat?: Seat | undefined
   /** Says that somebody else went on with the conversation. */
@@ -178,7 +180,8 @@ export class RowTranscript {
   private nextSeq: number
   private time = 0
   private lastMessage: MessageId | undefined
-  private readonly toldChanges = new Set<string>()
+  /** Titles of the changes told, by their notice. */
+  private readonly toldChanges = new Map<string, string>()
   /** Who answers from here on. */
   private seat: Seat | undefined
   /** Who answered each turn, by its number. */
@@ -253,6 +256,15 @@ export class RowTranscript {
     this.running = state.turn?.id
     if (hasEnded) this.endTurn(COMPLETED)
     if (this.running === undefined && this.turn === undefined) this.tellChanges()
+    return this.take()
+  }
+
+  /**
+   * Say at once what the user changed between two turns.
+   * @returns the events.
+   */
+  changed(): TranscriptChange {
+    if (this.turn === undefined) this.tellChanges()
     return this.take()
   }
 
@@ -384,10 +396,14 @@ export class RowTranscript {
     if (lastMessage === undefined) return
     for (const [index, { title, divider }] of this.context.changesAfter(lastMessage).entries()) {
       const id = `${lastMessage}/change-${String(index)}`
-      const said = this.toldChanges.has(id)
-      this.toldChanges.add(id)
-      const told: AgentNotice = { id, severity: 'info', title, description: '', ...divider === undefined ? {} : { divider } }
-      if (!said) this.push(NOTICE_EVENT, told, { ignorable: true })
+      const said = this.toldChanges.get(id)
+      if (said === title) continue
+      this.toldChanges.set(id, title)
+      const icon = divider === 'model' && this.seat !== undefined ? this.context.iconOf?.(this.seat.agentId) : undefined
+      const told: AgentNotice = {
+        id, severity: 'info', title, description: '', ...divider === undefined ? {} : { divider }, ...icon === undefined ? {} : { icon },
+      }
+      this.push(said === undefined ? NOTICE_EVENT : NOTICE_CHANGE_EVENT, told, { ignorable: true })
     }
   }
 
@@ -450,6 +466,8 @@ export class RowTranscript {
   private applyMove(row: Row, change: AgentChange): boolean {
     if (!this.settled.has(row.id)) this.endTurn(COMPLETED)
     if (this.isMoving) this.tellMoving(false)
+    // What was changed before it left comes first.
+    this.tellChanges()
     this.seat = change.to ?? this.seat
     return this.applyNotice(row, { severity: 'info', description: '', divider: 'move', ...this.context.moved(change) })
   }

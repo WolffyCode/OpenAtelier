@@ -144,7 +144,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     )
     const continuations = new Continuations({ ctx: scope, hostId, sessions, drafts, translate, agents })
     scope.effect(() => () => { drafts.dispose() }, 'agent-sessions: drafts')
-    const markFacts = { entries: sessions.entries, choices: drafts.choices, agents: known }
+    const markFacts = { entries: sessions.entries, choices: drafts.choices, agents: known, moves: sessions.moves.current }
     scope.effect(() => provideAgentMark(agentMark(markFacts)), 'agent-sessions: agent marks')
     scope.inject(['changesSources'], (reviewed) => {
       reviewed.effect(() => reviewed.changesSources.register(sessions.changes), 'agent-sessions: changed files')

@@ -101,8 +101,16 @@ function bytesOf(data: string): number {
   return Math.floor(data.length / BASE64_CHARACTERS * BASE64_BYTES) - (/=*$/u.exec(data)?.[0].length ?? 0)
 }
 
+/** What this window did with a conversation. `changed`: it goes on with another connection from here. */
+type WindowSignal = 'moving' | 'stayed' | 'changed'
+
 /** A refusal the composer has words of its own for; one without a message is not told twice. */
 const SAID_ELSEWHERE: RemoteResult<never> = { ok: false, error: new RemoteError('session/source-refused', '', {}) }
+
+/** Chinese has no spaces around a Chinese name, which the words leave for a Latin one. */
+function closedUp(words: string): string {
+  return words.replaceAll(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu, '')
+}
 
 function unsupported(): RemoteResult<never> {
   return { ok: false, error: new RemoteError('gateway/internal', 'The agent does not offer this action', {}) }
@@ -139,7 +147,7 @@ export class AgentSessions implements SessionSource {
   /** Where the next message of each conversation takes it. */
   readonly moves: PlannedMoves
   /** Tells the open transcript of a conversation what this window does with it. */
-  private readonly signals = new Map<SessionId, Signals<'moving' | 'stayed'>>()
+  private readonly signals = new Map<SessionId, Signals<WindowSignal>>()
   /** Waiting messages that were brought back already, or could not be, after they did not take their conversation away. */
   private readonly returned = new Set<MessageId>()
   readonly reading: AgentReading
@@ -571,12 +579,12 @@ export class AgentSessions implements SessionSource {
       changed: (seq, turn, changes) => { this.changes.record(sessionId, seq, { turn, cwd: entry?.cwd ?? '', changes }) },
       origin: this.originOf(entry),
       moved: ({ from, to, itemCount, isShortened }) => {
-        const agent = to && this.agentOf(to.agentId)
-        const icon = agent?.icon ?? agent?.id
+        const icon = to && this.iconOf(to.agentId)
         const move = { ...icon === undefined ? {} : { icon }, from: this.seatName(from), to: this.seatName(to), itemCount, isShortened }
         return { title: this.moveTitle(from, to), move }
       },
-      moving: () => ({ title: this.translate('move.leaving', { name: this.takerName(sessionId) }) }),
+      iconOf: agent => this.iconOf(agent),
+      moving: () => ({ title: closedUp(this.translate('move.leaving', { name: this.takerName(sessionId) })) }),
       changesAfter: message => this.marks.after(sessionId, message).map(mark => this.saidOf(mark)),
       isTask: isTaskSession(sessionId),
       childUpdate: (child, status) => {
@@ -608,6 +616,11 @@ export class AgentSessions implements SessionSource {
     }
   }
 
+  private iconOf(id: AgentId): string | undefined {
+    const agent = this.agentOf(id)
+    return agent?.icon ?? agent?.id
+  }
+
   /** An agent and its model as the user knows them. */
   private seatName(seat: Seat | undefined): string {
     if (seat === undefined) return ''
@@ -626,7 +639,7 @@ export class AgentSessions implements SessionSource {
 
   private moveTitle(from: Seat | undefined, to: Seat | undefined): string {
     const key = to !== undefined && from?.agentId === to.agentId ? 'move.byConnection' : 'move.byAgent'
-    return this.translate(key, { name: this.nameOf(from?.agentId, to) })
+    return closedUp(this.translate(key, { name: this.nameOf(from?.agentId, to) }))
   }
 
   private takerName(session: SessionId): string {
@@ -650,11 +663,13 @@ export class AgentSessions implements SessionSource {
     const last = this.history.prompts.getSnapshot().get(session)?.at(-1)
     const name = this.changedName(session, choice, before)
     const unmark = name === undefined || last === undefined ? undefined : this.marks.add(session, { kind: 'model', after: last.id, model: name })
+    const isOnAnother = choice.supplierId !== undefined && choice.supplierId !== this.entries.getSnapshot().get(session)?.supplierId
     try {
       await this.states.configure(session, choice)
     } finally {
       if (modelOf()?.currentValue !== choice.modelId) unmark?.()
     }
+    if (isOnAnother) this.signals.get(session)?.push('changed')
   }
 
   /** What a conversation goes on with from here: another model, or the same one on another connection. */
@@ -700,14 +715,16 @@ export class AgentSessions implements SessionSource {
     const task = this.tasks.opened.getSnapshot().get(sessionId)
     const { oaConversation } = this.ctx.remote
     let transcript: RowTranscript | undefined
-    const signals = new Signals<'moving' | 'stayed'>()
+    const signals = new Signals<WindowSignal>()
     this.signals.set(sessionId, signals)
     this.deliveries.opened(sessionId)
     try {
       const frames = task === undefined ? oaConversation.follow(ref, {}, signal) : oaConversation.followTask(ref, task.taskId, {}, signal)
       for await (const told of interleaved(frames, signals)) {
         if ('signal' in told) {
-          if (transcript !== undefined) yield* this.tell(sessionId, transcript.moving(told.signal === 'moving'))
+          if (transcript === undefined) continue
+          const { signal: what } = told
+          yield* this.tell(sessionId, what === 'changed' ? transcript.changed() : transcript.moving(what === 'moving'))
           continue
         }
         const { frame } = told

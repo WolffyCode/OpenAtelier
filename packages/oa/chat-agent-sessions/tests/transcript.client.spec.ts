@@ -21,6 +21,7 @@ const context: TranscriptContext = {
   changesAfter: () => [],
   moved: ({ to }) => ({ title: `now ${String(to?.agentId)}` }),
   moving: () => ({ title: 'on its way' }),
+  iconOf: agent => `${agent}-icon`,
 }
 const transcript = (firstSeq = 0) => new RowTranscript(context, { seq: firstSeq, turn: 1 })
 
@@ -73,6 +74,16 @@ it('says once, between two turns, what changed after the first', () => {
   const said = [{ id: 'one/change-0', severity: 'info', title: 'Large from here on', description: '', divider: 'model' }]
   expect(notices(conversation.upsert(user('more', 'two', 'b')))).toEqual(said)
   expect(notices(conversation.upsert(user('and more', 'three', 'c')))).toEqual([])
+  // Another connection answers from now on, which shows before anything is sent, and what was chosen last holds.
+  const connections: typeof changes = [{ title: 'GLM from here on', divider: 'model' }]
+  const other = new RowTranscript({ ...context, changesAfter: () => connections }, { seq: 0, turn: 1 })
+  connections.length = 0
+  other.open(page([user('go', 'one', 'a'), text('ok', 'answer', 'a')]))
+  for (const title of ['GLM from here on', 'Opus from here on']) {
+    connections.splice(0, 1, { title, divider: 'model' })
+    expect(other.changed()?.map(frame => frame.type === 'event' ? frame.event.data : frame)).toMatchObject([{ id: 'one/change-0', title }])
+    expect(other.changed()).toEqual([])
+  }
   // Opened anew, it stands at the same place.
   const again = new RowTranscript({ ...context, changesAfter: message => message === 'one' ? changes : [] }, { seq: 0, turn: 1 })
   const { events } = again.open(page([user('go', 'one', 'a'), user('more', 'two', 'b')]))
@@ -379,6 +390,14 @@ describe('a conversation that goes to somebody else', () => {
   it('knows the same of the turns before a window', () => {
     const { authors } = earlierTurns({ ...context, seat: claude }, rows(), { seq: 50, turn: 9 }, true)
     expect([...authors]).toEqual([[7, { ...claude, modelId: 'opus' }], [8, { ...codex, modelId: 'sol' }]])
+  })
+
+  it('keeps the mark of the one it was with on a line about its model', () => {
+    const told = new RowTranscript({
+      ...context, seat: claude, changesAfter: message => message === 'u1' ? [{ title: 'GLM from here on', divider: 'model' }] : [],
+    }, { seq: 0, turn: 1 })
+    const notices = told.open(page(rows())).events.filter(({ type }) => type === 'oa-agent/notice').map(({ data }) => data)
+    expect(notices).toMatchObject([{ divider: 'model', icon: 'claude-icon' }, { divider: 'move' }])
   })
 
   it('takes the line back that it is on its way once it stayed', () => {

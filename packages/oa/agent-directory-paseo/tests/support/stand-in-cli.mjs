@@ -81,7 +81,8 @@ function claude() {
     record(file, { type: 'user', uuid, parentUuid: last, message: { role: 'user', content: blocks }, ...common() })
     send(init())
     send({ type: 'user', message, uuid, session_id: session, parent_tool_use_id: null, isReplay: true })
-    const { parts, isSlow, failure, leaves = 0 } = answerTo(text)
+    const isSignedOut = existsSync(join(home, 'signed-out'))
+    const { parts, isSlow, failure, leaves = 0 } = isSignedOut ? { parts: [], failure: 'Not logged in · Please run /login' } : answerTo(text)
     stop = new AbortController()
     const usage = { input_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 5 }
     const said = []
@@ -106,7 +107,7 @@ function claude() {
       send({ type: 'system', subtype: 'background_tasks_changed', tasks, session_id: session, uuid: randomUUID() })
     }
     const own = randomUUID()
-    send({ type: 'assistant', message: reply, session_id: session, uuid: own, parent_tool_use_id: null, ...(failure === undefined ? {} : { error: 'unknown' }) })
+    send({ type: 'assistant', message: reply, session_id: session, uuid: own, parent_tool_use_id: null, ...(failure === undefined ? {} : { error: isSignedOut ? 'authentication_failed' : 'unknown' }) })
     record(file, { type: 'assistant', uuid: own, parentUuid: uuid, requestId: `req_${randomUUID()}`, message: reply, ...common() })
     last = own
     const isOver = failure === undefined && !stop.signal.aborted

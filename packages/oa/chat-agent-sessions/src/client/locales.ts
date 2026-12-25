@@ -59,7 +59,7 @@ const zh = {
   'change.rewindFiles': '回到了这里，后面 {turns} 轮收起来了，文件也还原了',
   'change.model': '从这里换成 {model}',
   'move.byAgent': '{name} 从这里接手',
-  'move.byConnection': '从这里换成{name}',
+  'move.byConnection': '从这里换成 {name}',
   'move.leaving': '正在交给 {name}…',
   'move.official': '官方',
   'move.who': '换了',

@@ -27,7 +27,7 @@ it.each([
   [{ tasks: 2 }, ['下一条起由 Codex 接手', '只带最近的对话，后台那 2 件不再管']],
   [{ stricterMode: '每次都问' }, ['下一条起由 Codex 接手', '只带最近的对话，权限先用“每次都问”']],
   [{ tasks: 1, stricterMode: '每次都问' }, ['下一条起由 Codex 接手', '只带最近的对话，后台那 1 件不再管，权限先用“每次都问”']],
-  [{ name: 'Anthropic', isOfficial: true }, ['下一条起由 官方 接手', '只带最近的对话，图片和思考不带']],
+  [{ name: 'Anthropic', isOfficial: true }, ['下一条起由官方接手', '只带最近的对话，图片和思考不带']],
 ])('says who goes on and what is lost', (more, said) => {
   expect(show(more).lines()).toEqual(said)
 })

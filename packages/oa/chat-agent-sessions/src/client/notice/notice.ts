@@ -29,6 +29,8 @@ export interface AgentNotice {
   readonly detail?: string
   /** Drawn as a line across the conversation, for what changes from here on. */
   readonly divider?: 'origin' | 'rewind' | 'model' | 'move' | 'moving'
+  /** For `model`: the icon of the CLI it was with then, in the agent catalog. */
+  readonly icon?: string
   /** For `move`: who went on from here. */
   readonly move?: MoveTold
   /** It came to nothing, so there is nothing to show any more. */

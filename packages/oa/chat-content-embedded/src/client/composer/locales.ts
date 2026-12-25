@@ -1169,14 +1169,18 @@ export function useWords() {
   return useContext(ComposerLanguage)
 }
 
+/** What is said of the one a conversation goes to. */
+type OfTaker = 'handover.picked' | 'handover.next' | 'handover.afterTurn' | 'handover.unopened' | 'handover.signedOut' | 'queueFor'
+
 /**
- * Name who a conversation goes to: an agent's own account has no name of its own.
+ * Say something of who a conversation goes to: an agent's own account has no name of its own.
+ * @param key - what is said.
  * @param taker - who it is.
  * @param t - the composer's words.
- * @returns the name.
+ * @returns the words, without the spaces a Latin name has around it where the name is Chinese.
  */
-export function takerName({ name, isOfficial }: HandoverNote, t: ComposerWords): string {
-  return isOfficial ? t('official') : name
+export function tellOfTaker(key: OfTaker, { name, isOfficial }: Pick<HandoverNote, 'name' | 'isOfficial'>, t: ComposerWords): string {
+  return t(key, { name: isOfficial ? t('official') : name }).replaceAll(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu, '')
 }
 
 /**
@@ -1187,6 +1191,6 @@ export function takerName({ name, isOfficial }: HandoverNote, t: ComposerWords):
  */
 export function lockReasonOf({ isChangingDirectory, isStarting, handover }: Snapshot, t: ComposerWords): string {
   if (isChangingDirectory) return t('changingDirectory')
-  if (handover?.waiting !== undefined) return t('handover.afterTurn', { name: takerName(handover, t) })
+  if (handover?.waiting !== undefined) return tellOfTaker('handover.afterTurn', handover, t)
   return t(isStarting ? 'starting' : 'locked')
 }

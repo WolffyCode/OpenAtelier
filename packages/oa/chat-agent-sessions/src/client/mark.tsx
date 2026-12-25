@@ -6,13 +6,15 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentEntry, SessionEntry } from '@openatelier/agent-contracts/public'
 import { CliMark } from '@openatelier/ui-brand/client/icons'
-import type { AgentChoice } from './service.ts'
+import type { AgentChoice, PlannedMove } from './service.ts'
 
 /** What says which agent a conversation is with. */
 export interface MarkFacts {
   readonly entries: HostObservable<ReadonlyMap<SessionId, SessionEntry>>
   readonly choices: HostObservable<ReadonlyMap<SessionId, AgentChoice>>
   readonly agents: HostObservable<readonly AgentEntry[]>
+  /** Who a message on its way takes a conversation to, which is who works on it from then on. */
+  readonly moves: HostObservable<ReadonlyMap<SessionId, PlannedMove>>
 }
 
 /** The CLI of one conversation, as it changes; its functions stand on their own. */
@@ -27,15 +29,17 @@ interface FollowedCli {
  * @param session - the conversation, started or not.
  * @returns the CLI's icon in the agent catalog.
  */
-export function cliOf({ entries, choices, agents }: MarkFacts, session: SessionId): FollowedCli {
+export function cliOf({ entries, choices, agents, moves }: MarkFacts, session: SessionId): FollowedCli {
   return {
     getSnapshot: () => {
-      const chosen = entries.getSnapshot().get(session)?.agentId ?? choices.getSnapshot().get(session)?.agentId
+      const move = moves.getSnapshot().get(session)
+      const taker = move?.phase === 'leaving' ? move.to.agentId : undefined
+      const chosen = taker ?? entries.getSnapshot().get(session)?.agentId ?? choices.getSnapshot().get(session)?.agentId
       const agent = agents.getSnapshot().find(({ id }) => id === chosen)
       return agent?.icon ?? agent?.id
     },
     subscribe: (listener) => {
-      const stops = [entries.subscribe(listener), choices.subscribe(listener), agents.subscribe(listener)]
+      const stops = [entries.subscribe(listener), choices.subscribe(listener), agents.subscribe(listener), moves.subscribe(listener)]
       return () => { for (const stop of stops) stop() }
     },
   }

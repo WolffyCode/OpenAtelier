@@ -4,7 +4,7 @@ import type { ComposerModel, Handover } from '@openatelier/chat-composer-model'
 import { cliColor, colorStyle } from '@openatelier/settings-models/client/looks'
 import { CliMark } from '@openatelier/ui-brand/client/icons'
 import type { ComposerHost } from './host.ts'
-import { takerName, useWords } from './locales.ts'
+import { tellOfTaker, useWords } from './locales.ts'
 import css from './Handover.module.css'
 
 const MARK_PX = 15
@@ -33,7 +33,7 @@ function Failed({ handover, model, takeStep }: Props) {
   const why = signIn === undefined ? 'handover.unopened' : 'handover.signedOut'
   return <div className={css.strip} role="alert" data-oa-handover="failed" data-failed="" title={reason}>
     <i className={css.dot} />
-    <p><b>{t(why, { name: takerName(handover, t) })}</b><span>{t('handover.stillWith', { name: from })}</span></p>
+    <p><b>{tellOfTaker(why, handover, t)}</b><span>{t('handover.stillWith', { name: from })}</span></p>
     <div className={css.actions}>
       <StripButton isDisabled={isStuck} onPress={stay}>{t('handover.stay')}</StripButton>
       <StripButton isMain isDisabled={signIn === undefined && isStuck} onPress={again}>
@@ -77,7 +77,7 @@ export function HandoverStrip(props: Props): ReactNode {
       <span className={css.mark} style={colorStyle(cliColor(icon === undefined ? {} : { icon }))}>
         <CliMark cliId={icon} size={MARK_PX} />
       </span>
-      <p><b>{t(phase === 'waiting' ? 'handover.afterTurn' : 'handover.next', { name: takerName(handover, t) })}</b><span>{about}</span></p>
+      <p><b>{tellOfTaker(phase === 'waiting' ? 'handover.afterTurn' : 'handover.next', handover, t)}</b><span>{about}</span></p>
       <div className={css.actions}>
         <StripButton isDisabled={isWaiting && !canTakeBack} onPress={stay}>{t('handover.stay')}</StripButton>
       </div>
