@@ -7,7 +7,7 @@ import type {} from '@deepseek-ai/cordis-plugin-loader'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-workspace'
 import type {} from '@deepseek-ai/dsh-credentials'
-import type { Directory, HostSource, EmbeddedClaim, ExtensionLibrary, ProviderRegistry, ResourceSource } from '@openatelier/agent-contracts/host'
+import type { Directory, HostSource, EmbeddedClaim, ExtensionLibrary, ProviderRegistry, RoleLibrary, ResourceSource } from '@openatelier/agent-contracts/host'
 import { isAbsolute, join } from 'node:path'
 import { Catalog, Conversations, ExtensionService, Index, RoleService } from './remote.ts'
 import { DirectoryHost } from './directory.ts'
@@ -30,6 +30,7 @@ declare module '@deepseek-ai/cordis' {
     oaEmbeddedClaim: EmbeddedClaim
     oaSessionResources: ResourceSource
     oaExtensionLibrary: ExtensionLibrary
+    oaRoleLibrary: RoleLibrary
   }
 }
 
@@ -102,9 +103,11 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const index = new Index(ctx, host)
   const conversation = new Conversations(ctx, host)
   const service = new ExtensionService(ctx, host)
-  const roles = new RoleService(ctx, host, new Roles(extensionStore))
+  const roleLibrary = new Roles(extensionStore)
+  const roles = new RoleService(ctx, host, roleLibrary)
   ctx.provide('oaSessionResources', extensions)
   ctx.provide('oaExtensionLibrary', extensions)
+  ctx.provide('oaRoleLibrary', roleLibrary)
   ctx.provide('oaProviderRegistry', host)
   ctx.provide('oaEmbeddedClaim', host)
   ctx.provide(name, { delegation: host, catalog, index, conversation, extensions: service, roles, registry: host, claim: host })

@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Rôles d’agent",
-    "description": "Créez, modifiez et retirez des rôles d’agent dans les réglages, et choisissez celui par défaut."
+    "title": "Rôles et préréglages d’agent",
+    "description": "Créez, modifiez et retirez des rôles d’agent dans les réglages, et choisissez avec lequel commence chaque CLI, fournisseur et dossier."
   }
 }

@@ -3,23 +3,29 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/oa/settings-roles/README.md
 /:
-  en: 43395b4345f4600e
-  zh: e576220c3679af4a
+  en: 1d6fe0986bd07af1
+  zh: bea6c0c2d6d17301
 /openatelier-settings-roles:
   en: aa77628983285cec
   zh: d2aa3662a51bd512
 /openatelier-settings-roles/summary:
-  en: 5bb944397760bd99
-  zh: 060f7a83f86b7d0a
+  en: e374be514c033a83
+  zh: 0d2d29bc87d51191
 /openatelier-settings-roles/table-of-contents:
   en: cbfb676bb9a7a2de
   zh: f366d2759fbb78b1
 /openatelier-settings-roles/use-this-package:
-  en: 03c15aa5c3e5433f
-  zh: 9d347c162ea3cc02
+  en: 5080517a44a2a895
+  zh: 4a6ba93611033dba
 /openatelier-settings-roles/understand-the-implementation:
-  en: babd3e7a9298ddb1
-  zh: b136086b4573a43b
+  en: ee4615a04fa6503d
+  zh: ee2c5fb2204a43cf
+/openatelier-settings-roles/understand-the-implementation/agent-presets:
+  en: 962d453919f161f3
+  zh: 367fda4422fa8b7f
+/openatelier-settings-roles/understand-the-implementation/agent-roles:
+  en: 6f598052f0f23ee8
+  zh: d0a3a8c00719e4f7
 /openatelier-settings-roles/model-experience:
   en: 34c9bd69261ae6d0
   zh: 2f13b19645af1001
@@ -27,8 +33,8 @@
   en: 45904fd068993021
   zh: 51c1b3abcdf74ed7
 /openatelier-settings-roles/known-limitations-and-deferred-work:
-  en: 6a552caedf7d430b
-  zh: 946857e8ee4e0ba6
+  en: f4bbdb75298b0cb4
+  zh: f263c0b7d3269d7a
 /openatelier-settings-roles/known-limitations-and-deferred-work/dev-note:
   en: 7c966ab5c5f00570
   zh: df5dec02fc4b0ddf

@@ -244,3 +244,10 @@ export interface AgentExtensions {
   removeMcpServer(hostId: HostId, id: McpServerId, signal: AbortSignal): Promise<void>
   setInstructions(hostId: HostId, text: string, signal: AbortSignal): Promise<void>
 }
+
+/** What a newer version would run, reach and allow, for the user to look at before it is taken. */
+export interface NewerVersion {
+  readonly fingerprint: string
+  readonly runs: readonly PluginRun[]
+  readonly allows: readonly PluginAllowance[]
+}

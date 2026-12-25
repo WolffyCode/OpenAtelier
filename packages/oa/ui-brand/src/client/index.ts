@@ -11,6 +11,7 @@ import { FileIconsRow, type FileIconsRowInjected } from './file-icons/FileIconsR
 import { dictionaries } from './file-icons/locales.ts'
 import { createFileIcons, FILE_ICON_CHOICE_KEY } from './file-icons/service.ts'
 import { PLUGIN_ICONS_SERVICE, PluginIconRegistry } from './plugin-icons.tsx'
+import { workModeCopy } from './work-modes/locales.ts'
 
 /** Browser services used by the desktop composition. */
 export const inject = ['slots', 'locale']
@@ -46,6 +47,7 @@ export function apply(ctx: Context): void {
         zh: `${product} 2.0 还在早期开发中，界面暂时沿用 DeepSeek Harness 的设计，会一点点换成我们自己的。`,
         en: `${product} 2.0 is in early development. We will gradually replace the current DeepSeek Harness interface with our own design.`,
       } },
+      ...workModeCopy,
     ],
   }), 'desktop brand copy')
   const { service, source } = createFileIcons(createSnapshotStore<unknown>(MATERIAL_THEME, { persist: { name: FILE_ICON_CHOICE_KEY } }))

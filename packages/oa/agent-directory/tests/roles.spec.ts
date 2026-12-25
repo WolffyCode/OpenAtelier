@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,6 +6,7 @@ import type { McpServerId } from '@openatelier/agent-contracts/extensions'
 import type { RoleId, RoleInput, RoleState } from '@openatelier/agent-contracts/roles'
 import { expect, it, onTestFinished } from 'vitest'
 import { ExtensionStore } from '../src/extension-store.ts'
+import { placeOf } from '../src/repository-root.ts'
 import { Roles } from '../src/roles.ts'
 import { memoryExtensions } from './support/extensions.ts'
 
@@ -85,4 +86,54 @@ it('opens a file from before there were roles', async () => {
   expect(await shown(new Roles(store))).toMatchObject({ roles: [{ id: GENERAL }], defaultRoleId: GENERAL })
   await store.update(() => {})
   expect(JSON.parse(await readFile(path, 'utf8'))).toMatchObject({ instructions: 'Be kind.', defaultRoleId: GENERAL })
+})
+
+it('sets a role for a CLI or one of its providers, everywhere or in a directory, and has it follow again', async () => {
+  const { roles } = memoryExtensions()
+  const review = await roles.save(roleOf('Review'))
+  const glm = { cliId: 'claude', providerId: 'glm' }
+  await roles.assign(undefined, { cliId: 'claude' }, review)
+  await roles.assign(undefined, glm, GENERAL)
+  await roles.assign('/shop', glm, review)
+  await expect(roles.assign(undefined, glm, 'gone' as RoleId)).rejects.toMatchObject({ code: 'oa/not-found' })
+  await expect(roles.assign('shop', glm, review)).rejects.toMatchObject({ code: 'oa/invalid' })
+  expect(await shown(roles)).toMatchObject({
+    assignments: [{ cliId: 'claude', roleId: review }, { ...glm, roleId: GENERAL }], directories: [{ path: '/shop', assignments: [{ ...glm, roleId: review }] }],
+  })
+  await roles.assign(undefined, glm, undefined)
+  await roles.leaveOut('/shop', 'skill/release', true)
+  await roles.agree('/shop', ['print'])
+  await roles.followAgain('/shop')
+  expect(await shown(roles)).toMatchObject({
+    assignments: [{ cliId: 'claude', roleId: review }], directories: [{ path: '/shop', assignments: [], leftOut: [], agreed: ['print'] }],
+  })
+})
+
+it('has everyone follow again whose role, CLI or provider is removed', async () => {
+  const { roles } = memoryExtensions()
+  const review = await roles.save(roleOf('Review'))
+  await roles.assign(undefined, { cliId: 'codex' }, review)
+  await roles.assign('/shop', { cliId: 'codex', providerId: 'glm' }, GENERAL)
+  await roles.assign('/shop', { cliId: 'claude' }, review)
+  await roles.remove(review)
+  expect(await shown(roles)).toMatchObject({ assignments: [], directories: [{ assignments: [{ cliId: 'codex', providerId: 'glm' }] }] })
+  await roles.forgetSeats(({ providerId }) => providerId === 'glm')
+  expect((await shown(roles)).directories[0]?.assignments).toEqual([])
+})
+
+it('keeps one directory for all working trees of a repository, and finds the nearest one of a conversation', async () => {
+  const root = directory()
+  const { roles } = memoryExtensions()
+  for (const path of ['main/.git/worktrees/second', 'main/packages/app', 'second', 'plain/deep']) mkdirSync(join(root, path), { recursive: true })
+  writeFileSync(join(root, 'second/.git'), `gitdir: ${join(root, 'main/.git/worktrees/second')}\n`)
+  expect(await roles.addDirectory(join(root, 'second'))).toBe(join(root, 'main'))
+  await expect(roles.addDirectory(join(root, 'gone'))).rejects.toMatchObject({ code: 'oa/invalid' })
+  expect((await shown(roles)).directories.map(({ path }) => path)).toEqual([join(root, 'main')])
+  expect(await placeOf(join(root, 'main/packages/app'), [])).toBe(join(root, 'main'))
+  expect(await placeOf(join(root, 'second'), [])).toBe(join(root, 'main'))
+  // What was added on its own counts before the repository around it.
+  expect(await placeOf(join(root, 'main/packages/app'), [join(root, 'main/packages')])).toBe(join(root, 'main/packages'))
+  expect(await placeOf(join(root, 'plain/deep'), [])).toBe(join(root, 'plain/deep'))
+  expect(await placeOf(join(root, 'plain/deep'), [join(root, 'plain')])).toBe(join(root, 'plain'))
+  expect(await placeOf(join(root, 'gone'), [])).toBeUndefined()
 })

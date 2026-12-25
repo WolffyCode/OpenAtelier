@@ -27,7 +27,7 @@ The deployment supplies the local identity through `ctx.oaHostSource`, the works
 
 The Host uses `ctx.oaAgentDirectory` to group the services. Register a provider through `ctx.oaProviderRegistry` with `ctx.effect(() => ctx.oaProviderRegistry.register(provider))`. The embedded view checks ownership through `ctx.oaEmbeddedClaim`.
 
-Clients mount `@openatelier/agent-directory/remote`. Use `ctx.oaAgentCatalog` for discovery, `ctx.oaSessionIndex` for Session summaries and actions, and `ctx.oaConversation` for creation and public conversations. `ctx.oaAgentExtensions` manages the agent plugins, MCP servers and instructions Sessions carry. `ctx.oaAgentRoles` manages agent roles. A provider resolves what a Session carries through `ctx.oaSessionResources`. `@openatelier/agent-directory/parsing` reads settings files whose shape is not known, and `@openatelier/agent-directory/plugin-package` reads a plugin.
+Clients mount `@openatelier/agent-directory/remote`. Use `ctx.oaAgentCatalog` for discovery, `ctx.oaSessionIndex` for Session summaries and actions, and `ctx.oaConversation` for creation and public conversations. `ctx.oaAgentExtensions` manages the agent plugins, MCP servers and instructions Sessions carry. `ctx.oaAgentRoles` manages agent roles and which CLI, model provider or directory begins with which. The Host reads them through `ctx.oaRoleLibrary`, and `@openatelier/agent-directory/role-choice` decides between them. A provider resolves what a Session carries through `ctx.oaSessionResources`. `@openatelier/agent-directory/parsing` reads settings files whose shape is not known, and `@openatelier/agent-directory/plugin-package` reads a plugin.
 
 ## Understand the implementation
 
