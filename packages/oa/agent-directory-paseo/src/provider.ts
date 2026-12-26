@@ -2,7 +2,6 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentProvider, DelegationLaunch, InstanceId, ResourceSource } from '@openatelier/agent-contracts/host'
 import type { Runtime } from '@openatelier/paseo-runtime'
-import { PaseoAccount } from './account.ts'
 import { type PaseoAgent, providerKey } from './agent.ts'
 import { AgentLine } from './agent-line.ts'
 import { CallNotes } from './call-notes.ts'
@@ -51,8 +50,7 @@ export function agentProvider(
   agent: PaseoAgent, runtime: Runtime<PaseoClient>, options: ProviderOptions, report: (error: unknown) => void,
 ): AgentProvider {
   const instance = brandString<InstanceId>(runtime.installationId)
-  const account = new PaseoAccount(runtime, agent, report)
-  const catalog = new PaseoCatalog(runtime, agent, account, report)
+  const catalog = new PaseoCatalog(runtime, agent, report)
   const launches = new PaseoLaunches(agent, options.resources, report, options.delegation)
   const { line, claims } = options.traffic ?? newTraffic()
   const settings = new PaseoOptions(runtime, instance, agent, launches, line)
@@ -98,7 +96,6 @@ export function agentProvider(
     ...(agent.reportsLimits ? { limits: (query, signal) => history.limits(query, signal) } : {}),
     ...(agent.callsOf ? { calls: (source, mark, signal) => usage.calls(source, mark, signal) } : {}),
     sessions: signal => sessions.follow(signal),
-    recheck: () => { catalog.recheck() },
     create: (request, signal) => sessions.create(request, signal),
     mutate: (native, change, signal) => interactions.mutate(native, change, signal),
   }

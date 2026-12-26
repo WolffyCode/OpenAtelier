@@ -5,7 +5,6 @@ import type { HostId } from '@openatelier/agent-contracts/public'
 import type { Health } from '@openatelier/agent-contracts/host'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { AgentId, Question, Unshown } from '@openatelier/agent-contracts/public'
-import type { PaseoAccount } from '../src/account.ts'
 import { type PaseoAgent, providerKey, type SearchScope } from '../src/agent.ts'
 import type {
   RecentSession, UsageReport,
@@ -13,7 +12,6 @@ import type {
   QueuedItem, SlashCommand, Subagent, SubagentPage, TimelineMatches, Observation, TimelinePage, TimelineQuery,
 } from '../src/client.ts'
 import { PaseoLaunches } from '../src/launches.ts'
-import { Guard } from '../src/leases.ts'
 import { noResources } from '../../agent-directory/tests/support/extensions.ts'
 import { UpdateBuffer } from '../src/update-buffer.ts'
 
@@ -21,8 +19,8 @@ type Listener = Parameters<PaseoClient['subscribe']>[0]
 type SendOptions = Parameters<PaseoClient['sendAgentMessage']>[2]
 type Installation = Awaited<ReturnType<PaseoClient['inspectProviderInstallation']>>['installation']
 
-/** A made-up command-line agent: the adapter knows no other. Its diagnostic is the account state itself, and its
- * questions and answers have the public shape already.
+/** A made-up command-line agent: the adapter knows no other. Its questions and
+ * answers have the public shape already.
  */
 export const scripted: PaseoAgent = {
   id: brandString<AgentId>('scripted'), provider: 'scripted', label: 'Scripted', planningModeId: 'plan', suppliers: [],
@@ -36,7 +34,6 @@ export const scripted: PaseoAgent = {
   wideningIn: ({ input }) => input?.widening ?? {},
   callIn: ({ metadata }) => (typeof metadata?.toolUseId === 'string' ? metadata.toolUseId : undefined),
   searchScopeIn: ({ input }) => input?.scope as SearchScope | undefined,
-  loginOf: diagnostic => (diagnostic === 'authenticated' || diagnostic === 'signed-out' ? diagnostic : 'unknown'),
   turnFailureCode: ({ code, isOwnAccount }) => {
     if (code === 'used-up') return 'usage-limit'
     if (code !== 'refused') return 'turn-failed'
@@ -115,7 +112,6 @@ export function fakePaseo() {
     loaded: undefined as ProviderSnapshot[] | undefined,
     installation: { inspection: { status: 'installed', version: '2.1.326' } } as Installation,
     inspectionError: null as string | null,
-    diagnostic: 'authenticated',
     acknowledged: true,
     queue: { items: [] as readonly QueuedItem[], held: false },
     controls: [] as Controls,
@@ -171,7 +167,6 @@ export function fakePaseo() {
     inspectProviderInstallation: vi.fn(async (provider: string, _options: { refresh: true }) => ({
       provider, installation: state.installation, error: state.inspectionError,
     })),
-    getProviderDiagnostic: vi.fn(async () => ({ diagnostic: state.diagnostic })),
     // Like the official client: the signal releases the interest, and releasing twice releases once.
     observeEvents: vi.fn((_events: ObservedEvent[], options: { signal: AbortSignal }) => {
       let releasing: Promise<void> | undefined
@@ -432,14 +427,4 @@ export async function next<T>(iterator: AsyncIterator<T>): Promise<T> {
   const result = await iterator.next()
   if (result.done) throw new Error('stream ended')
   return result.value
-}
-
-/** Forgets the account's read as an explicit refresh on a live connection does, without taking a lease from the run.
- * @param account Account under test.
- * @param generation Connection generation whose read is forgotten; the first lease a run hands out is on 1.
- */
-export function forgetAccount(account: PaseoAccount, generation = 1): void {
-  const { client } = fakePaseo()
-  const { signal } = new AbortController()
-  account.forget(new Guard({ generation, connectedAt: 0, client, lost: signal, release: () => {} }, signal))
 }

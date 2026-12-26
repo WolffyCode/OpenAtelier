@@ -29,7 +29,7 @@ export interface Facts {
   isStarting: boolean
   canSwitch: boolean
   /** Where the next message takes the conversation, as far as that is settled. */
-  move?: Pick<Handover, 'phase' | 'waiting' | 'signIn' | 'reason'> & { readonly to: Choice }
+  move?: Pick<Handover, 'phase' | 'waiting' | 'reason'> & { readonly to: Choice }
   /** How much the agent left running. */
   tasks?: number
   /** What else the agent lets the user set. */
@@ -43,8 +43,6 @@ export interface Source extends Pick<Conversation, 'configure'> {
   /** What keeps the conversation from being talked in, as far as that is known now. */
   findHold(): Finding
   refresh(): Promise<void>
-  /** Has the connections something is wrong with looked at again; what is found arrives through {@link read}. */
-  recheck?(): void
   setDraft(text: string, instance: string): void
   /** Gives one of the switches another value; the change arrives through {@link read}. */
   setSwitch?(id: string, value: SwitchChange): Promise<void>
@@ -162,12 +160,12 @@ export class ComposerSession {
   }
 
   private handoverOf(
-    { to, phase, waiting, signIn, reason }: NonNullable<Facts['move']>, browse: Browse, { draft, attachments }: Facts,
+    { to, phase, waiting, reason }: NonNullable<Facts['move']>, browse: Browse, { draft, attachments }: Facts,
   ): Handover {
     return {
       ...handoverNote(browse, to), phase, from: resolvePath(browse.clis, browse.current).cli?.label ?? '',
       canTakeBack: draft.trim() === '' && !attachments, ...waiting === undefined ? {} : { waiting },
-      ...signIn === undefined ? {} : { signIn }, ...reason === undefined ? {} : { reason },
+      ...reason === undefined ? {} : { reason },
     }
   }
 
@@ -199,8 +197,7 @@ export class ComposerSession {
     if (selectsMode) this.modeChosen = true
     this.error = null
     if (isHandover(browse, choice)) {
-      const isSignedOut = resolvePath(browse.clis, choice).supplier?.trouble === 'signed-out'
-      if (!isSignedOut && choice.modeId !== undefined) this.source.plan?.(choice)
+      if (choice.modeId !== undefined) this.source.plan?.(choice)
       return
     }
     if (base.handover !== null) this.source.plan?.(undefined)

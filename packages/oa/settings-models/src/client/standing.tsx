@@ -1,6 +1,5 @@
 /** How a CLI and a model's levels are put into words, and what can be done with a whole CLI. @module */
 import { useCallback } from 'react'
-import { OWN_ACCOUNT } from '../rules.ts'
 import type { CliKind, CliSettings, ProviderModel, ProviderSettings } from '../types.ts'
 import { strengthRuns } from './form.ts'
 import type { ModelsModel, ShownCli } from './models-model.ts'
@@ -26,22 +25,17 @@ export function CliActions({ cli: { id, name, standing }, model, t, isOnItsPage 
 
 /** How a CLI does: what its state is called, how much that matters, and what can be done about it. */
 export interface Standing {
-  readonly word: 'off' | 'ready' | 'checking' | 'signedOut' | 'notInstalled' | 'broken'
+  readonly word: 'off' | 'ready' | 'checking' | 'notInstalled' | 'broken'
   readonly tone: 'good' | 'plain' | 'warn' | 'bad'
 }
 
-const READY: Standing = { word: 'ready', tone: 'good' }
-
 /** @param cli - a CLI. @returns whether it can be used, as far as that is known. */
 export function standingOf({ settings, agent }: ShownCli): Standing {
-  const { providers, standing } = settings
-  if (standing === 'off') return { word: 'off', tone: 'plain' }
+  if (settings.standing === 'off') return { word: 'off', tone: 'plain' }
   if (agent === undefined || agent.availability === 'loading') return { word: 'checking', tone: 'plain' }
   if (agent.availability === 'not-installed') return { word: 'notInstalled', tone: 'warn' }
   if (agent.availability !== 'ready') return { word: 'broken', tone: 'bad' }
-  // Its own sign-in matters only to who uses it: the other providers run on their keys.
-  const usesOwn = providers.length === 1 || providers.some(({ id, isOn }) => id === OWN_ACCOUNT && isOn)
-  return agent.login === 'signed-out' && usesOwn ? { word: 'signedOut', tone: 'warn' } : READY
+  return { word: 'ready', tone: 'good' }
 }
 
 /** Draw the state of a CLI. */

@@ -1,13 +1,11 @@
 /** Discovery against a structural daemon that answers in the released daemon's shapes and orders. */
 import assert from 'node:assert/strict'
-import { onTestFinished, test, vi } from 'vitest'
+import { test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentReport, ReportFrame } from '@openatelier/agent-contracts/host'
 import type { CatalogQuery, HostId, SupplierId } from '@openatelier/agent-contracts/public'
-import { PaseoAccount } from '../src/account.ts'
 import { PaseoCatalog } from '../src/catalog.ts'
 import { ProviderFailure } from '../src/failure.ts'
-import { Guard } from '../src/leases.ts'
 import { snapshotKey } from '../src/snapshot-watch.ts'
 import { imageLimits } from '../src/message.ts'
 import { fakePaseo, fakeRuntime, hostId, next, providerSnapshot, scripted } from './fake-paseo.ts'
@@ -22,7 +20,6 @@ const cwd = '/work/project'
 const query = { hostId, cwd }
 const globalKey = snapshotKey(undefined)
 const directoryKey = snapshotKey(cwd)
-const signedOut = 'signed-out'
 
 function entryOf(frame: ReportFrame): AgentReport {
   if (frame.kind === 'baseline') return frame.entries[0]!
@@ -52,8 +49,21 @@ function setup(prepare: (paseo: ReturnType<typeof fakePaseo>) => void = () => {}
   prepare(paseo)
   const doubles = fakeRuntime(paseo.client)
   const report = vi.fn()
-  const account = new PaseoAccount(doubles.runtime, scripted, report)
-  return { ...paseo, ...doubles, report, account, catalog: new PaseoCatalog(doubles.runtime, scripted, account, report) }
+  return { ...paseo, ...doubles, report, catalog: new PaseoCatalog(doubles.runtime, scripted, report) }
+}
+
+/** Holds the next inspection back.
+ * @returns What answers it.
+ */
+function heldInspection(calls: ReturnType<typeof fakePaseo>['calls']) {
+  const { promise, resolve, reject } = Promise.withResolvers<Awaited<ReturnType<typeof calls.inspectProviderInstallation>>>()
+  calls.inspectProviderInstallation.mockReturnValueOnce(promise)
+  return {
+    resolve: (version = '2.1.326') => {
+      resolve({ provider: 'scripted', installation: { inspection: { status: 'installed', version } }, error: null })
+    },
+    reject,
+  }
 }
 
 /** @returns The stream, its first frame and the doubles behind it. */
@@ -77,20 +87,15 @@ function phases(probes: [string, number, 'start' | 'finish'][]) {
 // Told also while the command is missing, so that it can be said what the agent takes.
 const inputs = { prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: {}, plugins: [] }
 
-test('a ready, signed-in agent offers selectable models and modes, of which planning is none', async () => {
+test('a ready agent offers selectable models and modes, of which planning is none', async () => {
   const { stream, first, calls } = await follow()
   assert.equal(first.kind, 'baseline')
   assert.deepEqual(entryOf(first), {
-    hostId, id: scripted.id, availability: 'loading', login: 'checking',
+    hostId, id: scripted.id, availability: 'loading',
     suppliers: [], modes: [], defaults: { isSupplierSet: false }, inputs, capabilities: [],
   })
-  const installed = entryOf(await next(stream))
-  assert.equal(installed.availability, 'ready')
-  assert.equal(installed.login, 'checking')
-  assert.deepEqual(installed.capabilities, [])
-  const signedIn = entryOf(await next(stream))
-  assert.deepEqual(signedIn, {
-    hostId, id: scripted.id, availability: 'ready', version: '2.1.326', login: 'authenticated',
+  assert.deepEqual(entryOf(await next(stream)), {
+    hostId, id: scripted.id, availability: 'ready', version: '2.1.326',
     suppliers: [{
       id: 'official', label: 'Scripted', official: true, status: 'ready', defaultModelId: 'opus',
       models: [{ id: 'opus', label: 'Opus', description: '', strengths: [] }, { id: 'sonnet', label: 'Sonnet', description: 'Fast', strengths: [] }],
@@ -108,21 +113,18 @@ test('a ready, signed-in agent offers selectable models and modes, of which plan
 
 test('an allowed default mode is offered as the default', async () => {
   const { stream } = await follow(({ state }) => { state.entries = [providerSnapshot({ defaultModeId: 'default' })] })
-  await next(stream)
   assert.deepEqual(entryOf(await next(stream)).defaults, { supplierId: 'official', isSupplierSet: false, modeId: 'default' })
 })
 
-test('a missing command is not-installed and never asks for the account', async () => {
-  const { stream, calls } = await follow(({ state }) => { state.installation = { inspection: { status: 'not_installed' } } })
+test('a missing command is not-installed and offers nothing', async () => {
+  const { stream } = await follow(({ state }) => { state.installation = { inspection: { status: 'not_installed' } } })
   const missing = entryOf(await next(stream))
-  assert.deepEqual([missing.availability, missing.login, missing.capabilities], ['not-installed', 'not-applicable', []])
-  assert.equal(calls.getProviderDiagnostic.mock.calls.length, 0)
+  assert.deepEqual([missing.availability, missing.capabilities], ['not-installed', []])
 })
 
 test('a failed inspection is an error, distinct from a missing command', async () => {
-  const { stream, calls, report } = await follow(({ state }) => { state.inspectionError = 'timed out' })
+  const { stream, report } = await follow(({ state }) => { state.inspectionError = 'timed out' })
   assert.equal(entryOf(await next(stream)).availability, 'error')
-  assert.equal(calls.getProviderDiagnostic.mock.calls.length, 0)
   assert.equal(report.mock.calls.length, 0)
 })
 
@@ -149,28 +151,8 @@ for (const [label, patch] of [['disabled', { enabled: false }], ['absent', undef
   })
 }
 
-for (const login of ['authenticated', 'signed-out', 'unknown'] as const) {
-  test(`an account read as ${login} is shown so and withholds nothing`, async () => {
-    const { stream } = await follow(({ state }) => { state.diagnostic = login })
-    await next(stream)
-    const entry = entryOf(await next(stream))
-    assert.equal(entry.login, login)
-    assert.deepEqual(entry.capabilities, ['create', 'fork', 'carry-in', ...onceCreated])
-  })
-}
-
-test('a failed diagnostic is unknown, goes to the Host and still ends its probe', async () => {
-  const failure = new Error('diagnostic timed out')
-  const { stream, report, probes } = await follow(({ calls }) => { calls.getProviderDiagnostic.mockRejectedValueOnce(failure) })
-  await next(stream)
-  assert.equal(entryOf(await next(stream)).login, 'unknown')
-  assert.deepEqual(report.mock.calls, [[failure]])
-  assert.deepEqual(phases(probes).slice(-2), [['diagnostic', 'start'], ['diagnostic', 'finish']])
-})
-
 test('a wrapper without a reported version is still installed', async () => {
   const { stream } = await follow(({ state }) => { state.installation = { inspection: { status: 'installed' } } })
-  await next(stream)
   assert.equal('version' in entryOf(await next(stream)), false)
 })
 
@@ -196,13 +178,12 @@ test('loading is recorded when it arrives, before the reader takes a frame, for 
   push([providerSnapshot()])
   assert.deepEqual(phases(probes).slice(2), [['directory', 'finish'], ['global', 'finish']])
   assert.ok(probes.every(([, recorded]) => recorded === generation))
-  const failed = await until(stream, entry => entry.availability === 'error' && entry.login === 'authenticated')
+  const failed = await until(stream, entry => entry.availability === 'error')
   assert.deepEqual(failed.capabilities, [])
 })
 
 test('a global change alone records its probe without a new frame', async () => {
   const { stream, push, probes } = await follow()
-  await next(stream)
   await next(stream)
   probes.length = 0
   push([providerSnapshot({ status: 'loading' })])
@@ -232,8 +213,7 @@ test('an update older than the first read never replaces it, and a newer one doe
       return { entries: [providerSnapshot()], generatedAt: now() }
     })
   })
-  await next(older.stream)
-  assert.equal(entryOf(await next(older.stream)).login, 'authenticated')
+  assert.equal(entryOf(await next(older.stream)).availability, 'ready')
   assert.deepEqual(phases(older.probes).slice(0, 3), [['global', 'finish'], ['directory', 'start'], ['directory', 'finish']])
   const newer = await follow(({ calls, push, now }) => {
     calls.getProvidersSnapshot.mockImplementation(async (options) => {
@@ -244,21 +224,6 @@ test('an update older than the first read never replaces it, and a newer one doe
   })
   assert.equal(entryOf(newer.first).availability, 'loading')
   assert.deepEqual(phases(newer.probes), [['global', 'finish'], ['directory', 'start']])
-})
-
-test('the account read is protected as a probe until the daemon answers, whether or not the reader takes it', async () => {
-  const { stream, calls, probes } = await follow()
-  const { promise, resolve } = Promise.withResolvers<{ diagnostic: string }>()
-  calls.getProviderDiagnostic.mockReturnValueOnce(promise)
-  await next(stream)
-  const reading = next(stream)
-  await settle()
-  assert.deepEqual(phases(probes).slice(-1), [['diagnostic', 'start']])
-  resolve({ diagnostic: signedOut })
-  assert.equal(entryOf(await reading).login, 'signed-out')
-  assert.deepEqual(phases(probes).slice(-2), [['diagnostic', 'start'], ['diagnostic', 'finish']])
-  const [start, finish] = probes.slice(-2)
-  assert.equal(start![0], finish![0])
 })
 
 test('a reader that leaves during a probe keeps watching until it ends, then lets go', async () => {
@@ -317,12 +282,11 @@ test('a reader parked on a frame that leaves releases everything without asking 
 test('a lost lease reports the agent unreachable, then a new lease resumes with upserts', async () => {
   const { stream, leases, listeners, released, acquire } = await follow()
   await next(stream)
-  await next(stream)
   leases[0]!.lost.abort()
   const lost = await next(stream)
   assert.equal(lost.kind, 'upsert')
   assert.deepEqual(entryOf(lost), {
-    hostId, id: scripted.id, availability: 'unreachable', login: 'unknown',
+    hostId, id: scripted.id, availability: 'unreachable',
     suppliers: [], modes: [], defaults: { isSupplierSet: false }, inputs, capabilities: [],
   })
   assert.equal(leases[0]!.released, 1)
@@ -333,35 +297,30 @@ test('a lost lease reports the agent unreachable, then a new lease resumes with 
   assert.equal(acquire.mock.calls.length, 2)
 })
 
-test('a lease lost after the installation frame asks the old connection nothing more', async () => {
+test('a lease lost before the check starts asks the old connection nothing more', async () => {
   const { stream, leases, calls } = await follow()
-  await next(stream)
   leases[0]!.lost.abort()
   assert.equal(entryOf(await next(stream)).availability, 'unreachable')
-  assert.equal(calls.getProviderDiagnostic.mock.calls.length, 0)
+  assert.equal(calls.inspectProviderInstallation.mock.calls.length, 0)
 })
 
-test('an account read that succeeds after its connection was lost is never published', async () => {
+test('an inspection that succeeds after its connection was lost is never published', async () => {
   const { stream, leases, calls } = await follow()
-  const { promise, resolve } = Promise.withResolvers<{ diagnostic: string }>()
-  calls.getProviderDiagnostic.mockReturnValueOnce(promise)
-  await next(stream)
+  const answer = heldInspection(calls)
   const pending = next(stream)
   await settle()
   leases[0]!.lost.abort()
-  resolve({ diagnostic: 'authenticated' })
+  answer.resolve()
   assert.equal(entryOf(await pending).availability, 'unreachable')
 })
 
 test('a request that fails because its connection was lost is not reported', async () => {
   const { stream, leases, calls, report } = await follow()
-  const { promise, reject } = Promise.withResolvers<{ diagnostic: string }>()
-  calls.getProviderDiagnostic.mockReturnValueOnce(promise)
-  await next(stream)
+  const answer = heldInspection(calls)
   const pending = next(stream)
   await settle()
   leases[0]!.lost.abort()
-  reject(new Error('connection closed'))
+  answer.reject(new Error('connection closed'))
   assert.equal(entryOf(await pending).availability, 'unreachable')
   assert.equal(report.mock.calls.length, 0)
 })
@@ -496,7 +455,6 @@ test('an interest that cannot be released goes to the Host', async () => {
 test('the global catalog asks for no directory and follows only global updates', async () => {
   const { stream, push, calls, probes } = await follow(() => {}, { hostId })
   await next(stream)
-  await next(stream)
   push([providerSnapshot({ status: 'loading' })], cwd)
   push([providerSnapshot({ status: 'loading' })])
   assert.equal(entryOf(await next(stream)).availability, 'loading')
@@ -506,7 +464,7 @@ test('the global catalog asks for no directory and follows only global updates',
 
 test('a wake without a visible change publishes no frame', async () => {
   const { stream, push, listeners } = await follow()
-  await until(stream, entry => entry.login === 'authenticated')
+  await until(stream, entry => entry.availability === 'ready')
   const waiting = next(stream)
   await settle()
   push([providerSnapshot()], cwd)
@@ -520,7 +478,7 @@ test('a snapshot without models, modes or a default offers none', async () => {
   const { stream } = await follow(({ state }) => {
     state.entries = [providerSnapshot({ models: undefined, modes: undefined, defaultModeId: null })]
   })
-  const entry = await until(stream, candidate => candidate.login === 'authenticated')
+  const entry = await until(stream, candidate => candidate.availability === 'ready')
   assert.deepEqual([entry.suppliers, entry.modes, entry.defaults, entry.capabilities], [[], [], { isSupplierSet: false }, onceCreated])
 })
 
@@ -536,13 +494,13 @@ test('a listener that cannot be added releases the lease and leaves nothing behi
 })
 
 test('an explicit refresh is protected from its start until the daemon answers, under a key no catalog reuses', async () => {
-  const { catalog, calls, probes, leases, runtime, report, account } = setup()
+  const { catalog, calls, probes, leases, runtime, report } = setup()
   calls.refreshProvidersSnapshot.mockImplementationOnce(async () => {
     assert.deepEqual(phases(probes), [['refresh', 'start']])
     return { acknowledged: true }
   })
   await catalog.refresh(query, new AbortController().signal)
-  await new PaseoCatalog(runtime, scripted, account, report).refresh({ hostId }, new AbortController().signal)
+  await new PaseoCatalog(runtime, scripted, report).refresh({ hostId }, new AbortController().signal)
   assert.deepEqual(calls.refreshProvidersSnapshot.mock.calls, [[{ providers: ['scripted'], cwd }], [{ providers: ['scripted'] }]])
   assert.deepEqual(phases(probes), [['refresh', 'start'], ['refresh', 'finish'], ['refresh', 'start'], ['refresh', 'finish']])
   assert.equal(probes[0]![0], probes[1]![0])
@@ -578,29 +536,28 @@ test('refreshing a disabled source probes nothing, and a cancelled refresh never
   assert.deepEqual(leases.map(lease => lease.released), [1, 1, 1])
 })
 
-test('an explicit refresh checks the command and account again for live views of that Host and directory only', async () => {
+test('an explicit refresh checks the command again for live views of that Host and directory only', async () => {
   const { stream, catalog, state, calls, push } = await follow()
-  await next(stream)
-  assert.equal(entryOf(await next(stream)).login, 'authenticated')
-  state.diagnostic = signedOut
+  assert.equal(entryOf(await next(stream)).version, '2.1.326')
+  state.installation = { inspection: { status: 'installed', version: '2.1.327' } }
   await catalog.refresh({ hostId, cwd: '/work/other' }, new AbortController().signal)
   await catalog.refresh({ hostId: brandString<HostId>('host-2'), cwd }, new AbortController().signal)
   push([providerSnapshot({ status: 'error' })], cwd)
-  assert.equal(entryOf(await next(stream)).login, 'authenticated')
+  assert.equal(entryOf(await next(stream)).version, '2.1.326')
   assert.equal(calls.inspectProviderInstallation.mock.calls.length, 1)
   push([providerSnapshot()], cwd)
   await next(stream)
   await catalog.refresh(query, new AbortController().signal)
   const frames: AgentReport[] = []
-  for (let index = 0; index < 3; index++) frames.push(entryOf(await next(stream)))
-  assert.deepEqual(frames.map(entry => [entry.availability, entry.login]), [['loading', 'checking'], ['ready', 'checking'], ['ready', 'signed-out']])
-  assert.deepEqual(frames.map(entry => entry.capabilities.includes('create')), [false, false, true])
+  for (let index = 0; index < 2; index++) frames.push(entryOf(await next(stream)))
+  assert.deepEqual(frames.map(entry => [entry.availability, entry.version]), [['loading', undefined], ['ready', '2.1.327']])
+  assert.deepEqual(frames.map(entry => entry.capabilities.includes('create')), [false, true])
   assert.equal(calls.inspectProviderInstallation.mock.calls.length, 2)
 })
 
 test('a refresh for another Host, or begun on an earlier connection, leaves the view as it is', async () => {
   const { stream, catalog, calls, leases, push } = await follow()
-  await until(stream, entry => entry.login === 'authenticated')
+  await until(stream, entry => entry.availability === 'ready')
   await catalog.refresh({ hostId: brandString<HostId>('host-2'), cwd }, new AbortController().signal)
   const answered = Promise.withResolvers<{ acknowledged: boolean }>()
   calls.refreshProvidersSnapshot.mockReturnValueOnce(answered.promise)
@@ -608,7 +565,7 @@ test('a refresh for another Host, or begun on an earlier connection, leaves the 
   await settle()
   leases[0]!.lost.abort()
   await until(stream, entry => entry.availability === 'unreachable')
-  await until(stream, entry => entry.login === 'authenticated')
+  await until(stream, entry => entry.availability === 'ready')
   answered.resolve({ acknowledged: true })
   // The connection it began on is gone, so it asks no view on the new one to check again.
   await assert.rejects(earlier, (error: unknown) => error instanceof ProviderFailure && error.code === 'offline')
@@ -625,40 +582,34 @@ test('installing the command and enabling the source are both noticed without re
   state.installation = { inspection: { status: 'installed', version: '2.1.327' } }
   await catalog.refresh(query, new AbortController().signal)
   await next(stream)
-  await next(stream)
   assert.equal(entryOf(await next(stream)).version, '2.1.327')
   push([providerSnapshot({ enabled: false })], cwd)
   assert.equal(entryOf(await next(stream)).availability, 'disabled')
-  state.diagnostic = signedOut
+  state.installation = { inspection: { status: 'installed', version: '2.1.328' } }
   push([providerSnapshot({ enabled: false, status: 'loading' })], cwd)
   push([providerSnapshot()], cwd)
   await next(stream)
-  await next(stream)
-  assert.equal(entryOf(await next(stream)).login, 'signed-out')
+  assert.equal(entryOf(await next(stream)).version, '2.1.328')
   assert.equal(calls.inspectProviderInstallation.mock.calls.length, 3)
 })
 
 test('a check overtaken by a refresh or a disabled source is never published', async () => {
   const { stream, catalog, calls, push } = await follow()
-  const first = Promise.withResolvers<{ diagnostic: string }>()
-  calls.getProviderDiagnostic.mockReturnValueOnce(first.promise)
-  await next(stream)
+  const first = heldInspection(calls)
   const pending = next(stream)
   await settle()
   await catalog.refresh(query, new AbortController().signal)
-  first.resolve({ diagnostic: signedOut })
-  assert.deepEqual([entryOf(await pending).availability, entryOf(await next(stream)).login], ['loading', 'checking'])
-  assert.equal(entryOf(await next(stream)).login, 'authenticated')
-  const second = Promise.withResolvers<{ diagnostic: string }>()
-  calls.getProviderDiagnostic.mockReturnValueOnce(second.promise)
+  first.resolve('2.1.0')
+  // What the overtaken check found is left out: the next frame is of the check that took its place.
+  assert.equal(entryOf(await pending).version, '2.1.326')
+  const second = heldInspection(calls)
   await catalog.refresh(query, new AbortController().signal)
-  assert.equal(entryOf(await next(stream)).login, 'checking')
-  assert.equal(entryOf(await next(stream)).availability, 'ready')
+  assert.equal(entryOf(await next(stream)).availability, 'loading')
   const reading = next(stream)
   await settle()
   push([providerSnapshot({ enabled: false })], cwd)
-  second.resolve({ diagnostic: 'authenticated' })
-  assert.deepEqual(entryOf(await reading).availability, 'disabled')
+  second.resolve('2.1.0')
+  assert.equal(entryOf(await reading).availability, 'disabled')
 })
 
 test('a refresh whose connection is lost before it starts never asks for it', async () => {
@@ -702,16 +653,11 @@ test('a reader that leaves while parked on a frame leaves the live views at once
   assert.equal((await stream.next()).done, true)
 })
 
-test('a source disabled between the steps of a check starts no further command', async () => {
-  const early = await follow()
-  early.push([providerSnapshot({ enabled: false })], cwd)
-  assert.equal(entryOf(await next(early.stream)).availability, 'disabled')
-  assert.equal(early.calls.inspectProviderInstallation.mock.calls.length, 0)
-  const late = await follow()
-  assert.equal(entryOf(await next(late.stream)).login, 'checking')
-  late.push([providerSnapshot({ enabled: false })], cwd)
-  assert.equal(entryOf(await next(late.stream)).availability, 'disabled')
-  assert.equal(late.calls.getProviderDiagnostic.mock.calls.length, 0)
+test('a source disabled before its check starts is not checked', async () => {
+  const { stream, push, calls } = await follow()
+  push([providerSnapshot({ enabled: false })], cwd)
+  assert.equal(entryOf(await next(stream)).availability, 'disabled')
+  assert.equal(calls.inspectProviderInstallation.mock.calls.length, 0)
 })
 
 test('an inspection that fails because its connection was lost is not reported', async () => {
@@ -724,40 +670,6 @@ test('an inspection that fails because its connection was lost is not reported',
   assert.equal(report.mock.calls.length, 0)
 })
 
-test('an account read for one directory updates every live view on the connection, and leaving drops the listener', async () => {
-  const { catalog, state, account, stream, controller } = await follow()
-  const other = catalog.follow({ hostId, cwd: '/work/other' }, new AbortController().signal)
-  await until(stream, entry => entry.login === 'authenticated')
-  await until(other, entry => entry.login === 'authenticated')
-  state.diagnostic = signedOut
-  await catalog.refresh(query, new AbortController().signal)
-  await until(stream, entry => entry.login === 'signed-out')
-  // The other directory was not refreshed and runs no check of its own, yet it shows the same account.
-  assert.equal((await until(other, entry => entry.login === 'signed-out')).availability, 'ready')
-  const listeners = account['listeners']
-  assert.equal(listeners.size, 2)
-  controller.abort()
-  assert.equal(listeners.size, 1)
-})
-
-test('a view that resumes after its connection was replaced makes the newer connection read nothing again', async () => {
-  const { stream, state, push, calls, account, acquire, leases, first } = await follow(({ state }) => {
-    state.entries = [providerSnapshot({ enabled: false })]
-  })
-  assert.equal(entryOf(first).availability, 'disabled')
-  // Enabled again, the source owes a check that starts the account over; the view parks on its loading frame.
-  push([providerSnapshot()], cwd)
-  assert.equal(entryOf(await next(stream)).availability, 'loading')
-  leases[0]!.lost.abort()
-  const signal = new AbortController().signal
-  const newer = new Guard(await acquire(signal), signal)
-  state.diagnostic = signedOut
-  assert.equal(await account.login(newer), 'signed-out')
-  assert.equal(entryOf(await next(stream)).availability, 'unreachable')
-  assert.equal(await account.login(newer), 'signed-out')
-  assert.equal(calls.getProviderDiagnostic.mock.calls.length, 1)
-})
-
 test('no command of a connection is started to describe it, by however many readers and refreshes', async () => {
   const paseo = fakePaseo()
   const { runtime } = fakeRuntime(paseo.client)
@@ -765,55 +677,16 @@ test('no command of a connection is started to describe it, by however many read
   const environment = vi.fn(() => Promise.resolve({}))
   const supplier = { id: brandString<SupplierId>('work'), label: 'Work', models: [], environment, refusalIn, command: ['/nowhere/launch'] as const }
   const agent = { ...scripted, suppliers: [supplier] }
-  const catalog = new PaseoCatalog(runtime, agent, new PaseoAccount(runtime, agent, vi.fn()), vi.fn())
+  const catalog = new PaseoCatalog(runtime, agent, vi.fn())
   const controller = new AbortController()
   const workOf = (entry: AgentReport) => entry.suppliers.find(({ id }) => id === supplier.id)
   for (const target of [query, { hostId }]) {
     // It is taken to work: nothing found out before holds a message back.
-    const entry = await until(catalog.follow(target, controller.signal), ({ login }) => login !== 'checking' && login !== 'not-applicable')
+    const entry = await until(catalog.follow(target, controller.signal), ({ availability }) => availability === 'ready')
     assert.deepEqual([workOf(entry)?.status, workOf(entry)?.problem], ['ready', undefined])
   }
   await catalog.refresh(query, controller.signal)
-  catalog.recheck()
   // Nor is it asked what would take a look at the command.
   assert.equal(refusalIn.mock.calls.length, 0)
-  controller.abort()
-})
-
-test('a question about the account that hangs is over in time, and its late answer is shown', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  onTestFinished(() => { vi.useRealTimers() })
-  const held = Promise.withResolvers<{ diagnostic: string }>()
-  const { stream } = await follow(({ calls }) => { calls.getProviderDiagnostic.mockReturnValueOnce(held.promise) })
-  assert.equal(entryOf(await next(stream)).login, 'checking')
-  const coming = next(stream)
-  await settle()
-  vi.advanceTimersByTime(10_000)
-  const unsure = entryOf(await coming)
-  assert.deepEqual([unsure.login, unsure.suppliers[0]?.problem, unsure.capabilities.includes('create')], ['unknown', undefined, true])
-  held.resolve({ diagnostic: signedOut })
-  assert.equal(entryOf(await next(stream)).suppliers[0]?.problem, signedOut)
-})
-
-const workId = brandString<SupplierId>('work')
-
-test('a missing sign-in is not told where the agent may run without one, and is elsewhere', async () => {
-  const paseo = fakePaseo()
-  paseo.state.diagnostic = signedOut
-  const { runtime } = fakeRuntime(paseo.client)
-  const supplier = {
-    id: workId, label: 'Work', models: [], environment: () => Promise.resolve({}), command: ['/bin/work'] as const,
-  }
-  const mayRunSignedOut = (directory: string | undefined) => Promise.resolve(directory === cwd)
-  const agent = { ...scripted, suppliers: [supplier], mayRunSignedOut }
-  const catalog = new PaseoCatalog(runtime, agent, new PaseoAccount(runtime, agent, vi.fn()), vi.fn())
-  const controller = new AbortController()
-  const seen = async (target: CatalogQuery) => {
-    const view = catalog.follow(target, controller.signal)
-    const { login, suppliers } = await until(view, ({ login: found }) => found !== 'checking' && found !== 'not-applicable')
-    return [login, ...suppliers.map(({ problem }) => problem)]
-  }
-  assert.deepEqual(await seen({ hostId }), [signedOut, signedOut, undefined])
-  assert.deepEqual(await seen(query), ['unknown', undefined, undefined])
   controller.abort()
 })

@@ -30,7 +30,6 @@ import { PlannedMoves } from './directory/moves.ts'
 import { AgentQueue, inboxOf, whenBusyOf } from './directory/queue.ts'
 import { AgentReading } from './directory/reading.ts'
 import { AgentStates } from './directory/states.ts'
-import { isSignedOut } from './directory/signed-out.ts'
 import { explained, type Translate } from './errors.ts'
 import { AgentTasks, isTaskSession } from './tasks/tasks.ts'
 import type { AgentChoice } from './service.ts'
@@ -39,7 +38,7 @@ import { AgentChanges } from './transcript/turn-changes.ts'
 import { messageContent } from './transcript/message.ts'
 import { interleaved, Signals } from './transcript/signals.ts'
 import {
-  earlierTurns, FIRST_WINDOW, RowTranscript, seatBefore, type AnsweredTurn, type TranscriptChange, type TranscriptContext,
+  earlierTurns, FIRST_WINDOW, RowTranscript, seatBefore, type TranscriptChange, type TranscriptContext,
   type TranscriptStart,
 } from './transcript/transcript.ts'
 
@@ -138,8 +137,6 @@ export class AgentSessions implements SessionSource {
   readonly deliveries: AgentDeliveries
   /** What holds now for each followed conversation. */
   readonly states: AgentStates
-  /** The newest answered turn of each followed conversation, unless its sign-in or key was refused since. */
-  readonly answered = createSnapshotStore<ReadonlyMap<SessionId, AnsweredTurn>>(new Map())
   /** What turns used, by the reply that closed each. */
   readonly usages = createSnapshotStore<ReadonlyMap<string, TurnUsage>>(new Map())
   /** Who answered each turn of the open conversations, by its number. */
@@ -164,22 +161,16 @@ export class AgentSessions implements SessionSource {
    * @param publishPending - receives the open requests of each followed conversation.
    * @param translate - copy of this package.
    * @param agentOf - an agent of the catalog, undefined for one it does not list.
-   * @param seenFrom - tells of an agent what holds where a conversation works.
    */
   constructor(
     private readonly ctx: Context, private readonly hostId: HostId, private readonly publishPending: PendingSink,
     private readonly translate: Translate, private readonly agentOf: (agent: AgentId) => AgentEntry | undefined,
-    private readonly seenFrom: (session: SessionId, agent: AgentEntry) => AgentEntry,
   ) {
     const refOf = (id: SessionId): SessionRef => this.refOf(id)
     this.deliveries = new AgentDeliveries(ctx, refOf, translate)
     this.states = new AgentStates(ctx, refOf, translate)
     this.moves = new PlannedMoves({
       entryOf: id => this.entries.getSnapshot().get(id), states: () => this.states.current.getSnapshot(),
-      isSignedOut: (id, { agentId, supplierId }) => {
-        const agent = this.agentOf(agentId)
-        return agent !== undefined && isSignedOut(this.seenFrom(id, agent), supplierId)
-      },
     })
     this.moves.current.subscribe(() => { this.tellMoves() })
     this.reading = new AgentReading(ctx, refOf)
@@ -386,8 +377,6 @@ export class AgentSessions implements SessionSource {
       const attachments = content.flatMap(part => part.type === 'image' ? [{ type: part.type, data: part.data, mimeType: part.mediaType }] : [])
       const entry = this.entries.getSnapshot().get(sessionId)
       const to = this.moves.leave(sessionId)
-      // The composer says why, with what can be done about it.
-      if (to === 'failed') return SAID_ELSEWHERE
       const taker = to?.agentId ?? entry?.agentId
       const inputs = taker === undefined ? undefined : this.inputsOf(taker)
       const images = attachments.map(({ data, mimeType }) => ({ mediaType: mimeType, bytes: bytesOf(data) }))
@@ -570,7 +559,7 @@ export class AgentSessions implements SessionSource {
   private contextOf(sessionId: SessionId): TranscriptContext {
     const entry = this.entries.getSnapshot().get(sessionId)
     // The next message starts these agents anew, which ends more than the user would expect of it.
-    const thenSend = (key: 'turn.keyRefused' | 'turn.usageLimit') =>
+    const thenSend = (key: 'turn.accountRefused' | 'turn.keyRefused' | 'turn.usageLimit') =>
       this.translate('turn.thenSend', { said: this.translate(key) })
     return {
       model: { provider: entry?.supplierId ?? entry?.agentId ?? '', model: entry?.modelId ?? '' },
@@ -597,8 +586,7 @@ export class AgentSessions implements SessionSource {
         truncated: this.translate('tool.truncated'), denied: this.translate('tool.denied'), stopped: this.translate('tool.stopped'),
       },
       failures: {
-        // What is missing is said in the composer's place, or by the button beside this.
-        'login-required': this.translate('turn.kept'), 'key-refused': thenSend('turn.keyRefused'),
+        'login-required': thenSend('turn.accountRefused'), 'key-refused': thenSend('turn.keyRefused'),
         'rate-limited': this.translate('turn.rateLimited'), 'usage-limit': thenSend('turn.usageLimit'), 'service-error': this.translate('turn.serviceError'),
         'context-full': this.translate('turn.contextFull'), timeout: this.translate('turn.timeout'), disconnected: this.translate('turn.disconnected'),
         // The row says already that the turn failed, and nothing more is known but the original words.
@@ -747,7 +735,6 @@ export class AgentSessions implements SessionSource {
             this.publishPending(sessionId, ref, frame.page.pending)
             this.takeState(sessionId, () => { this.states.set(sessionId, frame.page.state) })
             this.takePlan(sessionId, rows)
-            this.takeAnswered(sessionId, transcript.answeredTurn)
             this.takeUsages(transcript.usages)
             this.takeAuthors(sessionId, transcript.authors, true)
             this.history.take(sessionId, rows, true)
@@ -762,12 +749,10 @@ export class AgentSessions implements SessionSource {
           case 'upsert':
             this.takePlan(sessionId, [frame.row])
             this.history.take(sessionId, [frame.row])
-            if (frame.row.item.kind === 'error' && frame.row.item.code === 'login-required') this.lookAtAccount(sessionId)
             if (transcript !== undefined) {
               const change = transcript.upsert(frame.row)
               this.takeUsages(transcript.usages)
               this.takeAuthors(sessionId, transcript.authors)
-              this.takeAnswered(sessionId, transcript.answeredTurn)
               yield* this.tell(sessionId, change)
             }
             break
@@ -781,7 +766,6 @@ export class AgentSessions implements SessionSource {
             if (transcript !== undefined) {
               const change = transcript.state(frame.state)
               this.takeAuthors(sessionId, transcript.authors)
-              this.takeAnswered(sessionId, transcript.answeredTurn)
               yield* this.tell(sessionId, change)
             }
             break
@@ -793,27 +777,7 @@ export class AgentSessions implements SessionSource {
       this.changes.forget(sessionId)
       this.publishPending(sessionId, ref, [])
       this.states.set(sessionId, undefined)
-      this.takeAnswered(sessionId, undefined)
     }
-  }
-
-  /** A turn was refused for want of a sign-in, of which the catalog knows nothing yet when it was looked up before. */
-  private lookAtAccount(sessionId: SessionId): void {
-    const agentId = this.entries.getSnapshot().get(sessionId)?.agentId
-    if (agentId === undefined) return
-    void this.ctx.remote.oaAgentCatalog.recheck({ hostId: this.hostId, agentId }).then((result) => {
-      if (!result.ok) console.warn('[agent-sessions] the account was not looked at again', result.error)
-    })
-  }
-
-  /** Keeps the connection the turn ran on, since another one the conversation moves to is not known to work. */
-  private takeAnswered(sessionId: SessionId, turn: number | undefined): void {
-    const known = this.answered.getSnapshot()
-    if (known.get(sessionId)?.turn === turn) return
-    const answered = new Map(known)
-    if (turn === undefined) answered.delete(sessionId)
-    else answered.set(sessionId, { turn, supplierId: this.entries.getSnapshot().get(sessionId)?.supplierId })
-    this.answered.set(answered)
   }
 
   private takeAuthors(session: SessionId, authors: ReadonlyMap<number, Seat>, isWhole = false): void {

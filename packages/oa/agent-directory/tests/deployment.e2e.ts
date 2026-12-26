@@ -29,7 +29,7 @@ test('the Host lists its configured agents, and starts the private daemon for th
   const bin = join(sandbox.home, 'bin')
   mkdirSync(bin)
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
-case "$1" in --version) echo "2.1.353 (Claude Code)"; exit 0;; auth) echo '{"loggedIn": false}'; exit 0;; esac
+case "$1" in --version) echo "2.1.353 (Claude Code)"; exit 0;; esac
 exit 1
 `, { mode: 0o700 })
   writeFileSync(join(bin, 'codex'), `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta.dirname, 'support/codex-stand-in.mjs')}" "$@"\n`, { mode: 0o700 })
@@ -44,9 +44,9 @@ exit 1
     const deadline = performance.now() + startMs
     while (!existsSync(output) && performance.now() < deadline) await delay(250)
     const agents = JSON.parse(readFileSync(output, 'utf8').split('\n')[0]!) as AgentEntry[]
-    assert.deepEqual(agents.map(({ id, label, availability, login }) => [id, label, availability, login]), [
-      ['claude-code', 'Claude', 'ready', 'signed-out'],
-      ['codex', 'Codex', 'ready', 'unknown'],
+    assert.deepEqual(agents.map(({ id, label, availability }) => [id, label, availability]), [
+      ['claude-code', 'Claude', 'ready'],
+      ['codex', 'Codex', 'ready'],
     ])
     assert.ok(sandbox.env.OA_DATA_ROOT)
     pid = (JSON.parse(readFileSync(join(sandbox.env.OA_DATA_ROOT, 'paseo/paseo.pid'), 'utf8')) as { pid: number }).pid

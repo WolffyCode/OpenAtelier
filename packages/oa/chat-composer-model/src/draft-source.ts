@@ -2,7 +2,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ComposerBlock } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { AgentEntry } from '@openatelier/agent-contracts/public'
 import type {} from '@openatelier/chat-agent-sessions/client/service'
 import { agentChoiceOf, agentCli, pickedChoice } from './agent-catalog.ts'
 import { Recall, usable } from './catalog.ts'
@@ -14,14 +13,6 @@ import type { Choice } from './types.ts'
 
 const LOOKING_FOR_CLI: ComposerBlock = { reason: 'CLI 加载中', acceptsText: true }
 
-/** It is still being found out whether the connection a conversation would start on with this agent can be used. */
-function isUnsettled({ availability, login, suppliers, defaults }: AgentEntry): boolean {
-  if (availability === 'loading') return true
-  const offered = suppliers.filter(canStartOn)
-  const first = offered.find(({ id }) => id === defaults.supplierId) ?? offered[0]
-  return login === 'checking' && first?.official === true
-}
-
 /**
  * Drive a blank conversation until its first message: it may still go to any agent, and to nobody before one is chosen.
  * @param ctx - embedded chat plugin scope.
@@ -31,9 +22,7 @@ function isUnsettled({ availability, login, suppliers, defaults }: AgentEntry): 
 export function draftSource(ctx: Context, binding: SessionBinding): Source {
   const { sessionId } = binding
   const surroundings = surroundingsOf(ctx, binding)
-  const { agents, known, choices, offers, signIns } = ctx.agentSessions
-  /** The agents as they are in the directory of this conversation. */
-  const seen = (entries: readonly AgentEntry[]) => entries.map(agent => ctx.agentSessions.seenFrom(sessionId, agent))
+  const { agents, known, choices, offers } = ctx.agentSessions
   const { blocks } = ctx.conversation
   const block = blocks.storeFor(sessionId)
 
@@ -63,9 +52,9 @@ export function draftSource(ctx: Context, binding: SessionBinding): Source {
    * found out is waited for: the conversation would start on another account unnoticed.
    */
   function firstChoice(): Choice | undefined {
-    for (const agent of seen(agents.getSnapshot())) {
+    for (const agent of agents.getSnapshot()) {
       if (agent.unlisted) continue
-      if (isUnsettled(agent)) return undefined
+      if (agent.availability === 'loading') return undefined
       if (agent.availability !== 'ready' || !agent.capabilities.includes('create')) continue
       const suppliers = agent.suppliers.filter(canStartOn)
       const cli = agentCli({ ...agent, suppliers }, ctx.agentSessions)
@@ -77,7 +66,7 @@ export function draftSource(ctx: Context, binding: SessionBinding): Source {
 
   return {
     read() {
-      const clis = seen(agents.getSnapshot()).map(agent => agentCli(agent, ctx.agentSessions))
+      const clis = agents.getSnapshot().map(agent => agentCli(agent, ctx.agentSessions))
       // It stands until the agent's own conversation takes this one's place, while the first message is on its way too.
       const chosen = choices.getSnapshot().get(sessionId)
       return {
@@ -93,7 +82,7 @@ export function draftSource(ctx: Context, binding: SessionBinding): Source {
     },
     findHold() {
       const isWaiting = surroundings.isAtRest() && surroundings.read().phase === 'draft'
-      return isWaiting ? draftHold(seen(known.getSnapshot())) : undefined
+      return isWaiting ? draftHold(known.getSnapshot()) : undefined
     },
     subscribe(listener) {
       const changed = () => {
@@ -104,7 +93,7 @@ export function draftSource(ctx: Context, binding: SessionBinding): Source {
       ctx.agentSessions.lookAgain(sessionId)
       const disposers = [
         surroundings.subscribe(changed), choices.subscribe(changed), offers.subscribe(listener),
-        ...[known, agents, signIns].map(store => store.subscribe(() => {
+        ...[known, agents].map(store => store.subscribe(() => {
           chooseDefault()
           listener()
         })),
@@ -112,7 +101,6 @@ export function draftSource(ctx: Context, binding: SessionBinding): Source {
       chooseDefault()
       return () => { for (const stop of disposers) stop() }
     },
-    recheck() { ctx.agentSessions.recheck() },
     async refresh() {
       await ctx.agentSessions.refresh()
       ctx.agentSessions.lookAgain(sessionId)

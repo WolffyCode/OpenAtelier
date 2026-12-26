@@ -13,12 +13,8 @@ import css from './Held.module.css'
 
 /** What the plugin gives what stands in the composer's place. */
 export interface HeldInjected {
-  /**
-   * Do the step that gets a CLI going.
-   * @param step - the step.
-   * @param host - the card it is done from.
-   */
-  readonly take: (step: CliStep, host: ComposerHost | undefined) => void
+  /** Do the step that gets a CLI going. */
+  readonly take: (step: CliStep) => void
   /** Open the page a provider is added to a CLI on. */
   readonly addProvider: (cliId: string) => void
   /** Open the page that lists every CLI. */
@@ -55,10 +51,10 @@ function MoveOn({ host, kind }: { readonly host: ComposerHost; readonly kind: 'm
 }
 
 const STARTED_STEPS: Readonly<Record<StartedHold['kind'], Step | undefined>> = {
-  'cli-removed': 'add', 'supplier-removed': undefined, 'signed-out': 'signIn', 'key-missing': 'fillKey',
+  'cli-removed': 'add', 'supplier-removed': undefined, 'key-missing': 'fillKey',
 }
 const LONG_WORDS = {
-  'cli-removed': 'held.removed', 'supplier-removed': 'held.supplierRemoved', 'signed-out': 'held.signedOut', 'key-missing': 'held.keyMissing',
+  'cli-removed': 'held.removed', 'supplier-removed': 'held.supplierRemoved', 'key-missing': 'held.keyMissing',
 } as const
 /** What is left of them in a narrow card, where they are shorter. */
 const SHORT_WORDS: Partial<Record<StartedHold['kind'], 'held.removedShort' | 'held.supplierRemovedShort'>> = {
@@ -71,17 +67,17 @@ function HeldStrip({ hold, host, take, addProvider }: Pick<HeldInjected, 'take' 
   readonly host: ComposerHost | undefined
 }) {
   const t = useWords()
-  const { kind, cli, name, supplierId, signIn, canMove } = hold
+  const { kind, cli, name, supplierId, canMove } = hold
   const step = STARTED_STEPS[kind]
   const act = useCallback(() => {
     if (step === undefined) addProvider(cli.id)
-    else take({ cli, step, ...supplierId === undefined ? {} : { supplierId }, ...signIn === undefined ? {} : { signIn } }, host)
-  }, [step, cli, supplierId, signIn, host, take, addProvider])
+    else take({ cli, step, ...supplierId === undefined ? {} : { supplierId } })
+  }, [step, cli, supplierId, take, addProvider])
   const isOver = kind === 'cli-removed'
   const isNamed = cli.label.length <= LONGEST_NAMED
   const actions = {
     'cli-removed': isNamed ? t('held.add', { name: cli.label }) : t('held.addBack'),
-    'supplier-removed': t('held.addProvider'), 'signed-out': t('step.signIn'), 'key-missing': t('held.fill'),
+    'supplier-removed': t('held.addProvider'), 'key-missing': t('held.fill'),
   }
   const short = SHORT_WORDS[kind]
   const words = t(name === undefined ? 'held.supplierUnknown' : LONG_WORDS[kind])
@@ -101,10 +97,10 @@ function HeldStrip({ hold, host, take, addProvider }: Pick<HeldInjected, 'take' 
   </div>
 }
 
-function StepCard({ step, take, host }: { readonly step: CliStep; readonly take: HeldInjected['take']; readonly host: ComposerHost | undefined }) {
+function StepCard({ step, take }: { readonly step: CliStep; readonly take: HeldInjected['take'] }) {
   const t = useWords()
   const { cli } = step
-  const press = useCallback(() => { take(step, host) }, [take, step, host])
+  const press = useCallback(() => { take(step) }, [take, step])
   return <li><button type="button" className={css.card} style={colorStyle(cliColor(cli))} title={cli.label} data-oa-step={step.step} data-cli={cli.id} onClick={press}>
     <span data-wide=""><CliTile cli={cli} size={38} /></span>
     <span data-narrow=""><CliTile cli={cli} size={28} /></span>
@@ -117,16 +113,13 @@ const TITLES = {
 } as const
 
 /** A new conversation that nothing can start: the CLIs, each one step away from it. */
-function HeldStart({ hold: { kind, steps }, host, take, showAll }: Pick<HeldInjected, 'take' | 'showAll'> & {
-  readonly hold: DraftHold
-  readonly host: ComposerHost | undefined
-}) {
+function HeldStart({ hold: { kind, steps }, take, showAll }: Pick<HeldInjected, 'take' | 'showAll'> & { readonly hold: DraftHold }) {
   const t = useWords()
   const [title, about] = TITLES[kind]
   return <div className={css.start} data-oa-held={kind}>
     <h2>{t(title)}</h2>
     {about !== undefined && <p>{t(about)}</p>}
-    <ul>{steps.map(step => <StepCard key={step.cli.id} step={step} take={take} host={host} />)}</ul>
+    <ul>{steps.map(step => <StepCard key={step.cli.id} step={step} take={take} />)}</ul>
     {kind === 'no-cli' && <StripButton kind="plain" onPress={showAll}>{t('held.all')}</StripButton>}
   </div>
 }
@@ -144,7 +137,7 @@ export function Held({ sessionId, useHolds, take, addProvider, showAll, noteActi
   const isNew = 'steps' in hold
   return <div className={[V1_TOKENS_CLASS, css.held].join(' ')} data-new={isNew ? '' : undefined} onClick={note}>
     {isNew
-      ? <HeldStart hold={hold} host={host} take={take} showAll={showAll} />
+      ? <HeldStart hold={hold} take={take} showAll={showAll} />
       : <HeldStrip hold={hold} host={host} take={take} addProvider={addProvider} />}
   </div>
 }

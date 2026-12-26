@@ -1,6 +1,5 @@
 /** Per-surface browsing, separate from the Session's choice. */
 import { resolvePath, usable, withModel, type Cli, type Recall } from './catalog.ts'
-import type { CliStep } from './hold.ts'
 import type { Choice, Column, HandoverNote, Item, Key, Mode, Picker, Row } from './types.ts'
 
 const COLUMNS: readonly Column[] = ['cli', 'supplier', 'model', 'strength']
@@ -61,18 +60,6 @@ export function isHandover(facts: Pick<Browse, 'draft' | 'current' | 'clis'>, ch
   return choice.supplierId !== facts.current.supplierId && resolvePath(facts.clis, choice).supplier?.isElsewhere === true
 }
 
-/** @returns the way to sign in, where a started conversation cannot go before somebody did. */
-function missingSignIn(facts: Browse, choice: Choice): CliStep | undefined {
-  const { cli, supplier } = resolvePath(facts.clis, choice)
-  const isThere = facts.current?.cliId === choice.cliId && facts.current.supplierId === choice.supplierId
-  if (facts.draft || isThere || cli === undefined || supplier?.trouble !== 'signed-out') return undefined
-  const { id, label, icon } = cli
-  return {
-    cli: { id, label, ...icon === undefined ? {} : { icon } }, step: 'signIn', supplierId: supplier.id,
-    ...supplier.signIn === undefined ? {} : { signIn: supplier.signIn },
-  }
-}
-
 const levels: readonly Mode['level'][] = ['ask-always', 'ask-beyond-workspace', 'reviewed', 'never-ask']
 
 function modeOf(facts: Pick<Browse, 'clis'>, choice: Choice | null): Mode | undefined {
@@ -117,35 +104,23 @@ export function pickerOf(cursor: Cursor, facts: Browse): Picker {
   const active = facts.current
   const sameCli = active?.cliId === path.cliId
   const sameSupplier = sameCli && active.supplierId === path.supplierId
-  const signIn = missingSignIn(facts, path)
-  /** Told with the CLI, which is what the user looks for, and not once more with its own account. */
-  const isToldAbove = (entry: Cli['suppliers'][number]): boolean => !facts.draft && !sameCli && entry.official && entry.trouble === 'signed-out'
   const rows = {
-    cli: roster(facts, path).map((entry) => {
-      const account = facts.clis.find(({ id }) => id === entry.id)?.suppliers.find(({ official }) => official)
-      const isMissing = !facts.draft && entry.id !== active?.cliId && !entry.isDisabled && account?.trouble === 'signed-out'
-      return isMissing ? { ...entry, trouble: account.trouble } : entry
-    }),
+    cli: roster(facts, path),
     supplier: visible.map(entry => ({
       ...row(entry, path.supplierId), official: entry.official,
       ...entry.id === cli?.defaultSupplierId ? { isDefault: true as const } : {},
-      ...entry.trouble === undefined || isToldAbove(entry) ? {} : { trouble: entry.trouble },
+      ...entry.trouble === undefined ? {} : { trouble: entry.trouble },
     })),
     model: (supplier?.models ?? []).map(item => ({
-      ...row(item, signIn ? undefined : path.modelId), ...item.contextWindow === undefined ? {} : { contextWindow: item.contextWindow },
-      isDisabled: signIn !== undefined,
+      ...row(item, path.modelId), ...item.contextWindow === undefined ? {} : { contextWindow: item.contextWindow },
     })),
-    strength: (model?.strengths ?? []).map(item => ({
-      ...row(item, signIn ? undefined : path.strengthId), isDisabled: signIn !== undefined,
-    })),
+    strength: (model?.strengths ?? []).map(item => row(item, path.strengthId)),
   }
   let applies: Picker['applies'] = 'draft'
   if (!facts.draft) applies = sameSupplier ? 'nextTurn' : 'otherSupplier'
   if (isHandover(facts, path)) applies = 'handover'
-  if (signIn !== undefined) applies = 'signIn'
   return {
-    ...cursor, path, rows, applies, ...signIn === undefined ? {} : { signIn },
-    ...applies === 'handover' ? { handover: handoverNote(facts, path) } : {},
+    ...cursor, path, rows, applies, ...applies === 'handover' ? { handover: handoverNote(facts, path) } : {},
   }
 }
 

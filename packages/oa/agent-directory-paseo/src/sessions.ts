@@ -662,9 +662,9 @@ export class PaseoSessions {
       return { provider, options, after: { ...noGoal, ...chosenIn(this.agent, options.modeId), ...brought } }
     } catch (error) {
       const known: Partial<ProviderFailure> = error instanceof ProviderFailure ? error : {}
-      const { reason = reasonOf(error), keyRisk, obstacle, signIn } = known
+      const { reason = reasonOf(error), keyRisk } = known
       throw new ProviderFailure('not-switched', 'The conversation was not ready to move', {
-        cause: error, reason: proseWithoutKeys(reason), keyRisk, obstacle, signIn,
+        cause: error, reason: proseWithoutKeys(reason), keyRisk,
       })
     }
   }

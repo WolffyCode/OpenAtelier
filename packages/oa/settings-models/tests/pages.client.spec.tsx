@@ -11,7 +11,7 @@ import type { HostId, HostLinkStatus } from '@openatelier/hosts/client/contract'
 import { PluginIconRegistry } from '@openatelier/ui-brand/client/plugin-icons'
 import * as settingsModels from '../src/client/index.ts'
 import type {} from '../src/client/setup.ts'
-import type { LaunchCheck, AddressCheck, CliSettings, ModelsSettings, ProviderSettings, SaveResult } from '../src/types.ts'
+import type { AddressCheck, CliSettings, ModelsSettings, ProviderIssue, ProviderSettings, SaveResult } from '../src/types.ts'
 
 vi.mock('@openatelier/settings-models/remote', () => ({ default: {} }))
 
@@ -24,11 +24,11 @@ const claude = (more: Partial<CliSettings> = {}): CliSettings => ({ id: 'claude-
 const codex: CliSettings = { id: 'codex', name: 'Codex', icon: 'codex', kind: 'codex', place: { command: '', proxy: '', directory: '', variables: [] }, providers: [own, provider('gate')] }
 const level = (id: string) => ({ id, label: id, description: '' })
 const account: SupplierEntry = {
-  id: 'official', label: 'Claude Code', official: true, status: 'ready', signIn: 'claude auth login',
+  id: 'official', label: 'Claude Code', official: true, status: 'ready',
   models: [{ id: 'opus', label: 'Opus', description: '', strengths: [level('low'), level('high')] }, { id: 'haiku', label: 'Haiku', description: '', strengths: [level('low')] }],
 } as never
 const agent = (more: Partial<AgentEntry> = {}): AgentEntry => ({
-  hostId: 'host', id: 'claude-code', order: 0, label: 'Claude', availability: 'ready', login: 'authenticated', suppliers: [account], modes: [], defaults: {}, capabilities: [],
+  hostId: 'host', id: 'claude-code', order: 0, label: 'Claude', availability: 'ready', suppliers: [account], modes: [], defaults: {}, capabilities: [],
   inputs: { prompt: {}, mcp: {}, plugins: [] }, ...more,
 } as never)
 
@@ -47,7 +47,7 @@ async function openPages(clis: readonly CliSettings[] = [codex, claude()], agent
   const asked = {
     save: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: SaveResult }> => Promise.resolve({ ok: true, value: { kind: 'saved', id: 'x' } })),
     checkAddress: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: AddressCheck }> => Promise.resolve({ ok: true, value: { kind: 'reached', milliseconds: 7 } })),
-    checkLaunch: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: LaunchCheck }> => Promise.resolve({ ok: true, value: { kind: 'runs', version: '2.1.360' } })),
+    checkLaunch: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: ProviderIssue[] }> => Promise.resolve({ ok: true, value: [] })),
     listModels: vi.fn((..._asked: unknown[]) => Promise.resolve({ ok: true as const, value: { ids: ['glm-5.4', 'glm-new'] } })),
     removeProvider: vi.fn(done), order: vi.fn(done), turn: vi.fn(done), setDefault: vi.fn(done),
     turnCli: vi.fn(done), removeCli: vi.fn(done),
@@ -75,7 +75,6 @@ async function openPages(clis: readonly CliSettings[] = [codex, claude()], agent
     },
     hold: (next: (leave: () => void) => void) => { ask = next; return () => { ask = undefined } },
   }
-  const openTerminal = vi.fn(() => Promise.resolve())
   const refresh = vi.fn(() => Promise.resolve())
   ctx.provide('pluginIcons', new PluginIconRegistry())
   const told = createSnapshotStore(agents)
@@ -83,7 +82,6 @@ async function openPages(clis: readonly CliSettings[] = [codex, claude()], agent
   ctx.provide('hosts', { local: 'host' } as never)
   ctx.provide('hostStatus', { local: { status: link, reconnect: () => {} }, of: () => undefined } as never)
   ctx.provide('settingsPanel', panel as never)
-  ctx.provide('terminal', { open: openTerminal } as never)
   await runtime.declare({
     'oa.settings.page': { kind: 'keyed', scope: 'root' }, 'oa.settings.foot': { kind: 'keyed', scope: 'root' },
   })
@@ -92,7 +90,7 @@ async function openPages(clis: readonly CliSettings[] = [codex, claude()], agent
   return {
     ...asked, ...panel, pages, link, tell,
     hear: (next: readonly AgentEntry[]) => { act(() => { told.set(next) }) },
-    openTerminal, refresh, setup: ctx.cliSetup, leave: () => ask,
+    refresh, setup: ctx.cliSetup, leave: () => ask,
     show: (page: string) => {
       runtime.renderSlot('oa.settings.page', { hostId: 'host' as HostId, close: () => {} }, { entryKey: page })
       if (page.split('.').length > 2) runtime.renderSlot('oa.settings.foot', {}, { entryKey: page })
@@ -165,16 +163,15 @@ it('puts a change back that was not stored, says why and tries it again', async 
 })
 
 it('says what is wrong with a CLI or a provider, and leads to what mends it', async () => {
-  const troubled = agent({ login: 'signed-out', suppliers: [{ ...account, problem: 'signed-out' }, { id: 'relay', label: '', official: false, status: 'unavailable', problem: 'misconfigured', models: [] } as never] })
-  const { show, open, openTerminal, close } = await openPages([claude({ providers: [{ ...own, isOn: true }, provider('relay'), provider('spare', { key: { isStored: false } })] })], [troubled])
+  const troubled = agent({ suppliers: [account, { id: 'relay', label: '', official: false, status: 'unavailable', problem: 'misconfigured', models: [] } as never] })
+  const { show, open } = await openPages([claude({ providers: [{ ...own, isOn: true }, provider('relay'), provider('spare', { key: { isStored: false } })] })], [troubled])
   show('models.claude-code')
   expect(card('relay').textContent).toContain('cannot be used, so it is skipped')
   expect(card('spare').textContent).toContain('No key')
   press('Fill it in', card('spare'))
   expect(open).toHaveBeenLastCalledWith('models.claude-code.spare')
-  press('Sign in', card('official'))
-  expect(close).toHaveBeenCalled()
-  expect(openTerminal).toHaveBeenCalledWith({ prefill: 'claude auth login' })
+  // Nothing is said of who is signed in to the CLI itself.
+  expect(screen.queryByText(/sign(?:ed)? (?:in|out)/iu)).toBeNull()
 })
 
 it('adds a provider once everything is right, and tells which field is not', async () => {
@@ -453,30 +450,28 @@ it('gets a CLI going from elsewhere: one that was removed is just there again', 
   expect(open).toHaveBeenLastCalledWith('models.claude-code.new')
 })
 
-it('sees whether a command starts, asks for what it needs first, and forgets the answer once something of it is changed', async () => {
-  const { show, checkLaunch, openTerminal } = await openPages()
+it('sees whether a command and its folder are there, asks for what it needs first, and forgets the answer once something of it is changed', async () => {
+  const { show, checkLaunch } = await openPages()
   show('models.claude-code.new')
   fireEvent.click(screen.getByRole('radio', { name: /Start Claude by another command/ }))
-  press('See if it starts')
+  press('See if it is there')
   // The name is not needed for that, and not asked for yet.
   expect(screen.getAllByRole('alert').map(alert => alert.textContent)).toEqual(['Fill in its command', 'Fill in its settings folder'])
   expect(checkLaunch).not.toHaveBeenCalled()
   type('Command', '/bin/claude-work')
   type('Settings folder', '~/.claude-work')
-  press('See if it starts')
+  press('See if it is there')
   expect(checkLaunch).toHaveBeenLastCalledWith('host', 'claude-code', null, expect.objectContaining({ command: '/bin/claude-work', directory: '~/.claude-work' }))
-  await screen.findByText('It starts: Claude 2.1.360, signed in')
+  await screen.findByText('The command and the folder are there')
   type('Name', 'Work')
-  screen.getByText('It starts: Claude 2.1.360, signed in')
+  screen.getByText('The command and the folder are there')
   type('Settings folder', '~/.claude-other')
-  expect(screen.queryByText(/^It starts/u)).toBeNull()
-  checkLaunch.mockResolvedValueOnce({ ok: true, value: { kind: 'signed-out', signIn: 'claude-work auth login' } })
-  press('See if it starts')
-  await screen.findByText('It starts, but nobody is signed in')
-  press('Sign in')
-  expect(openTerminal).toHaveBeenCalledWith({ prefill: 'claude-work auth login' })
-  checkLaunch.mockResolvedValueOnce({ ok: true, value: { kind: 'refused', issues: [{ field: 'directory', fault: 'not-found' }] } })
-  press('See if it starts')
+  expect(screen.queryByText('The command and the folder are there')).toBeNull()
+  checkLaunch.mockResolvedValueOnce({ ok: false } as never)
+  press('See if it is there')
+  await screen.findByText('Could not look; try again')
+  checkLaunch.mockResolvedValueOnce({ ok: true, value: [{ field: 'directory', fault: 'not-found' }] })
+  press('See if it is there')
   expect((await screen.findByRole('alert')).textContent).toMatch(/no such folder/u)
 })
 

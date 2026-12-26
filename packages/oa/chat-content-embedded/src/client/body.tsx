@@ -15,7 +15,6 @@ import { ComposerHostContext, type ComposerHost } from './composer/host.ts'
 import { Composition } from './composition.ts'
 import { DirectoryChange, type DirectoryLock } from './directory-change.ts'
 import { OA_EMBEDDED_DIRECTORY_BUSY, OA_EMBEDDED_UNSUPPORTED_TARGET } from './error-codes.ts'
-import type { CliSteps } from './held/sign-in.ts'
 import css from './Body.module.css'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
@@ -39,8 +38,6 @@ export interface EmbeddedPanelInjected {
   translate: React.ContextType<typeof ComposerLanguage>
   home?: string | undefined
   composers: ComposerRegistry
-  /** Does the step that gets a CLI going, from the card with that instance. */
-  takeStep: CliSteps['take']
 }
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
@@ -56,7 +53,7 @@ function ChatView(props: ConversationViewsProps) {
 export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> & PropsRenderFactories & EmbeddedPanelInjected) {
   const {
     sessionId, useSession, useConversation, useSessions, renderFactorySlot, info, binding, select, directoryGiven, directoryRegistered,
-    composers, takeStep,
+    composers,
   } = props
   const session = useSession(value => value)
   const conversation = useConversation(value => value)
@@ -70,8 +67,7 @@ export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> 
   const composerHost = useMemo<ComposerHost>(() => ({
     openReference: (ref) => { props.openReference(info, ref) },
     composers, binding, instance: id, renderFactorySlot, home: props.home, directoryGiven, directoryRegistered,
-    takeStep: (step) => { takeStep(step, id) },
-  }), [composers, takeStep, binding, id, renderFactorySlot, props.home, directoryGiven, directoryRegistered, props.openReference, info])
+  }), [composers, binding, id, renderFactorySlot, props.home, directoryGiven, directoryRegistered, props.openReference, info])
   return (
     <ComposerLanguage.Provider value={props.translate}>
       <ComposerHostContext.Provider value={composerHost}>

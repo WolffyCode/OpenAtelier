@@ -37,4 +37,4 @@
   white-space: nowrap;
 }
 
-.strip[data-whole='true'] .detail { white-space: normal; }
+.strip[data-remark='true'] .detail { white-space: normal; }

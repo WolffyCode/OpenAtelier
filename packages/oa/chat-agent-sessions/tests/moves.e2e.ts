@@ -126,6 +126,8 @@ async function openWindow() {
   })
   const { home } = window.sandbox
   const messages = () => readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as Note).filter(({ kind }) => kind === 'message')
+  /** What was asked of the commands that nobody but the user asks: to sign in, or who is signed in. */
+  const strays = () => readFileSync(log, 'utf8').split('\n').filter(line => line.includes('"kind":"stray"'))
   /** Who was given a message whose newest line it is, in order. */
   const takersOf = (text: string) => messages().filter(note => note.text.trimEnd().endsWith(text)).map(({ name }) => name)
   /** Has a command be so from now on, or not any more. */
@@ -157,7 +159,7 @@ async function openWindow() {
     await resizeCard(page, it.card, sizes[0])
     return { ...it, page, id }
   }
-  return { ...window, open, start, takersOf, messages, set }
+  return { ...window, open, start, takersOf, messages, set, strays }
 }
 
 it('goes on with another CLI with the next message, and back, telling who answered what, also after a restart', { timeout: TEST_MS }, async () => {
@@ -273,7 +275,7 @@ it('waits for the turn that runs, and gives the message to the other CLI once', 
   expect(takersOf(next)).toEqual(['codex'])
 })
 
-it('stays where it was with everything back in the composer when the other one does not start or nobody is signed in', { timeout: TEST_MS }, async () => {
+it('stays where it was with everything back in the composer when the other one does not start', { timeout: TEST_MS }, async () => {
   const { start, takersOf, messages, set } = await openWindow()
   const { page, card, input, strip, images, pasteImage, say, pick, settled, press, shoot } = await start()
   await say(`${first}\nLEAVE 2`)
@@ -299,28 +301,35 @@ it('stays where it was with everything back in the composer when the other one d
   await settled()
   expect(takersOf(next)).toEqual(['codex'])
   expect(messages().at(-1)?.images).toBe(1)
+})
+
+it('hands over to one nobody is signed in to like to any other, says why the turn failed, and goes on once somebody is', { timeout: TEST_MS }, async () => {
+  const { start, takersOf, set, strays } = await openWindow()
+  const { page, card, strip, say, pick, settled, shoot } = await start()
+  await say(first)
+  await settled()
+  await pick('Codex')
+  await page.keyboard.press('Escape')
+  await say(next)
+  await card.getByText('Codex 从这里接手').waitFor({ timeout: DAEMON_MS })
+  await settled()
+  set('.claude', 'signed-out', true)
   await pick('Claude')
   await page.keyboard.press('Escape')
   await strip.getByText('下一条起由 Claude 接手').waitFor()
-  // Meanwhile nobody is signed in there any more, which another conversation finds out.
-  set('.claude', 'signed-out', true)
-  const elsewhere = await start()
-  await elsewhere.say('说一句别的')
-  await elsewhere.card.getByRole('button', { name: '去登录' }).first().waitFor({ timeout: DAEMON_MS })
   await say('再补几条测试')
-  await strip.getByText('没换成，Claude 没登录').waitFor({ timeout: DAEMON_MS })
-  expect(await input.innerText()).toBe('再补几条测试')
-  await shoot('swfail')
-  await pick('Claude')
-  await card.getByText('登录后才能换').waitFor()
-  await shoot('swlogin', () => pick('Claude'))
-  await page.keyboard.press('Escape')
-  // The line that signs in is in a terminal. Once that was done, it is ready again, and nothing was sent.
-  await strip.getByRole('button', { name: '去登录' }).click()
-  await page.locator('[data-oa-terminal], .xterm').first().waitFor()
+  const failure = card.locator('[role=status]', { hasText: '这个 CLI 的账号没有通过验证' })
+  await failure.waitFor({ timeout: DAEMON_MS })
+  await settled()
+  await shoot('swlogin')
+  // What Claude Code replied stays as it said it; nothing of ours sends the user to sign in.
+  expect(await failure.innerText()).not.toMatch(/\/login|auth login/u)
+  expect(await page.getByText('去登录').count()).toBe(0)
   set('.claude', 'signed-out', false)
-  await strip.getByText('下一条起由 Claude 接手').waitFor({ timeout: DAEMON_MS })
-  expect(takersOf('再补几条测试')).toEqual([])
+  await say('SAY 又能用了')
+  await card.getByText('又能用了', { exact: true }).waitFor({ timeout: DAEMON_MS })
+  expect(takersOf('再补几条测试')).toEqual(['claude'])
+  expect(strays()).toEqual([])
 })
 
 it('offers the way back where the one that took over has no allowance left', { timeout: TEST_MS }, async () => {

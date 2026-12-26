@@ -53,7 +53,7 @@ it('lists exactly the configured agents in order, and says which one nothing her
   host.register(provider('off').adapter)
   host.register(provider('gone').adapter)
   expect(await catalog.list(query, live)).toMatchObject([
-    { id: 'second', label: 'Agent second', icon: 'second', order: 0, availability: 'not-connected', login: 'unknown', capabilities: [] },
+    { id: 'second', label: 'Agent second', icon: 'second', order: 0, availability: 'not-connected', capabilities: [] },
     { id: 'gone', label: 'Agent gone', order: 1, removed: true, availability: 'not-connected', capabilities: [] },
     { id: 'off', order: 2, unlisted: true },
     { id: 'remote', label: 'Agent remote', icon: 'remote', order: 3, availability: 'ready', capabilities: ['create'], formerSuppliers: { 'glm-1': 'GLM' } },

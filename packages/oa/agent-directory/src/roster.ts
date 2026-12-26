@@ -90,7 +90,7 @@ export class Roster {
 /** @returns A report that offers nothing, for an agent whose provider has said nothing yet. */
 export function blankReport(query: CatalogQuery, id: AgentId): AgentReport {
   return {
-    hostId: query.hostId, id, availability: 'loading', login: 'unknown', suppliers: [], modes: [], defaults: {},
+    hostId: query.hostId, id, availability: 'loading', suppliers: [], modes: [], defaults: {},
     inputs: { prompt: {}, mcp: {}, plugins: [] }, capabilities: [],
   }
 }

@@ -92,7 +92,7 @@ class AgentView {
   constructor(query: CatalogQuery, timeoutMs: number, report: Report) {
     this.feed = new SharedFeed(timeoutMs, (registration) => {
       for (const id of registration.provider.agentIds) {
-        this.entries.set(id, { ...blankReport(query, id), login: 'checking' })
+        this.entries.set(id, blankReport(query, id))
       }
       this.ready.add(registration)
       this.feed.changes.publish()
@@ -284,7 +284,7 @@ export class DirectoryHost implements ProviderRegistry {
         await view.feed.changes.until(() => {
           const source = this.agents.get(target)
           const entry = view.entries.get(target)
-          return !!source && view.ready.has(source) && entry?.availability !== 'loading' && entry?.login !== 'checking'
+          return !!source && view.ready.has(source) && entry?.availability !== 'loading'
         }, this.scope(scope))
       } else {
         await view.feed.changes.until(() => [...this.registrations.values()].every(source => view.ready.has(source)), scope)

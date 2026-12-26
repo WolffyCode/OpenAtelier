@@ -19,7 +19,6 @@ import type { AccountLimit, AgentEntry, AgentId } from '@openatelier/agent-contr
 import type { FilePickerService, PickOptions } from '@openatelier/file-picker/client/contract'
 import type {} from '@openatelier/hosts/client/contract'
 import { SETTINGS_PAGES } from '@openatelier/settings/client/contract'
-import { SignIns } from './directory/sign-ins.ts'
 import { AgentDock, type AgentDockInjected } from './dock/AgentDock.tsx'
 import { EndingActions, GoOnWriting, type EndingAction, type EndingActionsInjected } from './endings/EndingActions.tsx'
 import { ownCommands } from './directory/actions.ts'
@@ -103,9 +102,6 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     const translateMode = scope.locale.bind(MODES_NS)
     const translateSwitch = scope.locale.bind(SWITCHES_NS)
     const agentOf = (id: AgentId | undefined): AgentEntry | undefined => known.getSnapshot().find(agent => agent.id === id)
-    const signIns = new SignIns(scope, hostId)
-    const seenFrom = (session: SessionId, agent: AgentEntry): AgentEntry =>
-      signIns.seen(agent, sessions.entries.getSnapshot().get(session)?.cwd ?? scope.sessions.list.getSnapshot().byId[session]?.cwd)
     const nameOf = (id: AgentId): string => agentOf(id)?.label ?? id
     const said = (key: AgentSessionsKey): Error => /* plain-error: Shown to the user as it is. */ new Error(translate(key))
     const askerOf = (id: SessionId): Asker => {
@@ -129,7 +125,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       return picked?.paths[0] ?? null
     }
     const requests = new AgentRequests(scope, translate, askerOf)
-    const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate, agentOf, seenFrom)
+    const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate, agentOf)
     const drafts = new AgentDrafts(
       scope, hostId, sessions, translate, agentOf, option => switchWords(option, translateSwitch)?.label ?? option.name,
     )
@@ -146,9 +142,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       inject: (sessionId: SessionId): AgentDockInjected => ({
         hooks: {
           deliveries: sessions.deliveries.current, states: sessions.states.current, agents, entries: sessions.entries,
-          choices: drafts.choices, origins: drafts.origins.current, signIns: signIns.found,
+          choices: drafts.choices, origins: drafts.origins.current,
         },
-        sessionId, seenFrom,
+        sessionId,
         leaveOrigin: () => { drafts.origins.set(sessionId, undefined) },
         seeOrigin: () => { sessions.deliveries.seeOrigin(sessionId) },
         sendWaiting: () => sessions.sendWaiting(sessionId),
@@ -225,7 +221,6 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       },
     }, TaskTrigger))
     scope.effect(() => () => { sessions.moves.dispose() }, 'agent-sessions: planned moves')
-    for (const store of [known, signIns.found]) scope.effect(() => store.subscribe(() => { sessions.moves.refresh() }), 'agent-sessions: who can take over')
     scope.slots.inject('conversation.chat.node', () => scope.slots.register({
       name: 'conversation.chat.node', key: 'turn-process', priority: TURN_HEADER_PRIORITY, locale: 'chat',
       inject: (): TurnHeaderInjected => ({
@@ -348,7 +343,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       return result.value
     }
     scope.provide('agentSessions', {
-      agents, known, seenFrom, signIns: signIns.found,
+      agents, known,
       problemOf: agent => problemOf(agent, translate), modeWords: mode => modeWords(mode, translateMode),
       switchWords: option => switchWords(option, translateSwitch),
       sessions: sessions.entries, choices: drafts.choices,
@@ -356,7 +351,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       offers: drafts.offers.current, look: (draft) => { drafts.offers.look(draft) },
       lookAgain: (draft) => { drafts.offers.lookAgain(draft) },
       keepDrafts: (kept) => { drafts.keep(kept) },
-      states: sessions.states.current, answered: sessions.answered, configure: (session, choice) => sessions.configure(session, choice),
+      states: sessions.states.current, configure: (session, choice) => sessions.configure(session, choice),
       moves: sessions.moves.current, planMove: (session, to) => { sessions.moves.plan(session, to) },
       changeWaiting: (session, how) => sessions.changeWaiting(session, how),
       limits, settingsOf: session => sessions.settingsOf(session),
@@ -398,15 +393,6 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         const away = agents.getSnapshot().find(({ unreachable }) => unreachable !== undefined)
         if (away === undefined) throw explained(result.error, translate)
         throw /* plain-error: Shown to the user as it is. */ new Error(problemOf(away, translate), { cause: result.error })
-      },
-      recheck: () => {
-        signIns.recheck()
-        const troubled = agents.getSnapshot().filter(({ suppliers }) => suppliers.some(({ problem }) => problem !== undefined))
-        for (const { id: agentId } of troubled) {
-          void scope.remote.oaAgentCatalog.recheck({ hostId, agentId }).then((result) => {
-            if (!result.ok) console.warn('[agent-sessions] the connections were not looked at again', result.error)
-          })
-        }
       },
     } satisfies AgentSessionsService)
   })

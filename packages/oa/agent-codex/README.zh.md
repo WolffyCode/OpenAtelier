@@ -42,8 +42,6 @@ Codex 会告诉模型：因为沙箱失败的命令要重新申请。模型照�
 
 Paseo 0.22.4 认得 `read-only`，但既不列出来，新建会话时也不收。会话先用 `auto` 建，在任何地方能看到它之前切到自己的模式（`createdIn`）。Paseo 改了这个行为，那套用例的第一条就会挂。
 
-账号状态是未知：守护进程的 Codex 诊断信息只写命令和版本。
-
 Codex 0.177.4 读从项目根到会话目录每一级的 `.codex/`。项目根是往上最近一个带根标记的目录（`.git`；用户自己账号的会话还认用户配置里的 `project_root_markers`）；没有标记时只算会话目录本身。`.git` 只认真正的仓库。每次启动都告诉 Codex，这几级里带 `.codex` 的目录和会话目录本身已信任（`src/project-settings.ts`），不问用户，所以 Codex 会用这些目录的设置：启动其中的 MCP 服务器，把 `shell_environment_policy.set` 的变量交给每条命令，让这一节的其他规则盖掉用户的，把 `sandbox_workspace_write.writable_roots` 和 `network_access` 并进会话的沙箱，并照 `.codex/rules/*.rules` 里的规则办，允许的规则会让命令不问就到沙箱外运行。`notify`、`model_provider(s)`、`otel`、`profile(s)` 在项目里即使信任了也会被 Codex 忽略。这些文件都只读不写。
 
 不告诉 Codex 的话，它会跳过每个它认为没信任的目录里的 `.codex`（只给一条警告），还会把会话目录所在的整个 git 根当作已信任写进用户的 `config.toml`。现在只对这一次启动告诉它，用 `-c projects={"<目录>"={trust_level="trusted"},…}`，用户的文件保持原样。
@@ -54,7 +52,7 @@ Codex 请求批准 MCP 工具调用时，用的是该服务器的表单。守护
 
 供应商的 Codex 目录写明端点和装密钥的变量名；Codex 0.177.4 不从环境变量取端点。密钥在 Codex 进程启动时经守护进程的内存交给它，不进文件、不进参数。这个目录关掉了 Codex 的 shell 快照（它会把密钥写下来），不把密钥交给 Codex 运行的命令，还关掉了 Codex 的插件（否则第一次启动时它会去拉 OpenAI 公开的插件仓库）。项目的设置照样能把 Codex 的环境变量交出去：`shell_environment_policy` 会盖掉这个目录里的规则，`features.shell_snapshot` 会把快照重新打开，MCP 服务器的 `env_vars`、`bearer_token_env_var`、`env_http_headers` 会把变量交给服务器或发到它的地址；`features.plugins` 或启用的 `[plugins.*]` 会把插件带回来，插件带着 Codex 的环境变量运行。所以项目里有其中任何一项（不管指的是哪个变量）、或设置文件读不出时，走供应商的会话会被拒绝，并告诉用户原因。Codex 也能用命令取令牌（`model_providers.<id>.auth`），但那个命令得从某处拿到密钥，Codex 运行的命令同样拿得到。
 
-供应商也可以不写地址和密钥，改写 `launch`：另一条能启动 Codex 的命令、放在最前面的 `arguments`、它用的 Codex 目录（`configDirectory`）。那个目录是用户的，不往里写任何东西；它里面写的项目根标记和不交给命令的变量，对它的会话照样有效，另外的 `settings` 每次启动时带过去。用户点检查时，模块向这条命令问版本和 `login status`（`command-check.ts`），只有明写 `Not logged in` 才算没登录；设置让 Codex 用别的服务时也不算（`mayRunWithoutSignIn`）。
+供应商也可以不写地址和密钥，改写 `launch`：另一条能启动 Codex 的命令、放在最前面的 `arguments`、它用的 Codex 目录（`configDirectory`）。那个目录是用户的，不往里写任何东西；它里面写的项目根标记和不交给命令的变量，对它的会话照样有效，另外的 `settings` 每次启动时带过去。
 
 agent 插件交给 Codex 的只有 MCP 服务器，跟会话自己的一起带上。Codex 经命令或可流式的 HTTP 连它们。
 
@@ -83,7 +81,7 @@ agent 插件交给 Codex 的只有 MCP 服务器，跟会话自己的一起带�
 - MCP 服务器把自己的表单标成工具调用、又不要任何字段时，会显示成它写的那个工具的调用。允许它，只是给这个服务器交一份空表单。
 - Codex 0.177.4 只有打开还在开发中的 `multi_agent_v2` 功能才给模型子 agent，所以不显示子 agent。
 - Codex 的 app server 启动时会连 `chatgpt.com` 的远程控制，跟它的终端里一样；没有 ChatGPT 登录时到这里就停了。
-- Paseo 0.22.4 不说 Codex 有没有登录，所以一律显示为未知，照样能选。没登录时第一条消息会失败，对话里写明去终端登录；依据是 OpenAI 拒绝没带密钥的请求时的那句话。
+- 不查 Codex 登录没有，登录由用户用命令自己做。没登录时消息会失败，对话里说账号没有通过验证，发下一条时重新启动 Codex；认出没登录的依据是 OpenAI 拒绝没带密钥的请求时的那句话。
 - Codex 没有「这条线程在终端里还开着」的标记。接手一条终端里还在跑的线程时，两边会往同一份记录里写。
 - 不读账号额度。Paseo 会让 Codex 用它目录里的 ChatGPT 登录去读，Codex 拿着这个登录去问 OpenAI。OpenAtelier 别处都不用这个登录，所以要先得到用户同意。在那之前守护进程的用量报告是关的，Codex 也不设 `reportsLimits`，只有设了它才会提供读取。用 API 密钥时本来也没有额度。
 - 会话一直用建它时的供应商：它的历史在那个供应商的 Codex 目录里，换了供应商读不到。

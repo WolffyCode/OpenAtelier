@@ -2,7 +2,6 @@
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { ConfigOption, ModeLevel, SupplierEntry as DirectorySupplier } from '@openatelier/agent-contracts/public'
 import type { PlannedMove } from '@openatelier/chat-agent-sessions/client/service'
-import type { CliStep } from './hold.ts'
 
 /** Per-model effort choices, in increasing order. */
 export type ModelChoice = Item & {
@@ -23,8 +22,6 @@ export type SupplierEntry = Item & {
   /** Turned off in the settings: only the conversation that is on it still shows it. */
   readonly isUnlisted?: true
   readonly trouble?: SupplierTrouble
-  /** The line that signs in to it, where it is certain. */
-  readonly signIn?: string
   /** It keeps its conversations elsewhere, so that one that moves there is handed over as text. */
   readonly isElsewhere?: true
 }
@@ -90,13 +87,11 @@ export type Picker = {
   readonly rows: Readonly<Record<Column, readonly Row[]>>
   /**
    * `otherSupplier`: at once, and the history goes to a connection that has not seen it. `handover`: with the next message,
-   * which another agent or connection answers. `signIn`: nothing before somebody signs in there.
+   * which another agent or connection answers.
    */
-  readonly applies: 'draft' | 'nextTurn' | 'otherSupplier' | 'handover' | 'signIn'
+  readonly applies: 'draft' | 'nextTurn' | 'otherSupplier' | 'handover'
   /** For `handover`, what it says of it. */
   readonly handover?: HandoverNote
-  /** For `signIn`, the way there. */
-  readonly signIn?: CliStep
 }
 
 /** What the user has to know before somebody else goes on with a conversation. */
@@ -121,8 +116,6 @@ export type Handover = HandoverNote & {
   readonly waiting?: string
   /** A waiting message only comes back into an empty composer. */
   readonly canTakeBack: boolean
-  /** It failed because nobody is signed in there, and this is the way to it. */
-  readonly signIn?: CliStep
   readonly reason?: string
 }
 
@@ -330,7 +323,6 @@ export type AgentEntry = Item & {
   /** The user turned it off: only the conversations it has go on with it. */
   readonly isUnlisted?: true
   readonly availability: 'ready' | 'unavailable' | 'not-connected'
-  readonly login: 'authenticated' | 'not-applicable' | 'unknown'
   readonly capabilities: readonly 'configure'[]
   readonly suppliers?: readonly SupplierEntry[]
   readonly models: readonly ModelChoice[]

@@ -40,8 +40,8 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     // OpenAtelier asks before each tool use by default, whatever Paseo's own default (auto) is.
     assert.equal(claude.defaults.modeId, 'default')
     if (!claude.capabilities.includes('create')) {
-      run.record('blocked', { reason: 'creation not offered', login: claude.login, availability: claude.availability })
-      assert.fail(`Creation is not offered: availability ${claude.availability}, login ${claude.login}`)
+      run.record('blocked', { reason: 'creation not offered', availability: claude.availability })
+      assert.fail(`Creation is not offered: availability ${claude.availability}`)
     }
     // 2. An empty Session, claimed under the reserved id.
     // No mode chosen: the default asks, so the write and the command below come to the user.

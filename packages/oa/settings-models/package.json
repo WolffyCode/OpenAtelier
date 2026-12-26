@@ -106,7 +106,6 @@
     "@openatelier/agent-directory": "workspace:*",
     "@openatelier/canvas": "workspace:~",
     "@openatelier/chat-agent-sessions": "workspace:~",
-    "@openatelier/component-terminal": "workspace:~",
     "@openatelier/hosts": "workspace:~",
     "@openatelier/settings": "workspace:~",
     "@openatelier/ui-brand": "workspace:~",

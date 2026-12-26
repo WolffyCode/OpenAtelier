@@ -52,6 +52,6 @@ function homesOf(homesDirectory: string | undefined): string {
 export function apply(ctx: Context & { oaPaseoAgents: PaseoAgents }, config: Config): void {
   const { configDirectory, homesDirectory } = config
   const connections = connectionsOf(() => config.suppliers.get(), () => homesOf(homesDirectory), ctx.credentials)
-  const agent = codex(codexConfigFile(configDirectory), configured(ctx, config, connections, ctx.credentials), configDirectory)
+  const agent = codex(codexConfigFile(configDirectory), configured(ctx, config, connections, ctx.credentials))
   ctx.effect(() => ctx.oaPaseoAgents.register(agent))
 }

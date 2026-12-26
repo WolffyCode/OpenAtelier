@@ -10,7 +10,7 @@ import { ValueSource } from '@openatelier/canvas/client/observable'
 import type { HostLinkStatus } from '@openatelier/hosts/client/contract'
 import { cliSettingsPage, SETTINGS_PAGES } from '@openatelier/settings/client/contract'
 import type {
-  AddressCheck, CliPlace, CliSettings, EndpointInput, LaunchCheck, ModelListing, ModelsSettings,
+  AddressCheck, CliPlace, CliSettings, EndpointInput, ModelListing, ModelsSettings,
   ProviderInput, ProviderIssue,
   ProviderSettings, RemovalEffects, SaveResult,
 } from '../types.ts'
@@ -37,7 +37,7 @@ export interface ModelsRemote {
   removeCli(cliId: string): Asked<void>
   savePlace(cliId: string, place: CliPlace): Asked<SaveResult>
   checkAddress(cliId: string, address: string): Asked<AddressCheck>
-  checkLaunch(cliId: string, providerId: string | null, input: ProviderInput): Asked<LaunchCheck>
+  checkLaunch(cliId: string, providerId: string | null, input: ProviderInput): Asked<readonly ProviderIssue[]>
   listModels(cliId: string, providerId: string | null, endpoint: EndpointInput): Asked<ModelListing>
 }
 
@@ -96,7 +96,7 @@ export interface ModelsModelOptions {
 /** How long it is told what was just done. */
 const DONE_SHOWN_MS = 4000
 /** What a command says of itself holds for these alone. */
-const LAUNCH_FIELDS = ['command', 'directory', 'variables'] as const
+const LAUNCH_FIELDS = ['command', 'directory'] as const
 
 /** The page a CLI is added on. */
 export const ADD_CLI = `${SETTINGS_PAGES.models}.add`
@@ -411,7 +411,7 @@ export class ModelsModel {
     if (this.isShowing(form) && this.form?.draft.address === address) this.show({ check: result.ok ? result.value : { kind: 'unreachable' } })
   }
 
-  /** Start the command as it is filled in and ask it about itself; what is wrong with the fields it needs is told first. */
+  /** Look whether the command and the folder that are filled in are there; what is wrong with how they are written is told first. */
   readonly checkLaunch = async (): Promise<void> => {
     const { form } = this
     if (form === undefined || form.launch === 'asking') return
@@ -426,10 +426,10 @@ export class ModelsModel {
     const result = await this.options.remote.checkLaunch(form.cliId, form.providerId ?? null, inputOf(form))
     // Something of it was changed meanwhile, which the answer is not about.
     if (!this.isShowing(form) || this.form?.launch !== 'asking') return
-    const answer = result.ok ? result.value : { kind: 'silent' as const }
-    if (answer.kind !== 'refused') this.show({ launch: answer })
+    if (!result.ok) this.show({ launch: 'failed' })
+    else if (result.value.length === 0) this.show({ launch: 'found' })
     else {
-      this.form = { ...this.form, launch: undefined, issues: answer.issues }
+      this.form = { ...this.form, launch: undefined, issues: result.value }
       this.refresh()
     }
   }

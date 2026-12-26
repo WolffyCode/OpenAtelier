@@ -1,12 +1,11 @@
 /** Model segments and the picker. Rows and navigation belong to the card's model. */
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { CliMark, Icon } from '@openatelier/ui-brand/client/icons'
 import type { Column, ComposerModel, Picker, Row, Snapshot } from '@openatelier/chat-composer-model'
 import { Switches } from './Switches.tsx'
 import { Links } from './Links.tsx'
 import { usePopup } from './popup.ts'
-import { ComposerHostContext } from './host.ts'
 import { lockReasonOf, tellOfTaker, useWords } from './locales.ts'
 import css from './Picker.module.css'
 import shared from './Composer.module.css'
@@ -37,18 +36,13 @@ function namesOf({ official, label, detail }: Row, t: ReturnType<typeof useWords
 /** What pressing a row does to a conversation that started. */
 function Effect({ picker }: { picker: Picker }) {
   const t = useWords()
-  const host = useContext(ComposerHostContext)
-  const { applies, handover, signIn } = picker
+  const { applies, handover } = picker
   const supplier = picker.rows.supplier.find(row => row.isSelected)
   if (applies === 'otherSupplier' && supplier !== undefined) {
     return <footer className={css.footer} data-quiet="">{t('otherSupplier', { name: namesOf(supplier, t).name })}</footer>
   }
-  if (handover !== undefined) return <footer className={css.footer}>{tellOfTaker('handover.picked', handover, t)}</footer>
-  if (signIn === undefined) return null
-  return <footer className={css.footer}>
-    <span>{t('handover.signInFirst')}</span>
-    <button type="button" className={css.signIn} onClick={() => { host?.takeStep(signIn) }}>{t('step.signIn')}</button>
-  </footer>
+  if (handover === undefined) return null
+  return <footer className={css.footer}>{tellOfTaker('handover.picked', handover, t)}</footer>
 }
 
 function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more: () => void }) {

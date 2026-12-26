@@ -52,7 +52,7 @@ export function provider(name = 'remote') {
   const choice = { id: 'selected', label: 'Option', description: '' }
   const supplierId = brandString<SupplierId>('official')
   const entry: AgentReport = {
-    hostId, id: agentId, login: 'authenticated', availability: 'ready',
+    hostId, id: agentId, availability: 'ready',
     suppliers: [{ id: supplierId, label: 'Official', official: true, status: 'ready', models: [{ ...choice, strengths: [choice] }], defaultModelId: choice.id }],
     defaults: { supplierId }, modes: [{ ...choice, unattended: false }], inputs: { prompt: {}, mcp: {}, plugins: [] }, capabilities: ['create'],
   }
@@ -77,7 +77,7 @@ export function provider(name = 'remote') {
     key, instance, agentIds: [agentId], channel,
     refresh: vi.fn<AgentProvider['refresh']>().mockResolvedValue(undefined),
     catalog: vi.fn<AgentProvider['catalog']>(async function* (_query, signal) {
-      yield { kind: 'baseline', entries: [{ ...entry, availability: 'loading', login: 'checking', capabilities: [] }] }
+      yield { kind: 'baseline', entries: [{ ...entry, availability: 'loading', capabilities: [] }] }
       await new Promise<void>((resolve) => { setImmediate(resolve) })
       yield* catalog.read(signal, { kind: 'upsert', entry })
     }),

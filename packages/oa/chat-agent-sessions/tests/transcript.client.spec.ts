@@ -91,29 +91,6 @@ it('says once, between two turns, what changed after the first', () => {
   expect(events.slice(at - 1, at + 2).map(event => event.type)).toEqual(['turn/end', 'oa-agent/notice', 'turn/start'])
 })
 
-it('knows the newest answered turn, until a sign-in is refused', () => {
-  const failed = (id: string, code: 'login-required' | 'rate-limited', turn: string) => row(id, { kind: 'error', code, message: 'no' }, turn)
-  const conversation = transcript()
-  conversation.open(page([user('go', 'one', 'a')], 'a'))
-  conversation.upsert(failed('refused', 'login-required', 'a'))
-  expect(conversation.answeredTurn).toBeUndefined()
-  conversation.upsert(user('again', 'two', 'b'))
-  conversation.upsert(text('ok', 'answer', 'b'))
-  // Half an answer does not tell yet.
-  expect(conversation.answeredTurn).toBeUndefined()
-  conversation.state({ turn: null })
-  expect(conversation.answeredTurn).toBe(2)
-  conversation.upsert(user('fast', 'three', 'c'))
-  conversation.upsert(failed('limited', 'rate-limited', 'c'))
-  expect(conversation.answeredTurn).toBe(2)
-  conversation.upsert(user('late', 'four', 'd'))
-  conversation.upsert(failed('refused-2', 'login-required', 'd'))
-  expect(conversation.answeredTurn).toBeUndefined()
-  const reopened = transcript()
-  reopened.open(page([user('go'), text('ok')]))
-  expect(reopened.answeredTurn).toBe(1)
-})
-
 it('tells what a turn used by the reply that closed it, also of the turns before the window', () => {
   const usage = { input: '12.4K', output: '8.3K', cacheHit: '93%' }
   const end = (turn: string) => row(`${turn}-end`, { kind: 'turn-end', reason: 'end_turn', usage }, turn)
@@ -300,11 +277,18 @@ describe('a live change', () => {
     expect(late.upsert(row('late', { kind: 'error', code: 'disconnected', message: 'gone' }))).toMatchObject([
       { event: { type: 'turn/start' } }, { event: { type: 'turn/end', data: { reason: { kind: 'error', error: { message: 'Lost' } } } } },
     ])
-    // What was refused is said in the composer's place, with the way to sign in.
-    const signedOut = live()
-    signedOut.upsert(user('go'))
-    expect(signedOut.upsert(row('error', { kind: 'error', code: 'login-required', message: '401' }))?.at(-1))
-      .toMatchObject({ event: { type: 'turn/end', data: { reason: { kind: 'error', error: { message: 'Sign in', code: 'login-required' } } } } })
+    // Words that name a command to type into the agent are left out where ours say what it is about.
+    const refused = (code: 'login-required' | 'key-refused' | 'turn-failed', message: string) => {
+      const conversation = live()
+      conversation.upsert(user('go'))
+      const event = conversation.upsert(row('error', { kind: 'error', code, message }))?.at(-1)
+      return (event as { event: { data: { reason: { error: { message: string; original?: string } } } } }).event.data.reason.error
+    }
+    const saidToLogIn = 'Not logged in · Please run /login'
+    expect(refused('login-required', saidToLogIn)).toEqual({ message: 'Sign in', code: 'login-required' })
+    expect(refused('key-refused', saidToLogIn)).toEqual({ message: 'Check the key', code: 'key-refused' })
+    expect(refused('login-required', '401')).toMatchObject({ message: 'Sign in', original: '401' })
+    expect(refused('turn-failed', saidToLogIn)).toMatchObject({ original: saidToLogIn })
     const stopped = live()
     stopped.upsert(user('go'))
     expect(stopped.upsert(row('end', { kind: 'turn-end', reason: 'cancelled' }))?.at(-1))

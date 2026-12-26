@@ -56,7 +56,6 @@ export class SnapshotWatch {
   private unsubscribe: () => void = () => {}
   private interest: { release(): Promise<void> } | undefined
   private rechecks = 1
-  private enables = 0
   private readonly lost = () => { this.dispose() }
   private readonly left = () => { this.close() }
   private scope: AbortSignal | undefined
@@ -72,16 +71,11 @@ export class SnapshotWatch {
     return this.scopes.get(this.options.cwd)?.snapshot
   }
 
-  /** Counts requests to check the installation and account again: the first view, each explicit refresh and each
+  /** Counts requests to check the installation and the connections again: the first view, each explicit refresh and each
    * time the source is enabled. A reader compares it with the count its last check started from.
    */
   get checks(): number {
     return this.rechecks
-  }
-
-  /** Counts the times the directory's source was enabled again after this watch first saw it. */
-  get enablements(): number {
-    return this.enables
   }
 
   /** Subscribes, then reads both scopes, so no change between the read and the first update is lost. The owner
@@ -111,13 +105,13 @@ export class SnapshotWatch {
     }
   }
 
-  /** Asks the reader to check the installation and account again. */
+  /** Asks the reader to check the installation and the connections again. */
   recheck(): void {
     this.rechecks++
     this.notify()
   }
 
-  /** Wakes the reader to show something that changed outside the snapshots, such as the account. */
+  /** Wakes the reader to show something that changed outside the snapshots, such as a connection. */
   notify(): void {
     this.wake.push({})
   }
@@ -160,7 +154,6 @@ export class SnapshotWatch {
     const isEnabled = snapshot?.enabled === true
     const wasEnabled = observed.snapshot?.enabled === true
     if (payload.cwd === this.options.cwd && observed.seen && isEnabled && !wasEnabled) {
-      this.enables++
       this.rechecks++
     }
     Object.assign(observed, { snapshot, at, loading: isLoading, seen: true })

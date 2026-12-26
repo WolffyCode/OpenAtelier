@@ -552,9 +552,9 @@ export class Conversation {
       this.put(`${id}-error`, { kind: 'error', code: 'turn-failed', message: 'The model has no quota left' })
       await delay(20)
     },
-    // Signed out until the user has signed in elsewhere.
+    // Nobody is signed in to it.
     signin: async (id) => {
-      this.put(`${id}-error`, { kind: 'error', code: 'login-required', message: 'Not logged in' })
+      this.put(`${id}-error`, { kind: 'error', code: 'login-required', message: 'Not logged in · Please run /login' })
       await delay(20)
     },
     hold: async (id) => {
@@ -609,9 +609,9 @@ export const commands = [
  */
 export function entryOf(hostId, config) {
   return {
-    hostId, id: agentId, label: 'Fixture', order: 1, availability: 'ready', login: 'authenticated',
+    hostId, id: agentId, label: 'Fixture', order: 1, availability: 'ready',
     suppliers: [{
-      id: 'own', label: 'Own', official: true, status: 'ready', defaultModelId: 'large', signIn: 'env -u FIXTURE_HOME fixture auth login',
+      id: 'own', label: 'Own', official: true, status: 'ready', defaultModelId: 'large',
       models: [{ id: 'large', label: 'Large', description: '', strengths: [{ id: 'low', label: 'Low', description: '' }, { id: 'high', label: 'High', description: '' }], defaultStrengthId: 'low' }, { id: 'small', label: 'Small', description: '', strengths: [] },
       ...Array.from({ length: config.models ?? 0 }, (_, index) => ({ id: `more-${String(index + 1)}`, label: `More ${String(index + 1)}`, description: '', strengths: [] }))],
     }, ...config.connected === true ? [{

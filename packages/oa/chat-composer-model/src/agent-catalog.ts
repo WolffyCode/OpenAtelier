@@ -5,11 +5,6 @@ import type { AgentEntry, AgentId, Choice as DirectoryChoice, ConfigOption, Sess
 import { resolveCli, withModel, type Cli } from './catalog.ts'
 import type { Choice, Item, SupplierEntry } from './types.ts'
 
-/** How the picker says the directory's login states. */
-const LOGINS: Readonly<Record<AgentEntry['login'], Cli['login']>> = {
-  authenticated: 'authenticated', 'not-applicable': 'not-applicable', unknown: 'unknown', checking: 'unknown', 'signed-out': 'unknown',
-}
-
 function itemOf({ id, label, description }: DirectoryChoice): Item {
   return { id, label, ...description === '' ? {} : { detail: description } }
 }
@@ -18,10 +13,10 @@ function itemOf({ id, label, description }: DirectoryChoice): Item {
 export type Wording = Pick<AgentSessionsService, 'problemOf' | 'modeWords' | 'switchWords'>
 
 /** What the Host found wrong with it is told and holds nothing back: whether it works shows once something is sent. */
-function supplierOf({ id, label, official, models, defaultModelId, unlisted, problem, signIn }: AgentEntry['suppliers'][number]): SupplierEntry {
+function supplierOf({ id, label, official, models, defaultModelId, unlisted, problem }: AgentEntry['suppliers'][number]): SupplierEntry {
   return {
     id, label, official, ...unlisted ? { isUnlisted: true } : {}, ...problem === undefined ? {} : { trouble: problem },
-    ...defaultModelId === undefined ? {} : { defaultModelId }, ...signIn === undefined ? {} : { signIn },
+    ...defaultModelId === undefined ? {} : { defaultModelId },
     models: models.map(model => ({
       ...itemOf(model), strengths: model.strengths.map(itemOf),
       ...model.defaultStrengthId === undefined ? {} : { defaultStrengthId: model.defaultStrengthId },
@@ -45,7 +40,6 @@ export function agentCli(entry: AgentEntry, wording: Wording): Cli {
     ...entry.icon === undefined ? {} : { icon: entry.icon },
     ...problem === undefined ? {} : { detail: problem },
     availability: problem === undefined ? 'ready' : unavailable,
-    login: LOGINS[entry.login],
     capabilities: [], models: [], suppliers: entry.suppliers.map(supplierOf),
     modes: entry.modes.map(mode => ({
       ...mode.standing ? { level: mode.standing.level } : {},

@@ -2,7 +2,7 @@
 /** What is said above the draft of a conversation that goes to somebody else, or could not. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { CliStep, ComposerModel, Handover } from '@openatelier/chat-composer-model'
+import type { ComposerModel, Handover } from '@openatelier/chat-composer-model'
 import { HandoverStrip } from '../src/client/composer/Handover.tsx'
 import { ComposerLanguage, zh, type ComposerWords } from '../src/client/composer/locales.ts'
 
@@ -13,12 +13,11 @@ const words: ComposerWords = (key: keyof typeof zh, params = {}) =>
 
 function show(more: Partial<Handover> = {}) {
   const model = { cancelSwitch: vi.fn(), retrySwitch: vi.fn(), changeWaiting: vi.fn() }
-  const takeStep = vi.fn()
   const handover: Handover = { name: 'Codex', isOfficial: false, icon: 'codex', tasks: 0, phase: 'chosen', from: 'Claude', canTakeBack: true, ...more }
   const { container } = render(<ComposerLanguage.Provider value={words}>
-    <HandoverStrip handover={handover} model={model as Partial<ComposerModel> as ComposerModel} takeStep={takeStep} />
+    <HandoverStrip handover={handover} model={model as Partial<ComposerModel> as ComposerModel} />
   </ComposerLanguage.Provider>)
-  return { model, takeStep, lines: () => [...container.querySelectorAll('p > *, [data-oa-handover-waiting] p')].map(({ textContent }) => textContent) }
+  return { model, lines: () => [...container.querySelectorAll('p > *, [data-oa-handover-waiting] p')].map(({ textContent }) => textContent) }
 }
 const press = (name: string) => { fireEvent.click(screen.getByRole('button', { name })) }
 
@@ -46,14 +45,8 @@ it('shows the message that waits, which only an empty composer takes back', () =
 })
 
 it('says why it did not move, with the one thing to do about it', () => {
-  const signIn: CliStep = { cli: { id: 'codex', label: 'Codex' }, step: 'signIn', supplierId: 'own' }
-  const { takeStep, lines } = show({ phase: 'failed', signIn })
-  expect(lines()).toEqual(['没换成，Codex 没登录', '还是 Claude 在聊'])
-  press('去登录')
-  expect(takeStep).toHaveBeenCalledExactlyOnceWith(signIn)
-  cleanup()
-  const again = show({ phase: 'failed' })
-  expect(again.lines()[0]).toBe('没换成，Codex 打不开')
+  const { model, lines } = show({ phase: 'failed' })
+  expect(lines()).toEqual(['没换成，Codex 打不开', '还是 Claude 在聊'])
   press('再试')
-  expect(again.model.retrySwitch).toHaveBeenCalledOnce()
+  expect(model.retrySwitch).toHaveBeenCalledOnce()
 })

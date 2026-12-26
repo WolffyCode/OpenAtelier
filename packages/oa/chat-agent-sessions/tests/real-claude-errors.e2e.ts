@@ -50,7 +50,7 @@ it.skipIf(!isEnabled)('says what went wrong when the endpoint refuses the key, l
   }
   await card.locator('[data-column=cli]').click()
   await card.getByRole('menuitemradio', { name: 'Claude' }).click({ timeout: HOST_MS })
-  await card.getByRole('menuitemradio', { name: /Official/u }).getByText('Not signed in. Sign in from a terminal').waitFor({ timeout: HOST_MS })
+  await card.getByRole('menuitemradio', { name: /Official/u }).waitFor({ timeout: HOST_MS })
   await shoot('suppliers')
   await card.getByRole('menuitemradio', { name: 'Fake' }).click()
   await card.getByRole('menuitemradio', { name: 'Fake model' }).click()
@@ -95,14 +95,12 @@ it.skipIf(!isEnabled)('says what went wrong when the endpoint refuses the key, l
   // Last, as Claude Code takes a refused key as being signed out and asks nothing more of the endpoint after it.
   await tell('401')
   await says('The key of this model provider is wrong or has expired')
-  await scroll.getByText('Show the original message').last().click()
-  await scroll.getByText('authentication_failed').waitFor()
-  await shoot('401-opened')
+  expect(await scroll.locator('[role=status]', { hasText: 'This turn did not finish' }).last().innerText()).not.toContain('/login')
   if (shots !== undefined) writeFileSync(join(shots, 'errors-said.txt'), said.join('\n\n'))
   expect(fake.seen.every(request => request.isKeyed)).toBe(true)
 })
 
-it.skipIf(!isEnabled)('tells that nobody is signed in and holds nothing back: a key of the project\'s settings still works', { timeout: 4 * TURN_MS }, async () => {
+it.skipIf(!isEnabled)('holds nothing back where nobody is signed in, and says so once a turn failed: a key of the project\'s settings works', { timeout: 4 * TURN_MS }, async () => {
   const key = `fake-${randomBytes(8).toString('hex')}`
   const fake = await fakeAnthropic(key)
   onTestFinished(() => fake.close())
@@ -122,12 +120,10 @@ it.skipIf(!isEnabled)('tells that nobody is signed in and holds nothing back: a 
     await card.locator('[data-column=cli]').click()
     await card.getByRole('menuitemradio', { name: 'Claude' }).click({ timeout: HOST_MS })
     const own = card.getByRole('menuitemradio', { name: /Official/u })
-    await own.getByText('Not signed in. Sign in from a terminal').waitFor({ timeout: HOST_MS })
     await shoot('suppliers')
     await own.click()
     await card.getByRole('menuitemradio', { name: /Sonnet/u }).first().click()
     await page.keyboard.press('Escape')
-    await card.getByText('This CLI is not signed in. Sign in from a terminal').waitFor({ timeout: HOST_MS })
     await shoot('draft')
     await card.locator(editor).click()
     await page.keyboard.insertText(text)
@@ -137,24 +133,21 @@ it.skipIf(!isEnabled)('tells that nobody is signed in and holds nothing back: a 
   await newChat(page)
   const without = page.locator(cards)
   await start(without, 'Say hello')
-  await without.locator('[role=status]', { hasText: 'This turn did not finish' }).getByText('What was done is kept')
+  await without.locator('[role=status]', { hasText: 'This turn did not finish' }).getByText('The account of this CLI was not accepted')
     .waitFor({ timeout: TURN_MS })
-  await without.locator('[data-oa-held=signed-out]', { hasText: 'is not signed in' }).waitFor()
+  expect(await without.innerText()).not.toContain('/login')
   await shoot('failed-turn')
   expect(fake.seen).toEqual([])
-  // `claude auth status` does not see a key in a project's settings, but the conversation runs on it.
+  // The conversation runs on a key in a project's settings.
   const work = join(sandbox.home, 'documents', 'OpenAtelier Alpha', 'default-workspace', '.claude')
   mkdirSync(work, { recursive: true })
   writeFileSync(join(work, 'settings.json'), JSON.stringify({
     env: { ANTHROPIC_AUTH_TOKEN: key, ANTHROPIC_BASE_URL: `http://127.0.0.1:${String(fake.port)}` },
   }))
-  const { first, second: keyed } = await addSecondCard(page)
+  const { second: keyed } = await addSecondCard(page)
   await start(keyed, 'Say hello with the key')
   await keyed.locator('[data-conversation-scroll]').getByText(/^ok$/u).waitFor({ timeout: TURN_MS })
   await keyed.locator('[data-agent-dock]').waitFor({ state: 'hidden', timeout: TURN_MS })
-  // Told once, the user can put it away for good.
-  await first.locator('[data-agent-dock]').getByRole('button').click()
-  await expect.poll(() => first.locator('[data-agent-dock]').count()).toBe(0)
   await shoot('project-key')
   expect(fake.seen.length).toBeGreaterThan(0)
   expect(fake.seen.every(request => request.isKeyed)).toBe(true)

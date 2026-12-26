@@ -15,7 +15,7 @@ const models = [
 ]
 const initial = { cliId: 'local', supplierId: 'one', modelId: 'a', strengthId: 'high' }
 const local = resolveCli({
-  id: 'local', label: 'Local', availability: 'ready', login: 'authenticated',
+  id: 'local', label: 'Local', availability: 'ready',
   capabilities: ['configure'], models: [],
   modes: [{ id: 'full', label: 'Full', dangerous: true, requiresConfirmation: true, isSelected: false }],
   suppliers: [
@@ -24,7 +24,7 @@ const local = resolveCli({
   ],
 })
 const other = resolveCli({
-  id: 'other', label: 'Other', availability: 'ready', login: 'unknown', models, modes: [], capabilities: [],
+  id: 'other', label: 'Other', availability: 'ready', models, modes: [], capabilities: [],
 })
 const offline: Cli = { ...other, id: 'offline', availability: 'unavailable' }
 
@@ -41,17 +41,16 @@ function setup() {
     publish()
   })
   const setDraft = vi.fn()
-  const recheck = vi.fn()
   const source: Source = {
     read: () => facts,
     subscribe(listener) { publish = listener; return () => { publish = () => {} } },
-    findHold: () => undefined, refresh: vi.fn(async () => {}), recheck, setDraft, configure,
+    findHold: () => undefined, refresh: vi.fn(async () => {}), setDraft, configure,
   }
   const recall = new Recall()
   const session = new ComposerSession(source, recall)
   const openSettings = vi.fn()
   const view = new Surface(session, 'first', openSettings)
-  return { view, openSettings, session, source, recheck, facts, configure, setDraft, recall, update: () => { publish() } }
+  return { view, openSettings, session, source, facts, configure, setDraft, recall, update: () => { publish() } }
 }
 
 it('browses without changing the toolbar and uses the provider default before the first pick', async () => {
@@ -336,11 +335,8 @@ it('starts every new conversation on the connection set as the default, with its
   expect(recall.restore('host', set, 'one')).toMatchObject({ supplierId: 'one' })
 })
 
-it('has the connections looked at again as the picker opens, and offers a refresh only while a CLI cannot be used', () => {
-  const { view, recheck, facts, update } = setup()
-  view.toggle('supplier')
-  view.open('cli')
-  expect(recheck).toHaveBeenCalledTimes(1)
+it('offers a refresh only while a CLI cannot be used', () => {
+  const { view, facts, update } = setup()
   expect(view.getSnapshot().canRefresh).toBe(true)
   facts.clis = [local]
   update()

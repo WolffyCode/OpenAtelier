@@ -1742,20 +1742,14 @@ async function runAgain(startup: string) {
   return { page, terminal }
 }
 
-it('leaves the sign-in of the account at the prompt of a terminal beside a turn that found nobody signed in', async () => {
+it('says that the account was not accepted without a command to type, and offers to try again', async () => {
   const { page, card, say, settled } = await agentDraft()
   await say('signin first')
   await card.getByRole('button', { name: 'Try again' }).waitFor()
   await settled()
-  await card.getByRole('button', { name: 'Sign in' }).click()
-  const terminal = page.locator('[data-oa-terminal]')
-  // The terminal is narrower than its prompt and the line together, so the line wraps.
-  await expect.poll(async () => (await terminal.innerText()).replaceAll('\n', '')).toContain('env -u FIXTURE_HOME fixture auth login')
-  // The user submits it; until then the shell has not looked for the command.
-  await page.waitForTimeout(800)
-  expect(await terminal.innerText()).not.toContain('No such file')
-  expect((await terminal.innerText()).split('FIXTURE_HOME')).toHaveLength(2)
-  expect(await page.locator(cards).count()).toBe(2)
+  await card.getByText('The account of this CLI was not accepted').waitFor()
+  expect(await card.getByRole('button', { name: 'Sign in' }).count()).toBe(0)
+  expect(await card.innerText()).not.toContain('/login')
   await shoot(page, '96-sign-in')
 })
 

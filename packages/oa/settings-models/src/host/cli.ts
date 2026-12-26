@@ -10,16 +10,6 @@ export interface ProviderList {
   readonly defaultProviderId?: string
 }
 
-/** A command with what it is started with. */
-export interface Launch {
-  readonly line: readonly [string, ...string[]]
-  readonly directory: string
-  /** With `places`. */
-  readonly environment: Readonly<Record<string, string>>
-  /** The variables that tell it its folder. */
-  readonly places: Readonly<Record<string, string>>
-}
-
 /** Reads and changes one CLI's providers. Changes of one CLI come one after another. */
 export interface CliProviders {
   readonly kind: CliKind
@@ -53,13 +43,6 @@ export interface CliProviders {
     /** @param place - one {@link placeIssues} finds nothing wrong with. */
     save(place: CliPlace): Promise<void>
   }
-  /**
-   * How a provider would be started as it is filled in.
-   * @param id - the provider, whose stored variables are used; undefined for a new one.
-   * @param input - as the user has it now.
-   * @returns the command, its folder and its variables.
-   */
-  launchOf(id: string | undefined, input: ProviderInput): Promise<Launch>
   /**
    * @param id - a provider.
    * @returns the name of its key; undefined for one without.

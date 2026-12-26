@@ -16,7 +16,7 @@ export function apply(ctx, { output, cwd, choice, prompt, expected }) {
     for await (const frame of catalog.follow({ hostId }, signal)) {
       const entries = frame.kind === 'baseline' ? frame.entries : [frame.entry]
       const claude = entries.find(entry => entry?.id === agentId)
-      if (claude?.availability === 'ready' && claude.login !== 'checking') return claude
+      if (claude?.availability === 'ready') return claude
     }
   }
   const run = async () => {

@@ -19873,9 +19873,6 @@ importers:
       '@openatelier/component-chat':
         specifier: workspace:~
         version: link:../component-chat
-      '@openatelier/component-terminal':
-        specifier: workspace:~
-        version: link:../component-terminal
       '@openatelier/hosts':
         specifier: workspace:~
         version: link:../hosts
@@ -20515,9 +20512,6 @@ importers:
       '@deepseek-ai/dsh-client-locale':
         specifier: workspace:*
         version: link:../../client/locale
-      '@deepseek-ai/dsh-client-ui-chat':
-        specifier: workspace:*
-        version: link:../../client/ui-chat
       '@deepseek-ai/dsh-client-ui-context-menu':
         specifier: workspace:*
         version: link:../../client/ui-context-menu
@@ -21409,9 +21403,6 @@ importers:
       '@openatelier/chat-agent-sessions':
         specifier: workspace:~
         version: link:../chat-agent-sessions
-      '@openatelier/component-terminal':
-        specifier: workspace:~
-        version: link:../component-terminal
       '@openatelier/hosts':
         specifier: workspace:~
         version: link:../hosts

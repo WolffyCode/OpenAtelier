@@ -12,9 +12,7 @@ import { agentProvider, newTraffic } from './provider.ts'
 import { launchersOf } from './suppliers.ts'
 
 export { configured, connectionFields, Connections, isOnThisMachine, expandedPath, misconfigured, variablesOf } from './connections.ts'
-export { commandLine, signInLine } from './suppliers.ts'
 export { officialSupplier } from './standing.ts'
-export { askCommand, type Question } from './bounded-command.ts'
 export { findCommand, LaunchSchema, ownCommand, type SupplierLaunch } from './own-command.ts'
 export { type CallFormat, compressedSuffix, isMissing, type LineFinding, readCalls } from './call-log.ts'
 export { pickedFields } from './picked-fields.ts'
@@ -23,7 +21,7 @@ export type {
   ConnectionWay, KeyStore, OwnAccountConfig, PlaceConfig, OwnModelConfig,
 } from './connections.ts'
 export type {
-  AccountLogin, AgentMode, AppCommand, CommandCheck, KeptSession,
+  AgentMode, AppCommand, KeptSession,
   OwnAccount, OwnModel, PaseoAgent, PaseoSupplier, PermissionRequest, QuestionAnswer,
   RequestedCommand, SearchScope, SessionRecords, TurnFailure, Widening,
 } from './agent.ts'

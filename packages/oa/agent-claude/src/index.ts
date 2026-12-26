@@ -37,6 +37,6 @@ export function apply(ctx: Context & { oaPaseoAgents: PaseoAgents }, config: Con
   const { configDirectory } = config
   const connections = connectionsOf(() => config.suppliers.get(), ctx.credentials)
   const placedIn = (directory: string) => ({ places: { [directoryVariable]: directory } })
-  const agent = claudeCode(claudeFiles(configDirectory), configured(ctx, config, connections, ctx.credentials, placedIn), configDirectory)
+  const agent = claudeCode(claudeFiles(configDirectory), configured(ctx, config, connections, ctx.credentials, placedIn))
   ctx.effect(() => ctx.oaPaseoAgents.register(agent))
 }

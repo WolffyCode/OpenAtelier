@@ -29,7 +29,7 @@ const address = 'http://127.0.0.1:9/fixture'
  */
 function recordingCommand(bin: string, log: string, more: string): void {
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
-case "$1" in --version) echo "2.1.353 (Claude Code)"; exit 0;; auth) echo '{"loggedIn": true}'; exit 0;; esac
+case "$1" in --version) echo "2.1.353 (Claude Code)"; exit 0;; esac
 case "$*" in *permission-prompt-tool*)
   echo "[$ANTHROPIC_BASE_URL][$ANTHROPIC_AUTH_TOKEN]" >> '${log}'
   for argument in "$@"; do printf '%s\\n' "$argument" >> '${more}.arguments'; done

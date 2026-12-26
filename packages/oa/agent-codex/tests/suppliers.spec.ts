@@ -8,10 +8,9 @@ import { parse } from 'smol-toml'
 import { Config } from '../src/index.ts'
 import type { KeyStore } from '@openatelier/agent-directory-paseo'
 import { codex } from '../src/agent.ts'
-import { codexConfigFile, mayRunWithoutSignIn } from '../src/project-settings.ts'
+import { codexConfigFile } from '../src/project-settings.ts'
 import { overridesOf } from '../src/settings.ts'
 import { standing } from '../../agent-directory-paseo/tests/configured.ts'
-import { checkCommand } from '../src/command-check.ts'
 import { connectionsOf, type SupplierConfig } from '../src/suppliers.ts'
 
 const fast = { id: 'fast', label: 'Fast', strengths: [{ id: 'low', label: 'Low' }] }
@@ -179,55 +178,27 @@ test('the settings of the own account go with the start, one override for each',
 
 const noKeys: KeyStore = { resolve: () => Promise.resolve(undefined) }
 
-/** A command that answers as Codex does, with a home of its own.
- * @param status What it says of the account, on its error output.
- */
-function launcher(status = 'Logged in using ChatGPT') {
+/** A command that starts Codex, with a home of its own. Nothing here starts it. */
+function launcher() {
   const command = join(homes, 'codex work')
   const home = join(homes, 'work')
   mkdirSync(home, { recursive: true })
-  writeFileSync(command, `#!/bin/sh
-[ "$1" = "--org" ] && [ "$CODEX_HOME" = '${home}' ] || exit 9
-shift
-case "$1" in --version) echo 'codex-cli 0.177.4';; login) echo 'WARNING: something' >&2; echo '${status}' >&2; exit 1;; esac
-`)
+  writeFileSync(command, '#!/bin/sh\nexit 9\n')
   chmodSync(command, 0o755)
   const config: SupplierConfig = { id: 'work', label: 'Work', models: [fast], launch: { command, arguments: ['--org'], configDirectory: home } }
-  return { command, home, config, check: () => checkCommand([command, '--org'], { CODEX_HOME: home }) }
+  return { command, home, config }
 }
 
 test('another command starts Codex in the home the user names, into which nothing is written', async () => {
-  const { command, home, config, check } = launcher()
+  const { command, home, config } = launcher()
   const [supplier] = suppliersOf([config], homes, noKeys)
   assert.deepEqual([supplier?.fault, supplier?.command, supplier?.places], [undefined, [command, '--org'], { CODEX_HOME: home }])
   assert.deepEqual(await supplier?.environment(), { USER: userInfo().username, CODEX_HOME: home })
-  assert.deepEqual(await check(), { version: '0.177.4' })
   assert.equal(await supplier?.refusalIn?.(homes), undefined)
   assert.deepEqual(readdirSync(home), [])
   for (const broken of [{ ...config, baseUrl: relay.baseUrl }, { ...config, launch: { command: 'codex', configDirectory: home } }, { ...config, settings: '= no' }]) {
     assert.equal(typeof suppliersOf([broken], homes, noKeys)[0]?.fault, 'string', JSON.stringify(broken))
   }
-})
-
-test('a command of Codex is signed out only when it says so', async () => {
-  const said = async (status: string) => (await launcher(status).check()).problem
-  assert.equal(await said('Not logged in'), 'signed-out')
-  assert.equal(await said('API key configured - sk-…'), undefined)
-  assert.equal(await said('Error checking login status: disk'), 'command-failed')
-})
-
-test('a missing sign-in is only certain while nothing has Codex use another service', async () => {
-  const userConfig = join(homes, 'config.toml')
-  const asked = (more: object = {}) => mayRunWithoutSignIn({ variables: [], settings: undefined, userConfig, directory: homes, ...more })
-  assert.equal(await asked(), false)
-  assert.equal(await asked({ variables: ['HTTPS_PROXY'] }), false)
-  assert.equal(await asked({ variables: ['OPENAI_API_KEY'] }), true)
-  assert.equal(await asked({ settings: 'model_provider = "mine"' }), true)
-  mkdirSync(join(homes, '.codex'))
-  writeFileSync(join(homes, '.codex', 'config.toml'), 'openai_base_url = "https://relay.example.invalid"\n')
-  assert.deepEqual([await asked(), await asked({ directory: undefined })], [true, false])
-  writeFileSync(userConfig, 'not = = toml')
-  assert.equal(await asked({ directory: undefined }), true)
 })
 
 test('what a start brings goes by the home of the connection', () => {

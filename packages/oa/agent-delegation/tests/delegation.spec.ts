@@ -17,7 +17,7 @@ const base: SessionEntry = {
   status: 'idle', reachable: true, recovery: 'ready', actions: [], updatedAt: 1, archived: false, unread: false,
 }
 const agent: AgentEntry = {
-  hostId, id: agentId, order: 0, label: 'Test', availability: 'ready', login: 'authenticated',
+  hostId, id: agentId, order: 0, label: 'Test', availability: 'ready',
   inputs: { prompt: {}, mcp: {}, plugins: [] }, capabilities: ['create'], defaults: { supplierId },
   modes: [{ id: 'auto', label: 'Auto', description: '', standing: { level: 'ask-beyond-workspace', practice: 'works-in-sandbox' }, unattended: false }],
   suppliers: [{ id: supplierId, label: 'Test', official: false, status: 'ready', models: [{ id: 'test-model', label: 'Test', description: '', strengths: [] }] }],

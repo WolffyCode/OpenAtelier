@@ -1,5 +1,5 @@
 /** The providers of each CLI are read from and written to where the CLI keeps them, and a key is only ever in the store. */
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
@@ -202,47 +202,21 @@ it('removes a CLI: what runs is stopped, its providers and keys are gone, and it
   expect((await providersOf(host, CLAUDE)).standing).toBeUndefined()
 })
 
-/** A folder with a command in it that answers as the CLIs do. */
-function commandThat(says: { readonly claude?: string; readonly codex?: string } = {}) {
+it('looks for a command and its folder as they are filled in, and starts nothing', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'oa-models-')))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
-  const { claude = '{"loggedIn": true}', codex = 'Logged in using ChatGPT' } = says
   const command = join(root, 'launcher')
-  writeFileSync(command, `#!/bin/sh
-case "$*" in
-  *--version) if [ -n "$CODEX_HOME" ]; then echo 'codex-cli 0.177.4'; else echo '2.1.360 (Claude Code)'; fi ;;
-  *'auth status') [ "$REGION" = east ] && [ "$TEAM_TOKEN" = hush ] || exit 1; echo '${claude}' ;;
-  *'login status') echo '${codex}' >&2 ;;
-esac
-`)
-  chmodSync(command, 0o755)
   const directory = join(root, 'config')
+  writeFileSync(command, `#!/bin/sh\ntouch '${join(root, 'started')}'\n`, { mode: 0o755 })
   mkdirSync(directory)
-  return { root, command, directory }
-}
-it('starts a command as it is filled in, and tells what it says of itself', { timeout: 30_000 }, async () => {
-  const { root, command, directory } = commandThat()
   const host = openHost()
-  const variables = [{ name: 'REGION', value: 'east', isStored: false }, { name: 'TEAM_TOKEN', value: 'hush', isStored: false }]
-  const work = input({ way: 'command', name: 'Work', command, directory, variables })
-  expect(await host.registry.checkLaunch(CLAUDE, undefined, work)).toEqual({ kind: 'runs', version: '2.1.360' })
-  // The masked value stands for the stored one.
+  const work = input({ way: 'command', name: 'Work', command, directory })
+  for (const cliId of [CLAUDE, 'codex']) expect(await host.registry.checkLaunch(cliId, undefined, work)).toEqual([])
   const id = idOf(await host.registry.save(CLAUDE, undefined, work))
-  const shown = (await providersOf(host, CLAUDE)).providers.find(provider => provider.id === id)
-  expect(await host.registry.checkLaunch(CLAUDE, id, { ...work, variables: shown?.variables ?? [] })).toMatchObject({ kind: 'runs' })
-  expect(await host.registry.checkLaunch(CLAUDE, undefined, { ...work, variables: [] })).toEqual({ kind: 'silent' })
-  expect(await host.registry.checkLaunch('codex', undefined, work)).toEqual({ kind: 'runs', version: '0.177.4' })
-  expect(await host.registry.checkLaunch(CLAUDE, undefined, { ...work, command: join(root, 'none') })).toEqual({ kind: 'not-found' })
-  expect(await host.registry.checkLaunch(CLAUDE, undefined, { ...work, directory: join(root, 'none') }))
-    .toEqual({ kind: 'refused', issues: [{ field: 'directory', fault: 'not-found' }] })
-  const out = commandThat({ claude: '{"loggedIn": false}', codex: 'Not logged in' })
-  const signedOut = { ...work, command: out.command, directory: out.directory }
-  const signsIn = async (cliId: string) => {
-    const said = await host.registry.checkLaunch(cliId, undefined, signedOut)
-    return said.kind === 'signed-out' ? said.signIn : said.kind
-  }
-  expect(await signsIn(CLAUDE)).toBe(`env CLAUDE_CONFIG_DIR=${out.directory} ${out.command} auth login`)
-  expect(await signsIn('codex')).toBe(`env CODEX_HOME=${out.directory} ${out.command} login`)
-  const other = commandThat({ claude: `{"loggedIn": true, "configDirectory": "${root}"}` })
-  expect(await host.registry.checkLaunch(CLAUDE, undefined, { ...work, command: other.command, directory: other.directory })).toEqual({ kind: 'elsewhere' })
+  // It is not in its own way; another provider would have the same folder.
+  expect(await host.registry.checkLaunch(CLAUDE, id, work)).toEqual([])
+  expect(await host.registry.checkLaunch(CLAUDE, undefined, work)).toEqual([{ field: 'directory', fault: 'taken' }])
+  expect(await host.registry.checkLaunch(CLAUDE, id, { ...work, command: join(root, 'none') })).toEqual([{ field: 'command', fault: 'not-found' }])
+  expect(await host.registry.checkLaunch(CLAUDE, id, { ...work, directory: join(root, 'none') })).toEqual([{ field: 'directory', fault: 'not-found' }])
+  expect(existsSync(join(root, 'started'))).toBe(false)
 })

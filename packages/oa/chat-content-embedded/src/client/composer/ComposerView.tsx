@@ -81,7 +81,7 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
       {bar.notice && <Notice key={bar.notice.seq} notice={bar.notice} dismiss={bar.dismissNotice} />}
       {snapshot?.phase === 'draft' && <Greeting />}
       <div className={css.tray} data-filled={snapshot?.phase === 'draft' || strip !== undefined ? '' : undefined}>
-        {strip && model && <HandoverStrip handover={strip} model={model} takeStep={host.takeStep} />}
+        {strip && model && <HandoverStrip handover={strip} model={model} />}
         {snapshot?.phase === 'draft' && model && <LocationStrip model={model} host={host} location={snapshot.location} workspace={bar.workspace} />}
         <div ref={bar.cardRef} className={css.surface} tabIndex={-1} data-composer-card="" data-session-drop-instance={host.instance}
           data-typing-elsewhere={bar.typingElsewhere ? '' : undefined}

@@ -9,7 +9,6 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@openatelier/chat-agent-sessions/client/service'
-import type {} from '@openatelier/component-terminal/client/contract'
 import type {} from '@openatelier/hosts/client/contract'
 import { cliSettingsPage, SETTINGS_FOOT_SLOT, SETTINGS_PAGE_SLOT, SETTINGS_PAGES } from '@openatelier/settings/client/contract'
 import remote from '@openatelier/settings-models/remote'
@@ -115,11 +114,7 @@ function install(ctx: Context): void {
     agents: ctx.agentSessions.agents, link: ctx.hostStatus.local.status, refresh: () => ctx.agentSessions.refresh(),
     openPage: (pageId) => { ctx.settingsPanel.open(pageId) }, hold: ask => ctx.settingsPanel.hold(ask), copyName: name => t('copy.name', { name }),
   })
-  const signIn = (line: string): void => {
-    ctx.settingsPanel.close()
-    ctx.get('terminal')?.open({ prefill: line }).catch((error: unknown) => { console.error('settings-models: no terminal to sign in at', error) })
-  }
-  const face = () => ({ model, signIn, hooks: { view: model.view } })
+  const face = () => ({ model, hooks: { view: model.view } })
   ctx.effect(() => {
     const stream = ctx.remote.$stream<ModelsSettings>({
       name: 'Settings of the CLIs', open: signal => oaModels.follow(hostId, signal), ended: () => new RemoteStreamCarrierError('Settings of the CLIs ended'),

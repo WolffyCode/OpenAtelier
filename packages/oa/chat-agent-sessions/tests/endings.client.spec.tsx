@@ -11,7 +11,7 @@ import { entryOf, hostId } from './support/directory.client.ts'
 const session = brandString<SessionId>('s1')
 const subagent = brandString<SessionId>('s1/task/subagent:scout')
 const agentOf = (id: string): AgentEntry => ({
-  hostId, id: brandString<AgentId>(id), label: id, order: 0, availability: 'ready', login: 'authenticated',
+  hostId, id: brandString<AgentId>(id), label: id, order: 0, availability: 'ready',
   suppliers: [], modes: [], defaults: {}, inputs: { prompt: {}, mcp: {}, plugins: [] }, capabilities: ['carry-in'],
 })
 const [own, other] = [agentOf('claude'), agentOf('codex')]

@@ -172,7 +172,7 @@ export class Delegation {
     const agents = await this.directory.catalog.list(query, this.signal)
     const isOffered = ({ id, unlisted, removed }: AgentEntry): boolean => isCli(id) && unlisted !== true && removed !== true
     return Promise.all(agents.filter(isOffered).map(async (entry) => {
-      if (entry.availability !== 'loading' && entry.login !== 'checking') return entry
+      if (entry.availability !== 'loading') return entry
       const known = await this.directory.catalog.list({ ...query, agentId: entry.id }, this.signal)
       return known.find(agent => agent.id === entry.id) ?? entry
     }))
@@ -206,7 +206,7 @@ export class Delegation {
     const thought = config.find(option => option.category === 'thought_level')
     const inheritLevel = inherits && modelId === parent.modelId && thought?.type === 'select'
     const strength = input.strengthId ?? (inheritLevel ? thought.currentValue : model?.defaultStrengthId)
-    if (!supplier || supplier.problem === 'signed-out' || supplier.problem === 'key-missing' || supplier.status !== 'ready' || !model
+    if (!supplier || supplier.problem === 'key-missing' || supplier.status !== 'ready' || !model
       || (strength && !model.strengths.some(choice => choice.id === strength))) {
       failed(`Unavailable connection, model or strength. Choices: ${JSON.stringify(available([target]))}`)
     }

@@ -83,7 +83,7 @@ export interface CliPlace {
   readonly variables: readonly ProviderVariable[]
 }
 
-/** What the page shows of one CLI's settings. Whether it runs and is signed in is the agent directory's to say. */
+/** What the page shows of one CLI's settings. Whether it runs is the agent directory's to say. */
 export interface CliSettings {
   /** The id the agent directory lists it under. */
   readonly id: string
@@ -142,15 +142,6 @@ export interface ProviderIssue {
 
 /** What became of saving a provider. */
 export type SaveResult = { readonly kind: 'saved'; readonly id: string } | { readonly kind: 'refused'; readonly issues: readonly ProviderIssue[] }
-
-/** What came of starting a provider's command to ask it about itself. No message is sent. */
-export type LaunchCheck =
-  | { readonly kind: 'runs'; readonly version: string }
-  /** `signIn` is the line that signs in, for the user to submit in a terminal. */
-  | { readonly kind: 'signed-out'; readonly signIn: string }
-  /** `not-found`: there is no such command. `elsewhere`: it uses another folder. `silent`: it did not answer as the CLI does. */
-  | { readonly kind: 'not-found' | 'elsewhere' | 'silent' }
-  | { readonly kind: 'refused'; readonly issues: readonly ProviderIssue[] }
 
 /** An endpoint as it is filled in, saved or not. */
 export interface EndpointInput {

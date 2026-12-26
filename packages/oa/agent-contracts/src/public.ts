@@ -55,16 +55,10 @@ export interface HostEntry {
 export interface Choice { readonly id: string; readonly label: string; readonly description: string }
 
 /**
- * Discovery state independent of account access. `not-connected`: the Host is configured to offer the agent, but
- * nothing installed here can run it.
+ * Discovery state. It says nothing of who is signed in to the agent, which only the agent knows. `not-connected`: the Host
+ * is configured to offer the agent, but nothing installed here can run it.
  */
 export type Availability = 'loading' | 'ready' | 'not-connected' | 'not-installed' | 'disabled' | 'unreachable' | 'error'
-
-/**
- * Account access reported for the selected working directory. `signed-out`: the agent finds no sign-in, but may still run, as
- * on a key of a project's settings; the user is told and nothing is held back.
- */
-export type Login = 'checking' | 'authenticated' | 'signed-out' | 'unknown' | 'not-applicable'
 
 /** A model and the thinking levels it offers, from the least to the most. */
 export interface ModelEntry extends Choice {
@@ -110,13 +104,6 @@ export interface ModeEntry extends Choice {
   readonly unattended: boolean
 }
 
-/**
- * What keeps a connection from being started that runs on an organization of its command. `organization-unknown`,
- * `organization-revoked`: the command has no such organization, or may no longer use it. `organization-moved`: it keeps it
- * elsewhere since a moment ago, so the next try finds it. `command-outdated`: it is too old to be started on one organization.
- */
-export type ConnectionObstacle = 'organization-unknown' | 'organization-revoked' | 'organization-moved' | 'command-outdated'
-
 /** One connection of an agent. Its address and credentials never reach the browser. */
 export interface SupplierEntry {
   readonly id: SupplierId
@@ -125,19 +112,14 @@ export interface SupplierEntry {
   readonly official: boolean
   readonly status: 'ready' | 'unavailable'
   /**
-   * What may keep it from working, as far as that is known without starting anything. `signed-out`: nobody is signed in to the
-   * agent's own account. `key-missing`: no key is stored for it. `misconfigured`: its settings cannot be used as they are
-   * written, so nothing runs on it; the other connections are not touched by that. The command of a connection is never
-   * started to find out: whether it works is known once a message goes out on it.
+   * What keeps it from working, as far as that is known without starting anything. `key-missing`: no key is stored for it.
+   * `misconfigured`: its settings cannot be used as they are written, so nothing runs on it; the other connections are not
+   * touched by that. The command of a connection is never started to find out: whether it works is known once a message goes
+   * out on it.
    */
-  readonly problem?: 'signed-out' | 'key-missing' | 'misconfigured'
+  readonly problem?: 'key-missing' | 'misconfigured'
   /** Not to be offered to a new conversation. One that is on it goes on. */
   readonly unlisted?: true
-  /**
-   * The line that signs in to the account it runs on, for the user to submit at a shell's prompt; it holds no key. Absent
-   * for a connection that runs on a key.
-   */
-  readonly signIn?: string
   /** Definitions a new Session can start as on it, in place of `AgentEntry.personas`, when it keeps its own. */
   readonly personas?: readonly PersonaEntry[]
   readonly models: readonly ModelEntry[]
@@ -199,7 +181,6 @@ export interface AgentEntry {
   readonly version?: string
   /** Why it is `unreachable`, once an attempt to reach it failed. */
   readonly unreachable?: Unreachable
-  readonly login: Login
   readonly detail?: string
   /** In the order the user gave them. */
   readonly suppliers: readonly SupplierEntry[]
@@ -424,19 +405,11 @@ export interface AccountLimit {
  */
 export interface LimitsQuery extends CatalogQuery { readonly agentId: AgentId; readonly supplierId?: SupplierId }
 
-/** One agent of a Host. */
-export interface AgentQuery { readonly hostId: HostId; readonly agentId: AgentId }
-
 /** Discover agents and explicitly request a fresh probe. */
 export interface AgentCatalog {
   list(query: ListQuery, signal: AbortSignal): Promise<readonly AgentEntry[]>
   follow(query: CatalogQuery, signal: AbortSignal): AsyncIterable<CatalogFrame>
   refresh(query: CatalogQuery, signal: AbortSignal): Promise<void>
-  /**
-   * Have what was wrong with the agent's connections looked at again, as before the user chooses one. It answers at once and
-   * takes nothing out of the catalog meanwhile; what is found arrives with the catalog.
-   */
-  recheck(query: AgentQuery, signal: AbortSignal): Promise<void>
   /** The agent's own switches for a Session not created yet, with their defaults. */
   options(query: OptionsQuery, signal: AbortSignal): Promise<readonly ConfigOption[]>
   commands(query: CommandsQuery, signal: AbortSignal): Promise<readonly Command[]>
@@ -1028,10 +1001,6 @@ export interface Failure {
   readonly reason?: string
   /** Why the key of the connection was not handed over, so nothing was started. */
   readonly keyRisk?: KeyRisk
-  /** What keeps the connection of the Session from being started. */
-  readonly obstacle?: ConnectionObstacle
-  /** The line that signs in to the account of that connection, for the user to submit in a terminal, where that helps. */
-  readonly signIn?: string
 }
 
 /**
