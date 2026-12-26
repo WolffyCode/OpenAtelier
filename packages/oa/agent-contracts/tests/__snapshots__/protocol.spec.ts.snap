@@ -836,7 +836,6 @@ export interface Question {
     readonly multiple: boolean;
     readonly allowText: boolean;
     readonly secret: boolean;
-    readonly required: boolean;
 }
 export type Unshown = {
     readonly kind: 'command' | 'content' | 'changes' | 'changes-cut' | 'files' | 'description' | 'plan' | 'input' | 'server' | 'network' | 'characters';

@@ -18,7 +18,7 @@ const permission = (detail: Detail, changes: Partial<Extract<Pending, { kind: 'p
 })
 const question: Pending = {
   kind: 'question', requestId, questions: [{
-    id: 'color', text: 'Which?', choices: [{ id: 'b', label: 'Blue', description: '' }], multiple: false, allowText: true, secret: false, required: true,
+    id: 'color', text: 'Which?', choices: [{ id: 'b', label: 'Blue', description: '' }], multiple: false, allowText: true, secret: false,
   }],
 }
 
@@ -231,6 +231,19 @@ it('answers a question in the agent\'s ids, and tells it when the user leaves on
   answer.mockRejectedValueOnce(Object.assign(new Error('closed'), { code: 'ASK_CANCELLED' }))
   show(question)
   await vi.waitFor(() => { expect(conversation.respond).toHaveBeenLastCalledWith(ref, requestId, { kind: 'dismiss' }) })
+})
+
+it('leaves out what the user skipped, and tells the agent when that is everything', async () => {
+  const { answer, conversation, show } = setup()
+  answer.mockResolvedValueOnce({ answers: [{ id: 'color', selected: [] }] })
+  show(question)
+  await vi.waitFor(() => { expect(conversation.respond).toHaveBeenLastCalledWith(ref, requestId, { kind: 'dismiss' }) })
+  show()
+  answer.mockResolvedValueOnce({ answers: [{ id: 'color', selected: [] }, { id: 'size', selected: [], custom: 'XL' }] })
+  show(question)
+  await vi.waitFor(() => {
+    expect(conversation.respond).toHaveBeenLastCalledWith(ref, requestId, { kind: 'question', answers: [{ questionId: 'size', choiceIds: [], text: 'XL' }] })
+  })
 })
 
 it('says why an agent cannot start, and nothing for one that can', () => {

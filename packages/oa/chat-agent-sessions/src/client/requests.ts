@@ -172,12 +172,14 @@ function optionOf(request: PermissionRequest, kind: 'allow_once' | 'reject_once'
  * Read the answers of the question panel, which names choices by their label.
  * @param batch - the questions as the agent asked them.
  * @param answers - what the user picked and wrote.
- * @returns the answer in the agent's own ids.
+ * @returns the answer in the agent's own ids, without the questions the user skipped; `dismiss` when they skipped all.
  */
 export function questionAnswerOf(batch: QuestionBatch, { answers }: QuestionAnswer): Answer {
+  const given = answers.filter(({ selected, custom }) => selected.length > 0 || custom !== undefined)
+  if (given.length === 0) return { kind: 'dismiss' }
   return {
     kind: 'question',
-    answers: answers.map(({ id, selected, custom }) => {
+    answers: given.map(({ id, selected, custom }) => {
       const choices = batch.questions.find(question => question.id === id)?.choices ?? []
       return {
         questionId: id, choiceIds: choices.filter(choice => selected.includes(choice.label)).map(choice => choice.id),

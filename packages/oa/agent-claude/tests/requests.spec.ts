@@ -167,10 +167,10 @@ const asked = [
 
 test('questions keep their full text, choices and free-text answer, and answers go back keyed by the question text', () => {
   assert.deepEqual(pendingOf(claude, question(asked)), { kind: 'question', requestId: 'p1', questions: [
-    { id: 'Which colour?', header: 'Colour', text: 'Which colour?', multiple: false, allowText: true, secret: false, required: true, choices: [
+    { id: 'Which colour?', header: 'Colour', text: 'Which colour?', multiple: false, allowText: true, secret: false, choices: [
       { id: '0', label: 'Red', description: 'warm' }, { id: '1', label: 'Blue', description: '' },
     ] },
-    { id: 'Which sizes?', text: 'Which sizes?', multiple: true, allowText: true, secret: false, required: true, choices: [
+    { id: 'Which sizes?', text: 'Which sizes?', multiple: true, allowText: true, secret: false, choices: [
       { id: '0', label: 'S', description: '' }, { id: '1', label: 'M', description: '' },
     ] },
   ] })

@@ -168,7 +168,7 @@ export function questionsIn(request: PermissionRequest): Question[] | undefined 
     const title = textOf(header)
     questions.push({
       id: text, ...(title === undefined ? {} : { header: title }), text, choices,
-      multiple: multiSelect === true, allowText: true, secret: false, required: true,
+      multiple: multiSelect === true, allowText: true, secret: false,
     })
   }
   return questions.length === 0 ? undefined : questions

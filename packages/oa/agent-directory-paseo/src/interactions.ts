@@ -284,13 +284,13 @@ function decisions(request: PermissionRequest, refusalOnly: RefusalOnly | undefi
   })
 }
 /** @param question Question asked.
- * @param reply The user's answer to it, if any.
+ * @param reply The user's answer to it.
  * @returns The labels chosen, then the user's own text.
  */
-function answerValues(question: Question, reply: QuestionReply | undefined): string[] {
-  const choiceIds = reply?.choiceIds ?? []
+function answerValues(question: Question, reply: QuestionReply): string[] {
+  const { choiceIds } = reply
   const labels = choiceIds.map(id => question.choices.find(choice => choice.id === id)?.label)
-  const text = reply?.text?.trim() ?? ''
+  const text = reply.text?.trim() ?? ''
   const hasText = text !== ''
   const isForeignChoice = labels.some(label => label === undefined) || new Set(choiceIds).size !== choiceIds.length
   const isTooMany = !question.multiple && labels.length + (hasText ? 1 : 0) > 1
@@ -298,15 +298,15 @@ function answerValues(question: Question, reply: QuestionReply | undefined): str
     throw new ProviderFailure('invalid', 'The answer does not fit the question')
   }
   const values = [...labels.filter(label => label !== undefined), ...(hasText ? [text] : [])]
-  if (question.required && values.length === 0) {
-    throw new ProviderFailure('invalid', 'A question has no answer')
+  if (values.length === 0) {
+    throw new ProviderFailure('invalid', 'An answer is empty')
   }
   return values
 }
 
 /** @param questions Questions asked.
- * @param replies Answers keyed by question id.
- * @returns Every question with its answer, in the order asked.
+ * @param replies Answers keyed by question id. A question without one was skipped.
+ * @returns The questions answered with their answers, in the order asked.
  */
 function questionAnswers(questions: readonly Question[], replies: readonly QuestionReply[]): QuestionAnswer[] {
   const byQuestion = new Map<string, QuestionReply>()
@@ -316,7 +316,13 @@ function questionAnswers(questions: readonly Question[], replies: readonly Quest
     }
     byQuestion.set(reply.questionId, reply)
   }
-  return questions.map(question => ({ question, values: answerValues(question, byQuestion.get(question.id)) }))
+  if (byQuestion.size === 0) {
+    throw new ProviderFailure('invalid', 'No question has an answer')
+  }
+  return questions.flatMap((question) => {
+    const reply = byQuestion.get(question.id)
+    return reply === undefined ? [] : [{ question, values: answerValues(question, reply) }]
+  })
 }
 
 /** What one answer sends. */

@@ -149,18 +149,20 @@ const asked = [
 
 test('questions keep their id, header and secrecy, and answers go back keyed by header', () => {
   assert.deepEqual(pendingOf(agent, question(asked), modes), { kind: 'question', requestId: 'p1', toolCallId: 'i1', questions: [
-    { id: 'colour', header: 'Colour', text: 'Which colour?', multiple: false, allowText: true, secret: false, required: true, choices: [
+    { id: 'colour', header: 'Colour', text: 'Which colour?', multiple: false, allowText: true, secret: false, choices: [
       { id: '0', label: 'Red', description: 'warm' }, { id: '1', label: 'Blue', description: '' },
     ] },
-    { id: 'token', header: 'Token', text: 'Paste the token', multiple: false, allowText: true, secret: true, required: true, choices: [] },
+    { id: 'token', header: 'Token', text: 'Paste the token', multiple: false, allowText: true, secret: true, choices: [] },
   ] })
   const answer: Answer = { kind: 'question', answers: [{ questionId: 'token', choiceIds: [], text: ' s3cret ' }, { questionId: 'colour', choiceIds: ['1'] }] }
   assert.deepEqual(nativeResponse(agent, question(asked), modes, answer).response, { behavior: 'allow', updatedInput: { answers: { Colour: 'Blue', Token: 's3cret' } } })
   // Without isOther only the options can be chosen.
   const closed = [{ ...asked[0], isOther: false }]
   assert.throws(() => nativeResponse(agent, question(closed), modes, { kind: 'question', answers: [{ questionId: 'colour', choiceIds: [], text: 'Green' }] }), { code: 'invalid' })
-  // An answer is required: the daemon would otherwise answer with the first option.
-  assert.throws(() => nativeResponse(agent, question(asked), modes, { kind: 'question', answers: [{ questionId: 'colour', choiceIds: ['0'] }] }), { code: 'invalid' })
+  // One the user skipped is left out. Without any answer the daemon would answer with the first options.
+  const one: Answer = { kind: 'question', answers: [{ questionId: 'colour', choiceIds: ['0'] }] }
+  assert.deepEqual(nativeResponse(agent, question(asked), modes, one).response, { behavior: 'allow', updatedInput: { answers: { Colour: 'Red' } } })
+  assert.throws(() => nativeResponse(agent, question(asked), modes, { kind: 'question', answers: [] }), { code: 'invalid' })
   assert.deepEqual(nativeResponse(agent, question(asked), modes, { kind: 'dismiss' }).response.behavior, 'deny')
 })
 

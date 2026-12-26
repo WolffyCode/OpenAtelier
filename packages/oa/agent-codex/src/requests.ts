@@ -188,7 +188,7 @@ export function questionsIn(request: PermissionRequest): Question[] | undefined 
     // A question without options takes only the user's own words; `isOther` adds them to the options.
     const allowText = asked.isOther === true || choices.length === 0
     // Every question needs an answer: when none is given, the daemon answers with each question's first option.
-    questions.push({ id, header, text, choices, multiple: false, allowText, secret: asked.isSecret === true, required: true })
+    questions.push({ id, header, text, choices, multiple: false, allowText, secret: asked.isSecret === true })
   }
   return questions.length === 0 ? undefined : questions
 }
