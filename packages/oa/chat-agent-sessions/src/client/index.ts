@@ -343,7 +343,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       if (picked === null) return
       if (picked === '') throw said('directory.needsPath')
       const result = await scope.remote.oaConversation.addDirectory(sessions.refOf(session), picked)
-      if (!result.ok) throw explained(result.error, translate)
+      if (!result.ok) throw explained(result.error, 'add-directory', translate)
       const binding = scope.sessions.binding(session)
       if (binding !== undefined) scope.conversation.input.for(binding.ctx).notify('info', translate('directory.added', { path: picked }))
     }), 'agent-sessions: add directory command')
@@ -379,7 +379,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       if (supplierId !== undefined && !agent.suppliers.some(({ id, official }) => id === supplierId && official)) return undefined
       const query = { hostId, agentId, cwd, ...supplierId === undefined ? {} : { supplierId } }
       const result = await scope.remote.oaAgentCatalog.limits(query)
-      if (!result.ok) throw explained(result.error, translate)
+      if (!result.ok) throw explained(result.error, 'read', translate)
       return result.value
     }
     scope.provide('agentSessions', {
@@ -435,7 +435,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         if (result.ok) return
         // Why an agent stays away says more than that the request failed.
         const away = agents.getSnapshot().find(({ unreachable }) => unreachable !== undefined)
-        if (away === undefined) throw explained(result.error, translate)
+        if (away === undefined) throw explained(result.error, 'read', translate)
         throw /* plain-error: Shown to the user as it is. */ new Error(problemOf(away, translate), { cause: result.error })
       },
     } satisfies AgentSessionsService)

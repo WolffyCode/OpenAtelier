@@ -112,7 +112,7 @@ export class Continuations {
     const entry = sessions.entries.getSnapshot().get(source)
     if (!entry || !this.openBlank) return
     const result = await ctx.remote.oaConversation.fork(entry.ref, { workspace, ...boundary && { boundary } })
-    if (!result.ok) throw explained(result.error, translate)
+    if (!result.ok) throw explained(result.error, 'fork', translate)
     await this.goOnFrom(source, result.value, workspace)
   }
 
@@ -120,7 +120,7 @@ export class Continuations {
   async importable(): Promise<readonly ImportableSession[]> {
     const { ctx, hostId, translate } = this.parts
     const result = await ctx.remote.oaSessionIndex.importable({ hostId })
-    if (!result.ok) throw explained(result.error, translate)
+    if (!result.ok) throw explained(result.error, 'read', translate)
     return result.value
   }
 
@@ -134,7 +134,7 @@ export class Continuations {
     const result = await ctx.remote.oaSessionIndex.import({ operationId, hostId, agentId, key, ...made })
     // The Host answers an operation that failed the same way again, so the next try is another one.
     if (result.ok || NEVER_MADE.has(result.error.code)) this.attempts.delete(attempt)
-    if (!result.ok) throw explained(result.error, translate)
+    if (!result.ok) throw explained(result.error, 'take-over', translate)
     return sessions.adopt(result.value, { agentId, ...made }, cwd)
   }
 }

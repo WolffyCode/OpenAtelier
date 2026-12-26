@@ -209,6 +209,6 @@ it('lists the conversations its agent opened beside what the CLI started itself,
     ['awaiting', 'running', false, false], ['above', 'completed', false, false],
   ])
   expect(await facts.putAwayEnded?.()).toEqual([{ title: 'Title failed', reason: 'Offline' }])
-  expect(setArchived.mock.calls).toEqual([['done', true], ['failed', true]])
+  expect(setArchived.mock.calls).toEqual([['done', true, 'put-away'], ['failed', true, 'put-away']])
   expect(putAway.mock.calls).toEqual([[session, ['native']]])
 })

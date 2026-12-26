@@ -92,13 +92,13 @@ export class AgentTasks {
   /** Stop a subagent or a background command. */
   async stop(owner: SessionId, taskId: TaskId): Promise<void> {
     const result = await this.ctx.remote.oaConversation.stopTask(this.refOf(owner), taskId)
-    if (!result.ok) throw explained(result.error, this.translate)
+    if (!result.ok) throw explained(result.error, 'stop-task', this.translate)
   }
 
   /** Put finished subagents away, with their conversations. One that runs again by now stays as it is. */
   async putAway(owner: SessionId, taskIds: readonly TaskId[]): Promise<void> {
     const result = await this.ctx.remote.oaConversation.archiveTasks(this.refOf(owner), taskIds)
-    if (!result.ok) throw explained(result.error, this.translate)
+    if (!result.ok) throw explained(result.error, 'put-away', this.translate)
     const gone = new Set(taskIds.filter(id => !result.value.includes(id)))
     this.keep(new Map([...this.opened.getSnapshot()].filter(([, task]) => task.owner !== owner || !gone.has(task.taskId))))
   }

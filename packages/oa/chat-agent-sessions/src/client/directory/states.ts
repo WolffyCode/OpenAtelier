@@ -57,7 +57,7 @@ export class AgentStates {
   /** Give one option of an open conversation another value; the others may follow it. */
   async change(session: SessionId, change: ConfigChange): Promise<void> {
     const result = await this.ctx.remote.oaConversation.configure(this.refOf(session), change)
-    if (!result.ok) throw explained(result.error, this.translate)
+    if (!result.ok) throw explained(result.error, 'configure', this.translate)
     this.merge(session, { config: result.value })
   }
 }

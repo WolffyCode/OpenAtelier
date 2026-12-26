@@ -452,6 +452,11 @@ test('a Session is renamed, put away, brought back and marked read by the daemon
   assert.deepEqual(sent, [[['agent-1', { name: 'New' }]], [['agent-1']], [['agent-1']], [['agent-1']]])
   calls.archiveAgent.mockRejectedValueOnce(new Error('socket closed'))
   await assert.rejects(interactions.mutate(native, { kind: 'archive' }, signal), failsWith('unknown-result'))
+  // As paseo 0.22.4 client/daemon-client-core DaemonRpcError, whose class is not exported.
+  const words = "EACCES: permission denied, open '/data/agent-1.json'"
+  const said = Object.assign(new Error('for the log'), { name: 'DaemonRpcError', userMessage: `Request failed: ${words}` })
+  calls.archiveAgent.mockRejectedValueOnce(said)
+  await assert.rejects(interactions.mutate(native, { kind: 'archive' }, signal), { code: 'unknown-result', reason: words })
   const other = { ...native, instance: brandString<InstanceId>('installation-2') }
   await assert.rejects(interactions.mutate(other, { kind: 'archive' }, signal), failsWith('not-found'))
 })

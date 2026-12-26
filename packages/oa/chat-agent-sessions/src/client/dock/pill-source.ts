@@ -74,7 +74,7 @@ export class PillSources {
                 const result = await sessions.session.cancel({ sessionId: id })
                 if (!result.ok) throw result.error
               } } : {},
-              ...hasEnded(latest, child) ? { putAway: () => sessions.setArchived(id, true) } : {},
+              ...hasEnded(latest, child) ? { putAway: () => sessions.setArchived(id, true, 'put-away') } : {},
             })
           }
           facts = { ...reported, tasks, putAwayEnded: () => this.putAwayEnded(session) }
@@ -97,7 +97,7 @@ export class PillSources {
     const conversations = childrenOf(entries, owner).filter(([, child]) => hasEnded(entries, child))
     const tasks = (sessions.states.current.getSnapshot().get(session)?.tasks ?? []).filter(task => task.actions.includes('archive-task'))
     const attempts = [
-      ...conversations.map(([id, { title }]) => ({ titles: [title], attempt: sessions.setArchived(id, true) })),
+      ...conversations.map(([id, { title }]) => ({ titles: [title], attempt: sessions.setArchived(id, true, 'put-away') })),
       ...tasks.length === 0 ? [] : [{
         titles: tasks.map(({ title }) => title), attempt: actions.putAway(session, tasks.map(({ id }) => id)),
       }],

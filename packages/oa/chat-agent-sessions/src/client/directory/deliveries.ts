@@ -239,7 +239,7 @@ export class AgentDeliveries {
     const isRefused = !first.ok && isRefusal(first.error)
     if (isRefused && !isRetry) {
       this.change(session, { unsettled: undefined })
-      return { ok: false, error: explained(first.error, this.translate) }
+      return { ok: false, error: explained(first.error, 'send', this.translate) }
     }
     const outcome = first.ok && first.value.status === 'accepted' ? 'accepted' : await this.outcomeOf(session, operationId) ?? 'unknown'
     switch (outcome) {
@@ -249,7 +249,7 @@ export class AgentDeliveries {
         const receipt = first.ok ? first : await send()
         // It asks for something in the next message, so that one ends it.
         if (receipt.ok) this.change(session, { isWithoutOrigin: receipt.value.withoutOrigin === true ? true : undefined })
-        return receipt.ok ? { ok: true, value: receipt.value } : { ok: false, error: explained(receipt.error, this.translate) }
+        return receipt.ok ? { ok: true, value: receipt.value } : { ok: false, error: explained(receipt.error, 'send', this.translate) }
       }
       case 'not-delivered':
         this.change(session, { unsettled: undefined })
@@ -257,7 +257,7 @@ export class AgentDeliveries {
       case 'unknown':
         this.change(session, { unsettled: { ...unsettled, isUnclear: true } })
         // The strip above the composer says so, with what can be done.
-        return { ok: false, error: isRefused ? explained(first.error, this.translate) : new RemoteError('session/source-refused', '', {}) }
+        return { ok: false, error: isRefused ? explained(first.error, 'send', this.translate) : new RemoteError('session/source-refused', '', {}) }
     }
   }
 
