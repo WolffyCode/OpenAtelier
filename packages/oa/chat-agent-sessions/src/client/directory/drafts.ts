@@ -319,12 +319,12 @@ export class AgentDrafts implements DraftSpeaker {
    * The message leaves from the Session's own composer, which keeps it as its draft should the agent refuse it.
    * @param show - has the tabs show the Session, which holds it from then on.
    */
-  private async send(session: SessionId, { text, attachments }: ComposerMessage, show: () => Promise<void>): Promise<void> {
+  private async send(session: SessionId, { text, attachments, mode }: ComposerMessage, show: () => Promise<void>): Promise<void> {
     await this.ctx.sessions.using(session, { source: 'oaAgentDraft', facets: { conversation: true } }, async ({ binding }) => {
       const input = this.ctx.conversation.input.for(binding.ctx)
       input.setDraft(text)
       if (attachments.length > 0) this.ctx.conversation.takeAttachments(binding, attachments)
-      input.submit('queue')
+      input.submit(mode)
       await show()
     })
   }

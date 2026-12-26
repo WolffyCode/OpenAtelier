@@ -29,7 +29,7 @@ import { imageLimitsOf, refusalOf } from './directory/images.ts'
 import { ConversationMarks, type Mark } from './directory/marks.ts'
 import { PlannedMoves } from './directory/moves.ts'
 import { sendMoving } from './directory/moving-message.ts'
-import { aboutOf, AgentQueue, inboxOf, whenBusyOf } from './directory/queue.ts'
+import { aboutOf, AgentQueue, inboxOf } from './directory/queue.ts'
 import { AgentReading } from './directory/reading.ts'
 import { AgentStates } from './directory/states.ts'
 import { closedUp, explained, type Doing, type Translate } from './errors.ts'
@@ -421,11 +421,12 @@ export class AgentSessions implements SessionSource {
         if (to !== undefined) this.moves.stay(sessionId, to)
         return { ok: false, error: new RemoteError('session/source-refused', refusal, {}) }
       }
-      const isRunning = entry !== undefined && BUSY.has(entry.status)
-      // At rest a message goes at once, and lets go of what a stop held back.
-      const asked = isRunning ? this.busyEnter.meantBy(mode, entry.status === 'needs-input') : 'steer'
-      const withMove = isRunning ? 'queue' : undefined
-      const whenBusy = to === undefined ? whenBusyOf(entry, asked) : withMove
+      // Outside a running turn the composer encodes every gesture as queue. Keep the selected behavior
+      // for a turn that starts before the daemon receives this prompt.
+      const hasGesture = entry !== undefined && BUSY.has(entry.status)
+      const asked = hasGesture ? this.busyEnter.meantBy(mode, entry.status === 'needs-input') : this.busyEnter.current.getSnapshot()
+      const withMove = hasGesture ? 'queue' : undefined
+      const whenBusy = to === undefined ? asked : withMove
       const sent = this.deliveries.send(sessionId, requestId, { text, attachments, whenBusy, to }, signal).then((result) => {
         if (result.ok) {
           this.requests.set(result.value.messageId, requestId)
