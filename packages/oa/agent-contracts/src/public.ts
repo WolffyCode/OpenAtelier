@@ -972,6 +972,14 @@ export interface SessionMcpServer {
   readonly problem?: 'disabled' | 'secret-missing'
 }
 
+/** File totals and changed lines from a workspace checkout. */
+export interface WorkspaceFile {
+  readonly path: string
+  readonly additions: number
+  readonly deletions: number
+  readonly patch: string
+}
+
 /** What holds for the Session now, beside its history. An absent field is not reported by this agent. */
 export interface SessionState {
   /** Full prompt positions, reported independently of the first page. */
@@ -1001,6 +1009,8 @@ export interface SessionState {
   readonly goalPausedAt?: number | null
   /** Null while the Session has none. */
   readonly goal?: Goal | null
+  /** The daemon's workspace totals, cleared when its checkout has no changes. */
+  readonly workspaceDiff?: { readonly additions: number; readonly deletions: number } | null
   readonly tasks?: readonly Task[]
   readonly plugins?: readonly SessionPlugin[]
   /** The agent's own servers are not among them. */
@@ -1078,6 +1088,8 @@ export interface Conversation {
   image(ref: SessionRef, uri: string, signal: AbortSignal): Promise<ImageBlock>
   /** The conversation of one subagent, or the output of one command, as rows of its own. */
   followTask(ref: SessionRef, taskId: TaskId, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>
+  /** Read the uncommitted files of this Session's workspace. */
+  workspaceFiles(ref: SessionRef, signal: AbortSignal): Promise<readonly WorkspaceFile[]>
   stopTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>
   /** Put finished subagents away, which leave the state's list. Resolves with those that were left, as they run again. */
   archiveTasks(ref: SessionRef, taskIds: readonly TaskId[], signal: AbortSignal): Promise<readonly TaskId[]>

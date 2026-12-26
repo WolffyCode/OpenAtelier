@@ -37,7 +37,7 @@ export interface Surroundings {
 export function surroundingsOf(ctx: Context, binding: SessionBinding): Surroundings {
   const { sessionId, session } = binding
   const input = ctx.conversation.input.for(binding.ctx)
-  const { busyEnter } = ctx.agentSessions
+  const { busyEnter, modEnter } = ctx.agentSessions
   const block = ctx.conversation.blocks.storeFor(sessionId)
   const statuses = ctx.uiSession.sessionStatus
   const workspaces = ctx.workspaces.list
@@ -89,7 +89,8 @@ export function surroundingsOf(ctx: Context, binding: SessionBinding): Surroundi
       }
       followLinks()
       const stops = [
-        ...[session, input.state, busyEnter, block, statuses, workspaces, commandsRunning].map(store => store.subscribe(listener)),
+        ...[session, input.state, busyEnter, modEnter, block, statuses, workspaces, commandsRunning]
+          .map(store => store.subscribe(listener)),
         hosts.list.subscribe(() => { followLinks(); listener() }),
       ]
       return () => { for (const stop of [...linkStops, ...stops]) stop() }

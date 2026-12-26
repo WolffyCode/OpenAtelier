@@ -860,6 +860,7 @@ export function apply(ctx, config) {
         return Promise.resolve(lost.has(messageId) ? 'unknown' : 'not-delivered')
       },
       send: async (native, input, messageId) => {
+        if (config?.received) writeFileSync(config.received, JSON.stringify(input.prompt) + '\n', { flag: 'a' })
         if (input.prompt[0].text?.startsWith('vanish') && !lost.has(messageId)) {
           lost.add(messageId)
           return { operationId: input.operationId, messageId, status: 'unknown' }

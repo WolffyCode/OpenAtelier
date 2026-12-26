@@ -1,11 +1,13 @@
 /** Above the composer: a row of pills for the goal, the subagents, the background commands and the to-do list. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
+import { errorMessage } from '@deepseek-ai/dsh-error'
 import { IconGoalOutlineRegular, useDismissOnOutsidePointer, type AgentMarkProps } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionStatus } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import { GoalPanel, ScriptPanel, SubagentPanel, TodoPanel, type PillWords } from './PillPanels.tsx'
+import type { WorkspaceFile } from '@openatelier/agent-contracts/public'
 import type { GoalPhase, PillFacts, PillKey, PillTask } from './pills.ts'
 import css from './PillDock.module.css'
 
@@ -90,19 +92,75 @@ function usePlacement(isOpen: boolean) {
   return row
 }
 
+function Totals({ additions, deletions }: { readonly additions: number; readonly deletions: number }) {
+  return <><span className={css.added}>+{additions}</span><span className={css.removed}>−{deletions}</span></>
+}
+
+function WorkspacePanel({ workspace, t }: { readonly workspace: NonNullable<PillFacts['workspace']>; readonly t: PillWords }) {
+  const [result, setResult] = useState<{ source: typeof workspace; files?: readonly WorkspaceFile[] }>()
+  useEffect(() => {
+    const reader = new AbortController()
+    workspace.files(reader.signal).then((files) => {
+      if (!reader.signal.aborted) setResult({ source: workspace, files })
+    }).catch(() => {
+      if (!reader.signal.aborted) setResult({ source: workspace })
+    })
+    return () => { reader.abort() }
+  }, [workspace])
+  if (result?.source !== workspace) return <div className={css.output}>{t('workspace.loading')}</div>
+  if (!result.files) return <div className={css.output} role="alert">{t('workspace.failed')}</div>
+  return <div className={css.output}>
+    <strong>{t('workspace.title')}</strong>
+    {result.files.map(file => <details key={file.path}>
+      <summary className={css.file}>{file.path} <Totals additions={file.additions} deletions={file.deletions} /></summary>
+      <pre>{file.patch}</pre>
+    </details>)}
+  </div>
+}
+
+/** A failed stop belongs to the command, even while the panel is closed or its live row is gone. */
+function useScripts(session: SessionId, tasks: readonly PillTask[]): PillTask[] {
+  const [errors, setErrors] = useState<readonly { session: SessionId; id: string; title: string; detail: string; text: string }[]>([])
+  const scripts: PillTask[] = []
+  const clear = (id: string) => { setErrors(all => all.filter(item => item.session !== session || item.id !== id)) }
+  const failures = errors.filter(item => item.session === session)
+  for (const task of tasks) {
+    if (task.kind !== 'command') continue
+    const { id, title, detail, stop } = task
+    const failure = failures.find(item => item.id === id)
+    scripts.push({
+      ...task,
+      ...failure && { stopFailure: failure.text, ...task.status !== 'running' && { dismissFailure: () => { clear(id) } } },
+      ...stop && { stop: async () => {
+        try { await stop(); clear(id) } catch (error) {
+          const text = errorMessage(error)
+          setErrors(all => [...all.filter(item => item.session !== session || item.id !== id), { session, id, title, detail, text }])
+        }
+      } },
+    })
+  }
+  for (const { id, title, detail, text } of failures) {
+    if (!scripts.some(item => item.id === id)) scripts.push({
+      id, title, detail, kind: 'command', status: 'stopped', stopFailure: text, dismissFailure: () => { clear(id) },
+    })
+  }
+  return scripts
+}
+
 /**
  * Draw a pill for each thing the conversation has, and the panel of the one that is open.
  * @param props - the conversation's facts and what can be done with them.
  * @returns the row, or nothing.
  */
 export function PillDock({ sessionId, input, usePills, useOpen, useStatus, useProjection, Mark, setOpen, editGoal, t }: PillDockProps) {
-  const { tasks, goal, putAwayEnded } = usePills(facts => facts)
+  const { tasks, goal, putAwayEnded, workspace } = usePills(facts => facts)
   const isAsked = useStatus(statuses => statuses.get(sessionId)?.pendingInteraction !== undefined)
   const todos = useProjection('todos') ?? NO_TODOS
   const agents = tasks.filter(task => task.kind === 'subagent')
-  const scripts = tasks.filter(task => task.kind === 'command')
+  const scripts = useScripts(sessionId, tasks)
   const has: Readonly<Record<PillKey, boolean>> = {
-    goal: goal !== undefined, agents: agents.length > 0, scripts: scripts.length > 0, todos: todos.length > 0,
+    workspace: workspace !== undefined, goal: goal !== undefined,
+    agents: agents.length > 0, scripts: scripts.length > 0, todos: todos.length > 0,
   }
   const asked = useOpen(open => open.get(sessionId))
   const open = asked !== undefined && has[asked] ? asked : undefined
@@ -139,6 +197,7 @@ export function PillDock({ sessionId, input, usePills, useOpen, useStatus, usePr
       {open === 'goal' && goal !== undefined
         && <GoalPanel goal={goal} now={now} isAsked={isAsked} hasDraft={input.phase !== 'plain' || input.draft.trim() !== ''} edit={edit} t={t} />}
       {open === 'agents' && <SubagentPanel sessionId={sessionId} Mark={Mark} tasks={agents} putAwayEnded={putAwayEnded} close={close} t={t} />}
+      {open === 'workspace' && workspace && <WorkspacePanel key={sessionId} workspace={workspace} t={t} />}
       {open === 'scripts' && <ScriptPanel tasks={scripts} now={now} t={t} />}
       {open === 'todos' && <TodoPanel todos={todos} t={t} />}
     </div>}
@@ -146,6 +205,9 @@ export function PillDock({ sessionId, input, usePills, useOpen, useStatus, usePr
       <span className={`${css.segment} ${css.goalText}`}><IconGoalOutlineRegular size={14} /><em>{goal.text}</em></span>
       {goal.phase !== 'active' && <Segment mark={goal.phase === 'blocked' && 'failed'}>{t(GOAL_STANDS[goal.phase])}</Segment>}
     </>)}
+    {workspace && pill('workspace', <span className={css.segment} title={t('workspace.title')}>
+      <Totals additions={workspace.additions} deletions={workspace.deletions} />
+    </span>)}
     {pill('agents', <TaskSegments tasks={agents} words={{ running: 'agents.running', all: 'agents.all' }} t={t} />)}
     {pill('scripts', <TaskSegments tasks={scripts} words={{ running: 'scripts.running', all: 'scripts.all' }} t={t} />)}
     {pill('todos', <Segment mark={todos.some(todo => todo.status === 'in_progress') && 'running'}>

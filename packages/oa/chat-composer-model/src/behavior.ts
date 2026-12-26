@@ -19,9 +19,9 @@ export const COMPOSER_KEYS = {
 } as const
 
 /** The keys while a turn runs, also while it waits for the user. */
-function runningKeys({ plain, accelerated }: EnterKeys): Hint['parts'] {
+function runningKeys({ plain, accelerated, modEnter }: EnterKeys): Hint['parts'] {
   const other: Hint['parts'] = plain === accelerated ? [] : [{ key: { ...enter, ctrl: true }, action: accelerated }]
-  return [{ key: enter, action: plain }, ...other, { key: escape, action: 'stop' }]
+  return [{ key: modEnter ? { ...enter, ctrl: true } : enter, action: plain }, ...other, { key: escape, action: 'stop' }]
 }
 
 /**
@@ -35,8 +35,14 @@ function runningKeys({ plain, accelerated }: EnterKeys): Hint['parts'] {
 export function hintOf(phase: Phase, readiness: Snapshot['readiness'], enterKeys: EnterKeys, isHandedOver: boolean): Hint {
   if (phase === 'idle') return { placeholder: 'live', parts: [] }
   if (phase === 'running' || phase === 'awaiting') {
+    if (isHandedOver && enterKeys.modEnter) return { placeholder: 'live', parts: [
+      { key: { ...enter, ctrl: true }, action: 'queueFor' }, { key: escape, action: 'stop' },
+    ] }
     return { placeholder: 'live', parts: isHandedOver ? COMPOSER_KEYS.handover : runningKeys(enterKeys) }
   }
+  if (readiness === 'ready' && enterKeys.modEnter) return { placeholder: 'draft', parts: [
+    { key: { ...enter, ctrl: true }, action: 'send' }, { key: enter, action: 'newline' },
+  ] }
   if (readiness === 'ready') return { placeholder: 'draft', parts: COMPOSER_KEYS.draft }
   const action = readiness === 'loading' ? 'cliLoading' : 'cliMissing'
   return { placeholder: 'draft', parts: [{ key: null, action }] }

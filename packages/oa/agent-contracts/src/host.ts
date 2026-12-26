@@ -213,6 +213,7 @@ export interface SessionChannel {
   earlier?(native: NativeRef, before: OA.ItemId, signal: AbortSignal): Promise<OA.EarlierPage>
   search?(native: NativeRef, input: OA.SearchInput, signal: AbortSignal): Promise<OA.SearchPage>
   followTask?(native: NativeRef, task: OA.TaskId, from: OA.Cursor | undefined, signal: AbortSignal): AsyncIterable<OA.ConversationFrame>
+  workspaceFiles?(native: NativeRef, signal: AbortSignal): Promise<readonly OA.WorkspaceFile[]>
   stopTask?(native: NativeRef, task: OA.TaskId, signal: AbortSignal): Promise<void>
   archiveTasks?(native: NativeRef, tasks: readonly OA.TaskId[], signal: AbortSignal): Promise<readonly OA.TaskId[]>
 }

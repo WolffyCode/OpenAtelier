@@ -1,7 +1,8 @@
 /** What opens above a pill: the goal, the subagents, the background commands, the to-do list. */
 import { useCallback, useEffect, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
 import {
-  IconArchiveOutlineRegular, IconCheckOutlineRegular, IconEditOutlineRegular, IconPauseOutlineRegular, IconPlayOutlineRegular,
+  IconCloseOutlineRegular, IconArchiveOutlineRegular, IconCheckOutlineRegular, IconEditOutlineRegular, IconPauseOutlineRegular,
+  IconPlayOutlineRegular,
   IconStopFillRegular, IconTerminalOutlineRegular, IconTrashOutlineRegular, Tooltip, type AgentMarkProps,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -133,11 +134,12 @@ function TaskRow({ task, icon, detail, onPress, t }: {
           <Icon name="unlink" size={ICON_PX} />
         </IconButton>}
         {stop !== undefined && <IconButton label={t('stop')} isDisabled={isBusy} onPress={end}><IconStopFillRegular size={ICON_PX} /></IconButton>}
+        {task.dismissFailure && <IconButton label={t('putAway')} onPress={task.dismissFailure}><IconCloseOutlineRegular size={ICON_PX} /></IconButton>}
         {putAway !== undefined && <IconButton label={t('putAway')} isDisabled={isBusy} onPress={clear}>
           <IconArchiveOutlineRegular size={ICON_PX} />
         </IconButton>}
       </div>}
-    <Failure text={failure} />
+    <Failure text={task.stopFailure ?? failure} />
   </li>
 }
 

@@ -4,6 +4,9 @@ import { detachWords } from '../detach-words.ts'
 export const PILLS_NS = 'oaPills'
 
 const zh = {
+  'workspace.title': '工作区改动',
+  'workspace.loading': '正在读取…',
+  'workspace.failed': '没能读取工作区改动',
   'agents.running': '{count} 个子 agent 在跑',
   'agents.all': '{count} 个子 agent',
   ...detachWords.zh,
@@ -60,6 +63,9 @@ const zh = {
 export type OaPillsKey = keyof typeof zh
 
 const en: Record<OaPillsKey, string> = {
+  'workspace.title': 'Workspace changes',
+  'workspace.loading': 'Loading…',
+  'workspace.failed': 'Could not load workspace changes',
   'agents.running': '{count} subagents running',
   'agents.all': '{count} subagents',
   ...detachWords.en,
@@ -113,6 +119,9 @@ const en: Record<OaPillsKey, string> = {
 }
 
 const ja: Record<OaPillsKey, string> = {
+  'workspace.title': 'ワークスペースの変更',
+  'workspace.loading': '読み込み中…',
+  'workspace.failed': '変更を読み込めませんでした',
   'agents.running': 'サブエージェント {count} 件実行中',
   'agents.all': 'サブエージェント {count} 件',
   ...detachWords.ja,
@@ -166,6 +175,9 @@ const ja: Record<OaPillsKey, string> = {
 }
 
 const es: Record<OaPillsKey, string> = {
+  'workspace.title': 'Cambios del espacio de trabajo',
+  'workspace.loading': 'Cargando…',
+  'workspace.failed': 'No se pudieron leer los cambios',
   'agents.running': '{count} subagentes en curso',
   'agents.all': '{count} subagentes',
   ...detachWords.es,
@@ -219,6 +231,9 @@ const es: Record<OaPillsKey, string> = {
 }
 
 const fr: Record<OaPillsKey, string> = {
+  'workspace.title': 'Modifications de l’espace de travail',
+  'workspace.loading': 'Chargement…',
+  'workspace.failed': 'Lecture des modifications impossible',
   'agents.running': '{count} sous-agents en cours',
   'agents.all': '{count} sous-agents',
   ...detachWords.fr,
@@ -272,6 +287,9 @@ const fr: Record<OaPillsKey, string> = {
 }
 
 const de: Record<OaPillsKey, string> = {
+  'workspace.title': 'Änderungen im Arbeitsbereich',
+  'workspace.loading': 'Laden…',
+  'workspace.failed': 'Änderungen konnten nicht geladen werden',
   'agents.running': '{count} Subagenten laufen',
   'agents.all': '{count} Subagenten',
   ...detachWords.de,
@@ -325,6 +343,9 @@ const de: Record<OaPillsKey, string> = {
 }
 
 const ru: Record<OaPillsKey, string> = {
+  'workspace.title': 'Изменения в рабочей области',
+  'workspace.loading': 'Загрузка…',
+  'workspace.failed': 'Не удалось загрузить изменения',
   'agents.running': 'Субагентов в работе: {count}',
   'agents.all': 'Субагентов: {count}',
   ...detachWords.ru,
@@ -378,6 +399,9 @@ const ru: Record<OaPillsKey, string> = {
 }
 
 const pt: Record<OaPillsKey, string> = {
+  'workspace.title': 'Alterações no espaço de trabalho',
+  'workspace.loading': 'Carregando…',
+  'workspace.failed': 'Não foi possível ler as alterações',
   'agents.running': '{count} subagentes em execução',
   'agents.all': '{count} subagentes',
   ...detachWords.pt,

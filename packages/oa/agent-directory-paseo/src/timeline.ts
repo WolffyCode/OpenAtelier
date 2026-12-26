@@ -11,6 +11,7 @@ import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import { isProviderOf } from '@openatelier/paseo-runtime/supplier-names'
 import type { SessionOutboundMessage } from '@getpaseo/protocol/messages'
 import type { PaseoAgent, PermissionRequest } from './agent.ts'
+import type { WorkspaceFile } from '@openatelier/agent-contracts/public'
 import type { AgentSnapshot, PaseoClient as Client, TimelineEntry, TimelineMatches, TimelinePage } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import { goalPausedAt, goalShown } from './goals.ts'
@@ -35,6 +36,7 @@ import { UpdateBuffer } from './update-buffer.ts'
 type TimelineMessage = Extract<SessionOutboundMessage, { type: 'agent_stream' | 'agent.timeline.replacement' | 'agent.timeline.rewind' }>
 /** A daemon timeline message for this agent, the end of the subscription, or a hint to read again what is beside the history. */
 type Change = { readonly type: 'outline'; readonly index: NonNullable<SessionState['promptIndex']> }
+  | { readonly type: 'workspace'; readonly diff: NonNullable<SessionState['workspaceDiff']> | null }
   | TimelineMessage | { readonly type: 'failed'; readonly error: unknown } | { readonly type: 'settings' }
   | { readonly type: 'commands'; readonly commands: readonly Command[] } | { readonly type: 'tasks' } | { readonly type: 'queue' }
 
@@ -253,6 +255,23 @@ export class PaseoTimeline {
     })
   }
 
+  /** Read the checkout of the agent, without accepting a directory from the browser.
+   * @param native Agent of the open Session.
+   * @param signal Caller cancellation.
+   * @returns Changed files and their patches.
+   */
+  workspaceFiles(native: NativeRef, signal: AbortSignal): Promise<readonly WorkspaceFile[]> {
+    return this.read(native, signal, async (guard) => {
+      const found = (await guard.run(client => client.fetchAgent(native.id))).take()
+      if (!found?.agent.workspaceId) throw new ProviderFailure('not-found', 'The workspace is no longer available')
+      const result = (await guard.run(client => client.getCheckoutDiff(found.agent.cwd, { mode: 'uncommitted' }))).take()
+      if (result.error || result.diffTooLarge) throw new ProviderFailure('invalid', result.error?.message ?? 'The diff is too large')
+      return result.files.map(({ path, additions, deletions, hunks }) => ({
+        path, additions, deletions, patch: hunks.flatMap(hunk => hunk.lines.map(line => line.content)).join('\n'),
+      }))
+    })
+  }
+
   /** One read of the history. What it answers stays true whatever happens to the connection afterwards. */
   private async read<T>(native: NativeRef, signal: AbortSignal, call: (guard: Guard<Client>) => Promise<T>): Promise<T> {
     const foreign = foreignAgent(native, this.agent, this.instance)
@@ -279,6 +298,7 @@ export class PaseoTimeline {
     const guard = new Guard(lease, scope)
     const changes = new UpdateBuffer<Change>()
     const ended = () => scope.aborted
+    let leaveWorkspace: (() => Promise<void>) | undefined
     const observation = guard.use(client => client.observeTimeline([agentId], { signal: scope }))
     const stop = observation.subscribe({
       // The runtime turns off client reconnection and ends the lease on any disconnect, so the first snapshot is the only one.
@@ -329,6 +349,31 @@ export class PaseoTimeline {
           throw new ProviderFailure('not-found', 'The daemon has no such agent')
         }
         const { agent } = page
+        await leaveWorkspace?.()
+        leaveWorkspace = undefined
+        if (agent.workspaceId) {
+          const id = agent.workspaceId
+          const watch = guard.use(client => client.observeWorkspaces({ filter: { cwd: agent.cwd }, signal: scope }))
+          let changed = false
+          const publish = (diff: SessionState['workspaceDiff']) => {
+            changed = true
+            changes.push({ type: 'workspace', diff: diff ?? null })
+          }
+          const unsubscribe = watch.subscribe({
+            snapshot: () => {},
+            update: (message) => {
+              if (message.type !== 'workspace_update') return
+              const event = message.payload
+              if (event.kind === 'upsert' && event.workspace.id === id) publish(event.workspace.diffStat)
+              if (event.kind === 'remove' && event.id === id) publish(null)
+            },
+            error: (error) => { publish(null); this.parts.report(error) },
+          })
+          leaveWorkspace = async () => { unsubscribe(); await watch.release() }
+          watch.ready.then(({ entries }) => {
+            if (!changed) publish(entries.find(entry => entry.id === id)?.diffStat)
+          }).catch(this.parts.report)
+        }
         for (const request of agent.pendingPermissions) {
           this.parts.notes.add(agentId, request)
         }
@@ -382,7 +427,7 @@ export class PaseoTimeline {
       queue.leave()
       leaveUpdates()
       leaveOffers()
-      await Promise.all([observation.release(), offers.release()])
+      await Promise.all([observation.release(), offers.release(), leaveWorkspace?.()])
     }
   }
 
@@ -508,6 +553,10 @@ export class PaseoTimeline {
       }
       if (change.type === 'outline') {
         if (change.index.epoch === rows.epoch) yield state({ promptIndex: change.index })
+        continue
+      }
+      if (change.type === 'workspace') {
+        yield state({ workspaceDiff: change.diff })
         continue
       }
       if (change.type === 'queue') {

@@ -17,7 +17,7 @@ import { getParentAddressFromLabels } from '@getpaseo/protocol/agent-labels'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
 import { betweenTurns } from './catalog.ts'
-import type { AgentSnapshot, AgentsQuery, ConversationText, PaseoClient as Client, ProviderSnapshot } from './client.ts'
+import type { AgentSnapshot, AgentsQuery, ConversationText, PaseoClient as Client, ProviderSnapshot, TimelineQuery, TimelinePage } from './client.ts'
 import { delivered, moveRefusal, ProviderFailure, translate } from './failure.ts'
 import { goalCommand, goalNoted, knowsMode, LostProcesses, modeSetNow, pauseGoal, startAnew, startsGoal } from './goals.ts'
 import { importedAs, terminalChoices, textOfSession } from './history.ts'
@@ -58,8 +58,6 @@ export function stoppedTurns(agent: AgentSnapshot | null): string[] {
   return keys.filter(key => key.startsWith(stoppedTurnPrefix)).map(key => key.slice(stoppedTurnPrefix.length))
 }
 const pageSize = 200
-/** A message may have waited in the queue for turns that came before it. */
-const reconciledRows = 200
 const query: AgentsQuery = { filter: { includeArchived: true }, page: { limit: pageSize } }
 /** History stays readable in every state of a Session. */
 const reads: readonly Capability[] = ['follow', 'earlier', 'search', 'follow-task', 'fork']
@@ -811,12 +809,19 @@ export class PaseoSessions {
     }
     return withLease(this.runtime, signal, async (guard) => {
       const queue = (await guard.run(client => client.listAgentQueue(native.id))).take()
-      const isTaken = queue.items.some(({ id }) => id === messageId)
-        || (await guard.run(client => isInHistory(client, native.id, messageId, reconciledRows))).take()
-      if (isTaken) {
-        return 'accepted'
+      if (queue.items.some(({ id }) => id === messageId)) return 'accepted'
+      // The queue can drain before the next timeline update. Absence, even after a restart, is no refusal.
+      let cursor: TimelineQuery = { ...newestTurn, limit: pageSize }
+      for (;;) {
+        const requested: TimelineQuery = cursor
+        const page: TimelinePage = (await guard.run(client => client.fetchAgentTimeline(native.id, requested))).take()
+        if (page.entries.some(({ item }) => item.type === 'user_message'
+          && (item.messageId === messageId || item.clientMessageId === messageId))) return 'accepted'
+        const first = page.entries[0]
+        if (!page.hasOlder || page.staleCursor || first === undefined) return 'unknown'
+        if (requested.direction === 'before' && first.seqStart >= requested.cursor.seq) return 'unknown'
+        cursor = { direction: 'before', cursor: { epoch: page.epoch, seq: first.seqStart }, limit: pageSize, wholeTurns: true }
       }
-      return this.claims.get(native.id)?.messageId === messageId ? 'unknown' : 'not-delivered'
     }, ({ outcome }) => valueOf(outcome))
   }
 

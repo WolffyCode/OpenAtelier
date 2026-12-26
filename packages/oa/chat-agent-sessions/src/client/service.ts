@@ -78,6 +78,7 @@ export interface DraftOffer {
 
 /** What each Enter does with a message while a turn runs. */
 export interface EnterKeys {
+  readonly modEnter?: boolean
   readonly plain: WhenBusy
   /** With Cmd or Ctrl. */
   readonly accelerated: WhenBusy
@@ -147,6 +148,8 @@ export interface AgentSessionsService {
   configure(session: SessionId, choice: AgentChoice): Promise<void>
   /** What the user has Enter do while a turn runs. */
   readonly busyEnter: HostObservable<WhenBusy>
+  /** Sending requires Ctrl or Cmd. */
+  readonly modEnter: HostObservable<boolean>
   /**
    * Tell what each Enter does while a turn runs, as {@link busyEnter} has it now.
    * @param isAwaiting - whether the turn waits for the user.

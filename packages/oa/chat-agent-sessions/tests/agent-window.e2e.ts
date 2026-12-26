@@ -1,6 +1,6 @@
 /** A directory agent's conversation in the card every conversation is shown in, in the whole canvas window. */
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -1268,6 +1268,27 @@ it('cuts a long message short, and finds words in the whole conversation with âŒ
   if (shots !== undefined) await shootInChinese(page, await card.getAttribute('data-oa-card') ?? '')
 })
 
+it.each(['/con', '/context', '/review'])('fills %s from the menu and sends the finished line once', async (prefix) => {
+  const folder = mkdtempSync(join(tmpdir(), 'agent-command-'))
+  onTestFinished(() => { rmSync(folder, { recursive: true, force: true }) })
+  const received = join(folder, 'received')
+  writeFileSync(received, '')
+  const { page, card, settled } = await agentDraft({ received })
+  const command = prefix === '/review' ? 'review' : 'context'
+  await card.locator(editor).click()
+  await page.keyboard.type(prefix)
+  await page.getByRole('option', { name: new RegExp(command, 'u') }).first().waitFor()
+  await page.keyboard.press('Enter')
+  await page.getByRole('option').first().waitFor({ state: 'detached' })
+  expect(readFileSync(received, 'utf8')).toBe('')
+  await page.keyboard.insertText('the next change')
+  await page.keyboard.press('Enter')
+  await card.locator('[data-chat-flow]').getByText(`/${command} the next change`, { exact: true }).waitFor()
+  await settled()
+  const line = JSON.stringify([{ type: 'text', text: `/${command} the next change` }])
+  await expect.poll(() => readFileSync(received, 'utf8').trim()).toBe(line)
+})
+
 it('offers the commands of the agent before and after the start, and carries out the ones that are ours', async () => {
   const { page, card, say, settled } = await agentDraft({ misconfigured: true, keyless: true })
   await card.getByText('A settings file is wrong, so its settings do not apply').waitFor()
@@ -1276,7 +1297,7 @@ it('offers the commands of the agent before and after the start, and carries out
   await card.locator(editor).click()
   await page.keyboard.type('/')
   const row = (name: string) => page.getByRole('option', { name: new RegExp(name, 'u') }).first()
-  await row('context').waitFor()
+  await page.getByRole('option', { name: /context/u }).first().waitFor()
   await row('Ask the agent about models').waitFor()
   await shoot(page, '33-commands')
   // What nobody carries out is not offered, nor what only the Host's own agent understands.
@@ -1284,7 +1305,11 @@ it('offers the commands of the agent before and after the start, and carries out
   expect(await row('export').count()).toBe(0)
   await page.keyboard.press('Escape')
   await page.keyboard.press('Backspace')
-  await say('/context')
+  await card.locator(editor).click()
+  await page.keyboard.type('/con')
+  await page.getByRole('option', { name: /context/u }).first().waitFor()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
   await card.getByText('12% of the context is used').waitFor()
   await settled()
   await card.getByText('The key of MCP server tickets is gone').waitFor()
@@ -1444,7 +1469,11 @@ it('shows what every tool gave back, how it ended, and what the agent said besid
     if (row === 'seq 9000' || row === 'make check' || row === 'note.txt') await shoot(page, `19-open-${row.replaceAll(/\W/gu, '-')}`)
   }
   // A line after `/` reaches the agent as it was typed, and its answer shows.
-  await say('/context')
+  await card.locator(editor).click()
+  await page.keyboard.type('/con')
+  await page.getByRole('option', { name: /context/u }).first().waitFor()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
   await card.getByText('12% of the context is used').waitFor()
   await settled()
   await shoot(page, '20-command')

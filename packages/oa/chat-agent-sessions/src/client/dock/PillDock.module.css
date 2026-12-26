@@ -261,6 +261,9 @@ button.taskMain { cursor: pointer; }
   font-size: calc(12px + var(--oa-shell-font-delta));
   line-height: calc(16px + var(--oa-shell-font-delta));
 }
+.added { color: var(--dsw-alias-state-success-primary); }
+.removed { color: var(--dsw-alias-state-error-primary); margin-inline-start: 4px; }
+.file { cursor: pointer; padding-block: 5px; overflow-wrap: anywhere; }
 
 .output {
   margin: 0 12px 4px;

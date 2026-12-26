@@ -9,12 +9,15 @@ export interface Config {
   interrupts: Volatile<boolean>
   /** See `ConversationPreferences.autoExpandReasoning`. */
   autoExpandReasoning: Volatile<boolean>
+  /** See `ConversationPreferences.modEnter`. */
+  modEnter: Volatile<boolean>
 }
 
 /** Live preferences, projected to the browser. */
 export const Config = z.object({
   interrupts: z.boolean().default(false).volatile(),
   autoExpandReasoning: z.boolean().default(false).volatile(),
+  modEnter: z.boolean().default(false).volatile(),
 })
 
 /**

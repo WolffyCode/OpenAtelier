@@ -77,6 +77,7 @@ export class PillSources {
         const latest = sessions.entries.getSnapshot()
         const known = this.catalog.getSnapshot()
         if (agents !== known || facts === undefined || entries !== latest || state?.tasks !== told?.tasks
+          || state?.workspaceDiff !== told?.workspaceDiff
           || state?.goal !== told?.goal || state?.turn !== told?.turn) {
           agents = known
           told = state
@@ -97,7 +98,16 @@ export class PillSources {
               ...hasEnded(latest, child) ? { putAway: () => sessions.setArchived(id, true, 'put-away') } : {},
             })
           }
-          facts = { ...reported, tasks, putAwayEnded: () => this.putAwayEnded(session) }
+          const diff = state?.workspaceDiff
+          const files = async (signal: AbortSignal) => {
+            const result = await this.ctx.remote.oaConversation.workspaceFiles(sessions.refOf(session), signal)
+            if (!result.ok) throw result.error
+            return result.value
+          }
+          facts = {
+            ...reported, tasks, putAwayEnded: () => this.putAwayEnded(session),
+            ...diff && (diff.additions > 0 || diff.deletions > 0) && { workspace: { ...diff, files } },
+          }
         }
         return facts
       },

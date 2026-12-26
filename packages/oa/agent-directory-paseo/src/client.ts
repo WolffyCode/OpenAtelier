@@ -157,6 +157,12 @@ export interface PaseoClient {
   }
   fetchAgents(query: AgentsQuery): Promise<AgentsPage>
   fetchAgent(agentId: string): Promise<{ readonly agent: AgentSnapshot } | null>
+  observeWorkspaces(options: { filter: { cwd: string }; signal: AbortSignal }): {
+    readonly ready: Promise<{ entries: readonly Pick<Result<'fetchWorkspaces'>['entries'][number], 'id' | 'diffStat'>[] }>
+    subscribe(observer: { snapshot(): void; update(message: SessionOutboundMessage): void; error(error: unknown): void }): () => void
+    release(): Promise<void>
+  }
+  getCheckoutDiff(cwd: string, compare: { mode: 'uncommitted' }): Promise<Result<'getCheckoutDiff'>>
   openProject(cwd: string): Promise<OpenedProject>
   listAgentTimelinePrompts(agentId: string): Promise<Pick<Result<'listAgentTimelinePrompts'>, 'epoch' | 'prompts' | 'error'>>
   fetchAgentTimeline(agentId: string, options: TimelineQuery): Promise<TimelinePage>

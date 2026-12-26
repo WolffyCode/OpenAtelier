@@ -214,6 +214,10 @@ export function fakePaseo() {
       const agent = state.agents.find(candidate => candidate.id === agentId)
       return agent ? { agent } : null
     }),
+    observeWorkspaces: vi.fn(() => ({
+      ready: Promise.resolve({ entries: [] }), subscribe: () => () => {}, release: () => Promise.resolve(),
+    })),
+    getCheckoutDiff: vi.fn(async (cwd: string) => ({ requestId: 'diff', cwd, files: [], error: null })),
     openProject: vi.fn(async (_cwd: string) => ({
       workspace: state.workspace, error: state.openError?.error ?? null, errorCode: state.openError?.errorCode ?? null,
     })),

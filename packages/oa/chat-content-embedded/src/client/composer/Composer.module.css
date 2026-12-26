@@ -183,6 +183,7 @@
   line-height: 1.5;
 }
 .attachMenu { display: flex; flex-direction: column; width: max-content; min-width: 178px; padding: 5px; }
+.planCheck { display: flex; margin-inline-start: auto; }
 .attachItem { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 9px; border: 0; border-radius: 8px; background: none; color: var(--v-fg); font: inherit; font-size: calc(13px + var(--oa-shell-font-delta)); text-align: left; cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
   .attachItem:hover { background: var(--v-wash-2); }
