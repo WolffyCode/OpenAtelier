@@ -34,6 +34,16 @@
 | 1227-D141 | `packages/client/ui-attachment/README.zh.md` | 同步组件说明及双语校验，插件文档不能替代底座的公开说明。 |
 | 1227-D141 | `packages/client/ui-attachment/README.md` | 同步组件说明及双语校验，插件文档不能替代底座的公开说明。 |
 | 1227-D141 | `packages/client/ui-attachment/README.i18n.yaml` | 同步组件说明及双语校验，插件文档不能替代底座的公开说明。 |
+| 1227-130-D1 | `packages/client/ui-conversation/README.i18n.yaml` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
+| 1227-130-D1 | `packages/client/ui-conversation/README.md` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
+| 1227-130-D1 | `packages/client/ui-conversation/README.zh.md` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
+| 1227-130-D1 | `packages/client/ui-conversation/src/client/contract/draft-editor.ts` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
+| 1227-130-D1 | `packages/client/ui-conversation/src/client/contract/input.ts` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
+| 1227-130-D1 | `packages/client/ui-conversation/src/client/input/editor/keymap.ts` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
+| 1227-130-D1 | `packages/client/ui-conversation/src/client/input/editor/view-binding.ts` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
+| 1227-130-D1 | `packages/client/ui-conversation/src/client/input/facade.ts` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
+| 1227-130-D1 | `packages/client/ui-conversation/src/client/input/hub.ts` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
+| 1227-130-D1 | `packages/client/ui-conversation/tests/keymap-routing.client.spec.tsx` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
 | 1227-fork-home | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 嵌入空白页的滚动容器和问候语都在插件输入区外，由页面先收留白、矮时隐藏问候语，溢出从输入区开始显示 |
 | 1227-D122 | `packages/api/session-controller/src/client/sessions/sources.ts` | 会话来源原来只能回答命令和归档，增加可选文件上传，空白草稿沿用命令归属。 |
 | 1227-D122 | `packages/client/ui-conversation/tests/service-orchestration.client.spec.ts` | 测试替身明确返回无文件上传能力。 |
