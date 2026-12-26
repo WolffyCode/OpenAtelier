@@ -112,9 +112,9 @@ export function runningChoice(session: SessionEntry, config: readonly ConfigOpti
  * @param choice - selection below an agent of the directory.
  * @returns the same selection in the directory's terms.
  */
-export function agentChoiceOf({ cliId, supplierId, modelId, strengthId, modeId }: Choice): AgentChoice {
+export function agentChoiceOf({ cliId, supplierId, modelId, strengthId, modeId, profile }: Choice): AgentChoice {
   return {
-    agentId: brandString<AgentId>(cliId), supplierId: brandString<SupplierId>(supplierId),
+    ...(profile && { profile }), agentId: brandString<AgentId>(cliId), supplierId: brandString<SupplierId>(supplierId),
     ...modelId === undefined ? {} : { modelId }, ...strengthId === undefined ? {} : { strengthId },
     ...modeId === undefined ? {} : { modeId },
   }

@@ -9,7 +9,7 @@ import type {
   EarlierPage, ForkRequest, ForkSnapshot,
   ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, Responded, RewindInput, Row, SegmentId,
   ImportableQuery, ImportableSession, ImportInput, SessionEntry, SessionRef, Capability, OperationId, Reconciled, TaskId,
-  MessageId, Promotion, QueuedMessage, SendInput, SessionState,
+  MessageId, ProfileBook, ProfileRequest, Promotion, QueuedMessage, SendInput, SessionState,
 } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
@@ -268,6 +268,20 @@ export class DirectoryHost implements ProviderRegistry {
   standingsChanged(): void {
     for (const view of this.catalogs.values()) view.feed.changes.publish()
     this.sessions.changes.publish()
+  }
+
+  /** Read the same directory the picker uses before resolving a provider. */
+  async profiles(query: CatalogQuery, request: ProfileRequest, signal: AbortSignal): Promise<ProfileBook> {
+    this.checkQuery(query)
+    const scope = this.scope(signal)
+    const agents = await this.listAgents(query, scope)
+    const sources = [...this.registrations.values()].filter(({ provider }) => provider.profiles !== undefined)
+    const source = sources[0]?.provider
+    const library = source?.profiles
+    if (!library) throw failure('unsupported')
+    if (sources.some(({ provider }) => provider.profiles !== library)) throw failure('conflict')
+    const profiles = await callProvider(source.key, 'profiles', this.report, scope, () => library.access(request, agents, scope))
+    return { profiles, agents }
   }
 
   async listAgents(query: CatalogQuery, signal: AbortSignal, target?: AgentId): Promise<readonly AgentEntry[]> {

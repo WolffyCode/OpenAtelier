@@ -94,7 +94,7 @@ export async function openWindow({ roles = [], things = [], agents = [], presets
   const pick = vi.fn(() => Promise.resolve({ paths: ['/work/new'] }))
   ctx.provide('pluginIcons', new PluginIconRegistry())
   ctx.provide('agentMarket', market)
-  ctx.provide('agentSessions', { agents: createSnapshotStore(agents), sessions } as never)
+  ctx.provide('agentSessions', { agents: createSnapshotStore(agents), sessions, profiles: { take: () => undefined, access: async () => ({ profiles: [], agents }), rows: () => [] } } as never)
   Object.assign(ctx.uiSession.surfaces, { commandTarget })
   ctx.provide('filePicker', { pick } as never)
   ctx.provide('hosts', { local: 'host' } as never)
@@ -107,7 +107,8 @@ export async function openWindow({ roles = [], things = [], agents = [], presets
   await runtime.mount(settingsRoles)
   await waitFor(() => { expect(labels.size).toBeGreaterThan(1) })
   show(first)
-  await screen.findByText(/no CLI uses them yet/u)
+  if (first === 'agent-presets') await screen.findByRole('tab', { name: 'Default roles' })
+  else await screen.findByText(/no CLI uses them yet/u)
   return {
     asked, look, settings, pick, open, market, link, labels, page: () => page,
     tell: rolesFeed.tell, tellPresets: presetsFeed.tell, tellModels: modelsFeed.tell,

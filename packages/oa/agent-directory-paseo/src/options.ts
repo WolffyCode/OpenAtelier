@@ -1,7 +1,7 @@
 /** What can be changed about a Session: the mode, connection, model and thinking level every agent has, and the agent's own switches. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
-import type { ConfigChange, ConfigOption, ConfigValue, Destination, OptionsQuery, SessionState, SupplierEntry, SupplierId, TurnId } from '@openatelier/agent-contracts/public'
+import type { ConfigChange, ConfigOption, ConfigValue, Destination, OptionsQuery, ProfileRef, SessionState, SupplierEntry, SupplierId, TurnId } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { modelMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
@@ -18,7 +18,8 @@ import { isStricter, modeEntries } from './modes.ts'
 import { chooseMode, chosenModeId, isPlanning, planningOption, planningSwitch, switchOwnPlanning, switchPlanning } from './planning.ts'
 import { foreignAgent, isBusy } from './sessions.ts'
 import { reconnected, supplierIdOf } from './standing.ts'
-import { connectionOf, isRemoved, sharesSessions, supplierEntries, supply } from './suppliers.ts'
+import { profileTarget, selectedProfile } from './profiles.ts'
+import { connectionOf, isRemoved, sharesSessions, supplierEntries, supplierFindings, supply } from './suppliers.ts'
 
 type SelectOption = Extract<ConfigOption, { type: 'select' }>
 
@@ -262,6 +263,59 @@ export class PaseoOptions {
   async read(guard: Guard<Client>, snapshot: AgentSnapshot): Promise<ConfigOption[]> {
     const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd: snapshot.cwd }))).take()
     return configOptions(this.agent, snapshot, entries.find(entry => entry.provider === this.agent.provider))
+  }
+
+  /** Resolve private settings inside the same lease as creation or live configuration. */
+  async profile(guard: Guard<Client>, ref: ProfileRef, cwd: string, supplierId: SupplierId, snapshot: ProviderSnapshot | undefined) {
+    if (!snapshot?.enabled || snapshot.status !== 'ready') throw new ProviderFailure('offline', 'Profile agent is not ready')
+    const { config } = (await guard.run(client => client.getDaemonConfig())).take()
+    const entry = selectedProfile(config.agentProfiles ?? [], ref)
+    const suppliers = supplierEntries(this.agent, snapshot, await supplierFindings(this.agent, cwd))
+    const target = profileTarget(entry, suppliers, modeEntries(this.agent, snapshot.modes ?? []))
+    if (target.id !== supplierId) throw new ProviderFailure('conflict', 'Profile account changed')
+    const options: Record<string, string | boolean> = {}
+    const values = Object.entries(entry.options ?? entry.featureValues ?? {})
+    if (values.length) {
+      const offered = await this.switches(guard, cwd, entry.model)
+      for (const [configId, value] of values) {
+        if (typeof value !== 'string' && typeof value !== 'boolean') throw new ProviderFailure('invalid', 'Invalid profile option')
+        checkChange(offered, { configId, value })
+        options[configId] = value
+      }
+    }
+    return { entry, options }
+  }
+
+  /** Apply the allowed live fields together, guarded by the actual daemon provider. */
+  async applyProfile(native: NativeRef, ref: ProfileRef, signal: AbortSignal): Promise<readonly ConfigOption[]> {
+    const foreign = foreignAgent(native, this.agent, this.instance)
+    if (foreign) throw foreign
+    return this.line.run(native.id, () => withLease(this.runtime, signal, async (guard) => {
+      const found = (await guard.run(client => client.fetchAgent(native.id))).take()
+      if (!found) throw new ProviderFailure('not-found', 'The Session is gone')
+      const { agent } = found
+      const snapshot = await loadedProvider(guard, this.agent, agent.cwd)
+      const { entry, options } = await this.profile(guard, ref, agent.cwd, supplierIdOf(agent), snapshot)
+      await supply(guard, this.runtime, this.agent, connectionOf(this.agent, agent), agent)
+      await this.launches.prepare(guard, agent)
+      const { model, modeId, thinkingOptionId } = entry
+      try {
+        if (modeId && modeId !== agent.currentModeId) {
+          await guard.write(client => pauseGoal(client, this.agent, agent))
+          this.handed.forget(native.id)
+        }
+        await guard.write(client => client.applyAgentConfig(native.id, {
+          ...(model && { modelId: model }), ...(modeId && { modeId }), ...(thinkingOptionId && { thinkingOptionId }),
+          ...(Object.keys(options).length && { options }),
+        }, { expectedProvider: agent.provider }))
+      } catch (error) {
+        throw delivered(error)
+      }
+      return this.current(guard, native.id)
+    }, ({ outcome }) => {
+      this.announce(native.id)
+      return valueOf(outcome)
+    }))
   }
 
   /** @param native Agent to change.

@@ -23,6 +23,7 @@ import { PaseoUsage } from './usage.ts'
 
 /** What a provider is built from, so tests can build it without Cordis. */
 export interface ProviderOptions extends TimelineLimits {
+  readonly profiles?: AgentProvider['profiles']
   readonly answerTimeoutMs: number
   /** What the plugins and servers of a Session stand for. */
   readonly resources: ResourceSource
@@ -77,6 +78,7 @@ export function agentProvider(
     answerTimeoutMs: options.answerTimeoutMs, notes, options: settings, report,
   })
   return {
+    ...(options.profiles && { profiles: options.profiles }),
     key: providerKey(agent),
     instance,
     agentIds: [agent.id],
@@ -91,6 +93,7 @@ export function agentProvider(
       search: (native, input, signal) => timeline.search(native, input, signal),
       respond: (native, request, answer, signal) => interactions.respond(native, request, answer, signal),
       cancel: (native, signal) => interactions.cancel(native, signal),
+      applyProfile: (native, ref, signal) => settings.applyProfile(native, ref, signal),
       configure: (native, change, signal) => settings.configure(native, change, signal),
       withdraw: (native, id, signal) => queue.withdraw(native, id, signal),
       promote: (native, id, how, signal) => queue.promote(native, id, how, signal),

@@ -1,7 +1,7 @@
 /** Snapshot and command vocabulary for the conversation composer. */
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { ConfigOption, ModeLevel, SupplierEntry as DirectorySupplier } from '@openatelier/agent-contracts/public'
-import type { PlannedMove } from '@openatelier/chat-agent-sessions/client/service'
+import type { AgentChoice, PlannedMove, ProfilePanel, ProfileRow } from '@openatelier/chat-agent-sessions/client/service'
 
 /** Per-model effort choices, in increasing order. */
 export type ModelChoice = Item & {
@@ -31,6 +31,7 @@ export type Column = 'cli' | 'supplier' | 'model' | 'strength'
 
 /** A provider-qualified selection, including an optional mode and effort. */
 export type Choice = {
+  readonly profile?: AgentChoice['profile']
   readonly cliId: string
   readonly supplierId: string
   readonly modelId?: string
@@ -278,6 +279,8 @@ export interface ComposerModel {
   showModes(isOpen: boolean): void
   /** Open the settings on the CLI being looked at. */
   manage(): void
+  readonly profiles?: ProfilePanel | undefined
+  applyProfile?(row: ProfileRow): boolean
   pick(column: Column, id: string): void
   pickerKey(key: Key): boolean
   selectMode(id: string, confirmed?: boolean): void

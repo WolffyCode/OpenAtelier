@@ -74,12 +74,14 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
     refresh: () => ctx.agentSessions.refresh(),
     configure: choice => ctx.agentSessions.configure(sessionId, agentChoiceOf(choice)),
     plan(choice) {
-      const { agentId, supplierId, modelId, strengthId, modeId } = choice === undefined ? {} : agentChoiceOf(choice)
+      const { agentId, supplierId, modelId, strengthId, modeId, profile } = choice === undefined ? {} : agentChoiceOf(choice)
       if (agentId === undefined || supplierId === undefined || modelId === undefined || modeId === undefined) {
         ctx.agentSessions.planMove(sessionId, undefined)
         return
       }
-      const to: Destination = { agentId, supplierId, modelId, modeId, ...strengthId === undefined ? {} : { strengthId } }
+      const to: Destination = {
+        agentId, supplierId, modelId, modeId, ...(profile && { profile }), ...strengthId === undefined ? {} : { strengthId },
+      }
       ctx.agentSessions.planMove(sessionId, to)
     },
     setSwitch: async (id, value) => {

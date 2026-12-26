@@ -9,6 +9,7 @@ import type { Runtime } from '@openatelier/paseo-runtime'
 import type { PaseoAgent } from './agent.ts'
 import { OwnAccountSchema, PlaceSchema } from './connections.ts'
 import { agentProvider, newTraffic } from './provider.ts'
+import { ProfileStore } from './profiles.ts'
 import { ownProvidersOf } from './suppliers.ts'
 
 export { configured, connectionFields, Connections, isOnThisMachine, expandedPath, misconfigured, variablesOf } from './connections.ts'
@@ -85,7 +86,7 @@ export function apply(ctx: Host, config: Config): void {
   const { windowRows, backlogLimit, answerTimeoutMs } = config
   const options = {
     windowRows, backlogLimit, answerTimeoutMs,
-    resources: ctx.oaSessionResources, traffic: newTraffic(),
+    resources: ctx.oaSessionResources, traffic: newTraffic(), profiles: new ProfileStore(ctx.oaPaseoRuntime),
   }
   ctx.provide(name, {
     register: (agent) => {

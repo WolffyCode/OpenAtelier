@@ -4,6 +4,14 @@ import type { HandoverNote, Snapshot } from '@openatelier/chat-composer-model'
 
 /** zh composer strings. */
 export const zh = {
+  'preset.profiles': '配置预设',
+  'preset.add': '新建',
+  'preset.modify': '编辑',
+  'preset.manage': '管理预设',
+  'preset.empty': '还没有配置预设',
+  'preset.missing': '提供方已移除，请重新选提供方',
+  'preset.invalid': '提供方或所选配置不可用，请重新选择',
+  'preset.retry': '重新加载',
   'held.removed': '已移除，这个对话只能看',
   'held.removedShort': '已移除，只能看',
   'held.supplierRemoved': '这家提供方已移除',
@@ -141,6 +149,14 @@ export const zh = {
 
 /** en composer strings. */
 export const en = {
+  'preset.profiles': 'Configuration presets',
+  'preset.add': 'New',
+  'preset.modify': 'Edit',
+  'preset.manage': 'Manage presets',
+  'preset.empty': 'No presets yet',
+  'preset.missing': 'Provider removed. Select a provider again.',
+  'preset.invalid': 'Provider or configuration unavailable. Select again.',
+  'preset.retry': 'Reload',
   'held.removed': 'was removed. You can only read this conversation',
   'held.removedShort': 'was removed. Read only',
   'held.supplierRemoved': 'was removed as a provider',
@@ -278,6 +294,14 @@ export const en = {
 
 /** ja composer strings. */
 export const ja = {
+  'preset.profiles': '設定プリセット',
+  'preset.add': '新規',
+  'preset.modify': '編集',
+  'preset.manage': 'プリセット管理',
+  'preset.empty': 'プリセットはありません',
+  'preset.missing': 'プロバイダーが削除されました。選択し直してください。',
+  'preset.invalid': '利用できない設定です。選択し直してください。',
+  'preset.retry': '再読み込み',
   'held.removed': 'は削除されました。この会話は閲覧のみです',
   'held.removedShort': 'は削除済み。閲覧のみ',
   'held.supplierRemoved': '（提供元）は削除されました',
@@ -415,6 +439,14 @@ export const ja = {
 
 /** es composer strings. */
 export const es = {
+  'preset.profiles': 'Ajustes predefinidos',
+  'preset.add': 'Nuevo',
+  'preset.modify': 'Editar',
+  'preset.manage': 'Gestionar ajustes',
+  'preset.empty': 'Sin ajustes',
+  'preset.missing': 'Proveedor eliminado. Selecciona otro.',
+  'preset.invalid': 'Configuración no disponible. Vuelve a elegir.',
+  'preset.retry': 'Recargar',
   'held.removed': 'se eliminó. Solo puedes leer esta conversación',
   'held.removedShort': 'se eliminó. Solo lectura',
   'held.supplierRemoved': 'ya no está entre los proveedores',
@@ -552,6 +584,14 @@ export const es = {
 
 /** fr composer strings. */
 export const fr = {
+  'preset.profiles': 'Préréglages',
+  'preset.add': 'Nouveau',
+  'preset.modify': 'Modifier',
+  'preset.manage': 'Gérer les préréglages',
+  'preset.empty': 'Aucun préréglage',
+  'preset.missing': 'Fournisseur supprimé. Choisissez-en un autre.',
+  'preset.invalid': 'Configuration indisponible. Choisissez à nouveau.',
+  'preset.retry': 'Recharger',
   'held.removed': 'a été retiré. Cette conversation est en lecture seule',
   'held.removedShort': 'a été retiré. Lecture seule',
   'held.supplierRemoved': 'ne fait plus partie des fournisseurs',
@@ -689,6 +729,14 @@ export const fr = {
 
 /** de composer strings. */
 export const de = {
+  'preset.profiles': 'Voreinstellungen',
+  'preset.add': 'Neu',
+  'preset.modify': 'Bearbeiten',
+  'preset.manage': 'Voreinstellungen verwalten',
+  'preset.empty': 'Keine Voreinstellungen',
+  'preset.missing': 'Anbieter entfernt. Bitte neu wählen.',
+  'preset.invalid': 'Konfiguration nicht verfügbar. Bitte neu wählen.',
+  'preset.retry': 'Neu laden',
   'held.removed': 'wurde entfernt. Diese Unterhaltung ist nur noch lesbar',
   'held.removedShort': 'wurde entfernt. Nur lesbar',
   'held.supplierRemoved': 'ist kein Anbieter mehr hier',
@@ -826,6 +874,14 @@ export const de = {
 
 /** ru composer strings. */
 export const ru = {
+  'preset.profiles': 'Пресеты',
+  'preset.add': 'Создать',
+  'preset.modify': 'Изменить',
+  'preset.manage': 'Управление пресетами',
+  'preset.empty': 'Нет пресетов',
+  'preset.missing': 'Провайдер удалён. Выберите другого.',
+  'preset.invalid': 'Настройки недоступны. Выберите другие.',
+  'preset.retry': 'Обновить',
   'held.removed': 'удалён. Этот разговор можно только читать',
   'held.removedShort': 'удалён. Только чтение',
   'held.supplierRemoved': 'больше нет среди провайдеров',
@@ -963,6 +1019,14 @@ export const ru = {
 
 /** pt composer strings. */
 export const pt = {
+  'preset.profiles': 'Predefinições',
+  'preset.add': 'Novo',
+  'preset.modify': 'Editar',
+  'preset.manage': 'Gerenciar predefinições',
+  'preset.empty': 'Sem predefinições',
+  'preset.missing': 'Provedor removido. Escolha outro.',
+  'preset.invalid': 'Configuração indisponível. Escolha novamente.',
+  'preset.retry': 'Recarregar',
   'held.removed': 'foi removido. Só é possível ler esta conversa',
   'held.removedShort': 'foi removido. Só leitura',
   'held.supplierRemoved': 'já não está entre os provedores',

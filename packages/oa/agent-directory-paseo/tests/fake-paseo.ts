@@ -173,6 +173,8 @@ export function fakePaseo() {
   let tick = 0
   const now = () => new Date(Date.UTC(2026, 11, 15) + ++tick).toISOString()
   const calls = {
+    getDaemonConfig: vi.fn(async () => ({ requestId: 'test', config: { agentProfiles: Array<import('@getpaseo/protocol/messages').AgentProfile>() } })),
+    applyAgentConfig: vi.fn(async () => null),
     getProvidersSnapshot: vi.fn(async (_options: { cwd?: string }) => {
       if (state.snapshotFailure) throw state.snapshotFailure
       return { entries: state.entries, generatedAt: now() }

@@ -85,7 +85,7 @@ export function supplierEntries(
     const offered = ownAccount?.models === undefined ? models : wantedModels(models, ownAccount.models)
     const defaultModel = ownAccount?.models === undefined ? reported : offered[0]
     own.push({
-      id: officialSupplier, label: agent.label, official: true, models: offered,
+      id: officialSupplier, providerId: ownProviderOf(agent, undefined), label: agent.label, official: true, models: offered,
       ...(ownAccount?.models === undefined ? {} : { reportedModels: models }),
       ...(isOwnAccountOffered(agent) ? {} : { unlisted: true }),
       status: 'ready',
@@ -98,7 +98,8 @@ export function supplierEntries(
     const found = findings.get(id) ?? {}
     const { personas } = found
     entries.push({
-      id, label, official: false, ...standingOf(supplier, found), ...(isUnlisted ? { unlisted: true } : {}),
+      id, providerId: ownProviderOf(agent, supplier), label, official: false,
+      ...standingOf(supplier, found), ...(isUnlisted ? { unlisted: true } : {}),
       models: offered.map((model) => {
         if (agent.disablesOnlyKnown !== true || canDisable.has(model.id)) return model
         const { defaultStrengthId, strengths, ...rest } = model

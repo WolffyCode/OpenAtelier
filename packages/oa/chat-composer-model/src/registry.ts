@@ -81,7 +81,7 @@ export function createComposerRegistry(ctx: Context): ComposerRegistry {
           if (isAgentSession) ctx.agentSessions.planMove(binding.sessionId, undefined)
         }, 'composer: release session')
       }
-      return new Surface(session, instance, openCliSettings)
+      return new Surface(session, instance, openCliSettings, ctx.agentSessions.profiles)
     },
     lockForDirectory(session, reason) {
       const binding = ctx.sessions.binding(session)

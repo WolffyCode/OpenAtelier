@@ -57,7 +57,8 @@ export function roster(facts: Browse, path: Choice | null) {
 export function isHandover(facts: Pick<Browse, 'draft' | 'current' | 'clis'>, choice: Choice): boolean {
   if (facts.draft || facts.current === null) return false
   if (choice.cliId !== facts.current.cliId) return true
-  return choice.supplierId !== facts.current.supplierId && resolvePath(facts.clis, choice).supplier?.isElsewhere === true
+  if (choice.supplierId === facts.current.supplierId) return false
+  return choice.profile !== undefined || resolvePath(facts.clis, choice).supplier?.isElsewhere === true
 }
 
 const levels: readonly Mode['level'][] = ['ask-always', 'ask-beyond-workspace', 'reviewed', 'never-ask']

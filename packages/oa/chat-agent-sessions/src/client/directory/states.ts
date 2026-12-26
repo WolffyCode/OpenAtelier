@@ -46,6 +46,12 @@ export class AgentStates {
    * @returns once the agent took them; rejects with the reason in the user's words.
    */
   async configure(session: SessionId, choice: AgentChoice): Promise<void> {
+    if (choice.profile) {
+      const result = await this.ctx.remote.oaConversation.applyProfile(this.refOf(session), choice.profile)
+      if (!result.ok) throw explained(result.error, 'configure', this.translate)
+      this.merge(session, { config: result.value })
+      return
+    }
     for (const [category, field] of CHOSEN) {
       const value = choice[field]
       const option = this.current.getSnapshot().get(session)?.config?.find(candidate => candidate.category === category)

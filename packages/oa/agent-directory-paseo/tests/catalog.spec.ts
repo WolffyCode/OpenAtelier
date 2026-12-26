@@ -97,7 +97,7 @@ test('a ready agent offers selectable models and modes, of which planning is non
   assert.deepEqual(entryOf(await next(stream)), {
     hostId, id: scripted.id, availability: 'ready', version: '2.1.326',
     suppliers: [{
-      id: 'official', label: 'Scripted', official: true, status: 'ready', defaultModelId: 'opus',
+      id: 'official', providerId: scripted.provider, label: 'Scripted', official: true, status: 'ready', defaultModelId: 'opus',
       models: [{ id: 'opus', label: 'Opus', description: '', strengths: [] }, { id: 'sonnet', label: 'Sonnet', description: 'Fast', strengths: [] }],
     }],
     modes: [

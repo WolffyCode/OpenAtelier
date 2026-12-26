@@ -8,6 +8,7 @@ import type { Delivery, InstanceId, NativeFrame, NativeId, NativeRef, ProviderKe
 import type { CreateInput, MessageId, OperationId } from '@openatelier/agent-contracts/public'
 import type { PaseoClient } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
+import { ProfileStore } from '../src/profiles.ts'
 import { PaseoOptions } from '../src/options.ts'
 import { PaseoSessions, nativeSession } from '../src/sessions.ts'
 import { carriesNothing } from '../../agent-directory/tests/support/extensions.ts'
@@ -40,7 +41,7 @@ function setup() {
   const sessions = new PaseoSessions(doubles.runtime, instance, scripted, options, {
     launches: noLaunches, report: () => {}, claims: new Map(), agents: [scripted],
   })
-  return { ...paseo, ...doubles, report, sessions }
+  return { ...paseo, ...doubles, report, sessions, options }
 }
 
 function failsWith(code: string) {
@@ -223,6 +224,25 @@ test('creation opens the directory and creates an empty agent that claims the re
   }]])
   assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
   assert.equal(leases[0]!.released, 1)
+})
+
+test('a draft resolves the private prompt at launch while live configuration only sends the allowed fields', async () => {
+  const { calls, sessions, options, runtime } = setup()
+  const entry = { id: 'review', provider: scripted.provider, model: 'sonnet', modeId: 'default', name: 'Review', systemPrompt: '  review  ' }
+  const config = { agentProfiles: [entry] }
+  const client = { getDaemonConfig: async () => ({ config }), patchDaemonConfig: async () => ({ config }) }
+  const store = new ProfileStore({ ...runtime, acquire: async signal => ({ ...await runtime.acquire(signal), client }) })
+  const profile = (await store.access({ kind: 'list' }, [], signal))[0]!
+  calls.getDaemonConfig.mockResolvedValue({ requestId: 'profile', config })
+  const session = await sessions.create(reservation({ profile, modelId: 'sonnet', modeId: 'default' }), signal)
+  assert.equal(calls.createAgent.mock.calls[0]?.[0].systemPrompt, entry.systemPrompt)
+  await options.applyProfile(session.native, profile, signal)
+  assert.deepEqual(calls.applyAgentConfig.mock.calls, [['agent-1', { modelId: 'sonnet', modeId: 'default' }, { expectedProvider: scripted.provider }]])
+  entry.provider = 'personal'
+  await assert.rejects(options.applyProfile(session.native, profile, signal), failsWith('conflict'))
+  await assert.rejects(sessions.create(reservation({ profile }), signal), failsWith('conflict'))
+  assert.equal(calls.createAgent.mock.calls.length, 1)
+  assert.equal(calls.applyAgentConfig.mock.calls.length, 1)
 })
 
 test('repeating one reservation returns the same agent and creates nothing new', async () => {

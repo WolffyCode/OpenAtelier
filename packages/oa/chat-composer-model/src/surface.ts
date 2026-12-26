@@ -2,7 +2,8 @@
 import type { Allowance, Choice, Column, ComposerModel, Key, LocationRequest, Snapshot, SwitchChange } from './types.ts'
 import type { ComposerSession } from './session.ts'
 import { navigate, pickerOf, pickRow, type Cursor, type Movement } from './picker.ts'
-import { resolvePath } from './catalog.ts'
+import type { ProfilePanel, ProfileRow } from '@openatelier/chat-agent-sessions/client/service'
+import { resolvePath, targetMode, withModel } from './catalog.ts'
 
 /** Per-surface subscriptions and picker. */
 export class Surface implements ComposerModel {
@@ -19,11 +20,11 @@ export class Surface implements ComposerModel {
    * @param session - the conversation, shared with its other occurrences.
    * @param instance - this occurrence.
    * @param openSettings - opens the settings of a CLI.
-   * @param released - told once this occurrence is gone.
+   * @param profiles - shared settings and selection for the local Host.
    */
   constructor(
     private readonly session: ComposerSession, private readonly instance: string,
-    private readonly openSettings: (cliId: string) => void,
+    private readonly openSettings: (cliId: string) => void, readonly profiles?: ProfilePanel,
   ) {
     this.unsubscribe = session.subscribe(() => { this.update() })
   }
@@ -86,6 +87,24 @@ export class Surface implements ComposerModel {
     const cliId = this.cursor?.path.cliId ?? current?.cliId
     this.close()
     if (cliId !== undefined) this.openSettings(cliId)
+  }
+
+  /** Commit a checked profile through the same draft, live and handover paths as the picker. */
+  applyProfile({ choice, profile }: ProfileRow): boolean {
+    const { current, canConfigure, isSaving } = this.getSnapshot()
+    if (this.closed || !choice?.supplierId || !canConfigure || isSaving) return false
+    const { agentId: cliId, supplierId, modelId, modeId, strengthId } = choice
+    const { browse } = this.session.read()
+    const { cli, supplier, model } = resolvePath(browse.clis, { cliId, supplierId, ...(modelId && { modelId }) })
+    if (!cli || !supplier || !model || supplier.trouble || supplier.isUnlisted) return false
+    const same = current?.cliId === cliId && current.supplierId === supplierId
+    const mode = targetMode(cli, modeId ?? (same ? current.modeId : undefined))
+    const strength = strengthId ?? (same ? current.strengthId : undefined)
+    const route = withModel({ cliId, supplierId, ...(mode && { modeId: mode }), ...(strength && { strengthId: strength }) }, model)
+    if (modeId && modeId !== mode || strengthId && strengthId !== route.strengthId) return false
+    this.session.commit({ ...route, profile: { id: profile.id, revision: profile.revision } }, true)
+    this.close()
+    return true
   }
 
   private move(movement: Movement) {

@@ -5,12 +5,34 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AccountLimit, AgentEntry, AgentId, CommandAction, ConfigChange, ConfigOption, Destination, ImportableSession, PersonaEntry, SessionEntry, SessionState, SupplierId, WhenBusy } from '@openatelier/agent-contracts/public'
+import type { AccountLimit, AgentEntry, AgentId, CommandAction, LaunchProfile, ProfileBook, ProfileFields, ProfileRef, ProfileRequest, ConfigChange, ConfigOption, Destination, ImportableSession, PersonaEntry, SessionEntry, SessionState, SupplierId, WhenBusy } from '@openatelier/agent-contracts/public'
 import type { ModeWords } from './modes/words.ts'
 import type { SwitchWords } from './switches/words.ts'
 
+/** Settings opened from a model picker. */
+export type ProfileEditor = { kind: 'edit'; id: string } | { kind: 'create'; fields: ProfileFields }
+
+/** A profile with display labels and a checked selection. */
+export interface ProfileRow {
+  readonly profile: LaunchProfile
+  readonly choice: AgentChoice | undefined
+  readonly description: string
+  readonly unattended: boolean
+}
+
+/** Access to the local Host's profile library. */
+export interface ProfilePanel {
+  access(request: ProfileRequest, cwd?: string): Promise<ProfileBook>
+  providerName(agent: AgentEntry, supplier: AgentEntry['suppliers'][number]): string
+  rows(book: ProfileBook): readonly ProfileRow[]
+  open(editor?: ProfileEditor): void
+  take(): ProfileEditor | undefined
+  modeWords(mode: AgentEntry['modes'][number]): ModeWords
+}
+
 /** What a new conversation is started with. */
 export interface AgentChoice {
+  readonly profile?: ProfileRef
   readonly agentId: AgentId
   readonly supplierId?: SupplierId
   readonly modelId?: string
@@ -75,6 +97,7 @@ export interface WaitingPlan {
 
 /** `ctx.agentSessions`. */
 export interface AgentSessionsService {
+  readonly profiles: ProfilePanel
   /** Every agent that is there, in the Host's order; one that is `unlisted` is not to be offered. Empty while {@link known} is. */
   readonly agents: HostObservable<readonly AgentEntry[]>
   /**

@@ -6,7 +6,7 @@ import type {
   AccountLimit, AgentCatalog, AgentEntry, Answer, CatalogFrame, CatalogQuery, Command, CommandsQuery, ConfigChange,
   ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, EarlierPage, ForkRequest, ForkSnapshot, ImageBlock,
   ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, ItemId, LimitsQuery, OperationId,
-  ListQuery, MessageId, OptionsQuery, Promotion, QueuedMessage,
+  ListQuery, MessageId, OptionsQuery, ProfileBook, ProfileRef, ProfileRequest, Promotion, QueuedMessage,
   HostId, Reconciled, RequestId, Responded, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
   SessionEntry, SessionIndex, SessionRef, TaskId,
 } from '@openatelier/agent-contracts/public'
@@ -34,6 +34,11 @@ declare module '@deepseek-ai/cordis' {
 export class Catalog extends TypertRemoteService implements AgentCatalog {
   constructor(ctx: Context, private readonly host: DirectoryHost) {
     super(ctx, 'oaAgentCatalog')
+  }
+
+  @Remote
+  async profiles(query: CatalogQuery, request: ProfileRequest, signal: AbortSignal): Promise<ProfileBook> {
+    return this.host.profiles(query, request, signal)
   }
 
   @Remote
@@ -168,6 +173,11 @@ export class Conversations extends TypertRemoteService implements Conversation {
   @Remote
   async cancel(ref: SessionRef, signal: AbortSignal): Promise<void> {
     await this.host.cancel(ref, signal)
+  }
+
+  @Remote
+  async applyProfile(ref: SessionRef, profile: ProfileRef, signal: AbortSignal): Promise<readonly ConfigOption[]> {
+    return this.host.act(ref, 'configure', signal, (channel, native, scope) => channel.applyProfile?.(native, profile, scope))
   }
 
   @Remote

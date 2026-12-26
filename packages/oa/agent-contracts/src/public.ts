@@ -106,8 +106,41 @@ export interface ModeEntry extends Choice {
   readonly unattended: boolean
 }
 
+/** Only editable fields cross the window boundary. */
+export interface ProfileFields {
+  readonly name: string
+  readonly provider: string
+  readonly model?: string
+  readonly icon?: string
+  readonly color?: string
+  readonly modeId?: string
+  readonly thinkingOptionId?: string
+}
+
+/** A particular revision as seen by the window. */
+export interface ProfileRef { readonly id: string; readonly revision: string }
+
+/** One entry in the model picker. */
+export interface LaunchProfile extends ProfileFields, ProfileRef {}
+
+/** The daemon list is changed one entry at a time. */
+export type ProfileRequest =
+  | { readonly kind: 'list' }
+  | { readonly kind: 'create'; readonly fields: ProfileFields }
+  | { readonly kind: 'edit' | 'copy'; readonly ref: ProfileRef; readonly fields: ProfileFields }
+  | { readonly kind: 'remove' | 'check'; readonly ref: ProfileRef }
+  | { readonly kind: 'move'; readonly ref: ProfileRef; readonly target: ProfileRef }
+
+/** Profiles with the current catalog for this directory. */
+export interface ProfileBook {
+  readonly profiles: readonly LaunchProfile[]
+  readonly agents: readonly AgentEntry[]
+}
+
 /** One connection of an agent. Its address and credentials never reach the browser. */
 export interface SupplierEntry {
+  /** Stable identity of the provider for saved configurations, including its account. */
+  readonly providerId?: string
   readonly id: SupplierId
   readonly label: string
   /** Uses the agent's own sign-in and settings, with nothing configured in OpenAtelier. */
@@ -479,6 +512,8 @@ export interface SessionIndex {
 
 /** Reserve an empty Session with the selected creation options. */
 export interface CreateInput {
+  /** Resolve the creation-only fields on the Host at launch. */
+  readonly profile?: ProfileRef
   readonly operationId: OperationId
   readonly hostId: HostId
   readonly agentId: AgentId
@@ -547,6 +582,8 @@ export type Promotion = Exclude<WhenBusy, 'queue'>
 
 /** Where a conversation goes on: an agent, one of its connections, and what it runs with there. */
 export interface Destination extends Required<Seat> {
+  /** Recheck a staged selection before sending the first message to another account. */
+  readonly profile?: ProfileRef
   readonly strengthId?: string
   readonly modeId: string
 }
