@@ -864,6 +864,25 @@ test('what a stopped turn still writes goes before its end, and a mark that cann
   await frames.return?.(undefined)
 })
 
+test('a mark that the closing of the connection cut off is no fault', async () => {
+  const { timeline, stream, calls, reported, leases } = setup()
+  const writing = Promise.withResolvers<never>()
+  calls.setAgentMetadata.mockReturnValueOnce(writing.promise)
+  const reader = new AbortController()
+  const frames = timeline.follow(native, undefined, reader.signal)[Symbol.asyncIterator]()
+  await next(frames)
+  stream(turnEvent({ type: 'turn_completed', provider: scripted.provider, turnId: 'turn-1' }))
+  await next(frames)
+  await vi.waitFor(() => { assert.equal(calls.setAgentMetadata.mock.calls.length, 1) })
+  // In the order of the runtime's own stop: the connection is given up, then its client is closed.
+  leases.at(-1)!.lost.abort()
+  writing.reject(new Error('Daemon client closed'))
+  await new Promise(setImmediate)
+  assert.deepEqual(reported, [])
+  reader.abort()
+  await frames.return?.(undefined)
+})
+
 test('the start and the end of a compaction are one row, live and in the history', () => {
   const start: Item = { type: 'compaction', status: 'loading' }
   const end: Item = { type: 'compaction', status: 'completed', trigger: 'manual', preTokens: 900 }
