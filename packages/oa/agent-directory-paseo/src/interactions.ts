@@ -1,25 +1,22 @@
 /** An agent's open requests as the directory shows them, and the answers, stops and other changes this provider sends. */
-import type { Delivery, InstanceId, ProviderMutation, NativeRef } from '@openatelier/agent-contracts/host'
+import type { InstanceId, ProviderMutation, NativeRef } from '@openatelier/agent-contracts/host'
 import type {
-  Answer, DecisionOption, Detail, FileChange, MessageId, OperationId, Pending, Question, RefusalOnly, RequestId, Responded,
+  Answer, DecisionOption, Detail, FileChange, Pending, Question, RefusalOnly, RequestId, Responded,
   Unshown,
 } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
-import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { fieldsOf, textOf } from '@openatelier/agent-directory/parsing'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
-import type { LastingApproval, PaseoAgent, PermissionRequest, QuestionAnswer, SearchScope } from './agent.ts'
+import type { PaseoAgent, PermissionRequest, QuestionAnswer, SearchScope } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, TimelineEntry } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
 import { changesIn } from './file-changes.ts'
 import { withBlanksShown, withHiddenShown } from './hidden-characters.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
-import { modeEntries } from './modes.ts'
 import type { PaseoOptions } from './options.ts'
-import { chooseMode, chosenIn, chosenModeId, enterMode } from './planning.ts'
 import { foreignAgent, stoppedTurn } from './sessions.ts'
 
 type ToolDetail = Extract<TimelineEntry['item'], { type: 'tool_call' }>['detail']
@@ -234,14 +231,7 @@ export function pendingOf(agent: PaseoAgent, request: PermissionRequest, modes: 
   const unshown: readonly Unshown[] = hasHidden ? [{ kind: 'characters' }, ...named] : named
   const widening = agent.wideningIn(request)
   const needsWarning = unshown.length > 0 || Object.keys(widening).length > 0
-  const approvals = refusalOnly === undefined ? approvalsOf(agent, request, modes) : []
   const isOnlyInputUnshown = Object.keys(widening).length === 0 && unshown.every(part => part.kind === 'input')
-  // A rule or a mode would let through later calls that are not looked at, on the word of one that is not ordinary. The ways to
-  // approve a plan all approve that one, and leaving any out would take the Session out of the mode the user works in.
-  const isOffered = ({ option, holdsForAnyInput }: Approval, index: number) => (
-    !needsWarning || index === 0 || (option.kind === 'allow_once' && request.kind === 'plan') || (isOnlyInputUnshown && holdsForAnyInput === true)
-  )
-  const offered = approvals.filter(isOffered)
   // An agent may keep its shell's directory across commands, so the Session's own directory does not answer it.
   const isPlaceUnknown = detail.kind === 'exec' && detail.cwd === undefined
   return {
@@ -252,45 +242,31 @@ export function pendingOf(agent: PaseoAgent, request: PermissionRequest, modes: 
     ...(isPlaceUnknown ? { directoryUnknown: true } : {}),
     ...(reason === undefined ? {} : { reason }),
     ...widening,
-    options: [
-      ...offered.map(({ option }) => option),
-      { optionId: `${request.id}:reject`, name: 'Reject', kind: 'reject_once' },
-    ],
+    options: decisions(request, refusalOnly, needsWarning && request.kind !== 'plan' && !isOnlyInputUnshown),
   }
 }
 
 /** The modes of an agent, some of which act without asking. */
 type Modes = AgentSnapshot['availableModes']
 
-/** A way to approve a request, and what the daemon is answered with for it. */
-interface Approval {
-  readonly option: Exclude<DecisionOption, { kind: 'reject_once' }>
-  readonly answer?: LastingApproval['answer']
-  readonly holdsForAnyInput?: LastingApproval['holdsForAnyInput']
+/** Use the daemon's action ids verbatim. A warning excludes persistent access. */
+function decisions(request: PermissionRequest, refusalOnly: RefusalOnly | undefined, warned: boolean): DecisionOption[] {
+  const acceptLabel = request.kind === 'plan' ? 'Implement' : 'Accept'
+  const actions = request.actions?.length ? request.actions : [
+    { id: 'reject', label: 'Reject', behavior: 'deny' },
+    { id: 'accept', label: acceptLabel, behavior: 'allow' },
+  ]
+  return actions.flatMap(({ id, label, behavior }): DecisionOption[] => {
+    const option = { optionId: id, name: label }
+    if (behavior === 'deny') return [{ ...option, kind: 'reject_once' }]
+    if (behavior !== 'allow' || refusalOnly !== undefined) return []
+    if (id === 'mcp_persist_session' || id === 'mcp_persist_always') {
+      if (warned) return []
+      return [{ ...option, kind: 'allow_always', scope: id === 'mcp_persist_session' ? 'session' : 'user' }]
+    }
+    return [{ ...option, kind: 'allow_once' }]
+  })
 }
-
-/** @param agent The agent asking.
- * @param request Daemon request.
- * @param modes The agent's modes now.
- * @returns The ways to approve it, the narrowest first. A plan is only approved together with the mode it is carried out in.
- */
-function approvalsOf(agent: PaseoAgent, request: PermissionRequest, modes: Modes): Approval[] {
-  const { id } = request
-  const offered = modeEntries(agent, modes).map(mode => mode.id)
-  const wanted = request.kind === 'plan' ? agent.modes.map(mode => mode.id) : agent.modesAfter(request)
-  const inMode = wanted.filter(modeId => offered.includes(modeId)).map((modeId): Approval => (
-    { option: { optionId: `${id}:mode:${modeId}`, name: `Allow and continue in ${modeId}`, kind: 'allow_once', modeId } }
-  ))
-  if (request.kind === 'plan') {
-    return inMode
-  }
-  const lasting = agent.lastingIn(request).map(({ answer, holdsForAnyInput, ...approval }): Approval => ({
-    option: { optionId: `${id}:always:${approval.scope}`, name: 'Allow from now on', kind: 'allow_always', ...approval }, answer,
-    ...(holdsForAnyInput === undefined ? {} : { holdsForAnyInput }),
-  }))
-  return [{ option: { optionId: `${id}:allow`, name: 'Allow once', kind: 'allow_once' } }, ...inMode, ...lasting]
-}
-
 /** @param question Question asked.
  * @param reply The user's answer to it, if any.
  * @returns The labels chosen, then the user's own text.
@@ -327,18 +303,9 @@ function questionAnswers(questions: readonly Question[], replies: readonly Quest
   return questions.map(question => ({ question, values: answerValues(question, byQuestion.get(question.id)) }))
 }
 
-/**
- * What the agent is told of a refusal the user wrote words to, before them. The daemon hands the agent the message as the
- * result of the call it refused, so the bare words read as the tool's own output (an agent took them for an injection);
- * the terminal of Claude Code says the user refused and then quotes them.
- */
-export const refusalNoteIntro = 'The user rejected this. To tell you how to proceed, the user said:'
-
 /** What one answer sends. */
 interface Response {
   readonly response: AgentPermissionResponse
-  /** The mode the user approved going on in. */
-  readonly modeId?: string
 }
 
 /** Nothing is sent that the option chosen does not show: a rule is the one shown, and no other input or permission changes.
@@ -363,15 +330,11 @@ export function nativeResponse(agent: PaseoAgent, request: PermissionRequest, mo
   if (!option || answer.kind !== 'permission') {
     throw new ProviderFailure('invalid', 'The answer is not one of the request options')
   }
+  const selectedActionId = option.optionId
   if (option.kind === 'reject_once') {
-    const note = textOf(answer.note)
-    return { response: { behavior: 'deny', ...(note === undefined ? {} : { message: `${refusalNoteIntro}\n${note.trim()}` }) } }
+    return { response: { behavior: 'deny', selectedActionId, message: 'Denied by user' } }
   }
-  const approval = approvalsOf(agent, request, modes).find(candidate => candidate.option.optionId === option.optionId)
-  return {
-    response: { behavior: 'allow', ...approval?.answer },
-    ...(option.kind === 'allow_once' && option.modeId !== undefined ? { modeId: option.modeId } : {}),
-  }
+  return { response: { behavior: 'allow', selectedActionId } }
 }
 
 /** @param client Connected daemon.
@@ -392,25 +355,17 @@ function applied(client: Client, agentId: string, change: ProviderMutation): Pro
   }
 }
 
-/** What came of an answer: a note that still has to go out, and a mode that was not set. */
-type Answered = { readonly note?: string } & Pick<Responded, 'modeNotSet'>
-
 /** What an answer touches besides the request. */
 export interface InteractionParts {
   /** Milliseconds to wait for the daemon to confirm an answer. */
   readonly answerTimeoutMs: number
   /** What is remembered of answered calls. */
   readonly notes: CallNotes
-  /** Told when an approval changed the mode, which waits for changes made before. */
-  readonly options: Pick<PaseoOptions, 'announce' | 'line' | 'handed'>
+  /** Serialize answers with changes to the same session. */
+  readonly options: Pick<PaseoOptions, 'line'>
   /** Host warning for a stop or a note that could not be kept. */
   readonly report: (error: unknown) => void
-  /** Sends a message as the user does, for a note the agent is not told otherwise (`dropsPlanNote`). */
-  readonly send: (native: NativeRef, input: Delivery, messageId: MessageId, signal: AbortSignal) => Promise<unknown>
 }
-
-/** What the agent is sent of a plan the user refused, before the user's own words. */
-export const planNoteIntro = 'I did not approve the plan. What to change:'
 
 /** Answers, stops and other changes for one installation's agents. */
 export class PaseoInteractions {
@@ -439,33 +394,9 @@ export class PaseoInteractions {
     if (foreign) {
       throw foreign
     }
-    const { note, ...answered } = await this.parts.options.line.run(native.id, () => (
+    return this.parts.options.line.run(native.id, () => (
       withLease(this.runtime, signal, guard => this.answer(guard, native, requestId, answer), ({ outcome }) => valueOf(outcome))
     ))
-    return note === undefined ? answered : this.forward(native, note, signal)
-  }
-
-  /** Sent once, after the refusal is confirmed. A later answer to the same request is stale and sends nothing.
-   * It joins the turn that is running, as the user's words reach the agent with the refusal in its own terminal, so it
-   * comes before every waiting message.
-   * @param native Agent that proposed the plan.
-   * @param note What the user wants changed.
-   * @param signal Caller cancellation before the message is sent.
-   * @returns Why the note did not go out, for the user to send it themselves.
-   */
-  private async forward(native: NativeRef, note: string, signal: AbortSignal): Promise<Responded> {
-    const id = randomUUID()
-    const input: Delivery = {
-      operationId: brandString<OperationId>(id), prompt: [{ type: 'text', text: `${planNoteIntro}\n\n${note}` }], whenBusy: 'steer',
-    }
-    try {
-      await this.parts.send(native, input, brandString<MessageId>(id), signal)
-      return {}
-    } catch (error) {
-      // The refusal stands. The message shows in the conversation when it arrived; it is never sent twice.
-      this.parts.report(error)
-      return { noteFailed: error instanceof ProviderFailure ? error.code : 'unknown-result' }
-    }
   }
 
   /** Success only means the daemon took the request. The turn ends when the timeline or the Session view says so.
@@ -523,29 +454,12 @@ export class PaseoInteractions {
     }, ({ outcome }) => { valueOf(outcome) })
   }
 
-  /** Stops an agent that would go on with more than the user allowed.
-   * @param guard The answering request.
-   * @param agentId Agent to stop.
-   * @returns Whether the daemon took it.
-   */
-  private async halt(guard: Guard<Client>, agentId: string): Promise<boolean> {
-    try {
-      const stopping = guard.write(client => client.cancelAgent(agentId))
-      await stopping
-      return true
-    } catch (error) {
-      this.parts.report(error)
-      return false
-    }
-  }
-
   /** @param guard The answering request.
    * @param native Agent asking.
    * @param requestId Its request.
    * @param answer The user's answer.
    */
-  /** @returns The note of a refused plan, when the agent is not told it with the refusal, and a mode that was not set. */
-  private async answer(guard: Guard<Client>, native: NativeRef, requestId: RequestId, answer: Answer): Promise<Answered> {
+  private async answer(guard: Guard<Client>, native: NativeRef, requestId: RequestId, answer: Answer): Promise<Responded> {
     const found = (await guard.run(client => client.fetchAgent(native.id))).take()
     if (!found) {
       throw new ProviderFailure('not-found', 'The daemon has no such agent')
@@ -554,12 +468,7 @@ export class PaseoInteractions {
     if (!request) {
       throw new ProviderFailure('stale', 'The request is no longer waiting for an answer')
     }
-    const { response, modeId } = nativeResponse(this.agent, request, found.agent.availableModes, answer)
-    const isPlan = request.kind === 'plan'
-    const isModeFirst = isPlan && this.agent.plansKeepMode === true
-    if (isPlan && modeId !== undefined) {
-      await this.beforePlan(guard, native.id, modeId, isModeFirst)
-    }
+    const { response } = nativeResponse(this.agent, request, found.agent.availableModes, answer)
     const notedCall = this.parts.notes.add(native.id, request, response.behavior === 'deny')
     // Refused before it goes out, or sent; once sent, only the daemon knows whether it landed.
     const answering = guard.write(client => client.respondToPermissionAndWait(native.id, requestId, response, this.parts.answerTimeoutMs))
@@ -569,20 +478,10 @@ export class PaseoInteractions {
       // The answer may have landed. It is never sent again on its own; the user decides after checking the request.
       throw new ProviderFailure('unknown-result', 'The daemon did not confirm the answer', { cause: error })
     }
-    const isModeDue = isPlan && !isModeFirst && modeId !== undefined
-    const modeNotSet = isModeDue ? await this.carryOutIn(guard, native.id, modeId) : undefined
     if (notedCall !== undefined) {
       await this.keepNote(guard, found.agent, notedCall)
     }
-    if (modeNotSet !== undefined) {
-      return { modeNotSet }
-    }
-    if (!isPlan && modeId !== undefined) {
-      await this.continueIn(guard, found.agent, modeId)
-    }
-    const note = answer.kind === 'permission' ? textOf(answer.note)?.trim() : undefined
-    const isDropped = this.agent.dropsPlanNote === true && isPlan && response.behavior === 'deny'
-    return isDropped && note !== undefined ? { note } : {}
+    return {}
   }
 
   /** @param guard The answering request.
@@ -597,80 +496,6 @@ export class PaseoInteractions {
     } catch (error) {
       // The answer stands all the same. Only after a restart would the call read as one that failed, or say no place.
       this.parts.report(error)
-    }
-  }
-
-  /** What has to hold before a plan is approved, while nothing runs yet.
-   * @param guard The answering request.
-   * @param agentId Agent with a plan to approve.
-   * @param modeId Mode the plan is carried out in.
-   * @param isModeFirst Whether the daemon goes on in the mode the agent is in then. Otherwise it picks one itself, and the
-   * mode is only kept here: whatever fails later, a plan after this one goes back to it.
-   * @throws When it did not succeed. The plan still waits then.
-   */
-  private async beforePlan(guard: Guard<Client>, agentId: string, modeId: string, isModeFirst: boolean): Promise<void> {
-    this.parts.options.handed.forget(agentId)
-    try {
-      const preparing = guard.write(client => (
-        isModeFirst ? enterMode(client, this.agent, agentId, modeId) : client.setAgentMetadata(agentId, chosenIn(this.agent, modeId))
-      ))
-      await preparing
-    } catch (error) {
-      throw new ProviderFailure('offline', 'The mode of the plan was not set, so it was not approved', { cause: error })
-    }
-    this.parts.options.announce(agentId)
-  }
-
-  /** The daemon picks the mode itself as it approves the plan, one that allows edits, so the one the user chose is set at
-   * once, before anything else is asked of the daemon.
-   * @param guard The answering request.
-   * @param agentId Agent whose plan was approved.
-   * @param modeId Mode the user chose, kept already (`beforePlan`).
-   * @returns What became of the agent when the mode was not set, not the second time either.
-   */
-  private async carryOutIn(guard: Guard<Client>, agentId: string, modeId: string): Promise<Responded['modeNotSet']> {
-    const set = async () => {
-      const setting = guard.write(client => client.setAgentMode(agentId, modeId))
-      await setting
-    }
-    try {
-      await set().catch(set)
-      return undefined
-    } catch (error) {
-      this.parts.report(error)
-      const isStopped = await this.halt(guard, agentId)
-      const current = await this.modeOf(guard, agentId)
-      return { ...(current === undefined ? {} : { modeId: current }), isStopped }
-    } finally {
-      this.parts.options.announce(agentId)
-    }
-  }
-
-  /** @param guard The answering request.
-   * @param agentId Agent asked about.
-   * @returns Its mode now, or undefined when the daemon does not say.
-   */
-  private async modeOf(guard: Guard<Client>, agentId: string): Promise<string | undefined> {
-    try {
-      const found = (await guard.run(client => client.fetchAgent(agentId))).take()
-      return found ? chosenModeId(this.agent, found.agent) ?? undefined : undefined
-    } catch (error) {
-      this.parts.report(error)
-      return undefined
-    }
-  }
-
-  /** @param guard The answering request.
-   * @param agent Agent whose request was approved, as read before. One that plans goes on planning.
-   * @param modeId Mode the user chose for afterwards.
-   */
-  private async continueIn(guard: Guard<Client>, agent: AgentSnapshot, modeId: string): Promise<void> {
-    try {
-      const setting = guard.write(client => chooseMode(client, this.agent, agent, modeId))
-      await setting
-      this.parts.options.announce(agent.id)
-    } catch (error) {
-      throw new ProviderFailure('unknown-result', 'The request was approved, but its mode was not set', { cause: error })
     }
   }
 }

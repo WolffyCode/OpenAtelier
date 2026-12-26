@@ -6,7 +6,7 @@ import type { Health } from '@openatelier/agent-contracts/host'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { AgentId, Question, Unshown } from '@openatelier/agent-contracts/public'
 import type { PaseoAccount } from '../src/account.ts'
-import { type LastingApproval, type PaseoAgent, providerKey, type SearchScope } from '../src/agent.ts'
+import { type PaseoAgent, providerKey, type SearchScope } from '../src/agent.ts'
 import type {
   RecentSession, UsageReport,
   AgentSnapshot, AgentsPage, AgentsQuery, BackgroundItem, Controls, CreateRequest, Draft, ObservedEvent, PaseoClient, ProviderSnapshot,
@@ -45,8 +45,6 @@ export const scripted: PaseoAgent = {
   unshownIn: ({ input }) => (input?.hidden ?? []) as Unshown[],
   commandIn: ({ input }) => (typeof input?.command === 'string' ? { text: input.command, rewritten: `sh ${input.command}` } : undefined),
   questionsIn: ({ input }) => input?.questions as Question[] | undefined,
-  lastingIn: ({ input }) => (input?.lasting ?? []) as LastingApproval[],
-  modesAfter: ({ input }) => (input?.modes ?? []) as string[],
   answerInput: answers => ({ picked: answers.map(({ question, values }) => [question.id, ...values]) }),
 }
 /** Launches of Sessions that bring nothing. */

@@ -1,16 +1,15 @@
 /** Open requests as the directory shows them, the answers sent back for them, and stopping a turn. */
 import assert from 'node:assert/strict'
-import { test, vi } from 'vitest'
+import { test } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contracts/host'
-import type { Answer, MessageId, Question, RequestId, SendInput } from '@openatelier/agent-contracts/public'
+import type { Answer, Question, RequestId } from '@openatelier/agent-contracts/public'
 import { CallNotes } from '../src/call-notes.ts'
 import type { AgentSnapshot } from '../src/client.ts'
 import { AgentLine } from '../src/agent-line.ts'
 import { ProviderFailure } from '../src/failure.ts'
-import { HandedMessages } from '../src/goals.ts'
 import type { PaseoAgent } from '../src/agent.ts'
-import { PaseoInteractions, missingIn, planNoteIntro, nativeResponse, refusalNoteIntro, pendingOf as pendingWith, questionDismissal, toolDetail } from '../src/interactions.ts'
+import { PaseoInteractions, missingIn, nativeResponse, pendingOf as pendingWith, questionDismissal, toolDetail } from '../src/interactions.ts'
 import { stoppedTurns } from '../src/sessions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, scripted, scriptedKey } from './fake-paseo.ts'
 
@@ -20,8 +19,8 @@ const instance = brandString<InstanceId>('installation-1')
 const native: NativeRef = { provider: scriptedKey, instance, id: brandString<NativeId>('agent-1') }
 const signal = new AbortController().signal
 const requestId = brandString<RequestId>('p1')
-const allow: Answer = { kind: 'permission', optionId: 'p1:allow' }
-const reject: Answer = { kind: 'permission', optionId: 'p1:reject' }
+const allow: Answer = { kind: 'permission', optionId: 'accept' }
+const reject: Answer = { kind: 'permission', optionId: 'reject' }
 
 const request = (patch: Partial<Request> = {}): Request => ({ id: 'p1', provider: scripted.provider, name: 'Bash', kind: 'tool', ...patch })
 const shell = (cwd?: string): Request => request({ detail: { type: 'shell', command: 'rm -rf build', ...(cwd === undefined ? {} : { cwd }) }, metadata: { toolUseId: 'call-1' } })
@@ -36,7 +35,7 @@ function failsWith(code: string) {
 }
 
 test('a command is approved from its whole text, and one of unknown place says so', () => {
-  const choices = [{ optionId: 'p1:allow', name: 'Allow once', kind: 'allow_once' }, { optionId: 'p1:reject', name: 'Reject', kind: 'reject_once' }]
+  const choices = [{ optionId: 'reject', name: 'Reject', kind: 'reject_once' }, { optionId: 'accept', name: 'Accept', kind: 'allow_once' }]
   assert.deepEqual(pendingOf(scripted, shell()), {
     kind: 'permission', requestId: 'p1', toolCallId: 'call-1', detail: { kind: 'exec', command: 'rm -rf build' },
     directoryUnknown: true, options: choices,
@@ -46,8 +45,8 @@ test('a command is approved from its whole text, and one of unknown place says s
   })
   for (const cwd of [undefined, '/work']) {
     // A single allow: no remembered decision and no changed input.
-    assert.deepEqual(nativeResponse(scripted, shell(cwd), modes, allow).response, { behavior: 'allow' })
-    assert.deepEqual(nativeResponse(scripted, shell(cwd), modes, reject).response, { behavior: 'deny' })
+    assert.deepEqual(nativeResponse(scripted, shell(cwd), modes, allow).response, { behavior: 'allow', selectedActionId: 'accept' })
+    assert.deepEqual(nativeResponse(scripted, shell(cwd), modes, reject).response, { behavior: 'deny', selectedActionId: 'reject', message: 'Denied by user' })
   }
 })
 
@@ -64,51 +63,28 @@ test('a question may be left unanswered, and nothing else may be', () => {
   assert.throws(() => nativeResponse(scripted, shell(), modes, { kind: 'dismiss' }), failsWith('invalid'))
 })
 
-test('a plan is approved only together with the mode it goes on in, and a refusal says what the user wants changed', () => {
-  const plan = request({ name: 'ExitPlanMode', kind: 'plan', description: 'Review the plan', metadata: { planText: '1. do it' } })
+test('only the current plan actions can be sent, with their original ids and no mode overrides', () => {
+  const actions = [
+    { id: 'reject', label: 'Reject', behavior: 'deny' },
+    { id: 'implement', label: 'Implement', behavior: 'allow' },
+    { id: 'implement_resume', label: 'Implement with Auto', behavior: 'allow' },
+  ] as const
+  const plan = request({ kind: 'plan', metadata: { planText: '1. do it' }, actions: [...actions] })
   const pending = pendingOf(scripted, plan)
-  // What the daemon says with every plan is no reason of the agent's.
-  assert.ok(!('reason' in pending))
-  assert.deepEqual(pending.kind === 'permission' && [pending.detail, pending.options.map(option => [option.kind, 'modeId' in option && option.modeId])], [
-    { kind: 'plan', markdown: '1. do it' }, [['allow_once', 'default'], ['allow_once', 'fast'], ['reject_once', false]],
-  ])
-  assert.throws(() => nativeResponse(scripted, plan, modes, allow), failsWith('invalid'))
-  assert.deepEqual(nativeResponse(scripted, plan, modes, { kind: 'permission', optionId: 'p1:mode:default' }), { response: { behavior: 'allow' }, modeId: 'default' })
-  assert.deepEqual(nativeResponse(scripted, plan, modes, { ...reject, note: ' use fewer steps ' }), { response: { behavior: 'deny', message: `${refusalNoteIntro}\nuse fewer steps` } })
-  assert.deepEqual(nativeResponse(scripted, plan, modes, { ...reject, note: ' ' }), { response: { behavior: 'deny' } })
-  const fromInput = pendingOf(scripted, request({ kind: 'plan', input: { plan: 'from input' } }))
-  assert.deepEqual(fromInput.kind === 'permission' && fromInput.detail, { kind: 'plan', markdown: 'from input' })
-})
-
-test('a lasting approval sends the very rule it shows, and only for an ordinary call the user sees all of', () => {
-  const updatedPermissions = [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm test' }] }]
-  const lasting = { scope: 'session', rule: 'Bash(npm test)', answer: { updatedPermissions } }
-  const command = request({ input: { lasting: [lasting], modes: ['fast'] }, detail: { type: 'shell', command: 'npm test' } })
-  const pending = pendingOf(scripted, command)
-  assert.deepEqual(pending.kind === 'permission' && pending.options.map(({ optionId, kind }) => [optionId, kind]), [
-    ['p1:allow', 'allow_once'], ['p1:mode:fast', 'allow_once'], ['p1:always:session', 'allow_always'], ['p1:reject', 'reject_once'],
-  ])
-  assert.deepEqual(pending.kind === 'permission' && pending.options[2], { optionId: 'p1:always:session', name: 'Allow from now on', kind: 'allow_always', scope: 'session', rule: 'Bash(npm test)' })
-  assert.deepEqual(nativeResponse(scripted, command, modes, { kind: 'permission', optionId: 'p1:always:session' }), { response: { behavior: 'allow', updatedPermissions } })
-  assert.deepEqual(nativeResponse(scripted, command, modes, allow), { response: { behavior: 'allow' } })
-  // Neither a rule nor a mode is approved on the word of a call that needs a warning.
-  for (const warned of [
-    { hidden: [{ kind: 'setting', name: 'x', value: '1' }] }, { widening: { outsideSandbox: true } }, { widening: { runsInBackground: true } },
-    { widening: { replacesAll: true } },
-  ]) {
-    const exceptional = { ...command, input: { ...command.input, ...warned } }
-    assert.deepEqual(options(pendingOf(scripted, exceptional)), ['allow_once', 'reject_once'], JSON.stringify(warned))
-    assert.deepEqual(nativeResponse(scripted, exceptional, modes, allow), { response: { behavior: 'allow' } })
-    for (const optionId of ['p1:always:session', 'p1:mode:fast']) {
-      assert.throws(() => nativeResponse(scripted, exceptional, modes, { kind: 'permission', optionId }), failsWith('invalid'))
-    }
+  assert.ok(pending.kind === 'permission')
+  assert.deepEqual(pending.detail, { kind: 'plan', markdown: '1. do it' })
+  assert.deepEqual(pending.options.map(item => item.optionId), actions.map(action => action.id))
+  const answer = { kind: 'permission', optionId: 'implement_resume' } as const
+  assert.deepEqual(nativeResponse(scripted, plan, modes, answer), { response: { behavior: 'allow', selectedActionId: 'implement_resume' } })
+  assert.throws(() => nativeResponse(scripted, { ...plan, actions: actions.slice(0, 2) }, modes, answer), failsWith('invalid'))
+  for (const optionId of ['p1:always:session', 'p1:mode:fast', 'accept']) {
+    assert.throws(() => nativeResponse(scripted, plan, modes, { kind: 'permission', optionId }), failsWith('invalid'))
   }
 })
-
 const warned = (pending: ReturnType<typeof pendingOf>) => (pending.kind === 'permission' ? [pending.unshown, pending.refusalOnly, options(pending)] : undefined)
 
 test('a request that is not shown whole says what is missing, and can be approved once', () => {
-  const once = ['allow_once', 'reject_once']
+  const once = ['reject_once', 'allow_once']
   const input = {}
   for (const [partial, unshown] of [
     [request({ kind: 'mode', input }), [{ kind: 'request', name: 'mode' }]],
@@ -120,24 +96,28 @@ test('a request that is not shown whole says what is missing, and can be approve
     [request({ detail: { type: 'write', filePath: 'a.ts' } }), [{ kind: 'content' }]],
   ] as const) {
     assert.deepEqual(warned(pendingOf(scripted, partial)), [unshown, undefined, once])
-    assert.deepEqual(nativeResponse(scripted, partial, modes, allow).response, { behavior: 'allow' })
+    assert.deepEqual(nativeResponse(scripted, partial, modes, allow).response, { behavior: 'allow', selectedActionId: 'accept' })
   }
-  // Each way to approve a plan approves that plan alone, so one without its text goes on in any mode as well.
+  // A plan without explicit actions uses the daemon fallback.
   const plan = pendingOf(scripted, request({ kind: 'plan' }))
   assert.deepEqual(plan.kind === 'permission' && [plan.unshown, plan.options.map(({ optionId }) => optionId)], [
-    [{ kind: 'plan' }], ['p1:mode:default', 'p1:mode:fast', 'p1:reject'],
+    [{ kind: 'plan' }], ['reject', 'accept'],
   ])
 })
 
 test('a lasting approval that holds for any arguments is offered also where they alone are not shown', () => {
-  const lasting = { scope: 'session', rule: 'docs', holdsForAnyInput: true, answer: { selectedActionId: 'keep' } }
-  const call = request({ input: { lasting: [lasting] }, detail: { type: 'unknown', input: 'text', output: null } })
-  assert.deepEqual(warned(pendingOf(scripted, call)), [[{ kind: 'input' }], undefined, ['allow_once', 'allow_always', 'reject_once']])
-  const always: Answer = { kind: 'permission', optionId: 'p1:always:session' }
-  assert.deepEqual(nativeResponse(scripted, call, modes, always), { response: { behavior: 'allow', selectedActionId: 'keep' } })
+  const actions = [
+    { id: 'deny', label: 'Deny', behavior: 'deny' },
+    { id: 'mcp_persist_session', label: 'Session', behavior: 'allow' },
+    { id: 'allow_once', label: 'Once', behavior: 'allow' },
+  ] as const
+  const call = request({ actions: [...actions], detail: { type: 'unknown', input: 'text', output: null } })
+  assert.deepEqual(warned(pendingOf(scripted, call)), [[{ kind: 'input' }], undefined, ['reject_once', 'allow_always', 'allow_once']])
+  const always: Answer = { kind: 'permission', optionId: 'mcp_persist_session' }
+  assert.deepEqual(nativeResponse(scripted, call, modes, always), { response: { behavior: 'allow', selectedActionId: 'mcp_persist_session' } })
   for (const more of [{ hidden: [{ kind: 'server' }] }, { widening: { outsideSandbox: true } }]) {
     const warnedOf = { ...call, input: { ...call.input, ...more } }
-    assert.deepEqual(options(pendingOf(scripted, warnedOf)), ['allow_once', 'reject_once'], JSON.stringify(more))
+    assert.deepEqual(options(pendingOf(scripted, warnedOf)), ['reject_once', 'allow_once'], JSON.stringify(more))
     assert.throws(() => nativeResponse(scripted, warnedOf, modes, always), failsWith('invalid'))
   }
 })
@@ -146,7 +126,7 @@ test('a command shown other than it runs, and questions that cannot be shown as 
   // The agent's own word is shown, also when the daemon writes the same command another way.
   for (const command of ['rm -r x', ' rm -r x ', 'sh rm -r x']) {
     const same = pendingOf(scripted, request({ input: { command: 'rm -r x' }, detail: { type: 'shell', command } }))
-    assert.deepEqual([same.kind === 'permission' && same.detail, warned(same)], [{ kind: 'exec', command: 'rm -r x' }, [undefined, undefined, ['allow_once', 'reject_once']]])
+    assert.deepEqual([same.kind === 'permission' && same.detail, warned(same)], [{ kind: 'exec', command: 'rm -r x' }, [undefined, undefined, ['reject_once', 'allow_once']]])
   }
   const other = request({ input: { command: 'rm -r x' }, detail: { type: 'shell', command: 'ls' } })
   const refused = pendingOf(scripted, other)
@@ -162,7 +142,7 @@ test('characters that cannot be seen are written out wherever the request has th
   const command = `echo ${flip}gnp.sh${gap}`
   const pending = pendingOf(scripted, request({ description: `for${gap}you`, input: { command, lasting }, detail: { type: 'shell', command } }))
   assert.deepEqual(pending.kind === 'permission' && [pending.detail, pending.reason], [{ kind: 'exec', command: 'echo ⟨U+202E⟩gnp.sh⟨U+200B⟩' }, 'for⟨U+200B⟩you'])
-  assert.deepEqual(warned(pending), [[{ kind: 'characters' }], undefined, ['allow_once', 'reject_once']])
+  assert.deepEqual(warned(pending), [[{ kind: 'characters' }], undefined, ['reject_once', 'allow_once']])
   const edit = pendingOf(scripted, request({ detail: { type: 'edit', filePath: `/a${gap}.ts`, oldString: 'a', newString: `b${flip}` } }))
   assert.deepEqual(edit.kind === 'permission' && edit.detail, { kind: 'files', changes: [{ path: '/a⟨U+200B⟩.ts', before: 'a', after: 'b⟨U+202E⟩' }] })
   const setting = { kind: 'setting', name: `x${gap}`, value: '1' }
@@ -204,7 +184,7 @@ test('an MCP tool, or one without a view of its own, is approved from its server
     [request({ name: 'Skill', input }), { kind: 'call', tool: 'Skill', input: text }],
   ] as const) {
     const pending = pendingOf(scripted, call)
-    assert.deepEqual([pending.kind === 'permission' && pending.detail, options(pending)], [expected, ['allow_once', 'reject_once']])
+    assert.deepEqual([pending.kind === 'permission' && pending.detail, options(pending)], [expected, ['reject_once', 'allow_once']])
   }
 })
 
@@ -286,49 +266,28 @@ function setup(agent = scripted) {
   paseo.state.agents = [agentSnapshot({ pendingPermissions: [shell('/work')] })]
   const reported: unknown[] = []
   const notes = new CallNotes(agent)
-  const announced: string[] = []
-  const send = vi.fn((_native: NativeRef, _input: SendInput, _id: MessageId, _signal: AbortSignal) => Promise.resolve())
   const interactions = new PaseoInteractions(doubles.runtime, instance, agent, {
-    answerTimeoutMs: 1234, notes, send,
-    options: { announce: (agentId) => { announced.push(agentId) }, line: new AgentLine(), handed: new HandedMessages() },
+    answerTimeoutMs: 1234, notes, options: { line: new AgentLine() },
     report: (error) => { reported.push(error) },
   })
-  return { ...paseo, ...doubles, reported, announced, interactions, notes, send }
+  return { ...paseo, ...doubles, reported, interactions, notes }
 }
 
-test('a note on a refused plan joins the turn of an agent that is not told it, once, only with words, and says when it failed', async () => {
-  const plan = request({ name: 'ExitPlanMode', kind: 'plan', metadata: { planText: '1. do it' } })
-  const refuse = (note?: string): Answer => ({ kind: 'permission', optionId: 'p1:reject', ...(note === undefined ? {} : { note }) })
-  for (const [agent, note, sent] of [
-    [{ ...scripted, dropsPlanNote: true }, ' Split it in two. ', `${planNoteIntro}\n\nSplit it in two.`],
-    [{ ...scripted, dropsPlanNote: true }, ' ', undefined],
-    [{ ...scripted, dropsPlanNote: true }, undefined, undefined],
-    // The agent reads it from the refusal itself.
-    [scripted, 'Split it in two.', undefined],
-  ] as const) {
-    const { interactions, calls, state, send } = setup(agent)
-    state.agents[0]!.pendingPermissions = [plan]
-    assert.deepEqual(await interactions.respond(native, requestId, refuse(note), signal), {})
-    assert.equal(calls.respondToPermissionAndWait.mock.calls.length, 1)
-    assert.deepEqual(send.mock.calls.map(([, input]) => [input.prompt, input.whenBusy]), sent === undefined ? [] : [[[{ type: 'text', text: sent }], 'steer']])
-    await assert.rejects(interactions.respond(native, requestId, refuse(note), signal), failsWith('stale'))
-    assert.equal(send.mock.calls.length, sent === undefined ? 0 : 1)
-  }
-  // Nothing is sent while the refusal is not confirmed, and a message that does not go out leaves the refusal as it is.
-  const unsure = setup({ ...scripted, dropsPlanNote: true })
-  unsure.state.agents[0]!.pendingPermissions = [plan]
-  unsure.calls.respondToPermissionAndWait.mockRejectedValueOnce(new Error('timeout'))
-  await assert.rejects(unsure.interactions.respond(native, requestId, refuse('again'), signal), failsWith('unknown-result'))
-  assert.equal(unsure.send.mock.calls.length, 0)
-  unsure.send.mockRejectedValueOnce(new ProviderFailure('busy', 'busy'))
-  assert.deepEqual(await unsure.interactions.respond(native, requestId, refuse('again'), signal), { noteFailed: 'busy' })
-  assert.deepEqual([unsure.send.mock.calls.length, unsure.reported.length], [1, 1])
+test('a refused plan sends only the original dismissal and no follow-up message', async () => {
+  const { state, calls, interactions } = setup()
+  const actions = [{ id: 'dismiss', label: 'Dismiss', behavior: 'deny' as const }]
+  state.agents = [agentSnapshot({ pendingPermissions: [request({ kind: 'plan', actions })] })]
+  await interactions.respond(native, requestId, { kind: 'permission', optionId: 'dismiss' }, signal)
+  assert.deepEqual(calls.respondToPermissionAndWait.mock.calls, [
+    ['agent-1', 'p1', { behavior: 'deny', selectedActionId: 'dismiss', message: 'Denied by user' }, 1234],
+  ])
+  assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
+  assert.equal(calls.setAgentMode.mock.calls.length, 0)
 })
-
 test('an answer waits for the daemon to confirm it, and an answer to a request no longer open is stale', async () => {
   const { interactions, calls } = setup()
   await interactions.respond(native, requestId, allow, signal)
-  assert.deepEqual(calls.respondToPermissionAndWait.mock.calls, [['agent-1', 'p1', { behavior: 'allow' }, 1234]])
+  assert.deepEqual(calls.respondToPermissionAndWait.mock.calls, [['agent-1', 'p1', { behavior: 'allow', selectedActionId: 'accept' }, 1234]])
   await assert.rejects(interactions.respond(native, requestId, reject, signal), failsWith('stale'))
   assert.equal(calls.respondToPermissionAndWait.mock.calls.length, 1)
 })
@@ -451,7 +410,7 @@ test('where a search looks is shown for approval and kept with the call, and a d
   const search = request({ name: 'Grep', input: { scope }, detail: { type: 'search', query: 'token', toolName: 'grep' }, metadata: { toolUseId: 'call-2' } })
   const pending = pendingOf(scripted, search)
   assert.deepEqual(pending.kind === 'permission' && [pending.detail, options(pending)], [
-    { kind: 'search', where: 'contents', query: 'token', ...scope }, ['allow_once', 'reject_once'],
+    { kind: 'search', where: 'contents', query: 'token', ...scope }, ['reject_once', 'allow_once'],
   ])
   const { interactions, state } = setup()
   state.agents = [agentSnapshot({ pendingPermissions: [search] })]
@@ -490,95 +449,4 @@ test('a Session is renamed, put away, brought back and marked read by the daemon
   await assert.rejects(interactions.mutate(native, { kind: 'archive' }, signal), failsWith('unknown-result'))
   const other = { ...native, instance: brandString<InstanceId>('installation-2') }
   await assert.rejects(interactions.mutate(other, { kind: 'archive' }, signal), failsWith('not-found'))
-})
-
-test('the mode the user approved with is set after the approval, one that acts without asking as well', async () => {
-  const plan = request({ kind: 'plan', input: { plan: 'do it' }, metadata: {} })
-  const approve: Answer = { kind: 'permission', optionId: 'p1:mode:default' }
-  const { interactions, calls, state } = setup()
-  const { signal } = new AbortController()
-  state.agents = [agentSnapshot({ currentModeId: 'plan', pendingPermissions: [plan] })]
-  await interactions.respond(native, requestId, approve, signal)
-  assert.deepEqual([calls.setAgentMode.mock.calls, calls.cancelAgent.mock.calls], [[['agent-1', 'default']], []])
-  assert.ok(calls.respondToPermissionAndWait.mock.invocationCallOrder[0]! < calls.setAgentMode.mock.invocationCallOrder[0]!)
-  const early = pendingWith(scripted, plan, [])
-  assert.deepEqual(warned(early), [undefined, 'modes-unknown', ['reject_once']], 'says why it cannot be approved yet')
-  // One the agent has no more is neither offered nor taken.
-  state.agents = [agentSnapshot({ pendingPermissions: [plan], availableModes: [] })]
-  await assert.rejects(interactions.respond(native, requestId, approve, signal), failsWith('invalid'))
-  assert.equal(calls.respondToPermissionAndWait.mock.calls.length, 1)
-  const unattended = [{ id: 'default', label: 'Default', isUnattended: true }]
-  assert.deepEqual(options(pendingWith(scripted, plan, unattended)), ['allow_once', 'reject_once'])
-  state.agents = [agentSnapshot({ currentModeId: 'plan', pendingPermissions: [plan], availableModes: unattended })]
-  await interactions.respond(native, requestId, approve, signal)
-  assert.deepEqual(calls.setAgentMode.mock.calls, [['agent-1', 'default'], ['agent-1', 'default']])
-  // Another call keeps the stricter mode it had, so it may go on.
-  state.agents = [agentSnapshot({ pendingPermissions: [request({ input: { modes: ['fast'] }, detail: { type: 'shell', command: 'ls' } })] })]
-  calls.setAgentMode.mockRejectedValueOnce(new Error('socket closed'))
-  await assert.rejects(interactions.respond(native, requestId, { kind: 'permission', optionId: 'p1:mode:fast' }, signal), failsWith('unknown-result'))
-  assert.equal(calls.cancelAgent.mock.calls.length, 0)
-})
-
-test('a plan is approved with its mode kept before and set first after, tried twice, and stopped with the mode it is left in', async () => {
-  const plan = request({ kind: 'plan', input: { plan: 'do it' }, metadata: {} })
-  const approve: Answer = { kind: 'permission', optionId: 'p1:mode:default' }
-  const { signal } = new AbortController()
-  const gone = new Error('socket closed')
-  const start = () => {
-    const session = setup()
-    session.state.agents = [agentSnapshot({ currentModeId: 'plan', metadata: { 'oa.chosenMode': 'fast' }, pendingPermissions: [plan] })]
-    // As Paseo does: approved, the agent may edit without asking.
-    const answer = session.calls.respondToPermissionAndWait.getMockImplementation()!
-    session.calls.respondToPermissionAndWait.mockImplementation(async (...args) => {
-      const answered = await answer(...args)
-      session.state.agents[0]!.currentModeId = 'fast'
-      return answered
-    })
-    return { ...session, respond: () => session.interactions.respond(native, requestId, approve, signal) }
-  }
-  const fine = start()
-  assert.deepEqual(await fine.respond(), {})
-  const { setAgentMetadata: keep, respondToPermissionAndWait: answer, setAgentMode: set } = fine.calls
-  const order = [keep, answer, set].map(call => call.mock.invocationCallOrder[0]!)
-  assert.deepEqual(order, order.toSorted((a, b) => a - b))
-  assert.deepEqual([fine.state.agents[0]!.currentModeId, fine.state.agents[0]!.metadata?.['oa.chosenMode']], ['default', 'default'])
-  assert.equal(fine.calls.setAgentMetadata.mock.calls.length, 1)
-
-  const once = start()
-  once.calls.setAgentMode.mockRejectedValueOnce(gone)
-  assert.deepEqual([await once.respond(), once.state.agents[0]!.currentModeId, once.calls.cancelAgent.mock.calls], [{}, 'default', []])
-
-  const twice = start()
-  twice.calls.setAgentMode.mockRejectedValue(gone)
-  assert.deepEqual(await twice.respond(), { modeNotSet: { modeId: 'fast', isStopped: true } })
-  assert.deepEqual([twice.calls.setAgentMode.mock.calls.length, twice.calls.cancelAgent.mock.calls], [2, [['agent-1']]])
-
-  const lost = start()
-  lost.calls.setAgentMode.mockRejectedValue(gone)
-  lost.calls.cancelAgent.mockRejectedValue(gone)
-  assert.deepEqual(await lost.respond(), { modeNotSet: { modeId: 'fast', isStopped: false } })
-
-  // Not kept, it is not approved, and still waits.
-  const unkept = start()
-  unkept.calls.setAgentMetadata.mockRejectedValueOnce(gone)
-  await assert.rejects(unkept.respond(), failsWith('offline'))
-  assert.deepEqual([unkept.calls.respondToPermissionAndWait.mock.calls, unkept.state.agents[0]!.currentModeId], [[], 'plan'])
-})
-
-test('where the daemon goes on with a plan at once, its mode is set first, and without it the plan is not approved', async () => {
-  const plan = request({ kind: 'plan', input: { plan: 'do it' }, metadata: {} })
-  const approve: Answer = { kind: 'permission', optionId: 'p1:mode:fast' }
-  const { interactions, calls, state } = setup({ ...scripted, plansKeepMode: true })
-  const { signal } = new AbortController()
-  state.agents = [agentSnapshot({ pendingPermissions: [plan] })]
-  calls.setAgentMode.mockRejectedValueOnce(new Error('socket closed'))
-  await assert.rejects(interactions.respond(native, requestId, approve, signal), failsWith('offline'))
-  assert.deepEqual([calls.respondToPermissionAndWait.mock.calls, calls.cancelAgent.mock.calls], [[], []])
-  await interactions.respond(native, requestId, approve, signal)
-  assert.ok(calls.setAgentMode.mock.invocationCallOrder[1]! < calls.respondToPermissionAndWait.mock.invocationCallOrder[0]!)
-  assert.equal(calls.setAgentMode.mock.calls.length, 2)
-  // A refused plan changes no mode.
-  state.agents = [agentSnapshot({ pendingPermissions: [plan] })]
-  await interactions.respond(native, requestId, { kind: 'permission', optionId: 'p1:reject' }, signal)
-  assert.equal(calls.setAgentMode.mock.calls.length, 2)
 })

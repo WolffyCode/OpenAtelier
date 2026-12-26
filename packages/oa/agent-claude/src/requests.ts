@@ -1,6 +1,6 @@
 /** Claude Code's requests, where its own tool input says more than the daemon's detail, and its answers. */
 import type { Detail, Question, Unshown } from '@openatelier/agent-contracts/public'
-import type { LastingApproval, PermissionRequest, QuestionAnswer, RequestedCommand, SearchScope, Widening } from '@openatelier/agent-directory-paseo'
+import type { PermissionRequest, QuestionAnswer, RequestedCommand, SearchScope, Widening } from '@openatelier/agent-directory-paseo'
 import { choiceOf, fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
 
 /** Settings that make a call go further than Paseo's tool detail shows, each with the tool whose documentation says what
@@ -180,41 +180,4 @@ export function questionsIn(request: PermissionRequest): Question[] | undefined 
  */
 export function answerInput(answers: readonly QuestionAnswer[]): Record<string, unknown> {
   return { answers: Object.fromEntries(answers.map(({ question, values }) => [question.text, values.join(', ')])) }
-}
-
-/** A rule without content, or with one of these, matches every call of its tool. */
-const anyContent = new Set<unknown>([undefined, '', '*'])
-/** Where Claude Code saves a rule for the user, when it is not forgotten with the Session. */
-const savedPlaces = ['localSettings', 'projectSettings', 'userSettings']
-
-/** Claude Code suggests rules together with where to keep them. Its own prompt offers them for good only when it
- * suggests a settings file, and then saves them in the project's local settings.
- * @param request Daemon request.
- * @returns The lasting approvals, each with all the rules suggested, or none when one of them cannot be read.
- */
-export function lastingIn(request: PermissionRequest): LastingApproval[] {
-  const suggestions = listOf(request.suggestions).map(fieldsOf).filter(({ type, behavior }) => type === 'addRules' && behavior === 'allow')
-  const rules = suggestions.flatMap(({ rules: suggested }) => listOf(suggested).map(fieldsOf))
-  const texts = rules.map(({ toolName, ruleContent }) => {
-    const tool = textOf(toolName)
-    return tool !== undefined && typeof ruleContent === 'string' ? `${tool}(${ruleContent})` : tool
-  })
-  if (rules.length === 0 || texts.includes(undefined)) {
-    return []
-  }
-  const wholeTools = rules.filter(({ ruleContent }) => anyContent.has(ruleContent)).map(({ toolName }) => String(toolName))
-  const approval = (scope: LastingApproval['scope'], destination: string): LastingApproval => ({
-    scope, rule: texts.join('\n'), ...(wholeTools.length > 0 ? { wholeTools } : {}),
-    answer: { updatedPermissions: [{ type: 'addRules', rules, behavior: 'allow', destination }] },
-  })
-  const isSaved = suggestions.every(({ destination }) => savedPlaces.includes(String(destination)))
-  return [approval('session', 'session'), ...isSaved ? [approval('project', 'localSettings')] : []]
-}
-
-/** @param request Daemon request that is not a plan.
- * @returns For an edit, the mode that allows the next ones, when Claude Code suggests it.
- */
-export function modesAfter(request: PermissionRequest): string[] {
-  const suggestsEdits = listOf(request.suggestions).map(fieldsOf).some(({ type, mode }) => type === 'setMode' && mode === 'acceptEdits')
-  return suggestsEdits ? ['acceptEdits'] : []
 }

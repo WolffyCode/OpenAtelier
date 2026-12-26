@@ -67,7 +67,6 @@ export function agentProvider(
   })
   const interactions = new PaseoInteractions(runtime, instance, agent, {
     answerTimeoutMs: options.answerTimeoutMs, notes, options: settings, report,
-    send: (native, input, id, signal) => sessions.send(native, input, id, signal),
   })
   return {
     key: providerKey(agent),
