@@ -10,7 +10,7 @@ import { loginOf, mayHaveKey } from './login.ts'
 import { openSessions } from './open-sessions.ts'
 import { personasIn } from './personas.ts'
 import {
-  answerInput, callIn, commandIn, detailIn, lastingIn, modesAfter, questionsIn, searchScopeIn, unshownIn, wideningIn,
+  answerInput, callIn, commandIn, detailIn, questionsIn, searchScopeIn, unshownIn, wideningIn,
 } from './requests.ts'
 import { type ClaudeFiles, claudeFiles } from './settings-files.ts'
 import { directoryVariable } from './settings-file.ts'
@@ -142,8 +142,6 @@ export function claudeCode(
     unshownIn,
     questionsIn,
     answerInput,
-    lastingIn,
-    modesAfter,
     settingsProblems: (directory) => {
       const launched = connections.configs.filter(({ launch }) => launch !== undefined)
       return settingsProblems(directory, [filesOf(undefined), ...launched.map(({ id }) => filesOf(brandString<SupplierId>(id)))])

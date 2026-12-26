@@ -9,10 +9,9 @@ import type { QuestionAnswer } from '@deepseek-ai/dsh-client-ui-user-questions/c
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions/types'
 import type {
-  Answer, Detail, FailureCode, FileChange, Pending, RequestId, Responded, SessionRef, Unshown,
+  Answer, Detail, FileChange, Pending, RequestId, SessionRef, Unshown,
 } from '@openatelier/agent-contracts/public'
 import type { Translate } from './errors.ts'
-import type { ModeWords } from './modes/words.ts'
 import type { WaitingPlan } from './service.ts'
 import type { PendingSink } from './source.ts'
 import { diffsOf } from './transcript/tool-call.ts'
@@ -29,12 +28,6 @@ export interface Asker {
   readonly directory: string
   /** The agent's name in the interface. */
   readonly agent: string
-  /** The modes it runs in, in the words of the interface. */
-  readonly modes: readonly (ModeWords & { readonly id: string; readonly unattended: boolean })[]
-  /** The one chosen for the conversation, which it goes back to after planning. */
-  readonly modeId?: string
-  /** Names of the MCP servers it was given by OpenAtelier, which its own settings do not have. */
-  readonly addedServers: readonly string[]
 }
 
 /** What the card shows of a request. */
@@ -156,64 +149,17 @@ function subjectOf(
   }
 }
 
-/** What a lasting approval lets through: its rule, and in words when that is everything a tool can do. */
-function reachOf(
-  { rule, wholeTools = [] }: Extract<PermissionRequest['options'][number], { kind: 'allow_always' }>, translate: Translate,
-): Pick<ApprovalChoice, 'detail' | 'rule'> {
-  if (wholeTools.length === 0) return { rule }
-  const tools = wholeTools.join(', ')
-  const detail = translate('permission.wholeTools', { tools })
-  return rule === tools ? { detail } : { detail, rule }
-}
-
-/** How the user may allow a request: this once, in another mode, or from now on with exactly what that lets through. */
-function choicesOf(request: PermissionRequest, asker: Asker, translate: Translate): readonly ApprovalChoice[] {
-  const { options, detail } = request
-  const choices = options.flatMap((option): ApprovalChoice[] => {
-    switch (option.kind) {
-      case 'reject_once': return []
-      case 'allow_always': {
-        const isAdded = detail.kind === 'call' && detail.server !== undefined && asker.addedServers.includes(detail.server)
-        // It would not hold beyond the conversation, which another choice says as it is.
-        if (option.needsOwnServer === true && isAdded) return []
-        return [{ id: option.optionId, label: translate(`permission.always.${option.scope}`), ...reachOf(option, translate) }]
-      }
-      case 'allow_once': {
-        if (option.modeId === undefined) return [{ id: option.optionId, label: translate('permission.once') }]
-        const mode = asker.modes.find(candidate => candidate.id === option.modeId)
-        const name = mode?.label ?? option.modeId
-        // Nothing is known of a mode the agent does not list, so it may be one that never asks.
-        const isAttended = mode?.unattended === false
-        // The user works in it already.
-        const isOwn = option.modeId === asker.modeId
-        const confirmation = {
-          title: translate('permission.confirmMode', { mode: name }),
-          detail: [mode?.detail ?? '', translate('permission.unattended')].filter(line => line !== '').join('\n'),
-        }
-        // Every way to go ahead with a plan names a mode, so the name is enough. The line below names it too, since the list
-        // of the ways has no room for a name in a small card.
-        const isPlan = detail.kind === 'plan'
-        const label = isPlan ? name : translate('permission.continueIn', { mode: name })
-        const practice = isPlan && mode !== undefined ? translate('permission.planMode', { mode: name, practice: mode.detail }) : mode?.detail
-        return [{
-          id: option.optionId, label, ...practice === undefined ? {} : { detail: practice }, ...isAttended || isOwn ? {} : { confirmation },
-        }]
-      }
+/** Preserve the daemon's choices without preselecting persistent access. */
+function choicesOf(request: PermissionRequest, translate: Translate): readonly ApprovalChoice[] {
+  return request.options.flatMap((option): ApprovalChoice[] => {
+    if (option.kind === 'reject_once') return []
+    const id = option.optionId
+    if (id === 'accept' || id === 'allow_once') {
+      const label = request.detail.kind === 'plan' ? translate('permission.startPlan') : translate('permission.once')
+      return [{ id, label, isPreselected: true }]
     }
+    return [{ id, label: option.name, ...id === 'implement' ? { isPreselected: true } : {} }]
   })
-  const preselected = preselectedIn(request, asker)
-  // The first is chosen without a mark.
-  return choices.map((choice, index) => index > 0 && choice.id === preselected ? { ...choice, isPreselected: true } : choice)
-}
-
-/**
- * The way to allow a request that is chosen as its card opens. Never a lasting approval, wherever the agent lists it.
- * A plan goes on as the user worked before it.
- */
-function preselectedIn({ options, detail }: PermissionRequest, { modeId }: Asker): string | undefined {
-  const once = options.filter(option => option.kind === 'allow_once')
-  const earlier = detail.kind === 'plan' ? once.find(option => option.modeId === modeId) : undefined
-  return (earlier ?? once[0])?.optionId
 }
 
 function optionOf(request: PermissionRequest, kind: 'allow_once' | 'reject_once'): string {
@@ -309,52 +255,6 @@ export class AgentRequests {
     const answer = await this.ask(session, request, signal)
     const result = await this.ctx.remote.oaConversation.respond(ref, request.requestId, answer)
     if (!result.ok) throw result.error
-    const { noteFailed, modeNotSet } = result.value
-    if (modeNotSet !== undefined && request.kind === 'permission' && answer.kind === 'permission') {
-      const option = request.options.find(({ optionId }) => optionId === answer.optionId)
-      this.tellModeNotSet(session, modeNotSet, option?.kind === 'allow_once' ? option.modeId : undefined)
-    }
-    const note = answer.kind === 'permission' ? answer.note?.trim() : undefined
-    if (noteFailed !== undefined && note !== undefined && note !== '') this.tellNoteFailed(session, noteFailed, note)
-  }
-
-  /**
-   * The plan was refused, but the note went to the agent as a message of its own and that failed: say so, and give the
-   * note back where nothing else is being written, for the user to send it.
-   * @param session - the conversation.
-   * @param failure - why it did not go out.
-   * @param note - what the user wrote.
-   */
-  private tellNoteFailed(session: SessionId, failure: FailureCode, note: string): void {
-    const binding = this.ctx.sessions.binding(session)
-    // Only a conversation on screen has a composer; the Host keeps the warning all the same.
-    if (binding === undefined) return
-    const { input } = this.ctx.conversation
-    const composer = input.for(binding.ctx)
-    // It may have arrived, so it is not given back to be sent twice.
-    if (failure === 'unknown-result') {
-      composer.notify('error', this.translate('plan.noteUnsure'), 'seen')
-      return
-    }
-    const isReturned = input.requestDraftInitialization(binding, { prompt: note, whenDraftExists: 'keep' }) === 'applied'
-    composer.notify('error', this.translate(isReturned ? 'plan.noteReturned' : 'plan.noteFailed'), 'seen')
-  }
-
-  /**
-   * The plan was approved and the agent did not get into the mode chosen for it: say whether it stopped and where it is.
-   * @param session - the conversation.
-   * @param failed - what became of the agent.
-   * @param chosen - the mode chosen.
-   */
-  private tellModeNotSet(session: SessionId, { modeId, isStopped }: NonNullable<Responded['modeNotSet']>, chosen = ''): void {
-    const { modes } = this.askerOf(session)
-    const nameOf = (id: string) => modes.find(mode => mode.id === id)?.label ?? id
-    const happened = this.translate(isStopped ? 'plan.modeNotSet.stopped' : 'plan.modeNotSet.running', { chosen: nameOf(chosen) })
-    const now = modeId === undefined
-      ? this.translate('plan.modeNotSet.unsure') : this.translate('plan.modeNotSet.in', { mode: nameOf(modeId) })
-    const binding = this.ctx.sessions.binding(session)
-    // Only a conversation on screen has a composer; the Host keeps the warning all the same.
-    if (binding !== undefined) this.ctx.conversation.input.for(binding.ctx).notify('error', happened + now, 'seen')
   }
 
   private async ask(session: SessionId, request: Pending, signal: AbortSignal): Promise<Answer> {
@@ -362,22 +262,22 @@ export class AgentRequests {
       case 'permission': {
         const asker = this.askerOf(session)
         const { description, command, ...subject } = subjectOf(request, asker, this.translate)
-        const choices = choicesOf(request, asker, this.translate)
+        const choices = choicesOf(request, this.translate)
         const { reason } = request
         const caution = cautionOf(request, this.translate)
         const explained = [reason === undefined ? '' : this.translate('permission.reason', { reason }), description ?? '']
           .filter(line => line !== '').join('\n')
-        const { decision, choiceId, note } = await this.ctx.approvalRequests.ask(session, {
+        const { decision, choiceId } = await this.ctx.approvalRequests.ask(session, {
           toolName: request.detail.kind, reason: this.translate(`permission.${request.detail.kind}`), signal, ...subject,
+          ...request.options.some(option => option.kind === 'allow_always') ? { allowLabel: this.translate('permission.allow') } : {},
           ...subject.document === undefined ? {} : {
             onOpenDocument: () => { this.ctx.sidebarRight.openResource(planAddressOf(session, request.requestId), { origin: session }) },
           },
-          noteLabel: this.translate('permission.note'),
           ...command === undefined || command === '' ? {} : { command }, ...caution === '' ? {} : { caution },
           ...explained === '' ? {} : { description: explained }, ...choices.length > 0 ? { choices } : { rejectOnly: true },
         })
-        if (decision === 'allowed-once') return { kind: 'permission', optionId: choiceId ?? preselectedIn(request, asker) ?? optionOf(request, 'allow_once') }
-        return { kind: 'permission', optionId: optionOf(request, 'reject_once'), ...note === undefined ? {} : { note } }
+        if (decision === 'allowed-once') return { kind: 'permission', optionId: choiceId ?? optionOf(request, 'allow_once') }
+        return { kind: 'permission', optionId: optionOf(request, 'reject_once') }
       }
       case 'question':
         try {

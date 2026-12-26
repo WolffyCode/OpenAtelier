@@ -188,9 +188,8 @@ it('delivers once, projects failures and sends cancellation to the selected chan
   expect(await chat.send(ref, prompt, live)).toEqual(receipt)
   fake.channel.respond.mockRejectedValueOnce({ code: 'stale', message: 'do not expose' })
   await expect(chat.respond(ref, requestId, answer, live)).rejects.toMatchObject({ code: 'oa/stale', details: { retryable: false } })
-  // What became of the answer besides the request reaches the interface.
-  fake.channel.respond.mockResolvedValueOnce({ noteFailed: 'busy' })
-  expect(await chat.respond(ref, requestId, answer, live)).toEqual({ noteFailed: 'busy' })
+  fake.channel.respond.mockResolvedValueOnce({})
+  expect(await chat.respond(ref, requestId, answer, live)).toEqual({})
   await chat.cancel(ref, live)
   expect(fake.channel.cancel).toHaveBeenCalledOnce()
   const reading = chat.remoteExportFollow(ref, {}, live)[Symbol.asyncIterator]()

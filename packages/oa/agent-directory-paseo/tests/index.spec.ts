@@ -59,7 +59,7 @@ test('the provider is one agent of this installation, with every Session action 
   assert.equal(calls.fetchAgentTimeline.mock.calls.at(-1)?.[1].limit, 7)
   await conversation.return?.(undefined)
   state.agents[0]!.pendingPermissions = [{ id: 'p1', provider: scripted.provider, name: 'Bash', kind: 'tool', detail: { type: 'shell', command: 'ls', cwd: '/w' } }]
-  await channel.respond(native, brandString<RequestId>('p1'), { kind: 'permission', optionId: 'p1:allow' }, signal)
+  await channel.respond(native, brandString<RequestId>('p1'), { kind: 'permission', optionId: 'accept' }, signal)
   assert.equal(calls.respondToPermissionAndWait.mock.calls[0]?.[3], 11)
   await channel.cancel(native, signal)
   assert.deepEqual(calls.cancelAgent.mock.calls, [[native.id]])
@@ -85,7 +85,7 @@ test('an agent is registered until its module ends the registration, with the de
   await next(conversation)
   assert.equal(calls.fetchAgentTimeline.mock.calls.at(-1)?.[1].limit, 200)
   await conversation.return?.(undefined)
-  await provider.channel.respond(native, brandString<RequestId>('p1'), { kind: 'permission', optionId: 'p1:allow' }, signal)
+  await provider.channel.respond(native, brandString<RequestId>('p1'), { kind: 'permission', optionId: 'accept' }, signal)
   assert.equal(calls.respondToPermissionAndWait.mock.calls[0]?.[3], 15_000)
   dispose()
   assert.equal(unregister.mock.calls.length, 1)

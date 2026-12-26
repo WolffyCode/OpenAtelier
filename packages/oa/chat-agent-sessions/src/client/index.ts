@@ -110,16 +110,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     const said = (key: AgentSessionsKey): Error => /* plain-error: Shown to the user as it is. */ new Error(translate(key))
     const askerOf = (id: SessionId): Asker => {
       const entry = sessions.entries.getSnapshot().get(id)
-      const modes = (agentOf(entry?.agentId)?.modes ?? []).map(mode => ({
-        ...modeWords(mode, translateMode), id: mode.id, unattended: mode.unattended,
-      }))
-      const state = sessions.states.current.getSnapshot().get(id)
-      const inUse = state?.config?.find(option => option.category === 'mode')
-      const modeId = inUse?.type === 'select' ? inUse.currentValue : entry?.modeId
-      return {
-        directory: entry?.cwd ?? '', agent: entry === undefined ? '' : nameOf(entry.agentId), modes,
-        addedServers: state?.mcpServers?.map(({ name }) => name) ?? [], ...modeId === undefined ? {} : { modeId },
-      }
+      return { directory: entry?.cwd ?? '', agent: entry === undefined ? '' : nameOf(entry.agentId) }
     }
     const canPick = createSnapshotStore(false)
     let filePicker: FilePickerService | undefined

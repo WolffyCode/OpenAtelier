@@ -630,22 +630,10 @@ export interface ToolOutput {
   readonly links: readonly LinkBlock[]
 }
 
-/**
- * One way to decide a request. Lasting approvals are ACP's `allow_always` with how far they reach: `session` is
- * forgotten with the Session; `project` and `user` are saved where the agent itself saves them, in the project's local
- * settings or the user's own. With `needsOwnServer` that is beside the MCP server in the agent's own settings, so for a server
- * added in OpenAtelier it would end with the Session. `rule` shows exactly what is approved from then on, and
- * `wholeTools` names the tools of which
- * it lets every call through, whatever that call does. With `modeId` the Session goes on in that
- * mode: every way to approve a plan has one, and a call may offer one that lets the like of it through.
- *
- * The first option of a request is the most cautious way to approve it, so it can be preselected. A plan can be carried out
- * in every mode the agent has; the one the Session was in before it planned is the user's own choice, so that one is
- * preselected.
- */
+/** An option from this request. Its id is returned unchanged to the daemon. */
 export type DecisionOption = Pick<ACP.PermissionOption, 'optionId' | 'name'> & (
-  | { readonly kind: 'allow_once'; readonly modeId?: string }
-  | { readonly kind: 'allow_always'; readonly scope: 'session' | 'project' | 'user'; readonly rule: string; readonly wholeTools?: readonly string[]; readonly needsOwnServer?: true }
+  | { readonly kind: 'allow_once' }
+  | { readonly kind: 'allow_always'; readonly scope: 'session' | 'user' }
   | { readonly kind: 'reject_once' }
 )
 
@@ -724,8 +712,7 @@ export type Pending =
 
 /** A response to one outstanding request. */
 export type Answer =
-  /** `note` tells the agent why, such as what to change in a refused plan. */
-  | { kind: 'permission'; optionId: string; note?: string }
+  | { kind: 'permission'; optionId: string }
   | {
     kind: 'question'
     answers: readonly { questionId: string; choiceIds: readonly string[]; text?: string }[]
@@ -733,19 +720,8 @@ export type Answer =
   /** The user leaves a question unanswered. The agent is told so and the turn goes on. */
   | { kind: 'dismiss' }
 
-/** What became of an answer besides the request itself. */
-export interface Responded {
-  /**
-   * The note on a refused plan went to the agent as a message of its own, since it is not told it with the refusal,
-   * and that message failed: `unknown-result` when it may have arrived. The refusal stands.
-   */
-  readonly noteFailed?: FailureCode
-  /**
-   * The plan was approved, but the agent did not get into the mode chosen for it, so it was told to stop. `modeId` is the
-   * mode it is in now, absent when that is not known. Unless it `isStopped`, it goes on in that mode.
-   */
-  readonly modeNotSet?: { readonly modeId?: string; readonly isStopped: boolean }
-}
+/** A confirmed reply has no secondary operation. */
+export type Responded = Record<string, never>
 
 /** Selected ACP fields with OpenAtelier message ids and tool details. */
 export type PublicUpdate =

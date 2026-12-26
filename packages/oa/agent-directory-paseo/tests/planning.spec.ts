@@ -103,16 +103,16 @@ test('turning it on again, or off while it does not plan, sends nothing', async 
   }
 })
 
-test('an approved plan goes on in the mode approved, which is the one chosen from then on', async () => {
+test('plan approval leaves the mode change to Paseo', async () => {
   const { approve, daemon } = setup({ currentModeId: 'plan', metadata: { 'oa.chosenMode': 'default' }, pendingPermissions: [plan] })
-  await approve('p1:mode:fast')
-  assert.deepEqual(daemon(), ['fast', 'fast'])
+  await approve('accept')
+  assert.deepEqual(daemon(), ['plan', 'default'])
 })
 
-test('another request approved with a mode while it plans does not end the planning', async () => {
+test('approving a tool call while planning leaves both modes untouched', async () => {
   const { approve, daemon } = setup({ currentModeId: 'plan', metadata: { 'oa.chosenMode': 'default' }, pendingPermissions: [edit] })
-  await approve('p1:mode:fast')
-  assert.deepEqual(daemon(), ['plan', 'fast'])
+  await approve('accept')
+  assert.deepEqual(daemon(), ['plan', 'default'])
 })
 
 test('two changes at once end in the mode the user chose, never in the wider one before it, in either order', async () => {
@@ -133,7 +133,7 @@ test('two changes at once end in the mode the user chose, never in the wider one
   }
 })
 
-test('a plan approved while planning is turned off is carried out in the mode approved', async () => {
+test('concurrent approval does not override the explicit exit from planning', async () => {
   for (const isApprovedFirst of [true, false]) {
     const session = setup({ currentModeId: 'plan', metadata: { 'oa.chosenMode': 'free' }, pendingPermissions: [plan] })
     // The daemon is slow to go back to the wide mode, which would otherwise come last.
@@ -142,9 +142,9 @@ test('a plan approved while planning is turned off is carried out in the mode ap
       if (modeId === 'free') await new Promise(resolve => setTimeout(resolve, 10))
       await set(agentId, modeId)
     })
-    const requests = [() => session.approve('p1:mode:default'), () => session.change('plan_mode', false)]
+    const requests = [() => session.approve('accept'), () => session.change('plan_mode', false)]
     await Promise.all((isApprovedFirst ? requests : requests.toReversed()).map(request => request()))
-    assert.deepEqual(session.daemon(), ['default', 'default'])
+    assert.deepEqual(session.daemon(), ['free', 'free'])
   }
 })
 

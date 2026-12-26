@@ -16,7 +16,7 @@ const decisions = (asked: PermissionRequest) => {
   const pending = pendingOf(agent, asked, modes)
   return pending.kind === 'permission' ? pending.options.map(option => option.kind) : undefined
 }
-const allow: Answer = { kind: 'permission', optionId: 'p1:allow' }
+const allow: Answer = { kind: 'permission', optionId: 'accept' }
 const metadata = { itemId: 'i1', threadId: 't1', turnId: 'u1' }
 const twoFiles = 'diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-a\n+b\n\ndiff --git a/b.ts b/b.ts\n--- /dev/null\n+++ b/b.ts\n@@ -0,0 +1 @@\n+c'
 
@@ -25,8 +25,8 @@ test('a command and a change whose whole diff is shown can be approved', () => {
   const change = request({ name: 'CodexFileChange', detail: { type: 'edit', filePath: '/p/a.ts', unifiedDiff: twoFiles }, metadata })
   for (const shown of [command, change]) {
     assert.deepEqual(unshownIn(shown), [], shown.name)
-    assert.deepEqual(decisions(shown), ['allow_once', 'reject_once'], shown.name)
-    assert.deepEqual(nativeResponse(agent, shown, modes, allow).response, { behavior: 'allow' })
+    assert.deepEqual(decisions(shown), ['reject_once', 'allow_once'], shown.name)
+    assert.deepEqual(nativeResponse(agent, shown, modes, allow).response, { behavior: 'allow', selectedActionId: 'accept' })
   }
 })
 
@@ -51,9 +51,9 @@ test('what the daemon leaves out of a change or an MCP call is named, and approv
   ] as const) {
     const pending = pendingOf(agent, asked, modes)
     assert.ok(pending.kind === 'permission')
-    assert.deepEqual([pending.unshown, decisions(asked)], [unshown, ['allow_once', 'reject_once']])
+    assert.deepEqual([pending.unshown, decisions(asked)], [unshown, ['reject_once', 'allow_once']])
     if (detail) assert.deepEqual(pending.detail, detail)
-    assert.deepEqual(nativeResponse(agent, asked, modes, allow), { response: { behavior: 'allow' } })
+    assert.deepEqual(nativeResponse(agent, asked, modes, allow), { response: { behavior: 'allow', selectedActionId: 'accept' } })
   }
   // Text of the change itself is no mark.
   assert.deepEqual(unshownIn(diff(`${twoFiles}\n+...[truncated]`)), [])
@@ -91,7 +91,7 @@ test('a request without a command says that it most likely asks for the network,
   assert.deepEqual([pending.detail, pending.unshown, pending.outsideSandbox, pending.reason], [
     { kind: 'other', description: '' }, [{ kind: 'network' }], undefined, 'Network access to a.example requires approval',
   ])
-  assert.deepEqual(decisions(asked), ['allow_once', 'reject_once'])
+  assert.deepEqual(decisions(asked), ['reject_once', 'allow_once'])
 })
 
 test('a form of an MCP server is never shown as a tool call, also when the server marks it as one', () => {
@@ -99,7 +99,7 @@ test('a form of an MCP server is never shown as a tool call, also when the serve
   for (const asked of [form({}), form({}, fields), form(asCall, fields)]) {
     const pending = pendingOf(agent, asked, modes)
     assert.ok(pending.kind === 'permission' && pending.detail.kind === 'other')
-    assert.deepEqual([pending.unshown, decisions(asked)], [[{ kind: 'form', server: 'docs' }], ['allow_once', 'reject_once']])
+    assert.deepEqual([pending.unshown, decisions(asked)], [[{ kind: 'form', server: 'docs' }], ['reject_once', 'allow_once']])
   }
   const shown = pendingOf(agent, form({}, fields), modes)
   assert.deepEqual(shown.kind === 'permission' && shown.detail, { kind: 'other', description: JSON.stringify(fields, null, 2) })
@@ -165,12 +165,14 @@ test('a command to approve runs outside the sandbox, with the reason Codex gives
   assert.deepEqual([question(asked), form(asCall)].map(wideningIn), [{}, {}])
 })
 
-test('a plan is approved together with the mode it is carried out in, whichever that is', () => {
-  const plan = request({ name: 'CodexPlan', kind: 'plan', input: { plan: 'Do it' }, metadata })
+test('Codex supplies the plan actions, independent of the available modes', () => {
+  const actions = [
+    { id: 'dismiss', label: 'Dismiss', behavior: 'deny' as const },
+    { id: 'implement', label: 'Implement', behavior: 'allow' as const },
+  ]
+  const plan = request({ name: 'CodexPlan', kind: 'plan', input: { plan: 'Do it' }, metadata, actions })
   const pending = pendingOf(agent, plan, modes)
-  assert.deepEqual(pending.kind === 'permission' && pending.options.map(option => [option.kind, 'modeId' in option ? option.modeId : undefined]), [
-    ['allow_once', 'read-only'], ['allow_once', 'auto'], ['allow_once', 'auto-review'], ['allow_once', 'full-access'], ['reject_once', undefined],
-  ])
+  assert.deepEqual(pending.kind === 'permission' && pending.options.map(option => option.optionId), ['dismiss', 'implement'])
 })
 
 test('an MCP tool is approved from then on as far as Codex offers it, although its arguments are not shown', () => {
@@ -182,18 +184,10 @@ test('an MCP tool is approved from then on as far as Codex offers it, although i
     return pending.options.filter(option => option.kind === 'allow_always')
   }
   const called = form({ ...asCall, actions: both })
-  const tool = 'docs · find'
-  assert.deepEqual(lasting(called), [
-    { optionId: 'p1:always:session', name: 'Allow from now on', kind: 'allow_always', scope: 'session', rule: tool, wholeTools: [tool] },
-    { optionId: 'p1:always:user', name: 'Allow from now on', kind: 'allow_always', scope: 'user', rule: tool, wholeTools: [tool], needsOwnServer: true },
-  ])
-  assert.deepEqual(nativeResponse(agent, called, modes, { kind: 'permission', optionId: 'p1:always:user' }), {
+  assert.deepEqual(lasting(called).map(option => option.optionId), both.map(action => action.id))
+  assert.deepEqual(nativeResponse(agent, called, modes, { kind: 'permission', optionId: 'mcp_persist_always' }), {
     response: { behavior: 'allow', selectedActionId: 'mcp_persist_always' },
   })
-  assert.deepEqual(lasting(form({ ...asCall, actions: both.slice(0, 1) })).map(({ optionId }) => optionId), ['p1:always:session'])
-  // Neither a form of the server nor a command has one, whatever the daemon offers with it.
-  const command = request({ input: { command: 'ls', cwd: '/p' }, detail: { type: 'shell', command: 'ls', cwd: '/p' }, metadata, actions: both })
-  for (const asked of [form({ actions: both }), form({ ...asCall, actions: both }, { origin: { type: 'string' } }), command]) {
-    assert.deepEqual(lasting(asked), [], asked.name)
-  }
+  assert.deepEqual(lasting(form({ ...asCall, actions: both.slice(0, 1) })).map(({ optionId }) => optionId), ['mcp_persist_session'])
+  assert.deepEqual(lasting(form(asCall)), [])
 })
