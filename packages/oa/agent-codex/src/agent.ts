@@ -8,7 +8,6 @@ import {
   type AgentMode, type Configured, expandedPath, officialSupplier, type PaseoAgent,
 } from '@openatelier/agent-directory-paseo'
 import { callsOf } from './calls.ts'
-import { appCommands } from './commands.ts'
 import {
   answerInput, askedIn, callIn, commandDirectoryIn, commandIn, detailIn, questionsIn, unshownIn, wideningIn,
 } from './requests.ts'
@@ -84,8 +83,10 @@ export function codex(userConfig: string, configured: Configured<SupplierConfig>
     switchCategories: { plan_mode: 'planning' },
     // Paseo 0.22.4 parseGoalSubcommand and executeGoalSubcommand; Codex's own refusal without a goal (ext/goal/src/api.rs).
     goals: { command: 'goal', clear: ['clear'], pauses: { paused: 'Goal paused.', none: /no goal exists/u } },
-    commands: appCommands,
-    hiddenCommands: [],
+    commands: [
+      { name: 'fork', aliases: [], kind: 'command', runner: 'app', action: 'fork' },
+      { name: 'plan', aliases: [], kind: 'command', runner: 'app', action: 'plan' },
+    ],
     pluginParts,
     // Codex reaches an MCP server by its command or by streamable HTTP; it has no SSE transport.
     mcpTransports: { stdio: true, http: true },

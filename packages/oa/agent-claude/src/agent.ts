@@ -4,7 +4,6 @@ import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
 import { type AgentMode, type Configured, expandedPath, officialSupplier, type PaseoAgent } from '@openatelier/agent-directory-paseo'
 import { callsOf } from './calls.ts'
-import { appCommands, hiddenCommands } from './commands.ts'
 import { keptSessions } from './kept-sessions.ts'
 import { openSessions } from './open-sessions.ts'
 import { personasIn } from './personas.ts'
@@ -62,8 +61,11 @@ export function claudeCode(files: ClaudeFiles, configured: Configured<SupplierCo
     switchCategories: { fast_mode: 'speed' },
     // Claude Code's own `/goal`, which has no pause; every one of these words ends it. It starts a turn as any message does.
     goals: { command: 'goal', clear: ['clear', 'stop', 'off', 'reset', 'none', 'cancel'] },
-    commands: appCommands,
-    hiddenCommands,
+    commands: [
+      { name: 'add-dir', aliases: [], kind: 'command', runner: 'app', action: 'add-directory' },
+      { name: 'branch', aliases: ['fork'], kind: 'command', runner: 'app', action: 'fork' },
+      { name: 'plan', aliases: [], kind: 'command', runner: 'app', action: 'plan' },
+    ],
     get suppliers() { return offered.suppliers },
     get ownAccount() { return offered.ownAccount },
     get place() { return offered.place },

@@ -23,7 +23,7 @@ export class Surface implements ComposerModel {
    */
   constructor(
     private readonly session: ComposerSession, private readonly instance: string,
-    private readonly openSettings: (cliId: string) => void, private readonly released: () => void = () => {},
+    private readonly openSettings: (cliId: string) => void,
   ) {
     this.unsubscribe = session.subscribe(() => { this.update() })
   }
@@ -180,6 +180,5 @@ export class Surface implements ComposerModel {
     this.listeners.clear()
     this.requests.clear()
     this.cursor = null
-    this.released()
   }
 }

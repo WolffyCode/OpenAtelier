@@ -10,7 +10,6 @@ import { cliSettingsPage, SETTINGS_PAGES } from '@openatelier/settings/client/co
 import { agentSource } from './agent-source.ts'
 import { Recall } from './catalog.ts'
 import { carrySettings, type LostSetting } from './carry.ts'
-import { pickerCommands } from './commands.ts'
 import { draftSource } from './draft-source.ts'
 import type { Hold } from './hold.ts'
 import { ComposerSession } from './session.ts'
@@ -47,9 +46,6 @@ export interface ComposerRegistry {
 export function createComposerRegistry(ctx: Context): ComposerRegistry {
   const sessions = new Map<SessionBinding, ComposerSession>()
   const recall = new Recall()
-  /** The composers mounted for a conversation: a command's list opens in the last of them. */
-  const surfaces = new Map<SessionId, readonly Surface[]>()
-  const stopCommands = pickerCommands(ctx.agentSessions, id => surfaces.get(id)?.at(-1))
   const holds = createSnapshotStore<ReadonlyMap<SessionId, Hold>>(new Map())
   const noteHold = (id: SessionId, hold: Hold | undefined): void => {
     const known = holds.getSnapshot()
@@ -80,18 +76,12 @@ export function createComposerRegistry(ctx: Context): ComposerRegistry {
         binding.ctx.effect(() => () => {
           sessions.get(binding)?.dispose()
           sessions.delete(binding)
-          surfaces.delete(binding.sessionId)
           noteHold(binding.sessionId, undefined)
           // Nobody sees any more where the next message was to take it.
           if (isAgentSession) ctx.agentSessions.planMove(binding.sessionId, undefined)
         }, 'composer: release session')
       }
-      const { sessionId } = binding
-      const surface = new Surface(session, instance, openCliSettings, () => {
-        surfaces.set(sessionId, (surfaces.get(sessionId) ?? []).filter(other => other !== surface))
-      })
-      surfaces.set(sessionId, [...surfaces.get(sessionId) ?? [], surface])
-      return surface
+      return new Surface(session, instance, openCliSettings)
     },
     lockForDirectory(session, reason) {
       const binding = ctx.sessions.binding(session)
@@ -106,7 +96,6 @@ export function createComposerRegistry(ctx: Context): ComposerRegistry {
     carry: (from, to) => carrySettings(ctx, from, to),
     dispose() {
       disposed = true
-      stopCommands()
       for (const session of sessions.values()) session.dispose()
       sessions.clear()
     },

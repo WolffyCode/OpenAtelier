@@ -144,8 +144,6 @@ export interface PaseoAgent {
   readonly switchCategories: Readonly<Record<string, NonNullable<ConfigOption['category']>>>
   /** Commands OpenAtelier carries out itself, whether or not the agent reports them too. */
   readonly commands: readonly AppCommand[]
-  /** Names of reported commands that are of no use here. */
-  readonly hiddenCommands: readonly string[]
   /**
    * How it is given a goal (goals.ts): the command, and what follows it to end the goal. With `pauses` its `pause` and
    * `resume` are understood as well, no such command starts a turn, and the agent goes on by itself in the mode it was told

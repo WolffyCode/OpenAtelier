@@ -10,7 +10,6 @@ import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import type { Command, CommandAction, CommandsQuery } from '@openatelier/agent-contracts/public'
 import { explained, type Translate } from '../errors.ts'
-import type { AgentSessionsKey } from '../locales.ts'
 import type { RunAction } from '../service.ts'
 
 /** What the commands need to know of the conversation they are for, started or not. */
@@ -26,27 +25,14 @@ export interface Speaker {
 /** What an agent without commands answers: the line is left to the message. */
 const WITHOUT_COMMANDS = 'oa/unsupported'
 
-/** What may follow a command the interface carries out. */
-const INPUTS = {
-  'add-directory': 'command.input.add-directory', effort: 'command.input.effort', export: 'command.input.export',
-  model: 'command.input.model', plan: 'command.input.plan', rename: 'command.input.rename',
-} as const satisfies Partial<Record<CommandAction, AgentSessionsKey>>
-
-/** Without a value these open the list to choose from, or go on without a message. */
-const OPTIONAL_INPUT: ReadonlySet<CommandAction> = new Set(['model', 'effort', 'plan', 'add-directory'])
-
 /** How agents write input that may be left out: `[what]`, or `<optional what>`. */
 const OPTIONAL_HINT = /^\[|\boptional\b/iu
 
 /** What the interface says of a command it carries out. */
 function wordsOf(action: CommandAction, translate: Translate): Pick<CommandDescriptor, 'description' | 'input'> {
   const description = translate(`command.about.${action}`)
-  if (!isWithInput(action)) return { description }
-  return { description, input: { hint: translate(INPUTS[action]), ...OPTIONAL_INPUT.has(action) ? { optional: true } : {} } }
-}
-
-function isWithInput(action: CommandAction): action is keyof typeof INPUTS {
-  return Object.hasOwn(INPUTS, action)
+  if (action !== 'plan' && action !== 'add-directory') return { description }
+  return { description, input: { hint: translate(`command.input.${action}`), optional: true } }
 }
 
 function descriptorOf(command: Command, translate: Translate): CommandDescriptor {

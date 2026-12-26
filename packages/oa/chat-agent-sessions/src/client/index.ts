@@ -25,7 +25,7 @@ import { BusyEnter, type ComposerPreferences } from './queue/busy-enter.ts'
 import { BUSY_ENTER_ANCHOR, BusyEnterRow, type BusyEnterRowInjected } from './queue/BusyEnterRow.tsx'
 import { QueueStrip, type QueueStripInjected } from './queue/QueueStrip.tsx'
 import { SETTINGS_NAMESPACE, type ConversationPreferences } from '../settings.ts'
-import { ownCommands } from './directory/actions.ts'
+import { planCommand } from './directory/actions.ts'
 import { AgentDrafts } from './directory/drafts.ts'
 import { follow } from './directory/follow.ts'
 import { followLeaving } from './directory/leaving.ts'
@@ -38,7 +38,6 @@ import { dictionaries, NS, type AgentSessionsKey } from './locales.ts'
 import { NoticeRow, OpenParent } from './notice/NoticeRow.tsx'
 import { noticeDefinition } from './notice/notice.ts'
 import { AgentRequests, type Asker } from './requests.ts'
-import { scopesOf } from './directory/history.ts'
 import { Continuations, takerOf } from './directory/origins.ts'
 import { TurnHeader, type TurnHeaderInjected } from './turns/TurnHeader.tsx'
 import { MessageActions, type MessageActionsInjected } from './history/MessageActions.tsx'
@@ -149,7 +148,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     scope.inject(['changesSources'], (reviewed) => {
       reviewed.effect(() => reviewed.changesSources.register(sessions.changes), 'agent-sessions: changed files')
     })
-    scope.effect(() => ownCommands(sessions, drafts, translate), 'agent-sessions: commands')
+    scope.effect(() => planCommand(sessions, drafts, translate), 'agent-sessions: commands')
     scope.slots.inject('conversation.input.dock', () => scope.slots.register({
       name: 'conversation.input.dock', id: 'agent-dock', order: 5, locale: NS,
       inject: (sessionId: SessionId): AgentDockInjected => ({
@@ -273,11 +272,6 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       inject: (): TaskBarInjected => ({ pillsOf: session => pills.of(session), back: owner => pills.show(owner, show) }),
     }, TaskBar))
     scope.on('locale/change', () => { sessions.commands.relabel() })
-    scope.effect(() => sessions.commands.register('tasks', (session) => {
-      const tasks = sessions.states.current.getSnapshot().get(session)?.tasks ?? []
-      if (tasks.length === 0) throw said('tasks.none')
-      openPill(session, tasks.some(({ kind }) => kind === 'subagent') ? 'agents' : 'scripts')
-    }), 'agent-sessions: tasks command')
     scope.slots.inject('conversation.chat.user-actions', () => scope.slots.register({
       name: 'conversation.chat.user-actions', id: 'agent-history', order: 10, locale: NS,
       inject: (): MessageActionsInjected => ({
@@ -322,10 +316,6 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         rewind: (session, to, how) => sessions.history.rewind(session, to, how), leave: () => { sessions.history.leave() },
       }),
     }, RewindDialog))
-    scope.effect(() => sessions.commands.register('rewind', (session) => {
-      if (scopesOf(sessions.entries.getSnapshot().get(session)).length === 0) throw said('rewind.notNow')
-      sessions.history.choose(session, undefined)
-    }), 'agent-sessions: rewind command')
     scope.effect(() => sessions.commands.register('fork', async (session) => {
       const entry = sessions.entries.getSnapshot().get(session)
       if (takerOf(agents.getSnapshot(), entry) === undefined) throw said('goOn.notNow')
@@ -368,11 +358,6 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       settings.effect(() => settings.settingsPanel.describeRows(SETTINGS_PAGES.chat, () => [{
         anchor: BUSY_ENTER_ANCHOR, words: [translate('busyEnter.title'), ...(['steer', 'queue', 'interrupt'] as const).map(value => translate(`busyEnter.${value}`)), 'enter'],
       }]), 'agent-sessions: settings search')
-      const pages = { plugins: SETTINGS_PAGES.agentMarketInstalled, memory: SETTINGS_PAGES.models } as const
-      for (const action of ['plugins', 'memory'] as const) {
-        settings.effect(() => sessions.commands.register(action, () => { settings.settingsPanel.open(pages[action]) }),
-          `agent-sessions: ${action} command`)
-      }
     })
     const limits = async (session: SessionId): Promise<readonly AccountLimit[] | undefined> => {
       const entry = sessions.entries.getSnapshot().get(session)

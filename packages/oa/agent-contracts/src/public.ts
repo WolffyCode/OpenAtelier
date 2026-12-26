@@ -361,8 +361,7 @@ export interface OptionsQuery extends CatalogQuery {
  * provider lists one only when it can do its part. `model`, `effort`, `speed` and `mode` open the config option of that
  * category, `plan` turns the `planning` option on, and what follows the command is the value or the message.
  */
-export type CommandAction = 'new-session' | 'resume' | 'rewind' | 'fork' | 'close' | 'rename'
-  | 'model' | 'effort' | 'speed' | 'mode' | 'plan' | 'add-directory' | 'plugins' | 'skills' | 'memory' | 'tasks' | 'export' | 'diff'
+export type CommandAction = 'new-session' | 'close' | 'fork' | 'plan' | 'add-directory'
 
 /**
  * An ACP `AvailableCommand`, offered after `/`. The list is the provider's: what the agent reports, its skills and
