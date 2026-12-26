@@ -99,7 +99,7 @@ test.concurrent('a stop holds what waits, also over a restart, until something i
     await until(() => queued(later).length === 2, replyMs, 'both to be there still')
     assert.deepEqual([later.state.session.queueHeld, later.state.session.queue?.[1]?.to], [true, onWork])
     assert.equal(taken(box).some(([, text]) => text === 'SAY held'), false)
-    await later.send('SAY next', undefined, 'interrupt')
+    await later.send('SAY next', undefined, 'steer')
     await until(async () => queued(later).length === 0 && later.reply() === 'moved' && (await later.entry()).status === 'idle', replyMs, 'all to be sent')
     assert.deepEqual(taken(box).slice(-3).map(([, text]) => text), ['SAY next', 'SAY held', 'SAY moved'])
     assert.deepEqual([(await later.entry()).supplierId, box.noted('message').at(-1)?.home], ['work', box.homes.work])

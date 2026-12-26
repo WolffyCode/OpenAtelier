@@ -33,13 +33,18 @@ test('a fork keeps just the selected reply and a live snapshot stays fixed throu
     assert.ok(snapshot.includes('\n3'))
     assert.ok(!snapshot.includes('\n40'))
     await until(() => chat.reply().includes('\n40'), replyMs, 'source completes')
-    const child = await run.host.create({ ...input, operationId: operation('child'), origin: { ref, snapshot } }, signal)
-    const branch = windowOn(run.host, child)
-    await branch.answered('SAY child', 'child')
-    const sent = noted('message').at(-1)!.text
-    assert.ok(sent.includes(snapshot))
-    assert.ok(!sent.includes('\n40'))
-    await branch.close()
+    for (const whenBusy of ['steer', 'queue', 'interrupt'] as const) {
+      const child = await run.host.create({ ...input, operationId: operation(whenBusy), origin: { ref, snapshot } }, signal)
+      const branch = windowOn(run.host, child)
+      await branch.send('SAY child', undefined, whenBusy)
+      await until(() => branch.reply() === 'child', replyMs, 'first reply')
+      const sent = noted('message').at(-1)!.text
+      assert.equal(sent.split(snapshot).length, 2)
+      assert.ok(!sent.includes('\n40'))
+      await branch.answered('SAY again', 'again')
+      assert.ok(!noted('message').at(-1)!.text.includes(snapshot))
+      await branch.close()
+    }
     await chat.close()
   } finally {
     await run.stop()

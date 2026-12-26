@@ -6,24 +6,9 @@ import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/t
 import type { MessageId as StripItemId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, type RemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
-import type { MessageId, Promotion, QueuedMessage, Seat, SessionEntry, SessionRef, WhenBusy } from '@openatelier/agent-contracts/public'
+import type { MessageId, Promotion, QueuedMessage, Seat, SessionRef } from '@openatelier/agent-contracts/public'
 import { closedUp, explained, type Doing, type Translate } from '../errors.ts'
 import { jsonOf, messageContent } from '../transcript/message.ts'
-
-/** What an agent does instead where it does not offer what was asked. */
-const NEAREST: Readonly<Record<WhenBusy, readonly WhenBusy[]>> = {
-  steer: ['steer', 'queue'], interrupt: ['interrupt', 'queue'], queue: ['queue', 'steer'],
-}
-
-/**
- * Say what an agent is to do with a message while a turn runs.
- * @param entry - the Session, which says what it takes now.
- * @param mode - what the user asked for.
- * @returns the nearest thing the agent offers; undefined when it takes no message then.
- */
-export function whenBusyOf(entry: SessionEntry | undefined, mode: WhenBusy): WhenBusy | undefined {
-  return NEAREST[mode].find(action => entry?.actions.includes(action) === true)
-}
 
 /**
  * Say of a waiting message what its text does not.

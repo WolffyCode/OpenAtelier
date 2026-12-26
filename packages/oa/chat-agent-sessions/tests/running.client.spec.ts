@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { MessageId as StripItemId } from '@deepseek-ai/dsh-llm/types'
 import type { ConfigOption, MessageId, SupplierId } from '@openatelier/agent-contracts/public'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { aboutOf, AgentQueue, inboxOf, whenBusyOf } from '../src/client/directory/queue.ts'
+import { aboutOf, AgentQueue, inboxOf } from '../src/client/directory/queue.ts'
 import { AgentReading } from '../src/client/directory/reading.ts'
 import { AgentStates } from '../src/client/directory/states.ts'
 import { entryOf, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
@@ -32,13 +32,7 @@ it('changes only what differs, the model before the strength that depends on it'
   await expect(states.configure(sessionId, { agentId, modelId: 'small' })).rejects.toThrow('cannot be reached')
 })
 
-it('asks for the nearest thing the agent offers while a turn runs', () => {
-  expect(whenBusyOf(entryOf(['steer', 'queue']), 'steer')).toBe('steer')
-  expect(whenBusyOf(entryOf(['queue']), 'steer')).toBe('queue')
-  expect(whenBusyOf(entryOf(['steer', 'queue']), 'queue')).toBe('queue')
-  expect(whenBusyOf(entryOf(['steer']), 'queue')).toBe('steer')
-  expect(whenBusyOf(entryOf(['queue']), 'interrupt')).toBe('queue')
-  expect(whenBusyOf(entryOf(['send']), 'steer')).toBeUndefined()
+it('keeps the waiting message in the next turn inbox', () => {
   expect(inboxOf([{ messageId: waiting, prompt: [{ type: 'text', text: 'later' }], queuedAt: 1 }], () => undefined)['next-turn']).toEqual([
     { id: 'm1', role: 'user', content: [{ type: 'text', text: 'later' }], source: { kind: 'user' } },
   ])

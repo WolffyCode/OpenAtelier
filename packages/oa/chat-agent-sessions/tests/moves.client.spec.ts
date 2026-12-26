@@ -108,6 +108,9 @@ it('moves at once where no turn runs', async () => {
 })
 
 it.each([
+  ['steer', 'idle', ['steer', 'steer']],
+  ['interrupt', 'idle', ['interrupt', 'interrupt']],
+  ['queue', 'idle', ['queue', 'queue']],
   ['steer', 'running', ['steer', 'queue']],
   ['interrupt', 'running', ['interrupt', 'queue']],
   // DSH's composer sends plain Enter as `queue` for this one.

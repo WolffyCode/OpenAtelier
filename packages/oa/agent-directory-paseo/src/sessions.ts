@@ -7,7 +7,7 @@ import type {
   Carried, Delivery, InstanceId, Move, NativeFrame, NativeId, NativeRef, NativeSession, Reservation,
 } from '@openatelier/agent-contracts/host'
 import type {
-  Capability, ConfigChange, CreateInput, Destination, FailureCode, MessageId, Promotion, Reconciled, RewindInput, SendReceipt, SessionEntry,
+  Capability, ConfigChange, CreateInput, Destination, FailureCode, MessageId, Reconciled, RewindInput, SendReceipt, SessionEntry,
   SupplierId, TurnFailureCode,
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
@@ -471,13 +471,7 @@ export class PaseoSessions {
     if (foreign) {
       return Promise.reject(foreign)
     }
-    const { whenBusy, ...message } = input
-    if (whenBusy !== 'queue') {
-      return this.deliver(native, { ...message, ...(whenBusy === undefined ? {} : { whenBusy }) }, messageId, signal)
-    }
-    // A command about the goal would only come after the turn it is about if it waited.
-    const isAboutGoal = goalCommand(this.agent, textOf(input.prompt)) !== undefined
-    return isAboutGoal ? this.deliver(native, message, messageId, signal) : this.enqueue(native, message, messageId, signal)
+    return this.deliver(native, input, messageId, signal)
   }
 
   /** Has a message wait in the daemon's queue. The daemon keeps it from its answer on, and answers a retry the same. What the
@@ -489,7 +483,7 @@ export class PaseoSessions {
    * @param move Where the message takes the Session.
    * @returns The accepted receipt.
    */
-  private enqueue(native: NativeRef, input: Message, messageId: MessageId, signal: AbortSignal, move?: Move): Promise<SendReceipt> {
+  private enqueue(native: NativeRef, input: Message, messageId: MessageId, signal: AbortSignal, move: Move): Promise<SendReceipt> {
     return withLease(this.runtime, signal, guard => this.options.line.run(native.id, async () => {
       const found = (await guard.run(client => client.fetchAgent(native.id))).take()
       if (!found) {
@@ -497,7 +491,7 @@ export class PaseoSessions {
       }
       const { text, images, attachments } = outgoing(input.prompt, this.agent)
       const more = { ...(images.length === 0 ? {} : { images }), ...(attachments.length === 0 ? {} : { attachments }) }
-      const going = move === undefined ? undefined : await this.placeInQueue(guard, found.agent, move.to)
+      const going = await this.placeInQueue(guard, found.agent, move.to)
       this.options.handed.add(native.id, messageId)
       if (going === undefined) {
         try {
@@ -588,7 +582,7 @@ export class PaseoSessions {
   }
 
   private deliver(
-    native: NativeRef, input: Message & { readonly whenBusy?: Promotion }, messageId: MessageId, signal: AbortSignal, move?: Move,
+    native: NativeRef, input: Delivery, messageId: MessageId, signal: AbortSignal, move?: Move,
   ): Promise<SendReceipt> {
     // Decided before any await, so no other message to this agent can pass the checks below meanwhile.
     const held = this.claims.get(native.id)
