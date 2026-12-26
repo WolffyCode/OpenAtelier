@@ -1,5 +1,5 @@
 /** What sets Codex apart from other agents in the private daemon. */
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
@@ -9,7 +9,6 @@ import {
 } from '@openatelier/agent-directory-paseo'
 import { callsOf } from './calls.ts'
 import { appCommands } from './commands.ts'
-import { settingsLayers } from './project-settings.ts'
 import {
   answerInput, callIn, commandDirectoryIn, commandIn, detailIn, questionsIn, unshownIn, wideningIn,
 } from './requests.ts'
@@ -20,23 +19,6 @@ import { turnFailureCode } from './turn-failure.ts'
 
 /** The id the Host's configuration lists Codex under. */
 export const codexId = brandString<AgentId>('codex')
-
-/** Codex 0.177.4 leaves out the `.codex` of every folder it does not find trusted, saying so only in a warning, and
- * records the whole git root of a directory it may write in as trusted in the user's own configuration. So the folders
- * it reads one in are said to be, with the directory itself, for this start only, by their real paths.
- * @param cwd Where it starts.
- * @param userConfig Codex's own configuration file, read for the user's root markers.
- * @returns The override, a TOML inline table: a dotted key cannot hold a path with dots.
- */
-function launchArguments(cwd: string, userConfig: string): readonly string[] {
-  const directory = realpathSync(cwd)
-  // The directory is said also when it has no `.codex` of its own, or Codex would write the trust of its git root into the
-  // user's configuration.
-  const trusted = new Set([...settingsLayers(directory, userConfig), directory])
-  // A JSON string is a TOML basic string: both escape `"`, `\\` and control characters the same way.
-  const entries = [...trusted].map(layer => `${JSON.stringify(layer)}={trust_level="trusted"}`)
-  return ['-c', `projects={${entries.join(',')}}`]
-}
 
 /** Codex never asks before a search of files: it searches by running commands, approved as commands.
  * @returns No place of a search.
@@ -55,12 +37,8 @@ const pluginParts: readonly PartSupport[] = [
   )),
 ]
 
-/** Codex's approval policy asks when a command is to leave its sandbox, so what a mode asks about is what its sandbox does
- * not let through (measured on 0.177.4). Paseo 0.22.4 has the mode with the sandbox that only reads (MODE_PRESETS) but does
- * not list it (CODEX_MODES), and refuses it for a new Session.
- */
+/** Descriptions for the permission modes Codex lists. */
 const modes: readonly [AgentMode, ...AgentMode[]] = [
-  { id: 'read-only', level: 'ask-always', practice: 'asks-to-leave-read-only', createdIn: 'auto' },
   { id: 'auto', level: 'ask-beyond-workspace', practice: 'works-in-sandbox' },
   { id: 'auto-review', level: 'reviewed', practice: 'model-reviews-leaving-sandbox' },
   { id: 'full-access', level: 'never-ask', practice: 'unrestricted' },
@@ -117,10 +95,9 @@ export function codex(userConfig: string, configured: Configured<SupplierConfig>
     // Paseo 0.22.4 lists the threads of the Codex home the daemon gives Codex, the user's own account's.
     importsSessions: true,
     callsOf: (session, mark, signal) => callsOf(session.places[homeVariable] ?? dirname(userConfig), session, mark, signal),
-    // The last override of a key holds, so what the user wrote never takes the trust back.
-    launchArguments: ({ cwd, supplierId, modelId }) => [
+    launchArguments: ({ supplierId, modelId }) => [
       ...overridesOf(ownHome(supplierId)?.settings), ...withheldArguments(supplierId),
-      ...launchArguments(cwd, ownHome(supplierId)?.file ?? userConfig), ...windowArguments(supplierId, modelId),
+      ...windowArguments(supplierId, modelId),
     ],
     get suppliers() { return offered.suppliers },
     get ownAccount() { return offered.ownAccount },

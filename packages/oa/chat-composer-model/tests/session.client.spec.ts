@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest'
-import { Recall, resolveCli, type Cli } from '../src/catalog.ts'
+import { Recall, resolveCli, targetMode, type Cli } from '../src/catalog.ts'
 import { ComposerSession, type Facts, type Source } from '../src/session.ts'
 import { Surface } from '../src/surface.ts'
 import { contextOf } from '../src/projections.ts'
@@ -205,7 +205,7 @@ it.each(['draft', 'idle'] as const)('keeps the current mode across suppliers in 
   expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ supplierId: 'two', modeId: 'ask' }))
 })
 
-it('carries a user choice by level across CLIs even when the same mode id means more access', async () => {
+it('uses the target default even when the source has a different permission level', async () => {
   const { view, facts, configure, update } = setup()
   facts.phase = 'draft'
   facts.current = { ...initial, modeId: 'full' }
@@ -219,22 +219,15 @@ it('carries a user choice by level across CLIs even when the same mode id means 
   view.toggle('cli')
   view.pick('cli', 'other')
   view.pick('model', 'a')
-  expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ cliId: 'other', modeId: 'readonly' }))
+  expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ cliId: 'other', modeId: 'ask' }))
 })
 
-it('falls back only to a stricter level and blocks a switch with no safe choice', () => {
-  const { view, facts, update } = setup()
-  facts.current = { ...initial, modeId: 'edit' }
-  const edits = { ...cautious, id: 'edit', level: 'ask-beyond-workspace' } as const
-  facts.clis = [{ ...local, modes: [edits, full] }, { ...other, modes: [full], defaultModeId: 'full' }]
-  update()
-  view.toggle('cli')
-  view.pick('cli', 'other')
-  expect(view.getSnapshot().picker?.path.cliId).toBe('local')
-  facts.clis = [facts.clis[0]!, { ...other, modes: [full, cautious], defaultModeId: 'full' }]
-  update()
-  view.pick('cli', 'other')
-  expect(view.getSnapshot().picker?.path).toMatchObject({ cliId: 'other', modeId: 'ask' })
+it('uses the target default across CLIs and ignores missing preferences', () => {
+  const target = { ...other, modes: [full, cautious], defaultModeId: 'ask' }
+  expect(targetMode(target, 'missing')).toBe('ask')
+  expect(targetMode(target, 'full')).toBe('full')
+  expect(targetMode({ ...target, defaultModeId: 'gone' })).toBe('full')
+  expect(targetMode({ ...target, modes: [] })).toBeUndefined()
 })
 
 it('lets a conversation leave a connection that is gone for another of its CLI', () => {
@@ -319,8 +312,8 @@ it('recalls the latest valid provider per host and drops removed choices', () =>
   const { recall } = setup()
   recall.remember('host', { ...initial, supplierId: 'two', modelId: 'gone', strengthId: 'gone' })
   expect(recall.restore('host', local)).toMatchObject({ supplierId: 'two', modelId: 'b', strengthId: 'low' })
-  expect(recall.restore('second', local)).toEqual(initial)
-  expect(recall.restore('host', { ...local, suppliers: local.suppliers.slice(0, 1) })).toEqual(initial)
+  expect(recall.restore('second', local)).toEqual({ ...initial, modeId: local.modes[0]!.id })
+  expect(recall.restore('host', { ...local, suppliers: local.suppliers.slice(0, 1) })).toEqual({ ...initial, modeId: local.modes[0]!.id })
 })
 
 it('starts every new conversation on the connection set as the default, with its defaults', () => {

@@ -142,7 +142,11 @@ function claude() {
 
 function codex() {
   const home = process.env.CODEX_HOME ?? join(homedir(), '.codex')
-  if (args.includes('--version')) return console.log('codex-cli 0.177.4')
+  if (args.some(arg => arg.includes('trust_level'))) return refuse()
+  if (args.includes('--version')) {
+    if (process.env.STAND_IN_VERSION === 'broken') return console.log('codex-cli unknown')
+    return console.log(`codex-cli ${process.env.STAND_IN_VERSION ?? '0.177.4'}`)
+  }
   if (args[0] === 'login') return refuse()
   if (!args.includes('app-server')) process.exit(1)
   if (existsSync(join(home, 'broken'))) {

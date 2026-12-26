@@ -38,6 +38,11 @@ export function resolvePath(clis: readonly Cli[], choice: Choice | null) {
   return { cli, supplier, model }
 }
 
+/** Prefer an explicit target choice still offered, then the target default or its first mode. */
+export function targetMode(cli: Cli, preferred?: string): string | undefined {
+  return prefer(cli.modes, preferred, cli.defaultModeId) ?? cli.modes[0]?.id
+}
+
 function prefer(items: readonly Item[] | undefined, wanted?: string, fallback?: string) {
   return items?.find(item => item.id === wanted)?.id ?? items?.find(item => item.id === fallback)?.id
 }
@@ -85,7 +90,7 @@ export class Recall {
    * @param last - model and effort used there last, left out for the defaults.
    */
   private starting(cli: Cli, supplier: SupplierEntry, last?: Choice): Choice {
-    const modeId = prefer(cli.modes, cli.defaultModeId)
+    const modeId = targetMode(cli)
     const model = supplier.models.find(entry => entry.id === last?.modelId)
       ?? supplier.models.find(entry => entry.id === supplier.defaultModelId) ?? supplier.models[0]
     return withModel({

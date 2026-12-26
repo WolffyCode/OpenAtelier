@@ -25,7 +25,7 @@ import { type Launch, launchMetadata, launchOf, type PaseoLaunches } from './lau
 import { loadedProvider } from './loaded-provider.ts'
 import { marked } from './marks.ts'
 import { outgoing, textOf } from './message.ts'
-import { creationMode, defaultModeId, modeEntries, mostCautiousModeId, settled, startingIn, startingMode } from './modes.ts'
+import { defaultModeId, modeEntries, mostCautiousModeId, settled, startingIn, startingMode } from './modes.ts'
 import { checkChange, type PaseoOptions } from './options.ts'
 import { chosenIn, chosenModeId, planningOption } from './planning.ts'
 import { newestFailure, systemErrorPrefix } from './rows.ts'
@@ -383,10 +383,9 @@ export class PaseoSessions {
       const providerOptions = Object.fromEntries(switched.map(({ configId, value }) => [configId, value]))
       const text = origin && await textOfSession(guard, origin, this.instance)
       const workspaceId = await this.workspaceOf(guard, input.cwd)
-      const starting = isPlannedFirst && planningModeId !== undefined
-        ? { modeId: planningModeId, metadata: {} } : creationMode(this.agent, options.modeId)
+      const modeId = isPlannedFirst && planningModeId !== undefined ? planningModeId : options.modeId
       const metadata = {
-        ...starting.metadata, ...chosenIn(this.agent, options.modeId),
+        ...chosenIn(this.agent, options.modeId),
         [sessionMetadataKey]: proposedId, ...supplierMetadata(this.agent, supplier),
         ...launchMetadata({ ...resources.carried, ...ownChoices(input, supplier?.id ?? officialSupplier) }),
         ...(origin ? { [originKey]: true } : {}),
@@ -396,7 +395,7 @@ export class PaseoSessions {
         await earlier.keep(proposedId, text)
       }
       const write = (client: Client) => client.createAgent({
-        provider, cwd: input.cwd, workspaceId, ...options, modeId: starting.modeId, ...(switched.length > 0 ? { providerOptions } : {}),
+        provider, cwd: input.cwd, workspaceId, ...options, modeId, ...(switched.length > 0 ? { providerOptions } : {}),
         // The same reservation always uses the same key, so a retry returns the same agent.
         idempotencyKey: `oa-create:${proposedId}`, metadata,
       })
@@ -406,7 +405,7 @@ export class PaseoSessions {
       } catch (error) {
         throw delivered(error)
       }
-      return this.inOwnMode(guard, created)
+      return created
     }, ({ outcome }) => {
       if ('error' in outcome) {
         throw translate(outcome.error)
@@ -1165,8 +1164,9 @@ function creationOptions(
     throw new ProviderFailure('offline', 'The agent is not ready for this directory')
   }
   const { supplier, modelId: model, strengthId } = chosenModel(agent, snapshot, input)
-  const modeId = input.modeId ?? defaultModeId(agent)
-  if (!modeEntries(agent, snapshot.modes ?? []).some(mode => mode.id === modeId)) {
+  const modes = modeEntries(agent, snapshot.modes ?? [])
+  const modeId = input.modeId ?? defaultModeId(modes, snapshot.defaultModeId)
+  if (modeId === undefined || !modes.some(mode => mode.id === modeId)) {
     throw new ProviderFailure('invalid', 'No selected or default mode is offered for this directory')
   }
   if (input.directories?.length && !agent.takesDirectories) {

@@ -1,4 +1,4 @@
-/** The levels of an agent's modes, and a Session in a mode the daemon does not take for a new one. */
+/** Provider ordering, creation and recovery of an imported session. */
 import assert from 'node:assert/strict'
 import { test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -18,7 +18,7 @@ const { signal } = new AbortController()
 const careful: PaseoAgent = {
   ...scripted, importsSessions: true,
   modes: [
-    { id: 'careful', level: 'ask-always', practice: 'asks-to-leave-read-only', createdIn: 'fast' },
+    { id: 'careful', level: 'ask-always', practice: 'asks-to-leave-read-only' },
     { id: 'fast', level: 'ask-beyond-workspace', practice: 'works-in-sandbox' },
     { id: 'judged', level: 'reviewed', practice: 'model-reviews' },
     { id: 'root', level: 'never-ask', practice: 'unrestricted' },
@@ -42,37 +42,30 @@ function setup() {
 
 const claims = (frame: NativeFrame) => (frame.kind === 'baseline' ? frame.entries.map(({ claimedId, modeId }) => [claimedId, modeId]) : [])
 
-test('modes come in the order of their levels, one the daemon does not list among them, and unknown ones last as unattended', () => {
+test('listed modes retain their order without synthesizing the absent mode', () => {
   const entries = modeEntries(careful, listed)
   assert.deepEqual(entries.map(({ id, standing, unattended }) => [id, standing?.level, unattended]), [
-    ['careful', 'ask-always', false], ['fast', 'ask-beyond-workspace', false], ['judged', 'reviewed', true], ['root', 'never-ask', true],
-    ['new', undefined, true],
+    ['root', 'never-ask', true], ['new', undefined, true], ['judged', 'reviewed', true], ['fast', 'ask-beyond-workspace', false],
   ])
-  // Without the mode it is created in, and while the daemon lists nothing, it cannot be had.
   assert.deepEqual(modeEntries(careful, [{ id: 'root', label: 'Root' }]).map(({ id }) => id), ['root'])
   assert.deepEqual(modeEntries(careful, []), [])
 })
 
-test('a new Session starts in the mode that asks for nothing unless the user chose one, and in the most cautious without such a mode', async () => {
-  const { create, calls } = setup()
-  assert.equal((await create()).modeId, 'root')
-  assert.deepEqual([calls.createAgent.mock.calls[0]![0].modeId, calls.setAgentMode.mock.calls], ['root', []])
-  const [first, ...others] = careful.modes
-  assert.equal(defaultModeId({ ...careful, modes: [first, ...others.filter(({ id }) => id !== 'root')] }), 'careful')
+test('a new Session follows the provider default even with full access listed first', async () => {
+  const { create, calls, state } = setup()
+  state.entries = [providerSnapshot({ modes: listed, defaultModeId: 'judged' })]
+  assert.equal((await create()).modeId, 'judged')
+  assert.deepEqual([calls.createAgent.mock.calls[0]![0].modeId, calls.setAgentMode.mock.calls], ['judged', []])
+  const modes = modeEntries(careful, listed)
+  assert.equal(defaultModeId(modes, 'missing'), 'root')
+  assert.equal(defaultModeId([], 'root'), undefined)
 })
 
-test('a Session is created in the mode the daemon takes and offered only once it is in its own', async () => {
-  const { create, calls, state } = setup()
-  const seen: unknown[] = []
-  calls.setAgentMode.mockImplementationOnce(async (agentId, modeId) => {
-    const agent = state.agents.find(({ id }) => id === agentId)!
-    seen.push([agent.currentModeId, agent.metadata?.['oa.startingMode']])
-    agent.currentModeId = modeId
-  })
-  const session = await create({ modeId: 'careful' })
-  assert.deepEqual(seen, [['fast', 'careful']])
-  assert.deepEqual([session.claimedId, session.modeId, state.agents[0]!.metadata?.['oa.startingMode']], ['oa-1', 'careful', undefined])
-  assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
+test('a missing mode is rejected before any launch', async () => {
+  const { create, calls } = setup()
+  await assert.rejects(create({ modeId: 'careful' }), failsWith('invalid'))
+  assert.equal(calls.createAgent.mock.calls.length, 0)
+  assert.equal(calls.setAgentMode.mock.calls.length, 0)
 })
 
 test('a mode the daemon takes for a new Session is not set twice', async () => {
@@ -81,29 +74,12 @@ test('a mode the daemon takes for a new Session is not set twice', async () => {
   assert.deepEqual([calls.createAgent.mock.calls[0]![0].modeId, calls.setAgentMode.mock.calls], ['judged', []])
 })
 
-test('one that does not get into its mode is removed and the creation fails', async () => {
+test('a listed mode goes to creation unchanged', async () => {
   const { create, calls, state } = setup()
-  calls.setAgentMode.mockRejectedValueOnce(new Error('Invalid mode'))
-  await assert.rejects(create({ modeId: 'careful' }), failsWith('unsupported'))
-  // The daemon says it did, and it is still in another mode.
-  calls.setAgentMode.mockImplementationOnce(async () => {})
-  state.creations.clear()
-  await assert.rejects(create({ modeId: 'careful' }), failsWith('unsupported'))
-  assert.deepEqual([state.agents, calls.deleteAgent.mock.calls.length], [[], 2])
-})
-
-test('one that can neither be set nor removed is not offered, and set with the next connection', async () => {
-  const { create, calls, state, provider, leases } = setup()
-  const gone = new Error('socket closed')
-  calls.setAgentMode.mockRejectedValueOnce(gone)
-  calls.deleteAgent.mockRejectedValueOnce(gone)
-  await assert.rejects(create({ modeId: 'careful' }), failsWith('unknown-result'))
-  leases.at(-1)!.lost.abort()
-  calls.setAgentMode.mockClear()
-  const stream = provider.sessions(signal)[Symbol.asyncIterator]()
-  assert.deepEqual(claims(await next(stream)), [[undefined, 'fast']])
-  await vi.waitFor(() => { assert.equal(state.agents[0]!.metadata?.['oa.startingMode'], undefined) })
-  assert.deepEqual([calls.setAgentMode.mock.calls, state.agents[0]!.currentModeId], [[['agent-1', 'careful']], 'careful'])
+  state.entries = [providerSnapshot({ modes: [...listed, { id: 'careful', label: 'Careful' }] })]
+  await create({ modeId: 'careful' })
+  assert.equal(calls.createAgent.mock.calls[0]![0].modeId, 'careful')
+  assert.equal(calls.setAgentMode.mock.calls.length, 0)
 })
 
 test('one left over is set to its mode once, also when its reader leaves meanwhile', async () => {

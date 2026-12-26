@@ -1,5 +1,5 @@
 /** Per-surface browsing, separate from the Session's choice. */
-import { resolvePath, usable, withModel, type Cli, type Recall } from './catalog.ts'
+import { resolvePath, targetMode, usable, withModel, type Cli, type Recall } from './catalog.ts'
 import type { Choice, Column, HandoverNote, Item, Key, Mode, Picker, Row } from './types.ts'
 
 const COLUMNS: readonly Column[] = ['cli', 'supplier', 'model', 'strength']
@@ -128,7 +128,7 @@ export function pickerOf(cursor: Cursor, facts: Browse): Picker {
  * Resolve permission from the conversation, including when a picker outlives a mode change.
  * @param choice - model route selected in the picker.
  * @param facts - latest conversation and catalog.
- * @returns a route with the same or stricter permission, or null if it cannot be represented.
+ * @returns the current mode on the same CLI or a mode from the target CLI.
  */
 export function permittedRoute(choice: Choice, facts: Browse): Choice | null {
   const { current } = facts
@@ -137,20 +137,11 @@ export function permittedRoute(choice: Choice, facts: Browse): Choice | null {
   if (current.cliId === choice.cliId) {
     return current.modeId === undefined ? route : { ...route, modeId: current.modeId }
   }
-  const source = resolvePath(facts.clis, current).cli
   const target = resolvePath(facts.clis, choice).cli
   if (!target) return null
-  if (!target.modes.length && !target.defaultModeId && current.modeId === undefined) return route
-  if (facts.draft && !facts.modeChosen && (current.modeId === undefined || current.modeId === source?.defaultModeId)) {
-    const defaultMode = target.modes.find(mode => mode.id === target.defaultModeId)
-    return defaultMode ? { ...route, modeId: defaultMode.id } : route
-  }
-  const level = source?.modes.find(mode => mode.id === current.modeId)?.level ?? 'ask-always'
-  for (const allowed of levels.slice(0, levels.indexOf(level) + 1).reverse()) {
-    const mode = target.modes.find(entry => entry.level === allowed)
-    if (mode) return { ...route, modeId: mode.id }
-  }
-  return null
+  const modeId = targetMode(target, choice.modeId)
+  if (modeId !== undefined) return { ...route, modeId }
+  return current.modeId === undefined && !target.defaultModeId ? route : null
 }
 
 function pathThrough(cursor: Cursor, column: Column, id: string, facts: Browse) {

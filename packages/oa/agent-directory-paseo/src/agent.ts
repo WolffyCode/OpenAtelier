@@ -119,11 +119,6 @@ export interface OwnModel {
 /** A mode of an agent whose level is known. */
 export interface AgentMode extends NonNullable<ModeEntry['standing']> {
   readonly id: string
-  /**
-   * Set for a mode the daemon takes for a Session that is there but neither lists nor takes for a new one. The Session is
-   * created in this other mode and set to its own before anything can be sent to it.
-   */
-  readonly createdIn?: string
 }
 
 /** One agent that runs in the private daemon. */
@@ -140,12 +135,7 @@ export interface PaseoAgent {
   readonly newestModelIds?: readonly string[]
   /** Name of the connection that uses the agent's own sign-in and settings. */
   readonly label: string
-  /**
-   * The mode of each level it has, by the daemon's ids, the most cautious first. A new Session starts in the
-   * one that asks for nothing, or in the first without one, unless the user chooses another, whatever the daemon's own
-   * default is. A mode of the daemon that is not among them, such as one a later release adds, is taken for one that may
-   * act without asking.
-   */
+  /** Permission descriptions and their relative levels. The provider snapshot determines order and default. */
   readonly modes: readonly [AgentMode, ...AgentMode[]]
   /** The mode in which it plans first, for an agent without a switch for it. It is offered as that switch (planning.ts). */
   readonly planningModeId?: string
