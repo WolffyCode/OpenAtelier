@@ -8,6 +8,7 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1227-fork-home | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 嵌入空白页的滚动容器和问候语都在插件输入区外，由页面先收留白、矮时隐藏问候语，溢出从输入区开始显示 |
 | 1227-D122 | `packages/api/session-controller/src/client/sessions/sources.ts` | 会话来源原来只能回答命令和归档，增加可选文件上传，空白草稿沿用命令归属。 |
 | 1227-D122 | `packages/client/ui-conversation/tests/service-orchestration.client.spec.ts` | 测试替身明确返回无文件上传能力。 |
 | 1227-D122 | `packages/api/session-controller/src/client/sessions/service.ts` | 让输入框向会话来源查询上传能力。 |
