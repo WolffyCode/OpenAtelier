@@ -11,7 +11,10 @@ import type { MessageImageLabels } from '../MessageImage.tsx'
  * @returns translated lightbox labels.
  */
 export function lightboxLabels(t: TranslateNS<'conversation'>): ImageLightboxLabels {
-  return { dialog: t('image.preview'), close: t('image.closePreview') }
+  return {
+    zoom: { in: t('image.zoomIn'), out: t('image.zoomOut'), reset: t('image.resetZoom') },
+    dialog: t('image.preview'), close: t('image.closePreview'),
+  }
 }
 
 /**

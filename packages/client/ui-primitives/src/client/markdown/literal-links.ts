@@ -6,6 +6,30 @@ export type LiteralLink =
   | { readonly start: number; readonly end: number; readonly kind: 'url'; readonly href: string }
   | { readonly start: number; readonly end: number; readonly kind: 'file'; readonly path: string; readonly line?: number }
 
+const PROSE_NAME
+  = /(?<![\p{L}\p{N}_.@%+:/\\-])(?:[\p{L}\p{N}_@%+.-]+[/\\])*[\p{L}\p{N}_@%+.-]+(?:[:][1-9]\d*(?::\d+)?)?(?![\p{L}\p{N}_@%+:/\\-])/gu
+const EXTENSIONS = new Set([
+  'astro', 'bash', 'c', 'cc', 'cjs', 'cpp', 'cs', 'css', 'csv', 'cts', 'cxx', 'env', 'fish', 'go', 'gql', 'gradle', 'graphql',
+  'h', 'hpp', 'htm', 'html', 'ini', 'java', 'js', 'json', 'jsonc', 'jsx', 'kt', 'kts', 'less', 'lock', 'lua', 'md', 'mdx',
+  'mjs', 'mts', 'php', 'proto', 'py', 'rb', 'rs', 'sass', 'scss', 'sh', 'sql', 'svelte', 'swift', 'toml', 'ts', 'tsx',
+  'txt', 'vue', 'xml', 'yaml', 'yml', 'zsh',
+])
+
+function proseFiles(word: string, at: number): LiteralLink[] {
+  if (word.includes('://') || word.includes('?') || word.includes('@')) return []
+  return [...word.matchAll(PROSE_NAME)].flatMap((match): LiteralLink[] => {
+    const token = match[0].replace(/\.+$/u, '')
+    const [path = '', digits] = token.split(':')
+    const line = digits === undefined ? undefined : Number(digits)
+    const segments = path.split(/[/\\]/u)
+    const extension = /\.([a-z]+)$/iu.exec(path)?.[1]?.toLowerCase()
+    if (!/[a-z]/iu.test(path) || segments.includes('..') || (line !== undefined && !Number.isSafeInteger(line))) return []
+    if (!EXTENSIONS.has(extension ?? '') && segments.length < 3 && !(line && segments.length > 1)) return []
+    const start = at + match.index
+    return [{ kind: 'file', start, end: start + token.length, path, ...line === undefined ? {} : { line } }]
+  })
+}
+
 const OPENING = '("\'`\\[（「“，：'
 const URL_LITERAL = /https?:\/\/[^\s<>"'`，。；、）」”]+/giu
 // A development server named by loopback name or IPv4 address and port; the scheme it leaves out is HTTP.
@@ -53,10 +77,11 @@ function fileLinks(word: string, at: number, isContinuation: boolean): LiteralLi
  * Find what a line of text names. Only a complete name is a link: the rest of a path broken by a space, which would
  * name another file, is left alone, and so is everything after it that may still belong to it.
  * @param text - literal text.
+ * @param prose - include unquoted paths for an owner that checks file existence.
  * @returns the links in order, without overlaps.
  */
-export function literalLinks(text: string): readonly LiteralLink[] {
-  if (!text.includes(':')) return []
+export function literalLinks(text: string, prose = false): readonly LiteralLink[] {
+  if (!prose && !text.includes(':')) return []
   const links: LiteralLink[] = []
   // What an earlier word left open: `next` for one that may go on in the next word, `rest` for a rooted or quoted one.
   let open: 'next' | 'rest' | undefined
@@ -67,6 +92,7 @@ export function literalLinks(text: string): readonly LiteralLink[] {
     end = match.index + word.length
     const servers = word.includes('://') ? urlLinks(word, match.index, URL_LITERAL, '') : urlLinks(word, match.index, SERVER, 'http://')
     if (servers.length > 0) links.push(...servers)
+    else if (prose) links.push(...proseFiles(word, match.index))
     else if (!word.includes('://')) links.push(...fileLinks(word, match.index, open !== undefined))
     const isRooted = /^["'`([]*(?:\.{0,2}[/\\]|~\/|[a-z]:[/\\])[^/\\]/iu.test(word)
     const isQuoteOpened = /^[([]*(["'`])(?!.*\1)/u.test(word)

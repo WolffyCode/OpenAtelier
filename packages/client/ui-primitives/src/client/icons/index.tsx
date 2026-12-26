@@ -764,3 +764,15 @@ export const IconChartPieOutlineRegular = productIcon('chart-pie-outline', 'regu
 
 /** Pie with a quarter open, using the medium product stroke. */
 export const IconChartPieOutlineMedium = productIcon('chart-pie-outline', 'medium')
+
+/** Zoom in using the shared search contour. */
+export const IconZoomInOutlineRegular = productIcon('zoom-in-outline', 'regular')
+
+/** Zoom in using the shared search contour. */
+export const IconZoomInOutlineMedium = productIcon('zoom-in-outline', 'medium')
+
+/** Zoom out using the shared search contour. */
+export const IconZoomOutOutlineRegular = productIcon('zoom-out-outline', 'regular')
+
+/** Zoom out using the shared search contour. */
+export const IconZoomOutOutlineMedium = productIcon('zoom-out-outline', 'medium')
