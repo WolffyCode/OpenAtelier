@@ -36,6 +36,8 @@ export interface AgentNotice {
   readonly move?: MoveTold
   /** It came to nothing, so there is nothing to show any more. */
   readonly isGone?: true
+  /** From now on it stands where this is told, and no longer where it was told first. */
+  readonly isPlacedHere?: true
   /** The conversation it is about, which it leads to. */
   readonly opens?: SessionId
 }
@@ -78,7 +80,8 @@ export const noticeDefinition: ConversationNodeDefinition<AgentNotice & { readon
   },
   update: (context, { event }) => {
     const notice = noticeOf(event)
-    return notice === undefined ? context.state : { ...notice, seq: context.state.seq }
+    if (notice === undefined) return context.state
+    return { ...notice, seq: notice.isPlacedHere === true ? event.seq : context.state.seq }
   },
   buildViewNode: (context) => {
     if (context.state === undefined || context.state.isGone === true) return null

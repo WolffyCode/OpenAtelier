@@ -359,6 +359,23 @@ it('tells a command and its answer once each, and a remark of the agent where it
   expect(conversation.upsert(notice)).toEqual([])
 })
 
+it('keeps a remark below what was said before it, also when that was not finished yet', () => {
+  const remark = () => update('remark', { sessionUpdate: 'notice', severity: 'warning', title: 'Nearly used up' })
+  /** What stands in the conversation once every reply is finished, from top to bottom. */
+  const places = (told: readonly { type: string; data: unknown }[]) => told.flatMap(({ type, data }) => {
+    if (type === 'assistant/message') return ['reply']
+    return type === 'oa-agent/notice-change' && (data as { isPlacedHere?: true }).isPlacedHere === true ? ['remark'] : []
+  })
+  const { events } = transcript().open(page([user('go'), text('before'), remark(), text('after', 'after')]))
+  expect(places(events)).toEqual(['reply', 'remark', 'reply'])
+  // The reply goes on after it, and takes it along only once finished.
+  const running = transcript()
+  running.open(page([user('go'), text('bef'), remark()], 'turn'))
+  expect(running.upsert(text('before'))).toMatchObject([{ type: 'assistant-stream' }])
+  const next = (running.upsert(text('after', 'after')) ?? []).flatMap(frame => frame.type === 'event' ? [frame.event] : [])
+  expect(places(next)).toEqual(['reply', 'remark'])
+})
+
 it('shows what came with a message: images as images, files as the composer names them, an excerpt below its source', () => {
   const link = (uri: string, name: string, mimeType?: string) => ({ type: 'resource_link' as const, uri, name, ...mimeType === undefined ? {} : { mimeType } })
   const sent = update('sent', {

@@ -300,6 +300,12 @@ export class Conversation {
         : { status: 'failed', outcome: 'denied', error: 'The user refused' })
       await this.write(`${id}-after`, 'agent_message_chunk', isAllowed ? 'The note is written: **canvas**.' : refusal)
     },
+    // The CLI remarks something between two parts of the answer.
+    remark: async (id) => {
+      await this.write(`${id}-before`, 'agent_message_chunk', 'I looked at the cache.')
+      this.put(`${id}-notice`, { kind: 'update', update: { sessionUpdate: 'notice', severity: 'warning', title: 'The usage limit is close' } })
+      await this.write(`${id}-after`, 'agent_message_chunk', 'It expires too early.')
+    },
     // One row of every way a tool can end, and the rows between them that are not tools.
     links: async (id) => {
       const folder = mkdtempSync(join(this.cwd, 'linked-'))
