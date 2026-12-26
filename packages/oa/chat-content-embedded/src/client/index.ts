@@ -88,7 +88,8 @@ export function apply(ctx: Context): void {
   }, EmbeddedBody)), 'embedded: content')
   ctx.effect(() => ctx.slots.inject('oa.chat.embedded.panel', () => ctx.slots.register({
     name: 'oa.chat.embedded.panel', inject: () => ({
-      composers, translate, openReference: sessions.openReference.bind(sessions), home: ctx.remote.$host.home,
+      composers, translate, forge: ctx.agentSessions.forge,
+      openReference: sessions.openReference.bind(sessions), home: ctx.remote.$host.home,
     }),
   }, ConversationPanel)), 'embedded: panel')
   ctx.effect(() => ctx.slots.inject('conversation.composer.bar.view', () => ctx.slots.register({

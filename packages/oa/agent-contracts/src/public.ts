@@ -460,8 +460,19 @@ export interface AccountLimit {
  */
 export interface LimitsQuery extends CatalogQuery { readonly agentId: AgentId; readonly supplierId?: SupplierId }
 
+/** A repository reference selected in the composer. */
+export type ForgeBlock = Exclude<NativeAttachment, UploadedFileBlock>
+
+/** One search in the current repository. */
+export interface ForgeSearch {
+  readonly items: readonly ForgeBlock[]
+  readonly problem?: 'unsupported' | 'cli_missing' | 'unauthenticated' | 'no_remote' | 'error'
+}
+
 /** Discover agents and explicitly request a fresh probe. */
 export interface AgentCatalog {
+  /** Search the issues and change requests in the selected repository. */
+  searchForge(query: CommandsQuery, text: string, signal: AbortSignal): Promise<ForgeSearch>
   /** Upload a browser file before the conversation starts or receives its next prompt. */
   upload(query: CommandsQuery, file: { fileName: string; mimeType: string; data: string }, signal: AbortSignal): Promise<UploadedFileBlock>
   list(query: ListQuery, signal: AbortSignal): Promise<readonly AgentEntry[]>

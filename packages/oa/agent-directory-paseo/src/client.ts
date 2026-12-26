@@ -140,6 +140,7 @@ export type UsageReport = Pick<Result<'listUsageReports'>['reports'][number], 'r
 /** Calls this provider makes. The official client satisfies it structurally. */
 export interface PaseoClient {
   /** Sends bytes to the private upload store. */
+  searchForge?: Official['searchForge']
   uploadFile?: Official['uploadFile']
   getDaemonConfig: import('./profiles.ts').ProfileClient['getDaemonConfig']
   applyAgentConfig: Official['applyAgentConfig']

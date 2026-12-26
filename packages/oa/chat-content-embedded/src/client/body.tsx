@@ -34,6 +34,7 @@ export interface EmbeddedPanel {
 
 /** What the panel's registration hands it: the plugin's composer models. */
 export interface EmbeddedPanelInjected {
+  forge: ComposerHost['forge']
   openReference: (info: ChatContentInfo, ref: string) => void
   translate: React.ContextType<typeof ComposerLanguage>
   home?: string | undefined
@@ -66,8 +67,8 @@ export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> 
   // Around the whole content, so the composer view DSH renders deep inside its slots finds this card.
   const composerHost = useMemo<ComposerHost>(() => ({
     openReference: (ref) => { props.openReference(info, ref) },
-    composers, binding, instance: id, renderFactorySlot, home: props.home, directoryGiven, directoryRegistered,
-  }), [composers, binding, id, renderFactorySlot, props.home, directoryGiven, directoryRegistered, props.openReference, info])
+    composers, forge: props.forge, binding, instance: id, renderFactorySlot, home: props.home, directoryGiven, directoryRegistered,
+  }), [composers, binding, id, renderFactorySlot, props.home, directoryGiven, directoryRegistered, props.openReference, props.forge, info])
   return (
     <ComposerLanguage.Provider value={props.translate}>
       <ComposerHostContext.Provider value={composerHost}>

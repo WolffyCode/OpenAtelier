@@ -54,7 +54,7 @@ export interface TranscriptContext {
   readonly model: { readonly provider: string; readonly model: string }
   /** The prompt request a message was sent with, so the composer's own echo of it goes when the row arrives. */
   /** Attachments returned by the uploader while this page is open. */
-  filesOf?(message: MessageId): readonly import('@openatelier/agent-contracts').UploadedFileBlock[] | undefined
+  filesOf?(message: MessageId): readonly import('@openatelier/agent-contracts').NativeAttachment[] | undefined
   requestOf(message: MessageId): SessionRequestId | undefined
   now(): number
   /** Whether the conversation is a subagent's: what it is asked comes from the one it works for. */
@@ -404,7 +404,7 @@ export class RowTranscript {
 
   private applyMessage(row: Row, prompt: readonly PromptBlock[], messageId: MessageId, sender?: Sender): boolean {
     const files = this.context.filesOf?.(messageId)
-    const content = messageContent(files === undefined || prompt.some(block => block.type === 'uploaded_file') ? prompt : [...prompt, ...files])
+    const content = messageContent(files === undefined || prompt.some(block => block.type === 'uploaded_file' || block.type === 'forge_issue' || block.type === 'forge_change_request') ? prompt : [...prompt, ...files])
     const rpcId = this.context.requestOf(messageId)
     const own = rpcId === undefined ? { kind: 'user' as const } : { kind: 'user' as const, rpcId }
     const ordinary = this.context.isTask === true ? TASK_SOURCE : own

@@ -17,6 +17,7 @@ import { type DeliveryClaims, PaseoSessions } from './sessions.ts'
 import { PaseoTasks } from './tasks.ts'
 import { PaseoTimeline, type TimelineLimits } from './timeline.ts'
 import { ownProviderOf } from './suppliers.ts'
+import { searchForge } from './forge.ts'
 import { upload } from './upload.ts'
 import { ProviderFailure } from './failure.ts'
 import { valueOf, withLease } from './leases.ts'
@@ -110,6 +111,9 @@ export function agentProvider(
     },
     catalog: (query, signal) => catalog.follow(query, signal),
     refresh: (query, signal) => catalog.refresh(query, signal),
+    searchForge: (cwd, text, signal) => withLease(runtime, signal, async guard => (
+      (await guard.run(client => searchForge(client, cwd, text))).take()
+    ), ({ outcome }) => valueOf(outcome)),
     upload: (file, signal) => withLease(runtime, signal, async (guard) => {
       const result = await guard.run((client) => {
         if (!client.uploadFile) throw new ProviderFailure('unsupported', 'No file upload service')

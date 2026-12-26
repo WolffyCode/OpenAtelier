@@ -4,7 +4,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { UploadedFileBlock } from '@openatelier/agent-contracts'
+import type { NativeAttachment } from '@openatelier/agent-contracts'
 import { bytesToBase64, randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { RemoteStreamCarrierError } from '@deepseek-ai/dsh-api-gateway/client'
 import type { ImageMediaType } from '@deepseek-ai/dsh-attachment/types'
@@ -21,6 +21,7 @@ import type {
   AgentEntry, AgentId, AgentInputs, Capability, CommandsQuery, ConfigOption, Destination, HostId, ItemId, MessageId, Pending,
   QueuedMessage, Row, Seat, SessionEntry, SessionRef, Task, TurnUsage,
 } from '@openatelier/agent-contracts/public'
+import type { AgentSessionsService } from './service.ts'
 import { toOaSessionId, toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { AgentCommands, type Speaker } from './directory/commands.ts'
 import { AgentDeliveries, type Arrived } from './directory/deliveries.ts'
@@ -130,8 +131,8 @@ export class AgentSessions implements SessionSource {
   private readonly told = new Map<SessionId, ToldRow>()
   private mark = Date.now()
   /** Requests by the message they became, kept until the row that carries the message was told. */
-  private readonly uploads = new Map<string, UploadedFileBlock>()
-  private readonly sentFiles = new Map<MessageId, readonly UploadedFileBlock[]>()
+  private readonly receipts = new Map<string, NativeAttachment>()
+  private readonly sentFiles = new Map<MessageId, readonly NativeAttachment[]>()
   private readonly requests = new Map<MessageId, SessionRequestId>()
   /** Sends whose receipt has not come yet; rows wait for it, so a message never shows without its request. */
   private readonly sending = new Map<SessionId, Promise<unknown>>()
@@ -373,12 +374,39 @@ export class AgentSessions implements SessionSource {
     },
   }
 
-  private keepFile(file: UploadedFileBlock): Parameters<Context['conversation']['restoreFile']>[0] {
-    this.uploads.set(file.id, file)
+  readonly forge: AgentSessionsService['forge'] = {
+    search: async (id, text, signal) => {
+      const query = this.queryOf(id)
+      if (!query) return { items: [], problem: 'no_remote' }
+      const result = await this.ctx.remote.oaAgentCatalog.searchForge(query, text, signal)
+      if (result.ok) return result.value
+      return { items: [], problem: String(result.error.code) === 'oa/unsupported' ? 'unsupported' : 'error' }
+    },
+    attach: (id, block, label) => {
+      const binding = this.ctx.sessions.binding(id)
+      if (!binding) return false
+      const { conversation } = this.ctx
+      const receipt = this.keepFile(block, label)
+      const draft = conversation.restoreFile(receipt)
+      if (conversation.takeAttachments(binding, [draft])) return true
+      this.receipts.delete(receipt.receiptId)
+      return false
+    },
+    lookup: (id) => {
+      const block = this.receipts.get(id)
+      return block?.type === 'uploaded_file' ? undefined : block
+    },
+  }
+
+  private keepFile(file: NativeAttachment, label?: string): Parameters<Context['conversation']['restoreFile']>[0] {
+    const id = file.type === 'uploaded_file' ? file.id : randomUUID()
+    const name = file.type === 'uploaded_file' ? file.fileName : label ?? file.title
+    const bytes = file.type === 'uploaded_file' ? file.size : 0
+    this.receipts.set(id, file)
     type Receipt = Parameters<Context['conversation']['restoreFile']>[0]
     return {
-      receiptId: brandString<Receipt['receiptId']>(file.id),
-      file: { attachmentId: brandString<Receipt['file']['attachmentId']>(file.id), name: file.fileName, bytes: file.size },
+      receiptId: brandString<Receipt['receiptId']>(id),
+      file: { attachmentId: brandString<Receipt['file']['attachmentId']>(id), name, bytes },
     }
   }
 
@@ -404,10 +432,10 @@ export class AgentSessions implements SessionSource {
       const text = content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
       const inline = content.flatMap(part => part.type === 'image' ? [{ type: part.type, data: part.data, mimeType: part.mediaType }] : [])
       const entry = this.entries.getSnapshot().get(sessionId)
-      const files: UploadedFileBlock[] = []
+      const files: NativeAttachment[] = []
       for (const part of content) {
         if (part.type !== 'file') continue
-        const file = this.uploads.get(part.receiptId)
+        const file = this.receipts.get(part.receiptId)
         if (!file) return { ok: false, error: new RemoteError('session/source-refused', this.translate('start.fileUnavailable'), {}) }
         files.push(file)
       }

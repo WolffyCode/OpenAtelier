@@ -442,6 +442,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         continuations.openBlank = open
         return () => { if (continuations.openBlank === open) continuations.openBlank = undefined }
       },
+      forge: sessions.forge,
       importable: () => continuations.importable(), takeOver: found => continuations.takeOver(found),
       onCommand: (action, run) => sessions.commands.register(action, run),
       async stopCommand(session, taskId) {

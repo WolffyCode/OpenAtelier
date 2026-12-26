@@ -4,7 +4,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   AccountLimit, AgentCatalog, AgentEntry, Answer, CatalogFrame, CatalogQuery, Command, CommandsQuery, ConfigChange,
-  ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, EarlierPage, ForkRequest, ForkSnapshot, ImageBlock,
+  ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, EarlierPage, ForgeSearch, ForkRequest, ForkSnapshot, ImageBlock,
   ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, ItemId, LimitsQuery, OperationId,
   ListQuery, MessageId, OptionsQuery, ProfileBook, ProfileRef, ProfileRequest, Promotion, QueuedMessage,
   HostId, Reconciled, RequestId, Responded, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
@@ -56,6 +56,13 @@ export class Catalog extends TypertRemoteService implements AgentCatalog {
   async refresh(query: CatalogQuery, signal: AbortSignal): Promise<void> {
     this.host.checkQuery(query)
     await this.host.refresh(query, signal)
+  }
+
+  @Remote
+  async searchForge(query: CommandsQuery, text: string, signal: AbortSignal): Promise<ForgeSearch> {
+    const { cwd } = query
+    if (!cwd) return { items: [], problem: 'no_remote' }
+    return this.host.ask(query, 'searchForge', signal, (provider, scope) => provider.searchForge?.(cwd, text, scope))
   }
 
   @Remote
