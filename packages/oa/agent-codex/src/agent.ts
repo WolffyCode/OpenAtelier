@@ -11,7 +11,7 @@ import { callsOf } from './calls.ts'
 import { appCommands } from './commands.ts'
 import { mayRunWithoutSignIn, settingsLayers } from './project-settings.ts'
 import {
-  answerInput, callIn, commandDirectoryIn, commandIn, detailIn, lastingIn, modesAfter, questionsIn, unshownIn, wideningIn,
+  answerInput, callIn, commandDirectoryIn, commandIn, detailIn, questionsIn, unshownIn, wideningIn,
 } from './requests.ts'
 import { homeVariable, keyVariable } from './settings-file.ts'
 import { overridesOf, withheldIn } from './settings.ts'
@@ -113,12 +113,6 @@ export function codex(userConfig: string, configured: Configured<SupplierConfig>
     modes,
     // Planning is a switch of its own beside the mode (paseo 0.22.4 CodexProviderOptionsSchema `plan_mode`).
     switchCategories: { plan_mode: 'planning' },
-    // Paseo 0.22.4 makes up Codex's plan approval after the turn and, on a refusal, tells Codex nothing
-    // (handlePlanPermissionResponse), so the user's note on what to change is sent as the next message.
-    dropsPlanNote: true,
-    // The daemon starts the turn that carries out a plan as it takes the approval (respondToAgentPermission), and Codex is
-    // told the mode with each turn's start (buildTurnStartParams).
-    plansKeepMode: true,
     // Paseo 0.22.4 parseGoalSubcommand and executeGoalSubcommand; Codex's own refusal without a goal (ext/goal/src/api.rs).
     goals: { command: 'goal', clear: ['clear'], pauses: { paused: 'Goal paused.', none: /no goal exists/u } },
     commands: appCommands,
@@ -165,7 +159,5 @@ export function codex(userConfig: string, configured: Configured<SupplierConfig>
     searchScopeIn,
     questionsIn,
     answerInput,
-    lastingIn,
-    modesAfter,
   }
 }

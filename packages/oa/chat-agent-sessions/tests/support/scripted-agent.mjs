@@ -283,12 +283,12 @@ export class Conversation {
       const detail = { kind: 'exec', command: 'echo canvas > note.txt && cat note.txt', cwd: this.cwd }
       const call = { sessionUpdate: 'tool_call', toolCallId: `${id}-call`, name: 'Bash', kind: 'execute', detail }
       this.put(`${id}-tool`, { kind: 'update', update: { ...call, status: 'pending' } })
-      const { optionId, note } = await this.ask({
+      const { optionId } = await this.ask({
         kind: 'permission', requestId: `${id}-request`, toolCallId: call.toolCallId, detail,
         options: [{ optionId: 'yes', name: 'Yes', kind: 'allow_once' }, { optionId: 'no', name: 'No', kind: 'reject_once' }],
       })
       const isAllowed = optionId === 'yes'
-      const refusal = note === undefined ? 'I left the note unwritten.' : `I left the note unwritten: ${note}.`
+      const refusal = 'I left the note unwritten.'
       this.settle(`${id}-tool`, call, isAllowed
         ? { status: 'completed', output: { text: 'canvas', truncated: false, exitCode: 0, links: [] } }
         : { status: 'failed', outcome: 'denied', error: 'The user refused' })
@@ -417,32 +417,29 @@ export class Conversation {
     },
     mcp: async (id, _attachments, text) => {
       const form = text === 'mcp form'
-      const tool = 'docs · find'
       const { optionId } = await this.ask({
         kind: 'permission', requestId: `${id}-request`, toolCallId: `${id}-call`,
         detail: form ? { kind: 'other', description: 'Confirm lookup' } : { kind: 'call', server: 'docs', tool: 'find', input: '' },
         unshown: form ? [{ kind: 'form', server: 'docs' }] : [{ kind: 'input' }],
         options: [
-          { optionId: 'once', name: 'Once', kind: 'allow_once' },
-          ...form ? [] : ['session', 'user'].map(scope => ({
-            optionId: scope, name: 'Always', kind: 'allow_always', scope, rule: tool, wholeTools: [tool], needsOwnServer: scope === 'user',
-          })),
-          { optionId: 'no', name: 'No', kind: 'reject_once' },
+          { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
+          ...form ? [] : [
+            { optionId: 'mcp_persist_session', name: 'Allow for this session', kind: 'allow_always', scope: 'session' },
+            { optionId: 'mcp_persist_always', name: 'Always allow', kind: 'allow_always', scope: 'user' },
+          ],
+          { optionId: 'allow_once', name: 'Allow once', kind: 'allow_once' },
         ],
       })
       await this.write(`${id}-after`, 'agent_message_chunk', `Decided: ${optionId}.`)
     },
-    // A command that can be allowed from now on.
+    // An ordinary command with no persistent permission.
     lasting: async (id) => {
       const detail = { kind: 'exec', command: 'npm test', cwd: this.cwd }
       const { optionId } = await this.ask({
         kind: 'permission', requestId: `${id}-request`, toolCallId: `${id}-call`, detail,
         options: [
-          { optionId: 'yes', name: 'Yes', kind: 'allow_once' }, { optionId: 'edits', name: 'Edits', kind: 'allow_once', modeId: 'edits' },
-          { optionId: 'session', name: 'Always', kind: 'allow_always', scope: 'session', rule: 'Bash(npm test)' },
-          { optionId: 'project', name: 'Always', kind: 'allow_always', scope: 'project', rule: 'Bash(npm test:*)' },
-          { optionId: 'user', name: 'Always', kind: 'allow_always', scope: 'user', rule: 'Bash', wholeTools: ['Bash'] },
-          { optionId: 'no', name: 'No', kind: 'reject_once' },
+          { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
+          { optionId: 'accept', name: 'Accept', kind: 'allow_once' },
         ],
       })
       await this.write(`${id}-after`, 'agent_message_chunk', `Decided: ${optionId}.`)
@@ -451,18 +448,15 @@ export class Conversation {
     plan: async (id, _attachments, text) => {
       const image = text.includes(' http') ? `![progress](${text.split(' ')[1]})\n\n` : ''
       const steps = Array.from({ length: 12 }, (_, index) => `${String(index + 1)}. Step ${String(index + 1)} of the plan`)
-      const { optionId, note = 'nothing' } = await this.ask({
+      const { optionId } = await this.ask({
         kind: 'permission', requestId: `${id}-request`, toolCallId: `${id}-call`, detail: { kind: 'plan', markdown: `## Change the note\n\n${image}${steps.join('\n')}` },
         options: [
-          { optionId: 'ask', name: 'Ask', kind: 'allow_once', modeId: 'ask' }, { optionId: 'edits', name: 'Edits', kind: 'allow_once', modeId: 'edits' },
-          { optionId: 'free', name: 'Free', kind: 'allow_once', modeId: 'free' }, { optionId: 'no', name: 'No', kind: 'reject_once' },
+          { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
+          { optionId: 'implement', name: 'Implement', kind: 'allow_once' },
+          { optionId: 'implement_resume', name: 'Implement with Auto', kind: 'allow_once' },
         ],
       })
-      if (optionId !== 'no') {
-        this.configure({ configId: 'mode', value: optionId })
-        this.configure({ configId: 'plan_mode', value: false })
-      }
-      await this.write(`${id}-after`, 'agent_message_chunk', optionId === 'no' ? `To change: ${note}.` : `The plan is carried out in ${optionId}.`)
+      await this.write(`${id}-after`, 'agent_message_chunk', `Plan decision: ${optionId}.`)
     },
     edit: async (id) => {
       const call = {

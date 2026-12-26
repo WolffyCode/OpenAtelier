@@ -29,7 +29,7 @@ export const invalidSession: SessionId = ref.id
 export type ClientRegistry = OA.ProviderRegistry
 // @ts-expect-error A conversation has no provider management operations.
 export type Register = OA.Conversation['register']
-// @ts-expect-error A lasting approval says how far it reaches and what it covers.
+// @ts-expect-error A lasting approval names its scope.
 export const always: OA.DecisionOption = { kind: 'allow_always', name: 'Always', optionId: 'always' }
 // @ts-expect-error Provider metadata is outside the public text projection.
 export const raw: OA.TextBlock = { type: 'text', text: 'Hello', _meta: {} }

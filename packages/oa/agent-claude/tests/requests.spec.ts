@@ -9,7 +9,6 @@ import { commandList } from '../../agent-directory-paseo/src/commands.ts'
 import { standing } from '../../agent-directory-paseo/tests/configured.ts'
 import { claudeCode } from '../src/agent.ts'
 import { appCommands } from '../src/commands.ts'
-import { lastingIn, modesAfter } from '../src/requests.ts'
 
 const claude = claudeCode({
   settings: '/none/settings.json', sessions: '/none', projects: '/none', agents: '/none/agents',
@@ -22,7 +21,7 @@ const decisions = (asked: PermissionRequest) => {
   const pending = pendingOf(claude, asked)
   return pending.kind === 'permission' ? pending.options.map(option => option.kind) : undefined
 }
-const allow: Answer = { kind: 'permission', optionId: 'p1:allow' }
+const allow: Answer = { kind: 'permission', optionId: 'accept' }
 
 const shell = { type: 'shell', command: 'npm test' } as const
 const edit = { type: 'edit', filePath: '/p/a.ts', oldString: 'foo', newString: 'bar' } as const
@@ -33,7 +32,7 @@ const suggestions = [
   { type: 'setMode', mode: 'acceptEdits', destination: 'session' },
 ]
 const bash = (settings: object) => request({ input: { command: 'npm test', ...settings }, detail: shell, suggestions })
-const once = ['allow_once', 'reject_once']
+const once = ['reject_once', 'allow_once']
 /** Everything the card warns of. */
 const warnings = (asked: PermissionRequest) => {
   const pending = pendingOf(claude, asked)
@@ -46,7 +45,7 @@ const warnings = (asked: PermissionRequest) => {
 test('a call that runs in the background, leaves the sandbox or replaces every match says each, and is approved once only', () => {
   for (const ordinary of [bash({}), bash({ run_in_background: false, dangerouslyDisableSandbox: false, timeout: 5, description: 'Tests' })]) {
     assert.deepEqual(warnings(ordinary), {})
-    assert.deepEqual(decisions(ordinary), ['allow_once', 'allow_once', 'allow_always', 'allow_always', 'reject_once'])
+    assert.deepEqual(decisions(ordinary), once)
   }
   for (const [exceptional, expected] of [
     [bash({ run_in_background: true }), { runsInBackground: true }],
@@ -57,7 +56,7 @@ test('a call that runs in the background, leaves the sandbox or replaces every m
     assert.deepEqual(warnings(exceptional), expected)
     assert.deepEqual(decisions(exceptional), once)
     // The input goes to Claude Code as it asked, and no rule or mode with it.
-    assert.deepEqual(nativeResponse(claude, exceptional, modes, allow), { response: { behavior: 'allow' } })
+    assert.deepEqual(nativeResponse(claude, exceptional, modes, allow), { response: { behavior: 'allow', selectedActionId: 'accept' } })
     for (const optionId of ['p1:always:session', 'p1:always:project', 'p1:mode:acceptEdits']) {
       assert.throws(() => nativeResponse(claude, exceptional, modes, { kind: 'permission', optionId }), { code: 'invalid' })
     }
@@ -192,27 +191,11 @@ test('questions that cannot be shown faithfully fall back to a request that can 
   }
 })
 
-test('the rules Claude Code suggests can be approved from then on, for good only when it would save them', () => {
-  const rules = [{ toolName: 'Bash', ruleContent: 'npm test:*' }, { toolName: 'WebFetch' }]
-  const suggest = (destination: string, extra: object = {}) => request({
-    suggestions: [{ type: 'addRules', behavior: 'allow', destination, rules, ...extra }],
-  })
-  const saved = lastingIn(suggest('localSettings'))
-  assert.deepEqual(saved.map(({ scope, rule }) => [scope, rule]), [['session', 'Bash(npm test:*)\nWebFetch'], ['project', 'Bash(npm test:*)\nWebFetch']])
-  // A rule without content covers whatever the tool does.
-  assert.deepEqual(saved.map(({ wholeTools }) => wholeTools), [['WebFetch'], ['WebFetch']])
-  assert.ok(!('wholeTools' in lastingIn(suggest('session', { rules: rules.slice(0, 1) }))[0]!))
-  assert.deepEqual(saved[1]?.answer.updatedPermissions, [{ type: 'addRules', rules, behavior: 'allow', destination: 'localSettings' }])
-  assert.deepEqual(lastingIn(suggest('session')).map(({ scope }) => scope), ['session'])
-  assert.deepEqual(lastingIn(suggest('localSettings', { behavior: 'deny' })), [])
-  assert.deepEqual(lastingIn(suggest('localSettings', { rules: [...rules, { ruleContent: 'x' }] })), [])
+test('suggested rules and mode changes never become approval actions', () => {
+  const proposed = request({ name: 'Edit', suggestions, detail: edit, input: editInput })
+  assert.deepEqual(decisions(proposed), once)
+  assert.deepEqual(nativeResponse(claude, proposed, modes, allow).response, { behavior: 'allow', selectedActionId: 'accept' })
 })
-
-test('an edit may let the next ones through', () => {
-  const edit = request({ name: 'Edit', suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] })
-  assert.deepEqual([modesAfter(edit), modesAfter({ ...edit, suggestions: [] })], [['acceptEdits'], []])
-})
-
 test('every command OpenAtelier carries out itself is listed, and none of them is sent as text', () => {
   const reported = appCommands.map(({ name }) => ({ name, description: 'its own', argumentHint: '' }))
   const listed = commandList(claude, [...reported, { name: 'context', description: 'Usage', argumentHint: '' }], usable(claude))

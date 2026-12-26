@@ -837,13 +837,9 @@ export interface ToolOutput {
 }
 export type DecisionOption = Pick<ACP.PermissionOption, 'optionId' | 'name'> & ({
     readonly kind: 'allow_once';
-    readonly modeId?: string;
 } | {
     readonly kind: 'allow_always';
-    readonly scope: 'session' | 'project' | 'user';
-    readonly rule: string;
-    readonly wholeTools?: readonly string[];
-    readonly needsOwnServer?: true;
+    readonly scope: 'session' | 'user';
 } | {
     readonly kind: 'reject_once';
 });
@@ -894,7 +890,6 @@ export type Pending = {
 export type Answer = {
     kind: 'permission';
     optionId: string;
-    note?: string;
 } | {
     kind: 'question';
     answers: readonly {
@@ -905,13 +900,7 @@ export type Answer = {
 } | {
     kind: 'dismiss';
 };
-export interface Responded {
-    readonly noteFailed?: FailureCode;
-    readonly modeNotSet?: {
-        readonly modeId?: string;
-        readonly isStopped: boolean;
-    };
-}
+export type Responded = Record<string, never>;
 export type PublicUpdate = {
     sessionUpdate: 'user_message_chunk';
     from?: SessionRef;

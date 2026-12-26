@@ -3,11 +3,10 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { CallBatch, ProviderKey } from '@openatelier/agent-contracts/host'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type {
-  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, ConnectionObstacle, DecisionOption, Detail, ImportableSession,
+  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, ConnectionObstacle, Detail, ImportableSession,
   KeyRisk, Login, ModeEntry, ModelEntry, Pending, Question,
   SupplierId, TurnFailureCode, Unshown,
 } from '@openatelier/agent-contracts/public'
-import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
 import type { AgentSnapshot } from './client.ts'
 
 /** What reading the account can find. */
@@ -30,15 +29,6 @@ export interface QuestionAnswer { readonly question: Question; readonly values: 
 
 /** A command OpenAtelier carries out itself. */
 export type AppCommand = Extract<Command, { runner: 'app' }>
-
-/** An approval that outlasts the call: what it covers from then on and how the agent is told. */
-export interface LastingApproval
-  extends Pick<Extract<DecisionOption, { kind: 'allow_always' }>, 'scope' | 'rule' | 'wholeTools' | 'needsOwnServer'> {
-  /** What the daemon is answered with besides that the call is allowed. */
-  readonly answer: Pick<Extract<AgentPermissionResponse, { behavior: 'allow' }>, 'updatedPermissions' | 'selectedActionId'>
-  /** Offered also for a call whose arguments cannot be shown: it lets the tool through whatever they are, and says so. */
-  readonly holdsForAnyInput?: true
-}
 
 /** What sets an approved call apart from the agent's ordinary ones. */
 export type Widening = Pick<Extract<Pending, { kind: 'permission' }>, 'outsideSandbox' | 'runsInBackground' | 'replacesAll'>
@@ -197,16 +187,6 @@ export interface PaseoAgent {
   /** Names of reported commands that are of no use here. */
   readonly hiddenCommands: readonly string[]
   /**
-   * Set when the agent is not told the note of a plan the user refuses, as the daemon handles the refusal itself. The note
-   * then goes to it as the next message, as it would in the agent's own terminal.
-   */
-  readonly dropsPlanNote?: true
-  /**
-   * Set when the daemon goes on with an approved plan at once, in the mode the Session is in then. The mode the user chose
-   * is set before the approval. Otherwise it is set after it, since the approval changes the mode.
-   */
-  readonly plansKeepMode?: true
-  /**
    * How it is given a goal (goals.ts): the command, and what follows it to end the goal. With `pauses` its `pause` and
    * `resume` are understood as well, no such command starts a turn, and the agent goes on by itself in the mode it was told
    * last. `pauses` tells what it answers when it paused, and when it has no goal.
@@ -323,13 +303,6 @@ export interface PaseoAgent {
   searchScopeIn(request: PermissionRequest): SearchScope | undefined
   /** @returns The questions of a request, or undefined when any of them cannot be shown faithfully. */
   questionsIn(request: PermissionRequest): Question[] | undefined
-  /** @returns Lasting approvals offered by the agent. Warnings exclude all but `holdsForAnyInput`. */
-  lastingIn(request: PermissionRequest): readonly LastingApproval[]
-  /**
-   * @returns The modes a Session can go on in once a request that is not a plan is approved, the most cautious first. A plan
-   * can be carried out in any of `modes`.
-   */
-  modesAfter(request: PermissionRequest): readonly string[]
   /** @returns The changed tool input through which the agent reads the answers. */
   answerInput(answers: readonly QuestionAnswer[]): Record<string, unknown>
   /** @returns Settings files the agent leaves out without saying so, for a directory or for the user alone. */

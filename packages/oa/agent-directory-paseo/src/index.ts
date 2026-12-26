@@ -23,7 +23,7 @@ export type {
 } from './connections.ts'
 export type {
   AccountLogin, AgentMode, AppCommand, CommandCheck, KeptSession,
-  LastingApproval, OwnAccount, OwnModel, PaseoAgent, PaseoSupplier, PermissionRequest, QuestionAnswer,
+  OwnAccount, OwnModel, PaseoAgent, PaseoSupplier, PermissionRequest, QuestionAnswer,
   RequestedCommand, SearchScope, SessionRecords, TurnFailure, Widening,
 } from './agent.ts'
 
