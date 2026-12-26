@@ -138,7 +138,7 @@ test('the models Claude Code picks by family, the level it starts with and the t
   assert.match(faultsOf([{ ...config, models: [{ ...fast, defaultStrength: 'high' }] }])[0] ?? '', /no level high for its model fast/u)
   const agent = registered({ suppliers: [config] })
   const argumentsOn = (supplierId: string) => agent.launchArguments?.({
-    cwd: '/w', supplierId: brandString<SupplierId>(supplierId), plugins: [], directories: [], fallbackModelIds: [],
+    supplierId: brandString<SupplierId>(supplierId), plugins: [], directories: [], fallbackModelIds: [],
   })
   assert.deepEqual([argumentsOn('relay'), argumentsOn('official')], [['--disallowedTools=WebSearch', '--disallowedTools=WebFetch'], []])
 })
