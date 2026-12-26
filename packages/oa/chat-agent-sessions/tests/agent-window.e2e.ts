@@ -606,6 +606,16 @@ it('lets every one of many models be reached and chosen in a small card, before 
   await expect.poll(() => card.locator('[data-column=model]').innerText()).toBe('More 7')
 })
 
+async function pasteImages(card: Locator, pixels: Buffer, count: number) {
+  await card.locator(editor).click()
+  await card.locator(editor).evaluate((element, { data, copies }) => {
+    const transfer = new DataTransfer()
+    const bytes = Uint8Array.from(atob(data), character => character.charCodeAt(0))
+    for (let copy = 0; copy < copies; copy += 1) transfer.items.add(new File([bytes], `pasted-${String(copy)}.png`, { type: 'image/png' }))
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }))
+  }, { data: pixels.toString('base64'), copies: count })
+}
+
 it('sends pasted and picked images, shows them again after a reload, and has them wait in the queue', async () => {
   const { page, card, say, settled } = await agentDraft()
   const pixels = await page.screenshot({ clip: { x: 0, y: 0, width: 360, height: 120 } })
@@ -626,24 +636,15 @@ it('sends pasted and picked images, shows them again after a reload, and has the
   await shown.scrollIntoViewIfNeeded()
   await shoot(page, '51-image-shown')
 
-  const paste = async (count: number) => {
-    await card.locator(editor).click()
-    await card.locator(editor).evaluate((element, { data, copies }) => {
-      const transfer = new DataTransfer()
-      const bytes = Uint8Array.from(atob(data), character => character.charCodeAt(0))
-      for (let copy = 0; copy < copies; copy += 1) transfer.items.add(new File([bytes], `pasted-${String(copy)}.png`, { type: 'image/png' }))
-      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }))
-    }, { data: pixels.toString('base64'), copies: count })
-  }
   // More than the agent takes is refused at once, by its own limit.
-  await paste(3)
+  await pasteImages(card, pixels, 3)
   await shoot(page, '49-too-many')
   await card.getByText(/2 images/u).waitFor()
   await say('hold on')
   await card.getByText('Still working on it').waitFor()
   // Answered by the message that was sent, long before the time to read it is over.
   expect(await card.getByText(/2 images/u).count()).toBe(0)
-  await paste(1)
+  await pasteImages(card, pixels, 1)
   await card.getByRole('button', { name: /remove.*pasted-0\.png/iu }).waitFor()
   await page.keyboard.insertText('look later')
   await page.keyboard.press('Control+Enter')
@@ -668,7 +669,7 @@ it('sends pasted and picked images, shows them again after a reload, and has the
   await settled()
   await shoot(page, '53-image-after-queue')
   // An image alone is a message.
-  await paste(1)
+  await pasteImages(card, pixels, 1)
   await card.getByRole('button', { name: /remove.*pasted-0\.png/iu }).waitFor()
   await page.keyboard.press('Enter')
   await expect.poll(() => card.getByRole('img', { name: /^image-/u }).count()).toBeGreaterThanOrEqual(2)
@@ -1108,10 +1109,6 @@ it('offers the commands of the agent before and after the start, and carries out
   await card.getByText('The key of MCP server tickets is gone').waitFor()
   await shoot(page, '46-key-missing')
   await card.getByRole('button', { name: 'Got it' }).click()
-  await say('/model large')
-  await card.getByText('/model large', { exact: true }).waitFor()
-  await settled()
-  expect(await card.locator('[data-column=model]').innerText()).toContain('Small')
   const chinese = await openAnotherWindow(page, { width: 1440, height: 900 }, { locale: 'zh-CN', deviceScaleFactor: 2 })
   await chinese.locator(cards).locator(editor).click()
   await chinese.keyboard.type('/')
@@ -1122,6 +1119,11 @@ it('offers the commands of the agent before and after the start, and carries out
   await chinese.keyboard.press('Escape')
   await chinese.keyboard.press('Backspace')
   await chinese.context().close()
+  await say('/model large')
+  await card.locator('[data-chat-flow]').getByText('/model large', { exact: true }).waitFor()
+  await settled()
+  expect(await card.locator('[data-column=model]').innerText()).toContain('Small')
+  await expect.poll(() => card.locator(editor).textContent()).toBe('')
   await card.locator('[data-model-picker]').click()
   await card.getByRole('menuitemradio', { name: 'Large' }).click()
   await page.keyboard.press('Escape')
@@ -1557,13 +1559,9 @@ it('goes back to before a message, with its text and image in the input again, o
   const { page, card, say, settled } = await agentDraft({ reversible: true })
   await say('edit the note')
   await settled()
-  await card.locator(editor).click()
-  await card.getByRole('button', { name: 'Attach' }).click()
-  const chooser = page.waitForEvent('filechooser')
-  await card.getByRole('menuitem', { name: /image/iu }).click()
   const pixels = await page.screenshot({ clip: { x: 0, y: 0, width: 60, height: 40 } })
-  await (await chooser).setFiles({ name: 'first.png', mimeType: 'image/png', buffer: pixels })
-  await card.getByRole('button', { name: /remove.*first\.png/iu }).waitFor()
+  await pasteImages(card, pixels, 1)
+  await card.getByRole('button', { name: /remove.*pasted-0\.png/iu }).waitFor()
   await say('look at it')
   await card.getByText(/^It came with/u).waitFor()
   await settled()
@@ -1588,6 +1586,7 @@ it('goes back to before a message, with its text and image in the input again, o
   await expect.poll(() => card.locator(editor).innerText()).toContain('look at it')
   await card.getByRole('button', { name: /remove.*image/iu }).waitFor()
   await shoot(page, '72-went-back')
+  await card.locator(editor).click()
   await page.keyboard.press('Enter')
   await card.getByText(/^It came with/u).waitFor()
   await settled()
