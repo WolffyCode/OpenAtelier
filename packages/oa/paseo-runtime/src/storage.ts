@@ -322,7 +322,7 @@ export class ChannelFiles {
     return stats?.size ? stats : undefined
   }
 
-  /** Paseo names the socket after the home it serves (paseo 0.22.2 server/owner-ipc.ts resolveUnixOwnerSocketPath).
+  /** Paseo names the socket after the home it serves (paseo 0.22.4 server/owner-ipc.ts resolveUnixOwnerSocketPath).
    * @param path Socket reported by a lock or the journal.
    * @returns Whether it belongs to this home and no other daemon of the user.
    */

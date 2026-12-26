@@ -24,8 +24,8 @@
     "watch": "tsdown --watch"
   },
   "dependencies": {
-    "@getpaseo/client": "0.22.2",
-    "@getpaseo/server": "0.22.2",
+    "@getpaseo/client": "0.22.4",
+    "@getpaseo/server": "0.22.4",
     "@openatelier/agent-contracts": "workspace:*",
     "@openatelier/identity": "workspace:*"
   },
@@ -36,7 +36,7 @@
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-workspace": "workspace:*",
-    "@getpaseo/plugin": "0.22.2",
+    "@getpaseo/plugin": "0.22.4",
     "typescript": "5.9.3",
     "zod": "4.6.7"
   },

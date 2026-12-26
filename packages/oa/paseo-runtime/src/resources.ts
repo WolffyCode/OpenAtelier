@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { parseObject } from './json.ts'
 
 const serverPackage = '@getpaseo/server'
-const release = '0.22.2'
+const release = '0.22.4'
 const control = 'dist/server/server/daemon-instance.js'
 const supervisor = 'dist/scripts/supervisor-entrypoint.js'
 const launchFiles = [

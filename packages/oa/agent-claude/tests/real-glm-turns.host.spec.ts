@@ -441,7 +441,7 @@ test.skipIf(!isEnabled)('a conversation and its files go back, and another Sessi
   await settled(before)
   run.record('rewound', { users: usersIn().length, reply: conversation.reply() })
   assert.match(conversation.reply(), /heron/iu)
-  // Paseo 0.22.2 loses track of the messages kept the first time.
+  // Paseo 0.22.4 loses track of the messages kept the first time.
   await assert.rejects(host.rewind(ref, { to: first!, scope: 'conversation' }, signal), { code: 'oa/unsupported' })
   const other = follow(host, fork, run)
   await until(() => other.state.frames > 0, replyMs, 'the fork')

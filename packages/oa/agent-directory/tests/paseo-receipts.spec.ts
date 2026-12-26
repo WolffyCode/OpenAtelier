@@ -1,4 +1,4 @@
-/** The real 0.22.2 receipt store and prompt dispatcher with an offline agent manager. */
+/** The real 0.22.4 receipt store and prompt dispatcher with an offline agent manager. */
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'

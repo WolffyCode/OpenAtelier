@@ -9,7 +9,7 @@ import { codex } from '../src/agent.ts'
 import { callIn, commandDirectoryIn, unshownIn, wideningIn } from '../src/requests.ts'
 
 const agent = codex('/none/config.toml', standing())
-// The modes Paseo 0.22.2 reports for Codex; full access acts without asking.
+// The modes Paseo 0.22.4 reports for Codex; full access acts without asking.
 const modes = [{ id: 'auto', label: 'Auto' }, { id: 'auto-review', label: 'Auto review' }, { id: 'full-access', label: 'Full access', isUnattended: true }]
 const request = (patch: Partial<PermissionRequest>): PermissionRequest => ({ id: 'p1', provider: 'codex', name: 'CodexBash', kind: 'tool', ...patch })
 const decisions = (asked: PermissionRequest) => {
@@ -65,7 +65,7 @@ test('the command shown is the one Codex runs, without the shell it starts it in
     const pending = pendingOf(agent, asked, modes)
     return pending.kind === 'permission' && [pending.detail.kind === 'exec' && pending.detail.command, pending.refusalOnly]
   }
-  // What the daemon makes of each line (0.22.2 normalizeCommandExecutionCommand) is given beside it.
+  // What the daemon makes of each line (0.22.4 normalizeCommandExecutionCommand) is given beside it.
   for (const [line, rewritten, command] of [
     ['/bin/zsh -lc \'npm test\'', 'npm test', 'npm test'], ['/opt/homebrew/bin/bash -c ls', 'ls', 'ls'],
     ['npm test', 'npm test', 'npm test'],

@@ -13,7 +13,7 @@ function action(name: string, action: CommandAction, description: string, more: 
 }
 
 /** The commands of Codex's own terminal interface (0.177.4) that have an action here. The daemon reports only
- * `compact`, `goal` where goals are on, skills and the user's prompts (paseo 0.22.2 listCommands), and takes no other
+ * `compact`, `goal` where goals are on, skills and the user's prompts (paseo 0.22.4 listCommands), and takes no other
  * command as text. The rest of the terminal's commands, such as `/review` and `/init`, have no way through the daemon.
  */
 export const appCommands: readonly AppCommand[] = [

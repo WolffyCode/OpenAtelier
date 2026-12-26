@@ -81,7 +81,7 @@ export class PaseoCommands {
       if (model === undefined) {
         throw new ProviderFailure('offline', 'The agent has no model yet')
       }
-      // Without a model the daemon answers with no commands at all (paseo 0.22.2 agent-manager listDraftCommands). Nothing
+      // Without a model the daemon answers with no commands at all (paseo 0.22.4 agent-manager listDraftCommands). Nothing
       // is sent to the model. It looks for an agent of this id first, and a draft has none.
       return this.ask(guard, { agentId: randomUUID(), draftConfig: { provider, cwd, model } }, pluginIds)
     }, ({ outcome }) => valueOf(outcome))
