@@ -408,7 +408,6 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 |---|---|---|
 | `@openatelier/agent-claude` | yes | Claude Code for the OpenAtelier agent directory |
 | `@openatelier/agent-codex` | yes | Codex for the OpenAtelier agent directory |
-| `@openatelier/agent-delegation` | yes | Local Session delegation through MCP |
 | `@openatelier/agent-directory` | yes | OpenAtelier agent catalog, Session index and conversation routing |
 | `@openatelier/agent-directory-paseo` | yes | OpenAtelier Session provider for Paseo agents |
 | `@openatelier/agent-market` | yes | Fetches skills, MCP servers and plugins for agents from markets, and fills their page of the settings |
