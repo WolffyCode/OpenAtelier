@@ -5,6 +5,7 @@ import type * as Official from '@getpaseo/server/daemon-control'
 import type { createHostClient } from '@getpaseo/client/node'
 import { placeCommand } from './commands.ts'
 import { supervisorEnvironment } from './environment.ts'
+import { privateSupervisor } from './private-server.ts'
 import { endpoint, isLocal, type StoreSettings } from './policy.ts'
 import { IdentityConflict, ChannelFiles, UnusableDaemon, type PaseoInstallation, type Owner } from './storage.ts'
 
@@ -197,7 +198,7 @@ export class Instance<C extends Connection> {
     }
     storage.configure(listen)
     const result = await control.startDaemonInstance({
-      home, command, args: [server.supervisor], mode: 'managed',
+      home, command, args: [privateSupervisor(server.supervisor, server.version, config.root)], mode: 'managed',
       env: supervisorEnvironment(environment, home, executable), timeoutMs, signal,
       onAcquired: ({ pid, startedAt }) => {
         storage.save({ pid, startedAt, version: server.version, serverId: null, listen, ownerEndpoint: null, stage: 'acquired' })
