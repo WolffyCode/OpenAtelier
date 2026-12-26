@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
-import type { Destination, MessageId, PromptBlock } from '@openatelier/agent-contracts/public'
+import type { Destination, PromptBlock } from '@openatelier/agent-contracts/public'
 import { test } from 'vitest'
 import { claudeCodeId } from '../../agent-claude/src/agent.ts'
 import { codexId } from '../../agent-codex/src/agent.ts'
@@ -157,7 +157,8 @@ test.concurrent('one that cannot go where it says is refused at once, or goes ba
     await assert.rejects(chat.send('lost?', { ...onRelay, supplierId: supplier('keyless') }, 'queue'), error => codeOf(error) === 'not-switched')
     await chat.send('SAY moved', onRelay, 'queue')
     await until(() => queued(chat).length === 1, replyMs, 'it to wait')
-    const [{ messageId }] = chat.state.session.queue as [{ messageId: MessageId }]
+    const messageId = chat.state.session.queue?.[0]?.messageId
+    assert.ok(messageId, 'the message waits')
     // Its command is gone by the time its turn comes.
     renameSync(join(box.paths.bin, 'codex'), join(box.paths.bin, 'away'))
     await run.host.promote(ref, messageId, 'interrupt', signal)

@@ -74,6 +74,17 @@ export function providerSnapshot(patch: Partial<ProviderSnapshot> = {}): Provide
   }
 }
 
+/** When every {@link queuedItem} was sent. */
+export const queuedAt = '2026-12-15T00:00:00.000Z'
+
+/** @param id Id of a message.
+ * @param patch Fields that differ from one the user sent, which waits for its turn.
+ * @returns The message as the daemon's queue has it.
+ */
+export function queuedItem(id: string, patch: Partial<QueuedItem> = {}): QueuedItem {
+  return { id, seq: 1, enqueuedAt: queuedAt, text: `words of ${id}`, sender: { kind: 'user' }, held: false, state: 'queued', ...patch }
+}
+
 /** @param patch Fields that differ from an idle agent.
  * @returns A daemon agent.
  */
@@ -243,6 +254,7 @@ export function fakePaseo() {
     deleteAgent: vi.fn(async (agentId: string) => { state.agents = state.agents.filter(({ id }) => id !== agentId) }),
     unarchiveAgent: vi.fn(async (_agentId: string) => {}),
     clearAgentAttention: vi.fn(async (_agentId: string) => {}),
+    detachAgent: vi.fn(async (_agentId: string) => {}),
     setAgentMetadata: vi.fn(async (agentId: string, patch: Parameters<PaseoClient['setAgentMetadata']>[1]) => {
       const agent = state.agents.find(candidate => candidate.id === agentId)
       const merged = Object.entries({ ...agent?.metadata, ...patch }).filter(([, value]) => value !== null)

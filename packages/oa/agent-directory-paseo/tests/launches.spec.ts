@@ -10,13 +10,12 @@ import type { CarriedPlugin, Resources } from '@openatelier/agent-contracts/host
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { CreateInput, MessageId, OperationId, SupplierId } from '@openatelier/agent-contracts/public'
 import type { PaseoAgent, PaseoSupplier } from '../src/agent.ts'
-import type { QueuedItem } from '../src/client.ts'
 import { PaseoLaunches } from '../src/launches.ts'
 import { endedSegments, supplierIdOf } from '../src/standing.ts'
 import { Guard } from '../src/leases.ts'
 import { agentProvider } from '../src/provider.ts'
 import { noResources } from '../../agent-directory/tests/support/extensions.ts'
-import { agentSnapshot, fakePaseo, fakeRuntime, hostId, next, scripted } from './fake-paseo.ts'
+import { agentSnapshot, fakePaseo, fakeRuntime, hostId, next, queuedItem, scripted } from './fake-paseo.ts'
 
 const { signal } = new AbortController()
 const operationId = brandString<OperationId>('op')
@@ -293,10 +292,7 @@ test('a message that waited takes its Session to the connection it names, which 
   const persistence = { provider: scripted.provider, sessionId: 'before' }
   const agent = agentSnapshot({ metadata, persistence })
   state.agents = [agent]
-  const item: QueuedItem = {
-    id: 'm1', seq: 1, enqueuedAt: '2026-12-15T00:00:00.000Z', text: 'go on', sender: { kind: 'user' }, held: false, state: 'dispatching',
-    providerSwitch: { provider: there, model: 'far' },
-  }
+  const item = queuedItem('m1', { text: 'go on', state: 'dispatching', providerSwitch: { provider: there, model: 'far' } })
   state.queue.items = [item]
   const { ask, handed } = await asking(run)
   ask('agent-1', there)

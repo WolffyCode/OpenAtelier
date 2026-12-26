@@ -11,7 +11,7 @@ import { ProviderFailure } from '../src/failure.ts'
 import { PaseoOptions } from '../src/options.ts'
 import { PaseoSessions, nativeSession } from '../src/sessions.ts'
 import { carriesNothing } from '../../agent-directory/tests/support/extensions.ts'
-import { agentSnapshot, fakePaseo, fakeRuntime, hostId, next, noLaunches, providerSnapshot, scripted, scriptedKey, type TurnRow, turnPage } from './fake-paseo.ts'
+import { agentSnapshot, fakePaseo, fakeRuntime, hostId, next, noLaunches, providerSnapshot, queuedItem, scripted, scriptedKey, type TurnRow, turnPage } from './fake-paseo.ts'
 
 const instance = brandString<InstanceId>('installation-1')
 const cwd = '/work/project'
@@ -836,7 +836,7 @@ test('a message for a busy agent joins or replaces the turn as asked, and one th
     assert.equal((await sessions.send(ref('agent-1'), { ...prompt(whenBusy), whenBusy }, id, signal)).status, 'accepted')
     assert.deepEqual(calls.sendAgentMessage.mock.lastCall?.[2], { messageId: whenBusy, activeTurnBehavior: whenBusy })
   }
-  state.queue = { items: [{ id: messageId, text: 'later', enqueuedAt: '2026-12-15T00:00:00.000Z', sender: { kind: 'user' } }] as never, held: false }
+  state.queue.items = [queuedItem(messageId)]
   assert.equal(await sessions.reconcile(ref('agent-1'), messageId, signal), 'accepted')
 })
 
@@ -849,7 +849,8 @@ test('a message after a turn that failed for its sign-in, key or allowance goes 
     state.agents = [agentSnapshot({ status: 'error', lastError: 'No.' })]
     state.turns.set('agent-1', [asked, systemError(code)])
     // Messages held by a stop stay in the daemon's queue, which starting anew does not touch.
-    state.queue = { items: [{ id: second, text: 'later', enqueuedAt: '2026-12-15T00:00:00.000Z', sender: { kind: 'user' } }] as never, held: true }
+    state.queue.items = [queuedItem(second, { held: true })]
+    state.queue.held = true
     assert.equal((await sessions.send(ref('agent-1'), prompt('two'), messageId, signal)).status, 'accepted')
     assert.deepEqual(calls.refreshAgent.mock.calls, [['agent-1']])
     assert.ok(calls.refreshAgent.mock.invocationCallOrder[0]! < calls.sendAgentMessage.mock.invocationCallOrder[0]!)
@@ -877,21 +878,20 @@ test('two requests at once after such a failure start one new process, and the s
 })
 
 test('nothing else has an agent start anew: another failure, a later turn, a process that is gone, a turn or a message under way', async () => {
-  const waiting = { items: [{ id: second, text: 'later', enqueuedAt: '2026-12-15T00:00:00.000Z', sender: { kind: 'user' } }] as never, held: false }
   const failed = { status: 'error', lastError: 'No.' } as const
   const refused = [asked, systemError('refused')]
-  const cases: [string, Partial<ReturnType<typeof agentSnapshot>>, TurnRow[], typeof waiting | undefined][] = [
-    ['another failure', failed, [asked, systemError('overloaded')], undefined],
-    ['a failure of a turn before the newest', failed, [...refused, asked], undefined],
-    ['no failure since', { status: 'idle' }, refused, undefined],
-    ['a closed agent', { ...failed, status: 'closed' }, refused, undefined],
-    ['a message the daemon is about to send', failed, refused, waiting],
+  const cases: [string, Partial<ReturnType<typeof agentSnapshot>>, TurnRow[], ReturnType<typeof queuedItem>[]][] = [
+    ['another failure', failed, [asked, systemError('overloaded')], []],
+    ['a failure of a turn before the newest', failed, [...refused, asked], []],
+    ['no failure since', { status: 'idle' }, refused, []],
+    ['a closed agent', { ...failed, status: 'closed' }, refused, []],
+    ['a message the daemon is about to send', failed, refused, [queuedItem(second)]],
   ]
-  for (const [name, patch, turns, queue] of cases) {
+  for (const [name, patch, turns, waiting] of cases) {
     const { sessions, state, calls } = setup()
     state.agents = [agentSnapshot(patch)]
     state.turns.set('agent-1', turns)
-    if (queue) state.queue = queue
+    state.queue.items = waiting
     assert.equal((await sessions.send(ref('agent-1'), prompt('two'), messageId, signal)).status, 'accepted', name)
     assert.equal(calls.refreshAgent.mock.calls.length, 0, name)
   }
