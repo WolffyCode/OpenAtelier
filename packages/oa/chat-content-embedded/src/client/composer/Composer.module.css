@@ -97,6 +97,15 @@
   .reference:not(:hover, :focus-within) .removeReference { opacity: 0; }
 }
 .overlay { position: absolute; inset: 0 0 auto; height: 0; }
+.composer[data-expanded] { height: calc(100cqh - 24px); min-height: 0; }
+.composer[data-expanded] .tray, .composer[data-expanded] .surface {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.composer[data-expanded] .scroll { flex: 1; min-height: 0; max-height: none; }
+.composer[data-expanded] .grow, .composer[data-expanded] .input { min-height: 100%; }
 .scroll { margin-right: 4px; max-height: 190px; overflow: auto; }
 .grow { position: relative; font-size: var(--v-text-content); line-height: 24px; }
 .input {
