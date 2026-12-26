@@ -229,7 +229,7 @@ function askedResult({ questions }: Asked, { status, outcome, error }: ToolRow, 
  */
 export function translateTool(update: ToolRow, words: ToolWords): TranslatedCall {
   const { detail } = update
-  const isChild = detail.kind === 'call' && detail.server === 'paseo' && detail.tool === 'create_agent'
+  const isChild = detail.kind === 'call' && detail.isOwn === true && detail.tool === 'create_agent'
   const head = headOf(update.name, detail, update.taskId)
   if (isChild) {
     const id = update.opened?.id

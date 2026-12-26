@@ -103,10 +103,10 @@ it('lists the pages a web search found', () => {
 
 it('leads from the call that opened an agent to its conversation, and says why none was opened', () => {
   const opened = { hostId: brandString<HostId>('host'), id: brandString<OaSessionId>('child') }
-  const detail: Detail = { kind: 'call', server: 'paseo', tool: 'create_agent', input: '{"title":"Look at it"}' }
+  const detail: Detail = { kind: 'call', server: 'OpenAtelier', isOwn: true, tool: 'create_agent', input: '{"title":"Look at it"}' }
   expect(call(detail, { opened })).toMatchObject({ name: TASK_CALL, args: { description: 'Look at it', childSessionId: 'child', taskId: 'child' }, result: { isError: false } })
   const failed = call(detail, { status: 'failed', error: 'The user does not offer it' })
   expect(failed).toMatchObject({ name: TASK_CALL, result: { text: 'The user does not offer it', isError: true } })
   expect(failed.args.childSessionId).toBeUndefined()
-  expect(call({ ...detail, server: 'other' }, { opened }).name).not.toBe(TASK_CALL)
+  expect(call({ kind: 'call', server: 'other', tool: 'create_agent', input: '{}' }, { opened }).name).not.toBe(TASK_CALL)
 })

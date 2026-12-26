@@ -31,6 +31,18 @@ interface NamedCall {
   readonly mcp?: { readonly server: string; readonly tool: string } | undefined
 }
 
+/** What the daemon calls the server of the tools it gives every agent. No server of the user's can have that name beside it. */
+const daemonServer = 'paseo'
+/** What the user knows those tools as. */
+const ownServer = 'OpenAtelier'
+
+/** @param detail What a call does.
+ * @returns It, with the daemon's own tools told as OpenAtelier's.
+ */
+function withOwnTools(detail: Detail): Detail {
+  return detail.kind === 'call' && detail.server === daemonServer ? { ...detail, server: ownServer, isOwn: true } : detail
+}
+
 /** @param call The tool's name and, for an MCP tool, its server.
  * @param input Its whole input.
  * @returns The call as it is, for a tool without a view of its own.
@@ -38,7 +50,7 @@ interface NamedCall {
 function plainCall(call: NamedCall, input: unknown): Detail {
   const text = input === undefined ? '' : JSON.stringify(input, null, 2)
   return call.mcp
-    ? { kind: 'call', tool: call.mcp.tool, server: call.mcp.server, input: text }
+    ? withOwnTools({ kind: 'call', tool: call.mcp.tool, server: call.mcp.server, input: text })
     : { kind: 'call', tool: call.name, input: text }
 }
 
@@ -201,7 +213,7 @@ function materialOf(agent: PaseoAgent, request: PermissionRequest, modes: Modes)
   const ownDetail = agent.detailIn?.(request)
   const missing = ownDetail ? undefined : missingIn(toolDetails)
   return {
-    detail: ownDetail ?? toolDetail(request, toolDetails, known),
+    detail: ownDetail ? withOwnTools(ownDetail) : toolDetail(request, toolDetails, known),
     unshown: [...agent.unshownIn(request), ...(missing ? [missing] : [])],
     ...(isOtherCommand ? { refusalOnly: 'command-differs', actualCommand: command.text } : {}),
   }
@@ -221,8 +233,11 @@ export function pendingOf(agent: PaseoAgent, request: PermissionRequest, modes: 
     return { kind: 'question', requestId, ...(toolUseId === undefined ? {} : { toolCallId: toolUseId }), questions }
   }
   const { refusalOnly, ...material } = materialOf(agent, request, modes)
-  // The daemon words what it says with a plan itself, whichever agent made it.
-  const asked = { ...material, reason: request.kind === 'plan' ? undefined : textOf(request.description) }
+  // The daemon words what it says with a plan itself, whichever agent made it. Of a tool of its own Codex says no more than
+  // which one it is, by the daemon's name.
+  const isOwnTool = material.detail.kind === 'call' && material.detail.isOwn === true
+  const hasReason = request.kind !== 'plan' && !isOwnTool
+  const asked = { ...material, reason: hasReason ? textOf(request.description) : undefined }
   const { detail, unshown: named, reason, actualCommand } = withHiddenShown({
     ...asked, detail: withDetailBlanksShown(asked.detail),
     ...(asked.actualCommand === undefined ? {} : { actualCommand: withBlanksShown(asked.actualCommand) }),

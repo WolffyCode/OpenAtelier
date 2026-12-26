@@ -150,6 +150,13 @@ test('rows project to the conversation: messages by id, tools with their approva
     opening('mcp__paseo__create_agent', answer), opening('paseo.create_agent', { content: [{ type: 'text', text: JSON.stringify(answer) }] }),
     opening('mcp__other__create_agent', answer), opening('mcp__paseo__create_agent', answer, 'failed'), opening('mcp__paseo__create_agent', {}),
   ], ['agent-7', 'agent-7', undefined, undefined, undefined])
+  const calling = (server: string, name: string) => {
+    const update = agentTold(name, '', { callId: 'call-1', mcp: { server, tool: 'find' }, detail: { type: 'unknown', input: {}, output: null } })
+    return 'detail' in update ? update.detail : undefined
+  }
+  const own = { kind: 'call', server: 'OpenAtelier', isOwn: true, tool: 'find', input: '{}' }
+  assert.deepEqual([calling('paseo', 'mcp__paseo__find'), calling('paseo', 'paseo.find')], [own, own])
+  assert.deepEqual(calling('docs', 'mcp__docs__find'), { kind: 'call', server: 'docs', tool: 'find', input: '{}' })
   assert.deepEqual(conversationItem(retry, 'e:9'), { kind: 'update', update: { sessionUpdate: 'model_retry', reason: 'connection reset, api_key=••••' } })
 })
 

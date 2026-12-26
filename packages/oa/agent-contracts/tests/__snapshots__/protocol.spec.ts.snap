@@ -800,6 +800,7 @@ export type Detail = {
     kind: 'call';
     tool: string;
     server?: string;
+    isOwn?: true;
     input: string;
 } | {
     kind: 'other';
