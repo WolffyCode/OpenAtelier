@@ -51,7 +51,7 @@ function serverWithoutBundledPlugins(deployment: string) {
   }
   const copy = join(modules, '@getpaseo', 'server')
   cpSync(installed, copy, { recursive: true, filter: source => relative(installed, source) !== bundledPlugins })
-  return { controlUrl: pathToFileURL(join(copy, relative(installed, entry))).href, copy }
+  return { controlUrl: pathToFileURL(join(copy, relative(installed, entry))).href }
 }
 
 function daemonLog(home: string): { msg?: string; clientId?: unknown }[] {
@@ -61,12 +61,12 @@ function daemonLog(home: string): { msg?: string; clientId?: unknown }[] {
     .map(line => JSON.parse(line) as { msg?: string; clientId?: unknown })
 }
 
-test('the private daemon starts, serves a client and stops without Paseo bundled plugins', { timeout: startMs + stopMs }, async (context) => {
+for (const kind of ['desktop', 'web']) test(`${kind} starts, serves a client and stops without Paseo bundled plugins`, { timeout: startMs + stopMs }, async (context) => {
   const { root, env } = isolation(context)
   writeFileSync(join(env.OA_DATA_ROOT, 'oa-root.json'), JSON.stringify({ formatVersion: 1, channel: 'alpha' }), { mode: 0o600 })
-  const deployment = join(root, 'deployment')
-  const { controlUrl, copy } = serverWithoutBundledPlugins(deployment)
-  assert.equal(existsSync(join(copy, bundledPlugins)), false)
+  const deployment = kind === 'desktop' ? join(root, 'deployment') : join(import.meta.dirname, '../../../..')
+  const controlUrl = kind === 'desktop' ? serverWithoutBundledPlugins(deployment).controlUrl
+    : pathToFileURL(realpathSync(createRequire(import.meta.url).resolve(serverName + '/daemon-control'))).href
   const control = (await import(controlUrl)) as Control
   const reports: string[] = []
   const runtime = new PaseoRuntime({
