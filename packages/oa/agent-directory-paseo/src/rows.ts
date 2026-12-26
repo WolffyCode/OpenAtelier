@@ -29,6 +29,8 @@ const toolStatuses: Record<ToolCall['status'], ToolUpdate['status']> = {
 
 /** What a row alone does not say. */
 export interface RowContext extends Pick<PaseoAgent, 'askedIn' | 'namesCommandDirectory' | 'turnFailureCode'> {
+  /** Server whose native ids the directory resolves. */
+  readonly serverId?: string | undefined
   /** Whether the Session runs on the agent's own account. */
   readonly isOwnAccount: boolean
   /** Whether the daemon recorded no turn for the row. */
@@ -238,13 +240,24 @@ function retryIn({ detail, metadata }: ToolCall): Extract<PublicUpdate, { sessio
  */
 const noticePrefix = 'paseo-agent-message:'
 const noticeEvents: Readonly<Record<string, AgentNotice['event']>> = {
-  agent_message: 'message', agent_finished: 'finished', agent_errored: 'errored', agent_needs_permission: 'needs-user', agent_closed: 'closed',
+  agent_finished: 'finished', agent_errored: 'errored', agent_needs_permission: 'needs-user', agent_closed: 'closed',
 }
 
 /** @param call Daemon tool call.
+ * @param serverId Server whose native ids the directory resolves.
  * @returns What another agent had this one told, or undefined for a call of a tool.
  */
-function noticeIn({ callId, name, detail, agentMessage }: ToolCall): AgentNotice | undefined {
+function noticeIn({ callId, name, detail, agentMessage }: ToolCall, serverId: string | undefined): AgentNotice | undefined {
+  const author = agentMessage?.sender
+  const local = author?.serverId === undefined || author.serverId === serverId
+  if (agentMessage?.event === 'message') {
+    const { sender, text } = agentMessage
+    const id = callId.startsWith(noticePrefix) ? callId.slice(noticePrefix.length) : callId
+    return {
+      sessionUpdate: 'agent_notice', event: 'message', ...(local ? { sender: sender.id } : {}),
+      title: sender.title?.trim() || sender.id, text, messageId: brandString<MessageId>(id),
+    }
+  }
   const known = noticeEvents[name]
   if (!callId.startsWith(noticePrefix) || known === undefined || detail.type !== 'plain_text') {
     return undefined
@@ -253,11 +266,11 @@ function noticeIn({ callId, name, detail, agentMessage }: ToolCall): AgentNotice
   // Only the words tell one that was stopped from one that failed.
   const isStopped = known === 'errored' && /^Agent \S+ \(.*\) was canceled\.$/mu.test(text)
   const event = isStopped ? 'stopped' : known
-  // Of the agent it tells of the row has only the name, and its words begin with the id.
-  const sender = agentMessage?.sender.id ?? /^Agent (\S+) \(/u.exec(text)?.[1]
+  // Plain notifications carry the native id only in their opening words.
+  const sender = author?.id ?? /^Agent (\S+) \(/u.exec(text)?.[1]
   return {
-    sessionUpdate: 'agent_notice', event, ...(sender === undefined ? {} : { sender }), title: agentMessage?.sender.title ?? detail.label ?? '',
-    text: event === 'message' ? text : proseWithoutKeys(text), messageId: brandString<MessageId>(callId.slice(noticePrefix.length)),
+    sessionUpdate: 'agent_notice', event, ...(local && sender !== undefined ? { sender } : {}), title: author?.title ?? detail.label ?? '',
+    text: proseWithoutKeys(text), messageId: brandString<MessageId>(callId.slice(noticePrefix.length)),
   }
 }
 
@@ -291,7 +304,7 @@ export function conversationItem(item: Item, rowId: string, context: RowContext)
     case 'reasoning':
       return text('agent_thought_chunk', item.text, undefined)
     case 'tool_call':
-      return { kind: 'update', update: retryIn(item) ?? noticeIn(item) ?? toolUpdate(item, context) }
+      return { kind: 'update', update: retryIn(item) ?? noticeIn(item, context.serverId) ?? toolUpdate(item, context) }
     case 'todo':
       return { kind: 'update', update: { sessionUpdate: 'plan', entries: item.items.map(planEntry) } }
     case 'error':
@@ -431,6 +444,8 @@ export class TimelineRows {
   private readonly passed = new Set<number>()
   /** Between which agents the conversation went. */
   moves: Moves = new Map()
+  /** Server that supplied this page. */
+  serverId?: string
   /** Whether the Session runs on the agent's own account now. The history does not tell on which connection a turn ran. */
   isOwnAccount = true
 
@@ -741,7 +756,7 @@ export function publicRow(agent: PaseoAgent, rows: TimelineRows, row: HeldRow): 
   const id = `${rows.epoch}:${String(row.anchor)}`
   const isStopped = rows.end(row.turnId) !== undefined
   const item = conversationItem(row.item, id, {
-    ...agent, isOwnAccount: rows.isOwnAccount, isTurnless: row.isTurnless, isSteered: row.isSteered, isStopped,
+    ...agent, serverId: rows.serverId, isOwnAccount: rows.isOwnAccount, isTurnless: row.isTurnless, isSteered: row.isSteered, isStopped,
     notes: rows.notes, moves: rows.moves, tasks: rows.started,
   })
   return item && {

@@ -67,12 +67,41 @@ it('begins a turn with what another agent wrote, and says in a line that one it 
   }, id)
   const { events } = transcript().open(page([words('a', 'message', { from }), text('ok', 'ra', 'a'), words('b', 'finished', { from }), text('ok', 'rb', 'b'), words('c', 'errored')]))
   const [written] = events.filter(event => event.type === 'user/message')
-  expect(written?.data).toMatchObject({ content: [{ type: 'text', text: 'the words' }], source: { isTask: true } })
+  expect(written?.data).toMatchObject({ content: [{ type: 'text', text: 'the words' }], source: { isTask: true, sender: { title: 'Child', opens: 'child' } } })
   expect(events.filter(event => event.type === 'oa-agent/notice').map(({ data }) => data)).toEqual([
     { id: 'b', title: 'Child finished', opens: 'child', severity: 'info', description: '' },
     { id: 'c', title: 'Child errored', severity: 'error', description: '' },
   ])
   expect(events.filter(event => event.type === 'turn/start')).toHaveLength(3)
+})
+
+it('keeps same-named senders distinct on replay and never repeats a delivered message or notification', () => {
+  const words = (id: string, event: 'message' | 'needs-user' | 'finished', sender?: string) => update(id, {
+    sessionUpdate: 'agent_notice', event, messageId: brandString<MessageId>(id), title: 'Child', text: 'the same words',
+    ...sender === undefined ? {} : { from: { hostId: brandString<HostId>('host'), id: brandString<OaSessionId>(sender) } },
+  })
+  const rows = [words('a', 'message', 'one'), words('b', 'message', 'two'), words('c', 'message'), words('d', 'needs-user'), words('e', 'finished')]
+  for (const replacing of [false, true]) {
+    const conversation = transcript()
+    const { events } = conversation.open(page(rows), replacing)
+    expect(events.filter(event => event.type === 'user/message').map(event => event.data)).toMatchObject([
+      { id: 'a', source: { sender: { title: 'Child', opens: 'one' } } },
+      { id: 'b', source: { sender: { title: 'Child', opens: 'two' } } },
+      { id: 'c', source: { sender: { title: 'Child' } } },
+    ])
+    expect(events.filter(event => event.type === 'oa-agent/notice').map(event => event.data)).toMatchObject([
+      { id: 'd', title: 'Child needs-user' }, { id: 'e', title: 'Child finished' },
+    ])
+    for (const item of rows) expect(conversation.upsert(item)).toEqual([])
+    expect(conversation.upsert(words('a', 'message', 'two'))).toBeUndefined()
+  }
+})
+
+it('only accepts task sources with a valid sender when present', () => {
+  const task = { kind: 'user', isTask: true }
+  expect(isTaskSource({ ...task, sender: { title: 'Child' } })).toBe(true)
+  expect(isTaskSource({ isTask: true })).toBe(false)
+  for (const sender of [null, {}, { title: [] }, { title: 'Child', opens: 42 }]) expect(isTaskSource({ ...task, sender })).toBe(false)
 })
 
 /** What each frame says, without the ids and times around it. */

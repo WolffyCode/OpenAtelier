@@ -15,6 +15,7 @@ import type {
   AgentId, ConversationItem, FileChange, ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, Seat, SessionState,
   TurnFailureCode, TurnId, SessionRef, TurnUsage,
 } from '@openatelier/agent-contracts/public'
+import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { NOTICE_CHANGE_EVENT, NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
 import { isImageLink, jsonOf, messageContent, pathOf } from './message.ts'
 import { TODO_CALL, translateTool, type ToolRow, type ToolWords, type TranslatedCall } from './tool-call.ts'
@@ -89,16 +90,23 @@ export interface TranscriptStart { readonly seq: number; readonly turn: number }
 /** Where a conversation's first window with rows begins, with room below it for the history loaded later. */
 export const FIRST_WINDOW: TranscriptStart = { seq: 1_000_000_000, turn: 1_000_000 }
 
-/** Source of a message the conversation a subagent works for sent it. */
+/** The sender named on an incoming message, even when its conversation is no longer available. */
+type Sender = Pick<AgentNotice, 'title' | 'opens'>
+
 const TASK_SOURCE = { kind: 'user', isTask: true } as const
 
 /**
- * Tell the source of a message a subagent was given by the conversation it works for.
+ * Recognize messages from agents and instructions given to a subagent.
  * @param source - the source of a user message.
  * @returns whether it is one.
  */
-export function isTaskSource(source: unknown): boolean {
-  return typeof source === 'object' && source !== null && 'isTask' in source && source.isTask === true
+export function isTaskSource(source: unknown): source is typeof TASK_SOURCE & { readonly sender?: Sender } {
+  if (typeof source !== 'object' || source === null || !('kind' in source) || source.kind !== 'user'
+    || !('isTask' in source) || source.isTask !== true) return false
+  if (!('sender' in source)) return true
+  const { sender } = source
+  return typeof sender === 'object' && sender !== null && 'title' in sender && typeof sender.title === 'string'
+    && (!('opens' in sender) || (typeof sender.opens === 'string' && sender.opens.length > 0))
 }
 
 type TextUpdate = Extract<PublicUpdate, { sessionUpdate: 'agent_message_chunk' | 'agent_thought_chunk' }>
@@ -360,19 +368,23 @@ export class RowTranscript {
     }
   }
 
-  private applyMessage(row: Row, prompt: readonly PromptBlock[], messageId: MessageId, isFromAgent = false): boolean {
+  private applyMessage(row: Row, prompt: readonly PromptBlock[], messageId: MessageId, sender?: Sender): boolean {
     const content = messageContent(prompt)
     const rpcId = this.context.requestOf(messageId)
     const own = rpcId === undefined ? { kind: 'user' as const } : { kind: 'user' as const, rpcId }
-    const source = isFromAgent || this.context.isTask === true ? TASK_SOURCE : own
-    return this.applyWords(row, JSON.stringify(content), messageId, () => {
+    const ordinary = this.context.isTask === true ? TASK_SOURCE : own
+    const source = sender === undefined ? ordinary : { ...TASK_SOURCE, sender }
+    return this.applyWords(row, JSON.stringify([content, sender]), messageId, () => {
       this.append('user/message', { id: brandString<DshMessageId>(messageId), role: 'user', content, source }, { surfaceOp: 'append' })
     })
   }
 
   /** What another agent wrote stands where a message of the user's would; of one that is done or waits a line is said. */
   private applyAgentWords(row: Row, { event, from, title, text, messageId }: AgentWords): boolean {
-    if (event === 'message') return this.applyMessage(row, [{ type: 'text', text }], messageId, true)
+    if (event === 'message') {
+      const sender = from === undefined ? { title } : { title, opens: toDshSessionId(from.id) }
+      return this.applyMessage(row, [{ type: 'text', text }], messageId, sender)
+    }
     const told: AgentNotice = {
       id: row.id, ...this.context.childUpdate(event, title, from), severity: event === 'errored' ? 'error' : 'info', description: '',
     }

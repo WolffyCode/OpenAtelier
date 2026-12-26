@@ -169,7 +169,7 @@ export class PaseoTimeline {
         direction: 'before', cursor: { epoch, seq: anchor }, limit, wholeTurns: true,
       }))).take()
       const byCall = older.agent ? (await this.parts.tasks.read(guard, older.agent)).byCall : new Map<string, TaskId>()
-      return { ...older, byCall }
+      return { ...older, byCall, serverId: guard.lease.serverId }
     })
     if (page.epoch !== epoch || page.staleCursor) {
       throw new ProviderFailure('stale', 'The conversation was replaced since the row was read')
@@ -178,6 +178,7 @@ export class PaseoTimeline {
     // A page may begin inside a reply that goes on past a command not shown (`passOver`).
     const entries = page.entries.filter(({ seqStart }) => seqStart < anchor)
     const rows = new TimelineRows(page.epoch, entries, anchor - 1, undefined, stoppedTurns(page.agent), notes)
+    rows.serverId = page.serverId
     rows.isOwnAccount = page.agent === null || hasOwnSignIn(this.agent, supplierIdOf(page.agent))
     rows.moves = page.agent === null ? new Map() : movesOf(this.agent, page.agent)
     rows.link(page.byCall)
@@ -314,6 +315,7 @@ export class PaseoTimeline {
         const notes = this.parts.notes.of(agentId, agent)
         const endSeq = page.endCursor?.seq ?? -1
         const rows = new TimelineRows(page.epoch, page.entries, endSeq, agent.activeTurn?.turnId, stoppedTurns(agent), notes)
+        rows.serverId = lease.serverId
         rows.isOwnAccount = hasOwnSignIn(this.agent, supplierIdOf(agent))
         rows.moves = movesOf(this.agent, agent)
         const pending = new Map(page.agent.pendingPermissions.map(request => [request.id, request]))

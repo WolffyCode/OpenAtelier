@@ -3,6 +3,7 @@
   align-items: center;
   gap: 8px;
   margin-bottom: 2px;
+  overflow-wrap: anywhere;
   color: var(--dsw-alias-label-tertiary);
   font-size: calc(12.5px + var(--oa-shell-font-delta));
   line-height: calc(20px + var(--oa-shell-font-delta));
