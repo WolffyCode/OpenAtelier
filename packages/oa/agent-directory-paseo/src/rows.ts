@@ -81,7 +81,8 @@ function toolUpdate(call: ToolCall, { askedIn, notes, tasks, namesCommandDirecto
     ...(taskId === undefined ? {} : { taskId }),
     ...(openedAgent === undefined ? {} : { openedAgent }),
     ...(call.status === 'canceled' ? { outcome: 'cancelled' } : {}),
-    ...(call.status === 'failed' && note?.refused ? { outcome: 'denied' } : {}),
+    ...((call.status === 'failed' && note?.refused)
+      || (detail.type === 'plan' && call.status === 'completed' && call.metadata?.approved === false) ? { outcome: 'denied' } : {}),
   }
 }
 

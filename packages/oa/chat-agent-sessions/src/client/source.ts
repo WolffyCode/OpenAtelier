@@ -605,6 +605,7 @@ export class AgentSessions implements SessionSource {
         'turn-failed': '',
       },
       unexplained: { afterWords: this.translate('turn.reasonAbove'), alone: this.translate('turn.noReason') },
+      rejectedPlan: this.translate('planCall.rejected'),
       retried: this.translate('turn.retried'),
       compaction: {
         running: this.translate('compaction.running'), done: this.translate('compaction.done'),

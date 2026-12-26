@@ -17,6 +17,7 @@ const context: TranscriptContext = {
     disconnected: 'Lost', 'context-full': 'Full', 'turn-failed': '',
   },
   unexplained: { afterWords: 'See above', alone: 'No reason came' },
+  rejectedPlan: 'Rejected plan',
   retried: 'tried again',
   compaction: { running: 'compacting', done: 'compacted', stopped: 'left', failed: 'failed', sizes: (before, after) => `${String(before)}>${String(after)}` },
   requestOf: message => message === 'sent-here' ? request : undefined,
