@@ -1,5 +1,6 @@
 /** Failures the directory projects to its public codes. The message stays in the Host log. */
 import type { FailureCode, KeyRisk } from '@openatelier/agent-contracts/public'
+import { proseWithoutKeys } from '@openatelier/agent-directory/parsing'
 
 /** How a failure came about. */
 export interface FailureOptions extends ErrorOptions {
@@ -57,6 +58,18 @@ export function delivered(error: unknown): unknown {
   }
   // A failure in transit, or after the connection was lost, does not show whether the daemon took the write.
   return new ProviderFailure('unknown-result', 'The daemon may have taken the request', { cause: error })
+}
+
+/** @param error Failure of a change to a Session or a task.
+ * @returns As `delivered`, with the daemon's own words when it answered: a change it began may still have been made in part.
+ */
+export function changed(error: unknown): unknown {
+  const failure = delivered(error)
+  if (!(failure instanceof ProviderFailure) || failure.code !== 'unknown-result') return failure
+  // The class is not exported where the client is (paseo 0.22.4 client/daemon-client-core DaemonRpcError).
+  if (!(error instanceof Error) || error.name !== 'DaemonRpcError' || !('userMessage' in error)) return failure
+  const reason = proseWithoutKeys(String(error.userMessage).replace(/^Request failed: /u, ''))
+  return new ProviderFailure('unknown-result', failure.message, { cause: error, reason })
 }
 
 /** @param error Why the daemon did not have an agent go on with another provider.

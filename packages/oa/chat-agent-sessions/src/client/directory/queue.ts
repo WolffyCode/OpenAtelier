@@ -7,7 +7,7 @@ import type { MessageId as StripItemId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, type RemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
 import type { MessageId, Promotion, QueuedMessage, Seat, SessionEntry, SessionRef, WhenBusy } from '@openatelier/agent-contracts/public'
-import { closedUp, explained, type Translate } from '../errors.ts'
+import { closedUp, explained, type Doing, type Translate } from '../errors.ts'
 import { jsonOf, messageContent } from '../transcript/message.ts'
 
 /** What an agent does instead where it does not offer what was asked. */
@@ -78,7 +78,7 @@ export class AgentQueue {
   async withdraw(session: SessionId, itemId: StripItemId): Promise<QueuedMessage> {
     const result = await this.ctx.remote.oaConversation.withdraw(this.refOf(session), brandString<MessageId>(itemId))
     if (result.ok) return result.value
-    throw this.failureOf(result.error, itemId)
+    throw this.failureOf(result.error, 'withdraw', itemId)
   }
 
   /**
@@ -90,12 +90,12 @@ export class AgentQueue {
    */
   async promote(session: SessionId, itemId: StripItemId, how: Promotion): Promise<void> {
     const result = await this.ctx.remote.oaConversation.promote(this.refOf(session), brandString<MessageId>(itemId), how)
-    if (!result.ok) throw this.failureOf(result.error, itemId)
+    if (!result.ok) throw this.failureOf(result.error, 'promote', itemId)
   }
 
-  private failureOf(error: RemoteFailure, itemId: StripItemId): Error {
+  private failureOf(error: RemoteFailure, doing: Doing, itemId: StripItemId): Error {
     const code: string = error.code
     if (code === 'oa/stale') return new RemoteError('session/queue-item-not-found', 'the queue changed', { itemId })
-    return explained(error, this.translate)
+    return explained(error, doing, this.translate)
   }
 }

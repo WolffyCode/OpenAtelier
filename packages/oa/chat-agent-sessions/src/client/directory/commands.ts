@@ -132,7 +132,7 @@ export class AgentCommands implements SessionSourceCommands {
     if (!result.ok) {
       const failure: string = result.error.code
       if (failure === WITHOUT_COMMANDS) return { ok: true, value: [] }
-      return { ok: false, error: explained(result.error, this.translate) }
+      return { ok: false, error: explained(result.error, 'read', this.translate) }
     }
     this.asked.set(session, result.value)
     return { ok: true, value: this.possible(result.value) }

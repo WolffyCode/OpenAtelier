@@ -263,7 +263,7 @@ export class AgentDrafts implements DraftSpeaker {
     if (result.ok) return result.value
     if (NEVER_MADE.has(result.error.code)) this.forget(draft)
     // The conversation looks as before, so what went wrong stays until it was read.
-    return { kind: 'error', text: explain(result.error, this.translate), until: 'seen' }
+    return { kind: 'error', text: explain(result.error, 'send', this.translate), until: 'seen' }
   }
 
   private forget(draft: SessionId): void {

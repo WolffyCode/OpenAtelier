@@ -148,7 +148,7 @@ export class AgentHistory {
         // The conversation can go back, only not to this message; nothing was touched.
         throw /* plain-error: Shown to the user as it is. */ new Error(this.translate('rewind.tooEarly'), { cause: result.error })
       }
-      if (code !== 'oa/unknown-result') throw explained(result.error, this.translate)
+      if (code !== 'oa/unknown-result') throw explained(result.error, 'rewind', this.translate)
       const { details } = result.error
       const reason = 'reason' in details && typeof details.reason === 'string' ? `\n${details.reason}` : ''
       throw /* plain-error: Shown to the user as it is. */ new Error(this.translate('rewind.unclear') + reason, { cause: result.error })

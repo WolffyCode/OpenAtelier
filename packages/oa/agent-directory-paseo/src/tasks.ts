@@ -6,7 +6,7 @@ import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { SessionOutboundMessage } from '@getpaseo/protocol/messages'
 import type { PaseoAgent } from './agent.ts'
 import type { AgentSnapshot, BackgroundItem, PaseoClient as Client, Subagent, SubagentPage } from './client.ts'
-import { delivered, ProviderFailure } from './failure.ts'
+import { changed, ProviderFailure } from './failure.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped, valueOf, withLease } from './leases.ts'
 import { cursorOf, publicRow, publicRows, TimelineRows, turnEndOffset } from './rows.ts'
 import { requireOwnAgent } from './sessions.ts'
@@ -331,7 +331,7 @@ export class PaseoTasks {
       try {
         return await changing
       } catch (error) {
-        throw delivered(error)
+        throw changed(error)
       }
     }, ({ outcome }) => valueOf(outcome))
   }

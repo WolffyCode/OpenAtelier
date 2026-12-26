@@ -252,6 +252,13 @@ button.taskMain { cursor: pointer; }
   cursor: default;
 }
 
+.panel > p,
+.panel li > p {
+  margin: 0 12px 6px;
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: calc(16px + var(--oa-shell-font-delta));
+}
+
 .output {
   margin: 0 12px 4px;
   color: var(--dsw-alias-label-tertiary);

@@ -11,7 +11,7 @@ import { fieldsOf, textOf } from '@openatelier/agent-directory/parsing'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
 import type { PaseoAgent, PermissionRequest, QuestionAnswer, SearchScope } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, TimelineEntry } from './client.ts'
-import { delivered, ProviderFailure } from './failure.ts'
+import { changed, delivered, ProviderFailure } from './failure.ts'
 import { changeByTexts, changesIn, emptyFilesIn } from './file-changes.ts'
 import { withBlanksShown, withHiddenShown } from './hidden-characters.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
@@ -473,7 +473,7 @@ export class PaseoInteractions {
       try {
         await changing
       } catch (error) {
-        throw delivered(error)
+        throw changed(error)
       }
     }, ({ outcome }) => { valueOf(outcome) })
   }

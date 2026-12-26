@@ -292,14 +292,23 @@ it('shows a request once while it is open, and withdraws the card when it is gon
 
 it('gives the reason an agent states itself, and the kind of failure without one', () => {
   const failure = (details: object) => ({ code: 'oa/offline', message: 'for the log', details }) as never
-  expect(explain(failure({ reason: 'The account is locked' }), translate)).toBe('The account is locked')
+  expect(explain(failure({ reason: 'The account is locked' }), 'send', translate)).toBe('The account is locked')
   const keyRisk = { handsOn: [{ file: '/work/.codex/config.toml', settings: ['mcp_servers.x.env_vars', 'features.plugins'] }], unreadable: ['/work/app/.codex/config.toml'] }
-  expect(explain(failure({ keyRisk }), translate).split('\n').slice(1)).toEqual([
+  expect(explain(failure({ keyRisk }), 'send', translate).split('\n').slice(1)).toEqual([
     'mcp_servers.x.env_vars, features.plugins in /work/.codex/config.toml',
     '/work/app/.codex/config.toml cannot be read, so it is not known whether it does',
     'Remove or correct these and send again, or switch to your own Codex account',
   ])
-  expect(explain(failure({}), translate)).toContain('cannot be reached')
+  expect(explain(failure({}), 'send', translate)).toContain('cannot be reached')
   const gone = { code: 'oa/not-installed', message: 'for the log', details: {} } as never
-  expect(explain(gone, translate)).toMatch(/^The command of this CLI was not found\. .*“Models and CLIs”/u)
+  expect(explain(gone, 'send', translate)).toMatch(/^The command of this CLI was not found\. .*“Models and CLIs”/u)
+})
+
+it('names what could not be confirmed, and says why a file was not written without naming it', () => {
+  const unknown = (details = {}) => ({ code: 'oa/unknown-result', message: 'for the log', details }) as never
+  expect(explain(unknown(), 'send', translate)).toMatch(/whether this was sent/u)
+  expect(explain(unknown(), 'stop-task', translate)).toMatch(/whether it stopped/u)
+  expect(explain(unknown(), 'put-away', translate)).toMatch(/whether it was cleared/u)
+  const locked = unknown({ reason: "EACCES: permission denied, open '/home/me/agents/one.json'" })
+  expect(explain(locked, 'put-away', translate)).toBe('No permission to write')
 })

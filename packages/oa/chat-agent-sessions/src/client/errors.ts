@@ -9,7 +9,29 @@ const EXPLAINED: Readonly<Record<string, AgentSessionsKey>> = {
   'oa/not-found': 'error.notFound', 'oa/conflict': 'error.conflict', 'oa/stale': 'error.stale', 'oa/busy': 'error.busy',
   'oa/directory-restored': 'directory.restored', 'oa/directory-unconfirmed': 'directory.unconfirmed',
   'oa/message-first': 'error.messageFirst', 'oa/goal-running': 'error.goalRunning',
-  'oa/login-required': 'error.keyMissing', 'oa/unknown-result': 'error.unknownResult', 'oa/storage': 'error.storage', 'oa/timeout': 'error.timeout',
+  'oa/login-required': 'error.keyMissing', 'oa/storage': 'error.storage', 'oa/timeout': 'error.timeout',
+}
+
+/** What the user asked for when it failed. Reading changes nothing, so there is nothing to confirm. */
+export type Doing = 'send' | 'read' | 'stop-task' | 'put-away' | 'stop-turn' | 'withdraw' | 'promote' | 'configure' | 'archive' | 'restore'
+  | 'detach' | 'rename' | 'rewind' | 'fork' | 'take-over' | 'add-directory'
+
+/** Said when nobody can tell whether it was done: what to look at depends on what it was. */
+const UNCONFIRMED: Readonly<Record<Doing, AgentSessionsKey>> = {
+  send: 'error.unknownResult', read: 'error.timeout', 'stop-task': 'unconfirmed.stopTask', 'put-away': 'unconfirmed.putAway',
+  'stop-turn': 'unconfirmed.stopTurn', withdraw: 'unconfirmed.withdraw', promote: 'unconfirmed.promote', configure: 'unconfirmed.configure',
+  archive: 'unconfirmed.archive', restore: 'unconfirmed.restore', detach: 'unconfirmed.detach', rename: 'unconfirmed.rename', rewind: 'rewind.unclear',
+  fork: 'unconfirmed.fork', 'take-over': 'unconfirmed.takeOver', 'add-directory': 'unconfirmed.addDirectory',
+}
+
+/** The system's own names for why a file could not be written; its sentence is English and names a file of ours. */
+const SYSTEM: Readonly<Record<string, AgentSessionsKey>> = {
+  EACCES: 'reason.notAllowed', EPERM: 'reason.notAllowed', EROFS: 'reason.notAllowed', ENOSPC: 'reason.diskFull',
+}
+
+function reasonWords(reason: string, translate: Translate): string {
+  const key = SYSTEM[/^([A-Z]+): /u.exec(reason)?.[1] ?? '']
+  return key === undefined ? reason : translate(key)
 }
 
 /**
@@ -51,26 +73,29 @@ function explainKeyRisk({ handsOn, unreadable }: KeyRisk, translate: Translate):
 /**
  * Say a failure in the user's words.
  * @param error - failure of a directory call, or of the connection to the Host.
+ * @param doing - what the user asked for.
  * @param translate - copy of this package.
  * @returns the sentence to show; the original message for a failure that is not the directory's.
  */
-export function explain(error: RemoteFailure, translate: Translate): string {
+export function explain(error: RemoteFailure, doing: Doing, translate: Translate): string {
   const { details } = error
   if ('keyRisk' in details) return explainKeyRisk(details.keyRisk, translate)
   // An agent's own reason says more than the kind of failure.
-  if ('reason' in details && typeof details.reason === 'string') return details.reason
-  const key = EXPLAINED[error.code]
+  if ('reason' in details && typeof details.reason === 'string') return reasonWords(details.reason, translate)
+  const code: string = error.code
+  const key = code === 'oa/unknown-result' ? UNCONFIRMED[doing] : EXPLAINED[code]
   return key === undefined ? error.message : translate(key)
 }
 
 /**
  * The same failure with a message for the user, for an interface that shows the message as it is.
  * @param error - failure of a directory call.
+ * @param doing - what the user asked for.
  * @param translate - copy of this package.
  * @returns the failure to hand on.
  */
-export function explained(error: RemoteFailure, translate: Translate): RemoteFailure {
-  return new RemoteError('session/source-refused', explain(error, translate), {}, { cause: error })
+export function explained(error: RemoteFailure, doing: Doing, translate: Translate): RemoteFailure {
+  return new RemoteError('session/source-refused', explain(error, doing, translate), {}, { cause: error })
 }
 
 const UNAVAILABLE: Readonly<Record<Exclude<AgentEntry['availability'], 'ready'>, AgentSessionsKey>> = {

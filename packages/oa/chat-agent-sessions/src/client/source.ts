@@ -32,7 +32,7 @@ import { sendMoving } from './directory/moving-message.ts'
 import { aboutOf, AgentQueue, inboxOf, whenBusyOf } from './directory/queue.ts'
 import { AgentReading } from './directory/reading.ts'
 import { AgentStates } from './directory/states.ts'
-import { closedUp, explained, type Translate } from './errors.ts'
+import { closedUp, explained, type Doing, type Translate } from './errors.ts'
 import { AgentTasks, isTaskSession } from './tasks/tasks.ts'
 import type { AgentChoice } from './service.ts'
 import { modelName } from './turns/model-name.ts'
@@ -444,11 +444,11 @@ export class AgentSessions implements SessionSource {
     },
     cancel: async ({ sessionId }) => {
       const result = await this.ctx.remote.oaConversation.cancel(this.refOf(sessionId))
-      return result.ok ? { ok: true, value: { accepted: true } } : this.refused(result.error)
+      return result.ok ? { ok: true, value: { accepted: true } } : this.refused(result.error, 'stop-turn')
     },
     rename: async ({ sessionId, title }) => {
       const result = await this.ctx.remote.oaSessionIndex.rename(this.refOf(sessionId), title)
-      return result.ok ? { ok: true, value: { title, seq: this.nextMark() } } : this.refused(result.error)
+      return result.ok ? { ok: true, value: { title, seq: this.nextMark() } } : this.refused(result.error, 'rename')
     },
     updateQueue: async ({ sessionId, itemId, action }) => {
       if (!this.owns(sessionId)) return unsupported()
@@ -467,7 +467,7 @@ export class AgentSessions implements SessionSource {
     // An image is named by its address; the directory hands out only those the conversation showed.
     attachment: async ({ sessionId, attachment }) => {
       const result = await this.ctx.remote.oaConversation.image(this.refOf(sessionId), attachment.attachmentId)
-      if (!result.ok) return this.refused(result.error)
+      if (!result.ok) return this.refused(result.error, 'read')
       const { data, mimeType } = result.value
       return { ok: true, value: { data, attachment: { ...attachment, mediaType: mimeType as ImageMediaType, bytes: bytesOf(data) } } }
     },
@@ -569,7 +569,7 @@ export class AgentSessions implements SessionSource {
   /** Release a linked Session in place. Its index update supplies the new tree. */
   async detach(sessionId: SessionId): Promise<void> {
     const result = await this.ctx.remote.oaSessionIndex.detach(this.refOf(sessionId))
-    if (!result.ok) throw explained(result.error, this.translate)
+    if (!result.ok) throw explained(result.error, 'detach', this.translate)
   }
 
   readonly archive = {
@@ -591,17 +591,17 @@ export class AgentSessions implements SessionSource {
   }
 
   /** Put a Session away or bring it back; the index tells when it happened. A subagent is never put away for its owner. */
-  async setArchived(sessionId: SessionId, archived: boolean): Promise<void> {
+  async setArchived(sessionId: SessionId, archived: boolean, doing: Doing = archived ? 'archive' : 'restore'): Promise<void> {
     const { oaSessionIndex } = this.ctx.remote
     // The daemon would put them away too: it knows nothing of what is open here.
     for (const open of archived ? this.openUnder(sessionId) : []) await this.detach(open)
     const ref: SessionRef = { hostId: this.hostId, id: toOaSessionId(sessionId) }
     const result = await (archived ? oaSessionIndex.archive(ref) : oaSessionIndex.unarchive(ref))
-    if (!result.ok) throw explained(result.error, this.translate)
+    if (!result.ok) throw explained(result.error, doing, this.translate)
   }
 
-  private refused(error: RemoteFailure): RemoteResult<never> {
-    return { ok: false, error: explained(error, this.translate) }
+  private refused(error: RemoteFailure, doing: Doing): RemoteResult<never> {
+    return { ok: false, error: explained(error, doing, this.translate) }
   }
 
   /** The directory's reference of a conversation; a subagent's belongs to the conversation it works for. */
@@ -743,7 +743,7 @@ export class AgentSessions implements SessionSource {
     const window = this.windows.get(sessionId)
     if (window?.oldest === undefined || !window.hasEarlier) return { ok: true, value: { records: [], hasMore: false } }
     const result = await this.ctx.remote.oaConversation.earlier(this.refOf(sessionId), window.oldest, signal)
-    if (!result.ok) return this.refused(result.error)
+    if (!result.ok) return this.refused(result.error, 'read')
     const { rows, hasEarlier } = result.value
     this.history.take(sessionId, rows)
     const seat = seatBefore(rows, window.seat)
