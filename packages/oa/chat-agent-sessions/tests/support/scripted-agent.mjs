@@ -79,7 +79,10 @@ export class Conversation {
   sessions = new Feed()
   answers = new Map()
   announced = false
+  /** The conversation whose agent made this one, by its id at the agent. */
+  nativeParent = undefined
   archived = false
+  archivedAt = undefined
   unread = false
   strengthId = 'low'
   /** Subagents and commands beside the turn. */
@@ -117,6 +120,7 @@ export class Conversation {
   entry() {
     return {
       native: this.native, claimedId: this.id, agentId, title: this.title, cwd: this.cwd, supplierId: this.supplierId ?? 'own', modelId: this.modelId, modeId: this.modeId, updatedAt: Date.now(), lastPromptAt: this.lastPromptAt, archived: this.archived, unread: this.unread,
+      ...this.nativeParent === undefined ? {} : { nativeParent: this.nativeParent }, ...this.archivedAt === undefined ? {} : { archivedAt: this.archivedAt },
       reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', this.archived ? 'unarchive' : 'archive', 'earlier', 'reconcile', 'configure', 'queue', 'follow-task', 'stop-task', 'archive-task',
         ...this.status === 'idle' ? [] : ['steer'], ...this.isReversible && this.status === 'idle' ? ['rewind-conversation', 'rewind-files', 'fork', 'add-directory'] : [], ...this.unread ? ['mark-read'] : []],
     }
@@ -220,7 +224,9 @@ export class Conversation {
   mutate({ kind, title }) {
     if (kind === 'rename') this.title = title
     if (kind === 'mark-read') this.unread = false
+    if (kind === 'detach') this.nativeParent = undefined
     if (kind === 'archive' || kind === 'unarchive') this.archived = kind === 'archive'
+    if (kind === 'archive' || kind === 'unarchive') this.archivedAt = this.archived ? Date.now() : undefined
     this.setStatus(this.status)
   }
 
@@ -640,9 +646,9 @@ export function channelOf(at) {
       at(native).setTasks(others.map(task => task.id === taskId ? { ...task, status: 'stopped', actions: ['follow-task', 'archive-task'] } : task))
       return Promise.resolve()
     },
-    archiveTask: (native, taskId) => {
-      at(native).setTasks(at(native).tasks.filter(task => task.id !== taskId))
-      return Promise.resolve()
+    archiveTasks: (native, taskIds) => {
+      at(native).setTasks(at(native).tasks.filter(task => !taskIds.includes(task.id)))
+      return Promise.resolve([])
     },
     rewind: async (native, input) => { at(native).rewind(input) },
     addDirectory: (native, path) => {

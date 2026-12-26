@@ -2145,12 +2145,9 @@
 | 1224-keys-D2 | `tsconfig.client.json` | 引新包 `packages/oa/settings-shortcuts` |
 | 1224-keys-D2 | `apps/desktop-host/package.json` | 桌面宿主依赖快捷键页的插件 |
 | 1224-keys-D2 | `scripts/verify-package-readme-model-experience.ts` | 快捷键页的包不碰模型输入 |
-| 0336-D1 | `tsconfig.base.json` | 在宿主登记本地子会话插件及依赖 |
 | 1224-settings-D1 | `tsdown.config.ts` | 打包跳过网页宿主和它的部署包：两个都按仓库里的源码用，没有编译出来的入口 |
 | 1224-settings-D2 | `tsconfig.base.json` | 设置包的契约 `@openatelier/settings/client/contract` 指到源码 |
 | 0337-W1 | `tsconfig.host.json` | 源码网页宿主和配置升级纳入 Host 类型检查 |
-| 0336-D1 | `tsconfig.host.json` | 在宿主登记本地子会话插件及依赖 |
-| 0336-D1 | `apps/desktop-host/package.json` | 在宿主登记本地子会话插件及依赖 |
 | 0332-D1 | `packages/api/session-controller/README.md` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
 | 0332-D1 | `packages/api/session-controller/README.zh.md` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
 | 0332-D1 | `packages/api/session-controller/src/client/sessions/session.ts` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
@@ -3971,6 +3968,8 @@
 | 1225-drop-deepseek-D3 | `packages/client/ui-reference/README.md` | “@”菜单只列文件和文件夹 |
 | 1225-drop-deepseek-D3 | `packages/client/ui-reference/README.zh.md` | “@”菜单只列文件和文件夹 |
 | 1225-drop-deepseek-D3 | `packages/client/ui-reference/README.i18n.yaml` | 中英配对记录 |
+| 1226-tools-D1 | `packages/api/session-controller/src/client/sessions/manager.ts` | 来源给的行是整份：子 agent 变成独立对话后，列表里跟着不再有上级 |
+| 1226-tools-D1 | `packages/api/session-controller/tests/session-sources.client.spec.ts` | 核对来源的一行能离开上级、换上级 |
 
 ## 删除
 
@@ -4067,6 +4066,10 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1226-tools-D1 | `pnpm-lock.yaml` | 桌面宿主少一个依赖：自建的委派包删了，开子 agent 用 Paseo 自带的工具 |
+| 1226-tools-D1 | `docs/config-catalog.md` | 跟着去掉委派包的一段，Paseo 适配包少一个注入 |
+| 1226-tools-D1 | `docs/config-catalog.zh.md` | 跟着去掉委派包的一段，Paseo 适配包少一个注入 |
+| 1226-tools-D1 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 包清单跟着去掉委派包 |
 | 1225-drop-deepseek-D1 | `pnpm-lock.yaml` | 去掉内置 DeepSeek agent 适配包和它带来的依赖 |
 | 1225-drop-deepseek-D2 | `docs/config-catalog.md` | 重新生成：去掉内置 DeepSeek agent 的配置 |
 | 1225-drop-deepseek-D2 | `docs/config-catalog.zh.md` | 重新生成：去掉内置 DeepSeek agent 的配置 |
@@ -4138,7 +4141,6 @@
 | 1224-plugins-D1 | `tsconfig.client.json` | 引新包 `packages/oa/plugin-market` |
 | 1224-plugins-D1 | `tsconfig.host.json` | 引新包 `packages/oa/plugin-market` |
 | 0337-W1 | `pnpm-lock.yaml` | 网页宿主随工作区安装内置界面包 |
-| 0336-D1 | `pnpm-lock.yaml` | 在宿主登记本地子会话插件及依赖 |
 | 0329-G3 | `pnpm-lock.yaml` | 打开桥的登录按钮用到 react 和对话的插槽类型 |
 | 0329-G3 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 目录表多出登录按钮这一项 |
 | 0332-D1 | `packages/api/session-controller/README.i18n.yaml` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |

@@ -51,21 +51,36 @@ test('a daemon agent maps to the native view with its claimed id and recovery st
   const agent = agentSnapshot({
     title: 'Fix it', archivedAt: '2026-12-15T00:00:02.000Z', requiresAttention: true, metadata: { 'oa.sessionId': 'oa-9' },
   })
-  assert.deepEqual(nativeSession(scripted, agent, instance), {
+  assert.deepEqual(nativeSession(scripted, agent, instance, 'srv'), {
     native: ref('agent-1'), claimedId: 'oa-9', agentId: scripted.id, title: 'Fix it', cwd,
-    updatedAt: Date.parse('2026-12-15T00:00:01.000Z'), lastPromptAt: Date.parse('2026-12-15T00:00:00.000Z'), archived: true, unread: true, reachable: true,
+    updatedAt: Date.parse('2026-12-15T00:00:01.000Z'), lastPromptAt: Date.parse('2026-12-15T00:00:00.000Z'),
+    archived: true, archivedAt: Date.parse('2026-12-15T00:00:02.000Z'), unread: true, reachable: true,
     status: 'idle', supplierId: 'official', modelId: 'opus', modeId: 'default', recovery: 'ready',
     segments: [{ id: 'oa-9/0', agentId: scripted.id, modelId: 'opus', suppliers: [{ supplierId: 'official', since: Date.parse('2026-12-15T00:00:00.000Z') }] }],
     actions: ['follow', 'earlier', 'search', 'follow-task', 'fork', 'rename', 'unarchive', 'mark-read'],
   })
-  const bare = nativeSession(scripted, agentSnapshot({ model: null, currentModeId: null, metadata: { 'oa.sessionId': 7 } }), instance)
+  const bare = nativeSession(scripted, agentSnapshot({ model: null, currentModeId: null, metadata: { 'oa.sessionId': 7 } }), instance, 'srv')
   assert.deepEqual([bare?.title, 'claimedId' in bare!, 'modelId' in bare!, 'modeId' in bare!], ['', false, false, false])
+})
+
+test('an agent is under the one of the same daemon that opened it, and tells while it waits for what it started', () => {
+  const shown = (patch: Parameters<typeof agentSnapshot>[0]) => {
+    const { nativeParent, isAwaiting } = nativeSession(scripted, agentSnapshot(patch), instance, 'srv')!
+    return [nativeParent, isAwaiting]
+  }
+  const under = (serverId?: string) => ({ labels: { 'paseo.parent-agent-id': 'agent-0', ...serverId === undefined ? {} : { 'paseo.parent-server-id': serverId } } })
+  assert.deepEqual([shown({}), shown(under()), shown(under('srv')), shown(under('another'))], [
+    [undefined, undefined], ['agent-0', undefined], ['agent-0', undefined], [undefined, undefined],
+  ])
+  assert.deepEqual([shown({ waitingOn: 1 }), shown({ backgroundWork: { count: 1 } }), shown({ waitingOn: 1, status: 'running' })].map(([, awaiting]) => awaiting), [
+    true, true, undefined,
+  ])
 })
 
 test('the time of the last message is the user\'s own, whatever else changes the agent', () => {
   const at = (minute: number) => `2026-12-15T00:0${String(minute)}:00.000Z`
   const shown = (patch: Parameters<typeof agentSnapshot>[0]) => (
-    nativeSession(scripted, agentSnapshot({ createdAt: at(1), ...patch }), instance)?.lastPromptAt
+    nativeSession(scripted, agentSnapshot({ createdAt: at(1), ...patch }), instance, 'srv')?.lastPromptAt
   )
   assert.equal(shown({ lastUserMessageAt: at(3), updatedAt: at(4) }), Date.parse(at(3)))
   assert.equal(shown({ lastUserMessageAt: at(3), updatedAt: at(9), title: 'Renamed', archivedAt: at(9) }), Date.parse(at(3)))
@@ -89,14 +104,14 @@ const states = [
 ] as const
 for (const [patch, status, recovery, actions] of states) {
   test(`${JSON.stringify(patch)} maps to ${status}, ${recovery}`, () => {
-    const session = nativeSession(scripted, agentSnapshot(patch as Parameters<typeof agentSnapshot>[0]), instance)
+    const session = nativeSession(scripted, agentSnapshot(patch as Parameters<typeof agentSnapshot>[0]), instance, 'srv')
     assert.deepEqual([session?.status, session?.recovery, session?.actions], [status, recovery, actions])
   })
 }
 
 for (const patch of [{ provider: 'codex' }, { internal: true }, { background: true }] as const) {
   test(`${JSON.stringify(patch)} is not offered`, () => {
-    assert.equal(nativeSession(scripted, agentSnapshot(patch), instance), undefined)
+    assert.equal(nativeSession(scripted, agentSnapshot(patch), instance, 'srv'), undefined)
   })
 }
 

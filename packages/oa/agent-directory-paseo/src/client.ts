@@ -198,6 +198,8 @@ export interface PaseoClient {
   clearAgentAttention(agentId: string): Promise<void>
   listProviderSubagents(agentId: string): Promise<{ readonly subagents: readonly Subagent[] }>
   fetchProviderSubagentTimeline(agentId: string, subagentId: string, options: { direction: 'tail'; limit: number }): Promise<SubagentPage>
+  /** Takes an agent out from under the one that opened it, which goes on being told of it no more. It works on. */
+  detachAgent(agentId: string): Promise<void>
   archiveProviderSubagents(agentId: string, options: { subagentIds: string[] }): Promise<{
     readonly archived: readonly unknown[]
     /** Those that still run. */

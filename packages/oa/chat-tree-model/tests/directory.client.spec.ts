@@ -391,7 +391,7 @@ describe('child conversations', () => {
     ] })
     let attempts = 0
     const { model, first, rows, ids } = tree(catalog, [repo], async (effect) => {
-      expect(effect).toEqual({ type: 'detach', id: child.id, parent: parent.id, stop: true })
+      expect(effect).toEqual({ type: 'detach', id: child.id, parent: parent.id })
       if (!attempts++) return { ok: false, code: 'writeFailed' }
       catalog.set({ ...catalog.getSnapshot(), sessions: [parent, { ...child, detached: { parent: parent.id, at: 10 } }, leaf] })
       return { ok: true, changed: [child.id] }
@@ -404,7 +404,7 @@ describe('child conversations', () => {
     expect(model.getSnapshot().confirmation?.detach).toMatchObject({
       parentTitle: 'parent', project: repo, projectTitle: 'repo', descendants: 1,
     })
-    expect(model.getSnapshot().confirmation).toMatchObject({ running: 1, detach: { failed: false } })
+    expect(model.getSnapshot().confirmation).toMatchObject({ running: 0, detach: { failed: false } })
     expect(attempts).toBe(0)
     await model.dispatch({ type: 'confirm' })
     expect(model.getSnapshot().confirmation?.detach?.failed).toBe(true)

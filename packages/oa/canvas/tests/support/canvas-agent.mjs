@@ -12,7 +12,7 @@ import {
 import { blocks, treeAfter, treeBefore } from './canvas-agent-answers.mjs'
 
 export const name = 'fixtureCanvasAgent'
-export const inject = ['oaProviderRegistry', 'oaHostSource', 'oaAgentDirectory']
+export const inject = ['oaProviderRegistry', 'oaHostSource']
 
 /** How long a held turn goes on when nobody stops it. */
 const HELD_MS = 30_000
@@ -62,9 +62,9 @@ const scenarios = {
     })
     return `You picked ${answers[0].choiceIds.join()}.`
   },
-  /** Another conversation, started by this one and sent a message, as the delegation tools of an agent do it. */
-  delegate: async (talk) => {
-    await talk.startChild('tree-child', 'Return the child receipt.')
+  /** Another conversation, started by this one and sent a message, as an agent does it with the tools of its daemon. */
+  delegate: (talk) => {
+    talk.startChild('tree-child', 'Return the child receipt.')
     return talk.line
   },
   /** Three new files of different kinds. */
@@ -139,8 +139,8 @@ class CanvasConversation extends Conversation {
 }
 
 /** What is kept of a conversation across a Host restart. */
-function stored({ native, rows, turn, cursor, announced, archived, unread, title, id, cwd, modelId, modeId, lastPromptAt }) {
-  return { native, rows, turn, cursor, announced, archived, unread, title, id, cwd, modelId, modeId, lastPromptAt }
+function stored({ native, nativeParent, rows, turn, cursor, announced, archived, archivedAt, unread, title, id, cwd, modelId, modeId, lastPromptAt }) {
+  return { native, nativeParent, rows, turn, cursor, announced, archived, archivedAt, unread, title, id, cwd, modelId, modeId, lastPromptAt }
 }
 
 /** @param config - `line`: what every message is answered with. */
@@ -151,14 +151,20 @@ export function apply(ctx, { line }) {
   const talks = new Map()
   const sessions = new Feed()
   const keep = () => { writeFileSync(store, JSON.stringify([...talks.values()].map(stored))) }
-  const startChild = async ({ id, cwd, modelId, modeId }, title, words) => {
-    const { delegation, index } = ctx.oaAgentDirectory
-    const { signal } = new AbortController()
-    const child = await delegation.create({
-      hostId, parent: { hostId, id }, operationId: randomUUID(), agentId: entry.id, cwd, supplierId: 'own', modelId, modeId,
-    }, signal)
-    await index.rename(child, title, signal)
-    await delegation.send(child, { operationId: randomUUID(), prompt: [{ type: 'text', text: words }] }, signal)
+  const startChild = ({ native, cwd, modelId, modeId }, title, words) => {
+    const id = randomUUID()
+    const child = make(id)
+    Object.assign(child, { announced: true, nativeParent: native.id, id, title, cwd, modelId, modeId })
+    child.take({ messageId: randomUUID(), prompt: [{ type: 'text', text: words }] }, false)
+  }
+  /** As the daemon does it: what a conversation started goes away with it, at the same time. */
+  const archiveUnder = ({ native, archivedAt }) => {
+    for (const child of [...talks.values()].filter(({ nativeParent, archived }) => nativeParent === native.id && !archived)) {
+      child.mutate({ kind: 'archive' })
+      child.archivedAt = archivedAt
+      child.setStatus(child.status)
+      archiveUnder(child)
+    }
   }
   const make = (id) => {
     const talk = new CanvasConversation(id, { sessions, line, keep, startChild })
@@ -184,6 +190,7 @@ export function apply(ctx, { line }) {
     },
     mutate: (native, command) => {
       at(native).mutate(command)
+      if (command.kind === 'archive') archiveUnder(at(native))
       keep()
       return Promise.resolve()
     },

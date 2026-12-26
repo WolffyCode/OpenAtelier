@@ -76,15 +76,12 @@ function portsOf(catalog: ReturnType<typeof changingCatalog>, state: TreeState, 
     run: async (effect) => {
       if (effect.type === 'detach') {
         const current = catalog.getSnapshot()
-        const sessions = current.sessions.map(item => item.id !== effect.id ? item
-          : { ...item, status: { ...item.status, running: false } })
         if (failDetach) {
           failDetach = false
-          catalog.change({ ...current, sessions })
           return { ok: false, code: 'actionFailed', reason: '后台没回应' }
         }
         catalog.change({ ...current,
-          sessions: sessions.map(item => item.id === effect.id
+          sessions: current.sessions.map(item => item.id === effect.id
             ? { ...item, detached: { parent: effect.parent, at: Date.now() }, lastPromptAt: Date.now() } : item),
           edges: current.edges.filter(edge => !('child' in edge) || edge.child !== effect.id),
         })

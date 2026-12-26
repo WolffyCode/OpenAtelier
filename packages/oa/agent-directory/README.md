@@ -31,7 +31,7 @@ Clients mount `@openatelier/agent-directory/remote`. Use `ctx.oaAgentCatalog` fo
 
 ## Understand the implementation
 
-The Host records a child’s parent in the Session index and a message’s sender in the queue and delivery journal. Clients cannot supply either field. Archiving a parent stops active descendants and blocks sends down the tree until restoration. Detaching a child stops its turn and removes its parent link, keeping the same Session, history and descendants.
+Which Session opened another one is what the provider says of it (`nativeParent`). The directory finds that Session in its index, whichever is told of first and also when another provider has it, and takes the link back when the provider names none any more. Detaching a Session is left to its provider, and nothing is stopped for it. A provider may put away what is under a Session along with it. Such a Session is told with `isArchivedAlong`. Restoring the one above restores those that were put away at the same time (`archivedAt`), and detaching it brings it back as well. A row of a conversation names other agents by the provider's ids; the directory puts their Sessions in place of them.
 
 The directory reserves each create or send operation on disk before dispatch. A retry must carry the same operation id and input. The index stores Session summaries, bindings, input digests and receipts under `oa/contract`. A lost delivery acknowledgement remains unknown until the same message appears in the conversation. Closing a reader never resends the prompt.
 

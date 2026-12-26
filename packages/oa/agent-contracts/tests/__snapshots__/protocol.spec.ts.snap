@@ -203,6 +203,8 @@ export type NativeSession = Omit<OA.SessionEntry, 'ref' | 'undelivered' | 'paren
     readonly problem?: Extract<OA.SessionEntry['problem'], 'supplier-removed'>;
     readonly native: NativeRef;
     readonly claimedId?: OaSessionId;
+    readonly nativeParent?: NativeId;
+    readonly archivedAt?: number;
     readonly segments?: readonly NativeSegment[];
 };
 export type NativeSegment = OA.Segment & {
@@ -289,12 +291,6 @@ export interface ExtensionLibrary {
     adoptPackage(fetched: FetchedPackage): Promise<Adoption>;
     adoptServer(server: ListedServer, replaces?: McpServerId, agreed?: string): Promise<Adoption>;
 }
-export interface DelegationLaunch {
-    launch(id: string): {
-        url: string;
-        headers: Record<string, string>;
-    };
-}
 export interface SessionResources {
     readonly carried: Carried;
     readonly origin?: NativeOrigin;
@@ -331,16 +327,13 @@ export interface SessionChannel {
     search?(native: NativeRef, input: OA.SearchInput, signal: AbortSignal): Promise<OA.SearchPage>;
     followTask?(native: NativeRef, task: OA.TaskId, from: OA.Cursor | undefined, signal: AbortSignal): AsyncIterable<OA.ConversationFrame>;
     stopTask?(native: NativeRef, task: OA.TaskId, signal: AbortSignal): Promise<void>;
-    archiveTask?(native: NativeRef, task: OA.TaskId, signal: AbortSignal): Promise<void>;
+    archiveTasks?(native: NativeRef, tasks: readonly OA.TaskId[], signal: AbortSignal): Promise<readonly OA.TaskId[]>;
 }
-export type Mutation = ProviderMutation | {
-    kind: 'detach';
-};
-export type ProviderMutation = {
+export type Mutation = {
     kind: 'rename';
     title: string;
 } | {
-    kind: 'archive' | 'unarchive' | 'mark-read';
+    kind: 'archive' | 'unarchive' | 'mark-read' | 'detach';
 };
 export interface CallTokens {
     readonly input: number;
@@ -379,8 +372,7 @@ export interface AgentProvider {
     sessions(signal: AbortSignal): AsyncIterable<NativeFrame>;
     create(request: Reservation, signal: AbortSignal): Promise<NativeSession>;
     configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>;
-    mutate(native: NativeRef, command: ProviderMutation, signal: AbortSignal): Promise<void>;
-    recheck?(): void;
+    mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>;
     options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>;
     commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>;
     limits?(query: OA.LimitsQuery, signal: AbortSignal): Promise<readonly OA.AccountLimit[]>;
@@ -396,13 +388,6 @@ export interface RoleLibrary {
     keepDirectories(paths: readonly string[]): Promise<void>;
 }
 export interface Directory {
-    readonly delegation: Pick<OA.Conversation, 'create'> & {
-        send(ref: OA.SessionRef, input: OA.SendInput & {
-            reservedId?: OA.MessageId;
-        }, signal: AbortSignal): Promise<OA.SendReceipt>;
-        accepted(ref: OA.SessionRef, operation: OA.OperationId): boolean;
-        opening(id: string): boolean;
-    };
     readonly usage: {
         calls(ref: OA.SessionRef, segmentId: OA.SegmentId, mark: string | undefined, signal: AbortSignal): AsyncIterable<CallBatch>;
     };
@@ -467,7 +452,6 @@ export interface Choice {
     readonly description: string;
 }
 export type Availability = 'loading' | 'ready' | 'not-connected' | 'not-installed' | 'disabled' | 'unreachable' | 'error';
-export type Login = 'checking' | 'authenticated' | 'signed-out' | 'unknown' | 'not-applicable';
 export interface ModelEntry extends Choice {
     readonly strengths: readonly Choice[];
     readonly defaultStrengthId?: string;
@@ -482,15 +466,13 @@ export interface ModeEntry extends Choice {
     };
     readonly unattended: boolean;
 }
-export type ConnectionObstacle = 'organization-unknown' | 'organization-revoked' | 'organization-moved' | 'command-outdated';
 export interface SupplierEntry {
     readonly id: SupplierId;
     readonly label: string;
     readonly official: boolean;
     readonly status: 'ready' | 'unavailable';
-    readonly problem?: 'signed-out' | 'key-missing' | 'misconfigured';
+    readonly problem?: 'key-missing' | 'misconfigured';
     readonly unlisted?: true;
-    readonly signIn?: string;
     readonly personas?: readonly PersonaEntry[];
     readonly models: readonly ModelEntry[];
     readonly defaultModelId?: string;
@@ -531,7 +513,6 @@ export interface AgentEntry {
     readonly availability: Availability;
     readonly version?: string;
     readonly unreachable?: Unreachable;
-    readonly login: Login;
     readonly detail?: string;
     readonly suppliers: readonly SupplierEntry[];
     readonly formerSuppliers?: Readonly<Record<string, string>>;
@@ -580,9 +561,11 @@ export interface SessionEntry {
     readonly updatedAt: number;
     readonly lastPromptAt?: number;
     readonly archived: boolean;
+    readonly isArchivedAlong?: true;
     readonly unread: boolean;
     readonly reachable: boolean;
     readonly status: 'idle' | 'running' | 'needs-input' | 'error' | 'closed';
+    readonly isAwaiting?: true;
     readonly supplierId?: SupplierId;
     readonly modelId?: string;
     readonly modeId?: string;
@@ -677,15 +660,10 @@ export interface LimitsQuery extends CatalogQuery {
     readonly agentId: AgentId;
     readonly supplierId?: SupplierId;
 }
-export interface AgentQuery {
-    readonly hostId: HostId;
-    readonly agentId: AgentId;
-}
 export interface AgentCatalog {
     list(query: ListQuery, signal: AbortSignal): Promise<readonly AgentEntry[]>;
     follow(query: CatalogQuery, signal: AbortSignal): AsyncIterable<CatalogFrame>;
     refresh(query: CatalogQuery, signal: AbortSignal): Promise<void>;
-    recheck(query: AgentQuery, signal: AbortSignal): Promise<void>;
     options(query: OptionsQuery, signal: AbortSignal): Promise<readonly ConfigOption[]>;
     commands(query: CommandsQuery, signal: AbortSignal): Promise<readonly Command[]>;
     limits(query: LimitsQuery, signal: AbortSignal): Promise<readonly AccountLimit[]>;
@@ -723,7 +701,6 @@ export interface SessionIndex {
     import(input: ImportInput, signal: AbortSignal): Promise<SessionRef>;
 }
 export interface CreateInput {
-    readonly parent?: SessionRef;
     readonly operationId: OperationId;
     readonly hostId: HostId;
     readonly agentId: AgentId;
@@ -768,7 +745,6 @@ export interface Destination extends Required<Seat> {
     readonly modeId: string;
 }
 export interface SendInput {
-    readonly from?: SessionRef;
     readonly operationId: OperationId;
     readonly prompt: readonly PromptBlock[];
     readonly whenBusy?: WhenBusy;
@@ -901,9 +877,17 @@ export type Answer = {
     kind: 'dismiss';
 };
 export type Responded = Record<string, never>;
-export type PublicUpdate = {
-    sessionUpdate: 'user_message_chunk';
+export interface AgentNotice {
+    sessionUpdate: 'agent_notice';
+    event: 'message' | 'finished' | 'errored' | 'stopped' | 'needs-user' | 'closed';
+    sender?: string;
     from?: SessionRef;
+    title: string;
+    text: string;
+    messageId: MessageId;
+}
+export type PublicUpdate = AgentNotice | {
+    sessionUpdate: 'user_message_chunk';
     content: PromptBlock;
     attachments?: readonly Attachment[];
     messageId: MessageId;
@@ -929,6 +913,8 @@ export type PublicUpdate = {
     outcome?: 'denied' | 'cancelled';
     parentToolCallId?: string;
     taskId?: TaskId;
+    openedAgent?: string;
+    opened?: SessionRef;
 } | {
     sessionUpdate: 'plan';
     entries: readonly Pick<ACP.PlanEntry, 'content' | 'priority' | 'status'>[];
@@ -1131,7 +1117,7 @@ export interface Conversation {
     image(ref: SessionRef, uri: string, signal: AbortSignal): Promise<ImageBlock>;
     followTask(ref: SessionRef, taskId: TaskId, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>;
     stopTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
-    archiveTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
+    archiveTasks(ref: SessionRef, taskIds: readonly TaskId[], signal: AbortSignal): Promise<readonly TaskId[]>;
 }
 export type FailureCode = 'invalid' | 'unsupported' | 'offline' | 'not-found' | 'conflict' | 'directory-restored' | 'directory-unconfirmed' | 'not-switched' | 'stale' | 'busy' | 'message-first' | 'goal-running' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled';
 export type TurnFailureCode = 'login-required' | 'key-refused' | 'rate-limited' | 'usage-limit' | 'service-error' | 'timeout' | 'disconnected' | 'context-full' | 'turn-failed';
@@ -1141,8 +1127,6 @@ export interface Failure {
     readonly retryable: boolean;
     readonly reason?: string;
     readonly keyRisk?: KeyRisk;
-    readonly obstacle?: ConnectionObstacle;
-    readonly signIn?: string;
 }
 export interface KeyRisk {
     readonly handsOn: readonly {

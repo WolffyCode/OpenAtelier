@@ -9,8 +9,8 @@ import { createHostClient } from '@getpaseo/client/node'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { PaseoRuntime } from '../src/runtime.ts'
 import {
-  holdMethod, launchMetadataKey, prepareMethod, releaseMethod, renewMethod, sessionMetadataKey,
-  supplierMetadataKey, supplierPlugin, supplyMethod,
+  connectMethod, holdMethod, launchMetadataKey, prepareMethod, releaseMethod, renewMethod, sessionMetadataKey,
+  storeProvider, supplierMetadataKey, supplierPlugin, supplyMethod,
 } from '../src/supplier-names.ts'
 import { serverResources } from '../src/resources.ts'
 
@@ -21,6 +21,11 @@ const startMs = 90_000
 const stopMs = 30_000
 const key = 'sk-fixture-0123456789'
 const address = 'http://127.0.0.1:9/fixture'
+
+/** The user's own account, which takes nothing. */
+const ownAccount = {
+  provider: 'claude', supplierId: 'official', label: 'Own', isOffered: true, starts: { usual: { environment: {}, arguments: [] }, byModel: {} },
+}
 
 /** A command that writes down what it was started with and leaves.
  * @param bin Directory the daemon finds it in.
@@ -72,11 +77,12 @@ async function daemon(context: TestContext, installationId: string, record: (bin
   })
   const lease = await runtime.acquire(AbortSignal.timeout(startMs))
   const { client } = lease
-  const run = async (name: string, metadata: NonNullable<Parameters<typeof client.createAgent>[0]['metadata']>) => {
+  const run = async (name: string, more: NonNullable<Parameters<typeof client.createAgent>[0]['metadata']>, provider = 'claude') => {
+    const metadata = provider === 'claude' ? { [sessionMetadataKey]: name, ...more } : more
     const { workspace } = await client.openProject(env.OA_DOCUMENTS_DIRECTORY)
     assert.ok(workspace)
     const agent = await client.createAgent({
-      provider: 'claude', cwd: env.OA_DOCUMENTS_DIRECTORY, workspaceId: workspace.id, model: 'any', modeId: 'default', idempotencyKey: name, metadata,
+      provider, cwd: env.OA_DOCUMENTS_DIRECTORY, workspaceId: workspace.id, model: 'any', modeId: 'default', idempotencyKey: name, metadata,
     })
     await client.sendAgentMessage(agent.id, 'hi', { messageId: name, activeTurnBehavior: 'interrupt' })
     await client.waitForAgentUpsert(agent.id, ({ status }) => status === 'error', stopMs)
@@ -85,12 +91,12 @@ async function daemon(context: TestContext, installationId: string, record: (bin
     lease.release()
     assert.deepEqual(await runtime.stop('quit', performance.now() + stopMs, AbortSignal.timeout(stopMs)), { kind: 'stopped' })
   }
-  return { root, env, client, run, stop }
+  return { root, env, runtime, client, run, stop }
 }
 
 test('a connection\'s environment reaches only its own Sessions, stays out of every file and is never replaced by the account', { timeout: startMs + stopMs }, async (context) => {
   let log = ''
-  const { root, env, client, run, stop } = await daemon(context, 'suppliers', (bin, place) => {
+  const { root, env, runtime, client, run, stop } = await daemon(context, 'suppliers', (bin, place) => {
     log = join(place, 'started.log')
     recordingCommand(bin, log, join(place, 'started'))
   })
@@ -102,8 +108,18 @@ test('a connection\'s environment reaches only its own Sessions, stays out of ev
       provider: 'claude', supplierId: 'relay', environment: { ANTHROPIC_BASE_URL: address, ANTHROPIC_AUTH_TOKEN: key },
     })
     await run('relay', relay)
+    await client.invokePluginRpc(supplierPlugin, connectMethod, { base: 'claude', connections: [ownAccount] })
     await run('own', {})
     assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), [`[${address}][${key}]`, '[][]'])
+    // One the daemon creates itself, as an agent has it do, goes by the provider it is created on.
+    const provider = storeProvider('claude', {}, 'relay')
+    await runtime.setConnections('claude', [{ places: {}, supplierId: 'relay', label: 'Relay', description: '', models: [{ id: 'any', label: 'Any' }] }])
+    await assert.rejects(run('unknown', {}, provider), /does not offer the provider/)
+    const starts = { usual: { environment: { ANTHROPIC_BASE_URL: address, ANTHROPIC_AUTH_TOKEN: key }, arguments: [] }, byModel: {} }
+    const connection = { provider, supplierId: 'relay', label: 'Relay', isOffered: true, starts }
+    await client.invokePluginRpc(supplierPlugin, connectMethod, { base: 'claude', connections: [ownAccount, connection] })
+    await run('native', {}, provider)
+    assert.equal(readFileSync(log, 'utf8').trim().split('\n').at(-1), `[${address}][${key}]`)
     assert.deepEqual(filesWithKey(root), [log])
   } finally { await stop() }
   assert.deepEqual(filesWithKey(env.OA_DATA_ROOT), [])
@@ -120,7 +136,7 @@ test('a connection\'s own command is started with the daemon\'s arguments in pla
   })
   try {
     const work = { [supplierMetadataKey]: 'work', [sessionMetadataKey]: 'one', [launchMetadataKey]: {} }
-    await assert.rejects(run('early', work), /This connection has no key/)
+    await assert.rejects(run('early', work), /What this Session brings is not known/)
     await client.invokePluginRpc(supplierPlugin, supplyMethod, {
       provider: 'claude', supplierId: 'work', environment: { CLAUDE_CONFIG_DIR: '/accounts/7' }, command: [other, '--org', "7's", 'cli'],
     })
@@ -154,6 +170,7 @@ test('what a Session brings reaches its agent only, a server\'s key stays out of
   })
   const brought = (sessionId: string) => ({ [sessionMetadataKey]: sessionId, [launchMetadataKey]: { instructions: true } })
   try {
+    await client.invokePluginRpc(supplierPlugin, connectMethod, { base: 'claude', connections: [ownAccount] })
     await assert.rejects(run('early', brought('one')), /What this Session brings is not known/)
     assert.equal(existsSync(`${started}.arguments`), false)
     const holding = new AbortController()

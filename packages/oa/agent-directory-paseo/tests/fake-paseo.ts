@@ -45,7 +45,7 @@ export const scripted: PaseoAgent = {
   answerInput: answers => ({ picked: answers.map(({ question, values }) => [question.id, ...values]) }),
 }
 /** Launches of Sessions that bring nothing. */
-export const noLaunches = new PaseoLaunches(scripted, noResources, () => {})
+export const noLaunches = new PaseoLaunches(scripted, noResources, fakeRuntime(fakePaseo().client).runtime, () => {})
 /** The key its provider registers under. */
 export const scriptedKey = providerKey(scripted)
 
@@ -402,12 +402,11 @@ export function fakeRuntime(client: PaseoClient) {
     const record = { lost: connection.lost, released: 0, generation: connection.generation }
     leases.push(record)
     const { generation, connectedAt } = connection
-    return { generation, connectedAt, client, lost: record.lost.signal, release: () => { record.released++ } }
+    return { generation, serverId: 'srv', connectedAt, client, lost: record.lost.signal, release: () => { record.released++ } }
   })
   const runtime: Runtime<PaseoClient> = {
     placeCommand: () => {},
-    setLaunchers: () => Promise.resolve(),
-    keepStore: () => Promise.resolve(),
+    setConnections: () => Promise.resolve(),
     countWorking: () => Promise.resolve(0),
     installationId: 'installation-1',
     acquire,

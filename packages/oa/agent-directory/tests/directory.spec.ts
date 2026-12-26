@@ -3,9 +3,11 @@ import { chmodSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { ItemId, TurnId, AgentEntry, AgentId, Cursor, HostId, MessageId, OperationId, RequestId } from '@openatelier/agent-contracts/public'
+import type {
+  ItemId, TurnId, AgentEntry, AgentId, ConversationFrame, Cursor, HostId, MessageId, OperationId, PublicUpdate, RequestId, Row,
+} from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { NativeSession } from '@openatelier/agent-contracts/host'
+import type { NativeId, NativeSession } from '@openatelier/agent-contracts/host'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { applyFrame, bind } from '../src/bindings.ts'
@@ -1260,59 +1262,123 @@ it('waits for the last admitted write before the owner confirms release', async 
   await vi.waitFor(() => { expect(confirm).toHaveBeenCalledOnce() })
 })
 
-it('rejects a client claiming a parent or a sender before admitting the write', async () => {
-  const parent = await chat.create(fake.input, live)
-  const forged = { ...fake.input, operationId: brandString<OperationId>('forged'), parent }
-  await expect(chat.create(forged, live)).rejects.toMatchObject({ code: 'oa/invalid' })
-  const message = { ...prompt, from: parent }
-  await expect(chat.send(parent, message, live)).rejects.toMatchObject({ code: 'oa/invalid' })
-  expect(fake.adapter.create).toHaveBeenCalledOnce()
-  expect(fake.channel.send).not.toHaveBeenCalled()
-})
+/** Tells the directory how the daemon has a Session now. */
+function told(id: string, fields: Partial<NativeSession>): void {
+  const entry = { ...fake.session(id), ...fields }
+  const at = fake.created.findIndex(row => row.claimedId === id)
+  if (at < 0) fake.created.push(entry)
+  else fake.created.splice(at, 1, entry)
+  fake.sessions.push({ kind: 'upsert', entry })
+}
 
-it('keeps descendants attached across refresh and restart, then moves the subtree with its root', async () => {
-  const parent = await chat.create(fake.input, live)
-  const child = await host.create({ ...fake.input, operationId: brandString<OperationId>('child'), parent }, live)
-  const leaf = await host.create({ ...fake.input, operationId: brandString<OperationId>('leaf'), parent: child }, live)
-  const parents = async () => new Map((await host.listSessions(query, live)).map(row => [row.ref.id, row.parent]))
-  expect((await parents()).get(child.id)).toEqual(parent)
+const parentOf = async (id: string) => (await index.list(query, live)).find(row => row.ref.id === id)?.parent?.id
+const natively = (id: string) => ({ nativeParent: brandString<NativeId>(id) })
+
+it('has a Session under the one whose agent opened it as the daemon says, in whatever order it is told, also after a restart', async () => {
+  await index.list(query, live)
+  told('leaf', natively('child'))
+  told('child', natively('root'))
+  await vi.waitFor(async () => { expect(await parentOf('leaf')).toBe('child') })
+  expect(await parentOf('child')).toBeUndefined()
+  told('root', {})
+  await vi.waitFor(async () => { expect(await parentOf('child')).toBe('root') })
   await host.close()
   store = await IndexStore.open(root, hostId)
   host = new DirectoryHost(store, roster, 500, report, memoryExtensions().extensions)
   host.register(fake.adapter)
-  expect((await parents()).get(child.id)).toEqual(parent)
-  await host.mutate(child, { kind: 'detach' }, live)
-  expect((await parents()).get(child.id)).toBeUndefined()
-  expect((await parents()).get(leaf.id)).toEqual(child)
-  expect(store.state.creates.find(row => row.proposedId === child.id)?.parent).toBeUndefined()
-  expect(fake.adapter.mutate).not.toHaveBeenCalled()
+  expect(new Map((await host.listSessions(query, live)).map(row => [row.ref.id, row.parent?.id]))).toEqual(
+    new Map([['leaf', 'child'], ['child', 'root'], ['root', undefined]]),
+  )
 })
 
-it('refuses a detach when cancellation fails and stops descendants before archiving only their ancestor', async () => {
-  const parent = await chat.create(fake.input, live)
-  const child = await host.create({ ...fake.input, operationId: brandString<OperationId>('child'), parent }, live)
-  const leaf = await host.create({ ...fake.input, operationId: brandString<OperationId>('leaf'), parent: child }, live)
-  const set = (id: string, fields: Partial<NativeSession>) => {
-    const entry = { ...fake.session(id), ...fields }
-    fake.created.splice(fake.created.findIndex(row => row.claimedId === id), 1, entry)
-    fake.sessions.push({ kind: 'upsert', entry })
-  }
-  set(leaf.id, { status: 'needs-input' })
-  set(child.id, { status: 'running' })
-  await vi.waitFor(async () => { expect((await index.list(query, live)).filter(row => row.status !== 'idle')).toHaveLength(2) })
-  fake.channel.cancel.mockRejectedValueOnce(failure('offline'))
+it('takes no agent for its own ancestor, whatever its labels say', async () => {
+  await index.list(query, live)
+  told('one', natively('two'))
+  told('two', natively('one'))
+  told('own', natively('own'))
+  await vi.waitFor(async () => { expect(await index.list(query, live)).toHaveLength(3) })
+  expect(await Promise.all(['one', 'two', 'own'].map(parentOf))).toEqual([undefined, undefined, undefined])
+})
+
+it('detaches a Session that is at work without stopping it, once the daemon says so', async () => {
+  await index.list(query, live)
+  told('root', {})
+  told('child', { ...natively('root'), status: 'running' })
+  told('leaf', natively('child'))
+  await vi.waitFor(async () => { expect(await parentOf('leaf')).toBe('child') })
+  const child = { hostId, id: brandString<OaSessionId>('child') }
+  fake.adapter.mutate.mockRejectedValueOnce({ code: 'offline' })
   await expect(index.detach(child, live)).rejects.toMatchObject({ code: 'oa/offline' })
-  expect((await index.list(query, live)).find(row => row.ref.id === child.id)?.parent).toEqual(parent)
-  fake.channel.cancel.mockClear().mockImplementation(async (native) => { set(native.id, { status: 'idle' }) })
-  fake.adapter.mutate.mockImplementation(async (native, command) => { set(native.id, { archived: command.kind === 'archive' }) })
-  await index.archive(parent, live)
-  expect(fake.channel.cancel.mock.calls.map(([native]) => native.id).sort()).toEqual([leaf.id, child.id].sort())
-  expect(fake.adapter.mutate).toHaveBeenCalledOnce()
-  expect(fake.adapter.mutate.mock.invocationCallOrder[0]).toBeGreaterThan(fake.channel.cancel.mock.invocationCallOrder[1]!)
-  await expect(chat.send(leaf, prompt, live)).rejects.toMatchObject({ code: 'oa/unsupported' })
-  await expect(chat.send(child, { ...prompt, whenBusy: 'queue' }, live)).rejects.toMatchObject({ code: 'oa/unsupported' })
-  expect(fake.channel.send).not.toHaveBeenCalled()
-  expect((await index.list({ ...query, archived: true }, live)).map(row => row.ref)).toEqual([parent])
-  await index.unarchive(parent, live)
-  await expect(chat.send(leaf, prompt, live)).resolves.toMatchObject({ status: 'accepted' })
+  expect(await parentOf('child')).toBe('root')
+  fake.adapter.mutate.mockImplementationOnce(async () => { told('child', { status: 'running' }) })
+  await index.detach(child, live)
+  expect([await parentOf('child'), await parentOf('leaf')]).toEqual([undefined, 'child'])
+  expect(fake.adapter.mutate.mock.lastCall?.slice(0, 2)).toEqual([fake.session('child').native, { kind: 'detach' }])
+  expect(fake.channel.cancel).not.toHaveBeenCalled()
+})
+
+it('brings back with a Session those that were put away along with it, and no other', async () => {
+  await index.list(query, live)
+  const away = (archivedAt: number) => ({ archived: true, archivedAt })
+  told('root', away(5))
+  told('child', { ...natively('root'), ...away(5) })
+  told('leaf', { ...natively('child'), ...away(5) })
+  told('before', { ...natively('root'), ...away(4) })
+  await vi.waitFor(async () => { expect(await parentOf('leaf')).toBe('child') })
+  await index.unarchive({ hostId, id: brandString<OaSessionId>('root') }, live)
+  expect(fake.adapter.mutate.mock.calls.map(([native, { kind }]) => [native.id, kind])).toEqual([
+    ['root', 'unarchive'], ['child', 'unarchive'], ['leaf', 'unarchive'],
+  ])
+})
+
+it('tells which Sessions were put away along with the one above, and brings such a one back when it is detached', async () => {
+  await index.list(query, live)
+  const away = (archivedAt: number) => ({ archived: true, archivedAt })
+  told('root', away(5))
+  told('child', { ...natively('root'), ...away(5) })
+  told('leaf', { ...natively('child'), ...away(5) })
+  told('before', { ...natively('root'), ...away(4) })
+  await vi.waitFor(async () => { expect(await parentOf('leaf')).toBe('child') })
+  const along = (await index.list(query, live)).filter(entry => entry.isArchivedAlong).map(({ ref }) => ref.id)
+  expect(along.toSorted()).toEqual(['child', 'leaf'])
+  fake.adapter.mutate.mockImplementationOnce(async () => { told('child', away(5)) })
+  await index.detach({ hostId, id: brandString<OaSessionId>('child') }, live)
+  expect(fake.adapter.mutate.mock.calls.map(([native, { kind }]) => [native.id, kind])).toEqual([
+    ['child', 'detach'], ['child', 'unarchive'], ['leaf', 'unarchive'],
+  ])
+})
+
+it('names the Sessions of agents a conversation tells of, one opened just now as well', async () => {
+  await index.list(query, live)
+  const ref = await chat.create(fake.input, live)
+  const cursor = brandString<Cursor>('c')
+  const upsert = (id: string, update: PublicUpdate): ConversationFrame => {
+    const row: Row = { id: brandString<ItemId>(id), turn: brandString<TurnId>('t'), order: 1, item: { kind: 'update', update } }
+    return { cursor, kind: 'upsert', row }
+  }
+  const notice = (sender: string) => upsert(`of-${sender}`, {
+    sessionUpdate: 'agent_notice', event: 'finished', sender, title: 'Child', text: '', messageId: brandString<MessageId>(sender),
+  })
+  const follow = chat.follow(ref, undefined, live)[Symbol.asyncIterator]()
+  const next = follow.next()
+  await vi.waitFor(() => { expect(fake.conversation.size).toBe(1) })
+  fake.conversation.push(upsert('call', {
+    sessionUpdate: 'tool_call', toolCallId: 'call', name: 'create_agent', kind: 'other', status: 'completed',
+    detail: { kind: 'call', tool: 'create_agent', input: '{}' }, openedAgent: 'child',
+  }))
+  told('child', {})
+  const shown = async (frame: Promise<IteratorResult<ConversationFrame, unknown>>) => {
+    const { done, value } = await frame
+    return !done && value.kind === 'upsert' && value.row.item.kind === 'update' ? value.row.item.update : undefined
+  }
+  const opened = await shown(next)
+  expect(opened).toMatchObject({ opened: { hostId, id: 'child' } })
+  expect(opened).not.toHaveProperty('openedAgent')
+  fake.conversation.push(notice('child'))
+  expect(await shown(follow.next())).toMatchObject({ from: { hostId, id: 'child' } })
+  fake.conversation.push(notice('of-another-daemon'))
+  const unknown = await shown(follow.next())
+  expect(unknown).not.toHaveProperty('from')
+  expect(unknown).not.toHaveProperty('sender')
+  await follow.return?.(undefined)
 })

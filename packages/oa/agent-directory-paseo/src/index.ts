@@ -4,12 +4,12 @@
  */
 import z from '@deepseek-ai/schemastery'
 import type { createHostClient } from '@getpaseo/client/node'
-import type { DelegationLaunch, ProviderRegistry, ResourceSource } from '@openatelier/agent-contracts/host'
+import type { ProviderRegistry, ResourceSource } from '@openatelier/agent-contracts/host'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import type { PaseoAgent } from './agent.ts'
 import { OwnAccountSchema, PlaceSchema } from './connections.ts'
 import { agentProvider, newTraffic } from './provider.ts'
-import { launchersOf } from './suppliers.ts'
+import { ownProvidersOf } from './suppliers.ts'
 
 export { configured, connectionFields, Connections, isOnThisMachine, expandedPath, misconfigured, variablesOf } from './connections.ts'
 export { officialSupplier } from './standing.ts'
@@ -37,7 +37,7 @@ export const connectionsFields = {
 /** Cordis plugin name, and the service agent modules register with. */
 export const name = 'oaPaseoAgents'
 /** The runtime owns the daemon; the directory takes the registrations. */
-export const inject = ['oaPaseoRuntime', 'oaProviderRegistry', 'oaSessionResources', 'oaAgentDelegation']
+export const inject = ['oaPaseoRuntime', 'oaProviderRegistry', 'oaSessionResources']
 
 /** Conversation sizes and waits, set by the deployment. */
 export interface Config {
@@ -66,7 +66,6 @@ interface Host {
   oaPaseoRuntime: Runtime<ReturnType<typeof createHostClient>>
   oaProviderRegistry: ProviderRegistry
   oaSessionResources: ResourceSource
-  oaAgentDelegation: DelegationLaunch
   provide(key: typeof name, service: PaseoAgents): void
 }
 
@@ -85,18 +84,21 @@ export function apply(ctx: Host, config: Config): void {
   const { windowRows, backlogLimit, answerTimeoutMs } = config
   const options = {
     windowRows, backlogLimit, answerTimeoutMs,
-    resources: ctx.oaSessionResources, delegation: ctx.oaAgentDelegation, traffic: newTraffic(),
+    resources: ctx.oaSessionResources, traffic: newTraffic(),
   }
   ctx.provide(name, {
     register: (agent) => {
       const place = () => {
         ctx.oaPaseoRuntime.placeCommand(agent.provider, agent.place?.command)
-        ctx.oaPaseoRuntime.setLaunchers(agent.provider, launchersOf(agent)).catch(report)
+        ctx.oaPaseoRuntime.setConnections(agent.provider, ownProvidersOf(agent)).catch(report)
       }
       place()
       const stop = agent.followSuppliers?.(place)
-      const release = ctx.oaProviderRegistry.register(agentProvider(agent, ctx.oaPaseoRuntime, options, report))
+      const lifetime = new AbortController()
+      const provider = agentProvider(agent, ctx.oaPaseoRuntime, { ...options, lifetime: lifetime.signal }, report)
+      const release = ctx.oaProviderRegistry.register(provider)
       return () => {
+        lifetime.abort()
         stop?.()
         release()
       }

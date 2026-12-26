@@ -118,6 +118,38 @@ test('rows project to the conversation: messages by id, tools with their approva
     type: 'tool_call', callId: 'codex-retry:1', name: 'codex_retry', status: 'failed', error: 'gone',
     detail: { type: 'plain_text', label: 'Reconnecting... 1/1', text: 'connection reset, api_key=abc123def' }, metadata: { synthetic: true, source: 'codex_stream_retry' },
   }
+  const agentTold = (name: string, text: string, more: object = {}) => {
+    const shown = conversationItem({
+      type: 'tool_call', callId: 'paseo-agent-message:m1', name, status: 'completed', error: null, detail: { type: 'plain_text', label: 'Child', text }, ...more,
+    }, 'e:10')
+    assert.ok(shown?.kind === 'update')
+    return shown.update
+  }
+  const finished = 'Agent agent-7 (Child) finished.\n\n<agent-response>\napi_key=abc123def\n</agent-response>'
+  assert.deepEqual(agentTold('agent_finished', finished), {
+    sessionUpdate: 'agent_notice', event: 'finished', sender: 'agent-7', title: 'Child', messageId: 'm1', text: finished.replace('abc123def', '••••'),
+  })
+  const agentMessage = { event: 'message', sender: { id: 'agent-1', title: 'Main' }, text: 'Look at it' }
+  assert.deepEqual(agentTold('agent_message', 'Look at it', { detail: { type: 'plain_text', text: 'Look at it' }, agentMessage }), {
+    sessionUpdate: 'agent_notice', event: 'message', sender: 'agent-1', title: 'Main', messageId: 'm1', text: 'Look at it',
+  })
+  assert.deepEqual(['agent_errored', 'agent_needs_permission', 'agent_closed'].map((name) => {
+    const update = agentTold(name, 'Host gone')
+    return update.sessionUpdate === 'agent_notice' && [update.event, update.sender]
+  }), [['errored', undefined], ['needs-user', undefined], ['closed', undefined]])
+  const stopped = agentTold('agent_errored', 'Agent agent-7 (Child) was canceled.\n\nError: gone')
+  assert.deepEqual(stopped.sessionUpdate === 'agent_notice' && [stopped.event, stopped.sender], ['stopped', 'agent-7'])
+  // A tool of the same name is a tool.
+  assert.equal(agentTold('agent_finished', '', { callId: 'call-1' }).sessionUpdate, 'tool_call')
+  const opening = (name: string, output: unknown, status = 'completed') => {
+    const update = agentTold(name, '', { callId: 'call-1', status, detail: { type: 'unknown', input: {}, output } })
+    return 'openedAgent' in update ? update.openedAgent : undefined
+  }
+  const answer = { output: JSON.stringify({ agentId: 'agent-7', modes: 'x'.repeat(5000) }) }
+  assert.deepEqual([
+    opening('mcp__paseo__create_agent', answer), opening('paseo.create_agent', { content: [{ type: 'text', text: JSON.stringify(answer) }] }),
+    opening('mcp__other__create_agent', answer), opening('mcp__paseo__create_agent', answer, 'failed'), opening('mcp__paseo__create_agent', {}),
+  ], ['agent-7', 'agent-7', undefined, undefined, undefined])
   assert.deepEqual(conversationItem(retry, 'e:9'), { kind: 'update', update: { sessionUpdate: 'model_retry', reason: 'connection reset, api_key=••••' } })
 })
 

@@ -14,7 +14,6 @@ import type {
   SkillEntry, SkillId, SkillPreview,
 } from '@openatelier/agent-contracts/extensions'
 import type { AgentRoles, RoleId, RoleInput, RoleSeat, RoleState } from '@openatelier/agent-contracts/roles'
-import { failure } from './failures.ts'
 import type { Resume } from './types.ts'
 import type { Extensions } from './extensions.ts'
 import type { DirectoryHost } from './directory.ts'
@@ -129,7 +128,6 @@ export class Conversations extends TypertRemoteService implements Conversation {
 
   @Remote
   async create(input: CreateInput, signal: AbortSignal): Promise<SessionRef> {
-    if ('parent' in input) throw failure('invalid')
     return this.host.create(input, signal)
   }
 
@@ -149,7 +147,6 @@ export class Conversations extends TypertRemoteService implements Conversation {
 
   @Remote
   async send(ref: SessionRef, input: SendInput, signal: AbortSignal): Promise<SendReceipt> {
-    if ('from' in input || 'reservedId' in input) throw failure('invalid')
     return this.host.send(ref, input, signal)
   }
 
@@ -248,8 +245,8 @@ export class Conversations extends TypertRemoteService implements Conversation {
   }
 
   @Remote
-  async archiveTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void> {
-    await this.host.act(ref, 'archive-task', signal, (channel, native, scope) => channel.archiveTask?.(native, taskId, scope))
+  async archiveTasks(ref: SessionRef, taskIds: readonly TaskId[], signal: AbortSignal): Promise<readonly TaskId[]> {
+    return this.host.act(ref, 'archive-task', signal, (channel, native, scope) => channel.archiveTasks?.(native, taskIds, scope))
   }
 }
 

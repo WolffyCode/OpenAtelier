@@ -1180,8 +1180,8 @@ describe('published views', () => {
     } })
     expect(model.components.getSnapshot().map(item => item.id)).toEqual([here.component.id, grid.id])
     expect(model.storedComponentsOf(TEST_NOTE_KIND)).toEqual([
-      { hostId: LOCAL_HOST, state: here.component.state },
-      { hostId: LOCAL_HOST, state: closed.component.state },
+      { hostId: LOCAL_HOST, state: here.component.state, status: 'open' },
+      { hostId: LOCAL_HOST, state: closed.component.state, status: 'closed' },
     ])
   })
 

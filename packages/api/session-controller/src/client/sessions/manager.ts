@@ -82,6 +82,8 @@ type SessionListMutation =
   | { kind: 'remove'; sessionId: SessionId }
   | { kind: 'status'; sessionId: SessionId; running: boolean; agentAvailable: boolean }
   | { kind: 'activity'; sessionId: SessionId; updatedAt: number }
+  /** Whose child a source says a Session is now; a Session that stands alone has neither. */
+  | { kind: 'lineage'; sessionId: SessionId; lineage: Pick<SessionSummary, 'origin' | 'parentSessionId'> }
   /** Local first-send flip: the sender clears blank without waiting for a host frame. */
   | { kind: 'engaged'; sessionId: SessionId }
 
@@ -686,8 +688,12 @@ export class SessionManager {
    * @param summary - the row as the source reports it now.
    */
   handleSourceRow(summary: SessionSummary): void {
-    const { sessionId, running, updatedAt } = summary
+    const { sessionId, running, updatedAt, origin, parentSessionId } = summary
     this.handleSessionAdded(summary)
+    this.recordMutation({
+      kind: 'lineage', sessionId,
+      lineage: { ...(origin === undefined ? {} : { origin }), ...(parentSessionId === undefined ? {} : { parentSessionId }) },
+    })
     this.handleSessionStatus(sessionId, running)
     this.handleSessionActivity(sessionId, updatedAt)
   }
@@ -886,6 +892,12 @@ function applyMutation(summaries: readonly SessionSummary[], mutation: SessionLi
         && mutation.updatedAt > summary.updatedAt
         ? { ...summary, updatedAt: mutation.updatedAt }
         : summary)
+    case 'lineage':
+      return summaries.map((summary) => {
+        const { origin, parentSessionId, ...standalone } = summary
+        const isSame = origin === mutation.lineage.origin && parentSessionId === mutation.lineage.parentSessionId
+        return summary.sessionId !== mutation.sessionId || isSame ? summary : { ...standalone, ...mutation.lineage }
+      })
     case 'engaged':
       return summaries.map(summary => summary.sessionId === mutation.sessionId && summary.blank
         ? { ...summary, blank: false }

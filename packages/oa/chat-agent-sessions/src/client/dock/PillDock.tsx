@@ -96,7 +96,7 @@ function usePlacement(isOpen: boolean) {
  * @returns the row, or nothing.
  */
 export function PillDock({ sessionId, input, usePills, useOpen, useCli, useStatus, useProjection, setOpen, editGoal, t }: PillDockProps) {
-  const { tasks, goal } = usePills(facts => facts)
+  const { tasks, goal, putAwayEnded } = usePills(facts => facts)
   const cliId = useCli(cli => cli)
   const isAsked = useStatus(statuses => statuses.get(sessionId)?.pendingInteraction !== undefined)
   const todos = useProjection('todos') ?? NO_TODOS
@@ -139,7 +139,7 @@ export function PillDock({ sessionId, input, usePills, useOpen, useCli, useStatu
     {open !== undefined && <div className={`${css.panel} ${open === 'goal' ? css.goalPanel : ''}`} data-oa-pill-panel={open}>
       {open === 'goal' && goal !== undefined
         && <GoalPanel goal={goal} now={now} isAsked={isAsked} hasDraft={input.phase !== 'plain' || input.draft.trim() !== ''} edit={edit} t={t} />}
-      {open === 'agents' && <SubagentPanel cliId={cliId} tasks={agents} close={close} t={t} />}
+      {open === 'agents' && <SubagentPanel cliId={cliId} tasks={agents} putAwayEnded={putAwayEnded} close={close} t={t} />}
       {open === 'scripts' && <ScriptPanel tasks={scripts} now={now} t={t} />}
       {open === 'todos' && <TodoPanel todos={todos} t={t} />}
     </div>}

@@ -80,7 +80,7 @@ export function TreeStrips({ snapshot, now, t, send }: {
     if (failure) retry.current?.focus()
   }, [failure])
   if (failure) {
-    const name = snapshot.confirmation?.titles[0] || t('row.untitled')
+    const name = snapshot.confirmation.titles[0] || t('row.untitled')
     const reason = snapshot.issue?.reason || t('operation.failed')
     return <div className={css.notice} role="alert" onKeyDown={(event) => {
       if (event.key !== 'Escape') return
@@ -89,8 +89,8 @@ export function TreeStrips({ snapshot, now, t, send }: {
       send({ type: 'cancel' })
     }}>
       <span className={css.bannerText}>{t('detach.failure', { name, reason })}</span>
-      <button ref={retry} type="button" className={css.bannerAction} onClick={() => send({ type: 'confirm' })}>{t('detach.retry')}</button>
-      <button type="button" className={css.bannerAction} onClick={() => send({ type: 'cancel' })}>{t('notice.dismiss')}</button>
+      <button ref={retry} type="button" className={css.bannerAction} onClick={() => { send({ type: 'confirm' }) }}>{t('detach.retry')}</button>
+      <button type="button" className={css.bannerAction} onClick={() => { send({ type: 'cancel' }) }}>{t('notice.dismiss')}</button>
     </div>
   }
   return (
@@ -108,10 +108,6 @@ function detachImpact(request: NonNullable<TreeSnapshot['confirmation']>, t: Tra
   const detail = request.detach
   if (!detail) return ''
   const parent = detail.parentTitle ?? t('row.untitled')
-  if (request.running) {
-    const work = t('detach.work', { work: request.work.join(t('detach.sep')) || t('state.running') })
-    return t('detach.stopImpact', { work, wait: t('detach.wait', { parent }) })
-  }
   const project = detail.projectTitle ?? t('section.unassigned')
   const move = t('detach.move', { parent, project })
   const children = detail.descendants ? t('detach.join', { count: detail.descendants }) : ''
@@ -135,8 +131,8 @@ export function TreeFooter({ model, snapshot, t, send }: {
   }), [model])
   useEffect(() => {
     if (!detached) return undefined
-    const timer = setTimeout(() => setDetached(undefined), NOTICE_MS)
-    return () => clearTimeout(timer)
+    const timer = setTimeout(() => { setDetached(undefined) }, NOTICE_MS)
+    return () => { clearTimeout(timer) }
   }, [detached])
   const primary = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -155,8 +151,8 @@ export function TreeFooter({ model, snapshot, t, send }: {
     let prompt = t('operation.stopAsk', { name: title })
     let action = project ? t('row.archive') : t('operation.stop')
     if (confirmation.detach) {
-      prompt = t(confirmation.running ? 'detach.stopAsk' : 'detach.ask', { name: title })
-      action = t(confirmation.running ? 'detach.stop' : 'detach.confirm')
+      prompt = t('detach.ask', { name: title })
+      action = t('detach.confirm')
     } else if (project) prompt = t('operation.projectAsk', { name: project.title, count })
     else if (selection) prompt = t('selection.stopAsk', { count, running: confirmation.running })
     return (

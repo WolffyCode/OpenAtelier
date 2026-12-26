@@ -2,6 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { errorMessage } from '@deepseek-ai/dsh-error'
 import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -10,7 +11,27 @@ import type { SessionState, SessionEntry } from '@openatelier/agent-contracts/pu
 import type { ShowSession } from '../service.ts'
 import type { AgentSessions } from '../source.ts'
 import { agentPills, type TaskActions } from './agent-pills.ts'
-import type { PillFacts, PillTask } from './pills.ts'
+import type { NotPutAway, PillFacts, PillTask } from './pills.ts'
+
+type Entries = ReadonlyMap<SessionId, SessionEntry>
+
+function childrenOf(entries: Entries, { ref }: SessionEntry): readonly (readonly [SessionId, SessionEntry])[] {
+  return [...entries].filter(([, { parent, archived }]) => parent?.id === ref.id && !archived)
+}
+
+function isInTurn({ status }: SessionEntry): boolean {
+  return status === 'running' || status === 'needs-input'
+}
+
+/** Between turns an agent may still wait for a command it left running, or for another agent. */
+function isAtWork(entry: SessionEntry): boolean {
+  return isInTurn(entry) || entry.isAwaiting === true
+}
+
+/** Putting a conversation away puts away what is under it, so all of that has to have ended as well. */
+function hasEnded(entries: Entries, entry: SessionEntry): boolean {
+  return !isAtWork(entry) && childrenOf(entries, entry).every(([, child]) => hasEnded(entries, child))
+}
 
 /** The facts behind the pills of every conversation. */
 export class PillSources {
@@ -44,20 +65,19 @@ export class PillSources {
           const reported = agentPills(session, state, this.actions, (to, line) => this.say(to, line))
           const tasks: PillTask[] = [...reported.tasks]
           const owner = latest.get(session)
-          for (const [id, child] of latest) {
-            if (!owner || child.parent?.id !== owner.ref.id || child.archived) continue
-            const active = child.status === 'running' || child.status === 'needs-input'
+          for (const [id, child] of owner === undefined ? [] : childrenOf(latest, owner)) {
             const resting = child.status === 'error' ? 'failed' : 'completed'
             tasks.push({
               id, title: child.title, detail: child.modelId ?? child.agentId, kind: 'subagent',
-              status: active ? 'running' : resting, view: () => this.showChild(id),
-              ...active ? { stop: async () => {
+              status: isAtWork(child) ? 'running' : resting, view: () => this.showChild(id),
+              ...isInTurn(child) ? { stop: async () => {
                 const result = await sessions.session.cancel({ sessionId: id })
                 if (!result.ok) throw result.error
-              } } : { putAway: () => sessions.setArchived(id, true) },
+              } } : {},
+              ...hasEnded(latest, child) ? { putAway: () => sessions.setArchived(id, true) } : {},
             })
           }
-          facts = { ...reported, tasks }
+          facts = { ...reported, tasks, putAwayEnded: () => this.putAwayEnded(session) }
         }
         return facts
       },
@@ -66,6 +86,27 @@ export class PillSources {
         return () => { for (const stop of stops) stop() }
       },
     }
+  }
+
+  /** Conversations go one by one and what the CLI started itself all at once, so one that fails keeps none of the others. */
+  private async putAwayEnded(session: SessionId): Promise<readonly NotPutAway[]> {
+    const { sessions, actions } = this
+    const entries = sessions.entries.getSnapshot()
+    const owner = entries.get(session)
+    if (owner === undefined) return []
+    const conversations = childrenOf(entries, owner).filter(([, child]) => hasEnded(entries, child))
+    const tasks = (sessions.states.current.getSnapshot().get(session)?.tasks ?? []).filter(task => task.actions.includes('archive-task'))
+    const attempts = [
+      ...conversations.map(([id, { title }]) => ({ titles: [title], attempt: sessions.setArchived(id, true) })),
+      ...tasks.length === 0 ? [] : [{
+        titles: tasks.map(({ title }) => title), attempt: actions.putAway(session, tasks.map(({ id }) => id)),
+      }],
+    ]
+    const outcomes = await Promise.allSettled(attempts.map(({ attempt }) => attempt))
+    return outcomes.flatMap((outcome, index) => {
+      if (outcome.status === 'fulfilled') return []
+      return (attempts[index]?.titles ?? []).map(title => ({ title, reason: errorMessage(outcome.reason) }))
+    })
   }
 
   /**

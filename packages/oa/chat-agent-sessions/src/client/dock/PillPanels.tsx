@@ -10,7 +10,7 @@ import { CliMark } from '@openatelier/ui-brand/client/icons'
 import { Failure, useAction } from '../action.tsx'
 import { durationWords } from './duration.ts'
 import type { OaPillsKey } from './locales.ts'
-import { CUT_SHORT, goalTime, isCutShort, type GoalPhase, type PillGoal, type PillTask } from './pills.ts'
+import { CUT_SHORT, goalTime, isCutShort, type GoalPhase, type PillFacts, type PillGoal, type PillTask } from './pills.ts'
 import css from './PillDock.module.css'
 
 /** Copy of the pills. */
@@ -131,18 +131,25 @@ function detailOf({ status, detail }: PillTask, t: PillWords): ReactNode {
 
 /**
  * The subagents, each of which leads to its own conversation.
- * @param props - the subagents, the CLI they run on, and how the panel is closed once one was opened.
+ * @param props - the subagents, how those that ended are put away, the CLI they run on, and how the panel is closed once one was opened.
  * @returns the content of the panel.
  */
-export function SubagentPanel({ tasks, cliId, close, t }: {
+export function SubagentPanel({ tasks, putAwayEnded, cliId, close, t }: {
   readonly tasks: readonly PillTask[]
+  readonly putAwayEnded: PillFacts['putAwayEnded']
   readonly cliId: string | undefined
   readonly close: () => void
   readonly t: PillWords
 }) {
   const { run, isBusy, failure } = useAction()
-  const ended = tasks.flatMap(({ putAway }) => putAway === undefined ? [] : [putAway])
-  const clear = useCallback(() => { run(async () => { for (const putAway of ended) await putAway() }) }, [run, ended])
+  const hasEnded = tasks.some(({ putAway }) => putAway !== undefined)
+  const clear = useCallback(() => {
+    run(async () => {
+      const left = await putAwayEnded?.() ?? []
+      const names = left.map(({ title, reason }) => t('agents.leftOne', { title, reason })).join(t('agents.sep'))
+      if (left.length > 0) throw /* plain-error: Said to the user under the button. */ new Error(t('agents.notCleared', { names }))
+    })
+  }, [run, putAwayEnded, t])
   const look = (view: () => Promise<void>) => () => {
     run(async () => {
       await view()
@@ -150,7 +157,7 @@ export function SubagentPanel({ tasks, cliId, close, t }: {
     })
   }
   return <>
-    {ended.length > 0 && <>
+    {hasEnded && <>
       <button type="button" className={css.wide} disabled={isBusy} onClick={clear}><IconArchiveOutlineRegular size={ICON_PX} />{t('agents.clear')}</button>
       <hr />
     </>}

@@ -66,6 +66,20 @@ it('keeps the rows of a source through a Host refresh, follows them and drops th
   await vi.waitFor(() => { expect(service.list.getSnapshot().ids).toEqual([own]) })
 })
 
+it('moves a row out from under its parent, and under another, when its source says so', async ({ service }) => {
+  const added = source()
+  const childOf = (parentSessionId: SessionId): SessionSummary => ({ ...row(other), origin: 'subagent', parentSessionId })
+  added.rows.set([childOf(own)])
+  service.register(added.session)
+  await service.refresh()
+  await vi.waitFor(() => { expect(service.list.getSnapshot().byId[other]).toMatchObject({ origin: 'subagent', parentId: own }) })
+  added.rows.set([row(other)])
+  await vi.waitFor(() => { expect(service.list.getSnapshot().byId[other]).not.toHaveProperty('parentId') })
+  expect(service.list.getSnapshot().byId[other]).not.toHaveProperty('origin')
+  added.rows.set([childOf('third' as SessionId)])
+  await vi.waitFor(() => { expect(service.list.getSnapshot().byId[other]?.parentId).toBe('third') })
+})
+
 it('opens an owned Session through its source and sends every call for it there', async ({ service, mock }) => {
   const added = source()
   service.register(added.session)

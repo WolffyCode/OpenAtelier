@@ -1,10 +1,11 @@
 /**
- * Runs inside the private daemon, which compiles it. Gives an agent the environment of the connection its Session was
- * created with, or that connection's own command, and the plugins, MCP servers, instructions and directories the Session
- * brings. The Host hands them over just before they are needed and they stay in this process's memory, so no key is ever
- * written to the daemon's files.
+ * Runs inside the private daemon, which compiles it. Gives an agent the environment of the connection it is on, or that
+ * connection's own command, and the plugins, MCP servers, instructions and directories its Session brings. The Host hands
+ * them over and they stay in this process's memory, so no key is ever written to the daemon's files. An agent that another
+ * one creates with Paseo's own tools becomes a Session here, on the connection of the provider it was created on.
  * `src/supplier-names.ts` holds the same names for the Host.
  */
+import { randomUUID } from 'node:crypto'
 import { defineRpc, defineSubscription } from '@getpaseo/plugin'
 import type { PluginServerContext, PluginSessionOpenRequest } from '@getpaseo/plugin/server'
 import { z } from 'zod'
@@ -18,11 +19,24 @@ const moved = z.object({ suppliers: z.array(z.object({ supplierId: z.string() })
 const ownAccount = 'official'
 const sessionMetadataKey = 'oa.sessionId'
 const launchMetadataKey = 'oa.launch'
+const placesMetadataKey = 'oa.places'
+const modelMetadataKey = 'oa.model'
+const texts = z.record(z.string(), z.string())
 const supplied = z.object({
   provider: z.string(), supplierId: z.string(),
-  environment: z.record(z.string(), z.string()), command: z.array(z.string()).min(1).optional(),
+  environment: texts, command: z.array(z.string()).min(1).optional(),
 })
 const supply = defineRpc({ name: 'supply', input: supplied, output: z.object({}) })
+
+const start = z.object({ environment: texts, arguments: z.array(z.string()) })
+const connected = z.object({
+  provider: z.string(), supplierId: z.string(), label: z.string(), isOffered: z.boolean(),
+  places: texts.optional(), settings: z.string().optional(),
+  /** What a start on it takes, by the model where that makes a difference. Absent while it cannot be started, such as without its key. */
+  starts: z.object({ usual: start, byModel: z.record(z.string(), start) }).optional(),
+})
+type Connected = z.output<typeof connected>
+const connect = defineRpc({ name: 'connect', input: z.object({ base: z.string(), connections: z.array(connected) }), output: z.object({}) })
 
 const request = { sessionId: z.string(), requestId: z.string() }
 const launch = z.object({
@@ -33,7 +47,9 @@ const launch = z.object({
 const prepare = defineRpc({ name: 'prepare', input: launch, output: z.object({}) })
 const release = defineRpc({ name: 'release', input: z.object(request), output: z.object({}) })
 const renew = defineRpc({ name: 'renew', input: z.object({ ...request, forMs: z.number().int().positive() }), output: z.object({}) })
-const hold = defineSubscription({ name: 'hold', input: z.object({ holdId: z.string() }), event: z.object({}) })
+const hold = defineSubscription({ name: 'hold', input: z.object({ holdId: z.string() }), event: z.object({ agentId: z.string() }) })
+/** How long the Host is waited for when the daemon starts a Session by itself. */
+const askedMs = 10_000
 
 /** What one request of the Host handed over, and until when it holds. */
 interface Handed { readonly launch: z.output<typeof launch>; until: number }
@@ -84,22 +100,53 @@ function launcherWith(
   return { wrap: ['/bin/sh', '-c', `${clean}\n${start}"$@" ${quoted(added)}${last}`, 'sh'] }
 }
 
+/** @param base The daemon's provider an agent runs on.
+ * @param provider A provider of the daemon.
+ * @returns Whether it is that one, or that of a connection of the agent.
+ */
+function isOf(base: string, provider: string): boolean {
+  return provider === base || provider.startsWith(`${base}-`)
+}
+
 export default function contribute(server: PluginServerContext): () => void {
   // By agent and connection: every agent calls its own account the same, and two may have a connection of one id.
-  const suppliers = new Map<string, Pick<z.output<typeof supplied>, 'environment' | 'command'>>()
+  const suppliers = new Map<string, z.output<typeof supplied>>()
   const keyOf = (provider: string, supplierId: string) => JSON.stringify([provider, supplierId])
+  /** What the Host last said of the connections, by the agent's provider. */
+  const connections = new Map<string, readonly Connected[]>()
+  const connectionsOf = (provider: string) => [...connections].find(([base]) => isOf(base, provider))?.[1] ?? []
   // By Session, then by request of the Host. A Session may be asked for by two requests at once, each of which forgets
   // only its own.
   const launches = new Map<string, Map<string, Handed>>()
-  const holds = new Set<string>()
+  const holds = new Map<string, (agentId: string) => void>()
+  /** Told when something is handed over for a Session the daemon waits to start. */
+  const awaited = new Map<string, Set<() => void>>()
   const forget = (sessionId: string, requestId: string) => {
     launches.get(sessionId)?.delete(requestId)
     if (launches.get(sessionId)?.size === 0) launches.delete(sessionId)
   }
+  const broughtBy = (sessionId: string) => {
+    const now = Date.now()
+    return [...launches.get(sessionId)?.values() ?? []].findLast(({ until }) => until > now)?.launch
+  }
+  /** Asks the Host for what a Session brings: the daemon starts one by itself to tell it of an agent it follows. */
+  const ask = async (agentId: string, sessionId: string) => {
+    if (holds.size === 0) return
+    const { promise, resolve } = Promise.withResolvers<void>()
+    const waiting = awaited.get(sessionId) ?? new Set()
+    awaited.set(sessionId, waiting.add(resolve))
+    const timer = setTimeout(resolve, askedMs)
+    for (const askHost of holds.values()) askHost(agentId)
+    await promise
+    clearTimeout(timer)
+    waiting.delete(resolve)
+    if (waiting.size === 0) awaited.delete(sessionId)
+  }
   // The Host forgets what it handed over once a request is over. Should that never arrive, what a connection handed over
   // goes with the connection, and nothing holds past its time unless the request still runs.
-  server.handle(hold, ({ holdId }) => {
-    holds.add(holdId)
+  server.handle(hold, ({ holdId }, { push }) => {
+    // One that does not arrive ends the wait like a Host that does not answer.
+    holds.set(holdId, (agentId) => { push({ agentId }).catch(() => {}) })
     return () => {
       holds.delete(holdId)
       for (const [sessionId, handed] of launches) {
@@ -114,6 +161,7 @@ export default function contribute(server: PluginServerContext): () => void {
     handed.delete(given.requestId)
     handed.set(given.requestId, { launch: given, until: Date.now() + given.forMs })
     launches.set(given.sessionId, handed)
+    awaited.get(given.sessionId)?.forEach((resolve) => { resolve() })
     return Promise.resolve({})
   })
   server.handle(release, ({ sessionId, requestId }) => {
@@ -125,39 +173,74 @@ export default function contribute(server: PluginServerContext): () => void {
     if (handed) handed.until = Date.now() + forMs
     return Promise.resolve({})
   })
-  server.handle(supply, ({ provider, supplierId, environment, command }) => {
-    suppliers.set(keyOf(provider, supplierId), { environment, command })
+  server.handle(supply, (given) => {
+    suppliers.set(keyOf(given.provider, given.supplierId), given)
     return Promise.resolve({})
   })
-  return server.addHook('agent.open.before', ({ request }) => {
-    // Reading history starts no agent, and the provider says where it is kept.
-    if (request.purpose === 'history') return Promise.resolve(request)
-    // Of a Session that moves here the metadata tells where it goes, under the name of this provider. One taken over has none
-    // yet when it is opened, and names its connection by a label.
-    const movedHere = moved.safeParse(request.metadata?.[movedMetadataPrefix + request.provider]).data
-    const supplierId = movedHere?.suppliers.at(-1)?.supplierId
-      ?? request.metadata?.[supplierMetadataKey]
-      ?? request.labels[supplierMetadataKey]
-    const own = { environment: {}, command: undefined }
-    const suppliedTo = (id: string) => suppliers.get(keyOf(request.provider, id))
-    const supplier = supplierId === undefined || supplierId === ownAccount
-      ? suppliedTo(ownAccount) ?? own : suppliedTo(String(supplierId))
-    // Never falls back: the agent would otherwise run on the user's own account.
-    if (!supplier) return Promise.reject(new Error('This connection has no key'))
-    const { command } = supplier
-    const env = { ...request.env, ...supplier.environment }
-    if (request.metadata?.[launchMetadataKey] === undefined) {
-      return Promise.resolve({ ...request, env, ...launcherWith(command, []) })
+  server.handle(connect, ({ base, connections: now }) => {
+    connections.set(base, now)
+    const known = new Set(now.map(({ supplierId }) => supplierId))
+    // For the agent's own account nothing is handed over while it takes nothing, so what it took before must not stay.
+    known.delete(ownAccount)
+    for (const [key, { provider, supplierId }] of suppliers) {
+      if (isOf(base, provider) && !known.has(supplierId)) suppliers.delete(key)
     }
-    const now = Date.now()
-    const handed = [...launches.get(String(request.metadata[sessionMetadataKey]))?.values() ?? []]
-    const brought = handed.findLast(({ until }) => until > now)?.launch
+    return Promise.resolve({})
+  })
+  server.addHook('agent.create.before', ({ request }) => {
+    const { metadata = {}, config: { provider, model } } = request
+    if (metadata[sessionMetadataKey] !== undefined) return Promise.resolve(request)
+    const known = connectionsOf(provider)
+    const connection = known.find(candidate => candidate.provider === provider)
+    if (!connection?.isOffered) {
+      const others = known.filter(({ isOffered }) => isOffered).map(({ provider: id, label }) => `${id} (${label})`)
+      const instead = others.length === 0 ? '' : ` Use one of these: ${others.join(', ')}.`
+      return Promise.reject(new Error(`The user does not offer the provider ${provider} for new agents.${instead}`))
+    }
+    if (connection.starts === undefined) return Promise.reject(new Error(`${connection.label} cannot be started: its key is missing or its settings cannot be used`))
+    const { supplierId, places } = connection
+    return Promise.resolve({ ...request, metadata: {
+      ...metadata, [sessionMetadataKey]: randomUUID(), ...(supplierId === ownAccount ? {} : { [supplierMetadataKey]: supplierId }),
+      ...(places === undefined ? {} : { [placesMetadataKey]: places }), ...(model === undefined ? {} : { [modelMetadataKey]: model }),
+    } })
+  })
+  return server.addHook('agent.open.before', async ({ request }) => {
+    const { purpose, provider, reason, metadata, labels, agentId } = request
+    // Reading history starts no agent, and the provider says where it is kept.
+    if (purpose === 'history') return request
+    const session = metadata[sessionMetadataKey]
+    const sessionId = session === undefined ? undefined : String(session)
+    const isBringing = metadata[launchMetadataKey] !== undefined
+    if (isBringing && sessionId !== undefined && broughtBy(sessionId) === undefined) await ask(agentId, sessionId)
+    const brought = sessionId === undefined ? undefined : broughtBy(sessionId)
     // The Session would otherwise go on without what the user gave it, and nobody would know.
-    if (!brought) return Promise.reject(new Error('What this Session brings is not known'))
-    return Promise.resolve({
+    if (isBringing && brought === undefined) throw new Error('What this Session brings is not known')
+    // Of a Session that moves here the metadata tells where it goes, under the name of this provider. One taken over has none
+    // yet when it is opened, and names its connection by a label. An agent can give labels to those it creates, so no other
+    // start goes by them.
+    const movedHere = moved.safeParse(metadata[movedMetadataPrefix + provider]).data
+    const named = movedHere?.suppliers.at(-1)?.supplierId ?? metadata[supplierMetadataKey]
+      ?? (reason === 'import' ? labels[supplierMetadataKey] ?? ownAccount : undefined)
+    const isNamed = named !== undefined || sessionId !== undefined
+    const connection = connectionsOf(provider).find(candidate => (
+      isNamed ? candidate.supplierId === String(named ?? ownAccount) : candidate.provider === provider
+    ))
+    const supplierId = isNamed ? String(named ?? ownAccount) : connection?.supplierId
+    const handed = supplierId === undefined ? undefined : suppliers.get(keyOf(provider, supplierId))
+    const { usual, byModel = {} } = connection?.starts ?? {}
+    const starts = byModel[String(metadata[modelMetadataKey])] ?? usual
+    // What was handed over for this very start knows its model. What the daemon starts by itself goes by what was said last.
+    const supplier = brought === undefined && connection !== undefined ? starts : handed ?? starts
+    // Never falls back: the agent would otherwise run on the user's own account.
+    if (!supplier) throw new Error('This connection has no key')
+    const env = { ...request.env, ...supplier.environment }
+    if (brought === undefined) {
+      return { ...request, env, ...launcherWith(handed?.command, starts?.arguments ?? [], connection?.settings) }
+    }
+    return {
       ...request, env, mcpServers: { ...request.mcpServers, ...brought.mcpServers },
       ...(brought.instructions === '' ? {} : { appendSystemPrompt: [...request.appendSystemPrompt ?? [], brought.instructions] }),
-      ...launcherWith(command, brought.arguments, brought.settings),
-    })
+      ...launcherWith(handed?.command, brought.arguments, brought.settings),
+    }
   })
 }

@@ -3,6 +3,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
 import type { ConfigChange, ConfigOption, ConfigValue, Destination, OptionsQuery, SessionState, SupplierEntry, SupplierId, TurnId } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
+import { modelMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import type { PaseoAgent } from './agent.ts'
 import { AgentLine } from './agent-line.ts'
@@ -136,12 +137,21 @@ function applied(client: Client, agent: PaseoAgent, snapshot: AgentSnapshot, { c
     case modeOption:
       return chooseMode(client, agent, snapshot, text)
     case modelOption:
-      return client.setAgentModel(snapshot.id, text)
+      return chooseModel(client, snapshot, text)
     case strengthOption:
       return client.setAgentThinkingOption(snapshot.id, text)
     default:
       return client.setAgentOptions(snapshot.id, { [configId]: value })
   }
+}
+
+/** @param client Connected daemon.
+ * @param snapshot Agent to change.
+ * @param modelId Its model from now on. One the daemon created itself keeps it, for the starts of its own.
+ */
+async function chooseModel(client: Client, { id, metadata }: AgentSnapshot, modelId: string): Promise<void> {
+  await client.setAgentModel(id, modelId)
+  if (metadata?.[modelMetadataKey] !== undefined) await client.setAgentMetadata(id, { [modelMetadataKey]: modelId })
 }
 
 /** @param error Why a change of an agent failed.

@@ -127,11 +127,14 @@ test('stops a command and puts a finished subagent away, and refuses what the da
   await assert.rejects(channel.stopTask!(native, task('subagent:scout'), signal), failsWith('unsupported'))
   state.background = [{ ...server, canStop: false }]
   await assert.rejects(channel.stopTask!(native, task('command:sh1'), signal), failsWith('unsupported'))
-  await assert.rejects(channel.archiveTask!(native, task('subagent:scout'), signal), failsWith('busy'))
+  // One that runs again is left and told of; none at all would mean every one to the daemon.
+  assert.deepEqual(await channel.archiveTasks!(native, [task('subagent:scout')], signal), ['subagent:scout'])
   state.subagents = [{ ...scout, status: 'completed' }]
-  await channel.archiveTask!(native, task('subagent:scout'), signal)
-  assert.deepEqual(calls.archiveProviderSubagents.mock.lastCall, ['agent-1', { subagentIds: ['scout'] }])
-  await assert.rejects(channel.archiveTask!(native, task('subagent:of-another'), signal), failsWith('not-found'))
+  assert.deepEqual(await channel.archiveTasks!(native, ['subagent:scout', 'subagent:other'].map(task), signal), [])
+  assert.deepEqual(calls.archiveProviderSubagents.mock.lastCall, ['agent-1', { subagentIds: ['scout', 'other'] }])
+  assert.deepEqual(await channel.archiveTasks!(native, [], signal), [])
+  assert.equal(calls.archiveProviderSubagents.mock.calls.length, 2)
+  await assert.rejects(channel.archiveTasks!(native, [task('command:sh1')], signal), failsWith('unsupported'))
   // The process ended between the two requests, and the daemon has no list any more.
   const [agent] = state.agents
   delete agent!.backgroundWork

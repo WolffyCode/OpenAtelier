@@ -6,7 +6,7 @@ import type { Health, OfflineReason } from '@openatelier/agent-contracts/host'
 import { ProbeWindow, protectionMs } from './activity.ts'
 import { Instance, StillLeaving, type Connection, type Deployment } from './instance.ts'
 import { IdentityConflict, type Owner } from './storage.ts'
-import type { Launcher, Places } from './supplier-names.ts'
+import type { OwnProvider } from './supplier-names.ts'
 
 /** Milliseconds one shutdown may take. */
 export const stopBudgetMs = 6_000
@@ -19,6 +19,8 @@ const workingLimit = 200
 /** A client is valid only until release or generation loss. */
 export interface Lease<Client> {
   readonly generation: number
+  /** The daemon's own id, by which it tells its agents from those of another one. */
+  readonly serverId: string
   /** When the connection was made. The daemon may have been started anew just before, and with it every agent. */
   readonly connectedAt: number
   readonly client: Client
@@ -40,22 +42,14 @@ export interface Runtime<Client> extends ActivitySource {
    */
   placeCommand(name: string, path: string | undefined): void
   /**
-   * Have the daemon keep Sessions of a provider in another place as well, under the id `storeProvider` gives. It goes on with
-   * what it does meanwhile, and every later daemon has that place too.
-   * @param base - the daemon's id of the provider, one of the deployment's.
-   * @param places - the variables that say where.
-   * @param launcher - the connection that keeps them there, when it has a command of its own, which the daemon then starts.
-   * @returns settles once the daemon that runs knows of it, at once while none does.
-   */
-  keepStore(base: string, places: Places, launcher?: Launcher): Promise<void>
-  /**
-   * Say which connections of a provider have a command of their own now, whenever they change. The daemon starts none that is
-   * no longer among them. Sessions are only kept for one once `keepStore` was told of it.
-   * @param base - the daemon's id of the provider.
-   * @param launchers - all of them.
+   * Say which connections an agent has now, whenever they change. Each is a provider of its own to the daemon, under the id
+   * `storeProvider` gives, so Paseo's own tools find it. Nothing new starts on one that is no longer among them, and every
+   * later daemon still has the Sessions on it.
+   * @param base - the daemon's id of the agent's provider, one of the deployment's.
+   * @param connections - all of them.
    * @returns settles once the daemon that runs knows of them, at once while none does.
    */
-  setLaunchers(base: string, launchers: readonly Launcher[]): Promise<void>
+  setConnections(base: string, connections: readonly OwnProvider[]): Promise<void>
   /**
    * Take a lease on the running daemon, starting one if none runs.
    * @param signal - gives up waiting for it.
@@ -89,6 +83,7 @@ export interface Runtime<Client> extends ActivitySource {
 
 interface Session<C> {
   client: C
+  serverId: string
   generation: number
   connectedAt: number
   owner: Owner
@@ -166,17 +161,8 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
     this.instance.placeCommand(name, path)
   }
 
-  async keepStore(base: string, places: Places, launcher?: Launcher): Promise<void> {
-    this.instance.storage.addStore(base, places, launcher)
-    await this.tellStores()
-  }
-
-  async setLaunchers(base: string, launchers: readonly Launcher[]): Promise<void> {
-    this.instance.storage.setLaunchers(base, launchers)
-    await this.tellStores()
-  }
-
-  private async tellStores(): Promise<void> {
+  async setConnections(base: string, connections: readonly OwnProvider[]): Promise<void> {
+    this.instance.storage.setConnections(base, connections)
     if (this.current) await this.instance.tellStores(this.current.client)
   }
 
@@ -208,7 +194,8 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
     session.leases++
     let released = false
     return {
-      generation: session.generation, connectedAt: session.connectedAt, client: session.client, lost: session.lost.signal,
+      generation: session.generation, serverId: session.serverId, connectedAt: session.connectedAt,
+      client: session.client, lost: session.lost.signal,
       release: () => {
         if (released) {
           return

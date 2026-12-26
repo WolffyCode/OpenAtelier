@@ -11,6 +11,7 @@ import { ownDeployment, serverResources } from './resources.ts'
 import { PaseoRuntime, type Runtime, stopBudgetMs } from './runtime.ts'
 import type { PaseoInstallation } from './storage.ts'
 
+export type { ProviderModel } from './policy.ts'
 export type { Lease, Runtime } from './runtime.ts'
 
 const shutdownReserveMs = 2000

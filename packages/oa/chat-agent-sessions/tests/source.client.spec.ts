@@ -3,7 +3,9 @@
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionFollowFrame, SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
-import type { AgentEntry, AgentInputs, ConversationItem, Cursor, ItemId, MessageId, Row, SupplierId, Task, TaskId, TurnId } from '@openatelier/agent-contracts/public'
+import type {
+  AgentEntry, AgentInputs, ConversationItem, Cursor, ItemId, MessageId, Row, SessionEntry, SupplierId, Task, TaskId, TurnId,
+} from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
@@ -188,8 +190,8 @@ it('lists a subagent looked at under its conversation, reads it by its task and 
   const again = setup().sessions
   again.update([entryOf(['send'])])
   expect(again.owns(child)).toBe(true)
-  conversation.archiveTask.mockReturnValueOnce(succeeded(undefined))
-  await sessions.tasks.putAway(sessionId, task.id)
+  conversation.archiveTasks.mockReturnValueOnce(succeeded([]))
+  await sessions.tasks.putAway(sessionId, [task.id])
   sessions.update([entryOf(['send'])])
   expect(sessions.owns(child)).toBe(false)
 })
@@ -233,4 +235,29 @@ it('lists an independent child before it opens, keeping its own composer and ide
   sessions.update([entryOf(['send']), entryOf(['send', 'follow'], { ref: child })])
   expect(sessions.rows.getSnapshot().find(row => row.sessionId === id)?.parentSessionId).toBeUndefined()
   expect(sessions.refOf(id)).toEqual(child)
+})
+
+it('has what is open go on by itself before what it is under is put away, and nothing on the way back', async () => {
+  const { sessions, index } = setup()
+  const refTo = (id: string) => ({ hostId, id: brandString<OaSessionId>(id) })
+  const under = (id: string, parent: typeof ref, more: Partial<SessionEntry> = {}) => entryOf(['send'], { ref: refTo(id), parent, ...more })
+  sessions.update([
+    entryOf(['send']), under('open', ref), under('below-open', refTo('open')), under('shut', ref), under('open-below', refTo('shut')),
+    under('gone', ref, { archived: true }),
+  ])
+  await sessions.setArchived(sessionId, true)
+  // Nobody said what is open.
+  expect(index.detach).not.toHaveBeenCalled()
+  const open = new Set(['open', 'below-open', 'open-below', 'gone'])
+  sessions.isOpen = id => open.has(id)
+  await sessions.setArchived(sessionId, false)
+  expect(index.detach).not.toHaveBeenCalled()
+  await sessions.setArchived(sessionId, true)
+  expect(index.detach.mock.calls).toEqual([[refTo('open')], [refTo('open-below')]])
+  expect(index.archive.mock.lastCall).toEqual([ref])
+  expect(index.archive.mock.invocationCallOrder.at(-1)).toBeGreaterThan(index.detach.mock.invocationCallOrder.at(-1)!)
+  // One that could not be detached would go with it.
+  index.detach.mockReturnValueOnce(refused('oa/offline') as never)
+  await expect(sessions.setArchived(sessionId, true)).rejects.toThrow()
+  expect(index.archive).toHaveBeenCalledTimes(2)
 })

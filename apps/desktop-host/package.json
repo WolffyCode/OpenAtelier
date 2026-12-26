@@ -22,7 +22,6 @@
     "@openatelier/agent-contracts": "workspace:*",
     "@openatelier/agent-claude": "workspace:*",
     "@openatelier/agent-codex": "workspace:*",
-    "@openatelier/agent-delegation": "workspace:*",
     "@openatelier/agent-directory": "workspace:*",
     "@openatelier/agent-directory-paseo": "workspace:*",
     "@openatelier/canvas": "workspace:*",

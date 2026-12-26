@@ -2354,14 +2354,11 @@ export class CanvasModel implements Omit<CanvasService, 'lightDrop'> {
       }))
   }
 
-  storedComponentsOf(kind: ComponentKind): readonly Pick<ComponentSummary, 'hostId' | 'state'>[] {
-    const matches = []
-    for (const component of this.stored.components.values()) {
-      if (component.kind === kind) {
-        matches.push({ hostId: component.hostId, state: component.state })
-      }
-    }
-    return matches
+  storedComponentsOf(kind: ComponentKind): readonly Pick<ComponentSummary, 'hostId' | 'state' | 'status'>[] {
+    const recorded = [...this.stored.components.values()].filter(component => component.kind === kind)
+    return recorded.map(({ hostId, state, cardId }) => ({
+      hostId, state, status: this.stored.cards.get(cardId)?.status === 'open' ? 'open' : 'closed',
+    }))
   }
 
   private computeComponents(): ComponentSummary[] {

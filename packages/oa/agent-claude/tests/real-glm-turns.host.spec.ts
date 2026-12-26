@@ -408,7 +408,7 @@ test.skipIf(!isEnabled)('subagents and background commands are listed, followed,
   run.record('subagent', { subagent, done, call, frames: lines.map(line => line.slice(0, 400)) })
   assert.ok(call, 'the call names its subagent')
   assert.ok(done.actions.includes('archive-task'))
-  await host.act(ref, 'archive-task', signal, (channel, native, scope) => channel.archiveTask?.(native, subagent.id, scope))
+  await host.act(ref, 'archive-task', signal, (channel, native, scope) => channel.archiveTasks?.(native, [subagent.id], scope))
   await until(() => session().tasks?.length === 0, replyMs, 'the empty list')
 }))
 

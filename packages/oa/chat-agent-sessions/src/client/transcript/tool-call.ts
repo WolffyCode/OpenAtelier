@@ -219,12 +219,11 @@ function settledCall(update: ToolRow, head: CallHead, words: ToolWords): Settled
  * @returns the call, with a result once the row settled.
  */
 export function translateTool(update: ToolRow, words: ToolWords): TranslatedCall {
-  const { detail, output } = update
-  const opens = detail.kind === 'call' && detail.server === 'openatelier' && detail.tool === 'create_agent'
-  const isChild = opens || update.name === 'mcp__openatelier__create_agent'
+  const { detail } = update
+  const isChild = detail.kind === 'call' && detail.server === 'paseo' && detail.tool === 'create_agent'
   const head = headOf(update.name, detail, update.taskId)
   if (isChild) {
-    const id = output?.text.replaceAll('\\"', '"').match(/"agentId"\s*:\s*"([a-z0-9-]+)"/iu)?.[1]
+    const id = update.opened?.id
     const title = head.args.title
     const args = { ...head.args, description: title, taskId: id, childSessionId: id }
     if (!SETTLED.has(update.status)) return { name: TASK_CALL, args }

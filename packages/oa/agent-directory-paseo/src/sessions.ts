@@ -13,6 +13,7 @@ import type {
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import { proseWithoutKeys } from '@openatelier/agent-directory/parsing'
 import { isProviderOf, placesMetadataKey, sessionMetadataKey, supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
+import { getParentAddressFromLabels } from '@getpaseo/protocol/agent-labels'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
 import { betweenTurns } from './catalog.ts'
@@ -30,7 +31,7 @@ import { checkChange, type PaseoOptions } from './options.ts'
 import { chosenIn, chosenModeId, planningOption } from './planning.ts'
 import { newestFailure, systemErrorPrefix } from './rows.ts'
 import { leftPrefix, moving, officialSupplier, segmentsOf, supplierIdOf } from './standing.ts'
-import { chosenModel, connectionOf, currentPlaces, hasOwnSignIn, isRemoved, keepStoreFor, placesOf, sharesSessions, supply } from './suppliers.ts'
+import { chosenModel, connectionOf, currentPlaces, hasOwnSignIn, isRemoved, keptProvider, placesOf, sharesSessions, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
 /** Agent metadata of a Session whose first message still has to take an earlier conversation along. */
@@ -144,9 +145,12 @@ export function isBusy({ status, pendingPermissions }: AgentSnapshot): boolean {
 /** @param definition The agent this provider serves.
  * @param agent Daemon agent.
  * @param instance Installation that owns it.
+ * @param serverId The daemon it is of.
  * @returns The directory's native view, or undefined for agents this provider does not offer.
  */
-export function nativeSession(definition: PaseoAgent, agent: AgentSnapshot, instance: InstanceId): NativeSession | undefined {
+export function nativeSession(
+  definition: PaseoAgent, agent: AgentSnapshot, instance: InstanceId, serverId: string,
+): NativeSession | undefined {
   if (!isProviderOf(definition.provider, agent.provider) || agent.internal || agent.background) {
     return undefined
   }
@@ -171,16 +175,22 @@ export function nativeSession(definition: PaseoAgent, agent: AgentSnapshot, inst
   const going: readonly Capability[] = isWithoutSupplier ? ['configure', 'move'] : ['configure', 'move', ...writes, ...now]
   // What an agent left running can be stopped whatever became of its connection.
   const tidying: readonly Capability[] = reachable && !archived ? ['stop-task', 'archive-task'] : []
+  const parent = getParentAddressFromLabels(agent.labels, serverId)
+  const isAwaiting = (agent.backgroundWork?.count ?? 0) > 0 || (agent.waitingOn ?? 0) > 0
   const managing: Capability[] = ['rename', archived ? 'unarchive' : 'archive', ...unread ? ['mark-read' as const] : []]
   return {
     native: { provider: providerKey(definition), instance, id: brandString<NativeId>(agent.id) },
     ...(typeof claimed === 'string' ? { claimedId: brandString<OaSessionId>(claimed) } : {}),
+    // One of another daemon is not in this directory, though an agent here may have the same id.
+    ...(parent?.serverId === serverId ? { nativeParent: brandString<NativeId>(parent.agentId) } : {}),
+    ...(isAwaiting && !isBusy(agent) ? { isAwaiting: true } : {}),
     agentId: definition.id,
     title: agent.title ?? '',
     cwd: agent.cwd,
     updatedAt: Date.parse(agent.updatedAt),
     lastPromptAt: Date.parse(agent.lastUserMessageAt ?? agent.createdAt),
     archived,
+    ...(agent.archivedAt ? { archivedAt: Date.parse(agent.archivedAt) } : {}),
     unread,
     reachable,
     status: needsInput ? 'needs-input' : statuses[agent.status],
@@ -362,7 +372,7 @@ export class PaseoSessions {
         }
         this.taking.add(origin.key)
         try {
-          return await this.takeOver(guard, request, origin.key)
+          return { agent: await this.takeOver(guard, request, origin.key), serverId: guard.lease.serverId }
         } finally {
           this.taking.delete(origin.key)
         }
@@ -390,7 +400,7 @@ export class PaseoSessions {
         ...launchMetadata({ ...resources.carried, ...ownChoices(input, supplier?.id ?? officialSupplier) }),
         ...(origin ? { [originKey]: true } : {}),
       }
-      await this.parts.launches.prepare(guard, { provider, cwd: input.cwd, metadata, model: options.model })
+      await this.parts.launches.prepare(guard, { provider, metadata, model: options.model })
       if (text !== undefined) {
         await earlier.keep(proposedId, text)
       }
@@ -405,12 +415,13 @@ export class PaseoSessions {
       } catch (error) {
         throw delivered(error)
       }
-      return created
+      return { agent: created, serverId: guard.lease.serverId }
     }, ({ outcome }) => {
       if ('error' in outcome) {
         throw translate(outcome.error)
       }
-      const session = nativeSession(this.agent, outcome.value, this.instance)
+      const { agent, serverId } = outcome.value
+      const session = nativeSession(this.agent, agent, this.instance, serverId)
       if (session?.claimedId !== proposedId) {
         throw new ProviderFailure('conflict', 'The created agent does not carry the reserved Session id')
       }
@@ -423,7 +434,7 @@ export class PaseoSessions {
    * @returns The daemon's provider it runs on, which the daemon has from now on.
    */
   private storeFor(guard: Guard<Client>, supplier: PaseoSupplier | undefined): Promise<string> {
-    return keepStoreFor(guard, this.runtime, this.agent, supplier)
+    return keptProvider(guard, this.runtime, this.agent, supplier)
   }
 
   /** Delivers one prompt under the directory's message id. The daemon's receipt for that id makes a retry safe.
@@ -460,7 +471,7 @@ export class PaseoSessions {
     const receipt = await this.deliver(native, input, messageId, signal, move)
     return withLease(this.runtime, signal, async (guard) => {
       const found = (await guard.run(client => client.fetchAgent(native.id))).take()
-      const session = found && nativeSession(this.agent, found.agent, this.instance)
+      const session = found && nativeSession(this.agent, found.agent, this.instance, guard.lease.serverId)
       if (!session) {
         throw new ProviderFailure('unknown-result', 'The daemon does not have the Session with this agent')
       }
@@ -656,7 +667,7 @@ export class PaseoSessions {
       const hasPersona = personaId !== undefined && personas.some(({ id }) => id === personaId)
       const brought = launchMetadata({ ...launch, ...(hasPersona ? { personaId } : {}) })
       await this.admit(guard, supplier, { provider, cwd, model: options.model })
-      await this.parts.launches.prepare(guard, { provider, cwd, metadata: { ...metadata, ...patch, ...brought }, model: options.model })
+      await this.parts.launches.prepare(guard, { provider, metadata: { ...metadata, ...patch, ...brought }, model: options.model })
       await guard.write(client => client.setAgentMetadata(agent.id, patch))
       return { provider, options, after: { ...noGoal, ...chosenIn(this.agent, options.modeId), ...brought } }
     } catch (error) {
@@ -742,7 +753,7 @@ export class PaseoSessions {
     }
     const provider = await this.storeFor(guard, supplier)
     await this.admit(guard, supplier, { provider, cwd })
-    await this.parts.launches.prepare(guard, { provider, cwd, metadata })
+    await this.parts.launches.prepare(guard, { provider, metadata })
     let taken: AgentSnapshot
     try {
       if (known) {
@@ -1076,7 +1087,7 @@ export class PaseoSessions {
     let subscription: ReturnType<Client['observeAgents']> | undefined
     let stop = () => {}
     const ref = (id: string): NativeRef => ({ provider: providerKey(this.agent), instance: this.instance, id: brandString<NativeId>(id) })
-    const project = (agent: AgentSnapshot) => nativeSession(this.agent, agent, this.instance)
+    const project = (agent: AgentSnapshot) => nativeSession(this.agent, agent, this.instance, lease.serverId)
     const upsert = (agent: AgentSnapshot) => offer(() => {
       const session = project(agent)
       return session ? { kind: 'upsert', entry: session } : { kind: 'remove', key: ref(agent.id) }

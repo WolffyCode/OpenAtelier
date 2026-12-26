@@ -109,12 +109,11 @@ function world(options: Options) {
   const clients = [clientOf(1), clientOf(2)]
   const runtime: Runtime<PaseoClient> = {
     placeCommand: () => {},
-    setLaunchers: () => Promise.resolve(),
-    keepStore: () => Promise.resolve(),
+    setConnections: () => Promise.resolve(),
     countWorking: () => Promise.resolve(0),
     installationId: 'installation-1', claim: vi.fn(), get health() { return { state: 'online' as const, generation } },
     acquire: async (): Promise<Lease<PaseoClient>> => ({
-      generation, connectedAt: 0, client: clients[generation - 1]!, lost: lost[generation - 1]!.signal, release: () => {},
+      generation, serverId: 'srv', connectedAt: 0, client: clients[generation - 1]!, lost: lost[generation - 1]!.signal, release: () => {},
     }),
     observe: vi.fn(), recordProbe: () => {}, inspect: vi.fn(), freeze: vi.fn(), thaw: vi.fn(), stop: vi.fn(),
   }

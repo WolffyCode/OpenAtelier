@@ -123,8 +123,6 @@ export interface AgentMode extends NonNullable<ModeEntry['standing']> {
 
 /** One agent that runs in the private daemon. */
 export interface PaseoAgent {
-  /** Added only with the Host's own MCP server. */
-  readonly delegationArguments?: readonly string[]
   /** The id the Host's configuration lists it under. */
   readonly id: AgentId
   /** The daemon's identifier of its provider. */
@@ -190,7 +188,6 @@ export interface PaseoAgent {
   personasIn?(directory: string | undefined, supplierId?: SupplierId): Promise<NonNullable<AgentEntry['personas']>>
   /** @returns Arguments added to its command at each start. */
   launchArguments?(brought: {
-    readonly cwd: string
     readonly supplierId: SupplierId
     /** The model it starts on, as far as that is known. */
     readonly modelId?: string

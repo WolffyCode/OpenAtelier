@@ -8,27 +8,35 @@ import contribute from '../plugin/index.server.ts'
 import { launchMetadataKey, movedMetadataPrefix, sessionMetadataKey, supplierMetadataKey } from '../src/supplier-names.ts'
 
 type Hook = (event: { request: PluginSessionOpenRequest }) => Promise<PluginSessionOpenRequest>
+type Handlers = Map<string, (input: unknown, context?: unknown) => unknown>
 
 /** @param handlers Collects what the Host can call, by its name.
- * @returns The hook, on a daemon whose Host has handed nothing over.
+ * @param hooks Collects the hooks, by theirs.
+ * @returns The hook that opens an agent, on a daemon whose Host has handed nothing over.
  */
-function openingHook(handlers = new Map<string, (input: unknown) => unknown>()): Hook {
-  const hooks: Hook[] = []
+function openingHook(handlers: Handlers = new Map(), hooks = new Map<string, unknown>()): Hook {
   const context: Pick<PluginServerContext, 'handle' | 'addHook'> = {
     handle: ({ name }: { readonly name: string }, handler: unknown) => {
-      handlers.set(name, handler as (input: unknown) => unknown)
+      handlers.set(name, handler as (input: unknown, context?: unknown) => unknown)
       return () => {}
     },
-    addHook: (_name: string, hook: unknown) => {
-      hooks.push(hook as Hook)
+    addHook: (name: string, hook: unknown) => {
+      hooks.set(name, hook)
       return () => {}
     },
   }
   contribute(context as PluginServerContext)
-  return hooks[0]!
+  return hooks.get('agent.open.before') as Hook
 }
 
 const capabilities = { tools: true, disabledTools: [], appendSystemPrompt: true, mcpServers: true }
+
+const usual = (environment: Record<string, string>, ...words: string[]) =>
+  ({ starts: { usual: { environment, arguments: words }, byModel: {} } })
+/** @param provider The daemon's provider of an agent.
+ * @returns The agent's own account there, which takes nothing.
+ */
+const own = (provider: string) => ({ provider, supplierId: 'official', label: 'Own', isOffered: true, ...usual({}) })
 
 /** @param purpose What the agent is opened for.
  * @param metadata Its metadata.
@@ -51,7 +59,7 @@ test('reading history starts no command and needs nothing handed over', async ()
 })
 
 test('a Session that moves starts on the connection it goes to, and on the one it had where it did not move to', async () => {
-  const handlers = new Map<string, (input: unknown) => unknown>()
+  const handlers = new Map() as Handlers
   const hook = openingHook(handlers)
   handlers.get('supply')?.({ provider: 'claude', supplierId: 'glm', environment: { ON: 'glm' } })
   handlers.get('supply')?.({ provider: 'codex', supplierId: 'official', environment: { ON: 'codex' } })
@@ -63,7 +71,9 @@ test('a Session that moves starts on the connection it goes to, and on the one i
 })
 
 test('the CLI starts in the Session directory without the private runtime path or id override', async () => {
-  const hook = openingHook()
+  const handlers = new Map() as Handlers
+  const hook = openingHook(handlers)
+  handlers.get('connect')?.({ base: 'codex', connections: [own('codex')] })
   const { request } = opening('interactive', {})
   const { wrap } = await hook({ request: { ...request, provider: 'codex' } })
   assert.ok(wrap)
@@ -82,9 +92,9 @@ test('the CLI starts in the Session directory without the private runtime path o
 })
 
 test('the settings of a connection and those of the daemon are given as one, and the daemon\'s win', async () => {
-  const handlers = new Map<string, (input: unknown) => unknown>()
+  const handlers = new Map() as Handlers
   const hook = openingHook(handlers)
-  handlers.get('hold')?.({ holdId: 'hold' })
+  handlers.get('hold')?.({ holdId: 'hold' }, { push: () => Promise.resolve() })
   handlers.get('supply')?.({ provider: 'claude', supplierId: 'official', environment: { REGION: 'east' } })
   handlers.get('supply')?.({ provider: 'other', supplierId: 'official', environment: { REGION: 'west' } })
   const argumentsWith = async (settings: string | undefined, given: readonly string[]) => {
@@ -107,7 +117,7 @@ test('the settings of a connection and those of the daemon are given as one, and
 })
 
 test('a command of a connection starts in place of the agent\'s with the daemon\'s arguments, for its own agent alone', async () => {
-  const handlers = new Map<string, (input: unknown) => unknown>()
+  const handlers = new Map() as Handlers
   const hook = openingHook(handlers)
   const script = 'console.log(JSON.stringify(process.argv.slice(1)))'
   handlers.get('supply')?.({ provider: 'codex', supplierId: 'work', environment: {}, command: [process.execPath, '-e', script, 'own'] })
@@ -120,4 +130,88 @@ test('a command of a connection starts in place of the agent\'s with the daemon\
     }
   }
   await assert.rejects(hook({ request }), /This connection has no key/)
+})
+
+/** What a wrapped start gives the command. */
+function argumentsOf({ wrap }: PluginSessionOpenRequest, ...given: string[]): string[] {
+  const [shell, ...words] = wrap ?? []
+  assert.ok(shell)
+  const script = 'console.log(JSON.stringify(process.argv.slice(1)))'
+  return JSON.parse(execFileSync(shell, [...words, process.execPath, '-e', script, 'x', ...given], { encoding: 'utf8' })) as string[]
+}
+
+type Creation = (event: { request: object }) => Promise<{ metadata: Record<string, unknown> }>
+const relay = {
+  provider: 'claude-0123456789ab', supplierId: 'relay', label: 'Relay', isOffered: true, places: { HOME_OF: '/relay' }, settings: '{"a":1}',
+  starts: { usual: { environment: { KEY: 'one' }, arguments: ['--usual'] }, byModel: { big: { environment: { KEY: 'one', WINDOW: '9' }, arguments: ['--big'] } } },
+}
+
+test('an agent the daemon creates itself becomes a Session on the connection of its provider, with what a start there takes', async () => {
+  const handlers = new Map() as Handlers
+  const hooks = new Map<string, unknown>()
+  const open = openingHook(handlers, hooks)
+  const create = hooks.get('agent.create.before') as Creation
+  const creating = (provider: string, metadata = {}, model = 'small') => create({ request: { config: { provider, model, cwd: '/work' }, metadata, workspaceId: null } })
+  // Nothing is guessed before the Host said which connections there are.
+  await assert.rejects(creating('claude'), /does not offer/u)
+  const keyless = { ...own('claude-ffffffffffff'), supplierId: 'keyless', label: 'Keyless', starts: undefined }
+  const off = { ...relay, provider: 'claude-aaaaaaaaaaaa', supplierId: 'off', label: 'Off', isOffered: false }
+  handlers.get('connect')?.({ base: 'claude', connections: [own('claude'), relay, keyless, off] })
+  const made = await creating(relay.provider)
+  const { [sessionMetadataKey]: id, ...rest } = made.metadata
+  assert.match(String(id), /^[0-9a-f-]{36}$/u)
+  assert.deepEqual(rest, { [supplierMetadataKey]: 'relay', 'oa.places': relay.places, 'oa.model': 'small' })
+  assert.deepEqual(Object.keys((await creating('claude')).metadata), [sessionMetadataKey, 'oa.model'])
+  await assert.rejects(creating(keyless.provider), /Keyless cannot be started/u)
+  await assert.rejects(creating(off.provider), /does not offer .* Use one of these: claude \(Own\), claude-0123456789ab \(Relay\)/u)
+  await assert.rejects(creating('codex'), /does not offer/u)
+  // One the directory made is as it said.
+  const reserved = { [sessionMetadataKey]: 'reserved' }
+  assert.deepEqual((await creating(off.provider, reserved)).metadata, reserved)
+
+  const opened = async (metadata: Record<string, unknown>, provider = relay.provider, labels = {}) => (
+    open({ request: { ...opening('interactive', metadata as never).request, provider, labels, reason: 'create' } })
+  )
+  const small = await opened(made.metadata)
+  assert.equal(small.env.KEY, 'one')
+  assert.deepEqual(argumentsOf(small, 'a'), ['x', 'a', '--usual', '--settings', '{"a":1}'])
+  const big = await opened({ ...made.metadata, 'oa.model': 'big' })
+  assert.deepEqual([big.env.WINDOW, argumentsOf(big, 'a').slice(0, 3)], ['9', ['x', 'a', '--big']])
+  // An agent may give the ones it creates any label, which never leads to another key.
+  assert.equal((await opened({ [sessionMetadataKey]: 'x' }, 'claude', { [supplierMetadataKey]: 'relay' })).env.KEY, undefined)
+  // A key that changed holds from the next start on, and a connection that is gone starts nothing.
+  handlers.get('supply')?.({ provider: relay.provider, supplierId: 'relay', environment: { KEY: 'one' } })
+  handlers.get('connect')?.({ base: 'claude', connections: [own('claude'), { ...relay, ...usual({ KEY: 'two' }) }] })
+  assert.equal((await opened(made.metadata)).env.KEY, 'two')
+  handlers.get('connect')?.({ base: 'claude', connections: [own('claude')] })
+  await assert.rejects(opened(made.metadata), /This connection has no key/u)
+})
+
+test('an agent the daemon starts for itself on the provider of a connection never runs on the user\'s own account', async () => {
+  const handlers = new Map() as Handlers
+  const hook = openingHook(handlers)
+  const { request } = opening('interactive', {})
+  await assert.rejects(hook({ request }), /This connection has no key/u)
+  handlers.get('connect')?.({ base: 'claude', connections: [own('claude'), relay] })
+  assert.equal((await hook({ request })).env.KEY, undefined)
+  assert.equal((await hook({ request: { ...request, provider: relay.provider } })).env.KEY, 'one')
+  await assert.rejects(hook({ request: { ...request, provider: 'claude-ffffffffffff' } }), /This connection has no key/u)
+})
+
+test('the Host is asked for what a Session brings when the daemon starts it by itself, and a Host that is gone refuses it', async () => {
+  const handlers = new Map() as Handlers
+  const hook = openingHook(handlers)
+  const session = opening('interactive', { [launchMetadataKey]: {}, [sessionMetadataKey]: 's' })
+  handlers.get('connect')?.({ base: 'claude', connections: [own('claude')] })
+  await assert.rejects(hook(session), /What this Session brings is not known/u)
+  const asked: unknown[] = []
+  const push = (event: unknown) => {
+    asked.push(event)
+    const given = { sessionId: 's', requestId: 'r', holdId: 'hold', forMs: 1000, arguments: ['--brought'], instructions: 'Be brief.', mcpServers: {} }
+    void handlers.get('prepare')?.(given)
+    return Promise.resolve()
+  }
+  handlers.get('hold')?.({ holdId: 'hold' }, { push })
+  const started = await hook(session)
+  assert.deepEqual([asked, started.appendSystemPrompt, argumentsOf(started, 'a')], [[{ agentId: 'agent-1' }], ['Be brief.'], ['x', 'a', '--brought']])
 })

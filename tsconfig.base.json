@@ -51,7 +51,6 @@
       "@openatelier/agent-contracts/extensions": ["./packages/oa/agent-contracts/src/extensions.ts"],
       "@openatelier/agent-contracts/host": ["./packages/oa/agent-contracts/src/host.ts"],
       "@openatelier/agent-contracts/roles": ["./packages/oa/agent-contracts/src/roles.ts"],
-      "@openatelier/agent-delegation": ["./packages/oa/agent-delegation/src/index.ts"],
       "@openatelier/change-requests": ["./packages/oa/change-requests/src/index.ts"],
       "@openatelier/change-requests/types": ["./packages/oa/change-requests/src/types.ts"],
       "@openatelier/agent-market": ["./packages/oa/agent-market/src/index.ts"],

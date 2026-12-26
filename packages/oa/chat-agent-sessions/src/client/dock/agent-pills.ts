@@ -7,7 +7,7 @@ import { type PillFacts, type PillGoal, type PillTask, NO_FACTS } from './pills.
 export interface TaskActions {
   readonly view: (session: SessionId, task: Pick<Task, 'id' | 'title' | 'startedAt'>) => Promise<void>
   readonly stop: (session: SessionId, id: Task['id']) => Promise<void>
-  readonly putAway: (session: SessionId, id: Task['id']) => Promise<void>
+  readonly putAway: (session: SessionId, ids: readonly Task['id'][]) => Promise<void>
 }
 
 /** Sends the agent a command as if the user had typed it. */
@@ -20,7 +20,7 @@ function pillTask(session: SessionId, task: Task, actions: TaskActions): PillTas
     id, kind, title, detail, status, ...startedAt === undefined ? {} : { startedAt }, ...endedAt === undefined ? {} : { endedAt },
     ...can('follow-task') ? { view: () => actions.view(session, task) } : {},
     ...can('stop-task') ? { stop: () => actions.stop(session, id) } : {},
-    ...can('archive-task') ? { putAway: () => actions.putAway(session, id) } : {},
+    ...can('archive-task') ? { putAway: () => actions.putAway(session, [id]) } : {},
   }
 }
 

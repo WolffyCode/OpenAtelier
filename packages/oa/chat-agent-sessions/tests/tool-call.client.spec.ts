@@ -1,7 +1,9 @@
 /** Tool rows read as calls of the DSH tools whose views draw them. */
-import type { Detail } from '@openatelier/agent-contracts/public'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import type { Detail, HostId } from '@openatelier/agent-contracts/public'
 import { expect, it } from 'vitest'
-import { translateTool, type ToolRow } from '../src/client/transcript/tool-call.ts'
+import { TASK_CALL, translateTool, type ToolRow } from '../src/client/transcript/tool-call.ts'
 
 function call(detail: Detail, more: Partial<ToolRow> = {}) {
   return translateTool({
@@ -84,4 +86,14 @@ it('lists the pages a web search found', () => {
   const links = [{ type: 'resource_link' as const, uri: 'https://example.com', name: 'Example' }]
   expect(call({ kind: 'search', where: 'web', query: 'x' }, { output: { text: '', truncated: false, links } }).result?.meta)
     .toEqual({ sources: [{ url: 'https://example.com', title: 'Example' }], truncated: false })
+})
+
+it('leads from the call that opened an agent to its conversation, and says why none was opened', () => {
+  const opened = { hostId: brandString<HostId>('host'), id: brandString<OaSessionId>('child') }
+  const detail: Detail = { kind: 'call', server: 'paseo', tool: 'create_agent', input: '{"title":"Look at it"}' }
+  expect(call(detail, { opened })).toMatchObject({ name: TASK_CALL, args: { description: 'Look at it', childSessionId: 'child', taskId: 'child' }, result: { isError: false } })
+  const failed = call(detail, { status: 'failed', error: 'The user does not offer it' })
+  expect(failed).toMatchObject({ name: TASK_CALL, result: { text: 'The user does not offer it', isError: true } })
+  expect(failed.args.childSessionId).toBeUndefined()
+  expect(call({ ...detail, server: 'other' }, { opened }).name).not.toBe(TASK_CALL)
 })

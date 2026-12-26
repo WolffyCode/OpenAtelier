@@ -51,7 +51,7 @@ test('shared launch survives one cancelled waiter and publishes managed local se
   const config = readJson(configFile) as Settings
   const disabled = { enabled: false }
   assert.deepEqual(config.daemon, {
-    listen: join(env.PASEO_HOME, 'daemon.sock'), tools: disabled, usage: disabled, relay: disabled,
+    listen: join(env.PASEO_HOME, 'daemon.sock'), tools: { enabled: true }, usage: disabled, relay: disabled,
     enableTerminalAgentHooks: false, cors: { allowedOrigins: [] },
   })
   assert.deepEqual(config.features, { webUi: disabled, dictation: disabled, voiceMode: disabled })
@@ -395,7 +395,7 @@ test('the private configuration, with and without provider settings, is what the
   // A connection with a command of its own is one the runtime derives, with all of the command.
   const places = { CLAUDE_CONFIG_DIR: '/work/claude' }
   const id = storeProvider('claude', places, 'work')
-  const store = storeSettings('claude', id, places, ['/bin/launcher', '--org', '7'])
+  const store = storeSettings('claude', id, places, { label: 'Work', description: '', models, command: ['/bin/launcher', '--org', '7'] })
   const derived = PersistedConfigSchema.safeParse(privateConfig('/run/daemon.sock', '/run/plugin', { claude: {} }, { [id]: store }))
   assert.deepEqual(derived.data?.agents?.providers?.[id], store)
   assert.throws(() => checkedProviders({ launcher: { models } }), /Unknown provider/)

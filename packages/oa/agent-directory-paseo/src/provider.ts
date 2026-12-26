@@ -1,6 +1,6 @@
 /** One command-line agent of the private daemon as one provider of the agent directory. */
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { AgentProvider, DelegationLaunch, InstanceId, ResourceSource } from '@openatelier/agent-contracts/host'
+import type { AgentProvider, InstanceId, ResourceSource } from '@openatelier/agent-contracts/host'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { type PaseoAgent, providerKey } from './agent.ts'
 import { AgentLine } from './agent-line.ts'
@@ -22,7 +22,8 @@ export interface ProviderOptions extends TimelineLimits {
   readonly answerTimeoutMs: number
   /** What the plugins and servers of a Session stand for. */
   readonly resources: ResourceSource
-  readonly delegation?: DelegationLaunch
+  /** Ends once the agent is served no more. Until then the daemon is kept told of its connections; never when absent. */
+  readonly lifetime?: AbortSignal
   /** What the providers of one daemon have in common; one of its own when absent. */
   readonly traffic?: Traffic
 }
@@ -51,7 +52,8 @@ export function agentProvider(
 ): AgentProvider {
   const instance = brandString<InstanceId>(runtime.installationId)
   const catalog = new PaseoCatalog(runtime, agent, report)
-  const launches = new PaseoLaunches(agent, options.resources, report, options.delegation)
+  const launches = new PaseoLaunches(agent, options.resources, runtime, report)
+  if (options.lifetime !== undefined) void launches.follow(options.lifetime)
   const { line, claims } = options.traffic ?? newTraffic()
   const settings = new PaseoOptions(runtime, instance, agent, launches, line)
   const commands = new PaseoCommands(runtime, agent, usable(agent), launches)
@@ -84,7 +86,7 @@ export function agentProvider(
       joinsTurn: prompt => sessions.joinsTurn(prompt),
       followTask: (native, task, _from, signal) => tasks.follow(native, task, signal),
       stopTask: (native, task, signal) => tasks.stop(native, task, signal),
-      archiveTask: (native, task, signal) => tasks.archive(native, task, signal),
+      archiveTasks: (native, taskIds, signal) => tasks.archive(native, taskIds, signal),
       ...(agent.rewinds ? { rewind: (native, input, signal) => sessions.rewind(native, input, signal) } : {}),
       ...(agent.takesDirectories ? { addDirectory: (native, path, signal) => settings.addDirectory(native, path, signal) } : {}),
     },

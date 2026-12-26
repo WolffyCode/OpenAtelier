@@ -1,6 +1,7 @@
 /**
- * The commands the user has providers started by are left alone until the user has one do something: they may be launchers
- * that go online with the user's account. The whole window runs on stand-ins that keep a note of every start.
+ * The commands the user has providers started by are only asked their version, which the daemon does of every CLI it lists for
+ * agents, until the user has one do something: they may be launchers that go online with the user's account. The whole window
+ * runs on stand-ins that keep a note of every start.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
@@ -45,7 +46,7 @@ async function openWindow() {
     const read = (name: string) => readFileSync(notes(name), 'utf8')
     Object.assign(started, {
       own: () => read('claude'),
-      others: () => ['claude-by-command', 'codex-by-command'].flatMap(name => read(name).split('\n').filter(line => line !== '')),
+      others: () => ['claude-by-command', 'codex-by-command'].flatMap(name => read(name).split('\n').filter(line => line !== '' && !line.endsWith('--version'))),
     })
     return []
   })
@@ -78,14 +79,14 @@ async function openProvider(page: Page, provider: string) {
   return card
 }
 
-it('starts no command of a provider for opening the window', { timeout: 4 * DAEMON_MS }, async () => {
+it('only asks the command of a provider its version for opening the window', { timeout: 4 * DAEMON_MS }, async () => {
   const { restart, nothingStarted } = await openWindow()
   await nothingStarted()
   await restart()
   await nothingStarted()
 })
 
-it('starts no command of a provider for opening the settings, their pages and a provider', { timeout: 4 * DAEMON_MS }, async () => {
+it('only asks the command of a provider its version for opening the settings, their pages and a provider', { timeout: 4 * DAEMON_MS }, async () => {
   const { page, nothingStarted } = await openWindow()
   const panel = await openModels(page)
   const rows = await panel.getByRole('treeitem').evaluateAll(items => items.map(item => item.getAttribute('data-oa-settings-row') ?? ''))
@@ -98,7 +99,7 @@ it('starts no command of a provider for opening the settings, their pages and a 
   await nothingStarted()
 })
 
-it('starts no command of a provider for opening the list of CLIs and choosing among them', { timeout: 4 * DAEMON_MS }, async () => {
+it('only asks the command of a provider its version for opening the list of CLIs and choosing among them', { timeout: 4 * DAEMON_MS }, async () => {
   const { page, nothingStarted } = await openWindow()
   await newChat(page)
   // A stand-in for Codex is no server the daemon could ask for its models, so it is only listed.
@@ -111,7 +112,7 @@ it('starts no command of a provider for opening the list of CLIs and choosing am
   await nothingStarted()
 })
 
-it('starts no command of a provider for a new conversation, nor for the commands offered in it', { timeout: 4 * DAEMON_MS }, async () => {
+it('only asks the command of a provider its version for a new conversation, nor for the commands offered in it', { timeout: 4 * DAEMON_MS }, async () => {
   const { page, nothingStarted } = await openWindow()
   await newChat(page)
   await nothingStarted()
@@ -119,7 +120,7 @@ it('starts no command of a provider for a new conversation, nor for the commands
   await nothingStarted()
 })
 
-it('starts no command of a provider when the user asks whether it is there', { timeout: 4 * DAEMON_MS }, async () => {
+it('only asks the command of a provider its version when the user asks whether it is there', { timeout: 4 * DAEMON_MS }, async () => {
   const { page, nothingStarted } = await openWindow()
   await openModels(page)
   await (await openProvider(page, 'claude-by-command')).locator('h4').click()

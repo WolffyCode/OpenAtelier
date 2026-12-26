@@ -500,16 +500,13 @@ export function createTreeModel(ports: Ports): TreeModel {
   }
 
   function offerDetach(session: TreeSession, parent: Id, failed = false): Result {
-    const aggregate = view.totals.get(session.id)
-    const running = aggregate?.running ? 1 : 0
     confirmation = {
-      ids: [session.id], titles: [session.title ?? ''], running,
+      ids: [session.id], titles: [session.title ?? ''], running: 0, work: [],
       detach: {
         parent, parentTitle: view.sessions.get(parent)?.title ?? null, failed,
         project: session.project, projectTitle: session.project ? view.projectsById.get(session.project)?.title ?? null : null,
-        descendants: aggregate?.descendants ?? 0,
+        descendants: view.totals.get(session.id)?.descendants ?? 0,
       },
-      work: running ? ports.runningWork?.(session, aggregate?.runningAgents ?? 0) ?? [] : [],
     }
     publish(false)
     return ok
@@ -523,10 +520,9 @@ export function createTreeModel(ports: Ports): TreeModel {
     if (!session || session.archived || !session.can.includes('detach') || parent !== edge?.parent) {
       return { ok: false, code: 'stale', action: 'detach' }
     }
-    if (!request.running && view.totals.get(id)?.running) return offerDetach(session, parent)
     let result: Awaited<ReturnType<Ports['run']>>
     try {
-      result = await ports.run({ type: 'detach', id, parent, stop: request.running > 0 })
+      result = await ports.run({ type: 'detach', id, parent })
     } catch {
       result = { ok: false, code: 'actionFailed' }
     }

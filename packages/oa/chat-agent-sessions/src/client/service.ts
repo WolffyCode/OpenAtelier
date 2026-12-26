@@ -202,6 +202,13 @@ export interface AgentSessionsService {
    */
   showSessions(show: ShowSession): () => void
   /**
+   * Say which conversations the user has open: putting one away puts away what is under it, except what is open, which goes
+   * on by itself.
+   * @param isOpen - whether one is.
+   * @returns the disposer.
+   */
+  knowOpen(isOpen: (session: SessionId) => boolean): () => void
+  /**
    * Say how the interface opens a blank conversation, for one that goes on from another.
    * @param open - makes it and shows it.
    * @returns the disposer.
@@ -219,7 +226,7 @@ export interface AgentSessionsService {
    */
   takeOver(found: ImportableSession): Promise<SessionId>
   /**
-   * Put one of these Sessions away, or bring it back.
+   * Put one of these Sessions away with what is under it, or bring it back with what was put away along with it.
    * @param session - one of {@link sessions}.
    * @param archived - whether it is to be put away.
    * @returns once the Host stored it; rejects with the reason in the user's words.

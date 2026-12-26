@@ -6776,27 +6776,6 @@ export interface SupplierConfig extends ConnectionConfig {
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-codex -->
 
-<!-- BEGIN GENERATED config-catalog:@openatelier/agent-delegation -->
-<a id="openatelieragent-delegation"></a>
-
-## `@openatelier/agent-delegation`
-
-- `inject`: `oaAgentDirectory` · `oaHostSource`
-- `source`: [`packages/oa/agent-delegation/src/index.ts`](../packages/oa/agent-delegation/src/index.ts)
-
-```ts config-catalog
-/** Per-root limits, excluding the root itself. */
-export interface Config {
-  /** How many levels of children a root Session may have under it. */
-  maxDepth: number
-  /** How many children of one root may work at the same time. */
-  maxRunning: number
-  /** How many children one root may have that are not archived. */
-  maxOpen: number
-}
-```
-<!-- END GENERATED config-catalog:@openatelier/agent-delegation -->
-
 <!-- BEGIN GENERATED config-catalog:@openatelier/agent-directory -->
 <a id="openatelieragent-directory"></a>
 
@@ -6845,7 +6824,7 @@ export type AgentStanding = 'off' | 'removed'
 
 ## `@openatelier/agent-directory-paseo`
 
-- `inject`: `oaPaseoRuntime` · `oaProviderRegistry` · `oaSessionResources` · `oaAgentDelegation`
+- `inject`: `oaPaseoRuntime` · `oaProviderRegistry` · `oaSessionResources`
 - `source`: [`packages/oa/agent-directory-paseo/src/index.ts`](../packages/oa/agent-directory-paseo/src/index.ts)
 
 ```ts config-catalog
@@ -7004,9 +6983,8 @@ export interface PaseoInstallation {
 /**
  * What the private daemon may be told about one provider (Paseo's `agents.providers`): the environment of the command,
  * such as another endpoint and its token, the models it offers and the tools it may not use.
- * Nothing else Paseo accepts for a provider is allowed here, because provider options or Paseo's own tools would change
- * what runs in the private daemon, and a command set here would run for every connection. A connection with a command of
- * its own is a provider of its own there (`storeSettings`).
+ * Nothing else Paseo accepts for a provider is allowed here, because provider options would change what runs in the private
+ * daemon, and a command set here would run for every connection. A connection is a provider of its own there (`storeSettings`).
  */
 export interface ProviderSettings {
   /** Environment of the command, such as an endpoint's address and its token; every value is a string. */

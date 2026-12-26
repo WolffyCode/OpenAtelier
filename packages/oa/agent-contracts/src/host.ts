@@ -37,6 +37,10 @@ export type NativeSession = Omit<OA.SessionEntry, 'ref' | 'undelivered' | 'paren
   readonly problem?: Extract<OA.SessionEntry['problem'], 'supplier-removed'>
   readonly native: NativeRef
   readonly claimedId?: OaSessionId
+  /** The agent of the same instance that opened this one, as its daemon says now. */
+  readonly nativeParent?: NativeId
+  /** When it was put away. Those a daemon puts away along with the one that opened them have the time of that one. */
+  readonly archivedAt?: number
   readonly segments?: readonly NativeSegment[]
 }
 
@@ -151,11 +155,6 @@ export interface ExtensionLibrary {
   adoptServer(server: ListedServer, replaces?: McpServerId, agreed?: string): Promise<Adoption>
 }
 
-/** MCP settings for the Session being launched, never persisted. */
-export interface DelegationLaunch {
-  launch(id: string): { url: string; headers: Record<string, string> }
-}
-
 /** What the directory settled for a new Session. */
 export interface SessionResources {
   readonly carried: Carried
@@ -214,16 +213,13 @@ export interface SessionChannel {
   search?(native: NativeRef, input: OA.SearchInput, signal: AbortSignal): Promise<OA.SearchPage>
   followTask?(native: NativeRef, task: OA.TaskId, from: OA.Cursor | undefined, signal: AbortSignal): AsyncIterable<OA.ConversationFrame>
   stopTask?(native: NativeRef, task: OA.TaskId, signal: AbortSignal): Promise<void>
-  archiveTask?(native: NativeRef, task: OA.TaskId, signal: AbortSignal): Promise<void>
+  archiveTasks?(native: NativeRef, tasks: readonly OA.TaskId[], signal: AbortSignal): Promise<readonly OA.TaskId[]>
 }
 
-/** Session actions, including changes local to the directory. */
-export type Mutation = ProviderMutation | { kind: 'detach' }
-
-/** Changes made by the provider itself. */
-export type ProviderMutation =
+/** Changes of a Session besides its conversation. `detach` has it stand on its own, whatever its agent does meanwhile. */
+export type Mutation =
   | { kind: 'rename'; title: string }
-  | { kind: 'archive' | 'unarchive' | 'mark-read' }
+  | { kind: 'archive' | 'unarchive' | 'mark-read' | 'detach' }
 
 /**
  * Tokens of one model call. The four do not overlap: `input` is what no cache had, and `output` has the thinking in it.
@@ -285,7 +281,7 @@ export interface AgentProvider {
   create(request: Reservation, signal: AbortSignal): Promise<NativeSession>
   /** After binding, read the actual selections, apply only missing choices and return the confirmed Session. */
   configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>
-  mutate(native: NativeRef, command: ProviderMutation, signal: AbortSignal): Promise<void>
+  mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>
   options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
   commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>
   limits?(query: OA.LimitsQuery, signal: AbortSignal): Promise<readonly OA.AccountLimit[]>
@@ -318,15 +314,6 @@ export interface RoleLibrary {
 
 /** Host services shared with providers. */
 export interface Directory {
-  /** Host-only operations with authenticated message and Session origins. */
-  readonly delegation: Pick<OA.Conversation, 'create'> & {
-    /** A reserved id lets the Host persist a wait before handing over the message. */
-    send(ref: OA.SessionRef, input: OA.SendInput & { reservedId?: OA.MessageId }, signal: AbortSignal): Promise<OA.SendReceipt>
-    /** A prior accepted or queued update must not start another turn on recovery. */
-    accepted(ref: OA.SessionRef, operation: OA.OperationId): boolean
-    /** The CLI may initialize MCP before its provider returns the new Session. */
-    opening(id: string): boolean
-  }
   /** Host-only: what a Session's agent recorded of its model calls. */
   readonly usage: {
     /**
