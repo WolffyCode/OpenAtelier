@@ -12,6 +12,7 @@ import type { ConversationMarks } from './marks.ts'
 /** A message of the user in the part of the conversation that was loaded. */
 export interface Prompt {
   readonly id: MessageId
+  readonly position?: Row['position']
   readonly order: number
   readonly text: string
   readonly images: readonly LinkBlock[]
@@ -34,12 +35,12 @@ export function scopesOf(entry: SessionEntry | undefined): readonly RewindScope[
   return [...canTalk ? ['conversation' as const] : [], ...canTalk && canFiles ? ['both' as const] : [], ...canFiles ? ['files' as const] : []]
 }
 
-function promptOf({ item, order }: Row): Prompt | undefined {
+function promptOf({ item, order, position }: Row): Prompt | undefined {
   if (item.kind !== 'update' || item.update.sessionUpdate !== 'user_message_chunk') return undefined
   const { content, attachments = [], messageId } = item.update
   const blocks = [content, ...attachments]
   const text = messageContent(blocks).flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
-  return { id: messageId, order, text, images: blocks.filter(isImageLink) }
+  return { id: messageId, order, position, text, images: blocks.filter(isImageLink) }
 }
 
 /** @param row Reply to keep.
@@ -62,6 +63,7 @@ export class AgentHistory {
   readonly replies = createSnapshotStore<ReadonlyMap<SessionId, ReadonlyMap<string, ForkBoundary>>>(new Map())
 
   /** The user's messages of each open conversation, in order. */
+  readonly indexes = createSnapshotStore<ReadonlyMap<SessionId, NonNullable<import('@openatelier/agent-contracts/public').SessionState['promptIndex']>>>(new Map())
   readonly prompts = createSnapshotStore<ReadonlyMap<SessionId, readonly Prompt[]>>(new Map())
   /** The conversation whose user is choosing how far to go back. */
   readonly rewinding = createSnapshotStore<Rewinding | undefined>(undefined)
@@ -84,6 +86,11 @@ export class AgentHistory {
    * @param isWhole - the rows replace what was loaded before.
    */
   take(session: SessionId, rows: readonly Row[], isWhole = false): void {
+    if (isWhole) {
+      const next = new Map(this.indexes.getSnapshot())
+      next.delete(session)
+      this.indexes.set(next)
+    }
     this.takeAnchors(session, rows, isWhole)
     const found = rows.flatMap(row => promptOf(row) ?? [])
     if (found.length === 0 && !isWhole) return

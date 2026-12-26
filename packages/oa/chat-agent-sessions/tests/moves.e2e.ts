@@ -98,8 +98,9 @@ function cardOf(page: Page, card: Locator) {
 }
 
 /** A window in the language of the drafts, with a new conversation. */
-async function openWindow() {
+async function openWindow(windowRows?: number) {
   const plugins: { id: string; config: object }[] = []
+  if (windowRows !== undefined) plugins.push({ id: 'oa-agent-directory-paseo', config: { windowRows } })
   let log = ''
   const window = await openCanvas('own', 'dark', plugins, ({ home, env }) => {
     const bin = join(home, 'bin')
@@ -486,4 +487,36 @@ it('shows a rejected plan after folding the turn', { timeout: TEST_MS }, async (
   await card.getByText('按月份整理照片', { exact: false }).first().waitFor()
   await card.getByText('查看计划', { exact: true }).click()
   expect(await rejected.isVisible()).toBe(true)
+})
+
+it('lists the whole prompt outline before loading earlier turns and jumps to the first question', { timeout: TEST_MS }, async () => {
+  const { start, open, restart } = await openWindow(6)
+  const { page, card, id, say, settled } = await start()
+  await resizeCard(page, card, { width: 980, height: 740 })
+  const prompts = ['登录页打开后为什么会闪一下？', '列出可能的原因', '先看缓存逻辑', '浏览器后退时也会出现吗？', '再检查一次', '把复现步骤整理一下', '加个回归测试', '再检查一次']
+  for (const text of prompts) {
+    await say(text)
+    await card.getByText(text, { exact: true }).last().waitFor()
+    await settled()
+  }
+  await page.goto('about:blank')
+  await restart()
+  const again = await open()
+  const back = again.locator(`[data-oa-card="${id}"]`)
+  const marks = back.locator('nav button[data-index]')
+  await expect.poll(() => marks.count(), { timeout: DAEMON_MS }).toBe(prompts.length)
+  const messages = back.locator('[data-message-bubble]')
+  expect(await messages.allTextContents()).toEqual(prompts.slice(-3))
+  await marks.first().hover()
+  await back.getByRole('tooltip').getByText(prompts[0]!, { exact: true }).waitFor()
+  await marks.first().click()
+  await expect.poll(() => messages.allTextContents(), { timeout: DAEMON_MS }).toEqual(prompts)
+  for (const index of [4, 7]) {
+    await marks.nth(index).click()
+    await expect.poll(() => messages.nth(index).evaluate((node) => {
+      const box = node.getBoundingClientRect()
+      const frame = node.closest('[data-oa-card]')!.getBoundingClientRect()
+      return box.top >= frame.top && box.bottom <= frame.bottom
+    })).toBe(true)
+  }
 })

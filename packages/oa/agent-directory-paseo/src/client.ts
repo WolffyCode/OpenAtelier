@@ -155,6 +155,7 @@ export interface PaseoClient {
   fetchAgents(query: AgentsQuery): Promise<AgentsPage>
   fetchAgent(agentId: string): Promise<{ readonly agent: AgentSnapshot } | null>
   openProject(cwd: string): Promise<OpenedProject>
+  listAgentTimelinePrompts(agentId: string): Promise<Pick<Result<'listAgentTimelinePrompts'>, 'epoch' | 'prompts' | 'error'>>
   fetchAgentTimeline(agentId: string, options: TimelineQuery): Promise<TimelinePage>
   searchAgentTimeline(options: { agentId: string; query: string; cursor?: number }): Promise<TimelineMatches>
   observeTimeline(agentIds: [string], options: { signal: AbortSignal }): Observation

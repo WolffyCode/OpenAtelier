@@ -34,7 +34,8 @@ import { UpdateBuffer } from './update-buffer.ts'
 
 type TimelineMessage = Extract<SessionOutboundMessage, { type: 'agent_stream' | 'agent.timeline.replacement' | 'agent.timeline.rewind' }>
 /** A daemon timeline message for this agent, the end of the subscription, or a hint to read again what is beside the history. */
-type Change = TimelineMessage | { readonly type: 'failed'; readonly error: unknown } | { readonly type: 'settings' }
+type Change = { readonly type: 'outline'; readonly index: NonNullable<SessionState['promptIndex']> }
+  | TimelineMessage | { readonly type: 'failed'; readonly error: unknown } | { readonly type: 'settings' }
   | { readonly type: 'commands'; readonly commands: readonly Command[] } | { readonly type: 'tasks' } | { readonly type: 'queue' }
 
 /** How much of a conversation one reader holds. Set by the deployment (§5.2). */
@@ -354,6 +355,16 @@ export class PaseoTimeline {
             hasEarlier: page.hasOlder,
           },
         }))
+        // The first page must not wait for a scan of the whole conversation.
+        if (page.hasOlder) {
+          void guard.run(client => client.listAgentTimelinePrompts(agentId)).then((result) => {
+            if (scope.aborted) return
+            const { epoch, prompts, error } = result.take()
+            if (!error && epoch === page.epoch) changes.push({ type: 'outline', index: { epoch, prompts } })
+          }).catch((error: unknown) => {
+            if (!scope.aborted) this.parts.report(error)
+          })
+        }
         this.askCommands(guard, agent, { changes, started, scope })
         const view = {
           agentId, rows, active: activeTurn(agent), pending, modes: agent.availableModes, settings, reading, hint,
@@ -494,6 +505,10 @@ export class PaseoTimeline {
       }
       if (change.type === 'failed') {
         throw new ProviderFailure('offline', 'The timeline subscription failed', { cause: change.error })
+      }
+      if (change.type === 'outline') {
+        if (change.index.epoch === rows.epoch) yield state({ promptIndex: change.index })
+        continue
       }
       if (change.type === 'queue') {
         const now = await view.readQueue()
