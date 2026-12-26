@@ -2874,17 +2874,17 @@ describe('ChatView', () => {
     expect(view.queryByTestId('turn-help')).toBeNull()
   })
 
-  it('keeps the original words of a failure folded below the message, in place of its code', () => {
-    const failure = { ...turnError(2, 'rate-limited'), message: '等一会儿再发', original: 'status 429\n\ncode: rate_limit' }
+  it('says the reason of a failure first, and keeps what else was said folded below, in place of its code', () => {
+    const failure = { ...turnError(2, 'rate-limited'), reason: 'status 429', message: '等一会儿再发', original: 'code: rate_limit' }
     const h = makeHarness({ nodes: [user(1, 'try'), failure] })
     const view = render(<h.ChatView {...h.props} />)
     const row = view.getByRole('status')
-    expect(row.textContent).toBe('这一轮没跑完等一会儿再发查看原文status 429\n\ncode: rate_limit')
+    expect(row.textContent).toBe('status 429等一会儿再发查看原文code: rate_limit')
     expect(row.querySelector('details')?.open).toBe(false)
     expect(row.querySelector('code')).toBeNull()
-    h.setChat({ nodes: [user(1, 'try'), { ...failure, seq: 3, isOriginalOpen: true }] })
+    h.setChat({ nodes: [user(1, 'try'), { ...turnError(3, 'rate-limited'), reason: failure.reason, message: failure.message }] })
     view.rerender(<h.ChatView {...h.props} />)
-    expect(view.getByRole('status').querySelector('details')?.open).toBe(true)
+    expect(view.getByRole('status').textContent).toBe('status 429等一会儿再发')
   })
 
   it('renders the max-tokens notice with localized guidance, distinct from turn errors', () => {

@@ -24,6 +24,22 @@ describe('MarkdownText', () => {
     expect(view.container.querySelectorAll('img')).toHaveLength(2)
   })
 
+  it.each([false, true])('shows single line endings where the owner keeps them, and adds none elsewhere (streaming: %s)', (streaming) => {
+    const text = [
+      '甲', '乙', '**丙', '丁** [戊', '己](https://example.com)', '硬换行  ', '下一行', '', '另一段', '',
+      '- 一', '  二', '', '| a |', '| - |', '| b |', '', '```', 'x', 'y', '```',
+    ].join('\n')
+    const { container, rerender } = render(<MarkdownText text={text} streaming={streaming} keepLineBreaks />)
+    const [first, second] = container.querySelectorAll('p')
+    expect(first?.textContent).toBe('甲\n乙\n丙\n丁 戊\n己\n硬换行\n下一行')
+    expect(first?.querySelectorAll('br')).toHaveLength(6)
+    expect(second?.querySelectorAll('br')).toHaveLength(0)
+    expect(container.querySelector('li')?.querySelectorAll('br')).toHaveLength(1)
+    expect(container.querySelectorAll('table br, pre br')).toHaveLength(0)
+    rerender(<MarkdownText text={text} streaming={streaming} />)
+    expect(container.querySelectorAll('br')).toHaveLength(1)
+  })
+
   it('renders CommonMark and GFM elements as semantic DOM', () => {
     const markdown = [
       '# Heading',

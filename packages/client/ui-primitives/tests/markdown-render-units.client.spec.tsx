@@ -25,6 +25,7 @@ function makeContext(): MarkdownRenderContext {
     fileMentions: undefined,
     pathImages: undefined,
     omitHtml: false,
+    keepLineBreaks: false,
     targets: createReferenceTargets(),
     footnoteOrder: [],
     footnoteCounts: new Map(),

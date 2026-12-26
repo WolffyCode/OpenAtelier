@@ -91,6 +91,7 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
             labels={labels}
             fileMentions={mentions}
             pathImages={pathImages}
+            keepLineBreaks
             textInteractionSource={textInteractionSource}
           />,
         )
