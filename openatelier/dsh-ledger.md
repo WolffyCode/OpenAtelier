@@ -8,11 +8,6 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
-| 1226-visible-D1 | `packages/client/ui-conversation/README.i18n.yaml` | 新对话选项目时一律以当前输入框为准，空的也取代那边留着的旧草稿和附件 |
-| 1226-visible-D1 | `packages/client/ui-conversation/README.md` | 新对话选项目时一律以当前输入框为准，空的也取代那边留着的旧草稿和附件 |
-| 1226-visible-D1 | `packages/client/ui-conversation/README.zh.md` | 新对话选项目时一律以当前输入框为准，空的也取代那边留着的旧草稿和附件 |
-| 1226-visible-D1 | `packages/client/ui-conversation/src/client/apply.ts` | 新对话选项目时一律以当前输入框为准，空的也取代那边留着的旧草稿和附件 |
-| 1226-visible-D1 | `packages/client/ui-conversation/tests/apply-inject.client.spec.tsx` | 新对话选项目时一律以当前输入框为准，空的也取代那边留着的旧草稿和附件 |
 | 1226-visible-D2 | `packages/client/ui-chat/src/client/chat/AssistantMarkdown.tsx` | 回复里的单个换行照样显示（`keepLineBreaks`），流式和完成后一样 |
 | 1226-visible-D2 | `packages/client/ui-primitives/README.i18n.yaml` | 回复里的单个换行照样显示（`keepLineBreaks`），流式和完成后一样 |
 | 1226-visible-D2 | `packages/client/ui-primitives/README.md` | 回复里的单个换行照样显示（`keepLineBreaks`），流式和完成后一样 |
