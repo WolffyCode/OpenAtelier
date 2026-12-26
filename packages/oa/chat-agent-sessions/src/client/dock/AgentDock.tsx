@@ -128,7 +128,7 @@ export function AgentDock({
     const title = origin.title === '' ? t('origin.untitled') : origin.title
     const said = { action: t('origin.leave'), isBusy: false, onAct: leaveOrigin }
     if (!isTaken) return <Strip text={t('origin.cannot', { agent: taker?.label ?? '', title })} detail={t('origin.choose')} {...said} />
-    const sends = t(origin.until === undefined ? 'origin.sendsAll' : 'origin.sends', { receiver: receiverOf(taker, choice) })
+    const sends = t(origin.snapshot === undefined ? 'origin.sendsAll' : 'origin.sends', { receiver: receiverOf(taker, choice) })
     return <Strip text={t('origin.line', { title })} detail={sends} {...said} isRemark />
   }
   if (isWithoutOrigin === true) {

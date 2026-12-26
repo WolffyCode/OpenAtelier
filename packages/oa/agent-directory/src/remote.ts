@@ -3,7 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   AccountLimit, AgentCatalog, AgentEntry, Answer, CatalogFrame, CatalogQuery, Command, CommandsQuery, ConfigChange,
-  ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, EarlierPage, ImageBlock,
+  ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, EarlierPage, ForkRequest, ForkSnapshot, ImageBlock,
   ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, ItemId, LimitsQuery, OperationId,
   ListQuery, MessageId, OptionsQuery, Promotion, QueuedMessage,
   HostId, Reconciled, RequestId, Responded, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
@@ -188,6 +188,11 @@ export class Conversations extends TypertRemoteService implements Conversation {
   @Remote
   async addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void> {
     await this.host.addDirectory(ref, path, signal)
+  }
+
+  @Remote
+  async fork(ref: SessionRef, request: ForkRequest, signal: AbortSignal): Promise<ForkSnapshot> {
+    return this.host.fork(ref, request, signal)
   }
 
   @Remote

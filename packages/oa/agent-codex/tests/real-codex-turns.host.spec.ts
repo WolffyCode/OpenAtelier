@@ -57,7 +57,10 @@ test.skipIf(!isEnabled)('a Codex Session goes back, goes on in another, and one 
     // takes the same way (textOfSession); the Host only asks the agent taking over to offer `carry-in`.
     const [codexEntry] = await host.listAgents({ hostId, cwd: paths.work }, signal, agentId)
     assert.ok(codexEntry?.capabilities.includes('carry-in'), JSON.stringify(codexEntry?.capabilities))
-    const fork = await host.create({ operationId: operation('fork'), hostId, agentId, cwd: paths.work, ...model, origin: { ref, until: earlier } }, signal)
+    const reply = conversation.ordered().find(({ item }) => item.kind === 'update' && item.update.sessionUpdate === 'agent_message_chunk')
+    const { epoch, seq } = reply!.position!
+    const captured = await host.fork(ref, { workspace: false, boundary: { position: { epoch, seq } } }, signal)
+    const fork = await host.create({ operationId: operation('fork'), hostId, agentId, cwd: paths.work, ...model, origin: { ref, ...captured } }, signal)
     const other = follow(host, fork)
     await until(() => other.state.frames > 0, replyMs, 'the Session going on')
     assert.equal(await answered(fork, other, 'SAY onward'), 'onward')

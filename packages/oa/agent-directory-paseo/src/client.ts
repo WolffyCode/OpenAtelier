@@ -222,8 +222,16 @@ export interface PaseoClient {
   stopAgentBackgroundWork(agentId: string, item: BackgroundItem): Promise<void>
   /** Takes the user message back, with what came after it, or restores the files as they were then. */
   rewindAgent(agentId: string, messageId: string, mode: 'conversation' | 'files' | 'both'): Promise<unknown>
+  getCheckoutStatus(cwd: string): Promise<{ isGit: boolean; error: { message: string } | null }>
+  createPaseoWorktree(input: { cwd: string }): Promise<{
+    workspace: { workspaceDirectory?: string | undefined } | null
+    error: string | null
+  }>
   /** An agent's conversation as text for another one, up to the last source event of a row. */
-  buildAgentForkContext(agentId: string, options: { boundaryCursor?: { epoch: string; seq: number } }): Promise<{
+  buildAgentForkContext(agentId: string, options: {
+    boundaryCursor?: { epoch: string; seq: number }
+    boundaryMessageId?: string
+  }): Promise<{
     readonly attachment: ConversationText | null
   }>
   fetchRecentProviderSessions(options: { cwd?: string; providers: string[]; limit: number }): Promise<{

@@ -416,7 +416,10 @@ test.skipIf(!isEnabled)('a conversation and its files go back, and another Sessi
   await settled(before)
   assert.ok(existsSync(note))
   const [first, second] = usersIn()
-  const fork = await host.create({ operationId: operation('fork'), hostId, agentId, cwd: run.paths.work, ...model, origin: { ref, until: first! } }, signal)
+  const reply = conversation.ordered().find(({ item }) => item.kind === 'update' && item.update.sessionUpdate === 'agent_message_chunk')
+  const { epoch, seq } = reply!.position!
+  const captured = await host.fork(ref, { workspace: false, boundary: { position: { epoch, seq } } }, signal)
+  const fork = await host.create({ operationId: operation('fork'), hostId, agentId, cwd: run.paths.work, ...model, origin: { ref, ...captured } }, signal)
   const rewind = async (scope: 'conversation' | 'files' | 'both') => host.rewind(ref, { to: second!, scope }, signal)
   await rewind('files')
   assert.ok(!existsSync(note), 'the file the message made is gone')
@@ -444,7 +447,8 @@ test.skipIf(!isEnabled)('a conversation and its files go back, and another Sessi
   assert.ok(!JSON.stringify(sent).includes('heron'), 'the earlier conversation is not shown as the user\'s message')
   assert.ok(sent?.item.kind === 'update' && sent.item.update.sessionUpdate === 'user_message_chunk')
   const asking = brandString<MessageId>(String(sent.item.update.messageId))
-  const next = await host.create({ operationId: operation('next'), hostId, agentId, cwd: run.paths.work, ...model, origin: { ref: fork, until: asking } }, signal)
+  const latest = await host.fork(fork, { workspace: false }, signal)
+  const next = await host.create({ operationId: operation('next'), hostId, agentId, cwd: run.paths.work, ...model, origin: { ref: fork, ...latest } }, signal)
   // The Session it goes on from is taken back to before that message, which the new one keeps all the same.
   await host.rewind(fork, { to: asking, scope: 'conversation' }, signal)
   await until(() => other.users() === 0, replyMs, 'every message to be taken back')

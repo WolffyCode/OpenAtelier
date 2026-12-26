@@ -236,8 +236,19 @@ export type Capability = 'create' | 'send' | 'follow' | 'cancel' | 'respond'
   | 'add-directory' | 'rewind-conversation' | 'rewind-files' | 'fork' | 'carry-in' | 'import'
   | 'limits' | 'earlier' | 'search' | 'follow-task' | 'stop-task' | 'archive-task'
 
-/** An earlier conversation a Session continues. `until` is the last user message kept, all of them when absent. */
-export interface Origin { readonly ref: SessionRef; readonly until?: MessageId }
+/** Last reply kept. Without a boundary the provider captures the live conversation. */
+export type ForkBoundary =
+  | { readonly position: { readonly epoch: string; readonly seq: number }; readonly messageId?: string }
+  | { readonly messageId: string; readonly position?: never }
+
+/** Capture a reply and optionally prepare a separate checkout. */
+export interface ForkRequest { readonly workspace: boolean; readonly boundary?: ForkBoundary }
+
+/** The text frozen at selection and the directory of a newly created checkout. */
+export interface ForkSnapshot { readonly snapshot: string; readonly path?: string }
+
+/** Earlier conversation. A whole-conversation command can omit the snapshot. */
+export interface Origin { readonly ref: SessionRef; readonly snapshot?: string }
 
 /** An agent with a connection and a model of it. `supplierId` is absent where the agent tells none. */
 export interface Seat { readonly agentId: AgentId; readonly supplierId?: SupplierId; readonly modelId?: string }
@@ -818,6 +829,9 @@ export type ConversationItem = Pending
 
 /** A replaceable item belonging to one turn. */
 export interface Row {
+  /** Native timeline position and reply id, independent of the stable display key. */
+  readonly position?: { readonly epoch: string; readonly seq: number; readonly anchorSeq: number }
+  readonly nativeMessageId?: string
   readonly id: ItemId
   readonly turn: TurnId
   /** Its place in the conversation. An update keeps it. */
@@ -998,6 +1012,7 @@ export interface Conversation {
   reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled>
   rewind(ref: SessionRef, input: RewindInput, signal: AbortSignal): Promise<void>
   addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void>
+  fork(ref: SessionRef, request: ForkRequest, signal: AbortSignal): Promise<ForkSnapshot>
   /** `before` is the oldest row the reader holds, not counting `turn-end` rows. `stale` when the history was replaced since. */
   earlier(ref: SessionRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage>
   search(ref: SessionRef, input: SearchInput, signal: AbortSignal): Promise<SearchPage>

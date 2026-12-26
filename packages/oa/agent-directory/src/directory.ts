@@ -6,7 +6,8 @@ import { homedir } from 'node:os'
 import { isAbsolute, normalize, sep } from 'node:path'
 import type {
   AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, Command, CommandsQuery, ConversationFrame, CreateInput, Cursor, Destination,
-  EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, Responded, RewindInput, Row, SegmentId,
+  EarlierPage, ForkRequest, ForkSnapshot,
+  ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, Responded, RewindInput, Row, SegmentId,
   ImportableQuery, ImportableSession, ImportInput, SessionEntry, SessionRef, Capability, OperationId, Reconciled, TaskId,
   MessageId, Promotion, QueuedMessage, SendInput, SessionState,
 } from '@openatelier/agent-contracts/public'
@@ -345,7 +346,7 @@ export class DirectoryHost implements ProviderRegistry {
       actions: row.actions.filter(action => this.roster.allows(row.agentId, action)),
       undelivered: undelivered?.operationId,
       isArchivedAlong: this.isArchivedAlong(row),
-      origin: origin && { ref: { hostId, id: origin.id }, ...origin.until === undefined ? {} : { until: origin.until } },
+      origin: origin && { ref: { hostId, id: origin.id } },
     })
   }
 
@@ -479,7 +480,7 @@ export class DirectoryHost implements ProviderRegistry {
     const { binding } = this.route(origin.ref)
     const isOwn = binding.agentId === agentId
     if (isOwn ? !binding.actions.includes('fork') : !agent.capabilities.includes('carry-in')) throw failure('unsupported')
-    return { kind: 'session', native: binding.native, ...origin.until === undefined ? {} : { until: origin.until } }
+    return { kind: 'session', native: binding.native, ...origin.snapshot === undefined ? {} : { snapshot: origin.snapshot } }
   }
 
   /** @param query Directory and agent, or every agent that has such Sessions.
@@ -653,6 +654,10 @@ export class DirectoryHost implements ProviderRegistry {
       this.images.frame(ref.id, frame)
       yield frame
     }
+  }
+
+  async fork(ref: SessionRef, request: ForkRequest, signal: AbortSignal): Promise<ForkSnapshot> {
+    return this.act(ref, 'fork', signal, (channel, native, scope) => channel.fork?.(native, request, scope))
   }
 
   async earlier(ref: SessionRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage> {

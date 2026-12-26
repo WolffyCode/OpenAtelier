@@ -1,18 +1,16 @@
 /** Conversations beyond the one that goes on: handing one to a new Session, those made in a terminal, and the allowances they used. */
 import { isDeepStrictEqual } from 'node:util'
 import type { InstanceId, NativeOrigin } from '@openatelier/agent-contracts/host'
-import type { AccountLimit, ImportableQuery, ImportableSession, LimitsQuery, SupplierId } from '@openatelier/agent-contracts/public'
+import type { AccountLimit, ForkBoundary, ForkRequest, ForkSnapshot, ImportableQuery, ImportableSession, LimitsQuery, SupplierId } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { isProviderOf, sessionMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { KeptSession, PaseoAgent, PaseoSupplier } from './agent.ts'
-import type { AgentSnapshot, PaseoClient as Client, TimelineEntry, TimelinePage, TimelineQuery } from './client.ts'
+import type { AgentSnapshot, PaseoClient as Client } from './client.ts'
 import { ProviderFailure } from './failure.ts'
-import { isPauseSentHere } from './goals.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import { currentKeys, endedSegments, officialSupplier, placesIn, supplierIdOf } from './standing.ts'
 import { placesOf } from './suppliers.ts'
 
-const pageRows = 200
 const importableSessions = 200
 const allAgents = { filter: { includeArchived: true }, page: { limit: 200 } } as const
 
@@ -42,61 +40,27 @@ export async function importedAs(guard: Guard<Client>, agent: PaseoAgent, key: s
   return agents.find(({ provider, persistence }) => isProviderOf(agent.provider, provider) && persistence?.sessionId === key)
 }
 
-/** A command sent here, which may stand in the middle of a turn, is none. */
-function isUserMessage({ item }: TimelineEntry): boolean {
-  return item.type === 'user_message' && !isPauseSentHere(item)
-}
-
-/** @param guard The reading request.
- * @param agentId The earlier Session's agent.
- * @param isLast Tells the last user message to keep.
- * @returns The row before the next user message, or undefined when nothing follows.
- */
-async function endOf(
-  guard: Guard<Client>, agentId: string, isLast: (entry: TimelineEntry) => boolean,
-): Promise<{ epoch: string; seq: number } | undefined> {
-  let entries: TimelineEntry[] = []
-  let query: TimelineQuery = { direction: 'tail', limit: pageRows, wholeTurns: true }
-  for (;;) {
-    const asked: TimelineQuery = query
-    const page: TimelinePage = (await guard.run(client => client.fetchAgentTimeline(agentId, asked))).take()
-    entries = [...page.entries, ...entries]
-    const kept = entries.findIndex(isLast)
-    if (kept >= 0) {
-      const next = entries.findIndex((entry, index) => index > kept && isUserMessage(entry))
-      const end = entries[next - 1]
-      return end && { epoch: page.epoch, seq: end.seqEnd }
-    }
-    const [first] = page.entries
-    if (!page.hasOlder || !first) {
-      throw new ProviderFailure('not-found', 'The conversation has no such message')
-    }
-    query = { direction: 'before', cursor: { epoch: page.epoch, seq: first.seqStart }, limit: pageRows, wholeTurns: true }
-  }
-}
-
-function isMessage(id: string): (entry: TimelineEntry) => boolean {
-  return ({ item }) => item.type === 'user_message' && (item.messageId === id || item.clientMessageId === id)
+async function capture(guard: Guard<Client>, id: string, boundary?: ForkBoundary): Promise<string> {
+  const { attachment } = (await guard.run(client => client.buildAgentForkContext(id, {
+    ...boundary?.position && { boundaryCursor: boundary.position },
+    ...boundary?.messageId && { boundaryMessageId: boundary.messageId },
+  }))).take()
+  if (!attachment) throw new ProviderFailure('not-found', 'The daemon has no such conversation')
+  return attachment.text
 }
 
 /** @param guard The creating request.
- * @param origin The earlier Session, which may be another agent's of the same daemon, and the last message to keep.
- * @param instance This provider's installation.
- * @returns Its conversation as text. The daemon shortens tool calls, and drops the oldest part of a long one.
+ * @param origin The snapshot selected in the draft, or a whole conversation.
+ * @param instance The target installation.
+ * @returns The text to attach to the first prompt.
  */
 export async function textOfSession(
   guard: Guard<Client>, origin: Extract<NativeOrigin, { kind: 'session' }>, instance: InstanceId,
 ): Promise<string> {
-  const { native, until } = origin
-  if (native.instance !== instance) {
+  if (origin.native.instance !== instance) {
     throw new ProviderFailure('unsupported', 'Only a conversation of the private daemon can be carried over')
   }
-  const end = until === undefined ? undefined : await endOf(guard, native.id, isMessage(until))
-  const { attachment } = (await guard.run(client => client.buildAgentForkContext(native.id, end ? { boundaryCursor: end } : {}))).take()
-  if (!attachment) {
-    throw new ProviderFailure('not-found', 'The daemon has no such conversation')
-  }
-  return attachment.text
+  return origin.snapshot ?? capture(guard, origin.native.id)
 }
 
 /** Reads what one agent keeps outside any one conversation of ours. */
@@ -105,6 +69,28 @@ export class PaseoHistory {
    * @param agent The agent served.
    */
   constructor(private readonly runtime: Runtime<Client>, private readonly agent: PaseoAgent) {}
+
+  /** @param id Source agent.
+   * @param request Selected reply and destination.
+   * @param signal Caller cancellation.
+   * @returns The captured conversation and optional new checkout.
+   */
+  async fork(id: string, request: ForkRequest, signal: AbortSignal): Promise<ForkSnapshot> {
+    return withLease(this.runtime, signal, async (guard) => {
+      const snapshot = await capture(guard, id, request.boundary)
+      if (!request.workspace) return { snapshot }
+      const source = (await guard.run(client => client.fetchAgent(id))).take()
+      if (!source) throw new ProviderFailure('not-found', 'The source conversation is gone')
+      const { cwd } = source.agent
+      const status = (await guard.run(client => client.getCheckoutStatus(cwd))).take()
+      if (status.error) throw new ProviderFailure('unsupported', status.error.message, { reason: status.error.message })
+      if (!status.isGit) return { snapshot }
+      const result = (await guard.run(client => client.createPaseoWorktree({ cwd }))).take()
+      const path = result.workspace?.workspaceDirectory
+      if (!path) throw new ProviderFailure('unsupported', 'Checkout failed', { reason: result.error ?? undefined })
+      return { snapshot, path }
+    }, ({ outcome }) => valueOf(outcome))
+  }
 
   /** @param query Directory, or all of them.
    * @param signal Caller cancellation.

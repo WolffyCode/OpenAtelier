@@ -7,7 +7,7 @@ import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/clie
 import type { WorkspaceCreateRequest, WorkspaceNavigationOwner } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { CardId, ComponentCreateContext, ComponentId, OpenResult, SceneRequest } from '@openatelier/canvas/client/contract'
+import type { CardId, ComponentCreateContext, ComponentId, NewComponent, OpenResult, SceneRequest } from '@openatelier/canvas/client/contract'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import { toDshSessionId, toDshSessionTarget, toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import type { StartingDrafts } from './starting.tsx'
@@ -303,22 +303,21 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     return state
   }
 
-  create(request: WorkspaceCreateRequest): Promise<SessionId | undefined> {
+  create(request: WorkspaceCreateRequest, card?: CardId): Promise<SessionId | undefined> {
     const near = this.ctx.canvas.focused.getSnapshot()?.cardId
     return serialized(this.workspaceQueues, request.workspaceId, async () => {
       if (this.lifetime.signal.aborted) return undefined
       let created: SessionId | undefined
       let accepted = false
       try {
-        const result = await this.ctx.canvas.createCard({
-          ...near === undefined ? {} : { near },
-          userInitiated: true,
-          first: { kind: CHAT_KIND, mode: 'init', init: async (signal) => {
-            const state = await this.startSession(request, signal, 'init')
-            if (state?.target.type === 'session') created = toDshSessionId(state.target.session)
-            return state
-          } },
-        })
+        const first: NewComponent = { kind: CHAT_KIND, mode: 'init', init: async (signal) => {
+          const state = await this.startSession(request, signal, 'init')
+          if (state?.target.type === 'session') created = toDshSessionId(state.target.session)
+          return state
+        } }
+        const result = card === undefined
+          ? await this.ctx.canvas.createCard({ ...near !== undefined && { near }, userInitiated: true, first })
+          : await this.ctx.canvas.addComponent(card, first, { userInitiated: true })
         accepted = result.status === 'opened' || result.status === 'revealed'
         return accepted ? created : undefined
       } finally {
@@ -456,10 +455,15 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
    * A new blank Session in a card of its own beside the focused card (K10), in the workspace of a conversation the
    * user was in (「添加到对话…」 新开一个对话).
    * @param near - that conversation's Session; the default workspace without one.
+   * @param path - A new checkout, if requested.
+   * @param inTab - Add a tab to the source card.
    * @returns the Session once its card opened; undefined when the card did not land.
    */
-  createBlank(near: SessionId | undefined): Promise<SessionId | undefined> {
-    return this.create(this.blank(this.workspaceNear(near)))
+  async createBlank(near: SessionId | undefined, path?: string, inTab = false): Promise<SessionId | undefined> {
+    const id = path === undefined ? this.workspaceNear(near) : (await this.ctx.workspaces.create({ path })).workspaceId
+    const tab = near === undefined ? undefined : this.openSessions.getSnapshot().get(near)
+    const card = tab === undefined ? undefined : [...this.entries()].find(({ item }) => item.id === tab)?.item.cardId
+    return this.create(this.blank(id), inTab ? card : undefined)
   }
 
   /** The workspace a new conversation beside a Session goes into: that Session's, else the default one (卡片实现规格 10.3). */

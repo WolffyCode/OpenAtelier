@@ -60,7 +60,7 @@ export type NativeFrame = OA.Change<NativeSession, NativeRef>
 
 /** What a new Session continues: another Session, possibly of another provider, or one the agent made elsewhere. */
 export type NativeOrigin =
-  | { readonly kind: 'session'; readonly native: NativeRef; readonly until?: OA.MessageId }
+  | { readonly kind: 'session'; readonly native: NativeRef; readonly snapshot?: string }
   | { readonly kind: 'import'; readonly key: string }
 
 /** What a Session was created to carry, by id. The provider keeps it with the Session. */
@@ -208,6 +208,7 @@ export interface SessionChannel {
   reconcile?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<OA.Reconciled>
   rewind?(native: NativeRef, input: OA.RewindInput, signal: AbortSignal): Promise<void>
   addDirectory?(native: NativeRef, path: string, signal: AbortSignal): Promise<void>
+  fork?(native: NativeRef, request: OA.ForkRequest, signal: AbortSignal): Promise<OA.ForkSnapshot>
   earlier?(native: NativeRef, before: OA.ItemId, signal: AbortSignal): Promise<OA.EarlierPage>
   search?(native: NativeRef, input: OA.SearchInput, signal: AbortSignal): Promise<OA.SearchPage>
   followTask?(native: NativeRef, task: OA.TaskId, from: OA.Cursor | undefined, signal: AbortSignal): AsyncIterable<OA.ConversationFrame>
