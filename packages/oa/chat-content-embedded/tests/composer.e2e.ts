@@ -10,7 +10,7 @@ const surface = '[data-oa-composer] [data-composer-card]'
 const shots = process.env.OA_COMPOSER_SHOTS
 const viewport = { width: 1440, height: 900 }
 
-/** The product's other two CLIs, which this computer does not have. */
+/** The product's other CLI, which this computer does not have, and one that nothing serves. */
 const others = { id: 'oa-agent-directory', config: { agents: [
   { id: 'fixture-agent', label: 'Claude', icon: 'claude' }, { id: 'codex', label: 'Codex', icon: 'codex' }, { id: 'other', label: 'Other', icon: 'other' },
 ] } }
@@ -215,8 +215,8 @@ it('browses the narrow CLI list and the full model picker without committing una
   const rows = chat.locator('[data-list=cli]').getByRole('menuitemradio')
   await expect.poll(() => rows.filter({ hasText: 'Codex' }).isDisabled()).toBe(true)
   expect(await rows.filter({ hasText: 'Other' }).isDisabled()).toBe(true)
-  const refresh = chat.locator('[data-list=cli] button[title="没有安装"]:not([role])')
-  expect(await refresh.count()).toBe(2)
+  const refresh = chat.locator('[data-list=cli] button[title]:not([role])')
+  await expect.poll(() => refresh.evaluateAll(buttons => buttons.map(button => button.getAttribute('title')))).toEqual(['没有安装', '没接上，点一下重新检测'])
   const centers = await rows.locator('svg').evaluateAll(icons => icons.map((icon) => {
     const rect = icon.getBoundingClientRect()
     return rect.left + rect.width / 2
