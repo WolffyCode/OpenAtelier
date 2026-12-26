@@ -1298,8 +1298,12 @@ it('offers the commands of the agent before and after the start, and carries out
     await expect.poll(() => crowdedIn(card)).toEqual([])
     await shoot(page, `47-planning-${String(width)}`)
   }
+  const ring = card.locator('[data-context-ring]')
+  expect(await ring.isVisible()).toBe(false)
   await planning.click()
   await planning.waitFor({ state: 'detached' })
+  await ring.waitFor()
+  await expect.poll(() => crowdedIn(card)).toEqual([])
   await say('/new')
   await card.getByText('12% of the context is used').waitFor({ state: 'detached' })
   await expect.poll(() => page.locator(cards).count()).toBe(1)

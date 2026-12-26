@@ -158,6 +158,10 @@
 @container (max-width: 520px) {
   .hint { display: none; }
 }
+/* The expand and send buttons keep their size and place in the smallest card; the space between the controls goes first. */
+@container (max-width: 280px) {
+  .toolbar, .controls { gap: 0; }
+}
 .hint { flex: 1; min-width: 0; overflow: hidden; text-align: right; white-space: nowrap; text-overflow: ellipsis; }
 .anchor { position: relative; display: inline-flex; }
 .add { border-radius: 8px; color: var(--v-fg-muted); background: none; cursor: pointer; }

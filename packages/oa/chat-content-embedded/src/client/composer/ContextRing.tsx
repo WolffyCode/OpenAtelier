@@ -105,7 +105,7 @@ export function ContextRing({ usage, model }: { usage: ContextUsage | null; mode
   const root = useRef<HTMLDivElement>(null)
   usePopup(root, open, () => { setOpen(false) })
   const name = usage ? t('contextUsed', { percent: formats().percent(usage.percent) }) : t('tokens')
-  return <div ref={root} className={shared.anchor}>
+  return <div ref={root} className={[shared.anchor, css.place].join(' ')}>
     <button type="button" className={css.ring} data-context-ring={usage?.level ?? 'normal'} aria-label={name} title={name}
       aria-haspopup="dialog" aria-expanded={open} onClick={() => { setOpen(!open) }}>
       <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
