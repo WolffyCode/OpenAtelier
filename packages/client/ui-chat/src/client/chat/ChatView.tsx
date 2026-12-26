@@ -63,7 +63,7 @@ const MOTION_TAIL_MS = 800
  * ordered business Node crosses the keyed renderer seat.
  */
 export function ChatView({
-  useSession, useChat, useConversation, useSessions, renderSlot,
+  useSession, useChat, useConversation, useSessions, renderSlot, renderSlotChain,
   sessionId, openFile, pointFile, openExternalLink, resolveFilePath, useContextMenu,
   loadOlder, consumeOlder, loadThrough, loadImage, inspectCall, inspectRequest, chatScroll, forkAt,
   usePresentation, useProjection, useInteractionIds, useQuoteDrawing, dispatchInteraction, t, fileDrag,
@@ -251,18 +251,16 @@ export function ChatView({
   const textInteraction = useTextInteraction(scroll.columnRef, interactionSurfaceRef, dispatchInteraction, interactionIds)
   const flowContext = useMemo<ChatFlowHookContext>(() => ({ motion: scroll.motion }), [scroll.motion])
 
+  const rail = (items: typeof railItems, go: typeof scroll.navigateToTurn) => (
+    <TurnNavigator items={items} activeTurn={scroll.activeTurn} busyTurn={scroll.busyTurn}
+      onNavigate={go} onHiddenBlur={focusTranscript} t={t} />
+  )
+
   return (
     <div className={css.frame}>
-      {scroll.initialized && (
-        <TurnNavigator
-          items={railItems}
-          activeTurn={scroll.activeTurn}
-          busyTurn={scroll.busyTurn}
-          onNavigate={scroll.navigateToTurn}
-          onHiddenBlur={focusTranscript}
-          t={t}
-        />
-      )}
+      {scroll.initialized && renderSlotChain('conversation.chat.navigation', {
+        items: railItems, activeTurn: scroll.activeTurn, navigate: scroll.navigateToTurn, rail,
+      }, { fallback: rail(railItems, scroll.navigateToTurn) })}
       <ChatAside renderSlot={renderSlot} />
       <div className={css.root} data-chat-following-tail={scroll.followingTail ? '' : undefined}
         data-conversation-overscroll="none" data-conversation-scroll-anchor={scroll.followingTail ? 'none' : undefined}>
