@@ -56,6 +56,28 @@ describe('AssistantMarkdown reasoning blocks', () => {
     expect(view.getAllByRole('button')).toHaveLength(1)
   })
 
+  it('reads the preference only for new reasoning and respects manual collapse through streaming and settlement', () => {
+    const initial = vi.fn(() => true)
+    const draw = (texts: string[], streaming = true) => (
+      <AssistantMarkdown {...props} reasoningInitiallyOpen={initial} streaming={streaming}
+        blocks={texts.map(text => ({ kind: 'reasoning', text }))} />
+    )
+    const view = render(draw([' ']))
+    expect(initial).not.toHaveBeenCalled()
+    view.rerender(draw(['First']))
+    const first = view.getByRole('button')
+    expect(first.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(first)
+    view.rerender(draw(['First continues']))
+    expect(first.getAttribute('aria-expanded')).toBe('false')
+    initial.mockReturnValue(false)
+    view.rerender(draw(['First continues', 'Second']))
+    initial.mockReturnValue(true)
+    view.rerender(draw(['First continues', 'Second', 'Third'], false))
+    expect(view.getAllByRole('button').map(button => button.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'true'])
+    expect(initial).toHaveBeenCalledTimes(3)
+  })
+
   it('retains an expanded earlier row when a blank streaming tail receives text', () => {
     const first = { kind: 'reasoning' as const, text: 'First thought\n\nEarlier body' }
     const blank = { kind: 'reasoning' as const, text: ' \t\r\n' }

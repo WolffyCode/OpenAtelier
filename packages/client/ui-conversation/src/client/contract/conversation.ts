@@ -102,11 +102,16 @@ export interface StepLocation {
   readonly data: ConversationLocationDataStore<ConversationStepDataMap>
 }
 
+/** Projected journals can distinguish observed epoch milliseconds from synthetic event times. */
+type TurnEvent<T extends 'turn/start' | 'turn/end'> = SessionEvent<T> & {
+  readonly data: SessionEvent<T>['data'] & { readonly timing?: { readonly startedAt?: number; readonly endedAt?: number } }
+}
+
 /** Immutable resolved boundary for one Agent turn. */
 export interface TurnLocation {
   readonly turn: number
-  readonly start: SessionEvent<'turn/start'> | undefined
-  readonly end: SessionEvent<'turn/end'> | undefined
+  readonly start: TurnEvent<'turn/start'> | undefined
+  readonly end: TurnEvent<'turn/end'> | undefined
   readonly status: 'open' | 'closed' | 'unknown'
   readonly steps: readonly StepLocation[]
   /** Stable reader for Turn-scoped business values. */

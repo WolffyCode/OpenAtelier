@@ -3753,7 +3753,25 @@ describe('ChatView', () => {
     expect(view.getAllByRole('button', { name: '复制' })).toHaveLength(4)
   })
 
-  it('the assistant footer omits turn run time', () => {
+  it('copies each original reply in this turn once, preserving identical replies and Markdown', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    const reply = { ...assistant(4, '**same**', 2), messageId: 'a' as AssistantMessageNode['messageId'] & string }
+    const h = makeHarness({
+      nodes: [
+        assistant(1, 'earlier'), reply, { ...reply, seq: 5, step: 2 }, reasoningAssistant(6, 'hidden', 2, 3),
+        { ...assistant(7, '**same**', 2, 4), messageId: 'b' as AssistantMessageNode['messageId'] & string },
+        assistant(8, 'last', 2, 5), assistant(10, 'later', 3),
+      ],
+      turnEnds: new Map([[1, 2], [2, 9], [3, 11]]),
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    const footer = view.container.querySelector<HTMLElement>('[data-turn-tail="2"]')!
+    await act(async () => { fireEvent.click(within(footer).getByRole('button', { name: '复制' })) })
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('**same**\n\n**same**\n\nlast')
+  })
+
+  it('keeps elapsed time above the reply and the end clock in the footer', withClock(30_000, () => {
     const h = makeHarness({
       nodes: [
         user(1, 'hi'), // time 1_000
@@ -3761,15 +3779,17 @@ describe('ChatView', () => {
         assistant(16, 'final answer', 1, 2),
         toolResult(18, 'trailing'),
       ],
-      turnTimings: new Map([[1, { startTime: 1_000, endTime: 20_000 }]]),
+      turnTimings: new Map([[1, { startTime: 1_000, endTime: 80_000 }]]),
       turnEnds: new Map([[1, 20]]),
     })
     const view = render(<h.ChatView {...h.props} />)
-    // The exact turn/end includes trailing tool activity after the final text.
-    expect(view.container.querySelector('[data-turn-tail="1"]')?.textContent).not.toContain('已完成，用时 19秒')
-  })
+    const footer = view.container.querySelector<HTMLElement>('[data-turn-tail="1"]')!
+    expect(turnProcessControl(view.container)?.textContent).toBe('已完成，用时 1分19秒')
+    expect(footer.textContent).toMatch(/:01$/u)
+    expect(footer.textContent).not.toContain('秒')
+  }))
 
-  it('the assistant footer omits hour-scale run time', () => {
+  it('keeps hour-scale elapsed time above the reply', () => {
     const h = makeHarness({
       nodes: [
         user(1, 'hi'),
@@ -3782,7 +3802,8 @@ describe('ChatView', () => {
     })
     const view = render(<h.ChatView {...h.props} />)
     expect(view.container.querySelector('[data-turn-tail="1"]')?.textContent)
-      .not.toContain('已完成，用时 1小时5分3秒')
+      .not.toContain('1小时5分3秒')
+    expect(turnProcessControl(view.container)?.textContent).toContain('1小时5分3秒')
   })
 
   it('the settled footer shows usage only in Detailed mode', () => {
@@ -3840,6 +3861,7 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     expect(turnProcessControl(view.container)).toBeNull()
     expect(view.getByText(failure.message)).toBeTruthy()
+    expect(view.getByText('1秒')).toBeTruthy()
   })
 
   it('summarizes an interrupted turn as stopped, without elapsed time, and keeps it open', () => {

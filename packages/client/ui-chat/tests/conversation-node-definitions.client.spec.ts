@@ -1932,6 +1932,7 @@ describe('built-in conversation node Definitions', () => {
     ])
 
     const tail = node(snapshot(value), 'turn-tail')?.data as TurnTailChatData
+    expect(tail.copyText).toBe('running a tool')
     expect(tail.closing?.finalNode.seq).toBe(3)
     expect(tail.branchUnavailable).toBe(true)
   })

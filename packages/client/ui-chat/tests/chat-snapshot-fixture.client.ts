@@ -9,6 +9,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { TurnEndReason } from '@deepseek-ai/dsh-session/types'
+import { assistantText } from '../src/client/chat/turn-assistant.ts'
 import type { TurnTokenUsage } from '../src/client/contract/chat-nodes.ts'
 import {
   sameTurnNavigationItem, turnNavigationItem,
@@ -488,12 +489,11 @@ export function chatSnapshotFixture(input: {
     const turn = turns.get(turnNumber)
     const dataStore = turnData.get(turnNumber)
     if (turn === undefined || dataStore === undefined) continue
-    const closing = legacy.nodes
+    const replies = legacy.nodes
       .filter((candidate): candidate is AssistantMessageNode => candidate.kind === 'assistant'
-        && candidate.turn === turnNumber
-        && candidate.blocks.some(block => block.kind === 'text' && block.text.trim() !== ''))
+        && candidate.turn === turnNumber)
       .map(assistantData)
-      .at(-1) ?? null
+    const closing = replies.findLast(reply => reply.blocks.some(block => block.kind === 'text' && block.text.trim() !== '')) ?? null
     const preceding = nodes.findLast((candidate) => {
       const location = candidate.location
       return (location.kind === 'turn' || location.kind === 'step')
@@ -505,6 +505,7 @@ export function chatSnapshotFixture(input: {
       seq: endSeq,
       time: turn.end?.time ?? 0,
       closing,
+      copyText: assistantText(replies),
       branchUnavailable: closing === null
         || preceding?.kind !== 'assistant-step'
         || (preceding.data as ReturnType<typeof assistantData>).finalNode.seq !== closing.finalNode.seq,

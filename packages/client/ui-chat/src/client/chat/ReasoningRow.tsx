@@ -1,8 +1,9 @@
 /** Assistant reasoning disclosure, independent of Tool-call presentation. */
-import { memo, useMemo } from 'react'
+import { memo, useContext, useLayoutEffect, useMemo, useState } from 'react'
 import { DisclosureRow, IconThinkOutlineRegular, TextShimmer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ChatViewSlotProps, UseDisclosure, UsePresentation } from '../contract/slots.ts'
+import { RevealInitialGroup } from './use-disclosure.ts'
 import { reasoningText } from '../reasoning-text.ts'
 import a11yCss from './accessibility.module.css'
 import css from './ReasoningRow.module.css'
@@ -33,7 +34,7 @@ function latestCompletedParagraphFirstLine(text: string): string {
 }
 
 /**
- * Render one assistant reasoning block collapsed until the reader opens it. The
+ * Render one independently expandable assistant reasoning block. The
  * collapsed summary omits double-asterisk markers; expanded content renders
  * the complete Markdown with secondary typography. A streaming preview advances
  * when a paragraph's first line completes. Mode changes toggle CSS display without unmounting
@@ -41,22 +42,29 @@ function latestCompletedParagraphFirstLine(text: string): string {
  * @param props.text - complete or streaming reasoning text.
  * @param props.running - whether this block is the streaming tail.
  * @param props.usePresentation - live display-policy selector for this reasoning row.
+ * @param props.initiallyOpen - initial preference, read once per block.
  * @param props.useDisclosure - independent open state with enclosing-Turn resets.
  * @param props.renderSlot - framework renderer for the standard reasoning Body Slot.
  * @param props.t - conversation locale seat for the disclosure and running status.
  * @returns the reasoning disclosure.
  */
 export const ReasoningRow = memo(function ReasoningRow({
-  text: rawText, running, textInteractionSource = false, usePresentation, useDisclosure, renderSlot, t,
+  text: rawText, running, initiallyOpen, textInteractionSource = false, usePresentation, useDisclosure, renderSlot, t,
 }: {
   text: string
   running: boolean
   textInteractionSource?: boolean
+  initiallyOpen?: (() => boolean) | undefined
   useDisclosure: UseDisclosure
   usePresentation: UsePresentation
   t: ChatViewSlotProps['t']
 } & Pick<PropsRenderSlots<'conversation.chat.reasoning.body'>, 'renderSlot'>) {
-  const { expanded, toggle, setExpanded } = useDisclosure()
+  const { expanded, toggle, setExpanded } = useDisclosure(initiallyOpen)
+  const [startedOpen] = useState(expanded)
+  const revealGroup = useContext(RevealInitialGroup)
+  useLayoutEffect(() => {
+    if (startedOpen) revealGroup?.()
+  }, [startedOpen, revealGroup])
   const { text, hidden } = useMemo(() => {
     const text = reasoningText(rawText)
     return { text, hidden: text !== rawText && text.trim() === '' }

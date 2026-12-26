@@ -5,6 +5,8 @@ import { AssistantMarkdown } from './AssistantMarkdown.tsx'
 
 /** Business readers owned by the assistant renderer's existing Slot registration. */
 export interface AssistantNodeInjected {
+  /** @returns Whether a new reasoning block starts expanded. */
+  reasoningInitiallyOpen?: () => boolean
   /** Resolve against the live Session directory. @param path - Recorded path. @returns Host path. */
   resolveFilePath: (path: string) => string
   /** Resolve closing-Turn mentions with the supplied ordinary file gesture callback. */
@@ -20,7 +22,7 @@ type AssistantNodeViewProps = ChatNodeViewProps<'assistant-step'> & InjectFace<A
 
 /** Streaming, settled, and interrupted Assistant states share one keyed renderer instance. */
 export const AssistantNodeView = memo(function AssistantNodeView({
-  node, groupPart, useDisclosure, useGroupAction, useTurnData, turnProcess, openFile, loadImage, fileMentions,
+  node, groupPart, useDisclosure, reasoningInitiallyOpen, useGroupAction, useTurnData, turnProcess, openFile, loadImage, fileMentions,
   usePresentation, renderSlot, t, sessionId, useContextMenu, resolveFilePath,
 }: AssistantNodeViewProps) {
   const { getTriggerProps } = useContextMenu()
@@ -56,6 +58,7 @@ export const AssistantNodeView = memo(function AssistantNodeView({
         blocks={data.blocks}
         groupPart={groupPart}
         useDisclosure={useDisclosure}
+        reasoningInitiallyOpen={reasoningInitiallyOpen}
         streaming={data.status === 'running'}
         textInteractionSource={data.status === 'settled' && data.finalNode?.messageId !== undefined}
         interrupted={data.status === 'interrupted'}

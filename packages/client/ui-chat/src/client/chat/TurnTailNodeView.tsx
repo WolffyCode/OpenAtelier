@@ -1,11 +1,10 @@
 import { memo, useCallback } from 'react'
 import type { InjectFace, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ChatNodeViewProps, PerformanceUsageInjected, TurnTailOwnerProps } from '../contract/slots.ts'
-import { formatRunDuration } from './message-chrome.ts'
+import { formatRunDuration, turnClock } from './message-chrome.ts'
 import { FlowDivider, IconStopFillRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { MessageIconActions } from './MessageIconActions.tsx'
 import { TurnUsagePanel } from './TurnUsagePanel.tsx'
-import { assistantText } from './turn-assistant.ts'
 import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
 import type { ChatNode } from '../contract/chat-nodes.ts'
 import type { ChatSnapshot } from '../contract/snapshot.ts'
@@ -28,11 +27,12 @@ function lastContent(snapshot: ChatSnapshot, turn: number, skipWarning: boolean)
 
 /** Say that the user stopped the Turn, and after how long; the Session's next Turn follows below. */
 function StoppedLine({ turn, t }: { readonly turn: TurnTailOwnerProps['turn']; readonly t: TurnTailNodeViewProps['t'] }) {
-  const { start, end } = turn
-  const reason = end?.data.reason
-  if (start === undefined || end === undefined || reason?.kind !== 'aborted' || reason.reason.kind !== 'user') return null
-  const duration = formatRunDuration(Math.max(1000, end.time - start.time), t).map(part => part.text).join('')
-  return <FlowDivider icon={<IconStopFillRegular size={14} />} label={t('message.stoppedByUser', { duration })} />
+  const reason = turn.end?.data.reason
+  if (reason?.kind !== 'aborted' || reason.reason.kind !== 'user') return null
+  const elapsed = turnClock(turn).duration
+  const label = elapsed === undefined ? t('message.stopped')
+    : t('message.stoppedByUser', { duration: formatRunDuration(elapsed, t).map(part => part.text).join('') })
+  return <FlowDivider icon={<IconStopFillRegular size={14} />} label={label} />
 }
 
 /** Turn-local actions and feature tail over the Location index, independent of Assistant placement. */
@@ -56,6 +56,7 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
     ? node.location.turn
     : undefined
   if (turn === undefined) return null
+  const { endedAt } = turnClock(turn)
   const closing = data.closing
   const owner: TurnTailOwnerProps = { turn, seq: closing?.finalNode.seq ?? data.seq, openFile }
   const tail = renderSlot('conversation.chat.turnTail', owner)
@@ -79,8 +80,8 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
     >
       {tail}
       <MessageIconActions
-        text={assistantText(closing.blocks)}
-        time={closing.time}
+        text={data.copyText}
+        time={endedAt}
         clock="end"
         // The branch action owns boundary resolution: it sends the real
         // turn/end seq it already has, and the Host cuts exactly there.
