@@ -332,6 +332,14 @@ export class Conversation {
     return new Promise((resolve) => { this.answers.set(request.requestId, resolve) })
   }
 
+  /** The turn is stopped while it waits for the user: what it asked is withdrawn and stays without an answer. */
+  withdrawRequests() {
+    if (this.pending.length === 0) return
+    this.pending = []
+    this.emit({ kind: 'pending', requests: [] })
+    this.leave()
+  }
+
   answer(requestId, answer) {
     this.pending = this.pending.filter(request => request.requestId !== requestId)
     this.emit({ kind: 'pending', requests: this.pending })
@@ -664,8 +672,9 @@ export class Conversation {
     this.emit({ kind: 'state', state: { turn: this.running(), ...this.waitsNow() } })
     const script = text === '/compact' ? 'compact' : Object.keys(this.scripts).find(candidate => text.startsWith(candidate)) ?? 'edit'
     const id = `t${String(this.turn)}`
-    await this.scripts[script](id, attachments, text)
-    if (script === 'write' || script === 'compact') this.put(`${id}-end`, { kind: 'turn-end', reason: 'end_turn' })
+    const stopped = new Promise((resolve) => { this.leave = () => { resolve(true) } })
+    if (await Promise.race([this.scripts[script](id, attachments, text), stopped]) === true) this.put(`${id}-end`, { kind: 'turn-end', reason: 'cancelled' })
+    else if (script === 'write' || script === 'compact') this.put(`${id}-end`, { kind: 'turn-end', reason: 'end_turn' })
     this.unread = true
     this.setStatus('idle')
     this.emit({ kind: 'state', state: { turn: null } })
@@ -744,6 +753,7 @@ export function channelOf(at) {
     },
     cancel: (native) => {
       at(native).changeQueue(at(native).queue, true)
+      at(native).withdrawRequests()
       at(native).stop?.()
       return Promise.resolve()
     },

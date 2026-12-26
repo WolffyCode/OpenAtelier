@@ -958,12 +958,88 @@ it('has a queued message take the place of a turn that waits for an approval, fo
   await settled()
   await say('write the note')
   await card.getByRole('button', { name: 'Allow once' }).waitFor()
-  await card.getByText('↩ Interrupt', { exact: true }).waitFor({ state: 'attached' })
+  await card.getByText('↩ Interrupt · Esc Stop', { exact: true }).waitFor({ state: 'attached' })
   await say('edit the note')
   await card.getByText('The note now says card.').waitFor()
   expect(await card.locator('[data-queue-dock]').count()).toBe(0)
   expect(await card.getByRole('button', { name: 'Allow once' }).count()).toBe(0)
 })
+
+it('stops a turn that waits for an approval or an answer with one Escape, and keeps what is written', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  const requests = [
+    ['write the note', card.getByRole('button', { name: 'Allow once' })],
+    ['question', card.getByRole('heading', { name: 'Pick a color' })],
+  ] as const
+  let stops = 0
+  for (const [words, request] of requests) {
+    for (const draft of ['', 'half a thought']) {
+      await say(words)
+      await request.waitFor()
+      await card.getByText('↩ Steer · ⌃↩ Queue · Esc Stop').waitFor({ state: 'attached' })
+      await card.locator(editor).click()
+      if (draft !== '') await page.keyboard.insertText(draft)
+      await page.keyboard.press('Escape')
+      await request.waitFor({ state: 'hidden' })
+      await settled()
+      stops += 1
+      await expect.poll(() => card.getByText(/^You stopped it/u).count()).toBe(stops)
+      expect((await card.locator(editor).innerText()).trim()).toBe(draft)
+      await card.locator(editor).click()
+      await page.keyboard.press('ControlOrMeta+a')
+      await page.keyboard.press('Backspace')
+    }
+  }
+  expect(await card.getByText(/The note is written|You picked|You left it open/u).count()).toBe(0)
+}, 90_000)
+
+it('gives Escape to what is open over a waiting turn first, and to the field of an answer', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  const allow = card.getByRole('button', { name: 'Allow once' })
+  await say('write the note')
+  await allow.waitFor()
+  const menu = card.getByRole('menuitem', { name: /file/iu })
+  const picker = page.locator('[data-oa-file-picker]')
+  const commands = card.getByRole('listbox')
+  const layers = [
+    [menu, async () => { await card.getByRole('button', { name: 'Attach' }).click() }],
+    [picker, async () => {
+      await card.getByRole('button', { name: 'Attach' }).click()
+      await menu.click()
+    }],
+    [commands, async () => {
+      await card.locator(editor).click()
+      await page.keyboard.type('/')
+    }],
+  ] as const
+  for (const [layer, open] of layers) {
+    await open()
+    await layer.first().waitFor()
+    await page.keyboard.press('Escape')
+    await layer.first().waitFor({ state: 'hidden' })
+    expect(await allow.isVisible()).toBe(true)
+  }
+  await card.locator(editor).click()
+  await page.keyboard.press('Escape')
+  await allow.waitFor({ state: 'hidden' })
+  await settled()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('Backspace')
+  await say('question')
+  const question = card.getByRole('heading', { name: 'Pick a color' })
+  await question.waitFor()
+  const field = card.locator('[data-composer-request] textarea').first()
+  await field.click()
+  await page.keyboard.insertText('Teal')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
+  expect(await question.isVisible()).toBe(true)
+  expect(await field.inputValue()).toBe('Teal')
+  await card.getByRole('button', { name: 'Skip', exact: true }).focus()
+  await page.keyboard.press('Escape')
+  await question.waitFor({ state: 'hidden' })
+  await settled()
+}, 90_000)
 
 it('tells of a turn that goes on in the mode before, and stops it where the one chosen asks about more', async () => {
   const { page, card, say, settled } = await agentDraft()
