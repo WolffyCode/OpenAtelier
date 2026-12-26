@@ -7,6 +7,7 @@ import type {
   SessionAssistantStreamBaseline, SessionAssistantStreamFrame, SessionFollowFrame, SessionRequestId,
   SessionWireEvent,
 } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { TurnLocation } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { CommandId } from '@deepseek-ai/dsh-commands/types'
 import type { LlmAttemptId, MessageId as DshMessageId, ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import { SessionSeq, type SessionId, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
@@ -136,6 +137,7 @@ interface OpenTurn {
   /** Steps left open because a tool in them still runs. */
   readonly toolSteps: Map<number, Set<string>>
   hasReply: boolean
+  failure?: TurnEndReason
   /** What its tools changed in files, by their row. */
   readonly changes: Map<ItemId, readonly FileChange[]>
 }
@@ -186,7 +188,7 @@ export class RowTranscript {
   /** What turns used, by the reply that closed each. */
   readonly usages = new Map<string, TurnUsage>()
   /** The turn the agent is in, as the Session's state says. */
-  private running: TurnId | undefined
+  private running: SessionState['turn']
   private attempt: ReplyAttempt | undefined
   private turns: number
   private revision = 0
@@ -227,9 +229,9 @@ export class RowTranscript {
    * @returns every event of the window, and the reply still being written.
    */
   open(page: Pick<Page, 'rows' | 'state'>, replacing = false): TranscriptWindow {
+    this.running = page.state.turn
     for (const row of page.rows.toSorted((left, right) => left.order - right.order)) this.apply(row)
-    this.running = page.state.turn?.id
-    if (this.running === undefined) {
+    if (this.running == null) {
       this.endTurn(COMPLETED)
       this.tellChanges()
     }
@@ -265,10 +267,9 @@ export class RowTranscript {
    */
   state(state: SessionState): TranscriptChange {
     if (state.turn === undefined) return []
-    const hasEnded = this.running !== undefined && state.turn?.id !== this.running
-    this.running = state.turn?.id
-    if (hasEnded) this.endTurn(COMPLETED)
-    if (this.running === undefined && this.turn === undefined) this.tellChanges()
+    if (this.running != null && state.turn?.id !== this.running.id) this.endTurn(COMPLETED)
+    this.running = state.turn
+    if (this.running === null && this.turn === undefined) this.tellChanges()
     return this.take()
   }
 
@@ -313,8 +314,9 @@ export class RowTranscript {
     // A following prompt may be the first indication that a turn without a usage row ended.
     if (item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk'
       && !this.settled.has(row.id) && this.turn?.id !== row.turn) this.endTurn(COMPLETED)
-    // A merged reply carries only its end. A synthetic usage or stop row closes it at that same instant.
-    this.time = row.startedAt ?? row.endedAt ?? (item.kind === 'turn-end' ? this.time : this.context.now())
+    // Journal placement still needs a time for rows without timestamps. Only reported boundaries feed the clock.
+    this.time = item.kind === 'turn-end' || item.kind === 'error'
+      ? row.endedAt ?? this.time : row.startedAt ?? row.endedAt ?? this.context.now()
     switch (item.kind) {
       case 'update':
         return this.applyUpdate(row, item.update)
@@ -322,7 +324,7 @@ export class RowTranscript {
         const reply = this.replies.get(row.turn)
         if (item.usage !== undefined && reply !== undefined) this.usages.set(reply, item.usage)
         this.noteAuthor(row.turn, item.modelId)
-        if (this.turn !== undefined) this.endTurn(item.reason === 'cancelled' ? STOPPED : COMPLETED)
+        if (this.turn?.id === row.turn) this.endTurn(item.reason === 'cancelled' ? STOPPED : COMPLETED, row)
         return true
       }
       case 'error':
@@ -331,7 +333,10 @@ export class RowTranscript {
         // Said after its turn was closed, it opens one more: a failure is never left out.
         if (this.closedTurn === row.turn) this.closedTurn = undefined
         this.enterTurn(row)
-        this.endTurn({ kind: 'error', error: failureOf(item, this.context, this.attempt?.kind === 'text') })
+        if (this.turn !== undefined) {
+          this.turn.failure = { kind: 'error', error: failureOf(item, this.context, this.attempt?.kind === 'text') }
+          if (this.running?.id !== row.turn || row.endedAt !== undefined) this.endTurn(this.turn.failure, row)
+        }
         return true
       case 'permission':
       case 'question':
@@ -580,20 +585,36 @@ export class RowTranscript {
       id: row.turn, number: this.turns, steps: 0, unusedStep: undefined, toolSteps: new Map(), hasReply: false, changes: new Map(),
     }
     const { time } = this
-    this.time = this.context.taskStartedAt ?? time
-    this.append('turn/start', { turn: this.turns })
+    const startedAt = this.startTime(row.turn)
+    this.time = startedAt ?? time
+    const data: NonNullable<TurnLocation['start']>['data'] = {
+      turn: this.turns, timing: startedAt === undefined ? {} : { startedAt },
+    }
+    this.append('turn/start', data)
     this.time = time
     return true
   }
 
-  private endTurn(reason: TurnEndReason): void {
+  private startTime(id: TurnId): number | undefined {
+    if (this.running?.id === id && this.running.startedAt !== undefined) return this.running.startedAt
+    return this.context.taskStartedAt
+  }
+
+  private endTurn(reason: TurnEndReason, boundary?: Row): void {
     const { turn } = this
     if (turn === undefined) return
     this.settleReply()
     if (turn.unusedStep !== undefined) this.append('step/end', { turn: turn.number, step: turn.unusedStep })
     for (const step of turn.toolSteps.keys()) this.append('step/end', { turn: turn.number, step })
     this.tellFileChanges(turn)
-    this.append('turn/end', { turn: turn.number, reason })
+    const startedAt = this.startTime(turn.id) ?? boundary?.startedAt
+    const endedAt = boundary?.endedAt
+    const timing = {
+      ...startedAt === undefined ? {} : { startedAt },
+      ...endedAt === undefined ? {} : { endedAt },
+    }
+    const data: NonNullable<TurnLocation['end']>['data'] = { turn: turn.number, reason: turn.failure ?? reason, timing }
+    this.append('turn/end', data)
     this.numbers.set(turn.id, turn.number)
     this.noteAuthor(turn.id, undefined)
     this.closedTurn = turn.id

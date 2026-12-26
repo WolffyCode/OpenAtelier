@@ -23,6 +23,8 @@ import { hasArrived } from './moves.ts'
 import type { PaseoQueue, QueueState } from './queue.ts'
 import type { PaseoLaunches } from './launches.ts'
 import type { PaseoOptions } from './options.ts'
+import { marked } from './marks.ts'
+import type { TurnTimes } from './rows.ts'
 import { foreignAgent, requireOwnAgent, stoppedTurn, stoppedTurns } from './sessions.ts'
 import { cursorOf, publicRow, publicRows, TimelineRows } from './rows.ts'
 import { movesOf, supplierIdOf } from './standing.ts'
@@ -62,6 +64,22 @@ export interface TimelineParts {
 
 /** Between looks at an agent that is moving. */
 const arrivalPollMs = 50
+
+const timingPrefix = 'oa.turnTime.'
+
+/** Timeline pages carry row timestamps, but omit the turn lifecycle events. */
+function turnTimes(agent: AgentSnapshot | null): Map<string, TurnTimes> {
+  const times = new Map<string, TurnTimes>()
+  for (const [key, value] of Object.entries(agent?.metadata ?? {})) {
+    if (!key.startsWith(timingPrefix) || !value || typeof value !== 'object' || Array.isArray(value)) continue
+    const { startedAt, endedAt } = value
+    if (typeof endedAt !== 'number' || !Number.isFinite(endedAt)) continue
+    times.set(key.slice(timingPrefix.length), {
+      endedAt, ...typeof startedAt === 'number' && Number.isFinite(startedAt) ? { startedAt } : {},
+    })
+  }
+  return times
+}
 
 const turnEnds = new Set(['turn_completed', 'turn_failed', 'turn_canceled'])
 
@@ -115,6 +133,7 @@ function usageOf(usage: AgentSnapshot['lastUsage']): Usage | undefined {
 interface OpenView {
   readonly agentId: string
   readonly rows: TimelineRows
+  readonly active: SessionState['turn']
   readonly pending: Map<string, PermissionRequest>
   /** The agent's modes when it was read. */
   readonly modes: AgentSnapshot['availableModes']
@@ -177,7 +196,7 @@ export class PaseoTimeline {
     const notes = this.parts.notes.of(native.id, page.agent)
     // A page may begin inside a reply that goes on past a command not shown (`passOver`).
     const entries = page.entries.filter(({ seqStart }) => seqStart < anchor)
-    const rows = new TimelineRows(page.epoch, entries, anchor - 1, undefined, stoppedTurns(page.agent), notes)
+    const rows = new TimelineRows(page.epoch, entries, anchor - 1, undefined, stoppedTurns(page.agent), notes, turnTimes(page.agent))
     rows.serverId = page.serverId
     rows.isOwnAccount = page.agent === null || hasOwnSignIn(this.agent, supplierIdOf(page.agent))
     rows.moves = page.agent === null ? new Map() : movesOf(this.agent, page.agent)
@@ -314,7 +333,8 @@ export class PaseoTimeline {
         }
         const notes = this.parts.notes.of(agentId, agent)
         const endSeq = page.endCursor?.seq ?? -1
-        const rows = new TimelineRows(page.epoch, page.entries, endSeq, agent.activeTurn?.turnId, stoppedTurns(agent), notes)
+        const rows = new TimelineRows(page.epoch, page.entries, endSeq, agent.activeTurn?.turnId,
+          stoppedTurns(agent), notes, turnTimes(agent))
         rows.serverId = lease.serverId
         rows.isOwnAccount = hasOwnSignIn(this.agent, supplierIdOf(agent))
         rows.moves = movesOf(this.agent, agent)
@@ -336,7 +356,8 @@ export class PaseoTimeline {
         }))
         this.askCommands(guard, agent, { changes, started, scope })
         const view = {
-          agentId, rows, pending, modes: agent.availableModes, settings, reading, hint, started, waiting, readQueue: queue.read,
+          agentId, rows, active: activeTurn(agent), pending, modes: agent.availableModes, settings, reading, hint,
+          started, waiting, readQueue: queue.read,
         }
         yield* this.apply(changes, view, guard, scope)
       }
@@ -431,16 +452,21 @@ export class PaseoTimeline {
     }
   }
 
-  /** The history does not say that a turn was stopped, whoever stopped it, so a later reader is told by a mark.
+  /** Keep lifecycle facts omitted by the daemon’s projected history.
    * @param guard The reader's connection.
    * @param agentId Followed agent.
-   * @param turnId Turn that was stopped.
+   * @param turnId Turn that ended.
+   * @param times Observed boundaries.
+   * @param stopped Whether the user stopped it.
    */
-  private async keepEnd(guard: Guard<Client>, agentId: string, turnId: string): Promise<void> {
+  private async keepEnd(guard: Guard<Client>, agentId: string, turnId: string, times: TurnTimes, stopped: boolean): Promise<void> {
     try {
       const { metadata } = (await guard.run(client => client.fetchAgent(agentId))).take()?.agent ?? {}
-      const marking = guard.write(client => client.setAgentMetadata(agentId, stoppedTurn(metadata, turnId)))
-      await marking
+      const changes = {
+        ...marked(metadata, timingPrefix, turnId, { ...times }),
+        ...stopped ? stoppedTurn(metadata, turnId) : {},
+      }
+      await guard.write(client => client.setAgentMetadata(agentId, changes))
     } catch (error) {
       this.parts.report(error)
     }
@@ -451,6 +477,7 @@ export class PaseoTimeline {
     changes: UpdateBuffer<Change>, view: OpenView, guard: Guard<Client>, scope: AbortSignal,
   ): AsyncGenerator<Offer<ConversationFrame>> {
     const { agentId, rows, pending, reading, hint, started } = view
+    let active = view.active
     let shown = JSON.stringify(view.settings)
     let { modes, waiting } = view
     const state = (value: SessionState) => offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'state', state: value }))
@@ -586,25 +613,29 @@ export class PaseoTimeline {
         continue
       }
       if (event.type === 'turn_started' && event.turnId !== undefined) {
-        const turn = { id: brandString<TurnId>(event.turnId), startedAt: Date.parse(change.payload.timestamp) }
-        yield state({ turn })
+        const startedAt = Date.parse(change.payload.timestamp)
+        active = { id: brandString<TurnId>(event.turnId), ...Number.isFinite(startedAt) ? { startedAt } : {} }
+        yield state({ turn: active })
       }
-      if (event.type === 'turn_completed') {
-        const end = rows.complete(event.turnId, event.metrics)
-        if (end) {
-          yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row: end }))
+      if (event.type === 'turn_completed' || event.type === 'turn_canceled' || event.type === 'turn_failed') {
+        const id = event.turnId ?? active?.id ?? rows.held().at(-1)?.turnId
+        const endedAt = Date.parse(change.payload.timestamp)
+        const stopped = event.type === 'turn_canceled'
+        if (id !== undefined && Number.isFinite(endedAt)) {
+          const times = { endedAt, ...active?.id === id && active.startedAt !== undefined ? { startedAt: active.startedAt } : {} }
+          rows.times.set(id, times)
+          void this.keepEnd(guard, agentId, id, times, stopped)
         }
-      }
-      if (turnEnds.has(event.type)) {
-        const stop = event.type === 'turn_canceled' ? rows.stop(event.turnId) : undefined
-        if (stop) {
-          void this.keepEnd(guard, agentId, stop.turn)
-          const unfinished = rows.held().filter(({ item, turnId }) => turnId === stop.turn && item.type === 'compaction')
+        const metrics = event.type === 'turn_completed' ? event.metrics : []
+        const end = stopped ? rows.stop(id) : rows.complete(id, metrics)
+        if (end && stopped) {
+          const unfinished = rows.held().filter(({ item, turnId }) => turnId === end.turn && item.type === 'compaction')
           for (const row of unfinished.map(held => publicRow(this.agent, rows, held)).filter(shown => shown !== undefined)) {
             yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row }))
           }
-          yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row: stop }))
         }
+        if (end) yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row: end }))
+        active = null
         yield state({ turn: null })
       }
     }

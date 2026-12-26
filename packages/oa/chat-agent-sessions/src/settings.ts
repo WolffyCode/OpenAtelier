@@ -7,4 +7,6 @@ export const SETTINGS_NAMESPACE = 'oa-chat-agent-sessions'
 export interface ConversationPreferences {
   /** A message sent into a turn takes its place. It says so of those that DSH's own preference has steer the turn. */
   readonly interrupts: boolean
+  /** Show each new reasoning block open until the reader closes it. */
+  readonly autoExpandReasoning?: boolean
 }

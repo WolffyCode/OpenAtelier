@@ -7,11 +7,14 @@ import z from '@deepseek-ai/schemastery'
 export interface Config {
   /** See `ConversationPreferences.interrupts`. */
   interrupts: Volatile<boolean>
+  /** See `ConversationPreferences.autoExpandReasoning`. */
+  autoExpandReasoning: Volatile<boolean>
 }
 
 /** Live preferences, projected to the browser. */
 export const Config = z.object({
   interrupts: z.boolean().default(false).volatile(),
+  autoExpandReasoning: z.boolean().default(false).volatile(),
 })
 
 /**

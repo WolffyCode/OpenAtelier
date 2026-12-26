@@ -41,6 +41,8 @@ kind: "package-reference"
 
 第一条消息要等 agent 启动，得好几秒。草稿里马上显示这条消息和“工作中”，输入框同时变空（`AgentDrafts.start`，用 `SubmissionHandle.show`）。新对话先收到这条消息，再顶替草稿的页签，所以消息一直都在。agent 起不来时，消息从对话里撤下，文字和附件回到输入框，那里写明原因，用户关掉才消失。
 
+轮次耗时和页脚时钟只用实际记录的起止时间。对话设置可让新思考块自动展开，每块在继续输出时保留读者手动选择的开合状态。
+
 `RowTranscript`（`transcript/transcript.ts`）把行读成 DSH 会话事件。DSH 只往日志后面追加，而一行可以原地变化，所以后续事件说不清的变化会重开窗口，编号接着被替换的窗口往下排。有内容的窗口从很大的编号开始，给之后加载的更早轮次留出位置。
 
 输入框上方的一排胶囊（`dock/PillDock.tsx`）显示对话的目标、子 agent、后台命令和待办，不管由哪个 agent 来跑。这些从目录里那个会话的状态取（`dock/agent-pills.ts`），待办用 DSH 的 `todos` 投影。改目标用 agent 自己的命令，当作用户的消息发出去；编辑回到输入框里。有请求等用户处理时不能暂停、恢复、清除：Paseo 会让 Claude 把插话当成拒绝那个请求。没有暂停的 agent 正在跑时也不能清除，它可能只把命令当成一句话。创建子 agent 的那一步（`tasks/TaskCall.tsx`）就是 DSH 的 `ToolRow`，点它打开子 agent 的对话，那里由 `tasks/TaskBar.tsx` 占输入框的位置，`tasks/TaskBrief.tsx` 在它收到的每件事上面写明是主对话交给它的；DSH 自己的子 agent 收到的事不是用户消息，由 `tasks/TaskTrigger.tsx` 画，别的起因照旧交给 DSH。`mark.tsx` 提供所用 agent 的标，DSH 把它画在正在跑的那一行和这些步骤上。

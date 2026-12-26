@@ -429,6 +429,12 @@ function usageIn(metrics: readonly AgentMetric[]): TurnUsage | undefined {
   return { input, output, ...(model === undefined ? {} : { model }), ...(cacheHit === undefined ? {} : { cacheHit }) }
 }
 
+/** Only observed turn boundaries, in epoch milliseconds. */
+export interface TurnTimes {
+  readonly startedAt?: number
+  readonly endedAt: number
+}
+
 /**
  * The rows one reader holds, folded from source events the way the daemon folds its projected pages
  * (paseo 0.22.4 server/agent/timeline-projection), so a live chunk lands in
@@ -438,6 +444,8 @@ export class TimelineRows {
   private rows: HeldRow[]
   private readonly calls = new Map<string, HeldRow>()
   private readonly stopped: Set<string>
+  /** Actual turn boundaries, independent of the rows the daemon merged. */
+  readonly times: Map<string, TurnTimes>
   /** Turns that ran to their end. */
   private readonly completed = new Set<string>()
   /** What turns used, by turn. */
@@ -464,10 +472,12 @@ export class TimelineRows {
    * @param endSeq Last source event the page covers.
    * @param runningTurn The turn whose text rows may still grow.
    * @param stopped Turns the user stopped.
+   * @param times Recorded boundaries for earlier turns.
    * @param notes What is known of calls besides their rows.
    */
   constructor(readonly epoch: string, entries: readonly TimelineEntry[], public endSeq: number, runningTurn?: string,
-    stopped: readonly string[] = [], notes: ReadonlyMap<string, CallNote> = new Map()) {
+    stopped: readonly string[] = [], notes: ReadonlyMap<string, CallNote> = new Map(), times: Map<string, TurnTimes> = new Map()) {
+    this.times = times
     this.stopped = new Set(stopped)
     this.notes = new Map(notes)
     this.rows = []
@@ -623,6 +633,13 @@ export class TimelineRows {
     return this.end(id)
   }
 
+  /** @param turnId The turn a row belongs to.
+   * @returns Whether the user stopped this turn.
+   */
+  wasStopped(turnId: string): boolean {
+    return this.stopped.has(turnId)
+  }
+
   /** @param turnId A turn that got another row.
    * @returns The turn's end where it stands now, when there is one to tell.
    */
@@ -654,9 +671,9 @@ export class TimelineRows {
     return found.filter(row => row !== undefined)
   }
 
-  /** @returns The end of every turn held that was stopped or tells what it used or ran on, right after the turn's last row. */
+  /** @returns Recorded stops, timing and metrics after each turn's last row. */
   ends(): Row[] {
-    return [...new Set([...this.stopped, ...this.usages.keys(), ...this.models.keys()])].flatMap((turnId) => {
+    return [...new Set([...this.stopped, ...this.usages.keys(), ...this.models.keys(), ...this.times.keys()])].flatMap((turnId) => {
       const usage = this.usages.get(turnId)
       const modelId = this.models.get(turnId)
       const reason = this.stopped.has(turnId) ? 'cancelled' : 'end_turn'
@@ -664,6 +681,7 @@ export class TimelineRows {
       if (!last) return []
       return [{
         id: brandString<ItemId>(`${this.epoch}:${turnId}:end`), turn: brandString<TurnId>(turnId), order: last.anchor + turnEndOffset,
+        ...this.times.get(turnId),
         item: { kind: 'turn-end', reason, ...(usage ? { usage } : {}), ...(modelId === undefined ? {} : { modelId }) },
       }]
     })
@@ -776,19 +794,21 @@ export class TimelineRows {
  */
 export function publicRow(agent: PaseoAgent, rows: TimelineRows, row: HeldRow): Row | undefined {
   const id = `${rows.epoch}:${String(row.anchor)}`
-  const isStopped = rows.end(row.turnId) !== undefined
+  const isStopped = rows.wasStopped(row.turnId)
   const item = conversationItem(row.item, id, {
     ...agent, serverId: rows.serverId, isOwnAccount: rows.isOwnAccount, isTurnless: row.isTurnless, isSteered: row.isSteered, isStopped,
     notes: rows.notes, moves: rows.moves, tasks: rows.started,
   })
-  return item && {
-    id: brandString<ItemId>(id), turn: brandString<TurnId>(row.turnId), order: row.anchor,
+  if (item === undefined) return undefined
+  const times = item.kind === 'error' ? rows.times.get(row.turnId) : row
+  return {
+    id: brandString<ItemId>(id), turn: brandString<TurnId>(row.turnId), order: row.anchor, item,
+    ...times?.startedAt === undefined ? {} : { startedAt: times.startedAt },
+    ...times?.endedAt === undefined ? {} : { endedAt: times.endedAt },
     ...(row.item.type === 'assistant_message' || row.item.type === 'user_message'
       ? { position: { epoch: rows.epoch, seq: row.seqEnd, anchorSeq: row.anchor },
         ...row.item.messageId && { nativeMessageId: row.item.messageId } }
       : {}),
-    ...(row.startedAt === undefined ? {} : { startedAt: row.startedAt }),
-    ...(row.endedAt === undefined ? {} : { endedAt: row.endedAt }), item,
   }
 }
 
