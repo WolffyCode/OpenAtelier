@@ -1,5 +1,5 @@
 /** How a tool row of the public protocol reads as a DSH tool call, so the installed tool views draw it. */
-import type { Detail, FileChange, PublicUpdate, TaskId, ToolOutput } from '@openatelier/agent-contracts/public'
+import type { Asked, Detail, FileChange, PublicUpdate, TaskId, ToolOutput } from '@openatelier/agent-contracts/public'
 
 /** Name of the call that started a subagent; DSH counts tools whose name begins like this as subagents. */
 export const TASK_CALL = 'subagent_task'
@@ -9,6 +9,9 @@ export const TODO_CALL = 'todo_write'
 
 /** Name of the call that handed in a plan. */
 export const PLAN_CALL = 'oa_submitted_plan'
+
+/** DSH's call that asks the user; its view says whether it waits, was answered or left open, and opens to the answers. */
+const QUESTION_CALL = 'ask_user_question'
 
 /** A tool row of a conversation. */
 export type ToolRow = Extract<PublicUpdate, { toolCallId: string }>
@@ -117,7 +120,7 @@ function changeHead(changes: readonly FileChange[]): CallHead {
   return { name: 'edit', args: { file_path: paths, old_string: only.before, new_string: only.after ?? '' }, meta }
 }
 
-function headOf(tool: string, detail: Detail, taskId?: TaskId): CallHead {
+function headOf(tool: string, detail: Detail | Asked, taskId?: TaskId): CallHead {
   switch (detail.kind) {
     case 'exec': {
       const { command, cwd } = detail
@@ -149,6 +152,11 @@ function headOf(tool: string, detail: Detail, taskId?: TaskId): CallHead {
       return { name: detail.server === undefined ? detail.tool : `${detail.server} · ${detail.tool}`, args: inputOf(detail.input), meta: {} }
     case 'other':
       return { name: tool, args: { description: detail.description }, meta: {} }
+    case 'question':
+      return {
+        name: QUESTION_CALL, meta: {},
+        args: { questions: detail.questions.map(({ text }, index) => ({ id: String(index), question: text })) },
+      }
   }
 }
 
@@ -204,6 +212,15 @@ function settledCall(update: ToolRow, head: CallHead, words: ToolWords): Settled
   return { ...head, text, meta: { sources, truncated: output.truncated, ...output.text === '' ? {} : { answer: output.text } } }
 }
 
+/** How a question ended, as DSH's own tool records it. */
+function askedResult({ questions }: Asked, { status, outcome, error }: ToolRow, words: ToolWords): NonNullable<TranslatedCall['result']> {
+  if (outcome === 'cancelled') return { text: words.stopped, isError: true, meta: {}, error: { name: 'Interrupted', code: 'ASK_ABORTED' } }
+  if (outcome === 'denied') return { text: '', isError: true, meta: {}, error: { name: 'UserQuestionError', code: 'ASK_CANCELLED' } }
+  if (status === 'failed') return { text: error ?? '', isError: true, meta: {} }
+  const answers = questions.map((question, index) => ({ id: String(index), selected: question.answers }))
+  return { text: JSON.stringify({ answers }), isError: false, meta: {} }
+}
+
 /**
  * Read a tool row as a DSH call.
  * @param update - the row as it stands now.
@@ -222,6 +239,7 @@ export function translateTool(update: ToolRow, words: ToolWords): TranslatedCall
     return { name: TASK_CALL, args, result: { text: resultText(update, words), isError: update.status === 'failed', meta: {} } }
   }
   if (!SETTLED.has(update.status)) return { name: head.name, args: head.args }
+  if (detail.kind === 'question') return { name: head.name, args: head.args, result: askedResult(detail, update, words) }
   // A command that ran and failed is a result, not a failure to run it; its exit code says so.
   const hasRun = update.detail.kind === 'exec' && update.output?.exitCode !== undefined
   const isError = update.status === 'failed' && !hasRun

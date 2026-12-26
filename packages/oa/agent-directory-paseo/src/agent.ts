@@ -3,11 +3,11 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { CallBatch, ProviderKey } from '@openatelier/agent-contracts/host'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type {
-  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, Detail, ImportableSession,
+  AgentEntry, AgentId, AgentInputs, Asked, Command, ConfigOption, Detail, ImportableSession,
   KeyRisk, ModeEntry, ModelEntry, Pending, Question,
   SupplierId, TurnFailureCode, Unshown,
 } from '@openatelier/agent-contracts/public'
-import type { AgentSnapshot } from './client.ts'
+import type { AgentSnapshot, TimelineEntry } from './client.ts'
 
 /** Why a turn failed, as the daemon tells it. */
 export interface TurnFailure {
@@ -20,6 +20,9 @@ export interface TurnFailure {
 
 /** A request of the agent that waits for the user, as the daemon keeps it. */
 export type PermissionRequest = AgentSnapshot['pendingPermissions'][number]
+
+/** A tool call as the daemon's history keeps it. */
+export type RecordedCall = Pick<Extract<TimelineEntry['item'], { type: 'tool_call' }>, 'name' | 'mcp' | 'detail' | 'metadata'>
 
 /** A question and the user's answer to it: the labels chosen, then any text of the user's own. */
 export interface QuestionAnswer { readonly question: Question; readonly values: readonly string[] }
@@ -248,6 +251,8 @@ export interface PaseoAgent {
   searchScopeIn(request: PermissionRequest): SearchScope | undefined
   /** @returns The questions of a request, or undefined when any of them cannot be shown faithfully. */
   questionsIn(request: PermissionRequest): Question[] | undefined
+  /** @returns What a call of the history asked the user and what was answered, or undefined for a call that asks nothing. */
+  askedIn(call: RecordedCall): Asked['questions'] | undefined
   /** @returns The changed tool input through which the agent reads the answers. */
   answerInput(answers: readonly QuestionAnswer[]): Record<string, unknown>
   /** @returns Settings files the agent leaves out without saying so, for a directory or for the user alone. */

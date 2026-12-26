@@ -1,6 +1,6 @@
 /** Claude Code's requests, where its own tool input says more than the daemon's detail, and its answers. */
-import type { Detail, Question, Unshown } from '@openatelier/agent-contracts/public'
-import type { PermissionRequest, QuestionAnswer, RequestedCommand, SearchScope, Widening } from '@openatelier/agent-directory-paseo'
+import type { Asked, Detail, Question, Unshown } from '@openatelier/agent-contracts/public'
+import type { PermissionRequest, QuestionAnswer, RecordedCall, RequestedCommand, SearchScope, Widening } from '@openatelier/agent-directory-paseo'
 import { choiceOf, fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
 
 /** Settings that make a call go further than Paseo's tool detail shows, each with the tool whose documentation says what
@@ -172,6 +172,39 @@ export function questionsIn(request: PermissionRequest): Question[] | undefined 
     })
   }
   return questions.length === 0 ? undefined : questions
+}
+
+const questionTool = 'AskUserQuestion'
+
+/** Paseo 0.22.4 gives the input of a question that waits or was left open, and of an answered one only a text: each question,
+ * its answer on the next line, and an empty line before the next question (claude/tool-call-detail-parser
+ * deriveClaudeQuestionDetail). An answer of several paragraphs goes on after an empty line.
+ * @param call A call of the history.
+ * @returns What it asked and what was answered.
+ */
+export function askedIn({ name, mcp, detail }: RecordedCall): Asked['questions'] | undefined {
+  if (name !== questionTool || mcp) {
+    return undefined
+  }
+  if (detail.type === 'unknown') {
+    const texts = listOf(fieldsOf(detail.input).questions).map(question => textOf(fieldsOf(question).question))
+    const known = texts.filter(text => text !== undefined)
+    return known.length === 0 ? undefined : known.map(text => ({ text, answers: [] }))
+  }
+  if (detail.type !== 'plain_text' || detail.text === undefined) {
+    return undefined
+  }
+  const asked: { text: string; answers: [string] }[] = []
+  for (const paragraph of detail.text.split('\n\n')) {
+    const [text = '', ...answer] = paragraph.split('\n')
+    const last = asked.at(-1)
+    if (last && answer.length === 0) {
+      last.answers[0] += `\n\n${text}`
+    } else {
+      asked.push({ text, answers: [answer.join('\n')] })
+    }
+  }
+  return asked
 }
 
 /** Like Claude Code's own form, one text per question: the options chosen, then the free text.

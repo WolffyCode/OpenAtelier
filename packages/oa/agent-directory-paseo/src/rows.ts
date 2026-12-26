@@ -28,7 +28,7 @@ const toolStatuses: Record<ToolCall['status'], ToolUpdate['status']> = {
 }
 
 /** What a row alone does not say. */
-export interface RowContext extends Pick<PaseoAgent, 'namesCommandDirectory' | 'turnFailureCode'> {
+export interface RowContext extends Pick<PaseoAgent, 'askedIn' | 'namesCommandDirectory' | 'turnFailureCode'> {
   /** Whether the Session runs on the agent's own account. */
   readonly isOwnAccount: boolean
   /** Whether the daemon recorded no turn for the row. */
@@ -55,48 +55,27 @@ function compactionStatus(status: 'loading' | 'completed', isStopped: boolean): 
   return isStopped ? 'cancelled' : 'in_progress'
 }
 
-/** What stands for an answer the user typed hidden. */
-const hiddenAnswer = '••••'
-
-/** The daemon writes the answers to an agent's questions into the call's text, the secret ones too.
- * @param call Daemon tool call.
- * @returns Its detail with those answers hidden.
- */
-function withoutSecrets({ detail, metadata }: ToolCall): ToolDetail {
-  if (detail.type !== 'plain_text' || !Array.isArray(metadata?.questions)) {
-    return detail
-  }
-  const questions: readonly { readonly id?: unknown; readonly isSecret?: unknown }[] = metadata.questions
-  const answers = (metadata.answers ?? {}) as Readonly<Record<string, unknown>>
-  let text = detail.text ?? ''
-  for (const { id, isSecret } of questions) {
-    const values = typeof id === 'string' ? answers[id] : undefined
-    if (isSecret === true && Array.isArray(values)) {
-      text = text.replaceAll(`${String(id)}: ${values.join(', ')}`, `${String(id)}: ${hiddenAnswer}`)
-    }
-  }
-  return { ...detail, text }
-}
-
 /** @param call Daemon tool call.
  * @param context What the daemon's detail leaves open.
  * @returns The tool row's update, with the whole output and the outcome where the daemon reports one.
  */
-function toolUpdate(call: ToolCall, { notes, tasks, namesCommandDirectory }: RowContext): ToolUpdate {
+function toolUpdate(call: ToolCall, { askedIn, notes, tasks, namesCommandDirectory }: RowContext): ToolUpdate {
   const note = notes.get(call.callId)
   const taskId = tasks?.get(call.callId)
-  const detail = withoutSecrets(call)
+  const { detail } = call
+  const questions = askedIn(call)
   const directory = detail.type === 'shell' && namesCommandDirectory ? detail.cwd : undefined
-  const output = toolOutput(call.detail, call.status === 'failed', call.error)
+  // The answers are told with the questions, and what the agent got back may hold the ones typed hidden.
+  const output = questions ? undefined : toolOutput(detail, call.status === 'failed', call.error)
   const error = call.status === 'failed' ? errorText(call.error) : undefined
   const openedAgent = openedAgentIn(call)
   return {
     sessionUpdate: 'tool_call',
     toolCallId: call.callId,
     name: call.name,
-    kind: toolKinds[call.detail.type],
+    kind: toolKinds[detail.type],
     status: toolStatuses[call.status],
-    detail: toolDetail(call, detail, { directory, scope: note?.scope }),
+    detail: questions ? { kind: 'question', questions } : toolDetail(call, detail, { directory, scope: note?.scope }),
     ...(output === undefined ? {} : { output }),
     ...(error === undefined ? {} : { error }),
     ...(taskId === undefined ? {} : { taskId }),

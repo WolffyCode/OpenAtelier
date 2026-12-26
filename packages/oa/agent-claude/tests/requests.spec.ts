@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import type { Answer } from '@openatelier/agent-contracts/public'
-import type { PermissionRequest } from '@openatelier/agent-directory-paseo'
+import type { PermissionRequest, RecordedCall } from '@openatelier/agent-directory-paseo'
 import { nativeResponse, pendingOf as pendingWith } from '../../agent-directory-paseo/src/interactions.ts'
 import { usable } from '../../agent-directory-paseo/src/catalog.ts'
 import { commandList } from '../../agent-directory-paseo/src/commands.ts'
@@ -180,6 +180,20 @@ test('questions keep their full text, choices and free-text answer, and answers 
   ] }
   const answers = { 'Which colour?': 'Green', 'Which sizes?': 'M, S, XL' }
   assert.deepEqual(nativeResponse(claude, question(asked), modes, answer).response, { behavior: 'allow', updatedInput: { answers } })
+})
+
+test('the row of a question tells what was asked and answered, and a tool that only has its name is none', () => {
+  const recorded = (detail: RecordedCall['detail'], more: Partial<RecordedCall> = {}) => claude.askedIn({ name: 'AskUserQuestion', detail, ...more })
+  const waiting = { type: 'unknown', input: { questions: asked }, output: null } as const
+  assert.deepEqual(recorded(waiting), [{ text: 'Which colour?', answers: [] }, { text: 'Which sizes?', answers: [] }])
+  const text = 'Which colour?\nRed\n\nWhich sizes?\nM, S\nor so\n\nSee above'
+  assert.deepEqual(recorded({ type: 'plain_text', label: 'Which colour?', text }), [
+    { text: 'Which colour?', answers: ['Red'] }, { text: 'Which sizes?', answers: ['M, S\nor so\n\nSee above'] },
+  ])
+  assert.equal(recorded(waiting, { mcp: { server: 'own', tool: 'AskUserQuestion' } }), undefined)
+  assert.equal(recorded(waiting, { name: 'Ask' }), undefined)
+  assert.equal(recorded({ type: 'unknown', input: { questions: 'none' }, output: null }), undefined)
+  assert.equal(recorded({ type: 'plain_text', label: 'x' }), undefined)
 })
 
 test('questions that cannot be shown faithfully fall back to a request that can only be refused', () => {

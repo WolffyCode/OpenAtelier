@@ -592,6 +592,15 @@ export type Detail =
   | { kind: 'call'; tool: string; server?: string; input: string }
   | { kind: 'other'; description: string }
 
+/**
+ * What an agent asked the user, as the row of its call tells it afterwards; the request itself is a `question`. `answers` are
+ * what the user chose and wrote, none for a question left open, and dots for one typed hidden.
+ */
+export interface Asked {
+  readonly kind: 'question'
+  readonly questions: readonly { readonly text: string; readonly answers: readonly string[] }[]
+}
+
 /** What a tool call gave back. */
 export interface ToolOutput {
   readonly text: string
@@ -742,7 +751,7 @@ export type PublicUpdate =
     name: string
     kind: ACP.ToolKind
     status: ACP.ToolCallStatus
-    detail: Detail
+    detail: Detail | Asked
     output?: ToolOutput
     /** Why the call failed. */
     error?: string

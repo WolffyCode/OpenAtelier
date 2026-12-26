@@ -374,14 +374,20 @@ export class Conversation {
       await this.write(`${id}-after`, 'agent_message_chunk', `Noted: ${title}, ${reason}.`)
     },
     question: async (id) => {
+      const call = { sessionUpdate: 'tool_call', toolCallId: `${id}-call`, name: 'AskUserQuestion', kind: 'other' }
+      const asked = answers => ({ kind: 'question', questions: [{ text: 'Pick a color', answers }] })
+      this.put(`${id}-tool`, { kind: 'update', update: { ...call, detail: asked([]), status: 'in_progress' } })
       const answer = await this.ask({
-        kind: 'question', requestId: `${id}-request`,
+        kind: 'question', requestId: `${id}-request`, toolCallId: call.toolCallId,
         questions: [{
           id: 'color', header: 'Color', text: 'Pick a color', multiple: false, allowText: true, secret: false, required: true,
           choices: [{ id: 'b', label: 'Blue', description: '' }, { id: 'g', label: 'Green', description: 'Like grass' }],
         }],
       })
-      const text = answer.kind === 'dismiss' ? 'You left it open.' : `You picked ${answer.answers[0].choiceIds.join()}.`
+      const isLeft = answer.kind === 'dismiss'
+      const ending = isLeft ? { status: 'failed', outcome: 'denied', error: 'left open' } : { status: 'completed' }
+      this.put(`${id}-tool`, { kind: 'update', update: { ...call, detail: asked(isLeft ? [] : ['Green']), ...ending } })
+      const text = isLeft ? 'You left it open.' : `You picked ${answer.answers[0].choiceIds.join()}.`
       await this.write(`${id}-after`, 'agent_message_chunk', text)
     },
     overwrite: async (id) => {

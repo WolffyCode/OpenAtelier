@@ -214,3 +214,19 @@ test('an MCP tool is approved from then on as far as Codex offers it, although i
   assert.deepEqual(lasting(form({ ...asCall, actions: both.slice(0, 1) })).map(({ optionId }) => optionId), ['mcp_persist_session'])
   assert.deepEqual(lasting(form(asCall)), [])
 })
+
+test('the row of a question tells what was asked and answered, never an answer typed hidden, and a tool that only has its name is none', () => {
+  const questions = [
+    { id: 'colour', header: 'Colour', question: 'Which colour?', options: [{ label: 'Red' }] },
+    { id: 'token', header: 'Token', question: 'Your token?', options: [], isSecret: true },
+  ]
+  const detail = { type: 'plain_text', text: 'Colour: Which colour?\n\nAnswers:\n\ncolour: Red\ntoken: s3cret' } as const
+  const recorded = (more: object) => agent.askedIn({ name: 'request_user_input', detail, ...more })
+  assert.deepEqual(recorded({ metadata: { questions } }), [{ text: 'Which colour?', answers: [] }, { text: 'Your token?', answers: [] }])
+  assert.deepEqual(recorded({ metadata: { questions, answers: { colour: ['Red'], token: ['s3cret'] } } }), [
+    { text: 'Which colour?', answers: ['Red'] }, { text: 'Your token?', answers: ['••••'] },
+  ])
+  assert.equal(recorded({}), undefined)
+  assert.equal(recorded({ metadata: { questions }, mcp: { server: 'own', tool: 'request_user_input' } }), undefined)
+  assert.equal(recorded({ metadata: { questions }, name: 'ask' }), undefined)
+})

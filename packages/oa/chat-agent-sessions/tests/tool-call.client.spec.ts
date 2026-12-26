@@ -82,6 +82,19 @@ it('says in the line of a search where it looked', () => {
   })
 })
 
+it('tells a question as DSH does: it waits, was answered, was left open or was cut short', () => {
+  const detail = { kind: 'question', questions: [{ text: 'Which colour?', answers: ['Red', 'Blue'] }, { text: 'Your key?', answers: [] }] } as const
+  const args = { questions: [{ id: '0', question: 'Which colour?' }, { id: '1', question: 'Your key?' }] }
+  const ask = (more: Partial<ToolRow>) => call({ kind: 'other', description: '' }, { name: 'AskUserQuestion', detail, ...more })
+  expect(ask({ status: 'in_progress' })).toEqual({ name: 'ask_user_question', args })
+  const answered = ask({})
+  expect(answered).toMatchObject({ name: 'ask_user_question', args, result: { isError: false } })
+  expect(JSON.parse(answered.result?.text ?? '')).toEqual({ answers: [{ id: '0', selected: ['Red', 'Blue'] }, { id: '1', selected: [] }] })
+  expect(ask({ status: 'failed', outcome: 'denied', error: 'x' }).result?.error?.code).toBe('ASK_CANCELLED')
+  expect(ask({ status: 'failed', outcome: 'cancelled' }).result?.error?.code).toBe('ASK_ABORTED')
+  expect(ask({ status: 'failed', error: 'No room' }).result).toEqual({ text: 'No room', isError: true, meta: {} })
+})
+
 it('lists the pages a web search found', () => {
   const links = [{ type: 'resource_link' as const, uri: 'https://example.com', name: 'Example' }]
   expect(call({ kind: 'search', where: 'web', query: 'x' }, { output: { text: '', truncated: false, links } }).result?.meta)

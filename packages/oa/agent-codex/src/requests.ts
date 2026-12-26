@@ -1,7 +1,7 @@
 /** Codex's requests, where the daemon's detail shows less than the call does, and its questions and answers. */
 import { userInfo } from 'node:os'
-import type { Detail, FileChange, Question, Unshown } from '@openatelier/agent-contracts/public'
-import { emptyFilesIn, type PermissionRequest, type QuestionAnswer, type RequestedCommand, type Widening } from '@openatelier/agent-directory-paseo'
+import type { Asked, Detail, FileChange, Question, Unshown } from '@openatelier/agent-contracts/public'
+import { emptyFilesIn, type PermissionRequest, type QuestionAnswer, type RecordedCall, type RequestedCommand, type Widening } from '@openatelier/agent-directory-paseo'
 import { choiceOf, type Fields, fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
 
 /** Names the daemon gives Codex's approvals (paseo 0.22.4 codex-app-server-agent handleCommandApprovalRequest,
@@ -191,6 +191,26 @@ export function questionsIn(request: PermissionRequest): Question[] | undefined 
     questions.push({ id, header, text, choices, multiple: false, allowText, secret: asked.isSecret === true, required: true })
   }
   return questions.length === 0 ? undefined : questions
+}
+
+const questionTool = 'request_user_input'
+/** What stands for an answer the user typed hidden. */
+const hiddenAnswer = '••••'
+
+/** @param call A call of the history. The daemon keeps the questions and answers beside its text (paseo 0.22.4
+ * codex-app-server-agent mapCodexQuestionRequestToToolCall), which has the answers typed hidden as well.
+ * @returns What it asked and what was answered.
+ */
+export function askedIn({ name, mcp, metadata }: RecordedCall): Asked['questions'] | undefined {
+  const questions = listOf(metadata?.questions).map(fieldsOf)
+  if (name !== questionTool || mcp || questions.length === 0) {
+    return undefined
+  }
+  const answers = fieldsOf(metadata?.answers)
+  return questions.map(({ id, header, question, isSecret }) => {
+    const given = typeof id === 'string' ? listOf(answers[id]).filter(answer => typeof answer === 'string') : []
+    return { text: textOf(question) ?? textOf(header) ?? '', answers: isSecret === true ? given.map(() => hiddenAnswer) : given }
+  })
 }
 
 /** @param answers The user's answers, one value each.

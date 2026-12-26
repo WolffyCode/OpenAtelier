@@ -768,16 +768,19 @@ test('opening a Session on a command of its connection does not start it for its
   await frames.return?.(undefined)
 })
 
-test('a message that joins a running turn says so, and an answer typed hidden is never shown', () => {
+test('a message that joins a running turn says so', () => {
   const rows = new TimelineRows('e', [entry(1, said('go', 'm1')), entry(2, reply('on it', 'a1')), entry(3, said('also this', 'm2'))], 3)
   assert.deepEqual(rows.held().map(({ isSteered }) => isSteered), [false, false, true])
-  const answered = {
-    ...tool('completed', { type: 'plain_text', text: 'token: s3cret\nname: Ada' }),
-    metadata: { questions: [{ id: 'token', isSecret: true }, { id: 'name', isSecret: false }], answers: { token: ['s3cret'], name: ['Ada'] } },
-  } as Item
-  const shown = conversationItem(answered, 'e:1')
-  assert.ok(!JSON.stringify(shown).includes('s3cret'))
-  assert.ok(JSON.stringify(shown).includes('name: Ada'))
+})
+
+test('a call that asks the user tells the questions and answers alone, not what the agent sent or got back', () => {
+  const raw = { type: 'unknown', input: { questions: ['raw'] }, output: 'raw answer' } as const
+  const asked: Item = { ...tool('completed', raw), name: 'ask', metadata: { questions: ['Which?'], answers: ['Red'] } }
+  assert.deepEqual(conversationItem(asked, 'e:1'), { kind: 'update', update: {
+    sessionUpdate: 'tool_call', toolCallId: 'call-1', name: 'ask', kind: 'other', status: 'completed',
+    detail: { kind: 'question', questions: [{ text: 'Which?', answers: ['Red'] }] },
+  } })
+  assert.ok(JSON.stringify(conversationItem(tool('completed', raw), 'e:1')).includes('raw answer'))
 })
 
 test('what a stopped turn still writes goes before its end, and a mark that cannot be kept is reported', async () => {
