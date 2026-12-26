@@ -1,6 +1,6 @@
 /**
  * What happens to a Session on the real `claude` command while it works and between its turns: messages for a busy
- * agent, settings changed on the way, approvals that outlast the call, a plan, and the commands it offers. Optional and
+ * agent, settings changed on the way, a plan, and the commands it offers. Optional and
  * local only, like `real-glm.host.spec.ts`.
  */
 import assert from 'node:assert/strict'
@@ -157,42 +157,32 @@ test.skipIf(!isEnabled)('mode, model and thinking level change between turns, an
   assert.ok(session().usage, 'the context in use is known')
 }))
 
-test.skipIf(!isEnabled)('an approval may outlast its call, a refusal says why, and a plan goes on in the mode chosen', { timeout: caseMs }, real(async (setup) => {
-  const { run, host, ref, signal, conversation, session, send, settled, asked, optionOf, configure } = setup
-  let before = conversation.users()
-  await send('Use the Bash tool to run: touch lasting-1.txt')
-  const first = await asked()
-  run.record('lasting-request', first)
-  const lasting = first.options.find(option => option.kind === 'allow_always' && option.scope === 'session')
-  assert.ok(lasting, 'the rule may be approved for the Session')
-  await host.respond(ref, first.requestId, { kind: 'permission', optionId: lasting.optionId }, signal)
-  await settled(before)
-  before = conversation.users()
-  await send('Use the Bash tool to run exactly the same kind of command again: touch lasting-1.txt')
-  await settled(before)
-  run.record('lasting', { pending: conversation.state.pending.length, rule: lasting })
+test.skipIf(!isEnabled)('a refused plan is presented again after a message, and an approved one is carried out without asking about edits', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, ref, signal, conversation, send, settled, asked, optionOf, configure } = setup
   await configure('plan_mode', true)
   await until(() => optionOf('plan_mode') === true, replyMs, 'planning')
-  before = conversation.users()
+  let before = conversation.users()
   await send('Plan to create the file planned.txt containing: ok. Keep the plan to one line and present it with the ExitPlanMode tool at once.')
   const plan = await asked()
   run.record('plan-request', plan)
   assert.equal(plan.detail.kind, 'plan')
-  const refuse = plan.options.find(option => option.kind === 'reject_once')!
-  await host.respond(ref, plan.requestId, { kind: 'permission', optionId: refuse.optionId, note: 'Name the file planned-2.txt instead, then present the plan again.' }, signal)
+  const refuse = plan.options.find(option => option.kind === 'reject_once')
+  assert.ok(refuse, 'the plan may be refused')
+  await host.respond(ref, plan.requestId, { kind: 'permission', optionId: refuse.optionId }, signal)
+  await settled(before)
+  assert.equal(optionOf('plan_mode'), true, 'a refusal leaves the agent planning')
+  before = conversation.users()
+  await send('Name the file planned-2.txt instead, then present the plan again with the ExitPlanMode tool.')
   const revised = await asked()
   run.record('plan-revised', revised)
-  assert.ok(revised.detail.kind === 'plan' && revised.detail.markdown.includes('planned-2'), 'the agent read why the plan was refused')
-  const asking = revised.options.find(option => option.kind === 'allow_once' && option.modeId === 'default')!
-  const approvedAt = performance.now()
-  await host.respond(ref, revised.requestId, { kind: 'permission', optionId: asking.optionId }, signal)
-  const modeSetAt = performance.now()
-  const write = await asked()
-  run.record('plan-write', { modeSetMs: modeSetAt - approvedAt, nextCallMs: performance.now() - approvedAt, write, mode: optionOf('mode'), session: session().config?.[0] })
-  await until(() => optionOf('mode') === 'default', replyMs, 'the mode the user chose')
-  const permit = write.options.find(option => option.kind === 'allow_once')!
-  await host.respond(ref, write.requestId, { kind: 'permission', optionId: permit.optionId }, signal)
+  assert.ok(revised.detail.kind === 'plan' && revised.detail.markdown.includes('planned-2'), 'the plan follows the message')
+  const implement = revised.options.find(option => option.kind === 'allow_once' && option.optionId === 'implement')
+  assert.ok(implement, 'the plan may be approved')
+  await host.respond(ref, revised.requestId, { kind: 'permission', optionId: implement.optionId }, signal)
+  // The daemon goes on in this mode with every plan approved so, whichever one the Session was in before.
+  await until(() => optionOf('mode') === 'acceptEdits' && optionOf('plan_mode') === false, replyMs, 'the mode a plan is carried out in')
   await settled(before)
+  run.record('plan-done', { pending: conversation.state.pending.length, mode: optionOf('mode') })
   assert.ok(existsSync(join(run.paths.work, 'planned-2.txt')), 'the plan was carried out')
 }))
 

@@ -2,6 +2,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentId, Capability, ConversationFrame, HostId, SessionEntry, WhenBusy } from '@openatelier/agent-contracts/public'
@@ -9,14 +10,12 @@ import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { onTestFinished, vi } from 'vitest'
 import { dictionaries } from '../../src/client/locales.ts'
-import type { Translate } from '../../src/client/errors.ts'
 import { BusyEnter } from '../../src/client/queue/busy-enter.ts'
 
 export const hostId = brandString<HostId>('host')
 export const ref = { hostId, id: brandString<OaSessionId>('019b0000-0000-7000-8000-000000000001') }
 export const sessionId: SessionId = toDshSessionId(ref.id)
-export const translate: Translate = (key, params = {}) =>
-  dictionaries.en[key].replace(/\{(\w+)\}/gu, (_match, name: string) => params[name] ?? '')
+export const translate = makeTranslate(dictionaries.en)
 
 export const succeeded = <T>(value: T) => Promise.resolve({ ok: true as const, value })
 export const refused = (code: string) => Promise.resolve({ ok: false as const, error: { code, message: 'for the log', details: {} } })

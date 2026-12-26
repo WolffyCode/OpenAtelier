@@ -244,7 +244,7 @@ test('every connection is a provider the daemon lists by its name and models, ap
   const relay = connection(key)
   const places = { AGENT_HOME: '/accounts/7' }
   const kept: PaseoSupplier = { ...relay, id: brandString<SupplierId>('kept'), label: 'Kept', places, isUnlisted: true }
-  const launched: PaseoSupplier = { ...kept, id: brandString<SupplierId>('launched'), label: 'Launched', command: ['/bin/launcher'], isUnlisted: false }
+  const launched: PaseoSupplier = { ...relay, id: brandString<SupplierId>('launched'), label: 'Launched', places, command: ['/bin/launcher'] }
   const broken: PaseoSupplier = { ...relay, id: brandString<SupplierId>('broken'), fault: 'no address' }
   const agent: PaseoAgent = { ...scripted, disablesOnlyKnown: true, suppliers: [relay, kept, launched, broken] }
   const providers = ownProvidersOf(agent)
