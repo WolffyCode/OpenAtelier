@@ -307,6 +307,8 @@ test('a finished call says when it ended, and the state names the running turn',
     const baseline = await next(frames)
     assert.deepEqual(baseline.kind === 'baseline' && [baseline.page.state.turn, baseline.page.rows[0]?.order, baseline.page.rows[0]?.startedAt], [expected, 1, recordedAt])
     stream(turnEvent({ type: 'turn_completed', provider: scripted.provider, turnId: 'turn-1' }))
+    const end = await nextShown(frames)
+    assert.deepEqual(end.kind === 'upsert' && [end.row.startedAt, end.row.endedAt], [startedAt === null ? undefined : recordedAt, recordedAt])
     assert.deepEqual(await nextShown(frames).then(frame => frame.kind === 'state' && frame.state), { turn: null })
     stream(turnEvent({ type: 'turn_started', provider: scripted.provider, turnId: 'turn-2' }))
     assert.deepEqual(await nextShown(frames).then(frame => frame.kind === 'state' && frame.state), { turn: { id: 'turn-2', startedAt: recordedAt } })
@@ -612,24 +614,52 @@ test('a failed tool shows its own words, not the envelope they came in', () => {
   assert.equal(shown({ content: [1] }), '{"content":[1]}')
 })
 
+test('a long approval wait counts through completion, failure or cancellation, including after a restart', async () => {
+  for (const event of [
+    { type: 'turn_completed' }, { type: 'turn_failed', error: 'No quota' }, { type: 'turn_canceled', reason: 'Stop' },
+  ] as const) {
+    const live = setup()
+    const frames = live.timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
+    await next(frames)
+    const turn = { provider: scripted.provider, turnId: 'turn-1' }
+    live.stream(turnEvent({ ...turn, type: 'turn_started' }))
+    await next(frames)
+    const endedAt = recordedAt + 3_613_000
+    const ending = turnEvent({ ...turn, ...event })
+    live.stream({ ...ending, payload: { ...ending.payload, timestamp: new Date(endedAt).toISOString() } })
+    const end = await next(frames)
+    assert.equal(end.kind, 'upsert')
+    assert.equal(end.row.startedAt, recordedAt)
+    assert.equal(end.row.endedAt, endedAt)
+    assert.equal((await next(frames)).kind, 'state')
+    await frames.return?.(undefined)
+    const restarted = setup()
+    restarted.state.agents[0]!.metadata = live.state.agents[0]!.metadata
+    const history = restarted.timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
+    const initial = await next(history)
+    assert.deepEqual(initial.kind === 'baseline' && initial.page.rows.at(-1), end.row)
+    await history.return?.(undefined)
+  }
+})
+
 test('a stopped turn ends with a row before the turn is over, and later readers find it in the same place', async () => {
   const { timeline, stream, state, calls } = setup()
   const reader = new AbortController()
   const frames = timeline.follow(native, undefined, reader.signal)[Symbol.asyncIterator]()
   await next(frames)
-  const end = { id: 'e:turn-1:end', turn: 'turn-1', order: 2.5, item: { kind: 'turn-end', reason: 'cancelled' } }
+  const end = { id: 'e:turn-1:end', turn: 'turn-1', order: 2.5, endedAt: recordedAt, item: { kind: 'turn-end', reason: 'cancelled' } }
   stream(turnEvent({ type: 'turn_canceled', provider: scripted.provider, reason: 'interrupted' }))
   assert.deepEqual(await next(frames), { cursor: '1:e:2', kind: 'upsert', row: end })
   assert.deepEqual(await next(frames), { cursor: '1:e:2', kind: 'state', state: { turn: null } })
   // Whoever stopped it, the turn is marked, so that a later reader sees the same.
-  assert.deepEqual(calls.setAgentMetadata.mock.calls, [['agent-1', stoppedTurn({}, 'turn-1')]])
+  assert.deepEqual(calls.setAgentMetadata.mock.calls, [['agent-1', { ...stoppedTurn({}, 'turn-1'), 'oa.turnTime.turn-1': { endedAt: recordedAt } }]])
   // Going back to before the turn takes its end away with it.
   stream({ type: 'agent.timeline.rewind', payload: { agentId: 'agent-1', epoch: 'e', seq: 3, retireFromSeq: 1 } })
   const retired = [await next(frames), await next(frames), await next(frames)]
   assert.deepEqual(retired.map(frame => frame.kind === 'retire' && frame.id), ['e:1', 'e:2', 'e:turn-1:end'])
   reader.abort()
 
-  state.agents[0]!.metadata = { ...stoppedTurn({}, 'turn-1'), ...stoppedTurn({}, 'elsewhere') }
+  state.agents[0]!.metadata = { ...state.agents[0]!.metadata, ...stoppedTurn({}, 'elsewhere') }
   state.pages.set('agent-1', { epoch: 'e', entries: [entry(1, said('hi', 'm1')), entry(2, reply('Hel', 'a1')), entry(3, said('go on', 'm2'), 'turn-2')], endSeq: 3, hasOlder: false })
   const later = new AbortController()
   const baseline = await next(timeline.follow(native, undefined, later.signal)[Symbol.asyncIterator]())
@@ -665,6 +695,7 @@ test('a request made as its turn ends stays open until the daemon no longer has 
   stream(turnEvent({ type: 'permission_requested', provider: scripted.provider, request: plan }))
   assert.deepEqual(requests(await next(frames)), ['p1'])
   stream(turnEvent({ type: 'turn_completed', provider: scripted.provider }))
+  assert.equal((await next(frames)).kind, 'upsert')
   assert.equal((await next(frames)).kind, 'state')
   // The next turn's end shows that nothing took it away before.
   state.agents[0]!.pendingPermissions = []

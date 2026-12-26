@@ -1,5 +1,6 @@
 // Shared time-label helpers for user/assistant IconActions rows.
 
+import type { TurnLocation } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** The date-template share of the conversation dictionary the clock consumes. */
@@ -97,4 +98,23 @@ export function formatMessageClock(time: number, t: ClockTranslate, now: number 
   const params = { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate() }
   const md = d.getFullYear() === n.getFullYear() ? t('clock.md', params) : t('clock.ymd', params)
   return `${md} ${clock}`
+}
+
+/**
+ * Resolve the clock from reported lifecycle events.
+ * @param turn - Turn whose source may know only some of its actual boundaries.
+ * @returns known start, end and display duration. Projected journals may log events at other times.
+ */
+export function turnClock(turn: TurnLocation): {
+  startedAt: number | undefined
+  endedAt: number | undefined
+  duration: number | undefined
+} {
+  const { start, end } = turn
+  const timing = end?.data.timing ?? start?.data.timing
+  const startedAt = timing === undefined ? start?.time : timing.startedAt
+  const endedAt = timing === undefined ? end?.time : timing.endedAt
+  const duration = startedAt !== undefined && endedAt !== undefined && endedAt >= startedAt
+    ? Math.max(1000, endedAt - startedAt) : undefined
+  return { startedAt, endedAt, duration }
 }

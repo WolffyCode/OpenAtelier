@@ -1,6 +1,6 @@
 /** A directory agent's conversation in the card every conversation is shown in, in the whole canvas window. */
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -100,6 +100,73 @@ async function agentDraft(agent: object = {}) {
   }
   return { ...window, card, say, settled }
 }
+
+it('keeps measured stop and /compact durations after restarting the Host', async () => {
+  const store = join(mkdtempSync(join(tmpdir(), 'agent-window-')), 'conversation.json')
+  const { page, card, say, settled, restart } = await agentDraft({ store })
+  await say('hold on')
+  await card.getByText('Still working on it').waitFor()
+  await page.waitForTimeout(7000)
+  await card.locator(editor).click()
+  await page.keyboard.press('Escape')
+  const stopped = card.getByText(/You stopped it after \d+s/u)
+  await stopped.waitFor()
+  await settled()
+  await say('/compact')
+  await card.getByText('The conversation so far was compacted').waitFor()
+  await settled()
+  const compacted = card.locator('[data-turn-process]').filter({ hasText: /Completed in \d+s/u })
+  await compacted.waitFor()
+  const saved = JSON.parse(readFileSync(store, 'utf8')) as { rows: { item: { kind: string }; startedAt: number; endedAt: number }[] }
+  const elapsed = saved.rows.filter(row => row.item.kind === 'turn-end').map(row => row.endedAt - row.startedAt)
+  expect(elapsed).toHaveLength(2)
+  expect(elapsed[0]).toBeGreaterThanOrEqual(7000)
+  expect(elapsed[1]).toBeGreaterThanOrEqual(2000)
+  const shown = async () => Promise.all([stopped, compacted].map(async (line) => {
+    const seconds = /(\d+)s/u.exec(await line.innerText())?.[1]
+    return Number(seconds) * 1000
+  }))
+  const before = await shown()
+  elapsed.forEach((ms, index) => { expect(Math.abs(ms - before[index]!)).toBeLessThan(1000) })
+  await restart()
+  expect(await shown()).toEqual(before)
+}, 90_000)
+
+it('copies a whole reply, counts approval time and opens new reasoning independently of the turn', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).click()
+  const panel = page.locator('[data-shortcut-modal=settings]')
+  await panel.locator('[data-oa-settings-row="page/chat"]').click()
+  const toggle = panel.getByRole('switch', { name: 'Expand reasoning automatically' })
+  expect(await toggle.getAttribute('aria-checked')).toBe('false')
+  await toggle.click()
+  await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('true')
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'detached' })
+  await say('write the note')
+  const allow = card.getByRole('button', { name: 'Allow once' })
+  await allow.waitFor()
+  const think = card.locator('[data-variant=think]').first()
+  await think.waitFor()
+  expect(await think.getAttribute('data-expanded')).toBe('true')
+  await think.getByRole('button').first().click()
+  await page.waitForTimeout(4000)
+  await allow.click()
+  await card.locator('strong', { hasText: 'canvas' }).waitFor()
+  await settled()
+  const process = card.locator('[data-turn-process]').first()
+  expect(Number(/Completed in (\d+)s/u.exec(await process.innerText())?.[1])).toBeGreaterThanOrEqual(4)
+  await process.click()
+  await think.waitFor()
+  expect(await think.getAttribute('data-expanded')).toBeNull()
+  await page.context().grantPermissions(['clipboard-write', 'clipboard-read'])
+  await card.locator('[data-turn-tail]').getByRole('button', { name: 'Copy', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('I will write the note first.\n\nThe note is written: **canvas**.')
+  await say('fail now')
+  await card.locator('[data-turn-failure]').waitFor()
+  await settled()
+  expect(await card.locator('[data-turn-failure]').innerText()).toMatch(/\d+s/u)
+}, 90_000)
 
 it('starts the chosen agent with the first message, streams, asks before a command and settles', async () => {
   const { page, card, say, settled } = await agentDraft()

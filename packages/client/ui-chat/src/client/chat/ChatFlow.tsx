@@ -6,6 +6,7 @@ import type { ChatFlowSlotProps } from '../contract/slots.ts'
 import { ChatNodeSeat } from './ChatNodeSeat.tsx'
 import { ChatGroupSeat } from './ChatGroupSeat.tsx'
 import { PendingSteeringBubble, PendingSubmissionBubble } from './MessageItem.tsx'
+import { turnClock } from './message-chrome.ts'
 import { chatRenderKey } from './render-entry.ts'
 import { RunningStatus, WaitingStatus } from './RunningStatus.tsx'
 
@@ -43,9 +44,8 @@ export const ChatFlow = memo(function ChatFlow({
   const latestTurnAnchor = useChat(snapshot => snapshot.navigation.items().at(-1)?.anchorKey)
   const runningStartTime = useChatNode(latestTurnAnchor ?? '', (node) => {
     const location = node?.location
-    return location?.kind === 'turn' || location?.kind === 'step'
-      ? location.turn.status === 'open' ? location.turn.start?.time : undefined
-      : undefined
+    if (location?.kind !== 'turn' && location?.kind !== 'step') return undefined
+    return location.turn.status === 'open' ? turnClock(location.turn).startedAt : undefined
   })
   const latestTurnOpen = useChatNode(latestTurnAnchor ?? '', (node) => {
     const location = node?.location

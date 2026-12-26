@@ -50,14 +50,30 @@ const page = (rows: Row[], turn: string | null = null): Page => ({
   state: { turn: turn === null ? null : { id: brandString<TurnId>(turn) } }, rows, pending: [], hasEarlier: false,
 })
 
-it('ends a reopened turn at the recorded reply, with or without a usage row', () => {
+it('keeps journal placement separate from missing turn boundaries', () => {
   const rows = [{ ...user('go'), startedAt: 100 }, { ...text('done'), endedAt: 126 }]
   const next = { ...user('another', 'next', 'second'), startedAt: 600 }
   expect(transcript().open(page([...rows, next])).events.find(event => event.type === 'turn/end')?.time).toBe(126)
   for (const history of [rows, [...rows, row('end', { kind: 'turn-end', reason: 'end_turn' })]]) {
     const { events } = transcript().open(page(history))
     expect(events.at(-1)).toMatchObject({ type: 'turn/end', time: 126 })
+    expect(events.at(-1)?.data).toHaveProperty('timing', {})
   }
+})
+
+it.each(['end_turn', 'cancelled', 'failed'] as const)('uses the same reported boundaries live and reopened for %s', (reason) => {
+  const item: ConversationItem = reason === 'failed' ? { kind: 'error', code: 'turn-failed', message: 'Error' } : { kind: 'turn-end', reason }
+  const rows = [{ ...user('go'), startedAt: 10 }, { ...text('answer'), endedAt: 250 }]
+  const end = { ...row('end', item), endedAt: 900 }
+  const live = transcript()
+  const turn = { id: end.turn, startedAt: 40 }
+  const { events } = live.open({ rows, state: { turn } })
+  expect(events[0]).toMatchObject({ type: 'turn/start', time: 40, data: { timing: { startedAt: 40 } } })
+  const completed = { type: 'turn/end', time: 900, data: { timing: { startedAt: 40, endedAt: 900 } } }
+  expect(live.upsert(end)?.at(-1)).toMatchObject({ event: completed })
+  expect(live.state({ turn: null })).toEqual([])
+  expect(transcript().open(page([...rows, { ...end, startedAt: 40 }])).events.at(-1)).toMatchObject(completed)
+  expect(transcript().open(page([...rows, end])).events.at(-1)?.data).toHaveProperty('timing', { endedAt: 900 })
 })
 
 it('begins a turn with what another agent wrote, and says in a line that one it follows is done', () => {

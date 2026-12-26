@@ -15,7 +15,7 @@ import { ChatNodeSeat } from './ChatNodeSeat.tsx'
 import { hiddenOrCollapsing } from './flow-motion.ts'
 import { chatRenderKey } from './render-entry.ts'
 import { processTitle, stepRunsGrouped, thinkingTitle } from './step-process.ts'
-import { useDisclosure } from './use-disclosure.ts'
+import { RevealInitialGroup, useDisclosure } from './use-disclosure.ts'
 import { useProcessScroll } from './use-process-scroll.ts'
 import css from './ChatGroupSeat.module.css'
 
@@ -147,6 +147,8 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({
   const closed = useChatGroup(groupKey, group => group?.data.closed)
   const foldCompleted = props.usePresentation(policy => policy.foldCompletedTurns)
   const { expanded: open, setExpanded: setOpen } = useDisclosure()
+  const [initiallyOpen, setInitiallyOpen] = useState(false)
+  const revealInitial = useCallback(() => { setInitiallyOpen(true) }, [])
   const firstKey = members?.[0]?.key ?? ''
   const bottom = props.useChatNodeBottom(firstKey)
   const deferCollapse = bottom === true && props.deferCollapse
@@ -157,7 +159,7 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({
   })
   // Detailed keeps the latest completed Turn flat, like a running one, until the next input.
   const grouped = props.usePresentation(policy =>
-    stepRunsGrouped(policy.stepGrouping, turnLocation?.status === 'open', deferCollapse))
+    !initiallyOpen && stepRunsGrouped(policy.stepGrouping, turnLocation?.status === 'open', deferCollapse))
   const reason = turnLocation?.end?.data.reason.kind
   const alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true
     || reason === 'aborted' || reason === 'interrupted' || reason === 'error'
@@ -177,8 +179,8 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({
   const deferCompletedTurns = props.usePresentation(policy => policy.collapseTiming === 'next-input')
   useGroupHeaderAction(headerRef, !grouped || (deferCompletedTurns && outerHidden))
   useEffect(() => {
-    if (outerHidden && rootRef.current !== null && hiddenOrCollapsing(rootRef.current)) setOpen(false)
-  }, [outerHidden, rootRef, setOpen])
+    if (!initiallyOpen && outerHidden && rootRef.current !== null && hiddenOrCollapsing(rootRef.current)) setOpen(false)
+  }, [initiallyOpen, outerHidden, rootRef, setOpen])
   const reveal = useCallback(() => { setOpen(true) }, [setOpen])
   const bodyRef = props.useGroupAction(grouped && !open, reveal)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -211,7 +213,7 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({
         data-scroll-up={edges.canScrollUp || undefined} data-scroll-down={edges.canScrollDown || undefined}
         {...events}>
         <div ref={contentRef} className={css.content} data-step-process-content data-chat-flow="">
-          <GroupMembers {...props} members={members} />
+          <RevealInitialGroup value={revealInitial}><GroupMembers {...props} members={members} /></RevealInitialGroup>
         </div>
       </div>
     </div>

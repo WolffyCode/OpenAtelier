@@ -309,7 +309,9 @@ export class Conversation {
   put(id, item) {
     const known = this.rows.findIndex(row => row.id === id)
     const order = known === -1 ? this.rows.length : known
-    const row = { id, turn: `turn-${String(this.turn)}`, order, nativeMessageId: id, startedAt: Date.now(), item }
+    const now = Date.now()
+    const timing = item.kind === 'turn-end' || item.kind === 'error' ? { startedAt: this.startedAt, endedAt: now } : { startedAt: now }
+    const row = { id, turn: `turn-${String(this.turn)}`, order, nativeMessageId: id, ...timing, item }
     if (known === -1) this.rows.push(row)
     else this.rows[known] = { ...row, startedAt: this.rows[known].startedAt }
     this.emit({ kind: 'upsert', row: this.rows[order] })
@@ -343,7 +345,7 @@ export class Conversation {
     return { modeWaits: this.waits === undefined ? null : { turn: this.waits.turn, isStricter: this.waits.isStricter } }
   }
 
-  running() { return this.status === 'idle' ? null : { id: `turn-${String(this.turn)}` } }
+  running() { return this.status === 'idle' ? null : { id: `turn-${String(this.turn)}`, startedAt: this.startedAt } }
 
   /** Settle a tool row that was shown as pending. */
   settle(id, call, outcome) { this.put(id, { kind: 'update', update: { ...call, ...outcome } }) }
@@ -474,10 +476,10 @@ export class Conversation {
       this.settle(`${id}-tool`, call, { status: 'completed' })
       await this.write(`${id}-after`, 'agent_message_chunk', 'The note is replaced.')
     },
-    compact: async (id) => {
+    compact: async (id, _attachments, text) => {
       const row = more => ({ kind: 'update', update: { sessionUpdate: 'compaction_update', compactionId: id, trigger: 'manual', ...more } })
       this.put(`${id}-compact`, row({ status: 'in_progress' }))
-      await delay(400)
+      await delay(text === '/compact' ? 2300 : 400)
       this.put(`${id}-compact`, row({ status: 'completed', tokensBefore: 120_000, tokensAfter: 18_000, summary: 'The note says card.' }))
       await delay(20)
     },
@@ -657,10 +659,13 @@ export class Conversation {
   }
 
   async run(text, attachments) {
+    this.startedAt = Date.now()
     this.setStatus('running')
     this.emit({ kind: 'state', state: { turn: this.running(), ...this.waitsNow() } })
-    const script = Object.keys(this.scripts).find(candidate => text.startsWith(candidate)) ?? 'edit'
-    await this.scripts[script](`t${String(this.turn)}`, attachments, text)
+    const script = text === '/compact' ? 'compact' : Object.keys(this.scripts).find(candidate => text.startsWith(candidate)) ?? 'edit'
+    const id = `t${String(this.turn)}`
+    await this.scripts[script](id, attachments, text)
+    if (script === 'write' || script === 'compact') this.put(`${id}-end`, { kind: 'turn-end', reason: 'end_turn' })
     this.unread = true
     this.setStatus('idle')
     this.emit({ kind: 'state', state: { turn: null } })
@@ -683,6 +688,7 @@ export const commands = [
   { name: 'add-dir', aliases: [], kind: 'command', runner: 'app', action: 'add-directory' },
   { name: 'branch', aliases: ['fork'], kind: 'command', runner: 'app', action: 'fork' },
   { name: 'clear', aliases: ['new'], kind: 'command', runner: 'app', action: 'new-session' },
+  { name: 'compact', aliases: [], kind: 'command', runner: 'agent' },
   { name: 'context', aliases: [], description: 'Show what fills the context', kind: 'command', runner: 'agent' },
   { name: 'model', aliases: [], description: 'Ask the agent about models', kind: 'command', runner: 'agent' },
   { name: 'plan', aliases: [], kind: 'command', runner: 'app', action: 'plan' },

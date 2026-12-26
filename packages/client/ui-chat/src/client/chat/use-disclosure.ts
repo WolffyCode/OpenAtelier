@@ -1,21 +1,25 @@
 /** Bind independent disclosure state to a Chat seat's reset source. */
-import { useCallback, useState, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useState, useSyncExternalStore } from 'react'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { UseDisclosure } from '../contract/slots.ts'
 
+/** A group may contain a disclosure that starts open, while the enclosing Turn still folds normally. */
+export const RevealInitialGroup = createContext<(() => void) | undefined>(undefined)
+
 /**
- * Own one initially collapsed disclosure without an external subscription.
+ * Own one disclosure without an external subscription.
+ * @param initial - read only when the disclosure mounts.
  * @param version - reset generation; unchanged generations retain local open state.
  * @returns the open state, an explicit setter, and a toggle action.
  */
-export function useDisclosure(version = 0): ReturnType<UseDisclosure> {
-  const [expandedVersion, setExpandedVersion] = useState<number | null>(null)
-  const expanded = expandedVersion === version
+export function useDisclosure(initial?: () => boolean, version = 0): ReturnType<UseDisclosure> {
+  const [expandedVersion, setExpandedVersion] = useState<number | 'initial' | null>(() => initial?.() === true ? 'initial' : null)
+  const expanded = expandedVersion === 'initial' || expandedVersion === version
   const setExpanded = useCallback((open: boolean) => {
     setExpandedVersion(open ? version : null)
   }, [version])
   const toggle = useCallback(() => {
-    setExpandedVersion(previous => previous === version ? null : version)
+    setExpandedVersion(previous => previous === 'initial' || previous === version ? null : version)
   }, [version])
   return { expanded, setExpanded, toggle }
 }
@@ -28,8 +32,8 @@ export function useDisclosure(version = 0): ReturnType<UseDisclosure> {
 export function bindDisclosure(reset: ObservableSnapshot<number>): UseDisclosure {
   const subscribe = (listener: () => void) => reset.subscribe(listener)
   const getSnapshot = () => reset.getSnapshot()
-  return function useBoundDisclosure() {
+  return function useBoundDisclosure(initial) {
     const version = useSyncExternalStore(subscribe, getSnapshot)
-    return useDisclosure(version)
+    return useDisclosure(initial, version)
   }
 }

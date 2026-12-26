@@ -12,6 +12,7 @@ import type {
   ChatTurnNavigationIndex, ChatTurnProcessPresentation, LegacyConversationSlice, TurnNavigationItem,
 } from '../contract/snapshot.ts'
 import { isAtOrOutside } from '../contract/group-tree.ts'
+import { turnClock } from '../chat/message-chrome.ts'
 import { locationCoordinates } from './common.ts'
 import { sessionRecallLabels, skillInvocationName } from './event-projection.ts'
 import { GroupTreeSegments } from './group-tree-segments.ts'
@@ -1018,11 +1019,9 @@ class LegacySliceBuilder {
     const turnTimings = new Map<number, { startTime: number; endTime?: number }>()
     const turnEnds = new Map<number, number>()
     for (const turn of timeline.turns.values()) {
-      if (turn.start !== undefined) {
-        turnTimings.set(turn.turn, {
-          startTime: turn.start.time,
-          ...turn.end === undefined ? {} : { endTime: turn.end.time },
-        })
+      const { startedAt, endedAt } = turnClock(turn)
+      if (startedAt !== undefined) {
+        turnTimings.set(turn.turn, { startTime: startedAt, ...endedAt === undefined ? {} : { endTime: endedAt } })
       }
       if (turn.end !== undefined) turnEnds.set(turn.turn, turn.end.seq)
     }

@@ -63,6 +63,7 @@ export function registerChatNodeRenderers(
     },
     inject: (sessionId): AssistantNodeInjected => ({
       resolveFilePath: sessionFilePath(ctx, sessionId),
+      reasoningInitiallyOpen: () => ctx.get('chatReasoning')?.initiallyOpen ?? false,
       fileMentions: (owner, getFileTriggerProps) => ctx.get('chatFileMentions')?.forClosing(owner, sessionId, getFileTriggerProps),
     }),
   }, AssistantNodeView))

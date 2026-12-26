@@ -11,6 +11,7 @@ import type {
   ChatNodeOwnerProps, ChatNodeViewProps, ChatViewSlotProps, UserContentAttachment, UserContentData, UserContentInput,
 } from '../contract/slots.ts'
 import type { ModelRetryNode, TurnErrorNode, UserMessageNode } from '../contract/snapshot.ts'
+import { formatRunDuration, turnClock } from './message-chrome.ts'
 import { CommandStatusRow } from './CommandStatusRow.tsx'
 import { CompactionItem, type CompactionRowInjected } from './CompactionItem.tsx'
 import { ContextInjectionRow } from './ContextInjectionRow.tsx'
@@ -178,7 +179,8 @@ function TurnNoticeActions({ turn, useSession, useChat, children }: {
 }
 
 /** Persistent, turn-positioned feedback for a terminal failure. */
-function TurnErrorItem({ node, actions, t }: {
+function TurnErrorItem({ node, actions, t, duration }: {
+  duration: number | undefined
   node: TurnErrorNode
   actions: ReactNode
   t: ChatViewSlotProps['t']
@@ -189,6 +191,9 @@ function TurnErrorItem({ node, actions, t }: {
       <StateDot state={isLimit ? 'warning' : 'error'} className={css.turnErrorDot} />
       <div className={css.turnErrorCopy}>
         <span className={isLimit ? css.maxTokensTitle : css.turnErrorTitle}>{node.reason ?? t(failureTitle(node.code))}</span>
+        {duration !== undefined && <span className={css.turnErrorMessage}>
+          {formatRunDuration(duration, t).map(part => part.text).join('')}
+        </span>}
         <span className={css.turnErrorMessage}>{failureMessage(node.message, node.code, t)}</span>
         {actions}
         {node.original !== undefined && <details className={css.turnErrorOriginal}>
@@ -494,7 +499,10 @@ export const TurnErrorNodeView = memo(function TurnErrorNodeView({
   node, useSession, useChat, renderSlot, t,
 }: ChatNodeViewProps<'turn-error'> & PropsRenderSlots<'conversation.chat.turn-error.actions'>) {
   const { turn, seq, code } = node.data
-  return <TurnErrorItem node={node.data} t={t}
+  const location = node.location
+  const owner = location.kind === 'turn' || location.kind === 'step' ? location.turn : undefined
+  const duration = owner?.end?.data.reason.kind === 'error' ? turnClock(owner).duration : undefined
+  return <TurnErrorItem node={node.data} t={t} duration={duration}
     actions={<TurnNoticeActions turn={turn} useSession={useSession} useChat={useChat}>
       {renderSlot('conversation.chat.turn-error.actions', { seq, code })}
     </TurnNoticeActions>} />

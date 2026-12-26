@@ -22,7 +22,8 @@ import { SETTINGS_EXTRA_SLOT, SETTINGS_PAGES } from '@openatelier/settings/clien
 import { AgentDock, type AgentDockInjected } from './dock/AgentDock.tsx'
 import { EndingActions, GoOnWriting, type EndingAction, type EndingActionsInjected } from './endings/EndingActions.tsx'
 import { BusyEnter, type ComposerPreferences } from './queue/busy-enter.ts'
-import { BUSY_ENTER_ANCHOR, BusyEnterRow, type BusyEnterRowInjected } from './queue/BusyEnterRow.tsx'
+import { BUSY_ENTER_ANCHOR } from './queue/BusyEnterRow.tsx'
+import { ConversationSettings, REASONING_ANCHOR, type ConversationSettingsInjected } from './ConversationSettings.tsx'
 import { QueueStrip, type QueueStripInjected } from './queue/QueueStrip.tsx'
 import { SETTINGS_NAMESPACE, type ConversationPreferences } from '../settings.ts'
 import { planCommand } from './directory/actions.ts'
@@ -134,9 +135,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       return picked?.paths[0] ?? null
     }
     const requests = new AgentRequests(scope, translate, askerOf)
-    const busyEnter = new BusyEnter(
-      scope.configForms.get<ComposerPreferences>(COMPOSER_SETTINGS), scope.configForms.get<ConversationPreferences>(SETTINGS_NAMESPACE),
-    )
+    const preferences = scope.configForms.get<ConversationPreferences>(SETTINGS_NAMESPACE)
+    const busyEnter = new BusyEnter(scope.configForms.get<ComposerPreferences>(COMPOSER_SETTINGS), preferences)
+    const initiallyOpen = () => preferences.getSnapshot().value?.autoExpandReasoning === true
+    scope.provide('chatReasoning', { get initiallyOpen() { return initiallyOpen() } })
     scope.effect(() => busyEnter.follow(), 'agent-sessions: busy Enter')
     const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate, agentOf, busyEnter)
     const drafts = new AgentDrafts(
@@ -189,13 +191,18 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     }, QueueStrip))
     scope.slots.inject(SETTINGS_EXTRA_SLOT, () => scope.slots.register({
       name: SETTINGS_EXTRA_SLOT, key: SETTINGS_PAGES.chat, locale: NS,
-      inject: (): BusyEnterRowInjected => ({
-        hooks: { busyEnter: busyEnter.current },
+      inject: (): ConversationSettingsInjected => ({
+        hooks: { busyEnter: busyEnter.current, expandReasoning: {
+          getSnapshot: initiallyOpen, subscribe: listener => preferences.subscribe(listener),
+        } },
+        setReasoning: (open) => {
+          preferences.set('autoExpandReasoning', open).catch((error: unknown) => { console.warn('[agent-sessions] reasoning preference', error) })
+        },
         pick: (behavior) => {
           busyEnter.pick(behavior).catch((error: unknown) => { console.warn('[agent-sessions] what Enter does was not saved', error) })
         },
       }),
-    }, BusyEnterRow))
+    }, ConversationSettings))
     const pills = new PillSources(scope, sessions, show, {
       view: (session, task) => show(sessions.openTask(session, task)),
       stop: (session, id) => sessions.tasks.stop(session, id), putAway: (session, ids) => sessions.tasks.putAway(session, ids),
@@ -368,7 +375,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     scope.inject(['settingsPanel'], (settings) => {
       settings.effect(() => settings.settingsPanel.describeRows(SETTINGS_PAGES.chat, () => [{
         anchor: BUSY_ENTER_ANCHOR, words: [translate('busyEnter.title'), ...(['steer', 'queue', 'interrupt'] as const).map(value => translate(`busyEnter.${value}`)), 'enter'],
-      }]), 'agent-sessions: settings search')
+      }, { anchor: REASONING_ANCHOR, words: [translate('reasoning.title'), translate('reasoning.group')] }]), 'agent-sessions: settings search')
     })
     const limits = async (session: SessionId): Promise<readonly AccountLimit[] | undefined> => {
       const entry = sessions.entries.getSnapshot().get(session)

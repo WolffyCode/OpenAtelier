@@ -99,6 +99,8 @@ export interface TurnTailChatData {
   readonly turn: number
   readonly seq: number
   readonly time: number
+  /** Original Markdown of all replies, in transcript order. */
+  readonly copyText: string
   /** Last finalized content-bearing Assistant in this Turn. */
   readonly closing: FinalAssistantChatData | null
   /** Whether non-rendered later evidence makes the closing seq non-tail. */

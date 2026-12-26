@@ -173,6 +173,8 @@ declare module '@deepseek-ai/cordis' {
   interface Context {
     /** Optional prose file-mention provider. */
     chatFileMentions: ChatFileMentions
+    /** Optional preference read when a reasoning block first appears. */
+    chatReasoning: { readonly initiallyOpen: boolean }
   }
 }
 
@@ -182,11 +184,12 @@ export type UseChatNodeTurnData = <Key extends Extract<keyof ConversationTurnDat
 ) => Readonly<ConversationTurnDataMap[Key]> | undefined
 
 /**
- * Subscribe to enclosing-Turn resets and own one initially collapsed disclosure.
+ * Subscribe to enclosing-Turn resets and own one disclosure.
  * Each invocation has independent open state; display-mode changes do not reset it.
+ * @param initial - read once when mounted. Defaults to closed.
  * @returns the current open state, explicit setter, and toggle action.
  */
-export type UseDisclosure = () => {
+export type UseDisclosure = (initial?: () => boolean) => {
   readonly expanded: boolean
   /** @param open - whether this disclosure is expanded. */
   readonly setExpanded: (open: boolean) => void
