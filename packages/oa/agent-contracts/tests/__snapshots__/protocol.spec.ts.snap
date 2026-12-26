@@ -533,14 +533,14 @@ export interface AgentEntry {
 }
 export type Capability = 'create' | 'send' | 'follow' | 'cancel' | 'respond' | 'rename' | 'archive' | 'unarchive' | 'mark-read' | 'configure' | 'move' | 'steer' | 'queue' | 'interrupt' | 'reconcile' | 'add-directory' | 'rewind-conversation' | 'rewind-files' | 'fork' | 'carry-in' | 'import' | 'limits' | 'earlier' | 'search' | 'follow-task' | 'stop-task' | 'archive-task';
 export type ForkBoundary = {
-    readonly boundaryCursor: {
+    readonly position: {
         readonly epoch: string;
         readonly seq: number;
     };
-    readonly boundaryMessageId?: string;
+    readonly messageId?: string;
 } | {
-    readonly boundaryMessageId: string;
-    readonly boundaryCursor?: never;
+    readonly messageId: string;
+    readonly position?: never;
 };
 export interface ForkRequest {
     readonly workspace: boolean;

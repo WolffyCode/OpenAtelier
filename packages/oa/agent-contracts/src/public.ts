@@ -238,8 +238,8 @@ export type Capability = 'create' | 'send' | 'follow' | 'cancel' | 'respond'
 
 /** Last reply kept. Without a boundary the provider captures the live conversation. */
 export type ForkBoundary =
-  | { readonly boundaryCursor: { readonly epoch: string; readonly seq: number }; readonly boundaryMessageId?: string }
-  | { readonly boundaryMessageId: string; readonly boundaryCursor?: never }
+  | { readonly position: { readonly epoch: string; readonly seq: number }; readonly messageId?: string }
+  | { readonly messageId: string; readonly position?: never }
 
 /** Capture a reply and optionally prepare a separate checkout. */
 export interface ForkRequest { readonly workspace: boolean; readonly boundary?: ForkBoundary }

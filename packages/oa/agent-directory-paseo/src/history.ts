@@ -41,7 +41,10 @@ export async function importedAs(guard: Guard<Client>, agent: PaseoAgent, key: s
 }
 
 async function capture(guard: Guard<Client>, id: string, boundary?: ForkBoundary): Promise<string> {
-  const { attachment } = (await guard.run(client => client.buildAgentForkContext(id, boundary ?? {}))).take()
+  const { attachment } = (await guard.run(client => client.buildAgentForkContext(id, {
+    ...boundary?.position && { boundaryCursor: boundary.position },
+    ...boundary?.messageId && { boundaryMessageId: boundary.messageId },
+  }))).take()
   if (!attachment) throw new ProviderFailure('not-found', 'The daemon has no such conversation')
   return attachment.text
 }
@@ -80,11 +83,11 @@ export class PaseoHistory {
       if (!source) throw new ProviderFailure('not-found', 'The source conversation is gone')
       const { cwd } = source.agent
       const status = (await guard.run(client => client.getCheckoutStatus(cwd))).take()
-      if (status.error) throw new ProviderFailure('unsupported', status.error.message)
+      if (status.error) throw new ProviderFailure('unsupported', status.error.message, { reason: status.error.message })
       if (!status.isGit) return { snapshot }
       const result = (await guard.run(client => client.createPaseoWorktree({ cwd }))).take()
       const path = result.workspace?.workspaceDirectory
-      if (!path) throw new ProviderFailure('unsupported', result.error ?? 'No checkout was created')
+      if (!path) throw new ProviderFailure('unsupported', 'Checkout failed', { reason: result.error ?? undefined })
       return { snapshot, path }
     }, ({ outcome }) => valueOf(outcome))
   }

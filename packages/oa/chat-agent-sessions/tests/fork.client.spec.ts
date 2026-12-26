@@ -6,11 +6,11 @@ test('a reply keeps its end and native id unless the end crossed the next prompt
   const position = { epoch: 'e', anchorSeq: 1, seq: 3 }
   const reply = { position, nativeMessageId: 'one' }
   expect(replyBoundary(reply, { ...position, anchorSeq: 4 })).toEqual({
-    boundaryCursor: { epoch: 'e', seq: 3 }, boundaryMessageId: 'one',
+    position: { epoch: 'e', seq: 3 }, messageId: 'one',
   })
-  expect(replyBoundary({ position })).toEqual({ boundaryCursor: { epoch: 'e', seq: 3 } })
+  expect(replyBoundary({ position })).toEqual({ position: { epoch: 'e', seq: 3 } })
   expect(replyBoundary(reply, { ...position, anchorSeq: 3 })).toBeUndefined()
   expect(replyBoundary(reply, { ...position, epoch: 'later', anchorSeq: 4 })).toBeUndefined()
-  expect(replyBoundary({ nativeMessageId: 'two' })).toEqual({ boundaryMessageId: 'two' })
+  expect(replyBoundary({ nativeMessageId: 'two' })).toEqual({ messageId: 'two' })
   expect(replyBoundary({})).toBeUndefined()
 })

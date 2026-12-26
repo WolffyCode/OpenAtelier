@@ -48,10 +48,10 @@ function promptOf({ item, order }: Row): Prompt | undefined {
  */
 export function replyBoundary(row: Pick<Row, 'position' | 'nativeMessageId'>, next?: Row['position']): ForkBoundary | undefined {
   const { position, nativeMessageId } = row
-  if (!position) return nativeMessageId ? { boundaryMessageId: nativeMessageId } : undefined
+  if (!position) return nativeMessageId ? { messageId: nativeMessageId } : undefined
   const { epoch, seq } = position
   if (next && (epoch !== next.epoch || seq >= next.anchorSeq)) return undefined
-  return { boundaryCursor: { epoch, seq }, ...nativeMessageId && { boundaryMessageId: nativeMessageId } }
+  return { position: { epoch, seq }, ...nativeMessageId && { messageId: nativeMessageId } }
 }
 
 type Anchor = Pick<Row, 'id' | 'order' | 'position' | 'nativeMessageId'> & { readonly prompt: boolean }

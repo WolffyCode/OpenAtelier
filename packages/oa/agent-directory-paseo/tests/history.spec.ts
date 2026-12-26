@@ -87,7 +87,7 @@ test('a new Session gets the earlier conversation up to a message, once, before 
   }
   for (const [seq, id] of [[2, 'one'], [4, 'two']] as const) {
     const boundary = { boundaryCursor: { epoch: 'e', seq }, boundaryMessageId: id }
-    await channel.fork!(earlier, { workspace: false, boundary }, signal)
+    await channel.fork!(earlier, { workspace: false, boundary: { position: boundary.boundaryCursor, messageId: id } }, signal)
     assert.deepEqual(calls.buildAgentForkContext.mock.lastCall, ['earlier', boundary])
   }
   const live = await channel.fork!(earlier, { workspace: false }, signal)

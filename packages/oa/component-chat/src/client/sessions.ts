@@ -316,7 +316,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
           return state
         } }
         const result = card === undefined
-          ? await this.ctx.canvas.createCard({ ...near === undefined ? {} : { near }, userInitiated: true, first })
+          ? await this.ctx.canvas.createCard({ ...near !== undefined && { near }, userInitiated: true, first })
           : await this.ctx.canvas.addComponent(card, first, { userInitiated: true })
         accepted = result.status === 'opened' || result.status === 'revealed'
         return accepted ? created : undefined

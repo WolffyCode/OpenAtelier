@@ -1863,3 +1863,18 @@ it.skipIf(!shots)('captures fork destinations in the product window', async () =
   await chinese.getByText('quiet-pine', { exact: true }).first().waitFor()
   await shoot(chinese, 'workspace')
 })
+
+it('captures fork failure without opening a tab or losing the original draft', async () => {
+  const checkoutError = 'Cannot create checkout: disk full'
+  const { page, card, say, settled } = await agentDraft({ reversible: true, checkoutError })
+  await say('edit the note')
+  await settled()
+  await card.locator(editor).click()
+  await page.keyboard.insertText('unfinished draft')
+  await card.getByRole('button', { name: 'Go on from here in a new conversation' }).click()
+  await page.getByText('Fork to new workspace', { exact: true }).click()
+  await page.getByText(checkoutError, { exact: true }).waitFor()
+  expect(await page.locator(cards).count()).toBe(1)
+  expect(await card.locator(editor).innerText()).toContain('unfinished draft')
+  await shoot(page, 'checkout-error')
+})

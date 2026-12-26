@@ -20,7 +20,7 @@ test('a fork keeps just the selected reply and a live snapshot stays fixed throu
     const replies = chat.ordered().filter(({ item }) => item.kind === 'update' && item.update.sessionUpdate === 'agent_message_chunk')
     for (const [index, row] of replies.entries()) {
       const { epoch, seq } = row.position!
-      const boundary = { boundaryCursor: { epoch, seq }, ...row.nativeMessageId && { boundaryMessageId: row.nativeMessageId } }
+      const boundary = { position: { epoch, seq }, ...row.nativeMessageId && { messageId: row.nativeMessageId } }
       const { snapshot } = await run.host.fork(ref, { workspace: false, boundary }, signal)
       assert.equal(snapshot.includes('second-reply'), index > 0)
       assert.ok(snapshot.includes('first-reply'))

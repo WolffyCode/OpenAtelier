@@ -815,7 +815,10 @@ export function apply(ctx, config) {
       }]),
       fork: async (native, { boundary, workspace }) => {
         const { rows } = at(native)
-        const end = boundary ? rows.findIndex(row => row.id === boundary.boundaryMessageId) : rows.length - 1
+        if (workspace && config.checkoutError) throw Object.assign(new Error(config.checkoutError), {
+          code: 'unsupported', reason: config.checkoutError,
+        })
+        const end = boundary ? rows.findIndex(row => row.id === boundary.messageId) : rows.length - 1
         if (end < 0) throw new Error('Missing reply')
         return { snapshot: JSON.stringify(rows.slice(0, end + 1)), ...workspace && config.checkout && { path: config.checkout } }
       },

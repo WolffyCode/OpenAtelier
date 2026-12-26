@@ -41,6 +41,7 @@ export function ForkAction(props: Actions) {
     setBusy(true)
     setFailure('')
     fork(sessionId, id === 'workspace', boundary).catch((error: unknown) => {
+      setOpen(true)
       setFailure(error instanceof Error ? error.message : t('fork.failed'))
     }).finally(() => { setBusy(false) })
   }, [close, fork, sessionId, boundary, t])
@@ -53,7 +54,6 @@ export function ForkAction(props: Actions) {
       </Tooltip>} items={[
         { id: 'tab', label: t('fork.tab'), icon: <Icon name="lucide/git-branch" size={14} /> },
         { id: 'workspace', label: t('fork.workspace'), icon: <Icon name="lucide/folder-plus" size={14} /> },
-      ]} />
-    {failure && <span role="alert">{failure}</span>}
+      ]} footer={failure ? [{ type: 'hint', id: 'error', text: failure }] : []} />
   </>
 }
