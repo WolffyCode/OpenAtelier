@@ -16,7 +16,7 @@ import { type Standing, supplierIdOf } from './standing.ts'
 type Metadata = Readonly<Record<string, unknown>>
 
 /** How long what is handed over holds, and how often a request that still runs says so. The connection that handed it
- * over may be gone for 90 seconds before Paseo 0.22.2 ends its subscriptions, since it waits for the client to come back,
+ * over may be gone for 90 seconds before Paseo 0.22.4 ends its subscriptions, since it waits for the client to come back,
  * so this is what bounds a handover that was not released. */
 const handedMs = 30_000
 const renewMs = 10_000

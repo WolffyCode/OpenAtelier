@@ -5,13 +5,13 @@ import { type Fields, fieldsOf, readFields } from '@openatelier/agent-directory/
 import { type ClaudeFiles, projectSettings } from './settings-files.ts'
 
 // The diagnostic is the provider's rows, ending with Auth (the raw `claude auth status` output, possibly several
-// lines), then the two rows the daemon appends (paseo 0.22.2 claude/agent getDiagnostic,
+// lines), then the two rows the daemon appends (paseo 0.22.4 claude/agent getDiagnostic,
 // provider-snapshot-manager getProviderDiagnostic).
 const header = 'Claude Code\n'
 const authRow = '\n  Auth: '
 const modelsRow = '\n  Models: '
 // `claude auth status` exits 1 when signed out (2.1.354), and the daemon then puts the failure's own one-line message after
-// what the command printed (paseo 0.22.2 claude/agent resolveClaudeAuth: stdout, then stderr or the error's message).
+// what the command printed (paseo 0.22.4 claude/agent resolveClaudeAuth: stdout, then stderr or the error's message).
 const failedRun = /\nCommand failed: [^\n]*$/u
 
 /** Only one explicit `loggedIn` answer from the resolved command counts. Anything else is unknown, not signed out.

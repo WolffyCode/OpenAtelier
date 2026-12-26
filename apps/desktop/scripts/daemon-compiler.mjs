@@ -9,7 +9,7 @@ const executableMode = 0o755
 /**
  * The daemon compiles the plugin that hands connections their keys, and does not run without it. A program cannot be
  * started from inside the archive, so the daemon looks for esbuild in the unpacked `node_modules` of the application
- * itself (paseo 0.22.2 server/plugins/compiler-esbuild), where the runtime's own copy under `dsh/` is not found.
+ * itself (paseo 0.22.4 server/plugins/compiler-esbuild), where the runtime's own copy under `dsh/` is not found.
  * @param {string} runtime - Prepared dsh directory.
  * @param {string} resourcesDir - Assembled application resources directory.
  * @param {{ platform: string, arch: string }} target - Platform the application is built for.

@@ -719,7 +719,7 @@ export class PaseoSessions {
   }
 
   /** Takes over a Session the agent made elsewhere, on the connection it was made on. The daemon's own record of it goes when
-   * that fails, so it is listed again; the agent's file of the conversation is not touched by that (paseo 0.22.2
+   * that fails, so it is listed again; the agent's file of the conversation is not touched by that (paseo 0.22.4
    * handleDeleteAgentRequest).
    * @param guard The creating request.
    * @param request The Session to claim it for.

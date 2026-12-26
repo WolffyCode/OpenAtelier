@@ -71,7 +71,7 @@ export function delivered(error: unknown): unknown {
  * @returns Its own words when it answered, or undefined when the request may still be on its way.
  */
 export function moveRefusal(error: unknown): string | undefined {
-  // The class is not exported where the client is (paseo 0.22.2 client/daemon-client-core AgentProviderSwitchError).
+  // The class is not exported where the client is (paseo 0.22.4 client/daemon-client-core AgentProviderSwitchError).
   const isAnswer = error instanceof Error && error.name === 'AgentProviderSwitchError'
   return isAnswer && translate(error) === error ? error.message : undefined
 }

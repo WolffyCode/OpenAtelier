@@ -110,7 +110,7 @@ test.skipIf(!isEnabled)('a Codex Session is used every day: attachments, a skill
     await until(async () => conversation.reply() === 'once' && await idle(), replyMs, 'the reply sent once')
     const onceAsked = fake.seen.filter(request => request.prompt === 'SAY once').length
     assert.deepEqual([receipts[0].messageId === receipts[1].messageId, conversation.users() - usersBefore, onceAsked], [true, 1, 1])
-    // 7. A plan is sent back with a word on what to change. Paseo 0.22.2 tells Codex nothing of a refused plan
+    // 7. A plan is sent back with a word on what to change. Paseo 0.22.4 tells Codex nothing of a refused plan
     // (handlePlanPermissionResponse), so the word goes to Codex as the next message; without one nothing is sent.
     await host.act(ref, 'configure', signal, (channel, native, scope) => channel.configure?.(native, { configId: 'plan_mode', value: true }, scope))
     const refusePlan = async (note?: string) => {

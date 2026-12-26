@@ -1,5 +1,5 @@
 /**
- * The whole local flow against the real `codex` command, on a private Paseo 0.22.2 daemon, the Codex provider and the
+ * The whole local flow against the real `codex` command, on a private Paseo 0.22.4 daemon, the Codex provider and the
  * Host directory: discovery, a streamed reply with its thinking, a refused and an approved
  * command, an approved change of two files, a web search, a question, a stop, after a full restart the same
  * Session with its first turn, and a Session on a configured connection whose key stays in memory.

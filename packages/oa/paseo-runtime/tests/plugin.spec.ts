@@ -6,7 +6,7 @@ import { InterruptibleActivityRegistry } from '@deepseek-ai/dsh-workspace/interr
 import { apply, type Runtime } from '../src/index.ts'
 import { fixture } from './fixture.ts'
 
-vi.mock('../src/resources.ts', () => ({ serverResources: () => ({ supervisor: 'fixture', version: '0.22.2' }) }))
+vi.mock('../src/resources.ts', () => ({ serverResources: () => ({ supervisor: 'fixture', version: '0.22.4' }) }))
 
 const oaHostSource = { local: () => ({ id: brandString<HostId>('host-1'), name: 'local', isLocal: true, online: true }) }
 

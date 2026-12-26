@@ -1,5 +1,5 @@
 /**
- * What the real `codex` command asks about in the mode new Sessions start in, and how a Session gets into it: Paseo 0.22.2
+ * What the real `codex` command asks about in the mode new Sessions start in, and how a Session gets into it: Paseo 0.22.4
  * does not take that mode for a new Session, only for one that is there. The interface says in words what the mode asks
  * about, which hold only as long as this does. Optional and local only, like `real-codex.host.spec.ts`; Codex's own sandbox
  * is at work here, so what keeps it from the network is a proxy that refuses everything (support/offline-codex.ts).
@@ -131,7 +131,7 @@ test.skipIf(!isEnabled)('a Session left before it was in its mode is set to it b
   assert.equal((await daemon(client => client.fetchAgent(halfway.id)))?.agent.metadata?.['oa.startingMode'], undefined)
   const conversation = follow(host, found.ref)
   await host.send(found.ref, prompt('EXEC touch halfway.txt'), signal)
-  // Paseo 0.22.2 has no row for a command that is over before the first turn's rows begin, so the reply tells what became of it.
+  // Paseo 0.22.4 has no row for a command that is over before the first turn's rows begin, so the reply tells what became of it.
   const isOver = async () => conversation.reply().includes('Operation not permitted') && (await entryOf(claimed))?.status === 'idle'
   await until(isOver, replyMs, 'its first turn')
   assert.ok(!existsSync(join(paths.work, 'halfway.txt')))

@@ -64,7 +64,7 @@ export function readJson(path: string): unknown {
 export function fixture(context: TestContext): RuntimeFixture {
   const { env, root } = isolation(context)
   const channel = 'alpha'
-  const version = '0.22.2'
+  const version = '0.22.4'
   const installationId = 'synthetic'
   const configFile = join(env.PASEO_HOME, 'config.json')
   const record = join(env.OA_DATA_ROOT, 'oa', 'contract', 'paseo-instance.json')

@@ -170,7 +170,7 @@ function planEntry(task: Extract<Item, { type: 'todo' }>['items'][number]): Plan
   return { content: task.text, priority: 'medium', status }
 }
 
-/** Starts the message the daemon writes for a turn that failed (paseo 0.22.2 agent-manager appendSystemErrorTimelineMessage). */
+/** Starts the message the daemon writes for a turn that failed (paseo 0.22.4 agent-manager appendSystemErrorTimelineMessage). */
 export const systemErrorPrefix = '[System Error] '
 
 /** The daemon tells a failed turn, such as one whose endpoint refused the key, as an assistant message, which would read as
@@ -193,7 +193,7 @@ function turnFailureIn(item: Item, isTurnless: boolean): string | undefined {
   return joinedAt < 0 ? undefined : text.slice(joinedAt + 2 + systemErrorPrefix.length)
 }
 
-/** The daemon puts the agent's code after the agent's words (paseo 0.22.2 agent-manager formatTurnFailedMessage). */
+/** The daemon puts the agent's code after the agent's words (paseo 0.22.4 agent-manager formatTurnFailedMessage). */
 const failureCodeIn = /\n\ncode: (\S+)(?=\n\n|$)/u
 
 /** @param message Why a turn failed.
@@ -224,7 +224,7 @@ export function newestFailure(
   return undefined
 }
 
-/** Paseo 0.22.2 tells each time Codex connects again as a call of a tool (codex-app-server-agent
+/** Paseo 0.22.4 tells each time Codex connects again as a call of a tool (codex-app-server-agent
  * mapCodexStreamRetryToStatusLine). No tool ran.
  */
 const retrySource = 'codex_stream_retry'
@@ -360,7 +360,7 @@ function lengthen(row: HeldRow, item: Item, seq: number): boolean {
   return true
 }
 
-/** How the daemon writes the input and output of a turn (paseo 0.22.2 providers/metrics formatTokenPair). */
+/** How the daemon writes the input and output of a turn (paseo 0.22.4 providers/metrics formatTokenPair). */
 const tokenPair = /^(\S+) ↑ · (\S+) ↓$/u
 
 const valueIn = (metrics: readonly AgentMetric[], name: string) => metrics.find(({ label }) => label === name)?.value
@@ -386,7 +386,7 @@ function usageIn(metrics: readonly AgentMetric[]): TurnUsage | undefined {
 
 /**
  * The rows one reader holds, folded from source events the way the daemon folds its projected pages
- * (paseo 0.22.2 server/agent/timeline-projection), so a live chunk lands in
+ * (paseo 0.22.4 server/agent/timeline-projection), so a live chunk lands in
  * the row a later page returns for it, under the same anchor.
  */
 export class TimelineRows {
@@ -432,7 +432,7 @@ export class TimelineRows {
       }
       const recordedAt = Date.parse(timestamp)
       const turnId = recordedTurnId ?? this.turnAt(seqStart, item)
-      // The daemon puts metrics on each turn that completed, with the model at least (paseo 0.22.2 agent-manager withTurnMetrics).
+      // The daemon puts metrics on each turn that completed, with the model at least (paseo 0.22.4 agent-manager withTurnMetrics).
       if (turnMetrics) {
         this.complete(turnId, turnMetrics)
       }

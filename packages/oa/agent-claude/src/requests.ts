@@ -4,7 +4,7 @@ import type { LastingApproval, PermissionRequest, QuestionAnswer, RequestedComma
 import { choiceOf, fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
 
 /** Settings that make a call go further than Paseo's tool detail shows, each with the tool whose documentation says what
- * `true` means there. 0.22.2 keeps none of them in the detail (tool-call-detail-primitives ToolEditInputSchema keeps only
+ * `true` means there. 0.22.4 keeps none of them in the detail (tool-call-detail-primitives ToolEditInputSchema keeps only
  * the old and new text, the shell detail only the command). Write has none: it always replaces the whole file.
  *
  * A rule Claude Code saves names the tool and the command, such as `Bash(npm test:*)`, or the tool alone, and none of
@@ -134,7 +134,7 @@ export function commandIn({ input }: PermissionRequest): RequestedCommand | unde
 }
 
 /** @param request Daemon request.
- * @returns The change of an Edit or a Write from its own input, since Paseo 0.22.2 takes an empty text for none
+ * @returns The change of an Edit or a Write from its own input, since Paseo 0.22.4 takes an empty text for none
  * (nonEmptyString), such as the new text of an edit that only deletes. The whole input of a tool without a known view.
  */
 export function detailIn({ name, input }: PermissionRequest): Detail | undefined {
@@ -151,7 +151,7 @@ export function detailIn({ name, input }: PermissionRequest): Detail | undefined
 }
 
 /** AskUserQuestion's input. Each question is keyed by its full text, which is how Claude Code reads the answers
- * (paseo 0.22.2 claude/agent resolveClaudeAskUserQuestionAnswers). It takes a free-text answer to any question, and
+ * (paseo 0.22.4 claude/agent resolveClaudeAskUserQuestionAnswers). It takes a free-text answer to any question, and
  * reads an answer to every one.
  * @param request Daemon request.
  * @returns The questions, or undefined when any of them cannot be shown faithfully.

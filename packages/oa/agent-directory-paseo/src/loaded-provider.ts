@@ -5,7 +5,7 @@ import type { Guard } from './leases.ts'
 /**
  * The daemon answers for a directory it has not looked at yet, as after it started, with an entry that is still loading and
  * names no model and no mode. That is not an agent without them, so whoever needs an answer once waits here. Its list of
- * modes is the question that is answered only then (paseo 0.22.2 getProviderSnapshotEntryForRead).
+ * modes is the question that is answered only then (paseo 0.22.4 getProviderSnapshotEntryForRead).
  * @param guard The asking request.
  * @param agent The agent described.
  * @param cwd Directory asked for.

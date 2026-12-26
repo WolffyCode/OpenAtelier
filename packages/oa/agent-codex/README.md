@@ -38,7 +38,7 @@ New Sessions start in `full-access`, which asks for nothing, unless the user cho
 
 Codex tells its model to ask again for a command that failed because of the sandbox. Whether a model does is up to it: the result of the failed command does not say that the sandbox was the reason, so the conversation cannot either. `auto` is Codex's own default. `auto-review` is Paseo's where Codex supports it: another model decides about leaving the sandbox. `full-access` asks for nothing.
 
-Paseo 0.22.2 knows `read-only` but neither lists it nor takes it for a new Session. The Session is created in `auto` and set to its mode before anything offers it (`createdIn`). The first case of that suite fails once Paseo changes this.
+Paseo 0.22.4 knows `read-only` but neither lists it nor takes it for a new Session. The Session is created in `auto` and set to its mode before anything offers it (`createdIn`). The first case of that suite fails once Paseo changes this.
 
 The account is unknown: the daemon's Codex diagnostic names only the command and its version.
 
@@ -78,7 +78,7 @@ Prompts and cache keys stay unchanged.
 - An MCP server that marks its own form as the approval of a call, and asks for no fields in it, is shown as a call of the tool it names. Allowing it only sends that server an empty form.
 - Codex 0.177.4 offers its model no subagents unless its `multi_agent_v2` feature, still under development, is turned on, so none are shown.
 - Codex's app server opens a remote-control connection to `chatgpt.com` at its start, as in its terminal. Without a ChatGPT sign-in it stops there.
-- Paseo 0.22.2 does not tell whether Codex is signed in, so it reads as unknown and can be chosen. Signed out, the first message fails, and the conversation says to sign in from a terminal. A sign-out is recognized by OpenAI's refusal of a request without a key.
+- Paseo 0.22.4 does not tell whether Codex is signed in, so it reads as unknown and can be chosen. Signed out, the first message fails, and the conversation says to sign in from a terminal. A sign-out is recognized by OpenAI's refusal of a request without a key.
 - Codex has no mark of a thread still open in its terminal. A Session taken over while its terminal still runs it has both writing the same record.
 - The allowances of the account are not read. Paseo would have Codex read them with the ChatGPT sign-in in its home, and Codex asks OpenAI with it. No other part of OpenAtelier uses that sign-in, so this needs the user's word first. Until then the daemon runs with its usage reports off and Codex does not set `reportsLimits`, which alone would offer the reading. With an API key there are none anyway.
 - A Session stays on the connection it was created with: its history is in that connection's Codex home, which another connection cannot read.

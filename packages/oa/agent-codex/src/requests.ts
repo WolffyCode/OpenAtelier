@@ -4,7 +4,7 @@ import type { Detail, Question, Unshown } from '@openatelier/agent-contracts/pub
 import type { LastingApproval, PermissionRequest, QuestionAnswer, RequestedCommand, Widening } from '@openatelier/agent-directory-paseo'
 import { choiceOf, type Fields, fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
 
-/** Names the daemon gives Codex's approvals (paseo 0.22.2 codex-app-server-agent handleCommandApprovalRequest,
+/** Names the daemon gives Codex's approvals (paseo 0.22.4 codex-app-server-agent handleCommandApprovalRequest,
  * handleFileChangeApprovalRequest).
  */
 const commandRequest = 'CodexBash'
@@ -65,7 +65,7 @@ function isWithoutCommand({ name, input }: PermissionRequest): boolean {
 }
 
 /** What an MCP server sends through Codex. Codex asks to approve a call of an MCP tool as a form of that server too. The
- * daemon names the tool (`mcp`) only for a form marked `codex_approval_kind: mcp_tool_call` (paseo 0.22.2
+ * daemon names the tool (`mcp`) only for a form marked `codex_approval_kind: mcp_tool_call` (paseo 0.22.4
  * readCodexMcpToolApproval), and Codex 0.177.4 marks each call's (build_mcp_tool_approval_elicitation_request). It also
  * passes on the marks a server gives its own form, so the mark alone is not enough: the form of a call has no fields.
  * A server that marks a form without fields as a call cannot be told apart.
@@ -156,7 +156,7 @@ export function wideningIn(request: PermissionRequest): Widening {
   return request.name === commandRequest && !isWithoutCommand(request) ? { outsideSandbox: true } : {}
 }
 
-/** The daemon's answers that keep an approval of an MCP call, which it offers as far as Codex does (paseo 0.22.2
+/** The daemon's answers that keep an approval of an MCP call, which it offers as far as Codex does (paseo 0.22.4
  * CODEX_MCP_PERSIST_ACTIONS), and how far each reaches. Codex 0.177.4 saves the second beside the server in the settings that
  * configure it, and forgets it with the Session for any other server (persist_non_app_mcp_tool_approval).
  */

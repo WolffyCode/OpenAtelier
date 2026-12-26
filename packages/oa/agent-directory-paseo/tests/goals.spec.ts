@@ -270,7 +270,7 @@ const words = (text: string, messageId?: string): TimelineEntry['item'] => (
   { type: 'assistant_message', text, ...messageId === undefined ? {} : { messageId } }
 )
 const pause: Event = [typed('/goal pause', 'oa-goal-pause-1')]
-/** As Paseo 0.22.2 ends what it answers to a command. */
+/** As Paseo 0.22.4 ends what it answers to a command. */
 const noGoal: Event = [words('Failed to update goal: cannot update goal for thread t: no goal exists\n\n')]
 const failure: Event = [words('[System Error] No quota.\n\ncode: used-up')]
 

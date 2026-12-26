@@ -46,7 +46,7 @@ function searchScopeIn(): undefined {
 }
 
 /** What Codex takes of an agent plugin through the daemon. Its MCP servers go with the Session's own; the daemon has
- * no way to hand Codex the rest (paseo 0.22.2 CodexProviderOptionsSchema takes no skill roots, hooks or agents).
+ * no way to hand Codex the rest (paseo 0.22.4 CodexProviderOptionsSchema takes no skill roots, hooks or agents).
  */
 const pluginParts: readonly PartSupport[] = [
   { part: 'mcp-servers', support: 'converted' },
@@ -56,7 +56,7 @@ const pluginParts: readonly PartSupport[] = [
 ]
 
 /** Codex's approval policy asks when a command is to leave its sandbox, so what a mode asks about is what its sandbox does
- * not let through (measured on 0.177.4). Paseo 0.22.2 has the mode with the sandbox that only reads (MODE_PRESETS) but does
+ * not let through (measured on 0.177.4). Paseo 0.22.4 has the mode with the sandbox that only reads (MODE_PRESETS) but does
  * not list it (CODEX_MODES), and refuses it for a new Session.
  */
 const modes: readonly [AgentMode, ...AgentMode[]] = [
@@ -66,7 +66,7 @@ const modes: readonly [AgentMode, ...AgentMode[]] = [
   { id: 'full-access', level: 'never-ask', practice: 'unrestricted' },
 ]
 
-/** The daemon's Codex diagnostic names the command and its version, never the account (paseo 0.22.2
+/** The daemon's Codex diagnostic names the command and its version, never the account (paseo 0.22.4
  * codex-app-server-agent getDiagnostic).
  * @returns Unknown, which never blocks a Session.
  */
@@ -111,29 +111,29 @@ export function codex(userConfig: string, configured: Configured<SupplierConfig>
     provider: 'codex',
     label: 'Codex',
     modes,
-    // Planning is a switch of its own beside the mode (paseo 0.22.2 CodexProviderOptionsSchema `plan_mode`).
+    // Planning is a switch of its own beside the mode (paseo 0.22.4 CodexProviderOptionsSchema `plan_mode`).
     switchCategories: { plan_mode: 'planning' },
-    // Paseo 0.22.2 makes up Codex's plan approval after the turn and, on a refusal, tells Codex nothing
+    // Paseo 0.22.4 makes up Codex's plan approval after the turn and, on a refusal, tells Codex nothing
     // (handlePlanPermissionResponse), so the user's note on what to change is sent as the next message.
     dropsPlanNote: true,
     // The daemon starts the turn that carries out a plan as it takes the approval (respondToAgentPermission), and Codex is
     // told the mode with each turn's start (buildTurnStartParams).
     plansKeepMode: true,
-    // Paseo 0.22.2 parseGoalSubcommand and executeGoalSubcommand; Codex's own refusal without a goal (ext/goal/src/api.rs).
+    // Paseo 0.22.4 parseGoalSubcommand and executeGoalSubcommand; Codex's own refusal without a goal (ext/goal/src/api.rs).
     goals: { command: 'goal', clear: ['clear'], pauses: { paused: 'Goal paused.', none: /no goal exists/u } },
     commands: appCommands,
     hiddenCommands: [],
     pluginParts,
     // Codex reaches an MCP server by its command or by streamable HTTP; it has no SSE transport.
     mcpTransports: { stdio: true, http: true },
-    // Paseo 0.22.2 forks Codex 0.177.4 before the turn gone back to, as Codex has no rollback since 0.156.0: the
+    // Paseo 0.22.4 forks Codex 0.177.4 before the turn gone back to, as Codex has no rollback since 0.156.0: the
     // conversation goes back, the files stay.
     rewinds: ['conversation'],
     // `codex login` (0.177.4), which writes the sign-in into this home. The connections by address run on keys.
     get signIn() {
       return { command: offered.place?.command ?? 'codex', arguments: ['login'], places: { [homeVariable]: configDirectory } }
     },
-    // Paseo 0.22.2 lists the threads of the Codex home the daemon gives Codex, the user's own account's.
+    // Paseo 0.22.4 lists the threads of the Codex home the daemon gives Codex, the user's own account's.
     importsSessions: true,
     callsOf: (session, mark, signal) => callsOf(session.places[homeVariable] ?? dirname(userConfig), session, mark, signal),
     // The last override of a key holds, so what the user wrote never takes the trust back.

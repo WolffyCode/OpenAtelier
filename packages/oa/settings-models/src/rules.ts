@@ -13,7 +13,7 @@ export const RECLAUDE = 'reclaude'
 export const ALL_STRENGTHS: readonly string[] = ['none', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
 
 /**
- * The levels a CLI takes: Claude's of Paseo 0.22.2 (providers/claude/model-manifest.js), Codex's of its own protocol
+ * The levels a CLI takes: Claude's of Paseo 0.22.4 (providers/claude/model-manifest.js), Codex's of its own protocol
  * (codex-rs/protocol/src/openai_models.rs, without `persistent`, which no model of its catalog has). Codex takes names it
  * does not know as well.
  */

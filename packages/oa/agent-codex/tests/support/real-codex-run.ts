@@ -1,5 +1,5 @@
 /**
- * The real `codex` command on a private Paseo 0.22.2 daemon, the Codex provider and the Host directory, against the
+ * The real `codex` command on a private Paseo 0.22.4 daemon, the Codex provider and the Host directory, against the
  * scripted model of fake-responses.ts, for the suites that run it end to end. Optional and local only: it runs when
  * OA_REAL_CODEX=1 and a `codex` command is found.
  */

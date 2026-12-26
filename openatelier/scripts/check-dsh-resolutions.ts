@@ -8,19 +8,19 @@ import { git } from './check-dsh-ledger.ts'
 const lockPath = 'pnpm-lock.yaml'
 
 /**
- * Paseo's release moved after the reviewed commit. Everything it depends on must still be exactly what was reviewed;
- * only its own packages take the new version, with these published contents.
+ * Paseo's release moved after the reviewed commit, and the Claude SDK it brings with it. Everything else it depends on must
+ * still be exactly what was reviewed; only these packages take the new version, with these published contents.
  */
 const paseoMove = {
   from: '0.21.4',
-  to: '0.22.2',
+  to: '0.22.4',
   integrity: {
-    client: 'sha512-op48QaF8NQh0BX0EcEKxVKdZwcfOjc42T0IVhwQuCcs01RrT1bSPlvqnPOr3ub37yJOsxh+xd8pMPXnD5hpWNQ==',
-    highlight: 'sha512-OckicthR5Q99sB/Y0VpJg9itNcrkQbRLgPwNTj0YTWNbJzq3mvvYstORti+s4epMBrfo/d+euY1eagRK9jTOHQ==',
-    plugin: 'sha512-fGAniH9gyyrJUBoFee41fFSi9WHAUcYRlNwfvPQ82/ePbsTd3ePOa0FrrCKL7ZFPo0c6V9N7kKvanrBDPCdWJg==',
-    protocol: 'sha512-AOvBMAFBecDu9MdKiF3Sozb4JyT5ldSVbh09Pknl2w79yJ4+14nNC2Z6i7RXWB3BGPCWsWheeNealVwlkBYCCA==',
-    relay: 'sha512-8qaB3YVBCkoVsFw9BaoCZOJXb4ZDTafK0sIfpKEzUV9sO+U5OQbESI3XGMtPB8ASnvFhjf1c5VimEBtBHQhThw==',
-    server: 'sha512-UwkrMYLvz0RaEecjN4QIht54/18vClkHCaVviI4RJHBXmTMX7SQpPV4waJ4GHBcBl05wbrtchi+a4XddWFQeDg==',
+    client: 'sha512-C/+t2hpz3SI0+ASEIHw/nn5PpVWPrWTJMAwkh9zyRw76A4wMn03OKB86qOA+YAOcfGADnoWR7q5ggkiQmkzOTg==',
+    highlight: 'sha512-IhmcYPNx3Dp8ggIlSP89fCPeI1SMnFaRcLg5h7R9ZwG3rY8+Hs1UJ+DW4tqt7dmVpZWz2teQcm64JlrEnzxkfw==',
+    plugin: 'sha512-tMboCCmWhtKOWM0Q++d91FmeiRW88BdXII/kvUFkUBCW5qGwzJx8KhrIoSwgVpw9Oz+gBO/Nu5mPGtHL5u1xgA==',
+    protocol: 'sha512-3anZ2aJHrOfuh7DZXPXF9wUgngKOz2Cjx5ZRKbTavZrfLiDoIDSg2dm62G1tKZxkJlttQC/Ryw70y27iD7w0NA==',
+    relay: 'sha512-4b4+RLlEolulQrsxqMRS+MaecAjZNbB09Ip1B8OeNYBv3PTLUF5rSjgICmFEIRASr2J7mWXwr2hoHdKNSqxCFw==',
+    server: 'sha512-oT6kUY54ew40OmcKVrcBVgINSN1PXlUY0ig9nwwmlRpQLULbOQy3oykXT1/lEBYZ3Jw6t7fLT3pjARHJk0fvTA==',
   },
 }
 const links = z.record(z.string(), z.string())
@@ -43,12 +43,28 @@ function baseline(commit: string): Lock {
   return lockSchema.parse(load(git('show', commit + ':' + lockPath)))
 }
 
-/** @returns The reviewed lock with Paseo's own packages at the release that replaced the reviewed one. */
+const sdkMove = {
+  name: '@anthropic-ai/claude-agent-sdk',
+  from: '0.3.326',
+  to: '0.3.354',
+  integrity: 'sha512-9lk05vJUrtQyb0O/iGxMuKXc6gOdb0oeqO1VJ5KlahWN9gez7NziMxHI4ktzptQLwPZ2GknYTCNRd4CC4BWeKg==',
+}
+
+/** @param line A line of the reviewed lock.
+ * @returns It with the versions that moved.
+ */
+function moved(line: string): string {
+  const withPaseo = line.includes('@getpaseo/') ? line.replaceAll(paseoMove.from, paseoMove.to) : line
+  return withPaseo.includes(sdkMove.name) ? withPaseo.replaceAll(sdkMove.from, sdkMove.to) : withPaseo
+}
+
+/** @returns The reviewed lock with the packages that moved at the releases that replaced the reviewed ones. */
 function reviewedLock(commit: string): Lock {
   const { from, to, integrity } = paseoMove
-  const text = git('show', commit + ':' + lockPath).split('\n')
-    .map(line => (line.includes('@getpaseo/') ? line.replaceAll(from, to) : line)).join('\n')
+  const text = git('show', commit + ':' + lockPath).split('\n').map(moved).join('\n')
   const lock = lockSchema.parse(load(text))
+  const sdk = `${sdkMove.name}@${sdkMove.to}`
+  lock.packages[sdk] = { ...lock.packages[sdk], resolution: { integrity: sdkMove.integrity } }
   for (const [name, hash] of Object.entries(integrity)) {
     const key = `@getpaseo/${name}@${to}`
     lock.packages[key] = { ...lock.packages[key], resolution: { integrity: hash } }

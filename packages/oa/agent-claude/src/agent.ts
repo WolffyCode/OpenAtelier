@@ -45,7 +45,7 @@ const pluginParts: readonly PartSupport[] = ([
   'skills', 'commands', 'agents', 'hooks', 'mcp-servers', 'lsp-servers', 'output-styles', 'programs',
 ] as const).map(part => ({ part, support: 'native' }))
 
-/** What each asks about was measured on Claude Code 2.1.354 (tests/real-glm-modes.host.spec.ts). Paseo 0.22.2 defaults to
+/** What each asks about was measured on Claude Code 2.1.354 (tests/real-glm-modes.host.spec.ts). Paseo 0.22.4 defaults to
  * auto, where a classifier approves on the user's behalf; a new Session starts in the one that asks for nothing.
  */
 const modes: readonly [AgentMode, ...AgentMode[]] = [

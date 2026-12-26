@@ -158,16 +158,7 @@
       name: '@openatelier/paseo-runtime'
       config:
         providers:
-          # Paseo 0.22.2 还不认识的两个新型号，新对话先用 Opus 5.6。
-          claude:
-            additionalModels:
-              - id: claude-opus-5-6
-                label: Opus 5.6
-                isDefault: true
-                thinkingOptions: [{ id: low, label: Low }, { id: medium, label: Medium, isDefault: true }, { id: high, label: High }, { id: xhigh, label: Extra High }, { id: max, label: Max }]
-              - id: claude-sonnet-5-6
-                label: Sonnet 5.6
-                thinkingOptions: [{ id: low, label: Low }, { id: medium, label: Medium, isDefault: true }, { id: high, label: High }, { id: xhigh, label: Extra High }, { id: max, label: Max }]
+          claude: {}
           codex: {}
           # 从 Claude 派生的一家：底下是 Claude Code，自己的命令、自己的对话。型号写在这里，守护进程就不会不带组织启动它来问。
           reclaude:
