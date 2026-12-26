@@ -468,7 +468,8 @@ export class PaseoTimeline {
       }
       await guard.write(client => client.setAgentMetadata(agentId, changes))
     } catch (error) {
-      this.parts.report(error)
+      // A lost connection explains it, most often the Host's own stop right after the turn.
+      if (!guard.lease.lost.aborted) this.parts.report(error)
     }
   }
 
