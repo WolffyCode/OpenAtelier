@@ -12,7 +12,7 @@ import type {
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import { proseWithoutKeys } from '@openatelier/agent-directory/parsing'
-import { isProviderOf, placesMetadataKey, type Places, sessionMetadataKey, supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
+import { isProviderOf, placesMetadataKey, sessionMetadataKey, supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
 import { betweenTurns } from './catalog.ts'
@@ -30,7 +30,7 @@ import { checkChange, type PaseoOptions } from './options.ts'
 import { chosenIn, chosenModeId, planningOption } from './planning.ts'
 import { newestFailure, systemErrorPrefix } from './rows.ts'
 import { leftPrefix, moving, officialSupplier, segmentsOf, supplierIdOf } from './standing.ts'
-import { chosenModel, connectionOf, currentPlaces, hasOwnSignIn, isRemoved, placesOf, providerFor, supply } from './suppliers.ts'
+import { chosenModel, connectionOf, currentPlaces, hasOwnSignIn, isRemoved, keepStoreFor, placesOf, sharesSessions, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
 /** Agent metadata of a Session whose first message still has to take an earlier conversation along. */
@@ -423,12 +423,8 @@ export class PaseoSessions {
    * @param supplier Its connection, or undefined for the agent's own account.
    * @returns The daemon's provider it runs on, which the daemon has from now on.
    */
-  private async storeFor(guard: Guard<Client>, supplier: PaseoSupplier | undefined): Promise<string> {
-    const places: Places | undefined = currentPlaces(this.agent, supplier)
-    if (places !== undefined) {
-      (await guard.run(() => this.runtime.keepStore(this.agent.provider, places))).take()
-    }
-    return providerFor(this.agent, supplier)
+  private storeFor(guard: Guard<Client>, supplier: PaseoSupplier | undefined): Promise<string> {
+    return keepStoreFor(guard, this.runtime, this.agent, supplier)
   }
 
   /** Delivers one prompt under the directory's message id. The daemon's receipt for that id makes a retry safe.
@@ -647,11 +643,10 @@ export class PaseoSessions {
       throw new ProviderFailure('busy', 'The conversation can only move between turns')
     }
     try {
-      // A launcher may keep the connection elsewhere by now. Once it was asked, the connection is one in that place.
-      await this.agent.suppliers.find(({ id }) => id === to.supplierId)?.refusalIn?.(agent.cwd)
       const { supplier, options } = creationOptions(this.agent, await loadedProvider(guard, this.agent, agent.cwd), to)
       const provider = await this.storeFor(guard, supplier)
-      if (provider === agent.provider) {
+      const isHere = isProviderOf(this.agent.provider, agent.provider) && sharesSessions(this.agent, agent, to.supplierId)
+      if (isHere || provider === agent.provider) {
         return { agent: await this.options.adopt(guard, agent, to) }
       }
       const { cwd, metadata } = agent
@@ -879,7 +874,7 @@ export class PaseoSessions {
           if (now === undefined || startingMode(now.metadata) === undefined) {
             return
           }
-          await supply(guard, this.agent, connectionOf(this.agent, now), now)
+          await supply(guard, this.runtime, this.agent, connectionOf(this.agent, now), now)
           await this.parts.launches.prepare(guard, now)
           await this.enterOwnMode(guard, now, true)
         }, ({ outcome }) => { valueOf(outcome) }))
@@ -952,7 +947,7 @@ export class PaseoSessions {
     guard: Guard<Client>, supplier: PaseoSupplier | undefined,
     session: { readonly provider: string; readonly cwd: string; readonly model?: string | null | undefined },
   ): Promise<void> {
-    await supply(guard, this.agent, supplier, session)
+    await supply(guard, this.runtime, this.agent, supplier, session)
   }
 
   /** What goes before a message: the key of its connection, what its process starts with, and a new process where the one that

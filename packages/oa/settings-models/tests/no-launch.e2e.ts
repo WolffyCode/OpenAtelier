@@ -5,7 +5,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { expect, it } from 'vitest'
-import { reclaudeIn } from '../../agent-claude/tests/support/fake-reclaude.ts'
 import { newChat, openCanvas } from '../../canvas/tests/support/composition-window.ts'
 
 /** The daemon starts and looks for the commands. */
@@ -15,18 +14,14 @@ const QUIET_MS = 5_000
 const models = [{ id: 'opus', label: 'Opus' }]
 type Page = Awaited<ReturnType<typeof openCanvas>>['page']
 
-/** A window with two organizations of reclaude, and a provider of Claude and of Codex that is started by a command. */
+/** A window with a provider of Claude and one of Codex that is started by a command. */
 async function openWindow() {
-  const started = { reclaude: (): string[] => [], strays: (): string[] => [], others: (): string[] => [], own: (): string => '' }
-  let revoke = (): void => {}
+  const started = { others: (): string[] => [], own: (): string => '' }
   const row = (id: string, config: object) => ({ id, config })
   const plugins: { id: string; config: object }[] = []
   const window = await openCanvas('own', 'dark', plugins, ({ home, env }) => {
     const bin = join(home, 'bin')
     mkdirSync(bin)
-    const { command, has, keeps, calls, strays } = reclaudeIn(home)
-    has([{ org_id: 'ONE', device_id: 'dev-1' }, { org_id: 'TWO', device_id: 'dev-2' }])
-    revoke = () => { has([{ org_id: 'ONE', device_id: 'dev-1', revoked: true }]) }
     const notes = (name: string) => join(home, `${name}-calls`)
     const write = (name: string, answers: string) => {
       writeFileSync(notes(name), '')
@@ -34,27 +29,22 @@ async function openWindow() {
       return join(bin, name)
     }
     // The CLI itself, on the user's own account, is looked at by the daemon.
-    write('claude', 'case "$1" in --version) echo "2.1.360 (Claude Code)"; exit 0;; auth) echo \'{"loggedIn": true}\'; exit 0;; esac')
+    const says = 'case "$1" in --version) echo "2.1.360 (Claude Code)"; exit 0;; auth) echo \'{"loggedIn": true}\'; exit 0;; esac'
+    write('claude', says)
     write('codex', 'case "$1" in --version) echo "codex-cli 0.177.4"; exit 0;; esac')
     const launched = (name: string) => {
       const configDirectory = join(home, `${name}-files`)
       mkdirSync(configDirectory)
-      return { id: name, label: name, launch: { command: write(name, ''), arguments: ['--account', '7'], configDirectory }, models }
+      return { id: name, label: name, launch: { command: write(name, `shift 2\n${says}`), arguments: ['--account', '7'], configDirectory }, models }
     }
     plugins.push(
       row('oa-agent-claude', { suppliers: [launched('claude-by-command')], defaultSupplier: 'claude-by-command' }),
       row('oa-agent-codex', { suppliers: [launched('codex-by-command')], defaultSupplier: 'codex-by-command' }),
-      row('oa-agent-reclaude', { suppliers: [
-        { id: 'one', label: 'Team one', organization: 'ONE', directory: keeps('dev-1', 'ONE'), models },
-        { id: 'two', label: 'Team two', organization: 'TWO', directory: keeps('dev-2', 'TWO'), models },
-      ], defaultSupplier: 'one' }),
     )
-    // By its name, as it is installed.
-    writeFileSync(join(bin, 'reclaude'), `#!/bin/sh\nexec '${command}' "$@"\n`, { mode: 0o700 })
     env.PATH = [bin, env.PATH].join(delimiter)
     const read = (name: string) => readFileSync(notes(name), 'utf8')
     Object.assign(started, {
-      reclaude: calls, strays, own: () => read('claude'),
+      own: () => read('claude'),
       others: () => ['claude-by-command', 'codex-by-command'].flatMap(name => read(name).split('\n').filter(line => line !== '')),
     })
     return []
@@ -66,9 +56,9 @@ async function openWindow() {
   }
   const nothingStarted = async () => {
     await settle()
-    expect([started.reclaude(), started.strays(), started.others()]).toEqual([[], [], []])
+    expect(started.others()).toEqual([])
   }
-  return { ...window, started, revoke: () => { revoke() }, settle, nothingStarted }
+  return { ...window, started, settle, nothingStarted }
 }
 
 const panelOf = (page: Page) => page.locator('[data-shortcut-modal=settings]')
@@ -78,9 +68,9 @@ async function openModels(page: Page) {
   await panelOf(page).locator('[data-oa-settings-row="page/models"]').click()
   return panelOf(page)
 }
-/** Goes from the list of CLIs to one of their providers. */
-async function openProvider(page: Page, cli: string, provider: string) {
-  await panelOf(page).locator(`[data-cli="${cli}"]`).getByRole('button', { name: cli, exact: true }).click()
+/** Goes from the list of CLIs to a provider of Claude. */
+async function openProvider(page: Page, provider: string) {
+  await panelOf(page).locator('[data-cli="claude-code"]').getByRole('button', { name: 'Claude', exact: true }).click()
   const card = panelOf(page).locator(`[data-provider="${provider}"]`)
   await card.waitFor()
   return card
@@ -99,10 +89,10 @@ it('starts no command of a provider for opening the settings, their pages and a 
   const rows = await panel.getByRole('treeitem').evaluateAll(items => items.map(item => item.getAttribute('data-oa-settings-row') ?? ''))
   for (const key of rows.filter(name => name.startsWith('page/'))) await panel.locator(`[data-oa-settings-row="${key}"]`).click()
   await panel.locator('[data-oa-settings-row="page/models"]').click()
-  const card = await openProvider(page, 'reclaude', 'one')
+  const card = await openProvider(page, 'claude-by-command')
   await nothingStarted()
   await card.locator('h4').click()
-  await panel.getByRole('textbox', { name: 'Resource path' }).waitFor()
+  await panel.getByRole('textbox', { name: 'Settings folder' }).waitFor()
   await nothingStarted()
 })
 
@@ -110,14 +100,12 @@ it('starts no command of a provider for opening the list of CLIs and choosing am
   const { page, nothingStarted } = await openWindow()
   await newChat(page)
   // A stand-in for Codex is no server the daemon could ask for its models, so it is only listed.
-  for (const name of ['reclaude', 'Claude']) {
-    await page.locator('[data-model-picker]').click()
-    const cli = page.getByRole('menuitemradio', { name, exact: true })
-    await expect.poll(() => cli.isEnabled(), { timeout: DAEMON_MS }).toBe(true)
-    await cli.click()
-    await page.getByRole('menuitemradio', { name: 'Opus', exact: true }).first().click()
-    await page.keyboard.press('Escape')
-  }
+  await page.locator('[data-model-picker]').click()
+  const cli = page.getByRole('menuitemradio', { name: 'Claude', exact: true })
+  await expect.poll(() => cli.isEnabled(), { timeout: DAEMON_MS }).toBe(true)
+  await cli.click()
+  await page.getByRole('menuitemradio', { name: 'Opus', exact: true }).first().click()
+  await page.keyboard.press('Escape')
   await nothingStarted()
 })
 
@@ -129,27 +117,11 @@ it('starts no command of a provider for a new conversation, nor for the commands
   await nothingStarted()
 })
 
-it('starts reclaude when the user asks whether it works, and asks it once for a message', { timeout: 4 * DAEMON_MS }, async () => {
-  const { page, started, settle, revoke } = await openWindow()
+it('starts the command of a provider when the user asks whether it starts, with all of its arguments', { timeout: 4 * DAEMON_MS }, async () => {
+  const { page, started, settle } = await openWindow()
   await settle()
   await openModels(page)
-  await (await openProvider(page, 'reclaude', 'two')).locator('h4').click()
-  await panelOf(page).getByRole('button', { name: 'See if it works' }).click()
-  await panelOf(page).getByText('It works: reclaude 2.1.360, signed in').waitFor()
-  expect(started.reclaude().toSorted()).toEqual(['--org TWO cli --version', '--org TWO cli auth status', 'status --check --json'])
-  await page.keyboard.press('Escape')
-  await panelOf(page).waitFor({ state: 'detached' })
-  // One answer tells of every organization for a few seconds.
-  await page.waitForTimeout(QUIET_MS + 1_000)
-  revoke()
-  await newChat(page)
-  await page.locator('[data-model-picker]').click()
-  await page.getByRole('menuitemradio', { name: 'reclaude', exact: true }).click()
-  await page.getByRole('menuitemradio', { name: 'Opus', exact: true }).first().click()
-  await page.keyboard.press('Escape')
-  // It is held back, so the input keeps it.
-  await page.keyboard.insertText('hello')
-  await page.keyboard.press('Enter')
-  await page.getByText(/may no longer use this organization/u).first().waitFor()
-  expect([started.reclaude().slice(3), started.strays(), started.others()]).toEqual([['status --check --json'], [], []])
+  await (await openProvider(page, 'claude-by-command')).locator('h4').click()
+  await panelOf(page).getByRole('button', { name: 'See if it starts' }).click()
+  await expect.poll(() => started.others().toSorted()).toEqual(['--account 7 --version', '--account 7 auth status'])
 })

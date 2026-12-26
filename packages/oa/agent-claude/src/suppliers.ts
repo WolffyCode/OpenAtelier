@@ -90,17 +90,13 @@ function windowEnvironment({ models }: SupplierConfig, modelId = models[0]?.id):
   return contextWindow === undefined || modelId === undefined || !takesWindow(modelId) ? {} : { [windowVariable]: String(contextWindow) }
 }
 
-/** A connection with a command of its own. */
-export type Launched = SupplierConfig & { readonly launch: SupplierLaunch }
-
 /** @param config A connection with a command.
  * @param keys Where secret variables are stored.
- * @param known The one name that may stand for a path: the daemon and the terminal find it themselves.
  * @returns How it is started.
  */
-export function byCommand(config: Launched, keys: KeyStore, known?: string): ConnectionWay {
+function byCommand(config: SupplierConfig & { readonly launch: SupplierLaunch }, keys: KeyStore): ConnectionWay {
   const { launch, aliases } = config
-  const own = ownCommand(config, launch, keys, { variable: directoryVariable, known })
+  const own = ownCommand(config, launch, keys, directoryVariable)
   const { places, command: line } = own
   const environment = async (modelId?: string) => {
     const given = await own.environment()

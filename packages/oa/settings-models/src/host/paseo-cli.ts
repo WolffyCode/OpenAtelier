@@ -1,21 +1,19 @@
-/** The providers of Claude Code, Codex and reclaude, which their own plugins keep as `suppliers`, `official` and `defaultSupplier`. */
+/** The providers of Claude Code and Codex, which their own plugins keep as `suppliers`, `official` and `defaultSupplier`. */
 import { userInfo } from 'node:os'
-import { commandLine, type ConnectionVariable, type OwnAccountConfig, type PlaceConfig } from '@openatelier/agent-directory-paseo'
+import { type ConnectionVariable, type OwnAccountConfig, type PlaceConfig } from '@openatelier/agent-directory-paseo'
 import type { SupplierConfig } from '@openatelier/agent-claude'
-import { organizationLine, organizations, organizationSignIn } from '@openatelier/agent-claude/organizations'
-import type { OrganizationConfig } from '@openatelier/agent-claude/reclaude'
 import { directoryVariable, keyVariables } from '@openatelier/agent-claude/settings-file'
 import { homeVariable } from '@openatelier/agent-codex/settings-file'
 import { fieldsOfMore, isFields, moreOf, withoutSecrets } from '../more.ts'
 import { inOrder, isSecretName, lineOf, OWN_ACCOUNT, PROXY_VARIABLE, wordsOf } from '../rules.ts'
-import type { CliKind, CliPlace, OrganizationPlace, ProviderInput, ProviderModel, ProviderSettings, ProviderVariable } from '../types.ts'
+import type { CliKind, CliPlace, ProviderInput, ProviderModel, ProviderSettings, ProviderVariable } from '../types.ts'
 import { type CliProviders, type Launch, newId, type ProviderList, sorted } from './cli.ts'
 import type { Keys } from './keys.ts'
 import { expanded } from './launch-check.ts'
 import type { Row, RowConfig } from './rows.ts'
 
 /** A connection as it is written. Codex's have the same fields, without the ones only Claude Code knows. */
-type Written = Partial<SupplierConfig & Pick<OrganizationConfig, 'organization' | 'directory'>>
+type Written = Partial<SupplierConfig>
 type WrittenModel = SupplierConfig['models'][number]
 
 const KEEP = { kind: 'keep' } as const
@@ -32,11 +30,6 @@ function suppliersIn({ suppliers }: RowConfig): Written[] {
 
 function officialIn({ official }: RowConfig): OwnAccountConfig {
   return official ?? {}
-}
-
-function wayOf({ launch, organization }: Written): ProviderSettings['way'] {
-  if (organization !== undefined) return 'organization'
-  return launch === undefined ? 'address' : 'command'
 }
 
 function modelOf({ id, label, contextWindow, strengths = [], defaultStrength }: WrittenModel): ProviderModel {
@@ -80,36 +73,22 @@ function turned({ enabled: _enabled, ...written }: Written, isOn: boolean): Writ
   return isOn ? written : { ...written, enabled: false }
 }
 
-/** Which CLI the providers are of. */
-export interface PaseoCli {
-  readonly kind: CliKind
-  /** Its command, as it is looked for. */
-  readonly command: string
-  /** It runs on what the user adds alone. */
-  readonly isWithoutAccount?: true
-}
-
-/** Claude Code's, Codex's or reclaude's providers. */
+/** Claude Code's or Codex's providers. */
 export class PaseoCliProviders implements CliProviders {
-  readonly kind: CliKind
-
   /**
-   * @param cli - which it is.
+   * @param kind - which CLI it is.
    * @param row - its plugin's configuration.
    * @param keys - where the keys are stored.
    */
-  constructor(private readonly cli: PaseoCli, private readonly row: Row, private readonly keys: Keys) {
-    this.kind = cli.kind
-  }
+  constructor(readonly kind: CliKind, private readonly row: Row, private readonly keys: Keys) {}
 
   async read(): Promise<ProviderList> {
     const config = this.row.read()
     const official = officialIn(config)
     const others = await Promise.all(suppliersIn(config).map(async (written, index) => this.settingsOf(written, index)))
     const { defaultSupplier } = config
-    const own = this.cli.isWithoutAccount ? [] : [await this.ownAccount(official)]
     return {
-      providers: others.toSpliced(official.position ?? 0, 0, ...own),
+      providers: others.toSpliced(official.position ?? 0, 0, await this.ownAccount(official)),
       ...typeof defaultSupplier === 'string' ? { defaultProviderId: defaultSupplier } : {},
     }
   }
@@ -130,8 +109,7 @@ export class PaseoCliProviders implements CliProviders {
       return id
     }
     const before = suppliersIn(this.row.read()).find(written => written.id === id)
-    // Ids get into logs, where an organization is not to be told by its code or name.
-    const own = id ?? newId(input.way === 'organization' ? input.way : input.name)
+    const own = id ?? newId(input.name)
     const isAddress = input.way === 'address'
     const keyName = isAddress ? await this.keys.keep(before?.credential, input.key, `${this.kind} ${own}`) : undefined
     const variables = await this.storeVariables(before?.environment, input.variables, own)
@@ -194,7 +172,7 @@ export class PaseoCliProviders implements CliProviders {
   async order(ids: readonly string[]): Promise<void> {
     await this.row.write(config => ({
       ...config, suppliers: sorted(suppliersIn(config), ids, ({ id }) => id),
-      ...this.cli.isWithoutAccount ? {} : { official: { ...officialIn(config), position: Math.max(0, ids.indexOf(OWN_ACCOUNT)) } },
+      official: { ...officialIn(config), position: Math.max(0, ids.indexOf(OWN_ACCOUNT)) },
     }))
   }
 
@@ -215,8 +193,7 @@ export class PaseoCliProviders implements CliProviders {
     const config = this.row.read()
     const { environment: shared = [] } = placeIn(config)
     const known = suppliersIn(config).find(written => written.id === id)?.environment ?? []
-    const { organization = '' } = input
-    const [command = '', ...rest] = input.way === 'organization' ? organizationLine(this.command, organization) : wordsOf(input.command) ?? []
+    const [command = '', ...rest] = wordsOf(input.command) ?? []
     const directory = expanded(input.directory.trim())
     const places = { [this.kind === 'claude' ? directoryVariable : homeVariable]: directory }
     const typed = input.variables.map(({ name, value, isStored }): ConnectionVariable => (
@@ -226,27 +203,6 @@ export class PaseoCliProviders implements CliProviders {
       line: [expanded(command), ...rest], directory, places,
       environment: { USER: userInfo().username, ...await this.valuesOf([...shared, ...typed]), ...places },
     }
-  }
-
-  /** The command of the CLI itself, a path or its name. */
-  private get command(): string {
-    const { command = this.cli.command } = placeIn(this.row.read())
-    return expanded(command)
-  }
-
-  async organizationAt(code: string): Promise<OrganizationPlace> {
-    const answer = this.cli.isWithoutAccount ? await organizations.look(this.command, code) : { kind: 'unsure' as const }
-    if (answer.kind !== 'unknown' && answer.kind !== 'revoked') return answer
-    return { kind: answer.kind, signIn: commandLine(organizationSignIn(this.command, code)) }
-  }
-
-  organizationDirectory(code: string): string | undefined {
-    return organizations.directoryOf(this.command, code)
-  }
-
-  /** Where an organization is: what is written may be another folder by now, as reclaude goes by its own. */
-  private directoryOf({ organization, directory = '' }: Written): string {
-    return organization === undefined ? directory : this.organizationDirectory(organization) ?? directory
   }
 
   private async valuesOf(variables: readonly ConnectionVariable[]): Promise<Record<string, string>> {
@@ -276,16 +232,13 @@ export class PaseoCliProviders implements CliProviders {
   }
 
   private async settingsOf(written: Written, index: number): Promise<ProviderSettings> {
-    const { organization } = written
-    const way = wayOf(written)
     const { id, label, note = '', enabled = true, baseUrl = '', credential, launch, models, fallbackModel, aliases, keyVariable } = written
     const more = shownMore(this.kind, written)
     return {
       // The same stand-in the adapter gives one without a name of its own, so the page can remove it.
-      id: id ?? `unnamed-${String(index + 1)}`, name: label ?? id ?? '', note, way, isOn: enabled, isFixed: false,
+      id: id ?? `unnamed-${String(index + 1)}`, name: label ?? id ?? '', note, way: launch === undefined ? 'address' : 'command', isOn: enabled, isFixed: false,
       address: baseUrl, key: await this.keys.stateOf(credential),
-      command: launch === undefined ? '' : lineOf([launch.command, ...launch.arguments ?? []]), directory: launch?.configDirectory ?? this.directoryOf(written),
-      ...organization === undefined ? {} : { organization },
+      command: launch === undefined ? '' : lineOf([launch.command, ...launch.arguments ?? []]), directory: launch?.configDirectory ?? '',
       variables: await this.shownVariables(written.environment), models: Array.isArray(models) ? models.map(modelOf) : [],
       ...fallbackModel === undefined ? {} : { fallbackModel }, ...aliases === undefined ? {} : { aliases },
       ...keyVariable === undefined ? {} : { keyVariable }, ...more === undefined ? {} : { more },
@@ -302,12 +255,10 @@ export class PaseoCliProviders implements CliProviders {
     const [command = '', ...args] = wordsOf(input.command) ?? []
     const {
       launch: _launch, baseUrl: _address, credential: _key, keyVariable: _variable, note: _note, fallbackModel: _fallback,
-      aliases: _aliases, environment: _environment, settings: _settings, disallowedTools: _tools,
-      organization: _organization, directory: _directory, ...rest
+      aliases: _aliases, environment: _environment, settings: _settings, disallowedTools: _tools, ...rest
     } = before ?? {}
-    const { organization = '' } = input
     const shell = {
-      ...rest, id, label: input.name.trim() || organization, ...input.note.trim() === '' ? {} : { note: input.note.trim() },
+      ...rest, id, label: input.name.trim(), ...input.note.trim() === '' ? {} : { note: input.note.trim() },
       models: input.models.map(model => writtenModel(model, before?.models ?? [])),
       ...variables.length === 0 ? {} : { environment: [...variables] },
       ...writtenMore(this.kind, input.more),
@@ -315,7 +266,6 @@ export class PaseoCliProviders implements CliProviders {
     if (input.way === 'command') {
       return { ...shell, launch: { command, ...args.length === 0 ? {} : { arguments: args }, configDirectory: input.directory.trim() } }
     }
-    if (input.way === 'organization') return { ...shell, organization, directory: input.directory.trim() }
     const { aliases = {}, keyVariable, fallbackModel = '' } = this.kind === 'claude' ? input : {}
     return {
       ...shell, baseUrl: input.address.trim(), ...keyName === undefined ? {} : { credential: keyName },

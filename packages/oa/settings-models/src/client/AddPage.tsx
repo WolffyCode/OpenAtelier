@@ -2,7 +2,6 @@
 import { Fragment, useCallback, useState, type ReactNode } from 'react'
 import { SettingsButton, SettingsHeading, SettingsSearch, SettingsTextButton } from '@openatelier/settings/client/parts'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import { RECLAUDE, waysOf } from '../rules.ts'
 import type { CliSettings } from '../types.ts'
 import { Framed, type PageProps } from './HomePage.tsx'
 import { CliTile } from './looks.tsx'
@@ -18,15 +17,11 @@ interface EntryProps {
   readonly t: Words
 }
 
-function aboutOf({ id }: CliSettings) {
-  return id === RECLAUDE ? 'add.about.organizations' : 'add.about.installed'
-}
-
 function Addable({ cli, model, t }: EntryProps) {
   const add = useCallback((): void => { model.addCli(cli.id) }, [model, cli.id])
   return <li className={css.entry} data-cli={cli.id}>
     <CliTile cli={cli} size={40} />
-    <div><b title={cli.name}>{cli.name}</b><small>{t(aboutOf(cli))}</small></div>
+    <div><b title={cli.name}>{cli.name}</b><small>{t('add.about.installed')}</small></div>
     <SettingsButton isSoft aria-label={t('add.one', { name: cli.name })} onClick={add}>{t('provider.addNow')}</SettingsButton>
   </li>
 }
@@ -50,9 +45,8 @@ function AnotherAccount({ clis, removed, model, t }: Pick<EntryProps, 'model' | 
   readonly clis: readonly ShownCli[]
   readonly removed: readonly CliSettings[]
 }) {
-  const takesCommand = (cli: CliSettings): boolean => waysOf(cli).includes('command')
-  const there = clis.map(({ settings }) => settings).filter(takesCommand)
-  const names = [...there, ...removed.filter(takesCommand)].map(({ name }) => name).join(t('or'))
+  const there = clis.map(({ settings }) => settings)
+  const names = [...there, ...removed].map(({ name }) => name).join(t('or'))
   if (there.length === 0) return <p className={css.hint}>{t('add.account.removed', { names })}</p>
   const [before, after] = t('add.account', { names, links: '\n' }).split('\n')
   return <p className={css.hint}>{before}{there.map((cli, index) => <Fragment key={cli.id}>

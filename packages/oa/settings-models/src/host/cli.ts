@@ -1,6 +1,6 @@
 /** One CLI's model providers, wherever their settings live. */
 import { randomBytes } from 'node:crypto'
-import type { CliKind, CliPlace, OrganizationPlace, ProviderInput, ProviderSettings } from '../types.ts'
+import type { CliKind, CliPlace, ProviderInput, ProviderSettings } from '../types.ts'
 
 /** What is kept of a CLI's providers. */
 export interface ProviderList {
@@ -60,17 +60,6 @@ export interface CliProviders {
    * @returns the command, its folder and its variables.
    */
   launchOf(id: string | undefined, input: ProviderInput): Promise<Launch>
-  /**
-   * Ask the CLI where it keeps an organization; absent for one that has none.
-   * @param code - the organization's code.
-   * @returns the folder, or why there is none.
-   */
-  organizationAt?(code: string): Promise<OrganizationPlace>
-  /**
-   * @param code - the organization's code.
-   * @returns the folder the CLI last said it keeps it in, without asking it; undefined when it never did.
-   */
-  organizationDirectory?(code: string): string | undefined
   /**
    * @param id - a provider.
    * @returns the name of its key; undefined for one without.

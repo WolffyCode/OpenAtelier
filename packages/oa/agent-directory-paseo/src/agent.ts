@@ -90,12 +90,10 @@ export interface PaseoSupplier {
    */
   environment(modelId?: string): Promise<Readonly<Record<string, string>> | undefined>
   /**
-   * The command it starts in place of the agent's, with arguments that go first. It has a sign-in of its own. It is started for
-   * a Session, or when the user asks how it does, and never to look: a launcher may act for the account whatever it is asked.
+   * The command it starts in place of the agent's, with arguments that go first. It has a sign-in of its own. Once a Session was
+   * made on it the daemon also starts it to look up its version, with these arguments.
    */
   readonly command?: readonly [string, ...string[]]
-  /** The whole command that signs in to its account, where that is not `command` with the agent's own arguments. */
-  readonly signIn?: readonly [string, ...string[]]
   /**
    * Variables, none of them secret, that say where the agent keeps the Sessions of this connection, when that is not its
    * usual place. A Session can only move between connections that keep them in the same place.
@@ -161,10 +159,6 @@ export interface PaseoAgent {
   readonly id: AgentId
   /** The daemon's identifier of its provider. */
   readonly provider: string
-  /** False for an agent that runs only on the connections the user adds. Absent for one with an account of its own. */
-  readonly hasOwnAccount?: boolean
-  /** @returns Whether its command is there, found without starting it. The daemon, which starts it to find out, is asked when absent. */
-  isInstalled?(): boolean
   /** The agent refuses to start a model it does not know with its thinking off. */
   readonly disablesOnlyKnown?: true
   /** The models that are listed before the others the agent reports, by their ids. */

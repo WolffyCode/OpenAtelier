@@ -11,7 +11,7 @@ import type { HostId, HostLinkStatus } from '@openatelier/hosts/client/contract'
 import { PluginIconRegistry } from '@openatelier/ui-brand/client/plugin-icons'
 import * as settingsModels from '../src/client/index.ts'
 import type {} from '../src/client/setup.ts'
-import type { LaunchCheck, AddressCheck, CliSettings, ModelsSettings, OrganizationPlace, ProviderSettings, SaveResult } from '../src/types.ts'
+import type { LaunchCheck, AddressCheck, CliSettings, ModelsSettings, ProviderSettings, SaveResult } from '../src/types.ts'
 
 vi.mock('@openatelier/settings-models/remote', () => ({ default: {} }))
 
@@ -32,11 +32,6 @@ const agent = (more: Partial<AgentEntry> = {}): AgentEntry => ({
   inputs: { prompt: {}, mcp: {}, plugins: [] }, ...more,
 } as never)
 
-const signIn = 'reclaude login --org CODE'
-const unfound: Readonly<Record<string, OrganizationPlace>> = {
-  unknown: { kind: 'unknown', signIn }, revoked: { kind: 'revoked', signIn }, outdated: { kind: 'outdated' }, unsure: { kind: 'unsure' },
-}
-
 async function openPages(clis: readonly CliSettings[] = [codex, claude()], agents: readonly AgentEntry[] = [agent()]) {
   Element.prototype.scrollIntoView = vi.fn()
   const runtime = await SlotTestRuntime.create()
@@ -53,10 +48,6 @@ async function openPages(clis: readonly CliSettings[] = [codex, claude()], agent
     save: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: SaveResult }> => Promise.resolve({ ok: true, value: { kind: 'saved', id: 'x' } })),
     checkAddress: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: AddressCheck }> => Promise.resolve({ ok: true, value: { kind: 'reached', milliseconds: 7 } })),
     checkLaunch: vi.fn((..._asked: unknown[]): Promise<{ ok: true; value: LaunchCheck }> => Promise.resolve({ ok: true, value: { kind: 'runs', version: '2.1.360' } })),
-    // The code says what comes of it.
-    findOrganization: vi.fn(async (_host: string, _cli: string, code: string): Promise<{ ok: true; value: OrganizationPlace }> => ({
-      ok: true, value: unfound[code] ?? { kind: 'found', directory: `~/kept/${code}` },
-    })),
     listModels: vi.fn((..._asked: unknown[]) => Promise.resolve({ ok: true as const, value: { ids: ['glm-5.4', 'glm-new'] } })),
     removeProvider: vi.fn(done), order: vi.fn(done), turn: vi.fn(done), setDefault: vi.fn(done),
     turnCli: vi.fn(done), removeCli: vi.fn(done),
@@ -460,89 +451,6 @@ it('gets a CLI going from elsewhere: one that was removed is just there again', 
   expect(open).not.toHaveBeenCalled()
   act(() => { setup.showProvider('claude-code') })
   expect(open).toHaveBeenLastCalledWith('models.claude-code.new')
-})
-
-const reclaude = (...codes: string[]): CliSettings => ({
-  id: 'reclaude', name: 'reclaude', icon: 'reclaude', kind: 'claude', place, providers: codes.map(code => provider(code, {
-    way: 'organization', name: `Team ${code}`, organization: code, directory: `~/teams/${code}`, address: '', key: { isStored: false },
-  })),
-})
-const launcher = agent({ id: 'reclaude' as never, label: 'reclaude', suppliers: [], reportedModels: account.models })
-
-it('shows reclaude by its organizations, and leads to adding the first', async () => {
-  const { show, open, tell } = await openPages([reclaude()], [launcher])
-  show('models')
-  expect(document.querySelector('[data-cli]')?.textContent).toBe('reclaudeNo organization addedNew conversations start onNo organization yetOpen it to add one')
-  show('models.reclaude')
-  expect(document.body.textContent).not.toContain('used last')
-  press('Add an organization; its code is all it takes')
-  expect(open).toHaveBeenLastCalledWith('models.reclaude.new')
-  tell([reclaude('one')])
-  await waitFor(() => { expect(card('one').textContent).toContain('Organization code one') })
-  expect(within(card('one')).getByTitle('~/teams/one')).toBeTruthy()
-  screen.getByRole('button', { name: 'Add another organization; its code is all it takes' })
-  press('Remove', card('one'))
-  expect(screen.getByRole('alertdialog').textContent).toContain('what is in its resource path stays')
-})
-
-it('adds an organization by its code: the folder follows it until the user names another', async () => {
-  const { show, save, setup, open, findOrganization } = await openPages([reclaude()], [launcher])
-  act(() => { setup.add('reclaude') })
-  expect(open).toHaveBeenLastCalledWith('models.reclaude.new')
-  show('models.reclaude.new')
-  const valueOf = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name }).value
-  press('Add')
-  expect(screen.getAllByRole('alert').map(alert => alert.textContent)).toEqual(['Fill in the organization code', 'Fill in the resource path'])
-  type('Organization code', 'org-CO')
-  screen.getByText('Looking for this organization…')
-  type('Organization code', 'org-CODE')
-  await waitFor(() => { expect(valueOf('Resource path')).toBe('~/kept/CODE') })
-  // Asked once the typing paused, and not for what was typed on the way.
-  expect(findOrganization.mock.calls).toEqual([['host', 'reclaude', 'CODE']])
-  expect(screen.queryAllByRole('alert')).toEqual([])
-  type('Resource path', '~/mine')
-  screen.getByText('reclaude actually uses ~/kept/CODE; that is what is saved')
-  type('Organization code', 'OTHER')
-  await screen.findByText('reclaude actually uses ~/kept/OTHER; that is what is saved')
-  expect(valueOf('Resource path')).toBe('~/mine')
-  press('Back to the automatic one')
-  expect(valueOf('Resource path')).toBe('~/kept/OTHER')
-  expect(screen.queryByRole('button', { name: 'Back to the automatic one' })).toBeNull()
-  // Sent before the folder is known, it waits for that.
-  type('Organization code', 'LAST')
-  expect(valueOf('Resource path')).toBe('')
-  press('Add')
-  await waitFor(() => { expect(save).toHaveBeenLastCalledWith('host', 'reclaude', null, expect.objectContaining({
-    way: 'organization', name: 'Organization LAST', organization: 'LAST', directory: '~/kept/LAST',
-    models: [expect.objectContaining({ id: 'opus' }), expect.objectContaining({ id: 'haiku' })],
-  })) })
-  await waitFor(() => { expect(open).toHaveBeenLastCalledWith('models.reclaude') })
-  show('models.reclaude')
-  expect(screen.getByRole('status').textContent).toBe('“Organization LAST” is added and can be chosen in conversations')
-})
-
-it('opens an organization as it is saved, without asking reclaude about it', async () => {
-  const { show, findOrganization } = await openPages([reclaude('one')], [launcher])
-  show('models.reclaude.one')
-  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Resource path' }).value).toBe('~/teams/one')
-  expect(findOrganization).not.toHaveBeenCalled()
-  type('Organization code', 'two')
-  await waitFor(() => { expect(findOrganization.mock.calls).toEqual([['host', 'reclaude', 'two']]) })
-})
-
-it('says why an organization has no folder, and leaves it to the user to fill one in', async () => {
-  const { show, save } = await openPages([reclaude()], [launcher])
-  show('models.reclaude.new')
-  const said = [
-    ['unknown', /has no such organization.*run reclaude login --org CODE/u], ['revoked', /Run reclaude login --org CODE/u], ['outdated', /too old/u], ['unsure', /Fill in the path yourself/u],
-  ] as const
-  for (const [code, words] of said) {
-    type('Organization code', code)
-    await screen.findByText(words)
-  }
-  type('Resource path', '~/mine')
-  press('Add')
-  await waitFor(() => { expect(save).toHaveBeenLastCalledWith('host', 'reclaude', null, expect.objectContaining({ organization: 'unsure', directory: '~/mine' })) })
 })
 
 it('sees whether a command starts, asks for what it needs first, and forgets the answer once something of it is changed', async () => {

@@ -7005,15 +7005,10 @@ export interface PaseoInstallation {
  * What the private daemon may be told about one provider (Paseo's `agents.providers`): the environment of the command,
  * such as another endpoint and its token, the models it offers and the tools it may not use.
  * Nothing else Paseo accepts for a provider is allowed here, because provider options or Paseo's own tools would change
- * what runs in the private daemon, and a command set here would run for every connection. A connection's own command
- * comes through the runtime's plugin (`supplier-names.ts`).
+ * what runs in the private daemon, and a command set here would run for every connection. A connection with a command of
+ * its own is a provider of its own there (`storeSettings`).
  */
 export interface ProviderSettings {
-  /**
-   * For a provider this release does not bring: the one it is a launcher of. It runs as that one does, on the command each of
-   * its connections names, and has Sessions of its own.
-   */
-  readonly extends?: string
   /** Environment of the command, such as an endpoint's address and its token; every value is a string. */
   readonly env?: Readonly<Record<string, string>>
   /** Models the provider offers in place of the ones the command reports, which is then not started to be asked for them. */

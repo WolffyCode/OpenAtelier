@@ -1,6 +1,5 @@
 /** What is asked before it is done: removing a provider or a CLI, and leaving what was not saved. @module */
 import { SettingsQuestion, SettingsSpinner } from '@openatelier/settings/client/parts'
-import { RECLAUDE } from '../rules.ts'
 import type { CliSettings, ProviderWay } from '../types.ts'
 import type { ModelsView, Question, ShownCli } from './models-model.ts'
 import type { PartProps, Words } from './part-props.ts'
@@ -13,7 +12,7 @@ type Removal = Extract<Question, { readonly kind: 'removeCli' }>
 const NAMED_PROVIDERS = 5
 /** What removing a provider leaves alone hangs on what it runs on. */
 const REMOVALS = {
-  own: 'remove.about', address: 'remove.about', command: 'remove.about.command', organization: 'remove.about.organization',
+  own: 'remove.about', address: 'remove.about', command: 'remove.about.command',
 } as const satisfies Readonly<Record<ProviderWay, string>>
 
 function namesOf(providers: CliSettings['providers'], t: Words): string {
@@ -41,8 +40,8 @@ function affectedBy({ settings }: ShownCli, { running, conversations }: NonNulla
   ]
 }
 
-function keptBy({ settings: { id, name } }: ShownCli, t: Words): string[] {
-  return [t('removeCli.kept'), t(id === RECLAUDE ? 'removeCli.installed.organizations' : 'removeCli.installed', { name })]
+function keptBy({ settings: { name } }: ShownCli, t: Words): string[] {
+  return [t('removeCli.kept'), t('removeCli.installed', { name })]
 }
 
 function Listed({ title, tone, lines }: { readonly title: string; readonly tone?: 'bad' | 'warn'; readonly lines: readonly string[] }) {

@@ -23,9 +23,6 @@ export type PageProps = PropsRuntime<'oa.settings.page'> & PropsLocale<'oaModels
 
 /** What a new conversation on a CLI starts with, in three lines. */
 function StartLines({ cli: { settings: { providers, defaultProviderId } }, t }: { readonly cli: ShownCli; readonly t: Words }) {
-  if (providers.length === 0) return <span className={css.start}>
-    <small>{t('home.starts')}</small><span>{t('home.noOrganization')}</span><em>{t('home.noOrganization.about')}</em>
-  </span>
   const chosen = providers.find(({ id }) => id === defaultProviderId)
   const [model] = chosen?.models ?? []
   const detail = model === undefined ? t('home.count', { count: providers.length }) : [model.name || model.id, model.defaultStrength].filter(Boolean).join(' · ')

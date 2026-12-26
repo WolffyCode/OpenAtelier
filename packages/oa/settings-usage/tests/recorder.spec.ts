@@ -175,7 +175,7 @@ it('tells a gap of the CLI it is in, and goes on with the other segments meanwhi
 })
 
 it('waits for a CLI that is away without holding up the others', async () => {
-  const at = setup([entry('s', 9, {}, [part('s/0', 'reclaude', [['one', 0]], { endedAt: 5 }), part('s/1', 'codex', [['one', 5]])])])
+  const at = setup([entry('s', 9, {}, [part('s/0', 'claude-code', [['one', 0]], { endedAt: 5 }), part('s/1', 'codex', [['one', 5]])])])
   let isAway = true
   at.answers.set('s/0', () => (isAway ? Object.assign(new Error('gone'), { code: 'oa/offline' }) : calls('1', 'a')))
   at.answers.set('s/1', () => calls('1', 'b'))
@@ -184,7 +184,7 @@ it('waits for a CLI that is away without holding up the others', async () => {
   expect(at.counted()).toEqual({ 's codex/one': 1 })
   expect([at.recorder.gaps().size, at.report.mock.calls.length]).toEqual([0, 0])
   isAway = false
-  await vi.waitFor(() => { expect(at.counted()).toEqual({ 's reclaude/one': 1, 's codex/one': 1 }) })
+  await vi.waitFor(() => { expect(at.counted()).toEqual({ 's claude-code/one': 1, 's codex/one': 1 }) })
 })
 
 it('counts a conversation of several segments as one while it reads the earlier ones', async () => {

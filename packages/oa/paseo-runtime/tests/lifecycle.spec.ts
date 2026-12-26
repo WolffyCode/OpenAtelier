@@ -5,7 +5,8 @@ import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, test, vi } from 'vitest'
 import { PaseoRuntime } from '../src/runtime.ts'
-import { checkedProviders, privateConfig } from '../src/policy.ts'
+import { checkedProviders, privateConfig, storeSettings } from '../src/policy.ts'
+import { storeProvider } from '../src/supplier-names.ts'
 import { IdentityConflict, type Owner } from '../src/storage.ts'
 import { fixture, readJson } from './fixture.ts'
 
@@ -388,17 +389,17 @@ test('the private configuration, with and without provider settings, is what the
     assert.equal(parsed.success, true)
     assert.deepEqual(parsed.data?.agents?.providers?.claude, { ...settings, enabled: true })
   }
-  // A launcher of a provider is one of its own, started by the command of its name.
   const models = [{ id: 'opus', label: 'Opus' }]
-  const derived = PersistedConfigSchema.safeParse(privateConfig('/run/daemon.sock', '/run/plugin', checkedProviders({ launcher: { extends: 'claude', models } })))
-  assert.deepEqual(derived.data?.agents?.providers?.launcher, { extends: 'claude', models, label: 'launcher', command: ['/usr/bin/true'], enabled: true })
   const extra = PersistedConfigSchema.safeParse(privateConfig('/run/daemon.sock', '/run/plugin', checkedProviders({ claude: { additionalModels: models } })))
   assert.deepEqual(extra.data?.agents?.providers?.claude, { additionalModels: models, enabled: true })
-  // Without models the daemon would start a derived one's command to ask for them.
-  assert.throws(() => checkedProviders({ launcher: { extends: 'claude' } }), /needs models/u)
-  for (const wrong of [{ launcher: { models } }, { launcher: { extends: 'nobody', models } }, { claude: { extends: 'codex' } }, { 'a b': { extends: 'claude', models } }]) {
-    assert.throws(() => checkedProviders(wrong), /Unknown provider/)
-  }
+  // A connection with a command of its own is one the runtime derives, with all of the command.
+  const places = { CLAUDE_CONFIG_DIR: '/work/claude' }
+  const id = storeProvider('claude', places, 'work')
+  const store = storeSettings('claude', id, places, ['/bin/launcher', '--org', '7'])
+  const derived = PersistedConfigSchema.safeParse(privateConfig('/run/daemon.sock', '/run/plugin', { claude: {} }, { [id]: store }))
+  assert.deepEqual(derived.data?.agents?.providers?.[id], store)
+  assert.throws(() => checkedProviders({ launcher: { models } }), /Unknown provider/)
+  assert.throws(() => checkedProviders({ claude: { extends: 'codex' } }), /not allowed: extends/)
 })
 
 test('a turn that would be lost counts as active work, watched or not', async (context) => {

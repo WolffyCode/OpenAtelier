@@ -26,7 +26,7 @@ const cliOf = (id: string, name: string, kind: string, providers: readonly objec
   { id, name, icon: kind, kind, providers, ...more }
 )
 const MODELS = { clis: [
-  cliOf('ds', 'reclaude', 'claude', []), cliOf('claude', 'Claude', 'claude', providersOf('Alpha', 'Beta', 'Gamma', 'Delta')),
+  cliOf('ds', 'other', 'claude', []), cliOf('claude', 'Claude', 'claude', providersOf('Alpha', 'Beta', 'Gamma', 'Delta')),
   cliOf('codex', 'Codex', 'codex', [...providersOf('Relay'), { ...providersOf('Off')[0], isOn: false }]),
   cliOf('old', 'Old one', 'codex', [], { standing: 'off' }),
 ] } as object as ModelsSettings

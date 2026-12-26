@@ -2,12 +2,15 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { Choice, CreateInput, Login, ModelEntry, SupplierEntry, SupplierId } from '@openatelier/agent-contracts/public'
 import { type Fields, fieldsOf } from '@openatelier/agent-directory/parsing'
-import { sessionMetadataKey, storeProvider, supplierMetadataKey, supplierPlugin, supplyMethod } from '@openatelier/paseo-runtime/supplier-names'
+import type { Runtime } from '@openatelier/paseo-runtime'
+import {
+  type Launcher, sessionMetadataKey, storeProvider, supplierMetadataKey, supplierPlugin, supplyMethod,
+} from '@openatelier/paseo-runtime/supplier-names'
 import type { OwnModel, PaseoAgent, PaseoSupplier, SignIn } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import type { Guard } from './leases.ts'
-import { keptPlaces, officialSupplier, type Standing, supplierIdOf } from './standing.ts'
+import { keptPlaces, officialSupplier, placesIn, type Standing, supplierIdOf } from './standing.ts'
 
 /** @param id Identifier the agent takes.
  * @param name Name shown.
@@ -115,7 +118,7 @@ export function supplierEntries(
   const { ownAccount } = agent
   const models = officialModels(snapshot, agent.newestModelIds)
   const own: SupplierEntry[] = []
-  if (models.length > 0 && agent.hasOwnAccount !== false) {
+  if (models.length > 0) {
     const reported = snapshot.models?.find(model => model.isDefault && models.some(({ id }) => id === model.id))
     const offered = ownAccount?.models === undefined ? models : wantedModels(models, ownAccount.models)
     const defaultModel = ownAccount?.models === undefined ? reported : offered[0]
@@ -135,8 +138,7 @@ export function supplierEntries(
     const { personas } = found
     // env reads a command containing '=' as another assignment, even when the shell quotes it.
     const isNamed = command !== undefined && !command[0].includes('=')
-    const agentLine = agent.signIn && isNamed ? signInLine(agent.signIn, supplier) : undefined
-    const line = supplier.signIn === undefined ? agentLine : commandLine(supplier.signIn)
+    const line = agent.signIn && isNamed ? signInLine(agent.signIn, supplier) : undefined
     entries.push({
       id, label, official: false, ...standingOf(supplier, found), ...(isUnlisted ? { unlisted: true } : {}),
       models: offered.map((model) => {
@@ -187,7 +189,50 @@ export function currentPlaces(agent: Pick<PaseoAgent, 'place'>, supplier: PaseoS
  * @returns The daemon's provider a new Session on it runs on.
  */
 export function providerFor(agent: Pick<PaseoAgent, 'place' | 'provider'>, supplier: PaseoSupplier | undefined): string {
-  return storeProvider(agent.provider, currentPlaces(agent, supplier))
+  return storeProvider(agent.provider, currentPlaces(agent, supplier), supplier?.command === undefined ? undefined : supplier.id)
+}
+
+/** @param supplier A connection, or undefined for the agent's own account.
+ * @returns It as the daemon has to know it, when it has a command of its own.
+ */
+function launcherOf(supplier: PaseoSupplier | undefined): Launcher | undefined {
+  if (supplier?.command === undefined || supplier.places === undefined) return undefined
+  const { id: supplierId, places, command } = supplier
+  return { supplierId, places, command }
+}
+
+/** @param agent The agent described.
+ * @returns Its connections with a command of their own.
+ */
+export function launchersOf({ suppliers }: Pick<PaseoAgent, 'suppliers'>): Launcher[] {
+  return suppliers.flatMap(supplier => launcherOf(supplier) ?? [])
+}
+
+/** @param agent The agent described.
+ * @param snapshot Daemon agent.
+ * @returns Whether the daemon itself starts it with the command of its connection, and with no other. One made before such a
+ * connection was a provider of its own runs on the agent's command, which the runtime's plugin puts the connection's in place of.
+ */
+function isOnOwnCommand(agent: Pick<PaseoAgent, 'provider'>, snapshot: Standing): boolean {
+  return snapshot.provider === storeProvider(agent.provider, placesIn(keptPlaces(snapshot)), supplierIdOf(snapshot))
+}
+
+/** Have the daemon know the provider a Session on a connection runs on, with the command it has now.
+ * @param guard The request that is about to start it.
+ * @param runtime The private daemon.
+ * @param agent The agent started.
+ * @param supplier Its connection, or undefined for the agent's own account.
+ * @returns The daemon's name for that provider.
+ */
+export async function keepStoreFor(
+  guard: Guard<Client>, runtime: Pick<Runtime<Client>, 'keepStore'>, agent: Pick<PaseoAgent, 'place' | 'provider'>,
+  supplier: PaseoSupplier | undefined,
+): Promise<string> {
+  const places = currentPlaces(agent, supplier)
+  if (places !== undefined) {
+    (await guard.run(() => runtime.keepStore(agent.provider, places, launcherOf(supplier)))).take()
+  }
+  return providerFor(agent, supplier)
 }
 
 /** @param agent The agent described.
@@ -201,10 +246,12 @@ export function isRemoved({ suppliers }: Pick<PaseoAgent, 'suppliers'>, id: Supp
 /** @param agent The agent described.
  * @param snapshot Daemon agent.
  * @param to A connection.
- * @returns Whether its Session is where that connection looks for its own. Of a removed connection only the Session tells where.
+ * @returns Whether its Session can go on there as it is: that connection looks for its own in the same place, and the daemon can
+ * start it. Of a removed connection only the Session tells where.
  */
 export function sharesSessions(agent: PaseoAgent, snapshot: Standing, to: SupplierId): boolean {
   const from = supplierIdOf(snapshot)
+  if (from !== to && isOnOwnCommand(agent, snapshot)) return false
   const placesAt = (id: SupplierId) => currentPlaces(agent, agent.suppliers.find(supplier => supplier.id === id))
   const kept = isRemoved(agent, from) ? keptPlaces(snapshot) : placesAt(from)
   return isDeepStrictEqual(kept, placesAt(to))
@@ -282,19 +329,19 @@ export function connectionOf(agent: PaseoAgent, snapshot: Standing): PaseoSuppli
   return supplier
 }
 
-/** Hands the connection's environment and command to the daemon's memory, before anything that may start the agent's process.
+/** Hands the connection's environment to the daemon's memory, before anything that may start the agent's process, and its
+ * command where the daemon would start another one.
  * @param guard The request that needs it.
+ * @param runtime The private daemon.
  * @param agent The agent started.
  * @param supplier Connection of the Session, or undefined for the agent's own account.
  * @param session Where the Session works, and its model as far as it is known.
  */
 export async function supply(
-  guard: Guard<Client>, agent: Pick<PaseoAgent, 'provider' | 'hasOwnAccount' | 'ownAccount' | 'place'>, supplier: PaseoSupplier | undefined,
+  guard: Guard<Client>, runtime: Pick<Runtime<Client>, 'keepStore'>, agent: Pick<PaseoAgent, 'provider' | 'ownAccount' | 'place'>,
+  supplier: PaseoSupplier | undefined,
   { provider, cwd, model }: { readonly provider: string; readonly cwd: string; readonly model?: string | null | undefined },
 ): Promise<void> {
-  if (supplier === undefined && agent.hasOwnAccount === false) {
-    throw new ProviderFailure('unsupported', 'The agent has no account of its own')
-  }
   if (supplier === undefined && agent.ownAccount?.environment === undefined && agent.place === undefined) {
     return
   }
@@ -312,7 +359,10 @@ export async function supply(
     throw new ProviderFailure('login-required', 'No key is stored for this connection')
   }
   const environment = { ...shared, ...place?.places, ...own }
-  const { id: supplierId, command } = supplier ?? { id: officialSupplier, command: undefined }
+  const supplierId = supplier?.id ?? officialSupplier
+  // The daemon has the command of such a provider, and may have been told of an earlier one.
+  const isStartedByDaemon = supplier?.command !== undefined && await keepStoreFor(guard, runtime, agent, supplier) === provider
+  const command = isStartedByDaemon ? undefined : supplier?.command
   const input = { provider, supplierId, environment, ...(command === undefined ? {} : { command }) }
   ;(await guard.run(client => client.invokePluginRpc(supplierPlugin, supplyMethod, input))).take()
 }

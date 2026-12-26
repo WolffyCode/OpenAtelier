@@ -57,19 +57,17 @@ export interface OwnCommand extends Required<Pick<ConnectionWay, 'places' | 'com
  * @param config - the connection.
  * @param launch - its command.
  * @param keys - where secret variables are stored.
- * @param agent - `variable` tells the agent its configuration directory; `known` is the one name that may stand for a path,
- * as the daemon and a terminal find it themselves.
+ * @param variable - tells the agent its configuration directory.
  * @returns how it is started.
  * @throws When the command or the directory is not there.
  */
 export function ownCommand(
-  config: ConnectionConfig, launch: SupplierLaunch, keys: KeyStore,
-  agent: { readonly variable: string; readonly known?: string | undefined },
+  config: ConnectionConfig, launch: SupplierLaunch, keys: KeyStore, variable: string,
 ): OwnCommand {
   const { id, environment: variables = [] } = config
   const command = expandedPath(launch.command)
   const directory = expandedPath(launch.configDirectory)
-  const isStartable = () => command === agent.known || isAbsolute(command) && isExecutable(command)
+  const isStartable = () => isAbsolute(command) && isExecutable(command)
   const isDirectoryThere = () => statSync(directory, { throwIfNoEntry: false })?.isDirectory() === true
   if (!isStartable()) {
     throw misconfigured(`Connection ${id} needs the absolute path of a command that can be run`)
@@ -77,7 +75,7 @@ export function ownCommand(
   if (!isAbsolute(directory) || !isDirectoryThere()) {
     throw misconfigured(`Connection ${id} needs the absolute path of an existing configuration directory`)
   }
-  const places = { [agent.variable]: directory }
+  const places = { [variable]: directory }
   return {
     directory, places, command: [command, ...launch.arguments ?? []],
     environment: async () => {

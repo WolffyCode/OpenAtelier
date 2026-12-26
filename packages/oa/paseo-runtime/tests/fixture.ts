@@ -180,10 +180,13 @@ export function fixture(context: TestContext): RuntimeFixture {
         close,
         fetchAgents: async () => ({ entries: state.working }),
         // The daemon writes down what it was told, as Paseo does.
-        async patchDaemonConfig({ providers }) {
+        async patchDaemonConfig({ providers = {}, removeProviders = [] }) {
           told.push(Object.keys(providers))
           const config = readJson(configFile) as { agents: { providers: object } }
-          Object.assign(config.agents.providers, providers)
+          const known = config.agents.providers as Record<string, object>
+          // It only adds to what it knows of one, and forgets those last, also when it was just told of them.
+          for (const [id, settings] of Object.entries(providers)) known[id] = { ...known[id], ...settings }
+          for (const id of removeProviders) Reflect.deleteProperty(known, id)
           writeFileSync(configFile, JSON.stringify(config), { mode: 0o600 })
         },
         getLastServerInfoMessage: () => ({ serverId: state.serverId, version }),

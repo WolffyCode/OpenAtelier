@@ -11,16 +11,15 @@ import type { HostLinkStatus } from '@openatelier/hosts/client/contract'
 import { cliSettingsPage, SETTINGS_PAGES } from '@openatelier/settings/client/contract'
 import type {
   AddressCheck, CliPlace, CliSettings, EndpointInput, LaunchCheck, ModelListing, ModelsSettings,
-  OrganizationPlace, ProviderInput, ProviderIssue,
+  ProviderInput, ProviderIssue,
   ProviderSettings, RemovalEffects, SaveResult,
 } from '../types.ts'
-import { organizationCode, RECLAUDE } from '../rules.ts'
 import { readFile } from './config-file.ts'
 import type { Preset } from './presets.ts'
 import type { ModelsLocaleKey } from './locales.ts'
 import { openPlace, type PlaceForm, placeFormIssues, placeOf, type PlaceRow, withRowOpen } from './place-form.ts'
 import {
-  copyOf, type Draft, formIssues, foundDirectory, inputOf, isOwnAccount, openForm, type ProviderForm, withOrganization, withPickedModel,
+  copyOf, type Draft, formIssues, inputOf, isOwnAccount, openForm, type ProviderForm, withPickedModel,
   withPreset, withReported, withRow, withWay,
 } from './form.ts'
 
@@ -39,7 +38,6 @@ export interface ModelsRemote {
   savePlace(cliId: string, place: CliPlace): Asked<SaveResult>
   checkAddress(cliId: string, address: string): Asked<AddressCheck>
   checkLaunch(cliId: string, providerId: string | null, input: ProviderInput): Asked<LaunchCheck>
-  findOrganization(cliId: string, code: string): Asked<OrganizationPlace>
   listModels(cliId: string, providerId: string | null, endpoint: EndpointInput): Asked<ModelListing>
 }
 
@@ -93,16 +91,12 @@ export interface ModelsModelOptions {
   /** Be asked before the user leaves; returns letting go. */
   readonly hold: (ask: (leave: () => void) => void) => () => void
   readonly copyName: (name: string) => string
-  /** What an organization is called that the user gave no name. */
-  readonly organizationName: (code: string) => string
 }
 
 /** How long it is told what was just done. */
 const DONE_SHOWN_MS = 4000
-/** A code is asked about once its typing pauses. */
-const TYPING_MS = 400
 /** What a command says of itself holds for these alone. */
-const LAUNCH_FIELDS = ['command', 'directory', 'organization', 'variables'] as const
+const LAUNCH_FIELDS = ['command', 'directory', 'variables'] as const
 
 /** The page a CLI is added on. */
 export const ADD_CLI = `${SETTINGS_PAGES.models}.add`
@@ -140,9 +134,6 @@ export class ModelsModel {
   private done: Done | undefined
   private doneTimer: ReturnType<typeof setTimeout> | undefined
   private release: (() => void) | undefined
-  private typing: ReturnType<typeof setTimeout> | undefined
-  /** Settles once the organization that is filled in was asked about. Whoever sends the form waits for the folder that comes of it. */
-  private finding: Promise<void> = Promise.resolve()
   private readonly shown: ValueSource<ModelsView>
   /** What the pages draw. */
   readonly view: HostObservable<ModelsView>
@@ -160,7 +151,6 @@ export class ModelsModel {
     this.takeReported()
     return () => {
       clearTimeout(this.doneTimer)
-      clearTimeout(this.typing)
       stops.forEach((stop) => { stop() })
     }
   }
@@ -345,44 +335,6 @@ export class ModelsModel {
     this.apply({ ...this.form, ...asked, launch, draft: { ...this.form.draft, ...patch }, areRowsChanged, file })
   }
 
-  /** @param code - the code of an organization as it is typed. */
-  fillOrganization(code: string): void {
-    if (this.form === undefined) return
-    this.fill(withOrganization(this.form, code))
-    this.findOrganization()
-  }
-
-  /** Ask where the organization whose code was just typed is kept, and fill that in where nothing else is. */
-  private findOrganization(): void {
-    const { form } = this
-    if (form === undefined) return
-    const code = organizationCode(form.draft.organization)
-    this.show({ located: code === '' ? undefined : 'asking' })
-    clearTimeout(this.typing)
-    if (code === '') return
-    const { promise, resolve } = Promise.withResolvers<void>()
-    this.finding = promise
-    this.typing = setTimeout(() => { void this.askForOrganization(form.cliId, code).finally(resolve) }, TYPING_MS)
-  }
-
-  private async askForOrganization(cliId: string, code: string): Promise<void> {
-    const result = await this.options.remote.findOrganization(cliId, code)
-    const { form } = this
-    if (form?.located !== 'asking' || organizationCode(form.draft.organization) !== code) return
-    const located: OrganizationPlace = result.ok ? result.value : { kind: 'unsure' }
-    const isToFill = located.kind === 'found' && form.draft.directory.trim() === ''
-    this.form = { ...form, located, ...isToFill ? { draft: { ...form.draft, directory: located.directory } } : {} }
-    this.form = { ...this.form, issues: toldIssues(this.form) }
-    this.refresh()
-  }
-
-
-  /** Have an organization in the folder reclaude has it in again. */
-  readonly resetDirectory = (): void => {
-    const directory = this.form === undefined ? undefined : foundDirectory(this.form)
-    if (directory !== undefined) this.fill({ directory })
-  }
-
   /** @param text - the settings file as the user has it now. What it says goes into the fields above it. */
   editFile(text: string): void {
     if (this.form === undefined) return
@@ -461,7 +413,6 @@ export class ModelsModel {
 
   /** Start the command as it is filled in and ask it about itself; what is wrong with the fields it needs is told first. */
   readonly checkLaunch = async (): Promise<void> => {
-    if (this.form?.located === 'asking') await this.finding
     const { form } = this
     if (form === undefined || form.launch === 'asking') return
     const needed: ReadonlySet<string> = new Set(LAUNCH_FIELDS)
@@ -498,7 +449,7 @@ export class ModelsModel {
     if (listing.ids.length > 0 && this.form.draft.rows.length === 0) this.fill({ rows: withRow(this.form) })
   }
 
-  private show(asked: Partial<Pick<ProviderForm, 'check' | 'launch' | 'listing' | 'located'>>): void {
+  private show(asked: Partial<Pick<ProviderForm, 'check' | 'launch' | 'listing'>>): void {
     if (this.form === undefined) return
     this.form = { ...this.form, ...asked }
     this.refresh()
@@ -506,7 +457,6 @@ export class ModelsModel {
 
   /** Send what is filled in, and go back to the CLI once it is stored. */
   readonly save = async (): Promise<void> => {
-    if (this.form?.located === 'asking') await this.finding
     const { form } = this
     if (form === undefined || form.isSaving) return
     const issues = formIssues(form)
@@ -517,7 +467,7 @@ export class ModelsModel {
     }
     this.form = { ...form, issues: [], isTried: true, isSaving: true, failure: undefined }
     this.refresh()
-    const input = this.named(inputOf(form))
+    const input = inputOf(form)
     const result = await this.options.remote.save(form.cliId, form.providerId ?? null, input)
     if (!this.isShowing(form)) return
     if (result.ok && result.value.kind === 'saved') {
@@ -531,11 +481,6 @@ export class ModelsModel {
     const refused = result.ok && result.value.kind === 'refused' ? result.value.issues : []
     this.form = { ...form, issues: refused, isTried: true, isSaving: false, failure: result.ok ? undefined : result.error.message }
     this.refresh()
-  }
-
-  private named(input: ProviderInput): ProviderInput {
-    const { way, name, organization = '' } = input
-    return way === 'organization' && name.trim() === '' ? { ...input, name: this.options.organizationName(organization) } : input
   }
 
   /** The user may have gone to another provider while one was saved. */
@@ -610,17 +555,15 @@ export class ModelsModel {
     const cli = this.settings?.clis.find(({ id }) => id === cliId)
     this.turnCli(cliId, true)
     this.showCli(cliId)
-    if (cli !== undefined) this.say(cli.id === RECLAUDE ? 'done.added.organization' : 'done.added', { name: cli.name })
+    if (cli !== undefined) this.say('done.added', { name: cli.name })
   }
 
   /**
-   * Have a CLI again that was removed, for who is somewhere else. One that does nothing without an
-   * organization asks for it first.
+   * Have a CLI again that was removed, for who is somewhere else.
    * @param cliId - the CLI.
    */
   takeBack(cliId: string): void {
     this.turnCli(cliId, true)
-    if (cliId === RECLAUDE) this.showProvider(cliId)
   }
 
   /**
@@ -682,7 +625,7 @@ export class ModelsModel {
       if (isOnItsPage) this.showCli(undefined)
       const name = this.cliOf(cliId)?.settings.name ?? cliId
       this.change(cliId, cli => ({ ...withDefault(cli, undefined), standing: 'removed' }), () => this.options.remote.removeCli(cliId))
-      this.say(cliId === RECLAUDE ? 'done.removed.organizations' : 'done.removed', { name })
+      this.say('done.removed', { name })
     }
     if (question?.kind === 'remove') {
       const { cliId, provider: { id, name } } = question

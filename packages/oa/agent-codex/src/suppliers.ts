@@ -136,7 +136,7 @@ export function connectionsOf(source: () => readonly unknown[], homesOf: () => s
     }
     // Told here, as they go with each start: Codex would refuse one it cannot read.
     settingsIn(settings)
-    const own = ownCommand(config, launch, keys, { variable: homeVariable })
+    const own = ownCommand(config, launch, keys, homeVariable)
     const { places, command } = own
     return {
       places, command, environment: () => own.environment(), refusalIn: directory => own.refusalIn(directory),
