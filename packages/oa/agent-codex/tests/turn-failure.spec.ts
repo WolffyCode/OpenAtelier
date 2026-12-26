@@ -24,6 +24,11 @@ test('a request without a key asks for a sign-in, one with a refused key for the
   assert.deepEqual([codeOf('unauthorized'), codeOf('unauthorized', '', false)], ['login-required', 'key-refused'])
 })
 
+test('a command that is gone is told of as such, also one the user named', () => {
+  assert.equal(codeOf(undefined, 'Codex binary not found. Install the Codex CLI (https://github.com/openai/codex)'), 'not-installed')
+  assert.equal(codeOf(undefined, 'Codex command \'/opt/my codex\' not found'), 'not-installed')
+})
+
 test('what Codex does not tell is not guessed at', () => {
   assert.equal(codeOf('httpConnectionFailed', 'unexpected status 404 Not Found'), 'turn-failed')
   assert.equal(codeOf('other', 'something new'), 'turn-failed')

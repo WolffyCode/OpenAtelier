@@ -462,7 +462,8 @@ export class DirectoryHost implements ProviderRegistry {
       const query = { hostId: input.hostId, cwd: input.cwd }
       const entries = await this.listAgents(query, registration.lifetime.signal, input.agentId)
       const agent = entries.find(entry => entry.id === input.agentId)
-      if (!agent || agent.availability !== 'ready') throw failure('offline')
+      if (agent?.availability === 'not-installed') throw failure('not-installed')
+      if (agent?.availability !== 'ready') throw failure('offline')
       if (!agent.capabilities.includes('create')) throw failure('unsupported')
       if (!isOffered(agent, input)) throw failure('invalid')
       const origin = this.originOf(input, agent)

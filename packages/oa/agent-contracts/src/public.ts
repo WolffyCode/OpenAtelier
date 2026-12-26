@@ -288,6 +288,8 @@ export interface SessionEntry {
   /** When the user last sent it a message, or when it was made while none was sent. Absent when its agent does not tell. */
   readonly lastPromptAt?: number
   readonly archived: boolean
+  /** When it was put away. Absent for one that is not, and when its agent does not tell. */
+  readonly archivedAt?: number
   /** It was put away along with the Session it is under, and comes back with that one. */
   readonly isArchivedAlong?: true
   readonly unread: boolean
@@ -1038,9 +1040,10 @@ export interface Conversation {
  * had to pause its goal, which would go on in the mode before, so the mode was not changed. `login-required`: no key is stored
  * for the connection. `not-switched`: the conversation did not move to the other agent and is on the one before, which was not
  * given the message. A directory change failed with the previous launch restored (directory-restored), or the agent
- * did not confirm that it could resume even with the previous launch (directory-unconfirmed).
+ * did not confirm that it could resume even with the previous launch (directory-unconfirmed). `not-installed`: the agent's
+ * command is not where it is looked for, so waiting does not help.
  */
-export type FailureCode = 'invalid' | 'unsupported' | 'offline' | 'not-found' | 'conflict'
+export type FailureCode = 'invalid' | 'unsupported' | 'offline' | 'not-installed' | 'not-found' | 'conflict'
   | 'directory-restored' | 'directory-unconfirmed' | 'not-switched'
   | 'stale' | 'busy' | 'message-first' | 'goal-running' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled'
 
@@ -1048,9 +1051,9 @@ export type FailureCode = 'invalid' | 'unsupported' | 'offline' | 'not-found' | 
  * What a failed turn came from, as far as the agent tells; `turn-failed` where it does not. `key-refused` is the key of the
  * Session's connection, `login-required` the agent's own account. `usage-limit` is an allowance or a balance
  * used up, and the agent's words tell what brings it back; `rate-limited` passes by itself. `context-full` is a
- * conversation the model cannot take in any more until it is compacted.
+ * conversation the model cannot take in any more until it is compacted. `not-installed` is as in `FailureCode`.
  */
-export type TurnFailureCode = 'login-required' | 'key-refused' | 'rate-limited' | 'usage-limit' | 'service-error' | 'timeout' | 'disconnected' | 'context-full' | 'turn-failed'
+export type TurnFailureCode = 'not-installed' | 'login-required' | 'key-refused' | 'rate-limited' | 'usage-limit' | 'service-error' | 'timeout' | 'disconnected' | 'context-full' | 'turn-failed'
 
 /** Public error details exclude the underlying provider exception. */
 export interface Failure {

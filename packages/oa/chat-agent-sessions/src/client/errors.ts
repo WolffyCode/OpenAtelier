@@ -5,6 +5,7 @@ import type { AgentSessionsKey } from './locales.ts'
 
 const EXPLAINED: Readonly<Record<string, AgentSessionsKey>> = {
   'oa/invalid': 'error.invalid', 'oa/unsupported': 'error.unsupported', 'oa/offline': 'error.offline',
+  'oa/not-installed': 'error.notInstalled',
   'oa/not-found': 'error.notFound', 'oa/conflict': 'error.conflict', 'oa/stale': 'error.stale', 'oa/busy': 'error.busy',
   'oa/directory-restored': 'directory.restored', 'oa/directory-unconfirmed': 'directory.unconfirmed',
   'oa/message-first': 'error.messageFirst', 'oa/goal-running': 'error.goalRunning',
@@ -22,7 +23,7 @@ export function keyOf(code: FailureCode): AgentSessionsKey {
 
 /** Answers that settle that no Session was made; after any other one there may be one. */
 export const NEVER_MADE: ReadonlySet<string> = new Set([
-  'oa/invalid', 'oa/unsupported', 'oa/not-found', 'oa/login-required', 'oa/busy',
+  'oa/invalid', 'oa/unsupported', 'oa/not-installed', 'oa/not-found', 'oa/login-required', 'oa/busy',
 ])
 
 /**

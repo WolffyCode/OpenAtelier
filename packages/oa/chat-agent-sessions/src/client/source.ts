@@ -640,6 +640,7 @@ export class AgentSessions implements SessionSource {
         truncated: this.translate('tool.truncated'), denied: this.translate('tool.denied'), stopped: this.translate('tool.stopped'),
       },
       failures: {
+        'not-installed': this.translate('error.notInstalled'),
         'login-required': thenSend('turn.accountRefused'), 'key-refused': thenSend('turn.keyRefused'),
         'rate-limited': this.translate('turn.rateLimited'), 'usage-limit': thenSend('turn.usageLimit'), 'service-error': this.translate('turn.serviceError'),
         'context-full': this.translate('turn.contextFull'), timeout: this.translate('turn.timeout'), disconnected: this.translate('turn.disconnected'),

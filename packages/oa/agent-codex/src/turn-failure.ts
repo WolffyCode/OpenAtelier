@@ -32,10 +32,18 @@ function refusalIn(words: string, isOwnAccount: boolean): TurnFailureCode {
   return status >= 500 ? 'service-error' : 'turn-failed'
 }
 
+/** The daemon's words before it starts anything, the latter for a command the user named (paseo 0.22.4
+ * providers/codex-app-server-agent).
+ */
+const noCommand = /^Codex (?:binary|command '.*') not found/u
+
 /** @param failure Why the turn failed, as the daemon tells it.
  * @returns What it came from.
  */
 export function turnFailureCode({ code = '', words, isOwnAccount }: TurnFailure): TurnFailureCode {
+  if (noCommand.test(words)) {
+    return 'not-installed'
+  }
   if (code === 'unauthorized') {
     return isOwnAccount ? 'login-required' : 'key-refused'
   }

@@ -11,6 +11,7 @@ const messages = {
   invalid: 'Invalid directory request',
   unsupported: 'Operation unavailable for this agent',
   offline: 'Provider unavailable',
+  'not-installed': 'The command of the agent was not found',
   'not-found': 'No matching local Session or agent',
   conflict: 'Conflicting Session identity or operation',
   stale: 'The request has already been answered',

@@ -200,6 +200,19 @@ test('an agent that stops after its turn completed fails no turn that went well'
   assert.deepEqual(told(live).at(-1), ['e:4', 'turn-failed'])
 })
 
+test('a command that failed before the first message was there is told of until the message is, whose turn tells for itself', () => {
+  const early = [turnless(1, reply(failure)), turnless(2, reply(failure))]
+  assert.deepEqual(told(new TimelineRows('e', early, 2)), [['e:1', 'turn-failed'], ['e:2', 'turn-failed']])
+  assert.equal(new TimelineRows('e', early, 2).isUnasked(), true)
+  const asked = new TimelineRows('e', [...early, entry(3, said('hi', 'm1')), turnless(4, reply(failure))], 4)
+  assert.deepEqual(told(asked), [['turn-1', 'hi'], ['turn-1', 'turn-failed']])
+  assert.equal(asked.isUnasked(), false)
+  // What failed further back in a longer conversation follows a message the page does not hold.
+  const later = new TimelineRows('e', [turnless(7, reply(failure)), entry(8, said('hi', 'm1'))], 8)
+  assert.deepEqual(told(later), [['e:7', 'turn-failed'], ['turn-1', 'hi']])
+  assert.equal(new TimelineRows('e', [turnless(7, reply(failure))], 7).isUnasked(), false)
+})
+
 test('the end of a turn tells what it used, live and read later, where the daemon tells its tokens', () => {
   const done = [entry(1, said('hi', 'm1')), entry(2, reply('Hello', 'a1'))]
   const metrics = [
@@ -376,6 +389,19 @@ test('a missing event, another epoch, a replacement or a rewind out of order mak
     assert.equal(calls.fetchAgentTimeline.mock.calls.length, 2)
     await frames.return?.(undefined)
   }
+})
+
+test('the first message after such a failure makes the reader start from a fresh window, without the failure', async () => {
+  const { timeline, stream, state } = setup()
+  const page = (...entries: TimelineEntry[]) => ({ epoch: 'e', entries, endSeq: entries.length, hasOlder: false })
+  state.pages.set('agent-1', page(turnless(1, reply(failure))))
+  const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
+  const itemsOf = (frame: ConversationFrame) => frame.kind === 'baseline' && frame.page.rows.map(({ item }) => item.kind)
+  assert.deepEqual(itemsOf(await next(frames)), ['error'])
+  state.pages.set('agent-1', page(turnless(1, reply(failure)), entry(2, said('hi', 'm1'))))
+  stream(timelineEvent(2, said('hi', 'm1')))
+  assert.deepEqual(itemsOf(await next(frames)), ['update'])
+  await frames.return?.(undefined)
 })
 
 test('a rewind in order retires the rows anchored in its range', async () => {

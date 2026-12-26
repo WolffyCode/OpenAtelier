@@ -14,7 +14,7 @@ const context: TranscriptContext = {
   words: { truncated: 'cut', denied: 'refused', stopped: 'stopped' },
   failures: {
     'login-required': 'Sign in', 'key-refused': 'Check the key', 'rate-limited': 'Wait', 'usage-limit': 'Used up', 'service-error': 'Service', timeout: 'Slow',
-    disconnected: 'Lost', 'context-full': 'Full', 'turn-failed': '',
+    disconnected: 'Lost', 'context-full': 'Full', 'not-installed': 'Gone', 'turn-failed': '',
   },
   unexplained: { afterWords: 'See above', alone: 'No reason came' },
   rejectedPlan: 'Rejected plan',
@@ -326,7 +326,7 @@ describe('a live change', () => {
       { event: { type: 'turn/start' } }, { event: { type: 'turn/end', data: { reason: { kind: 'error', error: { message: 'Lost' } } } } },
     ])
     // Words that name a command to type into the agent are left out where ours say what it is about.
-    const refused = (code: 'login-required' | 'key-refused' | 'turn-failed', message: string) => {
+    const refused = (code: 'not-installed' | 'login-required' | 'key-refused' | 'turn-failed', message: string) => {
       const conversation = live()
       conversation.upsert(user('go'))
       const frame = conversation.upsert(row('error', { kind: 'error', code, message }))?.at(-1)
@@ -336,6 +336,7 @@ describe('a live change', () => {
     const saidToLogIn = 'Not logged in · Please run /login'
     expect(refused('login-required', saidToLogIn)).toEqual({ message: 'Sign in', code: 'login-required' })
     expect(refused('key-refused', saidToLogIn)).toEqual({ message: 'Check the key', code: 'key-refused' })
+    expect(refused('not-installed', 'Claude binary not found. Install Claude Code')).toEqual({ message: 'Gone', code: '' })
     expect(refused('login-required', '401')).toEqual({ reason: '401', message: 'Sign in', code: 'login-required' })
     expect(refused('turn-failed', saidToLogIn)).toMatchObject({ reason: saidToLogIn })
     // The reason stands first; what follows it is kept once, below.
