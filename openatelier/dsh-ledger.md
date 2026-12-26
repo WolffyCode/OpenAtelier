@@ -3944,6 +3944,7 @@
 | 1227-outline-D1 | `packages/client/ui-chat/src/client/contract/slots.ts` | 传给导航插件已载入的轮次、定位动作和默认刻度渲染器 |
 | 1227-outline-D1 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 投影只接受日志序号，外部历史源需要自己读取原生位置和决定长列表的显示方式，未接管时仍用原刻度 |
 
+| 1227-outline-D2 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 无插件接管导航时，测试窗口也要渲染原有刻度 |
 ## 删除
 
 | 变更号 | 路径 | 用途 |

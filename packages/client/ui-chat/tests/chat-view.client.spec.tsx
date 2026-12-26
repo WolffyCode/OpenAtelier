@@ -545,6 +545,7 @@ function makeHarness(
   const useConnectionState = bindSnapshotSelector(connection)
   const SessionProviderStub: ChatViewSlotProps['SessionProvider'] = ({ children }) => <>{children}</>
   const props: HarnessStandardProps = {
+    renderSlotChain: (_key, _owner, opts) => opts?.fallback ?? null,
     fileDrag,
     resolveFilePath: vi.fn((path: string) => path),
     renderFactorySlot,
