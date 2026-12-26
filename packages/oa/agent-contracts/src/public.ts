@@ -984,6 +984,8 @@ export interface SessionState {
   /** The user stopped the turn the queue waited for, or its first message was refused. It stays until another message is sent
    * or one of it is promoted. */
   readonly queueHeld?: boolean
+  /** The agent could not get its configuration in time when the queue resumed. */
+  readonly queueSetupTimedOut?: boolean
   /** The queue could not be read, so what is shown of it may be old. It is read again by itself. */
   readonly isQueueStale?: boolean
   readonly usage?: Usage

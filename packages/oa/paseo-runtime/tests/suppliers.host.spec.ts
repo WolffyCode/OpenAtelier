@@ -136,7 +136,7 @@ test('a connection\'s own command is started with the daemon\'s arguments in pla
   })
   try {
     const work = { [supplierMetadataKey]: 'work', [sessionMetadataKey]: 'one', [launchMetadataKey]: {} }
-    await assert.rejects(run('early', work), /What this Session brings is not known/)
+    await assert.rejects(run('early', work), /Timed out waiting for the Host/)
     await client.invokePluginRpc(supplierPlugin, supplyMethod, {
       provider: 'claude', supplierId: 'work', environment: { CLAUDE_CONFIG_DIR: '/accounts/7' }, command: [other, '--org', "7's", 'cli'],
     })
@@ -171,7 +171,7 @@ test('what a Session brings reaches its agent only, a server\'s key stays out of
   const brought = (sessionId: string) => ({ [sessionMetadataKey]: sessionId, [launchMetadataKey]: { instructions: true } })
   try {
     await client.invokePluginRpc(supplierPlugin, connectMethod, { base: 'claude', connections: [ownAccount] })
-    await assert.rejects(run('early', brought('one')), /What this Session brings is not known/)
+    await assert.rejects(run('early', brought('one')), /Timed out waiting for the Host/)
     assert.equal(existsSync(`${started}.arguments`), false)
     const holding = new AbortController()
     await client.observePluginRpc(supplierPlugin, holdMethod, { holdId: 'h1' }, { signal: holding.signal }).ready
@@ -188,11 +188,11 @@ test('what a Session brings reaches its agent only, a server\'s key stays out of
     await client.invokePluginRpc(supplierPlugin, releaseMethod, { sessionId: 'one', requestId: 'r1' })
     await run('again', brought('one'))
     await client.invokePluginRpc(supplierPlugin, releaseMethod, { sessionId: 'one', requestId: 'r2' })
-    await assert.rejects(run('after', brought('one')), /What this Session brings is not known/)
+    await assert.rejects(run('after', brought('one')), /Timed out waiting for the Host/)
     // What is not renewed holds no longer than it was given for.
     await hand('r3', { forMs: 200 })
     await new Promise(resolve => setTimeout(resolve, 400))
-    await assert.rejects(run('late', brought('one')), /What this Session brings is not known/)
+    await assert.rejects(run('late', brought('one')), /Timed out waiting for the Host/)
     // A request that still runs keeps its own by renewing it.
     await hand('r5', { forMs: 300 })
     await new Promise(resolve => setTimeout(resolve, 150))
@@ -203,7 +203,7 @@ test('what a Session brings reaches its agent only, a server\'s key stays out of
     // What a connection handed over goes with it.
     await hand('r4')
     holding.abort()
-    await vi.waitFor(() => assert.rejects(run(`gone-${Math.random()}`, brought('one')), /What this Session brings is not known/), { timeout: 10_000 })
+    await vi.waitFor(() => assert.rejects(run(`gone-${Math.random()}`, brought('one')), /Timed out waiting for the Host/), { timeout: stopMs })
     const given = readFileSync(`${started}.arguments`, 'utf8').trim().split('\n')
     assert.deepEqual(given.slice(-2), ["--plugin-dir=/it's $HOME/kit", '--add-dir=/more'])
     assert.ok(!given.some(argument => argument.includes(key)))
