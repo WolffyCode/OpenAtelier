@@ -17,16 +17,18 @@ export type QueueState = Pick<SessionState, 'queue' | 'queueHeld' | 'isQueueStal
 /** What an agent's daemon tells another one of it, as the rows of a conversation call it. */
 const events = { finished: 'finished', errored: 'errored', 'permission-required': 'needs-user', closed: 'closed' } as const
 
-function senderOf({ sender }: QueuedItem): QueueSender | undefined {
+function senderOf({ sender }: QueuedItem, serverId: string): QueueSender | undefined {
   switch (sender.kind) {
     case 'user':
       return undefined
     case 'change_request_update':
       return { kind: 'change-request', url: sender.url }
     case 'agent_message':
-      return { kind: 'agent', event: 'message', title: sender.title ?? '', ...(sender.serverId === undefined ? { sender: sender.agentId } : {}) }
-    case 'agent_notification':
-      return { kind: 'agent', event: events[sender.event], title: sender.title ?? '', ...(sender.serverId === undefined ? { sender: sender.agentId } : {}) }
+    case 'agent_notification': {
+      const event = sender.kind === 'agent_message' ? 'message' : events[sender.event]
+      const local = sender.serverId === undefined || sender.serverId === serverId
+      return { kind: 'agent', event, title: sender.title?.trim() || sender.agentId, ...(local ? { sender: sender.agentId } : {}) }
+    }
   }
 }
 
@@ -58,7 +60,7 @@ export class PaseoQueue {
       if (data === null) return status === 'error' ? { isQueueStale: true } : {}
       const isMoving = data.items.some(({ providerSwitch }) => providerSwitch !== undefined)
       const metadata = isMoving ? (await guard.run(client => client.fetchAgent(agentId))).take()?.agent.metadata : undefined
-      const queue = data.items.map(item => this.shown(item, metadata))
+      const queue = data.items.map(item => this.shown(item, metadata, guard.lease.serverId))
       return { queue, queueHeld: data.meta.held && queue.length > 0, isQueueStale: status === 'error' }
     }
     return { read, leave }
@@ -66,13 +68,14 @@ export class PaseoQueue {
 
   /** @param item A message as the daemon keeps it.
    * @param metadata The metadata of the agent it waits for.
+   * @param serverId Server whose native ids the directory resolves.
    * @returns It as the directory shows it.
    */
-  private shown(item: QueuedItem, metadata: AgentSnapshot['metadata']): QueuedMessage {
+  private shown(item: QueuedItem, metadata: AgentSnapshot['metadata'], serverId: string): QueuedMessage {
     const { id, text, attachments = [], enqueuedAt, state, providerSwitch } = item
     const images = attachments.flatMap(attachment => attachment.type === 'uploaded_file' && attachment.role === 'image' ? [attachment] : [])
     const { typed, attachments: others } = messageOf({ text, images })
-    const from = senderOf(item)
+    const from = senderOf(item, serverId)
     return {
       messageId: brandString<MessageId>(id), queuedAt: Date.parse(enqueuedAt),
       prompt: [...(typed === '' ? [] : [{ type: 'text' as const, text: typed }]), ...others],
@@ -104,7 +107,7 @@ export class PaseoQueue {
       const result = await guard.write(client => client.withdrawAgentQueueItem(native.id, messageId))
         .catch((error: unknown) => { throw delivered(error) })
       if (!result.withdrawn) throw new ProviderFailure('stale', `The message does not wait: ${result.reason}`)
-      const message = this.shown(result.item, found?.agent.metadata)
+      const message = this.shown(result.item, found?.agent.metadata, guard.lease.serverId)
       if (message.to !== undefined) await guard.write(client => client.setAgentMetadata(native.id, noQueuedMove(messageId)))
       return message
     })

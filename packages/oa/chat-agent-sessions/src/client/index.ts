@@ -53,7 +53,7 @@ import type { PillKey } from './dock/pills.ts'
 import { PillSources } from './dock/pill-source.ts'
 import { CUT_SHORT } from './dock/pills.ts'
 import { SUBAGENT_CALLS, TaskCall, type TaskCallInjected } from './tasks/TaskCall.tsx'
-import { selectTaskBrief, TaskBrief } from './tasks/TaskBrief.tsx'
+import { selectTaskBrief, TaskBrief, type TaskBriefInjected } from './tasks/TaskBrief.tsx'
 import { mainConversationOf, TaskTrigger, type TaskTriggerInjected } from './tasks/TaskTrigger.tsx'
 import { selectTask, TaskBar, type TaskBarInjected } from './tasks/TaskBar.tsx'
 import { PlanCall } from './plan/PlanCall.tsx'
@@ -244,6 +244,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     })
     scope.slots.inject('conversation.chat.user.before', () => scope.slots.register({
       name: 'conversation.chat.user.before', locale: PILLS_NS, select: selectTaskBrief,
+      inject: (): TaskBriefInjected => ({ hooks: { entries: sessions.entries }, show }),
     }, TaskBrief))
     scope.slots.inject('conversation.chat.node', () => scope.slots.register({
       name: 'conversation.chat.node', key: 'turn-trigger', priority: TASK_TRIGGER_PRIORITY, locale: 'chat',

@@ -30,6 +30,7 @@ test('it is shown with who sent each, where it takes the conversation and its pi
   state.queue.items = [
     queuedItem('moves', { attachments: [picture], providerSwitch: { provider: 'other', model: 'far', modeId: 'default', thinkingOptionId: 'low' }, state: 'dispatching' }),
     queuedItem('told', { sender: { kind: 'agent_notification', agentId: 'agent-2', title: 'Helper', event: 'permission-required' } }),
+    queuedItem('local', { sender: { kind: 'agent_message', agentId: 'agent-2', serverId: 'srv' } }),
     queuedItem('far', { sender: { kind: 'agent_message', agentId: 'agent-2', serverId: 'another', title: 'Far' } }),
     queuedItem('checked', { sender: { kind: 'change_request_update', url: 'https://host.invalid/1' } }),
   ]
@@ -43,7 +44,8 @@ test('it is shown with who sent each, where it takes the conversation and its pi
     prompt: [{ type: 'text', text: 'words of moves' }, { type: 'resource_link', uri: 'file:///uploads/a.png', mimeType: 'image/png' }],
   })
   assert.deepEqual(shown?.map(({ from }) => from), [
-    undefined, { kind: 'agent', event: 'needs-user', title: 'Helper', sender: 'agent-2' }, { kind: 'agent', event: 'message', title: 'Far' },
+    undefined, { kind: 'agent', event: 'needs-user', title: 'Helper', sender: 'agent-2' },
+    { kind: 'agent', event: 'message', title: 'agent-2', sender: 'agent-2' }, { kind: 'agent', event: 'message', title: 'Far' },
     { kind: 'change-request', url: 'https://host.invalid/1' },
   ])
   Object.assign(state.queue, { held: true, isFailing: true })
