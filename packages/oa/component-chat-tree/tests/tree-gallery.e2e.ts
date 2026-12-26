@@ -701,21 +701,21 @@ describe('child conversations (28–30e)', () => {
     await page.close()
   })
 
-  it.each(['30b-确认', '30b-停止', '30b-重试', '30c-成功'])('confirms, cancels and detaches from the keyboard in %s', async (name) => {
+  it.each(['30b-确认', '30b-在跑', '30b-重试', '30c-成功'])('confirms, cancels and detaches from the keyboard in %s', async (name) => {
     const page = await openScene(name)
-    const stop = name === '30b-停止' || name === '30b-重试'
-    const title = stop ? running : reviewer
+    const isRunning = name === '30b-在跑' || name === '30b-重试'
+    const title = isRunning ? running : reviewer
     const row = rowNamed(page, title)
     if (name === '30c-成功') await expectChevronGap(row)
     const before = await row.getAttribute('data-key')
     await (await detachMenu(page, title)).click()
-    const confirm = page.getByRole('button', { name: stop ? '停止并变成独立对话' : '变成独立对话', exact: true })
+    const confirm = page.getByRole('button', { name: '变成独立对话', exact: true })
     await expect.poll(() => confirm.evaluate(button => document.activeElement === button)).toBe(true)
     const prompt = page.getByRole('group').filter({ has: confirm })
     const primaryRing = await ring(confirm)
     expect(primaryRing.slice(1)).toEqual(['2px', '1px', '5px'])
-    expect(await prompt.textContent()).toContain(stop ? '会停掉：这一轮回复' : '它下面的 1 个子 agent 跟着走')
-    if (name === '30b-确认' || name === '30b-停止') {
+    expect(await prompt.textContent()).toContain(isRunning ? '正在做的事接着做' : '它下面的 1 个子 agent 跟着走')
+    if (name === '30b-确认' || name === '30b-在跑') {
       await shoot(page, name)
       const body = page.locator('[data-gallery-scene] div[tabindex="0"]').first()
       const footer = await boxOf(prompt)
@@ -747,7 +747,7 @@ describe('child conversations (28–30e)', () => {
       expect(await row.evaluate(el => getComputedStyle(el).getPropertyValue('--level').trim())).toBe('0')
       expect(await row.locator('[data-logical=true]').count()).toBe(0)
       expect(await row.evaluate(el => getComputedStyle(el).columnGap)).toBe('10px')
-      if (!stop) {
+      if (!isRunning) {
         await expectChevronGap(row)
         expect(await page.getByText('在「acme-api」下；它下面的 1 个子 agent 跟着它', { exact: true }).count()).toBe(1)
         expect(await row.getAttribute('data-flash')).toBe('true')

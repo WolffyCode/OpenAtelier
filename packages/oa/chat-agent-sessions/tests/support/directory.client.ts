@@ -55,12 +55,12 @@ export function scopeWith(services: Readonly<Record<string, unknown>>) {
     follow: vi.fn<(ref: unknown, from: unknown, signal: AbortSignal) => unknown>(),
     earlier: remoteCall(), send: remoteCall(), create: remoteCall(), reconcile: remoteCall(), configure: remoteCall(), image: remoteCall(),
     followTask: vi.fn<(ref: unknown, task: unknown, from: unknown, signal: AbortSignal) => unknown>(),
-    stopTask: remoteCall(), archiveTask: remoteCall(),
+    stopTask: remoteCall(), archiveTasks: remoteCall(),
     changeQueue: vi.fn((_ref: SessionRef, _change: QueueChange): Promise<QueueAnswer> => succeeded(undefined)),
     respond: vi.fn(() => succeeded({})), cancel: vi.fn(() => succeeded(undefined)),
   }
   const done = () => vi.fn(() => succeeded(undefined))
-  const index = { rename: done(), archive: done(), unarchive: done(), markRead: done() }
+  const index = { rename: done(), archive: done(), unarchive: done(), markRead: done(), detach: done() }
   const catalog = { commands: remoteCall() }
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())

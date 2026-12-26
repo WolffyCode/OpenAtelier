@@ -2,9 +2,9 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { Choice, CreateInput, ModelEntry, SupplierEntry, SupplierId } from '@openatelier/agent-contracts/public'
 import { type Fields, fieldsOf } from '@openatelier/agent-directory/parsing'
-import type { Runtime } from '@openatelier/paseo-runtime'
+import type { ProviderModel, Runtime } from '@openatelier/paseo-runtime'
 import {
-  type Launcher, sessionMetadataKey, storeProvider, supplierMetadataKey, supplierPlugin, supplyMethod,
+  type OwnProvider, sessionMetadataKey, storeProvider, supplierMetadataKey, supplierPlugin, supplyMethod,
 } from '@openatelier/paseo-runtime/supplier-names'
 import type { OwnModel, PaseoAgent, PaseoSupplier } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, ProviderSnapshot } from './client.ts'
@@ -87,7 +87,7 @@ export function supplierEntries(
     own.push({
       id: officialSupplier, label: agent.label, official: true, models: offered,
       ...(ownAccount?.models === undefined ? {} : { reportedModels: models }),
-      ...(ownAccount?.isUnlisted === true && agent.suppliers.length > 0 ? { unlisted: true } : {}),
+      ...(isOwnAccountOffered(agent) ? {} : { unlisted: true }),
       status: 'ready',
       ...(defaultModel ? { defaultModelId: defaultModel.id } : {}),
     })
@@ -147,20 +147,70 @@ export function providerFor(agent: Pick<PaseoAgent, 'place' | 'provider'>, suppl
   return storeProvider(agent.provider, currentPlaces(agent, supplier), supplier?.command === undefined ? undefined : supplier.id)
 }
 
-/** @param supplier A connection, or undefined for the agent's own account.
- * @returns It as the daemon has to know it, when it has a command of its own.
+/** A connection is a provider of its own to the daemon. One that keeps its Sessions where others do, or shares its place with
+ * another command, is told from them by its id.
+ * @param supplier A connection.
+ * @returns That id, or undefined where its place alone tells it.
  */
-function launcherOf(supplier: PaseoSupplier | undefined): Launcher | undefined {
-  if (supplier?.command === undefined || supplier.places === undefined) return undefined
-  const { id: supplierId, places, command } = supplier
-  return { supplierId, places, command }
+function ownName({ id, places, command }: PaseoSupplier): string | undefined {
+  return places === undefined || command !== undefined ? id : undefined
 }
 
 /** @param agent The agent described.
- * @returns Its connections with a command of their own.
+ * @param supplier A connection, or undefined for the agent's own account.
+ * @returns The daemon's provider of that connection alone, on which Paseo's own tools start agents. A Session the user makes on
+ * a connection that keeps its Sessions with the agent's own is on that one's provider instead (`providerFor`), so it can go on
+ * as it is on either.
  */
-export function launchersOf({ suppliers }: Pick<PaseoAgent, 'suppliers'>): Launcher[] {
-  return suppliers.flatMap(supplier => launcherOf(supplier) ?? [])
+export function ownProviderOf(agent: Pick<PaseoAgent, 'place' | 'provider'>, supplier: PaseoSupplier | undefined): string {
+  const places = currentPlaces(agent, supplier)
+  const name = supplier && ownName(supplier)
+  return storeProvider(agent.provider, name === undefined ? places : places ?? {}, name)
+}
+
+/** @param model A model of a connection.
+ * @param isDefault Whether a new Session starts on it.
+ * @param agent The agent described.
+ * @returns It as the daemon lists it.
+ */
+function listedModel(
+  { id, label, description, strengths, defaultStrengthId }: ModelEntry, isDefault: boolean, { disablesOnlyKnown }: Pick<PaseoAgent, 'disablesOnlyKnown'>,
+): ProviderModel {
+  // Which models the agent can run without thinking is only known once the daemon reported its own.
+  const offered = strengths.filter(level => disablesOnlyKnown !== true || level.id !== 'off')
+  return {
+    id, label: label || id, description, isDefault,
+    thinkingOptions: offered.map(({ id, label, description }) => ({ id, label, description, isDefault: id === defaultStrengthId })),
+  }
+}
+
+/** @param agent The agent described.
+ * @returns Whether its own account is offered for new Sessions.
+ */
+function isOwnAccountOffered({ ownAccount, suppliers }: Pick<PaseoAgent, 'ownAccount' | 'suppliers'>): boolean {
+  return ownAccount?.isUnlisted !== true || suppliers.length === 0
+}
+
+const turnedOff = 'The user has turned this connection off. No agent can be started on it.'
+
+/** @param agent The agent described.
+ * @returns Its connections as the daemon has to know them, and its own account where that keeps its Sessions in another place
+ * than usual. One that cannot be used as it is written is left out.
+ */
+export function ownProvidersOf(agent: PaseoAgent): OwnProvider[] {
+  const { place, suppliers, label } = agent
+  const ownDescription = isOwnAccountOffered(agent) ? `${label} on the user's own account` : turnedOff
+  const own: OwnProvider[] = place?.places === undefined ? [] : [{ places: place.places, label, description: ownDescription }]
+  const others = suppliers.filter(({ fault }) => fault === undefined).map((supplier): OwnProvider => {
+    const { models, defaultModelId, isUnlisted, command } = supplier
+    const supplierId = ownName(supplier)
+    return {
+      places: currentPlaces(agent, supplier) ?? {}, ...(supplierId === undefined ? {} : { supplierId }), label: supplier.label,
+      description: isUnlisted ? turnedOff : `${label} on the user's connection ${supplier.label}`,
+      models: models.map(model => listedModel(model, model.id === defaultModelId, agent)), ...(command === undefined ? {} : { command }),
+    }
+  })
+  return [...own, ...others]
 }
 
 /** @param agent The agent described.
@@ -179,13 +229,11 @@ function isOnOwnCommand(agent: Pick<PaseoAgent, 'provider'>, snapshot: Standing)
  * @param supplier Its connection, or undefined for the agent's own account.
  * @returns The daemon's name for that provider.
  */
-export async function keepStoreFor(
-  guard: Guard<Client>, runtime: Pick<Runtime<Client>, 'keepStore'>, agent: Pick<PaseoAgent, 'place' | 'provider'>,
-  supplier: PaseoSupplier | undefined,
+export async function keptProvider(
+  guard: Guard<Client>, runtime: Pick<Runtime<Client>, 'setConnections'>, agent: PaseoAgent, supplier: PaseoSupplier | undefined,
 ): Promise<string> {
-  const places = currentPlaces(agent, supplier)
-  if (places !== undefined) {
-    (await guard.run(() => runtime.keepStore(agent.provider, places, launcherOf(supplier)))).take()
+  if (currentPlaces(agent, supplier) !== undefined) {
+    (await guard.run(() => runtime.setConnections(agent.provider, ownProvidersOf(agent)))).take()
   }
   return providerFor(agent, supplier)
 }
@@ -284,6 +332,63 @@ export function connectionOf(agent: PaseoAgent, snapshot: Standing): PaseoSuppli
   return supplier
 }
 
+/** @param agent The agent started.
+ * @param supplier A connection, or undefined for the agent's own account.
+ * @param model The model it starts on, as far as it is known.
+ * @returns What its process gets, undefined while a key is missing.
+ */
+async function environmentOf(
+  { ownAccount, place }: Pick<PaseoAgent, 'ownAccount' | 'place'>, supplier: PaseoSupplier | undefined, model?: string,
+): Promise<Record<string, string> | undefined> {
+  const own = supplier === undefined ? await (ownAccount?.environment?.() ?? {}) : await supplier.environment(model)
+  const shared = await (place?.environment() ?? {})
+  return own && shared && { ...shared, ...place?.places, ...own }
+}
+
+/** What a start on a connection takes besides what a Session brings, as the runtime's plugin takes it. */
+interface Start { readonly environment: Record<string, string>; readonly arguments: readonly string[] }
+
+/** A connection as the runtime's plugin keeps it in memory, for what the daemon starts by itself. */
+export interface Connected {
+  /** The daemon's provider of that connection alone. */
+  readonly provider: string
+  readonly supplierId: SupplierId
+  readonly label: string
+  /** Whether new agents may be started on it. */
+  readonly isOffered: boolean
+  readonly places?: PaseoSupplier['places']
+  readonly settings?: string
+  /** Absent while it cannot be started, such as without its key. */
+  readonly starts?: { readonly usual: Start; readonly byModel: Readonly<Record<string, Start>> }
+}
+
+/** @param agent The agent described.
+ * @returns Every connection it has now, its own account among them, with what a start on it takes. Holds keys.
+ */
+export function connectedOf(agent: PaseoAgent): Promise<Connected[]> {
+  return Promise.all([undefined, ...agent.suppliers].map(async (supplier): Promise<Connected> => {
+    const supplierId = supplier?.id ?? officialSupplier
+    const places = currentPlaces(agent, supplier)
+    const settings = agent.launchSettings?.(supplierId)
+    const known = {
+      provider: ownProviderOf(agent, supplier), supplierId, label: supplier?.label ?? agent.label,
+      isOffered: supplier === undefined ? isOwnAccountOffered(agent) : supplier.isUnlisted !== true,
+      ...(places === undefined ? {} : { places }), ...(settings === undefined ? {} : { settings }),
+    }
+    if (supplier?.fault !== undefined) return known
+    const startOn = async (modelId?: string): Promise<Start | undefined> => {
+      const environment = await environmentOf(agent, supplier, modelId)
+      const brought = { supplierId, plugins: [], directories: [], fallbackModelIds: [], ...(modelId === undefined ? {} : { modelId }) }
+      return environment && { environment, arguments: agent.launchArguments?.(brought) ?? [] }
+    }
+    const usual = await startOn()
+    if (usual === undefined) return known
+    const byModel = await Promise.all((supplier?.models ?? []).map(async ({ id }) => [id, await startOn(id)] as const))
+    const different = byModel.flatMap(([id, start]) => start === undefined || isDeepStrictEqual(start, usual) ? [] : [[id, start] as const])
+    return { ...known, starts: { usual, byModel: Object.fromEntries(different) } }
+  }))
+}
+
 /** Hands the connection's environment to the daemon's memory, before anything that may start the agent's process, and its
  * command where the daemon would start another one.
  * @param guard The request that needs it.
@@ -293,8 +398,7 @@ export function connectionOf(agent: PaseoAgent, snapshot: Standing): PaseoSuppli
  * @param session Where the Session works, and its model as far as it is known.
  */
 export async function supply(
-  guard: Guard<Client>, runtime: Pick<Runtime<Client>, 'keepStore'>, agent: Pick<PaseoAgent, 'provider' | 'ownAccount' | 'place'>,
-  supplier: PaseoSupplier | undefined,
+  guard: Guard<Client>, runtime: Pick<Runtime<Client>, 'setConnections'>, agent: PaseoAgent, supplier: PaseoSupplier | undefined,
   { provider, cwd, model }: { readonly provider: string; readonly cwd: string; readonly model?: string | null | undefined },
 ): Promise<void> {
   if (supplier === undefined && agent.ownAccount?.environment === undefined && agent.place === undefined) {
@@ -307,16 +411,13 @@ export async function supply(
   if (refusal !== undefined) {
     throw new ProviderFailure('unsupported', 'The connection cannot be used in this directory', refusal)
   }
-  const { place, ownAccount } = agent
-  const own = supplier === undefined ? await (ownAccount?.environment?.() ?? {}) : await supplier.environment(model ?? undefined)
-  const shared = await (place?.environment() ?? {})
-  if (!own || !shared) {
+  const environment = await environmentOf(agent, supplier, model ?? undefined)
+  if (environment === undefined) {
     throw new ProviderFailure('login-required', 'No key is stored for this connection')
   }
-  const environment = { ...shared, ...place?.places, ...own }
   const supplierId = supplier?.id ?? officialSupplier
   // The daemon has the command of such a provider, and may have been told of an earlier one.
-  const isStartedByDaemon = supplier?.command !== undefined && await keepStoreFor(guard, runtime, agent, supplier) === provider
+  const isStartedByDaemon = supplier?.command !== undefined && await keptProvider(guard, runtime, agent, supplier) === provider
   const command = isStartedByDaemon ? undefined : supplier?.command
   const input = { provider, supplierId, environment, ...(command === undefined ? {} : { command }) }
   ;(await guard.run(client => client.invokePluginRpc(supplierPlugin, supplyMethod, input))).take()

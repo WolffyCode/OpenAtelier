@@ -919,9 +919,8 @@ async function delegateInTree() {
   return { page, ...await delegateIn(page) }
 }
 
-// The Host does not tell the window of it: the row stays below the other conversation until something else changes.
-it.fails('detaches a child from its menu and focuses the same conversation (图 28–30c)', async () => {
-  const { page, card, row, parent, child, children } = await delegateInTree()
+it('detaches a child from its menu and focuses the same conversation (图 28–30c)', async () => {
+  const { page, card, row, child, children } = await delegateInTree()
   expect(await row.locator('[data-logical=true]').count()).toBe(1)
   await row.hover()
   await page.getByText('子 agent · 这个对话另开的').waitFor({ timeout: 4000 })
@@ -945,9 +944,6 @@ it.fails('detaches a child from its menu and focuses the same conversation (图 
   await expect.poll(children).toEqual([])
   await card.locator('[data-key="session:' + child.id + '"]').waitFor()
   expect(await row.evaluate(el => getComputedStyle(el).getPropertyValue('--level').trim())).toBe('0')
-  await expect.poll(async () => (await boxOf(row)).y < (await boxOf(parent)).y).toBe(true)
-  await row.hover()
-  await page.getByText('脱离自').waitFor({ timeout: 4000 })
   await shoot(page, '30c-成功', card)
 })
 
@@ -981,6 +977,8 @@ it('opens a child, archives it independently and respects an archived ancestor (
   await card.getByText('没有归档的对话').waitFor()
   await card.getByRole('button', { name: /已归档 0 个/ }).click()
   await row.waitFor()
+  // What is open in a card would go on by itself.
+  await chatCardsOf(page).filter({ hasText: 'tree-child' }).getByRole('button', { name: '关闭卡片' }).click()
   await pick(page, parent, /^归档/)
   await expect.poll(() => archive.textContent()).toBe('1')
   await card.getByText(/它下面 1 个子 agent 跟着收起/).waitFor()

@@ -24,7 +24,7 @@ function interaction(kind?: string): Pick<Status, 'pending'> {
 }
 
 /** What the tree may do with a Session of a directory agent: what the agent offers for it now. */
-function agentCapabilities({ actions, archived, parent }: SessionEntry): Capability[] {
+function agentCapabilities({ actions, parent }: SessionEntry, archived: boolean): Capability[] {
   const can: Capability[] = ['open', 'reveal']
   if (parent && !archived) can.push('detach')
   if (!parent && actions.includes('rename')) can.push('rename')
@@ -73,12 +73,14 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
       edges.push({ role, parent: toOaSessionId(summary.parentId), child: id, order: summary.createdAt ?? Number.MAX_SAFE_INTEGER })
     }
     const lastPromptAt = list.projectionsBySession[summary.id]?.values.sessionListMetadata?.lastPromptAt
-    const { cwd, archived } = agentSession
+    const { cwd } = agentSession
+    // What went away with its parent is told by the parent alone.
+    const archived = agentSession.archived && !agentSession.isArchivedAlong
     const asked = table.get(summary.id)?.pendingInteraction?.kind ?? (agentSession.status === 'needs-input' ? 'approval' : undefined)
     sessions.push({
       id, kind: 'ordinary', title: summary.title?.trim() || null, project: projectAt.get(cwd) ?? null,
       archived, cwd, ...lastPromptAt == null ? {} : { lastPromptAt }, lastActiveAt: agentSession.updatedAt,
-      can: agentCapabilities(agentSession), ...cliOf(agents.find(agent => agent.id === agentSession.agentId)),
+      can: agentCapabilities(agentSession, archived), ...cliOf(agents.find(agent => agent.id === agentSession.agentId)),
       status: { running: summary.running, unread: false, failed: agentSession.status === 'error', ...interaction(asked) },
     })
   }

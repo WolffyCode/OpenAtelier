@@ -238,6 +238,18 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     return [...taken]
   }
 
+  /**
+   * Tell whether a conversation is in an open card, on the canvas shown or another one.
+   * @param session - the conversation.
+   * @returns whether the user has it open.
+   */
+  isOpen(session: SessionId): boolean {
+    return this.ctx.canvas.storedComponentsOf(CHAT_KIND).some(({ hostId, state, status }) => {
+      const target = status === 'open' ? this.localSession(hostId, state) : undefined
+      return target !== undefined && toDshSessionId(target.session) === session
+    })
+  }
+
   private async initialize(
     request: WorkspaceCreateRequest,
     signal: AbortSignal,

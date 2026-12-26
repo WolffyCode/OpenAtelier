@@ -32,7 +32,6 @@ const route = {
 const hostId = identifier<HostId>()
 const sessionId = identifier<OaSessionId>()
 const reference = z.strictObject({ hostId, id: sessionId })
-const sender = { from: reference.optional() }
 const agentId = identifier<AgentId>()
 const cwd = z.string().refine(path => isAbsolute(path) && normalize(path) === path && !path.includes('\0'))
 const operation = { operationId: identifier<OperationId>(), digest: z.string().regex(/^[a-f0-9]{64}$/u) }
@@ -45,12 +44,15 @@ const capabilities = Object.keys({
   'follow-task': true, 'stop-task': true, 'archive-task': true,
 } satisfies Record<Capability, true>) as [Capability, ...Capability[]]
 const binding = z.strictObject({
-  parent: reference.optional(), id: sessionId, native: z.strictObject({ ...route, id: identifier<NativeId>() }),
-  agentId, cwd, title: z.string(), updatedAt: z.number(), lastPromptAt: z.number().optional(), archived: z.boolean(), unread: z.boolean(),
+  /** The Session of `nativeParent`, once the directory knows it. */
+  parent: reference.optional(), nativeParent: identifier<NativeId>().optional(),
+  id: sessionId, native: z.strictObject({ ...route, id: identifier<NativeId>() }),
+  agentId, cwd, title: z.string(), updatedAt: z.number(), lastPromptAt: z.number().optional(),
+  archived: z.boolean(), archivedAt: z.number().optional(), unread: z.boolean(),
   reachable: z.boolean(), removed: z.boolean(),
   supplierId: identifier<SupplierId>().optional(), modelId: z.string().optional(), modeId: z.string().optional(),
   status: z.enum(['idle', 'running', 'needs-input', 'error', 'closed']),
-  recovery: z.enum(['ready', 'requires-resume', 'history-only', 'unknown']),
+  isAwaiting: z.literal(true).optional(), recovery: z.enum(['ready', 'requires-resume', 'history-only', 'unknown']),
   segments: z.array(z.strictObject({
     id: identifier<SegmentId>(), agentId, suppliers: z.array(z.strictObject({ supplierId: identifier<SupplierId>(), since: z.number() })),
     modelId: z.string().exactOptional(), lastPromptAt: z.number().exactOptional(), endedAt: z.number().exactOptional(),
@@ -71,8 +73,8 @@ const waiting = z.strictObject({
   id: sessionId, revision: z.number().int().nonnegative(), paused: z.boolean(),
   /** Why the first one could not be sent. */
   problem: rejection.optional(),
-  items: z.array(z.strictObject({
-    ...operation, ...sender, messageId: identifier<MessageId>(), queuedAt: z.number(), blocks: z.array(storedBlock),
+  items: z.array(z.object({
+    ...operation, messageId: identifier<MessageId>(), queuedAt: z.number(), blocks: z.array(storedBlock),
     /** The conversation moves there with it. */
     to: z.strictObject({
       agentId, supplierId: identifier<SupplierId>(), modelId: z.string(), strengthId: z.string().exactOptional(), modeId: z.string(),
@@ -86,15 +88,15 @@ const snapshot = z.object({
   queues: z.array(waiting).default([]),
   formatVersion: z.literal(formatVersion), hostId,
   bindings: z.array(binding),
-  creates: z.array(z.strictObject({
-    ...operation, ...route, parent: reference.optional(), agentId, cwd, proposedId: sessionId, configure: z.literal(true).optional(),
+  creates: z.array(z.object({
+    ...operation, ...route, agentId, cwd, proposedId: sessionId, configure: z.literal(true).optional(),
     phase: z.enum(['reserved', 'bound', 'ready', 'unknown', 'failed']), failure: rejection.optional(),
     /** The conversation it continues. */
     origin: z.strictObject({ id: sessionId, until: identifier<MessageId>().optional() }).optional(),
   })),
   sends: z.array(z.discriminatedUnion('status', [
-    z.strictObject({ ...operation, ...sender, id: sessionId, messageId: identifier<MessageId>(), status: z.enum(['accepted', 'unknown']) }),
-    z.strictObject({ ...operation, ...sender, id: sessionId, messageId: identifier<MessageId>(), status: z.literal('failed'), failure: rejection }),
+    z.object({ ...operation, id: sessionId, messageId: identifier<MessageId>(), status: z.enum(['accepted', 'unknown']) }),
+    z.object({ ...operation, id: sessionId, messageId: identifier<MessageId>(), status: z.literal('failed'), failure: rejection }),
   ])),
 })
 
@@ -150,7 +152,6 @@ function validate(value: unknown, owner: HostId): Snapshot {
     const match = byId.get(creation.proposedId)
     if ((creation.phase === 'failed') !== !!creation.failure || (creation.failure && match)) throw failure('conflict')
     if (match) {
-      if (match.parent?.id !== creation.parent?.id || match.parent?.hostId !== creation.parent?.hostId) throw failure('conflict')
       if (match.agentId !== creation.agentId || match.cwd !== creation.cwd
         || match.native.provider !== creation.provider || match.native.instance !== creation.instance) throw failure('conflict')
     } else if (creation.phase === 'bound' || creation.phase === 'ready') throw failure('conflict')

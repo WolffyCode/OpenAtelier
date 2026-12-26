@@ -159,7 +159,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     }, AgentDock))
     const pills = new PillSources(scope, sessions, show, {
       view: (session, task) => show(sessions.openTask(session, task)),
-      stop: (session, id) => sessions.tasks.stop(session, id), putAway: (session, id) => sessions.tasks.putAway(session, id),
+      stop: (session, id) => sessions.tasks.stop(session, id), putAway: (session, ids) => sessions.tasks.putAway(session, ids),
     })
     const openPills = createSnapshotStore<ReadonlyMap<SessionId, PillKey>>(new Map())
     const openPill = (session: SessionId, key: PillKey | undefined): void => {
@@ -363,6 +363,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       showSessions: (bring) => {
         showSession = bring
         return () => { if (showSession === bring) showSession = undefined }
+      },
+      knowOpen: (isOpen) => {
+        sessions.isOpen = isOpen
+        return () => { if (sessions.isOpen === isOpen) sessions.isOpen = undefined }
       },
       openBlanks: (open) => {
         continuations.openBlank = open

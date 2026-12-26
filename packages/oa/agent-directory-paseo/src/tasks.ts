@@ -191,20 +191,18 @@ export class PaseoTasks {
     })
   }
 
-  /** @param native Agent that started it.
-   * @param taskId A finished subagent.
+  /** @param native Agent that started them.
+   * @param taskIds Finished subagents.
    * @param signal Caller cancellation before the request is sent.
+   * @returns Those that were left, as they run again.
    */
-  async archive(native: NativeRef, taskId: TaskId, signal: AbortSignal): Promise<void> {
-    const id = idOf(taskId, subagentPrefix)
-    await this.change(native, signal, () => Promise.resolve(async (client) => {
-      const { archived, skippedIds } = await client.archiveProviderSubagents(native.id, { subagentIds: [id] })
-      if (skippedIds.includes(id)) {
-        throw new ProviderFailure('busy', 'The subagent is still running')
-      }
-      if (archived.length === 0) {
-        throw new ProviderFailure('not-found', 'The agent has no such subagent')
-      }
+  async archive(native: NativeRef, taskIds: readonly TaskId[], signal: AbortSignal): Promise<TaskId[]> {
+    const subagentIds = taskIds.map(id => idOf(id, subagentPrefix))
+    // Without any named the daemon would put all of them away.
+    if (subagentIds.length === 0) return []
+    return this.change(native, signal, () => Promise.resolve(async (client) => {
+      const { skippedIds } = await client.archiveProviderSubagents(native.id, { subagentIds })
+      return skippedIds.map(subagentTask)
     }))
   }
 
@@ -321,19 +319,20 @@ export class PaseoTasks {
   /** @param native Agent whose task changes.
    * @param signal Caller cancellation before the request is sent.
    * @param prepare Checks the task and gives the request to send.
+   * @returns What the request came to.
    */
-  private async change(
-    native: NativeRef, signal: AbortSignal, prepare: (guard: Guard<Client>) => Promise<(client: Client) => Promise<unknown>>,
-  ): Promise<void> {
+  private async change<T>(
+    native: NativeRef, signal: AbortSignal, prepare: (guard: Guard<Client>) => Promise<(client: Client) => Promise<T>>,
+  ): Promise<T> {
     requireOwnAgent(native, this.agent, this.instance)
-    await withLease(this.runtime, signal, async (guard) => {
+    return withLease(this.runtime, signal, async (guard) => {
       const request = await prepare(guard)
       const changing = guard.write(request)
       try {
-        await changing
+        return await changing
       } catch (error) {
         throw delivered(error)
       }
-    }, ({ outcome }) => { valueOf(outcome) })
+    }, ({ outcome }) => valueOf(outcome))
   }
 }

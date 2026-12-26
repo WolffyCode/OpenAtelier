@@ -148,8 +148,6 @@
           - id: codex
             label: Codex
             icon: codex
-    - id: oa-agent-delegation
-      name: '@openatelier/agent-delegation'
     # 私有守护进程，第一次有人要用时才启动。
     - id: oa-paseo-runtime
       name: '@openatelier/paseo-runtime'

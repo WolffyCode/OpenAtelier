@@ -1,6 +1,6 @@
-/** The `.codex` folders Codex reads in a directory, and what it is told of them as it starts there. */
+/** What Codex is told as it starts. */
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, test } from 'vitest'
@@ -21,21 +21,9 @@ beforeEach(() => {
 })
 afterEach(() => { rmSync(root, { recursive: true, force: true }) })
 
-/** Each path is made a folder with a `.codex` of its own. */
-function withSettings(...paths: readonly string[]): void {
-  for (const path of paths) mkdirSync(join(path, '.codex'), { recursive: true })
-}
-
-test('starting in a nested project through a symlink adds no Codex trust override', () => {
-  const repo = join(root, 'my "repo"')
-  const session = join(repo, 'app')
-  mkdirSync(join(repo, '.git'), { recursive: true })
-  mkdirSync(session)
-  withSettings(repo)
-  const link = join(root, 'link')
-  symlinkSync(session, link)
+test('a start adds no Codex trust override', () => {
   const start = { supplierId: brandString<SupplierId>('official'), plugins: [], directories: [], fallbackModelIds: [] }
-  const given = codex(userConfig, standing()).launchArguments?.({ ...start, cwd: link }) ?? []
+  const given = codex(userConfig, standing()).launchArguments?.(start) ?? []
   assert.deepEqual(given, [])
 })
 
@@ -47,7 +35,7 @@ test('a secret variable of the CLI reaches Codex and not the commands it runs, b
   )
   writeFileSync(userConfig, '[shell_environment_policy]\nexclude = ["MINE"]\n')
   const agent = codex(userConfig, configured(ctx, config, none, { resolve: () => Promise.resolve(undefined) }))
-  const given = agent.launchArguments?.({ supplierId: brandString<SupplierId>('official'), plugins: [], directories: [], fallbackModelIds: [], cwd: root }) ?? []
+  const given = agent.launchArguments?.({ supplierId: brandString<SupplierId>('official'), plugins: [], directories: [], fallbackModelIds: [] }) ?? []
   assert.deepEqual(given.slice(0, 2), ['-c', 'shell_environment_policy.exclude=["MINE","MCP_TOKEN"]'])
 })
 
@@ -59,7 +47,7 @@ test('Codex is told how much the model it starts on holds, where the connection 
     () => [config], written => written as SupplierConfig, () => ({ environment: () => Promise.resolve({}) }),
   )
   const windowOn = (supplierId: SupplierId, modelId?: string) => codex(userConfig, standing(connections)).launchArguments?.({
-    supplierId, plugins: [], directories: [], fallbackModelIds: [], cwd: root, ...(modelId === undefined ? {} : { modelId }),
+    supplierId, plugins: [], directories: [], fallbackModelIds: [], ...(modelId === undefined ? {} : { modelId }),
   })
   assert.deepEqual(windowOn(relay, 'big'), ['-c', 'model_context_window=200000'])
   assert.deepEqual([windowOn(relay, 'plain'), windowOn(brandString<SupplierId>('official'), 'big')], [[], []])

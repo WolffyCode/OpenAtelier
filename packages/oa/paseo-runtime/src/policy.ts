@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { userInfo } from 'node:os'
 import { join } from 'node:path'
-import { type Places, supplierPlugin } from './supplier-names.ts'
+import { type OwnProvider, type Places, supplierPlugin } from './supplier-names.ts'
 
 const maxSocketBytes = 103
 const localhost = '127.0.0.1'
@@ -43,9 +43,8 @@ export interface ProviderModel {
 /**
  * What the private daemon may be told about one provider (Paseo's `agents.providers`): the environment of the command,
  * such as another endpoint and its token, the models it offers and the tools it may not use.
- * Nothing else Paseo accepts for a provider is allowed here, because provider options or Paseo's own tools would change
- * what runs in the private daemon, and a command set here would run for every connection. A connection with a command of
- * its own is a provider of its own there (`storeSettings`).
+ * Nothing else Paseo accepts for a provider is allowed here, because provider options would change what runs in the private
+ * daemon, and a command set here would run for every connection. A connection is a provider of its own there (`storeSettings`).
  */
 export interface ProviderSettings {
   /** Environment of the command, such as an endpoint's address and its token; every value is a string. */
@@ -164,22 +163,26 @@ export function checkedProviders(providers: Readonly<Record<string, unknown>>): 
   return Object.freeze(checked)
 }
 
-/** Without a list of its own the daemon starts a provider's command to ask for its models. No Session is offered from this one. */
-const unlistedModels: readonly ProviderModel[] = [{ id: 'unlisted', label: 'unlisted' }]
+/** What the daemon is told of a place whose connection is gone: it keeps the Sessions there, and nothing new starts on it. Without
+ * a list of models the daemon would start the provider's command to ask for them. */
+const formerConnection: Pick<OwnProvider, 'description' | 'models'> = {
+  description: 'Keeps earlier conversations only. No agent can be started on it.',
+  models: [{ id: 'unlisted', label: 'unlisted' }],
+}
 
 /** @param base The daemon's id of the provider.
- * @param id The daemon's id of the same agent with its Sessions in another place.
- * @param places That place.
- * @param command The command of the connection that keeps them there, with the arguments that go first; undefined for the base's.
+ * @param id The daemon's id of the connection.
+ * @param places Where its Sessions are kept.
+ * @param connection The connection as it is now; undefined once it is gone.
  * @returns What the daemon is told of it. It adds the environment and the refused tools of the base to these. It looks up the
  * version of a command with the environment given here, and a launcher may refuse to start without USER, which it does not have.
  */
-export function storeSettings(base: string, id: string, places: Places, command?: readonly string[]) {
-  const own = { label: id, models: unlistedModels, enabled: true, extends: base }
-  if (command === undefined) {
-    return { ...own, env: { ...places } }
+export function storeSettings(base: string, id: string, places: Places, connection?: Omit<OwnProvider, 'places' | 'supplierId'>) {
+  const { label, description, models, command } = connection ?? { ...formerConnection, label: id }
+  return {
+    label, description, enabled: true, extends: base, ...(models === undefined ? {} : { models: [...models] }),
+    ...(command === undefined ? { env: { ...places } } : { command: [...command], env: { USER: userInfo().username, ...places } }),
   }
-  return { ...own, command: [...command], env: { USER: userInfo().username, ...places } }
 }
 
 /** What the daemon is told of a provider that keeps Sessions in another place. */
@@ -199,7 +202,9 @@ export function privateConfig(
   const enabled = Object.entries(providers).map(([id, settings]) => [id, { ...settings, enabled: true }] as const)
   return {
     daemon: {
-      listen, relay: off, cors: { allowedOrigins: [] }, tools: off,
+      listen, relay: off, cors: { allowedOrigins: [] },
+      // Which groups of tools an agent gets is Paseo's own default.
+      tools: { enabled: true },
       // Paseo would take the account's token from the keychain to ask its vendor, and ask again by itself when refused.
       usage: off,
       enableTerminalAgentHooks: false,

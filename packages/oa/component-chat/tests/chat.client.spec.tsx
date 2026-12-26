@@ -35,6 +35,9 @@ const sessionRowIn = (workspace: string) => {
 }
 const listedWorkspaces = () => screen.getAllByRole('group').map(group => group.getAttribute('aria-label')).filter(name => name?.endsWith('区 工作室'))
 
+/** What the chat component told the agents' conversations of the open ones. */
+let knownOpen: ((session: SessionId) => boolean) | undefined
+
 async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>, released?: SessionId) {
   const runtime = await SlotTestRuntime.create()
   onTestFinished(() => runtime.dispose())
@@ -61,6 +64,7 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>, re
     agents: createSnapshotStore([]), states: createSnapshotStore(new Map()),
     sessions: createSnapshotStore(new Map()), choices: createSnapshotStore(new Map()),
     showStarted: () => () => {}, showSessions: () => () => {}, openBlanks: () => () => {},
+    knowOpen: (isOpen: (session: SessionId) => boolean) => { knownOpen = isOpen; return () => {} },
   } as never)
   ctx.provide('appearance', defaultAppearance() as never)
   ctx.provide('contextMenus', { register: () => () => {} } as never)
@@ -328,6 +332,15 @@ describe('conversation card', () => {
     }
     expect(moveDraft).not.toHaveBeenCalled()
     await expect(next).resolves.toBe('b')
+  })
+
+  it('tells which conversations are open, not the ones in closed cards', async () => {
+    const { canvas, first } = await bench()
+    const isOpen = (id: string) => knownOpen?.(sid(id))
+    await first()
+    expect([isOpen('a'), isOpen('b')]).toEqual([true, false])
+    await canvas.close(canvas.cards.getSnapshot()[0]!.id)
+    expect(isOpen('a')).toBe(false)
   })
 
   it('serializes creation, prepares only retained drafts and excludes closed cards', async () => {

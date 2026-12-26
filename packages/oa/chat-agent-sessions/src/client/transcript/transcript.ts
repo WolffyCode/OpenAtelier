@@ -32,6 +32,8 @@ export interface TranscriptWindow {
 
 type Compaction = Extract<PublicUpdate, { sessionUpdate: 'compaction_update' }>
 type AgentChange = Extract<PublicUpdate, { sessionUpdate: 'agent_change' }>
+/** What another agent wrote, or the daemon tells of one. */
+type AgentWords = Extract<PublicUpdate, { sessionUpdate: 'agent_notice' }>
 
 /** What is said of the agent replacing the conversation so far by a summary. */
 export interface CompactionWords {
@@ -53,7 +55,7 @@ export interface TranscriptContext {
   /** Whether the conversation is a subagent's: what it is asked comes from the one it works for. */
   readonly isTask?: boolean
   /** Localized link to a child that supplied a result. */
-  childUpdate?(child: SessionRef, status: 'finished' | 'errored' | 'needs-user'): Pick<AgentNotice, 'title' | 'opens'>
+  childUpdate(event: Exclude<AgentWords['event'], 'message'>, title: string, child: SessionRef | undefined): Pick<AgentNotice, 'title' | 'opens'>
   /** Since when a subagent works. All it does is one turn, and a window may begin in the middle of it. */
   readonly taskStartedAt?: number | undefined
   readonly words: ToolWords
@@ -323,7 +325,9 @@ export class RowTranscript {
   private applyUpdate(row: Row, update: PublicUpdate): boolean {
     switch (update.sessionUpdate) {
       case 'user_message_chunk':
-        return this.applyUserMessage(row, [update.content, ...update.attachments ?? []], update.messageId, update.from)
+        return this.applyMessage(row, [update.content, ...update.attachments ?? []], update.messageId)
+      case 'agent_notice':
+        return this.applyAgentWords(row, update)
       case 'agent_message_chunk':
       case 'agent_thought_chunk':
         return this.applyReply(row, update)
@@ -348,9 +352,27 @@ export class RowTranscript {
     }
   }
 
-  private applyUserMessage(row: Row, prompt: readonly PromptBlock[], messageId: MessageId, from?: SessionRef): boolean {
+  private applyMessage(row: Row, prompt: readonly PromptBlock[], messageId: MessageId, isFromAgent = false): boolean {
     const content = messageContent(prompt)
-    const material = JSON.stringify(content)
+    const rpcId = this.context.requestOf(messageId)
+    const own = rpcId === undefined ? { kind: 'user' as const } : { kind: 'user' as const, rpcId }
+    const source = isFromAgent || this.context.isTask === true ? TASK_SOURCE : own
+    return this.applyWords(row, JSON.stringify(content), messageId, () => {
+      this.append('user/message', { id: brandString<DshMessageId>(messageId), role: 'user', content, source }, { surfaceOp: 'append' })
+    })
+  }
+
+  /** What another agent wrote stands where a message of the user's would; of one that is done or waits a line is said. */
+  private applyAgentWords(row: Row, { event, from, title, text, messageId }: AgentWords): boolean {
+    if (event === 'message') return this.applyMessage(row, [{ type: 'text', text }], messageId, true)
+    const told: AgentNotice = {
+      id: row.id, ...this.context.childUpdate(event, title, from), severity: event === 'errored' ? 'error' : 'info', description: '',
+    }
+    return this.applyWords(row, JSON.stringify(told), messageId, () => { this.push(NOTICE_EVENT, told, { ignorable: true }) })
+  }
+
+  /** Words from outside begin a turn, or join the one that runs. */
+  private applyWords(row: Row, material: string, messageId: MessageId, append: () => void): boolean {
     const known = this.settled.get(row.id)
     if (known !== undefined) return known === material
     this.settled.set(row.id, material)
@@ -360,21 +382,7 @@ export class RowTranscript {
     this.enterTurn(row)
     this.settleReply()
     const step = this.openStep()
-    const rpcId = this.context.requestOf(messageId)
-    const own = rpcId === undefined ? { kind: 'user' as const } : { kind: 'user' as const, rpcId }
-    const text = prompt[0]?.type === 'text' ? prompt[0].text : ''
-    const status = /^<openatelier-agent-update agent="[^"]+" title="[^"]*" status="(finished|errored|needs-user)">/u.exec(text)?.[1]
-    if (from && this.context.childUpdate && (status === 'finished' || status === 'errored' || status === 'needs-user')) {
-      const told: AgentNotice = {
-        id: row.id, ...this.context.childUpdate(from, status), severity: status === 'errored' ? 'error' : 'info', description: '',
-      }
-      this.push(NOTICE_EVENT, told, { ignorable: true })
-    } else {
-      this.append('user/message', {
-        id: brandString<DshMessageId>(messageId), role: 'user', content,
-        source: from || this.context.isTask === true ? TASK_SOURCE : own,
-      }, { surfaceOp: 'append' })
-    }
+    append()
     if (this.turn !== undefined) this.turn.unusedStep = step
     if (this.isUntold) this.tellOrigin()
     return true

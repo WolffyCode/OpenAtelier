@@ -418,7 +418,7 @@ export type Source<T> = { getSnapshot(): T; subscribe(listener: () => void): Sto
 
 /** Host work initiated by an accepted command. */
 export type Effect =
-  | { readonly type: 'detach'; readonly id: Id; readonly parent: Id; readonly stop: boolean }
+  | { readonly type: 'detach'; readonly id: Id; readonly parent: Id }
 | {
   readonly type: 'open'
   readonly id: Id

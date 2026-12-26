@@ -95,11 +95,12 @@ export class AgentTasks {
     if (!result.ok) throw explained(result.error, this.translate)
   }
 
-  /** Put a finished subagent away, with its conversation. */
-  async putAway(owner: SessionId, taskId: TaskId): Promise<void> {
-    const result = await this.ctx.remote.oaConversation.archiveTask(this.refOf(owner), taskId)
+  /** Put finished subagents away, with their conversations. One that runs again by now stays as it is. */
+  async putAway(owner: SessionId, taskIds: readonly TaskId[]): Promise<void> {
+    const result = await this.ctx.remote.oaConversation.archiveTasks(this.refOf(owner), taskIds)
     if (!result.ok) throw explained(result.error, this.translate)
-    this.keep(new Map([...this.opened.getSnapshot()].filter(([, task]) => task.owner !== owner || task.taskId !== taskId)))
+    const gone = new Set(taskIds.filter(id => !result.value.includes(id)))
+    this.keep(new Map([...this.opened.getSnapshot()].filter(([, task]) => task.owner !== owner || !gone.has(task.taskId))))
   }
 
   private keep(opened: Opened): void {

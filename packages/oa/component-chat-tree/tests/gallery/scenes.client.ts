@@ -341,7 +341,7 @@ function childScenes(): GalleryScene[] {
     make('30-菜单', 40, 400, 300, basic.slice(0, 3)),
     make('30-运行菜单', 760, 380, 300, [writer, runner, helper]),
     make('30b-确认', 40, 420, 380),
-    make('30b-停止', 500, 420, 380),
+    make('30b-在跑', 500, 420, 380),
     make('30b-重试', 960, 440, 380),
     make('30c-成功', 40, 420, 420),
     make('30d-归档', 40, 400, 340),

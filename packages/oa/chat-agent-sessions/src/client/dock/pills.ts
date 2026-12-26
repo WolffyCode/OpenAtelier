@@ -50,9 +50,14 @@ export interface PillGoal {
   readonly isTurnInWay?: boolean
 }
 
+/** A subagent that was not put away with the others. */
+export interface NotPutAway { readonly title: string; readonly reason: string }
+
 /** Everything but the to-do list, which every conversation has as a projection. */
 export interface PillFacts {
   readonly tasks: readonly PillTask[]
+  /** Takes every subagent off the list that has ended by the time it is asked, and tells which ones it could not. */
+  readonly putAwayEnded?: () => Promise<readonly NotPutAway[]>
   readonly goal: PillGoal | undefined
 }
 

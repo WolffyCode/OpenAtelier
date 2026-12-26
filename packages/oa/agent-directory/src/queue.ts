@@ -309,7 +309,7 @@ export class Queues {
       // It would have to join the turn of an agent the conversation is about to leave. After a turn the index may be behind.
       if (reason === 'user' && to !== undefined && now === 'running') throw failure('busy')
       const whenBusy = actions.includes('steer') ? 'steer' : 'interrupt'
-      const input = { operationId, prompt, ...item.from ? { from: item.from } : {}, ...to === undefined ? {} : { to },
+      const input = { operationId, prompt, ...to === undefined ? {} : { to },
         ...reason === 'user' && to === undefined ? { whenBusy } as const : {},
       }
       const { status } = await this.operations.send(ref, input, () => this.ports.select(ref, to), { messageId, digest, reason })

@@ -226,6 +226,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   ctx.effect(() => sessions.watch(), 'component-chat: draft ownership')
   ctx.effect(() => ctx.agentSessions.showStarted((draft, session) => sessions.showSession(draft, session)), 'component-chat: started drafts')
   ctx.effect(() => ctx.agentSessions.showSessions(async (session) => { await sessions.openRecent(session) }), 'component-chat: conversations of agents')
+  ctx.effect(() => ctx.agentSessions.knowOpen(session => sessions.isOpen(session)), 'component-chat: open conversations')
   ctx.effect(() => ctx.agentSessions.openBlanks(near => sessions.createBlank(near)), 'component-chat: blank conversations')
   ctx.effect(() => chatCommands(ctx, sessions), 'component-chat: commands')
   ctx.effect(() => ctx.search.register(conversationsTab(ctx, t, sessions, recent.rows)), 'component-chat: search tab')

@@ -3,8 +3,9 @@
  * network. It speaks as much of their protocols as the daemon needs, keeps transcripts where they would, and notes each start
  * and each message in the file `STAND_IN_LOG` names. The newest line of a message picks the answer: `SAY <words>` says them,
  * `COUNT <n>` counts slowly, `FAIL <words>` ends the turn with them, `LIMIT` ends it as Codex does without an allowance left,
- * `LEAVE <n>` leaves so many commands of Claude Code running; anything else is answered with `ok`. In the folder of its files,
- * `signed-out`, `broken` and `slow` have it be so.
+ * `LEAVE <n>` leaves so many commands of Claude Code running; anything else is answered with `ok`. Before that each line
+ * `TOOL <server> <tool> <JSON>` calls a tool of an MCP server it was given. In the folder of its files, `signed-out`, `broken`
+ * and `slow` have it be so.
  */
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'node:fs'
@@ -19,8 +20,19 @@ const slowMs = 5000
 /** As long as Claude Code takes to find that nobody is signed in. */
 const refusalMs = 1000
 
+/** The key it was started with, as a note tells it. */
+const key = process.env.ANTHROPIC_AUTH_TOKEN ?? process.env.OPENATELIER_SUPPLIER_KEY ?? ''
+
 function note(entry) {
-  if (process.env.STAND_IN_LOG) appendFileSync(process.env.STAND_IN_LOG, `${JSON.stringify({ name, ...entry })}\n`)
+  if (process.env.STAND_IN_LOG) appendFileSync(process.env.STAND_IN_LOG, `${JSON.stringify({ name, key, ...entry })}\n`)
+}
+
+/** @returns The calls of tools a message asks for. */
+function callsIn(text) {
+  return text.split('\n').flatMap((line) => {
+    const [, server, tool, input] = /^TOOL (\S+) (\S+) (.*)$/u.exec(line) ?? []
+    return server ? [{ id: `call_${randomUUID()}`, server, tool, input: JSON.parse(input) }] : []
+  })
 }
 
 function send(message) {
@@ -29,7 +41,8 @@ function send(message) {
 
 /** @returns The parts an answer comes in, and why the turn fails, if it does. */
 function answerTo(text) {
-  const newest = text.trim().split('\n').at(-1)
+  // What another agent wrote ends with a mark of the daemon's.
+  const newest = text.replace(/\n\n<paseo-message [^>]*\/>$/u, '').trim().split('\n').at(-1)
   const [, word, rest = ''] = /^([A-Z]+)(?: (.*))?$/u.exec(newest) ?? []
   if (word === 'SAY') return { parts: [rest] }
   if (word === 'COUNT') return { parts: Array.from({ length: Number(rest) }, (_, index) => `${index + 1}\n`), isSlow: true }
@@ -39,8 +52,10 @@ function answerTo(text) {
   return { parts: ['ok'] }
 }
 
-/** Nobody but the user signs in to it or asks who is signed in, so that is noted, and answered with a failure. */
+/** Nobody but the user signs in to it or asks who is signed in, so that is noted, and answered with a failure. The daemon asks
+ * every command its version, a launcher as well. */
 function refuse() {
+  if (args.at(-1) === '--version') process.exit(1)
   note({ kind: 'stray', args })
   process.exit(1)
 }
@@ -80,6 +95,25 @@ function claude() {
     type: 'system', subtype: 'init', session_id: session, uuid: randomUUID(), cwd: process.cwd(), model, permissionMode: mode, tools: [], mcp_servers: [],
     slash_commands: [], apiKeySource: 'none', claude_code_version: '2.1.354', output_style: 'default', agents: [], skills: [], plugins: [],
   })
+  const asked = new Map()
+  const ask = (request) => {
+    const request_id = randomUUID()
+    const answer = new Promise((resolve) => { asked.set(request_id, resolve) })
+    send({ type: 'control_request', request_id, request })
+    return answer
+  }
+  const callTool = async ({ id, server, tool, input }) => {
+    const about = { session_id: session, parent_tool_use_id: null }
+    const usage = { input_tokens: 1, output_tokens: 1 }
+    const content = [{ type: 'tool_use', id, name: `mcp__${server}__${tool}`, input }]
+    send({ type: 'assistant', uuid: randomUUID(), message: { id: `msg_${randomUUID()}`, type: 'message', role: 'assistant', model, stop_reason: 'tool_use', stop_sequence: null, usage, content }, ...about })
+    const message = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: input } }
+    const { mcp_response } = await ask({ subtype: 'mcp_message', server_name: server, message })
+    const result = mcp_response?.result ?? { isError: true, content: [{ type: 'text', text: 'no such server' }] }
+    note({ kind: 'tool', session, tool, isError: result.isError === true, text: result.content[0]?.text })
+    const back = { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: result.content, is_error: result.isError === true }] }
+    send({ type: 'user', uuid: randomUUID(), message: back, ...about })
+  }
   const turn = async ({ message, uuid = randomUUID() }) => {
     const blocks = typeof message.content === 'string' ? [{ type: 'text', text: message.content }] : message.content
     const text = blocks.filter(block => block.type === 'text').map(block => block.text).join('\n')
@@ -87,6 +121,7 @@ function claude() {
     record(file, { type: 'user', uuid, parentUuid: last, message: { role: 'user', content: blocks }, ...common() })
     send(init())
     send({ type: 'user', message, uuid, session_id: session, parent_tool_use_id: null, isReplay: true })
+    for (const call of callsIn(text)) await callTool(call)
     const isSignedOut = existsSync(join(home, 'signed-out'))
     const { parts, isSlow, failure, leaves = 0 } = isSignedOut ? { parts: [], failure: 'Not logged in · Please run /login' } : answerTo(text)
     if (isSignedOut) await delay(refusalMs)
@@ -128,6 +163,7 @@ function claude() {
   let turns = Promise.resolve()
   createInterface({ input: process.stdin }).on('line', (line) => {
     const message = JSON.parse(line)
+    if (message.type === 'control_response') asked.get(message.response.request_id)?.(message.response.response)
     if (message.type === 'user') turns = turns.then(() => turn(message))
     if (message.type !== 'control_request') return
     const { request, request_id } = message
@@ -166,6 +202,20 @@ function codex() {
     approvalsReviewer: 'user', sandbox: { type: 'workspaceWrite', writableRoots: [], networkAccess: false }, reasoningEffort: 'low',
   })
   const failed = message => ({ error: { code: -32600, message } })
+  const configs = new Map()
+  const callTool = async (about, { id, server, tool, input }) => {
+    const { url, http_headers } = configs.get(about.threadId)?.[`mcp_servers.${server}`] ?? {}
+    const item = { id, type: 'mcpToolCall', server, tool, arguments: input, status: 'inProgress', result: null, error: null }
+    send({ method: 'item/started', params: { ...about, item } })
+    const response = await fetch(url, {
+      method: 'POST', headers: { ...http_headers, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: input } }),
+    })
+    const body = await response.text()
+    const { result } = JSON.parse(body.startsWith('{') ? body : body.split('\n').find(line => line.startsWith('data: ')).slice('data: '.length))
+    note({ kind: 'tool', session: about.threadId, tool, isError: result.isError === true, text: result.content[0]?.text })
+    send({ method: 'item/completed', params: { ...about, item: { ...item, status: result.isError ? 'failed' : 'completed', result } } })
+  }
   const turn = async (thread, id, params) => {
     const text = params.input.filter(({ type }) => type === 'text').map(part => part.text).join('\n')
     note({
@@ -176,6 +226,7 @@ function codex() {
     record(file, { timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'user_message', message: text } })
     const about = { threadId: thread, turnId: id }
     send({ method: 'turn/started', params: { threadId: thread, turn: { id, status: 'inProgress', items: [] } } })
+    for (const call of callsIn(text)) await callTool(about, call)
     const { parts, isSlow, failure, failureCode } = answerTo(text)
     const stop = new AbortController()
     threads.set(thread, { id, stop })
@@ -220,6 +271,7 @@ function codex() {
       const at = new Date().toISOString()
       const day = at.slice(0, 10).replaceAll('-', '/')
       threads.set(id, undefined)
+      configs.set(id, params.config)
       record(join(home, 'sessions', day, `rollout-${at.slice(0, 19).replaceAll(':', '-')}-${id}.jsonl`), {
         timestamp: at, type: 'session_meta', payload: { id, timestamp: at, cwd: process.cwd(), originator: 'stand-in', cli_version: '0.177.4', source: 'vscode' },
       })
@@ -229,6 +281,7 @@ function codex() {
       const { threadId } = params
       if (fileOf(threadId, 'sessions') === undefined) return failed(`no rollout found for thread id ${threadId}`)
       threads.set(threadId, undefined)
+      configs.set(threadId, params.config)
       return { result: opened(threadId, params) }
     },
     'thread/read': ({ threadId }) => (fileOf(threadId, 'sessions') ? { result: { thread: threadOf(threadId) } } : failed(`thread not found: ${threadId}`)),

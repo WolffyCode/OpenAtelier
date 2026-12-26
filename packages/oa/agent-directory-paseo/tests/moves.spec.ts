@@ -71,10 +71,10 @@ test('the message goes with the move, with its images, and what the other agent 
 
 test('one the daemon refuses leaves the conversation as it was, and the same message may move it later', async () => {
   const { sessions, switched, agent } = run
-  const before = nativeSession(scripted, agent, instance)
+  const before = nativeSession(scripted, agent, instance, 'srv')
   switched.mockRejectedValueOnce(refusal('spawn failed'))
   await assert.rejects(sessions.moveHere(native, words(), move, messageId, signal), failsWith('not-switched', 'spawn failed'))
-  assert.deepEqual(nativeSession(scripted, agent, instance), before)
+  assert.deepEqual(nativeSession(scripted, agent, instance, 'srv'), before)
   await sessions.moveHere(native, words(), move, messageId, signal)
   assert.equal(agent.provider, 'other')
 })
@@ -86,7 +86,7 @@ test('one that failed after the move is told by whether the message arrived', as
     throw refusal('the first turn did not start')
   })
   await assert.rejects(sessions.moveHere(native, words(), move, messageId, signal), failsWith('unsupported', 'the first turn did not start'))
-  assert.equal(nativeSession(other, agent, instance)?.agentId, other.id)
+  assert.equal(nativeSession(other, agent, instance, 'srv')?.agentId, other.id)
   // The same with the message in the history.
   agent.provider = 'scripted'
   const next = brandString<MessageId>('message-2')

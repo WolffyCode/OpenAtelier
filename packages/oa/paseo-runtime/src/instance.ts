@@ -175,10 +175,11 @@ export class Instance<C extends Connection> {
       await this.tellStores(client)
       signal.throwIfAborted()
       const { pid, startedAt, version, listen } = owner
-      const online: Owner = { pid, startedAt, version, listen, serverId: info.serverId, ownerEndpoint: channel, stage: 'online' }
+      const { serverId } = info
+      const online: Owner = { pid, startedAt, version, listen, serverId, ownerEndpoint: channel, stage: 'online' }
       // Also over an earlier Host's request to stop the daemon: `stop-later.mjs` leaves it alone once the journal changed.
       storage.save(online)
-      return { client, owner: online }
+      return { client, serverId, owner: online }
     } catch (error) {
       await client.close()
       throw error

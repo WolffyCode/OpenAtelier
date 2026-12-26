@@ -539,9 +539,21 @@ export class AgentSessions implements SessionSource {
     setArchived: (sessionId: SessionId, archived: boolean): Promise<void> => this.setArchived(sessionId, archived),
   }
 
+  /** Tells whether the user has a conversation open, while the interface says. */
+  isOpen: ((sessionId: SessionId) => boolean) | undefined
+
+  /** The nearest conversations under one that are open, none of which is under another of them. */
+  private openUnder(sessionId: SessionId): SessionId[] {
+    const parent = toOaSessionId(sessionId)
+    const children = [...this.entries.getSnapshot()].filter(([, entry]) => entry.parent?.id === parent && !entry.archived)
+    return children.flatMap(([child]) => this.isOpen?.(child) === true ? [child] : this.openUnder(child))
+  }
+
   /** Put a Session away or bring it back; the index tells when it happened. A subagent is never put away for its owner. */
   async setArchived(sessionId: SessionId, archived: boolean): Promise<void> {
     const { oaSessionIndex } = this.ctx.remote
+    // The daemon would put them away too: it knows nothing of what is open here.
+    for (const open of archived ? this.openUnder(sessionId) : []) await this.detach(open)
     const ref: SessionRef = { hostId: this.hostId, id: toOaSessionId(sessionId) }
     const result = await (archived ? oaSessionIndex.archive(ref) : oaSessionIndex.unarchive(ref))
     if (!result.ok) throw explained(result.error, this.translate)
@@ -576,10 +588,10 @@ export class AgentSessions implements SessionSource {
       moving: () => ({ title: closedUp(this.translate('move.leaving', { name: this.takerName(sessionId) })) }),
       changesAfter: message => this.marks.after(sessionId, message).map(mark => this.saidOf(mark)),
       isTask: isTaskSession(sessionId),
-      childUpdate: (child, status) => {
-        const opens = toDshSessionId(child.id)
-        const title = this.entries.getSnapshot().get(opens)?.title || this.translate('origin.untitled')
-        return { opens, title: this.translate(`child.${status}`, { title }) }
+      childUpdate: (event, called, child) => {
+        const opens = child && toDshSessionId(child.id)
+        const title = (opens && this.entries.getSnapshot().get(opens)?.title) || called || this.translate('origin.untitled')
+        return { title: this.translate(`child.${event}`, { title }), ...opens === undefined ? {} : { opens } }
       },
       taskStartedAt: this.tasks.opened.getSnapshot().get(sessionId)?.startedAt,
       words: {

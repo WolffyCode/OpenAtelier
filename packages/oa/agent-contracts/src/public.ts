@@ -264,7 +264,7 @@ export interface Segment {
 
 /** Directory view of a Session, including the actions currently available. */
 export interface SessionEntry {
-  /** The Session that opened this one. Absent for a root or after detaching it. */
+  /** The Session whose agent opened this one. Absent for a root or after detaching it. */
   readonly parent?: SessionRef
   readonly ref: SessionRef
   readonly agentId: AgentId
@@ -275,9 +275,13 @@ export interface SessionEntry {
   /** When the user last sent it a message, or when it was made while none was sent. Absent when its agent does not tell. */
   readonly lastPromptAt?: number
   readonly archived: boolean
+  /** It was put away along with the Session it is under, and comes back with that one. */
+  readonly isArchivedAlong?: true
   readonly unread: boolean
   readonly reachable: boolean
   readonly status: 'idle' | 'running' | 'needs-input' | 'error' | 'closed'
+  /** Set between turns while something its agent started still runs, or it waits to hear from another agent. */
+  readonly isAwaiting?: true
   readonly supplierId?: SupplierId
   readonly modelId?: string
   readonly modeId?: string
@@ -460,8 +464,6 @@ export interface SessionIndex {
 
 /** Reserve an empty Session with the selected creation options. */
 export interface CreateInput {
-  /** Only the Host may name the Session that opens this one. */
-  readonly parent?: SessionRef
   readonly operationId: OperationId
   readonly hostId: HostId
   readonly agentId: AgentId
@@ -533,8 +535,6 @@ export interface Destination extends Required<Seat> {
 
 /** A retry uses the same operation id and prompt. */
 export interface SendInput {
-  /** Only the Host may identify another Session as the sender. */
-  readonly from?: SessionRef
   readonly operationId: OperationId
   readonly prompt: readonly PromptBlock[]
   /** Absent to refuse the message as `busy` while a turn runs. Without effect on an idle Session. */
@@ -696,12 +696,28 @@ export type Answer =
 /** A confirmed reply has no secondary operation. */
 export type Responded = Record<string, never>
 
+/**
+ * What one agent has another one told, which begins or joins a turn like a message of the user's. `message`: what it wrote.
+ * The others tell of an agent this one follows: it finished, failed, was stopped, waits for the user or was put away.
+ */
+export interface AgentNotice {
+  sessionUpdate: 'agent_notice'
+  event: 'message' | 'finished' | 'errored' | 'stopped' | 'needs-user' | 'closed'
+  /** The daemon's id of the other agent. Only its provider gives it; the directory puts `from` in its place. */
+  sender?: string
+  /** Absent for one that is not in the directory. */
+  from?: SessionRef
+  /** What the other one was called then. */
+  title: string
+  text: string
+  messageId: MessageId
+}
+
 /** Selected ACP fields with OpenAtelier message ids and tool details. */
 export type PublicUpdate =
+  | AgentNotice
   | {
     sessionUpdate: 'user_message_chunk'
-    /** Absent for a message from the user. */
-    from?: SessionRef
     content: PromptBlock
     /** What was sent along. Images are links here. */
     attachments?: readonly Attachment[]
@@ -736,6 +752,10 @@ export type PublicUpdate =
     parentToolCallId?: string
     /** The subagent or background command the call started. */
     taskId?: TaskId
+    /** The daemon's id of the agent the call opened. Only its provider gives it; the directory puts `opened` in its place. */
+    openedAgent?: string
+    /** The Session the call opened. */
+    opened?: SessionRef
   }
   | { sessionUpdate: 'plan'; entries: readonly Pick<ACP.PlanEntry, 'content' | 'priority' | 'status'>[] }
   /** The conversation so far was replaced by a summary. */
@@ -968,8 +988,8 @@ export interface Conversation {
   /** The conversation of one subagent, or the output of one command, as rows of its own. */
   followTask(ref: SessionRef, taskId: TaskId, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>
   stopTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>
-  /** Put a finished subagent away. It leaves the state's list. */
-  archiveTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>
+  /** Put finished subagents away, which leave the state's list. Resolves with those that were left, as they run again. */
+  archiveTasks(ref: SessionRef, taskIds: readonly TaskId[], signal: AbortSignal): Promise<readonly TaskId[]>
 }
 
 /**

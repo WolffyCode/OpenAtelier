@@ -1,7 +1,9 @@
 /** Rows of the public protocol told as the Session events the conversation interface is built from. */
 import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
-import type { AgentId, ConversationItem, ItemId, MessageId, Page, PublicUpdate, Row, TurnId } from '@openatelier/agent-contracts/public'
+import type { AgentId, ConversationItem, HostId, ItemId, MessageId, Page, PublicUpdate, Row, TurnId } from '@openatelier/agent-contracts/public'
 import { describe, expect, it } from 'vitest'
 import { earlierTurns, isTaskSource, RowTranscript, seatBefore, type TranscriptChange, type TranscriptContext } from '../src/client/transcript/transcript.ts'
 
@@ -22,6 +24,7 @@ const context: TranscriptContext = {
   moved: ({ to }) => ({ title: `now ${String(to?.agentId)}` }),
   moving: () => ({ title: 'on its way' }),
   iconOf: agent => `${agent}-icon`,
+  childUpdate: (event, title, child) => ({ title: `${title} ${event}`, ...child === undefined ? {} : { opens: brandString<SessionId>(child.id) } }),
 }
 const transcript = (firstSeq = 0) => new RowTranscript(context, { seq: firstSeq, turn: 1 })
 
@@ -54,6 +57,21 @@ it('ends a reopened turn at the recorded reply, with or without a usage row', ()
     const { events } = transcript().open(page(history))
     expect(events.at(-1)).toMatchObject({ type: 'turn/end', time: 126 })
   }
+})
+
+it('begins a turn with what another agent wrote, and says in a line that one it follows is done', () => {
+  const from = { hostId: brandString<HostId>('host'), id: brandString<OaSessionId>('child') }
+  const words = (id: string, event: 'message' | 'finished' | 'errored', more: object = {}) => update(id, {
+    sessionUpdate: 'agent_notice', event, title: 'Child', text: 'the words', messageId: brandString<MessageId>(id), ...more,
+  }, id)
+  const { events } = transcript().open(page([words('a', 'message', { from }), text('ok', 'ra', 'a'), words('b', 'finished', { from }), text('ok', 'rb', 'b'), words('c', 'errored')]))
+  const [written] = events.filter(event => event.type === 'user/message')
+  expect(written?.data).toMatchObject({ content: [{ type: 'text', text: 'the words' }], source: { isTask: true } })
+  expect(events.filter(event => event.type === 'oa-agent/notice').map(({ data }) => data)).toEqual([
+    { id: 'b', title: 'Child finished', opens: 'child', severity: 'info', description: '' },
+    { id: 'c', title: 'Child errored', severity: 'error', description: '' },
+  ])
+  expect(events.filter(event => event.type === 'turn/start')).toHaveLength(3)
 })
 
 /** What each frame says, without the ids and times around it. */

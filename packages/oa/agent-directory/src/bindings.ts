@@ -1,5 +1,5 @@
 /** Provider generations never own identifiers already bound to another installation. */
-import type { AgentProvider, NativeFrame, NativeRef, NativeSession, Reservation } from '@openatelier/agent-contracts/host'
+import type { AgentProvider, InstanceId, NativeFrame, NativeRef, NativeSession, Reservation } from '@openatelier/agent-contracts/host'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { HostId, OperationId, Origin, SessionEntry } from '@openatelier/agent-contracts/public'
 import { failure } from './failures.ts'
@@ -23,20 +23,24 @@ interface Standing {
   readonly actions: SessionEntry['actions']
   readonly undelivered: OperationId | undefined
   readonly origin: Origin | undefined
+  readonly isArchivedAlong: boolean
 }
 
 /** Project explicitly so future provider metadata cannot escape through object spread. */
-export function present(row: Binding, hostId: HostId, { online, problem: standing, actions, undelivered, origin }: Standing): SessionEntry {
-  const problem = standing ?? row.problem
+export function present(row: Binding, hostId: HostId, standing: Standing): SessionEntry {
+  const { online, problem: agentProblem, actions, undelivered, origin, isArchivedAlong } = standing
+  const problem = agentProblem ?? row.problem
   return {
     ref: { hostId, id: row.id }, agentId: row.agentId, cwd: row.cwd, title: row.title, updatedAt: row.updatedAt,
     ...row.parent ? { parent: row.parent } : {},
     archived: row.archived, unread: row.unread, reachable: online && row.reachable, status: row.status,
-    recovery: row.recovery, actions: standing === undefined || standing === 'agent-removed' ? actions : [],
+    recovery: row.recovery, actions: agentProblem === undefined || agentProblem === 'agent-removed' ? actions : [],
     ...problem === undefined ? {} : { problem },
+    ...isArchivedAlong ? { isArchivedAlong } : {},
     ...undelivered === undefined ? {} : { undelivered },
     ...origin === undefined ? {} : { origin },
     ...row.lastPromptAt === undefined ? {} : { lastPromptAt: row.lastPromptAt },
+    ...row.isAwaiting === undefined ? {} : { isAwaiting: row.isAwaiting },
     ...row.supplierId === undefined ? {} : { supplierId: row.supplierId },
     ...row.modelId === undefined ? {} : { modelId: row.modelId },
     ...row.modeId === undefined ? {} : { modeId: row.modeId },
@@ -100,7 +104,8 @@ export function bind(state: Snapshot, provider: AgentProvider, session: NativeSe
   }
   const binding: Binding = {
     id, native, agentId, cwd, title: session.title, updatedAt: session.updatedAt, lastPromptAt: session.lastPromptAt,
-    archived: session.archived, unread: session.unread, reachable: session.reachable, removed: false,
+    archived: session.archived, archivedAt: session.archivedAt, unread: session.unread, reachable: session.reachable, removed: false,
+    nativeParent: session.nativeParent, isAwaiting: session.isAwaiting,
     status: session.status, recovery: session.recovery, actions: [...session.actions],
     supplierId: session.supplierId, modelId: session.modelId, modeId: session.modeId, problem: session.problem,
     segments: session.segments?.map(({ records, ...segment }) => ({
@@ -109,16 +114,29 @@ export function bind(state: Snapshot, provider: AgentProvider, session: NativeSe
     })),
   }
   if (existing) Object.assign(existing, binding)
-  else {
-    const parent = state.creates.find(row => row.proposedId === id)?.parent
-    state.bindings.push({ ...binding, parent })
-  }
+  else state.bindings.push(binding)
   return id
+}
+
+/** Point each Session of a daemon to the one whose agent opened it. The daemon tells of them in any order, and an agent may be
+ * told of before its parent, or by another provider.
+ */
+function linkParents(state: Snapshot, instance: InstanceId): void {
+  const rows = state.bindings.filter(row => row.native.instance === instance)
+  const byNative = new Map(rows.filter(row => !row.removed).map(row => [row.native.id, row]))
+  const parentOf = ({ nativeParent }: Binding) => nativeParent === undefined ? undefined : byNative.get(nativeParent)
+  for (const row of rows) {
+    const above = new Set<Binding>()
+    for (let next = parentOf(row); next !== undefined && !above.has(next); next = parentOf(next)) above.add(next)
+    // An agent may give another one any label, also those that would have two agents open each other.
+    const parent = above.has(row) ? undefined : parentOf(row)
+    row.parent = parent && { hostId: state.hostId, id: parent.id }
+  }
 }
 
 /** Replace just one installation's visible set, retaining hidden bindings for reconciliation. */
 function isStorable(session: NativeSession): boolean {
-  return isStorableId(session.native.id) && (session.claimedId === undefined || isStorableId(session.claimedId))
+  return [session.native.id, session.claimedId, session.nativeParent].every(id => id === undefined || isStorableId(id))
 }
 
 /**
@@ -126,6 +144,12 @@ function isStorable(session: NativeSession): boolean {
  *   surrounding spaces. One such session must not take every other session of the source offline.
  */
 export function applyFrame(state: Snapshot, provider: AgentProvider, frame: NativeFrame): number {
+  const skipped = applyEntries(state, provider, frame)
+  linkParents(state, provider.instance)
+  return skipped
+}
+
+function applyEntries(state: Snapshot, provider: AgentProvider, frame: NativeFrame): number {
   if (frame.kind === 'remove') {
     if (!owns(provider, frame.key)) throw failure('conflict')
     const removed = state.bindings.find(row => nativeKey(row.native) === nativeKey(frame.key))

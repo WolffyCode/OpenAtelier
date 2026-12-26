@@ -2,7 +2,7 @@
 import type { AgentMetric } from '@getpaseo/protocol/agent-types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
-  ConversationItem, Cursor, ItemId, MessageId, PublicUpdate, Row, TaskId, ToolOutput, TurnFailureCode, TurnId, TurnUsage,
+  AgentNotice, ConversationItem, Cursor, ItemId, MessageId, PublicUpdate, Row, TaskId, ToolOutput, TurnFailureCode, TurnId, TurnUsage,
 } from '@openatelier/agent-contracts/public'
 import { proseWithoutKeys } from '@openatelier/agent-directory/parsing'
 import type { PaseoAgent } from './agent.ts'
@@ -91,6 +91,7 @@ function toolUpdate(call: ToolCall, { notes, tasks, namesCommandDirectory }: Row
   const directory = detail.type === 'shell' && namesCommandDirectory ? detail.cwd : undefined
   const output = toolOutput(call.detail, call.status === 'failed', call.error)
   const error = call.status === 'failed' ? errorText(call.error) : undefined
+  const openedAgent = openedAgentIn(call)
   return {
     sessionUpdate: 'tool_call',
     toolCallId: call.callId,
@@ -101,9 +102,23 @@ function toolUpdate(call: ToolCall, { notes, tasks, namesCommandDirectory }: Row
     ...(output === undefined ? {} : { output }),
     ...(error === undefined ? {} : { error }),
     ...(taskId === undefined ? {} : { taskId }),
+    ...(openedAgent === undefined ? {} : { openedAgent }),
     ...(call.status === 'canceled' ? { outcome: 'cancelled' } : {}),
     ...(call.status === 'failed' && note?.refused ? { outcome: 'denied' } : {}),
   }
+}
+
+/** The tool by which an agent opens another one, as Claude Code and Codex spell it. */
+const openingTool = /^(?:mcp__paseo__|paseo\.)create_agent$/u
+
+/** @param call Daemon tool call.
+ * @returns The daemon's id of the agent it opened, which its answer says somewhere in a text within a text.
+ */
+function openedAgentIn({ name, status, detail }: ToolCall): string | undefined {
+  if (status !== 'completed' || !openingTool.test(name)) {
+    return undefined
+  }
+  return /"agentId\\*":\s*\\*"([\w-]+)/u.exec(JSON.stringify(detail))?.[1]
 }
 
 /** @param text What a tool printed.
@@ -239,6 +254,34 @@ function retryIn({ detail, metadata }: ToolCall): Extract<PublicUpdate, { sessio
   return { sessionUpdate: 'model_retry', reason: proseWithoutKeys(detail.text ?? detail.label ?? '') }
 }
 
+/** Paseo 0.22.4 tells what another agent wrote, and of an agent this one follows, as calls of tools (agent-messages/envelope
+ * projectAgentMessage). No tool ran: each began a turn or joined one like a message of the user's.
+ */
+const noticePrefix = 'paseo-agent-message:'
+const noticeEvents: Readonly<Record<string, AgentNotice['event']>> = {
+  agent_message: 'message', agent_finished: 'finished', agent_errored: 'errored', agent_needs_permission: 'needs-user', agent_closed: 'closed',
+}
+
+/** @param call Daemon tool call.
+ * @returns What another agent had this one told, or undefined for a call of a tool.
+ */
+function noticeIn({ callId, name, detail, agentMessage }: ToolCall): AgentNotice | undefined {
+  const known = noticeEvents[name]
+  if (!callId.startsWith(noticePrefix) || known === undefined || detail.type !== 'plain_text') {
+    return undefined
+  }
+  const text = detail.text ?? ''
+  // Only the words tell one that was stopped from one that failed.
+  const isStopped = known === 'errored' && /^Agent \S+ \(.*\) was canceled\.$/mu.test(text)
+  const event = isStopped ? 'stopped' : known
+  // Of the agent it tells of the row has only the name, and its words begin with the id.
+  const sender = agentMessage?.sender.id ?? /^Agent (\S+) \(/u.exec(text)?.[1]
+  return {
+    sessionUpdate: 'agent_notice', event, ...(sender === undefined ? {} : { sender }), title: agentMessage?.sender.title ?? detail.label ?? '',
+    text: event === 'message' ? text : proseWithoutKeys(text), messageId: brandString<MessageId>(callId.slice(noticePrefix.length)),
+  }
+}
+
 /** @param item Merged daemon row.
  * @param rowId Fallback id for rows without a daemon message id.
  * @param context What the row alone does not say.
@@ -269,7 +312,7 @@ export function conversationItem(item: Item, rowId: string, context: RowContext)
     case 'reasoning':
       return text('agent_thought_chunk', item.text, undefined)
     case 'tool_call':
-      return { kind: 'update', update: retryIn(item) ?? toolUpdate(item, context) }
+      return { kind: 'update', update: retryIn(item) ?? noticeIn(item) ?? toolUpdate(item, context) }
     case 'todo':
       return { kind: 'update', update: { sessionUpdate: 'plan', entries: item.items.map(planEntry) } }
     case 'error':

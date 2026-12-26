@@ -531,12 +531,12 @@ export interface CanvasService {
   /** Tabs on the canvas shown, including those in closed cards. */
   readonly components: HostObservable<readonly ComponentSummary[]>
   /**
-   * Component plugins can check which content their tabs still hold before allocating new content.
+   * Component plugins can check which content their tabs still hold before allocating new content, and which is open.
    * @param kind - the component kind to look up.
-   * @returns a read-only snapshot of the host and opaque state of each recorded tab of this kind on every
+   * @returns a read-only snapshot of the host, opaque state and status of each recorded tab of this kind on every
    * canvas, including closed cards and recoverable canvases. The caller tracks its own creations until recorded.
    */
-  storedComponentsOf(kind: ComponentKind): readonly Pick<ComponentSummary, 'hostId' | 'state'>[]
+  storedComponentsOf(kind: ComponentKind): readonly Pick<ComponentSummary, 'hostId' | 'state' | 'status'>[]
   readonly focused: HostObservable<FocusTarget | undefined>
   readonly currentCanvas: HostObservable<CanvasId>
   /**
