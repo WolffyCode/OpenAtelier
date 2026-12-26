@@ -18,10 +18,8 @@ function action(name: string, action: CommandAction, description: string, more: 
 export const appCommands: readonly AppCommand[] = [
   action('add-dir', 'add-directory', 'Give this conversation another directory', { input: { hint: '<path>' } }),
   action('branch', 'fork', 'Continue from here in a new conversation', { aliases: ['fork'] }),
-  action('clear', 'new-session', 'Start a new conversation', { aliases: ['reset', 'new'] }),
   action('diff', 'diff', 'Show the uncommitted changes'),
   action('effort', 'effort', 'Set how much the model thinks', { input: { hint: '<level>' } }),
-  action('exit', 'close', 'Close this conversation', { aliases: ['quit'] }),
   action('export', 'export', 'Export this conversation', { input: { hint: '[file name]' } }),
   action('fast', 'speed', 'Turn fast mode on or off'),
   action('memory', 'memory', 'Edit the CLAUDE.md files'),

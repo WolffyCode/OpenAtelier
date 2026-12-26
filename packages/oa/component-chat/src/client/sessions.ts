@@ -417,6 +417,25 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     }
   }
 
+  /** Replace the invoking tab with a fresh conversation in the same workspace. */
+  async clearConversation(session: SessionId): Promise<SessionId | undefined> {
+    const tab = this.openSessions.getSnapshot().get(session)
+    const entry = [...this.entries()].find(({ item }) => item.id === tab)
+    if (!entry) return undefined
+    const { item, target } = entry
+    const workspace = this.workspaceNear(session)
+    const settings = this.ctx.agentSessions.settingsOf(session)
+    return serialized(this.tabQueues, item.id, () => serialized(this.workspaceQueues, workspace, () => {
+      if (this.held.get(item.id)?.sessionId !== session) return Promise.resolve(undefined)
+      return this.replaceSession({
+        info: { component: { id: item.id }, target, replaceTarget: next => this.ctx.canvas.setState(item.id, { target: next }) },
+        signal: this.lifetime.signal,
+        carrySettings: (to) => { this.ctx.agentSessions.choose(to, settings); return Promise.resolve() },
+        readyToMove: () => Promise.resolve(), moveDraft: () => {},
+      }, this.blank(workspace))
+    }))
+  }
+
   private blank(workspaceId: WorkspaceId): WorkspaceCreateRequest {
     return { cause: 'new', workspaceId, create: exclude => this.ctx.uiWorkspace.connectWorkspace(workspaceId, { exclude }) }
   }

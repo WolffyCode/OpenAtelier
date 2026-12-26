@@ -1142,10 +1142,9 @@ it('offers the commands of the agent before and after the start, and carries out
   await planning.click()
   await planning.waitFor({ state: 'detached' })
   await say('/new')
-  await expect.poll(() => page.locator(cards).count()).toBe(2)
-  // The canvas orders its cards by id, so both are read: the new one starts with the model of the one it came from.
-  await expect.poll(async () => (await page.locator(cards).locator('[data-column=model]').allInnerTexts()).filter(text => text.includes('Large')))
-    .toHaveLength(2)
+  await card.getByText('12% of the context is used').waitFor({ state: 'detached' })
+  await expect.poll(() => page.locator(cards).count()).toBe(1)
+  await expect.poll(() => card.locator('[data-column=model]').innerText()).toContain('Large')
 })
 
 /** The controls of the composer's toolbar that lie over the one before them or beyond the composer. */

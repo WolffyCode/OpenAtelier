@@ -12,9 +12,9 @@ const action = (name: string, does: AppCommand['action'], aliases: string[] = []
   { name, aliases, description: name, kind: 'command', runner: 'app', action: does }
 )
 const agent: PaseoAgent = {
-  ...scripted, hiddenCommands: ['color'], commands: [action('model', 'model'), action('branch', 'fork', ['fork']), action('exit', 'close')],
+  ...scripted, hiddenCommands: ['color'], commands: [action('model', 'model'), action('branch', 'fork', ['fork'])],
 }
-const reported = ['color', 'fork', 'model', 'compact'].map(name => ({ name, description: name, argumentHint: '' }))
+const reported = ['color', 'fork', 'model', 'compact', 'exit', 'quit', 'q', 'clear', 'new'].map(name => ({ name, description: name, argumentHint: '' }))
 const signal = new AbortController().signal
 const failsWith = (code: string) => (error: unknown) => error instanceof ProviderFailure && error.code === code
 
@@ -31,7 +31,7 @@ test('a directory without a Session is asked through a draft, and a failure is n
   const commands = new PaseoCommands(runtime, scripted, [], noLaunches)
   state.commands = [{ name: 'compact', description: 'Compact', argumentHint: '' }]
   const query = { hostId, agentId: scripted.id }
-  assert.deepEqual((await commands.draft({ ...query, cwd: '/work' }, signal)).map(({ name }) => name), ['compact'])
+  assert.deepEqual((await commands.draft({ ...query, cwd: '/work' }, signal)).map(({ name }) => name), ['compact', 'exit'])
   assert.deepEqual(calls.listCommands.mock.calls[0]?.[0].draftConfig, { provider: 'scripted', cwd: '/work', model: 'opus' })
   await assert.rejects(commands.draft(query, signal), failsWith('invalid'))
   // The models come once the daemon has looked at the directory.

@@ -104,14 +104,14 @@ test('a plugin that is turned off or cannot be used is not loaded and says why, 
     const frame = await next(off.provider.channel!.follow(native, undefined, signal)[Symbol.asyncIterator]())
     assert.ok(frame.kind === 'baseline')
     assert.deepEqual(frame.page.state.plugins, [{ id: kit, name: 'kit', parts: [{ part: 'skills', support: 'unsupported' }], problem }])
-    assert.deepEqual(await off.provider.commands!(query, signal), [])
+    assert.deepEqual((await off.provider.commands!(query, signal)).filter(command => command.runner === 'agent'), [])
   }
   const { provider, state } = setup(loading)
   const hello = { name: 'kit:hello', aliases: [], description: '', kind: 'skill', pluginId: kit, runner: 'agent' }
-  assert.deepEqual(await provider.commands!(query, signal), [hello])
+  assert.deepEqual((await provider.commands!(query, signal)).filter(command => command.runner === 'agent'), [hello])
   // Once the agent reports it itself, it is still told whose it is.
   state.commands = [{ name: 'kit:hello', description: 'Says hello', argumentHint: '', kind: 'command' }]
-  assert.deepEqual(await provider.commands!(query, signal), [{ ...hello, description: 'Says hello' }])
+  assert.deepEqual((await provider.commands!(query, signal)).filter(command => command.runner === 'agent'), [{ ...hello, description: 'Says hello' }])
 })
 
 test('an agent that cannot load plugins gets their servers on their own, and refuses further directories', async (context) => {

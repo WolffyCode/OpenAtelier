@@ -719,7 +719,11 @@ test('commands come once the running agent answers, and one that cannot is only 
   const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
   await next(frames)
   assert.deepEqual(await next(frames).then(frame => frame.kind === 'state' && frame.state), {
-    commands: [{ name: 'review', aliases: [], description: 'Review', input: { hint: '<pr>' }, kind: 'skill', runner: 'agent' }],
+    commands: [
+      { name: 'clear', aliases: ['new'], description: 'Archive this agent and start a fresh draft', kind: 'command', runner: 'app', action: 'new-session' },
+      { name: 'exit', aliases: ['quit', 'q'], description: 'Archive the current agent', kind: 'command', runner: 'app', action: 'close' },
+      { name: 'review', aliases: [], description: 'Review', input: { hint: '<pr>' }, kind: 'skill', runner: 'agent' },
+    ],
   })
   await frames.return?.(undefined)
   const failing = setup()

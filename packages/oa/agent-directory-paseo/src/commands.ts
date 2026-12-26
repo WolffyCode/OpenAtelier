@@ -10,6 +10,11 @@ import type { PaseoLaunches } from './launches.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import { loadedProvider } from './loaded-provider.ts'
 
+const conversationCommands: readonly Extract<Command, { runner: 'app' }>[] = [
+  { name: 'exit', aliases: ['quit', 'q'], description: 'Archive the current agent', kind: 'command', runner: 'app', action: 'close' },
+  { name: 'clear', aliases: ['new'], description: 'Archive this agent and start a fresh draft', kind: 'command', runner: 'app', action: 'new-session' },
+]
+
 /** What the provider must be able to do for an action. Every Session can be renamed, and the interface has the others to itself. */
 const needed: Partial<Record<CommandAction, Capability>> = {
   'new-session': 'create', rewind: 'rewind-conversation', fork: 'fork',
@@ -27,11 +32,12 @@ const needed: Partial<Record<CommandAction, Capability>> = {
 export function commandList(
   agent: PaseoAgent, reported: readonly SlashCommand[], offered: readonly Capability[], plugins: readonly Command[] = [],
 ): Command[] {
-  const actions = agent.commands.filter((command) => {
+  const commands = [...conversationCommands, ...agent.commands]
+  const actions = commands.filter((command) => {
     const capability = needed[command.action]
     return capability === undefined || offered.includes(capability)
   })
-  const taken = new Set([...agent.hiddenCommands, ...agent.commands.flatMap(({ name, aliases }) => [name, ...aliases])])
+  const taken = new Set([...agent.hiddenCommands, ...commands.flatMap(({ name, aliases }) => [name, ...aliases])])
   const own = reported.filter(({ name }) => !taken.has(name)).map(({ name, description, argumentHint, kind }): Command => ({
     name, aliases: [], description, ...(argumentHint === '' ? {} : { input: { hint: argumentHint } }),
     kind: kind ?? 'command', runner: 'agent',
@@ -40,7 +46,7 @@ export function commandList(
     const { kind, pluginId } = plugins.find(({ name }) => name === command.name) ?? command
     return { ...command, kind, ...(pluginId === undefined ? {} : { pluginId }) }
   })
-  const missing = plugins.filter(({ name }) => !own.some(command => command.name === name))
+  const missing = plugins.filter(({ name }) => !taken.has(name) && !own.some(command => command.name === name))
   return [...actions, ...listed, ...missing].sort((a, b) => a.name.localeCompare(b.name))
 }
 
