@@ -53,7 +53,7 @@ function setup() {
       offers: store(new Map()), moves: store(new Map()), planMove: () => {},
       look: () => {},
       lookAgain: () => {},
-      onCommand: () => () => {}, limits: async () => undefined,
+      limits: async () => undefined,
       problemOf, modeWords, switchWords: () => undefined, refresh: async () => {} },
     conversation: {
       input: { for: () => ({ state: input }) },

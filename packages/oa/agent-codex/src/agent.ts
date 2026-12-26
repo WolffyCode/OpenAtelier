@@ -87,7 +87,6 @@ export function codex(userConfig: string, configured: Configured<SupplierConfig>
       { name: 'fork', aliases: [], kind: 'command', runner: 'app', action: 'fork' },
       { name: 'plan', aliases: [], kind: 'command', runner: 'app', action: 'plan' },
     ],
-    hiddenCommands: [],
     pluginParts,
     // Codex reaches an MCP server by its command or by streamable HTTP; it has no SSE transport.
     mcpTransports: { stdio: true, http: true },

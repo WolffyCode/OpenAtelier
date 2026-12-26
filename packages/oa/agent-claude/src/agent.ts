@@ -66,7 +66,6 @@ export function claudeCode(files: ClaudeFiles, configured: Configured<SupplierCo
       { name: 'branch', aliases: ['fork'], kind: 'command', runner: 'app', action: 'fork' },
       { name: 'plan', aliases: [], kind: 'command', runner: 'app', action: 'plan' },
     ],
-    hiddenCommands: [],
     get suppliers() { return offered.suppliers },
     get ownAccount() { return offered.ownAccount },
     get place() { return offered.place },

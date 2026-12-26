@@ -28,7 +28,7 @@ export const scripted: PaseoAgent = {
     { id: 'default', level: 'ask-always', practice: 'asks-before-changes' },
     { id: 'fast', level: 'ask-beyond-workspace', practice: 'edits-unasked' },
   ],
-  switchCategories: { quick: 'speed' }, pluginParts: [], mcpTransports: {}, commands: [], hiddenCommands: [],
+  switchCategories: { quick: 'speed' }, pluginParts: [], mcpTransports: {}, commands: [],
   namesCommandDirectory: true, opensMentionsInLastTextOnly: false,
   commandDirectoryIn: ({ detail }) => (detail?.type === 'shell' ? detail.cwd : undefined),
   wideningIn: ({ input }) => input?.widening ?? {},

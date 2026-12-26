@@ -51,25 +51,25 @@ it('says in the language chosen now what a command of the interface does, and pa
   const { ctx } = scopeWith({})
   const changed = vi.fn()
   ctx.on('session-sources/commands-changed', changed)
-  const model: Command = { name: 'model', aliases: [], kind: 'command', runner: 'app', action: 'model' }
-  const rename: Command = { name: 'rename', aliases: ['name'], kind: 'command', runner: 'app', action: 'rename' }
+  const plan: Command = { name: 'plan', aliases: [], kind: 'command', runner: 'app', action: 'plan' }
+  const fork: Command = { name: 'branch', aliases: ['fork'], kind: 'command', runner: 'app', action: 'fork' }
   const own: Command = { name: 'review', aliases: [], description: 'Review a PR', input: { hint: '[pr]' }, kind: 'skill', runner: 'agent' }
-  const speaker: Speaker = { queryOf: () => undefined, reportedOf: () => [model, rename, own], say: () => succeeded(undefined) }
+  const speaker: Speaker = { queryOf: () => undefined, reportedOf: () => [plan, fork, own], say: () => succeeded(undefined) }
   const commands = new AgentCommands(ctx, speaker, (key, params) => isChinese ? dictionaries.zh[key] : translate(key, params))
-  commands.register('model', vi.fn())
-  commands.register('rename', vi.fn())
+  commands.register('plan', vi.fn())
+  commands.register('fork', vi.fn())
   const listed = { name: 'review', description: 'Review a PR', input: { hint: '[pr]', optional: true } }
   expect(await commands.list(sessionId)).toEqual({ ok: true, value: [
-    { name: 'model', description: 'Choose the model', input: { hint: '<model>', optional: true } },
-    { name: 'rename', aliases: ['name'], description: 'Rename this conversation', input: { hint: '[name]' } }, listed,
+    { name: 'plan', description: 'Plan first, and change nothing until you approve', input: { hint: '[what to plan]', optional: true } },
+    { name: 'branch', aliases: ['fork'], description: 'Continue from here in a new conversation' }, listed,
   ] })
   changed.mockClear()
   isChinese = true
   commands.relabel()
   expect(changed).toHaveBeenCalledExactlyOnceWith(sessionId)
   expect(await commands.list(sessionId)).toEqual({ ok: true, value: [
-    { name: 'model', description: '选模型', input: { hint: '<模型>', optional: true } },
-    { name: 'rename', aliases: ['name'], description: '给这个对话改名', input: { hint: '[新名字]' } }, listed,
+    { name: 'plan', description: '先做计划，你同意了再动手', input: { hint: '[要计划什么]', optional: true } },
+    { name: 'branch', aliases: ['fork'], description: '从这里另开一个对话接着聊' }, listed,
   ] })
 })
 

@@ -16,11 +16,9 @@ const conversationCommands: readonly Extract<Command, { runner: 'app' }>[] = [
   { name: 'clear', aliases: ['new'], kind: 'command', runner: 'app', action: 'new-session' },
 ]
 
-/** What the provider must be able to do for an action. Every Session can be renamed, and the interface has the others to itself. */
+/** Actions that require a capability of the provider. */
 const needed: Partial<Record<CommandAction, Capability>> = {
-  'new-session': 'create', rewind: 'rewind-conversation', fork: 'fork',
-  model: 'configure', mode: 'configure', plan: 'configure', effort: 'configure', speed: 'configure',
-  'add-directory': 'add-directory', tasks: 'follow-task',
+  'new-session': 'create', fork: 'fork', plan: 'configure', 'add-directory': 'add-directory',
 }
 
 /** @param agent The agent described.
@@ -38,7 +36,7 @@ export function commandList(
     const capability = needed[command.action]
     return capability === undefined || offered.includes(capability)
   })
-  const taken = new Set([...agent.hiddenCommands, ...commands.flatMap(({ name, aliases }) => [name, ...aliases])])
+  const taken = new Set(commands.flatMap(({ name, aliases }) => [name, ...aliases]))
   const own = reported.filter(({ name }) => !taken.has(name)).map(({ name, description, argumentHint, kind }): Command => ({
     name, aliases: [], description, ...(argumentHint === '' ? {} : { input: { hint: argumentHint } }),
     kind: kind ?? 'command', runner: 'agent',

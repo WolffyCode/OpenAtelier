@@ -684,15 +684,8 @@ export const commands = [
   { name: 'branch', aliases: ['fork'], kind: 'command', runner: 'app', action: 'fork' },
   { name: 'clear', aliases: ['new'], kind: 'command', runner: 'app', action: 'new-session' },
   { name: 'context', aliases: [], description: 'Show what fills the context', kind: 'command', runner: 'agent' },
-  { name: 'effort', aliases: [], kind: 'command', runner: 'app', action: 'effort' },
-  { name: 'export', aliases: [], kind: 'command', runner: 'app', action: 'export' },
-  { name: 'memory', aliases: [], kind: 'command', runner: 'app', action: 'memory' },
-  { name: 'model', aliases: [], kind: 'command', runner: 'app', action: 'model' },
-  { name: 'plugins', aliases: [], kind: 'command', runner: 'app', action: 'plugins' },
+  { name: 'model', aliases: [], description: 'Ask the agent about models', kind: 'command', runner: 'agent' },
   { name: 'plan', aliases: [], kind: 'command', runner: 'app', action: 'plan' },
-  { name: 'rename', aliases: [], kind: 'command', runner: 'app', action: 'rename' },
-  { name: 'rewind', aliases: [], kind: 'command', runner: 'app', action: 'rewind' },
-  { name: 'tasks', aliases: [], kind: 'command', runner: 'app', action: 'tasks' },
   { name: 'review', aliases: [], description: 'Review the changes', input: { hint: '[what]' }, kind: 'skill', runner: 'agent' },
 ]
 

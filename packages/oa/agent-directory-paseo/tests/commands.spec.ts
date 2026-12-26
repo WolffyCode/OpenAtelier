@@ -12,16 +12,16 @@ const action = (name: string, does: AppCommand['action'], aliases: string[] = []
   { name, aliases, kind: 'command', runner: 'app', action: does }
 )
 const agent: PaseoAgent = {
-  ...scripted, hiddenCommands: ['color'], commands: [action('model', 'model'), action('branch', 'fork', ['fork'])],
+  ...scripted, commands: [action('plan', 'plan'), action('branch', 'fork', ['fork'])],
 }
-const reported = ['color', 'fork', 'model', 'compact', 'exit', 'quit', 'q', 'clear', 'new'].map(name => ({ name, description: name, argumentHint: '' }))
+const reported = ['color', 'fork', 'plan', 'compact', 'exit', 'quit', 'q', 'clear', 'new'].map(name => ({ name, description: name, argumentHint: '' }))
 const signal = new AbortController().signal
 const failsWith = (code: string) => (error: unknown) => error instanceof ProviderFailure && error.code === code
 
 test('a command OpenAtelier has an action for is never sent to the agent, not even while the action is missing', () => {
-  assert.deepEqual(commandList(agent, reported, []).map(({ name, runner }) => [name, runner]), [['compact', 'agent'], ['exit', 'app']])
+  assert.deepEqual(commandList(agent, reported, []).map(({ name, runner }) => [name, runner]), [['color', 'agent'], ['compact', 'agent'], ['exit', 'app']])
   assert.deepEqual(commandList(agent, reported, ['configure', 'fork']).map(({ name, runner }) => [name, runner]), [
-    ['branch', 'app'], ['compact', 'agent'], ['exit', 'app'], ['model', 'app'],
+    ['branch', 'app'], ['color', 'agent'], ['compact', 'agent'], ['exit', 'app'], ['plan', 'app'],
   ])
 })
 
