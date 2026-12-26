@@ -40,7 +40,7 @@ import { TurnHeader, type TurnHeaderInjected } from './turns/TurnHeader.tsx'
 import { MessageActions, type MessageActionsInjected } from './history/MessageActions.tsx'
 import { TurnUsage, type TurnUsageInjected } from './history/TurnUsage.tsx'
 import { RewindDialog, type RewindDialogInjected } from './history/RewindDialog.tsx'
-import { agentMark, cliOf } from './mark.tsx'
+import { agentMark } from './mark.tsx'
 import type { NoticeInjected } from './notice/NoticeRow.tsx'
 import type { AgentSessionsService, ShowSession } from './service.ts'
 import { PillDock, type PillDockInjected } from './dock/PillDock.tsx'
@@ -132,7 +132,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     const continuations = new Continuations({ ctx: scope, hostId, sessions, drafts, translate, agents })
     scope.effect(() => () => { drafts.dispose() }, 'agent-sessions: drafts')
     const markFacts = { entries: sessions.entries, choices: drafts.choices, agents: known, moves: sessions.moves.current }
-    scope.effect(() => provideAgentMark(agentMark(markFacts)), 'agent-sessions: agent marks')
+    scope.effect(() => provideAgentMark(agentMark(markFacts, true)), 'agent-sessions: agent marks')
     scope.inject(['changesSources'], (reviewed) => {
       reviewed.effect(() => reviewed.changesSources.register(sessions.changes), 'agent-sessions: changed files')
     })
@@ -168,12 +168,13 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       else next.set(session, key)
       openPills.set(next)
     }
+    const PillMark = agentMark(markFacts, false)
     scope.slots.inject('conversation.input.dock', () => scope.slots.register({
       name: 'conversation.input.dock', id: 'agent-pills', order: 15, locale: PILLS_NS,
       inject: (sessionId: SessionId): PillDockInjected => ({
         hooks: {
-          pills: pills.of(sessionId), open: openPills, cli: cliOf(markFacts, sessionId), status: scope.uiSession.sessionStatus,
-        }, sessionId, setOpen: openPill,
+          pills: pills.of(sessionId), open: openPills, status: scope.uiSession.sessionStatus,
+        }, sessionId, Mark: PillMark, setOpen: openPill,
         editGoal: (draft) => {
           const binding = scope.sessions.binding(sessionId)
           if (binding === undefined) return

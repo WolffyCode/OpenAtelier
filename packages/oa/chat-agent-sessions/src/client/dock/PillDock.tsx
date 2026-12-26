@@ -1,6 +1,6 @@
 /** Above the composer: a row of pills for the goal, the subagents, the background commands and the to-do list. */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { IconGoalOutlineRegular, useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
+import { IconGoalOutlineRegular, useDismissOnOutsidePointer, type AgentMarkProps } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionStatus } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -15,11 +15,11 @@ export interface PillDockInjected {
     readonly pills: HostObservable<PillFacts>
     /** The pill open in each conversation. */
     readonly open: HostObservable<ReadonlyMap<SessionId, PillKey>>
-    /** The CLI the conversation runs on. */
-    readonly cli: HostObservable<string | undefined>
     readonly status: HostObservable<ReadonlyMap<SessionId, SessionStatus>>
   }
   readonly sessionId: SessionId
+  /** Draws the CLI a conversation runs on. */
+  readonly Mark: ComponentType<AgentMarkProps>
   /** Open a pill of the conversation, or close the one that is. */
   readonly setOpen: (session: SessionId, key: PillKey | undefined) => void
   /** Put a goal into the composer to be changed there. */
@@ -95,9 +95,8 @@ function usePlacement(isOpen: boolean) {
  * @param props - the conversation's facts and what can be done with them.
  * @returns the row, or nothing.
  */
-export function PillDock({ sessionId, input, usePills, useOpen, useCli, useStatus, useProjection, setOpen, editGoal, t }: PillDockProps) {
+export function PillDock({ sessionId, input, usePills, useOpen, useStatus, useProjection, Mark, setOpen, editGoal, t }: PillDockProps) {
   const { tasks, goal, putAwayEnded } = usePills(facts => facts)
-  const cliId = useCli(cli => cli)
   const isAsked = useStatus(statuses => statuses.get(sessionId)?.pendingInteraction !== undefined)
   const todos = useProjection('todos') ?? NO_TODOS
   const agents = tasks.filter(task => task.kind === 'subagent')
@@ -139,7 +138,7 @@ export function PillDock({ sessionId, input, usePills, useOpen, useCli, useStatu
     {open !== undefined && <div className={`${css.panel} ${open === 'goal' ? css.goalPanel : ''}`} data-oa-pill-panel={open}>
       {open === 'goal' && goal !== undefined
         && <GoalPanel goal={goal} now={now} isAsked={isAsked} hasDraft={input.phase !== 'plain' || input.draft.trim() !== ''} edit={edit} t={t} />}
-      {open === 'agents' && <SubagentPanel cliId={cliId} tasks={agents} putAwayEnded={putAwayEnded} close={close} t={t} />}
+      {open === 'agents' && <SubagentPanel sessionId={sessionId} Mark={Mark} tasks={agents} putAwayEnded={putAwayEnded} close={close} t={t} />}
       {open === 'scripts' && <ScriptPanel tasks={scripts} now={now} t={t} />}
       {open === 'todos' && <TodoPanel todos={todos} t={t} />}
     </div>}

@@ -68,7 +68,7 @@ export class PillSources {
           for (const [id, child] of owner === undefined ? [] : childrenOf(latest, owner)) {
             const resting = child.status === 'error' ? 'failed' : 'completed'
             tasks.push({
-              id, title: child.title, detail: child.modelId ?? child.agentId, kind: 'subagent',
+              id, session: id, title: child.title, detail: child.modelId ?? child.agentId, kind: 'subagent',
               status: isAtWork(child) ? 'running' : resting, view: () => this.showChild(id),
               ...isInTurn(child) ? { stop: async () => {
                 const result = await sessions.session.cancel({ sessionId: id })

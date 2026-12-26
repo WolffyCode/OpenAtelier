@@ -83,7 +83,7 @@ export function TaskCall({
   const cut = cutOf(state, task)
   const reason = called === 'error' ? firstLine(said) : ''
   return <div data-oa-task-call="">
-    <ToolRow t={t} variant="others" toolName={toolName} state={state} icon={<AgentMark sessionId={sessionId} size={MARK_PX} />}
+    <ToolRow t={t} variant="others" toolName={toolName} state={state} icon={<AgentMark sessionId={child ?? sessionId} size={MARK_PX} />}
       title={t(toolName === 'subagent_fork' ? 'tool.title.subagentFork' : 'tool.title.subagent')} summary={cut === undefined ? title : `${title} · ${cutShort(cut)}`}
       errorSummary={state === 'error' ? failed(title, reason) : null}
       // Without words of its own where it leads elsewhere, or a find would count what the line never shows.

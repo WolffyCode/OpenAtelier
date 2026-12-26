@@ -1,4 +1,5 @@
 /** What the pills above the composer show, the same for a conversation of any agent. */
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 /** What says how a task ended before it was done, by its status. One that failed says so in its own way. */
 export const CUT_SHORT = { 'stopped': 'task.stopped', 'output-limit': 'task.outputLimit', 'blocked': 'task.blocked' } as const
@@ -12,6 +13,8 @@ export interface PillTask {
   /** What the model calls a subagent of DSH's, unique in its conversation: the result of the call that started it tells no id. */
   readonly name?: string
   readonly kind: 'subagent' | 'command'
+  /** The conversation of a subagent that has one of its own, which may run on another CLI. */
+  readonly session?: SessionId
   readonly title: string
   /** The kind of subagent, its model, strength and use, or the command itself; empty where nothing more is known. */
   readonly detail: string

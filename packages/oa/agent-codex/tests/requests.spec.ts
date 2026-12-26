@@ -37,6 +37,19 @@ const form = (patch: Partial<PermissionRequest>, properties: object = {}) => req
 })
 const asCall = { name: 'docs.find', mcp: { server: 'docs', tool: 'find' } }
 
+test('a tool OpenAtelier itself gives the agent goes by that name, and one of another server by its own', () => {
+  const asked = (server: string) => {
+    const description = `Allow the ${server} MCP server to run tool "find"?`
+    const pending = pendingOf(agent, form({
+      name: `${server}.find`, mcp: { server, tool: 'find' }, description, metadata: { threadId: 't1', serverName: server },
+    }), modes)
+    assert.ok(pending.kind === 'permission')
+    return [pending.detail, pending.reason]
+  }
+  assert.deepEqual(asked('paseo'), [{ kind: 'call', server: 'OpenAtelier', isOwn: true, tool: 'find', input: '' }, undefined])
+  assert.deepEqual(asked('docs'), [{ kind: 'call', server: 'docs', tool: 'find', input: '' }, 'Allow the docs MCP server to run tool "find"?'])
+})
+
 test('a new file is shown with its text before it is written, an empty one as empty', () => {
   const change = (detail: NonNullable<PermissionRequest['detail']>) => request({ name: 'CodexFileChange', detail, metadata })
   const text = 'first\n\tsecond\n'

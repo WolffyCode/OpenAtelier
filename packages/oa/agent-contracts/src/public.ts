@@ -588,8 +588,11 @@ export type Detail =
   | { kind: 'task'; agentName: string; description: string }
   | { kind: 'files'; changes: readonly FileChange[] }
   | { kind: 'plan'; markdown: string }
-  /** A tool without a view of its own. `server` names the MCP server it belongs to; `input` is its whole input as JSON. */
-  | { kind: 'call'; tool: string; server?: string; input: string }
+  /**
+   * A tool without a view of its own. `server` names the MCP server it belongs to; `input` is its whole input as JSON.
+   * `isOwn` marks the tools OpenAtelier itself gives every agent, whose `server` is OpenAtelier's name.
+   */
+  | { kind: 'call'; tool: string; server?: string; isOwn?: true; input: string }
   | { kind: 'other'; description: string }
 
 /**
