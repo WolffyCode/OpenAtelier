@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { cardSizes, resizeCard } from '../../canvas/tests/support/card-size.ts'
 import {
   addSecondCard, cards, editor, newChat, openAnotherWindow, openCanvas, placeBarButtons, sessionsButton,
@@ -616,13 +616,28 @@ async function pasteImages(card: Locator, pixels: Buffer, count: number) {
   }, { data: pixels.toString('base64'), copies: count })
 }
 
-it('sends pasted and picked images, shows them again after a reload, and has them wait in the queue', async () => {
-  const { page, card, say, settled } = await agentDraft()
-  const pixels = await page.screenshot({ clip: { x: 0, y: 0, width: 360, height: 120 } })
+async function pickImage(page: Page, card: Locator, home: string, pixels: Buffer) {
+  const path = join(home, 'first.png')
+  writeFileSync(path, pixels)
+  const native = vi.fn()
+  page.on('filechooser', native)
   await card.getByRole('button', { name: 'Attach' }).click()
-  const chooser = page.waitForEvent('filechooser')
   await card.getByRole('menuitem', { name: /image/iu }).click()
-  await (await chooser).setFiles({ name: 'first.png', mimeType: 'image/png', buffer: pixels })
+  const picker = page.locator('[data-oa-file-picker]')
+  const search = picker.locator('label input')
+  await search.fill(path)
+  await search.press('Enter')
+  await picker.locator('[data-oa-picker-target]').getByText('first.png', { exact: false }).waitFor()
+  await picker.locator('[data-oa-picker-confirm]').click()
+  await picker.waitFor({ state: 'detached' })
+  page.off('filechooser', native)
+  expect(native).not.toHaveBeenCalled()
+}
+
+it('sends pasted and picked images, shows them again after a reload, and has them wait in the queue', async () => {
+  const { page, sandbox, card, say, settled } = await agentDraft()
+  const pixels = await page.screenshot({ clip: { x: 0, y: 0, width: 360, height: 120 } })
+  await pickImage(page, card, sandbox.home, pixels)
   await card.getByRole('button', { name: /remove.*first\.png/iu }).waitFor()
   await shoot(page, '50-image-draft')
   await say('look at it')
@@ -1530,14 +1545,11 @@ it('shows a message and that it is worked on as it is sent, and without a break 
 })
 
 it('gives a message back whole when its agent does not start, says why, and sends it with the next try', async () => {
-  const { page, card, settled } = await agentDraft({ slow: 1500, refused: 1 })
+  const { page, sandbox, card, settled } = await agentDraft({ slow: 1500, refused: 1 })
   const conversation = card.locator('[data-chat-flow]')
   await card.locator(editor).click()
-  await card.getByRole('button', { name: 'Attach' }).click()
-  const chooser = page.waitForEvent('filechooser')
-  await card.getByRole('menuitem', { name: /image/iu }).click()
   const pixels = await page.screenshot({ clip: { x: 0, y: 0, width: 60, height: 40 } })
-  await (await chooser).setFiles({ name: 'first.png', mimeType: 'image/png', buffer: pixels })
+  await pickImage(page, card, sandbox.home, pixels)
   const attached = card.getByRole('button', { name: /remove.*first\.png/iu })
   await attached.waitFor()
   await card.locator(editor).click()
