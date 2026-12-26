@@ -3,7 +3,6 @@ import { useCallback, type ReactNode } from 'react'
 import type { ComposerModel, Handover } from '@openatelier/chat-composer-model'
 import { cliColor, colorStyle } from '@openatelier/settings-models/client/looks'
 import { CliMark } from '@openatelier/ui-brand/client/icons'
-import type { ComposerHost } from './host.ts'
 import { tellOfTaker, useWords } from './locales.ts'
 import css from './Handover.module.css'
 
@@ -18,27 +17,21 @@ function StripButton({ isMain, isDisabled, onPress, children }: {
   return <button type="button" className={css.button} data-main={isMain ? '' : undefined} disabled={isDisabled} onClick={onPress}>{children}</button>
 }
 
-type Props = { readonly handover: Handover; readonly model: ComposerModel; readonly takeStep: ComposerHost['takeStep'] }
+type Props = { readonly handover: Handover; readonly model: ComposerModel }
 
 /** It is still with the one before, and what was written is back in the composer. */
-function Failed({ handover, model, takeStep }: Props) {
+function Failed({ handover, model }: Props) {
   const t = useWords()
-  const { from, reason, signIn, waiting, canTakeBack } = handover
+  const { from, reason, waiting, canTakeBack } = handover
   const isStuck = waiting !== undefined && !canTakeBack
-  const again = useCallback(() => {
-    if (signIn === undefined) model.retrySwitch()
-    else takeStep(signIn)
-  }, [signIn, model, takeStep])
+  const again = useCallback(() => { model.retrySwitch() }, [model])
   const stay = useCallback(() => { model.cancelSwitch() }, [model])
-  const why = signIn === undefined ? 'handover.unopened' : 'handover.signedOut'
   return <div className={css.strip} role="alert" data-oa-handover="failed" data-failed="" title={reason}>
     <i className={css.dot} />
-    <p><b>{tellOfTaker(why, handover, t)}</b><span>{t('handover.stillWith', { name: from })}</span></p>
+    <p><b>{tellOfTaker('handover.unopened', handover, t)}</b><span>{t('handover.stillWith', { name: from })}</span></p>
     <div className={css.actions}>
       <StripButton isDisabled={isStuck} onPress={stay}>{t('handover.stay')}</StripButton>
-      <StripButton isMain isDisabled={signIn === undefined && isStuck} onPress={again}>
-        {t(signIn === undefined ? 'handover.again' : 'step.signIn')}
-      </StripButton>
+      <StripButton isMain isDisabled={isStuck} onPress={again}>{t('handover.again')}</StripButton>
     </div>
   </div>
 }
@@ -57,7 +50,7 @@ function Waiting({ text, canTakeBack, model }: { readonly text: string; readonly
 
 /**
  * Tell of a conversation about to go to somebody else.
- * @param props - what is known of it, the composer's model and the way to a sign-in.
+ * @param props - what is known of it and the composer's model.
  * @returns the line, and the message that waits below it.
  */
 export function HandoverStrip(props: Props): ReactNode {

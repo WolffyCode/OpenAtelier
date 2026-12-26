@@ -2,7 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {
-  AccountLimit, AgentCatalog, AgentEntry, AgentQuery, Answer, CatalogFrame, CatalogQuery, Command, CommandsQuery, ConfigChange,
+  AccountLimit, AgentCatalog, AgentEntry, Answer, CatalogFrame, CatalogQuery, Command, CommandsQuery, ConfigChange,
   ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, EarlierPage, ImageBlock,
   ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, ItemId, LimitsQuery, OperationId,
   ListQuery, OptionsQuery, QueueChange,
@@ -51,14 +51,6 @@ export class Catalog extends TypertRemoteService implements AgentCatalog {
   async refresh(query: CatalogQuery, signal: AbortSignal): Promise<void> {
     this.host.checkQuery(query)
     await this.host.refresh(query, signal)
-  }
-
-  @Remote
-  async recheck(query: AgentQuery, signal: AbortSignal): Promise<void> {
-    await this.host.ask(query, 'recheck', signal, (provider) => {
-      provider.recheck?.()
-      return Promise.resolve()
-    })
   }
 
   @Remote

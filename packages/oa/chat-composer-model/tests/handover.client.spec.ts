@@ -11,7 +11,7 @@ const mode = (id: string, level: NonNullable<Mode['level']>): Mode =>
 const supplier = (id: string, more: Partial<SupplierEntry> = {}): SupplierEntry =>
   ({ id, label: id, official: id === 'own', models: [{ id: 'm1', label: 'M1' }, { id: 'm2', label: 'M2' }], ...more })
 const cli = (id: string, suppliers: readonly SupplierEntry[], modes: readonly Mode[]) => resolveCli({
-  id, label: id, availability: 'ready', login: 'unknown', capabilities: ['configure'], models: [], modes, suppliers,
+  id, label: id, availability: 'ready', capabilities: ['configure'], models: [], modes, suppliers,
 })
 const claude = cli('claude', [supplier('own'), supplier('relay'), supplier('away', { isElsewhere: true })], [mode('ask', 'ask-always'), mode('free', 'never-ask')])
 const codex = cli('codex', [supplier('own')], [mode('careful', 'ask-always'), mode('all', 'never-ask')])
@@ -34,7 +34,7 @@ function setup(more: Partial<Facts> = {}) {
   const changeWaiting = vi.fn(async () => {})
   const source: Source = {
     read: () => facts, subscribe(listener) { publish = listener; return () => { publish = () => {} } },
-    findHold: () => undefined, refresh: async () => {}, recheck: () => {}, setDraft: () => {}, configure, plan, changeWaiting,
+    findHold: () => undefined, refresh: async () => {}, setDraft: () => {}, configure, plan, changeWaiting,
   }
   const view = new Surface(new ComposerSession(source, new Recall()), 'first', () => {})
   return { view, facts, plan, configure, changeWaiting, update: () => { publish() } }
@@ -81,18 +81,6 @@ it('hands over to a connection that keeps its conversations elsewhere, and chang
   view.toggle('supplier')
   view.pick('supplier', 'away')
   expect(view.getSnapshot().handover).toMatchObject({ phase: 'chosen', name: 'away' })
-})
-
-it('offers the sign-in instead of the models where nobody is signed in', () => {
-  const { view, plan } = setup({ clis: [claude, cli('codex', [supplier('own', { trouble: 'signed-out', signIn: 'codex login' })], codex.modes)] })
-  view.toggle('cli')
-  expect(view.getSnapshot().picker?.rows.cli[1]).toMatchObject({ trouble: 'signed-out' })
-  view.pick('cli', 'codex')
-  const picker = view.getSnapshot().picker!
-  expect(picker).toMatchObject({ applies: 'signIn', signIn: { step: 'signIn', supplierId: 'own', signIn: 'codex login' } })
-  expect(picker.rows.model.every(({ isDisabled, isSelected }) => isDisabled && !isSelected)).toBe(true)
-  view.pick('model', 'm2')
-  expect(plan).not.toHaveBeenCalled()
 })
 
 it('shows the one it stays with after it failed, and has a waiting message taken back before anything else is chosen', () => {

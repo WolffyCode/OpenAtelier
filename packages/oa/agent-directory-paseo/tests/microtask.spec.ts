@@ -9,7 +9,6 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { InstanceId, NativeId, NativeRef, Reservation } from '@openatelier/agent-contracts/host'
 import type { MessageId, OperationId } from '@openatelier/agent-contracts/public'
-import { PaseoAccount } from '../src/account.ts'
 import { PaseoCatalog } from '../src/catalog.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { PaseoOptions } from '../src/options.ts'
@@ -28,7 +27,6 @@ const reservation: Reservation = {
 }
 /** Well past the deepest chain of awaits between an answer and the next call or the result. */
 const microtasks = 48
-const signedIn = 'authenticated'
 const tick = () => new Promise(resolve => setImmediate(resolve))
 /** A stream that goes quiet once its connection is lost waits this long before the test calls it silent. */
 const quiet = 20
@@ -40,7 +38,6 @@ function setup() {
   const paseo = fakePaseo()
   const doubles = fakeRuntime(paseo.client)
   const caller = new AbortController()
-  const account = new PaseoAccount(doubles.runtime, scripted, () => {})
   const flags = { isStale: false }
   const staleCalls: string[] = []
   const raw = new Map<string, (...args: unknown[]) => unknown>()
@@ -55,12 +52,12 @@ function setup() {
     })
   }
   return {
-    ...paseo, ...doubles, caller, account, flags, staleCalls, raw,
+    ...paseo, ...doubles, caller, flags, staleCalls, raw,
     sessions: new PaseoSessions(
       doubles.runtime, instance, scripted, new PaseoOptions(doubles.runtime, instance, scripted, noLaunches),
       { launches: noLaunches, report: () => {}, claims: new Map() },
     ),
-    catalog: new PaseoCatalog(doubles.runtime, scripted, account, () => {}),
+    catalog: new PaseoCatalog(doubles.runtime, scripted, () => {}),
   }
 }
 
@@ -192,25 +189,23 @@ test('a catalog frame goes out only while its connection holds and its reader wa
   for (const way of ['lost', 'cancelled'] as const) {
     for (let delay = 0; delay <= microtasks; delay++) {
       const doubles = setup()
-      const answer = Promise.withResolvers<{ diagnostic: string }>()
-      doubles.calls.getProviderDiagnostic.mockReturnValueOnce(answer.promise)
+      const answer = hold(doubles, 'inspectProviderInstallation')
       const frames = doubles.catalog.follow({ hostId, cwd: '/work/project' }, doubles.caller.signal)
-      // Loading, then the installation while the account is checked.
+      // Loading, then what the inspection found.
       await frames.next()
-      await frames.next()
-      const account = frames.next()
+      const inspected = frames.next()
       await tick()
-      answer.resolve({ diagnostic: signedIn })
+      answer()
       for (let step = 0; step < delay; step++) await Promise.resolve()
-      const wasOut = settledNow(account)
+      const wasOut = settledNow(inspected)
       doubles.failures.push(new Error('daemon gone'))
       if (way === 'lost') doubles.leases[0]!.lost.abort()
       else doubles.caller.abort()
-      const result = await account
+      const result = await inspected
       const trace = `${way} after ${String(delay)} microtasks`
       reached.add(`${way} ${String(await wasOut)}`)
       if (await wasOut) {
-        assert.ok(!result.done && result.value.kind === 'upsert' && result.value.entry.login === 'authenticated', trace)
+        assert.ok(!result.done && result.value.kind === 'upsert' && result.value.entry.availability === 'ready', trace)
       } else if (way === 'lost') {
         // What the lost connection read goes nowhere; the reader learns the daemon is out of reach.
         assert.ok(!result.done && result.value.kind === 'upsert' && result.value.entry.availability === 'unreachable', trace)

@@ -14,7 +14,6 @@ import css from './Models.module.css'
 /** What a page is given besides its slot's props. */
 export interface PageInjected {
   readonly model: ModelsModel
-  readonly signIn: (line: string) => void
   readonly hooks: { readonly view: HostObservable<ModelsView> }
 }
 

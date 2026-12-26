@@ -859,7 +859,7 @@ it('an unrecognized provider exception is reported on the Host', async () => {
 
 it('create waits for a settled entry instead of failing on the first loading frame', async () => {
   fake.adapter.catalog.mockImplementation(async function* (_query, signal) {
-    yield { kind: 'baseline', entries: [{ ...fake.entry, availability: 'loading', login: 'checking', capabilities: [] }] }
+    yield { kind: 'baseline', entries: [{ ...fake.entry, availability: 'loading', capabilities: [] }] }
     await new Promise<void>((resolve) => { setTimeout(resolve, 50) })
     yield* fake.catalog.read(signal, { kind: 'upsert', entry: fake.entry })
   })
@@ -978,9 +978,9 @@ it('lets a slow Session source recover while another source stays visible', asyn
   await reader.return?.()
 })
 
-it('limits waiting for the selected agent while login is still being checked', async () => {
+it('limits waiting for the selected agent while it is still being looked for', async () => {
   fake.adapter.catalog.mockImplementationOnce((_query, signal) =>
-    fake.catalog.read(signal, { kind: 'baseline', entries: [{ ...fake.entry, login: 'checking' }] }))
+    fake.catalog.read(signal, { kind: 'baseline', entries: [{ ...fake.entry, availability: 'loading' }] }))
   await expect(chat.create(fake.input, live)).rejects.toMatchObject({ code: 'oa/timeout' })
   expect(fake.adapter.create).not.toHaveBeenCalled()
 })

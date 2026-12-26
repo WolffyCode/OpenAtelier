@@ -22,7 +22,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-注入 `agentSessions`，类型从 `./client/service` 引。`agents` 列出 Host 提供的 agent，`sessions` 是目录对每个会话的描述，`choices` 是每个空白对话选中的 agent。`choose(draft, choice)` 选定由谁来开始空白对话，发出第一条消息时才建会话。管页签的界面用 `showStarted` 登记，让页签改为显示这个会话。`states` 说明每个打开的会话现在的情况，`planReviews` 按批准卡打开计划用的地址给出正在等批准的计划，答过的不在里面，`configure` 让它换设置继续，`onCommand(action, run)` 执行 `/` 命令代表的动作。`setArchived` 归档或恢复会话，`refresh` 重新查找 agent，`recheck` 让 Host 只重查有问题的连接。`copyDraft(from, to)` 让另一个目录里的空白对话照这一个原样开始，并告诉调用方那个目录已知不提供哪几样。发第一条消息时才发现某个开关或人设不提供，就去掉它、说出是哪一样，用户再发一次才开始。
+注入 `agentSessions`，类型从 `./client/service` 引。`agents` 列出 Host 提供的 agent，`sessions` 是目录对每个会话的描述，`choices` 是每个空白对话选中的 agent。`choose(draft, choice)` 选定由谁来开始空白对话，发出第一条消息时才建会话。管页签的界面用 `showStarted` 登记，让页签改为显示这个会话。`states` 说明每个打开的会话现在的情况，`planReviews` 按批准卡打开计划用的地址给出正在等批准的计划，答过的不在里面，`configure` 让它换设置继续，`onCommand(action, run)` 执行 `/` 命令代表的动作。`setArchived` 归档或恢复会话，`refresh` 重新查找 agent。`copyDraft(from, to)` 让另一个目录里的空白对话照这一个原样开始，并告诉调用方那个目录已知不提供哪几样。发第一条消息时才发现某个开关或人设不提供，就去掉它、说出是哪一样，用户再发一次才开始。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -33,7 +33,7 @@ kind: "package-reference"
 
 `AgentCommands`（`directory/commands.ts`）列出 agent 在 `/` 后提供的命令，空白对话也有。agent 自己的命令按文字发给它；代表界面动作的命令由登记了该动作的一方执行，没人登记就不列。`AgentQueue`（`directory/queue.ts`）用 DSH 的队列条显示等待的消息，`AgentReading`（`directory/reading.ts`）把用户没看过的回复告诉 `uiSession.sessionStatus`。
 
-对话换到另一个 agent，或者换到把对话存在别处的连接，都跟着下一条消息走。在那之前，选择只记在这个窗口里（`moves`、`planMove`，`directory/moves.ts`），不会自己换；没有页签显示这个对话时就不记了。正在跑时发的那条等这一轮结束，由输入框显示，不进队列条（`changeWaiting`）。对方打不开或没登录时，对话留在原处，消息和附件回到输入框。对话里有一行写明从哪里起换了谁、带了什么（`notice/MoveDivider.tsx`）；答过的不止一家时，每一轮上面那行写明是谁答的（`turns/TurnHeader.tsx`）。
+对话换到另一个 agent，或者换到把对话存在别处的连接，都跟着下一条消息走。在那之前，选择只记在这个窗口里（`moves`、`planMove`，`directory/moves.ts`），不会自己换；没有页签显示这个对话时就不记了。正在跑时发的那条等这一轮结束，由输入框显示，不进队列条（`changeWaiting`）。对方打不开时，对话留在原处，消息和附件回到输入框。对话里有一行写明从哪里起换了谁、带了什么（`notice/MoveDivider.tsx`）；答过的不止一家时，每一轮上面那行写明是谁答的（`turns/TurnHeader.tsx`）。
 
 各家的模式用同样的四个叫法，下面一行写这一家在这一档具体怎么做（`modes/`）。文案按档和做法写，不按是哪一家，输入框、批准卡和高级配置用的是同一处（`modeWords`）。不认识的模式保留那一家自己的名字，并加一句提醒。认识的开关（比如快速模式）连同选项值也在一处写（`switches/`，`switchWords`），按 id 认，不按是哪一家；不认识的照那一家的原文。先做计划是其中一个开关，按类别认；`/plan` 打开它，还没发第一条时也行。计划的批准卡打开时选中对话原来的那一档，不管是哪一档。改选另一个可能不问就动手的，先确认一次。
 

@@ -63,8 +63,7 @@ it.skipIf(!isEnabled)('goes on in the same conversation once a key is there that
   await write('Say hello')
   await failures.waitFor({ timeout: TURN_MS })
   await failures.getByText('that restarts the agent and stops its background commands').waitFor()
-  const notice = card.locator('[data-agent-dock]', { hasText: 'This CLI is not signed in' })
-  await notice.waitFor()
+  await failures.getByText('The account of this CLI was not accepted').waitFor()
   await shoot('signed-out')
   expect(fake.seen).toEqual([])
   const project = join(sandbox.home, 'documents', 'OpenAtelier Alpha', 'default-workspace', '.claude')
@@ -77,8 +76,6 @@ it.skipIf(!isEnabled)('goes on in the same conversation once a key is there that
   useKey(key)
   await write('Say hello again')
   await scroll.getByText(/^ok$/u).waitFor({ timeout: TURN_MS })
-  // The check of the account still sees no sign-in, but the answer says that there is one.
-  await notice.waitFor({ state: 'hidden', timeout: TURN_MS })
   await shoot('signed-in')
   // What came before stays, once.
   expect(await scroll.getByText('Say hello', { exact: true }).count()).toBe(1)
@@ -89,7 +86,6 @@ it.skipIf(!isEnabled)('goes on in the same conversation once a key is there that
   await delay(SETTINGS_MS)
   await write('And now')
   await expect.poll(() => failures.count(), { timeout: TURN_MS }).toBe(2)
-  await notice.waitFor()
   await shoot('signed-out-again')
 })
 

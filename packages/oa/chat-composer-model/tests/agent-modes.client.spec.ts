@@ -8,7 +8,7 @@ import { agentCli, pickedChoice, runningChoice, runningCli, type Wording } from 
 const agentId = brandString<AgentId>('one')
 const hostId = brandString<HostId>('host')
 const entry: AgentEntry = {
-  hostId, id: agentId, order: 0, label: 'One', availability: 'ready', login: 'unknown', suppliers: [], defaults: { modeId: 'ask' },
+  hostId, id: agentId, order: 0, label: 'One', availability: 'ready', suppliers: [], defaults: { modeId: 'ask' },
   inputs: { prompt: {}, mcp: {}, plugins: [] }, capabilities: [],
   modes: [
     { id: 'ask', label: 'Raw ask', description: '', standing: { level: 'ask-always', practice: 'asks-before-changes' }, unattended: false },
@@ -47,12 +47,12 @@ it('shows the mode the agent says it is in over the one the list has, and one th
 
 it('says what the Host found wrong with a connection and lists it as before, before and after the start', () => {
   const models = [{ id: 'big', label: 'Big', description: '', strengths: [] }]
-  const listed = (problem?: 'signed-out' | 'key-missing' | 'misconfigured') => {
+  const listed = (problem?: 'key-missing' | 'misconfigured') => {
     const relay = { id: brandString<SupplierId>('relay'), label: 'Relay', official: false, status: 'ready' as const, models }
     const checked: AgentEntry = { ...entry, suppliers: [{ ...relay, ...problem === undefined ? {} : { problem } }] }
     return [agentCli(checked, wording).suppliers, runningCli(checked, { ...session, supplierId: relay.id }, [], wording).suppliers]
   }
-  for (const problem of ['signed-out', 'key-missing', 'misconfigured'] as const) {
+  for (const problem of ['key-missing', 'misconfigured'] as const) {
     expect(listed(problem)).toEqual(listed().map(suppliers => suppliers.map(supplier => ({ ...supplier, trouble: problem }))))
   }
 })

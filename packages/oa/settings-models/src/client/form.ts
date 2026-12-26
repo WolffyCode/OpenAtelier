@@ -7,7 +7,7 @@ import {
 import type { FileProblem } from './config-file.ts'
 import { type Preset, presetModel } from './presets.ts'
 import type {
-  AddressCheck, CliKind, CliSettings, KeyChange, KeyState, LaunchCheck, ModelListing, ProviderInput,
+  AddressCheck, CliKind, CliSettings, KeyChange, KeyState, ModelListing, ProviderInput,
   ProviderIssue, ProviderModel, ProviderSettings, ProviderVariable,
 } from '../types.ts'
 
@@ -68,7 +68,7 @@ export interface ProviderForm {
   /** What the address answered, for as long as it is not changed. */
   readonly check: 'asking' | AddressCheck | undefined
   /** What the command said of itself, for as long as nothing of it is changed. */
-  readonly launch: 'asking' | Exclude<LaunchCheck, { readonly kind: 'refused' }> | undefined
+  readonly launch: 'asking' | 'found' | 'failed' | undefined
   /** The models the endpoint lists; kept only while the form is open. */
   readonly listing: 'asking' | ModelListing | undefined
   /** The settings file as the user typed it, until the fields above it are changed. Absent while it is made from them. */

@@ -12,7 +12,7 @@ import type { LlmAttemptId, MessageId as DshMessageId, ToolCallId } from '@deeps
 import { SessionSeq, type SessionId, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type {
-  AgentId, ConversationItem, FileChange, ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, Seat, SessionState, SupplierId,
+  AgentId, ConversationItem, FileChange, ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, Seat, SessionState,
   TurnFailureCode, TurnId, SessionRef, TurnUsage,
 } from '@openatelier/agent-contracts/public'
 import { NOTICE_CHANGE_EVENT, NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
@@ -130,11 +130,11 @@ const RUNNING = 'running'
 const COMPLETED: TurnEndReason = { kind: 'completed' }
 const STOPPED: TurnEndReason = { kind: 'aborted', reason: { kind: 'user' } }
 
+/** Words that send the user to a command to type into the agent's own terminal, which is of no use here. */
+const LOGIN_COMMAND = /(?:^|\s)\/login\b/u
+
 /** Where the agent's words say more than ours: when an allowance comes back, or anything at all about a failure not known. */
 const TOLD_BY_AGENT: ReadonlySet<TurnFailureCode> = new Set(['usage-limit', 'turn-failed'])
-
-/** Failures that say the agent's sign-in or key was not taken. */
-const SIGN_IN_FAILURES: ReadonlySet<TurnFailureCode> = new Set(['login-required', 'key-refused'])
 
 /**
  * @param item - the failure.
@@ -147,7 +147,7 @@ function failureOf(
 ) {
   // Its code would say no more to the user than that it failed.
   if (message === '') return { message: isAfterWords ? unexplained.afterWords : unexplained.alone, code: '' }
-  if (code === 'login-required') return { message: failures[code], code }
+  if (failures[code] !== '' && LOGIN_COMMAND.test(message)) return { message: failures[code], code }
   return { message: failures[code], code, original: message, ...TOLD_BY_AGENT.has(code) ? { isOriginalOpen: true } : {} }
 }
 
@@ -157,9 +157,6 @@ function replyText({ content }: TextUpdate): string {
   return isImageLink(content) ? `![${content.name}](<${encodeURI(pathOf(content.uri))}>)` : `[${content.name}](${content.uri})`
 }
 
-/** A turn that was answered, and the connection it ran on. */
-export interface AnsweredTurn { readonly turn: number; readonly supplierId: SupplierId | undefined }
-
 /** Incremental translation of one followed conversation. */
 export class RowTranscript {
   private frames: Exclude<SessionFollowFrame, { type: 'snapshot' }>[] = []
@@ -167,7 +164,6 @@ export class RowTranscript {
   private readonly callSteps = new Map<string, number>()
   private turn: OpenTurn | undefined
   private closedTurn: TurnId | undefined
-  private answered: number | undefined
   /** The newest reply of each turn, which closes it. */
   private readonly replies = new Map<TurnId, ItemId>()
   /** What turns used, by the reply that closed each. */
@@ -200,11 +196,6 @@ export class RowTranscript {
     this.nextSeq = start.seq
     this.turns = start.turn - 1
     this.seat = context.seat
-  }
-
-  /** Number of the newest turn that was answered, unless the sign-in or key was refused since. */
-  get answeredTurn(): number | undefined {
-    return this.answered
   }
 
   /** Number the next turn gets. */
@@ -319,7 +310,6 @@ export class RowTranscript {
         if (this.closedTurn === row.turn) this.closedTurn = undefined
         this.enterTurn(row)
         this.endTurn({ kind: 'error', error: failureOf(item, this.context, this.attempt?.kind === 'text') })
-        if (SIGN_IN_FAILURES.has(item.code)) this.answered = undefined
         return true
       case 'permission':
       case 'question':
@@ -564,7 +554,6 @@ export class RowTranscript {
     for (const step of turn.toolSteps.keys()) this.append('step/end', { turn: turn.number, step })
     this.tellFileChanges(turn)
     this.append('turn/end', { turn: turn.number, reason })
-    if (reason === COMPLETED && turn.hasReply) this.answered = turn.number
     this.numbers.set(turn.id, turn.number)
     this.noteAuthor(turn.id, undefined)
     this.closedTurn = turn.id

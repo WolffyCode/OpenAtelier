@@ -6,7 +6,7 @@ import type {} from '@openatelier/settings-models/client/setup'
 import type { ComposerHost } from '../composer/host.ts'
 import type { ComposerWords } from '../composer/locales.ts'
 import { Held, type HeldInjected } from './Held.tsx'
-import type { CliSteps } from './sign-in.ts'
+import { takeStep } from './take-step.ts'
 
 /** After the bars of a subagent's conversation and of an archived one, which say more of it. */
 const HELD_PRIORITY = 20
@@ -17,11 +17,10 @@ const UNTIL_CLOSED_MS = 250
  * Take over the composers of those conversations for as long as they are held.
  * @param ctx - the plugin's context.
  * @param composers - tells what holds which.
- * @param steps - the ways to what is missing.
  * @param words - the composer's words.
  * @returns the disposer.
  */
-export function followHolds(ctx: Context, { holds }: ComposerRegistry, steps: CliSteps, words: ComposerWords): () => void {
+export function followHolds(ctx: Context, { holds }: ComposerRegistry, words: ComposerWords): () => void {
   const { blocks, input } = ctx.conversation
   const blocked = new Map<SessionId, { readonly reason: string }>()
   /** The cards the user set about it from. */
@@ -31,7 +30,7 @@ export function followHolds(ctx: Context, { holds }: ComposerRegistry, steps: Cl
   let isOver = false
   const injected: HeldInjected = {
     hooks: { holds },
-    take: (step, host) => { steps.take(step, host?.instance) },
+    take: (step) => { takeStep(ctx, step) },
     addProvider: (cliId) => { ctx.get('cliSetup')?.showProvider(cliId) },
     showAll: () => { ctx.get('cliSetup')?.showAdd() },
     noteAction: (host) => { workedFrom.set(host.binding.sessionId, host) },
@@ -81,8 +80,6 @@ export function followHolds(ctx: Context, { holds }: ComposerRegistry, steps: Cl
       select: ({ sessionId }) => sessionId !== undefined && ids.has(sessionId) ? {} : null,
     }, Held)
     previous()
-    // What is told may be from long ago.
-    steps.look()
     freed.forEach(giveKeyboardBack)
   }
   const stop = holds.subscribe(update)

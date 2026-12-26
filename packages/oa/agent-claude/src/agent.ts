@@ -6,7 +6,6 @@ import { type AgentMode, type Configured, expandedPath, officialSupplier, type P
 import { callsOf } from './calls.ts'
 import { appCommands, hiddenCommands } from './commands.ts'
 import { keptSessions } from './kept-sessions.ts'
-import { loginOf, mayHaveKey } from './login.ts'
 import { openSessions } from './open-sessions.ts'
 import { personasIn } from './personas.ts'
 import {
@@ -41,10 +40,9 @@ const modes: readonly [AgentMode, ...AgentMode[]] = [
 
 /** @param files Claude Code's own files.
  * @param configured What the user configures.
- * @param configDirectory Where the user's own account keeps its files, when the runtime names a place.
  * @returns Claude Code for the private daemon.
  */
-export function claudeCode(files: ClaudeFiles, configured: Configured<SupplierConfig>, configDirectory?: string): PaseoAgent {
+export function claudeCode(files: ClaudeFiles, configured: Configured<SupplierConfig>): PaseoAgent {
   const { connections, offered } = configured
   const configOf = (supplierId: SupplierId | undefined) => connections.configOf(supplierId)
   // A command of its own has Claude Code use another configuration directory.
@@ -75,11 +73,6 @@ export function claudeCode(files: ClaudeFiles, configured: Configured<SupplierCo
     pluginParts,
     mcpTransports: { stdio: true, http: true, sse: true },
     rewinds: ['conversation', 'files'],
-    // `claude auth login` (2.1.354), which writes the sign-in where this directory says.
-    get signIn() {
-      const { command = 'claude', places } = offered.place ?? {}
-      return { command, arguments: ['auth', 'login'], places: { [directoryVariable]: configDirectory, ...places } }
-    },
     importsSessions: true,
     openSessions: supplierId => openSessions(filesOf(supplierId).sessions),
     keptSessions: (supplierId, query) => keptSessions(filesOf(supplierId).projects, query),
@@ -111,12 +104,6 @@ export function claudeCode(files: ClaudeFiles, configured: Configured<SupplierCo
     wideningIn,
     detailIn,
     commandIn,
-    loginOf,
-    mayRunSignedOut: (directory, supplierId) => mayHaveKey({
-      variables: configured.variableNames(supplierId),
-      settings: supplierId === officialSupplier ? configured.ownSettings : configOf(supplierId)?.settings,
-      files: filesOf(supplierId), directory,
-    }),
     turnFailureCode,
     unshownIn,
     questionsIn,

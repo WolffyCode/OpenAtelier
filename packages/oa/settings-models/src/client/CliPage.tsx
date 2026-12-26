@@ -19,23 +19,19 @@ const INSTALL_PAGES: Readonly<Record<string, string>> = {
   claude: 'https://code.claude.com/docs/en/setup', codex: 'https://developers.openai.com/codex/cli',
 }
 
-type CliProps = Pick<PartProps, 'model' | 't' | 'signIn'> & { readonly cli: ShownCli }
+type CliProps = Pick<PartProps, 'model' | 't'> & { readonly cli: ShownCli }
 
-/** What is wrong with a provider, and what can be done about it. */
+/** What is wrong with a provider. */
 interface Trouble {
-  readonly word: 'noKey' | 'signedOut' | 'misconfigured'
+  readonly word: 'noKey' | 'misconfigured'
   readonly isBad: boolean
-  /** The line that signs in, where that is what is missing. */
-  readonly signIn?: string
 }
 
 function troubleOf({ agent }: ShownCli, { id, key, way, address }: ProviderSettings): Trouble | undefined {
   const entry = agent?.suppliers.find(supplier => supplier.id === id)
   const isLocal = address.startsWith('http://')
   if (entry?.problem === 'misconfigured') return { word: 'misconfigured', isBad: true }
-  if (way === 'address' && !key.isStored && !isLocal) return { word: 'noKey', isBad: false }
-  if (entry?.problem !== 'signed-out') return undefined
-  return { word: 'signedOut', isBad: false, ...entry.signIn !== undefined && { signIn: entry.signIn } }
+  return way === 'address' && !key.isStored && !isLocal ? { word: 'noKey', isBad: false } : undefined
 }
 
 /** What stands under a provider's name: where it goes to, or what starts it. */
@@ -67,7 +63,7 @@ interface ProviderCardProps extends CliProps {
   readonly isDragged: boolean
 }
 
-function ProviderCard({ cli, provider, model, t, signIn, handle, isDragged }: ProviderCardProps) {
+function ProviderCard({ cli, provider, model, t, handle, isDragged }: ProviderCardProps) {
   const { settings } = cli
   const { id, way, note, isOn, isFixed } = provider
   const name = nameOf(provider, t)
@@ -78,11 +74,6 @@ function ProviderCard({ cli, provider, model, t, signIn, handle, isDragged }: Pr
   const edit = useCallback((): void => { model.showProvider(settings.id, id) }, [model, settings.id, id])
   const turn = useCallback((next: boolean): void => { model.turn(settings.id, id, next) }, [model, settings.id, id])
   const about = wayWords(provider, t)
-  const line = trouble?.signIn
-  const mend = useCallback((): void => {
-    if (line === undefined) edit()
-    else signIn(line)
-  }, [edit, signIn, line])
   const choose = useCallback((): void => { model.setDefault(settings.id, isDefault ? undefined : id) }, [model, settings.id, id, isDefault])
   const copy = useCallback((): void => { model.copy(settings.id, id) }, [model, settings.id, id])
   const remove = useCallback((): void => { model.askRemove(settings.id, id) }, [model, settings.id, id])
@@ -116,7 +107,7 @@ function ProviderCard({ cli, provider, model, t, signIn, handle, isDragged }: Pr
       {models.length === 0 && trouble === undefined && <small>{t('provider.noModels')}</small>}
     </div>
     <footer>
-      {trouble !== undefined && <SettingsTextButton onClick={mend}>{t(trouble.signIn === undefined ? `mend.${trouble.word}` : 'mend.signIn')}</SettingsTextButton>}
+      {trouble !== undefined && <SettingsTextButton onClick={edit}>{t(`mend.${trouble.word}`)}</SettingsTextButton>}
       {trouble === undefined && !isOn && <span>{t('provider.unlisted')}</span>}
       {trouble === undefined && isOn && <SettingsTextButton isQuiet={isDefault} onClick={choose}>
         {t(isDefault ? 'default.unset' : 'default.set')}
@@ -130,11 +121,9 @@ function ProviderCard({ cli, provider, model, t, signIn, handle, isDragged }: Pr
 }
 
 /** The line under a CLI something is wrong with, with what can be done about it. */
-function CliNotice({ cli, model, t, signIn }: CliProps) {
+function CliNotice({ cli, model, t }: CliProps) {
   const { word } = standingOf(cli)
   const { icon = '' } = cli.settings
-  const line = accountOf(cli)?.signIn
-  const mend = useCallback((): void => { if (line !== undefined) signIn(line) }, [signIn, line])
   const showInstall = useCallback((): void => { window.open(INSTALL_PAGES[icon], '_blank', 'noreferrer') }, [icon])
   const { id } = cli.settings
   const showPlace = useCallback((): void => { model.showPlace(id) }, [model, id])
@@ -143,14 +132,13 @@ function CliNotice({ cli, model, t, signIn }: CliProps) {
   return <div className={css.notice} role="status">
     <Icon name="lucide/triangle-alert" size={16} />
     <p>{t(`notice.${word}`)}</p>
-    {word === 'signedOut' && line !== undefined && <SettingsButton isSoft onClick={mend}>{t('mend.signIn')}</SettingsButton>}
     {word === 'notInstalled' && INSTALL_PAGES[icon] !== undefined && <SettingsButton onClick={showInstall}>{t('install')}</SettingsButton>}
     {word === 'notInstalled' && <SettingsButton onClick={showPlace}>{t('place.elsewhere')}</SettingsButton>}
-    {word !== 'signedOut' && <SettingsButton isSoft onClick={word === 'notInstalled' ? lookAgain : model.recheck}>{t(word === 'notInstalled' ? 'recheck' : 'retry')}</SettingsButton>}
+    <SettingsButton isSoft onClick={word === 'notInstalled' ? lookAgain : model.recheck}>{t(word === 'notInstalled' ? 'recheck' : 'retry')}</SettingsButton>
   </div>
 }
 
-function CliDetail({ cli, model, t, signIn }: CliProps) {
+function CliDetail({ cli, model, t }: CliProps) {
   const { settings } = cli
   const { providers, defaultProviderId } = settings
   const list = useRef<HTMLUListElement>(null)
@@ -167,12 +155,12 @@ function CliDetail({ cli, model, t, signIn }: CliProps) {
       <div><h3 title={settings.name}>{settings.name}</h3><StandingLine cli={cli} t={t} /></div>
       <CliActions isOnItsPage cli={settings} model={model} t={t} />
     </section>
-    <CliNotice cli={cli} model={model} t={t} signIn={signIn} />
+    <CliNotice cli={cli} model={model} t={t} />
     <SettingsHeading title={t('providers')} note={starts}>
       <SettingsButton isSoft icon="lucide/plus" onClick={add}>{t('provider.add')}</SettingsButton>
     </SettingsHeading>
     <ul ref={list} className={css.providers}>
-      {shown.map(provider => <ProviderCard key={provider.id} cli={cli} provider={provider} model={model} t={t} signIn={signIn}
+      {shown.map(provider => <ProviderCard key={provider.id} cli={cli} provider={provider} model={model} t={t}
         handle={handle(provider.id)} isDragged={draggedId === provider.id} />)}
       {providers.length < 2 && <li className={css.first}><button type="button" onClick={add}>{t('provider.addFirst')}</button></li>}
     </ul>
@@ -185,11 +173,11 @@ function CliDetail({ cli, model, t, signIn }: CliProps) {
  * @param props - the view, the model, and which CLI it is.
  * @returns the page.
  */
-export function CliPage({ useView, model, t, signIn, cliId }: PageProps & { readonly cliId: string }) {
+export function CliPage({ useView, model, t, cliId }: PageProps & { readonly cliId: string }) {
   const view = useView(state => state)
   const cli = view.clis?.find(({ settings }) => settings.id === cliId)
   return <>
-    <Framed view={view} t={t}>{cli !== undefined && <CliDetail cli={cli} model={model} t={t} signIn={signIn} />}</Framed>
+    <Framed view={view} t={t}>{cli !== undefined && <CliDetail cli={cli} model={model} t={t} />}</Framed>
     <Questions view={view} model={model} t={t} />
   </>
 }

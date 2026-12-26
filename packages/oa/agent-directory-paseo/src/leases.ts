@@ -103,7 +103,7 @@ export interface Resumed<T> {
  * what it guards: an async helper that checks and then returns resumes its caller a microtask later, after which the
  * connection may already be gone. So the client is only handed to a callback that runs right after the check, an
  * awaited value is only handed out by a `take` that checks as it is used, and what a request hands out is checked
- * where it is handed out (`Moment`, `outlet`, `withLease`).
+ * where it is handed out (`outlet`, `withLease`).
  */
 export class Guard<C> {
   private readonly stakes = new Set<Stake>()
@@ -219,31 +219,6 @@ export class Guard<C> {
   }
 }
 
-/**
- * Proof that code runs in the synchronous run that hands a result out, on a connection that was current then. State
- * that changes while a request waits, such as the account's latest answer, is read only with one, so what goes out
- * shows that state as it is when it goes out. A moment must not be kept across an await.
- */
-export class Moment {
-  readonly #generation: number
-
-  private constructor(generation: number) {
-    this.#generation = generation
-  }
-
-  /** @param guard The request handing something out.
-   * @returns A moment on its connection, or undefined once the request may not go on.
-   */
-  static of(guard: Guard<unknown>): Moment | undefined {
-    return guard.isLive() ? new Moment(guard.lease.generation) : undefined
-  }
-
-  /** Connection generation the moment was taken on. */
-  get generation(): number {
-    return this.#generation
-  }
-}
-
 /** What a request came to. */
 export type Outcome<T> = { readonly value: T } | { readonly error: unknown }
 
@@ -326,14 +301,11 @@ export async function withLease<C, T, R>(
 export type Offer<T> = () => T | undefined
 
 /** @param guard The request handing frames out.
- * @param build Builds the frame, with a moment to project what it shows.
+ * @param build Builds the frame.
  * @returns An offer that builds nothing once the request may not go on.
  */
-export function offerFrom<T>(guard: Guard<unknown>, build: (moment: Moment) => T | undefined): Offer<T> {
-  return () => {
-    const moment = Moment.of(guard)
-    return moment && build(moment)
-  }
+export function offerFrom<T>(guard: Guard<unknown>, build: () => T | undefined): Offer<T> {
+  return () => guard.isLive() ? build() : undefined
 }
 
 /** A stream's failure goes out like a frame: only while its scope holds. One that comes after the connection was

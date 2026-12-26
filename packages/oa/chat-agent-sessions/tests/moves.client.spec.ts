@@ -21,8 +21,8 @@ const queued = (more: object = {}): SessionState => ({
 })
 
 function planned() {
-  const facts = { entry: entryOf(['send', 'move']) as SessionEntry | undefined, states: new Map<typeof sessionId, SessionState>(), isSignedOut: false }
-  const moves = new PlannedMoves({ entryOf: () => facts.entry, states: () => facts.states, isSignedOut: () => facts.isSignedOut })
+  const facts = { entry: entryOf(['send', 'move']) as SessionEntry | undefined, states: new Map<typeof sessionId, SessionState>() }
+  const moves = new PlannedMoves({ entryOf: () => facts.entry, states: () => facts.states })
   onTestFinished(() => { moves.dispose() })
   return { facts, moves, now: () => moves.current.getSnapshot().get(sessionId) }
 }
@@ -38,17 +38,6 @@ it('keeps the choice until a message takes the conversation there', () => {
   facts.entry = entryOf(['send', 'move'], { agentId: codex, supplierId: own })
   moves.arrive(sessionId)
   expect(now()).toBeUndefined()
-})
-
-it('sends nothing to somebody who is not signed in, and is ready again once they are, without sending', () => {
-  const { facts, moves, now } = planned()
-  facts.isSignedOut = true
-  moves.plan(sessionId, to)
-  expect(moves.leave(sessionId)).toBe('failed')
-  expect(now()).toEqual({ to, phase: 'failed', isSignedOut: true })
-  facts.isSignedOut = false
-  moves.refresh()
-  expect(now()).toEqual({ to, phase: 'chosen' })
 })
 
 it('tells of the message that waits for the turn to end, and that it did not take the conversation away', () => {
@@ -89,9 +78,9 @@ function setup() {
     },
   })
   const agent: AgentEntry = {
-    hostId, id: codex, label: 'Codex', order: 0, availability: 'ready', login: 'unknown', inputs, suppliers: [], modes: [], defaults: {}, capabilities: [],
+    hostId, id: codex, label: 'Codex', order: 0, availability: 'ready', inputs, suppliers: [], modes: [], defaults: {}, capabilities: [],
   }
-  const sessions = new AgentSessions(scope.ctx, hostId, () => {}, translate, () => agent, (_id, seen) => seen)
+  const sessions = new AgentSessions(scope.ctx, hostId, () => {}, translate, () => agent)
   onTestFinished(() => { sessions.moves.dispose() })
   sessions.update([entryOf(['send', 'follow', 'queue', 'steer', 'move'])])
   const send = (id: string) => sessions.session.prompt({

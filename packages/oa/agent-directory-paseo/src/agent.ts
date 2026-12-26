@@ -3,14 +3,11 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { CallBatch, ProviderKey } from '@openatelier/agent-contracts/host'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type {
-  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, ConnectionObstacle, Detail, ImportableSession,
-  KeyRisk, Login, ModeEntry, ModelEntry, Pending, Question,
+  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, Detail, ImportableSession,
+  KeyRisk, ModeEntry, ModelEntry, Pending, Question,
   SupplierId, TurnFailureCode, Unshown,
 } from '@openatelier/agent-contracts/public'
 import type { AgentSnapshot } from './client.ts'
-
-/** What reading the account can find. */
-export type AccountLogin = Extract<Login, 'authenticated' | 'signed-out' | 'unknown'>
 
 /** Why a turn failed, as the daemon tells it. */
 export interface TurnFailure {
@@ -55,25 +52,6 @@ export interface SessionRecords {
   readonly updatedAt: number
 }
 
-/** What a connection's own command says of itself when the user has it asked. */
-export interface CommandCheck {
-  readonly version?: string
-  readonly problem?: 'signed-out' | 'command-failed' | 'directory-mismatch'
-}
-
-/** How the user signs in to an account of the agent in a terminal. */
-export interface SignIn {
-  /** The agent's command, which its own account is signed in to with. */
-  readonly command: string
-  /** What follows the command, also that of a connection with a command of its own. */
-  readonly arguments: readonly string[]
-  /**
-   * Variables that say where the agent keeps the sign-in of its own account. Undefined for one the daemon starts the agent
-   * without: a terminal that has it would sign in to another account.
-   */
-  readonly places: Readonly<Record<string, string | undefined>>
-}
-
 /** Another connection of an agent, such as a relay with its own address, key and models. */
 export interface PaseoSupplier {
   readonly id: SupplierId
@@ -100,13 +78,10 @@ export interface PaseoSupplier {
    */
   readonly places?: Readonly<Record<string, string>>
   /**
-   * @returns Why the key must not be handed over for a Session in a directory: settings there that would pass it on, what
-   * keeps the connection from being started, or another reason in words for the user. Undefined when nothing speaks against it.
+   * @returns Why the key must not be handed over for a Session in a directory: settings there that would pass it on, or another
+   * reason in words for the user. Undefined when nothing speaks against it.
    */
-  refusalIn?(directory: string): Promise<
-    { readonly reason: string } | { readonly keyRisk: KeyRisk }
-    | { readonly obstacle: ConnectionObstacle; readonly signIn?: string } | undefined
-  >
+  refusalIn?(directory: string): Promise<{ readonly reason: string } | { readonly keyRisk: KeyRisk } | undefined>
 }
 
 /** Where an agent is on this computer and what it starts with, on whatever connection. */
@@ -196,8 +171,6 @@ export interface PaseoAgent {
   readonly mcpTransports: AgentInputs['mcp']
   /** What going back to an earlier message restores. Absent when it cannot go back. */
   readonly rewinds?: readonly ('conversation' | 'files')[]
-  /** Absent when it is not known how its accounts are signed in to. */
-  readonly signIn?: SignIn
   /** Set when Sessions it made elsewhere can be taken over. */
   readonly importsSessions?: true
   /** @returns The Sessions a terminal has open now on a connection, by the agent's own id. Absent when it does not tell. */
@@ -273,15 +246,6 @@ export interface PaseoAgent {
   commandDirectoryIn(request: PermissionRequest): string | undefined
   /** @returns In what an approved call goes further than the agent's ordinary ones. */
   wideningIn(request: PermissionRequest): Widening
-  /** @returns The account state, from the daemon's diagnostic text. Anything unexpected is unknown, not signed out. */
-  loginOf(diagnostic: string): AccountLogin
-  /**
-   * Whether a connection nobody is signed in to may run all the same, on something the check of its account does not see, such as
-   * a key in the settings of a project. True as well where that cannot be told.
-   * @param directory Directory a Session would work in, absent for the user alone.
-   * @param supplierId The connection, `official` for the agent's own account.
-   */
-  mayRunSignedOut?(directory: string | undefined, supplierId: SupplierId): Promise<boolean>
   /** @returns What a failed turn came from, by the agent's own code; `turn-failed` for one it does not know. */
   turnFailureCode(failure: TurnFailure): TurnFailureCode
   /** @returns What a tool request is about, where the daemon's detail tells it wrongly or leaves out what the input has. */

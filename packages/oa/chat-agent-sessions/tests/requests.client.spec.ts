@@ -235,13 +235,12 @@ it('answers a question in the agent\'s ids, and tells it when the user leaves on
 
 it('says why an agent cannot start, and nothing for one that can', () => {
   const ready: AgentEntry = {
-    hostId: brandString<HostId>('h'), id: brandString<AgentId>('one'), label: 'One', order: 0, availability: 'ready', login: 'authenticated',
+    hostId: brandString<HostId>('h'), id: brandString<AgentId>('one'), label: 'One', order: 0, availability: 'ready',
     suppliers: [], modes: [], defaults: {}, inputs: { prompt: {}, mcp: {}, plugins: [] }, capabilities: [],
   }
   expect(problemOf(ready, translate)).toBeUndefined()
   expect(problemOf({ ...ready, availability: 'not-connected' }, translate)).toBe('Not connected yet')
   expect(problemOf({ ...ready, availability: 'error', detail: 'broken' }, translate)).toBe('broken')
-  expect(problemOf({ ...ready, login: 'signed-out' }, translate)).toBeUndefined()
   expect(problemOf({ ...ready, availability: 'unreachable' }, translate)).toBe('Cannot be reached')
   expect(problemOf({ ...ready, availability: 'unreachable', unreachable: 'leaving' }, translate))
     .toBe('Cannot be reached: the earlier one has not ended yet. Check again in a minute')
@@ -287,7 +286,5 @@ it('gives the reason an agent states itself, and the kind of failure without one
     '/work/app/.codex/config.toml cannot be read, so it is not known whether it does',
     'Remove or correct these and send again, or switch to your own Codex account',
   ])
-  const revoked = failure({ obstacle: 'organization-revoked', signIn: 'reclaude login --org CODE' })
-  expect(explain(revoked, translate)).toContain('Run reclaude login --org CODE in a terminal to sign in again')
   expect(explain(failure({}), translate)).toContain('cannot be reached')
 })

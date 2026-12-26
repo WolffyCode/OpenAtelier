@@ -34,8 +34,6 @@ function setup() {
   const commandsRunning = store<ReadonlySet<string>>(new Set())
   const agents = store<readonly unknown[]>([])
   const known = store<readonly unknown[]>([])
-  /** What is found out of an agent for the directory. */
-  const signIns = store<ReadonlyMap<string, unknown>>(new Map())
   const choices = store(new Map<string, unknown>())
   const choose = vi.fn((id: string, choice: unknown) => {
     const next = new Map(choices.getSnapshot())
@@ -49,14 +47,13 @@ function setup() {
   })
   const binding = { sessionId: 's', session, ctx: { effect: vi.fn() } }
   const ctx = {
-    agentSessions: { agents, known, signIns,
-      seenFrom: (_id: string, entry: { id: string }) => signIns.getSnapshot().get(entry.id) ?? entry,
-      sessions: store(new Map()), choices, choose, states: store(new Map()), answered: store(new Map()),
+    agentSessions: { agents, known,
+      sessions: store(new Map()), choices, choose, states: store(new Map()),
       offers: store(new Map()), moves: store(new Map()), planMove: () => {},
       look: () => {},
       lookAgain: () => {},
       onCommand: () => () => {}, limits: async () => undefined,
-      problemOf, modeWords, switchWords: () => undefined, refresh: async () => {}, recheck: () => {} },
+      problemOf, modeWords, switchWords: () => undefined, refresh: async () => {} },
     conversation: {
       input: { for: () => ({ state: input }) },
       blocks: { storeFor: () => block, set },
@@ -69,13 +66,13 @@ function setup() {
   const registry = createComposerRegistry(ctx as never)
   const left = registry.open(binding as never, 'left')
   return {
-    registry, left, agents, known, signIns, choose, block, commandsRunning, statuses, input, session,
+    registry, left, agents, known, choose, block, commandsRunning, statuses, input, session,
   }
 }
 
 const strengths = [{ id: 'high', label: 'High', description: '' }]
 const agent = (id: string, more: object = {}) => ({
-  hostId: 'h', id, label: id, order: 0, availability: 'ready', login: 'unknown', modes: [], defaults: {}, capabilities: ['create'],
+  hostId: 'h', id, label: id, order: 0, availability: 'ready', modes: [], defaults: {}, capabilities: ['create'],
   inputs: { prompt: {}, mcp: {}, plugins: [] },
   suppliers: [{ id: 'own', label: 'Own', official: true, status: 'ready', models: [{ id: 'big', label: 'Big', description: '', strengths }] }],
   ...more,
@@ -83,7 +80,7 @@ const agent = (id: string, more: object = {}) => ({
 
 it('binds a fresh draft to the first agent that can run', () => {
   const { agents, choose, left, registry } = setup()
-  agents.set([agent('away', { availability: 'not-installed' }), agent('one', { login: 'authenticated' })])
+  agents.set([agent('away', { availability: 'not-installed' }), agent('one')])
   expect(choose).toHaveBeenCalledWith('s', { agentId: 'one', supplierId: 'own', modelId: 'big' })
   expect(left.getSnapshot().readiness).toBe('ready')
   registry.dispose()
@@ -93,42 +90,31 @@ const connection = (id: string, more: object = {}) => ({
   id, label: id, official: id === 'own', status: 'ready', models: [{ id: 'big', label: 'Big', description: '', strengths }], ...more,
 })
 
-it('does not pass over what it cannot tell of: a draft starts on another account only where nobody is signed in for certain', () => {
+it('starts a draft on the connection the deployment chose, and passes over an agent whose only one cannot be used', () => {
   const started = (more: object) => {
     const { agents, choose, registry } = setup()
-    agents.set([agent('one', more), agent('two', { login: 'authenticated' })])
+    agents.set([agent('one', more), agent('two')])
     registry.dispose()
     return choose.mock.calls.map(([, choice]) => choice)
   }
-  const work = { supplierId: 'work', isSupplierSet: true }
-  // The account could not be asked for.
-  expect(started({ login: 'unknown' })).toEqual([{ agentId: 'one', supplierId: 'own', modelId: 'big' }])
   const suppliers = [connection('own'), connection('work')]
-  expect(started({ login: 'authenticated', suppliers, defaults: work })).toEqual([{ agentId: 'one', supplierId: 'work', modelId: 'big' }])
-  // Its own account does not matter to it.
-  expect(started({ login: 'checking', suppliers, defaults: work })).toEqual([{ agentId: 'one', supplierId: 'work', modelId: 'big' }])
-  expect(started({ suppliers: [connection('own', { problem: 'signed-out' })] })).toEqual([{ agentId: 'two', supplierId: 'own', modelId: 'big' }])
+  expect(started({ suppliers, defaults: { supplierId: 'work', isSupplierSet: true } })).toEqual([{ agentId: 'one', supplierId: 'work', modelId: 'big' }])
+  expect(started({ suppliers: [connection('own', { problem: 'misconfigured' })] })).toEqual([{ agentId: 'two', supplierId: 'own', modelId: 'big' }])
 })
 
-it('waits for the first agent while it is looked for, or its account is', () => {
-  const { agents, signIns, choose, registry } = setup()
-  const others = [agent('two', { login: 'authenticated' })]
-  agents.set([agent('one', { availability: 'loading', suppliers: [] }), ...others])
-  agents.set([agent('one', { login: 'checking' }), ...others])
-  // Nobody is signed in; whether the project has a key of its own is being looked up.
-  const signedOut = agent('one', { login: 'signed-out', suppliers: [connection('own', { problem: 'signed-out' })] })
-  signIns.set(new Map([['one', agent('one', { login: 'checking' })]]))
-  agents.set([signedOut, ...others])
+it('waits for the first agent while it is looked for', () => {
+  const { agents, choose, registry } = setup()
+  agents.set([agent('one', { availability: 'loading', suppliers: [] }), agent('two')])
   expect(choose).not.toHaveBeenCalled()
-  signIns.set(new Map([['one', agent('one', { login: 'signed-out' })]]))
+  agents.set([agent('one'), agent('two')])
   expect(choose.mock.calls).toEqual([['s', { agentId: 'one', supplierId: 'own', modelId: 'big' }]])
   registry.dispose()
 })
 
 it('starts a draft on the first agent that is offered and on nobody while there is none', () => {
   const { agents, known, choose, left, block, registry } = setup()
-  const one = agent('one', { login: 'authenticated' })
-  const isOff = [agent('two', { unlisted: true, login: 'authenticated' }), one]
+  const one = agent('one')
+  const isOff = [agent('two', { unlisted: true }), one]
   known.set(isOff)
   agents.set(isOff)
   expect(choose).toHaveBeenLastCalledWith('s', { agentId: 'one', supplierId: 'own', modelId: 'big' })
@@ -150,7 +136,7 @@ it('keeps the agent chosen for a draft while the directory is only being told of
   const { registry, known, agents, choose } = setup()
   choose('s', { agentId: 'two' })
   choose.mockClear()
-  known.set([agent('one'), agent('two', { login: 'authenticated' })])
+  known.set([agent('one'), agent('two')])
   agents.set(known.getSnapshot())
   expect(choose).not.toHaveBeenCalled()
   known.set([agent('one'), agent('two', { removed: true })])
@@ -169,18 +155,6 @@ it('offers the agents of the directory in a draft and leaves the draft to the on
   expect(choose).toHaveBeenLastCalledWith('s', { agentId: 'two', supplierId: 'own', modelId: 'big' })
   expect(left.getSnapshot().chosen?.cli.id).toBe('two')
   await vi.waitFor(() => { expect(left.getSnapshot().isSaving).toBe(false) })
-  registry.dispose()
-})
-
-it('lets an agent without a sign-in be picked, on its own account as well', () => {
-  const { left, agents, choose, registry } = setup()
-  const own = { id: 'own', label: 'Own', official: true, status: 'ready', models: [{ id: 'big', label: 'Big', description: '', strengths }] }
-  agents.set([agent('one', { login: 'signed-out', suppliers: [own] })])
-  expect(left.getSnapshot().clis.map(row => [row.id, row.isDisabled])).toEqual([['one', false]])
-  left.toggle('cli')
-  left.pick('cli', 'one')
-  left.pick('model', 'big')
-  expect(choose).toHaveBeenLastCalledWith('s', { agentId: 'one', supplierId: 'own', modelId: 'big' })
   registry.dispose()
 })
 

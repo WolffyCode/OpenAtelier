@@ -4,7 +4,7 @@ import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/cli
 import type {} from '@openatelier/chat-agent-sessions/client/service'
 import type { Destination } from '@openatelier/agent-contracts/public'
 import { agentChoiceOf, agentCli, runningChoice, runningCli } from './agent-catalog.ts'
-import { signInStep, startedHold } from './hold.ts'
+import { startedHold } from './hold.ts'
 import type { Facts, Source } from './session.ts'
 import { surroundingsOf } from './surroundings.ts'
 import { runningSwitches } from './switches.ts'
@@ -19,18 +19,17 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
   const surroundings = surroundingsOf(ctx, binding)
   const { sessionId } = binding
   // One the user removed still has its name and picture.
-  const { known, sessions, states, answered, signIns, moves } = ctx.agentSessions
+  const { known, sessions, states, moves } = ctx.agentSessions
   /** What the next message does to the conversation, in the composer's terms. */
   function moveNow(): Facts['move'] {
     const move = moves.getSnapshot().get(sessionId)
     if (move === undefined) return undefined
-    const { to: { agentId, ...settings }, phase, waiting, isSignedOut, reason } = move
+    const { to: { agentId, ...settings }, phase, waiting, reason } = move
     const message = states.getSnapshot().get(sessionId)?.queue?.find(({ messageId }) => messageId === waiting)
     const text = message?.prompt.flatMap(block => block.type === 'text' ? [block.text] : []).join(' ')
-    const agent = isSignedOut === true ? known.getSnapshot().find(({ id }) => id === agentId) : undefined
     return {
       to: { ...settings, cliId: agentId }, phase, ...waiting === undefined ? {} : { waiting: text ?? '' },
-      ...reason === undefined ? {} : { reason }, ...agent === undefined ? {} : { signIn: signInStep(agent, settings.supplierId) },
+      ...reason === undefined ? {} : { reason },
     }
   }
   return {
@@ -46,7 +45,7 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
       const clis = agents.flatMap((candidate) => {
         if (candidate.id === own?.id) return [own]
         if (!canSwitch || candidate.removed === true) return []
-        return [agentCli(ctx.agentSessions.seenFrom(sessionId, candidate), ctx.agentSessions)]
+        return [agentCli(candidate, ctx.agentSessions)]
       })
       const move = moveNow()
       const pressure = usage?.size === undefined ? undefined : { projectedTokens: usage.used, contextWindow: usage.size }
@@ -69,19 +68,15 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
       const { config = [] } = states.getSnapshot().get(sessionId) ?? {}
       const offered = entry.actions.includes('configure') ? config.find(({ category }) => category === 'supplier') : undefined
       const reachable = offered?.type === 'select' ? offered.options.map(({ value }) => value) : []
-      const found = known.getSnapshot().find(({ id }) => id === entry.agentId)
-      const agent = found && ctx.agentSessions.seenFrom(sessionId, found)
-      const turn = answered.getSnapshot().get(sessionId)
-      const isAnswered = turn !== undefined && turn.supplierId === entry.supplierId
-      return startedHold({ agent, supplierId: entry.supplierId, reachable, isAnswered })
+      const agent = known.getSnapshot().find(({ id }) => id === entry.agentId)
+      return startedHold({ agent, supplierId: entry.supplierId, reachable })
     },
     subscribe(listener) {
-      const stores = [known, sessions, states, answered, signIns, moves]
+      const stores = [known, sessions, states, moves]
       const stops = [surroundings.subscribe(listener), ...stores.map(store => store.subscribe(listener))]
       return () => { for (const stop of stops) stop() }
     },
     refresh: () => ctx.agentSessions.refresh(),
-    recheck: () => { ctx.agentSessions.recheck() },
     configure: choice => ctx.agentSessions.configure(sessionId, agentChoiceOf(choice)),
     plan(choice) {
       const { agentId, supplierId, modelId, strengthId, modeId } = choice === undefined ? {} : agentChoiceOf(choice)

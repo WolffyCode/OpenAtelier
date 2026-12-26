@@ -1,12 +1,12 @@
 /** The connections of an agent: its own account, offered from the daemon's models, and the configured others. */
 import { isDeepStrictEqual } from 'node:util'
-import type { Choice, CreateInput, Login, ModelEntry, SupplierEntry, SupplierId } from '@openatelier/agent-contracts/public'
+import type { Choice, CreateInput, ModelEntry, SupplierEntry, SupplierId } from '@openatelier/agent-contracts/public'
 import { type Fields, fieldsOf } from '@openatelier/agent-directory/parsing'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import {
   type Launcher, sessionMetadataKey, storeProvider, supplierMetadataKey, supplierPlugin, supplyMethod,
 } from '@openatelier/paseo-runtime/supplier-names'
-import type { OwnModel, PaseoAgent, PaseoSupplier, SignIn } from './agent.ts'
+import type { OwnModel, PaseoAgent, PaseoSupplier } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import type { Guard } from './leases.ts'
@@ -56,16 +56,6 @@ function wantedModels(reported: readonly ModelEntry[], wanted: readonly OwnModel
 /** What was found out about one connection besides its configuration, without starting anything. */
 export interface SupplierFindings extends Pick<SupplierEntry, 'personas'> {
   readonly isKeyless?: boolean
-  /** For the agent's own account: it may run without a sign-in, so that none was found says nothing. */
-  readonly mayRunSignedOut?: boolean
-}
-
-/** @param login What the check of the agent's own account says.
- * @param findings What was found out about the connections.
- * @returns The same, as far as it tells whether the agent runs on that account.
- */
-export function knownLogin<L extends Login>(login: L, findings: ReadonlyMap<SupplierId, SupplierFindings>): L | 'unknown' {
-  return login === 'signed-out' && findings.get(officialSupplier)?.mayRunSignedOut === true ? 'unknown' : login
 }
 
 /** @param supplier A connection.
@@ -78,41 +68,13 @@ function standingOf({ fault }: PaseoSupplier, { isKeyless }: SupplierFindings): 
   return { status: 'ready', ...(isKeyless === true ? { problem: 'key-missing' } : {}) }
 }
 
-/** @param word One word of a command line.
- * @returns It as a shell reads it back.
- */
-function quoted(word: string): string {
-  return !word.startsWith('=') && /^[\w%+,./:=@-]+$/u.test(word) ? word : `'${word.replaceAll("'", String.raw`'\''`)}'`
-}
-
-/** Write a command for a terminal.
- * @param words The command and its arguments.
- * @returns The line, which a shell takes apart into the same words.
- */
-export function commandLine(words: readonly string[]): string {
-  return words.map(quoted).join(' ')
-}
-
-/** Write the line a user signs in with.
- * @param signIn How the agent's accounts are signed in to.
- * @param supplier A connection with a command of its own, or undefined for the agent's own account.
- * @returns The line that signs in to that account, whatever the terminal's own variables are.
- */
-export function signInLine(signIn: SignIn, supplier?: Pick<PaseoSupplier, 'places' | 'command'>): string {
-  const places = Object.entries(supplier?.places ?? signIn.places)
-  const unset = places.flatMap(([name, value]) => value === undefined ? ['-u', name] : [])
-  const set = places.flatMap(([name, value]) => value === undefined ? [] : [`${name}=${value}`])
-  return commandLine(['env', ...unset, ...set, ...supplier?.command ?? [signIn.command], ...signIn.arguments])
-}
-
 /** @param agent The agent described.
  * @param snapshot Its daemon entry.
- * @param login Its account.
  * @param findings What was found out about its other connections.
  * @returns What can be chosen, in the user's order. The agent's own account is among them when the daemon reports models for it.
  */
 export function supplierEntries(
-  agent: PaseoAgent, snapshot: ProviderSnapshot, login?: Login, findings: ReadonlyMap<SupplierId, SupplierFindings> = new Map(),
+  agent: PaseoAgent, snapshot: ProviderSnapshot, findings: ReadonlyMap<SupplierId, SupplierFindings> = new Map(),
 ): SupplierEntry[] {
   const entries: SupplierEntry[] = []
   const { ownAccount } = agent
@@ -126,19 +88,15 @@ export function supplierEntries(
       id: officialSupplier, label: agent.label, official: true, models: offered,
       ...(ownAccount?.models === undefined ? {} : { reportedModels: models }),
       ...(ownAccount?.isUnlisted === true && agent.suppliers.length > 0 ? { unlisted: true } : {}),
-      status: 'ready', ...(login === 'signed-out' ? { problem: 'signed-out' } : {}),
+      status: 'ready',
       ...(defaultModel ? { defaultModelId: defaultModel.id } : {}),
-      ...(agent.signIn === undefined ? {} : { signIn: signInLine(agent.signIn) }),
     })
   }
   const canDisable = new Set(models.filter(model => model.strengths.some(level => level.id === 'off')).map(model => model.id))
   for (const supplier of agent.suppliers) {
-    const { id, label, models: offered, defaultModelId, command, isUnlisted } = supplier
+    const { id, label, models: offered, defaultModelId, isUnlisted } = supplier
     const found = findings.get(id) ?? {}
     const { personas } = found
-    // env reads a command containing '=' as another assignment, even when the shell quotes it.
-    const isNamed = command !== undefined && !command[0].includes('=')
-    const line = agent.signIn && isNamed ? signInLine(agent.signIn, supplier) : undefined
     entries.push({
       id, label, official: false, ...standingOf(supplier, found), ...(isUnlisted ? { unlisted: true } : {}),
       models: offered.map((model) => {
@@ -151,7 +109,6 @@ export function supplierEntries(
       }),
       ...(personas === undefined ? {} : { personas }),
       ...(defaultModelId === undefined ? {} : { defaultModelId }),
-      ...(line === undefined ? {} : { signIn: line }),
     })
   }
   return entries.toSpliced(ownAccount?.position ?? 0, 0, ...own)
@@ -159,20 +116,18 @@ export function supplierEntries(
 
 /** @param agent The agent described.
  * @param directory Directory asked about, absent for the user alone.
- * @returns What is known of each connection, the agent's own account among them, without starting a command.
+ * @returns What is known of each connection besides the agent's own account, without starting a command.
  */
 export async function supplierFindings(
   agent: PaseoAgent, directory: string | undefined,
 ): Promise<ReadonlyMap<SupplierId, SupplierFindings>> {
-  const others = await Promise.all(agent.suppliers.map(async (supplier): Promise<[SupplierId, SupplierFindings]> => {
+  return new Map(await Promise.all(agent.suppliers.map(async (supplier): Promise<[SupplierId, SupplierFindings]> => {
     const { id, places, fault } = supplier
     if (fault !== undefined) return [id, {}]
     const isKeyless = await supplier.environment() === undefined
     const personas = places === undefined ? undefined : await agent.personasIn?.(directory, id)
     return [id, { isKeyless, ...(personas === undefined ? {} : { personas }) }]
-  }))
-  const mayRunSignedOut = await agent.mayRunSignedOut?.(directory, officialSupplier) === true
-  return new Map([[officialSupplier, mayRunSignedOut ? { mayRunSignedOut } : {}], ...others])
+  })))
 }
 
 /** Tell where a connection keeps its Sessions now.

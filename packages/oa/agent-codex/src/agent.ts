@@ -5,11 +5,11 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
 import {
-  type AccountLogin, type AgentMode, type Configured, expandedPath, officialSupplier, type PaseoAgent,
+  type AgentMode, type Configured, expandedPath, officialSupplier, type PaseoAgent,
 } from '@openatelier/agent-directory-paseo'
 import { callsOf } from './calls.ts'
 import { appCommands } from './commands.ts'
-import { mayRunWithoutSignIn, settingsLayers } from './project-settings.ts'
+import { settingsLayers } from './project-settings.ts'
 import {
   answerInput, callIn, commandDirectoryIn, commandIn, detailIn, questionsIn, unshownIn, wideningIn,
 } from './requests.ts'
@@ -66,20 +66,11 @@ const modes: readonly [AgentMode, ...AgentMode[]] = [
   { id: 'full-access', level: 'never-ask', practice: 'unrestricted' },
 ]
 
-/** The daemon's Codex diagnostic names the command and its version, never the account (paseo 0.22.4
- * codex-app-server-agent getDiagnostic).
- * @returns Unknown, which never blocks a Session.
- */
-function loginOf(): AccountLogin {
-  return 'unknown'
-}
-
 /** @param userConfig Codex's own configuration file, read for the user's root markers.
  * @param configured What the user configures.
- * @param configDirectory Codex's home, when the runtime names a place.
  * @returns Codex for the private daemon.
  */
-export function codex(userConfig: string, configured: Configured<SupplierConfig>, configDirectory?: string): PaseoAgent {
+export function codex(userConfig: string, configured: Configured<SupplierConfig>): PaseoAgent {
   const { connections, offered } = configured
   // For this start only: Codex keeps the number when the Session goes on with another model. For a model it has no entry of,
   // it takes at most 272000 (codex-rs/models-manager/src/model_info.rs, c320b5c69e).
@@ -123,10 +114,6 @@ export function codex(userConfig: string, configured: Configured<SupplierConfig>
     // Paseo 0.22.4 forks Codex 0.177.4 before the turn gone back to, as Codex has no rollback since 0.156.0: the
     // conversation goes back, the files stay.
     rewinds: ['conversation'],
-    // `codex login` (0.177.4), which writes the sign-in into this home. The connections by address run on keys.
-    get signIn() {
-      return { command: offered.place?.command ?? 'codex', arguments: ['login'], places: { [homeVariable]: configDirectory } }
-    },
     // Paseo 0.22.4 lists the threads of the Codex home the daemon gives Codex, the user's own account's.
     importsSessions: true,
     callsOf: (session, mark, signal) => callsOf(session.places[homeVariable] ?? dirname(userConfig), session, mark, signal),
@@ -149,11 +136,6 @@ export function codex(userConfig: string, configured: Configured<SupplierConfig>
     wideningIn,
     detailIn,
     commandIn,
-    loginOf,
-    mayRunSignedOut: (directory, supplierId) => {
-      const { file = userConfig, settings } = ownHome(supplierId) ?? {}
-      return mayRunWithoutSignIn({ variables: configured.variableNames(supplierId), settings, userConfig: file, directory })
-    },
     turnFailureCode,
     unshownIn,
     searchScopeIn,

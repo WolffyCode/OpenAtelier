@@ -6,7 +6,6 @@
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AccountLimit, AgentEntry, AgentId, CommandAction, ConfigChange, ConfigOption, Destination, ImportableSession, MessageId, PersonaEntry, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
-import type { AnsweredTurn } from './transcript/transcript.ts'
 import type { ModeWords } from './modes/words.ts'
 import type { SwitchWords } from './switches/words.ts'
 
@@ -41,9 +40,7 @@ export interface PlannedMove {
   readonly phase: 'chosen' | 'leaving' | 'waiting' | 'failed'
   /** The message in the queue that is to take it there, also after that failed. */
   readonly waiting?: MessageId
-  /** It failed because nobody is signed in there. */
-  readonly isSignedOut?: true
-  /** Why it failed otherwise, in the user's words. */
+  /** Why it failed, in the user's words. */
   readonly reason?: string
 }
 
@@ -81,16 +78,6 @@ export interface AgentSessionsService {
    */
   readonly known: HostObservable<readonly AgentEntry[]>
   /**
-   * Tell of an agent what holds where a conversation works: a project may have a key of its own for a connection nobody is signed
-   * in to. What is not known yet is looked up, `login` being `checking` meanwhile, and {@link signIns} changes with it.
-   * @param session - the conversation, started or not.
-   * @param agent - one of {@link known}.
-   * @returns it, `signed-out` only where that is certain for the directory.
-   */
-  seenFrom(session: SessionId, agent: AgentEntry): AgentEntry
-  /** Changes whenever {@link seenFrom} may tell something else of the same agent. */
-  readonly signIns: HostObservable<unknown>
-  /**
    * Say why an agent cannot start a conversation now.
    * @param agent - one of {@link agents}.
    * @returns the reason in the interface's language, or undefined when it can.
@@ -117,11 +104,6 @@ export interface AgentSessionsService {
   readonly planReviews: HostObservable<ReadonlyMap<string, WaitingPlan>>
   /** What holds now for those of {@link sessions} that are open. */
   readonly states: HostObservable<ReadonlyMap<SessionId, SessionState>>
-  /**
-   * The newest answered turn of each open one and the connection it ran on. None while its sign-in or key was refused since,
-   * and before it is read.
-   */
-  readonly answered: HostObservable<ReadonlyMap<SessionId, AnsweredTurn>>
   /**
    * Have an open conversation go on with another model, strength or mode of its agent.
    * @param session - one of {@link states}.
@@ -286,11 +268,6 @@ export interface AgentSessionsService {
    * @returns once the Host looked; the found agents arrive through `agents`.
    */
   refresh(): Promise<void>
-  /**
-   * Have the Host look again at the connections something is wrong with, as before the user chooses one. Nothing waits for it:
-   * what it finds arrives through `agents`.
-   */
-  recheck(): void
 }
 
 declare module '@deepseek-ai/cordis' {

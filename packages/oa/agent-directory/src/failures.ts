@@ -1,7 +1,7 @@
 /** Public failures for directory calls. */
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { ProviderKey } from '@openatelier/agent-contracts/host'
-import type { Failure, FailureCode, KeyRisk, ConnectionObstacle } from '@openatelier/agent-contracts/public'
+import type { Failure, FailureCode, KeyRisk } from '@openatelier/agent-contracts/public'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap extends Record<`oa/${FailureCode}`, Failure & { code: FailureCode; stage?: 'configure' }> {}
@@ -30,7 +30,7 @@ const messages = {
 const transient = new Set<FailureCode>(['busy', 'offline', 'timeout', 'cancelled'])
 
 /** Only the stable category and safe message travel to the client. */
-export function failure(code: FailureCode, cause?: unknown, stage?: 'configure', why: Pick<Failure, 'reason' | 'keyRisk' | 'obstacle' | 'signIn'> = {}) {
+export function failure(code: FailureCode, cause?: unknown, stage?: 'configure', why: Pick<Failure, 'reason' | 'keyRisk'> = {}) {
   const message = messages[code]
   const details = {
     code, message, retryable: stage !== undefined || transient.has(code),
@@ -53,14 +53,11 @@ export function providerFailure(error: unknown, provider: ProviderKey, operation
   if (typeof detail === 'object' && detail !== null && 'code' in detail
     && typeof detail.code === 'string' && Object.hasOwn(messages, detail.code)) {
     if (remote && (detail.code === 'conflict' || detail.code === 'storage')) report({ provider, operation, category: detail.code })
-    const signIn = 'signIn' in detail && typeof detail.signIn === 'string' ? detail.signIn : undefined
     const reason = 'reason' in detail && typeof detail.reason === 'string' ? detail.reason : undefined
     // Made by our own provider in this process.
     const keyRisk = 'keyRisk' in detail ? detail.keyRisk as KeyRisk | undefined : undefined
-    const obstacle = 'obstacle' in detail ? detail.obstacle as ConnectionObstacle | undefined : undefined
     return failure(detail.code as FailureCode, error, undefined, {
       ...reason === undefined ? {} : { reason }, ...keyRisk === undefined ? {} : { keyRisk },
-      ...obstacle === undefined ? {} : { obstacle }, ...signIn === undefined ? {} : { signIn },
     })
   }
   if (signal.aborted && error instanceof Error && error.name === 'AbortError') return failure('cancelled', error)

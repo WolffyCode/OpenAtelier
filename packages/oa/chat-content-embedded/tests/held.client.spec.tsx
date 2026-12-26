@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** What stands in the place of a composer nobody can use for now, and what a press on it does. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -10,7 +10,6 @@ import type { ComposerHost } from '../src/client/composer/host.ts'
 import { ComposerHostContext } from '../src/client/composer/host.ts'
 import { ComposerLanguage, zh, type ComposerWords } from '../src/client/composer/locales.ts'
 import { followHolds } from '../src/client/held/follow-holds.ts'
-import { CliSteps } from '../src/client/held/sign-in.ts'
 import { Held, type HeldInjected, type HeldProps } from '../src/client/held/Held.tsx'
 
 afterEach(cleanup)
@@ -31,14 +30,11 @@ function setup() {
   }
   const composers: Partial<ComposerRegistry> = { holds, open: () => model as ComposerModel }
   const cliSetup = { add: vi.fn(), turnOn: vi.fn(), showProvider: vi.fn(), showCli: vi.fn(), showAdd: vi.fn() }
-  const terminal = { canPrefill: (line: string) => line !== 'odd', open: vi.fn(() => Promise.resolve({ status: 'opened' })) }
-  const recheck = vi.fn()
   const focus = vi.fn()
   const blocks = new Map<string, unknown>()
   const taken: { select: (props: { sessionId: string }) => object | null; inject: () => HeldInjected }[] = []
   const ctx = {
-    get: (name: string) => ({ cliSetup, terminal })[name],
-    agentSessions: { recheck, known: createSnapshotStore([]), moves: createSnapshotStore(new Map()) },
+    get: (name: string) => ({ cliSetup })[name],
     conversation: {
       blocks: {
         storeFor: (id: string) => ({ getSnapshot: () => blocks.get(id) }), set: (id: string, block: unknown) => { blocks.set(id, block) },
@@ -52,9 +48,7 @@ function setup() {
       },
     },
   }
-  const steps = new CliSteps(ctx as never, holds)
-  onTestFinished(() => { steps.dispose() })
-  const stop = followHolds(ctx as never, composers as ComposerRegistry, steps, words)
+  const stop = followHolds(ctx as never, composers as ComposerRegistry, words)
   const host: Partial<ComposerHost> = { composers: composers as ComposerRegistry, binding: { sessionId: session, ctx: {} } as never, instance: 'tab' }
   const hold = (next?: Hold) => { act(() => { holds.set(new Map(next === undefined ? [] : [[session, next]])) }) }
   const show = () => {
@@ -68,7 +62,7 @@ function setup() {
       <ComposerHostContext.Provider value={host as ComposerHost}><Held {...props as HeldProps} /></ComposerHostContext.Provider>
     </ComposerLanguage.Provider>)
   }
-  return { hold, show, stop, taken, blocks, cliSetup, terminal, recheck, focus, toggle }
+  return { hold, show, stop, taken, blocks, cliSetup, focus, toggle }
 }
 
 const started = (kind: StartedHold['kind'], more: Partial<StartedHold> = {}): StartedHold =>
@@ -125,17 +119,13 @@ it('opens the picker at the providers where another one takes the conversation',
   expect(toggle).toHaveBeenCalledExactlyOnceWith('supplier')
 })
 
-it('leaves the sign-in at a terminal\'s prompt, looks for it meanwhile, and gives the keyboard back once it came', async () => {
+it('gives the keyboard back once what was missing is there and the settings are closed', async () => {
   vi.useFakeTimers()
-  const { hold, show, terminal, cliSetup, recheck, focus, stop } = setup()
-  hold(started('signed-out', { signIn: 'claude auth login', canMove: true }))
+  const { hold, show, focus, stop } = setup()
+  hold(started('key-missing', { canMove: true }))
   show()
-  expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['换一家', '去登录'])
-  recheck.mockClear()
-  press('去登录')
-  expect(terminal.open).toHaveBeenCalledExactlyOnceWith({ from: 'tab', prefill: 'claude auth login' })
-  vi.advanceTimersByTime(10_000)
-  expect(recheck).toHaveBeenCalledTimes(2)
+  expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['换一家', '去填'])
+  press('去填')
   const settings = document.createElement('div')
   settings.setAttribute('role', 'dialog')
   document.body.append(settings)
@@ -146,12 +136,6 @@ it('leaves the sign-in at a terminal\'s prompt, looks for it meanwhile, and give
   settings.remove()
   await vi.advanceTimersByTimeAsync(1000)
   expect(focus).toHaveBeenCalledExactlyOnceWith('tab')
-  expect(cliSetup.showCli).not.toHaveBeenCalled()
-  // Where the line cannot be left at a prompt the CLI's page says how.
-  hold(started('signed-out', { signIn: 'odd' }))
-  show()
-  press('去登录')
-  expect(cliSetup.showCli).toHaveBeenCalledExactlyOnceWith('claude-code')
   stop()
   vi.useRealTimers()
 })

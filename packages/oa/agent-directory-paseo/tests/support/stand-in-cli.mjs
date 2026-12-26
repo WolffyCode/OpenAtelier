@@ -39,6 +39,12 @@ function answerTo(text) {
   return { parts: ['ok'] }
 }
 
+/** Nobody but the user signs in to it or asks who is signed in, so that is noted, and answered with a failure. */
+function refuse() {
+  note({ kind: 'stray', args })
+  process.exit(1)
+}
+
 function record(file, entry) {
   mkdirSync(dirname(file), { recursive: true })
   appendFileSync(file, `${JSON.stringify(entry)}\n`)
@@ -52,9 +58,7 @@ function filesIn(directory) {
 function claude() {
   const home = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude')
   if (args.includes('--version')) return console.log('2.1.354 (Claude Code)')
-  if (args[0] === 'auth') {
-    return console.log(JSON.stringify({ loggedIn: !existsSync(join(home, 'signed-out')), configDirectory: home }))
-  }
+  if (args[0] === 'auth') return refuse()
   if (!args.includes('stream-json')) process.exit(1)
   const valueOf = (option) => {
     const joined = args.find(arg => arg.startsWith(`${option}=`))
@@ -131,7 +135,7 @@ function claude() {
     if (request.subtype === 'set_permission_mode') mode = request.mode
     if (request.subtype === 'interrupt') stop.abort()
     const response = request.subtype === 'initialize'
-      ? { commands: [], agents: [], output_style: 'default', available_output_styles: [], models: [{ value: 'default', displayName: 'Default', description: '' }], account: {} } : {}
+      ? { mcp_servers_applied: true, commands: [], agents: [], output_style: 'default', available_output_styles: [], models: [{ value: 'default', displayName: 'Default', description: '' }], account: {} } : {}
     send({ type: 'control_response', response: { subtype: 'success', request_id, response } })
   }).on('close', () => { void turns.then(() => process.exit(0)) })
 }
@@ -139,6 +143,7 @@ function claude() {
 function codex() {
   const home = process.env.CODEX_HOME ?? join(homedir(), '.codex')
   if (args.includes('--version')) return console.log('codex-cli 0.177.4')
+  if (args[0] === 'login') return refuse()
   if (!args.includes('app-server')) process.exit(1)
   if (existsSync(join(home, 'broken'))) {
     console.error('this command does not start here')
@@ -261,10 +266,7 @@ if (name === 'reclaude') {
   const folderOf = organization => join(homedir(), '.rec', 'claude', 'accounts', `org-${organization}`, 'config')
   const [option, code, word, ...rest] = args
   // Nothing else is to be asked of it.
-  if (option !== '--org' || word !== 'cli') {
-    note({ kind: 'stray', args })
-    process.exit(1)
-  }
+  if (option !== '--org' || word !== 'cli') refuse()
   process.env.CLAUDE_CONFIG_DIR = folderOf(code)
   args = rest
 }

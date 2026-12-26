@@ -24,7 +24,6 @@ import type { CanvasComponentType, ComponentId } from '@openatelier/canvas/clien
 import { sceneOfAddress } from '@openatelier/component-chat/client/link-scenes'
 import type {} from '@openatelier/component-chat/client/service'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-browser/client'
-import { SignInAction, type SignInInjected } from './sign-in.tsx'
 import { CHAT_KIND, CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 
@@ -68,42 +67,34 @@ function TaskTab({ useComponentInfo, renderFactorySlot }: TaskTabProps) {
 
 const locale = 'oaOpenBridge'
 const zh = {
-  signIn: '去登录',
   plan: '计划', task: '定时任务', terminal: '在终端里打开', again: '再跑一次', notYet: '这类内容这一版还不能在画布上看',
   planHandled: '这份计划已经处理过', againSeveralLines: '多行命令填不进终端', againHidden: '有看不见的字符',
 }
 const en = {
-  signIn: 'Sign in',
   plan: 'Plan', task: 'Scheduled task', terminal: 'Open in terminal', again: 'Run again', notYet: 'This version cannot display this content on the canvas yet.',
   planHandled: 'This plan has already been handled', againSeveralLines: 'Several lines', againHidden: 'Invisible characters',
 } satisfies typeof zh
 const ja = {
-  signIn: 'ログインする',
   plan: '計画', task: 'スケジュールタスク', terminal: 'ターミナルで開く', again: '再実行', notYet: 'この種類の内容は、このバージョンではまだキャンバスに表示できません。',
   planHandled: 'この計画は処理済みです', againSeveralLines: '複数行のコマンド', againHidden: '見えない文字を含む',
 } satisfies typeof zh
 const es = {
-  signIn: 'Iniciar sesión',
   plan: 'Plan', task: 'Tarea programada', terminal: 'Abrir en terminal', again: 'Volver a ejecutar', notYet: 'Esta versión aún no puede mostrar este contenido en el lienzo.',
   planHandled: 'Este plan ya se ha gestionado', againSeveralLines: 'Varias líneas', againHidden: 'Caracteres invisibles',
 } satisfies typeof zh
 const fr = {
-  signIn: 'Se connecter',
   plan: 'Plan', task: 'Tâche planifiée', terminal: 'Ouvrir dans le terminal', again: 'Relancer', notYet: 'Cette version ne peut pas encore afficher ce contenu sur le canevas.',
   planHandled: 'Ce plan a déjà été traité', againSeveralLines: 'Plusieurs lignes', againHidden: 'Caractères invisibles',
 } satisfies typeof zh
 const de = {
-  signIn: 'Anmelden',
   plan: 'Plan', task: 'Geplante Aufgabe', terminal: 'Im Terminal öffnen', again: 'Erneut ausführen', notYet: 'Diese Version kann diesen Inhalt noch nicht auf der Leinwand anzeigen.',
   planHandled: 'Dieser Plan wurde bereits bearbeitet', againSeveralLines: 'Mehrere Zeilen', againHidden: 'Unsichtbare Zeichen',
 } satisfies typeof zh
 const ru = {
-  signIn: 'Войти',
   plan: 'План', task: 'Запланированная задача', terminal: 'Открыть в терминале', again: 'Повторить', notYet: 'Эта версия пока не может показать такое содержимое на холсте.',
   planHandled: 'Этот план уже обработан', againSeveralLines: 'Несколько строк', againHidden: 'Невидимые символы',
 } satisfies typeof zh
 const pt = {
-  signIn: 'Iniciar sessão',
   plan: 'Plano', task: 'Tarefa agendada', terminal: 'Abrir no terminal', again: 'Executar novamente', notYet: 'Esta versão ainda não pode mostrar este conteúdo na tela.',
   planHandled: 'Este plano já foi tratado', againSeveralLines: 'Várias linhas', againHidden: 'Caracteres invisíveis',
 } satisfies typeof zh
@@ -215,23 +206,6 @@ export function apply(ctx: Context): void {
         ]
       },
     }), 'open bridge: terminal actions')
-  })
-  ctx.inject(['slots', 'terminal', 'conversation'], (scope) => {
-    const offer = async (session: SessionId, prefill: string): Promise<void> => {
-      const from = originComponent(scope, session)
-      const result = await scope.terminal.open({ ...from === undefined ? {} : { from }, prefill })
-      if (result.status === 'rejected') scope.contextMenus.notify(result.message, false)
-    }
-    scope.effect(() => scope.slots.inject('conversation.chat.turn-error.actions', () => scope.slots.register({
-      name: 'conversation.chat.turn-error.actions', id: 'agent-sign-in', order: -1, locale,
-      inject: (sessionId: SessionId): SignInInjected => ({
-        hooks: {
-          entries: scope.agentSessions.sessions, agents: scope.agentSessions.agents, block: scope.conversation.blocks.storeFor(sessionId),
-        },
-        canOffer: line => scope.terminal.canPrefill(line),
-        offer: (session, line) => { void offer(session, line) },
-      }),
-    }, SignInAction)), 'open bridge: sign in')
   })
   ctx.effect(() => ctx.sidebarRight.registerOpenHandler({
     canOpen: kind => kind === 'browser'

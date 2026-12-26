@@ -4,7 +4,7 @@ import { appendFileSync } from 'node:fs'
 export const name = 'fixtureCatalogProbe'
 export const inject = ['oaAgentDirectory', 'oaHostSource']
 
-const settled = ({ availability, login }) => availability !== 'loading' && login !== 'checking'
+const settled = ({ availability }) => availability !== 'loading'
 /** Until its module is up an agent reads as not connected, which only the one without a module keeps. */
 const connected = agents => [...agents.values()].filter(({ availability }) => availability !== 'not-connected').length > 1
 

@@ -1,6 +1,6 @@
 /** Configured connections: only a key's name is in the configuration, and the key is read each time it is needed. */
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir, userInfo } from 'node:os'
 import { join, relative } from 'node:path'
 import { beforeEach, onTestFinished, test, vi } from 'vitest'
@@ -9,7 +9,6 @@ import type { SupplierId } from '@openatelier/agent-contracts/public'
 import type { KeyStore, PaseoAgent } from '@openatelier/agent-directory-paseo'
 import { configuration, type Written } from '../../agent-directory-paseo/tests/configured.ts'
 import { apply, Config } from '../src/index.ts'
-import { checkCommand } from '../src/command-check.ts'
 import { connectionsOf, type SupplierConfig } from '../src/suppliers.ts'
 
 const fast = { id: 'fast', label: 'Fast', strengths: [{ id: 'low', label: 'Low' }] }
@@ -81,19 +80,12 @@ test('the configuration starts with no connection, and takes any so that each is
 
 const noKeys: KeyStore = { resolve: () => Promise.resolve(undefined) }
 
-/** A directory with a command that answers as a launcher of Claude Code does.
- * @param answers What it prints for the version and for the account.
- */
-function launcher(answers: { version?: string; status?: string | ((root: string) => string) } = {}) {
+/** A directory with a command that starts Claude Code. Nothing here starts it. */
+function launcher() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'oa-launcher-')))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
-  const { version = '2.1.360 (Claude Code)', status = '{"loggedIn": true, "email": "someone@example.invalid"}' } = answers
   const command = join(root, "it's a launcher")
-  writeFileSync(command, `#!/bin/sh
-[ "$1 $2 $3" = "--org 7 cli" ] && [ -n "$USER" ] && [ "$CLAUDE_CONFIG_DIR" = '${root}/config' ] || exit 9
-shift 3
-case "$1" in --version) echo '${version}';; auth) echo 'Syncing {1}'; echo '${typeof status === 'string' ? status : status(root)}'; echo '{done}'; exit 1;; esac
-`)
+  writeFileSync(command, '#!/bin/sh\nexit 9\n')
   chmodSync(command, 0o755)
   const configDirectory = join(root, 'config')
   mkdirSync(configDirectory)
@@ -101,15 +93,14 @@ case "$1" in --version) echo '${version}';; auth) echo 'Syncing {1}'; echo '${ty
     id: 'work', label: 'Work', models: [{ id: 'opus', label: 'Opus' }],
     launch: { command, arguments: ['--org', '7', 'cli'], configDirectory },
   }
-  return { root, command, configDirectory, config, check: () => checkCommand('work', [command, '--org', '7', 'cli'], { USER: userInfo().username, CLAUDE_CONFIG_DIR: configDirectory }, configDirectory) }
+  return { root, command, configDirectory, config }
 }
 
-test('a connection with a command of its own brings the command, its directory and what it says of itself', async () => {
-  const { command, configDirectory, config, check } = launcher()
+test('a connection with a command of its own brings the command and its directory', async () => {
+  const { command, configDirectory, config } = launcher()
   const [supplier] = suppliersOf([config], noKeys)
   assert.deepEqual([supplier?.command, supplier?.places], [[command, '--org', '7', 'cli'], { CLAUDE_CONFIG_DIR: configDirectory }])
   assert.deepEqual(await supplier?.environment(), { USER: userInfo().username, CLAUDE_CONFIG_DIR: configDirectory })
-  assert.deepEqual(await check(), { version: '2.1.360' })
   assert.equal(await supplier?.refusalIn?.('/anywhere'), undefined)
   const refusal = async () => {
     const refused = await supplier?.refusalIn?.('/anywhere')
@@ -119,35 +110,6 @@ test('a connection with a command of its own brings the command, its directory a
   assert.match(await refusal(), /directory of this model provider is gone/u)
   chmodSync(command, 0o600)
   assert.match(await refusal(), /cannot be run/u)
-  assert.deepEqual(await check(), { problem: 'command-failed' })
-})
-
-// Each command is a new file, which macOS looks at before its first start.
-test('a command that is signed out, or never gets to Claude Code, is told apart', { timeout: 20_000 }, async () => {
-  const checked = (answers: Parameters<typeof launcher>[0]) => launcher(answers).check()
-  assert.deepEqual(await checked({ status: '{"loggedIn": false}' }), { version: '2.1.360', problem: 'signed-out' })
-  assert.deepEqual(await checked({ status: 'device key not found' }), { version: '2.1.360', problem: 'command-failed' })
-  assert.deepEqual(await checked({ version: 'launcher 1.0' }), { problem: 'command-failed' })
-  assert.deepEqual(await checked({ status: '{\n  "loggedIn": true,\n  "org": {"id": 7}\n}' }), { version: '2.1.360' })
-})
-
-test('a command that uses another directory than the configured one is told apart, and the log names neither', { timeout: 40_000 }, async () => {
-  const warned = vi.spyOn(process, 'emitWarning').mockImplementation(() => {})
-  onTestFinished(() => { warned.mockRestore() })
-  const using = async (directory: (root: string) => string) => {
-    const { root, check } = launcher({ status: place => JSON.stringify({ loggedIn: true, configDirectory: directory(place) }) })
-    symlinkSync(join(root, 'config'), join(root, 'link'))
-    return check()
-  }
-  assert.deepEqual(await using(root => join(root, 'link')), { version: '2.1.360' })
-  assert.equal(warned.mock.calls.length, 0)
-  const elsewhere = launcher({ status: JSON.stringify({ loggedIn: true, configDirectory: '/accounts/8' }) })
-  // It is asked again and again, and the log told once.
-  for (let time = 0; time < 2; time++) {
-    assert.deepEqual(await elsewhere.check(), { version: '2.1.360', problem: 'directory-mismatch' })
-  }
-  assert.equal(warned.mock.calls.length, 1)
-  assert.equal(warned.mock.calls[0]?.[0], 'Connection work is configured with another configuration directory than its command uses')
 })
 
 test('a command or directory that is not there, or a second way to connect, sets the connection aside and is named', () => {
@@ -279,6 +241,4 @@ test('what is said of Claude Code on this computer holds for every connection, a
   assert.deepEqual([agent.place?.command, agent.place?.places, await agent.place?.environment()], [
     command, { CLAUDE_CONFIG_DIR: configDirectory }, { HTTPS_PROXY: 'http://127.0.0.1:7890' },
   ])
-  assert.deepEqual(agent.signIn, { command, arguments: ['auth', 'login'], places: { CLAUDE_CONFIG_DIR: configDirectory } })
-  assert.equal(registered({}).signIn?.command, 'claude')
 })

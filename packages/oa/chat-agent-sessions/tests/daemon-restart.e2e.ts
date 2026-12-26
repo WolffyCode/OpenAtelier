@@ -9,13 +9,13 @@ const DAEMON_MS = 60_000
 
 type Lock = Record<string, unknown> & { pid: number; startedAt: string }
 
-/** A window with a new conversation, whose `claude` command only tells its version and that it is signed in. */
+/** A window with a new conversation, whose `claude` command only tells its version. */
 async function openWindow() {
   const window = await openCanvas('own', 'dark', [], ({ home, env }) => {
     const bin = join(home, 'bin')
     mkdirSync(bin)
     writeFileSync(join(bin, 'claude'), `#!/bin/sh
-case "$1" in --version) echo "2.1.353 (Claude Code)"; exit 0;; auth) echo '{"loggedIn": true}'; exit 0;; esac
+case "$1" in --version) echo "2.1.353 (Claude Code)"; exit 0;; esac
 exit 1
 `, { mode: 0o700 })
     env.PATH = [bin, env.PATH].join(delimiter)

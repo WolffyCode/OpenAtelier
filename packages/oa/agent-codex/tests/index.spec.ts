@@ -28,7 +28,6 @@ test('Codex is registered for as long as the module lives', () => {
   const transports = agent?.mcpTransports
   assert.deepEqual([agent?.opensMentionsInLastTextOnly, transports], [false, { stdio: true, http: true }])
   assert.deepEqual(agent?.pluginParts.filter(({ support }) => support !== 'unsupported'), [{ part: 'mcp-servers', support: 'converted' }])
-  assert.equal(agent?.loginOf('Codex\n  Version: 0.177.4'), 'unknown')
   dispose()
   assert.equal(unregister.mock.calls.length, 1)
 })

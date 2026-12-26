@@ -3,28 +3,21 @@ import { randomUUID } from 'node:crypto'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { AgentReport, Health, OfflineReason, ReportFrame } from '@openatelier/agent-contracts/host'
 import type {
-  Availability, CatalogQuery, Capability, Login, SupplierEntry, SupplierId, Unreachable,
+  Availability, CatalogQuery, Capability, SupplierEntry, SupplierId, Unreachable,
 } from '@openatelier/agent-contracts/public'
 import type { PaseoClient as Client, ProviderSnapshot } from './client.ts'
-import type { PaseoAccount } from './account.ts'
-import type { AccountLogin, PaseoAgent } from './agent.ts'
+import type { PaseoAgent } from './agent.ts'
 import { inspectInstallation, type Installation } from './discovery.ts'
 import { ProviderFailure } from './failure.ts'
-import { Guard, leases, Moment, type Offer, outlet, scoped, valueOf, withLease } from './leases.ts'
+import { Guard, leases, type Offer, offerFrom, outlet, scoped, valueOf, withLease } from './leases.ts'
 import { imageLimits } from './message.ts'
 import { defaultModeId, modeEntries } from './modes.ts'
 import { SnapshotWatch } from './snapshot-watch.ts'
-import { knownLogin, supplierEntries, supplierFindings, type SupplierFindings } from './suppliers.ts'
+import { supplierEntries, supplierFindings, type SupplierFindings } from './suppliers.ts'
 
-type CheckedLogin = AccountLogin | Extract<Login, 'checking' | 'not-applicable'>
-
-/** The daemon gives the agent's command five seconds. Whoever wants to start a Session does not wait much longer for an answer. */
-const longestLoginMs = 10_000
-
-/** What one check of the command found: its installation, then the account it reports. */
+/** What one check found: whether the command is installed, and what the user's files say of its connections. */
 export interface Check {
   readonly installation: Installation
-  readonly login: CheckedLogin
   /** What was found out about the connections. */
   readonly suppliers: ReadonlyMap<SupplierId, SupplierFindings>
   /** Definitions the command can start as. */
@@ -92,7 +85,7 @@ export function agentEntry(
   agent: PaseoAgent, query: CatalogQuery, snapshot: ProviderSnapshot | undefined, check: Check | undefined,
 ): AgentReport {
   const entry: AgentReport = {
-    hostId: query.hostId, id: agent.id, availability: 'disabled', login: 'not-applicable',
+    hostId: query.hostId, id: agent.id, availability: 'disabled',
     suppliers: [], modes: [], defaults: startingSupplier(agent, []), capabilities: [],
     // What it can be given does not hang on its command, so it is told also while that is missing or being looked for.
     inputs: {
@@ -104,28 +97,22 @@ export function agentEntry(
     return entry
   }
   if (!check) {
-    return { ...entry, availability: 'loading', login: 'checking' }
+    return { ...entry, availability: 'loading' }
   }
   const { installation } = check
-  const login = knownLogin(check.login, check.suppliers)
   if (installation.availability !== 'installed') {
     return { ...entry, availability: installation.availability }
   }
   const availability = states[snapshot.status]
   const modes = modeEntries(agent, snapshot.modes ?? [])
   const defaultMode = modes.find(mode => mode.id === defaultModeId(agent))
-  const suppliers = supplierEntries(agent, snapshot, login, check.suppliers)
-  // Offered once the account's check is done, so what it finds is told before the first message. It holds nothing back: without
-  // a sign-in the agent may still run, as on a key of its settings. A connection with its own key does not wait for the check.
-  const isSupplied = suppliers.some(({ official, problem }) => !official && problem !== 'key-missing')
-  const isUsable = availability === 'ready' && (login !== 'checking' || isSupplied)
+  const suppliers = supplierEntries(agent, snapshot, check.suppliers)
   // Creation needs a model to offer. Sending to an existing Session does not.
   const offered = usable(agent, suppliers.length > 0)
   return {
     ...entry,
     availability,
     ...(installation.version === undefined ? {} : { version: installation.version }),
-    login,
     suppliers,
     modes,
     defaults: {
@@ -134,7 +121,7 @@ export function agentEntry(
     },
     ...(check.personas.length > 0 ? { personas: check.personas } : {}),
     ...(check.settingsProblems.length > 0 ? { settingsProblems: check.settingsProblems } : {}),
-    capabilities: isUsable ? offered : [],
+    capabilities: availability === 'ready' ? offered : [],
   }
 }
 
@@ -147,7 +134,7 @@ const failures: Readonly<Partial<Record<OfflineReason, Unreachable>>> = {
 function unreachable(agent: PaseoAgent, query: CatalogQuery, health: Health): AgentReport {
   const reason = health.state === 'offline' ? failures[health.reason] : undefined
   return {
-    ...agentEntry(agent, query, undefined, undefined), availability: 'unreachable', login: 'unknown',
+    ...agentEntry(agent, query, undefined, undefined), availability: 'unreachable',
     ...(reason === undefined ? {} : { unreachable: reason }),
   }
 }
@@ -158,13 +145,11 @@ export class PaseoCatalog {
 
   /** @param runtime Shared private daemon.
    * @param agent The agent described.
-   * @param account The connection's account, shared with the Sessions.
    * @param report Host warning for a check that failed on a live connection.
    */
   constructor(
     private readonly runtime: Runtime<Client>,
     private readonly agent: PaseoAgent,
-    private readonly account: PaseoAccount,
     private readonly report: (error: unknown) => void,
   ) {
     // It lasts as long as the agent, whose registration made both.
@@ -215,13 +200,8 @@ export class PaseoCatalog {
     }
   }
 
-  /** Asks again who is signed in to the agent itself. Every view shows what it answers. */
-  recheck(): void {
-    this.account.recheck()
-  }
-
-  /** An explicit refresh is protected from its start until the daemon answers, even when nothing changed. The account
-   * and live views of the same directory then check again. A disabled source is not probed.
+  /** An explicit refresh is protected from its start until the daemon answers, even when nothing changed. The live
+   * views of the same directory then check again. A disabled source is not probed.
    * @param query Directory to refresh.
    * @param signal Caller cancellation.
    */
@@ -246,7 +226,6 @@ export class PaseoCatalog {
       } finally {
         this.runtime.recordProbe(key, generation, 'finish')
       }
-      this.account.forget(guard)
       for (const view of this.views) {
         const isSameView = view.query.hostId === query.hostId && view.query.cwd === query.cwd && view.generation === generation
         if (isSameView) {
@@ -256,8 +235,8 @@ export class PaseoCatalog {
     }, ({ outcome }) => { valueOf(outcome) })
   }
 
-  /** Offers are built where they are handed out (`outlet`), so a frame shows the connection, the snapshot and the
-   * account as they are then. The view itself checks it is still live each time it resumes, before it changes anything
+  /** Offers are built where they are handed out (`outlet`), so a frame shows the connection and the snapshot as they
+   * are then. The view itself checks it is still live each time it resumes, before it changes anything
    * shared, so a view resuming after its connection was replaced cannot make the newer connection check again.
    */
   private async *observe(lease: Lease<Client>, query: CatalogQuery, scope: AbortSignal): AsyncGenerator<Offer<AgentReport>> {
@@ -265,29 +244,20 @@ export class PaseoCatalog {
     const watch = new SnapshotWatch({ runtime: this.runtime, guard, provider: this.agent.provider, cwd: query.cwd, report: this.report })
     const view: View = { query, generation: lease.generation, watch, isOutdated: false }
     const wakes = watch.changes(scope)
-    // The account is shared by every directory on the connection, so a read for any of them updates this view.
-    const unwatch = this.account.watch(() => { watch.notify() })
     // A reader parked on a frame may never resume, so its view leaves the live set as soon as it leaves.
-    const leave = () => {
-      this.views.delete(view)
-      unwatch()
-    }
+    const leave = () => { this.views.delete(view) }
     this.views.add(view)
     scope.addEventListener('abort', leave, { once: true })
     let check: Check | undefined
     let checked = 0
-    let enablements = 0
     let published = ''
     // Awaits below can end the scope, so read the flag afresh instead of relying on narrowing.
     const ended = () => scope.aborted
     // A refresh, a disabled or re-enabled source or a lost connection makes a check late, before each step and after.
     const isCurrent = () => !ended() && watch.checks === checked && watch.current?.enabled === true
-    const offer = (isWanted: () => boolean): Offer<AgentReport> => () => {
-      const moment = Moment.of(guard)
-      if (!moment || !isWanted()) {
-        return undefined
-      }
-      const entry = agentEntry(this.agent, query, watch.current, this.shown(check, moment))
+    const offer = offerFrom<AgentReport>(guard, () => {
+      // A check that is owed since the last one takes the place of what that found.
+      const entry = agentEntry(this.agent, query, watch.current, watch.checks === checked ? check : undefined)
       // A wake may bring no visible change, such as a global probe or a repeated snapshot.
       const text = JSON.stringify(entry)
       if (text === published) {
@@ -295,7 +265,7 @@ export class PaseoCatalog {
       }
       published = text
       return entry
-    }
+    })
     try {
       await watch.open(scope)
       while (!ended()) {
@@ -309,24 +279,19 @@ export class PaseoCatalog {
           check = { ...check, suppliers: await supplierFindings(this.agent, query.cwd) }
           continue
         }
-        yield offer(() => true)
+        yield offer
         if (!isOwed) {
           await wakes.next()
           continue
         }
         checked = watch.checks
-        // A source enabled again may come back under another account, so the shared read starts over. Forgetting checks
-        // the view is still live, so a view resuming after its connection was replaced leaves the newer read alone.
-        if (watch.enablements !== enablements) {
-          enablements = watch.enablements
-          this.account.forget(guard)
+        // The reader may resume long after a frame, when nobody wants the check any more.
+        if (!isCurrent()) {
+          continue
         }
-        for await (const stage of this.check(guard, query, isCurrent)) {
-          if (!isCurrent()) {
-            break
-          }
-          check = stage
-          yield offer(isCurrent)
+        const found = await this.check(guard, query, isCurrent)
+        if (isCurrent()) {
+          check = found
         }
       }
     } catch (error) {
@@ -341,42 +306,12 @@ export class PaseoCatalog {
     }
   }
 
-  /** @param check The view's latest check.
-   * @param moment Where its frame is handed out.
-   * @returns The check, showing the latest answer of the account once there is one.
-   */
-  private shown(check: Check | undefined, moment: Moment): Check | undefined {
-    const isAccountShown = check?.installation.availability === 'installed' && check.login !== 'checking'
-    if (!isAccountShown) {
-      return check
-    }
-    return { ...check, login: this.account.shown(moment) ?? check.login }
-  }
-
   /** @param guard The check's request on its connection.
-   * @returns Who is signed in, or that it is not known: a later answer is shown all the same once it is there (`shown`).
-   */
-  private async loginInTime(guard: Guard<Client>): Promise<AccountLogin> {
-    const over = Promise.withResolvers<AccountLogin>()
-    const timer = setTimeout(() => { over.resolve('unknown') }, longestLoginMs)
-    try {
-      return await Promise.race([this.account.login(guard), over.promise])
-    } finally {
-      clearTimeout(timer)
-    }
-  }
-
-  /** Inspection comes first. The account is read only for an installed command. No command starts once the check is
-   * late, including when the reader resumes after a frame.
-   * @param guard The check's request on its connection.
    * @param query Directory checked for.
    * @param isCurrent Whether the check is still wanted.
-   * @yields The installation, then the account.
+   * @returns The installation, and what is known of the connections of an installed command.
    */
-  private async *check(guard: Guard<Client>, query: CatalogQuery, isCurrent: () => boolean): AsyncGenerator<Check> {
-    if (!isCurrent()) {
-      return
-    }
+  private async check(guard: Guard<Client>, query: CatalogQuery, isCurrent: () => boolean): Promise<Check> {
     const { lease } = guard
     let installation: Installation
     try {
@@ -389,16 +324,11 @@ export class PaseoCatalog {
       installation = { availability: 'error' }
     }
     if (installation.availability !== 'installed') {
-      yield { installation, login: 'not-applicable', suppliers: new Map(), personas: [], settingsProblems: [] }
-      return
+      return { installation, suppliers: new Map(), personas: [], settingsProblems: [] }
     }
-    const known = await supplierFindings(this.agent, query.cwd)
-    const settingsProblems = await this.agent.settingsProblems?.(query.cwd) ?? []
-    const personas = await this.agent.personasIn?.(query.cwd) ?? []
-    yield { installation, login: 'checking', suppliers: known, personas, settingsProblems }
-    if (!isCurrent()) {
-      return
+    return {
+      installation, suppliers: await supplierFindings(this.agent, query.cwd),
+      settingsProblems: await this.agent.settingsProblems?.(query.cwd) ?? [], personas: await this.agent.personasIn?.(query.cwd) ?? [],
     }
-    yield { installation, login: await this.loginInTime(guard), suppliers: known, personas, settingsProblems }
   }
 }

@@ -460,15 +460,6 @@ test('a lost connection during delivery is an unknown outcome, and a refusal by 
   assert.equal((await sessions.send(ref('agent-1'), prompt('two'), second, signal)).status, 'accepted')
 })
 
-test('an account without a sign-in, which may have a key all the same, holds nothing back', async () => {
-  const { sessions, state, calls } = setup()
-  state.agents = [agentSnapshot()]
-  state.diagnostic = 'signed-out'
-  assert.equal((await sessions.send(ref('agent-1'), prompt('hi'), messageId, signal)).status, 'accepted')
-  assert.ok((await sessions.create(reservation({ modeId: 'default' }), signal)).actions.includes('send'))
-  assert.deepEqual([calls.sendAgentMessage.mock.calls.length, calls.createAgent.mock.calls.length], [1, 1])
-})
-
 test('a first page or a later one that arrives after the connection was lost publishes nothing from it', async () => {
   for (const pending of ['ready', 'page'] as const) {
     const { sessions, state, calls, leases } = setup()

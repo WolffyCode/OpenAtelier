@@ -45,7 +45,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     const [entry] = await host.listAgents({ hostId, cwd: paths.work }, signal, agentId)
     assert.ok(entry, 'Codex is listed')
     assert.equal(entry.defaults.modeId, 'read-only')
-    assert.ok(entry.capabilities.includes('create'), `creation is offered: ${entry.availability} ${entry.login}`)
+    assert.ok(entry.capabilities.includes('create'), `creation is offered: ${entry.availability}`)
     // Auto-review is there only where Codex has it.
     const levels = entry.modes.filter(({ id }) => id !== 'auto-review').map(({ id, standing }) => [id, standing?.level])
     assert.deepEqual(levels, [['read-only', 'ask-always'], ['auto', 'ask-beyond-workspace'], ['full-access', 'never-ask']])

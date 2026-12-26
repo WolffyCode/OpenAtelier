@@ -136,7 +136,6 @@ export interface PaseoClient {
   inspectProviderInstallation(provider: string, options: { refresh: true }): Promise<
     Pick<Result<'inspectProviderInstallation'>, 'provider' | 'installation' | 'error'>
   >
-  getProviderDiagnostic(provider: string): Promise<{ readonly diagnostic: string }>
   observeEvents(events: ObservedEvent[], options: { signal: AbortSignal }): Observation
   subscribe(listener: Listener): () => void
   observeAgents(query: AgentsQuery & { signal: AbortSignal }): {

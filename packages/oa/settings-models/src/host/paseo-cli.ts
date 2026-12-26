@@ -1,15 +1,12 @@
 /** The providers of Claude Code and Codex, which their own plugins keep as `suppliers`, `official` and `defaultSupplier`. */
-import { userInfo } from 'node:os'
 import { type ConnectionVariable, type OwnAccountConfig, type PlaceConfig } from '@openatelier/agent-directory-paseo'
 import type { SupplierConfig } from '@openatelier/agent-claude'
-import { directoryVariable, keyVariables } from '@openatelier/agent-claude/settings-file'
-import { homeVariable } from '@openatelier/agent-codex/settings-file'
+import { keyVariables } from '@openatelier/agent-claude/settings-file'
 import { fieldsOfMore, isFields, moreOf, withoutSecrets } from '../more.ts'
 import { inOrder, isSecretName, lineOf, OWN_ACCOUNT, PROXY_VARIABLE, wordsOf } from '../rules.ts'
 import type { CliKind, CliPlace, ProviderInput, ProviderModel, ProviderSettings, ProviderVariable } from '../types.ts'
-import { type CliProviders, type Launch, newId, type ProviderList, sorted } from './cli.ts'
+import { type CliProviders, newId, type ProviderList, sorted } from './cli.ts'
 import type { Keys } from './keys.ts'
-import { expanded } from './launch-check.ts'
 import type { Row, RowConfig } from './rows.ts'
 
 /** A connection as it is written. Codex's have the same fields, without the ones only Claude Code knows. */
@@ -187,29 +184,6 @@ export class PaseoCliProviders implements CliProviders {
 
   async setDefault(id: string | undefined): Promise<void> {
     await this.row.write(({ defaultSupplier: _before, ...config }) => ({ ...config, ...id === undefined ? {} : { defaultSupplier: id } }))
-  }
-
-  async launchOf(id: string | undefined, input: ProviderInput): Promise<Launch> {
-    const config = this.row.read()
-    const { environment: shared = [] } = placeIn(config)
-    const known = suppliersIn(config).find(written => written.id === id)?.environment ?? []
-    const [command = '', ...rest] = wordsOf(input.command) ?? []
-    const directory = expanded(input.directory.trim())
-    const places = { [this.kind === 'claude' ? directoryVariable : homeVariable]: directory }
-    const typed = input.variables.map(({ name, value, isStored }): ConnectionVariable => (
-      isStored ? known.find(variable => variable.name === name) ?? { name } : { name, value }
-    ))
-    return {
-      line: [expanded(command), ...rest], directory, places,
-      environment: { USER: userInfo().username, ...await this.valuesOf([...shared, ...typed]), ...places },
-    }
-  }
-
-  private async valuesOf(variables: readonly ConnectionVariable[]): Promise<Record<string, string>> {
-    const pairs = await Promise.all(variables.map(async ({ name, value, credential }) => (
-      [name, credential === undefined ? value : await this.keys.read(credential)] as const
-    )))
-    return Object.fromEntries(pairs.filter((pair): pair is [string, string] => pair[1] !== undefined))
   }
 
   keyNameOf(id: string): string | undefined {

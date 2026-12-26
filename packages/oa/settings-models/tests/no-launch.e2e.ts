@@ -29,7 +29,7 @@ async function openWindow() {
       return join(bin, name)
     }
     // The CLI itself, on the user's own account, is looked at by the daemon.
-    const says = 'case "$1" in --version) echo "2.1.360 (Claude Code)"; exit 0;; auth) echo \'{"loggedIn": true}\'; exit 0;; esac'
+    const says = 'case "$1" in --version) echo "2.1.360 (Claude Code)"; exit 0;; esac'
     write('claude', says)
     write('codex', 'case "$1" in --version) echo "codex-cli 0.177.4"; exit 0;; esac')
     const launched = (name: string) => {
@@ -57,6 +57,8 @@ async function openWindow() {
   const nothingStarted = async () => {
     await settle()
     expect(started.others()).toEqual([])
+    // Nor is the CLI itself asked who is signed in to it.
+    expect(started.own()).not.toMatch(/auth|login/u)
   }
   return { ...window, started, settle, nothingStarted }
 }
@@ -117,11 +119,11 @@ it('starts no command of a provider for a new conversation, nor for the commands
   await nothingStarted()
 })
 
-it('starts the command of a provider when the user asks whether it starts, with all of its arguments', { timeout: 4 * DAEMON_MS }, async () => {
-  const { page, started, settle } = await openWindow()
-  await settle()
+it('starts no command of a provider when the user asks whether it is there', { timeout: 4 * DAEMON_MS }, async () => {
+  const { page, nothingStarted } = await openWindow()
   await openModels(page)
   await (await openProvider(page, 'claude-by-command')).locator('h4').click()
-  await panelOf(page).getByRole('button', { name: 'See if it starts' }).click()
-  await expect.poll(() => started.others().toSorted()).toEqual(['--account 7 --version', '--account 7 auth status'])
+  await panelOf(page).getByRole('button', { name: 'See if it is there' }).click()
+  await panelOf(page).getByText('The command and the folder are there').waitFor()
+  await nothingStarted()
 })

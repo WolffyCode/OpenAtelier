@@ -4,7 +4,7 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import { SettingsButton, SettingsChips, SettingsHeading, SettingsSpinner, SettingsTextButton } from '@openatelier/settings/client/parts'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { ADDED_WAYS } from '../rules.ts'
-import type { LaunchCheck, ProviderField, ProviderVariable, ProviderWay } from '../types.ts'
+import type { ProviderField, ProviderVariable, ProviderWay } from '../types.ts'
 import { ConfigFile } from './ConfigFile.tsx'
 import { Field, type FieldProps } from './Field.tsx'
 import { type ProviderForm, tooWideModels, withRow, withWay } from './form.ts'
@@ -140,43 +140,23 @@ function AddressFields({ form, model, t }: FormProps) {
   </>
 }
 
-type Launched = Exclude<LaunchCheck['kind'], 'refused'>
-const LAUNCH_TONES: Readonly<Record<Launched, 'good' | 'warn' | 'bad'>> = {
-  'runs': 'good', 'signed-out': 'warn', 'not-found': 'bad', 'elsewhere': 'bad', 'silent': 'bad',
-}
-const LAUNCH_ICONS = { good: 'lucide/check', warn: 'lucide/triangle-alert', bad: 'lucide/x' } as const
-const LAUNCH_WORDS = {
-  'runs': 'launch.runs', 'signed-out': 'launch.signedOut', 'not-found': 'launch.notFound', 'elsewhere': 'launch.elsewhere', 'silent': 'launch.silent',
-} as const
-
-interface LaunchProps extends FormProps {
-  readonly cli: ShownCli
-  readonly signIn: PartProps['signIn']
-}
-
-/** What the command said of itself. No message was sent. */
-function LaunchLine({ cli, form: { launch }, signIn, t }: Omit<LaunchProps, 'model'>) {
-  const command = typeof launch === 'object' && 'signIn' in launch ? launch.signIn : undefined
-  const goAndSignIn = useCallback((): void => { if (command !== undefined) signIn(command) }, [signIn, command])
-  if (launch === undefined) return null
+/** Whether the command and the folder are there. */
+function LaunchLine({ launch, t }: { readonly launch: NonNullable<ProviderForm['launch']>; readonly t: PartProps['t'] }) {
   if (launch === 'asking') return <p className={css.asked} role="status"><SettingsSpinner />{t('launch.asking')}</p>
-  const tone = LAUNCH_TONES[launch.kind]
-  const version = launch.kind === 'runs' ? launch.version : ''
-  return <p className={css.asked} data-tone={tone} role="status">
-    <Icon name={LAUNCH_ICONS[tone]} size={14} /><span>{t(LAUNCH_WORDS[launch.kind], { name: cli.settings.name, version, command: command ?? '' })}</span>
-    {command !== undefined && <SettingsTextButton onClick={goAndSignIn}>{t('mend.signIn')}</SettingsTextButton>}
+  const isFound = launch === 'found'
+  return <p className={css.asked} data-tone={isFound ? 'good' : 'bad'} role="status">
+    <Icon name={isFound ? 'lucide/check' : 'lucide/x'} size={14} /><span>{t(`launch.${launch}`)}</span>
   </p>
 }
 
-function CommandFields(props: LaunchProps) {
-  const { form, model, t } = props
+function CommandFields({ form, model, t }: FormProps) {
   const { kind, draft: { command, directory } } = form
   const check = useCallback((): void => { void model.checkLaunch() }, [model])
   const fillVariables = useCallback((variables: readonly ProviderVariable[]): void => { model.fill({ variables }) }, [model])
   return <>
     <DraftField model={model} field="command" isWide isCode label={t('command')} value={command} placeholder={COMMAND_EXAMPLES[kind]}
       over={<SettingsTextButton disabled={form.launch === 'asking'} onClick={check}>{t('launch.check')}</SettingsTextButton>}
-      under={form.launch === undefined ? <p>{t('command.about')}</p> : <LaunchLine {...props} />} error={errorOf(form, 'command', t)} />
+      under={form.launch === undefined ? <p>{t('command.about')}</p> : <LaunchLine launch={form.launch} t={t} />} error={errorOf(form, 'command', t)} />
     <DraftField model={model} field="directory" isWide isCode label={t('directory')} value={directory} placeholder={DIRECTORY_EXAMPLES[kind]}
       help={t('directory.about')} error={errorOf(form, 'directory', t)} />
     <Variables isOptional variables={form.draft.variables} issues={form.issues} t={t} onChange={fillVariables} />
@@ -194,7 +174,7 @@ function Ways({ cli, form, model, t }: FormProps & { readonly cli: ShownCli }) {
   </div>
 }
 
-function Fields({ cli, form, model, t, signIn }: LaunchProps) {
+function Fields({ cli, form, model, t }: FormProps & { readonly cli: ShownCli }) {
   const { way, name, note } = form.draft
   const addModel = useCallback((): void => { model.fill({ rows: withRow(form) }) }, [model, form])
   const list = useCallback((): void => { void model.listModels() }, [model])
@@ -210,7 +190,7 @@ function Fields({ cli, form, model, t, signIn }: LaunchProps) {
         <DraftField model={model} field="note" label={t('note')} note={t('optional')} value={note} placeholder={t('note.about')} error={undefined} />
       </>}
       {way === 'address' && <AddressFields form={form} model={model} t={t} />}
-      {way === 'command' && <CommandFields cli={cli} form={form} model={model} t={t} signIn={signIn} />}
+      {way === 'command' && <CommandFields form={form} model={model} t={t} />}
     </div>}
     {form.kind === 'codex' && way === 'address' && <p className={css.below}>{t('address.responses')}</p>}
     <SettingsHeading title={t('models')} note={t(isOwn ? 'models.about.own' : 'models.about')} isNoteUnder>
@@ -234,7 +214,7 @@ function Fields({ cli, form, model, t, signIn }: LaunchProps) {
  * @returns the page.
  */
 export function ProviderPage(
-  { useView, model, t, signIn, cliId, providerId }: PageProps & { readonly cliId: string; readonly providerId: string | undefined },
+  { useView, model, t, cliId, providerId }: PageProps & { readonly cliId: string; readonly providerId: string | undefined },
 ) {
   const view = useView(state => state)
   const cli = view.clis?.find(({ settings }) => settings.id === cliId)
@@ -244,7 +224,7 @@ export function ProviderPage(
   const { form } = view
   const isMine = form?.cliId === cliId && form.providerId === providerId
   return <>
-    <Framed view={view} t={t}>{cli !== undefined && isMine && <Fields cli={cli} form={form} model={model} t={t} signIn={signIn} />}</Framed>
+    <Framed view={view} t={t}>{cli !== undefined && isMine && <Fields cli={cli} form={form} model={model} t={t} />}</Framed>
     <Questions view={view} model={model} t={t} />
   </>
 }

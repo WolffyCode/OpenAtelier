@@ -11,8 +11,8 @@ import type {} from '@openatelier/agent-directory'
 import type { HostId } from '@openatelier/agent-contracts/public'
 import { CliRegistry } from './host/registry.ts'
 import type {
-  AddressCheck, CliPlace, EndpointInput, LaunchCheck, ModelListing, ModelsSettings,
-  ProviderInput, RemovalEffects, SaveResult,
+  AddressCheck, CliPlace, EndpointInput, ModelListing, ModelsSettings,
+  ProviderInput, ProviderIssue, RemovalEffects, SaveResult,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -150,15 +150,15 @@ export default class ModelsService extends TypertRemoteService {
   }
 
   /**
-   * Start the command of a provider as it is filled in, to ask it for its version and who is signed in. No message is sent.
+   * Look for the command and the folder of a provider as they are filled in. Nothing is started.
    * @param hostId - the Host.
    * @param cliId - its CLI.
-   * @param providerId - the provider, whose stored variables are used; null for a new one.
+   * @param providerId - the provider; null for a new one.
    * @param input - as the user has it now.
-   * @returns what it says.
+   * @returns what has to be put right.
    */
   @Remote
-  checkLaunch(hostId: HostId, cliId: string, providerId: string | null, input: ProviderInput): Promise<LaunchCheck> {
+  checkLaunch(hostId: HostId, cliId: string, providerId: string | null, input: ProviderInput): Promise<readonly ProviderIssue[]> {
     return this.of(hostId).checkLaunch(cliId, providerId ?? undefined, input)
   }
 

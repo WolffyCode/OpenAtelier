@@ -7,7 +7,6 @@ import type { AgentEntry, SessionEntry, SessionState } from '@openatelier/agent-
 import type { Delivery } from '../directory/deliveries.ts'
 import type { AgentChoice } from '../service.ts'
 import { keyOf } from '../errors.ts'
-import { isSignedOut } from '../directory/signed-out.ts'
 import { canGoOnFrom, sessionOf, type DraftOrigins } from '../directory/origins.ts'
 import css from './AgentDock.module.css'
 
@@ -17,8 +16,6 @@ export interface AgentDockInjected {
     readonly deliveries: HostObservable<ReadonlyMap<SessionId, Delivery>>
     readonly states: HostObservable<ReadonlyMap<SessionId, SessionState>>
     readonly agents: HostObservable<readonly AgentEntry[]>
-    /** Changes with what `seenFrom` tells. */
-    readonly signIns: HostObservable<unknown>
     /** Which agent the conversation is with, started or not. */
     readonly entries: HostObservable<ReadonlyMap<SessionId, SessionEntry>>
     readonly choices: HostObservable<ReadonlyMap<SessionId, AgentChoice>>
@@ -26,8 +23,6 @@ export interface AgentDockInjected {
     readonly origins: HostObservable<DraftOrigins>
   }
   readonly sessionId: SessionId
-  /** An agent as it is where the conversation works. */
-  readonly seenFrom: (session: SessionId, agent: AgentEntry) => AgentEntry
   /** Start afresh instead of going on from the earlier conversation. */
   readonly leaveOrigin: () => void
   /** The user read that the earlier conversation was not taken along. */
@@ -70,7 +65,7 @@ function describeProblems(agent: AgentEntry | undefined): string {
  * @returns the strip, or nothing.
  */
 export function AgentDock({
-  input, sessionId, useDeliveries, useStates, useAgents, useEntries, useChoices, useOrigins, useSignIns, seenFrom, leaveOrigin, seeOrigin,
+  input, sessionId, useDeliveries, useStates, useAgents, useEntries, useChoices, useOrigins, leaveOrigin, seeOrigin,
   refreshComposer, putBack, resend, sendWaiting, stopTurn, t,
 }: AgentDockProps) {
   const { unsettled, lost, arrived, isWithoutOrigin } = useDeliveries(deliveries => deliveries.get(sessionId)) ?? {}
@@ -96,10 +91,6 @@ export function AgentDock({
   const choice = useChoices(choices => choices.get(sessionId))
   const chosen = choice?.agentId
   const problems = useAgents(agents => describeProblems(agents.find(agent => agent.id === (startedWith ?? chosen))))
-  // One that started says it in the composer's place.
-  const draftAgent = useAgents(agents => startedWith === undefined ? agents.find(agent => agent.id === chosen) : undefined)
-  const signedOut = useSignIns(() => draftAgent !== undefined && isSignedOut(seenFrom(sessionId, draftAgent), choice?.supplierId))
-  const signedOutProblem = `signed-out ${String(chosen)} ${String(choice?.supplierId)}`
   const origin = useOrigins(origins => origins.get(sessionId))
   const source = useEntries(entries => origin === undefined ? undefined : entries.get(sessionOf(origin.ref)))
   const taker = useAgents(agents => agents.find(agent => agent.id === chosen))
@@ -123,7 +114,6 @@ export function AgentDock({
   const stop = useCallback(() => { run(stopTurn) }, [run, stopTurn])
   const seeTurn = useCallback(() => { setSeen(see(turnInUse)) }, [turnInUse])
   const seeGoal = useCallback(() => { setSeen(see(goalPause)) }, [goalPause])
-  const seeSignedOut = useCallback(() => { setSeen(see(signedOutProblem)) }, [signedOutProblem])
   const seeUnusable = useCallback(() => { setSeen(see(unusable)) }, [unusable])
   const seeSecret = useCallback(() => { setSeen(see(withoutSecret)) }, [withoutSecret])
 
@@ -158,10 +148,6 @@ export function AgentDock({
   }
   const whyHeld = queueProblem === undefined ? undefined : t(keyOf(queueProblem))
   if (isHeld) return <Strip text={t(whyHeld === undefined ? 'queue.held' : 'queue.refused')} {...whyHeld === undefined ? {} : { detail: whyHeld }} action={t('queue.sendNow')} isBusy={isBusy} onAct={goOn} />
-  // A key may do as well, so the user can put it away.
-  if (signedOut && !seenProblems.has(signedOutProblem)) {
-    return <Strip text={t('error.login')} detail={t('account.maybeKey')} action={t('settings.seen')} onAct={seeSignedOut} isWhole />
-  }
   if (problems !== '' && !seenProblems.has(problems)) {
     return <Strip text={t('settings.problem')} detail={problems} action={t('settings.seen')} isBusy={false} onAct={seeProblems} />
   }
@@ -186,13 +172,11 @@ interface StripProps {
   readonly onAct?: () => void
   /** There is nothing to put right: it only says what will happen or did, all of it. */
   readonly isRemark?: boolean
-  /** The detail is an explanation to read in full. */
-  readonly isWhole?: boolean
 }
 
-function Strip({ text, detail, action, hint, isBusy, onAct, isRemark = false, isWhole = isRemark }: StripProps) {
+function Strip({ text, detail, action, hint, isBusy, onAct, isRemark = false }: StripProps) {
   return (
-    <div className={css.strip} role="status" data-agent-dock="" data-remark={isRemark} data-whole={isWhole}>
+    <div className={css.strip} role="status" data-agent-dock="" data-remark={isRemark}>
       <StateDot state={isRemark ? 'idle' : 'warning'} />
       <div className={css.words}>
         <div>{text}</div>

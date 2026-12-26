@@ -17,7 +17,6 @@
     { "path": "../../client/ui-workspace/tsconfig.client.json" },
     { "path": "../ui-brand" },
     { "path": "../chat-composer-model" },
-    { "path": "../component-terminal" },
     { "path": "../settings-models/tsconfig.client.json" },
     { "path": "../chat-agent-sessions" },
     {

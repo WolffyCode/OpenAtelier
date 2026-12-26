@@ -10,6 +10,4 @@ export interface PartProps {
   readonly view: ModelsView
   readonly model: ModelsModel
   readonly t: Words
-  /** Open a terminal with a sign-in line at its prompt, for the user to submit. */
-  readonly signIn: (line: string) => void
 }

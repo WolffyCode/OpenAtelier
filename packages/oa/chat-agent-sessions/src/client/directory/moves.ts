@@ -15,8 +15,6 @@ export interface MoveFacts {
   entryOf(session: SessionId): SessionEntry | undefined
   /** What holds now for each open conversation. */
   states(): ReadonlyMap<SessionId, SessionState>
-  /** Whether it is certain that nobody is signed in there. */
-  isSignedOut(session: SessionId, to: MoveTarget): boolean
 }
 
 /** A choice made here. The waiting ones are the Host's. */
@@ -47,16 +45,12 @@ export class PlannedMoves {
   /**
    * A message is about to leave.
    * @param session - its conversation.
-   * @returns where it takes the conversation, `failed` when it cannot, which is told, and undefined when it stays.
+   * @returns where it takes the conversation, and undefined when it stays.
    */
-  leave(session: SessionId): Destination | 'failed' | undefined {
+  leave(session: SessionId): Destination | undefined {
     const move = this.planned.get(session)
     if (move?.phase !== 'chosen' || move.to.modeId === undefined) return undefined
     const to: Destination = { ...move.to, modeId: move.to.modeId }
-    if (this.facts.isSignedOut(session, to)) {
-      this.fail(session, to)
-      return 'failed'
-    }
     this.set(session, { to, phase: 'leaving' })
     return to
   }
@@ -78,8 +72,7 @@ export class PlannedMoves {
    * @param reason - why not, in the user's words.
    */
   fail(session: SessionId, to: MoveTarget, reason?: string): void {
-    const isSignedOut = this.facts.isSignedOut(session, to)
-    this.set(session, { to, phase: 'failed', ...isSignedOut ? { isSignedOut } : {}, ...reason === undefined ? {} : { reason } })
+    this.set(session, { to, phase: 'failed', ...reason === undefined ? {} : { reason } })
   }
 
   /** The message that is to take a conversation somewhere once its turn is over. */
@@ -96,8 +89,6 @@ export class PlannedMoves {
       const entry = this.facts.entryOf(session)
       const hasLeft = move.phase === 'leaving' && this.waitingIn(session) !== undefined
       if (entry === undefined || isThere(entry, move.to) || hasLeft) this.planned.delete(session)
-      // Signed in since: the user sends it when they want to.
-      else if (move.isSignedOut === true && !this.facts.isSignedOut(session, move.to)) this.planned.set(session, { to: move.to, phase: 'chosen' })
     }
     const next = new Map<SessionId, PlannedMove>(this.planned)
     for (const [session, { queueProblem, queueHeld }] of this.facts.states()) {
@@ -108,8 +99,7 @@ export class PlannedMoves {
       let phase: PlannedMove['phase'] = queueHeld === true ? 'chosen' : 'waiting'
       if (isSending) phase = 'leaving'
       if (queueProblem !== undefined) phase = 'failed'
-      const isSignedOut = queueProblem !== undefined && this.facts.isSignedOut(session, to)
-      next.set(session, { to, waiting: messageId, phase, ...isSignedOut ? { isSignedOut } : {} })
+      next.set(session, { to, waiting: messageId, phase })
     }
     if (JSON.stringify([...next]) !== JSON.stringify([...this.current.getSnapshot()])) this.current.set(next)
   }
