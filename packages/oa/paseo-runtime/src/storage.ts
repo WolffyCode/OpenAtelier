@@ -273,8 +273,16 @@ export class ChannelFiles {
     write(this.record, { identity: this.identity, owner })
   }
 
-  private policy(listen: string, stores: Readonly<Record<string, StoreSettings>>) {
-    return privateConfig(listen, pluginDirectory(this.home), this.providers, stores)
+  private policy(listen: string, stores: Readonly<Record<string, StoreSettings>>, saved: unknown) {
+    const config = privateConfig(listen, pluginDirectory(this.home), this.providers, stores)
+    // Profiles are edited through Paseo's configuration API. All other daemon settings belong to this installation.
+    if (!isObject(saved) || !isObject(saved.daemon) || !('agentProfiles' in saved.daemon)) return config
+    const { agentProfiles } = saved.daemon
+    if (!Array.isArray(agentProfiles) || !agentProfiles.every(profile =>
+      isObject(profile) && typeof profile.id === 'string' && typeof profile.name === 'string' && typeof profile.provider === 'string')) {
+      throw new UnusableDaemon('Invalid agent profiles')
+    }
+    return { ...config, daemon: { ...config.daemon, agentProfiles } }
   }
 
   /** Take the home before anything is put in it: with something in it and no record of whose it is, no daemon is started there.
@@ -290,7 +298,7 @@ export class ChannelFiles {
   configure(listen: string): void {
     this.claim()
     installPlugin(this.home)
-    write(this.config, this.policy(listen, this.stores({})))
+    write(this.config, this.policy(listen, this.stores({}), read(this.config)))
   }
 
   /** @param listen Listener reported by the owned lock.
@@ -301,7 +309,8 @@ export class ChannelFiles {
     const told = this.told()
     const stores = Object.fromEntries(Object.entries(this.stores(told)).filter(([id]) => told[id] !== undefined)
       .map(([id]) => [id, told[id] as StoreSettings]))
-    if (!isDeepStrictEqual(read(this.config), this.policy(listen, stores))) {
+    const saved = read(this.config)
+    if (!isDeepStrictEqual(saved, this.policy(listen, stores, saved))) {
       throw new UnusableDaemon('Private daemon policy changed')
     }
     if (!isPluginIntact(this.home)) {
