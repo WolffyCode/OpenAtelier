@@ -40,11 +40,11 @@ function setup(more: Partial<Facts> = {}) {
   return { view, facts, plan, configure, changeWaiting, update: () => { publish() } }
 }
 
-it('notes another CLI at once with the mode of the same name, and changes nothing yet', () => {
+it('notes another CLI at once with its first listed mode, and changes nothing yet', () => {
   const { view, plan, configure } = setup()
   view.toggle('cli')
   view.pick('cli', 'codex')
-  expect(plan).toHaveBeenLastCalledWith({ cliId: 'codex', supplierId: 'own', modelId: 'm1', modeId: 'all' })
+  expect(plan).toHaveBeenLastCalledWith({ cliId: 'codex', supplierId: 'own', modelId: 'm1', modeId: 'careful' })
   const { picker, chosen, handover, current: now } = view.getSnapshot()
   expect(picker).toMatchObject({ applies: 'handover', handover: { name: 'codex', isOfficial: false } })
   expect([chosen?.cli.id, now?.cliId, handover?.phase]).toEqual(['codex', 'claude', 'chosen'])
@@ -60,13 +60,13 @@ it('keeps the mode chosen for whoever goes on, and says when it starts stricter'
   const { view, plan, facts, update } = setup({ clis: [claude, cli('codex', codex.suppliers, [mode('careful', 'ask-always'), mode('some', 'reviewed')])] })
   view.toggle('cli')
   view.pick('cli', 'codex')
-  expect(view.getSnapshot().handover?.stricterMode).toBe('some')
-  view.selectMode('careful')
+  expect(view.getSnapshot().handover?.stricterMode).toBe('careful')
+  view.selectMode('some')
   view.pick('model', 'm2')
-  expect(plan).toHaveBeenLastCalledWith({ cliId: 'codex', supplierId: 'own', modelId: 'm2', modeId: 'careful' })
+  expect(plan).toHaveBeenLastCalledWith({ cliId: 'codex', supplierId: 'own', modelId: 'm2', modeId: 'some' })
   facts.tasks = 2
   update()
-  expect(view.getSnapshot().handover).toMatchObject({ tasks: 2, stricterMode: 'careful' })
+  expect(view.getSnapshot().handover).toMatchObject({ tasks: 2, stricterMode: 'some' })
 })
 
 it('hands over to a connection that keeps its conversations elsewhere, and changes to any other at once', async () => {

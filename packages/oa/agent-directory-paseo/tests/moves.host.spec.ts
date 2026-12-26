@@ -56,7 +56,7 @@ const signal = AbortSignal.timeout(5 * 60_000)
 
 const onClaude: Destination = { agentId: claudeCodeId, supplierId: supplier('official'), modelId: 'claude-haiku-5-5', modeId: 'default' }
 const onOtherClaude: Destination = { ...onClaude, supplierId: supplier('work'), modelId: 'work-model' }
-const onCodex: Destination = { agentId: codexId, supplierId: supplier('official'), modelId: 'gpt-5.5', strengthId: 'low', modeId: 'read-only' }
+const onCodex: Destination = { agentId: codexId, supplierId: supplier('official'), modelId: 'gpt-5.5', strengthId: 'low', modeId: 'auto' }
 const onRelay: Destination = { ...onCodex, supplierId: supplier('relay'), modelId: 'relay-model', modeId: 'auto' }
 const onKeyless: Destination = { ...onRelay, supplierId: supplier('keyless') }
 
@@ -180,12 +180,12 @@ test.concurrent('a conversation goes from Claude to Codex and back as the same o
       return [agentId, on, model, mode]
     }
     assert.deepEqual(await seat(), [codexId, 'relay', 'relay-model', 'auto'])
-    // 2. Another connection of Claude, in a directory of its own, then Codex's own account, only reading.
+    // 2. Another connection of Claude, in a directory of its own, then Codex's own account, with workspace writes.
     await chat.answered('third words', 'ok', onOtherClaude)
     assert.ok(lastMessage().text.includes('SAY two'), 'Claude was given the conversation')
     await chat.answered('SAY four', 'four', onCodex)
-    assert.deepEqual(await seat(), [codexId, 'official', 'gpt-5.5', 'read-only'])
-    assert.equal(lastMessage().sandbox, 'readOnly')
+    assert.deepEqual(await seat(), [codexId, 'official', 'gpt-5.5', 'auto'])
+    assert.equal(lastMessage().sandbox, 'workspaceWrite')
     const path = [
       [claudeCodeId, 'official', codexId, 'relay'], [codexId, 'relay', claudeCodeId, 'work'], [claudeCodeId, 'work', codexId, 'official'],
     ]

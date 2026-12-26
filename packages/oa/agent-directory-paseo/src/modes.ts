@@ -1,10 +1,7 @@
-/**
- * The modes of an agent: what the daemon lists, with the level each has here, and the start of a Session in a mode the
- * daemon does not take for a new one.
- */
+/** Provider modes and the pending mode of an imported session. */
 import type { ModeEntry, ModeLevel } from '@openatelier/agent-contracts/public'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
-import type { AgentMode, PaseoAgent } from './agent.ts'
+import type { PaseoAgent } from './agent.ts'
 import type { AgentSnapshot } from './client.ts'
 
 type DaemonMode = AgentSnapshot['availableModes'][number]
@@ -17,25 +14,16 @@ const startingModeKey = 'oa.startingMode'
 
 /** @param agent The agent described.
  * @param listed What the daemon lists for it, empty while it lists nothing.
- * @returns Its modes, in the order of their levels, then those nothing is known of. The one it plans in is a switch instead
- * (`planningSwitch`).
+ * @returns The daemon's modes in order. Planning has a separate switch.
  */
 export function modeEntries(agent: PaseoAgent, listed: readonly DaemonMode[]): ModeEntry[] {
-  if (listed.length === 0) {
-    return []
-  }
-  const known = agent.modes.flatMap(({ id, level, practice, createdIn }): ModeEntry[] => {
-    const mode = listed.find(candidate => candidate.id === id)
-    // One the daemon never lists is there as long as the one it is created in.
-    const isThere = mode !== undefined || listed.some(candidate => candidate.id === createdIn)
-    const isUnattended = !attended.includes(level) || mode?.isUnattended === true
-    return isThere ? [{
-      id, label: mode?.label ?? id, description: mode?.description ?? '', standing: { level, practice }, unattended: isUnattended,
-    }] : []
+  return listed.flatMap(({ id, label, description = '', isUnattended }): ModeEntry[] => {
+    if (id === agent.planningModeId) return []
+    const known = agent.modes.find(mode => mode.id === id)
+    if (!known) return [{ id, label, description, unattended: true }]
+    const { level, practice } = known
+    return [{ id, label, description, standing: { level, practice }, unattended: !attended.includes(level) || isUnattended === true }]
   })
-  const isUnknown = ({ id }: DaemonMode) => id !== agent.planningModeId && !agent.modes.some(mode => mode.id === id)
-  const others = listed.filter(isUnknown).map(({ id, label, description = '' }): ModeEntry => ({ id, label, description, unattended: true }))
-  return [...known, ...others]
 }
 
 /** @param agent The agent asked for.
@@ -66,14 +54,9 @@ export function isStricter(agent: PaseoAgent, modeId: string, otherId: string | 
   return placeOf(modeId) < placeOf(otherId)
 }
 
-/** @param agent The agent asked for.
- * @param modeId An offered mode.
- * @returns The mode the daemon creates the Session in, and the metadata that keeps it from being offered until it is in
- * its own.
- */
-export function creationMode(agent: PaseoAgent, modeId: string): { readonly modeId: string; readonly metadata: Record<string, JsonValue> } {
-  const createdIn = agent.modes.find((mode: AgentMode) => mode.id === modeId)?.createdIn
-  return createdIn === undefined ? { modeId, metadata: {} } : { modeId: createdIn, metadata: startingIn(modeId) }
+/** @returns The selected mode for the first launch. */
+export function creationMode(_: PaseoAgent, modeId: string): { readonly modeId: string; readonly metadata: Record<string, JsonValue> } {
+  return { modeId, metadata: {} }
 }
 
 /** @param modeId Mode a Session is to be set to before it is offered.
