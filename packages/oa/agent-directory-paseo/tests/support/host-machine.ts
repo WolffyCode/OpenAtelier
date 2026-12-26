@@ -76,7 +76,7 @@ export async function machine(cloud = '', version = '0.177.4') {
   const controlUrl = pathToFileURL(requireServer.resolve('@getpaseo/server/daemon-control')).href
   const control = (await import(controlUrl)) as Control
   const { createHostClient } = (await import(pathToFileURL(requireServer.resolve('@getpaseo/client/node')).href)) as {
-    createHostClient: () => Connection & PaseoClient
+    createHostClient: () => Connection & PaseoClient & Pick<ReturnType<typeof import('@getpaseo/client/node').createHostClient>, 'uploadFile'>
   }
   const warnings: string[] = []
   const report = (error: unknown) => { warnings.push(String(error)) }
@@ -127,7 +127,7 @@ export async function machine(cloud = '', version = '0.177.4') {
       await runtime.freeze(AbortSignal.timeout(replyMs))
       await runtime.stop('dispose', performance.now() + replyMs, AbortSignal.timeout(replyMs))
     }
-    return { host, stop }
+    return { host, stop, runtime }
   }
   /** Transcripts a home has, by the directory they are in. */
   const transcripts = (home: string, directory: string) => {
