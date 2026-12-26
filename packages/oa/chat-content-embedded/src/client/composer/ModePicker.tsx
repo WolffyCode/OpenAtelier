@@ -8,7 +8,10 @@ import { lockReasonOf, useWords } from './locales.ts'
 import css from './Mode.module.css'
 import shared from './Composer.module.css'
 
-function Confirm({ mode, finish }: { mode: Mode; finish: (ok: boolean) => void }) {
+/** @param props Permission level that needs acknowledgement.
+ * @returns The confirmation for a mode or a whole preset.
+ */
+export function ConfirmMode({ mode, finish }: { mode: Pick<Mode, 'label' | 'detail'>; finish: (ok: boolean) => void }) {
   const t = useWords()
   const ref = useRef<HTMLDialogElement>(null)
   const accept = useRef<HTMLButtonElement>(null)
@@ -98,6 +101,6 @@ export function ModePicker({ snapshot, model }: { snapshot: Snapshot; model: Com
       <span>{current.label}</span><Icon name="lucide/chevron-down" size={12} />
     </button>
     {open && <ModeMenu modes={snapshot.modes} choose={choose} />}
-    {pending && <Confirm mode={pending} finish={finish} />}
+    {pending && <ConfirmMode mode={pending} finish={finish} />}
   </div>
 }

@@ -91,3 +91,20 @@
   .segment .name, .segment > svg { display: none; }
   .segment { width: 30px; justify-content: center; }
 }
+
+.profileTop, .profileRow { display: flex; align-items: center; gap: 10px; padding: 4px 12px; }
+.profileTop { padding-block: 10px; }
+.profileTop strong { flex: 1; }
+.profileTop button, .profileRow button { border: none; background: none; color: var(--v-fg-muted); cursor: pointer; font: inherit; padding: 4px; }
+.profileRow button:first-child { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; color: var(--dsw-alias-label-primary); }
+.profileRow small { display: block; color: var(--v-fg-muted); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; }
+.profileRow small[data-invalid=true] { color: var(--v-warning); white-space: normal; }
+@media (hover: hover) {
+  .profileRow:hover { background: var(--v-hover); }
+}
+.profileRow span[data-profile-color=blue] { color: var(--oa-focus-ring); }
+.profileRow span[data-profile-color=green] { color: var(--dsw-code-green); }
+.profileRow span[data-profile-color=amber] { color: var(--dsw-code-yellow); }
+.profileRow span[data-profile-color=red] { color: var(--oa-danger-soft-fg); }
+.profileRow span[data-profile-color=purple] { color: var(--dsw-code-purple); }
+.profileRow span[data-profile-color=gray] { color: var(--dsw-alias-label-secondary); }

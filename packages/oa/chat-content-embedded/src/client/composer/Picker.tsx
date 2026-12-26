@@ -4,6 +4,7 @@ import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { CliMark, Icon } from '@openatelier/ui-brand/client/icons'
 import type { Column, ComposerModel, Picker, Row, Snapshot } from '@openatelier/chat-composer-model'
 import { Switches } from './Switches.tsx'
+import { ProfileMenu } from './ProfileMenu.tsx'
 import { Links } from './Links.tsx'
 import { usePopup } from './popup.ts'
 import { lockReasonOf, tellOfTaker, useWords } from './locales.ts'
@@ -45,7 +46,9 @@ function Effect({ picker }: { picker: Picker }) {
   return <footer className={css.footer}>{tellOfTaker('handover.picked', handover, t)}</footer>
 }
 
-function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more: () => void }) {
+type MenuProps = Inputs & { picker: Picker; more: () => void; profiles: boolean; show: () => void }
+
+function Menu({ model, picker, snapshot, more, profiles, show }: MenuProps) {
   const t = useWords()
   const panel = useRef<HTMLDivElement>(null)
   const manage = useCallback(() => { model.manage() }, [model])
@@ -84,51 +87,56 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
     observer.observe(anchor)
     if (!menu.contains(menu.ownerDocument.activeElement)) menu.focus({ preventScroll: true })
     return () => { observer.disconnect() }
-  }, [picker.applies])
+  }, [picker.applies, profiles])
   return <MenuSurface role="menu" tabIndex={-1} ref={panel} className={[shared.popover, css.panel].join(' ')}>
-    <div className={css.grid}>
-      {columns.map(column => <div key={column} data-column={column}>
-        <div className={css.title}>{t(column)}</div>
-        <div className={css.choices} data-choices="">
-          <div className={css.list} data-list={column}>
-            {picker.rows[column].map((row, index) => {
-              const { name, detail } = namesOf(row, t)
-              const trouble = row.trouble === undefined ? undefined : t(`trouble.${row.trouble}`)
-              const refresh = row.notConnected ? t('checkConnection') : row.problem
-              const held = row.contextWindow === undefined ? name : `${name} · ${t('contextWindow')} ${String(row.contextWindow)}`
-              const retry = row.isDisabled && snapshot.canRefresh && !!row.problem
-              return <div key={row.id} className={css.item}>
-                <button type="button" role="menuitemradio" tabIndex={-1}
-                  className={css.row} data-retry={retry} data-trouble={trouble === undefined ? undefined : ''}
-                  aria-current={row.isSelected} aria-checked={row.isSelected} disabled={row.isDisabled}
-                  title={trouble ?? row.problem ?? detail ?? held} onMouseDown={(event) => { event.preventDefault() }}
-                  onClick={() => { model.pick(column, row.id) }}>
-                  {column === 'cli' && <CliMark cliId={row.icon} size={markPx} />}
-                  <span className={css.name}>{name}{trouble !== undefined && <small className={css.trouble}>{trouble}</small>}</span>
-                  {row.isDefault && <small className={css.note}>{t('default')}</small>}
-                  {row.contextWindow !== undefined && <small className={[css.note, css.window].join(' ')}>{row.contextWindow}</small>}
-                  {column === 'strength' && <Bars level={index} count={picker.rows.strength.length} />}
-                </button>
-                {retry && <button className={css.retry} type="button" disabled={snapshot.isRefreshing}
-                  title={refresh} aria-label={t('refresh') + ' ' + name} onClick={() => { void model.refresh() }}>
-                  <Icon name="lucide/rotate-ccw" size={12} />
-                </button>}
-              </div>
-            })}
+    {profiles && model.profiles ? <ProfileMenu model={model} snapshot={snapshot} picker={picker} panel={model.profiles} /> : <>
+      <div className={css.grid}>
+        {columns.map(column => <div key={column} data-column={column}>
+          <div className={css.title}>{t(column)}</div>
+          <div className={css.choices} data-choices="">
+            <div className={css.list} data-list={column}>
+              {picker.rows[column].map((row, index) => {
+                const { name, detail } = namesOf(row, t)
+                const trouble = row.trouble === undefined ? undefined : t(`trouble.${row.trouble}`)
+                const refresh = row.notConnected ? t('checkConnection') : row.problem
+                const held = row.contextWindow === undefined ? name : `${name} · ${t('contextWindow')} ${String(row.contextWindow)}`
+                const retry = row.isDisabled && snapshot.canRefresh && !!row.problem
+                return <div key={row.id} className={css.item}>
+                  <button type="button" role="menuitemradio" tabIndex={-1}
+                    className={css.row} data-retry={retry} data-trouble={trouble === undefined ? undefined : ''}
+                    aria-current={row.isSelected} aria-checked={row.isSelected} disabled={row.isDisabled}
+                    title={trouble ?? row.problem ?? detail ?? held} onMouseDown={(event) => { event.preventDefault() }}
+                    onClick={() => { model.pick(column, row.id) }}>
+                    {column === 'cli' && <CliMark cliId={row.icon} size={markPx} />}
+                    <span className={css.name}>{name}{trouble !== undefined && <small className={css.trouble}>{trouble}</small>}</span>
+                    {row.isDefault && <small className={css.note}>{t('default')}</small>}
+                    {row.contextWindow !== undefined && <small className={[css.note, css.window].join(' ')}>{row.contextWindow}</small>}
+                    {column === 'strength' && <Bars level={index} count={picker.rows.strength.length} />}
+                  </button>
+                  {retry && <button className={css.retry} type="button" disabled={snapshot.isRefreshing}
+                    title={refresh} aria-label={t('refresh') + ' ' + name} onClick={() => { void model.refresh() }}>
+                    <Icon name="lucide/rotate-ccw" size={12} />
+                  </button>}
+                </div>
+              })}
+            </div>
           </div>
-        </div>
-      </div>)}
-      <Links selection={picker} />
-    </div>
-    <Effect picker={picker} />
-    <div className={css.ends}>
-      <button type="button" className={css.more} data-agent-manage="" onClick={manage}>
-        <Icon name="lucide/settings" size={14} />{t('manage')}
-      </button>
-      {hasMore && <button type="button" className={css.more} data-agent-switches="" onClick={more}>
-        <Icon name="lucide/sliders-horizontal" size={14} />{t('advanced')}
-      </button>}
-    </div>
+        </div>)}
+        <Links selection={picker} />
+      </div>
+      <Effect picker={picker} />
+      <div className={css.ends}>
+        {model.profiles && <button type="button" className={css.more} data-agent-profiles="" onClick={show}>
+          <Icon name="lucide/sliders-horizontal" size={14} />{t('preset.profiles')}
+        </button>}
+        <button type="button" className={css.more} data-agent-manage="" onClick={manage}>
+          <Icon name="lucide/settings" size={14} />{t('manage')}
+        </button>
+        {hasMore && <button type="button" className={css.more} data-agent-switches="" onClick={more}>
+          <Icon name="lucide/sliders-horizontal" size={14} />{t('advanced')}
+        </button>}
+      </div>
+    </>}
   </MenuSurface>
 }
 
@@ -141,13 +149,15 @@ export function PickerPlace({ snapshot, model, children }: Inputs & { children: 
   const { picker } = snapshot
   const isOpen = picker !== null
   const root = useRef<HTMLDivElement>(null)
-  const [isAdvanced, setAdvanced] = useState(false)
-  const more = useCallback(() => { setAdvanced(true) }, [])
+  const [side, show] = useState<'models' | 'advanced' | 'profiles'>('models')
+  const isAdvanced = side === 'advanced'
+  const profiles = useCallback(() => { show('profiles') }, [])
+  const more = useCallback(() => { show('advanced') }, [])
   // Opened again, it begins with the models.
-  useEffect(() => { if (!isOpen) setAdvanced(false) }, [isOpen])
+  useEffect(() => { if (!isOpen) show('models') }, [isOpen])
   usePopup(root, isOpen, () => { model.close() })
   const navigate = useCallback((event: KeyboardEvent) => {
-    if (!isOpen || isAdvanced || (event.target instanceof HTMLButtonElement && event.key === 'Enter')) return
+    if (!isOpen || side !== 'models' || (event.target instanceof HTMLButtonElement && event.key === 'Enter')) return
     const handled = model.pickerKey({
       key: event.key, ctrl: event.ctrlKey, meta: event.metaKey, shift: event.shiftKey, alt: event.altKey,
       composing: event.nativeEvent.isComposing, repeat: event.repeat,
@@ -156,10 +166,10 @@ export function PickerPlace({ snapshot, model, children }: Inputs & { children: 
       event.preventDefault()
       event.stopPropagation()
     }
-  }, [isOpen, isAdvanced, model])
+  }, [isOpen, side, model])
   return <div ref={root} className={css.segments} data-draft={snapshot.phase === 'draft'} onKeyDown={navigate}>
     {children}
-    {picker && !isAdvanced && <Menu snapshot={snapshot} picker={picker} model={model} more={more} />}
+    {picker && !isAdvanced && <Menu snapshot={snapshot} picker={picker} model={model} more={more} profiles={side === 'profiles'} show={profiles} />}
     {picker && isAdvanced && <Switches snapshot={snapshot} model={model} />}
   </div>
 }

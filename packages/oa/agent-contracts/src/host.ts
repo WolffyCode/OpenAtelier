@@ -203,6 +203,7 @@ export interface SessionChannel {
   respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<OA.Responded>
   cancel(native: NativeRef, signal: AbortSignal): Promise<void>
   /** The rest is optional: a provider offers a capability only with the method behind it. */
+  applyProfile?(native: NativeRef, ref: OA.ProfileRef, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
   configure?(native: NativeRef, change: OA.ConfigChange, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
   /** Whether the agent ever took the message. `not-delivered` needs evidence that it cannot arrive later. */
   reconcile?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<OA.Reconciled>
@@ -264,6 +265,8 @@ export type CallSource =
 
 /** One registration supplies discovery, Session updates and optional messaging. */
 export interface AgentProvider {
+  /** Shared by providers using the same configuration store. */
+  readonly profiles?: ProfileLibrary
   readonly key: ProviderKey
   readonly instance: InstanceId
   readonly agentIds: readonly OA.AgentId[]
@@ -299,6 +302,11 @@ export interface AgentProvider {
 /** Registration returns a disposer scoped to that registration. */
 export interface ProviderRegistry {
   register(provider: AgentProvider): () => void
+}
+
+/** The single launch-profile store of this Host. */
+export interface ProfileLibrary {
+  access(request: OA.ProfileRequest, agents: readonly OA.AgentEntry[], signal: AbortSignal): Promise<readonly OA.LaunchProfile[]>
 }
 
 /** The agent roles of this Host, for whoever knows the CLIs and directories they are set for. */

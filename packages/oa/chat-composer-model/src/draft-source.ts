@@ -41,7 +41,7 @@ export function draftSource(ctx: Context, binding: SessionBinding): Source {
     // `known` alone: it is told of a change before `agents` is.
     const isGone = known.getSnapshot().length > 0
       && !known.getSnapshot().some(({ id, unlisted, removed }) => id === chosen?.agentId && unlisted !== true && removed !== true)
-    if (chosen !== undefined && !isGone) return
+    if (chosen !== undefined && (!isGone || chosen.profile)) return
     if (chosen !== undefined) ctx.agentSessions.choose(sessionId, undefined)
     const choice = firstChoice()
     if (choice !== undefined) ctx.agentSessions.choose(sessionId, agentChoiceOf(choice))

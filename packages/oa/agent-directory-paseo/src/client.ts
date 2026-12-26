@@ -36,6 +36,7 @@ export interface CreateRequest {
   thinkingOptionId?: string
   idempotencyKey: string
   metadata: Record<string, JsonValue>
+  systemPrompt?: string
   providerOptions?: Record<string, string | boolean>
 }
 
@@ -140,6 +141,8 @@ export type UsageReport = Pick<Result<'listUsageReports'>['reports'][number], 'r
 export interface PaseoClient {
   /** Sends bytes to the private upload store. */
   uploadFile?: Official['uploadFile']
+  getDaemonConfig: import('./profiles.ts').ProfileClient['getDaemonConfig']
+  applyAgentConfig: Official['applyAgentConfig']
   getProvidersSnapshot(options: { cwd?: string }): Promise<{ readonly entries: readonly ProviderSnapshot[]; readonly generatedAt: string }>
   refreshProvidersSnapshot(options: { cwd?: string; providers: [string] }): Promise<{ readonly acknowledged: boolean }>
   inspectProviderInstallation(provider: string, options: { refresh: true }): Promise<

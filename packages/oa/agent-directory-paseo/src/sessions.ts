@@ -399,6 +399,9 @@ export class PaseoSessions {
       }
       const snapshot = await loadedProvider(guard, this.agent, input.cwd)
       const { supplier, options } = creationOptions(this.agent, snapshot, input)
+      const profile = input.profile && await this.options.profile(
+        guard, input.profile, input.cwd, supplier?.id ?? officialSupplier, snapshot,
+      )
       const provider = await this.storeFor(guard, supplier)
       await this.admit(guard, supplier, { provider, cwd: input.cwd, model: options.model })
       const config = input.config ?? []
@@ -410,7 +413,7 @@ export class PaseoSessions {
       const isPlanningMode = ({ configId }: ConfigChange) => configId === planningOption && planningModeId !== undefined
       const isPlannedFirst = config.some(change => isPlanningMode(change) && change.value === true)
       const switched = config.filter(change => !isPlanningMode(change))
-      const providerOptions = Object.fromEntries(switched.map(({ configId, value }) => [configId, value]))
+      const providerOptions = { ...profile?.options, ...Object.fromEntries(switched.map(({ configId, value }) => [configId, value])) }
       const text = origin && await textOfSession(guard, origin, this.instance)
       const workspaceId = await this.workspaceOf(guard, input.cwd)
       const modeId = isPlannedFirst && planningModeId !== undefined ? planningModeId : options.modeId
@@ -425,7 +428,8 @@ export class PaseoSessions {
         await earlier.keep(proposedId, text)
       }
       const write = (client: Client) => client.createAgent({
-        provider, cwd: input.cwd, workspaceId, ...options, modeId, ...(switched.length > 0 ? { providerOptions } : {}),
+        provider, cwd: input.cwd, workspaceId, ...options, modeId, ...(Object.keys(providerOptions).length > 0 ? { providerOptions } : {}),
+        ...(profile?.entry.systemPrompt !== undefined && { systemPrompt: profile.entry.systemPrompt }),
         // The same reservation always uses the same key, so a retry returns the same agent.
         idempotencyKey: `oa-create:${proposedId}`, metadata,
       })
@@ -536,7 +540,9 @@ export class PaseoSessions {
     try {
       const { supplierId, modeId } = to
       if (isProviderOf(this.agent.provider, agent.provider) && supplierIdOf(agent) === supplierId) return undefined
-      const { supplier, options } = creationOptions(this.agent, await loadedProvider(guard, this.agent, agent.cwd), to)
+      const snapshot = await loadedProvider(guard, this.agent, agent.cwd)
+      const { supplier, options } = creationOptions(this.agent, snapshot, to)
+      if (to.profile) await this.options.profile(guard, to.profile, agent.cwd, to.supplierId, snapshot)
       const shared = await this.storeFor(guard, supplier)
       const waiting = [...queuedMoves(agent.metadata).values()]
       const isTaken = (provider: string) => provider === agent.provider
@@ -764,7 +770,9 @@ export class PaseoSessions {
       throw new ProviderFailure('busy', 'The conversation can only move between turns')
     }
     try {
-      const { supplier, options } = creationOptions(this.agent, await loadedProvider(guard, this.agent, agent.cwd), to)
+      const snapshot = await loadedProvider(guard, this.agent, agent.cwd)
+      const { supplier, options } = creationOptions(this.agent, snapshot, to)
+      if (to.profile) await this.options.profile(guard, to.profile, agent.cwd, to.supplierId, snapshot)
       const provider = await this.storeFor(guard, supplier)
       const isHere = isProviderOf(this.agent.provider, agent.provider) && sharesSessions(this.agent, agent, to.supplierId)
       if (isHere || provider === agent.provider) {

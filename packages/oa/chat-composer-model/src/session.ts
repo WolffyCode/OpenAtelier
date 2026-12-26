@@ -200,7 +200,7 @@ export class ComposerSession {
       return
     }
     if (base.handover !== null) this.source.plan?.(undefined)
-    if (current !== null && isSameChoice(current, choice)) return
+    if (!choice.profile && current !== null && isSameChoice(current, choice)) return
     if (!browse.draft && resolvePath(browse.clis, current).cli?.capabilities.includes('configure') !== true) return
     const configure = this.source.configure?.bind(this.source)
     const kind = choice.modeId !== base.current?.modeId ? 'mode' : 'model'

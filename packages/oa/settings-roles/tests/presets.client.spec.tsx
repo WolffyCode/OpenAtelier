@@ -37,9 +37,11 @@ const directoryOf = (path: string, set: Readonly<Record<string, Set>> = {}, item
 )
 const stateOf = (seats: ShownSeat[], ...directories: ReturnType<typeof directoryOf>[]): PresetState => ({ seats, directories, unassigned: ['/docs/own'], placeOf: {} })
 
-const openPresets = (options: WindowOptions = {}) => (
-  openWindow({ roles: ROLES, models: MODELS, presets: stateOf(seatsOf()), page: 'agent-presets', ...options })
-)
+async function openPresets(options: WindowOptions = {}) {
+  const window = await openWindow({ roles: ROLES, models: MODELS, presets: stateOf(seatsOf()), page: 'agent-presets', ...options })
+  if (options.page !== 'agent-roles') fireEvent.click(await screen.findByRole('tab', { name: 'Default roles' }))
+  return window
+}
 const card = (id: string): HTMLElement => document.querySelector<HTMLElement>(`[data-oa-preset-card="${id}"]`)!
 const cards = (): (string | undefined)[] => [...document.querySelectorAll<HTMLElement>('[data-oa-preset-card]')].map(({ dataset }) => dataset.oaPresetCard)
 const seatRows = (where: ParentNode): (string | undefined)[] => [...where.querySelectorAll<HTMLElement>('[data-oa-seat]')].map(({ dataset }) => dataset.oaSeat)

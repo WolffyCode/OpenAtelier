@@ -168,7 +168,7 @@ function install(ctx: Context): void {
   const presets = makePresets(ctx, model)
   const places = derived([presets.view], () => presets.view.getSnapshot().places)
   const face = (): PageInjected => ({ model, pictureOf: ctx.agentMarket.pictureOf, hooks: { view: model.view, places } })
-  const presetsFace = (): PresetsInjected => ({ model: presets, hooks: { view: presets.view } })
+  const presetsFace = (): PresetsInjected => ({ model: presets, profiles: ctx.agentSessions.profiles, hooks: { view: presets.view } })
   followStream<RoleState>(ctx, 'agent roles', signal => oaAgentRoles.follow(hostId, signal), (state) => { model.take(state) })
   followStream<PresetState>(ctx, 'agent presets', signal => oaRolePresets.follow(hostId, signal), (state) => { presets.take(state) })
   followStream<ModelsSettings>(ctx, 'CLIs', signal => oaModels.follow(hostId, signal), (models) => { presets.takeModels(models) })

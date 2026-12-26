@@ -30,6 +30,7 @@ import { planCommand } from './directory/actions.ts'
 import { AgentDrafts } from './directory/drafts.ts'
 import { follow } from './directory/follow.ts'
 import { followLeaving } from './directory/leaving.ts'
+import { profilePanel } from './profiles.ts'
 import { explained, problemOf } from './errors.ts'
 import { modeDictionaries, MODES_NS } from './modes/locales.ts'
 import { modeWords } from './modes/words.ts'
@@ -395,6 +396,13 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       return result.value
     }
     scope.provide('agentSessions', {
+      profiles: profilePanel(async (request, cwd) => {
+        const result = await scope.remote.oaAgentCatalog.profiles({ hostId, ...(cwd && { cwd }) }, request)
+        if (!result.ok) throw explained(result.error, request.kind === 'list' ? 'read' : 'configure', translate)
+        return result.value
+      }, mode => modeWords(mode, translateMode), () => translate('move.official'), () => {
+        scope.get('settingsPanel')?.open(SETTINGS_PAGES.agentPresets)
+      }),
       agents, known,
       problemOf: agent => problemOf(agent, translate), modeWords: mode => modeWords(mode, translateMode),
       switchWords: option => switchWords(option, translateSwitch),

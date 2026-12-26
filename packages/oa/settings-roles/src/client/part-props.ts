@@ -37,6 +37,7 @@ export interface PageInjected {
 
 /** What a page of the presets is given besides its slot's props. */
 export interface PresetsInjected {
+  readonly profiles: import('@openatelier/chat-agent-sessions/client/service').ProfilePanel
   readonly model: PresetsModel
   readonly hooks: { readonly view: HostObservable<PresetsView> }
 }

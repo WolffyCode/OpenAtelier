@@ -7,6 +7,7 @@ import { DirectoryGrid } from './DirectoryGrid.tsx'
 import { Frame, NotConnected } from './Framed.tsx'
 import type { PresetPartProps, PresetsPageProps } from './part-props.ts'
 import css from './Presets.module.css'
+import { Profiles } from './Profiles.tsx'
 import { RolePicker } from './RolePicker.tsx'
 import type { CliSeats } from './seats.ts'
 
@@ -54,13 +55,18 @@ function Directories(parts: PresetPartProps) {
  * @param props - the view and the model.
  * @returns the page.
  */
-export function PresetsPage({ useView, model, t }: PresetsPageProps) {
+export function PresetsPage({ useView, model, profiles, t }: PresetsPageProps) {
+  const [tab, turn] = useState('profiles')
   const view = useView(state => state)
   const parts: PresetPartProps = { view, model, t }
   const { clis, side } = view
   if (clis === undefined || view.roles.roles === undefined) return <Frame view={view.roles} t={t}>{undefined}</Frame>
   return <Frame view={view.roles} t={t}>
-    <NotConnected t={t} />
-    {side === 'everywhere' ? <Everywhere {...parts} clis={clis} /> : <Directories {...parts} />}
+    <SettingsBar shown={tab} onPick={turn} tabs={[
+      { id: 'profiles', name: t('preset.profiles') }, { id: 'roles', name: t('preset.roles') },
+    ]}>{null}</SettingsBar>
+    {tab === 'profiles' && <Profiles panel={profiles} t={t} />}
+    {tab === 'roles' && <><NotConnected t={t} />
+      {side === 'everywhere' ? <Everywhere {...parts} clis={clis} /> : <Directories {...parts} />}</>}
   </Frame>
 }
