@@ -4502,6 +4502,11 @@
 | 0329-K2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 接入对话卡片包 @openatelier/chat-cards |
 | 0329-K2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 接入对话卡片包 @openatelier/chat-cards |
 | 0329-K2 | `pnpm-lock.yaml` | 接入对话卡片包 @openatelier/chat-cards |
+| 1226-queue | `pnpm-lock.yaml` | 重新生成：对话插件存自己的设置，文件上传包不再用 dsh-llm |
+| 1226-queue | `docs/config-catalog.md` | 重新生成：对话插件的设置项 |
+| 1226-queue | `docs/config-catalog.zh.md` | 重新生成：对话插件的设置项 |
+| 1226-queue | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：设置页里给别的插件加卡片的插槽、排队条由对话插件画 |
+| 1226-queue | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 重新生成：对话插件有了设置项 |
 | 0329-H6 | `pnpm-lock.yaml` | 改动文件包去掉不再用的两个依赖 |
 | 0329-H6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：去掉审阅页的登记和插槽 |
 | 0329-F5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：谁来画对话里引用的文字 |

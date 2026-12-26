@@ -4,7 +4,7 @@
  */
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { Destination, MessageId, SessionEntry, SessionState } from '@openatelier/agent-contracts/public'
+import type { Destination, SessionEntry } from '@openatelier/agent-contracts/public'
 import type { MoveTarget, PlannedMove } from '../service.ts'
 
 /** The list tells that a conversation moved right after its message did; it is not waited for any longer than this. */
@@ -13,12 +13,7 @@ const ARRIVAL_MS = 5_000
 /** What is known of the conversations. */
 export interface MoveFacts {
   entryOf(session: SessionId): SessionEntry | undefined
-  /** What holds now for each open conversation. */
-  states(): ReadonlyMap<SessionId, SessionState>
 }
-
-/** A choice made here. The waiting ones are the Host's. */
-type Planned = Omit<PlannedMove, 'phase' | 'waiting'> & { readonly phase: 'chosen' | 'leaving' | 'failed' }
 
 function isThere(entry: SessionEntry, { agentId, supplierId }: MoveTarget): boolean {
   return entry.agentId === agentId && entry.supplierId === supplierId
@@ -27,7 +22,6 @@ function isThere(entry: SessionEntry, { agentId, supplierId }: MoveTarget): bool
 /** Keeps the choice of each conversation until it moved or the user thinks better of it. */
 export class PlannedMoves {
   readonly current = createSnapshotStore<ReadonlyMap<SessionId, PlannedMove>>(new Map())
-  private readonly planned = new Map<SessionId, Planned>()
   private readonly arrivals = new Map<SessionId, ReturnType<typeof setTimeout>>()
 
   /** @param facts - what is known of the conversations. */
@@ -48,21 +42,40 @@ export class PlannedMoves {
    * @returns where it takes the conversation, and undefined when it stays.
    */
   leave(session: SessionId): Destination | undefined {
-    const move = this.planned.get(session)
+    const move = this.current.getSnapshot().get(session)
     if (move?.phase !== 'chosen' || move.to.modeId === undefined) return undefined
     const to: Destination = { ...move.to, modeId: move.to.modeId }
     this.set(session, { to, phase: 'leaving' })
     return to
   }
 
-  /** The message was taken: the conversation is on its way there, or the message waits for the turn to end. */
+  /**
+   * The message was taken, and the conversation is on its way there.
+   * @param session - the conversation.
+   */
   arrive(session: SessionId): void {
     clearTimeout(this.arrivals.get(session))
     this.arrivals.set(session, setTimeout(() => {
       this.arrivals.delete(session)
-      if (this.planned.get(session)?.phase === 'leaving') this.set(session, undefined)
+      this.settle(session, undefined)
     }, ARRIVAL_MS))
-    this.refresh()
+  }
+
+  /**
+   * The message waits for the turn to end and has the choice with it. One the user made since is for the next message.
+   * @param session - the conversation.
+   */
+  waits(session: SessionId): void {
+    this.settle(session, undefined)
+  }
+
+  /**
+   * The message did not leave, so the next one is to take the conversation there.
+   * @param session - the conversation.
+   * @param to - where it was to go.
+   */
+  stay(session: SessionId, to: Destination): void {
+    this.settle(session, { to, phase: 'chosen' })
   }
 
   /**
@@ -71,43 +84,28 @@ export class PlannedMoves {
    * @param to - where it was to go.
    * @param reason - why not, in the user's words.
    */
-  fail(session: SessionId, to: MoveTarget, reason?: string): void {
-    this.set(session, { to, phase: 'failed', ...reason === undefined ? {} : { reason } })
-  }
-
-  /** The message that is to take a conversation somewhere once its turn is over. */
-  waitingIn(session: SessionId): { readonly messageId: MessageId; readonly to: Destination; readonly isSending: boolean } | undefined {
-    for (const { messageId, to, isSending = false } of this.facts.states().get(session)?.queue ?? []) {
-      if (to !== undefined) return { messageId, to, isSending }
-    }
-    return undefined
+  fail(session: SessionId, to: Destination, reason?: string): void {
+    this.settle(session, { to, phase: 'failed', ...reason === undefined ? {} : { reason } })
   }
 
   /** Take in whatever became known of the conversations. */
   refresh(): void {
-    for (const [session, move] of this.planned) {
+    for (const [session, { to }] of this.current.getSnapshot()) {
       const entry = this.facts.entryOf(session)
-      const hasLeft = move.phase === 'leaving' && this.waitingIn(session) !== undefined
-      if (entry === undefined || isThere(entry, move.to) || hasLeft) this.planned.delete(session)
+      if (entry === undefined || isThere(entry, to)) this.set(session, undefined)
     }
-    const next = new Map<SessionId, PlannedMove>(this.planned)
-    for (const [session, { queueProblem, queueHeld }] of this.facts.states()) {
-      const waiting = this.waitingIn(session)
-      if (waiting === undefined || next.has(session)) continue
-      const { to, messageId, isSending } = waiting
-      // One held back since the turn was stopped goes when the user sends it.
-      let phase: PlannedMove['phase'] = queueHeld === true ? 'chosen' : 'waiting'
-      if (isSending) phase = 'leaving'
-      if (queueProblem !== undefined) phase = 'failed'
-      next.set(session, { to, waiting: messageId, phase })
-    }
-    if (JSON.stringify([...next]) !== JSON.stringify([...this.current.getSnapshot()])) this.current.set(next)
   }
 
-  private set(session: SessionId, move: Planned | undefined): void {
-    if (move === undefined) this.planned.delete(session)
-    else this.planned.set(session, move)
-    this.refresh()
+  /** What became of a message says nothing about a choice made after it left. */
+  private settle(session: SessionId, move: PlannedMove | undefined): void {
+    if (this.current.getSnapshot().get(session)?.phase === 'leaving') this.set(session, move)
+  }
+
+  private set(session: SessionId, move: PlannedMove | undefined): void {
+    const next = new Map(this.current.getSnapshot())
+    if (move === undefined) next.delete(session)
+    else next.set(session, move)
+    this.current.set(next)
   }
 
   dispose(): void {

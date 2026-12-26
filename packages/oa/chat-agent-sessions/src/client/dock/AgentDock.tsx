@@ -6,7 +6,6 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentEntry, SessionEntry, SessionState } from '@openatelier/agent-contracts/public'
 import type { Delivery } from '../directory/deliveries.ts'
 import type { AgentChoice } from '../service.ts'
-import { keyOf } from '../errors.ts'
 import { canGoOnFrom, sessionOf, type DraftOrigins } from '../directory/origins.ts'
 import css from './AgentDock.module.css'
 
@@ -32,7 +31,7 @@ export interface AgentDockInjected {
   /** Add the text that did not arrive to the draft. */
   readonly putBack: () => void
   readonly resend: () => Promise<void>
-  /** Send the first waiting message now; the others follow. */
+  /** Send the waiting messages now. */
   readonly sendWaiting: () => Promise<void>
   /** Stop the turn that runs. */
   readonly stopTurn: () => Promise<void>
@@ -73,13 +72,8 @@ export function AgentDock({
     .filter(server => server.problem === 'secret-missing').map(server => server.name).join(', '))
   const unusable = useStates(states => (states.get(sessionId)?.plugins ?? [])
     .filter(plugin => plugin.problem === 'unusable').map(plugin => plugin.name).join(', '))
-  const isHeld = useStates((states) => {
-    const state = states.get(sessionId)
-    // One that was to take the conversation away is the composer's to tell of.
-    const [first] = state?.queue ?? []
-    return state?.queueHeld === true && first !== undefined && first.to === undefined
-  })
-  const queueProblem = useStates(states => states.get(sessionId)?.queueProblem)
+  const isHeld = useStates(states => states.get(sessionId)?.queueHeld === true)
+  const isQueueStale = useStates(states => states.get(sessionId)?.isQueueStale === true)
   // Told while a turn runs only: its end is known before the settings are read again.
   const isRunning = useStates(states => Boolean(states.get(sessionId)?.turn))
   const waitingTurn = useStates(states => states.get(sessionId)?.modeWaits?.turn)
@@ -146,8 +140,8 @@ export function AgentDock({
   if (goalPause !== '' && !seenProblems.has(goalPause)) {
     return <Strip text={t('goal.paused')} detail={t('goal.pausedDetail')} action={t('settings.seen')} isBusy={false} onAct={seeGoal} isRemark />
   }
-  const whyHeld = queueProblem === undefined ? undefined : t(keyOf(queueProblem))
-  if (isHeld) return <Strip text={t(whyHeld === undefined ? 'queue.held' : 'queue.refused')} {...whyHeld === undefined ? {} : { detail: whyHeld }} action={t('queue.sendNow')} isBusy={isBusy} onAct={goOn} />
+  if (isQueueStale) return <Strip text={t('queue.stale')} isRemark />
+  if (isHeld) return <Strip text={t('queue.held')} action={t('queue.sendNow')} isBusy={isBusy} onAct={goOn} />
   if (problems !== '' && !seenProblems.has(problems)) {
     return <Strip text={t('settings.problem')} detail={problems} action={t('settings.seen')} isBusy={false} onAct={seeProblems} />
   }

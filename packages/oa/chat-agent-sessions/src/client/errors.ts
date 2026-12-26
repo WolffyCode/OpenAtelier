@@ -25,6 +25,15 @@ export const NEVER_MADE: ReadonlySet<string> = new Set([
   'oa/invalid', 'oa/unsupported', 'oa/not-found', 'oa/login-required', 'oa/busy',
 ])
 
+/**
+ * Close up a sentence a name was put into: Chinese has no spaces around a Chinese name, which the words leave for a Latin one.
+ * @param words - the sentence.
+ * @returns it without the spaces between Chinese characters.
+ */
+export function closedUp(words: string): string {
+  return words.replaceAll(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu, '')
+}
+
 /** Copy of this package in the interface's language. */
 export type Translate = (key: AgentSessionsKey, params?: Readonly<Record<string, string>>) => string
 

@@ -1,78 +1,37 @@
 /** What an agent's process starts with besides the daemon's own settings: its connection, plugins, servers and directories. */
 import { randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
-import { brandString } from '@deepseek-ai/dsh-brand'
-import type { McpServerId, PluginId, PluginItem } from '@openatelier/agent-contracts/extensions'
-import type { Carried, CarriedPlugin, CarriedServer, EarlierConversations, ResourceSource } from '@openatelier/agent-contracts/host'
-import type { Command, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
-import { fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
+import type { PluginId, PluginItem } from '@openatelier/agent-contracts/extensions'
+import type { CarriedPlugin, CarriedServer, EarlierConversations, ResourceSource } from '@openatelier/agent-contracts/host'
+import type { Command } from '@openatelier/agent-contracts/public'
+import { fieldsOf, textOf } from '@openatelier/agent-directory/parsing'
 import { plainName, reachOf, readPluginServers, type PluginServer } from '@openatelier/agent-directory/plugin-package'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import {
-  connectMethod, holdMethod, isProviderOf, launchMetadataKey, prepareMethod, releaseMethod, renewMethod, sessionMetadataKey, supplierPlugin,
+  connectMethod, holdMethod, isProviderOf, prepareMethod, refuseMethod, releaseMethod, renewMethod, sessionMetadataKey, supplierPlugin,
 } from '@openatelier/paseo-runtime/supplier-names'
-import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import type { PaseoAgent } from './agent.ts'
-import type { PaseoClient as Client } from './client.ts'
+import { type Brought, launchOf } from './brought.ts'
+import type { AgentSnapshot, PaseoClient as Client } from './client.ts'
+import { ProviderFailure } from './failure.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
+import { changesOf, hasArrived, queuedMoves, recordArrival, seatOf } from './moves.ts'
 import { type Standing, supplierIdOf } from './standing.ts'
 import { connectedOf, connectionOf, supply } from './suppliers.ts'
-
-type Metadata = Readonly<Record<string, unknown>>
 
 /** How long what is handed over holds, and how often a request that still runs says so. The connection that handed it
  * over may be gone for 90 seconds before Paseo 0.22.4 ends its subscriptions, since it waits for the client to come back,
  * so this is what bounds a handover that was not released. */
 const handedMs = 30_000
 const renewMs = 10_000
+/** How long a Session is waited for that was about to be started somewhere else, and how often it is looked at. */
+const arrivalMs = 60_000
+const arrivalPollMs = 100
 /** What the daemon sends when it ends a plugin's subscription itself, and for each event of one. */
 const closedMessage = 'plugin.rpc.closed'
 const eventMessage = 'plugin.rpc.event'
 type AcpServer = NonNullable<CarriedServer['server']>
-
-/** What a Session brings to its agent, kept in the agent's metadata. */
-export interface Launch extends Carried {
-  readonly directories: readonly string[]
-  readonly personaId?: string
-  /** Models of one connection, of no use on another one the Session moves to. */
-  readonly fallback?: { readonly supplierId: SupplierId; readonly modelIds: readonly string[] }
-}
-
-/** What the reader of a Session is shown of it. */
-export type Brought = Pick<SessionState, 'plugins' | 'mcpServers' | 'directories' | 'personaId' | 'fallbackModelIds'>
-
-/** @param launch What a Session brings.
- * @returns The metadata that remembers it, and has the runtime's plugin refuse a start nothing was handed over for.
- */
-export function launchMetadata({ pluginIds, mcpServerIds, directories, personaId, fallback }: Launch): Record<string, JsonValue> {
-  return {
-    [launchMetadataKey]: {
-      pluginIds: [...pluginIds], mcpServerIds: [...mcpServerIds], directories: [...directories],
-      ...(personaId === undefined ? {} : { personaId }),
-      ...(fallback ? { fallback: { supplierId: fallback.supplierId, modelIds: [...fallback.modelIds] } } : {}),
-    },
-  }
-}
-
-/** @param metadata An agent's metadata.
- * @returns What its Session brings.
- */
-export function launchOf(metadata: Metadata | undefined): Launch {
-  const kept = fieldsOf(metadata?.[launchMetadataKey])
-  const texts = (value: unknown) => listOf(value).filter(item => typeof item === 'string')
-  const personaId = textOf(kept.personaId)
-  const fallback = fieldsOf(kept.fallback)
-  const supplierId = textOf(fallback.supplierId)
-  return {
-    pluginIds: texts(kept.pluginIds).map(id => brandString<PluginId>(id)),
-    mcpServerIds: texts(kept.mcpServerIds).map(id => brandString<McpServerId>(id)),
-    directories: texts(kept.directories),
-    ...(personaId === undefined ? {} : { personaId }),
-    ...(supplierId === undefined ? {} : {
-      fallback: { supplierId: brandString<SupplierId>(supplierId), modelIds: texts(fallback.modelIds) },
-    }),
-  }
-}
 
 /** @param standing An agent.
  * @returns The models its Session can go on with on the connection it is on now.
@@ -122,10 +81,12 @@ export class PaseoLaunches {
    * @param resources What the ids of a Session stand for.
    * @param runtime Shared private daemon.
    * @param report Host warning for a renewal that failed: the handover then lapses sooner and the start is refused.
+   * @param agents The agents of the daemon, from any of which a Session may move here.
    */
   constructor(
     private readonly agent: PaseoAgent, private readonly resources: ResourceSource,
     private readonly runtime: Runtime<Client>, private readonly report: (error: unknown) => void,
+    private readonly agents: Iterable<PaseoAgent> = [agent],
   ) {}
 
   /** Keeps the daemon told of the connections, which it goes by in what it starts by itself, and ready to be asked by it.
@@ -171,16 +132,67 @@ export class PaseoLaunches {
   }
 
   /** Hands over what a Session brings that the daemon is about to start by itself, as to tell it that an agent it follows is done.
-   * @param agentId The daemon's agent, possibly of another CLI.
+   * @param agentId The daemon's agent.
+   * @param provider The daemon's provider it is started on, possibly one of another CLI.
    * @param signal Ends with the connection.
    */
-  private bring(agentId: string, signal: AbortSignal): void {
+  private bring(agentId: string, provider: string, signal: AbortSignal): void {
+    if (!isProviderOf(this.agent.provider, provider)) return
     this.withDaemon(signal, async (guard) => {
       const found = (await guard.run(client => client.fetchAgent(agentId))).take()
-      if (!found || !isProviderOf(this.agent.provider, found.agent.provider)) return
-      await supply(guard, this.runtime, this.agent, connectionOf(this.agent, found.agent), found.agent)
-      await this.prepare(guard, found.agent, true)
+      if (!found) return
+      try {
+        if (found.agent.provider === provider) {
+          await supply(guard, this.runtime, this.agent, connectionOf(this.agent, found.agent), found.agent)
+          await this.prepare(guard, found.agent, true)
+        } else await this.bringMoved(guard, found.agent, provider)
+      } catch (error) {
+        const known = error instanceof ProviderFailure ? error.reason ?? error.message : undefined
+        const reason = known ?? 'The Session could not be made ready'
+        ;(await guard.run(client => client.invokePluginRpc(supplierPlugin, refuseMethod, { agentId, reason }))).take()
+        throw error
+      }
+      await this.landed(guard, agentId, provider)
     })
+  }
+
+  /** Hands over what a Session brings that a message from the queue takes here now.
+   * @param guard The request that answers the daemon.
+   * @param source The Session as it is before.
+   * @param provider The daemon's provider it goes to.
+   */
+  private async bringMoved(guard: Guard<Client>, source: AgentSnapshot, provider: string): Promise<void> {
+    const { items } = (await guard.run(client => client.listAgentQueue(source.id))).take()
+    const moving = items.find(({ providerSwitch }) => providerSwitch?.provider === provider)
+    const from = seatOf(this.agents, source.provider)
+    if (moving === undefined || from === undefined) return
+    const { model, modeId } = moving.providerSwitch ?? {}
+    const landing = queuedMoves(source.metadata).get(moving.id)
+      ?? { provider, supplierId: supplierIdOf({ provider, metadata: source.metadata }), modeId: modeId ?? '' }
+    const supplier = this.agent.suppliers.find(({ id }) => id === landing.supplierId)
+    const { cwd, metadata } = source
+    const { record, brought } = await changesOf(this.agent, from.agentId, source, landing, Date.now())
+    await supply(guard, this.runtime, this.agent, supplier, { provider, cwd, model })
+    await this.prepare(guard, { provider, metadata: { ...metadata, ...record, ...brought }, model }, true)
+  }
+
+  /** Has a move written down that was just made ready. Nobody else may look at the Session now, and until then it seems to be on
+   * the connection it was made on.
+   * @param guard The request that made it ready.
+   * @param agentId The daemon's agent.
+   * @param provider The daemon's provider it goes to, or is on.
+   */
+  private async landed(guard: Guard<Client>, agentId: string, provider: string): Promise<void> {
+    for (let waited = 0; waited < arrivalMs; waited += arrivalPollMs) {
+      await guard.run(() => delay(arrivalPollMs))
+      const now = (await guard.run(client => client.fetchAgent(agentId))).take()?.agent
+      if (now === undefined) return
+      if (now.provider === provider && hasArrived(now)) {
+        await recordArrival(guard, this.agent, this.agents, now)
+        return
+      }
+      if (now.provider === provider) return
+    }
   }
 
   /** The conversations of Sessions that go on from another one, until their first message. */
@@ -205,7 +217,7 @@ export class PaseoLaunches {
     const loaded = plugins.flatMap(({ directory }) => (directory === undefined ? [] : [directory]))
     const settings = this.agent.launchSettings?.(supplierId)
     const input = {
-      sessionId, ...(settings === undefined ? {} : { settings }), instructions,
+      sessionId, provider: agent.provider, supplierId, ...(settings === undefined ? {} : { settings }), instructions,
       arguments: this.agent.launchArguments?.({
         supplierId, plugins: loaded, directories: launch.directories, fallbackModelIds: fallbackModels(agent),
         ...(launch.personaId === undefined ? {} : { personaId: launch.personaId }), ...(model ? { modelId: model } : {}),
@@ -303,8 +315,9 @@ export class PaseoLaunches {
         if (message.type === closedMessage) {
           ended()
         } else if (message.type === eventMessage) {
-          const agentId = textOf(fieldsOf(message.payload.event).agentId)
-          if (agentId !== undefined) this.bring(agentId, lost)
+          const { agentId, provider } = fieldsOf(message.payload.event)
+          const asked = [textOf(agentId), textOf(provider)] as const
+          if (asked[0] !== undefined && asked[1] !== undefined) this.bring(asked[0], asked[1], lost)
         }
       },
       error: ended,

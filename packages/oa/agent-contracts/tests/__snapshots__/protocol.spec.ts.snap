@@ -302,9 +302,7 @@ export interface Reservation {
     readonly proposedId: OaSessionId;
     readonly resources: SessionResources;
 }
-export interface Delivery extends Omit<OA.SendInput, 'whenBusy' | 'from' | 'to'> {
-    readonly whenBusy?: Exclude<OA.WhenBusy, 'queue'>;
-}
+export type Delivery = Omit<OA.SendInput, 'to'>;
 export interface Move {
     readonly from: OA.AgentId;
     readonly to: OA.Destination;
@@ -312,14 +310,15 @@ export interface Move {
 export interface SessionChannel {
     follow(native: NativeRef, from: OA.Cursor | undefined, signal: AbortSignal): AsyncIterable<OA.ConversationFrame>;
     send(native: NativeRef, input: Delivery, id: OA.MessageId, signal: AbortSignal): Promise<OA.SendReceipt>;
-    moveHere?(native: NativeRef, input: Omit<Delivery, 'whenBusy'>, move: Move, id: OA.MessageId, signal: AbortSignal): Promise<{
+    moveHere?(native: NativeRef, input: Delivery, move: Move, id: OA.MessageId, signal: AbortSignal): Promise<{
         readonly receipt: OA.SendReceipt;
-        readonly session: NativeSession;
+        readonly session?: NativeSession;
     }>;
+    withdraw?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<OA.QueuedMessage>;
+    promote?(native: NativeRef, id: OA.MessageId, how: OA.Promotion, signal: AbortSignal): Promise<readonly OA.MessageId[]>;
     respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<OA.Responded>;
     cancel(native: NativeRef, signal: AbortSignal): Promise<void>;
     configure?(native: NativeRef, change: OA.ConfigChange, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>;
-    joinsTurn?(prompt: readonly OA.PromptBlock[]): boolean;
     reconcile?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<OA.Reconciled>;
     rewind?(native: NativeRef, input: OA.RewindInput, signal: AbortSignal): Promise<void>;
     addDirectory?(native: NativeRef, path: string, signal: AbortSignal): Promise<void>;
@@ -740,6 +739,7 @@ export type PromptBlock = TextBlock | ImageBlock | LinkBlock | ExcerptBlock;
 export type Attachment = LinkBlock | ExcerptBlock;
 export type ReplyBlock = TextBlock | LinkBlock;
 export type WhenBusy = 'steer' | 'queue' | 'interrupt';
+export type Promotion = Exclude<WhenBusy, 'queue'>;
 export interface Destination extends Required<Seat> {
     readonly strengthId?: string;
     readonly modeId: string;
@@ -754,6 +754,7 @@ export interface SendReceipt {
     readonly operationId: OperationId;
     readonly messageId: MessageId;
     readonly status: 'accepted' | 'unknown';
+    readonly isQueued?: true;
     readonly withoutOrigin?: true;
 }
 export type Reconciled = 'accepted' | 'not-delivered' | 'unknown';
@@ -986,13 +987,26 @@ export interface Row {
     readonly endedAt?: number;
     readonly item: ConversationItem;
 }
+export type QueueSender = {
+    readonly kind: 'agent';
+    readonly event: AgentNotice['event'];
+    readonly title: string;
+    readonly sender?: string;
+    readonly session?: SessionRef;
+} | {
+    readonly kind: 'change-request';
+    readonly url: string;
+};
 export interface QueuedMessage {
-    readonly isSending?: boolean;
-    readonly isUnclear?: boolean;
+    readonly isSending?: true;
     readonly messageId: MessageId;
     readonly prompt: readonly PromptBlock[];
     readonly queuedAt: number;
-    readonly to?: Destination;
+    readonly to?: Seat & {
+        readonly strengthId?: string;
+        readonly modeId?: string;
+    };
+    readonly from?: QueueSender;
 }
 export interface Usage {
     readonly used: number;
@@ -1041,8 +1055,7 @@ export interface SessionState {
     readonly commands?: readonly Command[];
     readonly queue?: readonly QueuedMessage[];
     readonly queueHeld?: boolean;
-    readonly queueRevision?: number;
-    readonly queueProblem?: FailureCode | undefined;
+    readonly isQueueStale?: boolean;
     readonly usage?: Usage;
     readonly modeWaits?: {
         readonly turn: TurnId;
@@ -1078,15 +1091,6 @@ export interface SearchPage {
     }[];
     readonly next?: number;
 }
-export type QueueChange = {
-    readonly messageId: MessageId;
-} & ({
-    readonly kind: 'remove' | 'steer';
-} | {
-    readonly kind: 'move';
-    readonly to: number;
-    readonly revision: number;
-});
 export type ConversationFrame = {
     readonly cursor: Cursor;
 } & ({
@@ -1116,7 +1120,8 @@ export interface Conversation {
     respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<Responded>;
     cancel(ref: SessionRef, signal: AbortSignal): Promise<void>;
     configure(ref: SessionRef, change: ConfigChange, signal: AbortSignal): Promise<readonly ConfigOption[]>;
-    changeQueue(ref: SessionRef, change: QueueChange, signal: AbortSignal): Promise<void>;
+    withdraw(ref: SessionRef, messageId: MessageId, signal: AbortSignal): Promise<QueuedMessage>;
+    promote(ref: SessionRef, messageId: MessageId, how: Promotion, signal: AbortSignal): Promise<readonly MessageId[]>;
     reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled>;
     rewind(ref: SessionRef, input: RewindInput, signal: AbortSignal): Promise<void>;
     addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void>;

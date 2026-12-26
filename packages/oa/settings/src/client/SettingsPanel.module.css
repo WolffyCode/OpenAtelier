@@ -379,6 +379,11 @@
   padding: 2px max(var(--settings-page-inset), calc((100% - 896px) / 2)) 40px;
 }
 
+/* As far below the page's own cards as those are apart; empty, it takes no room. */
+.extra:has(section) {
+  margin-top: 32px;
+}
+
 @media (hover: hover) {
   .panel .back:hover,
   .path li > button:hover {

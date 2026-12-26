@@ -31,7 +31,7 @@ const offline: Cli = { ...other, id: 'offline', availability: 'unavailable' }
 function setup() {
   const facts: Facts = {
     current: initial, phase: 'idle', loading: false, saving: false, busy: false, blocked: false, isCommandRunning: false, isStarting: false, canSwitch: true, error: null,
-    clis: [local, offline, other], draft: 'test', attachments: false, isTakenBack: false,
+    clis: [local, offline, other], draft: 'test', attachments: false, enterKeys: { plain: 'steer', accelerated: 'queue' },
     meter: { pressure: undefined, breakdown: undefined, stats: undefined, usage: undefined },
     places: { sessionId: 'test' as never, hostId: 'host', hosts: [{ id: 'host', name: 'Device', isLocal: true, online: true }], workspaces: [] },
   }

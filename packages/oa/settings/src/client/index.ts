@@ -124,6 +124,7 @@ export function apply(ctx: Context): void {
       children: {
         'settings.onboarding': { kind: 'list', scope: 'root' },
         'oa.settings.page': { kind: 'keyed', scope: 'root' },
+        'oa.settings.extra': { kind: 'keyed', scope: 'root' },
         'oa.settings.foot': { kind: 'keyed', scope: 'root' },
         'oa.settings.host': { kind: 'single', scope: 'root' },
       },

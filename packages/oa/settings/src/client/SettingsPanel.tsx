@@ -55,6 +55,8 @@ export interface SettingsPanelProps extends Omit<SettingsNavActions, 'showHost'>
   readonly children?: ReactNode
   /** The line under it that does not scroll. */
   readonly foot?: ReactNode
+  /** What other plugins add to the page, under its content. */
+  readonly extra?: ReactNode
   /** The panel closed and has finished leaving; one function for as long as the panel is drawn. */
   readonly onGone: () => void
 }
@@ -63,7 +65,7 @@ export interface SettingsPanelProps extends Omit<SettingsNavActions, 'showHost'>
  * @param props - what the model shows, the content of the page and what the user can do.
  * @returns the panel and the shade behind it.
  */
-export function SettingsPanel({ children, foot, hostName, onGone, ...nav }: SettingsPanelProps) {
+export function SettingsPanel({ children, foot, extra, hostName, onGone, ...nav }: SettingsPanelProps) {
   const { view, t, open, close, search } = nav
   const { isOpen } = view
   const layer = useRef<HTMLDivElement>(null)
@@ -107,7 +109,10 @@ export function SettingsPanel({ children, foot, hostName, onGone, ...nav }: Sett
         <header className={css.head}>
           <Heading isUnderPage={view.isUnderPage} path={view.path} hostName={hostName} t={t} open={open} />
         </header>
-        <div key={view.pageId} className={css.content} data-oa-settings-page={view.pageId}>{children}</div>
+        <div key={view.pageId} className={css.content} data-oa-settings-page={view.pageId}>
+          {children}
+          <div className={css.extra}>{extra}</div>
+        </div>
         {foot}
       </section>
     </div>

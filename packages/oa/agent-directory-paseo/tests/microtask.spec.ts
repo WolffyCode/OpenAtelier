@@ -55,7 +55,7 @@ function setup() {
     ...paseo, ...doubles, caller, flags, staleCalls, raw,
     sessions: new PaseoSessions(
       doubles.runtime, instance, scripted, new PaseoOptions(doubles.runtime, instance, scripted, noLaunches),
-      { launches: noLaunches, report: () => {}, claims: new Map() },
+      { launches: noLaunches, report: () => {}, claims: new Map(), agents: [scripted] },
     ),
     catalog: new PaseoCatalog(doubles.runtime, scripted, () => {}),
   }

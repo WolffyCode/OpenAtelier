@@ -210,9 +210,9 @@ export function apply(ctx, { line }) {
         const isBusy = talk.status !== 'idle'
         if (isBusy && input.whenBusy === undefined) throw Object.assign(new Error('A turn runs'), { code: 'busy' })
         talk.unread = false
-        talk.take({ messageId, prompt: kept(input.prompt) }, isBusy)
+        const isQueued = talk.receive({ messageId, prompt: kept(input.prompt) }, input.whenBusy)
         keep()
-        return Promise.resolve({ operationId: input.operationId, messageId, status: 'accepted' })
+        return Promise.resolve({ operationId: input.operationId, messageId, status: 'accepted', ...isQueued ? { isQueued } : {} })
       },
     },
   }

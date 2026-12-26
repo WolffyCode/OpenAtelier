@@ -20,7 +20,6 @@ import { Roles } from './roles.ts'
 import { type AgentConfig, type AgentStanding, Roster } from './roster.ts'
 
 export type { AgentStanding } from './roster.ts'
-export { trackTurn } from './queue.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {

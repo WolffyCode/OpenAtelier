@@ -129,10 +129,6 @@ export class Surface implements ComposerModel {
     if (!this.closed) this.session.retrySwitch()
   }
 
-  changeWaiting(how: 'edit' | 'remove') {
-    if (!this.closed) void this.session.changeWaiting(how)
-  }
-
   refresh() {
     if (this.closed || !this.getSnapshot().canRefresh) return Promise.resolve()
     return this.session.refresh()

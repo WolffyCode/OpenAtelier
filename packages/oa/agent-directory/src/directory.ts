@@ -4,13 +4,11 @@ import { projectContent } from './images.ts'
 import { stat, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, normalize, sep } from 'node:path'
-import { isDeepStrictEqual } from 'node:util'
-import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, Command, CommandsQuery, ConversationFrame, CreateInput, Cursor, Destination,
   EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, Responded, RewindInput, Row, SegmentId,
   ImportableQuery, ImportableSession, ImportInput, SessionEntry, SessionRef, Capability, OperationId, Reconciled, TaskId,
-  QueueChange, SendInput, SendReceipt, SessionState,
+  MessageId, Promotion, QueuedMessage, SendInput, SessionState,
 } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
@@ -22,7 +20,6 @@ import { type Binding, type IndexStore, type Snapshot } from './index-store.ts'
 import type { Extensions } from './extensions.ts'
 import { callProvider, failure, providerFailure, type Report } from './failures.ts'
 import { readImage, ShownImages } from './images.ts'
-import { Queues } from './queue.ts'
 import { Operations, type SendTarget } from './operations.ts'
 import { blankReport, type Roster } from './roster.ts'
 import { SharedFeed } from './subscriptions.ts'
@@ -148,7 +145,7 @@ export class DirectoryHost implements ProviderRegistry {
   private readonly lifetime = new AbortController()
   private readonly tests = new RecordedTests()
   private readonly images = new ShownImages()
-  private readonly queues: Queues
+  private readonly leaveStore: () => void
   readonly operations: Operations
 
   constructor(private readonly store: IndexStore, private readonly roster: Roster, private readonly timeoutMs: number,
@@ -176,19 +173,14 @@ export class DirectoryHost implements ProviderRegistry {
         if (this.registrations.get(provider.key) !== registration) break
         ready()
         this.loaded.add(registration)
-        if (this.offline.delete(registration)) this.queues.refresh()
+        this.offline.delete(registration)
         this.sessions.changes.publish()
       }
     }, unavailable)
     this.operations = new Operations(store, () => { this.sessions.changes.publish() }, report,
       row => this.refreshCreation(row), key => this.registrations.get(key), key => this.forgetEarlier(key))
-    this.queues = new Queues(store, this.operations, {
-      watch: (ref, signal) => this.wherever(ref, undefined, signal),
-      ready: id => this.store.state.bindings.some(row => row.id === id && row.reachable && !row.removed && !!this.registration(row)),
-      select: (ref, to) => this.target(ref, to), retryMs: timeoutMs,
-    })
-    // Whether a message is on its way or its outcome unknown shows in the list as well.
-    this.queues.subscribe(() => { this.sessions.changes.publish() })
+    // Whether the outcome of a message is unknown shows in the list as well.
+    this.leaveStore = store.subscribe(() => { this.sessions.changes.publish() })
   }
 
   /** Conversations kept for a Session that was never made, or is gone before its first message, are the user's words left behind. */
@@ -229,7 +221,6 @@ export class DirectoryHost implements ProviderRegistry {
     const endService = this.extensions.serve(provider.agentIds, provider.pluginParts ?? [])
     for (const view of this.catalogs.values()) view.feed.attach(registration)
     this.sessions.attach(registration)
-    this.queues.refresh()
     this.sessions.changes.publish()
     return () => {
       if (this.registrations.get(provider.key) !== registration) return
@@ -241,7 +232,6 @@ export class DirectoryHost implements ProviderRegistry {
       registration.lifetime.abort()
       for (const view of this.catalogs.values()) view.feed.detach(registration)
       this.sessions.detach(registration)
-      this.queues.refresh()
     }
   }
 
@@ -346,9 +336,7 @@ export class DirectoryHost implements ProviderRegistry {
   }
 
   private present(row: Binding): SessionEntry {
-    const undelivered = this.store.state.sends.find(send => (
-      send.id === row.id && send.status === 'unknown' && !this.queues.isSending(row.id, send.messageId)
-    ))
+    const undelivered = this.store.state.sends.find(send => send.id === row.id && send.status === 'unknown')
     const { hostId, creates } = this.store.state
     const origin = creates.find(creation => creation.proposedId === row.id)?.origin
     return present(row, hostId, {
@@ -542,9 +530,7 @@ export class DirectoryHost implements ProviderRegistry {
     if (!valid(input.operationId) || !input.prompt.length || !input.prompt.every(hasContent)) throw failure('invalid')
     // It never cuts into a turn.
     if (input.to && input.whenBusy !== undefined && input.whenBusy !== 'queue') throw failure('invalid')
-    return this.operations.admit(signal, async () => (
-      input.whenBusy === 'queue' ? this.sendInTurn(ref, input) : this.sendNow(ref, input)
-    ))
+    return this.operations.admit(signal, () => this.operations.send(ref, input, () => this.target(ref, input.to)))
   }
 
   /** Where a message goes: to the agent the Session is with, or to the one it is to go on with.
@@ -571,95 +557,95 @@ export class DirectoryHost implements ProviderRegistry {
     }
   }
 
-  private sendNow(ref: SessionRef, input: SendInput): Promise<SendReceipt> {
-    return this.queues.letPass(ref.id, () => this.operations.send(ref, input, () => this.target(ref, input.to)))
-  }
-
-  /** Send a message once no turn runs: now, or after those that wait already. */
-  private async sendInTurn(ref: SessionRef, input: SendInput): Promise<SendReceipt> {
-    const { binding } = this.target(ref, input.to)
-    const channel = input.to === undefined ? this.channel(ref, 'send').channel : undefined
-    // One that waits is never given to the agent by a retry, not even when it was given once without an answer.
-    if (this.queues.holds(ref.id, input.operationId)) return this.operations.enqueue(ref, input)
-    const isKnown = this.operations.sent(ref.id, input.operationId) !== undefined
-    // Such as a command that stops what the turn is for.
-    if (isKnown || channel?.joinsTurn?.(input.prompt)) return this.sendNow(ref, input)
-    const isRunning = binding.status === 'running' || binding.status === 'needs-input'
-    if (isRunning || this.queues.isWaitedFor(ref.id)) return this.operations.enqueue(ref, input)
-    try {
-      return await this.sendNow(ref, input)
-    } catch (error) {
-      // The agent knows of a turn the index has not heard of yet.
-      if (remoteErrorOf(error)?.code !== 'oa/busy') throw error
-      return this.operations.enqueue(ref, input)
-    }
-  }
-
   /** What the provider of a conversation tells. When it goes on with another agent, that one's provider tells of it anew. */
   private async *wherever(ref: SessionRef, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame> {
     const providerNow = () => this.store.state.bindings.find(row => row.id === ref.id)?.native.provider
+    const end = new AbortController()
+    // A message that waited moves it with nobody asking for that now: only the news of its Session tells.
+    const release = this.sessions.retain(this.registrations.values(), AbortSignal.any([signal, end.signal, this.lifetime.signal]))
     let position = from
     let left: AbortController
-    do {
-      const provider = providerNow()
-      const here = left = new AbortController()
-      const leave = this.store.subscribe(() => { if (providerNow() !== provider) here.abort() })
-      try {
-        const cursor = position
-        yield* this.read(ref, 'follow', AbortSignal.any([signal, here.signal]), (channel, native, scope) => channel.follow(native, cursor, scope))
-      } finally { leave() }
-      position = undefined
-    } while (left.signal.aborted && !signal.aborted)
-  }
-
-  /** What the provider tells, with the messages the directory itself has wait. */
-  async *follow(ref: SessionRef, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame> {
-    const end = new AbortController()
-    const reader = this.wherever(ref, from, AbortSignal.any([end.signal, signal]))[Symbol.asyncIterator]()
-    let changed = Promise.withResolvers<undefined>()
-    const leaveQueues = this.queues.subscribe(() => { changed.resolve(undefined) })
-    let cursor: Cursor | undefined
-    // Nothing is told before the conversation itself.
-    let shown: SessionState | undefined
     try {
-      let next = reader.next()
-      while (true) {
-        const event = await Promise.race([next, changed.promise])
-        if (event === undefined) {
-          changed = Promise.withResolvers<undefined>()
-          const state = this.queues.view(ref.id)
-          if (cursor === undefined || shown === undefined || isDeepStrictEqual(state, shown)) continue
-          shown = state
-          yield { kind: 'state', cursor, state }
-          continue
-        }
-        if (event.done) return
-        const frame = event.value
-        cursor = frame.cursor
-        this.images.frame(ref.id, frame)
-        const rows = frame.kind === 'upsert' ? [frame.row] : []
-        this.tests.observe(ref.id,frame.kind === 'baseline' ? frame.page.rows : rows, frame.kind === 'baseline')
-        for (const row of frame.kind === 'baseline' ? frame.page.rows : rows) await this.confirm(ref, row)
-        if (frame.kind === 'baseline') {
-          shown = this.queues.view(ref.id)
-          const annotated = frame.page.rows.map(row => this.withSessions(ref, row))
-          yield { ...frame, page: { ...frame.page, rows: annotated, state: { ...frame.page.state, ...shown } } }
-        } else if (frame.kind === 'upsert') {
-          await this.indexed(ref, frame.row, signal)
-          yield { ...frame, row: this.withSessions(ref, frame.row) }
-        } else yield frame
-        next = reader.next()
-      }
+      do {
+        const provider = providerNow()
+        const here = left = new AbortController()
+        const leave = this.store.subscribe(() => { if (providerNow() !== provider) here.abort() })
+        try {
+          const cursor = position
+          yield* this.read(ref, 'follow', AbortSignal.any([signal, here.signal]), (channel, native, scope) => channel.follow(native, cursor, scope))
+        } finally { leave() }
+        position = undefined
+      } while (left.signal.aborted && !signal.aborted)
     } finally {
-      leaveQueues()
+      release()
       end.abort()
-      await reader.return?.()
     }
   }
 
-  async changeQueue(ref: SessionRef, change: QueueChange, signal: AbortSignal): Promise<void> {
-    this.checkQuery(ref)
-    await this.operations.admit(signal, () => this.queues.change(ref, change))
+  /** What the provider tells, with the Sessions of other agents in place of the provider's ids of them. */
+  async *follow(ref: SessionRef, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame> {
+    for await (const frame of this.wherever(ref, from, signal)) {
+      this.images.frame(ref.id, frame)
+      const isBaseline = frame.kind === 'baseline'
+      const told = frame.kind === 'upsert' ? [frame.row] : []
+      const rows = isBaseline ? frame.page.rows : told
+      this.tests.observe(ref.id, rows, isBaseline)
+      for (const row of rows) await this.confirm(ref, row)
+      switch (frame.kind) {
+        case 'baseline': {
+          const { page } = frame
+          const annotated = rows.map(row => this.withSessions(ref, row))
+          yield { ...frame, page: { ...page, rows: annotated, state: this.withSenders(ref, page.state) } }
+          break
+        }
+        case 'upsert':
+          await this.indexed(ref, frame.row, signal)
+          yield { ...frame, row: this.withSessions(ref, frame.row) }
+          break
+        case 'state':
+          yield { ...frame, state: this.withSenders(ref, frame.state) }
+          break
+        default:
+          yield frame
+      }
+    }
+  }
+
+  /** Take a waiting message back. The agent's daemon alone knows whether it still waits.
+   * @param ref Session it waits for.
+   * @param messageId The message.
+   * @param signal Ends the caller's wait, not an accepted write.
+   * @returns It, with the content of its images.
+   */
+  async withdraw(ref: SessionRef, messageId: MessageId, signal: AbortSignal): Promise<QueuedMessage> {
+    const message = await this.act(ref, 'queue', signal, (channel, native, scope) => channel.withdraw?.(native, messageId, scope))
+    const prompt = await Promise.all(message.prompt.map(block => this.withContent(block)))
+    return this.withSender(ref, { ...message, prompt })
+  }
+
+  async promote(ref: SessionRef, messageId: MessageId, how: Promotion, signal: AbortSignal): Promise<readonly MessageId[]> {
+    return this.act(ref, 'queue', signal, (channel, native, scope) => channel.promote?.(native, messageId, how, scope))
+  }
+
+  private async withContent(block: PromptBlock): Promise<PromptBlock> {
+    if (block.type !== 'resource_link' || block.mimeType?.startsWith('image/') !== true) return block
+    try {
+      return await readImage(block.uri, this.lifetime.signal)
+    } catch (_unreadable) {
+      // The message has left the queue, so the rest of it is given back all the same, and its link says which image it was.
+      return block
+    }
+  }
+
+  private withSender(ref: SessionRef, message: QueuedMessage): QueuedMessage {
+    if (message.from?.kind !== 'agent') return message
+    const { sender, ...from } = message.from
+    const session = this.neighbour(ref, sender)
+    return { ...message, from: { ...from, ...session === undefined ? {} : { session } } }
+  }
+
+  private withSenders(ref: SessionRef, state: SessionState): SessionState {
+    return state.queue === undefined ? state : { ...state, queue: state.queue.map(message => this.withSender(ref, message)) }
   }
 
   async *followTask(ref: SessionRef, taskId: TaskId, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame> {
@@ -755,25 +741,21 @@ export class DirectoryHost implements ProviderRegistry {
 
   async reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled> {
     this.checkQuery(ref)
-    const send = this.operations.sent(ref.id, operationId)
-    if (!send && this.queues.holds(ref.id, operationId)) return 'accepted'
-    if (!send) throw failure('not-found')
-    if (send.status !== 'unknown') return send.status === 'accepted' ? 'accepted' : 'not-delivered'
-    const outcome = await this.act(ref, 'reconcile', signal, (channel, native, scope) => channel.reconcile?.(native, send.messageId, scope))
-    if (outcome === 'accepted') await this.operations.confirm(ref.id, send.messageId, 'accepted')
-    if (outcome === 'not-delivered') await this.operations.forget(ref.id, send.messageId)
-    this.sessions.changes.publish()
-    return outcome
+    // Another window may ask while the message is on its way: the agent does not have it then, and would be believed.
+    return this.operations.admit(signal, () => this.operations.serialize(ref.id, async () => {
+      const send = this.operations.sent(ref.id, operationId)
+      if (!send) throw failure('not-found')
+      if (send.status !== 'unknown') return send.status === 'accepted' ? 'accepted' : 'not-delivered'
+      const outcome = await this.act(ref, 'reconcile', signal, (channel, native, scope) => channel.reconcile?.(native, send.messageId, scope))
+      if (outcome === 'accepted') await this.operations.confirm(ref.id, send.messageId, 'accepted')
+      if (outcome === 'not-delivered') await this.operations.forget(ref.id, send.messageId)
+      this.sessions.changes.publish()
+      return outcome
+    }))
   }
 
   async cancel(ref: SessionRef, signal: AbortSignal): Promise<void> {
-    this.channel(ref, 'cancel')
-    await this.operations.admit(signal, async () => {
-      // Before the turn ends: its end would have the next one sent. The turn is stopped whether or not this is stored.
-      await this.queues.pause(ref.id)
-      const { channel, binding, signal: scope, provider } = this.channel(ref, 'cancel')
-      await callProvider(provider.key, 'cancel', this.report, scope, () => channel.cancel(binding.native, scope))
-    })
+    await this.act(ref, 'cancel', signal, (channel, native, scope) => channel.cancel(native, scope))
   }
 
   /** One action on an open Session. The Session must offer it, and the provider must have the method behind it.
@@ -816,8 +798,6 @@ export class DirectoryHost implements ProviderRegistry {
 
   async image(ref: SessionRef, uri: string, signal: AbortSignal): Promise<ImageBlock> {
     this.checkQuery(ref)
-    const waiting = await this.queues.image(ref.id, uri)
-    if (waiting) return waiting
     if (!this.images.has(ref.id, uri)) throw failure('not-found')
     return readImage(uri, AbortSignal.any([signal, this.lifetime.signal]))
   }
@@ -841,7 +821,7 @@ export class DirectoryHost implements ProviderRegistry {
   }
 
   async close(): Promise<void> {
-    this.queues.close()
+    this.leaveStore()
     this.lifetime.abort()
     await this.operations.stop()
     for (const { lifetime } of this.registrations.values()) lifetime.abort()

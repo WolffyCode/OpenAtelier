@@ -6872,6 +6872,23 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-market -->
 
+<!-- BEGIN GENERATED config-catalog:@openatelier/chat-agent-sessions -->
+<a id="openatelierchat-agent-sessions"></a>
+
+## `@openatelier/chat-agent-sessions`
+
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/oa/chat-agent-sessions/src/index.ts`](../packages/oa/chat-agent-sessions/src/index.ts)
+
+```ts config-catalog
+/** What the user set about conversations, kept by the Host. */
+export interface Config {
+  /** See `ConversationPreferences.interrupts`. */
+  interrupts: Volatile<boolean>
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/chat-agent-sessions -->
+
 <!-- BEGIN GENERATED config-catalog:@openatelier/component-chat -->
 <a id="openateliercomponent-chat"></a>
 
@@ -7276,7 +7293,6 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-working-directory-context` | `systemPrompt` · `workingDirectory` | [`packages/context/working-directory-context/src/index.ts`](../packages/context/working-directory-context/src/index.ts) |
 | `@openatelier/canvas` | `storageDomain` | [`packages/oa/canvas/src/index.ts`](../packages/oa/canvas/src/index.ts) |
 | `@openatelier/change-requests` | `forge` | [`packages/oa/change-requests/src/index.ts`](../packages/oa/change-requests/src/index.ts) |
-| `@openatelier/chat-agent-sessions` | — | [`packages/oa/chat-agent-sessions/src/index.ts`](../packages/oa/chat-agent-sessions/src/index.ts) |
 | `@openatelier/chat-cards` | — | [`packages/oa/chat-cards/src/index.ts`](../packages/oa/chat-cards/src/index.ts) |
 | `@openatelier/chat-content-embedded` | — | [`packages/oa/chat-content-embedded/src/index.ts`](../packages/oa/chat-content-embedded/src/index.ts) |
 | `@openatelier/component-browser` | — | [`packages/oa/component-browser/src/index.ts`](../packages/oa/component-browser/src/index.ts) |

@@ -1,4 +1,5 @@
 /** Editor gestures and toolbar policies shared by all surfaces. */
+import type { EnterKeys } from '@openatelier/chat-agent-sessions/client/service'
 import type { Hint, Phase, Snapshot } from './types.ts'
 
 const enter = { key: 'Enter' }
@@ -10,17 +11,6 @@ export const COMPOSER_KEYS = {
     { key: enter, action: 'send' },
     { key: { ...enter, shift: true }, action: 'newline' },
   ],
-  running: [
-    { key: enter, action: 'steer' },
-    { key: { ...enter, ctrl: true }, action: 'queue' },
-    { key: escape, action: 'stop' },
-  ],
-  /** With a message taken back from the queue in the draft, which goes there again. */
-  requeue: [
-    { key: enter, action: 'requeue' },
-    { key: { ...enter, ctrl: true }, action: 'steer' },
-    { key: escape, action: 'stop' },
-  ],
   /** The message waits to take the conversation to somebody else, so it never joins the turn. */
   handover: [
     { key: enter, action: 'queueFor' },
@@ -29,26 +19,28 @@ export const COMPOSER_KEYS = {
   handoverAwaiting: [
     { key: enter, action: 'queueFor' },
   ],
-  // A message put into the turn now would have the agent take the waiting request as refused.
-  awaiting: [
-    { key: enter, action: 'queue' },
-  ],
 } as const
+
+/** The keys while a turn runs. One that waits for the user is not stopped with Escape. */
+function runningKeys({ plain, accelerated }: EnterKeys, isAwaiting: boolean): Hint['parts'] {
+  const other: Hint['parts'] = plain === accelerated ? [] : [{ key: { ...enter, ctrl: true }, action: accelerated }]
+  const send: Hint['parts'] = [{ key: enter, action: plain }, ...other]
+  return isAwaiting ? send : [...send, { key: escape, action: 'stop' }]
+}
 
 /**
  * Format the hints for the editor owned by DSH.
  * @param phase - Session state.
  * @param readiness - model availability.
- * @param isTakenBack - whether the draft is a message taken back from the queue.
+ * @param enterKeys - what each Enter does while a turn runs.
  * @param isHandedOver - whether somebody else answers it.
  * @returns ordered labels and chords.
  */
-export function hintOf(phase: Phase, readiness: Snapshot['readiness'], isTakenBack = false, isHandedOver = false): Hint {
+export function hintOf(phase: Phase, readiness: Snapshot['readiness'], enterKeys: EnterKeys, isHandedOver: boolean): Hint {
   if (isHandedOver && phase === 'running') return { placeholder: 'live', parts: COMPOSER_KEYS.handover }
   if (isHandedOver && phase === 'awaiting') return { placeholder: 'live', parts: COMPOSER_KEYS.handoverAwaiting }
-  if (phase === 'awaiting') return { placeholder: 'live', parts: COMPOSER_KEYS.awaiting }
   if (phase === 'idle') return { placeholder: 'live', parts: [] }
-  if (phase === 'running') return { placeholder: 'live', parts: isTakenBack ? COMPOSER_KEYS.requeue : COMPOSER_KEYS.running }
+  if (phase === 'running' || phase === 'awaiting') return { placeholder: 'live', parts: runningKeys(enterKeys, phase === 'awaiting') }
   if (readiness === 'ready') return { placeholder: 'draft', parts: COMPOSER_KEYS.draft }
   const action = readiness === 'loading' ? 'cliLoading' : 'cliMissing'
   return { placeholder: 'draft', parts: [{ key: null, action }] }

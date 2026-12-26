@@ -18,7 +18,10 @@ import { pendingOf } from './interactions.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
 import type { PaseoCommands } from './commands.ts'
-import { type Brought, launchOf, type PaseoLaunches } from './launches.ts'
+import { type Brought, launchOf } from './brought.ts'
+import { hasArrived } from './moves.ts'
+import type { PaseoQueue, QueueState } from './queue.ts'
+import type { PaseoLaunches } from './launches.ts'
 import type { PaseoOptions } from './options.ts'
 import { foreignAgent, requireOwnAgent, stoppedTurn, stoppedTurns } from './sessions.ts'
 import { cursorOf, publicRow, publicRows, TimelineRows } from './rows.ts'
@@ -30,7 +33,7 @@ import { UpdateBuffer } from './update-buffer.ts'
 type TimelineMessage = Extract<SessionOutboundMessage, { type: 'agent_stream' | 'agent.timeline.replacement' | 'agent.timeline.rewind' }>
 /** A daemon timeline message for this agent, the end of the subscription, or a hint to read again what is beside the history. */
 type Change = TimelineMessage | { readonly type: 'failed'; readonly error: unknown } | { readonly type: 'settings' }
-  | { readonly type: 'commands'; readonly commands: readonly Command[] } | { readonly type: 'tasks' }
+  | { readonly type: 'commands'; readonly commands: readonly Command[] } | { readonly type: 'tasks' } | { readonly type: 'queue' }
 
 /** How much of a conversation one reader holds. Set by the deployment (§5.2). */
 export interface TimelineLimits {
@@ -50,6 +53,7 @@ export interface TimelineParts {
   readonly launches: PaseoLaunches
   /** Lists what the agent has started. */
   readonly tasks: PaseoTasks
+  readonly queue: PaseoQueue
   /** What is known of calls besides the history. */
   readonly notes: CallNotes
   /** Host warning for commands that could not be read: the conversation goes on without them. */
@@ -120,6 +124,9 @@ interface OpenView {
   readonly reading: { isDue: boolean }
   /** Asks for the settings to be read again. */
   readonly hint: () => void
+  /** What waits, as the reader has it, and reads it anew. */
+  readonly waiting: QueueState
+  readonly readQueue: () => Promise<QueueState>
   /** What the agent has started, as the reader has it, whether a read of it is on its way, and whether its commands were asked for. */
   readonly started: { tasks: readonly Task[]; isDue: boolean; hasCommands: boolean }
 }
@@ -272,6 +279,7 @@ export class PaseoTimeline {
     }
     const started = { tasks: [] as readonly Task[], isDue: false, hasCommands: false }
     const unwatch = this.parts.options.watch(agentId, hint)
+    const queue = this.parts.queue.watch(guard, agentId, () => { changes.push({ type: 'queue' }) })
     const leaveUpdates = guard.use(client => client.subscribe((message) => {
       const isOwn = message.type === 'agent_update' && message.agentId === agentId
       // What the daemon offers for the directory may arrive after the conversation was opened.
@@ -313,18 +321,21 @@ export class PaseoTimeline {
         const { tasks, byCall } = await this.parts.tasks.read(guard, agent)
         started.tasks = tasks
         rows.link(byCall)
+        const waiting = await queue.read()
         yield offerFrom<ConversationFrame>(guard, () => ({
           cursor: cursorOf(lease.generation, rows),
           kind: 'baseline',
           page: {
-            state: { turn: activeTurn(agent), ...settings, tasks },
+            state: { turn: activeTurn(agent), ...settings, tasks, ...waiting },
             rows: publicRows(this.agent, rows),
             pending: [...pending.values()].map(request => pendingOf(this.agent, request, agent.availableModes)),
             hasEarlier: page.hasOlder,
           },
         }))
         this.askCommands(guard, agent, { changes, started, scope })
-        const view = { agentId, rows, pending, modes: agent.availableModes, settings, reading, hint, started }
+        const view = {
+          agentId, rows, pending, modes: agent.availableModes, settings, reading, hint, started, waiting, readQueue: queue.read,
+        }
         yield* this.apply(changes, view, guard, scope)
       }
     } catch (error) {
@@ -334,6 +345,7 @@ export class PaseoTimeline {
     } finally {
       stop()
       unwatch()
+      queue.leave()
       leaveUpdates()
       leaveOffers()
       await Promise.all([observation.release(), offers.release()])
@@ -412,7 +424,7 @@ export class PaseoTimeline {
     const isHere = isProviderOf(this.agent.provider, provider)
     while (!scope.aborted) {
       const found = isHere ? (await guard.run(client => client.fetchAgent(agentId))).take() : undefined
-      if (found?.agent.provider === provider) return
+      if (found?.agent.provider === provider && !hasArrived(found.agent)) return
       await delay(arrivalPollMs, undefined, { signal: scope }).catch(() => { /* The scope ended, which the loop sees. */ })
     }
   }
@@ -438,7 +450,7 @@ export class PaseoTimeline {
   ): AsyncGenerator<Offer<ConversationFrame>> {
     const { agentId, rows, pending, reading, hint, started } = view
     let shown = JSON.stringify(view.settings)
-    let { modes } = view
+    let { modes, waiting } = view
     const state = (value: SessionState) => offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'state', state: value }))
     const cursor = () => cursorOf(guard.lease.generation, rows)
     const requests = (): ConversationFrame => ({
@@ -452,6 +464,14 @@ export class PaseoTimeline {
       }
       if (change.type === 'failed') {
         throw new ProviderFailure('offline', 'The timeline subscription failed', { cause: change.error })
+      }
+      if (change.type === 'queue') {
+        const now = await view.readQueue()
+        if (!isDeepStrictEqual(now, waiting)) {
+          waiting = now
+          yield state(now)
+        }
+        continue
       }
       if (change.type === 'commands') {
         yield state({ commands: change.commands })

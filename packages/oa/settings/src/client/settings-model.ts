@@ -102,7 +102,7 @@ export class SettingsModel {
   private readonly shown: SnapshotStore<SettingsView>
   private readonly pages = new Map<string, SettingsPage>()
   private readonly marks = new Map<string, { readonly label: () => string; readonly count?: SettingsMarkCount }>()
-  private readonly rowWords = new Map<string, () => readonly SettingsRowWords[]>()
+  private readonly rowWords = new Map<string, readonly (() => readonly SettingsRowWords[])[]>()
   private askedRow: { readonly anchor: string } | undefined
   private isOpen = false
   private pageId: string = SETTINGS_PAGES.general
@@ -167,11 +167,10 @@ export class SettingsModel {
    * @returns take them away again.
    */
   describeRows(pageId: string, rows: () => readonly SettingsRowWords[]): () => void {
-    this.rowWords.set(pageId, rows)
+    this.rowWords.set(pageId, [...this.rowWords.get(pageId) ?? [], rows])
     this.refresh()
     return () => {
-      if (this.rowWords.get(pageId) !== rows) return
-      this.rowWords.delete(pageId)
+      this.rowWords.set(pageId, (this.rowWords.get(pageId) ?? []).filter(told => told !== rows))
       this.refresh()
     }
   }
@@ -402,6 +401,6 @@ export class SettingsModel {
   }
 
   private rowsOf(pageId: string): readonly SettingsRowWords[] {
-    return this.rowWords.get(pageId)?.() ?? []
+    return (this.rowWords.get(pageId) ?? []).flatMap(rows => rows())
   }
 }

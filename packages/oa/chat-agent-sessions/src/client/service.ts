@@ -5,7 +5,7 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AccountLimit, AgentEntry, AgentId, CommandAction, ConfigChange, ConfigOption, Destination, ImportableSession, MessageId, PersonaEntry, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
+import type { AccountLimit, AgentEntry, AgentId, CommandAction, ConfigChange, ConfigOption, Destination, ImportableSession, PersonaEntry, SessionEntry, SessionState, SupplierId, WhenBusy } from '@openatelier/agent-contracts/public'
 import type { ModeWords } from './modes/words.ts'
 import type { SwitchWords } from './switches/words.ts'
 
@@ -34,12 +34,10 @@ export type MoveTarget = Omit<Destination, 'modeId'> & Partial<Pick<Destination,
 export interface PlannedMove {
   readonly to: MoveTarget
   /**
-   * `chosen`: the next message takes it there. `leaving`: one is on its way. `waiting`: one waits for the turn to end.
+   * `chosen`: the next message takes it there. `leaving`: one is on its way.
    * `failed`: it did not move, and is where it was.
    */
-  readonly phase: 'chosen' | 'leaving' | 'waiting' | 'failed'
-  /** The message in the queue that is to take it there, also after that failed. */
-  readonly waiting?: MessageId
+  readonly phase: 'chosen' | 'leaving' | 'failed'
   /** Why it failed, in the user's words. */
   readonly reason?: string
 }
@@ -48,6 +46,13 @@ export interface PlannedMove {
 export interface DraftOffer {
   readonly personas?: readonly PersonaEntry[]
   readonly options?: readonly ConfigOption[]
+}
+
+/** What each Enter does with a message while a turn runs. */
+export interface EnterKeys {
+  readonly plain: WhenBusy
+  /** With Cmd or Ctrl. */
+  readonly accelerated: WhenBusy
 }
 
 /** Shows, in place of a draft, the Session made for it. */
@@ -111,6 +116,14 @@ export interface AgentSessionsService {
    * @returns once the agent took it; rejects with the reason in the user's words.
    */
   configure(session: SessionId, choice: AgentChoice): Promise<void>
+  /** What the user has Enter do while a turn runs. */
+  readonly busyEnter: HostObservable<WhenBusy>
+  /**
+   * Tell what each Enter does while a turn runs, as {@link busyEnter} has it now.
+   * @param isAwaiting - whether the turn waits for the user.
+   * @returns what plain Enter and the accelerated one do.
+   */
+  enterKeys(isAwaiting: boolean): EnterKeys
   /** Where the next message of each conversation takes it; one that stays is not in it. */
   readonly moves: HostObservable<ReadonlyMap<SessionId, PlannedMove>>
   /**
@@ -119,14 +132,6 @@ export interface AgentSessionsService {
    * @param to - who goes on with it; undefined to leave it where it is. A message that waits to take it away is not touched.
    */
   planMove(session: SessionId, to: MoveTarget | undefined): void
-  /**
-   * Take back or remove the message that waits to take a conversation away.
-   * @param session - one of {@link sessions}.
-   * @param how - `edit`: into the empty composer, and the next message still moves the conversation. `stay`: the same, but it
-   * stays where it is. `remove`: the message goes, and the next one still moves the conversation.
-   * @returns once that is done; rejects with the reason in the user's words when it could not be.
-   */
-  changeWaiting(session: SessionId, how: 'edit' | 'stay' | 'remove'): Promise<void>
   /**
    * Ask what is left of the allowances of the account a conversation runs on.
    * @param session - one of {@link sessions}.

@@ -4,13 +4,14 @@ import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/cli
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@openatelier/chat-agent-sessions/client/service'
 import type {} from '@openatelier/hosts/client/contract'
 import type { Facts } from './session.ts'
 import type { Phase } from './types.ts'
 
 /** The facts every conversation has. */
 export type SharedFacts = Pick<
-  Facts, 'phase' | 'places' | 'busy' | 'draft' | 'attachments' | 'isTakenBack' | 'blocked' | 'isCommandRunning' | 'isStarting'
+  Facts, 'phase' | 'places' | 'busy' | 'draft' | 'attachments' | 'enterKeys' | 'blocked' | 'isCommandRunning' | 'isStarting'
 >
 
 /** Reads and follows {@link SharedFacts} of one Session. */
@@ -36,6 +37,7 @@ export interface Surroundings {
 export function surroundingsOf(ctx: Context, binding: SessionBinding): Surroundings {
   const { sessionId, session } = binding
   const input = ctx.conversation.input.for(binding.ctx)
+  const { busyEnter } = ctx.agentSessions
   const block = ctx.conversation.blocks.storeFor(sessionId)
   const statuses = ctx.uiSession.sessionStatus
   const workspaces = ctx.workspaces.list
@@ -59,13 +61,14 @@ export function surroundingsOf(ctx: Context, binding: SessionBinding): Surroundi
     read(directory, further = []) {
       const snapshot = session.getSnapshot()
       const draft = input.state.getSnapshot()
+      const phase = phaseNow()
       const computers = hosts.list.getSnapshot().map(host => ({
         id: host.id, name: host.name, isLocal: host.id === hosts.local,
         online: links.of(host.id)?.status.getSnapshot().state === 'connected',
       }))
       return {
-        phase: phaseNow(), busy: draft.phase !== 'plain' && draft.phase !== 'claimed',
-        draft: draft.draft, attachments: draft.attachmentIds.length > 0, isTakenBack: draft.isTakenBack === true,
+        phase, busy: draft.phase !== 'plain' && draft.phase !== 'claimed',
+        draft: draft.draft, attachments: draft.attachmentIds.length > 0, enterKeys: ctx.agentSessions.enterKeys(phase === 'awaiting'),
         isStarting: draft.phase === 'sending' && (snapshot.blank || snapshot.awaitingFirstTurn),
         isCommandRunning: commandsRunning.getSnapshot().has(sessionId),
         blocked: !!block.getSnapshot() || snapshot.removed || snapshot.openState === 'error',
@@ -86,7 +89,7 @@ export function surroundingsOf(ctx: Context, binding: SessionBinding): Surroundi
       }
       followLinks()
       const stops = [
-        ...[session, input.state, block, statuses, workspaces, commandsRunning].map(store => store.subscribe(listener)),
+        ...[session, input.state, busyEnter, block, statuses, workspaces, commandsRunning].map(store => store.subscribe(listener)),
         hosts.list.subscribe(() => { followLinks(); listener() }),
       ]
       return () => { for (const stop of [...linkStops, ...stops]) stop() }

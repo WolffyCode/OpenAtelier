@@ -526,6 +526,9 @@ export type ReplyBlock = TextBlock | LinkBlock
 /** What to do with a message while a turn runs. `steer` joins the turn, `interrupt` replaces it. */
 export type WhenBusy = 'steer' | 'queue' | 'interrupt'
 
+/** What a waiting message that is sent now does to the turn that runs: join it where the agent can, or take its place. */
+export type Promotion = Exclude<WhenBusy, 'queue'>
+
 /** Where a conversation goes on: an agent, one of its connections, and what it runs with there. */
 export interface Destination extends Required<Seat> {
   readonly strengthId?: string
@@ -552,6 +555,8 @@ export interface SendReceipt {
   readonly operationId: OperationId
   readonly messageId: MessageId
   readonly status: 'accepted' | 'unknown'
+  /** It waits in the queue of the Session. A conversation it is to move has not moved yet. */
+  readonly isQueued?: true
   /**
    * The conversation the Session was to go on from is not there any more, so this first message went without it. The user
    * should be told.
@@ -824,17 +829,26 @@ export interface Row {
   readonly item: ConversationItem
 }
 
+/** Who had a message wait that is not the user's own. */
+export type QueueSender =
+  /**
+   * Another agent, or what its daemon tells of it. The provider gives the agent as `sender` by its own id of it, which the
+   * directory answers with `session` where that is known here.
+   */
+  | { readonly kind: 'agent'; readonly event: AgentNotice['event']; readonly title: string; readonly sender?: string; readonly session?: SessionRef }
+  | { readonly kind: 'change-request'; readonly url: string }
+
 /** A message waiting for the current turn to end, in the order they will be sent. Its images are links. */
 export interface QueuedMessage {
   /** The agent is being given it, so it can no longer be changed. */
-  readonly isSending?: boolean
-  /** The agent was given it and never answered. It is not sent again by itself, and the others wait until it is settled. */
-  readonly isUnclear?: boolean
+  readonly isSending?: true
   readonly messageId: MessageId
   readonly prompt: readonly PromptBlock[]
   readonly queuedAt: number
   /** The conversation moves there with it, once its turn comes. */
-  readonly to?: Destination
+  readonly to?: Seat & { readonly strengthId?: string; readonly modeId?: string }
+  /** Absent for the user's own, the only ones the user can take back to change. */
+  readonly from?: QueueSender
 }
 
 /** ACP's `usage_update`: tokens in the context, the size of the window and what the Session has cost, where known. */
@@ -904,12 +918,11 @@ export interface SessionState {
   readonly config?: readonly ConfigOption[]
   readonly commands?: readonly Command[]
   readonly queue?: readonly QueuedMessage[]
-  /** The user stopped the turn the queue waited for. It stays until another message is sent or one of it is promoted. */
+  /** The user stopped the turn the queue waited for, or its first message was refused. It stays until another message is sent
+   * or one of it is promoted. */
   readonly queueHeld?: boolean
-  /** Grows with every change of the queue. */
-  readonly queueRevision?: number
-  /** Why the first one could not be sent, which holds the others as a stop does. */
-  readonly queueProblem?: FailureCode | undefined
+  /** The queue could not be read, so what is shown of it may be old. It is read again by itself. */
+  readonly isQueueStale?: boolean
   readonly usage?: Usage
   /**
    * The mode was changed while a turn runs that goes on in the one before, null when none does. `isStricter` says that the
@@ -952,13 +965,6 @@ export interface SearchPage {
   readonly next?: number
 }
 
-/** What the user does with a waiting message: take it back, send it now or give it another place. */
-export type QueueChange = { readonly messageId: MessageId } & (
-  | { readonly kind: 'remove' | 'steer' }
-  /** `to` counts from the first in the order the user saw, which `revision` names. */
-  | { readonly kind: 'move'; readonly to: number; readonly revision: number }
-)
-
 /** Each change carries the cursor for subsequent resumption. */
 export type ConversationFrame = { readonly cursor: Cursor } & (
   | { kind: 'baseline'; page: Page }
@@ -982,8 +988,13 @@ export interface Conversation {
   cancel(ref: SessionRef, signal: AbortSignal): Promise<void>
   /** Resolves with every option, since one change may alter the others. */
   configure(ref: SessionRef, change: ConfigChange, signal: AbortSignal): Promise<readonly ConfigOption[]>
-  /** `stale` when the message is being sent or no longer waits, or when the order is not the one the user saw. */
-  changeQueue(ref: SessionRef, change: QueueChange, signal: AbortSignal): Promise<void>
+  /** Take a waiting message out of the queue. It is answered whole, with its images. `stale` when it is being sent or is gone. */
+  withdraw(ref: SessionRef, messageId: MessageId, signal: AbortSignal): Promise<QueuedMessage>
+  /**
+   * Send a waiting message now, with all that wait before it. Answers with those the agent took at once, none when the turn was
+   * stopped meanwhile. `stale` when it is being sent or is gone.
+   */
+  promote(ref: SessionRef, messageId: MessageId, how: Promotion, signal: AbortSignal): Promise<readonly MessageId[]>
   /** Establish what became of the message in `SessionEntry.undelivered`. */
   reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled>
   rewind(ref: SessionRef, input: RewindInput, signal: AbortSignal): Promise<void>

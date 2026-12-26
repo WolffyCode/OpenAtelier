@@ -11,9 +11,6 @@
 @media (hover: hover) and (pointer: fine) {
   .button:enabled:hover { background: var(--v-hover); }
 }
-.waiting { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px 0 13px; border-top: 1px solid var(--v-wash-2); font-size: calc(13px + var(--oa-shell-font-delta)); }
-.waiting p { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.waiting .button { height: 26px; padding: 0 6px; }
 
 /* The name and the buttons share the first line; what is said of it has the next one to itself. */
 @container (max-width: 340px) {

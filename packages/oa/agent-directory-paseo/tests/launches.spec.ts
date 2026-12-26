@@ -10,7 +10,9 @@ import type { CarriedPlugin, Resources } from '@openatelier/agent-contracts/host
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { CreateInput, MessageId, OperationId, SupplierId } from '@openatelier/agent-contracts/public'
 import type { PaseoAgent, PaseoSupplier } from '../src/agent.ts'
+import type { QueuedItem } from '../src/client.ts'
 import { PaseoLaunches } from '../src/launches.ts'
+import { endedSegments, supplierIdOf } from '../src/standing.ts'
 import { Guard } from '../src/leases.ts'
 import { agentProvider } from '../src/provider.ts'
 import { noResources } from '../../agent-directory/tests/support/extensions.ts'
@@ -62,7 +64,7 @@ test('a Session\'s plugins, servers, instructions and directories are handed ove
   const { calls, provider, create, prepared, state } = setup(loading)
   const { native } = await create()
   const brought = {
-    sessionId: 'oa-1', arguments: ['--on=opus', '--plugin=/plugins/kit', '--dir=/more'], instructions: 'Be brief.',
+    sessionId: 'oa-1', provider: 'scripted', supplierId: 'official', arguments: ['--on=opus', '--plugin=/plugins/kit', '--dir=/more'], instructions: 'Be brief.',
     mcpServers: { docs: { type: 'http', url: 'https://h.invalid', headers: { Key: 'secret-1' } } },
   }
   assert.deepEqual(prepared(), [brought])
@@ -147,11 +149,11 @@ test('a Session starts as the chosen agent, and its fallback models go along onl
     const { requestId: _request, holdId: _hold, forMs: _for, ...given } = handed.mock.lastCall?.[2] as Record<string, unknown>
     return [given, personaId, fallbackModelIds]
   }
-  const brought = (...more: string[]) => ({
-    sessionId: 'oa-1', instructions: '', mcpServers: {}, arguments: ['--dir=/more', '--as=reviewer', ...more],
+  const brought = (supplierId: string, ...more: string[]) => ({
+    sessionId: 'oa-1', provider: 'scripted', supplierId, instructions: '', mcpServers: {}, arguments: ['--dir=/more', '--as=reviewer', ...more],
   })
-  assert.deepEqual(await started({}), [brought('--or=b', '--or=c'), 'reviewer', ['b', 'c']])
-  assert.deepEqual(await started({ 'oa.supplierId': 'relay' }), [brought(), 'reviewer', undefined])
+  assert.deepEqual(await started({}), [brought('official', '--or=b', '--or=c'), 'reviewer', ['b', 'c']])
+  assert.deepEqual(await started({ 'oa.supplierId': 'relay' }), [brought('relay'), 'reviewer', undefined])
 })
 
 test('one hold is opened for a connection, and each request hands over under a name of its own', async () => {
@@ -249,24 +251,75 @@ test('the daemon is told of the connections once it is there and as they change,
   assert.equal(isFollowed(), false)
 })
 
-test('what a Session brings is handed over when the daemon starts it by itself, for its time alone', async () => {
-  const { health, state, calls, report } = connected()
-  const metadata = { 'oa.sessionId': 'oa-1', 'oa.supplierId': 'relay', 'oa.launch': { pluginIds: [], mcpServerIds: [], directories: ['/more'] } }
-  state.agents = [agentSnapshot({ metadata, status: 'closed' }), agentSnapshot({ id: 'agent-2', provider: 'another', metadata })]
+/** @returns What the daemon asks the Host with, once it holds. */
+async function asking({ health, calls }: ReturnType<typeof connected>) {
   health.push({ state: 'online', generation: 1 })
   await vi.waitFor(() => { assert.equal(calls.observePluginRpc.mock.calls.length, 1) })
   const [opened] = calls.observePluginRpc.mock.results.map(({ value }) => value as ReturnType<typeof calls.observePluginRpc>)
   const [observer] = vi.mocked(opened!.subscribe).mock.calls[0] ?? []
-  const ask = (agentId: string) => observer?.update({ type: 'plugin.rpc.event', payload: { subscriptionId: 's1', event: { agentId } } } as never)
+  const ask = (agentId: string, provider = scripted.provider) => (
+    observer?.update({ type: 'plugin.rpc.event', payload: { subscriptionId: 's1', event: { agentId, provider } } } as never)
+  )
   const handed = () => calls.invokePluginRpc.mock.calls.map(([, method]) => method).filter(method => method !== 'connect')
+  return { ask, handed }
+}
+
+test('what a Session brings is handed over when the daemon starts it by itself, for its time alone', async () => {
+  const run = connected()
+  const { state, calls, report } = run
+  const metadata = { 'oa.sessionId': 'oa-1', 'oa.supplierId': 'relay', 'oa.launch': { pluginIds: [], mcpServerIds: [], directories: ['/more'] } }
+  state.agents = [agentSnapshot({ metadata, status: 'closed' }), agentSnapshot({ id: 'agent-2', provider: 'another', metadata })]
+  const { ask, handed } = await asking(run)
   ask('agent-1')
   await vi.waitFor(() => { assert.deepEqual(handed(), ['supply', 'prepare']) })
   const { sessionId, arguments: words } = calls.invokePluginRpc.mock.lastCall?.[2] as { sessionId: string; arguments: string[] }
   assert.deepEqual([sessionId, words], ['oa-1', ['--on=opus', '--dir=/more']])
   // Another CLI's agent is its own provider's to answer for, and one that is gone nobody's.
-  ask('agent-2')
+  ask('agent-2', 'another')
   ask('agent-3')
-  await vi.waitFor(() => { assert.equal(calls.fetchAgent.mock.calls.length, 3) })
+  await vi.waitFor(() => { assert.equal(calls.fetchAgent.mock.calls.filter(([id]) => id === 'agent-3').length, 1) })
   assert.deepEqual(handed(), ['supply', 'prepare'])
   assert.equal(report.mock.calls.length, 0)
+})
+
+test('a message that waited takes its Session to the connection it names, which is written down once it is there', async () => {
+  const run = connected()
+  const { state, calls, report } = run
+  const there = `${scripted.provider}-0123456789ab`
+  const metadata = {
+    'oa.sessionId': 'oa-1', 'oa.launch': { pluginIds: [], mcpServerIds: [], directories: ['/more'] },
+    'oa.queued.m1': { provider: there, supplierId: 'relay', modeId: 'default' },
+  }
+  const persistence = { provider: scripted.provider, sessionId: 'before' }
+  const agent = agentSnapshot({ metadata, persistence })
+  state.agents = [agent]
+  const item: QueuedItem = {
+    id: 'm1', seq: 1, enqueuedAt: '2026-12-15T00:00:00.000Z', text: 'go on', sender: { kind: 'user' }, held: false, state: 'dispatching',
+    providerSwitch: { provider: there, model: 'far' },
+  }
+  state.queue.items = [item]
+  const { ask, handed } = await asking(run)
+  ask('agent-1', there)
+  await vi.waitFor(() => { assert.deepEqual(handed(), ['supply', 'prepare']) })
+  const given = calls.invokePluginRpc.mock.calls.filter(([, method]) => method !== 'connect').map(([, , input]) => input as Record<string, unknown>)
+  assert.deepEqual(given.map(({ provider, supplierId }) => [provider, supplierId]), [[there, 'relay'], [there, 'relay']])
+  assert.equal(calls.setAgentMetadata.mock.calls.length, 0)
+  const switched = { type: 'provider_switch', fromProvider: scripted.provider, toProvider: there, fromModel: 'opus', fromSessionId: 'before' } as const
+  state.turns.set('agent-1', [{ item: switched as never }])
+  Object.assign(agent, { provider: there, persistence: { provider: there, sessionId: 'after' } })
+  await vi.waitFor(() => { assert.equal(calls.setAgentMetadata.mock.calls.length, 1) })
+  assert.equal(agent.metadata?.['oa.queued.m1'], undefined)
+  assert.deepEqual([supplierIdOf(agent), endedSegments(agent).map(({ agentId, keys }) => [agentId, keys])], ['relay', [[scripted.id, ['before']]]])
+  assert.equal(report.mock.calls.length, 0)
+})
+
+test('the daemon is told why a Session cannot be started', async () => {
+  const run = connected()
+  run.key.value = undefined
+  run.state.agents = [agentSnapshot({ metadata: { 'oa.sessionId': 'oa-1', 'oa.supplierId': 'relay' }, status: 'closed' })]
+  const { ask, handed } = await asking(run)
+  ask('agent-1')
+  await vi.waitFor(() => { assert.deepEqual(handed(), ['refuse']) })
+  assert.deepEqual(run.calls.invokePluginRpc.mock.lastCall?.[2], { agentId: 'agent-1', reason: 'No key is stored for this connection' })
+  await vi.waitFor(() => { assert.equal(run.report.mock.calls.length, 1) })
 })

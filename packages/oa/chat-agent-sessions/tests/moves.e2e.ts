@@ -239,7 +239,7 @@ it('goes on with another CLI with the next message, and back, telling who answer
 
 it('waits for the turn that runs, and gives the message to the other CLI once', { timeout: TEST_MS }, async () => {
   const { start, takersOf } = await openWindow()
-  const { page, card, input, strip, say, pick, settled, press, shoot, openPicker } = await start()
+  const { page, card, input, strip, say, pick, settled, shoot, openPicker } = await start()
   const isShooting = shots !== undefined
   await say(`${first}\nCOUNT ${isShooting ? '400' : '80'}`)
   await card.locator('[data-phase=running]').waitFor({ timeout: DAEMON_MS })
@@ -250,24 +250,26 @@ it('waits for the turn that runs, and gives the message to the other CLI once', 
   await card.getByText('↩ 排队给 Codex · Esc 停止').waitFor()
   await shoot('swrun')
   await say(next)
-  await strip.getByText('这一轮跑完由 Codex 接手').waitFor()
+  // It waits in the queue with where it goes, and the choice went with it.
+  const waiting = card.locator('[data-queue-row]', { hasText: next })
+  await waiting.getByText('换到 Codex').waitFor()
+  await strip.waitFor({ state: 'detached' })
+  // There alone: the conversation does not show it as said yet.
+  expect(await card.getByText(next).count()).toBe(1)
   await shoot('swqueue')
   // Taken back, it is in the composer, and still goes there when it is sent again.
-  await press('编辑')
+  await waiting.getByRole('button', { name: '编辑排队消息' }).click()
   await expect.poll(() => input.innerText()).toBe(next)
   await strip.getByText('下一条起由 Codex 接手').waitFor()
   await input.click()
   await page.keyboard.press('Enter')
-  await strip.getByText('这一轮跑完由 Codex 接手').waitFor()
+  await waiting.getByText('换到 Codex').waitFor()
   expect(takersOf(next)).toEqual([])
   expect(await card.getByText('正在交给').count()).toBe(0)
   if (isShooting) {
-    // Stopped, the message is the user's again, and goes there when they send it.
+    // Stopped, it stays where it is until the user has it go.
     await card.locator('[data-action=stop]').click()
-    await expect.poll(() => input.innerText()).toBe(next)
-    await strip.getByText('下一条起由 Codex 接手').waitFor()
-    await input.click()
-    await page.keyboard.press('Enter')
+    await card.getByRole('button', { name: '现在发' }).click()
   }
   await card.getByText('Codex 从这里接手').waitFor({ timeout: DAEMON_MS })
   await settled()
@@ -342,6 +344,8 @@ it('offers the way back where the one that took over has no allowance left', { t
   await say(`${next}\nLIMIT`)
   await card.getByRole('button', { name: '换回 Claude' }).waitFor({ timeout: DAEMON_MS })
   await settled()
+  // What to say again is up to the user.
+  expect(await card.getByRole('button', { name: '再试一次' }).count()).toBe(0)
   await shoot('swquota')
   await press('换回 Claude')
   await strip.getByText('下一条起由 Claude 接手').waitFor()

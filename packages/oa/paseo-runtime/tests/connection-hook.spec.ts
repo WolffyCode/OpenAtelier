@@ -91,6 +91,9 @@ test('the CLI starts in the Session directory without the private runtime path o
   assert.deepEqual(JSON.parse(out), [cwd, cwd, null, [], ['app-server', '-c', 'projects={"a b"={trust_level="trusted"}}']])
 })
 
+/** What the Host hands over for the Session `s` on the agent's own account. */
+const forOne = { sessionId: 's', provider: 'claude', supplierId: 'official', requestId: 'r', holdId: 'hold', forMs: 1000 }
+
 test('the settings of a connection and those of the daemon are given as one, and the daemon\'s win', async () => {
   const handlers = new Map() as Handlers
   const hook = openingHook(handlers)
@@ -99,7 +102,7 @@ test('the settings of a connection and those of the daemon are given as one, and
   handlers.get('supply')?.({ provider: 'other', supplierId: 'official', environment: { REGION: 'west' } })
   const argumentsWith = async (settings: string | undefined, given: readonly string[]) => {
     await handlers.get('prepare')?.({
-      sessionId: 's', requestId: 'r', holdId: 'hold', forMs: 1000, arguments: ['--last'], instructions: '', mcpServers: {}, ...settings === undefined ? {} : { settings },
+      ...forOne, arguments: ['--last'], instructions: '', mcpServers: {}, ...settings === undefined ? {} : { settings },
     })
     const { wrap, env } = await hook(opening('interactive', { [launchMetadataKey]: {}, [sessionMetadataKey]: 's' }))
     assert.equal(env.REGION, 'east')
@@ -170,7 +173,7 @@ test('an agent the daemon creates itself becomes a Session on the connection of 
   assert.deepEqual((await creating(off.provider, reserved)).metadata, reserved)
 
   const opened = async (metadata: Record<string, unknown>, provider = relay.provider, labels = {}) => (
-    open({ request: { ...opening('interactive', metadata as never).request, provider, labels, reason: 'create' } })
+    open({ request: { ...opening('interactive', metadata as never).request, provider, labels, reason: 'refresh' } })
   )
   const small = await opened(made.metadata)
   assert.equal(small.env.KEY, 'one')
@@ -207,11 +210,33 @@ test('the Host is asked for what a Session brings when the daemon starts it by i
   const asked: unknown[] = []
   const push = (event: unknown) => {
     asked.push(event)
-    const given = { sessionId: 's', requestId: 'r', holdId: 'hold', forMs: 1000, arguments: ['--brought'], instructions: 'Be brief.', mcpServers: {} }
+    const given = { ...forOne, arguments: ['--brought'], instructions: 'Be brief.', mcpServers: {} }
     void handlers.get('prepare')?.(given)
     return Promise.resolve()
   }
   handlers.get('hold')?.({ holdId: 'hold' }, { push })
   const started = await hook(session)
-  assert.deepEqual([asked, started.appendSystemPrompt, argumentsOf(started, 'a')], [[{ agentId: 'agent-1' }], ['Be brief.'], ['x', 'a', '--brought']])
+  assert.deepEqual([asked, started.appendSystemPrompt, argumentsOf(started, 'a')], [[{ agentId: 'agent-1', provider: 'claude' }], ['Be brief.'], ['x', 'a', '--brought']])
+})
+
+test('a Session that is opened as a new one elsewhere takes nothing handed over for where it was, and says why it cannot go there', async () => {
+  const handlers = new Map() as Handlers
+  const hook = openingHook(handlers)
+  const answer: { reason?: string } = {}
+  const push = (event: unknown) => {
+    const { agentId } = event as { agentId: string }
+    if (answer.reason === undefined) void handlers.get('prepare')?.({ ...forOne, provider: 'claude-work', supplierId: 'work', arguments: ['--there'], instructions: '', mcpServers: {} })
+    else void handlers.get('refuse')?.({ agentId, reason: answer.reason })
+    return Promise.resolve()
+  }
+  handlers.get('hold')?.({ holdId: 'hold' }, { push })
+  await handlers.get('prepare')?.({ ...forOne, arguments: ['--here'], instructions: '', mcpServers: {} })
+  await handlers.get('supply')?.({ provider: 'claude-work', supplierId: 'work', environment: { ACCOUNT: 'work' } })
+  // The daemon still gives the metadata of before.
+  const { request } = opening('interactive', { [sessionMetadataKey]: 's' })
+  const moving = { request: { ...request, provider: 'claude-work', reason: 'create' as const } }
+  const started = await hook(moving)
+  assert.deepEqual([started.env.ACCOUNT, argumentsOf(started, 'a')], ['work', ['x', 'a', '--there']])
+  answer.reason = 'No key is stored for this connection'
+  await assert.rejects(hook({ request: { ...moving.request, provider: 'claude-else' } }), /No key is stored for this connection/u)
 })

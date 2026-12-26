@@ -32,7 +32,7 @@ function registry(overrides: Partial<Snapshot> = {}) {
     setWorkspace: vi.fn(),
     selectMode: vi.fn(), showModes: vi.fn(), selectProject: vi.fn(),
     chooseOtherDirectory: vi.fn(), applyQuickStart: vi.fn(),
-    cancelSwitch: vi.fn(), retrySwitch: vi.fn(), changeWaiting: vi.fn(),
+    cancelSwitch: vi.fn(), retrySwitch: vi.fn(),
     refresh: () => Promise.resolve(), allowances: () => Promise.resolve([]), setSwitch: vi.fn(),
   }))
   const composers: ComposerRegistry = {

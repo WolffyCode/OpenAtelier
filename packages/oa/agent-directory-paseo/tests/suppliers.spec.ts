@@ -49,7 +49,7 @@ function setup() {
     const instance = brandString<InstanceId>('installation-1')
     return new PaseoSessions(
       doubles.runtime, instance, definition, new PaseoOptions(doubles.runtime, instance, definition, noLaunches),
-      { launches: noLaunches, report: () => {}, claims: new Map() },
+      { launches: noLaunches, report: () => {}, claims: new Map(), agents: [definition] },
     )
   }
   const create = (choices: Partial<CreateInput> = {}) => sessionsOf(agent).create({

@@ -90,6 +90,9 @@ export class ShownImages {
   frame(id: OaSessionId, frame: ConversationFrame): void {
     if (frame.kind === 'upsert') this.rows(id, [frame.row])
     if (frame.kind === 'baseline') this.rows(id, frame.page.rows)
+    const state = frame.kind === 'baseline' ? frame.page.state : undefined
+    const { queue = [] } = frame.kind === 'state' ? frame.state : state ?? {}
+    this.add(id, queue.flatMap(({ prompt }) => imagesOfPrompt(prompt)))
   }
 
   has(id: OaSessionId, uri: string): boolean { return this.shown.get(id)?.has(uri) === true }

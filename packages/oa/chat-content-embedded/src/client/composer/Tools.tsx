@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import type { ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import { useWords } from './locales.ts'
+import { tellOfTaker, useWords } from './locales.ts'
 import css from './Composer.module.css'
 import { ModePicker } from './ModePicker.tsx'
 import { PlanningMark } from './PlanningMark.tsx'
@@ -48,15 +48,21 @@ function Attach({ bar, snapshot, model }: {
   </div>
 }
 
-function Actions({ bar }: { bar: ComposerBarViewProps }) {
+function Actions({ bar, snapshot }: { bar: ComposerBarViewProps; snapshot: Snapshot | undefined }) {
+  const t = useWords()
   const { primary } = bar
+  const { sends, handover } = snapshot ?? {}
+  let label = primary?.label
+  // DSH's bar has words for what joins the turn and what waits for it only.
+  if (primary?.kind === 'send' && sends === 'interrupt') label = t('interruptAndSend')
+  if (primary?.kind === 'send' && sends === 'queueFor' && handover) label = tellOfTaker('queueFor', handover, t)
   return <>
     {bar.showsInterrupt && <button type="button" className={css.send} data-action="stop" aria-label={bar.t('input.stop')}
       onMouseDown={bar.keepFocus} onClick={bar.stop} disabled={!bar.stop}>
       <Icon name="lucide/square" size={STOP_SIZE} />
     </button>}
-    {primary && <button type="button" className={css.send} data-action={primary.kind} title={primary.label}
-      aria-label={primary.label} aria-busy={primary.kind === 'sending'} disabled={primary.disabled}
+    {primary && <button type="button" className={css.send} data-action={primary.kind} title={label}
+      aria-label={label} aria-busy={primary.kind === 'sending'} disabled={primary.disabled}
       onMouseDown={bar.keepFocus} onClick={primary.onPress}>
       {primary.kind === 'stop' ? <Icon name="lucide/square" size={STOP_SIZE} /> : <Icon name="lucide/arrow-up" size={TOOL_SIZE} />}
     </button>}
@@ -88,6 +94,6 @@ export function Tools({ bar, model, snapshot }: {
       {model && snapshot && <ModelPicker model={model} snapshot={snapshot} />}
     </div>
     {active && bar.renderChild('conversation.input.activity', { locked: bar.locked, onActiveChange: bar.onActivityChange })}
-    <Actions bar={bar} />
+    <Actions bar={bar} snapshot={snapshot} />
   </div>
 }

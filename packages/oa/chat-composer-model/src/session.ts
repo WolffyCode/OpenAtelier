@@ -1,6 +1,7 @@
 /** State shared by all mounted occurrences of one retained conversation. */
 import { errorMessage } from '@deepseek-ai/dsh-error'
-import { COMPOSER_KEYS, hintOf } from './behavior.ts'
+import type { EnterKeys } from '@openatelier/chat-agent-sessions/client/service'
+import { hintOf } from './behavior.ts'
 import { chosenOf, type Cli, type Recall, resolvePath, usable, withModel } from './catalog.ts'
 import { UNSETTLED, type Finding, type Hold } from './hold.ts'
 import { handoverNote, isHandover, permittedRoute, roster, type Browse } from './picker.ts'
@@ -19,8 +20,8 @@ export interface Facts {
   meter: Meter
   draft: string
   attachments: boolean
-  /** The draft is a message taken back from the queue. */
-  isTakenBack: boolean
+  /** What each Enter does while a turn runs. */
+  enterKeys: EnterKeys
   busy: boolean
   blocked: boolean
   /** A command sent, by the composer or beside it, is not answered yet: it may still change a setting. */
@@ -29,7 +30,7 @@ export interface Facts {
   isStarting: boolean
   canSwitch: boolean
   /** Where the next message takes the conversation, as far as that is settled. */
-  move?: Pick<Handover, 'phase' | 'waiting' | 'reason'> & { readonly to: Choice }
+  move?: Pick<Handover, 'phase' | 'reason'> & { readonly to: Choice }
   /** How much the agent left running. */
   tasks?: number
   /** What else the agent lets the user set. */
@@ -48,8 +49,6 @@ export interface Source extends Pick<Conversation, 'configure'> {
   setSwitch?(id: string, value: SwitchChange): Promise<void>
   /** Has the next message take the conversation to somebody else, or leaves it where it is. */
   plan?(to: Choice | undefined): void
-  /** See `AgentSessionsService.changeWaiting`. */
-  changeWaiting?(how: 'edit' | 'stay' | 'remove'): Promise<void>
   /** Absent for a conversation whose agent has no account to ask about. */
   allowances?(): Promise<readonly Allowance[] | undefined>
 }
@@ -122,8 +121,7 @@ export class ComposerSession {
     const selected = staged ?? current
     const { cli } = resolvePath(clis, current)
     const { isChangingDirectory } = this
-    // A message that waits to take the conversation away has settled who goes on: it is taken back first.
-    const isLocked = isChangingDirectory || isStarting || move?.phase === 'leaving' || move?.waiting !== undefined
+    const isLocked = isChangingDirectory || isStarting || move?.phase === 'leaving'
     const canConfigure = !isLocked && (draft || facts.canSwitch || cli?.capabilities.includes('configure') === true)
     const browse: Browse = {
       current, clis, draft, modeChosen: this.modeChosen, recall: this.recall, host: places.hostId,
@@ -146,25 +144,26 @@ export class ComposerSession {
     const canSend = !draft || readiness !== 'ready' || exists(clis, selected)
     const clisForMenu = roster(browse, selected)
     const showStarters = draft && !facts.draft && !facts.attachments
+    const hint = hintOf(phase, canSend ? readiness : 'none', facts.enterKeys, staged !== null)
+    const isInTurn = phase === 'running' || phase === 'awaiting'
+    const isMessage = isInTurn && facts.draft.trim() !== '' && !facts.draft.trimStart().startsWith('/')
     const base: Omit<Snapshot, 'picker' | 'isModeMenuOpen'> = {
-      phase, location, quickStarts: showStarters ? STARTERS : [], hint: hintOf(phase, canSend ? readiness : 'none', facts.isTakenBack, staged !== null),
+      phase, location, quickStarts: showStarters ? STARTERS : [], hint,
+      sends: isMessage ? hint.parts[0]?.action ?? null : null,
       context: contextOf(facts.meter, resolvePath(clis, current).model?.label ?? current?.modelId),
-      canEdit, queueKey: COMPOSER_KEYS.running[1].key, readiness, clis: clisForMenu,
+      canEdit, readiness, clis: clisForMenu,
       current, staged, chosen, modes, canConfigure, isChangingDirectory, isStarting,
       canSetSwitches: !isChangingDirectory && !isStarting && !isSaving,
       canRefresh: clisForMenu.some(entry => entry.isDisabled) || readiness === 'none' || !!facts.error,
       isRefreshing: this.refreshing, isSaving, switches: facts.switches ?? [],
-      error: this.error ?? facts.error, handover: move === undefined ? null : this.handoverOf(move, browse, facts),
+      error: this.error ?? facts.error, handover: move === undefined ? null : this.handoverOf(move, browse),
     }
     return { base, browse, unassigned, facts }
   }
 
-  private handoverOf(
-    { to, phase, waiting, reason }: NonNullable<Facts['move']>, browse: Browse, { draft, attachments }: Facts,
-  ): Handover {
+  private handoverOf({ to, phase, reason }: NonNullable<Facts['move']>, browse: Browse): Handover {
     return {
       ...handoverNote(browse, to), phase, from: resolvePath(browse.clis, browse.current).cli?.label ?? '',
-      canTakeBack: draft.trim() === '' && !attachments, ...waiting === undefined ? {} : { waiting },
       ...reason === undefined ? {} : { reason },
     }
   }
@@ -242,25 +241,14 @@ export class ComposerSession {
   cancelSwitch() {
     const { move } = this.source.read()
     if (this.disposed || move === undefined) return
-    if (move.waiting === undefined) this.source.plan?.(undefined)
-    else void this.changeWaiting('stay')
+    this.source.plan?.(undefined)
   }
 
   /** Have the next message try once more to take the conversation there. */
   retrySwitch() {
     const { move } = this.source.read()
     if (this.disposed || move === undefined) return
-    if (move.waiting === undefined) this.source.plan?.(move.to)
-    else void this.changeWaiting('edit')
-  }
-
-  async changeWaiting(how: 'edit' | 'stay' | 'remove') {
-    try {
-      await this.source.changeWaiting?.(how)
-    } catch (error) {
-      this.error = { kind: 'mode', message: errorMessage(error) }
-      this.publish()
-    }
+    this.source.plan?.(move.to)
   }
 
   async refresh() {

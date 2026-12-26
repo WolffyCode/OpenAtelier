@@ -55,6 +55,7 @@ export function apply(ctx: Context): void {
 - 列着一堆东西供挑选的页，用 `SettingsBar`、`SettingsChips`、`SettingsFinder`、`SettingsTile` 和卡片上的那几种按钮搭；`SettingsDialog` 是盖在设置上面的弹框；`useListLimit` 加 `SettingsListEnd` 让长列表随着滚动一点点画。
 - `isTab` 标明这一页由上一级画成自己的一个页签，顶上的路径写到上一级为止。
 - `hold(ask)` 把正在看的页留住，直到调用它返回的函数：谁要离开这一页，就带着“怎么离开”调用 `ask`，改过的表单可以先问一句。
+- `oa.settings.extra` 按页登记，放别的插件加在这一页自己的内容下面的卡片；对同一页再调用 `describeRows`，搜索就能找到它们。
 - `oa.settings.foot` 按页登记，是页面底下一行，不跟着页面滚动。
 
 <a id="understand-the-implementation"></a>
