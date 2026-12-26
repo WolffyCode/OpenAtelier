@@ -67,6 +67,27 @@ function CardComposer({ host, bar, beginnings }: {
   const toggleEditor = useCallback(() => { setExpanded(value => !value) }, [])
   const model = useComposerModel(host)
   const snapshot = useSnapshot(model)
+  const collapse = snapshot?.phase === 'awaiting' || bar.draft.phase === 'sending' || bar.draft.phase === 'submitting'
+  useLayoutEffect(() => {
+    if (!expanded) return
+    if (collapse) {
+      setExpanded(false)
+      return
+    }
+    const card = bar.cardRef.current
+    const win = card?.ownerDocument.defaultView
+    if (!card || !win) return
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing || !event.composedPath().includes(card)) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      setExpanded(false)
+    }
+    win.addEventListener('keydown', escape, true)
+    return () => {
+      win.removeEventListener('keydown', escape, true)
+    }
+  }, [expanded, collapse, bar.cardRef])
   const hint = snapshot?.hint
   // Nothing joins the turn of one that is about to be left.
   const isJoining = snapshot?.phase === 'running' && snapshot.staged === null
