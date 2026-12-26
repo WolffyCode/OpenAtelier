@@ -34,7 +34,7 @@ const itemOf = (sourceId: string, id: string, more: Partial<MarketItem> = {}): M
 )
 const parts: readonly PluginPart[] = ['skills', 'commands', 'agents', 'hooks', 'mcp-servers', 'lsp-servers', 'output-styles', 'programs']
 const agentOf = (id: string, takes: readonly PluginPart[], mcp: AgentEntry['inputs']['mcp']): AgentEntry => ({
-  hostId: 'host' as HostId, id: id as AgentId, order: 0, label: id, icon: id.toLowerCase(), availability: 'ready', login: 'unknown',
+  hostId: 'host' as HostId, id: id as AgentId, order: 0, label: id, icon: id.toLowerCase(), availability: 'ready',
   suppliers: [], modes: [], defaults: {}, capabilities: [],
   inputs: {
     prompt: {}, mcp,
