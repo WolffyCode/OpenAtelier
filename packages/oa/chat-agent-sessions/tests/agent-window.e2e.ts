@@ -1890,3 +1890,39 @@ it('captures fork failure without opening a tab or losing the original draft', a
   expect(await card.locator(editor).innerText()).toContain('unfinished draft')
   await shoot(page, 'checkout-error')
 })
+
+it.each(['origin', 'files', 'both'])('captures fork draft with %s at both card sizes', async (kind) => {
+  const { page: first, card: source, say, settled } = await agentDraft({ reversible: true })
+  if (kind !== 'files') {
+    await say('edit the note')
+    await settled()
+    await source.getByRole('button', { name: 'Go on from here in a new conversation' }).click()
+    await first.getByText('Fork to new tab', { exact: true }).click()
+    await source.getByText('Goes on from “Scripted agent”').waitFor()
+  }
+  const page = await openAnotherWindow(first, { width: 1680, height: 1000 }, { locale: 'zh-CN', deviceScaleFactor: 2 })
+  const card = page.locator(cards).first()
+  await card.locator(editor).waitFor()
+  if (kind !== 'origin') {
+    const pixels = await page.screenshot({ clip: { x: 0, y: 0, width: 60, height: 40 } })
+    await card.locator(editor).click()
+    await card.locator(editor).evaluate((element, data) => {
+      const transfer = new DataTransfer()
+      const bytes = Uint8Array.from(atob(data), character => character.charCodeAt(0))
+      for (const name of ['a.png', 'b.png']) transfer.items.add(new File([bytes], name, { type: 'image/png' }))
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }))
+    }, pixels.toString('base64'))
+    await card.getByRole('img').last().waitFor()
+  }
+  for (const size of cardSizes) {
+    await resizeCard(page, card, size)
+    await page.waitForTimeout(300)
+    if (shots) await card.screenshot({ path: join(shots, kind + '-' + String(size.width) + '.png') })
+    const button = card.locator('button[data-action="send"]').last()
+    const bottom = await button.evaluate(element => element.getBoundingClientRect().bottom)
+    const bounds = await card.locator('[data-conversation-content]').last().evaluate(element => element.getBoundingClientRect().bottom)
+    expect(bottom).toBeLessThanOrEqual(bounds)
+    const top = await button.evaluate(element => element.getBoundingClientRect().top)
+    expect(top).toBeGreaterThanOrEqual(await card.evaluate(element => element.getBoundingClientRect().top))
+  }
+})

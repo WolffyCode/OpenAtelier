@@ -831,7 +831,21 @@
 }
 
 .embeddedBody[data-composer-home] :where(:scope, *) .scrollBody {
+  flex-direction: column-reverse;
   justify-content: flex-start;
+}
+
+.embeddedBody[data-composer-home] .composerSeat:not([data-request-waiting]) {
+  margin-bottom: auto;
+  min-height: 0;
+  flex-shrink: 1;
+}
+
+.embeddedBody[data-composer-home] .composerBase,
+.embeddedBody[data-composer-home] .composerStack {
+  min-height: 0;
+  justify-content: flex-end;
+  flex-shrink: 1;
 }
 
 /* The home keeps some height above the seat, so a request there gives way to it, or its buttons end below the host. */
@@ -841,11 +855,11 @@
   min-height: 0;
 }
 
-.embeddedBody[data-composer-home] .scrollBody::before {
+.embeddedBody[data-composer-home] .scrollBody::after {
   content: '';
   /* The room above goes before anything of a request waiting below it does. */
   flex: 0 1000 25%;
-  min-height: 36px;
+  min-height: 0;
 }
 
 /* Settling (session replaying, hero/docked unknown): keep the composer seat

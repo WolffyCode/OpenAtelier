@@ -129,7 +129,7 @@ export function AgentDock({
     const said = { action: t('origin.leave'), isBusy: false, onAct: leaveOrigin }
     if (!isTaken) return <Strip text={t('origin.cannot', { agent: taker?.label ?? '', title })} detail={t('origin.choose')} {...said} />
     const sends = t(origin.snapshot === undefined ? 'origin.sendsAll' : 'origin.sends', { receiver: receiverOf(taker, choice) })
-    return <Strip text={t('origin.line', { title })} detail={sends} {...said} isRemark />
+    return <Strip text={t('origin.line', { title })} detail={sends} {...said} isRemark isOrigin />
   }
   if (isWithoutOrigin === true) {
     return <Strip text={t('origin.missed')} detail={t('origin.missedDetail')} action={t('settings.seen')} isBusy={false} onAct={seeOrigin} isRemark />
@@ -165,12 +165,13 @@ interface StripProps {
   readonly isBusy?: boolean
   readonly onAct?: () => void
   /** There is nothing to put right: it only says what will happen or did, all of it. */
+  readonly isOrigin?: boolean
   readonly isRemark?: boolean
 }
 
-function Strip({ text, detail, action, hint, isBusy, onAct, isRemark = false }: StripProps) {
+function Strip({ text, detail, action, hint, isBusy, onAct, isOrigin, isRemark = false }: StripProps) {
   return (
-    <div className={css.strip} role="status" data-agent-dock="" data-remark={isRemark}>
+    <div className={css.strip} role="status" data-agent-dock="" data-remark={isRemark} data-origin={isOrigin}>
       <StateDot state={isRemark ? 'idle' : 'warning'} />
       <div className={css.words}>
         <div>{text}</div>
