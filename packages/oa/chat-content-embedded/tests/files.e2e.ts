@@ -29,9 +29,9 @@ it('selects a CSV in the chat card and sends it', { timeout: 120_000 }, async ()
   await picker.waitFor({ state: 'detached' })
   await chat.getByText(name, { exact: false }).first().waitFor()
   const shoot = async (suffix: string) => {
-    if (!process.env.OA122) return
+    if (!process.env.OA_FILE_SHOTS) return
     await chat.evaluate(() => document.fonts.ready.then(() => undefined))
-    await chat.screenshot({ path: join('/tmp/oa-review-122', process.env.OA122 + suffix + '.png'), animations: 'disabled' })
+    await chat.screenshot({ path: join(process.env.OA_FILE_SHOTS, 'files' + suffix + '.png'), animations: 'disabled' })
   }
   await input.press('End')
   await shoot('-draft')
