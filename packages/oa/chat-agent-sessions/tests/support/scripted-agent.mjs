@@ -93,6 +93,9 @@ export class Conversation {
   /** Its id at the agent. The second conversation is the one that goes on from the first or from the terminal. */
   native = { ...identity, id: 'one' }
   directories = []
+  /** Messages that wait for the turn to end, and whether a stop holds them back. */
+  queue = []
+  isHeld = false
   /** Whether it can go back and be gone on from. */
   isReversible = false
   used = 24_000
@@ -122,7 +125,7 @@ export class Conversation {
       native: this.native, claimedId: this.id, agentId, title: this.title, cwd: this.cwd, supplierId: this.supplierId ?? 'own', modelId: this.modelId, modeId: this.modeId, updatedAt: Date.now(), lastPromptAt: this.lastPromptAt, archived: this.archived, unread: this.unread,
       ...this.nativeParent === undefined ? {} : { nativeParent: this.nativeParent }, ...this.archivedAt === undefined ? {} : { archivedAt: this.archivedAt },
       reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', this.archived ? 'unarchive' : 'archive', 'earlier', 'reconcile', 'configure', 'queue', 'follow-task', 'stop-task', 'archive-task',
-        ...this.status === 'idle' ? [] : ['steer'], ...this.isReversible && this.status === 'idle' ? ['rewind-conversation', 'rewind-files', 'fork', 'add-directory'] : [], ...this.unread ? ['mark-read'] : []],
+        ...this.status === 'idle' ? [] : ['steer', 'interrupt'], ...this.isReversible && this.status === 'idle' ? ['rewind-conversation', 'rewind-files', 'fork', 'add-directory'] : [], ...this.unread ? ['mark-read'] : []],
     }
   }
 
@@ -136,7 +139,7 @@ export class Conversation {
       ...this.isKeyLost ? { mcpServers: [{ id: 'tickets', name: 'tickets', problem: 'secret-missing' }] } : {},
       ...this.tasks.length === 0 ? {} : { tasks: this.tasks }, goal: this.goal ?? null,
       ...this.directories.length === 0 ? {} : { directories: this.directories },
-      ...this.waitsNow(), turn: this.running(), commands, usage: { used: this.used, size: 200_000, cost: { amount: 1.84, currency: 'USD' } },
+      ...this.waitsNow(), ...this.queueNow(), turn: this.running(), commands, usage: { used: this.used, size: 200_000, cost: { amount: 1.84, currency: 'USD' } },
       config: [
         select('mode', this.modeId ?? 'ask', ['ask', 'edits', 'free']), ...this.isConnected ? [select('supplier', this.supplierId ?? 'own', ['own', 'relay'])] : [],
         select('model', this.modelId ?? 'large', this.supplierId === 'relay' ? ['far'] : ['large', 'small']),
@@ -219,6 +222,69 @@ export class Conversation {
     })
     if (steered) void this.write(`${messageId}-answer`, 'agent_message_chunk', `Taken along: ${typed.text}.`)
     else void this.run(typed.text, attachments)
+  }
+
+  queueNow() { return { queue: this.queue, queueHeld: this.isHeld && this.queue.length > 0 } }
+
+  changeQueue(queue, isHeld = this.isHeld) {
+    Object.assign(this, { queue, isHeld })
+    this.emit({ kind: 'state', state: this.queueNow() })
+  }
+
+  /** A message as the released daemon takes it: into the turn, in place of it, or after it. */
+  receive(message, whenBusy) {
+    if (this.status === 'idle') {
+      this.changeQueue(this.queue, false)
+      this.take(message, false)
+      return false
+    }
+    if (whenBusy === 'queue') {
+      this.changeQueue([...this.queue, { ...message, queuedAt: Date.now() }])
+      return true
+    }
+    if (whenBusy === 'interrupt') this.replaceTurn([message])
+    else this.take(message, true)
+    return false
+  }
+
+  /** End the turn that runs and take messages in its place, the queue staying as it is. */
+  replaceTurn(messages) {
+    this.next = messages
+    for (const { requestId } of this.pending) this.answer(requestId, { optionId: 'no' })
+    this.stop?.()
+  }
+
+  withdraw(messageId) {
+    const message = this.queue.find(waiting => waiting.messageId === messageId)
+    if (message === undefined) throw Object.assign(new Error('It does not wait'), { code: 'stale' })
+    this.changeQueue(this.queue.filter(waiting => waiting !== message))
+    return message
+  }
+
+  /** Send a waiting message now, and the ones ahead of it first. */
+  promote(messageId, how) {
+    const at = this.queue.findIndex(waiting => waiting.messageId === messageId)
+    if (at === -1) throw Object.assign(new Error('It does not wait'), { code: 'stale' })
+    const going = this.queue.slice(0, at + 1)
+    this.changeQueue(this.queue.slice(at + 1), false)
+    if (this.status === 'idle') {
+      this.next = going.slice(1)
+      this.take(going[0], false)
+    } else if (how === 'interrupt') this.replaceTurn(going)
+    else for (const message of going) this.take(message, true)
+    return going.map(message => message.messageId)
+  }
+
+  /** What follows a turn that ended: what was to take its place, then what waited, one turn after the other. */
+  takeNext() {
+    const [first, ...others] = this.next ?? []
+    this.next = others
+    if (first !== undefined) this.take(first, false)
+    else if (!this.isHeld && this.queue.length > 0) {
+      const [waiting, ...left] = this.queue
+      this.changeQueue(left)
+      this.take(waiting, false)
+    }
   }
 
   mutate({ kind, title }) {
@@ -599,6 +665,7 @@ export class Conversation {
     this.setStatus('idle')
     this.emit({ kind: 'state', state: { turn: null } })
     this.save()
+    this.takeNext()
   }
 }
 
@@ -676,7 +743,13 @@ export function channelOf(at) {
       at(native).emit({ kind: 'state', state: { directories: at(native).directories } })
       return Promise.resolve()
     },
-    cancel: (native) => { at(native).stop?.(); return Promise.resolve() },
+    cancel: (native) => {
+      at(native).changeQueue(at(native).queue, true)
+      at(native).stop?.()
+      return Promise.resolve()
+    },
+    withdraw: async (native, messageId) => at(native).withdraw(messageId),
+    promote: async (native, messageId, how) => at(native).promote(messageId, how),
   }
 }
 
@@ -767,8 +840,8 @@ export function apply(ctx, config) {
         if (at(native).title === '') at(native).title = 'Scripted agent'
         at(native).unread = false
         const message = { messageId, prompt: kept(input.prompt) }
-        at(native).take(message, at(native).status !== 'idle')
-        return { operationId: input.operationId, messageId, status: 'accepted', ...config?.forgetful === true && at(native) === second ? { withoutOrigin: true } : {} }
+        const isQueued = at(native).receive(message, input.whenBusy)
+        return { operationId: input.operationId, messageId, status: 'accepted', ...isQueued ? { isQueued } : {}, ...config?.forgetful === true && at(native) === second ? { withoutOrigin: true } : {} }
       },
     },
   }

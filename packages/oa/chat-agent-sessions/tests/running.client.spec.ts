@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { MessageId as StripItemId } from '@deepseek-ai/dsh-llm/types'
 import type { ConfigOption, MessageId, SupplierId } from '@openatelier/agent-contracts/public'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { AgentQueue, inboxOf, whenBusyOf } from '../src/client/directory/queue.ts'
+import { aboutOf, AgentQueue, inboxOf, whenBusyOf } from '../src/client/directory/queue.ts'
 import { AgentReading } from '../src/client/directory/reading.ts'
 import { AgentStates } from '../src/client/directory/states.ts'
 import { entryOf, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
@@ -36,37 +36,38 @@ it('asks for the nearest thing the agent offers while a turn runs', () => {
   expect(whenBusyOf(entryOf(['steer', 'queue']), 'steer')).toBe('steer')
   expect(whenBusyOf(entryOf(['queue']), 'steer')).toBe('queue')
   expect(whenBusyOf(entryOf(['steer', 'queue']), 'queue')).toBe('queue')
+  expect(whenBusyOf(entryOf(['steer']), 'queue')).toBe('steer')
+  expect(whenBusyOf(entryOf(['queue']), 'interrupt')).toBe('queue')
   expect(whenBusyOf(entryOf(['send']), 'steer')).toBeUndefined()
   expect(inboxOf([{ messageId: waiting, prompt: [{ type: 'text', text: 'later' }], queuedAt: 1 }], () => undefined)['next-turn']).toEqual([
     { id: 'm1', role: 'user', content: [{ type: 'text', text: 'later' }], source: { kind: 'user' } },
   ])
 })
 
-it('takes a waiting message back, sends it now or moves it in the order the user saw', async () => {
+it('takes a waiting message back and sends one now, and says when it had left', async () => {
   const { ctx, conversation } = scopeWith({})
-  const rows = ['m1', 'm2'].map(id => ({ messageId: brandString<MessageId>(id), prompt: [], queuedAt: 1 }))
-  const queue = new AgentQueue(ctx, () => ref, () => ({ queue: rows, queueRevision: 7 }), translate)
-  const [first, second] = ['m1', 'm2'].map(id => brandString<StripItemId>(id)) as [StripItemId, StripItemId]
-  await queue.update(sessionId, first, { kind: 'steer' })
-  await queue.update(sessionId, first, { kind: 'remove' })
-  await queue.update(sessionId, second, { kind: 'move', order: [first, second], to: 0 })
-  expect(conversation.changeQueue.mock.calls).toEqual([
-    [ref, { messageId: 'm1', kind: 'steer' }], [ref, { messageId: 'm1', kind: 'remove' }],
-    [ref, { messageId: 'm2', kind: 'move', to: 0, revision: 7 }],
-  ])
-  // Another order than the one on screen, and a message that is being sent: the strip hears the same as from DSH.
-  await expect(queue.update(sessionId, second, { kind: 'move', order: [second, first], to: 0 })).rejects.toMatchObject({ code: 'session/queue-item-not-found' })
-  expect(conversation.changeQueue).toHaveBeenCalledTimes(3)
-  conversation.changeQueue.mockReturnValueOnce(refused('oa/stale'))
-  await expect(queue.update(sessionId, first, { kind: 'remove' })).rejects.toMatchObject({ code: 'session/queue-item-not-found' })
-  conversation.changeQueue.mockReturnValueOnce(refused('oa/offline'))
-  await expect(queue.update(sessionId, first, { kind: 'remove' })).rejects.toThrow('cannot be reached')
+  const queue = new AgentQueue(ctx, () => ref, translate)
+  const item = brandString<StripItemId>('m1')
+  const message = { messageId: waiting, prompt: [{ type: 'text', text: 'later' }], queuedAt: 1 }
+  conversation.withdraw.mockReturnValueOnce(succeeded(message))
+  conversation.promote.mockReturnValueOnce(succeeded([]))
+  expect(await queue.withdraw(sessionId, item)).toEqual(message)
+  await queue.promote(sessionId, item, 'interrupt')
+  expect(conversation.withdraw.mock.calls).toEqual([[ref, 'm1']])
+  expect(conversation.promote.mock.calls).toEqual([[ref, 'm1', 'interrupt']])
+  conversation.withdraw.mockReturnValueOnce(refused('oa/stale'))
+  await expect(queue.withdraw(sessionId, item)).rejects.toMatchObject({ code: 'session/queue-item-not-found' })
+  conversation.promote.mockReturnValueOnce(refused('oa/offline'))
+  await expect(queue.promote(sessionId, item, 'steer')).rejects.toThrow('cannot be reached')
 })
 
-it('says which waiting messages the agent is being given, and which it never answered for', () => {
-  const row = (id: string, state = {}) => ({ messageId: brandString<MessageId>(id), prompt: [], queuedAt: 1, ...state })
-  expect(inboxOf([row('a', { isSending: true }), row('b', { isUnclear: true }), row('c')], () => undefined).handedOver).toEqual({ a: 'sending', b: 'unclear' })
-  expect(inboxOf([row('c')], () => undefined)).not.toHaveProperty('handedOver')
+it('says of a waiting message where it takes the conversation or who it is from', () => {
+  const message = { messageId: waiting, prompt: [], queuedAt: 1 }
+  const say = (more: object) => aboutOf({ ...message, ...more }, to => `<${to.agentId}>`, translate)
+  expect(say({})).toBeUndefined()
+  expect(say({ to: { agentId } })).toBe('Moves to <agent>')
+  expect(say({ from: { kind: 'agent', event: 'finished', title: 'Tests' } })).toBe('From “Tests”')
+  expect(say({ from: { kind: 'change-request', url: 'https://example.com/1' } })).toBe('From a pull request')
 })
 
 it('tells of unread replies and has the directory know once', async () => {

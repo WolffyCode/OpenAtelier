@@ -136,12 +136,6 @@ registerAuto(admit: () => void): () => Promise<void>
 current(session: Session): string
 
 /**
- * Remove a delegated approval pin without changing a recognized preset or widening the sandbox.
- * @param session - a detached child becoming a regular session.
- */
-releaseDelegation(session: Session): void
-
-/**
  * Resolve an available preset's knob bundle.
  * @param name - the preset name to resolve.
  * @returns the configured bundle.

@@ -112,10 +112,6 @@ export type Handover = HandoverNote & {
   readonly phase: PlannedMove['phase']
   /** Who it is with now. */
   readonly from: string
-  /** The message that waits to take it there; empty for one of images only. */
-  readonly waiting?: string
-  /** A waiting message only comes back into an empty composer. */
-  readonly canTakeBack: boolean
   readonly reason?: string
 }
 
@@ -153,7 +149,7 @@ export type LocationRequest = {
 }
 
 /** An action or readiness hint rendered by the view. */
-export type HintAction = 'send' | 'newline' | 'steer' | 'queue' | 'queueFor' | 'requeue' | 'stop' | 'cliLoading' | 'cliMissing'
+export type HintAction = 'send' | 'newline' | 'steer' | 'queue' | 'interrupt' | 'queueFor' | 'stop' | 'cliLoading' | 'cliMissing'
 
 /** A null key denotes an unbound hint. */
 export type Hint = {
@@ -229,9 +225,10 @@ export type Snapshot = {
   readonly location: Location
   readonly quickStarts: readonly QuickStart[]
   readonly hint: Hint
+  /** What sending the draft now does to the turn that runs; null at rest and for a command. */
+  readonly sends: HintAction | null
   readonly context: ContextUsage | null
   readonly canEdit: boolean
-  readonly queueKey: Key
   readonly readiness: 'loading' | 'ready' | 'none'
   readonly clis: readonly Row[]
   readonly current: Choice | null
@@ -290,12 +287,10 @@ export interface ComposerModel {
   chooseOtherDirectory(): void
   onLocationRequest(listener: (request: LocationRequest) => void): () => void
   applyQuickStart(id: string, prompt: string): void
-  /** Leave the conversation where it is. A message that waits to take it away goes back into the composer. */
+  /** Leave the conversation where it is. */
   cancelSwitch(): void
   /** Have the next message try again to take the conversation there. */
   retrySwitch(): void
-  /** Take the message that waits to take the conversation away back into the composer, or remove it. */
-  changeWaiting(how: 'edit' | 'remove'): void
   refresh(): Promise<void>
   /**
    * Give one of the {@link Snapshot.switches} another value.

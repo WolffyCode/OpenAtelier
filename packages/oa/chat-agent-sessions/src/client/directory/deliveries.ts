@@ -9,7 +9,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { DraftInitializationOptions, SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { Destination, MessageId, OperationId, PromptBlock, Reconciled, SessionRef, WhenBusy } from '@openatelier/agent-contracts/public'
+import type { Destination, OperationId, PromptBlock, Reconciled, SendReceipt, SessionRef, WhenBusy } from '@openatelier/agent-contracts/public'
 import { explained, type Translate } from '../errors.ts'
 
 /** What goes with a message beside its text. */
@@ -24,6 +24,9 @@ export interface Outgoing {
   /** Where it takes the conversation, also part of that. */
   readonly to?: Destination | undefined
 }
+
+/** A message that arrived. */
+export type Arrived = Pick<SendReceipt, 'messageId' | 'isQueued'>
 
 /** A message that left and whose arrival is not certain. */
 interface Unsettled extends Partial<Omit<Outgoing, 'attachments'>> {
@@ -100,9 +103,9 @@ export class AgentDeliveries {
    * @param requestId - id of this try.
    * @param message - the message; another try goes out as the first one did.
    * @param signal - gives up waiting.
-   * @returns the message's id once it arrived; any failure leaves the text to the caller.
+   * @returns the message once it arrived; any failure leaves the text to the caller.
    */
-  async send(session: SessionId, requestId: string, message: Outgoing, signal: AbortSignal | undefined): Promise<RemoteResult<MessageId>> {
+  async send(session: SessionId, requestId: string, message: Outgoing, signal: AbortSignal | undefined): Promise<RemoteResult<Arrived>> {
     const before = this.last.get(session)
     const sent = Promise.resolve(before).catch(() => undefined).then(() => this.sendNext(session, requestId, message, signal))
     this.last.set(session, sent)
@@ -115,7 +118,7 @@ export class AgentDeliveries {
 
   private async sendNext(
     session: SessionId, requestId: string, message: Outgoing, signal: AbortSignal | undefined,
-  ): Promise<RemoteResult<MessageId>> {
+  ): Promise<RemoteResult<Arrived>> {
     const before = this.of(session).unsettled
     const isAnotherTry = before?.operationId === requestId || before !== undefined && this.isSame(before, message)
     if (before !== undefined && !isAnotherTry && await this.check(session) === 'unknown') return this.failed('delivery.first')
@@ -220,7 +223,7 @@ export class AgentDeliveries {
 
   private async deliver(
     session: SessionId, { attachments = [], ...message }: Unsettled & Outgoing, signal: AbortSignal | undefined,
-  ): Promise<RemoteResult<MessageId>> {
+  ): Promise<RemoteResult<Arrived>> {
     const { operationId, text, whenBusy, to } = message
     const input = {
       operationId, prompt: [...text === '' ? [] : [{ type: 'text' as const, text }], ...attachments],
@@ -246,7 +249,7 @@ export class AgentDeliveries {
         const receipt = first.ok ? first : await send()
         // It asks for something in the next message, so that one ends it.
         if (receipt.ok) this.change(session, { isWithoutOrigin: receipt.value.withoutOrigin === true ? true : undefined })
-        return receipt.ok ? { ok: true, value: receipt.value.messageId } : { ok: false, error: explained(receipt.error, this.translate) }
+        return receipt.ok ? { ok: true, value: receipt.value } : { ok: false, error: explained(receipt.error, this.translate) }
       }
       case 'not-delivered':
         this.change(session, { unsettled: undefined })

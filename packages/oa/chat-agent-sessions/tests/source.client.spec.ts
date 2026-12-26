@@ -10,7 +10,7 @@ import { expect, it, vi } from 'vitest'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { AgentSessions } from '../src/client/source.ts'
-import { entryOf, feed, hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
+import { busyEnterOf, entryOf, feed, hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
 
 const address = { kind: 'session' as const, sessionId }
 
@@ -31,9 +31,9 @@ async function windowOf(follow: AsyncIterator<SessionFollowFrame>) {
 const inputs: AgentInputs = { prompt: { image: true }, images: { mediaTypes: ['image/png'], maxCount: 1, maxBytes: 3 }, mcp: {}, plugins: [] }
 
 function setup() {
-  const scope = scopeWith({})
+  const scope = scopeWith({ sessions: { binding: () => undefined }, conversation: { senders: { set: () => {} } } })
   const pending = vi.fn()
-  const sessions = new AgentSessions(scope.ctx, hostId, pending, translate, () => ({ inputs, suppliers: [] as AgentEntry['suppliers'] }) as AgentEntry)
+  const sessions = new AgentSessions(scope.ctx, hostId, pending, translate, () => ({ inputs, suppliers: [] as AgentEntry['suppliers'] }) as AgentEntry, busyEnterOf('steer'))
   return { ...scope, pending, sessions }
 }
 
@@ -210,7 +210,7 @@ it('starts a new conversation on the connection the Host sets, and like the one 
   const startingWith = (defaults: AgentEntry['defaults'] | undefined, availability: AgentEntry['availability'] = 'ready') => {
     const { ctx } = scopeWith({})
     const sessions = new AgentSessions(
-      ctx, hostId, vi.fn(), translate, () => defaults && agent(defaults, availability),
+      ctx, hostId, vi.fn(), translate, () => defaults && agent(defaults, availability), busyEnterOf('steer'),
     )
     sessions.update([entryOf(['send'], { supplierId: relayId, modelId: 'glm', modeId: 'plan' })])
     return [sessions.startingSettingsOf(sessionId), sessions.settingsOf(sessionId)]

@@ -7,7 +7,7 @@ import type {
   Carried, Delivery, InstanceId, Move, NativeFrame, NativeId, NativeRef, NativeSession, Reservation,
 } from '@openatelier/agent-contracts/host'
 import type {
-  Capability, ConfigChange, CreateInput, FailureCode, MessageId, PromptBlock, Reconciled, RewindInput, SendReceipt, SessionEntry,
+  Capability, ConfigChange, CreateInput, Destination, FailureCode, MessageId, Promotion, Reconciled, RewindInput, SendReceipt, SessionEntry,
   SupplierId, TurnFailureCode,
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
@@ -19,19 +19,21 @@ import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
 import { betweenTurns } from './catalog.ts'
 import type { AgentSnapshot, AgentsQuery, ConversationText, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, moveRefusal, ProviderFailure, translate } from './failure.ts'
-import { goalCommand, goalNoted, knowsMode, LostProcesses, modeSetNow, noGoal, pauseGoal, startAnew, startsGoal } from './goals.ts'
+import { goalCommand, goalNoted, knowsMode, LostProcesses, modeSetNow, pauseGoal, startAnew, startsGoal } from './goals.ts'
 import { importedAs, textOfSession } from './history.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped, type Stake, valueOf, withLease } from './leases.ts'
-import { type Launch, launchMetadata, launchOf, type PaseoLaunches } from './launches.ts'
+import { type Launch, launchMetadata } from './brought.ts'
+import type { PaseoLaunches } from './launches.ts'
 import { loadedProvider } from './loaded-provider.ts'
 import { marked } from './marks.ts'
 import { outgoing, textOf } from './message.ts'
+import { changesOf, hasArrived, type Landing, noQueuedMove, queuedMove, queuedMoves, recordArrival } from './moves.ts'
 import { defaultModeId, modeEntries, mostCautiousModeId, settled, startingIn, startingMode } from './modes.ts'
 import { checkChange, type PaseoOptions } from './options.ts'
 import { chosenIn, chosenModeId, planningOption } from './planning.ts'
 import { newestFailure, systemErrorPrefix } from './rows.ts'
-import { leftPrefix, moving, officialSupplier, segmentsOf, supplierIdOf } from './standing.ts'
-import { chosenModel, connectionOf, currentPlaces, hasOwnSignIn, isRemoved, keptProvider, placesOf, sharesSessions, supply } from './suppliers.ts'
+import { leftPrefix, officialSupplier, segmentsOf, supplierIdOf } from './standing.ts'
+import { chosenModel, connectionOf, currentPlaces, hasOwnSignIn, isRemoved, keptProvider, ownProviderOf, placesOf, sharesSessions, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
 /** Agent metadata of a Session whose first message still has to take an earlier conversation along. */
@@ -262,11 +264,27 @@ async function isInHistory(client: Client, agentId: string, messageId: MessageId
     && (item.messageId === messageId || item.clientMessageId === messageId))
 }
 
+/** @param error What kept a Session from being moved before the daemon was asked.
+ * @returns The failure that says it is where it was.
+ */
+function notReady(error: unknown): ProviderFailure {
+  const known: Partial<ProviderFailure> = error instanceof ProviderFailure ? error : {}
+  const { reason = reasonOf(error), keyRisk } = known
+  return new ProviderFailure('not-switched', 'The conversation was not ready to move', { cause: error, reason: proseWithoutKeys(reason), keyRisk })
+}
+
+/** A message without what it does to a turn. */
+type Message = Omit<Delivery, 'whenBusy'>
+
+/** What a Session runs with where it goes. */
+interface MoveOptions { readonly model: string; readonly modeId: string; readonly thinkingOptionId?: string }
+
 /** A move the daemon can be asked for. */
 interface ReadyMove {
   /** The daemon's provider it goes to. */
   readonly provider: string
-  readonly options: { readonly model: string; readonly modeId: string; readonly thinkingOptionId?: string }
+  readonly supplierId: SupplierId
+  readonly options: MoveOptions
   /** The change of the agent's metadata once it moved. */
   readonly after: Record<string, JsonValue>
 }
@@ -333,6 +351,8 @@ export class PaseoSessions {
       readonly launches: PaseoLaunches
       readonly report: (error: unknown) => void
       readonly claims: DeliveryClaims
+      /** The agents of the daemon, from any of which a Session may come. */
+      readonly agents: Iterable<PaseoAgent>
     },
   ) {
     this.claims = parts.claims
@@ -451,7 +471,92 @@ export class PaseoSessions {
     if (foreign) {
       return Promise.reject(foreign)
     }
-    return this.deliver(native, input, messageId, signal)
+    const { whenBusy, ...message } = input
+    if (whenBusy !== 'queue') {
+      return this.deliver(native, { ...message, ...(whenBusy === undefined ? {} : { whenBusy }) }, messageId, signal)
+    }
+    // A command about the goal would only come after the turn it is about if it waited.
+    const isAboutGoal = goalCommand(this.agent, textOf(input.prompt)) !== undefined
+    return isAboutGoal ? this.deliver(native, message, messageId, signal) : this.enqueue(native, message, messageId, signal)
+  }
+
+  /** Has a message wait in the daemon's queue. The daemon keeps it from its answer on, and answers a retry the same. What the
+   * message takes the Session to is only written down as a plan: until its turn comes the Session is where it was.
+   * @param native Bound agent, of any provider when the message moves it here.
+   * @param input Prompt and operation.
+   * @param messageId Delivery key, reused on every retry.
+   * @param signal Caller cancellation before delivery starts.
+   * @param move Where the message takes the Session.
+   * @returns The accepted receipt.
+   */
+  private enqueue(native: NativeRef, input: Message, messageId: MessageId, signal: AbortSignal, move?: Move): Promise<SendReceipt> {
+    return withLease(this.runtime, signal, guard => this.options.line.run(native.id, async () => {
+      const found = (await guard.run(client => client.fetchAgent(native.id))).take()
+      if (!found) {
+        throw new ProviderFailure('not-found', 'The daemon has no such agent')
+      }
+      const { text, images, attachments } = outgoing(input.prompt, this.agent)
+      const more = { ...(images.length === 0 ? {} : { images }), ...(attachments.length === 0 ? {} : { attachments }) }
+      const going = move === undefined ? undefined : await this.placeInQueue(guard, found.agent, move.to)
+      this.options.handed.add(native.id, messageId)
+      if (going === undefined) {
+        try {
+          await guard.write(client => client.sendAgentMessage(native.id, text, { messageId, activeTurnBehavior: 'queue', ...more }))
+        } catch (error) {
+          throw delivered(error)
+        }
+      } else {
+        const { landing, options } = going
+        await guard.write(client => client.setAgentMetadata(native.id, queuedMove(messageId, landing)))
+        try {
+          await guard.write(client => client.switchAgentProvider(native.id, {
+            ...options, provider: landing.provider, text, messageId, activeTurnBehavior: 'queue', ...more,
+          }))
+        } catch (error) {
+          const refusal = moveRefusal(error)
+          if (refusal === undefined) throw delivered(error)
+          await guard.write(client => client.setAgentMetadata(native.id, noQueuedMove(messageId)))
+          throw new ProviderFailure('not-switched', 'The daemon did not have the message wait', { cause: error, reason: proseWithoutKeys(refusal) })
+        }
+      }
+      const receipt: SendReceipt = { operationId: input.operationId, messageId, status: 'accepted', isQueued: true }
+      return receipt
+    }), ({ outcome }) => {
+      if ('error' in outcome) {
+        throw translate(outcome.error)
+      }
+      return outcome.value
+    })
+  }
+
+  /** @param guard The delivering request.
+   * @param agent Daemon agent as just read.
+   * @param to Where a message that waits takes the Session.
+   * @returns What to ask for, or undefined when the Session is there already. Messages for two connections never wait for one
+   * provider of the daemon, which would not tell them apart.
+   * @throws `not-switched` for all that keeps it from going there.
+   */
+  private async placeInQueue(
+    guard: Guard<Client>, agent: AgentSnapshot, to: Destination,
+  ): Promise<{ readonly landing: Landing; readonly options: MoveOptions } | undefined> {
+    try {
+      const { supplierId, modeId } = to
+      if (isProviderOf(this.agent.provider, agent.provider) && supplierIdOf(agent) === supplierId) return undefined
+      const { supplier, options } = creationOptions(this.agent, await loadedProvider(guard, this.agent, agent.cwd), to)
+      const shared = await this.storeFor(guard, supplier)
+      const waiting = [...queuedMoves(agent.metadata).values()]
+      const isTaken = (provider: string) => provider === agent.provider
+        || waiting.some(other => other.provider === provider && other.supplierId !== supplierId)
+      const provider = isTaken(shared) ? ownProviderOf(this.agent, supplier) : shared
+      if (isTaken(provider)) {
+        throw new ProviderFailure('conflict', 'The daemon has one provider for this connection and another one')
+      }
+      // One without its key is refused now rather than once its turn comes.
+      await this.admit(guard, supplier, { provider, cwd: agent.cwd, model: options.model })
+      return { landing: { provider, supplierId, modeId }, options }
+    } catch (error) {
+      throw notReady(error)
+    }
   }
 
   /** Has a Session go on with this agent, by a message. Until the daemon says that it moved, the agent before has it.
@@ -460,15 +565,18 @@ export class PaseoSessions {
    * @param move Where it comes from and goes to.
    * @param messageId Delivery key, reused on every retry.
    * @param signal Caller cancellation before delivery starts.
-   * @returns The accepted receipt, and the Session as it is then.
+   * @returns The accepted receipt, and the Session as it is then unless the message waits.
    */
   async moveHere(
-    native: NativeRef, input: Omit<Delivery, 'whenBusy'>, move: Move, messageId: MessageId, signal: AbortSignal,
-  ): Promise<{ readonly receipt: SendReceipt; readonly session: NativeSession }> {
+    native: NativeRef, { whenBusy, ...input }: Delivery, move: Move, messageId: MessageId, signal: AbortSignal,
+  ): Promise<{ readonly receipt: SendReceipt; readonly session?: NativeSession }> {
     if (native.instance !== this.instance) {
       throw new ProviderFailure('not-switched', 'The Session belongs to another installation')
     }
-    const receipt = await this.deliver(native, input, messageId, signal, move)
+    const receipt = whenBusy === 'queue'
+      ? await this.enqueue(native, input, messageId, signal, move)
+      : await this.deliver(native, input, messageId, signal, move)
+    if (receipt.isQueued) return { receipt }
     return withLease(this.runtime, signal, async (guard) => {
       const found = (await guard.run(client => client.fetchAgent(native.id))).take()
       const session = found && nativeSession(this.agent, found.agent, this.instance, guard.lease.serverId)
@@ -479,7 +587,9 @@ export class PaseoSessions {
     }, ({ outcome }) => valueOf(outcome))
   }
 
-  private deliver(native: NativeRef, input: Delivery, messageId: MessageId, signal: AbortSignal, move?: Move): Promise<SendReceipt> {
+  private deliver(
+    native: NativeRef, input: Message & { readonly whenBusy?: Promotion }, messageId: MessageId, signal: AbortSignal, move?: Move,
+  ): Promise<SendReceipt> {
     // Decided before any await, so no other message to this agent can pass the checks below meanwhile.
     const held = this.claims.get(native.id)
     const isOtherMessage = held !== undefined && held.messageId !== messageId
@@ -567,8 +677,9 @@ export class PaseoSessions {
         return { answer, sessionId, earlier, note, moved }
       })
       // Once handed over, its outcome is recorded whatever happened meanwhile.
+      let isQueued = false
       try {
-        await answer
+        isQueued = (await answer).deliveryStatus === 'queued'
       } catch (error) {
         const refusal = moveRefusal(error)
         if (moved === undefined || refusal === undefined) {
@@ -588,7 +699,12 @@ export class PaseoSessions {
         }
       }
       progress.attempt = 'answered'
-      if (moved !== undefined) {
+      if (moved !== undefined && isQueued) {
+        // Others waited for the agent it is on, which are taken first. The Session goes when the turn of this one comes.
+        const { provider, options: { modeId } } = moved
+        const landing = { provider, supplierId: moved.supplierId, modeId }
+        await guard.write(client => client.setAgentMetadata(native.id, queuedMove(messageId, landing))).catch(this.parts.report)
+      } else if (moved !== undefined) {
         const noting = guard.write(client => client.setAgentMetadata(native.id, { ...moved.after, ...note }))
         await noting.catch(this.parts.report)
       }
@@ -604,7 +720,8 @@ export class PaseoSessions {
       }
       const isWithout = sessionId !== undefined && earlier === undefined
       const receipt: SendReceipt = {
-        operationId: input.operationId, messageId, status: 'accepted', ...(isWithout ? { withoutOrigin: true } : {}),
+        operationId: input.operationId, messageId, status: 'accepted', ...(isQueued ? { isQueued } : {}),
+        ...(isWithout ? { withoutOrigin: true } : {}),
       }
       return receipt
     }, ({ outcome }) => {
@@ -660,22 +777,15 @@ export class PaseoSessions {
         return { agent: await this.options.adopt(guard, agent, to) }
       }
       const { cwd, metadata } = agent
-      const places = currentPlaces(this.agent, supplier)
-      const patch = { ...moving({ id: from }, agent, { provider, supplierId: to.supplierId, places }), ...modeSetNow(this.agent) }
-      const { personaId, ...launch } = launchOf(metadata)
-      const personas = await this.agent.personasIn?.(cwd, to.supplierId) ?? []
-      const hasPersona = personaId !== undefined && personas.some(({ id }) => id === personaId)
-      const brought = launchMetadata({ ...launch, ...(hasPersona ? { personaId } : {}) })
+      const { supplierId } = to
+      const landing = { provider, supplierId, modeId: options.modeId }
+      const { record, brought, settled } = await changesOf(this.agent, from, agent, landing, Date.now())
       await this.admit(guard, supplier, { provider, cwd, model: options.model })
-      await this.parts.launches.prepare(guard, { provider, metadata: { ...metadata, ...patch, ...brought }, model: options.model })
-      await guard.write(client => client.setAgentMetadata(agent.id, patch))
-      return { provider, options, after: { ...noGoal, ...chosenIn(this.agent, options.modeId), ...brought } }
+      await this.parts.launches.prepare(guard, { provider, metadata: { ...metadata, ...record, ...brought }, model: options.model })
+      await guard.write(client => client.setAgentMetadata(agent.id, record))
+      return { provider, supplierId, options, after: { ...settled, ...brought } }
     } catch (error) {
-      const known: Partial<ProviderFailure> = error instanceof ProviderFailure ? error : {}
-      const { reason = reasonOf(error), keyRisk } = known
-      throw new ProviderFailure('not-switched', 'The conversation was not ready to move', {
-        cause: error, reason: proseWithoutKeys(reason), keyRisk,
-      })
+      throw notReady(error)
     }
   }
 
@@ -701,13 +811,6 @@ export class PaseoSessions {
       }
       return this.claims.get(native.id)?.messageId === messageId ? 'unknown' : 'not-delivered'
     }, ({ outcome }) => valueOf(outcome))
-  }
-
-  /** @param prompt A message.
-   * @returns Whether it is a command about the goal, which would only come after the turn it is about if it waited.
-   */
-  joinsTurn(prompt: readonly PromptBlock[]): boolean {
-    return goalCommand(this.agent, textOf(prompt)) !== undefined
   }
 
   /** @param guard The creating request.
@@ -1094,6 +1197,19 @@ export class PaseoSessions {
     })
     // A Session that went on with another agent is told of by that one's provider, and is not gone.
     const isOwn = ({ provider }: AgentSnapshot) => isProviderOf(this.agent.provider, provider)
+    // It is told of once it says where it came from: until then it seems to be on the connection it was made on.
+    const recorded = async (agent: AgentSnapshot): Promise<AgentSnapshot> => {
+      if (!isOwn(agent) || !hasArrived(agent)) return agent
+      try {
+        const now = await recordArrival(guard, this.agent, this.parts.agents, agent)
+        agents.set(now.id, now)
+        return now
+      } catch (error) {
+        // The next change of the agent begins another attempt.
+        if (!scope.aborted) this.parts.report(error)
+        return agent
+      }
+    }
     // Later pages and buffered updates interleave, so an older copy of an agent must not replace a newer one.
     const agents = new Map<string, AgentSnapshot>()
     const isLatest = (agent: AgentSnapshot) => {
@@ -1129,7 +1245,7 @@ export class PaseoSessions {
         const cursor = page.pageInfo.nextCursor
         page = (await guard.run(client => client.fetchAgents({ ...query, page: { limit: pageSize, cursor } }))).take()
       }
-      const baseline = [...agents.values()]
+      const baseline = await Promise.all([...agents.values()].map(recorded))
       // It goes on when this reader leaves: the next one would only find the same Sessions unfinished.
       void this.settleLeft(baseline, lease.lost)
       yield offer(() => ({
@@ -1143,7 +1259,7 @@ export class PaseoSessions {
           continue
         }
         if (isLatest(change.agent) && isOwn(change.agent)) {
-          yield upsert(change.agent)
+          yield upsert(await recorded(change.agent))
         }
       }
     } catch (error) {

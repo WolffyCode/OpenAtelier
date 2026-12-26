@@ -133,27 +133,16 @@ async function expectFailure(operation: Promise<unknown>, code: string): Promise
 }
 
 describe('Session queue commands', () => {
-  it('moves a queued turn with its attachments and rejects an outdated order', async () => {
+  it('edits a blockquote into ordinary text without changing prompt correlation', async () => {
     const { ctx, controller, agent, inbox } = await commandHarness()
     try {
-      const first = createUserMessage({ content: [{ type: 'text', text: 'first' }], source: { kind: 'user' } })
-      const last = createUserMessage({ content: [{ type: 'file', attachment: {
-        attachmentId: brandString<AttachmentId>('file'), bytes: 4, name: 'a.txt',
-      } }], source: { kind: 'user' } })
-      inbox.append('next-turn', first)
-      inbox.append('next-turn', last)
-      const order = [first.id, last.id]
-      await controller.updateQueue({ sessionId: agent.id, itemId: last.id, action: { kind: 'move', order, to: 0 } })
-      expect(inbox.nextTurn).toEqual([last, first])
-      await expectFailure(controller.updateQueue({
-        sessionId: agent.id, itemId: first.id, action: { kind: 'move', order, to: 0 },
-      }), 'session/queue-item-not-found')
-      expect(inbox.nextTurn).toEqual([last, first])
-      inbox.remove(last.id)
-      await expectFailure(controller.updateQueue({
-        sessionId: agent.id, itemId: last.id, action: { kind: 'move', order, to: 1 },
-      }), 'session/queue-item-not-found')
-      expect(inbox.nextTurn).toEqual([first])
+      const message = createUserMessage({ content: [{ type: 'text', text: '> selected' }],
+        source: { kind: 'user', rpcId: 'quote-edit' as import('../src/types.ts').SessionRequestId } })
+      inbox.append('next-turn', message)
+      await controller.updateQueue({ sessionId: agent.id, itemId: message.id,
+        action: { kind: 'edit', content: [{ type: 'text', text: 'plain replacement' }] } })
+      expect(inbox.nextTurn[0]?.content).toEqual([{ type: 'text', text: 'plain replacement' }])
+      expect(inbox.nextTurn[0]?.source).toEqual(message.source)
     } finally { await ctx.fiber.dispose() }
   })
 
@@ -176,13 +165,34 @@ describe('Session queue commands', () => {
     }
   })
 
-  it('removes, steers, and rejects stale queue occurrences', async () => {
+  it('edits, removes, steers, and rejects stale queue occurrences', async () => {
     const { ctx, controller, agent, inbox, steer, cancel } = await commandHarness()
     const queued = createUserMessage({ content: [{ type: 'text', text: 'queued' }], source: { kind: 'user' } })
     const nextStep = createUserMessage({ content: [{ type: 'text', text: 'step' }], source: { kind: 'user' } })
     inbox.append('next-turn', queued)
     inbox.append('next-step', nextStep)
 
+    await expectFailure(Promise.resolve().then(() => controller.updateQueue({
+      sessionId: agent.id,
+      itemId: queued.id,
+      action: {
+        kind: 'edit',
+        content: [{
+          // @ts-expect-error -- remote edit payloads can carry unsupported image blocks.
+          type: 'image',
+          attachment: {
+            attachmentId: brandString<AttachmentId>('att-edit'), mediaType: 'image/png', bytes: 1, width: 1, height: 1,
+          },
+        }],
+      },
+    })), 'session/attachment-invalid')
+    for (const content of [[], [{ type: 'text' as const, text: ' \t\n' }]]) {
+      await expectFailure(Promise.resolve().then(() => controller.updateQueue({
+        sessionId: agent.id,
+        itemId: queued.id,
+        action: { kind: 'edit', content },
+      })), 'gateway/bad-request')
+    }
     expect(inbox.nextTurn[0]?.content).toEqual([{ type: 'text', text: 'queued' }])
     await expectFailure(Promise.resolve().then(() => controller.updateQueue({
       sessionId: brandString<SessionId>('missing'), itemId: queued.id, action: { kind: 'remove' },
@@ -199,12 +209,21 @@ describe('Session queue commands', () => {
       sessionId: agent.id, itemId: queued.id, action: { kind: 'steer' },
     })), 'session/steer-unavailable')
     expect(await controller.updateQueue({
+      sessionId: agent.id,
+      itemId: queued.id,
+      action: { kind: 'edit', content: [{ type: 'text', text: 'edited' }] },
+    })).toEqual({ accepted: true })
+    expect(inbox.nextTurn[0]?.content).toEqual([{ type: 'text', text: 'edited' }])
+    // An edit rewrites content in place, so the occurrence a client addressed
+    // by id stays addressable.
+    expect(inbox.nextTurn[0]?.id).toBe(queued.id)
+    expect(await controller.updateQueue({
       sessionId: agent.id, itemId: nextStep.id, action: { kind: 'remove' },
     })).toEqual({ accepted: true })
 
     Object.assign(agent, { status: 'running' })
     const steered = inbox.nextTurn[0]
-    if (steered === undefined) throw new Error('missing queue item')
+    if (steered === undefined) throw new Error('missing edited queue item')
     expect(await controller.updateQueue({
       sessionId: agent.id, itemId: steered.id, action: { kind: 'steer' },
     })).toEqual({ accepted: true })
@@ -249,7 +268,19 @@ describe('Session queue commands', () => {
       inbox.append('next-step', context)
 
       expect(await controller.updateQueue({
-        sessionId: agent.id, itemId: context.id, action: { kind: 'remove' },
+        sessionId: agent.id,
+        itemId: context.id,
+        action: { kind: 'edit', content: [{ type: 'text', text: 'edited context' }] },
+      })).toEqual({ accepted: true })
+      const editedContext = inbox.nextStep[0]
+      expect(editedContext).toMatchObject({
+        content: [{ type: 'text', text: 'edited context' }],
+        source: context.source,
+      })
+      expect(editedContext?.id).toBe(context.id)
+      if (editedContext === undefined) throw new Error('missing edited context')
+      expect(await controller.updateQueue({
+        sessionId: agent.id, itemId: editedContext.id, action: { kind: 'remove' },
       })).toEqual({ accepted: true })
       expect(await controller.updateQueue({
         sessionId: agent.id, itemId: queued.id, action: { kind: 'steer' },

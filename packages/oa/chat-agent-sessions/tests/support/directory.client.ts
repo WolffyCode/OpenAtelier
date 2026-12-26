@@ -1,13 +1,16 @@
 /** The agent directory's Remote services as the specs play them, and the services of the interface around them. */
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentId, Capability, ConversationFrame, HostId, QueueChange, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
+import type { AgentId, Capability, ConversationFrame, HostId, SessionEntry, WhenBusy } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { onTestFinished, vi } from 'vitest'
 import { dictionaries } from '../../src/client/locales.ts'
 import type { Translate } from '../../src/client/errors.ts'
+import { BusyEnter } from '../../src/client/queue/busy-enter.ts'
 
 export const hostId = brandString<HostId>('host')
 export const ref = { hostId, id: brandString<OaSessionId>('019b0000-0000-7000-8000-000000000001') }
@@ -44,8 +47,6 @@ export function feed() {
   }
 }
 
-type QueueAnswer = { readonly ok: true; readonly value: undefined } | { readonly ok: false; readonly error: unknown }
-
 /** A Remote call the spec answers itself. */
 const remoteCall = () => vi.fn<(...args: unknown[]) => unknown>()
 
@@ -56,7 +57,7 @@ export function scopeWith(services: Readonly<Record<string, unknown>>) {
     earlier: remoteCall(), send: remoteCall(), create: remoteCall(), reconcile: remoteCall(), configure: remoteCall(), image: remoteCall(),
     followTask: vi.fn<(ref: unknown, task: unknown, from: unknown, signal: AbortSignal) => unknown>(),
     stopTask: remoteCall(), archiveTasks: remoteCall(),
-    changeQueue: vi.fn((_ref: SessionRef, _change: QueueChange): Promise<QueueAnswer> => succeeded(undefined)),
+    withdraw: remoteCall(), promote: remoteCall(),
     respond: vi.fn(() => succeeded({})), cancel: vi.fn(() => succeeded(undefined)),
   }
   const done = () => vi.fn(() => succeeded(undefined))
@@ -67,4 +68,23 @@ export function scopeWith(services: Readonly<Record<string, unknown>>) {
   ctx.provide('remote', { oaConversation: conversation, oaSessionIndex: index, oaAgentCatalog: catalog } as never)
   for (const [name, service] of Object.entries(services)) ctx.provide(name as never, service as never)
   return { ctx, conversation, index, catalog }
+}
+
+/** A form of the Host's settings that takes every change at once. */
+export function formOf<T extends object>(value: T): ConfigForm<T> {
+  const store = createSnapshotStore<ConfigFormSnapshot<T>>({ status: 'ready', value, base: {}, user: {}, revision: 1, writable: true })
+  const set = (field: string, next: unknown): Promise<boolean> => {
+    const now = store.getSnapshot()
+    store.set({ ...now, value: { ...now.value, [field]: next } as T })
+    return Promise.resolve(true)
+  }
+  return {
+    getSnapshot: () => store.getSnapshot(), subscribe: listener => store.subscribe(listener), set,
+    mutate: () => Promise.resolve(false), unset: () => Promise.resolve(false),
+  }
+}
+
+/** What Enter does while a turn runs, for a user who picked this. */
+export function busyEnterOf(behavior: WhenBusy): BusyEnter {
+  return new BusyEnter(formOf({ busyEnter: behavior === 'queue' ? 'queue' : 'steer' }), formOf({ interrupts: behavior === 'interrupt' }))
 }

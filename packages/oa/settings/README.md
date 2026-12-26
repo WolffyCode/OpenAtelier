@@ -54,6 +54,7 @@ export function apply(ctx: Context): void {
 - A page that lists things to get builds on `SettingsBar`, `SettingsChips`, `SettingsFinder`, `SettingsTile` and the buttons for its cards; `SettingsDialog` is the box over the settings, and `useListLimit` with `SettingsListEnd` draws a long list as it is scrolled.
 - `isTab` marks a page that its parent draws as one of its tabs, so the way at the top ends at the parent.
 - `hold(ask)` keeps the page shown until the returned function is called: whoever wants to leave it calls `ask` with what leaves, so that a changed form can ask first.
+- `oa.settings.extra`, keyed by page, takes the cards another plugin adds under the page's own; `describeRows` for the same page has the search find them.
 - `oa.settings.foot`, keyed by page, is a line under the page that does not scroll with it.
 
 ## Understand the implementation

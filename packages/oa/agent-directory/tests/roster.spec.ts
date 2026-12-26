@@ -140,6 +140,28 @@ it('asks the provider what became of a message, and frees the Session once it is
   expect((await index.list(query, live))[0]).not.toHaveProperty('undelivered')
 })
 
+it('waits for a message on its way before another window is told that it did not arrive', async () => {
+  await start([agent('remote')])
+  const fake = provider()
+  const reconcile = vi.fn<NonNullable<SessionChannel['reconcile']>>(() => Promise.resolve('not-delivered'))
+  const open = (value: string) => ({ ...fake.session(value), actions: [...fake.session(value).actions, 'reconcile' as const] })
+  fake.adapter.create.mockImplementation(({ proposedId }) => Promise.resolve(open(proposedId)))
+  host.register({ ...fake.adapter, channel: { ...fake.channel, reconcile } })
+  const ref = await chat.create(fake.input, live)
+  const arrival = Promise.withResolvers<undefined>()
+  fake.channel.send.mockImplementationOnce(async (_native, { operationId }, messageId) => {
+    await arrival.promise
+    return { operationId, messageId, status: 'accepted' }
+  })
+  const sent = chat.send(ref, prompt, live)
+  await vi.waitFor(() => { expect(fake.channel.send).toHaveBeenCalledOnce() })
+  const told = chat.reconcile(ref, prompt.operationId, live)
+  arrival.resolve(undefined)
+  expect(await sent).toMatchObject({ status: 'accepted' })
+  expect(await told).toBe('accepted')
+  expect(reconcile).not.toHaveBeenCalled()
+})
+
 it('refuses an action the Session does not report, and one the provider has no method for', async () => {
   await start([agent('remote')])
   const fake = provider()

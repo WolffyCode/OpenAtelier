@@ -86,8 +86,8 @@ test.skipIf(!isEnabled)('a Codex Session is used every day: attachments, a skill
     await until(async () => conversation.users() > before && await idle(), replyMs, 'the refusal')
     // 5. While a turn runs the Host does not stop unasked; messages wait, are taken back, join the turn or go first.
     const waiting = () => (session().queue ?? []).map(({ messageId }) => messageId)
-    const withdraw = (messageId: MessageId) => host.changeQueue(ref, { kind: 'remove', messageId }, signal)
-    const promote = (messageId: MessageId) => host.changeQueue(ref, { kind: 'steer', messageId }, signal)
+    const withdraw = (messageId: MessageId) => host.withdraw(ref, messageId, signal)
+    const promote = (messageId: MessageId) => host.promote(ref, messageId, 'steer', signal)
     await send([text('COUNT')])
     await until(() => conversation.reply().includes('\n5'), replyMs, 'the count')
     assert.equal(await runtime.inspect(signal), 'active')

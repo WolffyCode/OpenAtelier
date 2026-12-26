@@ -32,14 +32,6 @@
 | 1226-paseo-D1 | `pnpm-workspace.yaml` | Paseo 六个包换到 0.22.4；它带的 Claude SDK 0.3.354 照旧不装附带的 claude 程序，只用本机装的 |
 | 1226-paseo-D1 | `apps/desktop/scripts/daemon-compiler.mjs` | 注释里核过的 Paseo 版本改成 0.22.4 |
 | 1226-paseo-D1 | `apps/desktop/tests/runtime-overrides.spec.ts` | 用例里的 Claude SDK 版本跟到 0.3.354 |
-| 1225-switch-D3 | `packages/client/ui-conversation/src/client/contract/input.ts` | 输入框可以被告知“接下来发的一律排队” |
-| 1225-switch-D3 | `packages/client/ui-conversation/src/client/input/facade.ts` | 上一条的实现 |
-| 1225-switch-D3 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 被告知以后，回车和按钮都排队，不插话 |
-| 1225-switch-D3 | `packages/client/ui-conversation/tests/draft-attachment-retention.client.spec.ts` | 上面的用例 |
-| 1225-switch-D3 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 上面的用例 |
-| 1225-switch-D2 | `packages/core/agent/src/types.ts` | 待发消息里能标出哪几条由界面别处显示 |
-| 1225-switch-D2 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 排队条不显示标了“别处显示”的那几条，剩下的自己排顺序 |
-| 1225-switch-D2 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 上一条的用例 |
 | 1225-switch-D2 | `packages/client/ui-chat/src/client/index.ts` | 导出“已完成，用时”那一行的组件，OpenAtelier 在前面加上是谁答的 |
 | 1225-pack-D2 | `apps/desktop/tests/prepare-runtime-patches.spec.ts` | 不进包的补丁多了 tsdown 一个 |
 | 1225-pack-D2 | `apps/desktop/scripts/runtime-patch-policy.ts` | tsdown 的补丁只在构建时用，不进桌面包（0326-D1 加补丁时漏了归类） |
@@ -472,13 +464,8 @@
 | 0328-G1 | `packages/client/ui-chat/tests/running-status.client.spec.tsx` | 核对停下等用户那一行 |
 | 0328-G1 | `packages/client/ui-conversation/src/client/apply.ts` | 登记输入框上方的请求位 |
 | 0328-G1 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 新增输入框上方的请求位 |
-| 0328-G1 | `packages/client/ui-conversation/src/client/locales.ts` | 排队条不能插话的说明 |
-| 0328-G1 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 有请求等着时排队条不能插话 |
 | 0328-G1 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 请求放在输入框上方，输入框留着 |
 | 0328-G1 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 请求和输入框一起放不下时谁让位 |
-| 0328-G1 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 有请求等着时发出去的只排队，不插进这一轮 |
-| 0328-G1 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 请求在输入框上方；有请求等着时不插话 |
-| 0328-G1 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 请求在输入框上方；有请求等着时不插话 |
 | 0328-G1 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 请求在输入框上方；有请求等着时不插话 |
 | 0328-G1 | `packages/client/ui-session/src/client/index.ts` | 等你处理的事按来的先后一张一张出，正看着的不被后来的顶掉，并给出还有几个 |
 | 0328-G1 | `packages/client/ui-session/tests/ui-session.client.spec.ts` | 核对先后、用户点名要看的先出、个数 |
@@ -2104,10 +2091,6 @@
 | 0328-T4 | `packages/api/terminal-controller/README.i18n.yaml` | 中英配对记录 |
 | 0328-T4 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 新端点只给主人 |
 | 0328-T4 | `scripts/gen-cordis-catalog.ts` | 登记写入结果的类型归哪篇说明 |
-| 0328-T4 | `docs/subsystems/permission-presets.md` | 重新生成：跟上底里已经合进来的改动 |
-| 0328-T4 | `docs/subsystems/permission-presets.zh.md` | 重新生成：跟上底里已经合进来的改动 |
-| 0328-T4 | `docs/subsystems/schedule.md` | 重新生成：跟上底里已经合进来的改动 |
-| 0328-T4 | `docs/subsystems/schedule.zh.md` | 重新生成：跟上底里已经合进来的改动 |
 | 0328-T4 | `docs/subsystems/workspace.md` | 重新生成：insertInDirectory、lightDrop、目录树的新方法 |
 | 0328-T4 | `docs/subsystems/workspace.zh.md` | 重新生成：insertInDirectory、lightDrop、目录树的新方法 |
 | 0328-T5 | `packages/subprocess/subprocess/src/types.ts` | 终端活动多一项 editingCommand：shell 还在读这一行，敲没敲过字都算 |
@@ -2182,10 +2165,6 @@
 | 0332-D1 | `packages/client/ui-conversation/tests/service-orchestration.client.spec.ts` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
 | 0332-D1 | `packages/client/ui-conversation/tests/submit-machine.client.spec.ts` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
 | 0332-D1 | `packages/test-support/client-runtime/src/sessions.ts` | 测试会话提供提前回显方法 |
-| 0328-E00 | `docs/subsystems/permission-presets.md` | 由 gen-cordis-catalog 更新：权限档和定时任务的新接口 |
-| 0328-E00 | `docs/subsystems/permission-presets.zh.md` | 由 gen-cordis-catalog 更新：权限档和定时任务的新接口 |
-| 0328-E00 | `docs/subsystems/schedule.md` | 由 gen-cordis-catalog 更新：权限档和定时任务的新接口 |
-| 0328-E00 | `docs/subsystems/schedule.zh.md` | 由 gen-cordis-catalog 更新：权限档和定时任务的新接口 |
 | 0328-E00 | `packages/feedback/README.md` | 摘要控制在 100 个词以内 |
 | 0328-E00 | `packages/feedback/README.i18n.yaml` | 更新双语校验记录 |
 | 0328-E00 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 行内代码里像文件的名字也能点，用例跟上 |
@@ -3315,36 +3294,6 @@
 | 0327-D35 | `packages/client/ui-permission-presets/tests/browser-plugin.client.spec.ts` | 核对权限名称和确认框文案 |
 | 0327-D36 | `packages/client/ui-permission-presets/tests/permission-presets-row.client.spec.tsx` | 以完全访问查找默认权限确认框 |
 | 0327-D36 | `packages/client/ui-permission-presets/tests/permission-select.client.spec.tsx` | 核对会话批准方式和确认按钮的新名称 |
-| 0327-D61 | `packages/api/session-controller/src/types.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
-| 0327-D61 | `packages/api/session-controller/src/commands.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
-| 0327-D61 | `packages/api/session-controller/tests/commands-queue-attachment.host.spec.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
-| 0327-D61 | `packages/api/session-controller/tests/inbox-projection.client.spec.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
-| 0327-D61 | `packages/core/agent-loop/src/inbox.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
-| 0327-D61 | `packages/core/agent-loop/tests/inbox.spec.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
-| 0328-H2 | `docs/subsystems/attachment.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `docs/subsystems/attachment.zh.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `docs/subsystems/permission-presets.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `docs/subsystems/permission-presets.zh.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `docs/subsystems/schedule.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `docs/subsystems/schedule.zh.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `packages/api/session-controller/src/commands.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `packages/api/session-controller/src/types.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `packages/api/session-controller/tests/commands-upload-file.host.spec.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `packages/client/file-upload/src/client/contract.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `packages/client/file-upload/src/client/runtime.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `packages/client/file-upload/src/index.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `packages/client/ui-conversation/src/client/contract/input.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `packages/client/ui-conversation/src/client/input/facade.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `packages/client/ui-conversation/src/client/locales.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `packages/client/ui-conversation/src/client/queue/QueueDock.module.css` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `packages/client/ui-conversation/src/client/queue/queue-drag.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `packages/client/ui-conversation/src/client/service.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `packages/client/ui-conversation/tests/draft-attachment-retention.client.spec.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
-| 0328-H2 | `packages/core/agent/src/types.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
 | 0328-H4 | `packages/client/ui-deliverables/src/changes.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
 | 0328-H4 | `packages/client/ui-deliverables/src/client/FileDiff.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
 | 0328-H4 | `packages/client/ui-deliverables/src/client/changes-diff.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
@@ -3356,15 +3305,6 @@
 | 0328-H4 | `packages/client/ui-deliverables/tests/deliverables.client.spec.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
 | 0328-H4 | `packages/client/ui-primitives/src/client/DiffBlock.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
 | 0328-H4 | `packages/client/ui-primitives/src/client/index.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
-| 0328-H6 | `packages/client/ui-conversation/src/client/locales.ts` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
-| 0328-H6 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
-| 0328-H6 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
-| 0328-H6 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
-| 0328-H8 | `packages/client/ui-conversation/src/client/locales.ts` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
-| 0328-H8 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
-| 0328-H8 | `packages/client/ui-conversation/src/client/service.ts` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
-| 0328-H8 | `packages/client/ui-conversation/tests/draft-attachment-retention.client.spec.ts` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
-| 0328-H8 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
 | 0328-H10 | `packages/client/ui-deliverables/src/changes.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
 | 0328-H10 | `packages/client/ui-deliverables/src/client/changes-diff.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
 | 0328-H10 | `packages/client/ui-deliverables/src/client/changes-sources.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
@@ -3648,9 +3588,6 @@
 | 0329-K2 | `scripts/verify-package-readme-model-experience.ts` | 接入对话卡片包 @openatelier/chat-cards |
 | 0329-K2 | `tsconfig.base.json` | 接入对话卡片包 @openatelier/chat-cards |
 | 0329-K2 | `tsconfig.client.json` | 接入对话卡片包 @openatelier/chat-cards |
-| 0329-H1 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 排队换顺序一个接一个执行，连着换几次都生效；用键盘换时焦点跟着那一行 |
-| 0329-H1 | `packages/client/ui-conversation/src/client/queue/queue-moves.ts` | 排队换顺序一个接一个执行，连着换几次都生效；用键盘换时焦点跟着那一行 |
-| 0329-H1 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 排队换顺序一个接一个执行，连着换几次都生效；用键盘换时焦点跟着那一行 |
 | 0329-H2 | `packages/client/ui-primitives/src/client/CodeFrame.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
 | 0329-H2 | `packages/client/ui-primitives/src/client/DiffBlock.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
 | 0329-H2 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
@@ -3664,7 +3601,6 @@
 | 0329-H4 | `packages/client/ui-chat/tests/user-content.client.spec.tsx` | 长消息收起时按钮留在原处；画布缩放时位置也算对 |
 | 0329-H4 | `packages/client/ui-primitives/src/client/code-fold.tsx` | 长消息收起时按钮留在原处；画布缩放时位置也算对 |
 | 0329-H5 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 窄卡里对话在“回到底部”上方淡出，按钮不压正文 |
-| 0329-H7 | `packages/client/ui-conversation/src/client/queue/queue-moves.ts` | 换顺序和折叠查找照检查改写法 |
 | 0329-H7 | `packages/client/ui-primitives/tests/folded-find.client.spec.tsx` | 换顺序和折叠查找照检查改写法 |
 | 0329-H6 | `apps/web/tests/changed-files-turn.e2e.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
 | 0329-H6 | `apps/web/tests/present-svg.e2e.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
@@ -3696,8 +3632,6 @@
 | 0329-H6 | `scripts/no-nested-ternary.baseline.json` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
 | 0329-H6 | `scripts/typed-errors.baseline.json` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
 | 0329-H9 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 窄卡里回到底部贴近输入框，淡出连按钮不超过 40 像素 |
-| 0329-H10 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 换不动的那一行不留记号，之后打字时光标不会被抢走 |
-| 0329-H10 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 换不动的那一行不留记号，之后打字时光标不会被抢走 |
 | 0329-H11 | `packages/client/ui-primitives/src/client/CodeFrame.tsx` | 收起的终端和 JSON 按显示出来的字查找，不按带颜色码的原文 |
 | 0329-H11 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 收起的终端和 JSON 按显示出来的字查找，不按带颜色码的原文 |
 | 0329-H11 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.tsx` | 收起的终端和 JSON 按显示出来的字查找，不按带颜色码的原文 |
@@ -3738,18 +3672,13 @@
 | 0329-M1 | `tsconfig.client.json` | 浏览器卡的三个主进程文件列进客户端项目 |
 | 0329-M1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 用例跟上：继承历史的节点要给插槽 |
 | 0329-M1 | `packages/client/ui-chat/tests/reasoning-content.client.spec.tsx` | 用例跟上代码外壳的全部文字 |
-| 0329-M1 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 等批准的替身写明类型 |
-| 0329-M1 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 等批准的替身写明类型 |
 | 0329-M1 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 等批准的替身写明类型 |
 | 0329-M1 | `packages/client/ui-plan/tests/plan-preview.client.spec.tsx` | 资源替身给全字段 |
 | 0329-M1 | `packages/client/ui-reference/tests/context-menu.client.spec.ts` | 来源对话可以没有（0328-T3） |
 | 0329-M1 | `packages/client/ui-sidebar-files/tests/directory-node.client.spec.ts` | 失败的列目录用真的远程错误 |
 | 0329-M1 | `packages/experimental/client-ui-forge/tests/review-activity.client.spec.tsx` | 用例跟上代码外壳的全部文字 |
 | 0329-M1 | `packages/experimental/timeline/tests/panel.client.spec.tsx` | 翻译替身的参数类型跟上 |
-| 0329-M1 | `packages/test-support/client-runtime/src/index.ts` | 文件上传替身补上重新暂存 |
 | 0329-M1 | `packages/test-support/client-runtime/tests/assembly-test-client.client.spec.ts` | 先拿掉默认字体集再验补上和撤掉（0313-D344 起就挂着） |
-| 0329-M3 | `packages/extensions/cordis-client-runner/tests/api-catalog.client.spec.ts` | 排队的改动不再带文字块，只核消息编号的类型从哪来 |
-| 0329-M2 | `packages/client/file-upload/package.json` | 声明用到的 dsh-llm 类型 |
 | 0329-M2 | `packages/client/ui-chat/package.json` | 鲸鱼图删掉后不再有包内图片，去掉 assets 出口 |
 | 0329-M2 | `packages/client/ui-conversation/README.md` | 接口说明跟源码一致 |
 | 0329-M2 | `packages/client/ui-conversation/README.zh.md` | 接口说明跟源码一致 |
@@ -3757,7 +3686,7 @@
 | 0329-M2 | `packages/client/ui-primitives/README.i18n.yaml` | 核过两边内容一致，重记配对 |
 | 0329-M2 | `packages/client/ui-theme/README.i18n.yaml` | 核过两边内容一致，重记配对 |
 | 0329-M2 | `packages/client/ui-primitives/tests/literal-links.client.spec.tsx` | 示例命令换成 eslint，不再被当成启动编译器 |
-| 0329-M2 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成：排队的动作、文件动作 |
+| 0329-M2 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成：文件动作 |
 | 0329-M2 | `scripts/product-package-policy.ts` | 两个反馈包声明为可选：只给加了它们的 Python SDK 组合用 |
 | 0329-M2 | `tsconfig.base.json` | 画布的复数规则对到源码 |
 | 0330-D1 | `packages/client/shortcuts/README.md` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
@@ -4573,6 +4502,11 @@
 | 0329-K2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 接入对话卡片包 @openatelier/chat-cards |
 | 0329-K2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 接入对话卡片包 @openatelier/chat-cards |
 | 0329-K2 | `pnpm-lock.yaml` | 接入对话卡片包 @openatelier/chat-cards |
+| 1226-queue | `pnpm-lock.yaml` | 重新生成：对话插件存自己的设置，文件上传包不再用 dsh-llm |
+| 1226-queue | `docs/config-catalog.md` | 重新生成：对话插件的设置项 |
+| 1226-queue | `docs/config-catalog.zh.md` | 重新生成：对话插件的设置项 |
+| 1226-queue | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：设置页里给别的插件加卡片的插槽、排队条由对话插件画 |
+| 1226-queue | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 重新生成：对话插件有了设置项 |
 | 0329-H6 | `pnpm-lock.yaml` | 改动文件包去掉不再用的两个依赖 |
 | 0329-H6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：去掉审阅页的登记和插槽 |
 | 0329-F5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：谁来画对话里引用的文字 |

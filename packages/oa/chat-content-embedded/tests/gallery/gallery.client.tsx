@@ -59,7 +59,7 @@ const snapshot: Snapshot = {
   canRefresh: true, isRefreshing: false, isSaving: false,
   isChangingDirectory: false, isStarting: false, canSetSwitches: true, error: null,
   current: choice, staged: scene === '13' ? choice : null, handover: null, context: null, switches: [], modes, clis: cli,
-  queueKey: { key: 'Enter', ctrl: true }, hint: { placeholder: 'live', parts: [] }, quickStarts: [],
+  hint: { placeholder: 'live', parts: [] }, sends: null, quickStarts: [],
   location: { host: null, hosts: [], project: null, groups: [], canChange: false },
   chosen: loading || empty ? null : chosen,
   picker: pickerOpen ? picker : null,

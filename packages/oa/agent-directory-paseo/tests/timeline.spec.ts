@@ -14,6 +14,7 @@ import { ProviderFailure } from '../src/failure.ts'
 import { stoppedTurn } from '../src/sessions.ts'
 import { conversationItem as itemOf, publicRows, TimelineRows } from '../src/rows.ts'
 import { PaseoTasks } from '../src/tasks.ts'
+import { PaseoQueue } from '../src/queue.ts'
 import { PaseoTimeline } from '../src/timeline.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, next, noLaunches, scripted, scriptedKey } from './fake-paseo.ts'
 
@@ -311,7 +312,8 @@ function setup(windowRows = 50, backlogLimit = 100, definition: PaseoAgent = scr
   const tasks = new PaseoTasks(doubles.runtime, instance, scripted, { windowRows, backlogLimit })
   const reported: unknown[] = []
   const report = (error: unknown) => { reported.push(error) }
-  const parts = { limits: { windowRows, backlogLimit }, options, commands, notes, launches: noLaunches, tasks, report }
+  const queue = new PaseoQueue(doubles.runtime, instance, definition, [definition])
+  const parts = { limits: { windowRows, backlogLimit }, options, commands, notes, launches: noLaunches, tasks, report, queue }
   const timeline = new PaseoTimeline(doubles.runtime, instance, definition, parts)
   // Most tests watch the history alone. The one about commands opens a Session whose agent runs.
   paseo.state.agents[0]!.status = 'closed'

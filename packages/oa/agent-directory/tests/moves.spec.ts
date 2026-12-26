@@ -2,7 +2,7 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentProvider, NativeSession, SessionChannel } from '@openatelier/agent-contracts/host'
 import type {
-  ConversationFrame, Cursor, Destination, OperationId, Segment, SegmentId, SessionRef, SessionState, SupplierId, TurnId, WhenBusy,
+  ConversationFrame, Cursor, Destination, OperationId, Segment, SegmentId, SessionRef, SupplierId, WhenBusy,
 } from '@openatelier/agent-contracts/public'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
@@ -66,8 +66,6 @@ const send = (name: string, where?: Destination, whenBusy?: WhenBusy) => (
   host.send(ref, { ...inputOf(name), ...where ? { to: where } : {}, ...whenBusy ? { whenBusy } : {} }, live)
 )
 const entry = async () => (await host.listSessions({ hostId }, live)).find(({ ref: { id } }) => id === ref.id)!
-const waiting = () => store.state.queues.flatMap(({ items }) => items.map(({ operationId }) => String(operationId)))
-const push = (fake: ReturnType<typeof provider>, state: SessionState) => { fake.conversation.push({ cursor, kind: 'state', state }) }
 
 it('is the same conversation with the other agent, which every later message goes to, also after a restart', async () => {
   await send('go on', to)
@@ -126,32 +124,25 @@ it('does not move into a running turn, nor to an agent that is not there or cann
   expect(moveHere).not.toHaveBeenCalled()
 })
 
-it('keeps where a waiting message goes, moves with it once the turn ends, and never when it is taken back', async () => {
-  moveHere.mockRejectedValueOnce(failure('busy'))
-  await send('moves', to, 'queue')
-  const { messageId } = await send('taken back', to, 'queue')
-  expect(waiting()).toEqual(['moves', 'taken back'])
-  expect(store.state.queues[0]?.items[0]?.to).toEqual(to)
+it('leaves a conversation where it is while the message that moves it waits, and has an open window follow once it went', async () => {
+  moveHere.mockImplementationOnce((_native, { operationId }, _move, messageId) => (
+    Promise.resolve({ receipt: { messageId, operationId, status: 'accepted', isQueued: true } })
+  ))
+  const leaving = new AbortController()
+  const frames = host.follow(ref, undefined, leaving.signal)[Symbol.asyncIterator]()
+  const opened = frames.next()
+  await vi.waitFor(() => { expect(first.conversation.size).toBe(1) })
+  first.conversation.push({ cursor, kind: 'baseline', page: { rows: [], pending: [], hasEarlier: false, state: {} } })
+  await opened
+  expect(await send('moves', to, 'queue')).toMatchObject({ status: 'accepted', isQueued: true })
+  expect(moveHere.mock.calls[0]?.[1]).toMatchObject({ whenBusy: 'queue' })
   expect((await entry()).agentId).toBe(first.input.agentId)
-  await host.changeQueue(ref, { kind: 'remove', messageId }, live)
-  await vi.waitFor(() => { expect(first.conversation.size).toBe(1) })
-  push(first, { turn: { id: brandString<TurnId>('turn') } })
-  push(first, { turn: null })
-  await vi.waitFor(async () => { expect((await entry()).agentId).toBe(second.input.agentId) })
-  expect(moveHere.mock.calls.map(([, { operationId }]) => operationId)).toEqual(['moves', 'moves'])
-  await vi.waitFor(() => { expect(waiting()).toEqual([]) })
-})
-
-it('holds a waiting message that could not move, with what waits after it', async () => {
-  moveHere.mockRejectedValueOnce(failure('busy')).mockRejectedValueOnce(failure('not-switched'))
-  await send('moves', to, 'queue')
-  await send('after it', undefined, 'queue')
-  await vi.waitFor(() => { expect(first.conversation.size).toBe(1) })
-  push(first, { turn: { id: brandString<TurnId>('turn') } })
-  push(first, { turn: null })
-  await vi.waitFor(() => { expect(store.state.queues[0]).toMatchObject({ paused: true }) })
-  expect(waiting()).toEqual(['moves', 'after it'])
-  expect([(await entry()).agentId, first.channel.send.mock.calls.length]).toEqual([first.input.agentId, 0])
+  const next = frames.next()
+  second.sessions.push({ kind: 'upsert', entry: sessionAt(second, 2) })
+  await vi.waitFor(() => { expect([first.conversation.size, second.conversation.size]).toEqual([0, 1]) })
+  expect((await entry()).agentId).toBe(second.input.agentId)
+  leaving.abort()
+  await Promise.allSettled([next])
 })
 
 it('has each part read by its own agent, from what the directory keeps, and tells nobody else where that is', async () => {

@@ -334,14 +334,6 @@ registerAgentResolver(resolve: AgentResolver): () => void
 @Remote('upload') async upload(agent: Agent, request: EncodedFileUploadRequest, signal: AbortSignal): Promise<FileUploadValue>
 
 /**
- * Stage the files of a queued message anew, so another message can carry them after the queued one is removed.
- * @param agent - receiving Agent resolved from the Remote Agent scope.
- * @param itemId - the queued message.
- * @returns a receipt of its own for each file, in the message's order.
- */
-@Remote('restage') restage(agent: Agent, itemId: MessageId): Promise<readonly FileUploadValue[]>
-
-/**
  * Persist raw chunks for one Session without aggregating the upload.
  * @param request - Session identity, ordered bytes, cancellation, and optional display name.
  * @returns the staged receipt and durable file reference.
@@ -388,7 +380,7 @@ bindPrompt( agent: Agent, receiptIds: readonly FileUploadReceiptId[], requestId:
 retirePrompt(agent: Agent, requestId: string): void
 ```
 
-Types: [Agent](core.zh.md) · [MessageId](llm-streaming.zh.md) · [SessionId](core.zh.md)
+Types: [Agent](core.zh.md) · [SessionId](core.zh.md)
 
 Source: [`packages/client/file-upload/src/index.ts`](../../packages/client/file-upload/src/index.ts)
 <!-- END GENERATED cordis-surface -->

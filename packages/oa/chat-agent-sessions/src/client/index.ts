@@ -18,9 +18,13 @@ import remote from '@openatelier/agent-directory/remote'
 import type { AccountLimit, AgentEntry, AgentId } from '@openatelier/agent-contracts/public'
 import type { FilePickerService, PickOptions } from '@openatelier/file-picker/client/contract'
 import type {} from '@openatelier/hosts/client/contract'
-import { SETTINGS_PAGES } from '@openatelier/settings/client/contract'
+import { SETTINGS_EXTRA_SLOT, SETTINGS_PAGES } from '@openatelier/settings/client/contract'
 import { AgentDock, type AgentDockInjected } from './dock/AgentDock.tsx'
 import { EndingActions, GoOnWriting, type EndingAction, type EndingActionsInjected } from './endings/EndingActions.tsx'
+import { BusyEnter, type ComposerPreferences } from './queue/busy-enter.ts'
+import { BUSY_ENTER_ANCHOR, BusyEnterRow, type BusyEnterRowInjected } from './queue/BusyEnterRow.tsx'
+import { QueueStrip, type QueueStripInjected } from './queue/QueueStrip.tsx'
+import { SETTINGS_NAMESPACE, type ConversationPreferences } from '../settings.ts'
 import { ownCommands } from './directory/actions.ts'
 import { AgentDrafts } from './directory/drafts.ts'
 import { follow } from './directory/follow.ts'
@@ -61,7 +65,7 @@ export type { AgentChoice, AgentSessionsService, ShowStarted } from './service.t
 /** Services of the conversation interface and the Host the directory belongs to. */
 export const inject = [
   'remote', 'sessions', 'sessionSources', 'conversation', 'uiConversation', 'slots', 'approvalRequests', 'questionRequests',
-  'sidebarRight', 'locale', 'hosts', 'remoteAccess', 'uiSession', 'uiWorkspace', 'uiSession.sessionStatus',
+  'sidebarRight', 'locale', 'configForms', 'hosts', 'remoteAccess', 'uiSession', 'uiWorkspace', 'uiSession.sessionStatus',
 ]
 
 /** Before DSH's own bar of a subagent nobody can write to (ui-subagent's -10). */
@@ -72,6 +76,11 @@ const TASK_CALL_PRIORITY = -1
 const TASK_TRIGGER_PRIORITY = -1
 /** Before DSH's own line above a finished turn. */
 const TURN_HEADER_PRIORITY = -1
+
+/** Before DSH's own strip of waiting messages. */
+const QUEUE_STRIP_PRIORITY = -1
+/** The profile entry DSH's conversation plugin is mounted under. */
+const COMPOSER_SETTINGS = 'ui-conversation'
 
 /**
  * Mount the directory's Remote services and offer its Sessions to the conversation interface.
@@ -125,7 +134,11 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       return picked?.paths[0] ?? null
     }
     const requests = new AgentRequests(scope, translate, askerOf)
-    const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate, agentOf)
+    const busyEnter = new BusyEnter(
+      scope.configForms.get<ComposerPreferences>(COMPOSER_SETTINGS), scope.configForms.get<ConversationPreferences>(SETTINGS_NAMESPACE),
+    )
+    scope.effect(() => busyEnter.follow(), 'agent-sessions: busy Enter')
+    const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate, agentOf, busyEnter)
     const drafts = new AgentDrafts(
       scope, hostId, sessions, translate, agentOf, option => switchWords(option, translateSwitch)?.label ?? option.name,
     )
@@ -157,6 +170,32 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         putBack: () => { sessions.deliveries.putBack(sessionId) },
       }),
     }, AgentDock))
+    scope.slots.inject('conversation.input.dock', () => scope.slots.register({
+      name: 'conversation.input.dock', id: 'queue', order: 20, priority: QUEUE_STRIP_PRIORITY, locale: NS,
+      inject: (sessionId: SessionId): QueueStripInjected => {
+        const session = scope.sessions.scope(sessionId)
+        const conversation = session?.get('conversation')
+        if (session === undefined || conversation === undefined) throw /* plain-error: Only a strip on screen asks. */ new Error(`Session ${sessionId} is not open`)
+        return {
+          hooks: { states: sessions.states.current },
+          aboutOf: message => sessions.aboutOf(sessionId, message),
+          remove: itemId => conversation.updateQueue(itemId, { kind: 'remove' }),
+          sendNow: itemId => sessions.owns(sessionId) ? sessions.sendNow(sessionId, itemId) : conversation.updateQueue(itemId, { kind: 'steer' }),
+          takeBack: itemId => sessions.takeBack(sessionId, itemId),
+          notify: (level, text) => { conversation.input.for(session).notify(level, text) },
+          loadImage: attachment => scope.uiConversation.imageUrl(sessionId, attachment),
+        }
+      },
+    }, QueueStrip))
+    scope.slots.inject(SETTINGS_EXTRA_SLOT, () => scope.slots.register({
+      name: SETTINGS_EXTRA_SLOT, key: SETTINGS_PAGES.chat, locale: NS,
+      inject: (): BusyEnterRowInjected => ({
+        hooks: { busyEnter: busyEnter.current },
+        pick: (behavior) => {
+          busyEnter.pick(behavior).catch((error: unknown) => { console.warn('[agent-sessions] what Enter does was not saved', error) })
+        },
+      }),
+    }, BusyEnterRow))
     const pills = new PillSources(scope, sessions, show, {
       view: (session, task) => show(sessions.openTask(session, task)),
       stop: (session, id) => sessions.tasks.stop(session, id), putAway: (session, ids) => sessions.tasks.putAway(session, ids),
@@ -326,6 +365,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       changed: (entries) => { sessions.update(entries) },
     }), 'agent-sessions: index')
     scope.inject(['settingsPanel'], (settings) => {
+      settings.effect(() => settings.settingsPanel.describeRows(SETTINGS_PAGES.chat, () => [{
+        anchor: BUSY_ENTER_ANCHOR, words: [translate('busyEnter.title'), ...(['steer', 'queue', 'interrupt'] as const).map(value => translate(`busyEnter.${value}`)), 'enter'],
+      }]), 'agent-sessions: settings search')
       const pages = { plugins: SETTINGS_PAGES.agentMarketInstalled, memory: SETTINGS_PAGES.models } as const
       for (const action of ['plugins', 'memory'] as const) {
         settings.effect(() => sessions.commands.register(action, () => { settings.settingsPanel.open(pages[action]) }),
@@ -354,8 +396,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       lookAgain: (draft) => { drafts.offers.lookAgain(draft) },
       keepDrafts: (kept) => { drafts.keep(kept) },
       states: sessions.states.current, configure: (session, choice) => sessions.configure(session, choice),
+      busyEnter: busyEnter.current, enterKeys: isAwaiting => busyEnter.keys(isAwaiting),
       moves: sessions.moves.current, planMove: (session, to) => { sessions.moves.plan(session, to) },
-      changeWaiting: (session, how) => sessions.changeWaiting(session, how),
       limits, settingsOf: session => sessions.settingsOf(session),
       startingSettingsOf: session => sessions.startingSettingsOf(session),
       change: (session, change) => sessions.states.change(session, change),

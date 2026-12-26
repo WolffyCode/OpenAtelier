@@ -12,6 +12,7 @@ import { PaseoHistory } from './history.ts'
 import { PaseoInteractions } from './interactions.ts'
 import { PaseoLaunches } from './launches.ts'
 import { PaseoOptions } from './options.ts'
+import { PaseoQueue } from './queue.ts'
 import { type DeliveryClaims, PaseoSessions } from './sessions.ts'
 import { PaseoTasks } from './tasks.ts'
 import { PaseoTimeline, type TimelineLimits } from './timeline.ts'
@@ -32,11 +33,12 @@ export interface ProviderOptions extends TimelineLimits {
 export interface Traffic {
   readonly line: AgentLine
   readonly claims: DeliveryClaims
+  readonly agents: Set<PaseoAgent>
 }
 
 /** @returns The traffic of a daemon nothing goes on with yet. */
 export function newTraffic(): Traffic {
-  return { line: new AgentLine(), claims: new Map() }
+  return { line: new AgentLine(), claims: new Map(), agents: new Set() }
 }
 
 /** One agent as the Paseo provider of one installation: its catalog, Sessions, conversation and answers share the
@@ -52,18 +54,21 @@ export function agentProvider(
 ): AgentProvider {
   const instance = brandString<InstanceId>(runtime.installationId)
   const catalog = new PaseoCatalog(runtime, agent, report)
-  const launches = new PaseoLaunches(agent, options.resources, runtime, report)
+  const { line, claims, agents } = options.traffic ?? newTraffic()
+  agents.add(agent)
+  options.lifetime?.addEventListener('abort', () => { agents.delete(agent) }, { once: true })
+  const launches = new PaseoLaunches(agent, options.resources, runtime, report, agents)
   if (options.lifetime !== undefined) void launches.follow(options.lifetime)
-  const { line, claims } = options.traffic ?? newTraffic()
   const settings = new PaseoOptions(runtime, instance, agent, launches, line)
   const commands = new PaseoCommands(runtime, agent, usable(agent), launches)
   const notes = new CallNotes(agent)
-  const sessions = new PaseoSessions(runtime, instance, agent, settings, { launches, report, claims })
+  const sessions = new PaseoSessions(runtime, instance, agent, settings, { launches, report, claims, agents })
+  const queue = new PaseoQueue(runtime, instance, agent, agents)
   const history = new PaseoHistory(runtime, agent)
   const usage = new PaseoUsage(runtime, instance, agent)
   const tasks = new PaseoTasks(runtime, instance, agent, options)
   const timeline = new PaseoTimeline(runtime, instance, agent, {
-    limits: options, options: settings, commands, notes, launches, tasks, report,
+    limits: options, options: settings, commands, notes, launches, tasks, queue, report,
   })
   const interactions = new PaseoInteractions(runtime, instance, agent, {
     answerTimeoutMs: options.answerTimeoutMs, notes, options: settings, report,
@@ -83,7 +88,8 @@ export function agentProvider(
       respond: (native, request, answer, signal) => interactions.respond(native, request, answer, signal),
       cancel: (native, signal) => interactions.cancel(native, signal),
       configure: (native, change, signal) => settings.configure(native, change, signal),
-      joinsTurn: prompt => sessions.joinsTurn(prompt),
+      withdraw: (native, id, signal) => queue.withdraw(native, id, signal),
+      promote: (native, id, how, signal) => queue.promote(native, id, how, signal),
       followTask: (native, task, _from, signal) => tasks.follow(native, task, signal),
       stopTask: (native, task, signal) => tasks.stop(native, task, signal),
       archiveTasks: (native, taskIds, signal) => tasks.archive(native, taskIds, signal),

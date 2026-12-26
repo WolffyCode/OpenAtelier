@@ -20,6 +20,8 @@ export const connectMethod = 'connect'
  * and keeps it in memory for one request of the Host.
  */
 export const prepareMethod = 'prepare'
+/** Answers `holdMethod` where a Session the daemon is about to start cannot be. */
+export const refuseMethod = 'refuse'
 /** Takes `{ sessionId, requestId }` and forgets what was handed over for that request, once it is over. */
 export const releaseMethod = 'release'
 /** Takes `{ sessionId, requestId, forMs }`: the request still runs, so what it handed over holds that much longer. */

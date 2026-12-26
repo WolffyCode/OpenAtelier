@@ -41,13 +41,17 @@ const connect = defineRpc({ name: 'connect', input: z.object({ base: z.string(),
 const request = { sessionId: z.string(), requestId: z.string() }
 const launch = z.object({
   ...request, holdId: z.string(), forMs: z.number().int().positive(),
+  /** The daemon's provider and the connection it is for. A Session may move on before this lapses. */
+  provider: z.string(), supplierId: z.string(),
   arguments: z.array(z.string()), settings: z.string().optional(), instructions: z.string(),
   mcpServers: z.record(z.string(), z.custom<McpServers[string]>()),
 })
 const prepare = defineRpc({ name: 'prepare', input: launch, output: z.object({}) })
+/** The Host's answer to `hold` where a Session cannot be started. */
+const refuse = defineRpc({ name: 'refuse', input: z.object({ agentId: z.string(), reason: z.string() }), output: z.object({}) })
 const release = defineRpc({ name: 'release', input: z.object(request), output: z.object({}) })
 const renew = defineRpc({ name: 'renew', input: z.object({ ...request, forMs: z.number().int().positive() }), output: z.object({}) })
-const hold = defineSubscription({ name: 'hold', input: z.object({ holdId: z.string() }), event: z.object({ agentId: z.string() }) })
+const hold = defineSubscription({ name: 'hold', input: z.object({ holdId: z.string() }), event: z.object({ agentId: z.string(), provider: z.string() }) })
 /** How long the Host is waited for when the daemon starts a Session by itself. */
 const askedMs = 10_000
 
@@ -118,35 +122,46 @@ export default function contribute(server: PluginServerContext): () => void {
   // By Session, then by request of the Host. A Session may be asked for by two requests at once, each of which forgets
   // only its own.
   const launches = new Map<string, Map<string, Handed>>()
-  const holds = new Map<string, (agentId: string) => void>()
+  const holds = new Map<string, (asked: { agentId: string; provider: string }) => void>()
+  /** Sessions that are being made, which are about to be opened for the first time. */
+  const made = new Set<string>()
   /** Told when something is handed over for a Session the daemon waits to start. */
   const awaited = new Map<string, Set<() => void>>()
+  /** Told why an agent the daemon waits to start cannot be. */
+  const refused = new Map<string, (reason: Error) => void>()
   const forget = (sessionId: string, requestId: string) => {
     launches.get(sessionId)?.delete(requestId)
     if (launches.get(sessionId)?.size === 0) launches.delete(sessionId)
   }
-  const broughtBy = (sessionId: string) => {
+  const broughtBy = (sessionId: string, provider: string) => {
     const now = Date.now()
-    return [...launches.get(sessionId)?.values() ?? []].findLast(({ until }) => until > now)?.launch
+    const given = [...launches.get(sessionId)?.values() ?? []]
+    return given.findLast(({ launch, until }) => until > now && launch.provider === provider)?.launch
   }
-  /** Asks the Host for what a Session brings: the daemon starts one by itself to tell it of an agent it follows. */
-  const ask = async (agentId: string, sessionId: string) => {
+  /** Asks the Host for what a Session brings: the daemon starts one by itself to tell it of an agent it follows, or to give it a
+   * message that waited, which may take it to another provider. */
+  const ask = async (agentId: string, sessionId: string, provider: string) => {
     if (holds.size === 0) return
-    const { promise, resolve } = Promise.withResolvers<void>()
+    const { promise, resolve, reject } = Promise.withResolvers<void>()
+    refused.set(agentId, reject)
     const waiting = awaited.get(sessionId) ?? new Set()
     awaited.set(sessionId, waiting.add(resolve))
     const timer = setTimeout(resolve, askedMs)
-    for (const askHost of holds.values()) askHost(agentId)
-    await promise
-    clearTimeout(timer)
-    waiting.delete(resolve)
-    if (waiting.size === 0) awaited.delete(sessionId)
+    for (const askHost of holds.values()) askHost({ agentId, provider })
+    try {
+      await promise
+    } finally {
+      clearTimeout(timer)
+      waiting.delete(resolve)
+      if (waiting.size === 0) awaited.delete(sessionId)
+      if (refused.get(agentId) === reject) refused.delete(agentId)
+    }
   }
   // The Host forgets what it handed over once a request is over. Should that never arrive, what a connection handed over
   // goes with the connection, and nothing holds past its time unless the request still runs.
   server.handle(hold, ({ holdId }, { push }) => {
     // One that does not arrive ends the wait like a Host that does not answer.
-    holds.set(holdId, (agentId) => { push({ agentId }).catch(() => {}) })
+    holds.set(holdId, (asked) => { push(asked).catch(() => {}) })
     return () => {
       holds.delete(holdId)
       for (const [sessionId, handed] of launches) {
@@ -162,6 +177,10 @@ export default function contribute(server: PluginServerContext): () => void {
     handed.set(given.requestId, { launch: given, until: Date.now() + given.forMs })
     launches.set(given.sessionId, handed)
     awaited.get(given.sessionId)?.forEach((resolve) => { resolve() })
+    return Promise.resolve({})
+  })
+  server.handle(refuse, ({ agentId, reason }) => {
+    refused.get(agentId)?.(new Error(reason))
     return Promise.resolve({})
   })
   server.handle(release, ({ sessionId, requestId }) => {
@@ -189,7 +208,10 @@ export default function contribute(server: PluginServerContext): () => void {
   })
   server.addHook('agent.create.before', ({ request }) => {
     const { metadata = {}, config: { provider, model } } = request
-    if (metadata[sessionMetadataKey] !== undefined) return Promise.resolve(request)
+    if (metadata[sessionMetadataKey] !== undefined) {
+      made.add(String(metadata[sessionMetadataKey]))
+      return Promise.resolve(request)
+    }
     const known = connectionsOf(provider)
     const connection = known.find(candidate => candidate.provider === provider)
     if (!connection?.isOffered) {
@@ -199,8 +221,10 @@ export default function contribute(server: PluginServerContext): () => void {
     }
     if (connection.starts === undefined) return Promise.reject(new Error(`${connection.label} cannot be started: its key is missing or its settings cannot be used`))
     const { supplierId, places } = connection
+    const sessionId = randomUUID()
+    made.add(sessionId)
     return Promise.resolve({ ...request, metadata: {
-      ...metadata, [sessionMetadataKey]: randomUUID(), ...(supplierId === ownAccount ? {} : { [supplierMetadataKey]: supplierId }),
+      ...metadata, [sessionMetadataKey]: sessionId, ...(supplierId === ownAccount ? {} : { [supplierMetadataKey]: supplierId }),
       ...(places === undefined ? {} : { [placesMetadataKey]: places }), ...(model === undefined ? {} : { [modelMetadataKey]: model }),
     } })
   })
@@ -210,16 +234,18 @@ export default function contribute(server: PluginServerContext): () => void {
     if (purpose === 'history') return request
     const session = metadata[sessionMetadataKey]
     const sessionId = session === undefined ? undefined : String(session)
-    const isBringing = metadata[launchMetadataKey] !== undefined
-    if (isBringing && sessionId !== undefined && broughtBy(sessionId) === undefined) await ask(agentId, sessionId)
-    const brought = sessionId === undefined ? undefined : broughtBy(sessionId)
+    // One that is there already is opened as a new one where it moves to, and only the Host knows its connection there.
+    const isMoving = reason === 'create' && sessionId !== undefined && !made.delete(sessionId)
+    const isBringing = isMoving || metadata[launchMetadataKey] !== undefined
+    if (isBringing && sessionId !== undefined && broughtBy(sessionId, provider) === undefined) await ask(agentId, sessionId, provider)
+    const brought = sessionId === undefined ? undefined : broughtBy(sessionId, provider)
     // The Session would otherwise go on without what the user gave it, and nobody would know.
     if (isBringing && brought === undefined) throw new Error('What this Session brings is not known')
     // Of a Session that moves here the metadata tells where it goes, under the name of this provider. One taken over has none
     // yet when it is opened, and names its connection by a label. An agent can give labels to those it creates, so no other
     // start goes by them.
     const movedHere = moved.safeParse(metadata[movedMetadataPrefix + provider]).data
-    const named = movedHere?.suppliers.at(-1)?.supplierId ?? metadata[supplierMetadataKey]
+    const named = brought?.supplierId ?? movedHere?.suppliers.at(-1)?.supplierId ?? metadata[supplierMetadataKey]
       ?? (reason === 'import' ? labels[supplierMetadataKey] ?? ownAccount : undefined)
     const isNamed = named !== undefined || sessionId !== undefined
     const connection = connectionsOf(provider).find(candidate => (

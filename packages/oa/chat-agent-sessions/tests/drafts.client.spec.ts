@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentDrafts } from '../src/client/directory/drafts.ts'
 import { Continuations } from '../src/client/directory/origins.ts'
 import { AgentSessions } from '../src/client/source.ts'
-import { hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
+import { busyEnterOf, hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
 
 const draft = brandString<SessionId>('draft')
 const choice = { agentId: brandString<AgentId>('agent'), modelId: 'small' }
@@ -35,7 +35,7 @@ function setup(suppliers: AgentEntry['suppliers'] = []) {
   })
   const sessions = new AgentSessions(ctx, hostId, () => {}, translate, () => ({
     inputs: { prompt: { image: true }, images: { mediaTypes: ['image/png'], maxCount: 1, maxBytes: 10 }, mcp: {}, plugins: [] },
-  }) as never)
+  }) as never, busyEnterOf('steer'))
   const drafts = new AgentDrafts(ctx, hostId, sessions, translate, () => ({ label: 'Fixture', suppliers, defaults: {} }) as AgentEntry, ({ name }) => name)
   const send = async (changes: Partial<ComposerMessage> = {}) => {
     const sender = senders.get(draft)

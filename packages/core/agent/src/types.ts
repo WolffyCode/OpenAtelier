@@ -43,10 +43,6 @@ export type InboxTarget = 'next-turn' | 'next-step'
 export interface InboxState {
   readonly 'next-turn': readonly UserMessage[]
   readonly 'next-step': readonly UserMessage[]
-  /** See {@link InboxWireState.handedOver}. */
-  readonly handedOver?: Readonly<Record<string, 'sending' | 'unclear'>>
-  /** See {@link InboxWireState.shownElsewhere}. */
-  readonly shownElsewhere?: readonly string[]
 }
 
 /**
@@ -58,13 +54,6 @@ export interface InboxState {
 export interface InboxWireState {
   readonly 'next-turn': readonly JsonValue[]
   readonly 'next-step': readonly JsonValue[]
-  /**
-   * Waiting messages, by id, that can no longer be changed because whoever keeps the queue is handing them over:
-   * `unclear` once that ended without an answer. Absent for a queue the agent itself takes from.
-   */
-  readonly handedOver?: Readonly<Record<string, 'sending' | 'unclear'>>
-  /** Waiting messages, by id, that another place of the interface shows, with what can be done about them. */
-  readonly shownElsewhere?: readonly string[]
 }
 
 declare module '@deepseek-ai/dsh-session-projection/types' {

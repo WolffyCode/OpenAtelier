@@ -64,8 +64,8 @@ async function open(context: TestContext, prepare?: Prepare) {
   const configure = (configId: string, value: string | boolean) => (
     host.act(ref, 'configure', signal, (channel, native, scope) => channel.configure?.(native, { configId, value }, scope))
   )
-  const withdraw = (messageId: MessageId) => host.changeQueue(ref, { kind: 'remove', messageId }, signal)
-  const promote = (messageId: MessageId) => host.changeQueue(ref, { kind: 'steer', messageId }, signal)
+  const withdraw = (messageId: MessageId) => host.withdraw(ref, messageId, signal)
+  const promote = (messageId: MessageId) => host.promote(ref, messageId, 'steer', signal)
   /** The user quits in the middle of work, and starts the Host again. */
   const restart = async (session: typeof ref) => {
     await current.host.close()

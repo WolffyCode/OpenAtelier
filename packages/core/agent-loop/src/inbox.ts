@@ -307,11 +307,6 @@ export class ReactLoopInbox implements InboxContract {
     }
     const { removed } = spliceQueue(queues, splice, actualDeleteCount)
     const event = this.session.append('agent/inbox/spliced', splice)
-    // Moving existing messages changes only their order. Their attachments and pending lifetimes remain live.
-    if (removed.length > 1 && removed.length === inserted.length) {
-      const retained = new Set(inserted.map(item => item.id))
-      if (removed.every(message => retained.has(message.id))) return removed
-    }
     if (discardRemoved) {
       for (const message of removed) this.dispatch.emit('agent/inbox/discarded', { message })
     }

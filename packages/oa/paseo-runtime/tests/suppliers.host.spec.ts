@@ -142,7 +142,7 @@ test('a connection\'s own command is started with the daemon\'s arguments in pla
     })
     await client.observePluginRpc(supplierPlugin, holdMethod, { holdId: 'h1' }, { signal: AbortSignal.timeout(startMs) }).ready
     await client.invokePluginRpc(supplierPlugin, prepareMethod, {
-      sessionId: 'one', requestId: 'r1', holdId: 'h1', forMs: 60_000, arguments: ['--add-dir=/more'], instructions: '', mcpServers: {},
+      sessionId: 'one', provider: 'claude', supplierId: 'work', requestId: 'r1', holdId: 'h1', forMs: 60_000, arguments: ['--add-dir=/more'], instructions: '', mcpServers: {},
     })
     await run('work', work)
     const given = readFileSync(`${started}.other`, 'utf8').trim().split('\n')
@@ -176,7 +176,8 @@ test('what a Session brings reaches its agent only, a server\'s key stays out of
     const holding = new AbortController()
     await client.observePluginRpc(supplierPlugin, holdMethod, { holdId: 'h1' }, { signal: holding.signal }).ready
     const hand = (requestId: string, more: Record<string, unknown> = {}) => client.invokePluginRpc(supplierPlugin, prepareMethod, {
-      sessionId: 'one', requestId, holdId: 'h1', forMs: 60_000, arguments: ["--plugin-dir=/it's $HOME/kit", '--add-dir=/more'], instructions: 'Be brief.',
+      sessionId: 'one', provider: 'claude', supplierId: 'official', requestId, holdId: 'h1', forMs: 60_000,
+      arguments: ["--plugin-dir=/it's $HOME/kit", '--add-dir=/more'], instructions: 'Be brief.',
       mcpServers: { docs: { type: 'http', url: address, headers: { Authorization: key } } }, ...more,
     })
     await assert.rejects(hand('r0', { holdId: 'nobody' }), /holds nothing/)

@@ -1,4 +1,7 @@
-/** In the line that says the last turn failed or was cut off: the one thing that gets the conversation going again. */
+/**
+ * In the line that says the last turn failed or was cut off: what gets the conversation going again. Nothing here sends the
+ * user's words once more; that is up to them.
+ */
 import { useCallback } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ComposerBlock } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -10,7 +13,7 @@ import { useAction } from '../action.tsx'
 import { isTaskSession } from '../tasks/tasks.ts'
 
 /** What the user can do about the way a turn ended. */
-export type EndingAction = 'again' | 'another' | 'back' | 'goOn' | 'compact'
+export type EndingAction = 'another' | 'back' | 'goOn' | 'compact'
 
 /** What the plugin gives the actions of one conversation. */
 export interface EndingActionsInjected {
@@ -36,19 +39,14 @@ export type EndingActionsProps =
 export type GoOnWritingProps =
   PropsRuntime<'conversation.chat.turn-max-tokens.actions'> & Pick<EndingActionsInjected, 'act'> & PropsLocale<'oaAgentSessions'>
 
-/** Failures that pass by themselves, or may, and one that is over once the user has signed in. */
-const PASSING: ReadonlySet<string> = new Set(['login-required', 'rate-limited', 'service-error', 'timeout', 'disconnected', 'turn-failed'])
-
 /**
  * Tell what helps after a turn failed.
  * @param code - why it failed.
- * @param isContinuable - DSH's own record says that its failed turn can be taken up again.
  * @returns the action, or undefined where only something outside the conversation helps.
  */
-export function actionFor(code: string | undefined, isContinuable: boolean): EndingAction | undefined {
+export function actionFor(code: string | undefined): EndingAction | undefined {
   if (code === 'usage-limit') return 'another'
-  if (code === 'context-full') return 'compact'
-  return isContinuable || (code !== undefined && PASSING.has(code)) ? 'again' : undefined
+  return code === 'context-full' ? 'compact' : undefined
 }
 
 /**
@@ -68,10 +66,9 @@ export function GoOnWriting({ sessionId, act, t }: GoOnWritingProps) {
  * @returns the button, or nothing.
  */
 export function EndingActions({
-  sessionId, seq, code, useProjection, useEntries, useAgents, useBlock, useMoves, formerOf, act, t,
+  sessionId, code, useEntries, useAgents, useBlock, useMoves, formerOf, act, t,
 }: EndingActionsProps) {
-  const isContinuable = useProjection('conversationContinuation') === seq
-  const action = actionFor(code, isContinuable)
+  const action = actionFor(code)
   const entry = useEntries(entries => entries.get(sessionId))
   const hasAnother = useAgents(agents => agents.some(agent => agent.id !== entry?.agentId && canGoOnFrom(agent, entry)))
   const isBlocked = useBlock(block => block !== undefined)
@@ -82,14 +79,10 @@ export function EndingActions({
     if (action !== undefined) run(() => act(sessionId, action))
   }, [run, act, sessionId, action])
   const former = formerOf(entry)
-  const again = useCallback(() => { run(() => act(sessionId, 'again')) }, [run, act, sessionId])
   const goBack = useCallback(() => { run(() => act(sessionId, 'back')) }, [run, act, sessionId])
   // Whoever took over cannot go on, and the one before still could.
   if (code === 'usage-limit' && former !== undefined && !isLeaving && !isBlocked && !isTaskSession(sessionId)) {
-    return <>
-      <button type="button" disabled={isBusy} title={failure} data-oa-ending="again" onClick={again}>{t('ending.again')}</button>
-      <button type="button" disabled={isBusy} title={failure} data-oa-ending="back" onClick={goBack}>{t('ending.back', { name: former })}</button>
-    </>
+    return <button type="button" disabled={isBusy} title={failure} data-oa-ending="back" onClick={goBack}>{t('ending.back', { name: former })}</button>
   }
   // Nothing can be said to a subagent that is only looked at.
   if (action === undefined || isLeaving || isBlocked || isTaskSession(sessionId) || (action === 'another' && !hasAnother)) return null

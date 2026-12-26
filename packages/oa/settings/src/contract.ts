@@ -15,6 +15,8 @@ import type { InheritedInjected } from './client/InheritedRows.tsx'
 export const SETTINGS_PAGE_SLOT = 'oa.settings.page'
 /** The slot of a line at the foot of the panel, under the content and outside what scrolls, keyed by the page's id. */
 export const SETTINGS_FOOT_SLOT = 'oa.settings.foot'
+/** The slot of what another plugin adds to a page, under the page's own content, keyed by the page's id. */
+export const SETTINGS_EXTRA_SLOT = 'oa.settings.extra'
 /** The slot at the end of the row that heads the `host` group: which host is shown, and turning to another. */
 export const SETTINGS_HOST_SLOT = 'oa.settings.host'
 
@@ -164,7 +166,7 @@ export interface SettingsPanelService {
   /**
    * Say which rows a page has, so that the search finds the page by them and lights up the row it was found by.
    * @param pageId - the page.
-   * @param rows - its rows in the interface language, read again when the language changes.
+   * @param rows - its rows in the interface language, or those a plugin adds to it, read again when the language changes.
    * @returns take them away again.
    */
   describeRows(pageId: string, rows: () => readonly SettingsRowWords[]): () => void
@@ -192,6 +194,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     /** The content of one settings page. Register under the page's id; without a registration the page is blank. */
     'oa.settings.page': { kind: 'keyed'; scope: 'root'; owner: SettingsPageProps }
+    /** Cards another plugin adds under the content of one settings page. Register under the page's id; most pages have none. */
+    'oa.settings.extra': { kind: 'keyed'; scope: 'root'; owner: Record<never, never> }
     /** The line at the foot of one settings page. Register under the page's id; most pages have none. */
     'oa.settings.foot': { kind: 'keyed'; scope: 'root'; owner: Record<never, never> }
     /** Which host the pages of the `host` group are about, in the row that heads the group. */

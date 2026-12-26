@@ -232,24 +232,6 @@ export interface SessionInput extends InputTarget {
   notify(level: 'info' | 'error', text: string, until?: NoticeEnd): void
 
   /**
-   * Put a queued message into the empty draft to change it, with the caret at its end. Until the draft was sent or
-   * emptied, plain Enter queues it again.
-   * @param text - the message's text.
-   * @param ids - its attachments, registered for this draft.
-   * @returns false when there is a draft already or nothing can be written now.
-   */
-  takeBack(text: string, ids: readonly DraftAttachmentId[]): boolean
-  /**
-   * Take the message that was put back out of the draft again. What the user wrote after it stays.
-   * @returns the attachments it leaves.
-   */
-  dropTakenBack(): readonly DraftAttachmentId[]
-  /**
-   * Have every message wait for the end of the running turn, whatever Enter does otherwise.
-   * @param isOn - whether it does from now on.
-   */
-  setQueuesOnly(isOn: boolean): void
-  /**
    * Return the keyboard to a composer with the caret it last held, for
    * callers that took focus away from it (an overlay that held its own).
    * @param instance - which composer, when the Session shows in several (its
@@ -369,10 +351,6 @@ export interface InputState {
   readonly claim?: { readonly name: string; readonly token: string; readonly hint?: string; readonly attachments?: boolean }
   /** Reference occurrence view of the editor's chips, sorted by offset. */
   readonly occurrences: readonly Occurrence[]
-  /** The draft is a message taken back from the queue. */
-  readonly isTakenBack?: true
-  /** A message sent now always waits for the end of the running turn. */
-  readonly queuesOnly?: true
   /** Messages still waiting for their own turn. */
   readonly queue: InboxState['next-turn']
 }

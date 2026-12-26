@@ -24,13 +24,8 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
   function moveNow(): Facts['move'] {
     const move = moves.getSnapshot().get(sessionId)
     if (move === undefined) return undefined
-    const { to: { agentId, ...settings }, phase, waiting, reason } = move
-    const message = states.getSnapshot().get(sessionId)?.queue?.find(({ messageId }) => messageId === waiting)
-    const text = message?.prompt.flatMap(block => block.type === 'text' ? [block.text] : []).join(' ')
-    return {
-      to: { ...settings, cliId: agentId }, phase, ...waiting === undefined ? {} : { waiting: text ?? '' },
-      ...reason === undefined ? {} : { reason },
-    }
+    const { to: { agentId, ...settings }, phase, reason } = move
+    return { to: { ...settings, cliId: agentId }, phase, ...reason === undefined ? {} : { reason } }
   }
   return {
     read() {
@@ -87,7 +82,6 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
       const to: Destination = { agentId, supplierId, modelId, modeId, ...strengthId === undefined ? {} : { strengthId } }
       ctx.agentSessions.planMove(sessionId, to)
     },
-    changeWaiting: how => ctx.agentSessions.changeWaiting(sessionId, how),
     setSwitch: async (id, value) => {
       // Only the switches that are settled at the start take several values.
       if (typeof value === 'object') return

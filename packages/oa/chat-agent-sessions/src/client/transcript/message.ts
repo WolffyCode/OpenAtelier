@@ -2,6 +2,7 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AttachmentId, ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment/types'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm/types'
+import { base64ToBytes } from '@deepseek-ai/dsh-util-crypto'
 import { assertNever, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { LinkBlock, PromptBlock } from '@openatelier/agent-contracts/public'
 
@@ -67,4 +68,22 @@ export function messageContent(prompt: readonly PromptBlock[]): readonly Content
   return [
     ...images.map((image): ContentBlock => ({ type: 'image', attachment: imageOf(image) })), ...text === '' ? [] : [{ type: 'text' as const, text }],
   ]
+}
+
+/** A message as the composer holds it. */
+export interface MessageDraft {
+  readonly text: string
+  readonly images: readonly File[]
+}
+
+/**
+ * Read a message as a draft, to have it changed.
+ * @param prompt - its blocks, the images with their content.
+ * @returns the text with everything that is not an image, and the images.
+ */
+export function draftOf(prompt: readonly PromptBlock[]): MessageDraft {
+  return {
+    text: prompt.map(textOf).filter(part => part !== '').join('\n\n'),
+    images: prompt.flatMap(block => block.type === 'image' ? [new File([base64ToBytes(block.data)], '', { type: block.mimeType })] : []),
+  }
 }

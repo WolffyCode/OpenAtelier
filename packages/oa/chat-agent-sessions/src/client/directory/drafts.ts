@@ -5,7 +5,6 @@
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Context } from '@deepseek-ai/cordis'
-import type { SubmissionHandle } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ComposerMessage, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -17,6 +16,7 @@ import { explain, NEVER_MADE, type Translate } from '../errors.ts'
 import { storedMap, storeMap } from '../stored.ts'
 import { refusalOf } from './images.ts'
 import { DraftOffers, notOffered, stillOffered } from './offers.ts'
+import { showOnItsWay } from './echo.ts'
 import { canGoOnFrom, OriginStore, sessionOf } from './origins.ts'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
@@ -197,27 +197,14 @@ export class AgentDrafts implements DraftSpeaker {
     if (refusal !== undefined) return { kind: 'error', text: refusal }
     const origin = this.originOf(draft, choice.agentId)
     const made = { ...choice, ...origin === undefined ? {} : { origin } }
-    const echo = this.showOnItsWay(draft, message)
+    const binding = this.ctx.sessions.binding(draft)
+    const echo = binding && showOnItsWay(binding, message)
     try {
       return await this.startWith(draft, { ...made, hostId: this.hostId, cwd }, message)
     } finally {
       // The Session shows the message itself by now, or the composer has it again.
       echo?.abandon()
     }
-  }
-
-  /** The agent takes seconds to start, and the user is to see at once that the message left. */
-  private showOnItsWay(draft: SessionId, { text, attachments, mode }: ComposerMessage): SubmissionHandle | undefined {
-    const images = attachments.flatMap(attachment => attachment.kind === 'image' ? [attachment] : [])
-    const echo = this.ctx.sessions.binding(draft)?.session.beginSubmission({
-      mode, text, attachments: images.map(({ previewUrl, file: { name }, width, height }) => ({
-        type: 'image', value: {
-          previewUrl, ...name === '' ? {} : { name }, ...width === undefined ? {} : { width }, ...height === undefined ? {} : { height },
-        },
-      })),
-    })
-    echo?.show()
-    return echo
   }
 
   private async startWith(draft: SessionId, asked: Omit<CreateInput, 'operationId'>, message: ComposerMessage): Promise<SubmitOutcome> {

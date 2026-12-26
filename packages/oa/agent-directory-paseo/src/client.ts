@@ -83,6 +83,12 @@ export interface Observation {
 /** A message in an agent's queue, from the user or from another part of the daemon. */
 export type QueuedItem = Result<'listAgentQueue'>['items'][number]
 
+/** What became of a message: absent when the agent took it. */
+export interface Delivered { readonly deliveryStatus?: 'queued' }
+
+/** An agent's queue as the daemon's client keeps it. */
+export type QueueStore = Pick<ReturnType<Official['agentQueue']>, 'getSnapshot' | 'subscribe'>
+
 /** The switches an agent describes for the model it runs. */
 export type Controls = NonNullable<AgentSnapshot['controls']>
 
@@ -155,10 +161,11 @@ export interface PaseoClient {
     activeTurnBehavior: 'steer' | 'queue' | 'interrupt'
     images?: { data: string; mimeType: string }[]
     attachments?: ConversationText[]
-  }): Promise<unknown>
+  }): Promise<Delivered>
   /**
    * Has the same agent go on with another provider, which gets the end of the conversation as text and then the message. The new
-   * process starts before the old one goes. Refused while a turn runs. A failure after the move leaves it moved.
+   * process starts before the old one goes. Refused while a turn runs unless it is to wait. A failure after the move leaves it
+   * moved.
    */
   switchAgentProvider(agentId: string, options: {
     provider: string
@@ -169,7 +176,13 @@ export interface PaseoClient {
     messageId: string
     images?: { data: string; mimeType: string }[]
     attachments?: ConversationText[]
-  }): Promise<unknown>
+    activeTurnBehavior?: 'queue'
+  }): Promise<Delivered>
+  /** Kept current while it has a listener. */
+  agentQueue(agentId: string): QueueStore
+  withdrawAgentQueueItem(agentId: string, messageId: string): Promise<Result<'withdrawAgentQueueItem'>>
+  /** Sends a waiting message now with all before it. Answers once the first of them were handed over. */
+  promoteAgentQueueItem(agentId: string, messageId: string, how: 'steer' | 'interrupt'): Promise<Result<'promoteAgentQueueItem'>>
   listAgentQueue(agentId: string): Promise<{ readonly items: readonly QueuedItem[]; readonly held: boolean }>
   /** Closes the agent's process and opens it again from its history. */
   refreshAgent(agentId: string): Promise<unknown>

@@ -5,7 +5,7 @@ import type {
   AccountLimit, AgentCatalog, AgentEntry, Answer, CatalogFrame, CatalogQuery, Command, CommandsQuery, ConfigChange,
   ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, EarlierPage, ImageBlock,
   ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, ItemId, LimitsQuery, OperationId,
-  ListQuery, OptionsQuery, QueueChange,
+  ListQuery, MessageId, OptionsQuery, Promotion, QueuedMessage,
   HostId, Reconciled, RequestId, Responded, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
   SessionEntry, SessionIndex, SessionRef, TaskId,
 } from '@openatelier/agent-contracts/public'
@@ -166,8 +166,13 @@ export class Conversations extends TypertRemoteService implements Conversation {
   }
 
   @Remote
-  async changeQueue(ref: SessionRef, change: QueueChange, signal: AbortSignal): Promise<void> {
-    await this.host.changeQueue(ref, change, signal)
+  async withdraw(ref: SessionRef, messageId: MessageId, signal: AbortSignal): Promise<QueuedMessage> {
+    return this.host.withdraw(ref, messageId, signal)
+  }
+
+  @Remote
+  async promote(ref: SessionRef, messageId: MessageId, how: Promotion, signal: AbortSignal): Promise<readonly MessageId[]> {
+    return this.host.promote(ref, messageId, how, signal)
   }
 
   @Remote

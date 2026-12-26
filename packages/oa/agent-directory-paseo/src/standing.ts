@@ -159,20 +159,21 @@ export function reconnected(agent: AgentSnapshot, supplierId: SupplierId): Recor
 /** @param definition The agent it is on now.
  * @param agent Daemon agent as just read, between turns.
  * @param to The provider it moves to, the connection there and where that keeps its Sessions.
- * @returns The change of its metadata to write before it moves.
+ * @param at When it moves.
+ * @returns The change of its metadata that says so.
  */
 export function moving(
   definition: Pick<PaseoAgent, 'id'>, agent: AgentSnapshot,
   to: { readonly provider: string; readonly supplierId: SupplierId; readonly places: Places | undefined },
+  at: number,
 ): Record<string, JsonValue> {
-  const now = Date.now()
   const ended: EndedSegment = {
     agentId: definition.id, ...(agent.model ? { modelId: agent.model } : {}), ...lastPromptIn(agent),
     suppliers: currentStays(agent), keys: currentKeys(agent),
-    places: placesIn(keptPlaces(agent)), endedAt: now,
+    places: placesIn(keptPlaces(agent)), endedAt: at,
   }
   return written(to.provider, {
-    suppliers: [{ supplierId: to.supplierId, since: now }], places: to.places, earlier: [...endedSegments(agent), ended],
+    suppliers: [{ supplierId: to.supplierId, since: at }], places: to.places, earlier: [...endedSegments(agent), ended],
   })
 }
 

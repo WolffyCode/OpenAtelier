@@ -8,6 +8,7 @@ import { type PaseoAgent, providerKey } from '../src/agent.ts'
 import type { AgentSnapshot } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { PaseoOptions } from '../src/options.ts'
+import { queuedMoves } from '../src/moves.ts'
 import { conversationItem } from '../src/rows.ts'
 import { nativeSession, PaseoSessions } from '../src/sessions.ts'
 import { currentKeys, endedSegments, movesOf, moving, reconnected, segmentsOf } from '../src/standing.ts'
@@ -38,7 +39,7 @@ function setup(more: Partial<PaseoAgent> = {}) {
   const taker: PaseoAgent = Object.defineProperties({ ...other }, Object.getOwnPropertyDescriptors(more))
   const options = new PaseoOptions(runtime, instance, taker, noLaunches)
   const sessions = new PaseoSessions(runtime, instance, taker, options, {
-    launches: noLaunches, report, claims: new Map(),
+    launches: noLaunches, report, claims: new Map(), agents: [scripted, taker],
   })
   return { ...paseo, agent, switched: paseo.calls.switchAgentProvider, report, sessions }
 }
@@ -55,7 +56,7 @@ beforeEach(() => { run = setup() })
 test('the message goes with the move, with its images, and what the other agent has no use for stays behind', async () => {
   const { sessions, calls, switched, agent, report } = run
   const { receipt, session } = await sessions.moveHere(native, words(image), move, messageId, signal)
-  assert.deepEqual([receipt.status, receipt.messageId, session.agentId], ['accepted', messageId, other.id])
+  assert.deepEqual([receipt.status, receipt.messageId, session?.agentId], ['accepted', messageId, other.id])
   assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
   const [id, asked] = switched.mock.calls[0]!
   assert.partialDeepStrictEqual(asked, { provider: 'other', model: 'sonnet', modeId: 'default', text: 'go on', messageId })
@@ -126,6 +127,36 @@ test('nothing is asked of the daemon for a model that is not there or while a tu
   assert.deepEqual([switched.mock.calls.length, calls.setAgentMetadata.mock.calls.length], [0, 0])
 })
 
+test('one that waits is a plan until its turn comes: the conversation is where it was, and two connections never wait for one provider', async () => {
+  const relay = (id: string) => ({ id: brandString<SupplierId>(id), label: id, models: [{ id: 'far', label: 'Far', description: '', strengths: [] }], environment: () => Promise.resolve({ KEY: id }) })
+  const { sessions, switched, agent, calls } = run = setup({ suppliers: [relay('one'), relay('two')] })
+  const before = nativeSession(scripted, agent, instance, 'srv')
+  const queue = (name: string, supplierId: string, modelId = 'far') => sessions.moveHere(
+    native, { ...words(), whenBusy: 'queue' }, { ...move, to: { ...to, supplierId: brandString<SupplierId>(supplierId), modelId } }, brandString<MessageId>(name), signal,
+  )
+  switched.mockResolvedValue({ deliveryStatus: 'queued' })
+  assert.deepEqual(await queue('m1', 'one'), { receipt: { operationId: 'move', messageId: 'm1', status: 'accepted', isQueued: true } })
+  assert.deepEqual(nativeSession(scripted, agent, instance, 'srv'), before)
+  await queue('m2', 'two')
+  const [first, second] = switched.mock.calls.map(([, options]) => options)
+  assert.deepEqual([first?.activeTurnBehavior, first?.provider, first?.provider === second?.provider], ['queue', 'other', false])
+  assert.deepEqual([...queuedMoves(agent.metadata)].map(([id, { supplierId }]) => [id, supplierId]), [['m1', 'one'], ['m2', 'two']])
+  // Refused before or by the daemon it leaves no plan behind.
+  await assert.rejects(queue('m3', 'one', 'gone'), failsWith('not-switched'))
+  switched.mockRejectedValueOnce(refusal('already has 100 queued messages'))
+  await assert.rejects(queue('m4', 'one'), failsWith('not-switched', 'already has 100 queued messages'))
+  assert.deepEqual([...queuedMoves(agent.metadata).keys()], ['m1', 'm2'])
+  assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
+})
+
+test('one sent between turns that has to wait for others is a plan as well', async () => {
+  const { sessions, switched, agent } = run
+  switched.mockResolvedValueOnce({ deliveryStatus: 'queued' })
+  const { receipt, session } = await sessions.moveHere(native, words(), move, messageId, signal)
+  assert.deepEqual([receipt.isQueued, session, agent.provider], [true, undefined, 'scripted'])
+  assert.deepEqual([...queuedMoves(agent.metadata).keys()], [messageId])
+})
+
 test('each part keeps what is needed to read it, over connections in one place and a way back', () => {
   const at = (minute: number) => `2026-12-15T00:0${String(minute)}:00.000Z`
   const change = (agent: AgentSnapshot, patch: object, more: Partial<AgentSnapshot> = {}): AgentSnapshot => (
@@ -138,12 +169,12 @@ test('each part keeps what is needed to read it, over connections in one place a
     let agent = agentSnapshot({ createdAt: at(1), metadata: { 'oa.sessionId': 'oa-1', 'oa.places': { HOME_OF_AGENT: '/own' } }, persistence: persistence('a') })
     vi.setSystemTime(at(2))
     const elsewhere = { provider: 'other', supplierId: official, places: undefined }
-    agent = change(agent, moving(scripted, agent, elsewhere), { provider: 'other', persistence: persistence('b'), lastUserMessageAt: at(3) })
+    agent = change(agent, moving(scripted, agent, elsewhere, Date.now()), { provider: 'other', persistence: persistence('b'), lastUserMessageAt: at(3) })
     vi.setSystemTime(at(4))
     agent = change(agent, reconnected(agent, brandString<SupplierId>('relay')))
     vi.setSystemTime(at(5))
     const back = { provider: 'scripted', supplierId: official, places: { HOME_OF_AGENT: '/own' } }
-    agent = change(agent, moving(other, agent, back), { provider: 'scripted', persistence: persistence('c') })
+    agent = change(agent, moving(other, agent, back, Date.now()), { provider: 'scripted', persistence: persistence('c') })
     const [first, second, third] = segmentsOf(scripted, agent)
     const time = (minute: number) => Date.parse(at(minute))
     assert.deepEqual(first, {

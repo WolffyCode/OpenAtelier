@@ -20,7 +20,7 @@ const current = { cliId: 'claude', supplierId: 'own', modelId: 'm1', modeId: 'fr
 function setup(more: Partial<Facts> = {}) {
   const facts: Facts = {
     current, phase: 'idle', loading: false, saving: false, busy: false, blocked: false, isCommandRunning: false, isStarting: false, canSwitch: true,
-    error: null, clis: [claude, codex], draft: '', attachments: false, isTakenBack: false,
+    error: null, clis: [claude, codex], draft: '', attachments: false, enterKeys: { plain: 'steer', accelerated: 'queue' },
     meter: { pressure: undefined, breakdown: undefined, stats: undefined, usage: undefined },
     places: { sessionId: 's' as never, hostId: 'host', hosts: [{ id: 'host', name: 'Device', isLocal: true, online: true }], workspaces: [] }, ...more,
   }
@@ -31,13 +31,12 @@ function setup(more: Partial<Facts> = {}) {
     publish()
   })
   const configure = vi.fn(async () => {})
-  const changeWaiting = vi.fn(async () => {})
   const source: Source = {
     read: () => facts, subscribe(listener) { publish = listener; return () => { publish = () => {} } },
-    findHold: () => undefined, refresh: async () => {}, setDraft: () => {}, configure, plan, changeWaiting,
+    findHold: () => undefined, refresh: async () => {}, setDraft: () => {}, configure, plan,
   }
   const view = new Surface(new ComposerSession(source, new Recall()), 'first', () => {})
-  return { view, facts, plan, configure, changeWaiting, update: () => { publish() } }
+  return { view, facts, plan, configure, update: () => { publish() } }
 }
 
 it('notes another CLI at once with its first listed mode, and changes nothing yet', () => {
@@ -83,18 +82,24 @@ it('hands over to a connection that keeps its conversations elsewhere, and chang
   expect(view.getSnapshot().handover).toMatchObject({ phase: 'chosen', name: 'away' })
 })
 
-it('shows the one it stays with after it failed, and has a waiting message taken back before anything else is chosen', () => {
+it('shows the one it stays with after it failed', () => {
   const to = { cliId: 'codex', supplierId: 'own', modelId: 'm1', modeId: 'all' }
-  const { view, facts, plan, changeWaiting, update } = setup({ move: { to, phase: 'failed' } })
+  const { view, plan } = setup({ move: { to, phase: 'failed' } })
   expect(view.getSnapshot().chosen?.cli.id).toBe('claude')
   expect(view.getSnapshot().handover).toMatchObject({ phase: 'failed', name: 'codex', from: 'claude' })
   view.retrySwitch()
   expect(plan).toHaveBeenLastCalledWith(to)
-  facts.move = { to, phase: 'waiting', waiting: 'and then' }
-  facts.draft = 'something new'
-  update()
-  expect(view.getSnapshot()).toMatchObject({ canConfigure: false, handover: { waiting: 'and then', canTakeBack: false } })
   view.cancelSwitch()
-  view.changeWaiting('remove')
-  expect(changeWaiting.mock.calls).toEqual([['stay'], ['remove']])
+  expect(plan).toHaveBeenLastCalledWith(undefined)
+})
+
+it('says what sending does to the turn, for a message and not for a command', () => {
+  const { view, facts, update } = setup({ phase: 'running', draft: 'one more' })
+  expect(view.getSnapshot().sends).toBe('steer')
+  facts.move = { to: { cliId: 'codex', supplierId: 'own', modelId: 'm1', modeId: 'all' }, phase: 'chosen' }
+  update()
+  expect(view.getSnapshot().sends).toBe('queueFor')
+  facts.draft = '/compact'
+  update()
+  expect(view.getSnapshot().sends).toBeNull()
 })

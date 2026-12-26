@@ -175,9 +175,7 @@ export interface Reservation {
 }
 
 /** A message as a provider is given it. */
-export interface Delivery extends Omit<OA.SendInput, 'whenBusy' | 'from' | 'to'> {
-  readonly whenBusy?: Exclude<OA.WhenBusy, 'queue'>
-}
+export type Delivery = Omit<OA.SendInput, 'to'>
 
 /** Where a Session comes from and goes to. */
 export interface Move { readonly from: OA.AgentId; readonly to: OA.Destination }
@@ -189,22 +187,23 @@ export interface SessionChannel {
    * Report busy only before dispatch, when this attempt has had no effect.
    * After dispatch, return an unknown receipt if acceptance cannot be confirmed.
    * A busy retry cannot rule out delivery of a previous attempt with the same id.
-   * The directory keeps the queue, so without `whenBusy` a message is refused as busy while a turn runs.
+   * Without `whenBusy` a message is refused as busy while a turn runs. The agent's own daemon keeps those that wait.
    */
   send(native: NativeRef, input: Delivery, id: OA.MessageId, signal: AbortSignal): Promise<OA.SendReceipt>
   /**
    * Has a Session of any agent of this instance go on with the message on one of this provider's, and report it as `send`
-   * does. With `not-switched` nothing has changed. It answers with the Session as it is then, whose `native` keeps its id.
+   * does. With `not-switched` nothing has changed. It answers with the Session as it is then, whose `native` keeps its id, or
+   * without one while the message waits: the Session is where it was until its turn comes.
    */
   moveHere?(
-    native: NativeRef, input: Omit<Delivery, 'whenBusy'>, move: Move, id: OA.MessageId, signal: AbortSignal,
-  ): Promise<{ readonly receipt: OA.SendReceipt; readonly session: NativeSession }>
+    native: NativeRef, input: Delivery, move: Move, id: OA.MessageId, signal: AbortSignal,
+  ): Promise<{ readonly receipt: OA.SendReceipt; readonly session?: NativeSession }>
+  withdraw?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<OA.QueuedMessage>
+  promote?(native: NativeRef, id: OA.MessageId, how: OA.Promotion, signal: AbortSignal): Promise<readonly OA.MessageId[]>
   respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<OA.Responded>
   cancel(native: NativeRef, signal: AbortSignal): Promise<void>
   /** The rest is optional: a provider offers a capability only with the method behind it. */
   configure?(native: NativeRef, change: OA.ConfigChange, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
-  /** Whether the agent takes the message during a turn although it was to wait, such as a command about the turn itself. */
-  joinsTurn?(prompt: readonly OA.PromptBlock[]): boolean
   /** Whether the agent ever took the message. `not-delivered` needs evidence that it cannot arrive later. */
   reconcile?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<OA.Reconciled>
   rewind?(native: NativeRef, input: OA.RewindInput, signal: AbortSignal): Promise<void>

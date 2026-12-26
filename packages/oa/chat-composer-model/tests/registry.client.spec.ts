@@ -48,6 +48,7 @@ function setup() {
   const binding = { sessionId: 's', session, ctx: { effect: vi.fn() } }
   const ctx = {
     agentSessions: { agents, known,
+      busyEnter: store('steer'), enterKeys: () => ({ plain: 'steer', accelerated: 'queue' }),
       sessions: store(new Map()), choices, choose, states: store(new Map()),
       offers: store(new Map()), moves: store(new Map()), planMove: () => {},
       look: () => {},

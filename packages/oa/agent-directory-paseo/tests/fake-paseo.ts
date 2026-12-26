@@ -116,7 +116,7 @@ export function fakePaseo() {
     installation: { inspection: { status: 'installed', version: '2.1.326' } } as Installation,
     inspectionError: null as string | null,
     acknowledged: true,
-    queue: { items: [] as readonly QueuedItem[], held: false },
+    queue: { items: [] as readonly QueuedItem[], held: false, isFailing: false, listeners: new Set<() => void>() },
     controls: [] as Controls,
     subagents: [] as Subagent[],
     subagentPages: new Map<string, SubagentPage>(),
@@ -264,7 +264,7 @@ export function fakePaseo() {
       state.agents.push(agent)
       return agent
     }),
-    sendAgentMessage: vi.fn(async (agentId: string, text: string, options: Pick<SendOptions, 'messageId' | 'attachments'> & Partial<SendOptions>) => {
+    sendAgentMessage: vi.fn(async (agentId: string, text: string, options: Pick<SendOptions, 'messageId' | 'attachments'> & Partial<SendOptions>): ReturnType<PaseoClient['sendAgentMessage']> => {
       if (state.deliveryFailure) throw state.deliveryFailure
       const key = `${agentId}:${options.messageId}`
       const prior = state.deliveries.get(key)
@@ -298,12 +298,32 @@ export function fakePaseo() {
     }),
     stopAgentBackgroundWork: vi.fn(async (_agentId: string, _item: BackgroundItem) => {}),
     // The other agent goes on in a Session of its own, whose first turn begins with the message.
-    switchAgentProvider: vi.fn(async (agentId: string, options: Parameters<PaseoClient['switchAgentProvider']>[1]) => {
+    switchAgentProvider: vi.fn(async (agentId: string, options: Parameters<PaseoClient['switchAgentProvider']>[1]): ReturnType<PaseoClient['switchAgentProvider']> => {
       const { provider, model, modeId, text, messageId } = options
       const persistence = { provider, sessionId: `${provider}-session` }
       change(agentId, { provider, model, currentModeId: modeId, persistence, status: 'running' })
       state.turns.set(agentId, [{ item: { type: 'user_message', text, messageId } }])
+      return {}
     }),
+    agentQueue: vi.fn((_agentId: string) => ({
+      getSnapshot: () => ({
+        status: state.queue.isFailing ? 'error' as const : 'ready' as const, hasOlder: false, loadingOlder: false, error: null, pending: new Set<string>(),
+        data: { items: state.queue.items, byId: new Map(state.queue.items.map(item => [item.id, item])), meta: { held: state.queue.held } },
+      }),
+      subscribe: (listener: () => void) => {
+        state.queue.listeners.add(listener)
+        return () => { state.queue.listeners.delete(listener) }
+      },
+    })),
+    withdrawAgentQueueItem: vi.fn(async (_agentId: string, messageId: string): ReturnType<PaseoClient['withdrawAgentQueueItem']> => {
+      const item = state.queue.items.find(({ id }) => id === messageId)
+      if (!item) return { withdrawn: false, reason: 'not_found' }
+      state.queue.items = state.queue.items.filter(other => other !== item)
+      return { withdrawn: true, item }
+    }),
+    promoteAgentQueueItem: vi.fn(async (_agentId: string, messageId: string, _how: 'steer' | 'interrupt'): ReturnType<PaseoClient['promoteAgentQueueItem']> => (
+      state.queue.items.some(({ id }) => id === messageId) ? { promoted: true, dispatchedIds: [messageId] } : { promoted: false, reason: 'not_found' }
+    )),
     listAgentQueue: vi.fn(async (_agentId: string) => ({ items: state.queue.items, held: state.queue.held })),
     rewindAgent: vi.fn(async (_agentId: string, _messageId: string, _mode: 'conversation' | 'files' | 'both'): Promise<unknown> => ({})),
     buildAgentForkContext: vi.fn(async (_agentId: string, _options: { boundaryCursor?: { epoch: string; seq: number } }) => ({
