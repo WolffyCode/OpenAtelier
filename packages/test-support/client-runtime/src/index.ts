@@ -142,8 +142,6 @@ export interface TestFileUpload {
   upload: (sessionId: SessionId, ...args: unknown[]) => Promise<unknown>
   /** Test-supplied image upload behavior; the default rejects every call. */
   uploadImage: (sessionId: SessionId, ...args: unknown[]) => Promise<unknown>
-  /** Test-supplied restaging of a queued message's files; the default rejects every call. */
-  restage: (sessionId: SessionId, ...args: unknown[]) => Promise<unknown>
 }
 
 /**
@@ -281,7 +279,6 @@ export class SlotTestRuntime {
     this.fileUpload = {
       upload: () => Promise.reject(new Error('client test runtime: file upload is not stubbed')),
       uploadImage: () => Promise.reject(new Error('client test runtime: image upload is not stubbed')),
-      restage: () => Promise.reject(new Error('client test runtime: restaging is not stubbed')),
     }
     ctx.provide('sessions', this.sessions)
     ctx.provide('workspaces', this.workspaces)

@@ -22,7 +22,6 @@ import {
   sessionSnapshot as sessionFixture,
 } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { SessionStatus } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SessionListState, SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ContextPressureProjection } from '@deepseek-ai/dsh-token-meter/client'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
@@ -122,10 +121,6 @@ interface BenchOptions {
   hasFilePicker?: boolean
   commandMenuOpen?: boolean
   busyEnter?: 'queue' | 'steer'
-  /** The Session waits for the user's answer to a request. */
-  awaitsUser?: boolean
-  /** The input was told that every message waits. */
-  queuesOnly?: boolean
   toggleCommandMenu?: (selection: { start: number; end: number }) => void
   /** The page's `useMobile` answer (absent = a desktop device). */
   mobile?: boolean
@@ -137,12 +132,6 @@ function row(id: string): InboxState['next-turn'][number] {
     id: id as never, role: 'user', source: { kind: 'user' },
     content: [{ type: 'text', text: id }],
   }
-}
-
-/** The status of a Session that waits for an approval. */
-function awaiting(): Map<SessionId, SessionStatus> {
-  const pendingInteraction = { key: 'approval:1', kind: 'approval', sessionId: SID } as SessionStatus['pendingInteraction']
-  return new Map([[SID, { running: true, pendingInteraction, completionUnread: false, completionFailed: false }]])
 }
 
 /** Real machine behind the bar entry: sink spy, no slash pipeline (plain text goes straight to the sink). */
@@ -182,7 +171,6 @@ function bench(over?: BenchOptions) {
       : {}),
   })
   if (over?.draft !== undefined && over.draft !== '') shell.setDraft(over.draft)
-  if (over?.queuesOnly === true) shell.setQueuesOnly(true)
   if (over?.attachments !== undefined) shell.addAttachments(over.attachments.map(attachment => attachment.id))
   const stop = vi.fn()
   const retry = vi.fn()
@@ -209,7 +197,7 @@ function bench(over?: BenchOptions) {
     SessionProvider: ({ children }) => children,
     useSession: bindSnapshotSelector(session),
     useConversation: bindSnapshotSelector(createSnapshotStore(conversationFixture())),
-    useSessionStatus: bindSnapshotSelector(createSnapshotStore(over?.awaitsUser === true ? awaiting() : new Map())),
+    useSessionStatus: bindSnapshotSelector(createSnapshotStore(new Map())),
     useSessionRetainInfo: () => undefined,
     useResource,
     useSessions: bindSnapshotSelector(createSnapshotStore<SessionListState>({
@@ -1028,22 +1016,6 @@ describe('Enter semantics', () => {
     const busyMeta = bench({ running: true, draft: 'steer with cmd' })
     fireEvent.keyDown(busyMeta.textarea, { key: 'Enter', metaKey: true })
     expect(busyMeta.sink).toHaveBeenCalledWith('steer with cmd', [], 'steer', expect.any(AbortSignal), expect.any(Function))
-  })
-
-  it('queues every message while a request waits, which a steered one would have refused', () => {
-    const plain = bench({ running: true, draft: 'later', busyEnter: 'steer', awaitsUser: true })
-    fireEvent.keyDown(plain.textarea, { key: 'Enter' })
-    expect(plain.sink).toHaveBeenCalledWith('later', [], 'queue', expect.any(AbortSignal), expect.any(Function))
-    cleanup()
-    const accelerated = bench({ running: true, draft: 'later too', awaitsUser: true })
-    fireEvent.keyDown(accelerated.textarea, { key: 'Enter', ctrlKey: true })
-    expect(accelerated.sink).toHaveBeenCalledWith('later too', [], 'queue', expect.any(AbortSignal), expect.any(Function))
-  })
-
-  it('queues every message once it was told that they all wait', () => {
-    const { textarea, sink } = bench({ running: true, draft: 'later', busyEnter: 'steer', queuesOnly: true })
-    fireEvent.keyDown(textarea, { key: 'Enter' })
-    expect(sink).toHaveBeenCalledWith('later', [], 'queue', expect.any(AbortSignal), expect.any(Function))
   })
 
   it('empty-draft Cmd/Ctrl+Enter steers the whole queue instead of submitting', () => {

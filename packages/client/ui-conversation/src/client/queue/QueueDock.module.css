@@ -111,7 +111,6 @@
 }
 
 .list {
-  position: relative;
   max-height: 180px;
   overflow-y: auto;
   margin: 0;
@@ -125,53 +124,14 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  height: 36px;
+  /* Grows with the inline editor's content; the other rows stay 36px. */
+  min-height: 36px;
   padding: 4px 5px 4px 12px;
   border-radius: var(--dsw-radius-md);
 }
 
 .row + .row {
   box-shadow: inset 0 1px 0 var(--dsw-alias-border-l1);
-}
-
-.movable {
-  position: relative;
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-}
-
-.movable:active {
-  cursor: grabbing;
-}
-
-.movable:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -2px;
-}
-
-@media (hover: hover) {
-  .movable:hover {
-    background: var(--dsw-alias-interactive-bg-hover);
-  }
-}
-
-.movable.dragged {
-  z-index: 1;
-  background: var(--dsw-alias-bg-layer-3);
-  box-shadow: 0 0 0 1px var(--dsw-alias-border-l2), var(--dsw-shadow-lv2);
-}
-
-/* Where the dragged row goes when it is let go. */
-.place {
-  position: absolute;
-  z-index: 2;
-  inset-inline: 0;
-  height: 2px;
-  margin-top: -1px;
-  border-radius: 1px;
-  background: var(--dsw-alias-state-business-primary);
-  pointer-events: none;
 }
 
 .attachments {
