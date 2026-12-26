@@ -154,6 +154,8 @@ export type UseChatContentInfo = () => ChatContentInfo
 export const CHAT_COMPONENT_SERVICE = 'chatComponent'
 /** Keyed slot of conversation content bodies; keys are provider ids. */
 export const CHAT_CONTENT_SLOT = 'oa.chat.content'
+/** List slot of the ways to begin from an empty conversation other than writing. */
+export const CHAT_BEGINNING_SLOT = 'oa.chat.beginning'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -174,5 +176,10 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
       hookContext: HostObservable<ChatContentInfo>
       inject: { hooks: { chatContentInfo: SlotHookFactory<'oa.chat.content', UseChatContentInfo> } }
     }
+    /**
+     * One more button on the strip that names the project of an empty conversation, at its far end. The content body renders
+     * the slot and gives a plain `button` with an icon and a `span` its look; without a registration the strip ends there.
+     */
+    'oa.chat.beginning': { kind: 'list'; scope: 'root' }
   }
 }

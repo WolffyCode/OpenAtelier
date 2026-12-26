@@ -1,5 +1,5 @@
 /** Card workspace selection. The workspace service owns the move, including the draft. */
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ComposerModel, Location, Snapshot } from '@openatelier/chat-composer-model'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -93,10 +93,12 @@ function Places({ location, model }: PlaceProps) {
 
 /**
  * Show the draft destination and the add-only directory picker.
- * @param props - the location, its commands and the card's workspace picker.
+ * @param props - the location, its commands, the card's workspace picker and the other ways to begin.
  * @returns the strip on the draft box.
  */
-export function LocationStrip({ location, model, host, workspace }: PlaceProps & {
+export function LocationStrip({ location, model, host, workspace, beginnings }: PlaceProps & {
+  /** What other plugins offer to begin with instead. */
+  beginnings: ReactNode
   host: ComposerHost
   workspace: ComposerBarViewProps['workspace']
 }) {
@@ -141,5 +143,6 @@ export function LocationStrip({ location, model, host, workspace }: PlaceProps &
         })
       },
     })}</Fragment>}
+    <div className={css.beginnings}>{beginnings}</div>
   </div>
 }

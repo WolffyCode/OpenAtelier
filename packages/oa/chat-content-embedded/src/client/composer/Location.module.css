@@ -6,10 +6,15 @@
 }
 .strip { display: flex; align-items: center; height: 42px; padding: 0 9px; }
 .buttons { position: relative; min-width: 0; }
-.project, .row, .starters button {
+.project, .row, .starters button, .beginnings button {
   display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 9px; border-radius: 9px;
   border: 0; background: none; font: inherit; font-size: calc(13.5px + var(--oa-shell-font-delta)); color: var(--v-fg); cursor: pointer; max-width: 100%;
 }
+/* In a narrow card this gives way before the name of the project does. */
+.beginnings { display: flex; flex-shrink: 99; min-width: 0; margin-left: auto; }
+.beginnings button { color: var(--v-fg-muted); }
+.beginnings svg { flex: none; }
+.beginnings span { min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .project svg:last-child { color: var(--v-fg-xmuted); }
 .buttons .picker { width: max-content; min-width: 178px; max-width: calc(100cqw - 44px); padding: 5px; max-height: var(--popup-room); overflow: auto; }
 .row { width: 100%; border-radius: 7px; height: 30px; font-size: calc(13px + var(--oa-shell-font-delta)); gap: 9px; }
@@ -21,5 +26,5 @@
 .starters button { height: 33px; padding: 0 13px; border: 1px solid var(--v-card-border); border-radius: 10px; color: var(--v-fg-muted); font-size: calc(13px + var(--oa-shell-font-delta)); }
 .row[aria-current=true] { background: var(--v-hover); color: var(--v-fg); }
 @media (hover: hover) and (pointer: fine) {
-  .project:hover, .row:hover, .starters button:hover { background: var(--v-hover); color: var(--v-fg); }
+  .project:hover, .row:hover, .starters button:hover, .beginnings button:hover { background: var(--v-hover); color: var(--v-fg); }
 }

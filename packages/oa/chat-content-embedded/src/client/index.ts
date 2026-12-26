@@ -3,7 +3,7 @@ import type {} from '@openatelier/chat-agent-sessions/client/service'
 import { createComposerRegistry } from '@openatelier/chat-composer-model'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { ConversationTarget } from '@openatelier/component-chat/contract'
-import { CHAT_CONTENT_SLOT, type ChatContentProvider } from '@openatelier/component-chat/client/service'
+import { CHAT_BEGINNING_SLOT, CHAT_CONTENT_SLOT, type ChatContentProvider } from '@openatelier/component-chat/client/service'
 import { settingsCarrier } from './carried-settings.ts'
 import type { DirectoryLock } from './directory-change.ts'
 import { ConversationPanel, EmbeddedBody, EmbeddedSessions } from './body.tsx'
@@ -93,6 +93,7 @@ export function apply(ctx: Context): void {
   }, ConversationPanel)), 'embedded: panel')
   ctx.effect(() => ctx.slots.inject('conversation.composer.bar.view', () => ctx.slots.register({
     name: 'conversation.composer.bar.view', priority: COMPOSER_VIEW_PRIORITY,
+    children: { [CHAT_BEGINNING_SLOT]: { kind: 'list', scope: 'root' } },
   }, ComposerView)), 'embedded: composer view')
   ctx.effect(() => ctx.chatComponent.registerContentProvider(provider), 'embedded: local sessions')
 }

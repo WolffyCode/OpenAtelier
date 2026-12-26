@@ -1,7 +1,7 @@
 /** Conversations the agents have from outside this app, such as a terminal, to go on with here. */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ChangeEvent } from 'react'
 import { errorMessage } from '@deepseek-ai/dsh-error'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ImportableSession } from '@openatelier/agent-contracts/public'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { Icon } from '@openatelier/ui-brand/client/icons'
@@ -9,14 +9,15 @@ import { timeText, type Recent } from './recent.tsx'
 import css from './Recent.module.css'
 
 /**
- * The list in place of the recent one: a click takes a conversation over and opens it.
+ * The list, in place of the recent one or by itself: a click takes a conversation over and opens it.
  * @param props - the catalog, leaving the list or the panel, and copy.
  * @returns the list.
  */
 export function TakeOver({ t, recent, close, back }: PropsLocale<'oaChat'> & {
   readonly recent: Recent
   readonly close: () => void
-  readonly back: () => void
+  /** Absent where the list is all there is. */
+  readonly back?: () => void
 }) {
   const [found, setFound] = useState<readonly ImportableSession[]>()
   const [failure, setFailure] = useState<string>()
@@ -59,9 +60,9 @@ export function TakeOver({ t, recent, close, back }: PropsLocale<'oaChat'> & {
     return [agent?.label ?? agentId, supplier?.label].filter(Boolean).join(' · ')
   }
   return <section className={css.list} aria-label={t('takeOver.title')} data-oa-take-over="">
-    <button type="button" className={css.takeOver} onClick={back}>
+    {back !== undefined && <button type="button" className={css.takeOver} onClick={back}>
       <Icon name='general/chevronLeft' size={14} />{t('takeOver.back')}
-    </button>
+    </button>}
     <label className={css.search}>
       <Icon name='general/search' size={14} />
       <input type="search" value={text} aria-label={t('filter')} placeholder={t('filter')} spellCheck={false} autoFocus onChange={change} />
@@ -82,4 +83,23 @@ export function TakeOver({ t, recent, close, back }: PropsLocale<'oaChat'> & {
       </button>)}
     </div>
   </section>
+}
+
+/** What the button in an empty conversation injects. */
+export interface TakeOverButtonInjected {
+  readonly open: (anchor: HTMLElement) => void
+  readonly hooks: { readonly canTakeOver: HostObservable<boolean> }
+}
+
+/**
+ * The way to the list from an empty conversation.
+ * @param props - opening the list, whether an agent can take anything over, and copy.
+ * @returns the button, or nothing while no agent can.
+ */
+export function TakeOverButton({ t, open, useCanTakeOver }: PropsLocale<'oaChat'> & InjectFace<TakeOverButtonInjected>) {
+  const canTakeOver = useCanTakeOver(value => value)
+  if (!canTakeOver) return null
+  return <button type="button" onClick={(event) => { open(event.currentTarget) }}>
+    <Icon name='lucide/terminal' size={15} /><span>{t('takeOver.open')}</span>
+  </button>
 }

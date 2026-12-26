@@ -2,6 +2,8 @@
 import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { DraftEditor, InputBarView, type ComposerBarViewProps, type InputNotice } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { CHAT_BEGINNING_SLOT } from '@openatelier/component-chat/client/service'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { FixedPlace, Greeting, LocationStrip, QuickStarts } from './Location.tsx'
 import { Icon } from '@openatelier/ui-brand/client/icons'
@@ -15,13 +17,13 @@ import css from './Composer.module.css'
 /**
  * Draw the card's composer where an embedded card shows the conversation, and DSH's default view everywhere else:
  * the entry is global, so an occurrence without a card's {@link ComposerHostContext} keeps DSH's own look.
- * @param props - the bar's values, handlers and element references.
+ * @param props - the bar's values, handlers and element references, and the slot on the strip of an empty conversation.
  * @returns the composer.
  */
-export function ComposerView(props: ComposerBarViewProps): ReactNode {
+export function ComposerView({ renderSlot, ...props }: ComposerBarViewProps & PropsRenderSlots<'oa.chat.beginning'>): ReactNode {
   const host = useContext(ComposerHostContext)
   if (host === undefined || props.occurrence !== 'embedded') return <InputBarView {...props} />
-  return <CardComposer host={host} bar={props} />
+  return <CardComposer host={host} bar={props} beginnings={renderSlot(CHAT_BEGINNING_SLOT, {})} />
 }
 
 /**
@@ -55,7 +57,11 @@ export function useSnapshot(model: ComposerModel | undefined): Snapshot | undefi
   return useSyncExternalStore(subscribe, read)
 }
 
-function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar: ComposerBarViewProps }): ReactNode {
+function CardComposer({ host, bar, beginnings }: {
+  readonly host: ComposerHost
+  readonly bar: ComposerBarViewProps
+  readonly beginnings: ReactNode
+}): ReactNode {
   const t = useWords()
   const model = useComposerModel(host)
   const snapshot = useSnapshot(model)
@@ -82,7 +88,8 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
       {snapshot?.phase === 'draft' && <Greeting />}
       <div className={css.tray} data-filled={snapshot?.phase === 'draft' || strip !== undefined ? '' : undefined}>
         {strip && model && <HandoverStrip handover={strip} model={model} />}
-        {snapshot?.phase === 'draft' && model && <LocationStrip model={model} host={host} location={snapshot.location} workspace={bar.workspace} />}
+        {snapshot?.phase === 'draft' && model && <LocationStrip model={model} host={host} location={snapshot.location} workspace={bar.workspace}
+          beginnings={beginnings} />}
         <div ref={bar.cardRef} className={css.surface} tabIndex={-1} data-composer-card="" data-session-drop-instance={host.instance}
           data-typing-elsewhere={bar.typingElsewhere ? '' : undefined}
           onClick={bar.workspaceTrigger ? bar.onRequestWorkspace : undefined} onMouseDown={bar.onCardMouseDown}>
