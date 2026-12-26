@@ -173,8 +173,19 @@ export function apply(ctx, { line }) {
   }
   if (existsSync(store)) for (const row of JSON.parse(readFileSync(store, 'utf8'))) Object.assign(make(row.native.id), row)
   const at = ({ id }) => talks.get(id)
+  let failed = false
   const provider = {
     ...identity, key: identity.provider, agentIds: [entry.id], pluginParts: [],
+    upload: async ({ fileName, mimeType, bytes }) => {
+      if (fileName === 'retry.csv' && !failed) {
+        failed = true
+        throw new Error('fixture upload failed')
+      }
+      const id = randomUUID()
+      const path = join(process.env.HOME, id)
+      writeFileSync(path, bytes)
+      return { type: 'uploaded_file', id, fileName, mimeType, size: bytes.length, path }
+    },
     refresh: () => Promise.resolve(),
     commands: () => Promise.resolve(commands),
     catalog: (_query, signal) => new Feed().read(signal, [{ kind: 'baseline', entries: [entry] }]),

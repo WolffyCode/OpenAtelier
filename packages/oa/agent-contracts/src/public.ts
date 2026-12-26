@@ -2,6 +2,8 @@
  * Agent catalog, Session index and conversation types shared by Host and browser.
  * @module @openatelier/agent-contracts/public
  */
+import type { NativeAttachment, UploadedFileBlock } from './attachments.ts'
+export type { NativeAttachment, UploadedFileBlock } from './attachments.ts'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type * as ACP from '@agentclientprotocol/sdk'
 import type { McpServerId, PartSupport, PluginId } from './extensions.ts'
@@ -420,6 +422,8 @@ export interface LimitsQuery extends CatalogQuery { readonly agentId: AgentId; r
 
 /** Discover agents and explicitly request a fresh probe. */
 export interface AgentCatalog {
+  /** Upload a browser file before the conversation starts or receives its next prompt. */
+  upload(query: CommandsQuery, file: { fileName: string; mimeType: string; data: string }, signal: AbortSignal): Promise<UploadedFileBlock>
   list(query: ListQuery, signal: AbortSignal): Promise<readonly AgentEntry[]>
   follow(query: CatalogQuery, signal: AbortSignal): AsyncIterable<CatalogFrame>
   refresh(query: CatalogQuery, signal: AbortSignal): Promise<void>
@@ -525,10 +529,10 @@ export interface ExcerptBlock {
 /**
  * `image` needs `inputs.prompt.image`, `resource` needs `inputs.prompt.embeddedContext`.
  */
-export type PromptBlock = TextBlock | ImageBlock | LinkBlock | ExcerptBlock
+export type PromptBlock = TextBlock | ImageBlock | Attachment
 
 /** What a message brought besides its text. */
-export type Attachment = LinkBlock | ExcerptBlock
+export type Attachment = LinkBlock | ExcerptBlock | NativeAttachment
 
 /** An agent's reply. Files and images it made are links to the Host's files. */
 export type ReplyBlock = TextBlock | LinkBlock

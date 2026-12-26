@@ -282,6 +282,8 @@ export interface AgentProvider {
   /** After binding, read the actual selections, apply only missing choices and return the confirmed Session. */
   configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>
   mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>
+  /** Upload one file to the same Host that will serve the prompt. */
+  upload?(file: { fileName: string; mimeType: string; bytes: Uint8Array }, signal: AbortSignal): Promise<import('./attachments.ts').UploadedFileBlock>
   options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
   commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>
   limits?(query: OA.LimitsQuery, signal: AbortSignal): Promise<readonly OA.AccountLimit[]>

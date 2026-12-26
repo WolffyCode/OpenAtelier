@@ -9,9 +9,11 @@ import type { MessageDraft } from '../transcript/message.ts'
  * @param ctx - scope with the conversation service.
  * @param binding - the conversation.
  * @param draft - the message.
+ * @param files - receipts returned by the queue.
  * @returns once the composer has it.
  */
-export async function putInComposer(ctx: Context, binding: SessionBinding, { text, images }: MessageDraft): Promise<void> {
+export async function putInComposer(ctx: Context, binding: SessionBinding, { text, images }: MessageDraft,
+  files: readonly Parameters<Context['conversation']['restoreFile']>[0][] = []): Promise<void> {
   const { conversation } = ctx
   const input = conversation.input.for(binding.ctx)
   const isPut = (): boolean => conversation.input.requestDraftInitialization(binding, {
@@ -31,6 +33,8 @@ export async function putInComposer(ctx: Context, binding: SessionBinding, { tex
       })
     })
   }
-  if (images.length > 0) conversation.takeAttachments(binding, conversation.createDrafts(binding.sessionId, images, false))
+  if (images.length || files.length) conversation.takeAttachments(binding, [
+    ...conversation.createDrafts(binding.sessionId, images, false), ...files.map(file => conversation.restoreFile(file)),
+  ])
   input.focus()
 }

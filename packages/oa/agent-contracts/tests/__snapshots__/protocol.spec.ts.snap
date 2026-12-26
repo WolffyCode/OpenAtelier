@@ -373,6 +373,11 @@ export interface AgentProvider {
     create(request: Reservation, signal: AbortSignal): Promise<NativeSession>;
     configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>;
     mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>;
+    upload?(file: {
+        fileName: string;
+        mimeType: string;
+        bytes: Uint8Array;
+    }, signal: AbortSignal): Promise<import('./attachments.ts').UploadedFileBlock>;
     options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>;
     commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>;
     limits?(query: OA.LimitsQuery, signal: AbortSignal): Promise<readonly OA.AccountLimit[]>;
@@ -421,7 +426,9 @@ export type OaSessionId = Branded<'openatelier.sessionId'>;
 `;
 
 exports[`preserves the public declaration snapshot 1`] = `
-"import type { Branded } from '@deepseek-ai/dsh-brand';
+"import type { NativeAttachment, UploadedFileBlock } from './attachments.ts';
+export type { NativeAttachment, UploadedFileBlock } from './attachments.ts';
+import type { Branded } from '@deepseek-ai/dsh-brand';
 import type * as ACP from '@agentclientprotocol/sdk';
 import type { McpServerId, PartSupport, PluginId } from './extensions.ts';
 import type { OaSessionId } from './ids.ts';
@@ -679,6 +686,11 @@ export interface LimitsQuery extends CatalogQuery {
     readonly supplierId?: SupplierId;
 }
 export interface AgentCatalog {
+    upload(query: CommandsQuery, file: {
+        fileName: string;
+        mimeType: string;
+        data: string;
+    }, signal: AbortSignal): Promise<UploadedFileBlock>;
     list(query: ListQuery, signal: AbortSignal): Promise<readonly AgentEntry[]>;
     follow(query: CatalogQuery, signal: AbortSignal): AsyncIterable<CatalogFrame>;
     refresh(query: CatalogQuery, signal: AbortSignal): Promise<void>;
@@ -754,8 +766,8 @@ export interface ExcerptBlock {
         readonly mimeType?: string;
     };
 }
-export type PromptBlock = TextBlock | ImageBlock | LinkBlock | ExcerptBlock;
-export type Attachment = LinkBlock | ExcerptBlock;
+export type PromptBlock = TextBlock | ImageBlock | Attachment;
+export type Attachment = LinkBlock | ExcerptBlock | NativeAttachment;
 export type ReplyBlock = TextBlock | LinkBlock;
 export type WhenBusy = 'steer' | 'queue' | 'interrupt';
 export type Promotion = Exclude<WhenBusy, 'queue'>;

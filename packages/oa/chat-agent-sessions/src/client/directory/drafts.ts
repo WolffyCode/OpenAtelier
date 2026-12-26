@@ -188,7 +188,6 @@ export class AgentDrafts implements DraftSpeaker {
     const chosen = this.choices.getSnapshot().get(draft)
     const cwd = this.ctx.sessions.list.getSnapshot().byId[draft]?.cwd
     if (chosen === undefined || cwd === undefined) return { kind: 'error', text: this.translate('start.noDirectory') }
-    if (message.attachments.some(attachment => attachment.kind === 'file')) return { kind: 'error', text: this.translate('start.filesByPath') }
     const dropped = this.dropped(draft, chosen)
     if (dropped !== undefined) return { kind: 'error', text: dropped }
     const choice = chosen
