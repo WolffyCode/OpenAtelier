@@ -74,11 +74,15 @@ function Actions({ bar, snapshot }: { bar: ComposerBarViewProps; snapshot: Snaps
  * @param props - DSH controls and the Session snapshot.
  * @returns the toolbar.
  */
-export function Tools({ bar, model, snapshot }: {
+export function Tools({ bar, model, snapshot, expanded, toggle }: {
+  expanded: boolean
+  toggle: () => void
   bar: ComposerBarViewProps
   model: ComposerModel | undefined
   snapshot: Snapshot | undefined
 }) {
+  const t = useWords()
+  const label = expanded ? t('collapseEditor') : t('expandEditor')
   const active = bar.hasInput && bar.sessionId !== undefined
   return <div className={css.toolbar}
     data-changing-directory={snapshot?.isChangingDirectory ? '' : undefined}>
@@ -94,6 +98,10 @@ export function Tools({ bar, model, snapshot }: {
       {model && snapshot && <ModelPicker model={model} snapshot={snapshot} />}
     </div>
     {active && bar.renderChild('conversation.input.activity', { locked: bar.locked, onActiveChange: bar.onActivityChange })}
+    <button type="button" className={css.add} aria-label={label} title={label} aria-pressed={expanded}
+      onMouseDown={(event) => { event.preventDefault() }} onClick={toggle}>
+      <Icon name={expanded ? 'restore-arrows' : 'max-arrows'} size={16} />
+    </button>
     <Actions bar={bar} snapshot={snapshot} />
   </div>
 }

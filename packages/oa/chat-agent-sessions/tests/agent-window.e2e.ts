@@ -1993,3 +1993,35 @@ it.each(['origin', 'files', 'both'])('captures fork draft with %s at both card s
     expect(top).toBeGreaterThanOrEqual(await card.evaluate(element => element.getBoundingClientRect().top))
   }
 })
+
+it('expands the composer in place without replacing its draft or its conversation', async () => {
+  const { page: first, card: original, say, settled } = await agentDraft()
+  await say('explain 给目录树加个搜索')
+  await original.getByRole('heading', { name: '做了什么' }).waitFor()
+  await settled()
+  const page = await openAnotherWindow(first, { width: 1440, height: 980 }, { locale: 'zh-CN', deviceScaleFactor: 2 })
+  const card = page.locator(cards).first()
+  await card.getByRole('heading', { name: '做了什么' }).waitFor()
+  await resizeCard(page, card, { width: 800, height: 770 })
+  const draft = card.locator(editor)
+  await draft.click()
+  const words = '再补一个测试，检查筛选后的目录树。'
+  await page.keyboard.insertText(words)
+  const capture = async (name: string) => {
+    await page.mouse.move(1, 1)
+    await expect.poll(() => draft.innerText()).toContain(words)
+    if (!shots) return
+    await page.waitForTimeout(400)
+    await card.screenshot({ path: join(shots, name + '.png'), animations: 'disabled', caret: 'hide' })
+  }
+  const toggle = (name: string) => card.getByRole('button', { name, exact: true })
+  const height = async () => (await card.locator('[data-composer-card]').boundingBox())?.height ?? 0
+  await capture('entry')
+  const before = await height()
+  await toggle('展开输入框').click()
+  await capture('expanded')
+  expect(await height()).toBeGreaterThan(600)
+  await toggle('收起输入框').click()
+  await capture('collapsed')
+  expect(await height()).toBe(before)
+})

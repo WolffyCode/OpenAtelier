@@ -63,6 +63,8 @@ function CardComposer({ host, bar, beginnings }: {
   readonly beginnings: ReactNode
 }): ReactNode {
   const t = useWords()
+  const [expanded, setExpanded] = useState(false)
+  const toggleEditor = useCallback(() => { setExpanded(value => !value) }, [])
   const model = useComposerModel(host)
   const snapshot = useSnapshot(model)
   const hint = snapshot?.hint
@@ -80,12 +82,13 @@ function CardComposer({ host, bar, beginnings }: {
     <div
       className={[V1_TOKENS_CLASS, css.composer].join(' ')}
       data-oa-composer=""
+      data-expanded={expanded || undefined}
       data-oa-composer-instance={host.instance}
       data-oa-composer-ready={snapshot?.readiness}
       data-phase={snapshot?.phase}
     >
       {bar.notice && <Notice key={bar.notice.seq} notice={bar.notice} dismiss={bar.dismissNotice} />}
-      {snapshot?.phase === 'draft' && <Greeting />}
+      {!expanded && snapshot?.phase === 'draft' && <Greeting />}
       <div className={css.tray} data-filled={snapshot?.phase === 'draft' || strip !== undefined ? '' : undefined}>
         {strip && model && <HandoverStrip handover={strip} model={model} />}
         {snapshot?.phase === 'draft' && model && <LocationStrip model={model} host={host} location={snapshot.location} workspace={bar.workspace}
@@ -100,7 +103,7 @@ function CardComposer({ host, bar, beginnings }: {
           {bar.renderChild('conversation.input.attachments', bar.attachments)}
           <SessionReferences bar={bar} host={host} />
           <DraftEditor {...bar.draft} classNames={css} placeholderText={placeholder} />
-          <Tools bar={bar} model={model} snapshot={snapshot} />
+          <Tools bar={bar} model={model} snapshot={snapshot} expanded={expanded} toggle={toggleEditor} />
         </div>
       </div>
       {snapshot?.isChangingDirectory && <div role="status" className={css.below}><span>{t('changingDirectory')}</span></div>}
@@ -112,7 +115,7 @@ function CardComposer({ host, bar, beginnings }: {
           return formatHint(chord, words)
         }).join(' · ')}</span>}
       </div>}
-      {model && snapshot && <QuickStarts snapshot={snapshot} model={model} />}
+      {!expanded && model && snapshot && <QuickStarts snapshot={snapshot} model={model} />}
     </div>
   )
 }
