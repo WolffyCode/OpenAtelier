@@ -33,6 +33,8 @@ kind: "package-reference"
 
 `AgentCommands`（`directory/commands.ts`）列出 agent 在 `/` 后提供的命令，空白对话也有。agent 自己的命令按文字发给它；代表界面动作的命令由登记了该动作的一方执行，没人登记就不列；它的说明和参数提示按动作取这里的文案，跟着界面语言走，agent 自己的命令照原文显示。`AgentReading`（`directory/reading.ts`）把用户没看过的回复告诉 `uiSession.sessionStatus`。
 
+从菜单选 agent 命令时，在输入框补全命令名并留一个空格，下一次发送才交给 agent。发送快捷键和忙时行为分开设置。选 ⌘/Ctrl+Enter 发送时，普通回车换行。工作区改动显示当前工作区的增删行数，点开才读文件。后台命令停止失败时，命令退出后可以清掉提示。
+
 对话换到另一个 agent，或者换到把对话存在别处的连接，都跟着下一条消息走。在那之前，选择只记在这个窗口里（`moves`、`planMove`，`directory/moves.ts`），不会自己换；没有页签显示这个对话时就不记了。正在跑时发的那条进队列等这一轮结束，选择也跟着它走。对方打不开时，对话留在原处，消息和附件回到输入框。对话里有一行写明从哪里起换了谁、带了什么（`notice/MoveDivider.tsx`）；答过的不止一家时，每一轮上面那行写明是谁答的（`turns/TurnHeader.tsx`）。
 
 等待的消息由 agent 的守护进程保管，`AgentQueue`（`directory/queue.ts`）转达用户对它们做的事。输入框上方的排队条（`queue/QueueStrip.tsx`）在同一个插槽里顶替 DSH 的那条：写明一条消息会把对话换到哪家、是谁发来的，提前发一条时连同它前面的一起发，把用户自己的消息取回输入框、替换里面现有的内容（`queue/taken-back.ts`）。正在跑时回车做什么由 `BusyEnter`（`queue/busy-enter.ts`）决定：DSH 的输入框只认两种做法，并记着回车是哪一种；第三种“打断”由本包另记。选它的那一行在设置的“对话”页。没跑成的一轮写明原因，从不替用户重发：用量到上限时可以换一家或换回上一家，原话放回输入框；上下文满了可以压缩。

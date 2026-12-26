@@ -369,10 +369,14 @@ export class PaseoTimeline {
             },
             error: (error) => { publish(null); this.parts.report(error) },
           })
-          leaveWorkspace = async () => { unsubscribe(); await watch.release() }
+          leaveWorkspace = async () => {
+            changed = true
+            unsubscribe()
+            await watch.release()
+          }
           watch.ready.then(({ entries }) => {
             if (!changed) publish(entries.find(entry => entry.id === id)?.diffStat)
-          }).catch(this.parts.report)
+          }).catch((error: unknown) => { if (!scope.aborted && !changed) this.parts.report(error) })
         }
         for (const request of agent.pendingPermissions) {
           this.parts.notes.add(agentId, request)
