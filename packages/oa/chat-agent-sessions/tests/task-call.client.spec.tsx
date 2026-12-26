@@ -2,10 +2,10 @@
 /** The step that started a subagent: what it says of it, and where it leads. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import { findInFolded } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { findInFolded, provideAgentMark } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { zh } from '../../../client/ui-conversation/src/client/locales.ts'
@@ -48,6 +48,13 @@ it('goes on as long as the subagent does, and opens it', async () => {
   expect(row?.textContent).toContain('创建子 agentLook around')
   await act(async () => { fireEvent.click(screen.getByText('Look around')) })
   expect(view).toHaveBeenCalledOnce()
+})
+
+it('is marked with the CLI of the conversation it started, once there is one', () => {
+  onTestFinished(provideAgentMark(({ sessionId }) => <i data-mark={sessionId} />))
+  const markOf = (args: object) => render(line(args, undefined)).container.querySelector<HTMLElement>('[data-mark]')?.dataset.mark
+  expect(markOf(named)).toBe('one')
+  expect(markOf({ ...named, childSessionId: 'two' })).toBe('two')
 })
 
 it('has what came back found only where the line itself shows it, not where it leads elsewhere', () => {

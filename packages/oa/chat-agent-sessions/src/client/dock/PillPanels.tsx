@@ -1,12 +1,12 @@
 /** What opens above a pill: the goal, the subagents, the background commands, the to-do list. */
-import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
 import {
   IconArchiveOutlineRegular, IconCheckOutlineRegular, IconEditOutlineRegular, IconPauseOutlineRegular, IconPlayOutlineRegular,
-  IconStopFillRegular, IconTerminalOutlineRegular, IconTrashOutlineRegular, Tooltip,
+  IconStopFillRegular, IconTerminalOutlineRegular, IconTrashOutlineRegular, Tooltip, type AgentMarkProps,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
-import { CliMark } from '@openatelier/ui-brand/client/icons'
 import { Failure, useAction } from '../action.tsx'
 import { durationWords } from './duration.ts'
 import type { OaPillsKey } from './locales.ts'
@@ -131,13 +131,15 @@ function detailOf({ status, detail }: PillTask, t: PillWords): ReactNode {
 
 /**
  * The subagents, each of which leads to its own conversation.
- * @param props - the subagents, how those that ended are put away, the CLI they run on, and how the panel is closed once one was opened.
+ * @param props - the subagents, how those that ended are put away, their conversation, what draws the CLI of one,
+ * and how the panel is closed once one was opened.
  * @returns the content of the panel.
  */
-export function SubagentPanel({ tasks, putAwayEnded, cliId, close, t }: {
+export function SubagentPanel({ tasks, putAwayEnded, sessionId, Mark, close, t }: {
   readonly tasks: readonly PillTask[]
   readonly putAwayEnded: PillFacts['putAwayEnded']
-  readonly cliId: string | undefined
+  readonly sessionId: SessionId
+  readonly Mark: ComponentType<AgentMarkProps>
   readonly close: () => void
   readonly t: PillWords
 }) {
@@ -161,7 +163,7 @@ export function SubagentPanel({ tasks, putAwayEnded, cliId, close, t }: {
       <button type="button" className={css.wide} disabled={isBusy} onClick={clear}><IconArchiveOutlineRegular size={ICON_PX} />{t('agents.clear')}</button>
       <hr />
     </>}
-    <ul>{tasks.map(task => <TaskRow key={task.id} task={task} icon={<CliMark cliId={cliId} size={ICON_PX} />}
+    <ul>{tasks.map(task => <TaskRow key={task.id} task={task} icon={<Mark sessionId={task.session ?? sessionId} size={ICON_PX} />}
       detail={detailOf(task, t)}
       onPress={task.view === undefined ? undefined : look(task.view)} t={t} />)}</ul>
     <Failure text={failure} />

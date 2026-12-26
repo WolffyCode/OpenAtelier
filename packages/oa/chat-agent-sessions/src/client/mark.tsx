@@ -29,7 +29,7 @@ interface FollowedCli {
  * @param session - the conversation, started or not.
  * @returns the CLI's icon in the agent catalog.
  */
-export function cliOf({ entries, choices, agents, moves }: MarkFacts, session: SessionId): FollowedCli {
+function cliOf({ entries, choices, agents, moves }: MarkFacts, session: SessionId): FollowedCli {
   return {
     getSnapshot: () => {
       const move = moves.getSnapshot().get(session)
@@ -46,11 +46,12 @@ export function cliOf({ entries, choices, agents, moves }: MarkFacts, session: S
 }
 
 /**
- * Draw the CLI of any conversation as a line among its steps shows it.
+ * Draw the CLI of any conversation.
  * @param facts - the directory's conversations and agents.
- * @returns the drawing for `provideAgentMark`.
+ * @param isQuiet - as a line among the steps of a conversation shows it.
+ * @returns the drawing, also for `provideAgentMark`.
  */
-export function agentMark(facts: MarkFacts): ComponentType<AgentMarkProps> {
+export function agentMark(facts: MarkFacts, isQuiet: boolean): ComponentType<AgentMarkProps> {
   const followed = new Map<string, FollowedCli>()
   const follow = (sessionId: string) => {
     const known = followed.get(sessionId) ?? cliOf(facts, brandString<SessionId>(sessionId))
@@ -59,6 +60,6 @@ export function agentMark(facts: MarkFacts): ComponentType<AgentMarkProps> {
   }
   return function SessionMark({ sessionId, size }) {
     const { subscribe, getSnapshot } = follow(sessionId)
-    return <CliMark cliId={useSyncExternalStore(subscribe, getSnapshot, getSnapshot)} size={size} isQuiet />
+    return <CliMark cliId={useSyncExternalStore(subscribe, getSnapshot, getSnapshot)} size={size} isQuiet={isQuiet} />
   }
 }

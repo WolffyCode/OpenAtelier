@@ -12,7 +12,7 @@ import { durationWords } from '../src/client/dock/duration.ts'
 import { pillDictionaries } from '../src/client/dock/locales.ts'
 import { PillSources } from '../src/client/dock/pill-source.ts'
 import { PillDock, type PillDockProps } from '../src/client/dock/PillDock.tsx'
-import { goalTime, type NotPutAway, type PillKey } from '../src/client/dock/pills.ts'
+import { goalTime, type NotPutAway, type PillKey, type PillTask } from '../src/client/dock/pills.ts'
 
 afterEach(cleanup)
 
@@ -22,19 +22,26 @@ const task = (id: string, more: Partial<Task>): Task => ({
   id: brandString<TaskId>(id), kind: 'subagent', title: id, detail: '', status: 'running', actions: [], ...more,
 })
 
-interface Beside { readonly todos?: readonly { content: string; status: string }[]; readonly draft?: string; readonly isAsked?: boolean }
+interface Beside {
+  readonly children?: readonly PillTask[]
+  readonly todos?: readonly { content: string; status: string }[]
+  readonly draft?: string
+  readonly isAsked?: boolean
+}
 
-function dock(state: SessionState, { todos, draft = '', isAsked = false }: Beside = {}) {
+function dock(state: SessionState, { children = [], todos, draft = '', isAsked = false }: Beside = {}) {
   const done = () => vi.fn(() => Promise.resolve())
   const actions = { view: done(), stop: done(), putAway: done() } satisfies TaskActions
   const say = vi.fn(() => Promise.resolve())
   const editGoal = vi.fn()
   const putAwayEnded = vi.fn((): Promise<readonly NotPutAway[]> => Promise.resolve([]))
-  const facts = { ...agentPills(session, state, actions, say), putAwayEnded }
+  const reported = agentPills(session, state, actions, say)
+  const facts = { ...reported, tasks: [...reported.tasks, ...children], putAwayEnded }
   let open: PillKey | undefined
   const props = (): PillDockProps => ({
     sessionId: session, input: { phase: 'plain', draft }, t, editGoal,
-    usePills: (select: (value: typeof facts) => unknown) => select(facts), useCli: () => 'claude', useStatus: () => isAsked, useProjection: () => todos,
+    usePills: (select: (value: typeof facts) => unknown) => select(facts), useStatus: () => isAsked, useProjection: () => todos,
+    Mark: ({ sessionId }: { sessionId: string }) => <i data-mark={sessionId} />,
     useOpen: (select: (value: ReadonlyMap<SessionId, PillKey>) => unknown) => select(new Map(open === undefined ? [] : [[session, open]])),
     setOpen: (_session: SessionId, key: PillKey | undefined) => {
       open = key
@@ -62,6 +69,15 @@ it('counts what runs and what failed, and how much is done', () => {
   expect(pill('scripts')?.textContent).toBe('1 个脚本')
   expect(pill('todos')?.textContent).toBe('待办 1/2')
   expect(pill('goal')).toBeNull()
+})
+
+it('draws each subagent with the CLI of its own conversation, and one without any with that of the conversation it is in', () => {
+  const child: PillTask = {
+    id: 'two', session: brandString<SessionId>('two'), kind: 'subagent', title: 'two', detail: '', status: 'running',
+  }
+  const { press, panel } = dock({ tasks: [task('native', {})] }, { children: [child] })
+  press('agents')
+  expect([...panel()!.querySelectorAll<HTMLElement>('[data-mark]')].map(mark => mark.dataset.mark)).toEqual(['one', 'two'])
 })
 
 it('opens one panel at a time, and Escape closes it without reaching the composer', () => {
@@ -184,6 +200,7 @@ it('lists the conversations its agent opened beside what the CLI started itself,
   const putAway = vi.fn(() => Promise.resolve())
   const actions: TaskActions = { view: vi.fn(), stop: vi.fn(), putAway }
   const facts = new PillSources({} as never, sessions as never, vi.fn(), actions).of(session).getSnapshot()
+  expect(facts.tasks.flatMap(({ session: child }) => child ?? [])).toEqual(['done', 'failed', 'busy', 'awaiting', 'above'])
   const can = facts.tasks.map(({ id, status, stop, putAway: put }) => [id, status, stop !== undefined, put !== undefined])
   expect(can).toEqual([
     ['native', 'completed', false, true], ['works', 'running', false, false],
