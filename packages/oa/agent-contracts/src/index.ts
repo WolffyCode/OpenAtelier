@@ -4,3 +4,4 @@
  * @module @openatelier/agent-contracts
  */
 export type { OaSessionId } from './ids.ts'
+export type { NativeAttachment, UploadedFileBlock, ForgeIssueBlock, ForgeChangeRequestBlock } from './attachments.ts'
