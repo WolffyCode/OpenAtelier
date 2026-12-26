@@ -1,6 +1,6 @@
 /** Render the production controls against snapshots unavailable from the scripted host. */
 import '../../../../client/ui-theme/src/styles/base.css'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { type ComposerModel, type Row, type Snapshot } from '@openatelier/chat-composer-model'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
@@ -80,6 +80,8 @@ const usage = {
 function Sample({ width }: { width: number }) {
   const [open, setOpen] = useState(pickerOpen || sample)
   const [isFast, setFast] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const toggle = useCallback(() => { setExpanded(value => !value) }, [])
   const model: Partial<ComposerModel> = {
     close() { setOpen(false) }, toggle() { setOpen(!open) }, selectMode() {}, manage() {},
     setSwitch(_id, value) { setFast(value === true) },
@@ -97,7 +99,7 @@ function Sample({ width }: { width: number }) {
     <div className={[V1_TOKENS_CLASS, css.composer].join(' ')} style={{ width: Math.min(768, width - 32) }} data-oa-composer="">
       <div className={css.surface} data-composer-card="">
         <div className={css.input}>接着聊</div>
-        <Tools bar={bar as ComposerBarViewProps} model={model as ComposerModel} snapshot={state} />
+        <Tools expanded={expanded} toggle={toggle} bar={bar as ComposerBarViewProps} model={model as ComposerModel} snapshot={state} />
       </div>
     </div>
   </div>
