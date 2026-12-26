@@ -59,13 +59,14 @@ it('lists a conversation in the workspace for no project under no project, until
 
 it('leaves it to the parent to be told as archived for a child that went away along with it, and lets that one go on by itself', () => {
   const child = (id: string) => ({ ...summary(id), origin: 'subagent', parentId: 'root' })
-  const entry = (more: object) => ({ agentId: 'other', cwd: '/repo', actions: ['unarchive'], archived: true, ...more })
+  const entry = (more: object) => ({ agentId: 'other', cwd: '/repo', actions: ['unarchive'], archived: true, archivedAt: 5, ...more })
   const { sessions } = catalogSource(windowOf({
     ids: ['root'], byId: { root: summary('root'), along: child('along'), before: child('before') },
     sessions: { root: entry({}), along: entry({ parent: { id: 'root' }, isArchivedAlong: true }), before: entry({ parent: { id: 'root' } }) },
   })).getSnapshot()
   const [root, along, before] = ['root', 'along', 'before'].map(id => sessions.find(row => row.id === id))
   expect([root, along, before].map(row => row?.archived)).toEqual([true, false, true])
+  expect([root, along, before].map(row => row?.archivedAt)).toEqual([5, undefined, 5])
   expect(along?.can).toContain('detach')
   expect(along?.can).not.toContain('restore')
   expect(before?.can).toContain('restore')

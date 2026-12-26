@@ -300,4 +300,6 @@ it('gives the reason an agent states itself, and the kind of failure without one
     'Remove or correct these and send again, or switch to your own Codex account',
   ])
   expect(explain(failure({}), translate)).toContain('cannot be reached')
+  const gone = { code: 'oa/not-installed', message: 'for the log', details: {} } as never
+  expect(explain(gone, translate)).toMatch(/^The command of this CLI was not found\. .*“Models and CLIs”/u)
 })

@@ -23,10 +23,16 @@ const serverErrors: readonly (readonly [string, TurnFailureCode])[] = [
   ['Request timed out.', 'timeout'], ['API Error: Connection ', 'disconnected'],
 ]
 
+/** The daemon's words before it starts anything (paseo 0.22.4 providers/claude/agent). */
+const noCommand = 'Claude binary not found'
+
 /** @param failure Why the turn failed, as the daemon tells it.
  * @returns What it came from.
  */
 export function turnFailureCode({ code = '', words, isOwnAccount }: TurnFailure): TurnFailureCode {
+  if (words.startsWith(noCommand)) {
+    return 'not-installed'
+  }
   // A relay that knows the key and still refuses, as for an account it holds back for now, gets the same code.
   const isHeldBack = !isOwnAccount && words.startsWith('API Error: 403 ')
   if (code === 'authentication_failed' && isHeldBack) {

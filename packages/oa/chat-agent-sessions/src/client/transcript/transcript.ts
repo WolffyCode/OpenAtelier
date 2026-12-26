@@ -160,6 +160,8 @@ function failureOf(
 ) {
   // Its code would say no more to the user than that it failed.
   if (message === '') return { message: isAfterWords ? unexplained.afterWords : unexplained.alone, code: '' }
+  // The daemon's words send the user to the shell, where ours name the place in the settings, and the code says no more.
+  if (code === 'not-installed') return { message: failures[code], code: '' }
   if (failures[code] !== '' && LOGIN_COMMAND.test(message)) return { message: failures[code], code }
   const [reason = '', ...others] = message.trim().split('\n')
   const original = others.join('\n').trim()

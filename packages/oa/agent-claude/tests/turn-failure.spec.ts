@@ -31,6 +31,11 @@ test('a refused key asks for a sign-in only on the agent\'s own account', () => 
   assert.equal(codeOf('authentication_failed', 'API Error: 401 Invalid key', false), 'key-refused')
 })
 
+test('a command that is gone is told of as such', () => {
+  const words = 'Claude binary not found. Install Claude Code (https://github.com/anthropics/claude-code) and ensure it is available in your shell PATH.'
+  assert.equal(codeOf(undefined, words), 'not-installed')
+})
+
 test('a relay that holds an account back is not said to refuse the key', () => {
   const words = 'API Error: 403 Account temporarily unavailable'
   assert.equal(codeOf('authentication_failed', words, false), 'turn-failed')

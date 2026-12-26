@@ -60,7 +60,7 @@ const binding = z.strictObject({
   })).optional(),
   actions: z.array(z.enum(capabilities)), problem: z.literal('supplier-removed').optional(),
 })
-const rejection = z.enum(['invalid', 'unsupported', 'not-found', 'conflict', 'stale', 'message-first', 'goal-running', 'directory-restored', 'not-switched', 'login-required', 'storage'])
+const rejection = z.enum(['invalid', 'unsupported', 'not-found', 'conflict', 'stale', 'message-first', 'goal-running', 'directory-restored', 'not-switched', 'login-required', 'not-installed', 'storage'])
 /** Parts an earlier Host kept that this one has no use for are left out as the index is read. */
 const snapshot = z.object({
   formatVersion: z.literal(formatVersion), hostId,

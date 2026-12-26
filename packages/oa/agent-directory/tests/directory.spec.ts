@@ -397,6 +397,7 @@ it('validates input and creation capabilities before provider dispatch', async (
   await expect(catalog.list(query, AbortSignal.abort())).rejects.toMatchObject({ code: 'oa/cancelled' })
   for (const [patch, code] of [
     [{ availability: 'disabled' }, 'oa/offline'],
+    [{ availability: 'not-installed' }, 'oa/not-installed'],
     [{ capabilities: [] }, 'oa/unsupported'],
   ] as const) {
     fake.adapter.catalog.mockImplementationOnce((_query, signal) =>
@@ -1339,7 +1340,9 @@ it('tells which Sessions were put away along with the one above, and brings such
   told('leaf', { ...natively('child'), ...away(5) })
   told('before', { ...natively('root'), ...away(4) })
   await vi.waitFor(async () => { expect(await parentOf('leaf')).toBe('child') })
-  const along = (await index.list(query, live)).filter(entry => entry.isArchivedAlong).map(({ ref }) => ref.id)
+  const entries = await index.list(query, live)
+  expect(entries.find(({ ref }) => ref.id === 'before')?.archivedAt).toBe(4)
+  const along = entries.filter(entry => entry.isArchivedAlong).map(({ ref }) => ref.id)
   expect(along.toSorted()).toEqual(['child', 'leaf'])
   fake.adapter.mutate.mockImplementationOnce(async () => { told('child', away(5)) })
   await index.detach({ hostId, id: brandString<OaSessionId>('child') }, live)

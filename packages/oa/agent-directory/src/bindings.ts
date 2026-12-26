@@ -36,6 +36,7 @@ export function present(row: Binding, hostId: HostId, standing: Standing): Sessi
     archived: row.archived, unread: row.unread, reachable: online && row.reachable, status: row.status,
     recovery: row.recovery, actions: agentProblem === undefined || agentProblem === 'agent-removed' ? actions : [],
     ...problem === undefined ? {} : { problem },
+    ...row.archivedAt === undefined ? {} : { archivedAt: row.archivedAt },
     ...isArchivedAlong ? { isArchivedAlong } : {},
     ...undelivered === undefined ? {} : { undelivered },
     ...origin === undefined ? {} : { origin },

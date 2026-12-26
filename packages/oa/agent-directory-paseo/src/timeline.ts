@@ -553,6 +553,10 @@ export class PaseoTimeline {
           await this.arrived(guard, agentId, event.item.toProvider, scope)
           return
         }
+        // What is told of goes with it (`TimelineRows.isUnasked`).
+        if (event.item.type === 'user_message' && rows.isUnasked()) {
+          return
+        }
         if (rows.passOver(seq, event.item, event.turnId)) {
           continue
         }

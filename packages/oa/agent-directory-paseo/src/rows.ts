@@ -192,6 +192,16 @@ function turnFailureIn(item: Item, isTurnless: boolean): string | undefined {
 /** The daemon puts the agent's code after the agent's words (paseo 0.22.4 agent-manager formatTurnFailedMessage). */
 const failureCodeIn = /\n\ncode: (\S+)(?=\n\n|$)/u
 
+/** The daemon counts the events of a conversation from here. */
+const firstSeq = 1
+
+/** @param row Held row.
+ * @returns Whether it says why a turn failed.
+ */
+function isFailure({ item, isTurnless }: HeldRow): boolean {
+  return turnFailureIn(item, isTurnless) !== undefined
+}
+
 /** @param message Why a turn failed.
  * @param context What the row alone does not say.
  * @returns The failure as shown.
@@ -494,6 +504,10 @@ export class TimelineRows {
         isSteered: this.joins(item, turnId),
       })
     }
+    const asked = this.rows.findIndex(row => !isFailure(row))
+    if (this.rows[0]?.anchor === firstSeq && this.rows[asked]?.item.type === 'user_message') {
+      this.rows.splice(0, asked)
+    }
     for (const row of this.rows) {
       if (row.item.type === 'tool_call') {
         this.calls.set(row.item.callId, row)
@@ -528,6 +542,14 @@ export class TimelineRows {
     return true
   }
 
+  /** The Session is made before its first message is sent, and its command may fail in between. Nobody asked for anything yet,
+   * so that failure is told of only as long as there is no message: the turn of the message tells by itself how it went.
+   * @returns Whether nothing but such failures is held.
+   */
+  isUnasked(): boolean {
+    return this.rows[0]?.anchor === firstSeq && this.rows.every(isFailure)
+  }
+
   /** @param type Kind of a message.
    * @param seq One of its events.
    * @returns The row that holds it, or undefined for one that is not held.
@@ -548,10 +570,10 @@ export class TimelineRows {
    */
   private turnAt(seq: number, item: Item): string {
     const last = this.rows.at(-1)
-    const isFailure = turnFailureIn(item, true) !== undefined
+    const isFailed = turnFailureIn(item, true) !== undefined
     const hasEnded = last !== undefined && (this.completed.has(last.turnId) || this.stopped.has(last.turnId))
-    const isOver = hasEnded || (last !== undefined && turnFailureIn(last.item, last.isTurnless) !== undefined)
-    const isOwnTurn = last === undefined || item.type === 'user_message' || item.type === 'provider_switch' || (isFailure && isOver)
+    const isOver = hasEnded || (last !== undefined && isFailure(last))
+    const isOwnTurn = last === undefined || item.type === 'user_message' || item.type === 'provider_switch' || (isFailed && isOver)
     return isOwnTurn ? `${this.epoch}:${String(seq)}` : last.turnId
   }
 

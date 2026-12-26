@@ -76,10 +76,12 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
     const { cwd } = agentSession
     // What went away with its parent is told by the parent alone.
     const archived = agentSession.archived && !agentSession.isArchivedAlong
+    const archivedAt = archived ? agentSession.archivedAt : undefined
     const asked = table.get(summary.id)?.pendingInteraction?.kind ?? (agentSession.status === 'needs-input' ? 'approval' : undefined)
     sessions.push({
       id, kind: 'ordinary', title: summary.title?.trim() || null, project: projectAt.get(cwd) ?? null,
-      archived, cwd, ...lastPromptAt == null ? {} : { lastPromptAt }, lastActiveAt: agentSession.updatedAt,
+      archived, ...archivedAt === undefined ? {} : { archivedAt }, cwd,
+      ...lastPromptAt == null ? {} : { lastPromptAt }, lastActiveAt: agentSession.updatedAt,
       can: agentCapabilities(agentSession, archived), ...cliOf(agents.find(agent => agent.id === agentSession.agentId)),
       status: { running: summary.running, unread: false, failed: agentSession.status === 'error', ...interaction(asked) },
     })
