@@ -417,10 +417,20 @@ export type ChatFlowSlotProps =
   & InjectFace<ChatFlowDataInjected>
   & PropsLocale<'chat'>
 
+type NavigationItem = import('../chat/turn-rail-items.ts').TurnRailItem
+
+/** The current navigation window, its scroll action and the standard rail renderer. */
+interface NavigationOwner {
+  readonly items: readonly NavigationItem[]
+  readonly activeTurn: number | null
+  readonly navigate: (item: NavigationItem) => void
+  readonly rail: (items: readonly NavigationItem[], go: (item: NavigationItem) => void) => import('react').ReactNode
+}
+
 /** Full Chat view props. */
 export type ChatViewSlotProps =
   PropsRuntime<'conversation.view'>
-  & PropsRenderSlots<'conversation.chat.flow' | 'conversation.chat.text-interaction' | 'conversation.chat.markdown.fence' | 'conversation.chat.aside'
+  & PropsRenderSlots<'conversation.chat.flow' | 'conversation.chat.text-interaction' | 'conversation.chat.markdown.fence' | 'conversation.chat.aside' | 'conversation.chat.navigation'
     | 'document.fragment'>
   & PropsStore<ChatStore>
   & InjectFace<ChatViewInjected>
@@ -476,6 +486,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * element whose containing block is the layer.
      */
     'conversation.chat.aside': { kind: 'single'; scope: 'session' }
+    /** A Session source may supply its own history index and navigation policy. */
+    'conversation.chat.navigation': { kind: 'chain'; scope: 'session'; owner: NavigationOwner }
 
     /** Ordered Chat rows and local echoes with viewport-bound visibility hooks. */
     'conversation.chat.flow': {

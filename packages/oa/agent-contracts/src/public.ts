@@ -932,6 +932,11 @@ export interface SessionMcpServer {
 
 /** What holds for the Session now, beside its history. An absent field is not reported by this agent. */
 export interface SessionState {
+  /** Full prompt positions, reported independently of the first page. */
+  readonly promptIndex?: {
+    readonly epoch: string
+    readonly prompts: readonly { readonly seq: number; readonly preview: string; readonly timestamp: string }[]
+  }
   /** The turn running now, null between turns. Rows of any other turn are final. */
   readonly turn?: { readonly id: TurnId; readonly startedAt?: number } | null
   readonly config?: readonly ConfigOption[]

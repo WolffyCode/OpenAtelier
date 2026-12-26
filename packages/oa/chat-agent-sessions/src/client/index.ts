@@ -42,6 +42,7 @@ import { AgentRequests, type Asker } from './requests.ts'
 import { Continuations, takerOf } from './directory/origins.ts'
 import { TurnHeader, type TurnHeaderInjected } from './turns/TurnHeader.tsx'
 import { ForkAction, type ForkInjected } from './history/ForkAction.tsx'
+import { PromptNavigation, type OutlineInjected } from './history/PromptNavigation.tsx'
 import { MessageActions, type MessageActionsInjected } from './history/MessageActions.tsx'
 import { TurnUsage, type TurnUsageInjected } from './history/TurnUsage.tsx'
 import { RewindDialog, type RewindDialogInjected } from './history/RewindDialog.tsx'
@@ -281,6 +282,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       inject: (): TaskBarInjected => ({ pillsOf: session => pills.of(session), back: owner => pills.show(owner, show) }),
     }, TaskBar))
     scope.on('locale/change', () => { sessions.commands.relabel() })
+    scope.slots.inject('conversation.chat.navigation', () => scope.slots.register({
+      name: 'conversation.chat.navigation', locale: NS, select: () => true,
+      inject: (): OutlineInjected => ({ hooks: { indexes: sessions.history.indexes, prompts: sessions.history.prompts } }),
+    }, PromptNavigation))
     scope.slots.inject('conversation.chat.user-actions', () => scope.slots.register({
       name: 'conversation.chat.user-actions', id: 'agent-history', order: 10, locale: NS,
       inject: (): MessageActionsInjected => ({

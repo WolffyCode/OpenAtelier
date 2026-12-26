@@ -820,6 +820,10 @@ export class AgentSessions implements SessionSource {
             this.publishPending(sessionId, ref, frame.requests)
             break
           case 'state':
+            if (frame.state.promptIndex) {
+              this.history.indexes.set(new Map(this.history.indexes.getSnapshot()).set(sessionId, frame.state.promptIndex))
+              break
+            }
             this.takeState(sessionId, () => { this.states.merge(sessionId, frame.state) })
             if (transcript !== undefined) {
               const change = transcript.state(frame.state)

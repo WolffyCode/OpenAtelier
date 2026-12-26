@@ -216,6 +216,7 @@ export function fakePaseo() {
       workspace: state.workspace, error: state.openError?.error ?? null, errorCode: state.openError?.errorCode ?? null,
     })),
     // Without a page of its own the history is the newest turn, which delivery checks look at.
+    listAgentTimelinePrompts: vi.fn(async () => ({ epoch: '', prompts: [], error: null })),
     fetchAgentTimeline: vi.fn(async (agentId: string, options: TimelineQuery) => {
       const page = state.pages.get(agentId)
       return {
