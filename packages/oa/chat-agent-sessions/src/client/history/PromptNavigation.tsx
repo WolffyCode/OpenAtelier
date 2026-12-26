@@ -54,7 +54,7 @@ function LongOutline({ items, active, go, label }: {
   }, [point])
   const choose = (item: Item) => { setPoint(undefined); go(item) }
   return <div className={css.slot}>
-    <nav className={css.rail} aria-label={label} onMouseLeave={() => setPoint(undefined)}
+    <nav className={css.rail} aria-label={label} onMouseLeave={() => { setPoint(undefined) }}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPoint(undefined) }}
       onKeyDown={(event) => { if (event.key === 'Escape') setPoint(undefined) }}>
       {Array.from({ length: ticks }, (_, i) => {
@@ -63,12 +63,12 @@ function LongOutline({ items, active, go, label }: {
         if (item === undefined) return null
         const selected = Math.round(current * (ticks - 1) / (items.length - 1)) === i
         return <button type="button" key={i} data-index={i} className={css.tick} aria-label={item.prompt}
-          aria-current={selected || undefined} onFocus={() => setPoint(index)} onMouseEnter={() => setPoint(index)}
-          onClick={() => choose(item)} />
+          aria-current={selected || undefined} onFocus={() => { setPoint(index) }} onMouseEnter={() => { setPoint(index) }}
+          onClick={() => { choose(item) }} />
       })}
       {point !== undefined && <div className={css.list} ref={list}>
         {items.map((item, i) => <button type="button" key={item.turn} className={css.row} aria-current={i === current || undefined}
-          data-point={i === point || undefined} onClick={() => choose(item)}><span>{i + 1}</span>{item.prompt}</button>)}
+          data-point={i === point || undefined} onClick={() => { choose(item) }}><span>{i + 1}</span>{item.prompt}</button>)}
       </div>}
     </nav>
   </div>

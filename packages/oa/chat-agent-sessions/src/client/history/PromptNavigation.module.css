@@ -37,8 +37,10 @@
   background: currentColor;
   opacity: .55;
 }
-.tick:is(:hover, :focus-visible, [aria-current])::before { width: 22px; opacity: 1; }
+.tick:is(:focus-visible, [aria-current])::before { width: 22px; opacity: 1; }
 .list {
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   position: absolute;
   left: 100%;
   top: 50%;
@@ -66,5 +68,9 @@
   color: inherit;
 }
 .row span { display: inline-block; min-width: 36px; color: var(--oa-tone-secondary); }
-.row:is(:hover, :focus-visible, [data-point]) { background: var(--dsw-alias-border-l2); }
+.row:is(:focus-visible, [data-point]) { background: var(--dsw-alias-border-l2); }
 @container (width < 44px) { .rail { display: none; } }
+@media (hover: hover) {
+  .tick:hover::before { width: 22px; opacity: 1; }
+  .row:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
