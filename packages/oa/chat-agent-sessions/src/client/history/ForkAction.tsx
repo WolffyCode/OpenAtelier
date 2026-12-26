@@ -47,7 +47,7 @@ export function ForkAction(props: Actions) {
   if (!allowed || (message === undefined ? !running : !boundary)) return null
   return <>
     <Menu open={open} onClose={close} onSelect={select} portal anchorRef={anchor} side="top" autoFocus
-      className={css.forkMenu} anchor={<Tooltip label={t('goOn.action')} side="bottom">
+      listClassName={css.forkMenu} minWidth={178} anchor={<Tooltip label={t('goOn.action')} side="bottom">
         <button type="button" ref={anchor} className={css.action} disabled={busy} aria-haspopup="menu" aria-expanded={open}
           aria-label={t('goOn.action')} onClick={toggle}><IconBranchOutlineRegular /></button>
       </Tooltip>} items={[

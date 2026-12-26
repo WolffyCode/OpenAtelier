@@ -338,6 +338,8 @@ export function fakePaseo() {
     )),
     listAgentQueue: vi.fn(async (_agentId: string) => ({ items: state.queue.items, held: state.queue.held })),
     rewindAgent: vi.fn(async (_agentId: string, _messageId: string, _mode: 'conversation' | 'files' | 'both'): Promise<unknown> => ({})),
+    getCheckoutStatus: vi.fn(async () => ({ isGit: true, error: null })),
+    createPaseoWorktree: vi.fn(async () => ({ workspace: { workspaceDirectory: '/checkout' }, error: null })),
     buildAgentForkContext: vi.fn(async (_agentId: string, _options: { boundaryCursor?: { epoch: string; seq: number } }) => ({
       attachment: { type: 'text' as const, mimeType: 'text/plain' as const, text: '[User] earlier' },
     })),

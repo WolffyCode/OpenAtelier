@@ -127,7 +127,7 @@ export class Operations implements ActivitySource {
       }
       const { provider, signal, cwd, directories, resources } = await select()
       const continued = 'origin' in input ? input.origin : undefined
-      const origin = continued && { id: continued.ref.id, ...continued.until === undefined ? {} : { until: continued.until } }
+      const origin = continued && { id: continued.ref.id }
       const proposedId = brandString<OaSessionId>(randomUUID())
       const reservation: Reservation = { input: { ...input, cwd, ...directories.length > 0 ? { directories } : {} }, proposedId, resources }
       await this.persist(provider.key, 'create', (state) => {

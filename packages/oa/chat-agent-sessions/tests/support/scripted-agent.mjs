@@ -125,7 +125,7 @@ export class Conversation {
       native: this.native, claimedId: this.id, agentId, title: this.title, cwd: this.cwd, supplierId: this.supplierId ?? 'own', modelId: this.modelId, modeId: this.modeId, updatedAt: Date.now(), lastPromptAt: this.lastPromptAt, archived: this.archived, unread: this.unread,
       ...this.nativeParent === undefined ? {} : { nativeParent: this.nativeParent }, ...this.archivedAt === undefined ? {} : { archivedAt: this.archivedAt },
       reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', this.archived ? 'unarchive' : 'archive', 'earlier', 'reconcile', 'configure', 'queue', 'follow-task', 'stop-task', 'archive-task',
-        ...this.status === 'idle' ? [] : ['steer', 'interrupt'], ...this.isReversible && this.status === 'idle' ? ['rewind-conversation', 'rewind-files', 'fork', 'add-directory'] : [], ...this.unread ? ['mark-read'] : []],
+        ...this.status === 'idle' ? [] : ['steer', 'interrupt'], ...this.isReversible && this.status === 'idle' ? ['rewind-conversation', 'rewind-files', 'add-directory'] : [], ...this.isReversible ? ['fork'] : [], ...this.unread ? ['mark-read'] : []],
     }
   }
 
@@ -309,7 +309,7 @@ export class Conversation {
   put(id, item) {
     const known = this.rows.findIndex(row => row.id === id)
     const order = known === -1 ? this.rows.length : known
-    const row = { id, turn: `turn-${String(this.turn)}`, order, startedAt: Date.now(), item }
+    const row = { id, turn: `turn-${String(this.turn)}`, order, nativeMessageId: id, startedAt: Date.now(), item }
     if (known === -1) this.rows.push(row)
     else this.rows[known] = { ...row, startedAt: this.rows[known].startedAt }
     this.emit({ kind: 'upsert', row: this.rows[order] })
@@ -813,6 +813,12 @@ export function apply(ctx, config) {
         cursor: String(at(native).cursor), kind: 'baseline',
         page: { state: at(native).state(), pending: at(native).pending, ...at(native).window(isPaged) },
       }]),
+      fork: async (native, { boundary, workspace }) => {
+        const { rows } = at(native)
+        const end = boundary ? rows.findIndex(row => row.id === boundary.boundaryMessageId) : rows.length - 1
+        if (end < 0) throw new Error('Missing reply')
+        return { snapshot: JSON.stringify(rows.slice(0, end + 1)), ...workspace && config.checkout && { path: config.checkout } }
+      },
       earlier: (native, before) => {
         const index = at(native).rows.findIndex(row => row.id === before)
         const { turn } = at(native).rows[index - 1]

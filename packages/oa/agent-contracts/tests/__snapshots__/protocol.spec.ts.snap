@@ -218,7 +218,7 @@ export type NativeFrame = OA.Change<NativeSession, NativeRef>;
 export type NativeOrigin = {
     readonly kind: 'session';
     readonly native: NativeRef;
-    readonly until?: OA.MessageId;
+    readonly snapshot?: string;
 } | {
     readonly kind: 'import';
     readonly key: string;
@@ -322,6 +322,7 @@ export interface SessionChannel {
     reconcile?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<OA.Reconciled>;
     rewind?(native: NativeRef, input: OA.RewindInput, signal: AbortSignal): Promise<void>;
     addDirectory?(native: NativeRef, path: string, signal: AbortSignal): Promise<void>;
+    fork?(native: NativeRef, request: OA.ForkRequest, signal: AbortSignal): Promise<OA.ForkSnapshot>;
     earlier?(native: NativeRef, before: OA.ItemId, signal: AbortSignal): Promise<OA.EarlierPage>;
     search?(native: NativeRef, input: OA.SearchInput, signal: AbortSignal): Promise<OA.SearchPage>;
     followTask?(native: NativeRef, task: OA.TaskId, from: OA.Cursor | undefined, signal: AbortSignal): AsyncIterable<OA.ConversationFrame>;
@@ -531,9 +532,27 @@ export interface AgentEntry {
     readonly capabilities: readonly Capability[];
 }
 export type Capability = 'create' | 'send' | 'follow' | 'cancel' | 'respond' | 'rename' | 'archive' | 'unarchive' | 'mark-read' | 'configure' | 'move' | 'steer' | 'queue' | 'interrupt' | 'reconcile' | 'add-directory' | 'rewind-conversation' | 'rewind-files' | 'fork' | 'carry-in' | 'import' | 'limits' | 'earlier' | 'search' | 'follow-task' | 'stop-task' | 'archive-task';
+export type ForkBoundary = {
+    readonly boundaryCursor: {
+        readonly epoch: string;
+        readonly seq: number;
+    };
+    readonly boundaryMessageId?: string;
+} | {
+    readonly boundaryMessageId: string;
+    readonly boundaryCursor?: never;
+};
+export interface ForkRequest {
+    readonly workspace: boolean;
+    readonly boundary?: ForkBoundary;
+}
+export interface ForkSnapshot {
+    readonly snapshot: string;
+    readonly path?: string;
+}
 export interface Origin {
     readonly ref: SessionRef;
-    readonly until?: MessageId;
+    readonly snapshot?: string;
 }
 export interface Seat {
     readonly agentId: AgentId;
@@ -979,6 +998,12 @@ export type ConversationItem = Pending | {
     message: string;
 };
 export interface Row {
+    readonly position?: {
+        readonly epoch: string;
+        readonly seq: number;
+        readonly anchorSeq: number;
+    };
+    readonly nativeMessageId?: string;
     readonly id: ItemId;
     readonly turn: TurnId;
     readonly order: number;
@@ -1124,6 +1149,7 @@ export interface Conversation {
     reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled>;
     rewind(ref: SessionRef, input: RewindInput, signal: AbortSignal): Promise<void>;
     addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void>;
+    fork(ref: SessionRef, request: ForkRequest, signal: AbortSignal): Promise<ForkSnapshot>;
     earlier(ref: SessionRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage>;
     search(ref: SessionRef, input: SearchInput, signal: AbortSignal): Promise<SearchPage>;
     image(ref: SessionRef, uri: string, signal: AbortSignal): Promise<ImageBlock>;

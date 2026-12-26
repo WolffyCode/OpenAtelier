@@ -83,6 +83,7 @@ export function agentProvider(
       send: (native, input, id, signal) => sessions.send(native, input, id, signal),
       moveHere: (native, input, move, id, signal) => sessions.moveHere(native, input, move, id, signal),
       reconcile: (native, id, signal) => sessions.reconcile(native, id, signal),
+      fork: (native, request, signal) => history.fork(native.id, request, signal),
       earlier: (native, before, signal) => timeline.earlier(native, before, signal),
       search: (native, input, signal) => timeline.search(native, input, signal),
       respond: (native, request, answer, signal) => interactions.respond(native, request, answer, signal),

@@ -244,8 +244,8 @@ export class AgentDrafts implements DraftSpeaker {
     if (origin === undefined) return undefined
     const source = this.sessions.entries.getSnapshot().get(sessionOf(origin.ref))
     if (!canGoOnFrom(this.agentOf(agent), source)) return undefined
-    const { ref, until } = origin
-    return { ref, ...until === undefined ? {} : { until } }
+    const { ref, snapshot } = origin
+    return { ref, ...snapshot === undefined ? {} : { snapshot } }
   }
 
   private async create(
