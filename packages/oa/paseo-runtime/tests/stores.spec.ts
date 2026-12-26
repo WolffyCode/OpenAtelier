@@ -1,6 +1,6 @@
 /** Places Sessions are kept in, each a provider of its own to the daemon: none is forgotten, and each is told once. */
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'vitest'
 import { isProviderOf, type OwnProvider, storeProvider } from '../src/supplier-names.ts'
@@ -95,4 +95,19 @@ test('a connection with a command of its own is known by the one it has now, and
   assert.doesNotMatch(readFileSync(join(config.root, 'oa/contract/paseo-stores.json'), 'utf8'), /launcher|--org/u)
   await next.setConnections('claude', [launcher('other', '--org', '8')])
   assert.deepEqual([commandOf(first), commandOf(other)], [undefined, ['/bin/launcher', '--org', '8']])
+})
+
+test('the private daemon retains agent profiles across reattachment and restart', async (context) => {
+  const { config, runtime, configFile, starts } = fixture(context)
+  await runtime.acquire(signal)
+  const profiles = [{ id: 'work', name: 'Work', provider: 'claude', model: 'opus', options: { fast_mode: true } }]
+  const current = readJson(configFile) as Settings
+  writeFileSync(configFile, JSON.stringify({ ...current, daemon: { ...current.daemon, agentProfiles: profiles } }))
+  const other = new PaseoRuntime(config)
+  await other.acquire(signal)
+  assert.equal(starts.length, 1)
+  await runtime.stop('quit', performance.now() + 10_000, signal)
+  await runtime.acquire(signal)
+  assert.equal(starts.length, 2)
+  assert.deepEqual((readJson(configFile) as { daemon: { agentProfiles: unknown } }).daemon.agentProfiles, profiles)
 })
