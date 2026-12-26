@@ -37,4 +37,12 @@
   white-space: nowrap;
 }
 
+.strip[data-origin] {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  min-height: 40px;
+  overflow: hidden;
+}
+.strip[data-origin] .words { overflow: hidden; max-height: 100%; }
+.strip[data-origin] .words > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strip[data-remark='true'] .detail { white-space: normal; }

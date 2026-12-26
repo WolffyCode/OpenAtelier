@@ -14,6 +14,7 @@
   font-size: var(--v-text-base);
   line-height: 1.5;
 }
+.composer[data-phase='draft'] { display: contents; }
 .composer button:focus-visible {
   outline: 2px solid var(--v-ring);
   outline-offset: 1px;
@@ -199,7 +200,8 @@
 .overlay [role='option'][aria-selected='true'] { background: var(--v-wash-3); }
 .surface [data-attachment-drop-receiver] + div[class] { --dsw-radius-xl: 9px; --dsw-radius-lg: 9px; padding: 10px 12px 6px 14px; margin: 0; }
 .surface [data-attachment-drop-receiver] + div[class] [role='group'] { gap: 6px; }
-.tray { border-radius: 18px; }
+.tray { flex: none; border-radius: 18px; }
+.composer[data-phase='draft'] .tray { width: var(--dsh-chat-content-width); margin-inline: auto; }
 .tray[data-filled] {
   background: var(--v-island);
 }

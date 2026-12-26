@@ -1,8 +1,9 @@
-.hello { position: relative; font-size: calc(30px + var(--oa-shell-font-delta)); line-height: 1.2; font-weight: 500; color: var(--oa-composer-heading); text-align: center; margin: 0 16px 36px; letter-spacing: .2px; }
-.hello svg { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); width: 290px; height: 210px; opacity: .055; mask-image: linear-gradient(black 30%, transparent 92%); pointer-events: none; }
-.hello span { position: relative; }
+.hello { flex: 0 1000 calc(1lh + var(--space)); --space: 36px; min-height: 0; container-type: size; position: relative; font-size: calc(30px + var(--oa-shell-font-delta)); line-height: 1.2; font-weight: 500; color: var(--oa-composer-heading); text-align: center; margin: 0 16px; letter-spacing: .2px; }
+.hello svg { position: absolute; left: 50%; bottom: calc(var(--space) - 6px); transform: translateX(-50%); width: 290px; height: 210px; opacity: .055; mask-image: linear-gradient(black 30%, transparent 92%); pointer-events: none; }
+.hello span { position: relative; display: block; }
+@container (height < 1lh) { .hello span, .hello svg { display: none; } }
 @container (max-width: 560px) {
-  .hello { font-size: calc(23px + var(--oa-shell-font-delta)); margin-bottom: 28px; }
+  .hello { font-size: calc(23px + var(--oa-shell-font-delta)); --space: 28px; }
 }
 .strip { display: flex; align-items: center; height: 42px; padding: 0 9px; }
 .buttons { position: relative; min-width: 0; }
@@ -22,7 +23,7 @@
 .name { min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .fixed { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
 .fixed svg, .project svg, .row svg { flex: none; }
-.starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 20px; }
+.starters { flex: 0 1000 auto; min-height: 0; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 20px; }
 .starters button { height: 33px; padding: 0 13px; border: 1px solid var(--v-card-border); border-radius: 10px; color: var(--v-fg-muted); font-size: calc(13px + var(--oa-shell-font-delta)); }
 .row[aria-current=true] { background: var(--v-hover); color: var(--v-fg); }
 @media (hover: hover) and (pointer: fine) {
