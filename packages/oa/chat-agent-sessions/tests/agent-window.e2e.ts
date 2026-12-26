@@ -1100,7 +1100,18 @@ it('offers the commands of the agent before and after the start, and carries out
   await page.keyboard.type('/')
   const row = (name: string) => page.getByRole('option', { name: new RegExp(name, 'u') }).first()
   await row('context').waitFor()
+  await row('Choose the model').waitFor()
   await shoot(page, '33-commands')
+  const chinese = await openAnotherWindow(page, { width: 1440, height: 900 }, { locale: 'zh-CN', deviceScaleFactor: 2 })
+  await chinese.locator(cards).locator(editor).click()
+  await chinese.keyboard.type('/')
+  await chinese.getByRole('option', { name: /选模型/u }).waitFor()
+  // The agent's own words stay as they are.
+  await chinese.getByRole('option', { name: /Show what fills the context/u }).waitFor()
+  await shoot(chinese, '33-commands-zh')
+  await chinese.keyboard.press('Escape')
+  await chinese.keyboard.press('Backspace')
+  await chinese.context().close()
   // What nobody carries out is not offered, nor what only the Host's own agent understands.
   expect(await page.getByRole('option', { name: /dsh-doc/u }).count()).toBe(0)
   expect(await row('export').count()).toBe(0)
@@ -1295,6 +1306,29 @@ it('takes the answer to a question, shows an edit with its to-dos, stops a turn 
   await card.getByText('The model has no quota left').waitFor()
   await settled()
   await shoot(page, '8-failed')
+  // The reason is what the row begins with; only what it leaves out is behind the arrow.
+  await say('refused again')
+  const failure = card.locator('[data-turn-failure]').last()
+  await failure.getByText('API Error: 403 Account temporarily unavailable').waitFor()
+  await settled()
+  expect((await failure.innerText()).split('\n')[0]).toMatch(/^API Error: 403 Account temporarily unavailable/u)
+  await failure.getByText('Show the original message').click()
+  await failure.getByText('code: authentication_failed', { exact: true }).waitFor()
+  expect(await failure.getByText('Account temporarily unavailable').count()).toBe(1)
+  await shoot(page, '8-refused')
+})
+
+it('shows each line of a reply written line by line, while it comes and after a reload', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await say('lines please')
+  await settled()
+  const paragraph = card.locator('p', { hasText: '甲' })
+  const shown = () => paragraph.first().innerText()
+  expect(await shown()).toBe('甲\n乙\n丙')
+  expect(await card.locator('li', { hasText: '一' }).innerText()).toBe('一\n二')
+  await page.reload()
+  await expect.poll(shown).toBe('甲\n乙\n丙')
+  await shoot(page, '9-lines')
 })
 
 it('goes on after the Host was away, and shows the turns before the window when they are asked for', async () => {

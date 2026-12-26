@@ -985,6 +985,27 @@ it('lists a conversation in no project in every tree, one in a project under tha
   expect(await treeRows(tree)).toContain(freeRow)
 })
 
+it('leaves the input of a new conversation empty when the directory of an earlier one is picked', async () => {
+  const { page, sandbox } = await openCanvas()
+  const directory = join(sandbox.home, 'Project')
+  mkdirSync(directory)
+  await newChat(page)
+  const first = page.locator(cards)
+  await chooseFolder(page, directory)
+  await first.getByText('Project', { exact: true }).waitFor()
+  await page.locator(editor).click()
+  await page.keyboard.insertText('sent before')
+  // The draft is stored a moment after typing, and only a stored one can come back.
+  await page.waitForTimeout(2000)
+  await page.keyboard.press('Enter')
+  await first.locator('[data-conversation-scroll]').getByText('sent before').first().waitFor()
+  const { second } = await addSecondCard(page)
+  await chooseFolder(page, directory, second)
+  await second.getByText('Project', { exact: true }).waitFor()
+  await page.waitForTimeout(SWITCH_WOULD_SHOW_MS)
+  expect((await second.locator(editor).textContent())?.trim()).toBe('')
+})
+
 it('keeps the original card and draft when selecting a workspace with a non-ASCII path', async () => {
   const { page, sandbox } = await openCanvas()
   const directory = join(sandbox.home, '中文 目录')

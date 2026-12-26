@@ -71,17 +71,16 @@ it.skipIf(!isEnabled)('says what went wrong when the endpoint refuses the key, l
     said.push(`== FAIL ${failure}\n${text.slice(text.lastIndexOf(`FAIL ${failure}`))}`)
     expect(fake.seen.slice(before).some(request => request.script === failure)).toBe(true)
   }
-  const says = async (sentence: string) => {
-    expect(await scroll.locator('[role=status]', { hasText: 'This turn did not finish' }).last().innerText()).toContain(sentence)
-  }
+  const failures = scroll.locator('[data-turn-failure]')
+  const says = async (sentence: string) => { expect(await failures.last().innerText()).toContain(sentence) }
   const told = {
     429: 'Requests are being limited', 500: 'The model service had an error', timeout: 'The model did not answer in time',
     drop: 'The connection to the model service was lost', cut: 'The connection to the model service was lost',
   }
   for (const failure of ['429', '500', 'timeout', 'drop', 'cut'] as const) {
-    const before = await scroll.getByText('This turn did not finish').count()
+    const before = await failures.count()
     await tell(failure)
-    expect(await scroll.getByText('This turn did not finish').count()).toBe(before + 1)
+    expect(await failures.count()).toBe(before + 1)
     await says(told[failure])
   }
   // What came before the connection was lost stays.
@@ -95,7 +94,7 @@ it.skipIf(!isEnabled)('says what went wrong when the endpoint refuses the key, l
   // Last, as Claude Code takes a refused key as being signed out and asks nothing more of the endpoint after it.
   await tell('401')
   await says('The key of this model provider is wrong or has expired')
-  expect(await scroll.locator('[role=status]', { hasText: 'This turn did not finish' }).last().innerText()).not.toContain('/login')
+  expect(await failures.last().innerText()).not.toContain('/login')
   if (shots !== undefined) writeFileSync(join(shots, 'errors-said.txt'), said.join('\n\n'))
   expect(fake.seen.every(request => request.isKeyed)).toBe(true)
 })
@@ -133,7 +132,7 @@ it.skipIf(!isEnabled)('holds nothing back where nobody is signed in, and says so
   await newChat(page)
   const without = page.locator(cards)
   await start(without, 'Say hello')
-  await without.locator('[role=status]', { hasText: 'This turn did not finish' }).getByText('The account of this CLI was not accepted')
+  await without.locator('[data-turn-failure]').getByText('The account of this CLI was not accepted')
     .waitFor({ timeout: TURN_MS })
   expect(await without.innerText()).not.toContain('/login')
   await shoot('failed-turn')

@@ -28,4 +28,11 @@ test('a refused key asks for a sign-in only on the agent\'s own account', () => 
   const words = 'Not logged in · Please run /login'
   assert.equal(codeOf('authentication_failed', words), 'login-required')
   assert.equal(codeOf('authentication_failed', words, false), 'key-refused')
+  assert.equal(codeOf('authentication_failed', 'API Error: 401 Invalid key', false), 'key-refused')
+})
+
+test('a relay that holds an account back is not said to refuse the key', () => {
+  const words = 'API Error: 403 Account temporarily unavailable'
+  assert.equal(codeOf('authentication_failed', words, false), 'turn-failed')
+  assert.equal(codeOf('authentication_failed', words), 'login-required')
 })

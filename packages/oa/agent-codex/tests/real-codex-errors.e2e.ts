@@ -83,18 +83,16 @@ it.skipIf(!isEnabled)('says what went wrong when the endpoint limits, fails, sto
     drop: 'The connection to the model service was lost', cut: 'The connection to the model service was lost',
     401: 'The key of this model provider is wrong or has expired',
   }
+  const failures = scroll.locator('[data-turn-failure]')
   for (const failure of ['429', '500', 'timeout', 'drop', 'cut', '401'] as const) {
-    const before = await scroll.getByText('This turn failed').count()
+    const before = await failures.count()
     await tell(failure)
-    expect(await scroll.getByText('This turn failed').count()).toBe(before + 1)
-    const row = scroll.locator('[role=status]', { hasText: 'This turn failed' }).last()
-    expect(await row.innerText()).toContain(told[failure])
+    expect(await failures.count()).toBe(before + 1)
+    expect(await failures.last().innerText()).toContain(told[failure])
   }
   // The turn ran no tool, whatever the daemon made of the new connections.
   expect(await scroll.getByText('Called tools').count()).toBe(0)
-  await scroll.getByText('Show the original message').last().click()
-  await scroll.getByText('Incorrect API key provided').last().waitFor()
-  await shoot('401-opened')
+  await failures.last().getByText('Incorrect API key provided').waitFor()
   if (shots !== undefined) writeFileSync(join(shots, 'codex-errors-said.txt'), said.join('\n\n'))
   // After them the conversation goes on.
   await write('SAY again')

@@ -634,14 +634,14 @@ export type CommandAction = 'new-session' | 'resume' | 'rewind' | 'fork' | 'clos
 export type Command = {
     readonly name: string;
     readonly aliases: readonly string[];
-    readonly description: string;
-    readonly input?: {
-        readonly hint: string;
-    };
     readonly kind: 'command' | 'skill' | 'mcp-prompt';
     readonly pluginId?: PluginId;
 } & ({
     readonly runner: 'agent';
+    readonly description: string;
+    readonly input?: {
+        readonly hint: string;
+    };
 } | {
     readonly runner: 'app';
     readonly action: CommandAction;

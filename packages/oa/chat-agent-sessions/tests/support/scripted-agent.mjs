@@ -558,6 +558,14 @@ export class Conversation {
       this.put(`${id}-error`, { kind: 'error', code: 'turn-failed', message: 'The model has no quota left' })
       await delay(20)
     },
+    // A relay that holds the account back, as Claude Code tells it.
+    refused: async (id) => {
+      this.put(`${id}-error`, {
+        kind: 'error', code: 'turn-failed', message: 'API Error: 403 Account temporarily unavailable\n\ncode: authentication_failed',
+      })
+      await delay(20)
+    },
+    lines: id => this.write(`${id}-text`, 'agent_message_chunk', '甲\n乙\n**丙**\n\n- 一\n  二\n\n```\nx\ny\n```\n'),
     // Nobody is signed in to it.
     signin: async (id) => {
       this.put(`${id}-error`, { kind: 'error', code: 'login-required', message: 'Not logged in · Please run /login' })
@@ -593,19 +601,19 @@ const personas = [
 ]
 
 export const commands = [
-  { name: 'add-dir', aliases: [], description: 'Work in another directory too', input: { hint: '<path>' }, kind: 'command', runner: 'app', action: 'add-directory' },
-  { name: 'branch', aliases: ['fork'], description: 'Go on in a new conversation', kind: 'command', runner: 'app', action: 'fork' },
-  { name: 'clear', aliases: ['new'], description: 'Start a new conversation', kind: 'command', runner: 'app', action: 'new-session' },
+  { name: 'add-dir', aliases: [], kind: 'command', runner: 'app', action: 'add-directory' },
+  { name: 'branch', aliases: ['fork'], kind: 'command', runner: 'app', action: 'fork' },
+  { name: 'clear', aliases: ['new'], kind: 'command', runner: 'app', action: 'new-session' },
   { name: 'context', aliases: [], description: 'Show what fills the context', kind: 'command', runner: 'agent' },
-  { name: 'effort', aliases: [], description: 'Set how much the model thinks', input: { hint: '<level>' }, kind: 'command', runner: 'app', action: 'effort' },
-  { name: 'export', aliases: [], description: 'Nobody carries this out', kind: 'command', runner: 'app', action: 'export' },
-  { name: 'memory', aliases: [], description: 'Edit the instructions', kind: 'command', runner: 'app', action: 'memory' },
-  { name: 'model', aliases: [], description: 'Choose the model', input: { hint: '<model>' }, kind: 'command', runner: 'app', action: 'model' },
-  { name: 'plugins', aliases: [], description: 'Manage plugins', kind: 'command', runner: 'app', action: 'plugins' },
-  { name: 'plan', aliases: [], description: 'Plan first', input: { hint: '[what]' }, kind: 'command', runner: 'app', action: 'plan' },
-  { name: 'rename', aliases: [], description: 'Rename this conversation', input: { hint: '[name]' }, kind: 'command', runner: 'app', action: 'rename' },
-  { name: 'rewind', aliases: [], description: 'Go back to an earlier message', kind: 'command', runner: 'app', action: 'rewind' },
-  { name: 'tasks', aliases: [], description: 'Show what runs beside the conversation', kind: 'command', runner: 'app', action: 'tasks' },
+  { name: 'effort', aliases: [], kind: 'command', runner: 'app', action: 'effort' },
+  { name: 'export', aliases: [], kind: 'command', runner: 'app', action: 'export' },
+  { name: 'memory', aliases: [], kind: 'command', runner: 'app', action: 'memory' },
+  { name: 'model', aliases: [], kind: 'command', runner: 'app', action: 'model' },
+  { name: 'plugins', aliases: [], kind: 'command', runner: 'app', action: 'plugins' },
+  { name: 'plan', aliases: [], kind: 'command', runner: 'app', action: 'plan' },
+  { name: 'rename', aliases: [], kind: 'command', runner: 'app', action: 'rename' },
+  { name: 'rewind', aliases: [], kind: 'command', runner: 'app', action: 'rewind' },
+  { name: 'tasks', aliases: [], kind: 'command', runner: 'app', action: 'tasks' },
   { name: 'review', aliases: [], description: 'Review the changes', input: { hint: '[what]' }, kind: 'skill', runner: 'agent' },
 ]
 

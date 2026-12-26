@@ -720,8 +720,8 @@ test('commands come once the running agent answers, and one that cannot is only 
   await next(frames)
   assert.deepEqual(await next(frames).then(frame => frame.kind === 'state' && frame.state), {
     commands: [
-      { name: 'clear', aliases: ['new'], description: 'Archive this agent and start a fresh draft', kind: 'command', runner: 'app', action: 'new-session' },
-      { name: 'exit', aliases: ['quit', 'q'], description: 'Archive the current agent', kind: 'command', runner: 'app', action: 'close' },
+      { name: 'clear', aliases: ['new'], kind: 'command', runner: 'app', action: 'new-session' },
+      { name: 'exit', aliases: ['quit', 'q'], kind: 'command', runner: 'app', action: 'close' },
       { name: 'review', aliases: [], description: 'Review', input: { hint: '<pr>' }, kind: 'skill', runner: 'agent' },
     ],
   })

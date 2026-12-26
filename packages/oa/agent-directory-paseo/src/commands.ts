@@ -10,9 +10,10 @@ import type { PaseoLaunches } from './launches.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import { loadedProvider } from './loaded-provider.ts'
 
+/** Leaving a conversation is Paseo's own part of every agent, whatever the agent has under these names. */
 const conversationCommands: readonly Extract<Command, { runner: 'app' }>[] = [
-  { name: 'exit', aliases: ['quit', 'q'], description: 'Archive the current agent', kind: 'command', runner: 'app', action: 'close' },
-  { name: 'clear', aliases: ['new'], description: 'Archive this agent and start a fresh draft', kind: 'command', runner: 'app', action: 'new-session' },
+  { name: 'exit', aliases: ['quit', 'q'], kind: 'command', runner: 'app', action: 'close' },
+  { name: 'clear', aliases: ['new'], kind: 'command', runner: 'app', action: 'new-session' },
 ]
 
 /** What the provider must be able to do for an action. Every Session can be renamed, and the interface has the others to itself. */
