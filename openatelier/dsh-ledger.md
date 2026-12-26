@@ -1281,6 +1281,7 @@
 | 1227-esc-D1 | `packages/client/ui-conversation/README.zh.md` | 说明等批准、等回答时 Esc 也停，以及哪里不停 |
 | 1227-esc-D1 | `packages/client/ui-conversation/README.i18n.yaml` | 同步停止键说明的翻译记录 |
 | 1227-esc-D1 | `packages/client/ui-conversation/tests/stop-shortcut.client.spec.ts` | 等批准、等回答都停，提问卡的按钮上停、输入框里不停 |
+| 1227-question-styles-D1 | `packages/client/ui-user-questions/tests/question-composer-styles.client.spec.ts` | 选项说明的字号、行高早已跟着界面字号走（1224-appearance-D3），断言改成现在的写法 |
 | 0315-D702 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 停止按钮提示里的键位改成 Esc |
 | 0315-D702 | `packages/client/shortcuts/src/index.ts` | Host 入口不再带配置：唯一的 stopSequenceMs 跟着连按两下删掉 |
 | 0315-D702 | `packages/client/shortcuts/src/client/index.ts` | 去掉 stopSequenceMs 和发给固定输入的 reset |
