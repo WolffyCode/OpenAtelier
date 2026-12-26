@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vitest'
 import type { PaseoAgent } from '@openatelier/agent-directory-paseo'
+import { usable } from '../../agent-directory-paseo/src/catalog.ts'
+import { commandList } from '../../agent-directory-paseo/src/commands.ts'
 import { configuration } from '../../agent-directory-paseo/tests/configured.ts'
 import { apply, inject, name } from '../src/index.ts'
 import type { SupplierConfig } from '../src/suppliers.ts'
@@ -24,7 +26,13 @@ test('Codex is registered for as long as the module lives', () => {
   assert.deepEqual([agent?.id, agent?.provider, agent?.modes.map(({ id, level }) => [id, level]), agent?.switchCategories], ['codex', 'codex', [
     ['auto', 'ask-beyond-workspace'], ['auto-review', 'reviewed'], ['full-access', 'never-ask'],
   ], { plan_mode: 'planning' }])
-  assert.ok(agent?.commands.some(command => command.action === 'plan' && command.name === 'plan'))
+  assert.ok(agent)
+  const own = ['clear', 'exit', 'fork', 'plan']
+  const others = ['diff', 'export', 'model', 'permissions', 'ps', 'rename', 'resume', 'skills']
+  const reported = [...own, 'new', 'quit', 'q', ...others].map(name => ({ name, description: name, argumentHint: '' }))
+  assert.deepEqual(commandList(agent, [], usable(agent)).map(command => command.name), own)
+  const listed = commandList(agent, reported, usable(agent))
+  assert.deepEqual(listed.filter(command => command.runner === 'agent').map(command => command.name), others)
   const transports = agent?.mcpTransports
   assert.deepEqual([agent?.opensMentionsInLastTextOnly, transports], [false, { stdio: true, http: true }])
   assert.deepEqual(agent?.pluginParts.filter(({ support }) => support !== 'unsupported'), [{ part: 'mcp-servers', support: 'converted' }])

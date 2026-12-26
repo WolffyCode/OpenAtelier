@@ -26,6 +26,8 @@ kind: "package-reference"
 
 每个供应商还可以写：每个模型新会话默认的强度（`defaultStrength`）、代替 Anthropic 各系列的模型（`aliases`：`opus`、`sonnet`、`haiku`、`fable`、`subagent`）、在它上面不许 Claude Code 用的工具（`disallowedTools`）、进程启动时带的变量（`environment`，每个写 `value` 或凭据名 `credential`），以及写成设置文件原文的其他设置（`settings`），里面不能有密钥。这些设置用 `--settings` 交给 Claude Code，盖过用户自己的文件；其中的 `permissions.defaultMode` 会去掉，因为权限模式由对话定。`official` 也能写这两项。`keyVariable` 指定地址的密钥放进哪个变量。`defaultSupplier` 指定每个新对话从哪个供应商开始，写 `official` 就是用户自己的账号。不管上次选了什么，也不管这个供应商有没有问题，都从它开始，有问题就显示出来。供应商写 `enabled: false` 就不再给新对话选，已经用它的对话照常。`official` 对用户自己的账号说同样的事：写了 `enabled: true` 才给选，还可以写明给选哪些模型。填地址的供应商，没写 `aliases` 的系列也会得到表里的一个模型：有这个系列的就用它，没有就用 `fallbackModel`，再没有就用第一个。模型的 `contextWindow` 在进程启动时作为 `CLAUDE_CODE_MAX_CONTEXT_TOKENS` 交给 Claude Code，Anthropic 自己的模型除外。这个 CLI 在哪、它的每个会话带什么，写在 `place`：命令的路径（`command`，没写就按搜索路径找）、`environment` 里的变量（代理也在这里，写法和供应商的一样），还有它要用的另一个配置文件夹（`directory`）。这些改了不用重新加载就生效，由 [`@openatelier/settings-models`](../settings-models/README.zh.md) 编辑。去掉模块后，已有的 Claude Code 会话仍列在那里，并写明为什么用不了。
 
+除通用的退出和清空命令外，OpenAtelier 处理 `/add-dir`、`/branch`（也叫 `/fork`）和 `/plan`。其余命令来自 Claude Code 和本次对话选用的插件。同名时只列一次，保留 Claude Code 的说明。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 

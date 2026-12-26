@@ -8,7 +8,6 @@ import { usable } from '../../agent-directory-paseo/src/catalog.ts'
 import { commandList } from '../../agent-directory-paseo/src/commands.ts'
 import { standing } from '../../agent-directory-paseo/tests/configured.ts'
 import { claudeCode } from '../src/agent.ts'
-import { appCommands } from '../src/commands.ts'
 
 const claude = claudeCode({
   settings: '/none/settings.json', sessions: '/none', projects: '/none', agents: '/none/agents',
@@ -210,9 +209,18 @@ test('suggested rules and mode changes never become approval actions', () => {
   assert.deepEqual(decisions(proposed), once)
   assert.deepEqual(nativeResponse(claude, proposed, modes, allow).response, { behavior: 'allow', selectedActionId: 'accept' })
 })
-test('every command OpenAtelier carries out itself is listed, and none of them is sent as text', () => {
-  const reported = appCommands.map(({ name }) => ({ name, description: 'its own', argumentHint: '' }))
-  const listed = commandList(claude, [...reported, { name: 'context', description: 'Usage', argumentHint: '' }], usable(claude))
-  const names = (runner: string) => listed.filter(command => command.runner === runner).map(({ name }) => name)
-  assert.deepEqual([names('app'), names('agent')], [['clear', 'exit', ...appCommands.map(({ name }) => name)].toSorted((a, b) => a.localeCompare(b)), ['context']])
+
+test('only conversation actions reserve their names and aliases when Claude reports commands', () => {
+  const own = ['add-dir', 'branch', 'clear', 'exit', 'plan']
+  const others = [
+    'agents', 'allowed-tools', 'bashes', 'checkpoint', 'color', 'continue', 'diff', 'effort', 'export', 'fast', 'focus',
+    'marketplace', 'memory', 'model', 'name', 'permissions', 'plugin', 'plugins', 'rename', 'resume', 'rewind', 'skills',
+    'tasks', 'undo', 'workflow-launch-exec',
+  ]
+  const reported = [...own, 'fork', 'new', 'quit', 'q', ...others].map(name => ({ name, description: name, argumentHint: '' }))
+  const offered = usable(claude)
+  assert.deepEqual(commandList(claude, [], offered).map(command => command.name), own)
+  const listed = commandList(claude, reported, offered)
+  assert.deepEqual(listed.filter(command => command.runner === 'app').map(command => command.name), own)
+  assert.deepEqual(listed.filter(command => command.runner === 'agent').map(command => command.name), others)
 })

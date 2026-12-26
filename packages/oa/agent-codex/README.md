@@ -83,7 +83,7 @@ Prompts and cache keys stay unchanged.
 - A Session on a connection uses that connection's Codex home, not `~/.codex`: the user's own MCP servers, instructions, skills and trusted projects do not apply there.
 - A secret answer is written as it is into the daemon's history and into Codex's own session files. The conversation shows it masked.
 - The daemon looks for the `codex` command also for a connection with a command of its own. Without it, no connection can be used.
-- `/review`, `/init` and the other commands of Codex's terminal without an action here are not offered: the daemon has no way to run them.
+- Besides the shared exit and clear commands, OpenAtelier handles `/fork` and `/plan`. It lists other commands only when the daemon reports them and sends the whole line to Codex.
 - Hooks of a project only run where the user trusted each one in Codex's own configuration.
 - Codex 0.177.4 asks questions in its default mode only behind the `default_mode_request_user_input` feature. Otherwise it asks in plan mode.
 
