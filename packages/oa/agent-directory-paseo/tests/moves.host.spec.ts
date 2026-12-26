@@ -61,7 +61,7 @@ const onRelay: Destination = { ...onCodex, supplierId: supplier('relay'), modelI
 const onKeyless: Destination = { ...onRelay, supplierId: supplier('keyless') }
 
 /** Both commands, their models and one daemon, which outlives a Host as in the application. */
-async function machine() {
+async function machine(cloud = '', version = '0.177.4') {
   const { root, paths } = workspace()
   const [work, own, log] = ['claude-work', 'claude-own', 'log'].map(name => join(root, name)) as [string, string, string]
   for (const path of [work, own]) mkdirSync(path)
@@ -92,8 +92,8 @@ async function machine() {
         PATH: `${paths.bin}:/usr/bin:/bin`, LANG: 'en_US.UTF-8', TMPDIR: paths.home,
       },
       providers: {
-        claude: { env: { CLAUDE_CONFIG_DIR: own, STAND_IN_LOG: log } },
-        codex: { env: { CODEX_HOME: paths.codex, STAND_IN_LOG: log } },
+        claude: { env: { CLAUDE_CONFIG_DIR: own, STAND_IN_LOG: log, ...cloud ? { [cloud]: '1' } : {} } },
+        codex: { env: { CODEX_HOME: paths.codex, STAND_IN_LOG: log, STAND_IN_VERSION: version } },
       },
     })
     const store = await IndexStore.open(paths.index, hostId)
@@ -109,9 +109,9 @@ async function machine() {
     const launched = {
       id: 'work', label: 'Work', launch: { command: join(paths.bin, 'claude'), configDirectory: work }, models: [{ id: 'work-model', label: 'Work model' }],
     }
-    const claude = claudeCode(claudeFiles(own), standing(claudeConnections(() => [launched], keys)), own)
+    const claude = claudeCode(claudeFiles(own), standing(claudeConnections(() => [launched], keys)))
     const codexAgent = codex(
-      codexConfigFile(paths.codex), standing(codexConnections(() => [relay, { ...relay, id: 'keyless', credential: 'NONE' }], () => paths.homes, keys)), paths.codex,
+      codexConfigFile(paths.codex), standing(codexConnections(() => [relay, { ...relay, id: 'keyless', credential: 'NONE' }], () => paths.homes, keys)),
     )
     const agents = [{ id: claudeCodeId, label: 'Claude' }, { id: codexId, label: 'Codex' }]
     const host = new DirectoryHost(store, new Roster(agents), 60_000, report, extensions)
@@ -288,5 +288,34 @@ test.concurrent('a move that does not come about leaves the conversation where i
   } finally {
     await run.stop()
     await close()
+  }
+})
+
+test('the installed daemon chooses permission from the Claude environment and the Codex version', { timeout: 180_000 }, async () => {
+  for (const [cloud, version, expectedClaude, expectedCodex] of [
+    ['', '0.115.0', 'auto', 'auto-review'],
+    ['CLAUDE_CODE_USE_BEDROCK', '0.114.0', 'default', 'auto'],
+    ['CLAUDE_CODE_USE_VERTEX', 'broken', 'default', 'auto'],
+  ] as const) {
+    const { start, close, paths, noted } = await machine(cloud, version)
+    const run = await start()
+    try {
+      for (const [target, expected] of [[onClaude, expectedClaude], [onCodex, expectedCodex]] as const) {
+        const { supplierId, agentId, modelId } = target
+        const ref = await run.host.create({
+          operationId: operation(agentId), hostId, agentId, cwd: paths.work, supplierId, modelId,
+        }, signal)
+        const chat = windowOn(run.host, ref)
+        assert.equal((await chat.entry()).modeId, expected)
+        await chat.answered('hello', 'ok')
+        const last = noted('message').at(-1)!
+        if (agentId === codexId) assert.equal(last.sandbox, 'workspaceWrite')
+        else assert.equal(last.mode, expected)
+      }
+      assert.deepEqual(noted('stray'), [])
+    } finally {
+      await run.stop()
+      await close()
+    }
   }
 })

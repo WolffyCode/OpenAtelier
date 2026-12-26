@@ -10,7 +10,7 @@
  * to the server's address, and `shell_environment_policy` decides which of them a command gets, its rules taking the
  * place of the user's (`exclude` did).
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 import type { KeyRisk } from '@openatelier/agent-contracts/public'
@@ -46,32 +46,6 @@ function projectLayers(directory: string, markers: readonly string[]): string[] 
       return [directory]
     }
   }
-}
-
-/** @param userConfig Codex's own configuration file.
- * @returns The names it says mark a project root.
- */
-function rootMarkersOf(userConfig: string): readonly string[] {
-  let configured: unknown
-  try {
-    configured = fieldsOf(parse(readFileSync(userConfig, 'utf8'))).project_root_markers
-  } catch {
-    // The user's own file is no file of the directory: Codex itself starts on none it cannot read, and without one
-    // the default markers hold.
-    return defaultRootMarkers
-  }
-  return Array.isArray(configured) ? configured.filter(marker => typeof marker === 'string') : defaultRootMarkers
-}
-
-/** The directories whose `.codex` a Session's Codex reads, whichever home it has: a connection's keeps to the default
- * root markers, the user's own may name others.
- * @param directory Real path of the Session's directory.
- * @param userConfig Codex's own configuration file.
- * @returns Those that have one.
- */
-export function settingsLayers(directory: string, userConfig: string): string[] {
-  const layers = new Set([...projectLayers(directory, rootMarkersOf(userConfig)), ...projectLayers(directory, defaultRootMarkers)])
-  return [...layers].filter(layer => existsSync(join(layer, settingsFolder)))
 }
 
 /** @param settings A project's `config.toml`.

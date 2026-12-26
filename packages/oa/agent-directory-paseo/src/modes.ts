@@ -26,12 +26,9 @@ export function modeEntries(agent: PaseoAgent, listed: readonly DaemonMode[]): M
   })
 }
 
-/** @param agent The agent asked for.
- * @returns The mode a new Session starts in unless the user chooses another: the one that asks for nothing, or the most
- * cautious for an agent without one.
- */
-export function defaultModeId(agent: PaseoAgent): string {
-  return agent.modes.find(({ level }) => level === 'never-ask')?.id ?? mostCautiousModeId(agent)
+/** @returns The target provider's advertised default or its first selectable mode. */
+export function defaultModeId(modes: readonly ModeEntry[], preferred: string | null | undefined): string | undefined {
+  return modes.find(mode => mode.id === preferred)?.id ?? modes[0]?.id
 }
 
 /** @param agent The agent asked for.
@@ -54,10 +51,6 @@ export function isStricter(agent: PaseoAgent, modeId: string, otherId: string | 
   return placeOf(modeId) < placeOf(otherId)
 }
 
-/** @returns The selected mode for the first launch. */
-export function creationMode(_: PaseoAgent, modeId: string): { readonly modeId: string; readonly metadata: Record<string, JsonValue> } {
-  return { modeId, metadata: {} }
-}
 
 /** @param modeId Mode a Session is to be set to before it is offered.
  * @returns The metadata that says so.

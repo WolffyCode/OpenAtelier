@@ -18,7 +18,7 @@ const { signal } = new AbortController()
 const careful: PaseoAgent = {
   ...scripted, importsSessions: true,
   modes: [
-    { id: 'careful', level: 'ask-always', practice: 'asks-to-leave-read-only', createdIn: 'fast' },
+    { id: 'careful', level: 'ask-always', practice: 'asks-to-leave-read-only' },
     { id: 'fast', level: 'ask-beyond-workspace', practice: 'works-in-sandbox' },
     { id: 'judged', level: 'reviewed', practice: 'model-reviews' },
     { id: 'root', level: 'never-ask', practice: 'unrestricted' },
@@ -51,33 +51,37 @@ test('listed modes retain their order without synthesizing the absent mode', () 
   assert.deepEqual(modeEntries(careful, []), [])
 })
 
-test('a new Session starts in the mode that asks for nothing unless the user chose one, and in the most cautious without such a mode', async () => {
-  const { create, calls } = setup()
-  assert.equal((await create()).modeId, 'root')
-  assert.deepEqual([calls.createAgent.mock.calls[0]![0].modeId, calls.setAgentMode.mock.calls], ['root', []])
-  const [first, ...others] = careful.modes
-  assert.equal(defaultModeId({ ...careful, modes: [first, ...others.filter(({ id }) => id !== 'root')] }), 'careful')
+test('a new Session follows the provider default even with full access listed first', async () => {
+  const { create, calls, state } = setup()
+  state.entries = [providerSnapshot({ modes: listed, defaultModeId: 'judged' })]
+  assert.equal((await create()).modeId, 'judged')
+  assert.deepEqual([calls.createAgent.mock.calls[0]![0].modeId, calls.setAgentMode.mock.calls], ['judged', []])
+  const modes = modeEntries(careful, listed)
+  assert.equal(defaultModeId(modes, 'missing'), 'root')
+  assert.equal(defaultModeId([], 'root'), undefined)
 })
 
-test('a missing mode is rejected before any launch, even when its former startup mode exists', async () => {
+test('a missing mode is rejected before any launch', async () => {
   const { create, calls } = setup()
   await assert.rejects(create({ modeId: 'careful' }), failsWith('invalid'))
   assert.equal(calls.createAgent.mock.calls.length, 0)
   assert.equal(calls.setAgentMode.mock.calls.length, 0)
 })
+
 test('a mode the daemon takes for a new Session is not set twice', async () => {
   const { create, calls } = setup()
   assert.equal((await create({ modeId: 'judged' })).modeId, 'judged')
   assert.deepEqual([calls.createAgent.mock.calls[0]![0].modeId, calls.setAgentMode.mock.calls], ['judged', []])
 })
 
-test('a listed mode goes to creation unchanged even when a different startup mode was configured', async () => {
+test('a listed mode goes to creation unchanged', async () => {
   const { create, calls, state } = setup()
   state.entries = [providerSnapshot({ modes: [...listed, { id: 'careful', label: 'Careful' }] })]
   await create({ modeId: 'careful' })
   assert.equal(calls.createAgent.mock.calls[0]![0].modeId, 'careful')
   assert.equal(calls.setAgentMode.mock.calls.length, 0)
 })
+
 test('one left over is set to its mode once, also when its reader leaves meanwhile', async () => {
   const { calls, state, provider } = setup()
   state.agents = [agentSnapshot({ currentModeId: 'fast', metadata: { 'oa.sessionId': 'oa-1', 'oa.startingMode': 'careful' } })]

@@ -22,7 +22,7 @@ test('Codex is registered for as long as the module lives', () => {
   const dispose = effects[0]!()
   const [agent] = registered
   assert.deepEqual([agent?.id, agent?.provider, agent?.modes.map(({ id, level }) => [id, level]), agent?.switchCategories], ['codex', 'codex', [
-    ['read-only', 'ask-always'], ['auto', 'ask-beyond-workspace'], ['auto-review', 'reviewed'], ['full-access', 'never-ask'],
+    ['auto', 'ask-beyond-workspace'], ['auto-review', 'reviewed'], ['full-access', 'never-ask'],
   ], { plan_mode: 'planning' }])
   assert.ok(agent?.commands.some(command => command.action === 'plan' && command.name === 'plan'))
   const transports = agent?.mcpTransports

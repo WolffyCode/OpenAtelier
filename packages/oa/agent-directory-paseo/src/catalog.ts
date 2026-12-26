@@ -105,7 +105,7 @@ export function agentEntry(
   }
   const availability = states[snapshot.status]
   const modes = modeEntries(agent, snapshot.modes ?? [])
-  const defaultMode = modes.find(mode => mode.id === defaultModeId(agent))
+  const modeId = defaultModeId(modes, snapshot.defaultModeId)
   const suppliers = supplierEntries(agent, snapshot, check.suppliers)
   // Creation needs a model to offer. Sending to an existing Session does not.
   const offered = usable(agent, suppliers.length > 0)
@@ -117,7 +117,7 @@ export function agentEntry(
     modes,
     defaults: {
       ...startingSupplier(agent, suppliers),
-      ...(defaultMode ? { modeId: defaultMode.id } : {}),
+      ...modeId === undefined ? {} : { modeId },
     },
     ...(check.personas.length > 0 ? { personas: check.personas } : {}),
     ...(check.settingsProblems.length > 0 ? { settingsProblems: check.settingsProblems } : {}),
