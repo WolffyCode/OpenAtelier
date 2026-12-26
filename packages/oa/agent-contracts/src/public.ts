@@ -636,7 +636,6 @@ export interface Question {
   readonly allowText: boolean
   /** The text is hidden while typed and never shown again. */
   readonly secret: boolean
-  readonly required: boolean
 }
 
 /**
@@ -703,9 +702,10 @@ export type Answer =
   | { kind: 'permission'; optionId: string }
   | {
     kind: 'question'
+    /** Of the questions answered; one the user skipped has none. */
     answers: readonly { questionId: string; choiceIds: readonly string[]; text?: string }[]
   }
-  /** The user leaves a question unanswered. The agent is told so and the turn goes on. */
+  /** The user leaves every question unanswered. The agent is told so and the turn goes on. */
   | { kind: 'dismiss' }
 
 /** A confirmed reply has no secondary operation. */

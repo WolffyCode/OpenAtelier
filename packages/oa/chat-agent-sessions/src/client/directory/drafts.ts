@@ -219,11 +219,23 @@ export class AgentDrafts implements DraftSpeaker {
     const { hostId: _host, cwd, ...made } = asked
     const session = this.sessions.adopt(created, made, cwd)
     // Sent before its tab is there, which so opens on the message.
-    await this.send(session, message, async () => { await this.show?.(draft, session) })
+    await this.send(session, message, async () => {
+      this.emptyComposer(draft)
+      await this.show?.(draft, session)
+    })
     this.choose(draft, undefined)
     this.origins.set(draft, undefined)
     this.forget(draft)
     return { kind: 'success' }
+  }
+
+  /**
+   * The words have a composer of their own in the Session by now. A draft is stored only while a tab shows it, so it is
+   * emptied before the tab leaves: DSH takes the same blank conversation for the next new one, with what it stored.
+   */
+  private emptyComposer(draft: SessionId): void {
+    const binding = this.ctx.sessions.binding(draft)
+    if (binding !== undefined) this.ctx.conversation.input.for(binding.ctx).setDraft('')
   }
 
   /** What the chosen agent takes along; one that cannot starts afresh, which the interface says beforehand. */

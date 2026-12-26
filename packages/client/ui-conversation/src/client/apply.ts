@@ -408,20 +408,20 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
           const draft = from.draftSnapshot
           const attachmentIds = from.snapshot.attachmentIds
           const next = inputHub.shell(nextId)
-          const conversation = concreteConversation(ctx)
-          // The blank Session of the Workspace may hold an older draft; what the user sees now takes its place, also when empty.
-          for (const id of next.snapshot.attachmentIds) {
-            if (next.removeAttachment(id)) conversation.releaseDraftAttachment(id)
+          if (attachmentIds.length === 0 || next.addAttachments(attachmentIds)) {
+            const conversation = concreteConversation(ctx)
+            conversation.rebindDraftFiles(nextId, attachmentIds, conversation.stagesImages(nextId))
+            if (draft.text !== '') {
+              const selected = from.caretSpan()
+              next.setDraft(draft)
+              // A command arrives as its spelling and becomes a chip later, so the offsets of the two drafts differ until then.
+              if (draft.command === undefined) next.selectSpan(selected)
+              from.setDraft('')
+            }
+            if (attachmentIds.length > 0) {
+              for (const id of attachmentIds) from.removeAttachment(id)
+            }
           }
-          // A target that is sending refuses, and the draft stays where it is.
-          if (!next.addAttachments(attachmentIds)) return
-          conversation.rebindDraftFiles(nextId, attachmentIds, conversation.stagesImages(nextId))
-          const selected = from.caretSpan()
-          next.setDraft(draft)
-          // A command arrives as its spelling and becomes a chip later, so the offsets of the two drafts differ until then.
-          if (draft.command === undefined) next.selectSpan(selected)
-          from.setDraft('')
-          for (const id of attachmentIds) from.removeAttachment(id)
         }
       },
     }),

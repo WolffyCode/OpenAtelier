@@ -227,8 +227,8 @@ test('tool details carry what the user approves, and say what is not known', () 
 
 const choices = (...labels: string[]) => labels.map((label, index) => ({ id: String(index), label, description: '' }))
 const asked: Question[] = [
-  { id: 'Which colour?', text: 'Which colour?', choices: choices('Red', 'Blue'), multiple: false, allowText: true, secret: false, required: true },
-  { id: 'Which sizes?', text: 'Which sizes?', choices: choices('S', 'M'), multiple: true, allowText: true, secret: false, required: true },
+  { id: 'Which colour?', text: 'Which colour?', choices: choices('Red', 'Blue'), multiple: false, allowText: true, secret: false },
+  { id: 'Which sizes?', text: 'Which sizes?', choices: choices('S', 'M'), multiple: true, allowText: true, secret: false },
 ]
 
 test('answers reach the agent by question, as the labels chosen in the order asked and then the text', () => {
@@ -240,8 +240,9 @@ test('answers reach the agent by question, as the labels chosen in the order ask
   assert.deepEqual(nativeResponse(scripted, question(asked), modes, answer).response, {
     behavior: 'allow', updatedInput: { picked: [['Which colour?', 'Green'], ['Which sizes?', 'M', 'S', 'XL']] },
   })
-  const optional = [{ ...asked[0]!, required: false }]
-  assert.deepEqual(nativeResponse(scripted, question(optional), modes, { kind: 'question', answers: [] }).response, { behavior: 'allow', updatedInput: { picked: [['Which colour?']] } })
+  // One the user skipped is left out.
+  const one: Answer = { kind: 'question', answers: [{ questionId: 'Which sizes?', choiceIds: ['0'] }] }
+  assert.deepEqual(nativeResponse(scripted, question(asked), modes, one).response, { behavior: 'allow', updatedInput: { picked: [['Which sizes?', 'S']] } })
 })
 
 test('an answer that does not fit the questions is refused before it reaches the daemon', () => {
@@ -253,7 +254,7 @@ test('an answer that does not fit the questions is refused before it reaches the
     answers({ questionId: 'Which colour?', choiceIds: ['7'] }, sizes),
     answers({ questionId: 'Which colour?', choiceIds: ['0'] }, { questionId: 'Which sizes?', choiceIds: ['0', '0'] }),
     answers({ questionId: 'Which colour?', choiceIds: [], text: '  ' }, sizes),
-    answers(sizes),
+    answers(),
     answers({ questionId: 'Which colour?', choiceIds: ['0'] }, sizes, { questionId: 'Which colour?', choiceIds: ['1'] }),
     answers({ questionId: 'Other?', choiceIds: [] }, sizes),
     allow,

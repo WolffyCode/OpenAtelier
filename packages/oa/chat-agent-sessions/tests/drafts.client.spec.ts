@@ -19,18 +19,20 @@ const choice = { agentId: brandString<AgentId>('agent'), modelId: 'small' }
 function setup(suppliers: AgentEntry['suppliers'] = []) {
   const senders = new Map<SessionId, ComposerSender>()
   const input = { setDraft: vi.fn(), submit: vi.fn() }
+  const composer = { setDraft: vi.fn() }
+  const draftScope = {}
   const takeAttachments = vi.fn(() => true)
   const echo = { requestId: 'echo' as never, show: vi.fn(), abandon: vi.fn() }
   const beginSubmission = vi.fn((_message: BeginSubmissionInput) => echo)
   const { ctx, conversation, catalog, index } = scopeWith({
     sessions: {
       list: { getSnapshot: () => ({ byId: { [draft]: { cwd: '/work' } } }) },
-      binding: () => ({ session: { beginSubmission } }),
+      binding: () => ({ ctx: draftScope, session: { beginSubmission } }),
       using: (_id: SessionId, _options: unknown, use: (reference: unknown) => unknown) => Promise.resolve(use({ binding: { ctx: {} } })),
     },
     conversation: {
       senders: { set: (id: SessionId, sender?: ComposerSender) => { if (sender) senders.set(id, sender); else senders.delete(id) } },
-      input: { for: () => input }, takeAttachments,
+      input: { for: (scope: unknown) => scope === draftScope ? composer : input }, takeAttachments,
     },
   })
   const sessions = new AgentSessions(ctx, hostId, () => {}, translate, () => ({
@@ -42,7 +44,7 @@ function setup(suppliers: AgentEntry['suppliers'] = []) {
     if (sender === undefined) throw new Error('The draft is not the agent\'s')
     return sender({ text: 'hello', attachments: [], mode: 'queue', signal: new AbortController().signal, ...changes })
   }
-  return { ctx, drafts, sessions, conversation, catalog, index, echo, beginSubmission, senders, input, takeAttachments, send }
+  return { ctx, drafts, sessions, conversation, catalog, index, echo, beginSubmission, senders, input, composer, takeAttachments, send }
 }
 
 beforeEach(() => { localStorage.clear() })
@@ -73,6 +75,25 @@ it('makes the Session with the first message, shows it in place of the draft and
   expect(input.submit).toHaveBeenCalledWith('queue')
   expect(drafts.choices.getSnapshot().size).toBe(0)
   expect(senders.has(draft)).toBe(false)
+})
+
+it('empties the composer the message was written in before the tab leaves it, which stores its draft only while it shows', async () => {
+  const { drafts, conversation, composer, input, send } = setup()
+  const show = vi.fn(() => { expect(composer.setDraft).toHaveBeenCalledTimes(show.mock.calls.length); return Promise.resolve() })
+  drafts.showStarted(show)
+  drafts.choose(draft, choice)
+  conversation.create.mockReturnValueOnce(refused('oa/offline'))
+  expect(await send()).toMatchObject({ kind: 'error' })
+  expect(composer.setDraft).not.toHaveBeenCalled()
+  conversation.create.mockReturnValueOnce(succeeded(ref))
+  expect(await send()).toEqual({ kind: 'success' })
+  expect(composer.setDraft).toHaveBeenCalledExactlyOnceWith('')
+  expect(input.submit.mock.invocationCallOrder[0]).toBeLessThan(composer.setDraft.mock.invocationCallOrder[0] ?? 0)
+  // A command that starts the conversation leaves nothing behind either.
+  drafts.choose(draft, choice)
+  conversation.create.mockReturnValueOnce(succeeded(ref))
+  await drafts.say(draft, '/init')
+  expect(composer.setDraft).toHaveBeenCalledTimes(2)
 })
 
 it('shows the message as it leaves, and takes it out again only once the Session shows it or the start failed', async () => {

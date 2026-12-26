@@ -429,7 +429,7 @@ export class Conversation {
     key: async (id) => {
       const answer = await this.ask({
         kind: 'question', requestId: `${id}-request`,
-        questions: [{ id: 'key', header: 'linear', text: 'The key for Linear', multiple: false, allowText: true, secret: true, required: true, choices: [] }],
+        questions: [{ id: 'key', header: 'linear', text: 'The key for Linear', multiple: false, allowText: true, secret: true, choices: [] }],
       })
       await this.write(`${id}-after`, 'agent_message_chunk', `The key has ${String(answer.answers[0].text.length)} characters.`)
     },
@@ -438,7 +438,7 @@ export class Conversation {
       const ask = async (name, text) => {
         const answer = await this.ask({
           kind: 'question', requestId: `${id}-${name}`,
-          questions: [{ id: name, header: name, text, multiple: false, allowText: true, secret: false, required: true, choices: [] }],
+          questions: [{ id: name, header: name, text, multiple: false, allowText: true, secret: false, choices: [] }],
         })
         return answer.answers[0].text
       }
@@ -452,7 +452,7 @@ export class Conversation {
       const answer = await this.ask({
         kind: 'question', requestId: `${id}-request`, toolCallId: call.toolCallId,
         questions: [{
-          id: 'color', header: 'Color', text: 'Pick a color', multiple: false, allowText: true, secret: false, required: true,
+          id: 'color', header: 'Color', text: 'Pick a color', multiple: false, allowText: true, secret: false,
           choices: [{ id: 'b', label: 'Blue', description: '' }, { id: 'g', label: 'Green', description: 'Like grass' }],
         }],
       })

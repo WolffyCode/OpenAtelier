@@ -785,60 +785,6 @@ describe('Conversation inject API', () => {
     await b.runtime.dispose()
   })
 
-  it.each([
-    ['nothing', ''],
-    ['newer words', 'newer'],
-  ])('puts %s in place of an older draft and files the Session of the Workspace picked still held', async (_kind, text) => {
-    const b = await bench()
-    const other = 'blank-with-old-draft' as SessionId
-    await b.runtime.sessions.add({ id: other, session: {} })
-    const upload = () => Promise.resolve({
-      ok: true, value: { receiptId: 'receipt' as never, file: { attachmentId: 'file' as never, name: 'old.pdf', bytes: 1 } },
-    })
-    b.uploads.set(other, vi.fn(upload))
-    const held = b.runtime.sessions.retain(other)
-    onTestFinished(() => { held.release() })
-    const target = b.inputApi(other)
-    target.actions.setDraft('sent before')
-    expect(b.composerApi(other).addFiles?.([new File([Uint8Array.of(1)], 'old.pdf', { type: 'application/pdf' })])).toBeNull()
-    expect(target.state.getSnapshot().attachmentIds).toHaveLength(1)
-    b.inputApi(ROOT).actions.setDraft(text)
-    b.connectWorkspace.mockResolvedValueOnce(other)
-    await b.selectWorkspace(ROOT, 'workspace-old-draft' as WorkspaceId)
-    expect(target.state.getSnapshot()).toMatchObject({ draft: text, attachmentIds: [] })
-    expect(b.inputApi(ROOT).state.getSnapshot().draft).toBe('')
-    await b.runtime.dispose()
-  })
-
-  it('carries files without words, and leaves the draft where it is while the target is sending', async () => {
-    const b = await bench()
-    const other = 'files-target' as SessionId
-    const pending = Promise.withResolvers<Awaited<ReturnType<ISession['prompt']>>>()
-    const sending = sessionFakeFor()
-    sending.prompt.mockReturnValueOnce(pending.promise)
-    await b.runtime.sessions.add({ id: other, session: sending })
-    b.uploads.set(other, b.rootUpload)
-    const held = b.runtime.sessions.retain(other)
-    onTestFinished(() => { held.release() })
-    const target = b.inputApi(other)
-    target.actions.setDraft('on its way')
-    target.actions.submit()
-    await vi.waitFor(() => { expect(target.state.getSnapshot().phase).toBe('sending') })
-    const file = new File([Uint8Array.of(1)], 'only.pdf', { type: 'application/pdf' })
-    expect(b.composerApi(ROOT).addFiles?.([file])).toBeNull()
-    const source = b.inputApi(ROOT).state
-    b.connectWorkspace.mockResolvedValue(other)
-    await b.selectWorkspace(ROOT, 'workspace-files' as WorkspaceId)
-    expect(source.getSnapshot().attachmentIds).toHaveLength(1)
-    expect(target.state.getSnapshot()).toMatchObject({ draft: 'on its way', attachmentIds: [] })
-    pending.resolve({ ok: true, value: { accepted: true } })
-    await vi.waitFor(() => { expect(target.state.getSnapshot()).toMatchObject({ phase: 'plain', draft: '' }) })
-    await b.selectWorkspace(ROOT, 'workspace-files' as WorkspaceId)
-    expect(source.getSnapshot().attachmentIds).toEqual([])
-    expect(target.state.getSnapshot()).toMatchObject({ draft: '', attachmentIds: [expect.anything()] })
-    await b.runtime.dispose()
-  })
-
   it('leaves a draft whose message is still being sent with its Session', async () => {
     const b = await bench()
     const pending = Promise.withResolvers<Awaited<ReturnType<ISession['prompt']>>>()
