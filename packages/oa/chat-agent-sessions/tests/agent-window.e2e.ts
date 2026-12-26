@@ -1326,6 +1326,18 @@ it('takes the answer to a question, shows an edit with its to-dos, stops a turn 
   await shoot(page, '8-refused')
 })
 
+it('keeps a remark between the parts of the answer it came between, once they are finished and after a reload', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await say('remark please')
+  await settled()
+  const order = async () => (await card.locator('[data-conversation-scroll]').innerText())
+    .match(/I looked at the cache|The usage limit is close|It expires too early/gu)
+  const expected = ['I looked at the cache', 'The usage limit is close', 'It expires too early']
+  await expect.poll(order).toEqual(expected)
+  await page.reload()
+  await expect.poll(order).toEqual(expected)
+})
+
 it('shows each line of a reply written line by line, while it comes and after a reload', async () => {
   const { page, card, say, settled } = await agentDraft()
   await say('lines please')

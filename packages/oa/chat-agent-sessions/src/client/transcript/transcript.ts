@@ -113,6 +113,8 @@ interface ReplyAttempt {
   readonly kind: 'text' | 'reasoning'
   text: string
   chunks: number
+  /** What was told while it is written. */
+  readonly notices: Map<ItemId, AgentNotice>
 }
 
 interface OpenTurn {
@@ -462,6 +464,8 @@ export class RowTranscript {
     if (known === material) return true
     this.settled.set(row.id, material)
     const told: AgentNotice = { id: row.id, ...notice }
+    const isWithinReply = known === undefined || this.attempt?.notices.has(row.id) === true
+    if (isWithinReply) this.attempt?.notices.set(row.id, told)
     this.push(known === undefined ? NOTICE_EVENT : NOTICE_CHANGE_EVENT, told, { ignorable: true })
     return true
   }
@@ -626,6 +630,7 @@ export class RowTranscript {
     turn.hasReply = true
     const attempt: ReplyAttempt = {
       row, step, kind, attemptId: brandString<LlmAttemptId>(`${row}/reply`), startedAfterSeq: this.nextSeq - 1, text: '', chunks: 0,
+      notices: new Map(),
     }
     this.attempt = attempt
     this.revise(revision => ({
@@ -669,6 +674,8 @@ export class RowTranscript {
       type: 'end', attemptId, revision, index: attempt.chunks, outcome: { kind: 'committed', eventType: 'assistant/message', seq },
     }))
     this.append('step/end', position)
+    // A reply takes its place once it is finished, which would put it below what was told while it was written.
+    for (const notice of attempt.notices.values()) this.push(NOTICE_CHANGE_EVENT, { ...notice, isPlacedHere: true }, { ignorable: true })
     this.settled.set(attempt.row, text)
     this.attempt = undefined
   }
