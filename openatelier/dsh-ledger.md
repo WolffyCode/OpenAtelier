@@ -8,6 +8,9 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1226-paseo-D1 | `pnpm-workspace.yaml` | Paseo 六个包换到 0.22.4；它带的 Claude SDK 0.3.354 照旧不装附带的 claude 程序，只用本机装的 |
+| 1226-paseo-D1 | `apps/desktop/scripts/daemon-compiler.mjs` | 注释里核过的 Paseo 版本改成 0.22.4 |
+| 1226-paseo-D1 | `apps/desktop/tests/runtime-overrides.spec.ts` | 用例里的 Claude SDK 版本跟到 0.3.354 |
 | 1225-switch-D3 | `packages/client/ui-conversation/src/client/contract/input.ts` | 输入框可以被告知“接下来发的一律排队” |
 | 1225-switch-D3 | `packages/client/ui-conversation/src/client/input/facade.ts` | 上一条的实现 |
 | 1225-switch-D3 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 被告知以后，回车和按钮都排队，不插话 |
@@ -2342,8 +2345,8 @@
 | 0311-D26 | `apps/desktop/tests/windows-asar-unpack.spec.ts` | 打包钩子的用例避开放 esbuild 这一步 |
 | 0309-C1 | `apps/desktop/tests/smoke-runtime.spec.ts` | 验证冒烟对 Host 产品版本的检查 |
 | 0309-C1 | `apps/desktop/tests/welcome-startup.spec.ts` | 欢迎窗口测试注入应用版本 |
-| 0311-D3 | `pnpm-workspace.yaml` | 放行同版 Paseo 六包，仅排除 0.3.326 的 Claude SDK 平台依赖，按父包版本限定 DSH 可选 peer，防止模型、测试和文档站跟随 Paseo 改版 |
-| 0311-D22 | `pnpm-workspace.yaml` | 私有守护进程换到 Paseo 0.22.2，六个包按确切版本放行 |
+| 0311-D3 | `pnpm-workspace.yaml` | 放行同版 Paseo 六包，仅排除 0.3.354 的 Claude SDK 平台依赖，按父包版本限定 DSH 可选 peer，防止模型、测试和文档站跟随 Paseo 改版 |
+| 0311-D22 | `pnpm-workspace.yaml` | 私有守护进程用 Paseo 0.22.4，六个包按确切版本放行 |
 | 0311-D3 | `tsconfig.base.json` | 登记协议的公共、Host 子路径、四个 Host 包源码入口与目录远程游标请求类型 |
 | 0311-D20 | `tsconfig.base.json` | 登记协议的 agent 插件、MCP 和全局说明子路径 |
 | 0311-D80 | `packages/api/session-controller/src/client/sessions/sources.ts` | 会话来源的登记，按会话归属把调用分给来源或 Host |
@@ -2566,7 +2569,7 @@
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
 | 0311-D3 | `scripts/gen-cordis-catalog.ts` | 为目录的七个私有服务登记文档归属，公开服务目录保持原边界 |
 | 0311-D3 | `scripts/gen-cordis-catalog-partition.spec.ts` | 逐项检查七个私有服务的说明和漏登报错 |
-| 0311-D3 | `apps/desktop/scripts/runtime-overrides.ts` | 从源码工作区取出按父包精确版本删除的可选包（Paseo 带来的 Claude SDK 0.3.326 八个原生平台包），并核运行时锁里没有它们 |
+| 0311-D3 | `apps/desktop/scripts/runtime-overrides.ts` | 从源码工作区取出按父包精确版本删除的可选包（Paseo 带来的 Claude SDK 0.3.354 八个原生平台包），并核运行时锁里没有它们 |
 | 0311-D3 | `apps/desktop/tests/runtime-overrides.spec.ts` | 验证只取精确父版本的删除项、不带版本改写，锁里还解析被删的包时拒绝 |
 | 0311-D3 | `apps/desktop/src/project-manager.ts` | 运行时工作区配置带上构建传入的可选包删除项，Paseo 带来的 esbuild、msgpackr-extract 安装脚本不放行 |
 | 0311-D3 | `apps/desktop/scripts/prepare-dsh.ts` | 构建运行时时传入源码工作区的删除项，生成锁后核对 |
@@ -4171,7 +4174,8 @@
 | 0311-P1 | `pnpm-lock.yaml` | 五个私有包的依赖、ACP 类型和 Paseo 发布包 |
 | 0311-P1 | `docs/config-catalog.md` | 目录、两家提供方和私有运行时的源入口，私有运行时的部署配置 |
 | 0311-P1 | `docs/config-catalog.zh.md` | 目录、两家提供方和私有运行时的源入口，私有运行时的部署配置 |
-| 0311-D3 | `pnpm-lock.yaml` | 排除 Claude SDK 0.3.326 平台包，恢复模型适配和 OAR 的 MCP SDK 1.31.0、ws 8.21.3，测试的 yaml 2.9.0 及文档站不加载 qrcode 的解析 |
+| 1226-paseo-D1 | `pnpm-lock.yaml` | Paseo 0.22.4 和 Claude SDK 0.3.354 的解析结果 |
+| 0311-D3 | `pnpm-lock.yaml` | 排除 Claude SDK 0.3.354 平台包，恢复模型适配和 OAR 的 MCP SDK 1.31.0、ws 8.21.3，测试的 yaml 2.9.0 及文档站不加载 qrcode 的解析 |
 | 0311-P1 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 私有 Paseo 运行时列入可加载插件 |
 | 0311-D4 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | Host 目录生成物，@deepseek-ai/dsh-workspace / activities → workspaceRegistry。@deepseek-ai/dsh-workspace / Activity → workspaceRegistry。@deepseek-ai/dsh-workspace / ActivityRegistry → workspaceRegistry。@deepseek-ai/dsh-workspace / ActivitySource → workspaceRegistry。@deepseek-ai/dsh-cordis-host-runner / ApprovalRequestId → event/cordis/request-run、event/cordis/request-run-resolved。@deepseek-ai/dsh-agent-loop / Config → agentLoop。@deepseek-ai/dsh-mcp-client / Config → mcpClientHost。@deepseek-ai/dsh-client-ui-im-connector / ImBotId → imConnectorController。@deepseek-ai/dsh-im-connector / ImBotId → imConnector。@deepseek-ai/dsh-workspace / InterruptibleActivityLogger → workspaceRegistry。@deepseek-ai/dsh-workspace / InterruptibleActivityRegistry → workspaceRegistry。@deepseek-ai/dsh-agent / ModelSelection → agentDefaultModel、subagents、event/agent/pre-step、event/subagent/end、event/subagent/start。@deepseek-ai/dsh-api-session-controller / PromptContentPart → sessionController。@deepseek-ai/dsh-attachment / PromptContentPart → attachments、subagents。@deepseek-ai/dsh-api-session-controller / SessionSearchRequest → sessionController。@deepseek-ai/dsh-session-query / SessionSearchRequest → sessionQuery。@deepseek-ai/dsh-session-title / SessionTitleProviderId → sessionQuery。@deepseek-ai/dsh-workspace / ShutdownReason → workspaceRegistry。@deepseek-ai/dsh-mcp-client / StdioConfig → mcpClientHost。@deepseek-ai/dsh-workspace / StopResult → workspaceRegistry。@deepseek-ai/dsh-tools / ToolCallResult → tools、event/tools/execute、event/tools/post-execute、event/tools/pre-execute、event/tools/ptc-dispatch-log、event/tools/result。@deepseek-ai/dsh-experimental-claude-code-mods / ToolCallResult → claudeCodeMods。@deepseek-ai/dsh-workspace / WorkspaceId → sessionController、workspaceController |
 | 0311-P2 | `pnpm-lock.yaml` | 仅更新 agent-directory 的导入项，登记写锁、校验、Typert 及无头客户端夹具所需依赖 |

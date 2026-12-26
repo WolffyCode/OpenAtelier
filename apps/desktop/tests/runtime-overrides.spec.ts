@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { runtimeRemovals, verifyRuntimeRemovals } from '../scripts/runtime-overrides.ts'
 
-const sdk = '@anthropic-ai/claude-agent-sdk@0.3.326'
+const sdk = '@anthropic-ai/claude-agent-sdk@0.3.354'
 const workspace = readFileSync(join(import.meta.dirname, '../../../pnpm-workspace.yaml'), 'utf8')
 
 it('takes the removals under an exact parent release from the source workspace, and nothing else', () => {
@@ -17,10 +17,10 @@ it('takes the removals under an exact parent release from the source workspace, 
 
 it('refuses a runtime lockfile that still resolves a removed package at its parent release', () => {
   const removals = { [sdk + '>@anthropic-ai/claude-agent-sdk-darwin-arm64']: '-' }
-  const clean = "packages:\n\n  '@anthropic-ai/claude-agent-sdk@0.3.326':\n    resolution: {}\n"
+  const clean = "packages:\n\n  '@anthropic-ai/claude-agent-sdk@0.3.354':\n    resolution: {}\n"
   expect(() => { verifyRuntimeRemovals(clean, removals) }).not.toThrow()
-  const native = clean + "\n  '@anthropic-ai/claude-agent-sdk-darwin-arm64@0.3.326':\n    resolution: {}\n"
-  expect(() => { verifyRuntimeRemovals(native, removals) }).toThrow('claude-agent-sdk-darwin-arm64@0.3.326')
+  const native = clean + "\n  '@anthropic-ai/claude-agent-sdk-darwin-arm64@0.3.354':\n    resolution: {}\n"
+  expect(() => { verifyRuntimeRemovals(native, removals) }).toThrow('claude-agent-sdk-darwin-arm64@0.3.354')
   const otherRelease = clean + "\n  '@anthropic-ai/claude-agent-sdk-darwin-arm64@0.3.263':\n    resolution: {}\n"
   expect(() => { verifyRuntimeRemovals(otherRelease, removals) }).not.toThrow()
 })
