@@ -761,6 +761,10 @@ export function publicRow(agent: PaseoAgent, rows: TimelineRows, row: HeldRow): 
   })
   return item && {
     id: brandString<ItemId>(id), turn: brandString<TurnId>(row.turnId), order: row.anchor,
+    ...(row.item.type === 'assistant_message' || row.item.type === 'user_message'
+      ? { position: { epoch: rows.epoch, seq: row.seqEnd, anchorSeq: row.anchor },
+        ...(row.item.messageId ? { nativeMessageId: row.item.messageId } : {}) }
+      : {}),
     ...(row.startedAt === undefined ? {} : { startedAt: row.startedAt }),
     ...(row.endedAt === undefined ? {} : { endedAt: row.endedAt }), item,
   }

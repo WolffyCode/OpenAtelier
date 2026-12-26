@@ -62,7 +62,7 @@ export type ShowStarted = (draft: SessionId, session: SessionId) => Promise<void
 export type ShowSession = (session: SessionId) => Promise<void>
 
 /** Opens a blank conversation beside another one; undefined when there is no room for it. */
-export type OpenBlank = (near: SessionId) => Promise<SessionId | undefined>
+export type OpenBlank = (near: SessionId, path?: string, inTab?: boolean) => Promise<SessionId | undefined>
 
 /** Carries out an action of the interface for a conversation; `input` is what followed the command. */
 export type RunAction = (session: SessionId, input: string) => Promise<void> | void

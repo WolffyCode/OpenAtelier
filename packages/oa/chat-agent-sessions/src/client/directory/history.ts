@@ -4,7 +4,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { LinkBlock, MessageId, RewindInput, Row, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
+import type { ForkBoundary, LinkBlock, MessageId, RewindInput, Row, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
 import { explained, type Translate } from '../errors.ts'
 import { isImageLink, messageContent } from '../transcript/message.ts'
 import type { ConversationMarks } from './marks.ts'
@@ -42,8 +42,25 @@ function promptOf({ item, order }: Row): Prompt | undefined {
   return { id: messageId, order, text, images: blocks.filter(isImageLink) }
 }
 
+/** @param row Reply to keep.
+ * @param next First prompt following the reply.
+ * @returns A daemon position or a native message id, never a synthetic row id.
+ */
+export function replyBoundary(row: Pick<Row, 'position' | 'nativeMessageId'>, next?: Row['position']): ForkBoundary | undefined {
+  const { position, nativeMessageId } = row
+  if (!position) return nativeMessageId ? { boundaryMessageId: nativeMessageId } : undefined
+  const { epoch, seq } = position
+  if (next && (epoch !== next.epoch || seq >= next.anchorSeq)) return undefined
+  return { boundaryCursor: { epoch, seq }, ...nativeMessageId && { boundaryMessageId: nativeMessageId } }
+}
+
+type Anchor = Pick<Row, 'id' | 'order' | 'position' | 'nativeMessageId'> & { readonly prompt: boolean }
+
 /** Goes back in open conversations. */
 export class AgentHistory {
+  private readonly anchors = new Map<SessionId, Map<string, Anchor>>()
+  readonly replies = createSnapshotStore<ReadonlyMap<SessionId, ReadonlyMap<string, ForkBoundary>>>(new Map())
+
   /** The user's messages of each open conversation, in order. */
   readonly prompts = createSnapshotStore<ReadonlyMap<SessionId, readonly Prompt[]>>(new Map())
   /** The conversation whose user is choosing how far to go back. */
@@ -67,12 +84,37 @@ export class AgentHistory {
    * @param isWhole - the rows replace what was loaded before.
    */
   take(session: SessionId, rows: readonly Row[], isWhole = false): void {
+    this.takeAnchors(session, rows, isWhole)
     const found = rows.flatMap(row => promptOf(row) ?? [])
     if (found.length === 0 && !isWhole) return
     const all = this.prompts.getSnapshot()
     const known = isWhole ? [] : all.get(session) ?? []
     const kept = known.filter(prompt => !found.some(({ id }) => id === prompt.id))
     this.prompts.set(new Map(all).set(session, [...kept, ...found].toSorted((left, right) => left.order - right.order)))
+  }
+
+  private takeAnchors(session: SessionId, rows: readonly Row[], whole: boolean): void {
+    const anchors = whole ? new Map<string, Anchor>() : this.anchors.get(session) ?? new Map<string, Anchor>()
+    let changed = whole
+    for (const { id, order, item, position, nativeMessageId } of rows) {
+      if (item.kind !== 'update') continue
+      const prompt = item.update.sessionUpdate === 'user_message_chunk'
+      if (!prompt && item.update.sessionUpdate !== 'agent_message_chunk') continue
+      anchors.set(id, { id, order, prompt, ...position && { position }, ...nativeMessageId && { nativeMessageId } })
+      changed = true
+    }
+    if (!changed) return
+    this.anchors.set(session, anchors)
+    const replies = new Map<string, ForkBoundary>()
+    let next: Row['position']
+    for (const row of [...anchors.values()].sort((a, b) => b.order - a.order)) {
+      if (row.prompt) next = row.position
+      else {
+        const boundary = replyBoundary(row, next)
+        if (boundary) replies.set(row.id, boundary)
+      }
+    }
+    this.replies.set(new Map(this.replies.getSnapshot()).set(session, replies))
   }
 
   /** Let the user choose how far back to go, from a message or from the last one. */

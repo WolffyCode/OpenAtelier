@@ -7,7 +7,6 @@ import type { InstanceId, NativeId, NativeOrigin, NativeRef } from '@openatelier
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { MessageId, OperationId, SupplierId } from '@openatelier/agent-contracts/public'
 import type { PaseoAgent } from '../src/agent.ts'
-import type { TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { marked } from '../src/marks.ts'
 import { agentProvider } from '../src/provider.ts'
@@ -72,52 +71,36 @@ test('goes back only between turns, starts a closed agent for it, and says in th
   assert.ok(!setup(scripted).channel.rewind)
 })
 
-const entry = (seq: number, item: TimelineEntry['item'], turnId: string): TimelineEntry => ({ item, turnId, timestamp: '2026-12-22T00:00:00Z', seqStart: seq, seqEnd: seq })
-const user = (id: string): TimelineEntry['item'] => ({ type: 'user_message', text: id, messageId: `native-${id}`, clientMessageId: id })
-const reply = (text: string): TimelineEntry['item'] => ({ type: 'assistant_message', text })
-
 test('a new Session gets the earlier conversation up to a message, once, before its own first message', async () => {
   const texts = new Map<string, string>()
   const { create, channel, calls, state, report } = setup(able, { ...noResources, earlier: memoryEarlier(texts) })
   const earlier = { ...native, id: brandString<NativeId>('earlier') }
   state.agents = [agentSnapshot({ id: 'earlier' })]
-  const newest = [entry(5, user('m3'), 't3'), entry(6, reply('three'), 't3')]
-  const older = [entry(1, user('m1'), 't1'), entry(2, reply('one'), 't1'), entry(3, user('m2'), 't2'), entry(4, reply('two'), 't2')]
-  calls.fetchAgentTimeline.mockImplementation(async (_id, { direction }) => {
-    const isTail = direction === 'tail'
-    return { epoch: 'e', agent: null, entries: isTail ? newest : older, endCursor: { seq: 6 }, hasOlder: isTail, staleCursor: false }
-  })
   const attachment = { type: 'text', mimeType: 'text/plain', contextKind: 'chat_history', title: 'Chat history', text: '[User] earlier' }
   let current = ''
   const target = () => state.agents.find(agent => agent.id === current)!
-  const start = async (id: string, until?: string) => {
-    calls.buildAgentForkContext.mockClear()
-    const created = await create({ kind: 'session', native: earlier, ...until === undefined ? {} : { until: message(until) } }, id)
-    current = created.native.id
-    return calls.buildAgentForkContext.mock.calls
-  }
   const send = async (id: string) => {
     target().status = 'idle'
     const ref = { ...native, id: brandString<NativeId>(current) }
     const receipt = await channel.send(ref, { operationId, prompt: [{ type: 'text', text: id }] }, message(id), signal)
     return [calls.sendAgentMessage.mock.lastCall?.[2].attachments, receipt.withoutOrigin]
   }
-  assert.deepEqual(await start('one', 'm1'), [['earlier', { boundaryCursor: { epoch: 'e', seq: 2 } }]])
-  assert.deepEqual(await start('two', 'm2'), [['earlier', { boundaryCursor: { epoch: 'e', seq: 4 } }]])
-  assert.deepEqual(await start('three', 'm3'), [['earlier', {}]])
-  // The mode was changed in the middle of the second answer, which sent a command of its own.
-  older.push(entry(5, { type: 'user_message', text: '/goal pause', messageId: 'oa-goal-pause-1' }, 't2'), entry(6, reply('and more'), 't2'))
-  newest.splice(0, 2, entry(7, user('m3'), 't3'), entry(8, reply('three'), 't3'))
-  assert.deepEqual(await start('whole', 'm2'), [['earlier', { boundaryCursor: { epoch: 'e', seq: 6 } }]])
-  await assert.rejects(start('none', 'gone'), failsWith('not-found'))
+  for (const [seq, id] of [[2, 'one'], [4, 'two']] as const) {
+    const boundary = { boundaryCursor: { epoch: 'e', seq }, boundaryMessageId: id }
+    await channel.fork!(earlier, { workspace: false, boundary }, signal)
+    assert.deepEqual(calls.buildAgentForkContext.mock.lastCall, ['earlier', boundary])
+  }
+  const live = await channel.fork!(earlier, { workspace: false }, signal)
+  assert.deepEqual(calls.buildAgentForkContext.mock.lastCall, ['earlier', {}])
+  calls.buildAgentForkContext.mockRejectedValue(new Error('Later output'))
+  const created = await create({ kind: 'session', native: earlier, snapshot: live.snapshot }, 'all')
+  current = created.native.id
+  assert.equal(calls.buildAgentForkContext.mock.calls.length, 3)
   const foreign = { ...native, instance: brandString<InstanceId>('elsewhere') }
   await assert.rejects(create({ kind: 'session', native: foreign }), failsWith('unsupported'))
-  await start('all')
   // Every list of the daemon's agents has the metadata, so the conversation itself is not in it.
   assert.equal(target().metadata?.['oa.origin'], true)
   // The earlier Session is taken back before that point, and then gone. What was settled at creation still goes along.
-  newest.length = 0
-  older.length = 0
   state.agents = state.agents.filter(({ id }) => id !== 'earlier')
   calls.buildAgentForkContext.mockRejectedValue(new Error('Unknown agent'))
   calls.setAgentMetadata.mockRejectedValueOnce(new Error('not saved'))

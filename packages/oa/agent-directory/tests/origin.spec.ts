@@ -6,7 +6,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentProvider, NativeSession } from '@openatelier/agent-contracts/host'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { ImportableSession, MessageId, OperationId, SessionRef, SupplierId } from '@openatelier/agent-contracts/public'
+import type { ImportableSession, OperationId, SessionRef, SupplierId } from '@openatelier/agent-contracts/public'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { DirectoryHost } from '../src/directory.ts'
@@ -18,7 +18,7 @@ import { memoryExtensions } from './support/extensions.ts'
 
 const live = new AbortController().signal
 const operation = (name: string) => brandString<OperationId>(name)
-const until = brandString<MessageId>('m1')
+const snapshot = 'Conversation at the selected reply'
 let root: string
 let host: DirectoryHost
 let ctx: Context
@@ -74,15 +74,15 @@ it('goes on from its own conversation with a fork, from another agent\'s with it
   const two = agent('other', { agent: 'carry-in' })
   const plain = agent('extra')
   const ref = await chat.create(one.input, live)
-  const continued = (fake: ReturnType<typeof provider>, name: string, origin: { ref: SessionRef; until?: MessageId }) => (
+  const continued = (fake: ReturnType<typeof provider>, name: string, origin: { ref: SessionRef; snapshot?: string }) => (
     chat.create({ ...fake.input, operationId: operation(name), origin }, live)
   )
-  const fork = await continued(one, 'fork', { ref, until })
-  expect(originOf(one)).toEqual({ kind: 'session', native: one.session(ref.id).native, until })
+  const fork = await continued(one, 'fork', { ref, snapshot })
+  expect(originOf(one)).toEqual({ kind: 'session', native: one.session(ref.id).native, snapshot })
   await continued(two, 'carry', { ref })
   expect(originOf(two)).toEqual({ kind: 'session', native: one.session(ref.id).native })
   const origins = async () => new Map((await index.list({ hostId }, live)).map(session => [session.ref.id, session.origin]))
-  expect((await origins()).get(fork.id)).toEqual({ ref, until })
+  expect((await origins()).get(fork.id)).toEqual({ ref })
   expect((await origins()).get(ref.id)).toBeUndefined()
   const other = await chat.create({ ...two.input, operationId: operation('other') }, live)
   await expect(continued(plain, 'no carry', { ref })).rejects.toThrow(fails('unsupported'))
@@ -91,7 +91,7 @@ it('goes on from its own conversation with a fork, from another agent\'s with it
   await stop()
   await start()
   agent('remote', { session: 'fork' })
-  expect((await index.list({ hostId }, live)).find(session => session.ref.id === fork.id)?.origin).toEqual({ ref, until })
+  expect((await index.list({ hostId }, live)).find(session => session.ref.id === fork.id)?.origin).toEqual({ ref })
 })
 
 it('drops the earlier conversation of a Session that was not made or is gone, and of none at all once an agent is back', async () => {

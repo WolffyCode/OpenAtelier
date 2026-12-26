@@ -6,7 +6,7 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type {
-  AgentEntry, HostId, ImportableSession, MessageId, OperationId, Origin, SessionEntry, SessionRef,
+  AgentEntry, HostId, ForkBoundary, ForkSnapshot, ImportableSession, OperationId, Origin, SessionEntry, SessionRef,
 } from '@openatelier/agent-contracts/public'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { explained, NEVER_MADE, type Translate } from '../errors.ts'
@@ -86,20 +86,34 @@ export class Continuations {
    * Open a blank conversation that goes on from another one with the same agent, or with the first that can where that one is
    * not offered; the user may choose another agent there.
    * @param source - the earlier conversation.
-   * @param until - the last user message kept, all of them when absent.
+   * @param workspace - Open a separate card for a workspace.
+   * @param captured - the conversation captured at the selected reply.
    */
-  async goOnFrom(source: SessionId, until?: MessageId): Promise<void> {
+  async goOnFrom(source: SessionId, captured?: ForkSnapshot, workspace = false): Promise<void> {
     const { sessions, drafts, agents } = this.parts
     const entry = sessions.entries.getSnapshot().get(source)
     const settings = sessions.settingsOf(source)
     if (entry === undefined || settings === undefined) return
-    const draft = await this.openBlank?.(source)
+    const draft = await this.openBlank?.(source, captured?.path, captured !== undefined && !workspace)
     if (draft === undefined) return
     const { ref, title } = entry
-    drafts.origins.set(draft, { ref, title, ...until === undefined ? {} : { until } })
+    drafts.origins.set(draft, { ref, title, ...captured === undefined ? {} : { snapshot: captured.snapshot } })
     const isOffered = agents.getSnapshot().some(({ id, unlisted }) => id === entry.agentId && unlisted !== true)
     const taker = isOffered ? undefined : takerOf(agents.getSnapshot(), entry)
     drafts.choose(draft, taker === undefined ? settings : { agentId: taker.id })
+  }
+
+  /** @param source Source conversation.
+   * @param workspace Whether to create a checkout.
+   * @param boundary Completed reply, absent while streaming.
+   */
+  async fork(source: SessionId, workspace: boolean, boundary?: ForkBoundary): Promise<void> {
+    const { ctx, sessions, translate } = this.parts
+    const entry = sessions.entries.getSnapshot().get(source)
+    if (!entry || !this.openBlank) return
+    const result = await ctx.remote.oaConversation.fork(entry.ref, { workspace, ...boundary && { boundary } })
+    if (!result.ok) throw explained(result.error, translate)
+    await this.goOnFrom(source, result.value, workspace)
   }
 
   /** See `AgentSessionsService.importable`. */
