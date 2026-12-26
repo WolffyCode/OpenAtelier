@@ -44,6 +44,8 @@ export function present(row: Binding, hostId: HostId, standing: Standing): Sessi
     ...row.isAwaiting === undefined ? {} : { isAwaiting: row.isAwaiting },
     ...row.supplierId === undefined ? {} : { supplierId: row.supplierId },
     ...row.modelId === undefined ? {} : { modelId: row.modelId },
+    ...row.strengthId === undefined ? {} : { strengthId: row.strengthId },
+    ...row.context === undefined ? {} : { context: row.context },
     ...row.modeId === undefined ? {} : { modeId: row.modeId },
     ...row.segments === undefined ? {} : { segments: row.segments.map(({ records: _, ...segment }) => segment) },
   }
@@ -108,6 +110,7 @@ export function bind(state: Snapshot, provider: AgentProvider, session: NativeSe
     archived: session.archived, archivedAt: session.archivedAt, unread: session.unread, reachable: session.reachable, removed: false,
     nativeParent: session.nativeParent, isAwaiting: session.isAwaiting,
     status: session.status, recovery: session.recovery, actions: [...session.actions],
+    strengthId: session.strengthId, context: session.context,
     supplierId: session.supplierId, modelId: session.modelId, modeId: session.modeId, problem: session.problem,
     segments: session.segments?.map(({ records, ...segment }) => ({
       ...segment, suppliers: [...segment.suppliers],

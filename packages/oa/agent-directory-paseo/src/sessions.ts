@@ -158,6 +158,9 @@ export function nativeSession(
   }
   // One that is not in its own mode yet claims no Session, so nothing offers it and nothing can be sent to it.
   const modeId = chosenModeId(definition, agent)
+  const strengthId = agent.effectiveThinkingOptionId ?? agent.thinkingOptionId
+  const { contextWindowUsedTokens: used, contextWindowMaxTokens: size } = agent.lastUsage ?? {}
+  const capacity = size === undefined ? {} : { size }
   const claimed = startingMode(agent.metadata) === undefined ? agent.metadata?.[sessionMetadataKey] : undefined
   const isClosed = agent.status === 'closed'
   const needsInput = agent.pendingPermissions.length > 0
@@ -201,6 +204,8 @@ export function nativeSession(
     ...(isWithoutSupplier ? { problem: 'supplier-removed' } : {}),
     ...(agent.model ? { modelId: agent.model } : {}),
     ...(modeId ? { modeId } : {}),
+    ...(strengthId ? { strengthId } : {}),
+    ...(used === undefined ? {} : { context: { used, ...capacity } }),
     recovery,
     actions: [...reads, ...canGoOn ? going : [], ...tidying, ...managing],
   }

@@ -208,7 +208,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     const pills = new PillSources(scope, sessions, show, {
       view: (session, task) => show(sessions.openTask(session, task)),
       stop: (session, id) => sessions.tasks.stop(session, id), putAway: (session, ids) => sessions.tasks.putAway(session, ids),
-    })
+    }, known, mode => modeWords(mode, translateMode).label)
     const openPills = createSnapshotStore<ReadonlyMap<SessionId, PillKey>>(new Map())
     const openPill = (session: SessionId, key: PillKey | undefined): void => {
       const next = new Map(openPills.getSnapshot())

@@ -199,7 +199,7 @@ it('lists the conversations its agent opened beside what the CLI started itself,
   const sessions = { entries: still(entries), states: { current: still(new Map([[session, { tasks: own }]])) }, setArchived }
   const putAway = vi.fn(() => Promise.resolve())
   const actions: TaskActions = { view: vi.fn(), stop: vi.fn(), putAway }
-  const facts = new PillSources({} as never, sessions as never, vi.fn(), actions).of(session).getSnapshot()
+  const facts = new PillSources({} as never, sessions as never, vi.fn(), actions, still([]), vi.fn()).of(session).getSnapshot()
   expect(facts.tasks.flatMap(({ session: child }) => child ?? [])).toEqual(['done', 'failed', 'busy', 'awaiting', 'above'])
   const can = facts.tasks.map(({ id, status, stop, putAway: put }) => [id, status, stop !== undefined, put !== undefined])
   expect(can).toEqual([
@@ -211,4 +211,16 @@ it('lists the conversations its agent opened beside what the CLI started itself,
   expect(await facts.putAwayEnded?.()).toEqual([{ title: 'Title failed', reason: 'Offline' }])
   expect(setArchived.mock.calls).toEqual([['done', true, 'put-away'], ['failed', true, 'put-away']])
   expect(putAway.mock.calls).toEqual([[session, ['native']]])
+})
+
+it('keeps a child in place and reports why detaching failed', async () => {
+  const detach = vi.fn(() => Promise.reject(new Error('Offline')))
+  const view = vi.fn(() => Promise.resolve())
+  const { press } = dock({}, { children: [{ id: 'two', kind: 'subagent', title: 'two', detail: '', status: 'running', view, detach }] })
+  press('agents')
+  await pressed('变成独立对话')
+  expect(detach).not.toHaveBeenCalled()
+  await pressed('变成独立对话')
+  expect(screen.getByRole('alert').textContent).toBe('Offline')
+  expect(view).not.toHaveBeenCalled()
 })

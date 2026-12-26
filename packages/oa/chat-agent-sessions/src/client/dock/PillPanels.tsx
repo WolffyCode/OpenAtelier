@@ -7,6 +7,8 @@ import {
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
+import { Icon } from '@openatelier/ui-brand/client/icons'
+import { DetachConfirmation } from '../DetachConfirmation.tsx'
 import { Failure, useAction } from '../action.tsx'
 import { durationWords } from './duration.ts'
 import type { OaPillsKey } from './locales.ts'
@@ -98,7 +100,18 @@ function TaskRow({ task, icon, detail, onPress, t }: {
   readonly t: PillWords
 }) {
   const { run, isBusy, failure } = useAction()
-  const { title, status, stop, putAway } = task
+  const { title, status, stop, putAway, detach } = task
+  const [asking, ask] = useState(false)
+  const separate = useCallback(() => { ask(true) }, [])
+  const cancel = useCallback(() => { ask(false) }, [])
+  const confirm = useCallback(() => {
+    if (detach === undefined) return
+    run(async () => {
+      await detach()
+      ask(false)
+      onPress?.()
+    })
+  }, [detach, onPress, run])
   const end = useCallback(() => { if (stop !== undefined) run(stop) }, [run, stop])
   const clear = useCallback(() => { if (putAway !== undefined) run(putAway) }, [run, putAway])
   const words = <>
@@ -108,16 +121,22 @@ function TaskRow({ task, icon, detail, onPress, t }: {
       {detail !== '' && <span className={css.detail}>{detail}</span>}
     </span>
   </>
+  const main = onPress === undefined
+    ? <div className={css.taskMain} title={title}>{words}</div>
+    : <button type="button" className={css.taskMain} title={title} onClick={onPress}>{words}</button>
   return <li data-oa-task={task.kind}>
-    <div className={css.taskRow}>
-      {onPress === undefined
-        ? <div className={css.taskMain} title={title}>{words}</div>
-        : <button type="button" className={css.taskMain} title={title} onClick={onPress}>{words}</button>}
-      {stop !== undefined && <IconButton label={t('stop')} isDisabled={isBusy} onPress={end}><IconStopFillRegular size={ICON_PX} /></IconButton>}
-      {putAway !== undefined && <IconButton label={t('putAway')} isDisabled={isBusy} onPress={clear}>
-        <IconArchiveOutlineRegular size={ICON_PX} />
-      </IconButton>}
-    </div>
+    {asking ? <DetachConfirmation styles={css} prompt={t('detach.ask', { name: title })} action={t('detach.confirm')}
+      impact={t('detach.keep')} cancel={t('operation.cancel')} busy={isBusy} onConfirm={confirm} onCancel={cancel} />
+      : <div className={css.taskRow}>
+        {main}
+        {detach !== undefined && <IconButton label={t('detach.confirm')} isDisabled={isBusy} onPress={separate}>
+          <Icon name="unlink" size={ICON_PX} />
+        </IconButton>}
+        {stop !== undefined && <IconButton label={t('stop')} isDisabled={isBusy} onPress={end}><IconStopFillRegular size={ICON_PX} /></IconButton>}
+        {putAway !== undefined && <IconButton label={t('putAway')} isDisabled={isBusy} onPress={clear}>
+          <IconArchiveOutlineRegular size={ICON_PX} />
+        </IconButton>}
+      </div>}
     <Failure text={failure} />
   </li>
 }

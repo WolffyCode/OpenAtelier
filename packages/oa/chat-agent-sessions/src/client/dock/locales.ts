@@ -1,9 +1,13 @@
 /** Copy of the pills above the composer, and of a subagent's own conversation. */
+import { detachWords } from '../detach-words.ts'
+
 export const PILLS_NS = 'oaPills'
 
 const zh = {
   'agents.running': '{count} 个子 agent 在跑',
   'agents.all': '{count} 个子 agent',
+  ...detachWords.zh,
+  'operation.cancel': '取消',
   'agents.clear': '清掉已完成的子 agent',
   'agents.notCleared': '没清掉：{names}',
   'agents.leftOne': '「{title}」（{reason}）',
@@ -58,6 +62,8 @@ export type OaPillsKey = keyof typeof zh
 const en: Record<OaPillsKey, string> = {
   'agents.running': '{count} subagents running',
   'agents.all': '{count} subagents',
+  ...detachWords.en,
+  'operation.cancel': 'Cancel',
   'agents.clear': 'Clear finished subagents',
   'agents.notCleared': 'Not cleared: {names}',
   'agents.leftOne': '“{title}” ({reason})',
@@ -109,6 +115,8 @@ const en: Record<OaPillsKey, string> = {
 const ja: Record<OaPillsKey, string> = {
   'agents.running': 'サブエージェント {count} 件実行中',
   'agents.all': 'サブエージェント {count} 件',
+  ...detachWords.ja,
+  'operation.cancel': 'キャンセル',
   'agents.clear': '終わったサブエージェントを片付ける',
   'agents.notCleared': '片付けられませんでした：{names}',
   'agents.leftOne': '「{title}」（{reason}）',
@@ -160,6 +168,8 @@ const ja: Record<OaPillsKey, string> = {
 const es: Record<OaPillsKey, string> = {
   'agents.running': '{count} subagentes en curso',
   'agents.all': '{count} subagentes',
+  ...detachWords.es,
+  'operation.cancel': 'Cancelar',
   'agents.clear': 'Retirar los subagentes terminados',
   'agents.notCleared': 'No se retiraron: {names}',
   'agents.leftOne': '«{title}» ({reason})',
@@ -211,6 +221,8 @@ const es: Record<OaPillsKey, string> = {
 const fr: Record<OaPillsKey, string> = {
   'agents.running': '{count} sous-agents en cours',
   'agents.all': '{count} sous-agents',
+  ...detachWords.fr,
+  'operation.cancel': 'Annuler',
   'agents.clear': 'Ranger les sous-agents terminés',
   'agents.notCleared': 'Non rangés : {names}',
   'agents.leftOne': '« {title} » ({reason})',
@@ -262,6 +274,8 @@ const fr: Record<OaPillsKey, string> = {
 const de: Record<OaPillsKey, string> = {
   'agents.running': '{count} Subagenten laufen',
   'agents.all': '{count} Subagenten',
+  ...detachWords.de,
+  'operation.cancel': 'Abbrechen',
   'agents.clear': 'Fertige Subagenten wegräumen',
   'agents.notCleared': 'Nicht weggeräumt: {names}',
   'agents.leftOne': '„{title}“ ({reason})',
@@ -313,6 +327,8 @@ const de: Record<OaPillsKey, string> = {
 const ru: Record<OaPillsKey, string> = {
   'agents.running': 'Субагентов в работе: {count}',
   'agents.all': 'Субагентов: {count}',
+  ...detachWords.ru,
+  'operation.cancel': 'Отмена',
   'agents.clear': 'Убрать завершённых субагентов',
   'agents.notCleared': 'Не убраны: {names}',
   'agents.leftOne': '«{title}» ({reason})',
@@ -364,6 +380,8 @@ const ru: Record<OaPillsKey, string> = {
 const pt: Record<OaPillsKey, string> = {
   'agents.running': '{count} subagentes em execução',
   'agents.all': '{count} subagentes',
+  ...detachWords.pt,
+  'operation.cancel': 'Cancelar',
   'agents.clear': 'Guardar os subagentes concluídos',
   'agents.notCleared': 'Não guardados: {names}',
   'agents.leftOne': '«{title}» ({reason})',

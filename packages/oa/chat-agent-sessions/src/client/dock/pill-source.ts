@@ -7,7 +7,7 @@ import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/t
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { SessionState, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, ModeEntry, SessionState, SessionEntry } from '@openatelier/agent-contracts/public'
 import type { ShowSession } from '../service.ts'
 import type { AgentSessions } from '../source.ts'
 import { agentPills, type TaskActions } from './agent-pills.ts'
@@ -33,6 +33,21 @@ function hasEnded(entries: Entries, entry: SessionEntry): boolean {
   return !isAtWork(entry) && childrenOf(entries, entry).every(([, child]) => hasEnded(entries, child))
 }
 
+const tokens = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
+
+function childDetail(child: SessionEntry, agents: readonly AgentEntry[], modeLabel: (mode: ModeEntry) => string): string {
+  const { agentId, supplierId, modelId, modeId, strengthId, context } = child
+  const agent = agents.find(item => item.id === agentId)
+  const supplier = agent?.suppliers.find(item => item.id === supplierId)
+  const models = supplier?.models ?? agent?.suppliers.flatMap(item => item.models)
+  const model = models?.find(item => item.id === modelId)
+  const strength = model?.strengths.find(item => item.id === strengthId)
+  const mode = agent?.modes.find(item => item.id === modeId)
+  const size = context?.size ?? model?.contextWindow
+  const used = context && [tokens.format(context.used), size && tokens.format(size)].filter(Boolean).join(' / ')
+  return [model?.label, strength?.label, mode && modeLabel(mode), used].filter(Boolean).join(' · ')
+}
+
 /** The facts behind the pills of every conversation. */
 export class PillSources {
   /**
@@ -41,7 +56,8 @@ export class PillSources {
    * @param actions - what can be done with a task of the directory.
    */
   constructor(private readonly ctx: Context, private readonly sessions: AgentSessions, private readonly showChild: ShowSession,
-    private readonly actions: TaskActions) {}
+    private readonly actions: TaskActions, private readonly catalog: HostObservable<readonly AgentEntry[]>,
+    private readonly modeLabel: (mode: ModeEntry) => string) {}
 
   /**
    * Follow the pills of one conversation.
@@ -52,14 +68,17 @@ export class PillSources {
     const { sessions } = this
     const { current } = sessions.states
     let entries: ReadonlyMap<SessionId, SessionEntry> | undefined
+    let agents: readonly AgentEntry[] | undefined
     let told: SessionState | undefined
     let facts: PillFacts | undefined
     return {
       getSnapshot: () => {
         const state = current.getSnapshot().get(session)
         const latest = sessions.entries.getSnapshot()
-        if (facts === undefined || entries !== latest || state?.tasks !== told?.tasks
+        const known = this.catalog.getSnapshot()
+        if (agents !== known || facts === undefined || entries !== latest || state?.tasks !== told?.tasks
           || state?.goal !== told?.goal || state?.turn !== told?.turn) {
+          agents = known
           told = state
           entries = latest
           const reported = agentPills(session, state, this.actions, (to, line) => this.say(to, line))
@@ -68,7 +87,8 @@ export class PillSources {
           for (const [id, child] of owner === undefined ? [] : childrenOf(latest, owner)) {
             const resting = child.status === 'error' ? 'failed' : 'completed'
             tasks.push({
-              id, session: id, title: child.title, detail: child.modelId ?? child.agentId, kind: 'subagent',
+              id, session: id, title: child.title, detail: childDetail(child, known, this.modeLabel), kind: 'subagent',
+              detach: () => sessions.detach(id),
               status: isAtWork(child) ? 'running' : resting, view: () => this.showChild(id),
               ...isInTurn(child) ? { stop: async () => {
                 const result = await sessions.session.cancel({ sessionId: id })
@@ -82,7 +102,7 @@ export class PillSources {
         return facts
       },
       subscribe: (listener) => {
-        const stops = [sessions.entries.subscribe(listener), current.subscribe(listener)]
+        const stops = [this.catalog.subscribe(listener), sessions.entries.subscribe(listener), current.subscribe(listener)]
         return () => { for (const stop of stops) stop() }
       },
     }
