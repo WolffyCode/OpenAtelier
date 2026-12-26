@@ -16,7 +16,7 @@ import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type {
   ISessions, PendingSubmissionRetirement, SessionBinding, SessionFace,
 } from '@deepseek-ai/dsh-api-session-controller/client'
-import type {} from '@deepseek-ai/dsh-client-file-upload/client'
+import type { FileUploadValue } from '@deepseek-ai/dsh-client-file-upload/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { FileAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -40,6 +40,14 @@ import type { InputSubmitMode } from './contract/composer-submission.ts'
  * test fake must supply.
  */
 export interface IConversation {
+  /** @param id Draft file.
+   * @returns Its ready receipt, when available.
+   */
+  fileReceipt(id: DraftAttachmentId): FileUploadValue | undefined
+  /** @param value Receipt of an already stored file.
+   * @returns A draft that reuses the receipt without reading bytes.
+   */
+  restoreFile(value: FileUploadValue): ComposerFileAttachment
   /** The per-session input machine registry (SessionInputResolver face). */
   readonly input: SessionInputResolver
   /**
@@ -181,6 +189,19 @@ export class ConversationController extends Service implements IConversation {
   readonly senders: ComposerSenders = new ComposerSenderRegistry()
   /** Live upload state per draft that uploads when added: every file draft and every uploaded image draft. */
   readonly fileUploads: SnapshotStore<Record<string, DraftFileUpload>> = createSnapshotStore<Record<string, DraftFileUpload>>({})
+  fileReceipt(id: DraftAttachmentId): FileUploadValue | undefined {
+    const state = this.fileUploads.getSnapshot()[id]
+    return state?.status === 'ready' && 'file' in state ? state : undefined
+  }
+
+  restoreFile(value: FileUploadValue): ComposerFileAttachment {
+    const id = randomUUID() as DraftAttachmentId
+    const attachment: ComposerFileAttachment = { kind: 'file', id, file: new File([], value.file.name) }
+    this.draftAttachments.set(id, attachment)
+    this.fileUploads.update((draft) => { draft[id] = { status: 'ready', ...value } })
+    return attachment
+  }
+
   private readonly draftAttachments = new Map<DraftAttachmentId, ComposerAttachment>()
   private readonly fileUploadOperations = new Map<DraftAttachmentId, {
     readonly controller: AbortController
@@ -398,7 +419,7 @@ export class ConversationController extends Service implements IConversation {
       const attachment = this.draftAttachments.get(id)
       if (attachment === undefined) continue
       if (attachment.kind === 'image' && !uploadImages) this.dropUpload(id)
-      else this.beginFileUpload(sessionId, attachment)
+      else if (attachment.kind !== 'file' || !this.ctx.get('sessionSources')?.filesOf(sessionId) || !this.fileReceipt(id)) this.beginFileUpload(sessionId, attachment)
     }
   }
 
@@ -410,7 +431,7 @@ export class ConversationController extends Service implements IConversation {
    */
   stagesImages(sessionId: SessionId): boolean {
     const isOrdinary = this.requireSessions().binding(sessionId)?.session.getSnapshot().subagent === null
-    return isOrdinary && this.takesFiles(sessionId)
+    return isOrdinary && !this.ctx.get('sessionSources')?.filesOf(sessionId) && this.takesFiles(sessionId)
   }
 
   /**
@@ -420,7 +441,8 @@ export class ConversationController extends Service implements IConversation {
    * @returns whether a file that is known by its bytes alone can go with a message.
    */
   takesFiles(sessionId: SessionId): boolean {
-    return this.senders.of(sessionId) === undefined && this.ctx.get('sessionSources')?.isKeptElsewhere(sessionId) !== true
+    return this.ctx.get('sessionSources')?.filesOf(sessionId) !== undefined
+      || this.senders.of(sessionId) === undefined && this.ctx.get('sessionSources')?.isKeptElsewhere(sessionId) !== true
   }
 
   takeAttachments(binding: SessionBinding, attachments: readonly ComposerAttachment[]): boolean {
@@ -459,6 +481,14 @@ export class ConversationController extends Service implements IConversation {
       try {
         if (controller.signal.aborted
           || this.fileUploadOperations.get(attachment.id)?.controller !== controller) return
+        const destination = this.ctx.get('sessionSources')?.filesOf(sessionId)
+        if (destination && attachment.kind === 'file') {
+          const value = await destination.upload(sessionId, attachment.file, controller.signal)
+          if (this.fileUploadOperations.get(attachment.id)?.controller === controller) {
+            this.fileUploads.update((draft) => { draft[attachment.id] = { status: 'ready', ...value } })
+          }
+          return
+        }
         const result = attachment.kind === 'image'
           ? await this.ctx.fileUpload.uploadImage(
             sessionId, attachment.file, imageMediaType(attachment.file.type), name, controller.signal, onProgress,

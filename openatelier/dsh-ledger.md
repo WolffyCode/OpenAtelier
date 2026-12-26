@@ -8,6 +8,11 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1227-D122 | `packages/api/session-controller/src/client/sessions/sources.ts` | 会话来源原来只能回答命令和归档，增加可选文件上传，空白草稿沿用命令归属。 |
+| 1227-D122 | `packages/client/ui-conversation/tests/service-orchestration.client.spec.ts` | 测试替身明确返回无文件上传能力。 |
+| 1227-D122 | `packages/api/session-controller/src/client/sessions/service.ts` | 让输入框向会话来源查询上传能力。 |
+| 1227-D122 | `packages/client/ui-conversation/src/client/service.ts` | 原上传仅支持本地会话，外部来源复用草稿上传、重试以及撤回后的文件回执。 |
+| 1227-D122 | `packages/client/ui-conversation/src/client/apply.ts` | 选择和拖入文件时，向已登记的会话交付文件本身。原入口在插件收到文件之前已将其换成路径。 |
 | 1226-visible-D2 | `packages/client/ui-chat/src/client/chat/AssistantMarkdown.tsx` | 回复里的单个换行照样显示（`keepLineBreaks`），流式和完成后一样 |
 | 1226-visible-D2 | `packages/client/ui-primitives/README.i18n.yaml` | 回复里的单个换行照样显示（`keepLineBreaks`），流式和完成后一样 |
 | 1226-visible-D2 | `packages/client/ui-primitives/README.md` | 回复里的单个换行照样显示（`keepLineBreaks`），流式和完成后一样 |
