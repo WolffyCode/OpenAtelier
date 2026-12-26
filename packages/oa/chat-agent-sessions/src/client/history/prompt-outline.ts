@@ -38,6 +38,6 @@ export class PromptOutline {
     // Paseo places half a page after the prompt. The before cursor itself is exclusive.
     const pageSize = 40
     const loaded = await load({ epoch, seq: seq + pageSize / 2 + 1 }, pageSize)
-    return selection === this.selection && loaded === epoch && this.current?.epoch === epoch && reveal(seq)
+    return selection === this.selection && loaded === epoch && reveal(seq)
   }
 }

@@ -50,7 +50,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 6px;
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: 10px;
   background: var(--dsw-specific-input-major);
   box-shadow: 0 6px 20px rgb(0 0 0 / 35%);
