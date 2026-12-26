@@ -17,7 +17,7 @@ const DELEGATING = 'ultra'
 const EXAMPLES = { claude: 'glm-5.4', codex: 'gpt-6-astra' } as const
 
 const NONE_WORDS = {
-  own: 'models.none.about', address: 'models.none.about', command: 'models.none.about.command', organization: 'models.none.about.organization',
+  own: 'models.none.about', address: 'models.none.about', command: 'models.none.about.command',
 } as const
 
 interface TableProps {

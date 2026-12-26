@@ -2,12 +2,10 @@
  * What a model provider has to be like, checked by the page as the user types and by the Host before anything is written.
  * @module @openatelier/settings-models/rules
  */
-import type { CliKind, CliPlace, CliSettings, ProviderInput, ProviderIssue, ProviderWay } from './types.ts'
+import type { CliKind, CliPlace, ProviderInput, ProviderIssue, ProviderWay } from './types.ts'
 
 /** The id of the provider every CLI has that runs on its own sign-in. */
 export const OWN_ACCOUNT = 'official'
-/** The launcher of Claude Code whose providers are the user's organizations. */
-export const RECLAUDE = 'reclaude'
 
 /** Every level there is, from the least to the most. */
 export const ALL_STRENGTHS: readonly string[] = ['none', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
@@ -144,23 +142,6 @@ function commandIssues({ command, directory }: ProviderInput): ProviderIssue[] {
   return [...pathIssues('command', words === undefined ? undefined : words[0] ?? ''), ...pathIssues('directory', directory.trim())]
 }
 
-/**
- * Read the code of an organization the way people paste it.
- * @param text - what was typed, maybe with the `org-` its folder has.
- * @returns the code alone.
- */
-export function organizationCode(text: string): string {
-  return text.trim().replace(/^org-/i, '')
-}
-
-function organizationIssues({ organization = '', directory }: ProviderInput): ProviderIssue[] {
-  const isCode = !/[\s/\\]/.test(organization)
-  return [
-    ...organization === '' ? [{ field: 'organization', fault: 'missing' } as const] : [],
-    ...isCode ? [] : [{ field: 'organization', fault: 'malformed' } as const], ...pathIssues('directory', directory.trim()),
-  ]
-}
-
 function variableIssues({ variables }: Pick<ProviderInput, 'variables'>): ProviderIssue[] {
   return variables.flatMap(({ name }, index): ProviderIssue[] => {
     const isTaken = variables.findIndex(other => other.name === name) < index
@@ -199,7 +180,7 @@ export interface Checking {
 export function issuesOf(input: ProviderInput, known: Checking): ProviderIssue[] {
   const { isFixed, hasKey } = known
   const { way, name, address, key } = input
-  const needsName = way !== 'own' && way !== 'organization' && !isFixed
+  const needsName = way !== 'own' && !isFixed
   const issues: ProviderIssue[] = needsName && name.trim() === '' ? [{ field: 'name', fault: 'missing' }] : []
   if (way === 'address') {
     if (!isSafeAddress(address)) issues.push({ field: 'address', fault: address.trim() === '' ? 'missing' : 'malformed' })
@@ -208,7 +189,6 @@ export function issuesOf(input: ProviderInput, known: Checking): ProviderIssue[]
     if (isKeyless && !isFixed && !isLocalAddress(address)) issues.push({ field: 'key', fault: 'missing' })
   }
   if (way === 'command') issues.push(...commandIssues(input))
-  if (way === 'organization') issues.push(...organizationIssues(input))
   return [...issues, ...variableIssues(input), ...modelIssues(input)]
 }
 
@@ -231,14 +211,8 @@ export function placeIssues(place: CliPlace): ProviderIssue[] {
   ]
 }
 
-/**
- * What a provider can run on.
- * @param cli - its CLI.
- * @returns the ways a user can add one.
- */
-export function waysOf(cli: Pick<CliSettings, 'id'>): readonly Exclude<ProviderWay, 'own'>[] {
-  return cli.id === RECLAUDE ? ['organization'] : ['address', 'command']
-}
+/** The ways a user can add a provider. */
+export const ADDED_WAYS = ['address', 'command'] as const satisfies readonly ProviderWay[]
 
 const TOKENS = /^\s*(\d[\d,]*(?:\.\d+)?)\s*([km]?)\s*$/i
 const UNITS: Readonly<Record<string, number>> = { k: 1000, m: 1_000_000 }

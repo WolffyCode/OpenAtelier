@@ -21,22 +21,6 @@ import { turnFailureCode } from './turn-failure.ts'
 /** The id the Host's configuration lists Claude Code under. */
 export const claudeCodeId = brandString<AgentId>('claude-code')
 
-/** What tells Claude Code itself from a launcher of it that is an agent of its own. */
-export interface ClaudeIdentity {
-  readonly id: AgentId
-  /** The daemon's name for it; one of a launcher is derived from `claude` there. */
-  readonly provider: string
-  readonly label: string
-  /** The command it is started with where the user names no other. */
-  readonly command: string
-  /** False for one that only runs on the accounts the user adds. */
-  readonly hasOwnAccount: boolean
-  /** Whether the command is there, found without starting it, for one that is not to be started to find out. */
-  readonly isInstalled?: () => boolean
-}
-
-const claudeItself: ClaudeIdentity = { id: claudeCodeId, provider: 'claude', label: 'Claude Code', command: 'claude', hasOwnAccount: true }
-
 /** The latest model of each family, the one for most work first (platform.claude.com, models overview, 2026-12-25). */
 const newestModelIds = ['claude-opus-5-6', 'claude-fable-5-2', 'claude-sonnet-5-6', 'claude-haiku-5-5']
 
@@ -58,12 +42,9 @@ const modes: readonly [AgentMode, ...AgentMode[]] = [
 /** @param files Claude Code's own files.
  * @param configured What the user configures.
  * @param configDirectory Where the user's own account keeps its files, when the runtime names a place.
- * @param identity Which agent it is, for a launcher of Claude Code.
  * @returns Claude Code for the private daemon.
  */
-export function claudeCode(
-  files: ClaudeFiles, configured: Configured<SupplierConfig>, configDirectory?: string, identity: ClaudeIdentity = claudeItself,
-): PaseoAgent {
+export function claudeCode(files: ClaudeFiles, configured: Configured<SupplierConfig>, configDirectory?: string): PaseoAgent {
   const { connections, offered } = configured
   const configOf = (supplierId: SupplierId | undefined) => connections.configOf(supplierId)
   // A command of its own has Claude Code use another configuration directory.
@@ -73,10 +54,9 @@ export function claudeCode(
     return elsewhere === undefined ? files : claudeFiles(elsewhere)
   }
   return {
-    id: identity.id,
-    provider: identity.provider,
-    label: identity.label,
-    hasOwnAccount: identity.hasOwnAccount,
+    id: claudeCodeId,
+    provider: 'claude',
+    label: 'Claude Code',
     // Claude rejects 'off' before starting unless the model is in its own list of models supporting it.
     disablesOnlyKnown: true,
     modes,
@@ -91,14 +71,13 @@ export function claudeCode(
     get place() { return offered.place },
     get defaultSupplierId() { return offered.defaultSupplierId },
     newestModelIds,
-    ...identity.isInstalled === undefined ? {} : { isInstalled: identity.isInstalled },
     followSuppliers: offered.followSuppliers,
     pluginParts,
     mcpTransports: { stdio: true, http: true, sse: true },
     rewinds: ['conversation', 'files'],
     // `claude auth login` (2.1.354), which writes the sign-in where this directory says.
     get signIn() {
-      const { command = identity.command, places } = offered.place ?? {}
+      const { command = 'claude', places } = offered.place ?? {}
       return { command, arguments: ['auth', 'login'], places: { [directoryVariable]: configDirectory, ...places } }
     },
     importsSessions: true,

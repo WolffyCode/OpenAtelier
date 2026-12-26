@@ -1,11 +1,9 @@
 /** The providers of each CLI are read from and written to where the CLI keeps them, and a key is only ever in the store. */
-import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import type { ModelsSettings, SaveResult } from '../src/types.ts'
-import { type FakeReclaude, fakeReclaude } from '../../agent-claude/tests/support/fake-reclaude.ts'
 import { input, openHost } from './host-context.ts'
 
 const CLAUDE = 'claude-code'
@@ -222,110 +220,6 @@ esac
   mkdirSync(directory)
   return { root, command, directory }
 }
-const RECLAUDE = 'reclaude'
-
-it('adds organizations to reclaude: the folder reclaude has each in, no key, no account besides them', { timeout: 40_000 }, async () => {
-  const { home, command, has, keeps } = fakeReclaude()
-  has([{ org_id: 'CODE', device_id: 'dev-1' }, { org_id: 'AWAY', device_id: 'dev-2' }])
-  const directory = keeps('dev-1', 'CODE')
-  const place = { command }
-  const host = openHost({ reclaude: { place } })
-  expect(await host.registry.findOrganization(RECLAUDE, 'CODE')).toEqual({ kind: 'found', directory })
-  expect(await host.registry.findOrganization(RECLAUDE, 'NONE')).toEqual({ kind: 'unknown', signIn: `${command} login --org NONE` })
-  await expect(host.registry.findOrganization('codex', 'CODE')).resolves.toEqual({ kind: 'unsure' })
-  // Whatever was typed, it is kept where reclaude goes by.
-  mkdirSync(join(home, 'mine'))
-  const one = input({ way: 'organization', name: '', organization: 'CODE', directory: join(home, 'mine') })
-  const id = idOf(await host.registry.save(RECLAUDE, undefined, one))
-  expect(id).toMatch(/^organization-/)
-  expect(host.config('reclaude').suppliers).toEqual([{
-    id, label: 'CODE', organization: 'CODE', directory,
-    models: [expect.objectContaining({ id: 'glm' }) as object],
-  }])
-  expect((await providersOf(host, RECLAUDE)).providers).toMatchObject([{ id, way: 'organization', organization: 'CODE', directory, address: '', key: { isStored: false } }])
-  // One reclaude does not tell the folder of has the one that is filled in, which no other may have.
-  const taken = { kind: 'refused', issues: [{ field: 'directory', fault: 'taken' }] }
-  const away = { ...one, organization: 'AWAY' }
-  const real = join(home, directory.slice(2))
-  symlinkSync(real, join(home, 'link'))
-  for (const same of [directory, `${real}/`, join(home, 'link')]) expect(await host.registry.save(RECLAUDE, undefined, { ...away, directory: same })).toEqual(taken)
-  expect(await host.registry.save(RECLAUDE, undefined, { ...away, directory: join(home, 'none') })).toMatchObject({ issues: [{ field: 'directory', fault: 'not-found' }] })
-  // The same folder again for the one that has it.
-  idOf(await host.registry.save(RECLAUDE, id, { ...one, name: 'Work' }))
-  await host.registry.change(RECLAUDE, providers => providers.order([id]))
-  await host.registry.removeCli(RECLAUDE)
-  expect(host.config('reclaude')).toEqual({})
-  expect(existsSync(real)).toBe(true)
-})
-
-it('shows an organization in the folder reclaude has it in by now', { timeout: 40_000 }, async () => {
-  const { command, has, keeps } = fakeReclaude()
-  has([{ org_id: 'CODE', device_id: 'dev-new' }])
-  const directory = keeps('dev-new', 'CODE')
-  const host = openHost({ reclaude: { place: { command }, suppliers: [{ id: 'one', label: 'One', organization: 'CODE', directory: '~/old', models: [] }] } })
-  const shown = async () => (await providersOf(host, RECLAUDE)).providers[0]?.directory
-  expect(await shown()).toBe('~/old')
-  await host.registry.findOrganization(RECLAUDE, 'CODE')
-  expect(await shown()).toBe(directory)
-})
-
-const question = 'status --check --json'
-const [version, account] = ['--org CODE cli --version', '--org CODE cli auth status']
-const signIn = 'login --org CODE'
-/** What reclaude is like, what the page says of its folder and of whether it works, and what reclaude was started with for both. */
-const cases: readonly (readonly [string, (reclaude: FakeReclaude) => void, object, object, readonly string[]])[] = [
-  ['has it', () => {}, { kind: 'found' }, { kind: 'runs', version: '2.1.360' }, [question, version, account]],
-  ['is signed out of it', ({ signsOut }) => { signsOut() }, { kind: 'found' }, { kind: 'signed-out', signIn }, [question, version, account]],
-  ['has none of that code', ({ has }) => { has([{ org_id: 'OTHER', device_id: 'dev-2' }]) }, { kind: 'unknown', signIn }, { kind: 'unknown', signIn }, [question]],
-  ['may no longer use it', ({ has }) => { has([{ org_id: 'CODE', device_id: 'dev-1', revoked: true }]) },
-    { kind: 'revoked', signIn }, { kind: 'revoked', signIn }, [question]],
-  ['is too old for organizations', ({ isOld }) => { isOld() }, { kind: 'outdated' }, { kind: 'outdated' }, [question, '--help']],
-  ['does not answer in time', ({ hangs }) => { hangs() }, { kind: 'unsure' }, { kind: 'runs', version: '2.1.360' }, [question, question, version, account]],
-  ['answers something else', ({ says }) => { says('\u0000{{ [1, 2 } not what was asked') }, { kind: 'unsure' }, { kind: 'runs', version: '2.1.360' },
-    [question, '--help', version, account]],
-  ['ends in the middle of its answer', ({ breaksOff }) => { breaksOff() }, { kind: 'unsure' }, { kind: 'silent' }, [question, '--help', version, account]],
-]
-it.each(cases)('finds an organization and sees whether it works, with a reclaude that %s', { timeout: 60_000 }, async (_, becomes, place, launch, asked) => {
-  const reclaude = fakeReclaude()
-  const { command, has, keeps, calls } = reclaude
-  has([{ org_id: 'CODE', device_id: 'dev-1' }])
-  const directory = keeps('dev-1', 'CODE')
-  becomes(reclaude)
-  const host = openHost({ reclaude: { place: { command } } })
-  const told = (answer: object) => ({ ...answer, ...'signIn' in answer && { signIn: `${command} ${String(answer.signIn)}` } })
-  const found = await host.registry.findOrganization(RECLAUDE, 'CODE')
-  expect(found).toEqual({ ...told(place), ...found.kind === 'found' && { directory } })
-  const work = input({ way: 'organization', organization: 'CODE', directory })
-  expect(await host.registry.checkLaunch(RECLAUDE, undefined, work)).toEqual(told(launch))
-  expect(calls().toSorted()).toEqual([...asked].toSorted())
-})
-
-it('leads to a sign-in that works, and to the folder reclaude goes by', { timeout: 40_000 }, async () => {
-  const { home, command, has, keeps, signsOut } = fakeReclaude()
-  has([{ org_id: 'CODE', device_id: 'dev-1' }])
-  const directory = keeps('org-CODE', 'CODE')
-  signsOut()
-  const host = openHost({ reclaude: { place: { command } } })
-  const check = (at = directory) => host.registry.checkLaunch(RECLAUDE, undefined, input({ way: 'organization', organization: 'CODE', directory: at }))
-  const before = await check()
-  // The user runs the very line that is shown.
-  if (before.kind !== 'signed-out') throw new Error(before.kind)
-  execFileSync('/bin/sh', ['-c', before.signIn])
-  expect([await check(), await check(home)]).toEqual([{ kind: 'runs', version: '2.1.360' }, { kind: 'elsewhere' }])
-  const away = openHost({ reclaude: { place: { command: join(home, 'none') } } })
-  expect(await away.registry.checkLaunch(RECLAUDE, undefined, input({ way: 'organization', organization: 'CODE', directory }))).toEqual({ kind: 'not-found' })
-})
-
-it('saves an organization, moves it and shows it without starting reclaude', async () => {
-  const { command, keeps, calls } = fakeReclaude()
-  const directory = keeps('dev-1', 'CODE')
-  const host = openHost({ reclaude: { place: { command } } })
-  const id = idOf(await host.registry.save(RECLAUDE, undefined, input({ way: 'organization', organization: 'CODE', directory })))
-  await host.registry.change(RECLAUDE, providers => providers.setDefault(id))
-  await host.read()
-  expect(calls()).toEqual([])
-})
-
 it('starts a command as it is filled in, and tells what it says of itself', { timeout: 30_000 }, async () => {
   const { root, command, directory } = commandThat()
   const host = openHost()

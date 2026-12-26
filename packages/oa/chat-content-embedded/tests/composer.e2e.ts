@@ -12,7 +12,7 @@ const viewport = { width: 1440, height: 900 }
 
 /** The product's other two CLIs, which this computer does not have. */
 const others = { id: 'oa-agent-directory', config: { agents: [
-  { id: 'fixture-agent', label: 'Claude', icon: 'claude' }, { id: 'codex', label: 'Codex', icon: 'codex' }, { id: 'reclaude', label: 'reclaude', icon: 'reclaude' },
+  { id: 'fixture-agent', label: 'Claude', icon: 'claude' }, { id: 'codex', label: 'Codex', icon: 'codex' }, { id: 'other', label: 'Other', icon: 'other' },
 ] } }
 
 async function openChat(locale = 'zh-CN') {
@@ -214,7 +214,7 @@ it('browses the narrow CLI list and the full model picker without committing una
   expect(await chat.getByRole('menu').locator('input').count()).toBe(0)
   const rows = chat.locator('[data-list=cli]').getByRole('menuitemradio')
   await expect.poll(() => rows.filter({ hasText: 'Codex' }).isDisabled()).toBe(true)
-  expect(await rows.filter({ hasText: 'reclaude' }).isDisabled()).toBe(true)
+  expect(await rows.filter({ hasText: 'Other' }).isDisabled()).toBe(true)
   const refresh = chat.locator('[data-list=cli] button[title="没有安装"]:not([role])')
   expect(await refresh.count()).toBe(2)
   const centers = await rows.locator('svg').evaluateAll(icons => icons.map((icon) => {

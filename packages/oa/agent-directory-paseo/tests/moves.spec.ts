@@ -4,13 +4,13 @@ import { beforeEach, test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contracts/host'
 import type { AgentId, Destination, MessageId, OperationId, PromptBlock, SupplierId } from '@openatelier/agent-contracts/public'
-import { type PaseoAgent, type PaseoSupplier, providerKey } from '../src/agent.ts'
+import { type PaseoAgent, providerKey } from '../src/agent.ts'
 import type { AgentSnapshot } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { PaseoOptions } from '../src/options.ts'
 import { conversationItem } from '../src/rows.ts'
 import { nativeSession, PaseoSessions } from '../src/sessions.ts'
-import { currentKeys, endedSegments, keptPlaces, movesOf, moving, reconnected, segmentsOf } from '../src/standing.ts'
+import { currentKeys, endedSegments, movesOf, moving, reconnected, segmentsOf } from '../src/standing.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, noLaunches, providerSnapshot, scripted } from './fake-paseo.ts'
 
 const instance = brandString<InstanceId>('installation-1')
@@ -116,25 +116,6 @@ test('without an answer nobody says that it did not move, and no other message g
   await assert.rejects(sessions.moveHere(native, words(), move, messageId, signal), failsWith('unknown-result'))
   await assert.rejects(sessions.moveHere(native, words(), move, brandString<MessageId>('message-2'), signal), failsWith('busy'))
   assert.equal(switched.mock.calls.length, 1)
-})
-
-test('goes at once to a connection whose command turns out to keep it elsewhere', async () => {
-  const work = brandString<SupplierId>('work')
-  const placed = (directory: string): PaseoSupplier => ({
-    id: work, label: 'Work', models: [{ id: 'opus', label: 'Opus', description: '', strengths: [] }], defaultModelId: 'opus', places: { SCRIPTED_HOME: directory },
-    environment: () => Promise.resolve({}),
-    // Asked, it tells where the connection is, which is another one from then on.
-    refusalIn: () => {
-      if (directory === '/actual') return Promise.resolve(undefined)
-      suppliers = [placed('/actual')]
-      return Promise.resolve({ obstacle: 'organization-moved' })
-    },
-  })
-  let suppliers = [placed('/written')]
-  const { sessions, agent, switched } = setup({ get suppliers() { return suppliers } })
-  await sessions.moveHere(native, words(), { ...move, to: { ...to, supplierId: work, modelId: 'opus' } }, messageId, signal)
-  assert.equal(switched.mock.calls.length, 1)
-  assert.deepEqual(keptPlaces(agent), { SCRIPTED_HOME: '/actual' })
 })
 
 test('nothing is asked of the daemon for a model that is not there or while a turn runs', async () => {

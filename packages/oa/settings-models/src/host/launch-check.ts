@@ -67,33 +67,18 @@ async function directoryAt(path: string): Promise<string | undefined> {
 }
 
 /**
- * @param one - a folder as it is written.
- * @param other - another one.
- * @returns whether they are the same folder, whatever links lead there.
- */
-export async function isSameDirectory(one: string, other: string): Promise<boolean> {
-  return await directoryAt(one) === await directoryAt(other)
-}
-
-/** Whether a provider keeps its sign-in in a folder of its own. */
-function hasFolder({ way }: Pick<ProviderSettings, 'way'>): boolean {
-  return way === 'command' || way === 'organization'
-}
-
-/**
  * Look for the command and the directory of a provider.
  * @param input - the provider.
  * @param others - the CLI's other providers, whose directories it may not share: their sign-ins would mix.
  * @returns what has to be put right; empty for a provider without a directory.
  */
 export async function launchIssues(input: ProviderInput, others: readonly ProviderSettings[]): Promise<ProviderIssue[]> {
-  if (!hasFolder(input)) return []
+  if (input.way !== 'command') return []
   const issues: ProviderIssue[] = []
-  // The command of an organization is its CLI's.
-  const isThere = input.way === 'organization' || await isCommand(expanded(wordsOf(input.command)?.[0] ?? ''))
+  const isThere = await isCommand(expanded(wordsOf(input.command)?.[0] ?? ''))
   if (!isThere) issues.push({ field: 'command', fault: 'not-found' })
   const directory = await directoryAt(input.directory)
   if (directory === undefined) return [...issues, { field: 'directory', fault: 'not-found' }]
-  const taken = await Promise.all(others.filter(hasFolder).map(other => directoryAt(other.directory)))
+  const taken = await Promise.all(others.filter(({ way }) => way === 'command').map(other => directoryAt(other.directory)))
   return taken.includes(directory) ? [...issues, { field: 'directory', fault: 'taken' }] : issues
 }

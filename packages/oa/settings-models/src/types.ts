@@ -8,11 +8,8 @@ import type { KeyVariable, ModelAliases } from '@openatelier/agent-claude/settin
 /** What a CLI is underneath, which settles what its model providers can be and which settings they have. */
 export type CliKind = 'claude' | 'codex'
 
-/**
- * What a model provider runs on: the CLI's own sign-in, an address with a key, another command that starts the CLI, or an
- * organization, which has a sign-in of its own in a folder of its own and is started by the CLI's one command.
- */
-export type ProviderWay = 'own' | 'address' | 'command' | 'organization'
+/** What a model provider runs on: the CLI's own sign-in, an address with a key, or another command that starts the CLI. */
+export type ProviderWay = 'own' | 'address' | 'command'
 
 /** One model of a provider. */
 export interface ProviderModel {
@@ -58,10 +55,8 @@ export interface ProviderSettings {
   readonly key: KeyState
   /** The command with its arguments, as typed in a terminal. */
   readonly command: string
-  /** Where the command, or the organization, keeps its sign-in and settings. */
+  /** Where the command keeps its sign-in and settings. */
   readonly directory: string
-  /** The code of an organization; absent for any other provider. */
-  readonly organization?: string
   readonly variables: readonly ProviderVariable[]
   /** Claude by an address: the model for the ones Claude Code names itself; the first one when absent. */
   readonly fallbackModel?: string
@@ -132,7 +127,7 @@ export interface ProviderInput extends Omit<ProviderSettings, 'id' | 'key' | 'is
 }
 
 /** A field of a provider that cannot be saved as it is. */
-export type ProviderField = 'proxy' | 'organization' | 'name' | 'address' | 'key' | 'command' | 'directory' | 'variables' | 'models' | 'model-id' | 'context' | 'file'
+export type ProviderField = 'proxy' | 'name' | 'address' | 'key' | 'command' | 'directory' | 'variables' | 'models' | 'model-id' | 'context' | 'file'
 
 /** Why it cannot. */
 export type ProviderFault = 'missing' | 'malformed' | 'taken' | 'not-found' | 'secret'
@@ -148,27 +143,13 @@ export interface ProviderIssue {
 /** What became of saving a provider. */
 export type SaveResult = { readonly kind: 'saved'; readonly id: string } | { readonly kind: 'refused'; readonly issues: readonly ProviderIssue[] }
 
-/**
- * Where reclaude keeps an organization. `found`: in `directory`, from `~/`. `unknown`: it has none of that code. `revoked`: this
- * computer may no longer use it. `outdated`: this reclaude cannot be started on one organization. `unsure`: it did not say.
- */
-export type OrganizationPlace =
-  | { readonly kind: 'found'; readonly directory: string }
-  /** `signIn` is the line that signs in to it, for the user to submit in a terminal. */
-  | { readonly kind: 'unknown' | 'revoked'; readonly signIn: string }
-  | { readonly kind: 'outdated' }
-  | { readonly kind: 'unsure' }
-
 /** What came of starting a provider's command to ask it about itself. No message is sent. */
 export type LaunchCheck =
   | { readonly kind: 'runs'; readonly version: string }
   /** `signIn` is the line that signs in, for the user to submit in a terminal. */
-  | { readonly kind: 'signed-out' | 'unknown' | 'revoked'; readonly signIn: string }
-  /**
-   * `not-found`: there is no such command. `elsewhere`: it uses another folder. `silent`: it did not answer as the CLI does.
-   * `unknown`, `revoked` and `outdated` are what reclaude says of an organization ({@link OrganizationPlace}).
-   */
-  | { readonly kind: 'not-found' | 'elsewhere' | 'silent' | 'outdated' }
+  | { readonly kind: 'signed-out'; readonly signIn: string }
+  /** `not-found`: there is no such command. `elsewhere`: it uses another folder. `silent`: it did not answer as the CLI does. */
+  | { readonly kind: 'not-found' | 'elsewhere' | 'silent' }
   | { readonly kind: 'refused'; readonly issues: readonly ProviderIssue[] }
 
 /** An endpoint as it is filled in, saved or not. */

@@ -2,7 +2,7 @@
 import { useCallback, useRef, type MouseEvent } from 'react'
 import { SettingsButton, SettingsHeading, SettingsSwitch, SettingsTextButton } from '@openatelier/settings/client/parts'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import { RECLAUDE, wordsOf } from '../rules.ts'
+import { wordsOf } from '../rules.ts'
 import type { ProviderModel, ProviderSettings } from '../types.ts'
 import { Framed, type PageProps } from './HomePage.tsx'
 import { cliColor, CliTile, colorStyle, ProviderTile } from './looks.tsx'
@@ -39,9 +39,8 @@ function troubleOf({ agent }: ShownCli, { id, key, way, address }: ProviderSetti
 }
 
 /** What stands under a provider's name: where it goes to, or what starts it. */
-function wayWords({ way, address, command, directory, organization = '' }: ProviderSettings, t: PartProps['t']): string {
+function wayWords({ way, address, command, directory }: ProviderSettings, t: PartProps['t']): string {
   if (way === 'own') return t('own.about')
-  if (way === 'organization') return t('organization.of', { code: organization })
   if (way === 'address') return URL.canParse(address) ? new URL(address).host : address
   const lastOf = (path: string): string => path.split('/').findLast(part => part !== '') ?? path
   return [lastOf(wordsOf(command)?.[0] ?? command), lastOf(directory)].join(' · ')
@@ -49,7 +48,6 @@ function wayWords({ way, address, command, directory, organization = '' }: Provi
 
 /** What more there is to know of it, told while the pointer rests on that line. */
 function titleOf({ way, command, directory }: ProviderSettings, about: string): string {
-  if (way === 'organization') return directory
   return way === 'command' ? `${command}\n${directory}` : about
 }
 
@@ -141,7 +139,7 @@ function CliNotice({ cli, model, t, signIn }: CliProps) {
   const { id } = cli.settings
   const showPlace = useCallback((): void => { model.showPlace(id) }, [model, id])
   const lookAgain = useCallback((): void => { void model.lookAgain(id) }, [model, id])
-  if (word === 'off' || word === 'ready' || word === 'checking' || word === 'noOrganization') return null
+  if (word === 'off' || word === 'ready' || word === 'checking') return null
   return <div className={css.notice} role="status">
     <Icon name="lucide/triangle-alert" size={16} />
     <p>{t(`notice.${word}`)}</p>
@@ -150,12 +148,6 @@ function CliNotice({ cli, model, t, signIn }: CliProps) {
     {word === 'notInstalled' && <SettingsButton onClick={showPlace}>{t('place.elsewhere')}</SettingsButton>}
     {word !== 'signedOut' && <SettingsButton isSoft onClick={word === 'notInstalled' ? lookAgain : model.recheck}>{t(word === 'notInstalled' ? 'recheck' : 'retry')}</SettingsButton>}
   </div>
-}
-
-/** What stands where the next provider goes, while there is hardly any. */
-function firstWords(isOrganized: boolean, count: number) {
-  if (!isOrganized) return 'provider.addFirst'
-  return count === 0 ? 'organization.addFirst' : 'organization.addAnother'
 }
 
 function CliDetail({ cli, model, t, signIn }: CliProps) {
@@ -167,7 +159,6 @@ function CliDetail({ cli, model, t, signIn }: CliProps) {
   const shown = ids.flatMap(id => providers.find(provider => provider.id === id) ?? [])
   const chosen = providers.find(({ id }) => id === defaultProviderId)
   const add = useCallback((): void => { model.showProvider(settings.id) }, [model, settings.id])
-  const isOrganized = settings.id === RECLAUDE
   const starts = chosen === undefined ? t('providers.last') : t('providers.first', { name: nameOf(chosen, t) })
   const showPlace = useCallback((): void => { model.showPlace(settings.id) }, [model, settings.id])
   return <>
@@ -177,13 +168,13 @@ function CliDetail({ cli, model, t, signIn }: CliProps) {
       <CliActions isOnItsPage cli={settings} model={model} t={t} />
     </section>
     <CliNotice cli={cli} model={model} t={t} signIn={signIn} />
-    <SettingsHeading title={t('providers')} note={providers.length === 0 ? undefined : starts}>
+    <SettingsHeading title={t('providers')} note={starts}>
       <SettingsButton isSoft icon="lucide/plus" onClick={add}>{t('provider.add')}</SettingsButton>
     </SettingsHeading>
     <ul ref={list} className={css.providers}>
       {shown.map(provider => <ProviderCard key={provider.id} cli={cli} provider={provider} model={model} t={t} signIn={signIn}
         handle={handle(provider.id)} isDragged={draggedId === provider.id} />)}
-      {providers.length < 2 && <li className={css.first}><button type="button" onClick={add}>{t(firstWords(isOrganized, providers.length))}</button></li>}
+      {providers.length < 2 && <li className={css.first}><button type="button" onClick={add}>{t('provider.addFirst')}</button></li>}
     </ul>
     <button type="button" className={css.rare} onClick={showPlace}>{t('place.open', { name: settings.name })}</button>
   </>

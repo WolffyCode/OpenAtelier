@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private plugin fills the Models & CLI pages of the settings and keeps the model providers of every CLI: Claude, Codex and reclaude.
+This private plugin fills the Models & CLI pages of the settings and keeps the model providers of every CLI: Claude and Codex.
 
 ## Table of Contents
 
@@ -27,8 +27,7 @@ Load it with the configuration editor, the credential store and the agents whose
 | What | Kept in |
 |---|---|
 | Providers of Claude and Codex | `suppliers`, `official` and `defaultSupplier` of the [`agent-claude`](../agent-claude/README.md) and [`agent-codex`](../agent-codex/README.md) entries |
-| Organizations of reclaude | `suppliers` and `defaultSupplier` of the `agent-claude/reclaude` entry |
-| Where a CLI is, its proxy and its variables | `place` of the `agent-claude`, `agent-codex` and `agent-claude/reclaude` entries |
+| Where a CLI is, its proxy and its variables | `place` of the `agent-claude` and `agent-codex` entries |
 | Which CLIs are off or removed, and what removed providers were called | `standings` and `formerSuppliers` of the [`agent-directory`](../agent-directory/README.md) entry |
 | Keys, and variables whose names speak of a secret | the credential store; the entries hold their names |
 
@@ -47,9 +46,7 @@ The Host half offers the Remote `oaModels`. `CliRegistry` reads one description 
 
 Removing a CLI stops the conversations that run on it, deletes what was written here and the stored keys, and then marks it `removed`; `Standings` counts beforehand how many conversations that concerns. No conversation is deleted, and the CLI on the computer is left alone. What providers were called is kept in `formerSuppliers` of the same entry, so that the conversations on them go on naming them.
 
-A key never goes to the browser; the page gets its ends to show. A new key is stored under a name of its own before the entry names it, and is removed once nothing names it. A command to start a CLI with is checked on the Host: it has to be there, and so has its directory, which no two providers may share. `checkLaunch` starts the command as it is filled in, asks it for its version and who is signed in, and sends no message. Nothing else on these pages starts such a command.
-
-reclaude is a launcher of Claude Code whose providers are organizations: a code, and the folder with the sign-in, the settings and the conversations. The folder is reclaude's to decide: the page asks it for the code that is typed (`findOrganization`) and fills it in, and saving keeps the one it named without asking again. Only where reclaude does not say does the folder the user types count. One command starts all of them; it is looked for, or named under `place`. None is brought along.
+A key never goes to the browser; the page gets its ends to show. A new key is stored under a name of its own before the entry names it, and is removed once nothing names it. A command to start a CLI with is checked on the Host: it has to be there, and so has its directory, which no two providers may share. `checkLaunch` starts the command as it is filled in, asks it for its version and who is signed in, and sends no message. Nothing else on these pages starts such a command. A launcher for several accounts, such as reclaude, is added to Claude as one such provider for each account, with the arguments that choose it.
 
 `endpoint.ts` looks at an endpoint before it is saved. Testing an address sends one request without a key, and any answer within 8 seconds counts. Getting its models sends the key to that address only and follows no redirect. Both go out from the Host, by its proxy. `presets.ts` lists endpoints many use; what is picked becomes an ordinary provider.
 
@@ -72,7 +69,7 @@ Prompt content and cache keys stay unchanged.
 
 - Codex takes at most 272000 as the context window of a model it has no entry of, whatever is written.
 - The presets are those of another application (cc-switch) and were not tried against their endpoints.
-- A provider of Claude that starts another launcher of organizations stays where it is; nothing is moved to reclaude.
+- The folder of a launcher's account is not looked up. With another one than the launcher uses, a conversation may run while its history is not found.
 - Only the CLIs this application brings can be turned off, removed and added.
 
 <a id="dev-note"></a>

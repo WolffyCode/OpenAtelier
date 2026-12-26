@@ -15,7 +15,7 @@ type Lock = Official.DaemonInstance
 /** A structural client lets lifecycle tests disconnect without running a server. */
 export interface Connection extends Pick<Client, 'connect' | 'close' | 'subscribeConnectionStatus'> {
   getLastServerInfoMessage(): { serverId: string; version?: string | null } | null
-  patchDaemonConfig(config: { providers: Record<string, StoreSettings> }): Promise<unknown>
+  patchDaemonConfig(config: { providers?: Record<string, StoreSettings>; removeProviders?: string[] }): Promise<unknown>
   fetchAgents(query: { filter: { statuses: ('initializing' | 'running')[] }; page: { limit: number } }): Promise<{ readonly entries: readonly unknown[] }>
 }
 
@@ -63,6 +63,8 @@ function checkOwnership(owner: Owner | undefined, lock: Lock): asserts owner is 
 export class Instance<C extends Connection> {
   readonly storage: ChannelFiles
   private readonly config: Deployment<C>
+  /** Each change goes by what the one before left. */
+  private telling: Promise<void> = Promise.resolve()
 
   constructor(config: Deployment<C>) {
     this.config = config
@@ -86,14 +88,18 @@ export class Instance<C extends Connection> {
     placeCommand(this.storage.home, name, path)
   }
 
-  /** Tell the daemon of the places it does not know yet. It goes on with what it does meanwhile.
+  /** Tell the daemon of the places it does not know yet, or by another command. It goes on with what it does meanwhile.
    * @param client Connected daemon.
    */
-  async tellStores(client: C): Promise<void> {
-    const providers = this.storage.untoldStores()
-    if (Object.keys(providers).length > 0) {
-      await client.patchDaemonConfig({ providers })
-    }
+  tellStores(client: C): Promise<void> {
+    const telling = this.telling.then(async () => {
+      const { providers, forgotten } = this.storage.untoldStores()
+      // In one change the daemon would forget those it is told of in it (paseo 0.22.4 daemon-config-store applySupportedPatch).
+      if (forgotten.length > 0) await client.patchDaemonConfig({ removeProviders: forgotten })
+      if (Object.keys(providers).length > 0) await client.patchDaemonConfig({ providers })
+    })
+    this.telling = telling.catch(() => undefined)
+    return telling
   }
 
   /** @param signal Cancellation for the shared startup, independent of any one lease.

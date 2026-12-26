@@ -1,5 +1,7 @@
 /** Places Sessions are kept in, each a provider of its own to the daemon: none is forgotten, and each is told once. */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'vitest'
 import { isProviderOf, storeProvider } from '../src/supplier-names.ts'
 import type { privateConfig } from '../src/policy.ts'
@@ -51,16 +53,28 @@ test('a daemon that was not told, because its connection was gone, is told by th
   assert.deepEqual([told, starts.length], [[[work]], 1])
 })
 
-test('a launcher of another agent keeps its base, its environment and its refused tools in every place, and is never started to look', async (context) => {
-  const { config, configFile } = fixture(context)
-  const launcher = { extends: 'claude', env: { A: '1' }, models: [{ id: 'm', label: 'M' }], disallowedTools: ['Bash'] }
-  const runtime = new PaseoRuntime({ ...config, providers: { launcher } })
-  await runtime.keepStore('launcher', places)
+test('a connection with a command of its own is known by the one it has now, and is not started once it is gone', async (context) => {
+  const { config, configFile, told, runtime } = fixture(context)
+  const launcher = (supplierId: string, ...words: string[]) => ({ supplierId, places, command: ['/bin/launcher', ...words] })
+  const [first, other] = ['first', 'other'].map(id => storeProvider('claude', places, id)) as [string, string]
+  assert.equal(new Set([work, first, other]).size, 3)
+  assert.deepEqual([first, other].map(id => isProviderOf('claude', id)), [true, true])
+  const known = () => (readJson(configFile) as Settings).agents.providers as Record<string, { command?: string[] }>
+  const commandOf = (id: string) => known()[id]?.command
+  await runtime.keepStore('claude', places, launcher('first', '--org', '7'))
   await runtime.acquire(signal)
-  const { providers } = (readJson(configFile) as Settings).agents
-  const store = (providers as Record<string, object>)[storeProvider('launcher', places)]
-  assert.partialDeepStrictEqual(store, {
-    extends: 'claude', command: ['/usr/bin/true'], env: { A: '1', ...places }, models: launcher.models, disallowedTools: ['Bash'],
-  })
-  await assert.rejects(runtime.keepStore('codex', places), /Unknown provider: codex/)
+  assert.deepEqual([commandOf(first), commandOf(other)], [['/bin/launcher', '--org', '7'], undefined])
+  // Two in one place are two providers, and a change of a command reaches the daemon that runs, once.
+  await runtime.keepStore('claude', places, launcher('other', '--org', '8'))
+  await runtime.setLaunchers('claude', [launcher('first', '--org', '9'), launcher('other', '--org', '8')])
+  await runtime.setLaunchers('claude', [launcher('first', '--org', '9'), launcher('other', '--org', '8')])
+  assert.deepEqual([commandOf(first), commandOf(other)], [['/bin/launcher', '--org', '9'], ['/bin/launcher', '--org', '8']])
+  assert.deepEqual(told, [[other], [first]])
+  // The next Host leaves the daemon the commands it has until it is told of others, and the journal holds none.
+  const next = new PaseoRuntime(config)
+  await next.acquire(signal)
+  assert.deepEqual([commandOf(first), told.length], [['/bin/launcher', '--org', '9'], 2])
+  assert.doesNotMatch(readFileSync(join(config.root, 'oa/contract/paseo-stores.json'), 'utf8'), /launcher|--org/u)
+  await next.setLaunchers('claude', [launcher('other', '--org', '8')])
+  assert.deepEqual([commandOf(first), commandOf(other)], [undefined, ['/bin/launcher', '--org', '8']])
 })

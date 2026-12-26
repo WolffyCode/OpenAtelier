@@ -68,11 +68,10 @@ export function ConfigFile({ form, model, t }: { readonly form: ProviderForm; re
     editor.current?.focus()
   }, [model])
   const { way } = form.draft
-  const isOrganization = way === 'organization'
   const about = t(way === 'address' ? 'file.about.address' : 'file.about.own')
   const apart = own === undefined ? about : <>{about}{t('file.apart')} <code className={css.path}>{own}</code></>
   return <>
-    <SettingsHeading title={t('file')} note={isOrganization ? t('file.about.organization') : apart} isNoteUnder />
+    <SettingsHeading title={t('file')} note={apart} isNoteUnder />
     <section ref={frame} className={css.file} data-bad={problem === undefined ? undefined : ''}>
       <header>
         <span>{name}</span>

@@ -19,7 +19,7 @@ type Ports = {
 const create = z.strictObject({
   title: z.string().trim().min(1).describe('Short title for this child.'),
   prompt: z.string().trim().min(1).describe('Self-contained task for a new independent conversation.'),
-  provider: z.enum(['claude', 'codex', 'reclaude']).optional().describe('Local CLI. Defaults to your own.'),
+  provider: z.enum(['claude', 'codex']).optional().describe('Local CLI. Defaults to your own.'),
   supplierId: z.string().optional().describe('Connection id from list_providers.'),
   modelId: z.string().optional().describe('Model id offered by the connection.'),
   strengthId: z.string().optional().describe('Reasoning level id offered by that model.'),
@@ -36,7 +36,7 @@ const notice = 'Wait for the automatic update without polling. A finished update
   + 'Truncation is marked. When asked to relay the result, pass it on directly without requesting extra verification.'
 const operation = () => brandString<OperationId>(randomUUID())
 /** What each CLI is called for the agents, by its id in the directory. */
-const providerNames: ReadonlyMap<string, string> = new Map([['claude-code', 'claude'], ['codex', 'codex'], ['reclaude', 'reclaude']])
+const providerNames: ReadonlyMap<string, string> = new Map([['claude-code', 'claude'], ['codex', 'codex']])
 const isCli = (id: string) => providerNames.has(id)
 const providerOf = (id: string) => providerNames.get(id)
 const running = (row: SessionEntry) => row.status === 'running' || row.status === 'needs-input'

@@ -14,7 +14,7 @@ import { Guard, leases, Moment, type Offer, outlet, scoped, valueOf, withLease }
 import { imageLimits } from './message.ts'
 import { defaultModeId, modeEntries } from './modes.ts'
 import { SnapshotWatch } from './snapshot-watch.ts'
-import { knownLogin, officialModels, supplierEntries, supplierFindings, type SupplierFindings } from './suppliers.ts'
+import { knownLogin, supplierEntries, supplierFindings, type SupplierFindings } from './suppliers.ts'
 
 type CheckedLogin = AccountLogin | Extract<Login, 'checking' | 'not-applicable'>
 
@@ -132,7 +132,6 @@ export function agentEntry(
       ...startingSupplier(agent, suppliers),
       ...(defaultMode ? { modeId: defaultMode.id } : {}),
     },
-    ...(agent.hasOwnAccount === false ? { reportedModels: officialModels(snapshot, agent.newestModelIds) } : {}),
     ...(check.personas.length > 0 ? { personas: check.personas } : {}),
     ...(check.settingsProblems.length > 0 ? { settingsProblems: check.settingsProblems } : {}),
     capabilities: isUsable ? offered : [],
@@ -381,9 +380,7 @@ export class PaseoCatalog {
     const { lease } = guard
     let installation: Installation
     try {
-      const isInstalled = this.agent.isInstalled?.()
-      if (isInstalled === undefined) installation = (await guard.run(client => inspectInstallation(client, this.agent.provider))).take()
-      else installation = { availability: isInstalled ? 'installed' : 'not-installed' }
+      installation = (await guard.run(client => inspectInstallation(client, this.agent.provider))).take()
     } catch (error) {
       // A failed inspection reads as an error. A lost connection, a reader that left or a later check explains it.
       if (!lease.lost.aborted && isCurrent()) {

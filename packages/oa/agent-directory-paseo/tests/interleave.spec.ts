@@ -109,6 +109,7 @@ function world(options: Options) {
   const clients = [clientOf(1), clientOf(2)]
   const runtime: Runtime<PaseoClient> = {
     placeCommand: () => {},
+    setLaunchers: () => Promise.resolve(),
     keepStore: () => Promise.resolve(),
     countWorking: () => Promise.resolve(0),
     installationId: 'installation-1', claim: vi.fn(), get health() { return { state: 'online' as const, generation } },

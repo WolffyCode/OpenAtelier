@@ -10,7 +10,7 @@ import { preparePaseoHome } from './environment.ts'
 import { isObject, parseObject } from './json.ts'
 import { installPlugin, isPluginIntact, pluginDirectory } from './suppliers.ts'
 import { checkedProviders, isLocal, privateConfig, type ProviderSettings, storeSettings, type StoreSettings } from './policy.ts'
-import { type Places, storeProvider } from './supplier-names.ts'
+import { isProviderOf, type Launcher, type Places, storeProvider } from './supplier-names.ts'
 
 const formatVersion = 1
 const mode = 0o600
@@ -119,8 +119,8 @@ function write(path: string, value: object) {
   renameSync(temp, path)
 }
 
-/** A provider with its Sessions in another place than its usual one. */
-interface Store { readonly base: string; readonly places: Places }
+/** A provider with its Sessions in another place than its usual one. With a connection it runs that one's own command. */
+interface Store { readonly base: string; readonly places: Places; readonly supplierId?: string }
 
 /** @param value The journal of stores read back from disk.
  * @returns The stores in it. What is not of this form is not one.
@@ -130,7 +130,7 @@ function parseStores(value: unknown): Store[] {
   return listed.flatMap((store) => {
     if (!isObject(store) || !isText(store.base) || !isObject(store.places)) return []
     const places = Object.entries(store.places).filter((entry): entry is [string, string] => isText(entry[1]))
-    return [{ base: store.base, places: Object.fromEntries(places) }]
+    return [{ base: store.base, places: Object.fromEntries(places), ...isText(store.supplierId) ? { supplierId: store.supplierId } : {} }]
   })
 }
 
@@ -145,6 +145,10 @@ export class ChannelFiles {
    * never taken out, also when its connection was removed.
    */
   private readonly storesFile: string
+  /** The commands of the connections there are now, by the daemon's provider. They are never written to the journal. */
+  private readonly commands = new Map<string, readonly string[]>()
+  /** The providers whose connections `setLaunchers` told. Of the others it is not known yet which are gone. */
+  private readonly isTold = new Set<string>()
   private readonly identity: object
   private readonly providers: Readonly<Record<string, ProviderSettings>>
 
@@ -169,23 +173,44 @@ export class ChannelFiles {
   /** Remember a place Sessions of a provider are kept in, so that every daemon from now on has it.
    * @param base The daemon's id of the provider, one of the deployment's.
    * @param places The place.
+   * @param launcher The connection that keeps them there, when it has a command of its own.
    */
-  addStore(base: string, places: Places): void {
+  addStore(base: string, places: Places, launcher?: Launcher): void {
     if (this.providers[base] === undefined) {
       throw /* plain-error: A wrong deployment fails loud. */ new TypeError(`Unknown provider: ${base}`)
     }
+    const added: Store = { base, places, ...launcher === undefined ? {} : { supplierId: launcher.supplierId } }
+    if (launcher !== undefined) this.commands.set(storeProvider(base, places, launcher.supplierId), launcher.command)
     const stores = parseStores(read(this.storesFile))
-    if (!stores.some(store => store.base === base && isDeepStrictEqual(store.places, places))) {
-      write(this.storesFile, { stores: [...stores, { base, places }] })
+    if (!stores.some(store => isDeepStrictEqual(store, added))) {
+      write(this.storesFile, { stores: [...stores, added] })
     }
   }
 
-  /** @returns What the daemon is told of each place, by its id there. */
-  private stores(): Readonly<Record<string, StoreSettings>> {
-    return Object.fromEntries(parseStores(read(this.storesFile)).flatMap(({ base, places }) => {
-      const settings = this.providers[base]
-      const id = storeProvider(base, places)
-      return settings === undefined ? [] : [[id, storeSettings(base, settings, id, places)] as const]
+  /** Say which connections of a provider have a command of their own now. Those not among them have none any more.
+   * @param base The daemon's id of the provider.
+   * @param launchers The connections.
+   */
+  setLaunchers(base: string, launchers: readonly Launcher[]): void {
+    this.isTold.add(base)
+    for (const id of this.commands.keys()) {
+      if (isProviderOf(base, id)) this.commands.delete(id)
+    }
+    for (const { places, supplierId, command } of launchers) this.commands.set(storeProvider(base, places, supplierId), command)
+  }
+
+  /** @param told What the daemon knows of its providers.
+   * @returns What it is told of each place, by its id there.
+   */
+  private stores(told: Readonly<Record<string, unknown>>): Readonly<Record<string, StoreSettings>> {
+    return Object.fromEntries(parseStores(read(this.storesFile)).flatMap(({ base, places, supplierId }) => {
+      if (this.providers[base] === undefined) return []
+      const id = storeProvider(base, places, supplierId)
+      const command = this.commands.get(id)
+      // The connection may only not have been told yet, as when a daemon of an earlier Host is taken over.
+      const isUnsure = supplierId !== undefined && command === undefined && !this.isTold.has(base)
+      const known = isUnsure ? told[id] as StoreSettings | undefined : undefined
+      return [[id, known ?? storeSettings(base, id, places, command)] as const]
     }))
   }
 
@@ -196,10 +221,15 @@ export class ChannelFiles {
     return isObject(agents) && isObject(agents.providers) ? agents.providers : {}
   }
 
-  /** @returns The places the daemon has not been told of. */
-  untoldStores(): Readonly<Record<string, StoreSettings>> {
+  /** @returns What the daemon has to be told to know every place, with the command each has now. It only ever adds to what it
+   * knows of one, so those that have no command any more are in `forgotten` as well: it has to forget them first.
+   */
+  untoldStores(): { readonly providers: Record<string, StoreSettings>; readonly forgotten: string[] } {
     const told = this.told()
-    return Object.fromEntries(Object.entries(this.stores()).filter(([id]) => told[id] === undefined))
+    const untold = Object.entries(this.stores(told)).filter(([id, settings]) => !isDeepStrictEqual(told[id], settings))
+    const hasCommand = (settings: unknown): boolean => isObject(settings) && settings.command !== undefined
+    const forgotten = untold.filter(([id, settings]) => hasCommand(told[id]) && !hasCommand(settings)).map(([id]) => id)
+    return { providers: Object.fromEntries(untold), forgotten }
   }
 
   /** @returns Verified journal, including a completed installation's last endpoint. None before the first daemon ran. */
@@ -264,16 +294,17 @@ export class ChannelFiles {
   configure(listen: string): void {
     this.claim()
     installPlugin(this.home)
-    write(this.config, this.policy(listen, this.stores()))
+    write(this.config, this.policy(listen, this.stores({})))
   }
 
   /** @param listen Listener reported by the owned lock.
    * @throws UnusableDaemon when the daemon runs with other settings or another plugin than this release gives it.
    */
   verify(listen: string): void {
-    // It can be told of another place while it runs, so one it was not told of yet does not make it unusable.
+    // It is told of the places next, also while it runs. One it does not know yet, or by another command, does not make it unusable.
     const told = this.told()
-    const stores = Object.fromEntries(Object.entries(this.stores()).filter(([id]) => told[id] !== undefined))
+    const stores = Object.fromEntries(Object.entries(this.stores(told)).filter(([id]) => told[id] !== undefined)
+      .map(([id]) => [id, told[id] as StoreSettings]))
     if (!isDeepStrictEqual(read(this.config), this.policy(listen, stores))) {
       throw new UnusableDaemon('Private daemon policy changed')
     }

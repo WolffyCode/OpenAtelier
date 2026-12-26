@@ -62,7 +62,7 @@ export class RecordedTests {
    */
   async replay(binding: Binding, callId: string, execute: boolean, signal: AbortSignal): Promise<string | null> {
     const unrestricted = (binding.agentId === 'codex' && binding.modeId === 'full-access')
-      || (['claude-code', 'reclaude'].includes(binding.agentId) && binding.modeId === 'bypassPermissions')
+      || (binding.agentId === 'claude-code' && binding.modeId === 'bypassPermissions')
     const calls = this.seen.get(binding.id)
     const call = calls?.get(callId)
     if (!unrestricted || binding.archived || !call || binding.status !== 'idle') return null

@@ -1,6 +1,7 @@
 /** Local-only policy for the pinned server release. */
 import { once } from 'node:events'
 import { createServer } from 'node:net'
+import { userInfo } from 'node:os'
 import { join } from 'node:path'
 import { type Places, supplierPlugin } from './supplier-names.ts'
 
@@ -12,16 +13,6 @@ const builtin = [
   'claude', 'codex', 'copilot', 'opencode', 'pi', 'omp', 'cursor', 'mock',
   'antigravity', 'fx', 'goose', 'hermes', 'hoplite', 'mistral-vibe', 'muse',
 ]
-
-/**
- * What the daemon has as the command of a provider that is a launcher of another one. The daemon starts what it has with
- * `--version` whenever it lists its providers, and a launcher may act for an account whatever it is asked. So it gets one that
- * does nothing, and the launcher itself is only named by a connection, for the start of a Session.
- */
-export const standInCommand = '/usr/bin/true'
-
-/** A name of Paseo's for a provider. */
-const derivedName = /^[a-z][a-z0-9-]*$/
 
 /** A thinking level a model offers, in Paseo's provider model shape. */
 export interface ThinkingOption {
@@ -53,15 +44,10 @@ export interface ProviderModel {
  * What the private daemon may be told about one provider (Paseo's `agents.providers`): the environment of the command,
  * such as another endpoint and its token, the models it offers and the tools it may not use.
  * Nothing else Paseo accepts for a provider is allowed here, because provider options or Paseo's own tools would change
- * what runs in the private daemon, and a command set here would run for every connection. A connection's own command
- * comes through the runtime's plugin (`supplier-names.ts`).
+ * what runs in the private daemon, and a command set here would run for every connection. A connection with a command of
+ * its own is a provider of its own there (`storeSettings`).
  */
 export interface ProviderSettings {
-  /**
-   * For a provider this release does not bring: the one it is a launcher of. It runs as that one does, on the command each of
-   * its connections names, and has Sessions of its own.
-   */
-  readonly extends?: string
   /** Environment of the command, such as an endpoint's address and its token; every value is a string. */
   readonly env?: Readonly<Record<string, string>>
   /** Models the provider offers in place of the ones the command reports, which is then not started to be asked for them. */
@@ -73,7 +59,7 @@ export interface ProviderSettings {
 }
 
 type Field = 'text' | 'string' | 'boolean' | 'strings' | 'env' | 'models' | 'options'
-const settingFields: Readonly<Record<string, Field>> = { extends: 'text', env: 'env', models: 'models', additionalModels: 'models', disallowedTools: 'strings' }
+const settingFields: Readonly<Record<string, Field>> = { env: 'env', models: 'models', additionalModels: 'models', disallowedTools: 'strings' }
 const modelFields: Readonly<Record<string, Field>> = {
   id: 'text', label: 'text', description: 'string', isDefault: 'boolean', thinkingOptions: 'options',
 }
@@ -165,22 +151,15 @@ export function checkedSettings(settings: unknown): ProviderSettings {
 
 /** @param providers Settings from the deployment by the daemon's provider id.
  * @returns A frozen copy, each checked as `checkedSettings` does.
- * @throws TypeError for a provider this release neither brings nor derives from one it brings, and for a derived one without
- * models: the daemon would start its command to be asked for them.
+ * @throws TypeError for a provider this release does not bring.
  */
 export function checkedProviders(providers: Readonly<Record<string, unknown>>): Readonly<Record<string, ProviderSettings>> {
   const checked: Record<string, ProviderSettings> = {}
   for (const [id, settings] of Object.entries(providers)) {
-    const known = checkedSettings(settings)
-    const isBuiltin = builtin.includes(id)
-    const isDerived = known.extends !== undefined && builtin.includes(known.extends) && derivedName.test(id)
-    if (isBuiltin === isDerived || isBuiltin && known.extends !== undefined) {
+    if (!builtin.includes(id)) {
       throw /* plain-error: Deployment settings fail loud at load. */ new TypeError(`Unknown provider: ${id}`)
     }
-    if (isDerived && !known.models?.length) {
-      throw /* plain-error: Deployment settings fail loud at load. */ new TypeError(`Provider needs models: ${id}`)
-    }
-    checked[id] = known
+    checked[id] = checkedSettings(settings)
   }
   return Object.freeze(checked)
 }
@@ -189,20 +168,18 @@ export function checkedProviders(providers: Readonly<Record<string, unknown>>): 
 const unlistedModels: readonly ProviderModel[] = [{ id: 'unlisted', label: 'unlisted' }]
 
 /** @param base The daemon's id of the provider.
- * @param settings Its settings.
  * @param id The daemon's id of the same agent with its Sessions in another place.
  * @param places That place.
- * @returns What the daemon is told of it. They share a command, so that its version is looked up once.
+ * @param command The command of the connection that keeps them there, with the arguments that go first; undefined for the base's.
+ * @returns What the daemon is told of it. It adds the environment and the refused tools of the base to these. It looks up the
+ * version of a command with the environment given here, and a launcher may refuse to start without USER, which it does not have.
  */
-export function storeSettings(base: string, settings: ProviderSettings, id: string, places: Places) {
-  const { extends: builtinBase, env, models = unlistedModels, disallowedTools } = settings
-  const own = { label: id, models, enabled: true }
-  if (builtinBase === undefined) {
-    // The daemon adds the environment and the refused tools of a provider it brings to those of one derived from it.
-    return { ...own, extends: base, env: { ...places } }
+export function storeSettings(base: string, id: string, places: Places, command?: readonly string[]) {
+  const own = { label: id, models: unlistedModels, enabled: true, extends: base }
+  if (command === undefined) {
+    return { ...own, env: { ...places } }
   }
-  const refused = disallowedTools === undefined ? {} : { disallowedTools }
-  return { ...own, extends: builtinBase, command: [standInCommand], ...refused, env: { ...env, ...places } }
+  return { ...own, command: [...command], env: { USER: userInfo().username, ...places } }
 }
 
 /** What the daemon is told of a provider that keeps Sessions in another place. */
@@ -219,10 +196,7 @@ export function privateConfig(
   stores: Readonly<Record<string, StoreSettings>> = {},
 ) {
   const off = { enabled: false }
-  const enabled = Object.entries(providers).map(([id, settings]) => {
-    const derived = settings.extends === undefined ? {} : { label: id, command: [standInCommand] }
-    return [id, { ...settings, ...derived, enabled: true }] as const
-  })
+  const enabled = Object.entries(providers).map(([id, settings]) => [id, { ...settings, enabled: true }] as const)
   return {
     daemon: {
       listen, relay: off, cors: { allowedOrigins: [] }, tools: off,

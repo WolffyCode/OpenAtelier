@@ -780,21 +780,6 @@ test('no command of a connection is started to describe it, by however many read
   controller.abort()
 })
 
-test('an agent that tells by itself whether it is installed is not started by the daemon to find out', async () => {
-  const paseo = fakePaseo()
-  const { runtime } = fakeRuntime(paseo.client)
-  const isInstalled = vi.fn(() => false)
-  const agent = { ...scripted, hasOwnAccount: false, isInstalled }
-  const catalog = new PaseoCatalog(runtime, agent, new PaseoAccount(runtime, agent, vi.fn()), vi.fn())
-  const controller = new AbortController()
-  await until(catalog.follow(query, controller.signal), ({ availability }) => availability === 'not-installed')
-  isInstalled.mockReturnValue(true)
-  await until(catalog.follow({ hostId }, controller.signal), ({ availability }) => availability === 'ready')
-  assert.equal(paseo.calls.inspectProviderInstallation.mock.calls.length, 0)
-  assert.equal(paseo.calls.getProviderDiagnostic.mock.calls.length, 0)
-  controller.abort()
-})
-
 test('a question about the account that hangs is over in time, and its late answer is shown', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   onTestFinished(() => { vi.useRealTimers() })

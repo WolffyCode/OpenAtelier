@@ -59,7 +59,7 @@ test('the command of a connection is not started to list its commands, and the d
   }
   // What OpenAtelier does itself is there from the start.
   for (const [definition, id] of [
-    [both, 'work'], [{ ...both, defaultSupplierId: brandString<SupplierId>('work') }, undefined], [{ ...both, hasOwnAccount: false }, undefined],
+    [both, 'work'], [{ ...both, defaultSupplierId: brandString<SupplierId>('work') }, undefined],
   ] as const) assert.deepEqual(await namesOn(definition, id), [0, true])
   assert.equal(calls.listCommands.mock.calls.length, 0)
   assert.deepEqual([await namesOn(both, 'relay'), await namesOn(both)], [[1, true], [1, true]])

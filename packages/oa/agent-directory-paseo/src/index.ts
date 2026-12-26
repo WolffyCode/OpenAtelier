@@ -9,6 +9,7 @@ import type { Runtime } from '@openatelier/paseo-runtime'
 import type { PaseoAgent } from './agent.ts'
 import { OwnAccountSchema, PlaceSchema } from './connections.ts'
 import { agentProvider, newTraffic } from './provider.ts'
+import { launchersOf } from './suppliers.ts'
 
 export { configured, connectionFields, Connections, isOnThisMachine, expandedPath, misconfigured, variablesOf } from './connections.ts'
 export { commandLine, signInLine } from './suppliers.ts'
@@ -91,8 +92,8 @@ export function apply(ctx: Host, config: Config): void {
   ctx.provide(name, {
     register: (agent) => {
       const place = () => {
-        // One that runs only on connections has its command named by each of them, and the daemon never gets to know it.
-        if (agent.hasOwnAccount !== false) ctx.oaPaseoRuntime.placeCommand(agent.provider, agent.place?.command)
+        ctx.oaPaseoRuntime.placeCommand(agent.provider, agent.place?.command)
+        ctx.oaPaseoRuntime.setLaunchers(agent.provider, launchersOf(agent)).catch(report)
       }
       place()
       const stop = agent.followSuppliers?.(place)

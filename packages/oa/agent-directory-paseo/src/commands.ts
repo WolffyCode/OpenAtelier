@@ -70,7 +70,7 @@ export class PaseoCommands {
       throw new ProviderFailure('invalid', 'The commands depend on the directory')
     }
     const supplier = this.agent.suppliers.find(({ id }) => id === supplierId)
-    if (supplier?.command !== undefined || this.agent.hasOwnAccount === false) {
+    if (supplier?.command !== undefined) {
       return commandList(this.agent, [], this.offered, await this.launches.pluginCommands(pluginIds))
     }
     const { provider } = this.agent

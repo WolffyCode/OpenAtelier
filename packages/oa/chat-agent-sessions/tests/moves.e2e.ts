@@ -112,19 +112,15 @@ async function openWindow() {
       chmodSync(path, 0o755)
     }
     env.PATH = [bin, env.PATH].join(delimiter)
-    // Where the settings say it is, and where the command has it, which is only found out by asking it.
-    const organization = (id: string, label: string, written = id) => {
-      const [directory] = [written, id].map((name) => {
-        const place = join('.rec', 'claude', 'accounts', `org-${name}`, 'config')
-        mkdirSync(join(home, place), { recursive: true })
-        return `~/${place}`
-      })
-      return { id, label, organization: id, directory, models }
+    // A launcher that goes by the organization it is named: each is a provider of Claude, in a folder of its own.
+    const organization = (code: string, label: string) => {
+      const configDirectory = join(home, '.rec', 'claude', 'accounts', `org-${code}`, 'config')
+      mkdirSync(configDirectory, { recursive: true })
+      return { id: `team-${code}`, label, launch: { command: join(bin, 'reclaude'), arguments: ['--org', code, 'cli'], configDirectory }, models }
     }
     const relay = { id: 'glm', label: 'GLM', baseUrl: 'http://127.0.0.1:9', models: [{ id: 'glm-5.4', label: 'GLM 5.4' }] }
     plugins.push(
-      { id: 'oa-agent-claude', config: { suppliers: [relay], official: { enabled: true } } },
-      { id: 'oa-agent-reclaude', config: { suppliers: [organization('kun', 'kun'), organization('rent', '租用', 'rent-before')], defaultSupplier: 'kun' } },
+      { id: 'oa-agent-claude', config: { suppliers: [relay, organization('kun', 'kun'), organization('rent', '租用')], official: { enabled: true } } },
     )
     return []
   })
@@ -371,7 +367,10 @@ it('changes at once to a connection that knows the conversation, and hands it ov
   await claude.card.getByText('Codex 从这里接手').waitFor({ timeout: DAEMON_MS })
   const lines = await claude.card.getByText(/^(?:从这里换成 GLM 5\.4|Codex 从这里接手)$/u).allInnerTexts()
   expect(lines).toEqual(['从这里换成 GLM 5.4', 'Codex 从这里接手'])
-  const reclaude = await start('reclaude')
+  const reclaude = await start()
+  await reclaude.pick('kun')
+  await reclaude.card.locator('[data-column=model] [role=menuitemradio]').first().click()
+  await reclaude.page.keyboard.press('Escape')
   await reclaude.say(first)
   await reclaude.settled()
   await reclaude.pick('租用')
@@ -381,7 +380,7 @@ it('changes at once to a connection that knows the conversation, and hands it ov
   await reclaude.say(next)
   await reclaude.card.getByText('从这里换成租用').waitFor({ timeout: DAEMON_MS })
   await reclaude.settled()
-  expect(takersOf(next)).toEqual(['reclaude'])
+  expect([takersOf(first).at(-1), takersOf(next)]).toEqual(['reclaude', ['reclaude']])
   await reclaude.shoot('swfromd')
 })
 

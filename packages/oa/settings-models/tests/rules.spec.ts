@@ -1,9 +1,8 @@
 /** The rules a provider is checked by, in the page and on the Host. */
 import { expect, it } from 'vitest'
 import {
-  inOrder, isSafeAddress, isSecretName, issuesOf, lineOf, organizationCode, strengthsOf, waysOf, wordsOf,
+  inOrder, isSafeAddress, isSecretName, lineOf, strengthsOf, wordsOf,
 } from '../src/rules.ts'
-import { input } from './host-context.ts'
 
 it('takes a command line apart as a terminal does, and puts it together again', () => {
   expect(wordsOf('/bin/a  --org "7 b" \'c "d"\' e\\ f ""')).toEqual(['/bin/a', '--org', '7 b', 'c "d"', 'e f', ''])
@@ -22,19 +21,4 @@ it('knows secret names, and puts levels in order with unknown ones last', () => 
   expect(isSecretName('REGION')).toBe(false)
   expect(inOrder(['max', 'mine', 'off', 'low'])).toEqual(['off', 'low', 'max', 'mine'])
   expect(strengthsOf('codex')).toContain('ultra')
-})
-
-it('takes an organization by its code', () => {
-  expect(['CODE', ' org-CODE ', 'ORG-CODE'].map(organizationCode)).toEqual(['CODE', 'CODE', 'CODE'])
-  const issues = (organization: string, directory: string) => issuesOf(input({ way: 'organization', name: '', organization, directory }), { isFixed: false, hasKey: false })
-    .map(({ field, fault }) => `${field} ${fault}`)
-  expect(issues('CODE', '~/a')).toEqual([])
-  expect(issues('', '')).toEqual(['organization missing', 'directory missing'])
-  expect([issues('a b', '/a'), issues('a/b', 'a')]).toEqual([['organization malformed'], ['organization malformed', 'directory malformed']])
-})
-
-it('knows what the providers of each CLI can run on', () => {
-  expect(waysOf({ id: 'reclaude' })).toEqual(['organization'])
-  expect(waysOf({ id: 'claude-code' })).toEqual(['address', 'command'])
-  expect(waysOf({ id: 'codex' })).toEqual(['address', 'command'])
 })

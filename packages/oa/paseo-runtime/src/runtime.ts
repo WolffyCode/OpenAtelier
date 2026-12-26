@@ -6,7 +6,7 @@ import type { Health, OfflineReason } from '@openatelier/agent-contracts/host'
 import { ProbeWindow, protectionMs } from './activity.ts'
 import { Instance, StillLeaving, type Connection, type Deployment } from './instance.ts'
 import { IdentityConflict, type Owner } from './storage.ts'
-import type { Places } from './supplier-names.ts'
+import type { Launcher, Places } from './supplier-names.ts'
 
 /** Milliseconds one shutdown may take. */
 export const stopBudgetMs = 6_000
@@ -44,9 +44,18 @@ export interface Runtime<Client> extends ActivitySource {
    * what it does meanwhile, and every later daemon has that place too.
    * @param base - the daemon's id of the provider, one of the deployment's.
    * @param places - the variables that say where.
+   * @param launcher - the connection that keeps them there, when it has a command of its own, which the daemon then starts.
    * @returns settles once the daemon that runs knows of it, at once while none does.
    */
-  keepStore(base: string, places: Places): Promise<void>
+  keepStore(base: string, places: Places, launcher?: Launcher): Promise<void>
+  /**
+   * Say which connections of a provider have a command of their own now, whenever they change. The daemon starts none that is
+   * no longer among them. Sessions are only kept for one once `keepStore` was told of it.
+   * @param base - the daemon's id of the provider.
+   * @param launchers - all of them.
+   * @returns settles once the daemon that runs knows of them, at once while none does.
+   */
+  setLaunchers(base: string, launchers: readonly Launcher[]): Promise<void>
   /**
    * Take a lease on the running daemon, starting one if none runs.
    * @param signal - gives up waiting for it.
@@ -157,11 +166,18 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
     this.instance.placeCommand(name, path)
   }
 
-  async keepStore(base: string, places: Places): Promise<void> {
-    this.instance.storage.addStore(base, places)
-    if (this.current) {
-      await this.instance.tellStores(this.current.client)
-    }
+  async keepStore(base: string, places: Places, launcher?: Launcher): Promise<void> {
+    this.instance.storage.addStore(base, places, launcher)
+    await this.tellStores()
+  }
+
+  async setLaunchers(base: string, launchers: readonly Launcher[]): Promise<void> {
+    this.instance.storage.setLaunchers(base, launchers)
+    await this.tellStores()
+  }
+
+  private async tellStores(): Promise<void> {
+    if (this.current) await this.instance.tellStores(this.current.client)
   }
 
   private publish(health: Health) {

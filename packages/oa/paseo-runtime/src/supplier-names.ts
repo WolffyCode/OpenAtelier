@@ -37,19 +37,30 @@ export const placesMetadataKey = 'oa.places'
 /** Variables, none of them secret, that say where an agent keeps the Sessions of a connection. */
 export type Places = Readonly<Record<string, string>>
 
+/** A connection with a command of its own, as the daemon has to know it. */
+export interface Launcher {
+  readonly supplierId: string
+  readonly places: Places
+  /** The command, with the arguments that go before the agent's own. */
+  readonly command: readonly string[]
+}
+
 /** Digits of the hash in a store's name. */
 const storeDigits = 12
 
 /** The daemon only hands a conversation over between two of its providers, and archives a Session where its provider keeps it.
- * So every place Sessions are kept in is a provider of its own there.
+ * It also knows one command for each. So every place Sessions are kept in is a provider of its own there, and so is every
+ * connection with a command of its own.
  * @param base The daemon's provider the agent runs on.
  * @param places Where its Sessions are kept; undefined for its usual place.
- * @returns The daemon's name for the provider that keeps them there. It tells nothing of the place.
+ * @param supplierId The connection, when it has a command of its own.
+ * @returns The daemon's name for the provider that keeps them there. It tells nothing of the place or the connection.
  */
-export function storeProvider(base: string, places: Places | undefined): string {
+export function storeProvider(base: string, places: Places | undefined, supplierId?: string): string {
   if (places === undefined) return base
   const inOrder = Object.entries(places).toSorted(([left], [right]) => left.localeCompare(right))
-  return `${base}-${createHash('sha256').update(JSON.stringify(inOrder)).digest('hex').slice(0, storeDigits)}`
+  const named = JSON.stringify(supplierId === undefined ? inOrder : [inOrder, supplierId])
+  return `${base}-${createHash('sha256').update(named).digest('hex').slice(0, storeDigits)}`
 }
 
 /** Tell the providers `storeProvider` names for an agent from all others.
