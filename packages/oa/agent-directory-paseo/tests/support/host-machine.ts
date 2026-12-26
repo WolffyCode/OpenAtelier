@@ -108,7 +108,8 @@ export async function machine(cloud = '', version = '0.177.4') {
     const launched = {
       id: 'work', label: 'Work', launch: { command: join(paths.bin, 'claude'), configDirectory: work }, models: [{ id: 'work-model', label: 'Work model' }],
     }
-    const claude = claudeCode(claudeFiles(own), standing(claudeConnections(() => [launched], keys)))
+    const shared = { ...relay, models: [{ id: 'glm-5.3-flash[1m]', label: 'GLM' }] }
+    const claude = claudeCode(claudeFiles(own), standing(claudeConnections(() => [launched, shared], keys)))
     const codexAgent = codex(
       codexConfigFile(paths.codex), standing(codexConnections(() => [relay, { ...relay, id: 'keyless', label: 'Keyless', credential: 'NONE' }], () => paths.homes, keys)),
     )

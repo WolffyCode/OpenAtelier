@@ -11,7 +11,7 @@ import { DirectoryHost } from '../../agent-directory/src/directory.ts'
 import { IndexStore } from '../../agent-directory/src/index-store.ts'
 import { Roster } from '../../agent-directory/src/roster.ts'
 import { memoryExtensions, noResources } from '../../agent-directory/tests/support/extensions.ts'
-import type { PaseoAgent } from '../src/agent.ts'
+import type { PaseoAgent, TerminalChoice } from '../src/agent.ts'
 import { agentProvider } from '../src/provider.ts'
 import { fakePaseo, fakeRuntime, hostId, providerSnapshot, scripted } from './fake-paseo.ts'
 
@@ -91,3 +91,45 @@ for (const supplierId of [work, official]) {
     await host.close()
   })
 }
+
+test('a shared terminal store takes over on the connection and model of the last reply, including a retry', async () => {
+  const modelId = 'glm-5.3-flash[1m]'
+  const reason = 'No provider offers this model'
+  const answers = new Map<string, TerminalChoice>([['k', { supplierId: work, modelId }], ['unknown', { reason }]])
+  const { cwd, start, state, calls } = await hosts({
+    ...scripted, importsSessions: true,
+    suppliers: [{ id: work, label: 'Work', models: [{ ...models[0]!, id: modelId }], environment: () => Promise.resolve({ ENDPOINT: 'work' }) }],
+    terminalConnections: (_keys, choices) => {
+      assert.ok(choices.get(official)?.includes('opus'))
+      assert.deepEqual(choices.get(work), [modelId])
+      return Promise.resolve(answers)
+    },
+  })
+  const host = await start()
+  onTestFinished(() => host.close())
+  state.recent = ['k', 'unknown'].map(providerHandleId => ({
+    providerHandleId, cwd, title: 'Same title', firstPromptPreview: null, lastActivityAt: '2026-12-22T00:00:00.000Z',
+  }))
+  const listed = async () => (await host.importable({ hostId }, signal)).map(({ key, supplierId }) => [key, supplierId])
+  assert.deepEqual(await listed(), [['k', work], ['unknown', undefined]])
+  const take = (operation: string, key: string, supplierId?: SupplierId) => host.import({
+    operationId: brandString<OperationId>(operation), hostId, agentId: scripted.id, key, ...supplierId === undefined ? {} : { supplierId },
+  }, signal)
+  await assert.rejects(take('unknown', 'unknown'), (error: unknown) => {
+    const details = remoteErrorOf(error)?.details
+    return details !== undefined && 'reason' in details && details.reason === reason
+  })
+  await assert.rejects(take('wrong', 'k', official))
+  answers.clear()
+  await assert.rejects(take('removed', 'k', work))
+  assert.equal(calls.importAgent.mock.calls.length, 0)
+  answers.set('k', { supplierId: work, modelId })
+  calls.setAgentModel.mockRejectedValueOnce(new Error('Cannot select that model'))
+  await assert.rejects(take('refused', 'k', work))
+  assert.equal(state.agents.length, 0)
+  const ref = await take('retry', 'k', work)
+  assert.deepEqual(calls.importAgent.mock.calls.at(-1)?.[0].labels, { 'oa.supplierId': work })
+  const taken = state.agents.find(agent => agent.metadata?.['oa.sessionId'] === ref.id)
+  assert.deepEqual([taken?.metadata?.['oa.supplierId'], taken?.model], [work, modelId])
+  assert.deepEqual(await listed(), [['unknown', undefined]])
+})

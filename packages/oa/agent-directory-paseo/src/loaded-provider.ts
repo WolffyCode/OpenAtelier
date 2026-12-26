@@ -8,13 +8,14 @@ import type { Guard } from './leases.ts'
  * modes is the question that is answered only then (paseo 0.22.4 getProviderSnapshotEntryForRead).
  * @param guard The asking request.
  * @param agent The agent described.
- * @param cwd Directory asked for.
+ * @param cwd Directory asked for, absent for the agent-wide catalog.
  * @returns The agent's daemon entry, ready or with the reason it is not; undefined when the daemon has none.
  */
-export async function loadedProvider(guard: Guard<Client>, agent: PaseoAgent, cwd: string): Promise<ProviderSnapshot | undefined> {
+export async function loadedProvider(guard: Guard<Client>, agent: PaseoAgent, cwd?: string): Promise<ProviderSnapshot | undefined> {
   const { provider } = agent
+  const query = cwd === undefined ? {} : { cwd }
   const read = async () => {
-    const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd }))).take()
+    const { entries } = (await guard.run(client => client.getProvidersSnapshot(query))).take()
     return entries.find(entry => entry.provider === provider)
   }
   const entry = await read()
@@ -22,6 +23,6 @@ export async function loadedProvider(guard: Guard<Client>, agent: PaseoAgent, cw
     return entry
   }
   // What went wrong is in the entry afterwards.
-  await guard.run(client => client.listProviderModes(provider, { cwd }))
+  await guard.run(client => client.listProviderModes(provider, query))
   return read()
 }
