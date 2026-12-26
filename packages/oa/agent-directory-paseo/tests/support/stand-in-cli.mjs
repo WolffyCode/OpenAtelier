@@ -241,6 +241,11 @@ function codex() {
     }
     if (failure === undefined) send({ method: 'item/completed', params: { ...about, item: { id: item, type: 'agentMessage', text: said.join('') } } })
     record(file, { timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'agent_message', message: said.join('') } })
+    if (text === '请规划照片整理步骤') {
+      const plan = { type: 'plan', id: randomUUID(), text: '## 文件整理计划\n\n1. 按月份整理照片\n2. 保留原始文件' }
+      send({ method: 'item/started', params: { ...about, item: { ...plan, text: '' } } })
+      send({ method: 'item/completed', params: { ...about, item: plan } })
+    }
     const tokens = count => ({ input_tokens: 10 * count, cached_input_tokens: 0, output_tokens: 5 * count, total_tokens: 15 * count })
     const callsBefore = readFileSync(file, 'utf8').split('"token_count"').length - 1
     record(file, { timestamp: new Date().toISOString(), type: 'turn_context', payload: { model: 'gpt-5.5', turn_id: id } })
@@ -257,7 +262,7 @@ function codex() {
   const methods = {
     initialize: () => ({ result: { userAgent: 'stand-in/0.177.4', codexHome: home, platformFamily: 'unix', platformOs: 'macos' } }),
     'model/list': () => ({ result: { data: [model], nextCursor: null } }),
-    'collaborationMode/list': () => ({ result: { data: [] } }),
+    'collaborationMode/list': () => ({ result: { data: [{ name: 'Default', mode: 'default' }, { name: 'Plan', mode: 'plan' }] } }),
     'skills/list': () => ({ result: { data: [] } }),
     'config/read': () => ({ result: { config: {} } }),
     getUserSavedConfig: () => ({ result: { config: {} } }),

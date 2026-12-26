@@ -27,6 +27,7 @@ export interface AgentNotice {
   readonly description: string
   /** Long text that opens under the line, such as what a compaction kept. */
   readonly detail?: string
+  readonly isPlan?: true
   /** Drawn as a line across the conversation, for what changes from here on. */
   readonly divider?: 'origin' | 'rewind' | 'model' | 'move' | 'moving'
   /** For `model`: the icon of the CLI it was with then, in the agent catalog. */

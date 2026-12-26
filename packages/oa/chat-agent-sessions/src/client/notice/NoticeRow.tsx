@@ -61,7 +61,7 @@ export function NoticeRow({ node, sessionId, show, t }: Pick<ChatNodeViewProps<'
         )}</span>
         {description !== '' && <span className={css.description}>{description}</span>}
         {detail !== undefined && <details className={css.detail}>
-          <summary>{t('notice.open')}</summary>
+          <summary>{node.data.isPlan ? t('planCall.view') : t('notice.open')}</summary>
           <div>{detail}</div>
         </details>}
       </div>

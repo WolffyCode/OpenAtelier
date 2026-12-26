@@ -65,6 +65,7 @@ export interface TranscriptContext {
   /** For a failure that came without a reason: where to look, with something said just before it and without. */
   readonly unexplained: { readonly afterWords: string; readonly alone: string }
   /** Said where a model request failed and was made again. */
+  readonly rejectedPlan: string
   readonly retried: string
   /** What changed after the turn of a message, such as the model, each said as a line across the conversation. */
   changesAfter(message: MessageId): readonly Pick<AgentNotice, 'title' | 'divider'>[]
@@ -495,6 +496,11 @@ export class RowTranscript {
   }
 
   private applyTool(row: Row, update: ToolRow): boolean {
+    if (update.detail.kind === 'plan' && update.outcome === 'denied') {
+      // A proposal can be refused after the turn closed. Keep the decision outside the folded work.
+      if (this.callSteps.has(update.toolCallId)) return false
+      return this.applyNotice(row, { severity: 'warning', title: this.context.rejectedPlan, description: '', isPlan: true, detail: update.detail.markdown })
+    }
     const changes = update.detail.kind === 'files' ? update.detail.changes : []
     return this.applyCall(row, update.toolCallId, translateTool(update, this.context.words), changes)
   }
