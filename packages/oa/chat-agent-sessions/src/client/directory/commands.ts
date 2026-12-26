@@ -93,6 +93,9 @@ export class AgentCommands implements SessionSourceCommands {
     const { name, input } = partsOf(line)
     const command = found.value.find(candidate => candidate.name === name || candidate.aliases.includes(name))
     if (command === undefined) return { ok: true, value: undefined }
+    if (command.runner === 'app' && (command.action === 'close' || command.action === 'new-session') && input !== '') {
+      return { ok: true, value: undefined }
+    }
     const done = command.runner === 'agent' ? await this.speaker.say(session, line) : await this.act(command.action, session, input)
     if (!done.ok) return done
     return { ok: true, value: { commandId: brandString<CommandId>(randomUUID()), result: { kind: 'success' } } }

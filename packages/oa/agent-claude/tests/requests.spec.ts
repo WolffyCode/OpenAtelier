@@ -200,5 +200,5 @@ test('every command OpenAtelier carries out itself is listed, and none of them i
   const reported = appCommands.map(({ name }) => ({ name, description: 'its own', argumentHint: '' }))
   const listed = commandList(claude, [...reported, { name: 'context', description: 'Usage', argumentHint: '' }], usable(claude))
   const names = (runner: string) => listed.filter(command => command.runner === runner).map(({ name }) => name)
-  assert.deepEqual([names('app'), names('agent')], [appCommands.map(({ name }) => name).toSorted((a, b) => a.localeCompare(b)), ['context']])
+  assert.deepEqual([names('app'), names('agent')], [['clear', 'exit', ...appCommands.map(({ name }) => name)].toSorted((a, b) => a.localeCompare(b)), ['context']])
 })

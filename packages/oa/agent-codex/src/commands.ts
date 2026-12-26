@@ -18,11 +18,9 @@ function action(name: string, action: CommandAction, description: string, more: 
  */
 export const appCommands: readonly AppCommand[] = [
   action('diff', 'diff', 'Show the uncommitted changes, untracked files included'),
-  action('exit', 'close', 'Close this conversation', { aliases: ['quit'] }),
   action('export', 'export', 'Export this conversation', { input: { hint: '[file name]' } }),
   action('fork', 'fork', 'Continue from here in a new conversation'),
   action('model', 'model', 'Choose the model and how much it thinks', { input: { hint: '<model>' } }),
-  action('new', 'new-session', 'Start a new conversation'),
   action('permissions', 'mode', 'Choose what Codex may do without asking'),
   action('plan', 'plan', 'Plan first, and change nothing until you approve', { input: { hint: '[what to plan]' } }),
   action('ps', 'tasks', 'Show the background commands'),
