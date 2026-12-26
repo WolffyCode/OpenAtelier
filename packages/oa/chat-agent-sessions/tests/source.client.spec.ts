@@ -121,6 +121,9 @@ it('opens a conversation without rows where a log begins, and leaves room below 
   const older = await sessions.session.page({ address })
   expect(older).toMatchObject({ ok: true, value: { hasMore: false } })
   if (older.ok) expect(older.value.records.at(-1)).toMatchObject({ event: { seq: first.cursor } })
+  const cleared = await open([])
+  expect(cleared.cursor).toBe(again.cursor + 1)
+  expect(cleared.records).toMatchObject([{ event: { type: 'oa/history-cleared', seq: cleared.cursor, ignorable: true } }])
 })
 
 it('sends under the request of the composer and says a refusal in the user\'s words', async () => {

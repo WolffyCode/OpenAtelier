@@ -208,14 +208,19 @@ export class RowTranscript {
   /**
    * Translate the window a conversation opens with.
    * @param page - its rows and the turn in progress.
+   * @param replacing - whether this opening replaces an existing journal with entries.
    * @returns every event of the window, and the reply still being written.
    */
-  open(page: Pick<Page, 'rows' | 'state'>): TranscriptWindow {
+  open(page: Pick<Page, 'rows' | 'state'>, replacing = false): TranscriptWindow {
     for (const row of page.rows.toSorted((left, right) => left.order - right.order)) this.apply(row)
     this.running = page.state.turn?.id
     if (this.running === undefined) {
       this.endTurn(COMPLETED)
       this.tellChanges()
+    }
+    // A resumed journal must advance even when the rewind removed every visible entry.
+    if (replacing && this.frames.length === 0) {
+      this.push('oa/history-cleared', {}, { ignorable: true })
     }
     const events = this.take().flatMap(frame => frame.type === 'event' ? [frame.event] : [])
     const { attempt } = this

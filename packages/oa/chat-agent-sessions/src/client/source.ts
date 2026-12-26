@@ -736,13 +736,13 @@ export class AgentSessions implements SessionSource {
             if (transcript !== undefined) throw new RemoteStreamCarrierError('The conversation started a new window')
             const { rows, hasEarlier } = frame.page
             const next = (this.windows.get(sessionId)?.cursor ?? -1) + 1
-            // DSH takes a window without events only where a log begins; any other one leaves room for earlier turns.
+            // A rewind replaces the visible rows, but the Session journal keeps counting forward.
             const start = { ...FIRST_WINDOW, seq: rows.length === 0 ? next : Math.max(next, FIRST_WINDOW.seq) }
             const { agentId, supplierId, modelId } = this.entries.getSnapshot().get(sessionId) ?? {}
             const now: Seat | undefined = agentId && { agentId, ...supplierId && { supplierId }, ...modelId && { modelId } }
             const seat = seatBefore(rows, now)
             transcript = new RowTranscript({ ...this.contextOf(sessionId), seat }, start, !hasEarlier)
-            const { events, cursor, assistantStream } = transcript.open(frame.page)
+            const { events, cursor, assistantStream } = transcript.open(frame.page, next > 0)
             this.windows.set(sessionId, { cursor, start, hasEarlier, oldest: oldestOf(rows), seat })
             this.publishPending(sessionId, ref, frame.page.pending)
             this.takeState(sessionId, () => { this.states.set(sessionId, frame.page.state) })
