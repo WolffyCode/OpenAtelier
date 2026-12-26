@@ -1,4 +1,5 @@
 /** Host remote methods. Only the wire cursor needs a JSON envelope. */
+import type { UploadedFileBlock } from '@openatelier/agent-contracts/public'
 import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {
@@ -50,6 +51,15 @@ export class Catalog extends TypertRemoteService implements AgentCatalog {
   async refresh(query: CatalogQuery, signal: AbortSignal): Promise<void> {
     this.host.checkQuery(query)
     await this.host.refresh(query, signal)
+  }
+
+  @Remote
+  async upload(
+    query: CommandsQuery, file: { fileName: string; mimeType: string; data: string }, signal: AbortSignal,
+  ): Promise<UploadedFileBlock> {
+    const { fileName, mimeType, data } = file
+    return this.host.ask(query, 'upload', signal, (provider, scope) =>
+      provider.upload?.({ fileName, mimeType, bytes: Buffer.from(data, 'base64') }, scope))
   }
 
   @Remote

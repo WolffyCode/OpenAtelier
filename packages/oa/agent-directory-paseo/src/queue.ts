@@ -76,6 +76,10 @@ export class PaseoQueue {
     const images = attachments.flatMap(attachment => attachment.type === 'uploaded_file' && attachment.role === 'image' ? [attachment] : [])
     const { typed, attachments: others } = messageOf({ text, images })
     const from = senderOf(item, serverId)
+    for (const attachment of attachments) {
+      if (attachment.type === 'uploaded_file' && attachment.role !== 'image'
+        || attachment.type === 'forge_issue' || attachment.type === 'forge_change_request') others.push(attachment)
+    }
     return {
       messageId: brandString<MessageId>(id), queuedAt: Date.parse(enqueuedAt),
       prompt: [...(typed === '' ? [] : [{ type: 'text' as const, text: typed }]), ...others],

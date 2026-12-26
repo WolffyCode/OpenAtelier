@@ -1,6 +1,7 @@
 /** A message as the daemon takes it, text and images, and what the text it keeps says about the rest that was sent along. */
 import { basename } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import type { NativeAttachment } from '@openatelier/agent-contracts'
 import type { Attachment, ImageBlock, LinkBlock, PromptBlock } from '@openatelier/agent-contracts/public'
 import type { PaseoAgent } from './agent.ts'
 import type { TimelineEntry } from './client.ts'
@@ -29,7 +30,7 @@ function isTaken({ data, mimeType }: ImageBlock): boolean {
  * @param block A file, a directory or an excerpt.
  * @returns It as the agent reads it. Agents read the file after an `@`.
  */
-function referenceText(block: Attachment): string {
+function referenceText(block: Exclude<Attachment, NativeAttachment>): string {
   if (block.type === 'resource_link') {
     if (!URL.canParse(block.uri) || new URL(block.uri).protocol !== 'file:') {
       throw new ProviderFailure('invalid', 'Only files of this Host can be attached')
@@ -47,7 +48,7 @@ interface Outgoing {
   readonly text: string
   readonly images: { data: string; mimeType: string }[]
   /** Text that goes after the images. The daemon keeps it out of the history. */
-  readonly attachments: { type: 'text'; mimeType: 'text/plain'; text: string }[]
+  readonly attachments: (NativeAttachment | { type: 'text'; mimeType: 'text/plain'; text: string })[]
 }
 
 const mention = /(?<=^|\s)@(?:"[^"\n]+"|\S+)/gu
@@ -62,6 +63,7 @@ export function textOf(prompt: readonly PromptBlock[]): string {
  * @returns It as the daemon takes it.
  */
 export function outgoing(prompt: readonly PromptBlock[], { opensMentionsInLastTextOnly }: Pick<PaseoAgent, 'opensMentionsInLastTextOnly'>): Outgoing {
+  const attachments: Outgoing['attachments'] = []
   const typed: string[] = []
   const references: string[] = []
   const images: { data: string; mimeType: string }[] = []
@@ -73,8 +75,10 @@ export function outgoing(prompt: readonly PromptBlock[], { opensMentionsInLastTe
         throw new ProviderFailure('invalid', 'An image has a type or size the agent does not take')
       }
       images.push({ data: block.data, mimeType: block.mimeType })
-    } else {
+    } else if (block.type === 'resource_link' || block.type === 'resource') {
       references.push(referenceText(block))
+    } else {
+      attachments.push(block)
     }
   }
   if (images.length > imageLimits.maxCount) {
@@ -83,7 +87,8 @@ export function outgoing(prompt: readonly PromptBlock[], { opensMentionsInLastTe
   const text = [...typed, ...references].join('\n\n')
   // The daemon puts images after the text, so the text is no longer the last block.
   const mentions = opensMentionsInLastTextOnly && images.length > 0 ? text.match(mention) ?? [] : []
-  return { text, images, attachments: mentions.length === 0 ? [] : [{ type: 'text', mimeType: 'text/plain', text: mentions.join(' ') }] }
+  if (mentions.length > 0) attachments.push({ type: 'text', mimeType: 'text/plain', text: mentions.join(' ') })
+  return { text, images, attachments }
 }
 
 const linkAtEnd = /(?:^|\n\n)@(?:"(\/[^"\n]+)"|(\/\S+))$/u

@@ -52,6 +52,11 @@ export interface SessionSource {
   readonly session: SessionSourceCalls
   /** The slash commands of an owned Session, and of one {@link offersCommands} names. */
   readonly commands: SessionSourceCommands
+  /** Files staged by this source, including for blank drafts. */
+  readonly files?: {
+    refusalOf(file: Pick<File, 'name' | 'size'>): string | undefined
+    upload(id: SessionId, file: File, signal: AbortSignal): Promise<import('@deepseek-ai/dsh-client-file-upload/client').FileUploadValue>
+  }
   /**
    * Whether the source answers for the commands of a Session it does not own, such as a blank one it will take over.
    * @param sessionId - Session no source owns.
@@ -91,6 +96,11 @@ export interface SessionSourceRegistry {
    * @returns the commands of the source that owns it or offers its own to it, or undefined for a Session of the Host.
    */
   commandsOf(sessionId: SessionId): SessionSourceCommands | undefined
+  /** Resolve the source before a draft becomes a Session.
+   * @param sessionId Session or blank draft.
+   * @returns The source's file handler, if present.
+   */
+  filesOf(sessionId: SessionId): SessionSource['files']
   /**
    * Execute one slash-command line of a Session, through the source that answers for its commands or the Host.
    * @param call - Session, full command line and attachments.
@@ -150,8 +160,15 @@ export class SessionSources {
    * @returns the commands of the source that owns it or offers its own to it, or undefined for a Session of the Host.
    */
   commandsOf(sessionId: SessionId): SessionSourceCommands | undefined {
-    const source = this.ownerOf(sessionId) ?? [...this.sources].find(candidate => candidate.offersCommands?.(sessionId) === true)
-    return source?.commands
+    return this.sourceFor(sessionId)?.commands
+  }
+
+  /** Resolve the source before a draft becomes a Session.
+   * @param sessionId Session or blank draft.
+   * @returns Its owner or the source that will take over the draft.
+   */
+  sourceFor(sessionId: SessionId): SessionSource | undefined {
+    return this.ownerOf(sessionId) ?? [...this.sources].find(candidate => candidate.offersCommands?.(sessionId) === true)
   }
 
   /**

@@ -4,7 +4,8 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
+import type { UploadedFileBlock } from '@openatelier/agent-contracts'
+import { bytesToBase64, randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { RemoteStreamCarrierError } from '@deepseek-ai/dsh-api-gateway/client'
 import type { ImageMediaType } from '@deepseek-ai/dsh-attachment/types'
 import type {
@@ -129,6 +130,8 @@ export class AgentSessions implements SessionSource {
   private readonly told = new Map<SessionId, ToldRow>()
   private mark = Date.now()
   /** Requests by the message they became, kept until the row that carries the message was told. */
+  private readonly uploads = new Map<string, UploadedFileBlock>()
+  private readonly sentFiles = new Map<MessageId, readonly UploadedFileBlock[]>()
   private readonly requests = new Map<MessageId, SessionRequestId>()
   /** Sends whose receipt has not come yet; rows wait for it, so a message never shows without its request. */
   private readonly sending = new Map<SessionId, Promise<unknown>>()
@@ -355,6 +358,30 @@ export class AgentSessions implements SessionSource {
     return this.drafts?.queryOf(sessionId) !== undefined
   }
 
+  readonly files: NonNullable<SessionSource['files']> = {
+    refusalOf: file => file.size > 50 * 1024 * 1024 ? this.translate('start.fileLimit', { name: file.name }) : undefined,
+    upload: async (id, file, signal) => {
+      const query = this.queryOf(id)
+      if (query === undefined) throw new RemoteError('session/source-refused', this.translate('start.fileUnavailable'), {})
+      const data = bytesToBase64(new Uint8Array(await file.arrayBuffer()))
+      const extension = file.name.split('.').pop()?.toLowerCase()
+      const media = new Map([['pdf', 'application/pdf'], ['csv', 'text/csv'], ['txt', 'text/plain'], ['json', 'application/json']])
+      const mimeType = file.type || media.get(extension ?? '') || 'application/octet-stream'
+      const result = await this.ctx.remote.oaAgentCatalog.upload(query, { fileName: file.name, mimeType, data }, signal)
+      if (!result.ok) throw result.error
+      return this.keepFile(result.value)
+    },
+  }
+
+  private keepFile(file: UploadedFileBlock): Parameters<Context['conversation']['restoreFile']>[0] {
+    this.uploads.set(file.id, file)
+    type Receipt = Parameters<Context['conversation']['restoreFile']>[0]
+    return {
+      receiptId: brandString<Receipt['receiptId']>(file.id),
+      file: { attachmentId: brandString<Receipt['file']['attachmentId']>(file.id), name: file.fileName, bytes: file.size },
+    }
+  }
+
   private queryOf(sessionId: SessionId): CommandsQuery | undefined {
     const entry = this.entries.getSnapshot().get(sessionId)
     if (entry === undefined) return this.drafts?.queryOf(sessionId)
@@ -375,12 +402,20 @@ export class AgentSessions implements SessionSource {
     projections: () => Promise.resolve({ ok: true, value: null }),
     prompt: async ({ sessionId, requestId, content, mode }, signal) => {
       const text = content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
-      const attachments = content.flatMap(part => part.type === 'image' ? [{ type: part.type, data: part.data, mimeType: part.mediaType }] : [])
+      const inline = content.flatMap(part => part.type === 'image' ? [{ type: part.type, data: part.data, mimeType: part.mediaType }] : [])
       const entry = this.entries.getSnapshot().get(sessionId)
+      const files: UploadedFileBlock[] = []
+      for (const part of content) {
+        if (part.type !== 'file') continue
+        const file = this.uploads.get(part.receiptId)
+        if (!file) return { ok: false, error: new RemoteError('session/source-refused', this.translate('start.fileUnavailable'), {}) }
+        files.push(file)
+      }
+      const attachments = [...inline, ...files]
       const to = this.moves.leave(sessionId)
       const taker = to?.agentId ?? entry?.agentId
       const inputs = taker === undefined ? undefined : this.inputsOf(taker)
-      const images = attachments.map(({ data, mimeType }) => ({ mediaType: mimeType, bytes: bytesOf(data) }))
+      const images = inline.map(({ data, mimeType }) => ({ mediaType: mimeType, bytes: bytesOf(data) }))
       const refusal = refusalOf(images, inputs, this.translate)
       if (refusal !== undefined) {
         if (to !== undefined) this.moves.stay(sessionId, to)
@@ -392,7 +427,10 @@ export class AgentSessions implements SessionSource {
       const withMove = isRunning ? 'queue' : undefined
       const whenBusy = to === undefined ? whenBusyOf(entry, asked) : withMove
       const sent = this.deliveries.send(sessionId, requestId, { text, attachments, whenBusy, to }, signal).then((result) => {
-        if (result.ok) this.requests.set(result.value.messageId, requestId)
+        if (result.ok) {
+          this.requests.set(result.value.messageId, requestId)
+          if (files.length) this.sentFiles.set(result.value.messageId, files)
+        }
         return result
       })
       this.sending.set(sessionId, sent)
@@ -463,7 +501,7 @@ export class AgentSessions implements SessionSource {
       signals.push(moves.get(session)?.phase === 'leaving' && !isRunning ? 'moving' : 'stayed')
       const binding = this.ctx.sessions.binding(session)
       const isMoving = binding !== undefined && moves.get(session)?.phase === 'chosen'
-      this.ctx.conversation.senders.set(session, isMoving ? message => sendMoving(binding, message) : undefined)
+      this.ctx.conversation.senders.set(session, isMoving ? message => sendMoving(binding, message, this.ctx.conversation) : undefined)
     }
   }
 
@@ -484,7 +522,8 @@ export class AgentSessions implements SessionSource {
       throw error
     }
     this.planAgain(session, message.to)
-    await putInComposer(this.ctx, binding, draftOf(message.prompt))
+    const draft = draftOf(message.prompt)
+    await putInComposer(this.ctx, binding, draft, draft.files?.map(file => this.keepFile(file)))
     return 'taken'
   }
 
@@ -577,6 +616,7 @@ export class AgentSessions implements SessionSource {
       this.translate('turn.thenSend', { said: this.translate(key) })
     return {
       model: { provider: entry?.supplierId ?? entry?.agentId ?? '', model: entry?.modelId ?? '' },
+      filesOf: message => this.sentFiles.get(message),
       requestOf: message => this.requests.get(message),
       now: () => Date.now(),
       changed: (seq, turn, changes) => { this.changes.record(sessionId, seq, { turn, cwd: entry?.cwd ?? '', changes }) },

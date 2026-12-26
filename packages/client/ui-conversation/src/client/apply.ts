@@ -550,6 +550,16 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       const shell = inputHub.shell(sessionId)
       const inputTriggers = inputHub.inputTriggers(sessionId)
       const bridge = hostPathBridge()
+      const admitted = <T extends Pick<File, 'name' | 'size' | 'type'>>(files: readonly T[]) => {
+        const source = ctx.get('sessionSources')?.filesOf(sessionId)
+        const errors: string[] = []
+        const accepted = files.filter((file) => {
+          const error = isImageMediaType(file.type) ? undefined : source?.refusalOf(file)
+          if (error !== undefined) errors.push(error)
+          return error === undefined
+        })
+        return { accepted, notice: errors.join('\n') || null }
+      }
       /** Add a batch whole: images and files to upload, and references to paths. Returns the rejection copy or null. */
       const addToDraft = (uploads: readonly File[], paths: readonly ReferredPath[]): string | null => {
         if (sessions.binding(sessionId) === undefined) return t('file.sessionUnavailable')
@@ -580,14 +590,15 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
             if (bridge === undefined && directory) return t('attachment.directoryDesktopOnly')
             const path = bridge?.pathFor(file) ?? ''
             if (directory && path === '') return t('attachment.pathUnavailable')
-            if (path === '' || (!directory && isImageMediaType(file.type))) {
+            if (path === '' || (!directory && (isImageMediaType(file.type) || ctx.get('sessionSources')?.filesOf(sessionId)))) {
               uploads.push(file)
               continue
             }
             paths.push({ path, name: file.name, isDirectory: directory })
           }
           if (uploads.some(file => !isImageMediaType(file.type)) && !conversation.takesFiles(sessionId)) return t('attachment.needsPath')
-          return addToDraft(uploads, paths)
+          const { accepted, notice } = admitted(uploads)
+          return addToDraft(accepted, paths) ?? notice
         },
         pickFiles: async (kind, refusalOf) => {
           const picked = await filePicker.getSnapshot()?.pick({
@@ -601,6 +612,11 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
             )))
             const refusal = refusalOf(facts)
             if (refusal !== null) return refusal
+            if (ctx.get('sessionSources')?.filesOf(sessionId)) {
+              const { accepted, notice } = admitted(facts)
+              const files = await Promise.all(accepted.map(async ({ file, name, type }) => new File([await file.read()], name, { type })))
+              return addToDraft(files, []) ?? notice
+            }
             const images = facts.filter(({ type }) => isImageMediaType(type))
             const others = facts.filter(({ type }) => !isImageMediaType(type))
             const uploads = await Promise.all(images.map(async ({ file, name, type }) => new File([await file.read()], name, { type })))

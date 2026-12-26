@@ -16,6 +16,9 @@ import { PaseoQueue } from './queue.ts'
 import { type DeliveryClaims, PaseoSessions } from './sessions.ts'
 import { PaseoTasks } from './tasks.ts'
 import { PaseoTimeline, type TimelineLimits } from './timeline.ts'
+import { upload } from './upload.ts'
+import { ProviderFailure } from './failure.ts'
+import { valueOf, withLease } from './leases.ts'
 import { PaseoUsage } from './usage.ts'
 
 /** What a provider is built from, so tests can build it without Cordis. */
@@ -99,6 +102,13 @@ export function agentProvider(
     },
     catalog: (query, signal) => catalog.follow(query, signal),
     refresh: (query, signal) => catalog.refresh(query, signal),
+    upload: (file, signal) => withLease(runtime, signal, async (guard) => {
+      const result = await guard.run((client) => {
+        if (!client.uploadFile) throw new ProviderFailure('unsupported', 'No file upload service')
+        return upload({ uploadFile: client.uploadFile.bind(client) }, file)
+      })
+      return result.take()
+    }, ({ outcome }) => valueOf(outcome)),
     options: (query, signal) => settings.draft(query, signal),
     commands: (query, signal) => commands.draft(query, signal),
     ...(agent.importsSessions ? { importable: (query, signal) => history.importable(query, signal) } : {}),

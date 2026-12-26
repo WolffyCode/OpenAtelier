@@ -99,7 +99,7 @@ describe('ConversationController', () => {
 
   it('takes attachments over from another composer, and sends images along where the Host keeps no uploads', async () => {
     const b = await bench()
-    b.runtime.ctx.provide('sessionSources', { isKeptElsewhere: () => true } as never)
+    b.runtime.ctx.provide('sessionSources', { isKeptElsewhere: () => true, filesOf: () => undefined } as never)
     const { sessionId } = b.runtime.sessions.binding('s1')!.session
     const binding = b.runtime.sessions.binding('s1')!
     const [image, file] = b.root.createDrafts(sessionId, [
@@ -787,7 +787,7 @@ describe('sendSession submission echo', () => {
     try {
       const session = b.runtime.sessions.binding('s1')!.session
       const isKeptElsewhere = vi.fn(() => false)
-      b.runtime.ctx.provide('sessionSources', { isKeptElsewhere } as never)
+      b.runtime.ctx.provide('sessionSources', { isKeptElsewhere, filesOf: () => undefined } as never)
       await b.root.sendSession(session, 'here', [], 'queue')
       expect(b.show).not.toHaveBeenCalled()
       isKeptElsewhere.mockReturnValue(true)

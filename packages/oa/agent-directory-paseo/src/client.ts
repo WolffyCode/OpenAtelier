@@ -1,4 +1,5 @@
 /** The part of the official daemon client this provider calls, narrowed so tests can stand in without the SDK. */
+import type { NativeAttachment } from '@openatelier/agent-contracts'
 import type { createHostClient } from '@getpaseo/client/node'
 import type { AgentPermissionResponse, JsonValue } from '@getpaseo/protocol/agent-types'
 import type { SessionOutboundMessage } from '@getpaseo/protocol/messages'
@@ -137,6 +138,8 @@ export type UsageReport = Pick<Result<'listUsageReports'>['reports'][number], 'r
 
 /** Calls this provider makes. The official client satisfies it structurally. */
 export interface PaseoClient {
+  /** Sends bytes to the private upload store. */
+  uploadFile?: Official['uploadFile']
   getProvidersSnapshot(options: { cwd?: string }): Promise<{ readonly entries: readonly ProviderSnapshot[]; readonly generatedAt: string }>
   refreshProvidersSnapshot(options: { cwd?: string; providers: [string] }): Promise<{ readonly acknowledged: boolean }>
   inspectProviderInstallation(provider: string, options: { refresh: true }): Promise<
@@ -160,7 +163,7 @@ export interface PaseoClient {
     messageId: string
     activeTurnBehavior: 'steer' | 'queue' | 'interrupt'
     images?: { data: string; mimeType: string }[]
-    attachments?: ConversationText[]
+    attachments?: (ConversationText | NativeAttachment)[]
   }): Promise<Delivered>
   /**
    * Has the same agent go on with another provider, which gets the end of the conversation as text and then the message. The new
@@ -175,7 +178,7 @@ export interface PaseoClient {
     text: string
     messageId: string
     images?: { data: string; mimeType: string }[]
-    attachments?: ConversationText[]
+    attachments?: (ConversationText | NativeAttachment)[]
     activeTurnBehavior?: 'queue'
   }): Promise<Delivered>
   /** Kept current while it has a listener. */

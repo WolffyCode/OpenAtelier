@@ -47,6 +47,9 @@ function textOf(block: PromptBlock): string {
       return /\s/u.test(path) ? `@"${path}"` : `@${path}`
     }
     case 'resource': return [pathOf(block.resource.uri), ...block.resource.text.split('\n')].map(line => `> ${line}`).join('\n')
+    case 'forge_issue':
+    case 'forge_change_request': return block.url
+    case 'uploaded_file':
     case 'image': return ''
     default: return assertNever(block, 'prompt block')
   }
@@ -66,6 +69,9 @@ export function messageContent(prompt: readonly PromptBlock[]): readonly Content
   const images = prompt.filter(isImageLink)
   const text = prompt.filter(block => !isImageLink(block)).map(textOf).filter(part => part !== '').join('\n\n')
   return [
+    ...prompt.flatMap((block): ContentBlock[] => block.type === 'uploaded_file' ? [{
+      type: 'file', attachment: { attachmentId: brandString<AttachmentId>(block.id), name: block.fileName, bytes: block.size },
+    }] : []),
     ...images.map((image): ContentBlock => ({ type: 'image', attachment: imageOf(image) })), ...text === '' ? [] : [{ type: 'text' as const, text }],
   ]
 }
@@ -74,6 +80,7 @@ export function messageContent(prompt: readonly PromptBlock[]): readonly Content
 export interface MessageDraft {
   readonly text: string
   readonly images: readonly File[]
+  readonly files?: readonly import('@openatelier/agent-contracts').UploadedFileBlock[]
 }
 
 /**
@@ -84,6 +91,7 @@ export interface MessageDraft {
 export function draftOf(prompt: readonly PromptBlock[]): MessageDraft {
   return {
     text: prompt.map(textOf).filter(part => part !== '').join('\n\n'),
+    ...prompt.some(block => block.type === 'uploaded_file') ? { files: prompt.filter(block => block.type === 'uploaded_file') } : {},
     images: prompt.flatMap(block => block.type === 'image' ? [new File([base64ToBytes(block.data)], '', { type: block.mimeType })] : []),
   }
 }

@@ -8,7 +8,7 @@ export interface UploadedFileBlock {
   readonly mimeType: string
   readonly size: number
   readonly path: string
-  readonly role?: 'image'
+  readonly role?: 'image' | undefined
 }
 
 interface ForgeResource {
@@ -16,8 +16,8 @@ interface ForgeResource {
   readonly number: number
   readonly title: string
   readonly url: string
-  readonly body?: string | null
-  readonly projectPath?: string
+  readonly body?: string | null | undefined
+  readonly projectPath?: string | undefined
 }
 
 /** An issue selected from a repository. */
@@ -30,8 +30,8 @@ export interface ForgeIssueBlock extends ForgeResource {
 export interface ForgeChangeRequestBlock extends ForgeResource {
   readonly type: 'forge_change_request'
   readonly mimeType: 'application/paseo-forge-change-request'
-  readonly baseRefName?: string | null
-  readonly headRefName?: string | null
+  readonly baseRefName?: string | null | undefined
+  readonly headRefName?: string | null | undefined
 }
 
 /** Attachments passed as structured data alongside the prompt text. */
