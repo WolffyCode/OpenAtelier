@@ -58,22 +58,22 @@ it('says a refused call was refused, and a stopped one keeps what it printed', (
   expect(call(detail, { status: 'failed', outcome: 'cancelled', output }).result?.text).toBe('half')
 })
 
-it('says that only the end of long output is left', () => {
-  const output = { text: '9000', truncated: true, exitCode: 0, links: [] }
-  expect(call({ kind: 'exec', command: 'seq 9000' }, { output }).result?.text).toBe('cut\n9000')
+it('keeps long output whole, and says so when the tool itself gave only a part', () => {
+  const text = Array.from({ length: 9000 }, (_, index) => String(index + 1)).join('\n')
+  const output = { text, truncated: false, exitCode: 0, links: [] }
+  expect(call({ kind: 'exec', command: 'seq 9000' }, { output }).result).toEqual({ text, isError: false, meta: {} })
+  expect(call({ kind: 'read', path: '/a' }, { output }).result?.meta).toMatchObject({ offset: 1, totalLines: 9000 })
+  expect(call({ kind: 'search', where: 'contents', query: 'x' }, { output: { text: 'a:1:x', truncated: true, links: [] } }).result?.text).toBe('cut\na:1:x')
 })
 
-it('numbers the lines of a file as the agent did, from its first line when it did not, and not at all when that is unknown', () => {
-  const read = (text: string, truncated = false) => call({ kind: 'read', path: '/a', fromLine: 3 }, { name: 'Read', output: { text, truncated, links: [] } })
+it('numbers the lines of a file as the agent did, and from its first line when it did not', () => {
+  const read = (text: string) => call({ kind: 'read', path: '/a', fromLine: 3 }, { name: 'Read', output: { text, truncated: false, links: [] } })
   expect(read('one\ntwo')).toMatchObject({ name: 'read', result: { meta: {
     path: '/a', offset: 3, totalLines: 4, lines: [{ number: 3, text: 'one' }, { number: 4, text: 'two' }],
   } } })
-  expect(read('lf of 11\n    12→twelve\n    13→', true)).toMatchObject({ name: 'read', result: { meta: {
+  expect(read('    12→twelve\n    13→')).toMatchObject({ name: 'read', result: { meta: {
     offset: 12, lines: [{ number: 12, text: 'twelve' }, { number: 13, text: '' }],
   } } })
-  expect(read('half a line\nnext', true)).toEqual({
-    name: 'Read', args: { path: '/a' }, result: { text: 'cut\nhalf a line\nnext', isError: false, meta: {} },
-  })
 })
 
 it('says in the line of a search where it looked', () => {

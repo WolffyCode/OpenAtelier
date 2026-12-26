@@ -37,7 +37,7 @@ export interface TranslatedCall {
 
 /** What is said in place of output the agent does not give. */
 export interface ToolWords {
-  /** Above output whose start was cut off. */
+  /** Above a result the tool gave only a part of. */
   readonly truncated: string
   readonly denied: string
   readonly stopped: string
@@ -157,26 +157,23 @@ const NUMBERED_LINE = /^\s*(\d+)[\u2192\t](.*)$/u
 
 interface FileLine { readonly number: number; readonly text: string }
 
-/** The lines of a file a tool read, or undefined when their numbers are not known. */
-function linesOf({ text, truncated }: ToolOutput, firstLine: number): readonly FileLine[] | undefined {
-  // The first line of output whose start was cut off may be half a line.
-  const lines = truncated ? text.split('\n').slice(1) : text.split('\n')
+/** The lines of a file a tool read. */
+function linesOf({ text }: ToolOutput, firstLine: number): readonly FileLine[] {
+  const lines = text.split('\n')
   const numbered = lines.flatMap((line) => {
     const [, number, content] = NUMBERED_LINE.exec(line) ?? []
     return number === undefined || content === undefined ? [] : [{ number: Number(number), text: content }]
   })
   const isNumbered = numbered.length > 0 && numbered.every((line, index) => index === 0 || line.number > (numbered[index - 1]?.number ?? 0))
-  if (isNumbered) return numbered
-  return truncated ? undefined : lines.map((line, index) => ({ number: firstLine + index, text: line }))
+  return isNumbered ? numbered : lines.map((line, index) => ({ number: firstLine + index, text: line }))
 }
 
 type ReadDetail = Extract<Detail, { kind: 'read' }>
 type SettledCall = Omit<TranslatedCall, 'result'> & Pick<NonNullable<TranslatedCall['result']>, 'text' | 'meta'>
 
-/** What DSH's file view draws of a file that was read, or undefined when its lines cannot be numbered. */
-function fileContent({ path, fromLine }: ReadDetail, output: ToolOutput): Pick<SettledCall, 'text' | 'meta'> | undefined {
+/** What DSH's file view draws of a file that was read. */
+function fileContent({ path, fromLine }: ReadDetail, output: ToolOutput): Pick<SettledCall, 'text' | 'meta'> {
   const lines = linesOf(output, fromLine ?? 1)
-  if (lines === undefined) return undefined
   const content = lines.map(line => line.text).join('\n')
   return {
     text: `<path>${path}</path>\n<type>file</type>\n<content>\n${content}\n</content>`,
@@ -197,19 +194,14 @@ function resultText({ detail, output, outcome, error }: ToolRow, words: ToolWord
 
 /** What a tool that succeeded gave back, for the view of its kind. */
 function settledCall(update: ToolRow, head: CallHead, words: ToolWords): SettledCall {
-  const { detail, output, name } = update
+  const { detail, output } = update
   const text = resultText(update, words)
   if (output === undefined) return { ...head, text }
-  if (detail.kind === 'exec' && output.truncated) return { ...head, text, meta: { ...head.meta, truncated: true } }
-  if (detail.kind === 'read') {
-    const file = fileContent(detail, output)
-    // A name DSH has no view for shows the output as it is.
-    return file === undefined ? { name, args: { path: detail.path }, text, meta: {} } : { ...head, ...file }
-  }
+  if (detail.kind === 'read') return { ...head, ...fileContent(detail, output) }
   const isWebSearch = detail.kind === 'search' && detail.where === 'web' && output.links.length > 0
   if (!isWebSearch) return { ...head, text }
   const sources = output.links.map(link => ({ url: link.uri, title: link.name }))
-  return { ...head, text, meta: { sources, truncated: false, ...text === '' ? {} : { answer: text } } }
+  return { ...head, text, meta: { sources, truncated: output.truncated, ...output.text === '' ? {} : { answer: output.text } } }
 }
 
 /**

@@ -1,7 +1,7 @@
 /** Codex's requests, where the daemon's detail shows less than the call does, and its questions and answers. */
 import { userInfo } from 'node:os'
-import type { Detail, Question, Unshown } from '@openatelier/agent-contracts/public'
-import type { PermissionRequest, QuestionAnswer, RequestedCommand, Widening } from '@openatelier/agent-directory-paseo'
+import type { Detail, FileChange, Question, Unshown } from '@openatelier/agent-contracts/public'
+import { emptyFilesIn, type PermissionRequest, type QuestionAnswer, type RequestedCommand, type Widening } from '@openatelier/agent-directory-paseo'
 import { choiceOf, type Fields, fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
 
 /** Names the daemon gives Codex's approvals (paseo 0.22.4 codex-app-server-agent handleCommandApprovalRequest,
@@ -89,6 +89,17 @@ function formFieldsIn(input: PermissionRequest['input']): Fields {
 }
 
 /** @param request Daemon request.
+ * @returns The changes of a request to change files that are told without any text: the empty files it makes, or none that
+ * can be shown. Undefined for every other request.
+ */
+function changesWithoutText({ name, detail }: PermissionRequest): readonly FileChange[] | undefined {
+  if (name !== fileChangeRequest || detail?.type === 'edit') {
+    return undefined
+  }
+  return (detail?.type === 'unknown' ? emptyFilesIn(name, detail.input) : undefined) ?? []
+}
+
+/** @param request Daemon request.
  * @returns What the user cannot be shown of it. The daemon keeps the form of an MCP request (handleMcpElicitationRequest),
  * not the arguments of the call it is about.
  */
@@ -104,7 +115,7 @@ export function unshownIn(request: PermissionRequest): Unshown[] {
     return []
   }
   if (request.detail?.type !== 'edit') {
-    return [{ kind: 'changes' }]
+    return changesWithoutText(request)?.length === 0 ? [{ kind: 'changes' }] : []
   }
   const diff = request.detail.unifiedDiff ?? ''
   return cutMarkers.some(marker => marker.test(diff)) ? [{ kind: 'changes-cut' }] : []
@@ -126,8 +137,8 @@ export function detailIn(request: PermissionRequest): Detail | undefined {
   if (isWithoutCommand(request)) {
     return { kind: 'other', description: '' }
   }
-  const isChangeWithoutContent = request.name === fileChangeRequest && request.detail?.type !== 'edit'
-  return isChangeWithoutContent ? { kind: 'files', changes: [] } : undefined
+  const changes = changesWithoutText(request)
+  return changes && { kind: 'files', changes }
 }
 
 /** Every approval of Codex names the item it is about, and the history keeps the call under that item's id.

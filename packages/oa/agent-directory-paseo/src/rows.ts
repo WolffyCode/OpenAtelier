@@ -19,8 +19,6 @@ type ToolDetail = ToolCall['detail']
 type ToolUpdate = Extract<PublicUpdate, { toolCallId: string }>
 type PlanEntry = Extract<PublicUpdate, { sessionUpdate: 'plan' }>['entries'][number]
 
-/** Shell output beyond this is cut from the front. Approval material is never cut. */
-const outputTailChars = 4000
 const toolKinds: Record<ToolDetail['type'], ToolUpdate['kind']> = {
   shell: 'execute', read: 'read', edit: 'edit', write: 'edit', search: 'search', fetch: 'fetch',
   worktree_setup: 'other', sub_agent: 'other', plain_text: 'other', plan: 'other', unknown: 'other',
@@ -82,7 +80,7 @@ function withoutSecrets({ detail, metadata }: ToolCall): ToolDetail {
 
 /** @param call Daemon tool call.
  * @param context What the daemon's detail leaves open.
- * @returns The tool row's update, with the output tail and the outcome where the daemon reports one.
+ * @returns The tool row's update, with the whole output and the outcome where the daemon reports one.
  */
 function toolUpdate(call: ToolCall, { notes, tasks, namesCommandDirectory }: RowContext): ToolUpdate {
   const note = notes.get(call.callId)
@@ -121,11 +119,11 @@ function openedAgentIn({ name, status, detail }: ToolCall): string | undefined {
   return /"agentId\\*":\s*\\*"([\w-]+)/u.exec(JSON.stringify(detail))?.[1]
 }
 
-/** @param text What a tool printed.
- * @returns Its end, marked when the start was cut.
+/** @param text All a tool gave back.
+ * @returns It as output, with nothing left out.
  */
-function tail(text: string): Pick<ToolOutput, 'text' | 'truncated'> {
-  return { text: text.slice(-outputTailChars), truncated: text.length > outputTailChars }
+function whole(text: string): ToolOutput {
+  return { text, truncated: false, links: [] }
 }
 
 /** @param detail Daemon tool detail.
@@ -135,30 +133,31 @@ function toolOutput(detail: ToolDetail, failed: boolean, error: unknown): ToolOu
   switch (detail.type) {
     case 'shell': {
       const raw = detail.output ?? (failed ? errorText(error) : '')
-      const marker = !failed || detail.exitCode != null ? undefined : /^Exit code (\d+)\r?(?:\n|$)/u.exec(raw)
+      const marker = failed ? /^Exit code (\d+)\r?(?:\n|$)/u.exec(raw) : null
       const exitCode = detail.exitCode ?? (marker ? Number(marker[1]) : undefined)
+      // The code is told apart from the output, so the line that only repeats it goes.
+      const isRepeated = marker !== null && Number(marker[1]) === exitCode
       if (detail.output === undefined && exitCode == null) {
         return undefined
       }
-      return { ...tail(raw.slice(marker?.[0].length ?? 0)), ...(exitCode == null ? {} : { exitCode }), links: [] }
+      return { ...whole(isRepeated ? raw.slice(marker[0].length) : raw), ...(exitCode == null ? {} : { exitCode }) }
     }
     case 'read':
-      return detail.content === undefined ? undefined : { ...tail(detail.content), links: [] }
+      return detail.content === undefined ? undefined : whole(detail.content)
     case 'search': {
       const links = (detail.webResults ?? []).map(({ title, url }) => ({ type: 'resource_link' as const, uri: url, name: title }))
       const text = detail.content ?? detail.filePaths?.join('\n')
-      return text === undefined && links.length === 0 ? undefined : { ...tail(text ?? ''), links }
+      return text === undefined && links.length === 0 ? undefined : { text: text ?? '', truncated: detail.truncated === true, links }
     }
     case 'fetch':
-      return detail.result === undefined ? undefined : { ...tail(detail.result), links: [] }
+      return detail.result === undefined ? undefined : whole(detail.result)
     case 'sub_agent':
-      return detail.log === undefined || detail.log === '' ? undefined : { ...tail(detail.log), links: [] }
+      return detail.log === undefined || detail.log === '' ? undefined : whole(detail.log)
     case 'unknown': {
       if (detail.output == null) {
         return undefined
       }
-      const text = typeof detail.output === 'string' ? detail.output : JSON.stringify(detail.output, null, 2)
-      return { ...tail(text), links: [] }
+      return whole(typeof detail.output === 'string' ? detail.output : JSON.stringify(detail.output, null, 2))
     }
     default:
       return undefined

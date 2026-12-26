@@ -28,7 +28,6 @@ export interface CommandRun {
   readonly lines: readonly CommandLine[] | undefined
   /** What it printed, without color codes. */
   readonly output: string
-  readonly isCut: boolean
   /** Undefined when it ended without one. */
   readonly exitCode?: number
 }

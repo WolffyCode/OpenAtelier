@@ -35,3 +35,11 @@ test('a request says that its files cannot be told apart, and shows the diff who
   const single = { type: 'edit', filePath: 'src/a.ts', unifiedDiff: '@@ -1 +1 @@\n-a\n+b' } as const
   assert.equal(missingIn(single), undefined)
 })
+
+test('the empty files a call of Codex made are read from their paths, and no other call is taken for one', () => {
+  const made = (name: string, files: unknown) => toolDetail({ name }, { type: 'unknown', input: { files }, output: null }, {})
+  assert.deepEqual(made('apply_patch', [{ path: '/p/a', kind: 'add' }]), { kind: 'files', changes: [{ path: '/p/a', before: null, after: '' }] })
+  assert.equal(made('apply_patch', [{ path: '/p/a', kind: 'update' }]).kind, 'call')
+  assert.equal(made('apply_patch', []).kind, 'call')
+  assert.equal(made('other', [{ path: '/p/a', kind: 'add' }]).kind, 'call')
+})

@@ -12,7 +12,7 @@ import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
 import type { PaseoAgent, PermissionRequest, QuestionAnswer, SearchScope } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, TimelineEntry } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
-import { changesIn } from './file-changes.ts'
+import { changeByTexts, changesIn, emptyFilesIn } from './file-changes.ts'
 import { withBlanksShown, withHiddenShown } from './hidden-characters.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
@@ -62,9 +62,8 @@ export function toolDetail(call: NamedCall, detail: ToolDetail, known: DetailCon
     case 'write':
       return { kind: 'files', changes: [{ path: detail.filePath, before: null, after: detail.content ?? '' }] }
     case 'edit': {
-      const { filePath: path, oldString, newString, unifiedDiff } = detail
-      const hasTexts = oldString !== undefined && newString !== undefined
-      return { kind: 'files', changes: hasTexts ? [{ path, before: oldString, after: newString }] : filesIn(path, unifiedDiff ?? '') }
+      const change = changeByTexts(detail)
+      return { kind: 'files', changes: change ? [change] : filesIn(detail.filePath, detail.unifiedDiff ?? '') }
     }
     case 'plan':
       return { kind: 'plan', markdown: detail.text }
@@ -84,8 +83,10 @@ export function toolDetail(call: NamedCall, detail: ToolDetail, known: DetailCon
       return { kind: 'task', agentName: detail.subAgentType ?? '', description: detail.description ?? '' }
     case 'worktree_setup':
       return { kind: 'other', description: `Set up ${detail.worktreePath}` }
-    case 'unknown':
-      return plainCall(call, detail.input)
+    case 'unknown': {
+      const changes = emptyFilesIn(call.name, detail.input)
+      return changes ? { kind: 'files', changes } : plainCall(call, detail.input)
+    }
   }
 }
 
@@ -109,7 +110,7 @@ export function missingIn(detail: ToolDetail): Unshown | undefined {
     case 'write':
       return detail.content === undefined ? { kind: 'content' } : undefined
     case 'edit': {
-      if (detail.oldString !== undefined && detail.newString !== undefined) {
+      if (changeByTexts(detail)) {
         return undefined
       }
       if (detail.unifiedDiff === undefined) {

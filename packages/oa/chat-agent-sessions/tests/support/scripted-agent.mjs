@@ -315,7 +315,7 @@ export class Conversation {
         this.settle(toolCallId, { sessionUpdate: 'tool_call', toolCallId, name, kind, detail }, outcome)
       }
       const exec = command => ({ kind: 'exec', command, cwd: this.cwd })
-      call('Bash', 'execute', exec('seq 9000'), { status: 'completed', output: output('8999\n9000', { truncated: true, exitCode: 0 }) })
+      call('Bash', 'execute', exec('seq 9000'), { status: 'completed', output: output(Array.from({ length: 9000 }, (_, index) => String(index + 1)).join('\n'), { exitCode: 0 }) })
       call('Bash', 'execute', exec('make check'), { status: 'failed', output: output('two checks failed', { exitCode: 2 }), error: 'Exit code 2' })
       call('Read', 'read', { kind: 'read', path: `${this.cwd}/note.txt` }, { status: 'completed', output: output('canvas\ncard') })
       call('Grep', 'search', { kind: 'search', where: 'contents', query: 'canvas', path: '/elsewhere' }, { status: 'completed', output: output('note.txt:1:canvas') })

@@ -1258,7 +1258,7 @@ it('shows what every tool gave back, how it ended, and what the agent said besid
   await card.getByText('canvas · /elsewhere', { exact: true }).waitFor()
   // Each one opens to what it gave back, and closes again.
   const opened: [row: string, output: string | RegExp][] = [
-    ['seq 9000', /Earlier output was not kept[^]*9000/u], ['make check', 'two checks failed'], ['note.txt', /canvas[^]*card/u],
+    ['seq 9000', /\n1\n2\n3\n[^]*\n8999\n9000/u], ['make check', 'two checks failed'], ['note.txt', /canvas[^]*card/u],
     ['canvas', 'note.txt:1:canvas'], ['*.txt', 'note.txt'], ['https://example.com', 'An example page'], ['notes · lookup', 'Seventh note'],
   ]
   for (const [row, output] of opened) {

@@ -95,8 +95,8 @@ test('rows project to the conversation: messages by id, tools with their approva
   }, 'e:3')
   assert.deepEqual(shell?.kind === 'update' && shell.update.sessionUpdate === 'tool_call' && {
     status: shell.update.status, outcome: shell.update.outcome,
-    tail: shell.update.output?.text.length, truncated: shell.update.output?.truncated, detail: shell.update.detail,
-  }, { status: 'failed', outcome: 'cancelled', tail: 4000, truncated: true, detail: { kind: 'exec', command: 'ls' } })
+    length: shell.update.output?.text.length, truncated: shell.update.output?.truncated, detail: shell.update.detail,
+  }, { status: 'failed', outcome: 'cancelled', length: 5000, truncated: false, detail: { kind: 'exec', command: 'ls' } })
   assert.deepEqual(conversationItem({ type: 'todo', items: [{ text: 'a', completed: true }, { text: 'b', completed: false, status: 'in_progress' }] }, 'e:4'), {
     kind: 'update', update: { sessionUpdate: 'plan', entries: [
       { content: 'a', priority: 'medium', status: 'completed' }, { content: 'b', priority: 'medium', status: 'in_progress' },
@@ -233,6 +233,18 @@ test('a tool row carries what the tool gave back and why it failed', () => {
   const plain = (text: string) => ({ text, truncated: false, links: [] })
   assert.deepEqual(outputOf({ type: 'shell', command: 'x' }, 'Exit code 3\nout'), [{ ...plain('out'), exitCode: 3 }, 'Exit code 3\nout'])
   assert.deepEqual(outputOf({ type: 'shell', command: 'x', output: 'out', exitCode: 2 }, { message: 'exit 2' }), [{ ...plain('out'), exitCode: 2 }, 'exit 2'])
+  assert.deepEqual(outputOf({ type: 'shell', command: 'x', output: 'Exit code 2\nout', exitCode: 2 }, 'x')[0], { ...plain('out'), exitCode: 2 })
+  assert.deepEqual(outputOf({ type: 'shell', command: 'x', output: 'Exit code 9\nout', exitCode: 2 }, 'x')[0], { ...plain('Exit code 9\nout'), exitCode: 2 })
+  assert.deepEqual(outputOf({ type: 'search', query: 'q', content: 'a', truncated: true })[0], { ...plain('a'), truncated: true })
+  // Nothing is left out, however long it is.
+  for (const length of [3999, 4000, 4001, 300_000]) {
+    const text = `头${'长'.repeat(length - 3)}中尾`
+    const details: ToolCall['detail'][] = [
+      { type: 'shell', command: 'x', output: text }, { type: 'read', filePath: 'a', content: text }, { type: 'search', query: 'q', content: text },
+      { type: 'fetch', url: 'u', result: text }, { type: 'sub_agent', log: text }, { type: 'unknown', input: {}, output: text },
+    ]
+    for (const detail of details) assert.deepEqual(outputOf(detail)[0], plain(text))
+  }
   assert.deepEqual(outputOf({ type: 'shell', command: 'x', exitCode: 0 }), [{ ...plain(''), exitCode: 0 }, undefined])
   assert.deepEqual(outputOf({ type: 'read', filePath: 'a', content: 'text' }, 'gone'), [plain('text'), 'gone'])
   assert.deepEqual(outputOf({ type: 'read', filePath: 'a' }, { code: 1 }), [undefined, '{"code":1}'])

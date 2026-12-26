@@ -48,7 +48,7 @@ export function readBench(text: string, growing: boolean): Metrics | undefined {
 
 /** Compare two hyperfine runs. @param run - recorded process. @returns medians in seconds. */
 export function hyperfine(run: CommandRun): Metrics | undefined {
-  if (run.isCut || !run.lines?.some(l => l.words[0] === 'hyperfine')) return undefined
+  if (!run.lines?.some(l => l.words[0] === 'hyperfine')) return undefined
   const results = listOf(fieldsOf(readJson(run.output, false)).results).map(fieldsOf)
   const first = results[0]
   if (!first) return undefined

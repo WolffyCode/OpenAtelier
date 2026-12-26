@@ -16,6 +16,7 @@ export { officialSupplier } from './standing.ts'
 export { findCommand, LaunchSchema, ownCommand, type SupplierLaunch } from './own-command.ts'
 export { type CallFormat, compressedSuffix, isMissing, type LineFinding, readCalls } from './call-log.ts'
 export { pickedFields } from './picked-fields.ts'
+export { emptyFilesIn } from './file-changes.ts'
 export type {
   Configured, ConnectionConfig, ConnectionModel, ConnectionsConfig, ConnectionStrength, ConnectionVariable,
   ConnectionWay, KeyStore, OwnAccountConfig, PlaceConfig, OwnModelConfig,

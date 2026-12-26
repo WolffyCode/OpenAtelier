@@ -595,7 +595,7 @@ export type Detail =
 /** What a tool call gave back. */
 export interface ToolOutput {
   readonly text: string
-  /** The start was cut off. */
+  /** The tool itself gave only a part of what there is, such as a search with more matches than it lists. */
   readonly truncated: boolean
   readonly exitCode?: number
   /** Pages found, or files and images made. */
