@@ -4,7 +4,7 @@ import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
 import { type AgentMode, type Configured, expandedPath, officialSupplier, type PaseoAgent } from '@openatelier/agent-directory-paseo'
 import { callsOf } from './calls.ts'
-import { keptSessions } from './kept-sessions.ts'
+import { keptSessions, terminalConnections } from './kept-sessions.ts'
 import { openSessions } from './open-sessions.ts'
 import { personasIn } from './personas.ts'
 import {
@@ -77,6 +77,7 @@ export function claudeCode(files: ClaudeFiles, configured: Configured<SupplierCo
     rewinds: ['conversation', 'files'],
     importsSessions: true,
     openSessions: supplierId => openSessions(filesOf(supplierId).sessions),
+    terminalConnections: (keys, choices) => terminalConnections(filesOf(officialSupplier).projects, keys, choices),
     keptSessions: (supplierId, query) => keptSessions(filesOf(supplierId).projects, query),
     callsOf: (session, mark, signal) => {
       // Without one it was kept where the user's own account keeps its files, whatever is configured by now.

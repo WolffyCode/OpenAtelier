@@ -4,12 +4,13 @@ import type { InstanceId, NativeOrigin } from '@openatelier/agent-contracts/host
 import type { AccountLimit, ForkBoundary, ForkRequest, ForkSnapshot, ImportableQuery, ImportableSession, LimitsQuery, SupplierId } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { isProviderOf, sessionMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
-import type { KeptSession, PaseoAgent, PaseoSupplier } from './agent.ts'
+import type { KeptSession, PaseoAgent, PaseoSupplier, TerminalChoice } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
+import { loadedProvider } from './loaded-provider.ts'
 import { currentKeys, endedSegments, officialSupplier, placesIn, supplierIdOf } from './standing.ts'
-import { placesOf } from './suppliers.ts'
+import { placesOf, supplierEntries } from './suppliers.ts'
 
 const importableSessions = 200
 const allAgents = { filter: { includeArchived: true }, page: { limit: 200 } } as const
@@ -38,6 +39,25 @@ async function agentsOf(guard: Guard<Client>): Promise<AgentSnapshot[]> {
 export async function importedAs(guard: Guard<Client>, agent: PaseoAgent, key: string): Promise<AgentSnapshot | undefined> {
   const agents = await agentsOf(guard)
   return agents.find(({ provider, persistence }) => isProviderOf(agent.provider, provider) && persistence?.sessionId === key)
+}
+
+/** Identify Sessions in the agent's own directory, which several connections can share.
+ * @param guard The reading request.
+ * @param agent The agent whose records to consult.
+ * @param keys Its ids for the Sessions in question.
+ * @returns The agent’s decision for each Session. Agents with a store per connection need no further lookup.
+ */
+export async function terminalChoices(
+  guard: Guard<Client>, agent: PaseoAgent, keys: ReadonlySet<string>,
+): Promise<ReadonlyMap<string, TerminalChoice> | undefined> {
+  if (!agent.terminalConnections) return undefined
+  if (keys.size === 0) return new Map()
+  const snapshot = await loadedProvider(guard, agent)
+  if (!snapshot) return new Map()
+  const separate = new Set(agent.suppliers.filter(supplier => supplier.places !== undefined).map(supplier => supplier.id))
+  const choices = new Map(supplierEntries(agent, snapshot).filter(({ id }) => !separate.has(id))
+    .map(({ id, models }) => [id, models.map(model => model.id)]))
+  return agent.terminalConnections(keys, choices)
 }
 
 async function capture(guard: Guard<Client>, id: string, boundary?: ForkBoundary): Promise<string> {
@@ -134,24 +154,31 @@ export class PaseoHistory {
       const ownElsewhere = ownPlaces === undefined ? [] : [{ id: officialSupplier, places: ownPlaces }]
       const lists = await Promise.all([
         // The daemon lists those of the agent's usual place only.
-        ...ownPlaces === undefined ? [this.listed(missingIn(undefined, own), officialSupplier)] : [],
-        ...[...elsewhere, ...ownElsewhere].map(async ({ id, places }) => (
-          this.listed(missingIn(places, await this.agent.keptSessions?.(id, { cwd, limit: importableSessions }) ?? []), id)
-        )),
+        ...ownPlaces === undefined ? [this.shared(guard, missingIn(undefined, own))] : [],
+        ...[...elsewhere, ...ownElsewhere].map(async ({ id, places }) => {
+          const kept = await this.agent.keptSessions?.(id, { cwd, limit: importableSessions }) ?? []
+          const sessions = missingIn(places, kept)
+          return id === officialSupplier ? this.shared(guard, sessions) : this.listed(sessions, id)
+        }),
       ])
       return lists.flat().map(session => ({ agentId, ...session })).sort((a, b) => b.updatedAt - a.updatedAt)
     }, ({ outcome }) => valueOf(outcome))
   }
 
-  /** @param sessions Sessions of one connection.
-   * @param supplierId The connection.
-   * @returns Them with it, and marked where a terminal has one open.
-   */
-  private async listed(sessions: readonly KeptSession[], supplierId: SupplierId): Promise<Omit<ImportableSession, 'agentId'>[]> {
-    const open = await this.agent.openSessions?.(supplierId) ?? new Set<string>()
-    return sessions.map(session => ({
-      ...session, supplierId, ...(open.has(session.key) ? { isOpen: true } : {}),
-    }))
+  private async shared(guard: Guard<Client>, sessions: readonly KeptSession[]) {
+    const matches = await terminalChoices(guard, this.agent, new Set(sessions.map(session => session.key)))
+    return this.listed(sessions, officialSupplier, matches)
+  }
+
+  private async listed(
+    sessions: readonly KeptSession[], store: SupplierId, matches?: ReadonlyMap<string, TerminalChoice>,
+  ): Promise<Omit<ImportableSession, 'agentId'>[]> {
+    const open = await this.agent.openSessions?.(store) ?? new Set<string>()
+    return sessions.map((session) => {
+      const choice = matches === undefined ? { supplierId: store } : matches.get(session.key)
+      const supplierId = choice && 'supplierId' in choice ? choice.supplierId : undefined
+      return { ...session, ...supplierId === undefined ? {} : { supplierId }, ...(open.has(session.key) ? { isOpen: true } : {}) }
+    })
   }
 
   /** The daemon tells the allowances of the account an agent runs on, so one that runs on it is asked.

@@ -22,7 +22,7 @@ export type {
   ConnectionWay, KeyStore, OwnAccountConfig, PlaceConfig, OwnModelConfig,
 } from './connections.ts'
 export type {
-  AgentMode, AppCommand, KeptSession,
+  AgentMode, AppCommand, KeptSession, TerminalChoice,
   OwnAccount, OwnModel, PaseoAgent, PaseoSupplier, PermissionRequest, QuestionAnswer, RecordedCall,
   RequestedCommand, SearchScope, SessionRecords, TurnFailure, Widening,
 } from './agent.ts'

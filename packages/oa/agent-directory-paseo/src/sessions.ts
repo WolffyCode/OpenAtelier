@@ -12,7 +12,7 @@ import type {
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import { proseWithoutKeys } from '@openatelier/agent-directory/parsing'
-import { isProviderOf, placesMetadataKey, sessionMetadataKey, supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
+import { isProviderOf, modelMetadataKey, placesMetadataKey, sessionMetadataKey, supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import { getParentAddressFromLabels } from '@getpaseo/protocol/agent-labels'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
@@ -20,7 +20,7 @@ import { betweenTurns } from './catalog.ts'
 import type { AgentSnapshot, AgentsQuery, ConversationText, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, moveRefusal, ProviderFailure, translate } from './failure.ts'
 import { goalCommand, goalNoted, knowsMode, LostProcesses, modeSetNow, pauseGoal, startAnew, startsGoal } from './goals.ts'
-import { importedAs, textOfSession } from './history.ts'
+import { importedAs, terminalChoices, textOfSession } from './history.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped, type Stake, valueOf, withLease } from './leases.ts'
 import { type Launch, launchMetadata } from './brought.ts'
 import type { PaseoLaunches } from './launches.ts'
@@ -835,11 +835,18 @@ export class PaseoSessions {
    * @returns The daemon's agent.
    */
   private async takeOver(guard: Guard<Client>, request: Reservation, key: string): Promise<AgentSnapshot> {
-    const { input: { cwd, supplierId = officialSupplier }, proposedId, resources } = request
+    const { input: { cwd, supplierId }, proposedId, resources } = request
     const supplier = this.agent.suppliers.find(({ id }) => id === supplierId)
-    if (supplier === undefined && supplierId !== officialSupplier) {
+    const choices = supplier?.places === undefined ? await terminalChoices(guard, this.agent, new Set([key])) : undefined
+    const choice = choices?.get(key)
+    if (choice && 'reason' in choice) throw new ProviderFailure('unsupported', 'The terminal connection is unknown', { reason: choice.reason })
+    if (choices && (!choice || choice.supplierId !== supplierId)) {
+      throw new ProviderFailure('stale', 'The terminal connection changed')
+    }
+    if (supplier === undefined && supplierId !== undefined && supplierId !== officialSupplier) {
       throw new ProviderFailure('unsupported', 'The connection of this Session was removed')
     }
+    const model = choice?.modelId
     const known = await importedAs(guard, this.agent, key)
     if (known && !isDeepStrictEqual(placesOf(this.agent, known), currentPlaces(this.agent, supplier) ?? {})) {
       const reason = 'A conversation with the same id that another model provider keeps is already here, so this one cannot be taken over.'
@@ -852,11 +859,12 @@ export class PaseoSessions {
     const modeId = mostCautiousModeId(this.agent)
     const metadata = {
       ...startingIn(modeId), ...chosenIn(this.agent, modeId), [sessionMetadataKey]: proposedId,
+      ...(model === undefined ? {} : { [modelMetadataKey]: model }),
       ...supplierMetadata(this.agent, supplier), ...launchMetadata({ ...resources.carried, directories: [] }),
     }
     const provider = await this.storeFor(guard, supplier)
-    await this.admit(guard, supplier, { provider, cwd })
-    await this.parts.launches.prepare(guard, { provider, metadata })
+    await this.admit(guard, supplier, { provider, cwd, model })
+    await this.parts.launches.prepare(guard, { provider, metadata, model })
     let taken: AgentSnapshot
     try {
       if (known) {
@@ -864,8 +872,9 @@ export class PaseoSessions {
         await guard.write(client => client.deleteAgent(known.id))
       }
       const agent = await this.import(guard, { provider, key, cwd, supplier })
+      if (model !== undefined && agent.model !== model) await guard.write(client => client.setAgentModel(agent.id, model))
       await guard.write(client => client.setAgentMetadata(agent.id, metadata))
-      taken = { ...agent, metadata: { ...agent.metadata, ...metadata } }
+      taken = { ...agent, model: model ?? agent.model, metadata: { ...agent.metadata, ...metadata } }
     } catch (error) {
       throw await this.notTaken(guard, key, error)
     }

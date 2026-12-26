@@ -5,7 +5,9 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { onTestFinished, test } from 'vitest'
-import { keptSessions } from '../src/kept-sessions.ts'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SupplierId } from '@openatelier/agent-contracts/public'
+import { keptSessions, terminalConnections } from '../src/kept-sessions.ts'
 
 const idOf = (digit: number) => `${String(digit).repeat(8)}-aaaa-4aaa-8aaa-${'b'.repeat(12)}`
 
@@ -87,4 +89,41 @@ test('only files are read: no pipe is waited for, and no link leads elsewhere', 
   symlinkSync(join(folder, 'other.jsonl'), join(folder, `${idOf(5)}.jsonl`))
   execFileSync('/usr/bin/mkfifo', [join(folder, `${idOf(7)}.jsonl`)])
   assert.deepEqual((await keptSessions(root, { limit: 9 })).map(session => session.title), ['File'])
+})
+
+const own = brandString<SupplierId>('official')
+const work = brandString<SupplierId>('work')
+const other = brandString<SupplierId>('other')
+const choices = new Map([[own, ['opus']], [work, ['glm-5.3-flash[1m]', 'opus', 'shared']], [other, ['shared']]])
+const reply = (model: string) => ({ type: 'assistant', message: { model, content: [] } })
+
+test('the latest real reply identifies a unique relay even under a long prompt', async () => {
+  const { root, write } = projects()
+  const quoted = said('/work', JSON.stringify(reply('opus')))
+  write(1, [reply('opus'), reply('glm-5.3-flash'), quoted, reply('<synthetic>'), { ...reply('opus'), isApiErrorMessage: true }, said('/work', 'x'.repeat(600_000))])
+  write(2, [reply('opus')])
+  const found = await terminalConnections(root, new Set([idOf(1)]), choices)
+  assert.deepEqual(found, new Map([[idOf(1), { supplierId: work, modelId: 'glm-5.3-flash[1m]' }]]))
+})
+
+test.each([
+  { name: 'a model on both the official account and a relay', records: [reply('opus')], expected: { supplierId: own, modelId: 'opus' } },
+  { name: 'an older Claude model', records: [reply('claude-old')], expected: { supplierId: own } },
+  { name: 'no model in the transcript', records: [said('/work', JSON.stringify(reply('glm-5.3-flash')))], expected: { supplierId: own } },
+])('uses the official account for $name', async ({ records, expected }) => {
+  const { root, write } = projects()
+  write(1, records)
+  const found = await terminalConnections(root, new Set([idOf(1)]), choices)
+  assert.deepEqual(found.get(idOf(1)), expected)
+})
+
+test.each(['shared', 'gone'])('refuses an ambiguous or missing relay for %s with the reason and recovery', async (model) => {
+  const { root, write } = projects()
+  write(1, [reply(model)])
+  const found = await terminalConnections(root, new Set([idOf(1)]), choices)
+  const result = found.get(idOf(1))
+  assert.ok(result && 'reason' in result)
+  assert.ok(result.reason.includes(model))
+  assert.match(result.reason, /去设置的「模型与 CLI」里把用过的提供方加回来/u)
+  assert.ok(result.reason.includes(model === 'shared' ? '多家' : '找不到'))
 })

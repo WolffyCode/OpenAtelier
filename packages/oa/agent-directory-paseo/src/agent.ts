@@ -46,6 +46,9 @@ export type SearchScope = Pick<Extract<Detail, { kind: 'search' }>, 'path' | 'gl
 /** A Session of the agent's own as the agent keeps it. `key` is its id there. */
 export type KeptSession = Pick<ImportableSession, 'key' | 'title' | 'cwd' | 'updatedAt'>
 
+/** How to resume a terminal Session, or why none of the configured connections can safely take it. */
+export type TerminalChoice = { readonly supplierId: SupplierId; readonly modelId?: string } | { readonly reason: string }
+
 /** Where an agent keeps what it recorded of a Session. */
 export interface SessionRecords {
   /** The agent's own ids of it: the one it goes on under, and those it left behind when it went back. */
@@ -162,6 +165,10 @@ export interface PaseoAgent {
   readonly rewinds?: readonly ('conversation' | 'files')[]
   /** Set when Sessions it made elsewhere can be taken over. */
   readonly importsSessions?: true
+  /** In a shared store, identify the connection and model from the terminal's own records. Report ambiguity before opening the Session. */
+  terminalConnections?(
+    keys: ReadonlySet<string>, choices: ReadonlyMap<SupplierId, readonly string[]>,
+  ): Promise<ReadonlyMap<string, TerminalChoice>>
   /** @returns The Sessions a terminal has open now on a connection, by the agent's own id. Absent when it does not tell. */
   openSessions?(supplierId?: SupplierId): Promise<ReadonlySet<string>>
   /**

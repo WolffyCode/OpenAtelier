@@ -366,7 +366,7 @@ export function fakePaseo() {
     setAgentOptions: vi.fn(async (agentId: string, patch: Record<string, string | boolean>) => {
       change(agentId, { options: { ...state.agents.find(agent => agent.id === agentId)?.options, ...patch } })
     }),
-    listProviderModes: vi.fn(async (_provider: string, _options: { cwd: string }): Promise<unknown> => {
+    listProviderModes: vi.fn(async (_provider: string, _options: { cwd?: string }): Promise<unknown> => {
       state.entries = state.loaded ?? state.entries
       return {}
     }),
