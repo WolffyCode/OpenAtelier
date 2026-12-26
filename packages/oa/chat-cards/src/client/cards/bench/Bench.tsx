@@ -76,7 +76,7 @@ function ComparisonView(props: ChatCardProps<Comparison,'oaBench'>) {
     show(undefined)
     const scope = new AbortController()
     void actions.projectContent(data,'report',scope.signal).then((output) => {
-      if (!scope.signal.aborted && output) show(hyperfine({ ...run,output,isCut:false }))
+      if (!scope.signal.aborted && output) show(hyperfine({ ...run,output }))
     }, () => { if (!scope.signal.aborted) show(undefined) })
     return () => { scope.abort() }
   },[data,run,actions])

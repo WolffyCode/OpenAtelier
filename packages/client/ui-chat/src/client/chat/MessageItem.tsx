@@ -185,19 +185,19 @@ function TurnErrorItem({ node, actions, t }: {
 }) {
   const isLimit = node.code !== undefined && LIMIT_CODES.has(node.code)
   return (
-    <div className={css.turnErrorRow} role="status">
+    <div className={css.turnErrorRow} role="status" data-turn-failure>
       <StateDot state={isLimit ? 'warning' : 'error'} className={css.turnErrorDot} />
       <div className={css.turnErrorCopy}>
-        <span className={isLimit ? css.maxTokensTitle : css.turnErrorTitle}>{t(failureTitle(node.code))}</span>
+        <span className={isLimit ? css.maxTokensTitle : css.turnErrorTitle}>{node.reason ?? t(failureTitle(node.code))}</span>
         <span className={css.turnErrorMessage}>{failureMessage(node.message, node.code, t)}</span>
         {actions}
-        {node.original !== undefined && <details className={css.turnErrorOriginal} open={node.isOriginalOpen}>
+        {node.original !== undefined && <details className={css.turnErrorOriginal}>
           <summary>{t('message.turnError.original')}</summary>
           <div>{node.original}</div>
         </details>}
       </div>
-      {/* The original words carry the provider's code; ours says nothing to the user beside them. */}
-      {node.code !== undefined && !UNCODED.has(node.code) && node.original === undefined
+      {/* A code says nothing to the user beside the reason itself. */}
+      {node.code !== undefined && !UNCODED.has(node.code) && node.reason === undefined
         && <code className={css.turnErrorCode}>{node.code}</code>}
     </div>
   )

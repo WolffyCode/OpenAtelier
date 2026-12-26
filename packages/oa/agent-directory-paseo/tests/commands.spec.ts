@@ -9,7 +9,7 @@ import type { SupplierId } from '@openatelier/agent-contracts/public'
 import { fakePaseo, fakeRuntime, hostId, noLaunches, providerSnapshot, scripted } from './fake-paseo.ts'
 
 const action = (name: string, does: AppCommand['action'], aliases: string[] = []): AppCommand => (
-  { name, aliases, description: name, kind: 'command', runner: 'app', action: does }
+  { name, aliases, kind: 'command', runner: 'app', action: does }
 )
 const agent: PaseoAgent = {
   ...scripted, hiddenCommands: ['color'], commands: [action('model', 'model'), action('branch', 'fork', ['fork'])],

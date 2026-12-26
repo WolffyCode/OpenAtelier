@@ -1,8 +1,46 @@
 /** Several files changed by one call: the daemon joins their diffs and names only the first file. */
 import type { FileChange } from '@openatelier/agent-contracts/public'
+import { fieldsOf, listOf } from '@openatelier/agent-directory/parsing'
+import type { TimelineEntry } from './client.ts'
 
 const fileHeader = /^diff --git /mu
 const nothing = '/dev/null'
+
+type EditDetail = Extract<Extract<TimelineEntry['item'], { type: 'tool_call' }>['detail'], { type: 'edit' }>
+
+/** An edit that only says what the file holds afterwards makes the file: Paseo 0.22.4 gives the text of a file Codex adds
+ * without a diff (codex/tool-call-mapper asEditTextFields).
+ * @param detail Daemon detail of a change.
+ * @returns The change by its texts, or undefined when only a diff can tell it.
+ */
+export function changeByTexts({ filePath: path, oldString: before, newString: after, unifiedDiff }: EditDetail): FileChange | undefined {
+  if (after === undefined) {
+    return undefined
+  }
+  if (before !== undefined) {
+    return { path, before, after }
+  }
+  const hasDiff = unifiedDiff !== undefined && unifiedDiff.trim() !== ''
+  return hasDiff ? undefined : { path, before: null, after }
+}
+
+/** Codex's call that changes files, as the history and the approval name it. */
+const fileChangeCalls: ReadonlySet<string> = new Set(['apply_patch', 'CodexFileChange'])
+
+/** An empty file has no text to give, so Paseo 0.22.4 only tells the path of one Codex adds and that it is new
+ * (codex/tool-call-mapper mapFileChangeItem, hasRenderableEditDetail).
+ * @param name Name of the call.
+ * @param input Its input.
+ * @returns The empty files it makes, or undefined when it does anything else.
+ */
+export function emptyFilesIn(name: string, input: unknown): FileChange[] | undefined {
+  if (!fileChangeCalls.has(name)) {
+    return undefined
+  }
+  const files = listOf(fieldsOf(input).files).map(fieldsOf)
+  const made = files.flatMap(({ path, kind }) => typeof path === 'string' && kind === 'add' ? [{ path, before: null, after: '' }] : [])
+  return made.length > 0 && made.length === files.length ? made : undefined
+}
 
 /** @param diff One file's diff.
  * @param marker What starts the line that names the file.

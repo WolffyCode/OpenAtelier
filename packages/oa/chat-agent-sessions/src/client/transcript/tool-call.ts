@@ -1,5 +1,5 @@
 /** How a tool row of the public protocol reads as a DSH tool call, so the installed tool views draw it. */
-import type { Detail, FileChange, PublicUpdate, TaskId, ToolOutput } from '@openatelier/agent-contracts/public'
+import type { Asked, Detail, FileChange, PublicUpdate, TaskId, ToolOutput } from '@openatelier/agent-contracts/public'
 
 /** Name of the call that started a subagent; DSH counts tools whose name begins like this as subagents. */
 export const TASK_CALL = 'subagent_task'
@@ -9,6 +9,9 @@ export const TODO_CALL = 'todo_write'
 
 /** Name of the call that handed in a plan. */
 export const PLAN_CALL = 'oa_submitted_plan'
+
+/** DSH's call that asks the user; its view says whether it waits, was answered or left open, and opens to the answers. */
+const QUESTION_CALL = 'ask_user_question'
 
 /** A tool row of a conversation. */
 export type ToolRow = Extract<PublicUpdate, { toolCallId: string }>
@@ -37,7 +40,7 @@ export interface TranslatedCall {
 
 /** What is said in place of output the agent does not give. */
 export interface ToolWords {
-  /** Above output whose start was cut off. */
+  /** Above a result the tool gave only a part of. */
   readonly truncated: string
   readonly denied: string
   readonly stopped: string
@@ -117,7 +120,7 @@ function changeHead(changes: readonly FileChange[]): CallHead {
   return { name: 'edit', args: { file_path: paths, old_string: only.before, new_string: only.after ?? '' }, meta }
 }
 
-function headOf(tool: string, detail: Detail, taskId?: TaskId): CallHead {
+function headOf(tool: string, detail: Detail | Asked, taskId?: TaskId): CallHead {
   switch (detail.kind) {
     case 'exec': {
       const { command, cwd } = detail
@@ -149,6 +152,11 @@ function headOf(tool: string, detail: Detail, taskId?: TaskId): CallHead {
       return { name: detail.server === undefined ? detail.tool : `${detail.server} · ${detail.tool}`, args: inputOf(detail.input), meta: {} }
     case 'other':
       return { name: tool, args: { description: detail.description }, meta: {} }
+    case 'question':
+      return {
+        name: QUESTION_CALL, meta: {},
+        args: { questions: detail.questions.map(({ text }, index) => ({ id: String(index), question: text })) },
+      }
   }
 }
 
@@ -157,26 +165,23 @@ const NUMBERED_LINE = /^\s*(\d+)[\u2192\t](.*)$/u
 
 interface FileLine { readonly number: number; readonly text: string }
 
-/** The lines of a file a tool read, or undefined when their numbers are not known. */
-function linesOf({ text, truncated }: ToolOutput, firstLine: number): readonly FileLine[] | undefined {
-  // The first line of output whose start was cut off may be half a line.
-  const lines = truncated ? text.split('\n').slice(1) : text.split('\n')
+/** The lines of a file a tool read. */
+function linesOf({ text }: ToolOutput, firstLine: number): readonly FileLine[] {
+  const lines = text.split('\n')
   const numbered = lines.flatMap((line) => {
     const [, number, content] = NUMBERED_LINE.exec(line) ?? []
     return number === undefined || content === undefined ? [] : [{ number: Number(number), text: content }]
   })
   const isNumbered = numbered.length > 0 && numbered.every((line, index) => index === 0 || line.number > (numbered[index - 1]?.number ?? 0))
-  if (isNumbered) return numbered
-  return truncated ? undefined : lines.map((line, index) => ({ number: firstLine + index, text: line }))
+  return isNumbered ? numbered : lines.map((line, index) => ({ number: firstLine + index, text: line }))
 }
 
 type ReadDetail = Extract<Detail, { kind: 'read' }>
 type SettledCall = Omit<TranslatedCall, 'result'> & Pick<NonNullable<TranslatedCall['result']>, 'text' | 'meta'>
 
-/** What DSH's file view draws of a file that was read, or undefined when its lines cannot be numbered. */
-function fileContent({ path, fromLine }: ReadDetail, output: ToolOutput): Pick<SettledCall, 'text' | 'meta'> | undefined {
+/** What DSH's file view draws of a file that was read. */
+function fileContent({ path, fromLine }: ReadDetail, output: ToolOutput): Pick<SettledCall, 'text' | 'meta'> {
   const lines = linesOf(output, fromLine ?? 1)
-  if (lines === undefined) return undefined
   const content = lines.map(line => line.text).join('\n')
   return {
     text: `<path>${path}</path>\n<type>file</type>\n<content>\n${content}\n</content>`,
@@ -197,19 +202,23 @@ function resultText({ detail, output, outcome, error }: ToolRow, words: ToolWord
 
 /** What a tool that succeeded gave back, for the view of its kind. */
 function settledCall(update: ToolRow, head: CallHead, words: ToolWords): SettledCall {
-  const { detail, output, name } = update
+  const { detail, output } = update
   const text = resultText(update, words)
   if (output === undefined) return { ...head, text }
-  if (detail.kind === 'exec' && output.truncated) return { ...head, text, meta: { ...head.meta, truncated: true } }
-  if (detail.kind === 'read') {
-    const file = fileContent(detail, output)
-    // A name DSH has no view for shows the output as it is.
-    return file === undefined ? { name, args: { path: detail.path }, text, meta: {} } : { ...head, ...file }
-  }
+  if (detail.kind === 'read') return { ...head, ...fileContent(detail, output) }
   const isWebSearch = detail.kind === 'search' && detail.where === 'web' && output.links.length > 0
   if (!isWebSearch) return { ...head, text }
   const sources = output.links.map(link => ({ url: link.uri, title: link.name }))
-  return { ...head, text, meta: { sources, truncated: false, ...text === '' ? {} : { answer: text } } }
+  return { ...head, text, meta: { sources, truncated: output.truncated, ...output.text === '' ? {} : { answer: output.text } } }
+}
+
+/** How a question ended, as DSH's own tool records it. */
+function askedResult({ questions }: Asked, { status, outcome, error }: ToolRow, words: ToolWords): NonNullable<TranslatedCall['result']> {
+  if (outcome === 'cancelled') return { text: words.stopped, isError: true, meta: {}, error: { name: 'Interrupted', code: 'ASK_ABORTED' } }
+  if (outcome === 'denied') return { text: '', isError: true, meta: {}, error: { name: 'UserQuestionError', code: 'ASK_CANCELLED' } }
+  if (status === 'failed') return { text: error ?? '', isError: true, meta: {} }
+  const answers = questions.map((question, index) => ({ id: String(index), selected: question.answers }))
+  return { text: JSON.stringify({ answers }), isError: false, meta: {} }
 }
 
 /**
@@ -230,6 +239,7 @@ export function translateTool(update: ToolRow, words: ToolWords): TranslatedCall
     return { name: TASK_CALL, args, result: { text: resultText(update, words), isError: update.status === 'failed', meta: {} } }
   }
   if (!SETTLED.has(update.status)) return { name: head.name, args: head.args }
+  if (detail.kind === 'question') return { name: head.name, args: head.args, result: askedResult(detail, update, words) }
   // A command that ran and failed is a result, not a failure to run it; its exit code says so.
   const hasRun = update.detail.kind === 'exec' && update.output?.exitCode !== undefined
   const isError = update.status === 'failed' && !hasRun

@@ -95,8 +95,8 @@ test('rows project to the conversation: messages by id, tools with their approva
   }, 'e:3')
   assert.deepEqual(shell?.kind === 'update' && shell.update.sessionUpdate === 'tool_call' && {
     status: shell.update.status, outcome: shell.update.outcome,
-    tail: shell.update.output?.text.length, truncated: shell.update.output?.truncated, detail: shell.update.detail,
-  }, { status: 'failed', outcome: 'cancelled', tail: 4000, truncated: true, detail: { kind: 'exec', command: 'ls' } })
+    length: shell.update.output?.text.length, truncated: shell.update.output?.truncated, detail: shell.update.detail,
+  }, { status: 'failed', outcome: 'cancelled', length: 5000, truncated: false, detail: { kind: 'exec', command: 'ls' } })
   assert.deepEqual(conversationItem({ type: 'todo', items: [{ text: 'a', completed: true }, { text: 'b', completed: false, status: 'in_progress' }] }, 'e:4'), {
     kind: 'update', update: { sessionUpdate: 'plan', entries: [
       { content: 'a', priority: 'medium', status: 'completed' }, { content: 'b', priority: 'medium', status: 'in_progress' },
@@ -233,6 +233,18 @@ test('a tool row carries what the tool gave back and why it failed', () => {
   const plain = (text: string) => ({ text, truncated: false, links: [] })
   assert.deepEqual(outputOf({ type: 'shell', command: 'x' }, 'Exit code 3\nout'), [{ ...plain('out'), exitCode: 3 }, 'Exit code 3\nout'])
   assert.deepEqual(outputOf({ type: 'shell', command: 'x', output: 'out', exitCode: 2 }, { message: 'exit 2' }), [{ ...plain('out'), exitCode: 2 }, 'exit 2'])
+  assert.deepEqual(outputOf({ type: 'shell', command: 'x', output: 'Exit code 2\nout', exitCode: 2 }, 'x')[0], { ...plain('out'), exitCode: 2 })
+  assert.deepEqual(outputOf({ type: 'shell', command: 'x', output: 'Exit code 9\nout', exitCode: 2 }, 'x')[0], { ...plain('Exit code 9\nout'), exitCode: 2 })
+  assert.deepEqual(outputOf({ type: 'search', query: 'q', content: 'a', truncated: true })[0], { ...plain('a'), truncated: true })
+  // Nothing is left out, however long it is.
+  for (const length of [3999, 4000, 4001, 300_000]) {
+    const text = `头${'长'.repeat(length - 3)}中尾`
+    const details: ToolCall['detail'][] = [
+      { type: 'shell', command: 'x', output: text }, { type: 'read', filePath: 'a', content: text }, { type: 'search', query: 'q', content: text },
+      { type: 'fetch', url: 'u', result: text }, { type: 'sub_agent', log: text }, { type: 'unknown', input: {}, output: text },
+    ]
+    for (const detail of details) assert.deepEqual(outputOf(detail)[0], plain(text))
+  }
   assert.deepEqual(outputOf({ type: 'shell', command: 'x', exitCode: 0 }), [{ ...plain(''), exitCode: 0 }, undefined])
   assert.deepEqual(outputOf({ type: 'read', filePath: 'a', content: 'text' }, 'gone'), [plain('text'), 'gone'])
   assert.deepEqual(outputOf({ type: 'read', filePath: 'a' }, { code: 1 }), [undefined, '{"code":1}'])
@@ -720,8 +732,8 @@ test('commands come once the running agent answers, and one that cannot is only 
   await next(frames)
   assert.deepEqual(await next(frames).then(frame => frame.kind === 'state' && frame.state), {
     commands: [
-      { name: 'clear', aliases: ['new'], description: 'Archive this agent and start a fresh draft', kind: 'command', runner: 'app', action: 'new-session' },
-      { name: 'exit', aliases: ['quit', 'q'], description: 'Archive the current agent', kind: 'command', runner: 'app', action: 'close' },
+      { name: 'clear', aliases: ['new'], kind: 'command', runner: 'app', action: 'new-session' },
+      { name: 'exit', aliases: ['quit', 'q'], kind: 'command', runner: 'app', action: 'close' },
       { name: 'review', aliases: [], description: 'Review', input: { hint: '<pr>' }, kind: 'skill', runner: 'agent' },
     ],
   })
@@ -756,16 +768,19 @@ test('opening a Session on a command of its connection does not start it for its
   await frames.return?.(undefined)
 })
 
-test('a message that joins a running turn says so, and an answer typed hidden is never shown', () => {
+test('a message that joins a running turn says so', () => {
   const rows = new TimelineRows('e', [entry(1, said('go', 'm1')), entry(2, reply('on it', 'a1')), entry(3, said('also this', 'm2'))], 3)
   assert.deepEqual(rows.held().map(({ isSteered }) => isSteered), [false, false, true])
-  const answered = {
-    ...tool('completed', { type: 'plain_text', text: 'token: s3cret\nname: Ada' }),
-    metadata: { questions: [{ id: 'token', isSecret: true }, { id: 'name', isSecret: false }], answers: { token: ['s3cret'], name: ['Ada'] } },
-  } as Item
-  const shown = conversationItem(answered, 'e:1')
-  assert.ok(!JSON.stringify(shown).includes('s3cret'))
-  assert.ok(JSON.stringify(shown).includes('name: Ada'))
+})
+
+test('a call that asks the user tells the questions and answers alone, not what the agent sent or got back', () => {
+  const raw = { type: 'unknown', input: { questions: ['raw'] }, output: 'raw answer' } as const
+  const asked: Item = { ...tool('completed', raw), name: 'ask', metadata: { questions: ['Which?'], answers: ['Red'] } }
+  assert.deepEqual(conversationItem(asked, 'e:1'), { kind: 'update', update: {
+    sessionUpdate: 'tool_call', toolCallId: 'call-1', name: 'ask', kind: 'other', status: 'completed',
+    detail: { kind: 'question', questions: [{ text: 'Which?', answers: ['Red'] }] },
+  } })
+  assert.ok(JSON.stringify(conversationItem(tool('completed', raw), 'e:1')).includes('raw answer'))
 })
 
 test('what a stopped turn still writes goes before its end, and a mark that cannot be kept is reported', async () => {

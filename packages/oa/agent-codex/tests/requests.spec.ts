@@ -37,6 +37,29 @@ const form = (patch: Partial<PermissionRequest>, properties: object = {}) => req
 })
 const asCall = { name: 'docs.find', mcp: { server: 'docs', tool: 'find' } }
 
+test('a new file is shown with its text before it is written, an empty one as empty', () => {
+  const change = (detail: NonNullable<PermissionRequest['detail']>) => request({ name: 'CodexFileChange', detail, metadata })
+  const text = 'first\n\tsecond\n'
+  const empty = (...kinds: string[]) => change({
+    type: 'unknown', input: { files: kinds.map((kind, index) => ({ path: `/p/${String(index)}.txt`, kind })) }, output: null,
+  })
+  const file = (index: number) => ({ path: `/p/${String(index)}.txt`, before: null, after: '' })
+  for (const [asked, changes] of [
+    [change({ type: 'edit', filePath: '/p/new.txt', newString: text }), [{ path: '/p/new.txt', before: null, after: text }]],
+    [empty('add'), [file(0)]],
+    [empty('add', 'add'), [file(0), file(1)]],
+  ] as const) {
+    const pending = pendingOf(agent, asked, modes)
+    assert.ok(pending.kind === 'permission')
+    assert.deepEqual([pending.detail, pending.unshown, decisions(asked)], [{ kind: 'files', changes }, undefined, ['reject_once', 'allow_once']])
+  }
+  // A change of an existing file that comes without its text is still said to be missing.
+  for (const asked of [empty('update'), empty('add', 'update'), change({ type: 'edit', filePath: '/p/a.txt' })]) {
+    const pending = pendingOf(agent, asked, modes)
+    assert.deepEqual(pending.kind === 'permission' && pending.unshown, [{ kind: 'changes' }])
+  }
+})
+
 test('what the daemon leaves out of a change or an MCP call is named, and approved once with it', () => {
   const change = (detail: NonNullable<PermissionRequest['detail']>) => request({ name: 'CodexFileChange', detail, metadata })
   const diff = (unifiedDiff: string) => change({ type: 'edit', filePath: '/p/a.ts', unifiedDiff })
@@ -190,4 +213,20 @@ test('an MCP tool is approved from then on as far as Codex offers it, although i
   })
   assert.deepEqual(lasting(form({ ...asCall, actions: both.slice(0, 1) })).map(({ optionId }) => optionId), ['mcp_persist_session'])
   assert.deepEqual(lasting(form(asCall)), [])
+})
+
+test('the row of a question tells what was asked and answered, never an answer typed hidden, and a tool that only has its name is none', () => {
+  const questions = [
+    { id: 'colour', header: 'Colour', question: 'Which colour?', options: [{ label: 'Red' }] },
+    { id: 'token', header: 'Token', question: 'Your token?', options: [], isSecret: true },
+  ]
+  const detail = { type: 'plain_text', text: 'Colour: Which colour?\n\nAnswers:\n\ncolour: Red\ntoken: s3cret' } as const
+  const recorded = (more: object) => agent.askedIn({ name: 'request_user_input', detail, ...more })
+  assert.deepEqual(recorded({ metadata: { questions } }), [{ text: 'Which colour?', answers: [] }, { text: 'Your token?', answers: [] }])
+  assert.deepEqual(recorded({ metadata: { questions, answers: { colour: ['Red'], token: ['s3cret'] } } }), [
+    { text: 'Which colour?', answers: ['Red'] }, { text: 'Your token?', answers: ['••••'] },
+  ])
+  assert.equal(recorded({}), undefined)
+  assert.equal(recorded({ metadata: { questions }, mcp: { server: 'own', tool: 'request_user_input' } }), undefined)
+  assert.equal(recorded({ metadata: { questions }, name: 'ask' }), undefined)
 })

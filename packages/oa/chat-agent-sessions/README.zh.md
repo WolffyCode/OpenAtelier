@@ -31,7 +31,7 @@ kind: "package-reference"
 
 `AgentDeliveries`（`directory/deliveries.ts`）保留每条消息，直到确定它的结果，刷新页面也不丢。结果不明的消息会挡住同一会话后面的所有消息，所以发送返回时、索引列出它时、打开对话时都会去查。到了的从输入框里清掉；没到的放回输入框，用户正在写别的内容时就在输入框上方等着（`dock/`）。谁也说不清时，用户可以用第一次的编号再发一次，目录不会送两遍。
 
-`AgentCommands`（`directory/commands.ts`）列出 agent 在 `/` 后提供的命令，空白对话也有。agent 自己的命令按文字发给它；代表界面动作的命令由登记了该动作的一方执行，没人登记就不列。`AgentQueue`（`directory/queue.ts`）用 DSH 的队列条显示等待的消息，`AgentReading`（`directory/reading.ts`）把用户没看过的回复告诉 `uiSession.sessionStatus`。
+`AgentCommands`（`directory/commands.ts`）列出 agent 在 `/` 后提供的命令，空白对话也有。agent 自己的命令按文字发给它；代表界面动作的命令由登记了该动作的一方执行，没人登记就不列；它的说明和参数提示按动作取这里的文案，跟着界面语言走，agent 自己的命令照原文显示。`AgentQueue`（`directory/queue.ts`）用 DSH 的队列条显示等待的消息，`AgentReading`（`directory/reading.ts`）把用户没看过的回复告诉 `uiSession.sessionStatus`。
 
 对话换到另一个 agent，或者换到把对话存在别处的连接，都跟着下一条消息走。在那之前，选择只记在这个窗口里（`moves`、`planMove`，`directory/moves.ts`），不会自己换；没有页签显示这个对话时就不记了。正在跑时发的那条等这一轮结束，由输入框显示，不进队列条（`changeWaiting`）。对方打不开时，对话留在原处，消息和附件回到输入框。对话里有一行写明从哪里起换了谁、带了什么（`notice/MoveDivider.tsx`）；答过的不止一家时，每一轮上面那行写明是谁答的（`turns/TurnHeader.tsx`）。
 

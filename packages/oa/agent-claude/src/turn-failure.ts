@@ -27,6 +27,11 @@ const serverErrors: readonly (readonly [string, TurnFailureCode])[] = [
  * @returns What it came from.
  */
 export function turnFailureCode({ code = '', words, isOwnAccount }: TurnFailure): TurnFailureCode {
+  // A relay that knows the key and still refuses, as for an account it holds back for now, gets the same code.
+  const isHeldBack = !isOwnAccount && words.startsWith('API Error: 403 ')
+  if (code === 'authentication_failed' && isHeldBack) {
+    return 'turn-failed'
+  }
   // The same code and the same words, `Not logged in · Please run /login`, stand for a refused key of a relay.
   if (code === 'authentication_failed') {
     return isOwnAccount ? 'login-required' : 'key-refused'

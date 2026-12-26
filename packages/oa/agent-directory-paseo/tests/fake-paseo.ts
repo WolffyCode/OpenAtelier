@@ -42,6 +42,9 @@ export const scripted: PaseoAgent = {
   unshownIn: ({ input }) => (input?.hidden ?? []) as Unshown[],
   commandIn: ({ input }) => (typeof input?.command === 'string' ? { text: input.command, rewritten: `sh ${input.command}` } : undefined),
   questionsIn: ({ input }) => input?.questions as Question[] | undefined,
+  askedIn: ({ name, metadata }) => (
+    name === 'ask' ? (metadata?.questions as readonly string[]).map(text => ({ text, answers: metadata?.answers as string[] })) : undefined
+  ),
   answerInput: answers => ({ picked: answers.map(({ question, values }) => [question.id, ...values]) }),
 }
 /** Launches of Sessions that bring nothing. */

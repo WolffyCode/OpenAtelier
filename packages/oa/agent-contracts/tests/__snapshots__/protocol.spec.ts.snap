@@ -634,14 +634,14 @@ export type CommandAction = 'new-session' | 'resume' | 'rewind' | 'fork' | 'clos
 export type Command = {
     readonly name: string;
     readonly aliases: readonly string[];
-    readonly description: string;
-    readonly input?: {
-        readonly hint: string;
-    };
     readonly kind: 'command' | 'skill' | 'mcp-prompt';
     readonly pluginId?: PluginId;
 } & ({
     readonly runner: 'agent';
+    readonly description: string;
+    readonly input?: {
+        readonly hint: string;
+    };
 } | {
     readonly runner: 'app';
     readonly action: CommandAction;
@@ -805,6 +805,13 @@ export type Detail = {
     kind: 'other';
     description: string;
 };
+export interface Asked {
+    readonly kind: 'question';
+    readonly questions: readonly {
+        readonly text: string;
+        readonly answers: readonly string[];
+    }[];
+}
 export interface ToolOutput {
     readonly text: string;
     readonly truncated: boolean;
@@ -907,7 +914,7 @@ export type PublicUpdate = AgentNotice | {
     name: string;
     kind: ACP.ToolKind;
     status: ACP.ToolCallStatus;
-    detail: Detail;
+    detail: Detail | Asked;
     output?: ToolOutput;
     error?: string;
     outcome?: 'denied' | 'cancelled';

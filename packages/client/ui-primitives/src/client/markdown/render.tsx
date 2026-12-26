@@ -240,6 +240,8 @@ export interface MarkdownRenderContext {
   readonly pathImages: MarkdownPathImages | undefined
   /** Raw HTML renders nothing instead of literal text. */
   readonly omitHtml: boolean
+  /** A single line ending in text starts a new line instead of reading as a space. */
+  readonly keepLineBreaks: boolean
   /** Inside an anchor's children: interactive mentions must not nest there. */
   readonly inLink?: boolean
   /** Reference targets visible to this pass. */
@@ -317,10 +319,28 @@ function renderChildren(
   return nodes.map((node, index) => renderNode(node, index, context))
 }
 
+function textRun(text: string, context: MarkdownRenderContext): ReactNode {
+  return context.inLink || context.streaming ? text : linkedText(text)
+}
+
+/** The replaced pipeline emitted a newline text node after each <br>. */
+function lineBreak(key: Key): ReactNode {
+  return <Fragment key={key}><br />{'\n'}</Fragment>
+}
+
+/** Text whose line endings show. A hard break is a node of its own, so none is counted twice. */
+function textLines(text: string, key: Key, context: MarkdownRenderContext): ReactNode {
+  const lines = text.split(/\r?\n|\r/u)
+  if (lines.length === 1) return textRun(text, context)
+  return <Fragment key={key}>
+    {lines.map((line, index) => <Fragment key={index}>{index > 0 && lineBreak('break')}{textRun(line, context)}</Fragment>)}
+  </Fragment>
+}
+
 function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderContext): ReactNode {
   switch (node.type) {
     case 'text':
-      return context.inLink || context.streaming ? node.value : linkedText(node.value)
+      return context.keepLineBreaks ? textLines(node.value, key, context) : textRun(node.value, context)
     case 'paragraph':
       return <p key={key} className={css.paragraph}>{renderChildren(node.children, context)}</p>
     case 'heading':
@@ -337,8 +357,7 @@ function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderConte
     case 'thematicBreak':
       return <hr key={key} />
     case 'break':
-      // The replaced pipeline emitted a newline text node after each <br>.
-      return <Fragment key={key}><br />{'\n'}</Fragment>
+      return lineBreak(key)
     case 'strong':
       return <strong key={key}>{renderChildren(node.children, context)}</strong>
     case 'emphasis':

@@ -1100,6 +1100,7 @@ it('offers the commands of the agent before and after the start, and carries out
   await page.keyboard.type('/')
   const row = (name: string) => page.getByRole('option', { name: new RegExp(name, 'u') }).first()
   await row('context').waitFor()
+  await row('Choose the model').waitFor()
   await shoot(page, '33-commands')
   // What nobody carries out is not offered, nor what only the Host's own agent understands.
   expect(await page.getByRole('option', { name: /dsh-doc/u }).count()).toBe(0)
@@ -1121,6 +1122,16 @@ it('offers the commands of the agent before and after the start, and carries out
   }
   await say('/rename The note')
   await card.getByText('The note', { exact: true }).first().waitFor()
+  const chinese = await openAnotherWindow(page, { width: 1440, height: 900 }, { locale: 'zh-CN', deviceScaleFactor: 2 })
+  await chinese.locator(cards).locator(editor).click()
+  await chinese.keyboard.type('/')
+  await chinese.getByRole('option', { name: /选模型/u }).waitFor()
+  // The agent's own words stay as they are.
+  await chinese.getByRole('option', { name: /Show what fills the context/u }).waitFor()
+  await shoot(chinese, '33-commands-zh')
+  await chinese.keyboard.press('Escape')
+  await chinese.keyboard.press('Backspace')
+  await chinese.context().close()
   await say('/model large')
   await expect.poll(() => card.locator('[data-column=model]').innerText()).toContain('Large')
   await say('/model')
@@ -1247,7 +1258,7 @@ it('shows what every tool gave back, how it ended, and what the agent said besid
   await card.getByText('canvas · /elsewhere', { exact: true }).waitFor()
   // Each one opens to what it gave back, and closes again.
   const opened: [row: string, output: string | RegExp][] = [
-    ['seq 9000', /Earlier output was not kept[^]*9000/u], ['make check', 'two checks failed'], ['note.txt', /canvas[^]*card/u],
+    ['seq 9000', /\n1\n2\n3\n[^]*\n8999\n9000/u], ['make check', 'two checks failed'], ['note.txt', /canvas[^]*card/u],
     ['canvas', 'note.txt:1:canvas'], ['*.txt', 'note.txt'], ['https://example.com', 'An example page'], ['notes · lookup', 'Seventh note'],
   ]
   for (const [row, output] of opened) {
@@ -1267,15 +1278,23 @@ it('shows what every tool gave back, how it ended, and what the agent said besid
 it('takes the answer to a question, shows an edit with its to-dos, stops a turn and says why one failed', async () => {
   const { page, card, say, settled } = await agentDraft()
   await say('question')
-  await card.getByText('Pick a color').waitFor()
+  await card.getByRole('heading', { name: 'Pick a color' }).waitFor()
   await shoot(page, '5-question')
   await card.getByText('Green', { exact: true }).click()
   const submit = card.getByRole('button', { name: /submit|send/iu }).last()
   if (await submit.isVisible()) await submit.click()
   await card.getByText('You picked g.').waitFor()
   await settled()
+  // The question and its answer stand in the conversation, and the row only says that it asked: the tool's own name and input
+  // stay out of it.
+  await card.getByText('Pick a color', { exact: true }).last().waitFor()
+  await card.getByText(/^Completed in/u).click()
+  await card.getByText('Asked questions').click()
+  await card.locator('[data-tool=ask_user_question]').getByText('1/1 answered').waitFor()
+  expect(await card.innerText()).not.toMatch(/AskUserQuestion|\{/u)
+  await shoot(page, '5-asked')
   await say('question again')
-  await card.getByText('Pick a color').last().waitFor()
+  await card.getByRole('heading', { name: 'Pick a color' }).waitFor()
   await card.getByRole('button', { name: /^(?:close|dismiss|cancel)/iu }).last().click()
   await card.getByText('You left it open.').waitFor()
   await settled()
@@ -1295,6 +1314,29 @@ it('takes the answer to a question, shows an edit with its to-dos, stops a turn 
   await card.getByText('The model has no quota left').waitFor()
   await settled()
   await shoot(page, '8-failed')
+  // The reason is what the row begins with; only what it leaves out is behind the arrow.
+  await say('refused again')
+  const failure = card.locator('[data-turn-failure]').last()
+  await failure.getByText('API Error: 403 Account temporarily unavailable').waitFor()
+  await settled()
+  expect((await failure.innerText()).split('\n')[0]).toMatch(/^API Error: 403 Account temporarily unavailable/u)
+  await failure.getByText('Show the original message').click()
+  await failure.getByText('code: authentication_failed', { exact: true }).waitFor()
+  expect(await failure.getByText('Account temporarily unavailable').count()).toBe(1)
+  await shoot(page, '8-refused')
+})
+
+it('shows each line of a reply written line by line, while it comes and after a reload', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await say('lines please')
+  await settled()
+  const paragraph = card.locator('p', { hasText: '甲' })
+  const shown = () => paragraph.first().innerText()
+  expect(await shown()).toBe('甲\n乙\n丙')
+  expect(await card.locator('li', { hasText: '一' }).innerText()).toBe('一\n二')
+  await page.reload()
+  await expect.poll(shown).toBe('甲\n乙\n丙')
+  await shoot(page, '9-lines')
 })
 
 it('goes on after the Host was away, and shows the turns before the window when they are asked for', async () => {

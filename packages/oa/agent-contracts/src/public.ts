@@ -368,17 +368,16 @@ export type CommandAction = 'new-session' | 'resume' | 'rewind' | 'fork' | 'clos
  * An ACP `AvailableCommand`, offered after `/`. The list is the provider's: what the agent reports, its skills and
  * plugin commands included, and what the provider declares for it. `runner` says who carries a command out: an
  * `agent` one is sent as the text `/name input`; an `app` one names an action here and is never sent.
+ * The interface says in the user's language what an `app` one does and what may follow it.
  */
 export type Command = {
   readonly name: string
   readonly aliases: readonly string[]
-  readonly description: string
-  readonly input?: { readonly hint: string }
   readonly kind: 'command' | 'skill' | 'mcp-prompt'
   /** The agent plugin that brought it. */
   readonly pluginId?: PluginId
 } & (
-  | { readonly runner: 'agent' }
+  | { readonly runner: 'agent'; readonly description: string; readonly input?: { readonly hint: string } }
   | { readonly runner: 'app'; readonly action: CommandAction }
 )
 
@@ -593,10 +592,19 @@ export type Detail =
   | { kind: 'call'; tool: string; server?: string; input: string }
   | { kind: 'other'; description: string }
 
+/**
+ * What an agent asked the user, as the row of its call tells it afterwards; the request itself is a `question`. `answers` are
+ * what the user chose and wrote, none for a question left open, and dots for one typed hidden.
+ */
+export interface Asked {
+  readonly kind: 'question'
+  readonly questions: readonly { readonly text: string; readonly answers: readonly string[] }[]
+}
+
 /** What a tool call gave back. */
 export interface ToolOutput {
   readonly text: string
-  /** The start was cut off. */
+  /** The tool itself gave only a part of what there is, such as a search with more matches than it lists. */
   readonly truncated: boolean
   readonly exitCode?: number
   /** Pages found, or files and images made. */
@@ -743,7 +751,7 @@ export type PublicUpdate =
     name: string
     kind: ACP.ToolKind
     status: ACP.ToolCallStatus
-    detail: Detail
+    detail: Detail | Asked
     output?: ToolOutput
     /** Why the call failed. */
     error?: string

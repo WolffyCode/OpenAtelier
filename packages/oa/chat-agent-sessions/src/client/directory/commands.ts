@@ -10,6 +10,7 @@ import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import type { Command, CommandAction, CommandsQuery } from '@openatelier/agent-contracts/public'
 import { explained, type Translate } from '../errors.ts'
+import type { AgentSessionsKey } from '../locales.ts'
 import type { RunAction } from '../service.ts'
 
 /** What the commands need to know of the conversation they are for, started or not. */
@@ -25,18 +26,36 @@ export interface Speaker {
 /** What an agent without commands answers: the line is left to the message. */
 const WITHOUT_COMMANDS = 'oa/unsupported'
 
+/** What may follow a command the interface carries out. */
+const INPUTS = {
+  'add-directory': 'command.input.add-directory', effort: 'command.input.effort', export: 'command.input.export',
+  model: 'command.input.model', plan: 'command.input.plan', rename: 'command.input.rename',
+} as const satisfies Partial<Record<CommandAction, AgentSessionsKey>>
+
 /** Without a value these open the list to choose from, or go on without a message. */
-const OPTIONAL_INPUT: ReadonlySet<CommandAction> = new Set(['model', 'effort', 'mode', 'plan', 'add-directory'])
+const OPTIONAL_INPUT: ReadonlySet<CommandAction> = new Set(['model', 'effort', 'plan', 'add-directory'])
 
 /** How agents write input that may be left out: `[what]`, or `<optional what>`. */
 const OPTIONAL_HINT = /^\[|\boptional\b/iu
 
-function descriptorOf(command: Command): CommandDescriptor {
-  const { name, aliases, description, input } = command
-  const described = { name, description, ...aliases.length === 0 ? {} : { aliases } }
-  if (input === undefined) return described
-  const isOptional = command.runner === 'app' ? OPTIONAL_INPUT.has(command.action) : OPTIONAL_HINT.test(input.hint)
-  return { ...described, input: { ...input, ...isOptional ? { optional: true } : {} } }
+/** What the interface says of a command it carries out. */
+function wordsOf(action: CommandAction, translate: Translate): Pick<CommandDescriptor, 'description' | 'input'> {
+  const description = translate(`command.about.${action}`)
+  if (!isWithInput(action)) return { description }
+  return { description, input: { hint: translate(INPUTS[action]), ...OPTIONAL_INPUT.has(action) ? { optional: true } : {} } }
+}
+
+function isWithInput(action: CommandAction): action is keyof typeof INPUTS {
+  return Object.hasOwn(INPUTS, action)
+}
+
+function descriptorOf(command: Command, translate: Translate): CommandDescriptor {
+  const { name, aliases } = command
+  const named = { name, ...aliases.length === 0 ? {} : { aliases } }
+  if (command.runner === 'app') return { ...named, ...wordsOf(command.action, translate) }
+  const { description, input } = command
+  if (input === undefined) return { ...named, description }
+  return { ...named, description, input: { ...input, ...OPTIONAL_HINT.test(input.hint) ? { optional: true } : {} } }
 }
 
 /** Splits `/name input`; the name ends at the first white space. */
@@ -82,9 +101,14 @@ export class AgentCommands implements SessionSourceCommands {
     }
   }
 
+  /** Have the interface ask again for what the commands are called in the language chosen now. */
+  relabel(): void {
+    for (const session of this.listed) this.ctx.emit('session-sources/commands-changed', session)
+  }
+
   async list(session: SessionId): Promise<RemoteResult<readonly CommandDescriptor[]>> {
     const found = await this.offered(session)
-    return found.ok ? { ok: true, value: found.value.map(descriptorOf) } : found
+    return found.ok ? { ok: true, value: found.value.map(command => descriptorOf(command, this.translate)) } : found
   }
 
   async execute(session: SessionId, line: string): Promise<RemoteResult<CommandExecution | undefined>> {

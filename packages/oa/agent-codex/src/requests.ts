@@ -1,7 +1,7 @@
 /** Codex's requests, where the daemon's detail shows less than the call does, and its questions and answers. */
 import { userInfo } from 'node:os'
-import type { Detail, Question, Unshown } from '@openatelier/agent-contracts/public'
-import type { PermissionRequest, QuestionAnswer, RequestedCommand, Widening } from '@openatelier/agent-directory-paseo'
+import type { Asked, Detail, FileChange, Question, Unshown } from '@openatelier/agent-contracts/public'
+import { emptyFilesIn, type PermissionRequest, type QuestionAnswer, type RecordedCall, type RequestedCommand, type Widening } from '@openatelier/agent-directory-paseo'
 import { choiceOf, type Fields, fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
 
 /** Names the daemon gives Codex's approvals (paseo 0.22.4 codex-app-server-agent handleCommandApprovalRequest,
@@ -89,6 +89,17 @@ function formFieldsIn(input: PermissionRequest['input']): Fields {
 }
 
 /** @param request Daemon request.
+ * @returns The changes of a request to change files that are told without any text: the empty files it makes, or none that
+ * can be shown. Undefined for every other request.
+ */
+function changesWithoutText({ name, detail }: PermissionRequest): readonly FileChange[] | undefined {
+  if (name !== fileChangeRequest || detail?.type === 'edit') {
+    return undefined
+  }
+  return (detail?.type === 'unknown' ? emptyFilesIn(name, detail.input) : undefined) ?? []
+}
+
+/** @param request Daemon request.
  * @returns What the user cannot be shown of it. The daemon keeps the form of an MCP request (handleMcpElicitationRequest),
  * not the arguments of the call it is about.
  */
@@ -104,7 +115,7 @@ export function unshownIn(request: PermissionRequest): Unshown[] {
     return []
   }
   if (request.detail?.type !== 'edit') {
-    return [{ kind: 'changes' }]
+    return changesWithoutText(request)?.length === 0 ? [{ kind: 'changes' }] : []
   }
   const diff = request.detail.unifiedDiff ?? ''
   return cutMarkers.some(marker => marker.test(diff)) ? [{ kind: 'changes-cut' }] : []
@@ -126,8 +137,8 @@ export function detailIn(request: PermissionRequest): Detail | undefined {
   if (isWithoutCommand(request)) {
     return { kind: 'other', description: '' }
   }
-  const isChangeWithoutContent = request.name === fileChangeRequest && request.detail?.type !== 'edit'
-  return isChangeWithoutContent ? { kind: 'files', changes: [] } : undefined
+  const changes = changesWithoutText(request)
+  return changes && { kind: 'files', changes }
 }
 
 /** Every approval of Codex names the item it is about, and the history keeps the call under that item's id.
@@ -180,6 +191,26 @@ export function questionsIn(request: PermissionRequest): Question[] | undefined 
     questions.push({ id, header, text, choices, multiple: false, allowText, secret: asked.isSecret === true, required: true })
   }
   return questions.length === 0 ? undefined : questions
+}
+
+const questionTool = 'request_user_input'
+/** What stands for an answer the user typed hidden. */
+const hiddenAnswer = '••••'
+
+/** @param call A call of the history. The daemon keeps the questions and answers beside its text (paseo 0.22.4
+ * codex-app-server-agent mapCodexQuestionRequestToToolCall), which has the answers typed hidden as well.
+ * @returns What it asked and what was answered.
+ */
+export function askedIn({ name, mcp, metadata }: RecordedCall): Asked['questions'] | undefined {
+  const questions = listOf(metadata?.questions).map(fieldsOf)
+  if (name !== questionTool || mcp || questions.length === 0) {
+    return undefined
+  }
+  const answers = fieldsOf(metadata?.answers)
+  return questions.map(({ id, header, question, isSecret }) => {
+    const given = typeof id === 'string' ? listOf(answers[id]).filter(answer => typeof answer === 'string') : []
+    return { text: textOf(question) ?? textOf(header) ?? '', answers: isSecret === true ? given.map(() => hiddenAnswer) : given }
+  })
 }
 
 /** @param answers The user's answers, one value each.

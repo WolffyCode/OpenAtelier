@@ -8,6 +8,27 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1226-visible-D1 | `packages/client/ui-conversation/README.i18n.yaml` | 新对话选项目时一律以当前输入框为准，空的也取代那边留着的旧草稿和附件 |
+| 1226-visible-D1 | `packages/client/ui-conversation/README.md` | 新对话选项目时一律以当前输入框为准，空的也取代那边留着的旧草稿和附件 |
+| 1226-visible-D1 | `packages/client/ui-conversation/README.zh.md` | 新对话选项目时一律以当前输入框为准，空的也取代那边留着的旧草稿和附件 |
+| 1226-visible-D1 | `packages/client/ui-conversation/src/client/apply.ts` | 新对话选项目时一律以当前输入框为准，空的也取代那边留着的旧草稿和附件 |
+| 1226-visible-D1 | `packages/client/ui-conversation/tests/apply-inject.client.spec.tsx` | 新对话选项目时一律以当前输入框为准，空的也取代那边留着的旧草稿和附件 |
+| 1226-visible-D2 | `packages/client/ui-chat/src/client/chat/AssistantMarkdown.tsx` | 回复里的单个换行照样显示（`keepLineBreaks`），流式和完成后一样 |
+| 1226-visible-D2 | `packages/client/ui-primitives/README.i18n.yaml` | 回复里的单个换行照样显示（`keepLineBreaks`），流式和完成后一样 |
+| 1226-visible-D2 | `packages/client/ui-primitives/README.md` | 回复里的单个换行照样显示（`keepLineBreaks`），流式和完成后一样 |
+| 1226-visible-D2 | `packages/client/ui-primitives/README.zh.md` | 回复里的单个换行照样显示（`keepLineBreaks`），流式和完成后一样 |
+| 1226-visible-D2 | `packages/client/ui-primitives/src/client/markdown/MarkdownText.tsx` | 回复里的单个换行照样显示（`keepLineBreaks`），流式和完成后一样 |
+| 1226-visible-D2 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 回复里的单个换行照样显示（`keepLineBreaks`），流式和完成后一样 |
+| 1226-visible-D2 | `packages/client/ui-primitives/tests/markdown-render-units.client.spec.tsx` | 回复里的单个换行照样显示（`keepLineBreaks`），流式和完成后一样 |
+| 1226-visible-D2 | `packages/client/ui-primitives/tests/markdown.client.spec.tsx` | 回复里的单个换行照样显示（`keepLineBreaks`），流式和完成后一样 |
+| 1226-visible-D3 | `packages/client/ui-chat/README.i18n.yaml` | 失败行先说原因（`reason`），另外的原话折叠，不重复 |
+| 1226-visible-D3 | `packages/client/ui-chat/README.md` | 失败行先说原因（`reason`），另外的原话折叠，不重复 |
+| 1226-visible-D3 | `packages/client/ui-chat/README.zh.md` | 失败行先说原因（`reason`），另外的原话折叠，不重复 |
+| 1226-visible-D3 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 失败行先说原因（`reason`），另外的原话折叠，不重复 |
+| 1226-visible-D3 | `packages/client/ui-chat/src/client/conversation-nodes/event-projection.ts` | 失败行先说原因（`reason`），另外的原话折叠，不重复 |
+| 1226-visible-D3 | `packages/client/ui-chat/src/client/conversation-nodes/turn-error.ts` | 失败行先说原因（`reason`），另外的原话折叠，不重复 |
+| 1226-visible-D3 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 失败行先说原因（`reason`），另外的原话折叠，不重复 |
+| 1226-visible-D3 | `packages/client/ui-conversation/src/client/contract/records.ts` | 失败行先说原因（`reason`），另外的原话折叠，不重复 |
 | 1226-paseo-D1 | `pnpm-workspace.yaml` | Paseo 六个包换到 0.22.4；它带的 Claude SDK 0.3.354 照旧不装附带的 claude 程序，只用本机装的 |
 | 1226-paseo-D1 | `apps/desktop/scripts/daemon-compiler.mjs` | 注释里核过的 Paseo 版本改成 0.22.4 |
 | 1226-paseo-D1 | `apps/desktop/tests/runtime-overrides.spec.ts` | 用例里的 Claude SDK 版本跟到 0.3.354 |
@@ -1869,14 +1890,6 @@
 | 0322-D30 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 失败行在消息下面收着模型那边的原话（`original`），展开能看，有原话时不再显示错误码 |
 | 0322-D30 | `packages/client/ui-conversation/src/client/contract/records.ts` | 失败行在消息下面收着模型那边的原话（`original`），展开能看，有原话时不再显示错误码 |
 | 0322-D31 | `packages/client/ui-chat/src/client/conversation-nodes/event-projection.ts` | 原话只由自己的会话来源带进来，DSH 不存；`LlmFailure` 写进会话记录，不为显示加字段 |
-| 0322-D32 | `packages/client/ui-chat/README.i18n.yaml` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
-| 0322-D32 | `packages/client/ui-chat/README.md` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
-| 0322-D32 | `packages/client/ui-chat/README.zh.md` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
-| 0322-D32 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
-| 0322-D32 | `packages/client/ui-chat/src/client/conversation-nodes/event-projection.ts` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
-| 0322-D32 | `packages/client/ui-chat/src/client/conversation-nodes/turn-error.ts` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
-| 0322-D32 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
-| 0322-D32 | `packages/client/ui-conversation/src/client/contract/records.ts` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
 | 0321-D1240 | `packages/client/ui-primitives/README.i18n.yaml` | 文件图标的来源除了名字，还知道上一级目录叫什么 |
 | 0321-D1240 | `packages/client/ui-primitives/README.md` | 文件图标的来源除了名字，还知道上一级目录叫什么 |
 | 0321-D1240 | `packages/client/ui-primitives/README.zh.md` | 文件图标的来源除了名字，还知道上一级目录叫什么 |

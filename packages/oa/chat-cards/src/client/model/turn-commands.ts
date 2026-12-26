@@ -41,14 +41,13 @@ function commandOf(name: string, argsRaw: string): string | undefined {
  * @param callId - its call.
  * @param command - the recorded command.
  * @param text - the recorded result, whose last line tells a failing exit code.
- * @param isCut - the first line is the adapter's truncation notice.
  * @returns the run; undefined when it printed too much to read.
  */
-export function commandRun(callId: string, command: string, text: string, isCut = false): CommandRun | undefined {
+export function commandRun(callId: string, command: string, text: string): CommandRun | undefined {
   if (text.length > MAX_OUTPUT) return undefined
   const [, code] = EXIT_CODE.exec(text) ?? []
   return {
-    callId, command, isCut, lines: readCommandLine(command), output: plainOutput(text.slice(isCut ? text.indexOf('\n') + 1 : 0).replace(EXIT_CODE, '')),
+    callId, command, lines: readCommandLine(command), output: plainOutput(text.replace(EXIT_CODE, '')),
     ...code === undefined ? {} : { exitCode: Number(code) },
   }
 }
@@ -77,8 +76,7 @@ export const turnCommands: ConversationNodeDefinition<TurnCommandsState> = {
     const command = state.commands.get(callId)
     if (command === undefined) return state
     const text = event.data.message.content.map(part => part.type === 'text' ? part.text : '').join('')
-    const meta = event.data.meta
-    const run = commandRun(callId, command, text, typeof meta === 'object' && meta !== null && 'truncated' in meta && meta.truncated === true)
+    const run = commandRun(callId, command, text)
     return run === undefined ? state : { ...state, runs: [...state.runs, run] }
   },
   buildLocationData: ({ state }, scope, previous) => {

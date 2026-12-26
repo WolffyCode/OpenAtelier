@@ -276,7 +276,7 @@ describe('a live change', () => {
     const failed = live()
     failed.upsert(user('go'))
     expect(failed.upsert(row('error', { kind: 'error', code: 'turn-failed', message: 'No quota' }))?.at(-1))
-      .toMatchObject({ event: { type: 'turn/end', data: { reason: { kind: 'error', error: { message: '', original: 'No quota', isOriginalOpen: true } } } } })
+      .toMatchObject({ event: { type: 'turn/end', data: { reason: { kind: 'error', error: { reason: 'No quota', message: '' } } } } })
     // A subagent's failure comes without a reason: its last words tell it, when it had any.
     const endOf = (last: Row) => {
       const silent = live()
@@ -299,14 +299,19 @@ describe('a live change', () => {
     const refused = (code: 'login-required' | 'key-refused' | 'turn-failed', message: string) => {
       const conversation = live()
       conversation.upsert(user('go'))
-      const event = conversation.upsert(row('error', { kind: 'error', code, message }))?.at(-1)
-      return (event as { event: { data: { reason: { error: { message: string; original?: string } } } } }).event.data.reason.error
+      const frame = conversation.upsert(row('error', { kind: 'error', code, message }))?.at(-1)
+      if (frame?.type !== 'event') throw new Error('The turn did not end')
+      return (frame.event.data as { reason: { error: object } }).reason.error
     }
     const saidToLogIn = 'Not logged in · Please run /login'
     expect(refused('login-required', saidToLogIn)).toEqual({ message: 'Sign in', code: 'login-required' })
     expect(refused('key-refused', saidToLogIn)).toEqual({ message: 'Check the key', code: 'key-refused' })
-    expect(refused('login-required', '401')).toMatchObject({ message: 'Sign in', original: '401' })
-    expect(refused('turn-failed', saidToLogIn)).toMatchObject({ original: saidToLogIn })
+    expect(refused('login-required', '401')).toEqual({ reason: '401', message: 'Sign in', code: 'login-required' })
+    expect(refused('turn-failed', saidToLogIn)).toMatchObject({ reason: saidToLogIn })
+    // The reason stands first; what follows it is kept once, below.
+    expect(refused('turn-failed', 'API Error: 403 Account temporarily unavailable\n\ncode: authentication_failed')).toEqual({
+      reason: 'API Error: 403 Account temporarily unavailable', message: '', code: 'turn-failed', original: 'code: authentication_failed',
+    })
     const stopped = live()
     stopped.upsert(user('go'))
     expect(stopped.upsert(row('end', { kind: 'turn-end', reason: 'cancelled' }))?.at(-1))

@@ -3,11 +3,12 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Command, SupplierId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
 import { AgentCommands, type Speaker } from '../src/client/directory/commands.ts'
+import { dictionaries } from '../src/client/locales.ts'
 import { entryOf, hostId, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
 
 const context: Command = { name: 'context', aliases: [], description: '', kind: 'command', runner: 'agent' }
 const clear: Command = {
-  name: 'clear', aliases: ['new'], description: '', kind: 'command', runner: 'app', action: 'new-session', input: { hint: '<x>' },
+  name: 'clear', aliases: ['new'], kind: 'command', runner: 'app', action: 'new-session',
 }
 
 function setup(reported?: readonly Command[]) {
@@ -30,7 +31,7 @@ it('sends an agent its own commands as text and carries out the ones of the inte
   const run = vi.fn()
   const stop = commands.register('new-session', run)
   expect(changed).toHaveBeenCalledWith(sessionId)
-  expect(await commands.list(sessionId)).toMatchObject({ value: [{}, { name: 'clear', aliases: ['new'], input: { hint: '<x>' } }] })
+  expect(await commands.list(sessionId)).toMatchObject({ value: [{}, { name: 'clear', aliases: ['new'], description: 'Archive this conversation and start a new one in its place' }] })
   expect(await commands.execute(sessionId, '/context now')).toMatchObject({ ok: true, value: { result: { kind: 'success' } } })
   expect(say).toHaveBeenCalledExactlyOnceWith(sessionId, '/context now')
   await commands.execute(sessionId, '/new  one more ')
@@ -43,6 +44,33 @@ it('sends an agent its own commands as text and carries out the ones of the inte
   stop()
   expect(await names()).toEqual(['context'])
   expect(catalog.commands).not.toHaveBeenCalled()
+})
+
+it('says in the language chosen now what a command of the interface does, and passes on what the agent says of its own', async () => {
+  let isChinese = false
+  const { ctx } = scopeWith({})
+  const changed = vi.fn()
+  ctx.on('session-sources/commands-changed', changed)
+  const model: Command = { name: 'model', aliases: [], kind: 'command', runner: 'app', action: 'model' }
+  const rename: Command = { name: 'rename', aliases: ['name'], kind: 'command', runner: 'app', action: 'rename' }
+  const own: Command = { name: 'review', aliases: [], description: 'Review a PR', input: { hint: '[pr]' }, kind: 'skill', runner: 'agent' }
+  const speaker: Speaker = { queryOf: () => undefined, reportedOf: () => [model, rename, own], say: () => succeeded(undefined) }
+  const commands = new AgentCommands(ctx, speaker, (key, params) => isChinese ? dictionaries.zh[key] : translate(key, params))
+  commands.register('model', vi.fn())
+  commands.register('rename', vi.fn())
+  const listed = { name: 'review', description: 'Review a PR', input: { hint: '[pr]', optional: true } }
+  expect(await commands.list(sessionId)).toEqual({ ok: true, value: [
+    { name: 'model', description: 'Choose the model', input: { hint: '<model>', optional: true } },
+    { name: 'rename', aliases: ['name'], description: 'Rename this conversation', input: { hint: '[name]' } }, listed,
+  ] })
+  changed.mockClear()
+  isChinese = true
+  commands.relabel()
+  expect(changed).toHaveBeenCalledExactlyOnceWith(sessionId)
+  expect(await commands.list(sessionId)).toEqual({ ok: true, value: [
+    { name: 'model', description: '选模型', input: { hint: '<模型>', optional: true } },
+    { name: 'rename', aliases: ['name'], description: '给这个对话改名', input: { hint: '[新名字]' } }, listed,
+  ] })
 })
 
 it('asks the agent once while the conversation reports none, and leaves the line to the message where it cannot say', async () => {

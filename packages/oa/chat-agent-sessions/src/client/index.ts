@@ -232,6 +232,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       select: selectTask,
       inject: (): TaskBarInjected => ({ pillsOf: session => pills.of(session), back: owner => pills.show(owner, show) }),
     }, TaskBar))
+    scope.on('locale/change', () => { sessions.commands.relabel() })
     scope.effect(() => sessions.commands.register('tasks', (session) => {
       const tasks = sessions.states.current.getSnapshot().get(session)?.tasks ?? []
       if (tasks.length === 0) throw said('tasks.none')

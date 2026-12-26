@@ -10,7 +10,7 @@ import {
 import { callsOf } from './calls.ts'
 import { appCommands } from './commands.ts'
 import {
-  answerInput, callIn, commandDirectoryIn, commandIn, detailIn, questionsIn, unshownIn, wideningIn,
+  answerInput, askedIn, callIn, commandDirectoryIn, commandIn, detailIn, questionsIn, unshownIn, wideningIn,
 } from './requests.ts'
 import { homeVariable, keyVariable } from './settings-file.ts'
 import { overridesOf, withheldIn } from './settings.ts'
@@ -117,6 +117,7 @@ export function codex(userConfig: string, configured: Configured<SupplierConfig>
     unshownIn,
     searchScopeIn,
     questionsIn,
+    askedIn,
     answerInput,
   }
 }

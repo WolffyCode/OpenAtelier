@@ -139,10 +139,10 @@ export function emptyAssistantBlock(blockType: string): AssistantBlock {
 export interface DisplayFailure {
   readonly code?: string
   readonly message: string
-  /** Never recorded by DSH; a Session source of its own may put it beside a message in the interface's language. */
+  /** Never recorded by DSH; a Session source of its own may say why the turn failed, which then stands first. */
+  readonly reason?: string
+  /** What else that source was told, to open below. */
   readonly original?: string
-  /** Show those words open: they say what the message does not. */
-  readonly isOriginalOpen?: true
 }
 
 /**
@@ -152,7 +152,7 @@ export interface DisplayFailure {
  */
 export function displayFailure(failure: unknown): DisplayFailure {
   if (failure === null || typeof failure !== 'object') return { message: String(failure) }
-  const record = failure as { code?: unknown; message?: unknown; original?: unknown; isOriginalOpen?: unknown }
+  const record = failure as { code?: unknown; message?: unknown; reason?: unknown; original?: unknown }
   const code = typeof record.code === 'string' ? record.code : undefined
   // Provider AUTH messages may echo a masked or partially preserved credential.
   // Keep the raw diagnostic in the Session log, but never retain it in UI state.
@@ -160,8 +160,8 @@ export function displayFailure(failure: unknown): DisplayFailure {
   return {
     ...(code === undefined ? {} : { code }),
     message: typeof record.message === 'string' ? record.message : JSON.stringify(failure),
+    ...(typeof record.reason === 'string' ? { reason: record.reason } : {}),
     ...(typeof record.original === 'string' ? { original: record.original } : {}),
-    ...(record.isOriginalOpen === true ? { isOriginalOpen: true } : {}),
   }
 }
 
