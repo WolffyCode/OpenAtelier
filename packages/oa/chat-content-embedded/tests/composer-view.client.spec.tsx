@@ -44,12 +44,12 @@ function registry(overrides: Partial<Snapshot> = {}) {
 
 const binding = {} as SessionBinding
 function bar(occurrence: ComposerBarViewProps['occurrence']) {
-  const props: Partial<ComposerBarViewProps> = {
-    occurrence, cardRef: { current: null }, draft: {} as ComposerBarViewProps['draft'],
+  const props: Partial<Parameters<typeof ComposerView>[0]> = {
+    renderSlot: name => <button type="button">{name}</button>, occurrence, cardRef: { current: null }, draft: {} as ComposerBarViewProps['draft'],
     filePicker: { enabled: true, pick: () => {} }, renderChild: () => null,
     primary: { kind: 'stop', label: '停止', disabled: false, onPress: () => {} },
   }
-  return props as ComposerBarViewProps
+  return props as Parameters<typeof ComposerView>[0]
 }
 
 it('keeps DSH\'s view without a card around it', () => {
@@ -129,4 +129,19 @@ it('opens the card\'s own model under its instance and releases it with the view
   expect(screen.queryByTestId('dsh-view')).toBeNull()
   view.unmount()
   expect(disposed).toHaveBeenCalledOnce()
+})
+
+it('puts what other plugins offer to begin with on the strip of an empty conversation only', () => {
+  const show = (overrides: Partial<Snapshot>) => {
+    const host: ComposerHost = {
+      composers: registry(overrides).composers, binding, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1',
+      directoryGiven: vi.fn(), directoryRegistered: vi.fn(),
+    }
+    return render(<ComposerHostContext.Provider value={host}><ComposerView {...bar('embedded')} /></ComposerHostContext.Provider>)
+  }
+  const draft = show({ phase: 'draft' })
+  expect(screen.getByRole('button', { name: 'oa.chat.beginning' })).toBeTruthy()
+  draft.unmount()
+  show({ phase: 'idle' })
+  expect(screen.queryByText('oa.chat.beginning')).toBeNull()
 })

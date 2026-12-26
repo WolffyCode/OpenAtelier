@@ -20,7 +20,8 @@ import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { CHAT_KIND, CHAT_SCENES, NEW_SESSION_COMMAND, type ConversationTarget } from '../contract.ts'
-import type { ChatComponentService, ChatContentProvider } from './service.ts'
+import { CHAT_BEGINNING_SLOT, type ChatComponentService, type ChatContentProvider } from './service.ts'
+import { TakeOverButton, type TakeOverButtonInjected } from './take-over.tsx'
 import type { Config } from '../index.ts'
 import { followAppearance } from './appearance-settings.tsx'
 import { ChatBody, contentHook } from './content.tsx'
@@ -279,6 +280,10 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       hooks: { sessionsPanel: panel.store },
     }),
   }, SessionsPanel)), 'component-chat: sessions panel')
+  ctx.effect(() => ctx.slots.inject(CHAT_BEGINNING_SLOT, () => ctx.slots.register({
+    name: CHAT_BEGINNING_SLOT, id: 'component-chat.take-over', locale,
+    inject: (): TakeOverButtonInjected => ({ open: panel.takeOver, hooks: { canTakeOver: recent.canTakeOver } }),
+  }, TakeOverButton)), 'component-chat: take over from an empty conversation')
   // What the chooser writes about each conversation (S9 七); the heading names what goes in.
   const choiceWords = (name: string): ChoiceWords => ({
     heading: t('addTo.heading', { name }), lastUsed: t('addTo.lastUsed'), viewing: t('addTo.viewing'), cannotTake: t('addTo.cannotTake'),
