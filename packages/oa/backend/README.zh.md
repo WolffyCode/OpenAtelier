@@ -37,7 +37,7 @@ Host 插件注入 `oaBackend`，用 `ctx.oaBackend.host(id)` 调用，方法跟�
 
 `capabilities.ts` 列出连接时要在官方默认之外多报的能力。不报的话，Paseo 会把一些对话从列表里去掉。
 
-内核收到 `commands` 时，在启动或接手监护进程前写好指定的启动程序。写入失败就停止启动。没有指令时目录保持原样。两种情况都使用私有的 `paseo` 路径。
+桌面打包通过后端服务的生产依赖收录 `@openatelier/oa-cli`。启动时按包名找到它，检查 `lib/types/bin.js` 是否存在。内核收到 `commands` 时，在启动或接手监护进程前写好指定的启动程序。写入失败就停止启动。没有指令时目录保持原样。两种情况都使用私有的 `paseo` 路径。
 
 ### `passthrough/`
 
