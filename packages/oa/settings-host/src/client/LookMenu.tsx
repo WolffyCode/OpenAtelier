@@ -37,7 +37,7 @@ export function LookMenu({ host, onChange, t }: {
   }
   const tile = <button type="button" className={css.tile} style={hostColorStyle(host.color)} aria-label={t('look')} title={t('look')}
     aria-haspopup="menu" aria-expanded={isOpen} onClick={() => { setOpen(!isOpen) }}>
-    <HostTile icon={host.icon} color={host.color} size="large" />
+    <HostTile className={css.picture} icon={host.icon} color={host.color} size="large" />
   </button>
   return <Menu open={isOpen} portal autoFocus anchor={tile} listClassName={css.menu} onClose={close}>
     <div className={css.choices} role="group" onKeyDown={walkSideways}>
