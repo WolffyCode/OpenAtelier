@@ -108,3 +108,38 @@ it('keeps the only copy on screen when storage fills and logs no private details
     warn.mockRestore()
   }
 })
+
+it('keeps both windows’ separate drafts after reload without duplicating an earlier contribution', () => {
+  const first = new Unsent<typeof image>()
+  const second = new Unsent<typeof image>()
+  first.failed('a', separate)
+  second.failed('a', { ...separate, messageId: 'm2', text: 'second', attachments: [] })
+  expect(new Unsent().current.getSnapshot().get('a')?.separate).toMatchObject({
+    text: 'first\n\nsecond', combined: true, missingAttachments: true,
+  })
+  first.failed('a', { ...separate, messageId: 'm3', text: 'third', attachments: [] })
+  expect(new Unsent().current.getSnapshot().get('a')?.separate?.text).toBe('first\n\nsecond\n\nthird')
+})
+
+it.each(['first', 'second'])('closing the %s window’s local notice never discards the other window’s text', (which) => {
+  const first = new Unsent<typeof image>()
+  const second = new Unsent<typeof image>()
+  first.failed('a', separate)
+  second.failed('a', { ...separate, messageId: 'm2', text: 'second' })
+  const closing = which === 'first' ? first : second
+  closing.dismiss('a', 'separate')
+  expect(closing.current.getSnapshot().has('a')).toBe(false)
+  const reopened = new Unsent<typeof image>()
+  expect(reopened.current.getSnapshot().get('a')?.separate?.text).toBe('first\n\nsecond')
+  reopened.dismiss('a', 'separate')
+  expect(localStorage.getItem('oa.unsent')).toBeNull()
+})
+
+it('does not clear another window’s more recent restored notice on success', () => {
+  const first = new Unsent<typeof image>()
+  const second = new Unsent<typeof image>()
+  first.failed('a', refused)
+  second.failed('a', { ...refused, messageId: 'm2', text: 'second' })
+  first.succeeded('a', 'sent', 'm1')
+  expect(new Unsent().current.getSnapshot().get('a')?.restored?.text).toBe('second')
+})

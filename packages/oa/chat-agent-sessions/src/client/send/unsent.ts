@@ -20,6 +20,12 @@ interface Failure<Item> extends Draft<Item> {
 type Notice<Item> = Omit<Failure<Item>, 'restored'> & { readonly missingAttachments: boolean; readonly combined?: true }
 type Slot = 'restored' | 'separate'
 type Notices<Item> = Partial<Record<Slot, Notice<Item>>>
+interface Change<Item> {
+  slot: Slot
+  before: Notice<Item> | undefined
+  notice: Notice<Item> | undefined
+}
+
 interface Sending {
   readonly messageId: string
   readonly text: string
@@ -59,6 +65,13 @@ export function appendDraft<Item>(draft: Draft<Item>, incoming: Draft<Item>): Dr
   return {
     text: [draft.text, incoming.text].filter(Boolean).join('\n\n'),
     attachments: [...draft.attachments, ...incoming.attachments],
+  }
+}
+
+function combine<Item>(before: Notice<Item>, incoming: Notice<Item>): Notice<Item> {
+  return {
+    ...incoming, ...appendDraft(before, incoming), combined: true,
+    missingAttachments: before.missingAttachments || incoming.missingAttachments,
   }
 }
 
@@ -136,7 +149,7 @@ export class Unsent<Item> {
       this.finish(id, resolved)
       return
     }
-    this.addSeparate(id, {
+    this.put(id, 'separate', {
       text: missing.map(item => item.text).filter(Boolean).join('\n\n'),
       attachments: [], kind: 'unknown', messageId: last.messageId, words,
       missingAttachments: missing.some(item => item.hasAttachments),
@@ -152,20 +165,7 @@ export class Unsent<Item> {
     const { restored, ...draft } = failure
     const notice = { ...draft, missingAttachments: false }
     const resolved = new Set([failure.messageId])
-    if (restored) this.put(id, 'restored', notice, resolved)
-    else this.addSeparate(id, notice, resolved)
-  }
-
-  private addSeparate(id: string, notice: Notice<Item>, resolved: ReadonlySet<string>): void {
-    const before = this.current.getSnapshot().get(id)?.separate
-    if (!before) {
-      this.put(id, 'separate', notice, resolved)
-      return
-    }
-    this.put(id, 'separate', {
-      ...notice, ...appendDraft(before, notice), combined: true,
-      missingAttachments: before.missingAttachments || notice.missingAttachments,
-    }, resolved)
+    this.put(id, restored ? 'restored' : 'separate', notice, resolved)
   }
 
   /**
@@ -221,25 +221,33 @@ export class Unsent<Item> {
   private put(id: string, slot: Slot, notice: Notice<Item> | undefined, resolved: ReadonlySet<string> = new Set()): void {
     const entries = new Map(this.current.getSnapshot())
     const slots = { ...entries.get(id) }
-    if (notice) slots[slot] = notice
+    const before = slots[slot]
+    if (slot === 'separate' && before && notice) {
+      slots.separate = combine(before, notice)
+    } else if (notice) slots[slot] = notice
     else if (slot === 'restored') delete slots.restored
     else delete slots.separate
     if (slots.restored || slots.separate) entries.set(id, slots)
     else entries.delete(id)
     this.current.set(entries)
-    this.finish(id, resolved, { slot, notice })
+    this.finish(id, resolved, { slot, before, notice })
   }
 
-  private finish(id: string, resolved: ReadonlySet<string>, update?: { slot: Slot; notice: Notice<Item> | undefined }): void {
+  private finish(id: string, resolved: ReadonlySet<string>, update?: Change<Item>): void {
     const saved = read()
     const entry = saved.get(id) ?? {}
     const pending = entry.sending?.filter(item => !resolved.has(item.messageId))
     if (pending?.length) entry.sending = pending
     else delete entry.sending
+    // A different window may have appended text since this one last displayed the slot.
+    const stored = update && entry[update.slot]
     if (update?.notice) {
-      const { attachments, ...notice } = update.notice
+      let next = update.notice
+      if (update.slot === 'separate' && stored) next = combine({ ...stored, attachments: [] }, next)
+      const { attachments, ...notice } = next
       entry[update.slot] = { ...notice, missingAttachments: notice.missingAttachments || attachments.length > 0 }
-    } else if (update) {
+    } else if (update && stored && stored.messageId === update.before?.messageId
+      && stored.text === update.before.text && stored.combined === update.before.combined) {
       if (update.slot === 'restored') delete entry.restored
       else delete entry.separate
     }
