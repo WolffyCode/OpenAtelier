@@ -12,6 +12,9 @@ Paseo (Apache-2.0)
 ------------------
 
 Conversations with other command line agents run on packages of Paseo (https://github.com/getpaseo/paseo).
+The conversation timeline fold in chat-agent-sessions is adapted from Paseo v0.22.4:
+packages/server/src/server/agent/timeline-projection.ts and assistant-message.ts,
+and packages/protocol/src/timeline-identity.ts and timeline-turn.ts.
 They are licensed under the Apache License 2.0. See LICENSE-Apache-2.0.txt.
 The draft creation key in chat-agent-sessions/src/client/directory/creation-key.ts is adapted from
 packages/app/src/composer/draft/creation-key.ts in Paseo v0.22.4 (c0accf57), with local documentation and formatting.
