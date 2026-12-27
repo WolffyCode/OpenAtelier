@@ -2,7 +2,7 @@
 import { once } from 'node:events'
 import { createConnection } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
-import { isSameDaemonInstance, type DaemonInstance } from '@getpaseo/server/daemon-control'
+import { isSameDaemonInstance, readDaemonInstance, type DaemonInstance } from '@getpaseo/server/daemon-control'
 import type { KernelStatus } from '@openatelier/backend-contract'
 import type { Kernel, KernelConnection, KernelProcess } from './contract.ts'
 import { logTail } from './diagnostics.ts'
@@ -87,9 +87,10 @@ export class Runtime implements Kernel {
     }
     if (status.state !== 'offline') return 'unknown'
     if (status.reason === 'identity') return 'idle'
-    if (status.reason !== 'failed' || !this.service) return 'unknown'
+    if (status.reason !== 'failed') return 'unknown'
     try {
-      const supervisor = await this.service.running()
+      // Without a service the installation itself is damaged, which only an update repairs.
+      const supervisor = await (this.service?.running() ?? readDaemonInstance(this.home))
       if (this.status !== status || supervisor) return 'unknown'
       return 'idle'
     } catch {
@@ -244,13 +245,13 @@ export class Runtime implements Kernel {
     this.lifetime.abort()
     if (quit) this.quit.abort()
     await this.transition
-    const lock = this.active?.lock
     const foreign = this.status.state === 'offline' && this.status.reason === 'identity'
     this.publish({ state: 'offline', reason: 'stopped', logTail: [] })
     this.states.close()
     await this.disconnect()
     if (!quit || foreign || !this.service) return
-    const current = lock ?? await this.service.running()
+    // Read anew: a newer release may have taken over since this Host last looked.
+    const current = await this.service.running()
     if (current && this.service.storage.checkOwnership(current).version === this.service.version) {
       await this.service.stop(current)
     }

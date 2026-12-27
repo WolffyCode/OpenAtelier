@@ -26,27 +26,6 @@ function service(context: TestContext, launch: Launch) {
   })
 }
 
-test('a Host losing the launch race takes over the verified winning lock', { timeout: 40_000 }, async (context) => {
-  let winner: control.DaemonInstance | undefined
-  const instance = service(context, async (input) => {
-    const result = await control.startDaemonInstance(input)
-    winner = result.instance
-    console.info('test supervisor pid', winner.pid)
-    return { ...result, spawned: false }
-  })
-  try {
-    const { client, lock } = await instance.open(AbortSignal.timeout(25_000))
-    try {
-      assert.equal(lock.pid, winner?.pid)
-      assert.equal(client.getLastServerInfoMessage()?.serverId, lock.serverId)
-    } finally {
-      await client.close()
-    }
-  } finally {
-    if (winner) await instance.stop(winner)
-  }
-})
-
 test('a launch timeout before lock acquisition cannot start a second child on retry', { timeout: 12_000 }, async (context) => {
   const launch = vi.fn<Launch>().mockRejectedValue(new control.DaemonInstanceError('DAEMON_NOT_READY', 'delayed'))
   const instance = service(context, launch)

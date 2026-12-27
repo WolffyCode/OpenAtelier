@@ -31,9 +31,14 @@ export interface Owner {
   serverId: string | null
 }
 
+/** Which supervisor holds or held the lock. */
+export type LockHolder = Pick<Owner, 'pid' | 'startedAt'>
+
 interface Launch {
   launchingAt: number
   version: string
+  /** A supervisor of ours that is gone. Its lock stays on disk until the launched one replaces it. */
+  abandoned?: LockHolder
 }
 
 function requireDirectory(path: string): void {
@@ -103,7 +108,7 @@ export class ChannelFiles {
     this.listen = join(this.home, 'daemon.sock')
     // Node silently truncates an oversized Unix socket name on macOS.
     if (Buffer.byteLength(this.listen) > maxSocketBytes) throw new IdentityConflict('Private socket path is too long')
-    if (!lstatSync(this.home, { throwIfNoEntry: false })) mkdirSync(this.home, { mode: privateDirectory })
+    mkdirSync(this.home, { recursive: true, mode: privateDirectory })
     requireDirectory(this.home)
   }
 
@@ -112,27 +117,36 @@ export class ChannelFiles {
    */
   configure(providers: Record<string, ProviderOverride> = {}): void {
     const path = join(this.home, 'config.json')
-    const existing = read(path)
-    if (existing) {
-      if (!isObject(existing.daemon) || existing.daemon.listen !== this.listen) {
-        throw new IdentityConflict('Expected the private listener')
+    if (!lstatSync(path, { throwIfNoEntry: false })) {
+      const off = { enabled: false }
+      try {
+        publish(path, {
+          daemon: { listen: this.listen, relay: off, usage: off },
+          features: { webUi: off, dictation: off, voiceMode: off },
+          pluginsEnabled: false,
+          agents: { providers: { copilot: off, opencode: off, pi: off, omp: off, mock: off, 'mock-slow': off, ...providers } },
+        }, false)
+        return
+      } catch (error) {
+        // A concurrent Host may have published first. Verify its config exactly as on takeover.
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
       }
-      return
     }
-    const off = { enabled: false }
-    publish(path, {
-      daemon: { listen: this.listen, relay: off, usage: off },
-      features: { webUi: off, dictation: off, voiceMode: off },
-      pluginsEnabled: false,
-      agents: { providers: { copilot: off, opencode: off, pi: off, omp: off, mock: off, 'mock-slow': off, ...providers } },
-    }, false)
+    const existing = read(path)
+    if (!isObject(existing?.daemon) || existing.daemon.listen !== this.listen) {
+      throw new IdentityConflict('Expected the private listener')
+    }
   }
 
-  /** @param version Release being launched. The process can outlive the Host before the first lock read. */
-  beginLaunch(version: string): void {
+  /**
+   * @param version Release being launched. The process can outlive the Host before the first lock read.
+   * @param launchingAt Before the directory was found free. Another Host of ours may have launched since, and its lock is ours.
+   * @param abandoned Whose lock was found there.
+   */
+  beginLaunch(version: string, launchingAt: number, abandoned: LockHolder | undefined): void {
     const { channel, installationId } = this.installation
     this.owner()
-    publish(this.record, { channel, installationId, launchingAt: Date.now(), version }, true)
+    publish(this.record, { channel, installationId, launchingAt, version, ...abandoned ? { abandoned } : {} }, true)
   }
 
   /** @returns The installation's launch intent or last confirmed supervisor. */
@@ -149,7 +163,12 @@ export class ChannelFiles {
       if (typeof launchingAt !== 'number' || !Number.isSafeInteger(launchingAt) || launchingAt <= 0) {
         throw new IdentityConflict('Invalid launch time')
       }
-      return { launchingAt, version }
+      const { abandoned } = record
+      if (!isObject(abandoned)) return { launchingAt, version }
+      if (typeof abandoned.pid !== 'number' || typeof abandoned.startedAt !== 'string') {
+        throw new IdentityConflict('Invalid launch record')
+      }
+      return { launchingAt, version, abandoned: { pid: abandoned.pid, startedAt: abandoned.startedAt } }
     }
     if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid <= 1 ||
         typeof startedAt !== 'string' || !Number.isFinite(Date.parse(startedAt)) ||
@@ -194,7 +213,9 @@ export class ChannelFiles {
       requireDirectory(this.home)
       const config = read(join(this.home, 'config.json'))
       // The worker has not yet published a listener when its supervisor first acquires the lock.
-      if (Date.parse(startedAt) <= owner.launchingAt || !isObject(config?.daemon) || config.daemon.listen !== this.listen) {
+      const isAbandoned = owner.abandoned?.pid === pid && owner.abandoned.startedAt === startedAt
+      const isExpected = isAbandoned || Date.parse(startedAt) >= owner.launchingAt
+      if (!isExpected || !isObject(config?.daemon) || config.daemon.listen !== this.listen) {
         throw new IdentityConflict('Lock does not match the intended launch')
       }
       return owner
@@ -232,20 +253,22 @@ export class ChannelFiles {
 
   /** daemon-control hides stale locks. Refuse a foreign one before letting it acquire the directory.
    * @param reused PID known to have been recycled, when the official PID-only check still sees a live process.
+   * @returns Whose lock stays there.
    */
-  verifyAbandonedLock(reused?: DaemonInstance): void {
+  verifyAbandonedLock(reused?: DaemonInstance): LockHolder | undefined {
     const before = this.lockStats()
-    if (!before?.size) return
+    if (!before?.size) return undefined
     const path = join(this.home, 'paseo.pid')
     const lock = read(path, false)
-    if (!lock) return
+    if (!lock) return undefined
     const owner = this.matchLock(lock)
-    if (!reused) return
+    if (!reused) return { pid: Number(lock.pid), startedAt: String(lock.startedAt) }
     const after = this.lockStats()
     if ('launchingAt' in owner || reused.pid !== owner.pid || reused.startedAt !== owner.startedAt ||
         after?.dev !== before.dev || after.ino !== before.ino) {
       throw new IdentityConflict('Lock changed during recovery')
     }
     unlinkSync(path)
+    return undefined
   }
 }

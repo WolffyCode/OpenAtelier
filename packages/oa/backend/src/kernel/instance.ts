@@ -7,7 +7,7 @@ import { placeCommand, type Command } from './commands.ts'
 import { supervisorLaunch } from './environment.ts'
 import { privateSupervisor } from './private-server.ts'
 import { processStartedAt } from './process-start.ts'
-import { ChannelFiles, IdentityConflict, type Installation } from './storage.ts'
+import { ChannelFiles, IdentityConflict, type Installation, type LockHolder } from './storage.ts'
 
 interface Connection {
   connect(): Promise<void>
@@ -29,6 +29,8 @@ interface Deployment<C extends Connection> extends Installation {
 // ps reports whole seconds and the clock can change while a supervisor starts.
 const startToleranceMs = 5_000
 const acquisitionRetryMs = 250
+// A supervisor stamps its lock some moments before the file is there to be seen.
+const acquisitionMarginMs = 1_000
 
 /** A different release may take over while this Host is disconnected. */
 export class VersionConflict extends /* plain-error: An unattended recovery must yield to a different release. */ Error {
@@ -52,6 +54,8 @@ export class Instance<C extends Connection> {
   readonly storage: ChannelFiles
   private readonly deployment: Deployment<C>
   private unconfirmed: LaunchFailure | undefined
+  /** Whose lock the last look found without its process. */
+  private abandoned: LockHolder | undefined
 
   constructor(deployment: Deployment<C>) {
     this.deployment = deployment
@@ -64,9 +68,10 @@ export class Instance<C extends Connection> {
   async running(): Promise<DaemonInstance | null> {
     const { storage, deployment: { control } } = this
     storage.lockStats()
+    this.abandoned = undefined
     const lock = await control.readDaemonInstance(storage.home)
     if (!lock) {
-      storage.verifyAbandonedLock()
+      this.abandoned = storage.verifyAbandonedLock()
       return null
     }
     storage.checkOwnership(lock)
@@ -110,6 +115,7 @@ export class Instance<C extends Connection> {
     const { storage, deployment } = this
     const { server, control, timeoutMs } = deployment
     signal.throwIfAborted()
+    let lookedAt = Date.now()
     let running = await this.running()
     // DAEMON_NOT_READY leaves the child alive. Retrying must look for its lock, not spawn another one.
     if (!running && this.unconfirmed && mode !== 'restart') {
@@ -128,12 +134,13 @@ export class Instance<C extends Connection> {
       }
       if (mode === 'recover') throw new VersionConflict()
       signal.throwIfAborted()
+      lookedAt = Date.now()
       await this.stop(running)
     }
     signal.throwIfAborted()
     storage.configure()
     const supervisor = privateSupervisor(server.supervisor, server.version, deployment.root)
-    storage.beginLaunch(server.version)
+    storage.beginLaunch(server.version, lookedAt - acquisitionMarginMs, this.abandoned)
     this.publishCommands()
     let result
     try {

@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readDaemonInstance } from '@getpaseo/server/daemon-control'
 import { test, vi } from 'vitest'
+import { ChannelFiles } from '../../src/kernel/storage.ts'
 import { startTestKernel } from '../support/kernel.ts'
 import { desktop } from './fixture.ts'
 
@@ -41,5 +42,38 @@ test('a peer restarting the daemon replaces the old connection, process record a
     }
   } finally {
     await first.stop()
+  }
+})
+
+test('an upgrade taking over during quit is not mistaken for the outgoing supervisor', { timeout: 65_000 }, async (context) => {
+  const setup = desktop(context)
+  for (const name of ['claude', 'codex']) {
+    writeFileSync(join(setup.environment.PATH, name), '#!/bin/sh\nexit 1\n', { mode: 0o700 })
+  }
+  const input = { ...setup, providers: {} }
+  const signal = AbortSignal.timeout(55_000)
+  const first = startTestKernel(input)
+  const files = new ChannelFiles(setup)
+  const { client } = await first.kernel.connect(signal)
+  console.info('test supervisor pid', first.kernel.process?.pid)
+  const second = startTestKernel(input)
+  try {
+    await second.kernel.connect(signal)
+    const close = client.close.bind(client)
+    vi.spyOn(client, 'close').mockImplementationOnce(async () => {
+      await close()
+      await second.kernel.restart()
+      const fresh = await readDaemonInstance(files.home)
+      assert.ok(fresh)
+      console.info('test supervisor pid', fresh.pid)
+      files.save(fresh, 'newer')
+    })
+    await first.stop()
+    const live = await readDaemonInstance(files.home)
+    assert.ok(live && live.pid === second.kernel.process?.pid)
+  } finally {
+    const live = await readDaemonInstance(files.home)
+    if (live && live.pid === second.kernel.process?.pid) files.save(live, '0.22.4')
+    await second.stop()
   }
 })

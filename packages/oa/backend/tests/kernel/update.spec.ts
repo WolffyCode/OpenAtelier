@@ -7,6 +7,7 @@ import {
   acknowledgesShutdown, installDesktopUpdateTaskControl, stopDesktopInterruptibleWork,
 } from '../../../../../apps/desktop-host/src/update-tasks.ts'
 import { startKernel } from '../../src/kernel/index.ts'
+import * as resources from '../../src/kernel/resources.ts'
 import { Instance } from '../../src/kernel/instance.ts'
 import { IdentityConflict } from '../../src/kernel/storage.ts'
 import { desktop } from './fixture.ts'
@@ -70,3 +71,13 @@ for (const reason of ['dispose', 'replace'] as const) {
     assert.equal(running.mock.calls.length, 0)
   })
 }
+
+
+test('missing server files do not block the update that repairs them when no supervisor is running', async (context) => {
+  vi.spyOn(resources, 'serverResources').mockImplementation(() => { throw new Error('missing supervisor file') })
+  const { kernel, update, opening } = host(context, new Error('unreachable'))
+  await assert.rejects(kernel.connect(signal), { code: 'oa/kernel-offline' })
+  assert.equal(opening.mock.calls.length, 0)
+  assert.equal(await update.request('inspect'), false)
+  assert.equal(await update.request('lock'), false)
+})

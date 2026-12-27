@@ -60,7 +60,7 @@ test('expected omissions do not hide other errors or consume the last log lines'
 test('an intended launch never claims an older lock, a different user or a different listener', (context) => {
   const files = new ChannelFiles(desktop(context))
   files.configure()
-  files.beginLaunch('fixture')
+  files.beginLaunch('fixture', Date.now(), undefined)
   const lock = { ...lockOf(files), startedAt: new Date(Date.now() + 1).toISOString() }
   for (const changed of [{ startedAt: new Date(0).toISOString() }, { uid: lock.uid + 1 }, { listen: 'foreign' }]) {
     assert.throws(() => files.checkOwnership({ ...lock, ...changed }), IdentityConflict)
