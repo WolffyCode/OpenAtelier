@@ -9,6 +9,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, write
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { smokeOaCli } from './smoke-oa-cli.mjs'
 
 const hostPlugins = ['agent-directory', 'agent-directory-paseo', 'agent-claude', 'agent-codex', 'paseo-runtime']
 const shipped = [...hostPlugins, 'agent-contracts', 'identity'].map(name => '@openatelier/' + name)
@@ -21,6 +22,8 @@ const deploymentRoot = realpathSync(deployment)
 const modules = join(deploymentRoot, 'node_modules')
 assert.equal(process.env.NODE_PATH, undefined, 'NODE_PATH must be unset')
 assert.equal(existsSync(join(process.cwd(), 'node_modules')), false, 'the working directory must not hold node_modules')
+
+smokeOaCli(deploymentRoot)
 
 const versionOf = name => JSON.parse(readFileSync(join(modules, name, 'package.json'), 'utf8')).version
 const versions = Object.fromEntries([...shipped, '@getpaseo/server', '@getpaseo/client'].map(name => [name, versionOf(name)]))

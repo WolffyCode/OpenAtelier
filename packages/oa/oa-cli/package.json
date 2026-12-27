@@ -19,10 +19,8 @@
     "watch": "tsdown --watch"
   },
   "dependencies": {
+    "@getpaseo/cli": "0.22.4",
     "@openatelier/backend-contract": "workspace:~"
-  },
-  "devDependencies": {
-    "@getpaseo/cli": "0.22.4"
   },
   "files": [
     "lib/index.js",

@@ -10,7 +10,7 @@ import { isAcceptedRuntimeLicense } from '../../scripts/gen-third-party-notices.
 
 /** The packages this line ships. Their production closure in the source lock is what the check may fail on. */
 const lineImporters = new Set(['agent-claude', 'agent-codex', 'agent-contracts', 'agent-directory', 'agent-directory-paseo',
-  'identity', 'paseo-runtime'].map(name => 'packages/oa/' + name))
+  'identity', 'paseo-runtime', 'backend', 'oa-cli'].map(name => 'packages/oa/' + name))
 const productionGroups = ['dependencies', 'optionalDependencies'] as const
 const licenseFile = /^(?:licen[cs]e|copying|notice)(?:[.-].*)?$/iu
 

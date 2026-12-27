@@ -29,9 +29,9 @@ The private `oa` and `paseo` launchers run `lib/types/bin.js` with the applicati
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-For commands requiring a backend, `oa` reads `run/backend.json` and retries the local connection for up to 15 seconds. It sends one [`OaCommand`](../backend-contract/README.md) JSON line with the arguments, working directory and, when present, the caller ID from `PASEO_AGENT_ID`. It never resends the request. Once connected, it waits for the answer even if a restart takes longer than 15 seconds. Only a command marked for forwarding can run against the private directory returned by the backend. Help and hooks run locally.
+For commands requiring a backend, `oa` reads `run/backend.json` and retries the local connection for up to 15 seconds. It sends one [`OaCommand`](../backend-contract/README.md) JSON line with the arguments, working directory and, when present, the caller ID from `PASEO_AGENT_ID`. It never resends the request. Once connected, it waits up to 30 seconds for a response, or three minutes for a restart. On `OA_TIMEOUT`, check the result before resending. The limit ends when the backend hands off the connection. Only a command marked for forwarding can run against the private directory returned by the backend. Help and hooks run locally.
 
-The pinned CLI supplies help and executes forwarded commands. Only help text changes names. When a connection drops during delivery, check `oa logs <id>` before resending. If a new agent ID was unavailable, use `oa ls`. In JSON mode workspace notices can precede the final error object on stderr.
+The pinned official CLI is a production dependency. The desktop smoke test checks its license and command files, counts server installations, and runs help and an offline listing with the packaged executable. Only help text changes names. When a connection drops during delivery, check `oa logs <id>` before resending. If a new agent ID was unavailable, use `oa ls`. In JSON mode workspace notices can precede the final error object on stderr.
 
 <a id="model-experience"></a>
 ## Model Experience

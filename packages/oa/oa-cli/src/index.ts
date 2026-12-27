@@ -42,7 +42,9 @@ export async function runOa(argv: readonly string[], root: string): Promise<numb
       return runOfficial(argv, invocation, resolve(root, 'run', 'local'))
   }
   const agentId = process.env.PASEO_AGENT_ID?.trim()
-  const reply = await askBackend(root, { argv, cwd: process.cwd(), ...(agentId ? { agentId } : {}) })
+  const restart = invocation.kind === 'backend' && invocation.command === 'restart'
+  const reply = await askBackend(root, { argv, cwd: process.cwd(), ...(agentId ? { agentId } : {}) }, restart)
+  if (reply === 'timeout') return fail('OA_TIMEOUT', messages.timeout)
   if (reply === 'offline') return fail('OA_OFFLINE', messages.offline)
   if (reply === 'invalid') return fail('OA_INVALID', messages.invalid)
   if (reply.kind === 'done') {

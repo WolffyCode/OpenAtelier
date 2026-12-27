@@ -59,5 +59,5 @@ test('only line packages outside the notices policy fail; the baseline and missi
 
 test('the line closure in the source lock reaches the Paseo packages', () => {
   const closure = lineClosure(readFileSync('pnpm-lock.yaml', 'utf8'))
-  for (const name of ['@getpaseo/server', '@getpaseo/client', '@anthropic-ai/claude-agent-sdk', 'zod']) assert.ok(closure.has(name), name)
+  for (const name of ['@getpaseo/cli', '@getpaseo/server', '@getpaseo/client', '@anthropic-ai/claude-agent-sdk', 'zod']) assert.ok(closure.has(name), name)
 })
