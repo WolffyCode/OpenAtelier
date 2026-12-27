@@ -176,6 +176,19 @@ it('fixes an automatic conversation title but skips an unchanged project rename'
   expect(effects).toEqual([{ type: 'rename', id, title: 'first' }])
 })
 
+it('never gives a conversation a name of nothing but blanks, and drops the blanks around one', async () => {
+  const { model, key, effects } = fixture([first])
+  await model.dispatch({ type: 'invoke', action: 'rename', key: key('node') })
+  for (const value of ['', ' \t ']) {
+    await model.dispatch({ type: 'edit', value })
+    await model.dispatch({ type: 'confirm' })
+  }
+  expect(effects).toEqual([])
+  await model.dispatch({ type: 'edit', value: ' Harbour ' })
+  await model.dispatch({ type: 'confirm' })
+  expect(effects).toEqual([{ type: 'rename', id, title: 'Harbour' }])
+})
+
 it('uses the actual working directory inside the owning project for reveal', async () => {
   const { model, key, effects } = fixture([{ ...first, cwd: '/repo/nested', can: ['open', 'reveal'] }])
   await model.dispatch({ type: 'invoke', action: 'reveal', key: key('node') })
