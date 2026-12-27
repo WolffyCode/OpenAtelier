@@ -31,6 +31,7 @@ interface StatusFixture {
 
 const REPO_ROOT = join(import.meta.dirname, '../../../..')
 const ENTRY = join(import.meta.dirname, 'support/card-status-page.client.tsx')
+const FIXTURE_URL = 'http://card-status.test/'
 const VIEWPORT = { width: 1440, height: 900 }
 /** S7's grid card: 320 wide. */
 const GRID_CARD_W = 320
@@ -115,7 +116,10 @@ beforeEach(async () => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', (line) => { if (line.type() === 'error') errors.push(line.text()) })
-  await page.setContent(html)
+  // A real origin gives each isolated context its own localStorage.
+  await page.route(FIXTURE_URL, route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }))
+  await page.goto(FIXTURE_URL)
+  expect(errors).toEqual([])
   await page.waitForFunction('window.oaStatusFixture !== undefined')
   return async () => {
     await context.close()
@@ -194,13 +198,13 @@ describe('the frame and the chip (K9, G6)', () => {
     expect(await lineOf('replied')).toEqual(['still', '#528bff', 'none'])
     expect(await lineOf('error')).toEqual(['still', '#e06c75', 'none'])
     for (const quiet of ['viewing', 'archived', 'plugin', 'offline', 'missing']) expect(await lineOf(quiet), quiet).toBeUndefined()
-    // A grey edge under the line, no ring in the state's color and no glow: the shadow has the edge and the card's two layers.
+    // Running has only its moving light; a static status keeps its neutral edge. Both retain the two shadow layers.
     const edgeOf = async (note: string) => (await cardOf(note)).evaluate(element => getComputedStyle(element).boxShadow)
-    for (const note of ['running', 'approval', 'replied', 'error']) {
-      expect(await edgeOf(note), note).toContain('rgb(52, 58, 69) 0px 0px 0px 1px')
+    for (const note of ['focusRun', 'running', 'approval', 'replied', 'error']) {
+      const edge = note === 'running' || note === 'focusRun' ? 'rgba(0, 0, 0, 0)' : 'rgb(52, 58, 69)'
+      expect(await edgeOf(note), note).toContain(`${edge} 0px 0px 0px 1px`)
       expect((await edgeOf(note)).split('px, '), note).toHaveLength(3)
     }
-    expect(await edgeOf('focusRun')).toContain('rgb(58, 64, 75) 0px 0px 0px 1px')
     expect(await edgeOf('viewing')).toContain('rgb(24, 26, 31) 0px 0px 0px 1px')
     // The made cards: a sweeping skeleton while making, the failure line once it failed.
     expect(await page.locator('[data-oa-skeleton="creating"]').count()).toBe(1)

@@ -81,6 +81,7 @@ async function openFirstRun(browser: Browser, url: string): Promise<Page> {
  */
 export async function openTerminalWindow(probeSource: string): Promise<TerminalWindow> {
   const sandbox = isolatedEnvironment()
+  sandbox.env.LANG = 'zh_CN.UTF-8'
   endSandbox(sandbox)
   const probe = terminalProbePatch(sandbox.home, probeSource)
   let web = await startCanvasWeb(sandbox, { probe })
