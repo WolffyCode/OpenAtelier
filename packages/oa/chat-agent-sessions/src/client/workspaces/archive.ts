@@ -26,6 +26,8 @@ interface Receipt {
   workspaces: string[]
   leftBehind: { workspaceId: string; message: string }[]
   cancelled: boolean
+  /** A write was dispatched but the reply was lost. Everything after this item stays untouched. */
+  unknown?: { id: string; message: string }
   failure?: { workspaceId: string; message: string }
 }
 
@@ -148,12 +150,17 @@ export async function archive(input: ArchiveInput): Promise<Receipt> {
     let result: Archived | undefined
     while (decision === 'delete' && await stillWhole(input, group)) {
       // A confirmation can stay open while more files change. Recheck after every answer.
-      result = await host.workspace.archive(group.id)
-      if (!result.warnings?.length) break
-      if (accepted && JSON.stringify(accepted) === JSON.stringify(result.warnings)) {
-        result = undefined
-        if (await stillWhole(input, group)) result = await host.workspace.archive(group.id, undefined, { force: true })
-        break
+      try {
+        result = await host.workspace.archive(group.id)
+        if (!result.warnings?.length) break
+        if (accepted && JSON.stringify(accepted) === JSON.stringify(result.warnings)) {
+          result = undefined
+          if (await stillWhole(input, group)) result = await host.workspace.archive(group.id, undefined, { force: true })
+          break
+        }
+      } catch (error) {
+        if (!(error instanceof Error)) throw error
+        return { ...receipt, unknown: { id: group.id, message: error.message } }
       }
       accepted = result.warnings
       decision = await input.confirm([{ workspaceId: group.id, warnings: accepted }])
@@ -174,7 +181,12 @@ export async function archive(input: ArchiveInput): Promise<Receipt> {
     }
   }
   for (const id of chats) {
-    await host.agents.archive(id)
+    try {
+      await host.agents.archive(id)
+    } catch (error) {
+      if (!(error instanceof Error)) throw error
+      return { ...receipt, unknown: { id, message: error.message } }
+    }
     receipt.chats.push(id)
   }
   return receipt

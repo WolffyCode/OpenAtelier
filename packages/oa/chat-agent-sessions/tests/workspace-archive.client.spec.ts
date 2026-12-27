@@ -186,3 +186,21 @@ it('checks each workspace separately and keeps the second if its latest list is 
   expect(await archive({ ...input, plan: batch, latestPlan })).toMatchObject({ chats: [second], workspaces: ['w'] })
   expect(fake.requests('workspace.archive').map(call => call.args)).toEqual([['w']])
 })
+
+it.each(['workspace', 'force', 'chat'])('returns progress and stops at a lost %s reply', async (step) => {
+  const { fake, input } = setup()
+  const third = brandString<OaSessionId>('third')
+  const fourth = brandString<OaSessionId>('fourth')
+  const batch = archivePlan([first, second, third, fourth], [agent, other], workspaces)
+  fake.answer('workspace.archive', (workspaceId, _requestId, options) => {
+    if (workspaceId === 'w' || step === 'chat') return { ...success, workspaceId }
+    if (step === 'force' && !options?.force) return { ...blocked, workspaceId }
+    throw new Error('lost')
+  })
+  fake.answer('agents.archive', () => { throw new Error('lost') })
+  const result = await archive({ ...input, plan: batch, latestPlan: () => batch })
+  expect(result.workspaces).toEqual(step === 'chat' ? ['w', 'folder'] : ['w'])
+  expect(result.unknown).toEqual({ id: step === 'chat' ? third : 'folder', message: 'lost' })
+  expect(fake.requests('agents.archive').map(call => call.args)).toEqual(step === 'chat' ? [[third]] : [])
+  if (step === 'force') expect(fake.requests('workspace.archive').at(-1)?.args[2]).toEqual({ force: true })
+})
