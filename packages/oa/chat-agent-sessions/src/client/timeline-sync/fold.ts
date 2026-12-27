@@ -9,7 +9,11 @@ export type TimelineRow = Entry & { readonly id: string; readonly turn: number; 
 
 const triggers = new Set(['heartbeat', 'agent_message', 'agent_finished', 'agent_errored', 'agent_needs_permission', 'agent_closed'])
 
-function startsTurn(item: AgentTimelineItem): boolean {
+/**
+ * @param item - Source row before folding.
+ * @returns Whether the daemon can start a turn with this row.
+ */
+export function startsTurn(item: AgentTimelineItem): boolean {
   return item.type === 'user_message' || item.type === 'provider_switch' || (item.type === 'tool_call' && triggers.has(item.name))
 }
 

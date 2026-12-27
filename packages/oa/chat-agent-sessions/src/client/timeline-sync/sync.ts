@@ -130,6 +130,19 @@ export class TimelineSync {
     return this.begin('replacement', undefined)
   }
 
+  /** The rewind position invalidates search results even when the first visible anchor stays put. */
+  get rewindSeq(): number | undefined {
+    if (this.latestRewind?.epoch === this.epoch) return this.latestRewind?.seq
+    return undefined
+  }
+
+  /** @param read - The original ticket.
+   * @returns Whether the response still belongs to this view.
+   */
+  owns(read: Read | OlderRead): boolean {
+    return this.pending?.read === read || this.backwards?.read === read
+  }
+
   /** Projected history and live source rows in anchor order. Local sends do not count toward coverage. */
   get entries(): readonly Entry[] {
     return this.rows
