@@ -1,6 +1,7 @@
 /** Startup diagnostics omit structured payloads, which may contain private connection details. */
 import { closeSync, fstatSync, openSync, readSync, constants } from 'node:fs'
 import { join } from 'node:path'
+import { proseWithoutKeys } from '@openatelier/backend-contract'
 import { isObject, parseObject } from './json.ts'
 import { approvedPlugin } from './private-server.ts'
 
@@ -24,7 +25,7 @@ export function failureMessages(tail: string): string[] {
     if (entry.module === 'plugin-service' && entry.msg === 'Failed to start built-in plugin' &&
         typeof entry.pluginId === 'string' && entry.pluginId !== approvedPlugin && isObject(entry.err) &&
         typeof entry.err.message === 'string' && entry.err.message.startsWith('Plugin manifest is missing: ')) continue
-    messages.push(entry.msg)
+    messages.push(proseWithoutKeys(entry.msg))
   }
   return messages.slice(-messageLimit)
 }

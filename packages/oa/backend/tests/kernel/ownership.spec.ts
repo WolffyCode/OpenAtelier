@@ -70,3 +70,8 @@ test('an intended launch never claims an older lock, a different user or a diffe
   assert.equal(files.checkOwnership(lock).pid, lock.pid)
   assert.throws(() => files.checkOwnership({ ...lock, pid: lock.pid + 1 }), IdentityConflict)
 })
+
+test('startup diagnostics hide credentials even in otherwise readable log messages', () => {
+  const line = JSON.stringify({ msg: 'Credential sk-TEST-NOT-A-KEY-123456 rejected' })
+  assert.deepEqual(failureMessages(line), ['Credential •••• rejected'])
+})
