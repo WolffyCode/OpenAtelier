@@ -4,6 +4,7 @@ import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
   AgentSnapshotPayload, BackendError, CreateAgentRequestOptions, HostBackend, PluginId,
 } from '@openatelier/backend-contract'
+import { defaultBase, pickerItemToCheckoutRequest } from '../workspaces/base.ts'
 import { draftCreationKey } from './creation-key.ts'
 import type { DraftChoice, DraftId, DraftPlace, DraftStore, Route } from './draft-store.ts'
 
@@ -14,6 +15,8 @@ type Workspace = Pick<NonNullable<WorkspaceResult['workspace']>, 'id' | 'workspa
 interface Workspaces {
   /** Wait for the complete watch snapshot. Only exact, active, foreground matches are eligible. */
   workspaceAt(path: string): Promise<Workspace | undefined>
+  /** Includes projects with no active workspace. */
+  projectIdAt(path: string): Promise<string | undefined>
   hasWorkspace(id: string): Promise<boolean>
 }
 
@@ -35,18 +38,42 @@ interface Start {
 }
 
 type Failure =
-  | { kind: 'rejected'; message: string | undefined; mayExist: boolean; pluginId?: PluginId }
+  | { kind: 'rejected'; message: string | undefined; mayExist: boolean; pluginId?: PluginId; errorCode?: string }
   | { kind: 'unknown'; message: string }
   | { kind: 'storage'; error: unknown }
 
 type Result = Failure | { kind: 'busy' | 'missing' | 'empty' } | { kind: 'created'; agentId: OaSessionId }
 
-async function routeFor(place: DraftPlace, workspaces: Workspaces): Promise<Route> {
+const slugDigits = 8
+
+async function routeFor(place: DraftPlace, input: Start): Promise<Route | Failure | { kind: 'missing' }> {
+  const { id, workspaces, host, drafts } = input
   switch (place.kind) {
     case 'workspace':
       return { kind: 'chat', workspaceId: place.workspaceId, path: place.path }
     case 'none':
       return { kind: 'workspace', source: { kind: 'managed_directory' } }
+    case 'worktree': {
+      const cwd = place.path
+      let base = place.base
+      if (!base) {
+        const origin = drafts.record(id).origin
+        const source = origin && await host.agents.get({ agentId: origin.agentId })
+        if (origin && !source) return { kind: 'missing' }
+        const status = await host.workspace.status(source?.agent.cwd ?? cwd)
+        if (status.error) return { kind: 'rejected', message: status.error.message, mayExist: false }
+        base = defaultBase(status, Boolean(origin))
+      }
+      const projectId = await workspaces.projectIdAt(cwd)
+      const worktreeSlug = `oa-${id.slice('draft-'.length, 'draft-'.length + slugDigits)}`
+      return {
+        kind: 'workspace',
+        source: {
+          kind: 'worktree', cwd, worktreeSlug, ...(projectId && { projectId }),
+          ...(base && pickerItemToCheckoutRequest(base)),
+        },
+      }
+    }
     case 'project': {
       const existing = await workspaces.workspaceAt(place.path)
       if (existing) return { kind: 'chat', workspaceId: existing.id, path: existing.workspaceDirectory }
@@ -125,7 +152,9 @@ async function create(input: Start, place: DraftPlace, clientMessageId: string):
       route = previous.route
       reused = true
     } else {
-      route = await routeFor(place, workspaces)
+      const selected = await routeFor(place, input)
+      if (selected.kind !== 'workspace' && selected.kind !== 'chat') return selected
+      route = selected
     }
   } catch (error) {
     if (!isBackendError(error)) throw error
@@ -148,14 +177,20 @@ async function create(input: Start, place: DraftPlace, clientMessageId: string):
       return await host.chat.create({ ...request, idempotencyKey: draftCreationKey(id, request) })
     }
     const { source } = route
-    const initial = source.kind === 'directory' ? { ...agent, cwd: source.path } : agent
+    let initial: CreateAgentRequestOptions = agent
+    if (source.kind === 'directory') initial = { ...agent, cwd: source.path }
+    if (source.kind === 'worktree') initial = { ...agent, cwd: source.cwd }
     const request = { source, agent: initial }
     result = await host.workspace.create({ ...request, idempotencyKey: draftCreationKey(id, request) })
   } catch (error) {
     if (!isBackendError(error)) throw error
     return failedCall(error, input, reused)
   }
-  return workspaceOutcome(result, drafts, id)
+  const outcome = workspaceOutcome(result, drafts, id)
+  if ('kind' in outcome && outcome.kind === 'rejected' && result.errorCode) {
+    return { ...outcome, errorCode: result.errorCode }
+  }
+  return outcome
 }
 
 /**

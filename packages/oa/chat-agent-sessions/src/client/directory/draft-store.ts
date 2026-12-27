@@ -4,7 +4,8 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { BackendCalls, CreateAgentRequestOptions } from '@openatelier/backend-contract'
+import type { BackendCalls, CreateAgentRequestOptions, CreateWorkspaceRequestOptions } from '@openatelier/backend-contract'
+import type { Base } from '../workspaces/base.ts'
 import { storedMap, storeMap } from '../stored.ts'
 
 const storageKey = 'oa.drafts'
@@ -13,11 +14,15 @@ export type DraftId = Branded<'openatelier.draftId'>
 export type DraftPlace =
   | { readonly kind: 'none' }
   | { readonly kind: 'project'; readonly path: string }
+  | { readonly kind: 'worktree'; readonly path: string; readonly base?: Base }
   | { readonly kind: 'workspace'; readonly workspaceId: string; readonly path: string }
+
+type WorktreeSource = Pick<Extract<CreateWorkspaceRequestOptions['source'], { kind: 'worktree' }>,
+  'kind' | 'projectId' | 'action' | 'refName' | 'checkoutSource'> & { cwd: string; worktreeSlug: string }
 
 export type Route =
   | { readonly kind: 'chat'; readonly workspaceId: string; readonly path: string }
-  | { readonly kind: 'workspace'; readonly source: { kind: 'directory'; path: string } | { kind: 'managed_directory' } }
+  | { readonly kind: 'workspace'; readonly source: { kind: 'directory'; path: string } | { kind: 'managed_directory' } | WorktreeSource }
 
 export type DraftChoice = Readonly<Pick<CreateAgentRequestOptions,
   'model' | 'modeId' | 'thinkingOptionId' | 'providerOptions' | 'systemPrompt'>> & { readonly provider: string }

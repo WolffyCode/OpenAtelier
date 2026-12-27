@@ -41,6 +41,7 @@ function setup(place: DraftPlace = project) {
   drafts.keep(cards)
   let entries: Workspace[] = []
   const workspaces = {
+    projectIdAt: vi.fn(async (path: string) => entries.find(item => item.projectRootPath === path)?.projectId ?? undefined),
     workspaceAt: vi.fn(async (path: string) => entries.find(item =>
       item.workspaceDirectory === path && !item.archivingAt && !item.background)),
     hasWorkspace: vi.fn(async (key: string) => entries.some(item => item.id === key)),
@@ -371,4 +372,93 @@ it.each(['text', 'image', 'attachment', 'setting', 'place'])('reselects after ed
   const request = fake.requests('chat.create')[0]?.args[0]
   expect(request?.workspaceId).toBe(change === 'place' ? branch.workspaceId : existing.id)
   expect(request?.idempotencyKey).not.toBe(fake.requests('workspace.create')[0]?.args[0].idempotencyKey)
+})
+
+const checkout = {
+  isGit: true, cwd: project.path, repoRoot: project.path, isPaseoOwnedWorktree: false, mainRepoRoot: null, currentBranch: 'local',
+  isDirty: false, baseRef: 'main', aheadBehind: null, aheadOfOrigin: null, behindOfOrigin: null, hasRemote: true, remoteUrl: null,
+  defaultBaseRef: 'refs/remotes/origin/main', error: null, requestId: 'status',
+} as const
+const worktree = { kind: 'worktree', path: project.path } as const
+
+it('replays a worktree request after disconnect and reload without a second conversation, directory or branch', async () => {
+  const { fake, input, snapshot, id, workspaces, cards } = setup(worktree)
+  await snapshot(existing)
+  fake.answer('workspace.status', () => checkout)
+  const sent = Promise.withResolvers<boolean>()
+  const creations = new Map<string, { agentId: string; directory: string; branch: string }>()
+  fake.answer('workspace.create', ({ source, idempotencyKey }) => {
+    if (source.kind !== 'worktree' || !source.worktreeSlug || !idempotencyKey) throw new Error('Incomplete worktree request')
+    if (creations.has(idempotencyKey)) return success
+    creations.set(idempotencyKey, { agentId: agent.id, directory: source.worktreeSlug, branch: 'topic' })
+    sent.resolve(true)
+    return new Promise<WorkspaceResult>(() => {})
+  })
+  const pending = startDraft(input)
+  await sent.promise
+  fake.losePaseo()
+  expect(await pending).toMatchObject({ kind: 'unknown' })
+  fake.restorePaseo()
+  const slug = 'oa-' + id.slice(6, 14)
+  expect(slug).toMatch(/^oa-[a-f0-9]{8}$/u)
+  await snapshot({ ...existing, worktreeSlug: slug, branch: 'topic', workspaceDirectory: '/created', projectId: 'changed' })
+  fake.answer('workspace.status', () => ({ ...checkout, defaultBaseRef: 'refs/heads/changed' }))
+  const drafts = new DraftStore()
+  drafts.keep(cards)
+  expect(await startDraft({ ...input, drafts })).toEqual({ kind: 'created', agentId: agent.id })
+  const calls = fake.requests('workspace.create')
+  expect(calls).toHaveLength(2)
+  const request = {
+    source: { kind: 'worktree', cwd: project.path, worktreeSlug: slug, projectId: 'project', action: 'branch-off', refName: checkout.defaultBaseRef },
+    agent: { provider: 'test', cwd: project.path, initialPrompt: text, clientMessageId: id + ':initial-message' },
+  }
+  expect(calls[0]?.args).toEqual([{ ...request, idempotencyKey: draftCreationKey(id, request) }])
+  expect(calls[1]?.args).toEqual(calls[0]?.args)
+  expect([...creations.values()]).toEqual([{ agentId: agent.id, directory: slug, branch: 'topic' }])
+  expect(fake.requests('workspace.status')).toHaveLength(1)
+  expect(workspaces.projectIdAt).toHaveBeenCalledOnce()
+  expect(fake.requests('chat.create')).toHaveLength(0)
+})
+
+it('waits for the first message and sends the selected change request without legacy fields or naming the branch', async () => {
+  const base = { kind: 'change-request', forge: 'gitlab', head: 'topic', number: 5, projectPath: 'a/b', action: 'checkout' } as const
+  const { fake, input, drafts, id } = setup({ ...worktree, base })
+  drafts.setPlace(id, project)
+  drafts.setPlace(id, { ...worktree, base })
+  expect(fake.requests('workspace.create')).toHaveLength(0)
+  await startDraft(input)
+  const request = fake.requests('workspace.create')[0]?.args[0]
+  expect(request?.source).toEqual({
+    kind: 'worktree', cwd: project.path, worktreeSlug: 'oa-' + id.slice(6, 14), action: 'checkout', refName: 'topic',
+    checkoutSource: { kind: 'change_request', projectPath: 'a/b', forge: 'gitlab', number: 5 },
+  })
+  expect(request).not.toHaveProperty('firstAgentContext')
+  expect(fake.requests('workspace.status')).toHaveLength(0)
+})
+
+it('bases a fork on the source conversation’s current local branch and preserves the project subdirectory', async () => {
+  const path = '/repo/sub'
+  const place = { ...worktree, path }
+  const { fake, input, id, drafts } = setup(place)
+  drafts.open(id, place, { origin })
+  fake.answer('agents.get', () => ({ agent: agentSnapshot({ id: origin.agentId, cwd: '/source' }), project: null }))
+  fake.answer('workspace.status', () => ({ ...checkout, cwd: '/source', currentBranch: 'unpushed' }))
+  await startDraft(input)
+  expect(fake.requests('workspace.status')[0]?.args).toEqual(['/source'])
+  expect(fake.requests('workspace.create')[0]?.args[0]).toMatchObject({
+    agent: { cwd: path, attachments: [origin.attachment] }, source: { cwd: path, refName: 'refs/heads/unpushed' },
+  })
+})
+
+it('does not start when checkout inspection fails and preserves the structured checkout conflict on a later attempt', async () => {
+  const { fake, input, id, drafts } = setup(worktree)
+  fake.answer('workspace.status', () => ({ ...checkout, error: { code: 'UNKNOWN', message: 'cannot read checkout' } }))
+  expect(await startDraft(input)).toEqual({ kind: 'rejected', message: 'cannot read checkout', mayExist: false })
+  expect(drafts.record(id).attempt).toBeUndefined()
+  expect(fake.requests('workspace.create')).toHaveLength(0)
+  const base = { kind: 'branch', ref: 'refs/heads/main', name: 'main', action: 'checkout' } as const
+  drafts.setPlace(id, { ...worktree, base })
+  fake.answer('workspace.create', () => ({ ...failure('workspace', true), errorCode: 'branch_already_checked_out' }))
+  expect(await startDraft(input)).toEqual({ kind: 'rejected', message: '原话', mayExist: true, errorCode: 'branch_already_checked_out' })
+  expect(input.clear).not.toHaveBeenCalled()
 })
