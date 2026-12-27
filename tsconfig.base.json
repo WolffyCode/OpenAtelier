@@ -52,6 +52,7 @@
       "@openatelier/agent-contracts/host": ["./packages/oa/agent-contracts/src/host.ts"],
       "@openatelier/agent-contracts/roles": ["./packages/oa/agent-contracts/src/roles.ts"],
       "@openatelier/backend-contract": ["./packages/oa/backend-contract/src/index.ts"],
+      "@openatelier/backend-contract/types": ["./packages/oa/backend-contract/src/types.ts"],
       "@openatelier/backend": ["./packages/oa/backend/src/index.ts"],
       "@openatelier/backend-client": ["./packages/oa/backend-client/src/index.ts"],
       "@openatelier/backend-client/client": ["./packages/oa/backend-client/src/client/index.ts"],

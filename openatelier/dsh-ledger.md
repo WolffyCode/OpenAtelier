@@ -2223,6 +2223,8 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1228-backend-D3 | `tsconfig.base.json` | 加后端类型包的子路径 `@openatelier/backend-contract/types`，远程方法的签名从这里引类型 |
+| 1228-backend-D3 | `apps/desktop-host/package.json` | 装上后端服务的三个包：后台、界面、类型 |
 | 1228-backend-D2 | `tsconfig.base.json` | 加测试用假后端 `@openatelier/backend-client/testing` 的源码路径 |
 | 1228-backend-D1 | `pnpm-workspace.yaml` | 放行同一次 Paseo 发布里的命令行包 `@getpaseo/cli@0.22.4`，`oa` 开发时核对帮助文字用 |
 | 1228-backend-D1 | `scripts/product-package-policy.ts` | 登记后端服务的四个新包：类型包，和桌面宿主才装的三个 |
@@ -4133,6 +4135,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1228-backend-D3 | `pnpm-lock.yaml` | 桌面宿主装上后端服务，用到它的包各加依赖 |
 | 1228-backend-D1 | `pnpm-lock.yaml` | 后端服务四个新包，和要用它们的九个包的依赖，锁文件跟着重记 |
 | 1228-backend-D1 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 加 `@openatelier/backend-client` |
 | 1228-cleanup-D1 | `pnpm-lock.yaml` | 桌面宿主和防休眠插件移除底座任务依赖 |
