@@ -155,6 +155,7 @@
     { "path": "./packages/oa/component-chat" },
     { "path": "./packages/oa/chat-composer-model" },
     { "path": "./packages/oa/chat-tree-model" },
+    { "path": "./packages/oa/schedules" },
     { "path": "./packages/oa/component-chat-tree" },
     { "path": "./packages/oa/component-editor" },
     { "path": "./packages/oa/component-files/tsconfig.client.json" },

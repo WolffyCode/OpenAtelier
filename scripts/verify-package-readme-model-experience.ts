@@ -207,6 +207,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/oa/component-browser': { kind: 'none', reason: 'Browser-only navigation surface; visited content never enters a model request.' },
   'packages/oa/component-chat': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/chat-tree-model': { kind: 'none', reason: 'Conversation directory and tab state only. No model input or Session events.' },
+  'packages/oa/schedules': { kind: 'none', reason: 'Client schedule state and operations only. No model input or Session events.' },
   'packages/oa/component-chat-tree': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/component-editor': { kind: 'none', reason: 'Browser presentation of local files and the browser service other plugins open them through. No model input or Session events.' },
   'packages/oa/component-files': { kind: 'none', reason: 'Browser presentation of local directories and the browser service over it. No model input or Session events.' },

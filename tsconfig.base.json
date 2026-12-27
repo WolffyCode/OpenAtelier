@@ -145,6 +145,7 @@
       "@openatelier/component-browser/client/contract": ["./packages/oa/component-browser/src/contract.ts"],
       "@openatelier/component-chat": ["./packages/oa/component-chat/src/index.ts"],
       "@openatelier/chat-tree-model": ["./packages/oa/chat-tree-model/src/index.ts"],
+      "@openatelier/schedules": ["./packages/oa/schedules/src/client/store.ts"],
       "@openatelier/component-chat-tree": ["./packages/oa/component-chat-tree/src/index.ts"],
       "@openatelier/component-chat-tree/client": ["./packages/oa/component-chat-tree/src/client/index.ts"],
       "@openatelier/component-files": ["./packages/oa/component-files/src/index.ts"],
