@@ -29,6 +29,7 @@ export interface Conversations {
 
 const firstRetryMs = 500
 const longestRetryMs = 30_000
+const stableConnectionMs = 5000
 
 function upsert(agents: Map<string, Agent>, agent: Agent, pushed = false): boolean {
   const previous = agents.get(agent.id)
@@ -67,10 +68,16 @@ export function createConversations(host: HostBackend, signal: AbortSignal): Con
   let online = false
   let retry: ReturnType<typeof setTimeout> | undefined
   let delay = firstRetryMs
+  let readySince: number | undefined
+  let checking: Set<string> | undefined
+  const removals = new Set<string>()
 
   function publish(agent: Agent, pushed: boolean) {
     const next = new Map(agents.getSnapshot())
-    if (upsert(next, agent, pushed)) agents.set(next)
+    if (!upsert(next, agent, pushed)) return
+    checking?.delete(agent.id)
+    removals.delete(agent.id)
+    agents.set(next)
   }
 
   function cancelRetry() {
@@ -80,6 +87,10 @@ export function createConversations(host: HostBackend, signal: AbortSignal): Con
 
   function invalidate() {
     pending = undefined
+    checking = undefined
+    removals.clear()
+    if (readySince !== undefined && Date.now() - readySince >= stableConnectionMs) delay = firstRetryMs
+    readySince = undefined
     if (phase.getSnapshot() === 'ready') phase.set('stale')
   }
 
@@ -99,11 +110,11 @@ export function createConversations(host: HostBackend, signal: AbortSignal): Con
     delay = Math.min(delay * 2, longestRetryMs)
   }
 
-  async function pages(source: 'list' | 'history', changes: Change[], first?: Page) {
+  async function pages(source: 'list' | 'history', read: Change[] | Set<string>, first?: Page) {
     const next = new Map<string, Agent>()
     const fetch = host.agents[source]
     let page = first ?? await fetch(query)
-    while (pending === changes) {
+    while (pending === read || checking === read) {
       for (const { agent } of page.entries) upsert(next, agent)
       if (!page.pageInfo.hasMore) return next
       const cursor = page.pageInfo.nextCursor
@@ -113,14 +124,52 @@ export function createConversations(host: HostBackend, signal: AbortSignal): Con
     return undefined
   }
 
-  async function replace(first?: Page, removal?: Extract<Change, { kind: 'remove' }>) {
+  async function confirmRemovals() {
+    const batch = new Set(removals)
+    removals.clear()
+    checking = batch
+    try {
+      const history = await pages('history', batch)
+      if (!history || checking !== batch) return
+      // Only the removed ids waited for history. New pushes have already changed the other rows.
+      const next = new Map(agents.getSnapshot())
+      for (const id of batch) {
+        const saved = history.get(id)
+        if (saved) next.set(id, saved)
+        else next.delete(id)
+      }
+      checking = undefined
+      if (batch.size) agents.set(next)
+      if (removals.size) void confirmRemovals()
+    } catch (error) {
+      if (checking !== batch) return
+      report(error)
+      invalidate()
+      retryLater()
+    }
+  }
+
+  function remove(id: string) {
+    if (phase.getSnapshot() === 'loading') {
+      const next = new Map(agents.getSnapshot())
+      if (next.delete(id)) agents.set(next)
+      return
+    }
+    removals.add(id)
+    checking?.delete(id)
+    if (!checking) void confirmRemovals()
+  }
+
+  async function replace(first?: Page) {
     cancelRetry()
-    const changes: Change[] = removal ? [removal] : []
+    checking = undefined
+    removals.clear()
+    const changes: Change[] = []
     pending = changes
     try {
       // On a full read, even an earlier archived timestamp supersedes the previous directory.
       const initial = phase.getSnapshot() === 'loading' ? agents.getSnapshot() : undefined
-      const next = removal ? new Map(agents.getSnapshot()) : await pages('list', changes, first)
+      const next = await pages('list', changes, first)
       if (!next || pending !== changes) return
       let applied = 0
       do {
@@ -128,7 +177,7 @@ export function createConversations(host: HostBackend, signal: AbortSignal): Con
         const through = changes.length
         const history = await pages('history', changes)
         if (!history || pending !== changes) return
-        if (!removal && applied === 0) {
+        if (applied === 0) {
           for (const [id, agent] of history) if (!next.has(id)) next.set(id, agent)
           if (initial) for (const agent of initial.values()) upsert(next, agent)
         }
@@ -145,7 +194,7 @@ export function createConversations(host: HostBackend, signal: AbortSignal): Con
         }
       } while (applied < changes.length)
       pending = undefined
-      delay = firstRetryMs
+      readySince ??= Date.now()
       agents.set(next)
       phase.set('ready')
     } catch (error) {
@@ -165,9 +214,11 @@ export function createConversations(host: HostBackend, signal: AbortSignal): Con
           void replace(item.value)
         } else if (item.value.type === 'agent_update') {
           const change = item.value.payload
-          if (pending) pending.push(change)
-          else if (change.kind === 'upsert') publish(change.agent, true)
-          else if (phase.getSnapshot() === 'ready') void replace(undefined, change)
+          if (pending) {
+            pending.push(change)
+            if (change.kind === 'remove' && phase.getSnapshot() === 'loading') remove(change.agentId)
+          } else if (change.kind === 'upsert') publish(change.agent, true)
+          else remove(change.agentId)
         }
       }
     } catch (error) {
@@ -267,7 +318,7 @@ export function entryOf(agent: Agent, context: EntryContext): SessionEntry {
   }
   const localParent = parent?.serverId === serverId ? parent.agentId : undefined
   const archived = !!agent.archivedAt
-  const reachable = agent.providerUnavailable !== true
+  const reachable = !!provider || agent.provider === 'claude' || agent.provider === 'codex'
   const unread = agent.requiresAttention === true && agent.attentionReason !== 'permission'
   let status: SessionEntry['status'] = agent.status === 'initializing' ? 'running' : agent.status
   if (agent.pendingPermissions.length) status = 'needs-input'
@@ -280,12 +331,10 @@ export function entryOf(agent: Agent, context: EntryContext): SessionEntry {
   if (reachable && !archived) {
     if (recovery !== 'history-only') {
       actions.push('configure', 'move')
-      if (provider || agent.provider === 'claude' || agent.provider === 'codex') {
-        actions.push('send', 'cancel', 'respond', 'reconcile', 'queue')
-        if (busy) actions.push('steer', 'interrupt')
-        else if (cli === 'claude') actions.push('rewind-conversation', 'rewind-files', 'add-directory')
-        else if (cli === 'codex') actions.push('rewind-conversation')
-      }
+      actions.push('send', 'cancel', 'respond', 'reconcile', 'queue')
+      if (busy) actions.push('steer', 'interrupt')
+      else if (cli === 'claude') actions.push('rewind-conversation', 'rewind-files', 'add-directory')
+      else if (cli === 'codex') actions.push('rewind-conversation')
     }
     actions.push('stop-task', 'archive-task')
   }

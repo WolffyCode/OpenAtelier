@@ -240,6 +240,67 @@ describe('conversation snapshots', () => {
     expect(current().get('a')).toEqual(newer)
   })
 
+  it('does not resurrect a new conversation removed during the first retry delay', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
+    const { list, fake, current } = setup(page([], 'tail'))
+    fake.answer('agents.list', (query) => {
+      if (query?.page?.cursor) throw createBackendError({ code: 'DAEMON_CONNECTION_LOST', message: 'lost' })
+      return page([])
+    })
+    await vi.advanceTimersByTimeAsync(1)
+    const watch = fake.watches('agents.watch')[0]!
+    watch.update({ type: 'agent_update', payload: { kind: 'upsert', agent: newer } })
+    watch.update({ type: 'agent_update', payload: { kind: 'remove', agentId: newer.id } })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(list.phase.getSnapshot()).toBe('loading')
+    expect(current().size).toBe(0)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(list.phase.getSnapshot()).toBe('ready')
+    expect(current().size).toBe(0)
+  })
+
+  it('keeps other conversations live while history checks a removal and respects a later upsert', async () => {
+    const { fake, ready, current } = setup(page([older]))
+    await ready()
+    const history = Promise.withResolvers<SnapshotOf<'agents.watch'>>()
+    fake.answer('agents.history', () => history.promise)
+    const watch = fake.watches('agents.watch')[0]!
+    watch.update({ type: 'agent_update', payload: { kind: 'remove', agentId: older.id } })
+    watch.update({ type: 'agent_update', payload: { kind: 'upsert', agent: { ...older, id: 'other' } } })
+    await vi.waitFor(() => { expect(current().has('other')).toBe(true) })
+    expect(current().get(older.id)).toEqual(older)
+    watch.update({ type: 'agent_update', payload: { kind: 'upsert', agent: newer } })
+    await vi.waitFor(() => { expect(current().get(newer.id)).toEqual(newer) })
+    history.resolve(page([]))
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    expect(current().get(newer.id)).toEqual(newer)
+    expect(current().has('other')).toBe(true)
+  })
+
+  it('keeps backing off when each new subscription dies just after its first successful read', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
+    const { fake, list } = setup(page([older]))
+    await vi.advanceTimersByTimeAsync(0)
+    const fail = () => {
+      fake.watches('agents.watch').at(-1)!.fail(createBackendError({ code: 'DAEMON_CONNECTION_LOST', message: 'lost' }))
+    }
+    for (const wait of [500, 1000, 2000, 4000]) {
+      const count = fake.watches('agents.watch').length
+      expect(list.phase.getSnapshot()).toBe('ready')
+      fail()
+      await vi.advanceTimersByTimeAsync(wait - 1)
+      expect(fake.watches('agents.watch')).toHaveLength(count)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(fake.watches('agents.watch')).toHaveLength(count + 1)
+    }
+    await vi.advanceTimersByTimeAsync(5000)
+    fail()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(list.phase.getSnapshot()).toBe('ready')
+  })
+
   it('never installs a superseded page read', async () => {
     const { fake, current, ready, controller } = setup(page([older], 'next'))
     const last = Promise.withResolvers<SnapshotOf<'agents.watch'>>()
@@ -274,7 +335,7 @@ describe('conversation snapshots', () => {
     fake.restorePaseo()
     await ready()
     fake.loseBackend()
-    await vi.waitFor(() => { expect(fake.watches('kernel.watch')).toHaveLength(2) })
+    await vi.waitFor(() => { expect(fake.watches('kernel.watch')).toHaveLength(2) }, { timeout: 5000 })
     await ready()
     expect(fake.watches('agents.watch')).toHaveLength(4)
     expect(fake.watches('agents.watch').filter(watch => watch.isOpen)).toHaveLength(1)
@@ -335,6 +396,16 @@ describe('session entries', () => {
     expect(entryOf({ ...older, backgroundWork: { count: 1 } }, context).isAwaiting).toBe(true)
   })
 
+  it('uses the current provider configuration after a removal and re-add, not a stale snapshot flag', () => {
+    const agent = { ...older, provider: 'custom', providerUnavailable: true }
+    expect(entryOf(agent, { ...context, providers: {} }).reachable).toBe(false)
+    const restored = entryOf(agent, context)
+    expect(restored.reachable).toBe(true)
+    expect(restored.actions).toContain('send')
+    expect(entryOf({ ...agent, provider: 'claude' }, context).reachable).toBe(true)
+    expect(entryOf({ ...agent, provider: 'codex' }, context).reachable).toBe(true)
+  })
+
   it('keeps history readable for closed or unavailable conversations without guessing a continuation', () => {
     const closed = agentSnapshot({ status: 'closed' })
     const history = entryOf(closed, context)
@@ -345,13 +416,13 @@ describe('session entries', () => {
     const saved = entryOf({ ...closed, persistence: { provider: 'claude', sessionId: 'saved' } }, context)
     expect(saved.recovery).toBe('requires-resume')
     expect(saved.actions).toContain('send')
-    const offline = entryOf({ ...older, providerUnavailable: true }, context)
+    const offline = entryOf({ ...older, provider: 'claude-removed' }, context)
     expect(offline.reachable).toBe(false)
     expect(offline.actions).toEqual(['follow', 'earlier', 'search', 'follow-task', 'fork', 'rename', 'archive'])
     const removed = entryOf({ ...older, provider: 'claude-removed' }, context)
     expect(removed.agentId).toBe('claude-code')
     expect(entryOf({ ...older, provider: 'codex-removed' }, context).agentId).toBe('codex')
-    expect(removed.actions).toContain('move')
+    expect(removed.actions).not.toContain('move')
     expect(removed.actions).not.toContain('send')
   })
 })
