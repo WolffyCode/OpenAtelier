@@ -9,7 +9,7 @@ import { expect, it } from 'vitest'
 import {
   cards, editor, focus, reply, openCanvas, openAnotherWindow, newChat, addSecondCard, say, headerPoint, storedRecord,
   VIEW_SAVED_TIMEOUT_MS, sessionsButton, bringHeadDown, chooseFolder, givePaths, holdStateWrite,
-  NO_PROJECT_FOLDER, pickHeld, promptsOf, referredFiles, sessionShown,
+  NO_PROJECT_FOLDER, attachedFile, pickHeld, promptsOf, referredFiles, sessionShown,
 } from './support/composition-window.ts'
 import { CAMERA_FAR_MS } from '../src/layout/camera-flight.ts'
 import { FIXED_ACCENT } from './support/theme-probe.ts'
@@ -275,20 +275,23 @@ it('keeps a grid card through restart and opens new chats beside it', async () =
   expect(await page.locator(cards).count()).toBe(2)
 })
 
-it('drops a file only on its receiving card and keeps it through a tab switch', async () => {
+it('attaches a dropped file only on its receiving card and keeps it through a tab switch', async () => {
   const { page } = await openCanvas()
   await givePaths(page)
   await newChat(page)
   const { first, second } = await addSecondCard(page)
   await dropNote(page, first)
-  await first.locator(referredFiles).waitFor()
-  expect(await second.locator(referredFiles).count()).toBe(0)
+  const dropped = attachedFile(first, '中文 附件.txt')
+  await dropped.waitFor()
+  // A copy goes along, not the path, even where the window knows it.
+  expect(await first.locator(referredFiles).count()).toBe(0)
+  expect(await attachedFile(second, '中文 附件.txt').count()).toBe(0)
   await first.locator('[data-oa-card-head]').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Add another tab' }).click()
   await page.getByText('Chat', { exact: true }).click()
   await first.locator(focus).waitFor()
   await first.getByRole('tab').first().click()
-  await first.locator(referredFiles).waitFor()
+  await dropped.waitFor()
 })
 
 it('reveals an existing session from the Sessions panel and opens no other card', async () => {
@@ -1284,7 +1287,7 @@ it('leaves the run going on an Escape that ends an input method composition', as
   await expect.poll(stoppedRuns).toBe('0')
 })
 
-it('leaves a run that waits on an approval going on Escape', async () => {
+it('stops a run that waits on an approval on Escape, without approving it', async () => {
   const { page } = await openCanvas('script')
   await newChat(page)
   await page.locator('[data-mode]').click()
@@ -1297,11 +1300,9 @@ it('leaves a run that waits on an approval going on Escape', async () => {
   // The approval takes the composer's place, so the conversation is focused by clicking the sent message.
   await card.getByText('scenario-approval', { exact: true }).click()
   await page.keyboard.press('Escape')
-  await page.waitForTimeout(KEEPS_RUNNING_MS)
-  expect(await card.getByText('Stopped', { exact: true }).count()).toBe(0)
-  expect(await allow.isVisible()).toBe(true)
-  await card.getByRole('button', { name: 'Allow once' }).click()
-  await card.locator('p').filter({ hasText: 'script completed' }).waitFor()
+  await card.getByText('Stopped', { exact: true }).first().waitFor()
+  await allow.waitFor({ state: 'detached' })
+  expect(await card.locator('p').filter({ hasText: 'script completed' }).count()).toBe(0)
 })
 
 it('opens 「卡片公共」 on the header\'s blank and the tab menu on a title, both at the pointer, the conversation\'s actions first in 「页签特有」 (K4)', async () => {

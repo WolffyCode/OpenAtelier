@@ -698,8 +698,8 @@ export async function pickHeld(page: Page, home: string, card: Locator = page.lo
 }
 
 /**
- * Give the window the desktop application's way to the path of a dropped file, which a browser does not tell: an agent
- * reads such a file itself, so its conversation takes the path only.
+ * Give the window the desktop application's way to the path of a dropped file, which a browser does not tell. A file from
+ * the system still goes along as a copy; only what is dragged from a tree of the window is referred to.
  * @param page - the window.
  */
 export async function givePaths(page: Page) {
@@ -708,7 +708,17 @@ export async function givePaths(page: Page) {
   })
 }
 
-/** The files an input refers to. */
+/**
+ * The control that takes a file out of a message again, there while a copy of the file goes with it.
+ * @param card - the conversation's card.
+ * @param name - the file's name.
+ * @returns the control.
+ */
+export function attachedFile(card: Locator, name: string): Locator {
+  return card.getByRole('button', { name: `Remove file ${name}`, exact: true })
+}
+
+/** The files an input refers to where they are, without a copy. */
 export const referredFiles = `${editor} [data-composer-chip="reference"]`
 
 /** The directory of a conversation in no project, by its last name. */
