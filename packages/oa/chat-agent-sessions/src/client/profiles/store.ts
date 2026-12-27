@@ -9,7 +9,8 @@ import { preferredMode } from '../settings/controls.ts'
 
 /** The original entry captured when opening an editor, including unknown fields. */
 export type Profile = NonNullable<MutableDaemonConfig['agentProfiles']>[number]
-type Fields = Pick<Profile, 'name' | 'provider' | 'model' | 'modeId' | 'thinkingOptionId' | 'options' | 'icon' | 'color' | 'notes'>
+const editable = ['name', 'provider', 'model', 'modeId', 'thinkingOptionId', 'options', 'icon', 'color', 'notes'] as const
+type Fields = Pick<Profile, typeof editable[number]>
 type Edit =
   | { kind: 'create'; fields: Fields }
   | { kind: 'edit' | 'copy'; original: Profile; fields: Partial<Fields> }
@@ -20,9 +21,17 @@ function conflict() {
   return new HarnessError('Profile changed elsewhere', 'OA_PROFILE_CONFLICT')
 }
 
+function editedFields(fields: Partial<Fields>) {
+  const changes: Record<string, unknown> = {}
+  for (const key of editable) {
+    if (Object.hasOwn(fields, key)) changes[key] = fields[key]
+  }
+  return changes
+}
+
 function revise(profiles: Profile[], edit: Edit) {
   if (edit.kind === 'create') {
-    profiles.push({ ...edit.fields, id: randomUUID() })
+    profiles.push({ ...editedFields(edit.fields), name: edit.fields.name, provider: edit.fields.provider, id: randomUUID() })
     return
   }
   const index = profiles.findIndex(item => item.id === edit.original.id)
@@ -50,7 +59,7 @@ function revise(profiles: Profile[], edit: Edit) {
     delete next.thinkingOptionId
     delete next.options
   }
-  Object.assign(next, fields)
+  Object.assign(next, editedFields(fields))
   if (edit.kind === 'copy') profiles.splice(index + 1, 0, { ...next, id: randomUUID() })
   else profiles[index] = next
 }

@@ -57,7 +57,8 @@ it('serializes copy and creation, assigns fresh ids, moves by id and removes onl
   const [first, copy, third, created] = store.profiles.getSnapshot()
   if (!copy || !created) throw new Error('Expected four entries')
   expect([first, third]).toEqual([original, other])
-  expect(copy).toEqual({ ...original, name: 'Copy', id: expect.stringMatching(/^[\da-f-]{36}$/) })
+  expect(copy.id).toMatch(/^[\da-f-]{36}$/)
+  expect(copy).toEqual({ ...original, name: 'Copy', id: copy.id })
   expect(created.id).not.toEqual(copy.id)
   await store.write({ kind: 'move', original: created, targetId: 'one' })
   await store.write({ kind: 'remove', original: other })
@@ -100,4 +101,11 @@ it('applies only specified settings on the current provider, stages others and r
   expect(profileChoice(original, { ...catalog, enabled: false }).kind).toBe('disabled')
   expect(profileChoice(original, undefined).kind).toBe('missing')
   expect(profileChoice(original, { ...catalog, status: 'loading' }).kind).toBe('loading')
+})
+
+it('restricts edits to editor fields even if the supplied object contains hidden properties', async () => {
+  const { store } = setup()
+  const fields = { name: 'Renamed', systemPrompt: '', extra: { nested: false } }
+  await store.write({ kind: 'edit', original, fields })
+  expect(store.profiles.getSnapshot()[0]).toEqual({ ...original, name: fields.name })
 })
