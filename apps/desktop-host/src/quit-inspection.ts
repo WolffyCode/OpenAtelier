@@ -1,8 +1,6 @@
-/** Quit-time inspection of interruptible work and armed scheduled reminders for the Electron shell. */
+/** Quit-time inspection of CLI conversations and other interruptible work for the Electron shell. */
 
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-workspace'
-import type {} from '@deepseek-ai/dsh-schedule'
 import { countRunningChats, inspectTasks } from '@openatelier/power'
 import { runTaskCheck } from './update-tasks.ts'
 
@@ -10,12 +8,9 @@ const QUIT_CHECK_MS = 1_800
 
 /** What quitting the Host now would affect. */
 export interface DesktopQuitInspection {
-  /**
-   * Work the shared update-restart check also counts: running agents, queued messages, live jobs,
-   * and registered interruptible work that is active or cannot confirm it is idle.
-   */
+  /** True unless both conversations and other registered work are known to be idle. */
   readonly activeTasks: boolean
-  /** A loaded session holds a scheduled reminder whose timer is armed in this process. */
+  /** Whether the Host has armed local reminders. */
   readonly scheduledTasks: boolean
   /** Conversations whose agent works or waits for the user, for the tray menu; left out when they cannot be counted. */
   readonly runningChats?: number
@@ -24,9 +19,7 @@ export interface DesktopQuitInspection {
 /**
  * Register the quit inspector on the owning Host context.
  * @param ctx - Booted Desktop profile context; disposal makes the inspector reject and abandons running inspections.
- * @returns Inspector reporting active tasks together with armed reminders of the loaded sessions
- *   (the `schedule` family of `workspace/session-activity`); reminders in sessions that were never
- *   loaded during this run cannot fire and are not counted.
+ * @returns Registered work and the number of working conversations, if known.
  */
 export function installDesktopQuitInspection(ctx: Context): () => Promise<DesktopQuitInspection> {
   const lifetime = new AbortController()
@@ -34,15 +27,11 @@ export function installDesktopQuitInspection(ctx: Context): () => Promise<Deskto
   return async () => {
     try {
       return await runTaskCheck(lifetime.signal, QUIT_CHECK_MS, async (signal) => {
-        const { roster, busy, activity } = await inspectTasks(ctx, signal)
-        const runningChats = await countRunningChats(ctx, signal).catch((_uncounted: unknown) => undefined)
-        const found = { activeTasks: busy || activity !== 'idle', ...runningChats === undefined ? {} : { runningChats } }
-        for (const agent of roster) {
-          signal.throwIfAborted()
-          const reminders = await ctx.waterfall('workspace/session-activity', { sessionId: agent.id }, () => Promise.resolve([]))
-          if (reminders.some(entry => entry.kind === 'schedule')) return { ...found, scheduledTasks: true }
-        }
-        return { ...found, scheduledTasks: false }
+        const activity = await inspectTasks(ctx, signal)
+        if (activity === 'unknown') return { activeTasks: true, scheduledTasks: false }
+        const runningChats = await countRunningChats(ctx, signal)
+        if (runningChats === undefined) return { activeTasks: true, scheduledTasks: false }
+        return { activeTasks: activity === 'active' || runningChats > 0, runningChats, scheduledTasks: false }
       })
     } catch (error) {
       throw /* plain-error: The desktop shell only learns that the check failed. */ new Error(

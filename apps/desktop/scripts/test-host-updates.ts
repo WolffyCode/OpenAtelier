@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { configureDesktopEnvironment, desktopIdentity, desktopPaths, initializeDesktopRoot } from '@openatelier/identity'
 import { createDevelopmentProjectMetadata } from '../src/project-manager.ts'
 import { removeOwnedDirectory } from '../src/owned-directory.ts'
 import { DESKTOP_HOST_PROTOCOL_VERSION } from '../src/host-protocol.ts'
@@ -24,17 +25,20 @@ try {
     process.platform === 'win32' ? 'junction' : 'dir')
   await writeFile(join(project, 'cordis.patch.yml'), JSON.stringify([
     { id: 'webserver', config: { host: '127.0.0.1', port: 0 } },
-    { id: 'llm-deepseek', disabled: true },
-    { id: 'session-title-llm', disabled: true },
-    { id: 'session-telemetry-otel', disabled: true },
-    { id: 'agent-instructions', disabled: true },
-    { id: 'agent-preset-registry', config: { default: 'standard' } },
+    { id: 'oa-agent-market', config: { sources: [] } },
+    { id: 'oa-plugin-market', config: { officialListUrl: 'none:' } },
     { insert: [{ id: 'update-qualification', name: new URL('../tests/fixtures/host-update-control.mjs', import.meta.url).href }] },
   ]))
   const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
     /^(?:path|systemroot|windir|comspec|pathext)$/iu.test(name)))
+  const identity = desktopIdentity()
+  const paths = desktopPaths(identity, root, join(root, 'data'))
+  const documents = join(root, 'documents')
+  await mkdir(documents)
+  initializeDesktopRoot(identity, paths, manifest.version)
+  configureDesktopEnvironment(environment, identity, { ...paths, documents }, manifest.version)
   const child = spawn(process.execPath, [fileURLToPath(new URL('../tests/fixtures/host-update-qualification.mjs', import.meta.url)), root], {
-    cwd: root, env: { ...environment, DSH_HOME: join(root, 'home'), USERPROFILE: root, HOME: root,
+    cwd: root, env: { ...environment, DSH_CLIENT_VERSION: manifest.version, USERPROFILE: root, HOME: root,
       TEMP: root, TMP: root, TMPDIR: root }, stdio: 'inherit', windowsHide: true,
   })
   let timedOut = false

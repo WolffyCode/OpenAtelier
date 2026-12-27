@@ -12,7 +12,6 @@
     "**/.doc-typecheck-*/**",
     "**/.node-next-types-*/**",
     "website/.generated/**",
-    "openatelier/parked/**",
     "vendor/**",
     "native/**",
     "**/*.js",

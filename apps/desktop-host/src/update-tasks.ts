@@ -1,17 +1,15 @@
 /** Desktop installation admission, task inspection, and interruptible-work shutdown for the shared Web Host. */
 
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-agent'
-import type {} from '@deepseek-ai/dsh-jobs'
 import type {} from '@deepseek-ai/dsh-client-connection'
-import { hasActiveTasks, inspectTasks } from '@openatelier/power'
+import { inspectTasks } from '@openatelier/power'
 import type { ShutdownReason, StopResult } from '@deepseek-ai/dsh-workspace'
 
 // Leave time for IPC before the shell's two and ten second control deadlines.
 const UPDATE_CHECK_MS = 9_000
 
 /**
- * Bound one control request, including admitted writes or reminder listeners
+ * Bound one control request, including admitted writes or activity checks
  * that do not themselves take a signal.
  * @param lifetime - Host or lock lifetime.
  * @param budgetMs - Host portion of the shell request deadline.
@@ -109,12 +107,10 @@ export function installDesktopUpdateTaskControl(ctx: Context): DesktopUpdateTask
       lock?.abort(new Error('desktop update: admission lock was superseded'))
       activities?.thaw()
       lock = undefined
-      return hasActiveTasks(ctx.agents.list(), ctx.jobs)
     }
-    if (action === 'inspect') {
+    if (action !== 'lock') {
       return runTaskCheck(hostLifetime.signal, UPDATE_CHECK_MS, async (signal) => {
-        const { busy, activity } = await inspectTasks(ctx, signal)
-        return busy || activity !== 'idle'
+        return await inspectTasks(ctx, signal) !== 'idle'
       })
     }
     if (!activities) throw new Error('desktop update: task services are unavailable')
@@ -124,16 +120,15 @@ export function installDesktopUpdateTaskControl(ctx: Context): DesktopUpdateTask
     lock = new AbortController()
     const lifetime = AbortSignal.any([hostLifetime.signal, lock.signal])
     const version = activities.version
-    const busy = await runTaskCheck(lifetime, UPDATE_CHECK_MS, async (signal) => {
+    await runTaskCheck(lifetime, UPDATE_CHECK_MS, async (signal) => {
       await Promise.all(pendingRequests)
       signal.throwIfAborted()
       await activities.freeze(signal)
       signal.throwIfAborted()
-      const snapshot = await inspectTasks(ctx, signal)
-      if (snapshot.activity !== 'idle') throw /* plain-error: The desktop shell only learns that the check failed. */ new Error(
-        `desktop update: registered work is ${snapshot.activity}`,
+      const activity = await inspectTasks(ctx, signal)
+      if (activity !== 'idle') throw /* plain-error: The desktop shell only learns that the check failed. */ new Error(
+        `desktop update: registered work is ${activity}`,
       )
-      return snapshot.busy
     })
     lifetime.throwIfAborted()
     if (version !== activities.version || activities !== ctx.get('workspaceRegistry')?.activities) {
@@ -141,7 +136,7 @@ export function installDesktopUpdateTaskControl(ctx: Context): DesktopUpdateTask
         'desktop update: activity registrations changed',
       )
     }
-    return busy
+    return false
   }
   return {
     request,

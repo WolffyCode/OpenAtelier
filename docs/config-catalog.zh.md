@@ -7074,7 +7074,7 @@ export interface Config {
 
 ## `@openatelier/power`
 
-- `inject`: `agents` · `jobs` · `workspaceRegistry`
+- `inject`: `workspaceRegistry`
 - `refs`: `Volatile` (`@deepseek-ai/cordis`)
 - `source`: [`packages/oa/power/src/index.ts`](../packages/oa/power/src/index.ts)
 
