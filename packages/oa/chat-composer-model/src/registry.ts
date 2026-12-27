@@ -68,7 +68,7 @@ export function createComposerRegistry(ctx: Context): ComposerRegistry {
       let session = sessions.get(binding)
       if (!session) {
         const isAgentSession = ctx.agentSessions.sessions.getSnapshot().has(binding.sessionId)
-        const made = new ComposerSession(isAgentSession ? agentSource(ctx, binding) : draftSource(ctx, binding), recall)
+        const made = new ComposerSession(isAgentSession ? agentSource(ctx, binding) : draftSource(ctx, binding, recall), recall)
         session = made
         sessions.set(binding, made)
         made.subscribe(() => { noteHold(binding.sessionId, made.hold) })

@@ -135,7 +135,7 @@ export function permittedRoute(choice: Choice, facts: Browse): Choice | null {
   const { current } = facts
   if (!current) return null
   const { modeId: _mode, ...route } = choice
-  if (current.cliId === choice.cliId) {
+  if (current.cliId === choice.cliId && (!facts.draft || current.supplierId === choice.supplierId)) {
     return current.modeId === undefined ? route : { ...route, modeId: current.modeId }
   }
   const target = resolvePath(facts.clis, choice).cli

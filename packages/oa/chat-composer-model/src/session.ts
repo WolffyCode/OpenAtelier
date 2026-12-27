@@ -189,7 +189,7 @@ export class ComposerSession {
     if (this.disposed || base.isSaving || !base.canConfigure) return
     const { staged, current } = base
     // The mode the user picked for whoever goes on stays while they look for another model there.
-    const keepsMode = staged?.cliId === selection.cliId && staged.modeId !== undefined
+    const keepsMode = staged?.cliId === selection.cliId && staged.supplierId === selection.supplierId && staged.modeId !== undefined
     const kept = keepsMode ? { ...selection, modeId: staged.modeId } : permittedRoute(selection, browse)
     const choice = selectsMode ? selection : kept
     if (!choice || !exists(browse.clis, choice)) return
@@ -208,12 +208,16 @@ export class ComposerSession {
   }
 
   async setSwitch(id: string, value: SwitchChange) {
-    if (this.disposed || !this.read().base.canSetSwitches) return
+    const { base, browse } = this.read()
+    if (this.disposed || !base.canSetSwitches) return
     this.saving = true
     this.error = null
     this.publish()
     try {
-      await this.source.setSwitch?.(id, value)
+      if (!this.source.setSwitch) return
+      await this.source.setSwitch(id, value)
+      const own = base.switches.find(entry => entry.id === id && entry.kind === 'own')
+      if (base.current && own && typeof value !== 'object') this.recall.remember(browse.host, base.current, { configId: id, value })
     } catch (error) {
       this.error = { kind: 'mode', message: errorMessage(error) }
     } finally {
