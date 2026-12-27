@@ -158,7 +158,7 @@ it('starts the agent in the directory picked without asking about it', async () 
   await card.getByText('The note now says card.').waitFor()
 })
 
-it('starts a new conversation with Full access, also on a blank one left asking, and asks before going back to it', async () => {
+it('defaults to Full access, remembers Always ask on a blank conversation and confirms switching back to Full access', async () => {
   const { page, sandbox } = await openCanvas()
   await newChat(page)
   const { first, second } = await addSecondCard(page)
@@ -176,7 +176,7 @@ it('starts a new conversation with Full access, also on a blank one left asking,
   const third = page.locator(cards + known.map(id => `:not([data-oa-card="${String(id)}"])`).join(''))
   await third.locator('[data-mode]').waitFor()
   expect(await sessionShown(page)).toBe(left)
-  expect(await modeOf(third)).toMatch(/full access/iu)
+  expect(await modeOf(third)).toContain('Always ask')
   await setMode(page, third, 'Don’t ask inside the workspace')
   await third.locator('[data-mode]').click()
   await page.getByRole('menuitem', { name: /full access/iu }).click()
