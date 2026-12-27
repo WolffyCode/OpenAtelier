@@ -42,7 +42,13 @@ type SubmissionResult<Item> =
   | { kind: 'accepted' | 'queued'; messageId: string; receipt?: AgentMessageReceipt | SwitchAgentProviderResult }
   | { kind: 'rejected' | 'unknown'; messageId: string; error: BackendError; draft: Draft<Item>; restored: boolean }
 
-function sendBehavior<Item>(input: Submission<Item>): Behavior {
+/**
+ * @param input - Turn and gesture captured before preparing the message.
+ * @returns The requested delivery behavior. A queue request leaves a pending permission in place.
+ */
+export function sendBehavior(
+  input: Pick<Submission<never>, 'running' | 'providerSwitch' | 'preference' | 'awaitingPermission' | 'alternate'>,
+): Behavior {
   const { running, providerSwitch, preference, awaitingPermission, alternate } = input
   if (running && providerSwitch) return 'queue'
   const queueByDefault = preference === 'queue' && !awaitingPermission
