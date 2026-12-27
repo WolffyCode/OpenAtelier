@@ -7,6 +7,8 @@ import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contrac
 import type { Controls } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { configOptions, PaseoOptions } from '../src/options.ts'
+import { ProfileStore } from '../src/profiles.ts'
+import { ownProviderOf } from '../src/suppliers.ts'
 import { supplierIdOf } from '../src/standing.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, hostId, noLaunches, providerSnapshot, scripted, scriptedKey } from './fake-paseo.ts'
 
@@ -186,4 +188,35 @@ test('a Session moves to another connection between turns, on that one\'s model,
   assert.ok(calls.refreshAgent.mock.invocationCallOrder.at(-1)! > calls.setAgentMetadata.mock.invocationCallOrder.at(-1)!)
   state.agents = [agentSnapshot({ status: 'running' })]
   await assert.rejects(options.configure(native, { configId: 'supplier', value: 'relay' }, signal), failsWith('busy'))
+})
+
+test('a shared-session profile reconnects before applying its model, permission, effort and fast mode together', async () => {
+  const { state, calls, client } = fakePaseo()
+  const { runtime } = fakeRuntime(client)
+  const relay = {
+    id: brandString<SupplierId>('relay'), label: 'GLM',
+    models: [{ id: 'glm', label: 'GLM', description: '', strengths: [{ id: 'high', label: 'High', description: '' }] }],
+    environment: () => Promise.resolve({ KEY: 'k' }),
+  }
+  const agent = { ...scripted, suppliers: [relay] }
+  const options = new PaseoOptions(runtime, instance, agent, noLaunches)
+  state.agents = [agentSnapshot()]
+  state.controls = [{ type: 'toggle', key: 'fast_mode', label: 'Fast', defaultValue: false }]
+  const entry = {
+    id: 'fast', name: 'Fast', provider: ownProviderOf(agent, relay), model: 'glm',
+    modeId: 'default', thinkingOptionId: 'high', options: { fast_mode: true },
+  }
+  const config = { agentProfiles: [entry] }
+  calls.getDaemonConfig.mockResolvedValue({ requestId: 'profile', config })
+  const profileClient = { getDaemonConfig: async () => ({ config }), patchDaemonConfig: async () => ({ config }) }
+  const store = new ProfileStore({ ...runtime, acquire: async signal => ({ ...await runtime.acquire(signal), client: profileClient }) })
+  const [profile] = await store.access({ kind: 'list' }, { resolve: async () => assert.fail(), controls: async () => [] }, signal)
+  assert.ok(profile)
+  await options.applyProfile(native, profile, signal)
+  assert.equal(supplierIdOf(state.agents[0]!), 'relay')
+  assert.ok(calls.refreshAgent.mock.invocationCallOrder[0]! < calls.applyAgentConfig.mock.invocationCallOrder[0]!)
+  assert.deepEqual(calls.applyAgentConfig.mock.calls, [[native.id, {
+    modelId: 'glm', modeId: 'default', thinkingOptionId: 'high', options: { fast_mode: true },
+  }, { expectedProvider: scripted.provider }]])
+  assert.equal(calls.switchAgentProvider.mock.calls.length, 0)
 })

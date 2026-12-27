@@ -26,6 +26,8 @@ interface Note {
   readonly mode?: string
   readonly kind: string
   readonly name: string
+  readonly session: string
+  readonly model: string
   readonly text: string
   readonly images: number
 }
@@ -617,4 +619,60 @@ it('recalls the permission mode in a new conversation before and after a restart
   await page.goto(url)
   await page.locator('[data-oa-canvas]').waitFor()
   await again('重启后的消息')
+})
+
+it('applies shared-session profiles in both directions immediately and defers an isolated account', { timeout: TEST_MS }, async () => {
+  const { start, messages } = await openWindow()
+  const { page, card, say, settled, openPicker, strip } = await start()
+  await say(first)
+  await settled()
+  const book = async () => {
+    await openPicker()
+    await card.locator('[data-agent-profiles]').click()
+  }
+  const add = async (name: string, provider?: string) => {
+    if (!provider) await book()
+    const location = provider ? page.locator('[data-profile-row]').first() : card
+    await location.getByRole('button', { name: provider ? '复制' : '用当前配置新建预设', exact: true }).click()
+    await page.locator('[data-profile-form] input').first().fill(name)
+    if (provider) {
+      await page.getByRole('button', { name: /^提供方:/u }).click()
+      await page.getByText('Claude · ' + provider, { exact: true }).last().click()
+      await page.getByRole('button', { name: /^模型:/u }).click()
+      await page.getByText(provider === 'GLM' ? 'GLM 5.4' : 'Opus 5.6', { exact: true }).last().click()
+    }
+    await page.getByRole('button', { name: provider ? '保存副本' : '保存', exact: true }).click()
+    await page.locator('[data-profile-row]').filter({ hasText: name }).waitFor()
+  }
+  const apply = async (name: string) => {
+    await book()
+    await card.locator('[data-profile-pick]').filter({ hasText: name }).click()
+  }
+  await add('原连接')
+  await add('中转连接', 'GLM')
+  await add('独立连接', '租用')
+  await page.keyboard.press('Escape')
+  await apply('中转连接')
+  await card.getByText('从这里换成 GLM 5.4', { exact: true }).waitFor({ timeout: DAEMON_MS })
+  expect(await strip.count()).toBe(0)
+  await say(next)
+  await settled()
+  await apply('原连接')
+  await card.getByRole('dialog').getByRole('button', { name: '切换', exact: true }).click()
+  const changes = card.getByText(/^从这里换成 /u)
+  await expect.poll(() => changes.count(), { timeout: DAEMON_MS }).toBe(2)
+  expect(await strip.count()).toBe(0)
+  await say('回到原连接')
+  await settled()
+  await expect.poll(() => messages().length, { timeout: DAEMON_MS }).toBe(3)
+  const sent = messages()
+  expect(sent.map(item => item.name)).toEqual(['claude', 'claude', 'claude'])
+  expect(sent.map(item => item.model)).toEqual(['claude-opus-5-6', 'glm-5.4', 'claude-opus-5-6'])
+  expect(new Set(sent.map(item => item.session)).size).toBe(1)
+  expect(sent[0]?.session).toBeTruthy()
+  await page.reload()
+  await expect.poll(() => changes.count(), { timeout: DAEMON_MS }).toBe(2)
+  await card.getByText(first, { exact: true }).first().waitFor()
+  await apply('独立连接')
+  await strip.getByText(/只带最近的对话/u).waitFor()
 })
