@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { askBackend } from './backend.ts'
 import { messages } from './locales.ts'
 import { runOfficial } from './official.ts'
-import { classify, owners } from './ownership.ts'
+import { classify, owners } from '@openatelier/backend-contract'
 
 function directory(arg: string): boolean {
   if (arg.startsWith('-') || owners.has(arg) || !arg) return false

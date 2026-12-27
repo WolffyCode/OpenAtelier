@@ -29,7 +29,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-需要后端服务时，`oa` 读取 `run/backend.json`，最多等 15 秒连接本机套接字。它发送一行 [`OaCommand`](../backend-contract/README.zh.md) JSON，带上参数、工作目录和环境变量 `PASEO_AGENT_ID` 中的调用者编号（如果有）。发出后不重试。只有归属表中允许转发的命令才能用后端服务返回的私有目录执行。帮助和钩子在本地运行。
+需要后端服务时，`oa` 读取 `run/backend.json`，最多等 15 秒连接本机套接字。它发送一行 [`OaCommand`](../backend-contract/README.zh.md) JSON，带上参数、工作目录和环境变量 `PASEO_AGENT_ID` 中的调用者编号（如果有）。发出后不重试。连上后一直等后端服务回答，即使重启超过 15 秒。只有归属表中允许转发的命令才能用后端服务返回的私有目录执行。帮助和钩子在本地运行。
 
 锁定版本的官方命令行提供帮助并执行转发的命令。只在显示帮助时替换名称。如果等待结果时断线，先用 `oa logs <编号>` 查看记录，再决定要不要重发。没拿到新对话编号时用 `oa ls`。JSON 模式下，标准错误流里的工作区说明可能在最后一段错误对象之前。
 

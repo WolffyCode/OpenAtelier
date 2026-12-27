@@ -1,6 +1,7 @@
 /** The official help lists every entry except the hidden worktree alias. */
 type Owner = 'forward' | 'backend' | 'unsupported' | 'plugin' | 'local'
 
+/** Every supported, local or explicitly rejected top-level command, including hidden aliases. */
 export const owners: ReadonlyMap<string, Owner> = new Map<string, Owner>([
   ['ls', 'forward'],
   ['run', 'forward'],
@@ -49,10 +50,12 @@ const managed = new Set(['start', 'stop', 'pair', 'onboard', 'set-password', 'ru
 const groups = new Set(['agent', 'daemon', 'project', 'schedule', 'workspace', 'terminal', 'heartbeat', 'script', 'permit', 'provider', 'worktree'])
 const helpFlags = new Set(['--help', '-h'])
 
+/** A command's owner, output selection and operands needed for backend actions and error reporting. */
 export interface Invocation {
   readonly kind: Owner | 'help' | 'selector' | 'managed'
   readonly json: boolean
   readonly command: string
+  readonly config?: { readonly args: readonly string[]; readonly literal: boolean }
   readonly target?: string
   readonly help?: string[]
 }
@@ -68,6 +71,7 @@ export function classify(argv: readonly string[]): Invocation {
   const selector = argv.some(arg => /^--(?:host|home)(?:=|$)/u.test(arg))
   let unknownOption = false
   let version = false
+  let literal = false
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] ?? ''
     if (arg === '--') {
@@ -93,8 +97,16 @@ export function classify(argv: readonly string[]): Invocation {
       if (!words.length) version = true
       continue
     }
+    if (arg === '--string' && words[0] === 'daemon' && words[1] === 'config') {
+      literal = true
+      continue
+    }
+    if (words[0] === 'daemon' && words[1] === 'config' && /^-\d/u.test(arg)) {
+      words.push(arg)
+      continue
+    }
     if (arg.startsWith('-')) {
-      if (!words.length || (words.length === 1 && words[0] === 'agent')) unknownOption = true
+      if (!words.length || (words.length === 1 && words[0] === 'agent') || owners.get(words[0] ?? '') === 'backend') unknownOption = true
       if (valueFlags.has(arg)) i++
       continue
     }
@@ -125,6 +137,10 @@ export function classify(argv: readonly string[]): Invocation {
   if (root === 'daemon' && sub && !['status', 'reload', 'config', 'restart'].includes(sub)) {
     return { ...info, kind: 'unsupported' }
   }
+  if (root === 'daemon' && sub === 'config') {
+    return { ...info, kind: 'backend', config: { args: words.slice(2), literal } }
+  }
+  if (owner === 'backend' && words.length > (root === 'daemon' ? 2 : 1)) return { ...info, kind: 'unsupported' }
   if (root === 'agent' && sub === 'open') return { ...info, kind: 'backend' }
   const target = words[root === 'agent' ? 2 : 1]
   if ((command === 'send' || command === 'wait') && target) return { ...info, kind: owner, target }

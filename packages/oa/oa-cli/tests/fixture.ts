@@ -20,8 +20,10 @@ export function fixture(context: TestContext) {
   const official = fileURLToPath(import.meta.resolve('@getpaseo/cli/dist/index.js'))
   function execute(entry: string, argv: readonly string[], extra: Record<string, string>) {
     return new Promise<{ code: number; stdout: string; stderr: string }>((resolve, reject) => {
-      execFile(process.execPath, [entry, ...argv], {
-        cwd: root, env: { ...env, ...extra }, timeout: 25_000, encoding: 'utf8',
+      const loader = entry === main ? ['--import', import.meta.resolve('tsx/esm')] : []
+      const config = fileURLToPath(new URL('../../../../tsconfig.base.json', import.meta.url))
+      execFile(process.execPath, [...loader, entry, ...argv], {
+        cwd: root, env: { ...env, TSX_TSCONFIG_PATH: config, ...extra }, timeout: 25_000, encoding: 'utf8',
       }, (error, stdout, stderr) => {
         if (error && (error.signal || typeof error.code !== 'number')) {
           reject(new Error(error.message, { cause: error }))

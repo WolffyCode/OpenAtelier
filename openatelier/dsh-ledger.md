@@ -4137,6 +4137,7 @@
 | 变更号 | 路径 | 来源 |
 |---|---|---|
 | 1228-keys | `pnpm-lock.yaml` | 目录、对话转接和插件市场共用后端契约包的密钥遮盖规则 |
+| 1228-oa-contract | `pnpm-lock.yaml` | 命令行运行时从后端契约包读取命令归属表，随命令行安装该依赖 |
 | 1228-oa-bin | `pnpm-lock.yaml` | 后端服务依赖命令行程序，桌面打包清单据此收录 @openatelier/oa-cli |
 | 1228-backend-D3 | `pnpm-lock.yaml` | 桌面宿主装上后端服务，用到它的包各加依赖 |
 | 1228-backend-D1 | `pnpm-lock.yaml` | 后端服务四个新包，和要用它们的九个包的依赖，锁文件跟着重记 |

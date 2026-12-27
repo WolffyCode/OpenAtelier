@@ -1,5 +1,5 @@
 import { messages } from './locales.ts'
-import type { Invocation } from './ownership.ts'
+import type { Invocation } from '@openatelier/backend-contract'
 
 function helpText(text: string): string {
   return text.replace('Paseo CLI - control your AI coding agents from the command line', messages.intro)

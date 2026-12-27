@@ -63,12 +63,9 @@ async function connect(root: string, signal: AbortSignal) {
  * @returns The one reply, offline at the connection deadline, or invalid if the exchange failed.
  */
 export async function askBackend(root: string, request: OaCommand): Promise<OaCommandRoute | 'offline' | 'invalid'> {
-  const signal = AbortSignal.timeout(connectTimeout)
-  const socket = await connect(root, signal)
+  const socket = await connect(root, AbortSignal.timeout(connectTimeout))
   if (!socket) return 'offline'
-  const expire = () => { socket.destroy() }
   try {
-    signal.addEventListener('abort', expire, { once: true })
     socket.setEncoding('utf8')
     socket.write(JSON.stringify(request) + '\n')
     let reply = ''
@@ -76,14 +73,11 @@ export async function askBackend(root: string, request: OaCommand): Promise<OaCo
       reply += String(chunk)
       if (reply.includes('\n')) break
     }
-    if (signal.aborted) return 'offline'
     return route(JSON.parse(reply)) ?? 'invalid'
   } catch (error) {
-    if (signal.aborted) return 'offline'
     if (error instanceof SyntaxError || (error instanceof Error && 'code' in error)) return 'invalid'
     throw error
   } finally {
-    signal.removeEventListener('abort', expire)
     socket.destroy()
   }
 }
