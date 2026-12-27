@@ -40,7 +40,7 @@ declare module '@deepseek-ai/cordis' {
  * @param installationId Stable local Host id.
  * @returns The directory port and the synchronous status listener that invalidates leases.
  */
-export function borrow(kernel: Pick<Kernel, 'connect'>, installationId: string) {
+export function borrow(kernel: Pick<Kernel, 'connect' | 'process'>, installationId: string) {
   const health = new Status<Health>({ state: 'starting' })
   let generation = 0
   let online: { lost: AbortController; connectedAt: number } | undefined
@@ -62,9 +62,10 @@ export function borrow(kernel: Pick<Kernel, 'connect'>, installationId: string) 
       if (status.reason === 'stopped') health.close()
     }
   }
-  const port: Runtime<KernelConnection['client']> = {
+  const port: Runtime<KernelConnection['client']> & Pick<Kernel, 'process'> = {
     installationId,
     get health() { return health.value },
+    get process() { return kernel.process },
     observe: (signal: AbortSignal) => health.observe(signal),
     async acquire(signal: AbortSignal) {
       signal.throwIfAborted()

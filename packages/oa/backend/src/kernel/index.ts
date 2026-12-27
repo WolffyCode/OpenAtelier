@@ -8,6 +8,7 @@ import type { StartKernel } from './contract.ts'
 import { Instance } from './instance.ts'
 import { ownDeployment, serverResources } from './resources.ts'
 import { Runtime } from './runtime.ts'
+import { ChannelFiles } from './storage.ts'
 
 const timeoutMs = 15_000
 
@@ -34,12 +35,13 @@ export interface Config {
  * @param config Local Host identity, login environment and application shutdown owner.
  * @returns The shared kernel while its first connection is opening.
  */
-export const startKernel: StartKernel<Config> = (ctx, config) => {
+export const startKernel = ((ctx, config) => {
   const { installationId, environment = process.env, desktop } = config
-  const kernel = new Runtime(() => {
+  const root = environment.OA_DATA_ROOT ?? ''
+  const kernel = new Runtime(ChannelFiles.homeAt(root), () => {
     const server = serverResources(ownDeployment())
     return new Instance({
-      root: environment.OA_DATA_ROOT ?? '', channel: environment.OA_CHANNEL ?? '', installationId,
+      root, channel: environment.OA_CHANNEL ?? '', installationId,
       environment, command: process.execPath, executable: process.versions.electron ? 'electron' : 'node',
       timeoutMs, server, control,
       client: channel => createHostClient(channel, {
@@ -88,4 +90,4 @@ export const startKernel: StartKernel<Config> = (ctx, config) => {
     }
   })
   return kernel
-}
+}) satisfies StartKernel<Config>

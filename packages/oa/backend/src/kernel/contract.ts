@@ -23,6 +23,8 @@ export type KernelProcess = Omit<DaemonInstance, 'listen' | 'ownerEndpoint'>
 export interface Kernel {
   /** The latest status, as `observe` tells it. */
   readonly status: KernelStatus
+  /** The current supervisor without either address. Available only while online. */
+  readonly process: KernelProcess | undefined
   /**
    * @param signal - ends it.
    * @returns the status now, and then every change of it.

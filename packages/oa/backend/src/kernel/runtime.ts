@@ -4,7 +4,7 @@ import { createConnection } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { isSameDaemonInstance, type DaemonInstance } from '@getpaseo/server/daemon-control'
 import type { KernelStatus } from '@openatelier/backend-contract'
-import type { Kernel, KernelConnection } from './contract.ts'
+import type { Kernel, KernelConnection, KernelProcess } from './contract.ts'
 import { logTail } from './diagnostics.ts'
 import { type Instance, LaunchFailure } from './instance.ts'
 import { Status } from './status.ts'
@@ -28,6 +28,11 @@ interface Active {
   unsubscribe?: () => void
 }
 
+function processRecord(lock: DaemonInstance): KernelProcess {
+  const { listen: _listen, ownerEndpoint: _ownerEndpoint, ...record } = lock
+  return record
+}
+
 /** Per-plugin state; the detached supervisor is not a Cordis resource. */
 export class Runtime implements Kernel {
   private readonly states = new Status<KernelStatus>({ state: 'starting' })
@@ -41,11 +46,19 @@ export class Runtime implements Kernel {
   private notify?: (status: KernelStatus) => void
   frozen = false
 
-  constructor(create: () => Service) {
+  readonly home: string
+
+  constructor(home: string, create: () => Service) {
+    this.home = home
     this.create = create
   }
 
   get status() { return this.states.value }
+
+  get process(): KernelProcess | undefined {
+    if (this.status.state !== 'online' || !this.active) return undefined
+    return processRecord(this.active.lock)
+  }
 
   observe(signal: AbortSignal) { return this.states.observe(signal) }
 
@@ -80,15 +93,14 @@ export class Runtime implements Kernel {
     if (ended.aborted || !lock || !service) throw new Offline()
     const live = await service.running()
     if (!live?.ownerEndpoint || !isSameDaemonInstance(lock, live) || live.serverId !== lock.serverId) throw new Offline()
-    const { listen, ownerEndpoint, ...process } = live
-    if (!listen) throw new Offline()
+    if (!live.listen) throw new Offline()
     const opening = AbortSignal.any([signal, ended])
     opening.throwIfAborted()
-    const channel = createConnection(service.storage.ownerChannel(ownerEndpoint))
+    const channel = createConnection(service.storage.ownerChannel(live.ownerEndpoint))
     try {
       await once(channel, 'connect', { signal: opening })
       opening.throwIfAborted()
-      return { channel, process }
+      return { channel, process: processRecord(live) }
     } catch (error) {
       channel.destroy()
       throw error

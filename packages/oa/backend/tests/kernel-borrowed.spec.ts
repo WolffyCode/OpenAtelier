@@ -17,13 +17,13 @@ function fixture(context: TestContext) {
   const close = vi.spyOn(client, 'close')
   context.onTestFinished(() => client.close())
   const connect = vi.fn(async () => ({ client, ended: signal }))
-  const { port, changed } = borrow({ connect }, installationId)
+  const { port, changed } = borrow({ connect, process: undefined }, installationId)
   return { port, changed, close, connect }
 }
 
 test('all old leases are lost before disconnect is announced; the same client gets a new generation', async (context) => {
   const { port, changed, close } = fixture(context)
-  assert.deepEqual(Object.keys(port).sort(), ['acquire', 'health', 'installationId', 'observe'])
+  assert.deepEqual(Object.keys(port).sort(), ['acquire', 'health', 'installationId', 'observe', 'process'])
   const states = port.observe(signal)[Symbol.asyncIterator]()
   assert.deepEqual((await states.next()).value, { state: 'starting' })
   const first = port.acquire(signal)

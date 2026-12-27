@@ -75,6 +75,13 @@ export class ChannelFiles {
   readonly record: string
   private readonly installation: Installation
 
+  /** @param root Application data directory.
+   * @returns The daemon's directory, also known before startup.
+   */
+  static homeAt(root: string): string {
+    return join(root, 'paseo')
+  }
+
   constructor(installation: Installation) {
     const { root, channel, installationId } = installation
     if (!isAbsolute(root) || realpathSync(root) !== root || !channel || !installationId.trim()) {
@@ -87,7 +94,7 @@ export class ChannelFiles {
     }
     this.installation = installation
     this.record = join(root, 'paseo-owner.json')
-    this.home = join(root, 'paseo')
+    this.home = ChannelFiles.homeAt(root)
     this.listen = join(this.home, 'daemon.sock')
     // Node silently truncates an oversized Unix socket name on macOS.
     if (Buffer.byteLength(this.listen) > maxSocketBytes) throw new IdentityConflict('Private socket path is too long')
