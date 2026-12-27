@@ -1,49 +1,22 @@
 /** Late turn facts folded by the conversation assembler, which is what the window reads the clock of a turn from. */
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { SessionEventLikeEntry } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { ChatSnapshot } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { turnClock } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/message-chrome.ts'
-import { chatViewDefinition } from '@deepseek-ai/dsh-client-ui-chat/src/client/conversation-nodes/chat-snapshot-builder.ts'
-import { ConversationNodeAssembler } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { ConversationItem, ItemId, MessageId, Page, Row, TurnId } from '@openatelier/agent-contracts/public'
+import type { Page, Row, TurnId } from '@openatelier/agent-contracts/public'
 import { expect, it } from 'vitest'
-import { RowTranscript, type TranscriptChange } from '../src/client/transcript/transcript.ts'
 import { CLOCK_EVENT, turnClockDefinition } from '../src/client/transcript/turn-clock.ts'
-import { transcriptContext } from './support/transcript-context.client.ts'
+import { asked, foldedTranscript, replied, row } from './support/folded-transcript.client.ts'
 
-let order = 0
-function row(id: string, item: ConversationItem, turn: string, times: Pick<Row, 'startedAt' | 'endedAt'> = {}): Row {
-  order += 1
-  return { id: brandString<ItemId>(id), turn: brandString<TurnId>(turn), order, item, ...times }
-}
-const asked = (turn: string, startedAt: number) => row(`${turn}-asked`, { kind: 'update', update: {
-  sessionUpdate: 'user_message_chunk', messageId: brandString<MessageId>(`${turn}-asked`), content: { type: 'text', text: 'go' },
-} }, turn, { startedAt })
-const replied = (turn: string, startedAt: number) => row(`${turn}-replied`, { kind: 'update', update: {
-  sessionUpdate: 'agent_message_chunk', messageId: brandString<MessageId>(`${turn}-replied`), content: { type: 'text', text: 'ok' },
-} }, turn, { startedAt })
 const failed = (turn: string, endedAt: number) => row(`${turn}-failed`, { kind: 'error', code: 'turn-failed', message: 'Lost' }, turn, { endedAt })
 const ended = (turn: string, reason: 'end_turn' | 'cancelled', times: Pick<Row, 'startedAt' | 'endedAt'>) =>
   row(`${turn}-ended`, { kind: 'turn-end', reason }, turn, times)
 
-/** A conversation as its window opens it; what comes later goes through the same dispatch. */
-function opened(rows: Row[], turn: Page['state']['turn'] = null) {
-  const transcript = new RowTranscript(transcriptContext, { seq: 0, turn: 1 })
-  const assembler = new ConversationNodeAssembler(
-    { entries: () => [turnClockDefinition], fallbackEntry: () => undefined }, { entries: () => [chatViewDefinition] },
-  )
-  const { events } = transcript.open({ state: { turn }, rows })
-  assembler.replaceWindow(events.map(event => ({ type: 'event', event }) as SessionEventLikeEntry), false)
-  assembler.activateTarget('chat')
-  const take = (change: TranscriptChange) => {
-    for (const frame of change ?? []) if (frame.type === 'event') assembler.append(frame as SessionEventLikeEntry)
-  }
+function opened(rows: Row[], turn?: Page['state']['turn']) {
+  const folded = foldedTranscript([turnClockDefinition], rows, turn)
   const clockOf = (number: number) => {
-    assembler.flush()
-    const location = (assembler.snapshot('chat') as ChatSnapshot).timeline.turns.get(number)
+    const location = folded.chat().timeline.turns.get(number)
     return location && turnClock(location)
   }
-  return { events, transcript, take, clockOf }
+  return { ...folded, clockOf }
 }
 
 it('opens the history of a turn that failed, whose end is reported after the failure closed it', () => {

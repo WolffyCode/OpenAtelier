@@ -84,7 +84,11 @@ export const noticeDefinition: ConversationNodeDefinition<AgentNotice & { readon
     return { ...notice, seq: notice.isPlacedHere === true ? event.seq : context.state.seq }
   },
   buildViewNode: (context) => {
-    if (context.state === undefined || context.state.isGone === true) return null
+    if (context.state === undefined || context.state.isGone === true) {
+      // The conversation lets nothing it drew be taken away, only hidden.
+      const drawn = context.current.get('chat')
+      return drawn == null ? null : { ...drawn, visibility: 'hidden' }
+    }
     const { seq, ...data } = context.state
     return {
       key: context.key, id: context.id, kind: 'agent-notice', target: 'chat', anchorSeq: seq,
