@@ -98,6 +98,8 @@ async function start(): Promise<void> {
   for (const [token, modes] of Object.entries(OPENATELIER_THEME_TOKENS)) document.body.style.setProperty(token, modes.dark)
   // The isolated page has no design-platform stylesheet. Both palettes map on-color to white.
   document.body.style.setProperty('--dsw-alias-label-on-color', 'white')
+  document.body.style.setProperty('--oa-shell-font-size', '13px')
+  document.body.style.setProperty('--oa-shell-font-delta', '0px')
   document.body.style.fontFamily = 'var(--dsh-font-family-text-default)'
   writeCanvasTone(document.body, DEFAULT_PROJECT_COLOR)
   const links = new Map<HostId, ValueSource<HostLinkStatus>>([

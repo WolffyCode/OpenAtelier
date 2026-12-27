@@ -126,7 +126,9 @@ it('writes the path of what is dragged to a terminal at its prompt, and nothing 
   await page.keyboard.type('ls ')
   await dragOver(page, row('data.csv'), terminal)
   await page.mouse.up()
-  await expect.poll(() => terminal.locator('.xterm').innerText(), { timeout: ANSWER_TIMEOUT }).toMatch(/ls '[^']*data\.csv'/u)
+  // The terminal wraps long absolute paths at the right margin; those line breaks are not shell input.
+  const command = async () => (await terminal.locator('.xterm').innerText()).replaceAll('\n', '')
+  await expect.poll(command, { timeout: ANSWER_TIMEOUT }).toContain(`ls '${join(project, 'data.csv')}'`)
   await shoot(page, '53-敲半行再拖')
   // A program that reads the keys gets none of it.
   await page.keyboard.press('Control+KeyU')

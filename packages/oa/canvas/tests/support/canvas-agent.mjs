@@ -72,9 +72,11 @@ const scenarios = {
     talk.startChild('tree-child', 'Return the child receipt.')
     return talk.line
   },
-  /** Three new files of different kinds. */
-  files: (talk, id) => {
-    const files = { 'src/App.tsx': 'export const App = () => null\n', 'package.json': '{ "name": "demo" }\n', 'readme.md': '# Demo\n' }
+  /** A single Markdown file, or a list of three different file types. */
+  files: (talk, id, text) => {
+    const files = text === 'scenario-files single'
+      ? { 'docs/readme.md': '# Documentation\n' }
+      : { 'src/App.tsx': 'export const App = () => null\n', 'package.json': '{ "name": "demo" }\n', 'readme.md': '# Demo\n' }
     for (const [index, [file, after]] of Object.entries(files).entries()) {
       const path = join(talk.cwd, file)
       mkdirSync(dirname(path), { recursive: true })

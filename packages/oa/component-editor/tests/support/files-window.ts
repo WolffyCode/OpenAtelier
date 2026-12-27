@@ -28,7 +28,7 @@ window.__ModuleLoader__.load({id:'${PROBE_PLUGIN}',factory:require=>({
         file:(id)=>ctx.editor.getSnapshot(id)??null,
         openTreeSettings:()=>{
           const id='fixture/files'
-          ctx.settingsPanel.registerPage({id,group:'components',icon:'g-note',label:()=>id})
+          ctx.settingsPanel.registerPage({id,group:'components',look:{plugin:'@openatelier/component-files'},label:()=>id})
           ctx.slots.register({name:'oa.settings.page',key:id},({renderFactorySlot,close})=>renderFactorySlot('settings.section.view',{id:'openatelier.files',close}))
           ctx.settingsPanel.open(id)
         },

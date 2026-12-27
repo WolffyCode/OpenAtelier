@@ -210,7 +210,8 @@ export class TerminalTabs {
       if (session.isAwaitingTab) continue
       const isOnAnotherCanvas = session.canvasId !== undefined && session.canvasId !== canvasId && !trashed.has(session.canvasId)
       if (isOnAnotherCanvas) continue
-      void this.endTerminal(session)
+      if (tab !== undefined && session.ending !== undefined) continue
+      void this.endTerminal(session, tab !== undefined)
     }
     this.sessions.hold()
   }
@@ -336,12 +337,13 @@ export class TerminalTabs {
   }
 
   /**
-   * End a terminal whose tab is gone, and take its process out of this window's holds.
+   * End a terminal and take its process out of this window's holds.
    * @param session - the terminal.
+   * @param keepTab - whether its card still owns the tab.
    * @returns the ending; it never rejects, and a process the Host could not end is reported, not hidden.
    */
-  private async endTerminal(session: TerminalSession): Promise<void> {
-    const outcome = await this.sessions.end(session)
+  private async endTerminal(session: TerminalSession, keepTab = false): Promise<void> {
+    const outcome = await this.sessions.end(session, keepTab)
     this.sessions.hold()
     if (outcome === 'failed') {
       console.warn('terminal: the Host could not end a process; its request stays for a retry', session.id)
@@ -382,8 +384,8 @@ export class TerminalTabs {
       if (component.kind !== TERMINAL_KIND) continue
       const parsed = terminalStateSchema.safeParse(component.state)
       if (!parsed.success) continue
-      // A tab that appeared is known from now on: read back from the records, or opened in another window.
-      this.sessions.adopt(parsed.data.place, parsed.data.terminalId)
+      // A saved, closed card does not attach to a terminal on startup.
+      if (component.status === 'open') this.sessionOf(parsed.data)
       shown.set(parsed.data.terminalId, component)
     }
     return shown

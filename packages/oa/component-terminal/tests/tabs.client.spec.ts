@@ -355,6 +355,55 @@ describe('TerminalTabs.watch', () => {
     release()
   })
 
+  it.each(['before', 'after'])('keeps the closed model when the card reopens %s the Host answers', async (when) => {
+    const { models, sessions, canvas, tabs } = rig()
+    const opened = await openTerminal(tabs)
+    const view = runTerminal(models, opened.id)
+    const release = tabs.watch()
+    const open = canvas.components.getSnapshot()
+    const end = vi.spyOn(sessions, 'end')
+    const answer = Promise.withResolvers<undefined>()
+    const close = models.close.bind(models)
+    vi.spyOn(models, 'close').mockImplementation(async (...args) => {
+      await answer.promise
+      view.state.set({ ...runningState(opened.id), phase: 'closed', writable: false })
+      return close(...args)
+    })
+    canvas.closeCard(opened.cardId)
+    const state = { place: home, terminalId: opened.id }
+    if (when === 'before') {
+      canvas.components.set(open)
+      expect(tabs.sessionOf(state).view).toBe(view)
+    }
+    answer.resolve(undefined)
+    await expect(end.mock.results[0]?.value).resolves.toBe('ended')
+    expect(sessions.snapshotOf(opened.id)).toBeUndefined()
+    if (when === 'after') canvas.components.set(open)
+    expect(tabs.sessionOf(state).view.state.getSnapshot().phase).toBe('closed')
+    expect(tabs.titleOf(opened.id).getSnapshot()).toBe('terminal-0')
+    expect(models.found).toEqual([])
+    expect(models.held()).toEqual([])
+    canvas.removeTab(opened.componentId)
+    await expect(end.mock.results.at(-1)?.value).resolves.toBe('ended')
+    expect(sessions.get(opened.id)).toBeUndefined()
+    expect(models.ended).toEqual([{ place: home, id: opened.id }])
+    release()
+  })
+
+  it('leaves a card saved closed alone until it reopens in a fresh window', () => {
+    const { models, canvas, tabs } = rig()
+    const card = canvas.addCard({ terminalId: readBackId, place: project })
+    const open = canvas.components.getSnapshot()
+    canvas.closeCard(card)
+    const release = tabs.watch()
+    expect(models.found).toEqual([])
+    expect(models.ended).toEqual([])
+    canvas.components.set(open)
+    expect(models.found).toEqual([{ place: project, id: readBackId }])
+    expect(models.started).toEqual([])
+    release()
+  })
+
   it('knows a terminal whose tab was opened in another window, and holds its process', () => {
     const { models, canvas, tabs } = rig()
     canvas.addCard({ terminalId: readBackId, place: project })
