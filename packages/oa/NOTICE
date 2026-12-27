@@ -29,6 +29,9 @@ interface needs, with the labels they read.
 The branch picker and checkout requests in chat-agent-sessions/src/client/workspaces/base.ts adapt
 buildBranchPickerItems, branchNameFromRef and pickerItemToCheckoutRequest from Paseo v0.22.4 (c0accf57),
 packages/app/src/screens/new-workspace-picker-item.ts, with local data types and forge-neutral requests.
+The macOS shell profile selection and PATH entries in apps/desktop/src/oa-command.ts are adapted from
+Paseo v0.22.4 (c0accf57), packages/desktop/src/integrations/cli-install/shell-rc.ts, with a login shell probe
+and checks on the destination file.
 
 IntelliJ Platform (Apache-2.0)
 ------------------------------
