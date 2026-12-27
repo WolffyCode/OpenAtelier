@@ -38,6 +38,7 @@ import { switchDictionaries, SWITCHES_NS } from './switches/locales.ts'
 import { switchWords } from './switches/words.ts'
 import { dictionaries, NS, type AgentSessionsKey } from './locales.ts'
 import { NoticeRow, OpenParent } from './notice/NoticeRow.tsx'
+import { turnClockDefinition } from './transcript/turn-clock.ts'
 import { noticeDefinition } from './notice/notice.ts'
 import { AgentRequests, type Asker } from './requests.ts'
 import { Continuations, takerOf } from './directory/origins.ts'
@@ -97,6 +98,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   ctx.effect(() => ctx.locale.register(SWITCHES_NS, switchDictionaries), 'agent-sessions: switch dictionaries')
   ctx.effect(() => ctx.locale.register(PILLS_NS, pillDictionaries), 'agent-sessions: pill dictionaries')
   ctx.uiConversation.events.register(noticeDefinition)
+  ctx.uiConversation.events.register(turnClockDefinition)
   let showSession: ShowSession | undefined
   const show: ShowSession = async (session) => { await showSession?.(session) }
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({

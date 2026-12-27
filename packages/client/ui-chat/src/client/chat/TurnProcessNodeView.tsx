@@ -2,7 +2,7 @@ import { memo } from 'react'
 import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ChatNodeViewProps } from '../contract/slots.ts'
 import { turnProcessAlwaysOpen } from '../contract/turn-process.ts'
-import { formatRunDuration, turnClock } from './message-chrome.ts'
+import { formatRunDuration, useTurnClock } from './message-chrome.ts'
 import a11yCss from './accessibility.module.css'
 import css from './TurnProcessNodeView.module.css'
 
@@ -15,13 +15,14 @@ export const TurnProcessNodeView = memo(function TurnProcessNodeView({
   const turn = node.location.kind === 'turn' || node.location.kind === 'step'
     ? node.location.turn
     : undefined
+  const clock = useTurnClock(turn)
   if (turn?.status !== 'closed') return null
   const canCollapse = turnProcess.foldable && turnProcess.hasContent && !turnProcessAlwaysOpen(node)
   const reason = turn.end?.data.reason.kind
   // A failed turn stays open. Its turn-error row already announces the failure and explains it.
   if (reason === 'error') return null
-  const stopped = reason === 'aborted' || reason === 'interrupted'
-  const elapsedMs = turnClock(turn).duration
+  const stopped = clock?.stoppedByUser === true || reason === 'aborted' || reason === 'interrupted'
+  const elapsedMs = clock?.duration
   const duration = elapsedMs === undefined || stopped ? undefined
     : formatRunDuration(elapsedMs, t)
   const announcement = stopped ? t('message.stopped') : t('message.turnProcess.worked')

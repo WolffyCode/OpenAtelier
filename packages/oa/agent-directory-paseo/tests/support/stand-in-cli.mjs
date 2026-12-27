@@ -126,6 +126,19 @@ function claude() {
     const { parts, isSlow, failure, leaves = 0 } = isSignedOut ? { parts: [], failure: 'Not logged in · Please run /login' } : answerTo(text)
     if (isSignedOut) await delay(refusalMs)
     stop = new AbortController()
+    if (text.trim().startsWith('ASK')) {
+      const id = `call_${randomUUID()}`
+      const options = [{ label: 'Red', description: 'First' }, { label: 'Blue', description: 'Second' }]
+      const input = { questions: [{ question: 'Pick a color', header: 'Color', multiSelect: false, options }] }
+      const content = [{ type: 'tool_use', id, name: 'AskUserQuestion', input }]
+      const usage = { input_tokens: 1, output_tokens: 1 }
+      send({ type: 'assistant', uuid: randomUUID(), session_id: session, parent_tool_use_id: null,
+        message: { id: `msg_${randomUUID()}`, type: 'message', role: 'assistant', model, stop_reason: 'tool_use', content, usage } })
+      await Promise.race([
+        ask({ subtype: 'can_use_tool', tool_name: 'AskUserQuestion', tool_use_id: id, input, permission_suggestions: [] }),
+        new Promise(resolve => stop.signal.addEventListener('abort', resolve, { once: true })),
+      ])
+    }
     const usage = { input_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 5 }
     const said = []
     const id = `msg_${randomUUID()}`

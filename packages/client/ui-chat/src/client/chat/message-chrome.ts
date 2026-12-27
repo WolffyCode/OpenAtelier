@@ -1,5 +1,6 @@
 // Shared time-label helpers for user/assistant IconActions rows.
 
+import { useTurnDataValue } from './use-turn-data.ts'
 import type { TurnLocation } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 
@@ -100,21 +101,38 @@ export function formatMessageClock(time: number, t: ClockTranslate, now: number 
   return `${md} ${clock}`
 }
 
+/** Clock facts resolved from the source's latest report for this Turn. */
+export interface TurnClock {
+  readonly startedAt: number | undefined
+  readonly endedAt: number | undefined
+  readonly duration: number | undefined
+  readonly stoppedByUser: boolean
+}
+
 /**
  * Resolve the clock from reported lifecycle events.
  * @param turn - Turn whose source may know only some of its actual boundaries.
- * @returns known start, end and display duration. Projected journals may log events at other times.
+ * @returns known start, end and display duration, independent of journal placement.
  */
-export function turnClock(turn: TurnLocation): {
-  startedAt: number | undefined
-  endedAt: number | undefined
-  duration: number | undefined
-} {
+export function turnClock(turn: TurnLocation): TurnClock {
   const { start, end } = turn
   const timing = end?.data.timing ?? start?.data.timing
-  const startedAt = timing === undefined ? start?.time : timing.startedAt
-  const endedAt = timing === undefined ? end?.time : timing.endedAt
+  const report = turn.data.get('turn-clock')
+  const startedAt = report?.startedAt ?? (timing === undefined ? start?.time : timing.startedAt)
+  const endedAt = report?.endedAt ?? (timing === undefined ? end?.time : timing.endedAt)
   const duration = startedAt !== undefined && endedAt !== undefined && endedAt >= startedAt
     ? Math.max(1000, endedAt - startedAt) : undefined
-  return { startedAt, endedAt, duration }
+  const reason = end?.data.reason
+  const stoppedByUser = report?.stoppedByUser ?? (reason?.kind === 'aborted' && reason.reason.kind === 'user')
+  return { startedAt, endedAt, duration, stoppedByUser }
+}
+
+/**
+ * Subscribe the running status, header and footer to the same Turn-local report.
+ * @param turn - Turn displayed by this seat, when present.
+ * @returns the current clock, including boundaries learned after settlement.
+ */
+export function useTurnClock(turn: TurnLocation | undefined): TurnClock | undefined {
+  useTurnDataValue(turn?.data, 'turn-clock')
+  return turn && turnClock(turn)
 }

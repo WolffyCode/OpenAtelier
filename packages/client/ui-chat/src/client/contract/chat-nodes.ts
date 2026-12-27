@@ -5,6 +5,13 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ChatGroupTree } from './group-tree.ts'
 
+declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
+  interface ConversationTurnDataMap {
+    /** Reported lifecycle facts received after a projected Turn opened or closed. */
+    'turn-clock': { readonly startedAt?: number; readonly endedAt?: number; readonly stoppedByUser?: boolean }
+  }
+}
+
 /** Final Chat render unit produced by a Chat business Definition. */
 export interface ChatConversationViewNode extends ConversationViewNode {
   readonly target: 'chat'

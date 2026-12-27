@@ -101,6 +101,29 @@ async function agentDraft(agent: object = {}) {
   return { ...window, card, say, settled }
 }
 
+it('keeps the running clock through steering and a Host restart', async () => {
+  const store = join(mkdtempSync(join(tmpdir(), 'agent-window-')), 'conversation.json')
+  const { page, card, say, restart } = await agentDraft({ store })
+  const seconds = async () => Number(/Working for (\d+)s/u.exec(await card.locator('[data-chat-running]').innerText())?.[1])
+  await say('hold on')
+  await card.getByText('Still working on it').waitFor()
+  await expect.poll(seconds, { timeout: 5000 }).toBeGreaterThanOrEqual(2)
+  const before = await seconds()
+  await say('one more thing')
+  await card.getByText('Taken along: one more thing.').waitFor()
+  expect(await seconds()).toBeGreaterThanOrEqual(before)
+  await expect.poll(seconds, { timeout: 5000 }).toBeGreaterThan(before)
+  const steered = await seconds()
+  await restart()
+  await card.getByText('Still working on it').waitFor()
+  await expect.poll(seconds, { timeout: 5000 }).toBeGreaterThan(steered)
+  const reopened = await seconds()
+  await expect.poll(seconds, { timeout: 5000 }).toBeGreaterThan(reopened)
+  await card.locator(editor).click()
+  await page.keyboard.press('Escape')
+  await card.getByText(/You stopped it after \d+s/u).waitFor()
+}, 90_000)
+
 it('keeps measured stop and /compact durations after restarting the Host', async () => {
   const store = join(mkdtempSync(join(tmpdir(), 'agent-window-')), 'conversation.json')
   const { page, card, say, settled, restart } = await agentDraft({ store })

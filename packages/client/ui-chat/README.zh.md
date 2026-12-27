@@ -107,7 +107,7 @@ Chat 在 `MarkdownDelegateProvider.getTriggerProps` 接入处适配 Markdown 目
 <a id="completed-turn-footer"></a>
 ## 已完成轮次的页脚
 
-复制按顺序收集本轮每条原回复的正文，以空行分隔，保留 Markdown，略去思考。过程标题显示耗时，页脚显示结束时间。
+复制按顺序收集本轮每条原回复的正文，以空行分隔，保留 Markdown，略去思考。实时计时、过程标题和页脚通过 `turn-clock` 接收后到的轮次起止时间和取消标记。过程标题显示耗时，页脚显示结束时间。
 
 产物扩展可通过 `ChatNodeStore.turnDataSource` 订阅一个 Turn 中指定类型的节点数据。来源包含隐藏节点，并按锚点顺序提供其业务数据。成员关系增量更新；只有被订阅的集合才生成有序数组，其他 Turn 或类型的更新不通知该集合。
 

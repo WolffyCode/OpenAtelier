@@ -39,7 +39,7 @@ The modes of every agent go by the same four names, with a line on how that agen
 
 The first message starts the agent, which takes seconds. The draft shows it at once, with the running status, and its composer is empty meanwhile (`AgentDrafts.start`, by `SubmissionHandle.show`). The new conversation is sent the message before it takes the draft's place in the tab, so the message is there throughout. When the agent does not start, the message leaves the conversation, the composer has the text and attachments again, and says what went wrong until the user closes it.
 
-Only observed turn boundaries drive elapsed time and the footer clock. The chat preferences let the reader start new reasoning blocks expanded. Each block keeps its own manual choice as it streams.
+The clock starts with the prompt and follows reported turn boundaries, including late reports after the turn closes. Missing boundaries use the first and last content timestamps. Journal receipt time never supplies a boundary. The chat preferences let the reader start new reasoning blocks expanded. Each block keeps its own manual choice as it streams.
 
 `RowTranscript` (`transcript/transcript.ts`) reads rows as DSH Session events. DSH appends to a log while a row can change in place, so a change that further events cannot tell opens the window again, numbered on from the one it replaces. A window with rows starts at a high number, which leaves room below it for the turns loaded later.
 

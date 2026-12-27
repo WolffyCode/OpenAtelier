@@ -6,7 +6,7 @@ import type { ChatFlowSlotProps } from '../contract/slots.ts'
 import { ChatNodeSeat } from './ChatNodeSeat.tsx'
 import { ChatGroupSeat } from './ChatGroupSeat.tsx'
 import { PendingSteeringBubble, PendingSubmissionBubble } from './MessageItem.tsx'
-import { turnClock } from './message-chrome.ts'
+import { useTurnClock } from './message-chrome.ts'
 import { chatRenderKey } from './render-entry.ts'
 import { RunningStatus, WaitingStatus } from './RunningStatus.tsx'
 
@@ -42,15 +42,13 @@ export const ChatFlow = memo(function ChatFlow({
   const isWaiting = running && waitingFor !== undefined
   const disconnected = useConnectionState(state => state === 'disconnected' || state === 'connecting')
   const latestTurnAnchor = useChat(snapshot => snapshot.navigation.items().at(-1)?.anchorKey)
-  const runningStartTime = useChatNode(latestTurnAnchor ?? '', (node) => {
+  const activeTurn = useChatNode(latestTurnAnchor ?? '', (node) => {
     const location = node?.location
     if (location?.kind !== 'turn' && location?.kind !== 'step') return undefined
-    return location.turn.status === 'open' ? turnClock(location.turn).startedAt : undefined
+    return location.turn.status === 'open' ? location.turn : undefined
   })
-  const latestTurnOpen = useChatNode(latestTurnAnchor ?? '', (node) => {
-    const location = node?.location
-    return (location?.kind === 'turn' || location?.kind === 'step') && location.turn.status === 'open'
-  })
+  const latestTurnOpen = activeTurn !== undefined
+  const runningStartTime = useTurnClock(activeTurn)?.startedAt
   const seatProps = {
     nodeStore, useChatNode, useChatNodeBottom, useChatNodeProcess, usePresentation,
     useStore, actions, renderSlot, t, useGroupAction, deferCollapse,
