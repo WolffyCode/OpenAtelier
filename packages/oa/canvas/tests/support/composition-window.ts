@@ -20,8 +20,19 @@ export const NOTE_SCENE = 'fixture/note'
 /** A scene the probe's code viewer opens and no component shows. */
 export const ORPHAN_SCENE = 'fixture/orphan'
 
-/** One more plugin row the window's Host loads; one without a name changes the config of a row the product has. */
-interface PluginRow { readonly id: string; readonly name?: string; readonly config?: object }
+/** One more plugin row the window's Host loads; one without a name changes a row the product has. */
+interface PluginRow { readonly id: string; readonly name?: string; readonly config?: object; readonly disabled?: true }
+
+/**
+ * For a window whose agent is played: the stand-in for the backend service, Claude as the only agent, and the product's
+ * rows off that would start a paseo service. The plugin that plays the agent comes after these.
+ */
+export const playedPaseo: readonly PluginRow[] = [
+  ...['backend', 'paseo-runtime', 'agent-directory-paseo', 'agent-claude', 'agent-codex']
+    .map(part => ({ id: 'oa-' + part, disabled: true } as const)),
+  { id: 'oa-agent-directory', config: { agents: [{ id: 'claude-code', label: 'Claude', icon: 'claude' }] } },
+  { id: 'fixture-backend', name: join(import.meta.dirname, '../../../backend/tests/support/stand-in.ts') },
+]
 
 /**
  * Who answers in the window: `fixed` and `script` are the stand-in for Claude (canvas-agent.mjs), which answers with
@@ -29,11 +40,9 @@ interface PluginRow { readonly id: string; readonly name?: string; readonly conf
  */
 export type WindowAgent = 'fixed' | 'script' | 'own'
 
-/** The directory with the stand-in as its only agent, and the stand-in. */
 function standIn(line: string): PluginRow[] {
   return [
-    { id: 'oa-agent-directory', config: { agents: [{ id: 'fixture-agent', label: 'Claude', icon: 'claude' }] } },
-    { id: 'canvas-agent', name: join(import.meta.dirname, 'canvas-agent.mjs'), config: { line } },
+    ...playedPaseo, { id: 'canvas-agent', name: join(import.meta.dirname, 'canvas-agent.mjs'), config: { line } },
   ]
 }
 

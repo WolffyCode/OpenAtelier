@@ -7,13 +7,9 @@ import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
-  addSecondCard, cards, chooseFolder, editor, newChat, NO_PROJECT_FOLDER, openCanvas, pickHeld, promptsOf, reply, sessionShown,
+  addSecondCard, cards, chooseFolder, editor, newChat, NO_PROJECT_FOLDER, openCanvas, pickHeld, playedPaseo, promptsOf, reply, sessionShown,
 } from '../../canvas/tests/support/composition-window.ts'
 
-/** The product's directory listing the scripted agent in place of the installed ones. */
-const directory = { id: 'oa-agent-directory', config: { agents: [
-  { id: 'fixture-agent', label: 'Fixture' },
-] } }
 const scriptedAgent = join(import.meta.dirname, '../../chat-agent-sessions/tests/support/scripted-agent.mjs')
 /** How long a setting the Host says it took is waited for. */
 const SETTING_MS = 15_000
@@ -34,12 +30,12 @@ async function send(page: Page, card: Locator, text: string) {
 
 /** A window with a new conversation left to the scripted agent. */
 async function agentDraft(agent: object = {}) {
-  const window = await openCanvas('own', 'dark', [directory, { id: 'fixture-scripted-agent', name: scriptedAgent, config: agent }])
+  const window = await openCanvas('own', 'dark', [...playedPaseo, { id: 'fixture-scripted-agent', name: scriptedAgent, config: agent }])
   const { page } = window
   await newChat(page)
   const card = page.locator(cards).last()
   await card.locator('[data-column=model]').click()
-  await card.getByRole('menuitemradio', { name: 'Fixture' }).click()
+  await card.getByRole('menuitemradio', { name: 'Claude' }).click()
   await card.getByRole('menuitemradio', { name: /Official/u }).click()
   await card.getByRole('menuitemradio', { name: 'Small' }).click()
   await page.keyboard.press('Escape')
@@ -47,14 +43,14 @@ async function agentDraft(agent: object = {}) {
 }
 
 it('lists the official account next to the others and remembers the explicit choice', async () => {
-  const { page } = await openCanvas('own', 'dark', [directory, {
+  const { page } = await openCanvas('own', 'dark', [...playedPaseo, {
     id: 'fixture-scripted-agent', name: scriptedAgent, config: { connected: true, tunable: true, models: 10 },
   }])
   await newChat(page)
   const card = page.locator(cards).last()
   const open = card.locator('[data-model-picker]')
   await open.click()
-  await card.getByRole('menuitemradio', { name: 'Fixture' }).click()
+  await card.getByRole('menuitemradio', { name: 'Claude' }).click()
   const official = card.getByRole('menuitemradio', { name: 'Official', exact: true })
   await official.click()
   expect(await card.getByRole('menu').locator('input').count()).toBe(0)
@@ -101,7 +97,7 @@ it('goes on asking and planning in the directory picked', async () => {
   await send(page, card, 'look around')
   await page.locator('p').filter({ hasText: reply }).waitFor()
   expect(prompts).toEqual([{ folder: 'Picked folder', text: 'look around' }])
-  for (const part of ['"modeId":"ask"', '"configId":"plan_mode","value":true']) expect(started[0]).toContain(part)
+  for (const part of ['"modeId":"default"', '"configId":"plan_mode","value":true']) expect(started[0]).toContain(part)
   expect(await modeOf(card)).toContain('Always ask')
 })
 
@@ -116,14 +112,14 @@ it('starts the agent chosen before, set as it was, in the directory picked', asy
   expect(await planning.isDisabled()).toBe(true)
   release()
   await expect.poll(isReplaced).toBe(true)
-  await card.getByRole('button', { name: /Model Fixture/u }).waitFor()
+  await card.getByRole('button', { name: /Model Claude/u }).waitFor()
   expect(await planning.count()).toBe(1)
   expect(started).toEqual([])
   await send(page, card, 'edit the note')
   await card.getByText('The note now says card.').waitFor()
   expect(started).toHaveLength(1)
   expect(started[0]).toMatch(/Picked folder/u)
-  for (const part of ['"agentId":"fixture-agent"', '"modelId":"small"', '"modeId":"edits"', '"configId":"plan_mode","value":true']) {
+  for (const part of ['"agentId":"claude-code"', '"modelId":"small"', '"modeId":"acceptEdits"', '"configId":"plan_mode","value":true']) {
     expect(started[0]).toContain(part)
   }
 })

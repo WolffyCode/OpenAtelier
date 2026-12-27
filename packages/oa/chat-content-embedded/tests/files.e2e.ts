@@ -5,9 +5,7 @@ import { expect, it } from 'vitest'
 import { addSecondCard, editor, newChat, openAnotherWindow, openCanvas } from '../../canvas/tests/support/composition-window.ts'
 
 it('selects a CSV in the chat card and sends it', { timeout: 120_000 }, async () => {
-  const { page, sandbox } = await openCanvas('script', 'dark', [{ id: 'oa-agent-directory', config: { agents: [
-    { id: 'fixture-agent', label: 'Claude', icon: 'claude' },
-  ] } }])
+  const { page, sandbox } = await openCanvas('script')
   const chat = await openAnotherWindow(page, { width: 1440, height: 900 }, { locale: 'zh-CN', deviceScaleFactor: 2 })
   await newChat(chat)
   const card = chat.locator('[data-oa-card]').first()
