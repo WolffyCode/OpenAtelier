@@ -22,12 +22,14 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用这个包
 
-现在还不能运行。程序和后端之间怎么说，声明在 [`backend-contract`](../backend-contract/README.zh.md) 的 `BackendAddress`、`OaCommand`、`OaCommandRoute`。
+在独立的命令行进程里调用一次 `runOa(argv, root)`，传入 `oa` 之后的参数和当前版本的数据目录。用返回值作退出码。官方命令行也可能直接退出进程。不带参数时显示帮助。未登记的命令和显式指定的 `--host`、`--home` 在本地拒绝。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`oa` 读数据目录里的 `run/backend.json` 找到后端，问它这条命令由谁执行，从不去找别的 Paseo。`@getpaseo/cli` 只在开发时锁定版本，用来核对帮助文字；打包好的软件自己带官方发布包。
+需要后端服务时，`oa` 读取 `run/backend.json`，最多等 15 秒连接本机套接字。它发送一行 [`OaCommand`](../backend-contract/README.zh.md) JSON，带上参数、工作目录和环境变量 `PASEO_AGENT_ID` 中的调用者编号（如果有）。发出后不重试。只有归属表中允许转发的命令才能用后端服务返回的私有目录执行。帮助和钩子在本地运行。
+
+锁定版本的官方命令行提供帮助并执行转发的命令。只在显示帮助时替换名称。如果等待结果时断线，先用 `oa logs <编号>` 查看记录，再决定要不要重发。没拿到新对话编号时用 `oa ls`。JSON 模式下，标准错误流里的工作区说明可能在最后一段错误对象之前。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -42,7 +44,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 程序还没有命令。
+- 桌面启动脚本、后端服务的套接字监听和窗口接入由客户端之外的代码负责。
 
 <a id="dev-note"></a>
 ### 开发备注
