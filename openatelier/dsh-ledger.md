@@ -2256,6 +2256,8 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1228-oa-install-D3 | `apps/desktop/oa-bin/oa` | 从终端链接定位软件，使用随包的主程序和命令行入口 |
+| 1228-oa-install-D3 | `apps/desktop/tests/oa-launcher.spec.ts` | 验证多层链接、含空格的路径、原样传参和入口缺失时的退出行为 |
 | 1228-oa-install-D2 | `apps/desktop/src/oa-command.ts` | 挪开后核对链接，辨认应用编号，回退不完整的配置追加，超时收掉登录终端的进程组 |
 | 1228-oa-install-D2 | `apps/desktop/tests/oa-command.spec.ts` | 验证链接调换、写入中止、其他应用占名和登录终端探测 |
 | 1228-oa-install-D1 | `apps/desktop/src/oa-command.ts` | 桌面主进程检查、安装、修复和移除本机 oa 链接，按登录终端的查找结果追加用户路径 |

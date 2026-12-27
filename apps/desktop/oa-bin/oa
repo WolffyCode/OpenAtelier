@@ -1,0 +1,43 @@
+#!/bin/sh
+# macOS launcher adapted from Paseo v0.22.4 desktop/bin/paseo. See packages/oa/NOTICE.
+set -eu
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+  en*) missing='OpenAtelier not found. Reinstall oa in Settings.' ;;
+  *) missing='找不到 OpenAtelier，在设置里重新装一次 oa' ;;
+esac
+fail() {
+  printf '%s\n' "$missing" >&2
+  exit 1
+}
+
+script=$0
+case "$script" in
+  /*) ;;
+  *) script="$(pwd)/$script" ;;
+esac
+while [ -L "$script" ]; do
+  next=$(/usr/bin/readlink "$script") || fail
+  case "$next" in
+    /*) script=$next ;;
+    *) script="${script%/*}/$next" ;;
+  esac
+done
+contents=$(CDPATH= cd -P "${script%/*}/../.." 2>/dev/null && pwd -P) || fail
+name=$(/usr/bin/plutil -extract CFBundleExecutable raw -o - "$contents/Info.plist" 2>/dev/null) || fail
+case "$name" in
+  ''|*/*) fail ;;
+esac
+executable="$contents/MacOS/$name"
+[ -f "$executable" ] && [ -x "$executable" ] || fail
+entry="$contents/Resources/app.asar/dsh/node_modules/@openatelier/oa-cli/lib/types/bin.js"
+
+# Only Electron can inspect an entry inside app.asar. Use the same process to run it.
+export ELECTRON_RUN_AS_NODE=1
+exec "$executable" -e '
+  const [missing] = process.argv.splice(1, 1)
+  if (!require("node:fs").statSync(process.argv[1], { throwIfNoEntry: false })?.isFile()) {
+    console.error(missing)
+    process.exit(1)
+  }
+  require("node:module").runMain()
+' "$missing" "$entry" "$@"
