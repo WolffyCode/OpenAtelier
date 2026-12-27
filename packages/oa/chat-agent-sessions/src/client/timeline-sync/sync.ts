@@ -27,8 +27,13 @@ function covers(entry: Entry, seq: number): boolean {
   return entry.sourceSeqRanges.some(range => range.startSeq <= seq && seq <= range.endSeq)
 }
 
-/** A projection can span a prompt without owning it, or include a tool update beyond this page's cursor. */
-function reconcile(held: Entry[], incoming: Entry[]): Entry[] {
+/**
+ * A projection can span a prompt without owning it, or include a tool update beyond this page's cursor.
+ * @param held - Existing projected history and live fragments in anchor order.
+ * @param incoming - Page of the same epoch, also in anchor order.
+ * @returns A single row for each covered source position, not counting gaps between its ranges.
+ */
+export function reconcile(held: Entry[], incoming: Entry[]): Entry[] {
   if (held.length === 0) return [...incoming]
   if (incoming.length === 0) return held
   const first = held[0]?.seqStart ?? Infinity
