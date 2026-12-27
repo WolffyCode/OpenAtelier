@@ -32,6 +32,8 @@ export function borrowKernel(runtime: Runtime<DaemonClient>, home: string): Omit
   }
   return {
     home,
+    // The runtime of the earlier design does not tell.
+    process: undefined,
     get status() {
       return statusOf(runtime.health)
     },
