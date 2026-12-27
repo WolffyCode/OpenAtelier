@@ -23,6 +23,8 @@ test('keeps the selected forge resource through delivery, a queued move, withdra
   const cwd = box.paths.work
   writeFileSync(join(box.paths.bin, 'gh'), gh, { mode: 0o755 })
   execFileSync('git', ['init', '-q'], { cwd })
+  // The daemon probes origin with Git independently of gh. Keep the forge URL for detection but forbid transport.
+  execFileSync('git', ['config', '--local', 'protocol.https.allow', 'never'], { cwd })
   execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/atelier/editor.git'], { cwd })
   let run = await box.start()
   const query = { agentId: claudeCodeId, hostId, cwd }
