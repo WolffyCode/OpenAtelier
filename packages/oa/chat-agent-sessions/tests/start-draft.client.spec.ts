@@ -225,7 +225,7 @@ it('opens a card in another browser with just its location and the local default
 it.each([
   { stage: 'workspace', unknown: false, mayExist: false, keep: false },
   { stage: 'agent', unknown: false, mayExist: false, keep: true },
-  { stage: 'workspace', unknown: true, mayExist: true, keep: true },
+  { stage: 'workspace', unknown: true, mayExist: false, keep: false },
   { stage: 'agent', unknown: true, mayExist: true, keep: true },
   { stage: 'prompt', unknown: true, mayExist: true, keep: true },
 ] as const)('handles failure at $stage with outcomeUnknown=$unknown', async ({ stage, unknown, mayExist, keep }) => {
@@ -459,6 +459,27 @@ it('does not start when checkout inspection fails and preserves the structured c
   const base = { kind: 'branch', ref: 'refs/heads/main', name: 'main', action: 'checkout' } as const
   drafts.setPlace(id, { ...worktree, base })
   fake.answer('workspace.create', () => ({ ...failure('workspace', true), errorCode: 'branch_already_checked_out' }))
-  expect(await startDraft(input)).toEqual({ kind: 'rejected', message: '原话', mayExist: true, errorCode: 'branch_already_checked_out' })
+  expect(await startDraft(input)).toEqual({ kind: 'rejected', message: '原话', mayExist: false, errorCode: 'branch_already_checked_out' })
   expect(input.clear).not.toHaveBeenCalled()
+})
+
+it('advances only on a received terminal provisioning failure and keeps the new key through reload and connection loss', async () => {
+  const { input, drafts, id, fake, cards } = setup(worktree)
+  fake.answer('workspace.status', () => checkout)
+  fake.answer('workspace.create', () => failure('workspace', true))
+  expect(await startDraft(input)).toEqual({ kind: 'rejected', message: '原话', mayExist: false })
+  expect(drafts.record(id)).toEqual({ round: 1 })
+  const reopened = new DraftStore()
+  reopened.keep(cards)
+  const retry = { ...input, drafts: reopened }
+  fake.answer('workspace.create', () => { throw createBackendError({ code: 'DAEMON_CONNECTION_LOST', message: 'lost' }) })
+  expect(await startDraft(retry)).toMatchObject({ kind: 'unknown' })
+  expect(reopened.record(id).round).toBe(1)
+  fake.answer('workspace.create', () => success)
+  expect(await startDraft(retry)).toEqual({ kind: 'created', agentId: agent.id })
+  const [first, next, last] = fake.requests('workspace.create').map(call => call.args[0])
+  expect(first?.idempotencyKey).toMatch(new RegExp('^' + id + ':'))
+  expect(next?.idempotencyKey).toBe(first?.idempotencyKey?.replace(id, id + '#1'))
+  expect(last).toEqual(next)
+  expect(reopened.record(id)).toEqual({ created: agent.id })
 })

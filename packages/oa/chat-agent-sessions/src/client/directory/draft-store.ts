@@ -38,6 +38,7 @@ interface DraftRecord {
   readonly choice?: DraftChoice
   readonly origin?: DraftOrigin
   readonly attempt?: { readonly fingerprint: string; readonly route: Route }
+  readonly round?: number
   readonly created?: OaSessionId
 }
 
@@ -126,6 +127,12 @@ export class DraftStore {
 
   rememberAttempt(id: DraftId, attempt: NonNullable<DraftRecord['attempt']>): void {
     this.write(id, { ...this.record(id), attempt })
+  }
+
+  /** A terminal provision failure is replayed forever under the same key. Advance and forget its route together. */
+  nextRound(id: DraftId): void {
+    const { attempt, round = 0, ...rest } = this.record(id)
+    if (attempt) this.write(id, { ...rest, round: round + 1 })
   }
 
   forgetAttempt(id: DraftId): void {

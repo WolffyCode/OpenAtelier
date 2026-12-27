@@ -105,13 +105,13 @@ function workspaceOutcome(result: WorkspaceResult, drafts: DraftStore, id: Draft
   const { agent, error, creation } = result
   if (agent && !error) return agent
   const message = error ?? creation?.error ?? undefined
-  if (!creation?.outcomeUnknown) {
-    if (creation?.failedStage === 'workspace') {
-      drafts.forgetAttempt(id)
-      return { kind: 'rejected', message, mayExist: false }
-    }
-    // The workspace exists. A retry has to finish this creation, not submit a separate agent request.
-    if (creation?.failedStage === 'agent') return { kind: 'rejected', message, mayExist: false }
+  if (creation?.failedStage === 'workspace') {
+    if (creation.outcomeUnknown) drafts.nextRound(id)
+    else drafts.forgetAttempt(id)
+    return { kind: 'rejected', message, mayExist: false }
+  }
+  if (creation?.failedStage === 'agent' && !creation.outcomeUnknown) {
+    return { kind: 'rejected', message, mayExist: false }
   }
   return { kind: 'rejected', message, mayExist: true }
 }
@@ -138,7 +138,8 @@ type Creation = AgentSnapshotPayload | Failure | { kind: 'empty' | 'missing' }
 
 async function create(input: Start, place: DraftPlace, clientMessageId: string): Promise<Creation> {
   const { drafts, id, workspaces } = input
-  const previous = drafts.record(id).attempt
+  const { attempt: previous, round } = drafts.record(id)
+  const creationId = round ? `${id}#${round}` : id
   let agent: ReturnType<typeof firstMessage>
   let route: Route
   let reused = false
@@ -174,14 +175,14 @@ async function create(input: Start, place: DraftPlace, clientMessageId: string):
   try {
     if (route.kind === 'chat') {
       const request = { ...agent, workspaceId: route.workspaceId, cwd: route.path }
-      return await host.chat.create({ ...request, idempotencyKey: draftCreationKey(id, request) })
+      return await host.chat.create({ ...request, idempotencyKey: draftCreationKey(creationId, request) })
     }
     const { source } = route
     let initial: CreateAgentRequestOptions = agent
     if (source.kind === 'directory') initial = { ...agent, cwd: source.path }
     if (source.kind === 'worktree') initial = { ...agent, cwd: source.cwd }
     const request = { source, agent: initial }
-    result = await host.workspace.create({ ...request, idempotencyKey: draftCreationKey(id, request) })
+    result = await host.workspace.create({ ...request, idempotencyKey: draftCreationKey(creationId, request) })
   } catch (error) {
     if (!isBackendError(error)) throw error
     return failedCall(error, input, reused)
