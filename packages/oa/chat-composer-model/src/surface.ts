@@ -102,7 +102,7 @@ export class Surface implements ComposerModel {
     const strength = strengthId ?? (same ? current.strengthId : undefined)
     const route = withModel({ cliId, supplierId, ...(mode && { modeId: mode }), ...(strength && { strengthId: strength }) }, model)
     if (modeId && modeId !== mode || strengthId && strengthId !== route.strengthId) return false
-    this.session.commit({ ...route, profile: { id: profile.id, revision: profile.revision } }, true)
+    this.session.commit({ ...route, config: choice.config, profile: { id: profile.id, revision: profile.revision } }, true)
     this.close()
     return true
   }

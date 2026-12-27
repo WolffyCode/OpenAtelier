@@ -30,7 +30,10 @@ function opened() {
   const { runtime } = fakeRuntime(fakePaseo().client)
   const store = new ProfileStore({ ...runtime, acquire: async signal => ({ ...await runtime.acquire(signal), client }) })
   return {
-    access: (request: ProfileRequest, entry = agent) => store.access(request, { resolve: async () => entry }, signal),
+    access: (request: ProfileRequest, entry = agent) => store.access(request, {
+      resolve: async () => entry,
+      controls: async () => [{ type: 'boolean', id: 'quick', name: 'Quick', description: '', currentValue: false }],
+    }, signal),
     saved: () => agentProfiles,
   }
 }
@@ -47,16 +50,17 @@ test('concurrent creates keep both accounts without accepting private fields', a
 test('a stale window cannot overwrite an edit, copy it or remove it', async () => {
   const { access, saved } = opened()
   const ref = (await access({ kind: 'list' }))[0]!
-  assert.equal('systemPrompt' in ref || 'options' in ref || 'notes' in ref, false)
-  const results = await Promise.allSettled(['Draft', 'Other'].map(name => access({ kind: 'edit', ref, fields: { ...fields, name } })))
+  assert.equal('systemPrompt' in ref || 'options' in ref, false)
+  assert.equal(ref.notes, original.notes)
+  const results = await Promise.allSettled(['Draft', 'Other'].map(name => access({ kind: 'edit', ref, fields: { ...fields, name, notes: original.notes } })))
   assert.deepEqual(results.map(result => result.status), ['fulfilled', 'rejected'])
   await assert.rejects(access({ kind: 'remove', ref }))
   await assert.rejects(access({ kind: 'copy', ref, fields }))
   assert.deepEqual(saved()[0], { id: original.id, ...fields,
-    systemPrompt: original.systemPrompt, notes: original.notes, options: original.options })
+    notes: original.notes, options: original.options })
   const edited = (await access({ kind: 'list' }))[0]!
   const copy = (await access({ kind: 'copy', ref: edited, fields: { ...fields, provider: 'personal' } }))[1]!
-  assert.equal(saved()[1]?.systemPrompt, original.systemPrompt)
+  assert.equal('systemPrompt' in saved()[1]!, false)
   assert.equal(saved()[1]?.options, undefined)
   assert.deepEqual(await access({ kind: 'move', ref: copy, target: edited }), [copy, edited])
   assert.deepEqual(await access({ kind: 'remove', ref: edited }), [copy])
@@ -74,4 +78,16 @@ test('provider rename survives but missing, ambiguous, disabled, keyless and ret
     await assert.rejects(access({ kind: 'create', fields }, unavailable))
   }
   assert.deepEqual(saved(), [original])
+})
+
+test('model controls accept explicit false, keep notes and reject values outside the model controls', async () => {
+  const { access, saved } = opened()
+  const featureValues = [{ configId: 'quick', value: false }]
+  const notes = 'Before submitting changes'
+  const result = await access({ kind: 'create', fields: { ...fields, notes, featureValues } })
+  assert.deepEqual(saved()[1]?.options, { quick: false })
+  assert.deepEqual(result[1]?.featureValues, featureValues)
+  assert.equal(result[1]?.notes, notes)
+  await assert.rejects(access({ kind: 'create', fields: { ...fields, featureValues: [{ configId: 'env', value: 'secret' }] } }))
+  assert.equal(saved().length, 2)
 })

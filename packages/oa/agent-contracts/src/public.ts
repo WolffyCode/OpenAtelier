@@ -108,6 +108,9 @@ export interface ModeEntry extends Choice {
 
 /** Only editable fields cross the window boundary. */
 export interface ProfileFields {
+  readonly notes?: string
+  /** Provider controls to set. An omitted control keeps its current value. */
+  readonly featureValues?: readonly ConfigChange[]
   readonly name: string
   readonly provider: string
   readonly model?: string

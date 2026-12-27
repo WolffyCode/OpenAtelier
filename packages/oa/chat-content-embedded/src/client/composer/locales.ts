@@ -4,6 +4,7 @@ import type { HandoverNote, Snapshot } from '@openatelier/chat-composer-model'
 
 /** zh composer strings. */
 export const zh = {
+  'preset.current': '用当前配置新建预设',
   'preset.profiles': '配置预设',
   'preset.add': '新建',
   'preset.modify': '编辑',
@@ -160,6 +161,7 @@ export const zh = {
 
 /** en composer strings. */
 export const en = {
+  'preset.current': 'Save current settings as preset',
   'preset.profiles': 'Configuration presets',
   'preset.add': 'New',
   'preset.modify': 'Edit',
@@ -316,6 +318,7 @@ export const en = {
 
 /** ja composer strings. */
 export const ja = {
+  'preset.current': '現在の設定から作成',
   'preset.profiles': '設定プリセット',
   'preset.add': '新規',
   'preset.modify': '編集',
@@ -472,6 +475,7 @@ export const ja = {
 
 /** es composer strings. */
 export const es = {
+  'preset.current': 'Guardar ajustes actuales',
   'preset.profiles': 'Ajustes predefinidos',
   'preset.add': 'Nuevo',
   'preset.modify': 'Editar',
@@ -628,6 +632,7 @@ export const es = {
 
 /** fr composer strings. */
 export const fr = {
+  'preset.current': 'Enregistrer les réglages actuels',
   'preset.profiles': 'Préréglages',
   'preset.add': 'Nouveau',
   'preset.modify': 'Modifier',
@@ -784,6 +789,7 @@ export const fr = {
 
 /** de composer strings. */
 export const de = {
+  'preset.current': 'Aktuelle Einstellungen speichern',
   'preset.profiles': 'Voreinstellungen',
   'preset.add': 'Neu',
   'preset.modify': 'Bearbeiten',
@@ -940,6 +946,7 @@ export const de = {
 
 /** ru composer strings. */
 export const ru = {
+  'preset.current': 'Сохранить текущие настройки',
   'preset.profiles': 'Пресеты',
   'preset.add': 'Создать',
   'preset.modify': 'Изменить',
@@ -1096,6 +1103,7 @@ export const ru = {
 
 /** pt composer strings. */
 export const pt = {
+  'preset.current': 'Salvar configurações atuais',
   'preset.profiles': 'Predefinições',
   'preset.add': 'Novo',
   'preset.modify': 'Editar',

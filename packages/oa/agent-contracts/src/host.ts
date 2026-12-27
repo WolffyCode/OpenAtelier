@@ -312,6 +312,7 @@ export interface ProviderRegistry {
 /** Look up only the agent whose model selection is changing. */
 export interface ProfileDirectory {
   resolve(provider: string): Promise<OA.AgentEntry>
+  controls(agentId: OA.AgentId, supplierId: OA.SupplierId, modelId: string): Promise<readonly OA.ConfigOption[]>
 }
 
 /** The single launch-profile store of this Host. */

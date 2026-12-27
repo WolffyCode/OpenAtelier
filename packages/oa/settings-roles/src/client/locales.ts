@@ -5,6 +5,7 @@ export const ROLES_LOCALE = 'oaRoles'
 
 /** Simplified Chinese: the key-set source of truth. */
 export const zh = {
+  'preset.notes': '适用场景',
   'preset.profiles': '配置预设',
   'preset.roles': '默认角色',
   'preset.add': '新建预设',
@@ -211,6 +212,7 @@ export type RolesLocaleKey = keyof typeof zh
 
 /** English. */
 export const en: Record<RolesLocaleKey, string> = {
+  'preset.notes': 'When to use',
   'preset.profiles': 'Configuration presets',
   'preset.roles': 'Default roles',
   'preset.add': 'New preset',
@@ -414,6 +416,7 @@ export const en: Record<RolesLocaleKey, string> = {
 
 /** Japanese. */
 export const ja: Record<RolesLocaleKey, string> = {
+  'preset.notes': '使う場面',
   'preset.profiles': '設定プリセット',
   'preset.roles': '既定のロール',
   'preset.add': '新規プリセット',
@@ -617,6 +620,7 @@ export const ja: Record<RolesLocaleKey, string> = {
 
 /** Spanish. */
 export const es: Record<RolesLocaleKey, string> = {
+  'preset.notes': 'Cuándo usar',
   'preset.profiles': 'Ajustes predefinidos',
   'preset.roles': 'Roles predeterminados',
   'preset.add': 'Nuevo ajuste',
@@ -820,6 +824,7 @@ export const es: Record<RolesLocaleKey, string> = {
 
 /** French. */
 export const fr: Record<RolesLocaleKey, string> = {
+  'preset.notes': 'Quand l’utiliser',
   'preset.profiles': 'Préréglages',
   'preset.roles': 'Rôles par défaut',
   'preset.add': 'Nouveau préréglage',
@@ -1023,6 +1028,7 @@ export const fr: Record<RolesLocaleKey, string> = {
 
 /** German. */
 export const de: Record<RolesLocaleKey, string> = {
+  'preset.notes': 'Einsatzbereich',
   'preset.profiles': 'Voreinstellungen',
   'preset.roles': 'Standardrollen',
   'preset.add': 'Neue Voreinstellung',
@@ -1226,6 +1232,7 @@ export const de: Record<RolesLocaleKey, string> = {
 
 /** Russian. */
 export const ru: Record<RolesLocaleKey, string> = {
+  'preset.notes': 'Когда использовать',
   'preset.profiles': 'Пресеты',
   'preset.roles': 'Роли по умолчанию',
   'preset.add': 'Новый пресет',
@@ -1429,6 +1436,7 @@ export const ru: Record<RolesLocaleKey, string> = {
 
 /** Portuguese. */
 export const pt: Record<RolesLocaleKey, string> = {
+  'preset.notes': 'Quando usar',
   'preset.profiles': 'Predefinições',
   'preset.roles': 'Funções padrão',
   'preset.add': 'Nova predefinição',

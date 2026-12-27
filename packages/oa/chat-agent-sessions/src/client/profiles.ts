@@ -6,12 +6,15 @@ import type { ProfileEditor, ProfilePanel } from './service.ts'
  * @param access Read or change one Host record.
  * @param modeWords Localized permission names.
  * @param translate Account labels and discovery failures.
+ * @param controls Load the selected model’s controls.
+ * @param switchWords Localized control labels.
  * @param show Open settings for this Host.
  * @returns The shared picker and editor actions.
  */
 export function profilePanel(
   agents: ProfilePanel['agents'], access: ProfilePanel['access'],
   modeWords: ProfilePanel['modeWords'], translate: Translate, show: () => void,
+  controls: ProfilePanel['controls'], switchWords: ProfilePanel['switchWords'],
 ): ProfilePanel {
   const providerName: ProfilePanel['providerName'] = (agent, supplier) =>
     `${agent.label} · ${supplier.official ? translate('move.official') : supplier.label}`
@@ -33,7 +36,7 @@ export function profilePanel(
   }
   let pending: ProfileEditor | undefined
   return {
-    agents, access, modeWords, providerName, issue,
+    agents, access, modeWords, providerName, issue, controls, switchWords,
     open(editor) { pending = editor; show() },
     take() { const editor = pending; pending = undefined; return editor },
     rows(book, catalog) {
@@ -57,6 +60,7 @@ export function profilePanel(
         return {
           profile, description, unattended: mode?.unattended === true,
           choice: { agentId: agent.id, supplierId: supplier.id, modelId: model.id,
+            ...(profile.featureValues?.length && { config: profile.featureValues }),
             ...(mode && { modeId: mode.id }), ...(strength && { strengthId: strength.id }) },
         }
       })

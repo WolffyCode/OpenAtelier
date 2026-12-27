@@ -107,7 +107,8 @@ export function withSwitch(choice: AgentChoice, id: string, value: SwitchChange)
  */
 export function keepSwitches(before: AgentChoice | undefined, next: AgentChoice): AgentChoice {
   if (before?.agentId !== next.agentId) return next
-  const { personaId, config, fallbackModelIds = [], supplierId } = before
+  const { personaId, fallbackModelIds = [], supplierId } = before
+  const config = next.profile ? next.config : before.config
   const others = supplierId === next.supplierId ? fallbackModelIds.filter(id => id !== next.modelId) : []
   return {
     ...next, ...personaId === undefined ? {} : { personaId }, ...config === undefined ? {} : { config },

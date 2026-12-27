@@ -1,10 +1,12 @@
 /** One Host owns the daemon's read-modify-write sequence for every window. */
+import { isDeepStrictEqual } from 'node:util'
 import { createHash, randomUUID } from 'node:crypto'
 import type { AgentProfile } from '@getpaseo/protocol/messages'
 import type { ProfileDirectory } from '@openatelier/agent-contracts/host'
-import type { LaunchProfile, ProfileFields, ProfileRef, ProfileRequest, SupplierEntry } from '@openatelier/agent-contracts/public'
+import type { ConfigChange, LaunchProfile, ProfileFields, ProfileRef, ProfileRequest, SupplierEntry } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { delivered, ProviderFailure } from './failure.ts'
+import { checkChange } from './options.ts'
 import { valueOf, withLease } from './leases.ts'
 
 interface ProfileConfig { config: { agentProfiles?: AgentProfile[] | undefined } }
@@ -19,9 +21,16 @@ function revision(entry: AgentProfile): string {
   return createHash('sha256').update(JSON.stringify(entry)).digest('hex')
 }
 
-function visible({ name, provider, icon, color, model, modeId, thinkingOptionId }: ProfileFields | AgentProfile): ProfileFields {
+function controlsOf(entry: AgentProfile): ConfigChange[] {
+  return Object.entries(entry.options ?? entry.featureValues ?? {}).flatMap(([configId, value]) => {
+    if (typeof value !== 'boolean' && typeof value !== 'string') return []
+    return [{ configId, value }]
+  })
+}
+
+function visible({ name, provider, icon, color, model, modeId, thinkingOptionId, notes }: ProfileFields | AgentProfile): Omit<ProfileFields, 'featureValues'> {
   return {
-    name, provider, ...(icon && { icon }), ...(color && { color }), ...(model && { model }),
+    name, provider, ...(notes && { notes }), ...(icon && { icon }), ...(color && { color }), ...(model && { model }),
     ...(modeId && { modeId }), ...(thinkingOptionId && { thinkingOptionId }),
   }
 }
@@ -60,12 +69,13 @@ export function profileTarget(
   return supplier
 }
 
-async function check(fields: ProfileFields, directory: ProfileDirectory): Promise<void> {
+async function check(fields: ProfileFields, directory: ProfileDirectory) {
   const agent = await directory.resolve(fields.provider)
   if (agent.unlisted || agent.removed || agent.availability !== 'ready') {
     throw new ProviderFailure('not-found', 'The profile agent is unavailable')
   }
-  profileTarget(fields, agent.suppliers, agent.modes)
+  const supplier = profileTarget(fields, agent.suppliers, agent.modes)
+  return { agent, supplier }
 }
 
 async function revised(current: AgentProfile[], request: ProfileRequest, directory: ProfileDirectory): Promise<AgentProfile[]> {
@@ -85,15 +95,23 @@ async function revised(current: AgentProfile[], request: ProfileRequest, directo
   const fields = visible(request.fields)
   const name = fields.name.trim()
   if (!name || !fields.provider || !fields.model) throw new ProviderFailure('invalid', 'Incomplete launch profile')
-  if (!original || fields.provider !== original.provider || fields.model !== original.model || fields.modeId !== original.modeId
-    || fields.thinkingOptionId !== original.thinkingOptionId) await check(fields, directory)
+  const sameModel = fields.provider === original?.provider && fields.model === original.model
+  const values = request.fields.featureValues
+  const keep = sameModel && (values === undefined || isDeepStrictEqual(values, controlsOf(original)))
   const saved: AgentProfile = { ...fields, id: request.kind === 'edit' ? request.ref.id : randomUUID(), name }
-  if (original?.systemPrompt !== undefined) saved.systemPrompt = original.systemPrompt
-  if (original?.notes !== undefined) saved.notes = original.notes
-  if (original?.provider === fields.provider) {
+  if (!sameModel || fields.modeId !== original.modeId || fields.thinkingOptionId !== original.thinkingOptionId || !keep && values?.length) {
+    const { agent, supplier } = await check(fields, directory)
+    if (!keep && values?.length) {
+      const controls = await directory.controls(agent.id, supplier.id, fields.model)
+      for (const change of values) checkChange(controls.filter(item => item.category !== 'planning'), change)
+      saved.options = Object.fromEntries(values.map(({ configId, value }) => [configId, value]))
+    }
+  }
+  if (keep) {
     if (original.options !== undefined) saved.options = original.options
     if (original.featureValues !== undefined) saved.featureValues = original.featureValues
   }
+  if (request.kind === 'copy') return current.toSpliced(index + 1, 0, saved)
   return request.kind === 'edit' ? current.toSpliced(index, 1, saved) : [...current, saved]
 }
 
@@ -118,7 +136,8 @@ export class ProfileStore {
       })
       if (!config.agentProfiles) throw new ProviderFailure('unknown-result', 'No saved profiles returned')
       return config.agentProfiles
-    }, ({ outcome }) => valueOf(outcome).map(entry => ({ ...visible(entry), id: entry.id, revision: revision(entry) }))))
+    }, ({ outcome }) => valueOf(outcome).map(entry => ({ ...visible(entry), id: entry.id,
+      revision: revision(entry), featureValues: controlsOf(entry) }))))
     this.tail = pending.then(() => {}, () => {})
     return pending
   }

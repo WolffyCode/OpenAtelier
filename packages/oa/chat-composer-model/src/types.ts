@@ -32,6 +32,7 @@ export type Column = 'cli' | 'supplier' | 'model' | 'strength'
 /** A provider-qualified selection, including an optional mode and effort. */
 export type Choice = {
   readonly profile?: AgentChoice['profile']
+  readonly config?: AgentChoice['config']
   readonly cliId: string
   readonly supplierId: string
   readonly modelId?: string
