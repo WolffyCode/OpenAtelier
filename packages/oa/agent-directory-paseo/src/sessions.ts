@@ -897,14 +897,14 @@ export class PaseoSessions {
         // Left by a take-over that did not finish. The conversation may have gone on in the terminal since.
         await guard.write(client => client.deleteAgent(known.id))
       }
-      const agent = await this.import(guard, { provider, key, cwd, supplier })
+      const agent = await this.import(guard, { provider, key, cwd, supplier, proposedId })
       if (model !== undefined && agent.model !== model) await guard.write(client => client.setAgentModel(agent.id, model))
       await guard.write(client => client.setAgentMetadata(agent.id, metadata))
       taken = { ...agent, model: model ?? agent.model, metadata: { ...agent.metadata, ...metadata } }
     } catch (error) {
       throw await this.notTaken(guard, key, error)
     }
-    return this.inOwnMode(guard, taken, true)
+    return this.inOwnMode(guard, taken)
   }
 
   /** @param guard The creating request.
@@ -930,12 +930,11 @@ export class PaseoSessions {
   /** The last step of every way a Session comes about. One that cannot be put in its own mode is not left behind in another.
    * @param guard The creating request.
    * @param agent The daemon's agent.
-   * @param isStartedBefore See `enterOwnMode`.
    * @returns The agent in its own mode.
    */
-  private async inOwnMode(guard: Guard<Client>, agent: AgentSnapshot, isStartedBefore = false): Promise<AgentSnapshot> {
+  private async inOwnMode(guard: Guard<Client>, agent: AgentSnapshot): Promise<AgentSnapshot> {
     try {
-      return await this.enterOwnMode(guard, agent, isStartedBefore)
+      return await this.enterOwnMode(guard, agent)
     } catch (error) {
       const said = await this.lastWords(guard, agent.id)
       try {
@@ -978,21 +977,16 @@ export class PaseoSessions {
   /** Sets a Session to the mode it is to start in, after which it is offered. Doing it again changes nothing.
    * @param guard The request, which prepared the agent's start.
    * @param agent The agent, as created or taken over.
-   * @param isStartedBefore Whether its process may be from before the daemon knew what the Session brings. One the daemon takes
-   * over starts without the instructions, the tools it may not use and all else, and would keep to that.
    * @returns The agent in its own mode.
    * @throws When the daemon does not set the mode, or the agent is in another one all the same.
    */
-  private async enterOwnMode(guard: Guard<Client>, agent: AgentSnapshot, isStartedBefore = false): Promise<AgentSnapshot> {
+  private async enterOwnMode(guard: Guard<Client>, agent: AgentSnapshot): Promise<AgentSnapshot> {
     const modeId = startingMode(agent.metadata)
     if (modeId === undefined) {
       return agent
     }
     // One taken over may already go on by itself, in the mode it had there.
     await guard.write(client => pauseGoal(client, this.agent, agent))
-    if (isStartedBefore) {
-      await this.restart(guard, agent.id)
-    }
     await guard.write(client => client.setAgentMode(agent.id, modeId))
     const found = (await guard.run(client => client.fetchAgent(agent.id))).take()
     if (found?.agent.currentModeId !== modeId) {
@@ -1024,7 +1018,7 @@ export class PaseoSessions {
           }
           await supply(guard, this.runtime, this.agent, connectionOf(this.agent, now), now)
           await this.parts.launches.prepare(guard, now)
-          await this.enterOwnMode(guard, now, true)
+          await this.enterOwnMode(guard, now)
         }, ({ outcome }) => { valueOf(outcome) }))
       } catch (error) {
         // A lost connection explains it, and the next one finds the Session again.
@@ -1039,7 +1033,8 @@ export class PaseoSessions {
 
   private async import(
     guard: Guard<Client>,
-    { provider, key, cwd, supplier }: {
+    { provider, key, cwd, supplier, proposedId }: {
+      readonly proposedId: Reservation['proposedId']
       readonly provider: string
       readonly key: string
       readonly cwd: string
@@ -1047,9 +1042,9 @@ export class PaseoSessions {
     },
   ): Promise<AgentSnapshot> {
     const workspaceId = await this.workspaceOf(guard, cwd)
-    // An import takes no metadata, and the runtime's plugin has to know the connection as the agent is opened.
-    const labels = supplier && { [supplierMetadataKey]: supplier.id }
-    const request = { providerId: provider, providerHandleId: key, cwd, workspaceId, ...(labels ? { labels } : {}) }
+    // Import opens the process before metadata can be written. The reservation identifies its prepared launch.
+    const labels = { [sessionMetadataKey]: proposedId, ...supplier && { [supplierMetadataKey]: supplier.id } }
+    const request = { providerId: provider, providerHandleId: key, cwd, workspaceId, labels }
     return guard.write(client => client.importAgent(request))
   }
 

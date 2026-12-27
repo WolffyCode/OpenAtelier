@@ -34,10 +34,22 @@ test.each([
     for (const answer of ['first', 'second']) {
       const chat = windowOn(run.host, ref)
       await until(() => chat.users() > 0, replyMs, 'the terminal history')
+      const starts = () => noted('start').filter(note => note.session === sessionId).length
+      if (answer === 'first') assert.equal(starts(), 1)
+      assert.equal((await chat.entry()).modelId, model)
       await chat.answered(`SAY ${answer}`, answer)
+      if (answer === 'first') assert.equal(starts(), 1)
       const message = noted('message').at(-1)
       assert.deepEqual([message?.session, message?.key, message?.model], [sessionId, token, model])
       assert.equal((await chat.entry()).supplierId, connection)
+      if (answer === 'second' && connection === 'official') {
+        const next = 'claude-opus-5-6'
+        await run.host.act(ref, 'configure', signal, (channel, native, scope) =>
+          channel.configure?.(native, { configId: 'model', value: next }, scope))
+        await chat.answered('SAY changed', 'changed')
+        assert.equal((await chat.entry()).modelId, next)
+        assert.equal(noted('message').at(-1)?.model, next)
+      }
       await chat.close()
       if (answer === 'first') {
         await run.stop()

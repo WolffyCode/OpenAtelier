@@ -166,8 +166,7 @@ test('Sessions made elsewhere are listed until they are here, and one taken over
   const taken = await create({ kind: 'import', key: 's1' })
   assert.deepEqual([taken.claimedId, taken.modeId, taken.supplierId], ['oa-1', 'default', 'official'])
   assert.deepEqual(calls.setAgentMode.mock.calls, [['imported-s1', 'default']])
-  // On the agent's own account too it starts anew, with the user's instructions.
-  assert.deepEqual(calls.refreshAgent.mock.calls.at(-1), ['imported-s1'])
+  assert.equal(calls.refreshAgent.mock.calls.length, 0)
   assert.equal(calls.createAgent.mock.calls.length, 0)
   await assert.rejects(create({ kind: 'import', key: 's1' }), failsWith('conflict'))
   // One the daemon took over although its answer was lost is listed, and taken over anew: it may have gone on in the terminal.
@@ -208,16 +207,15 @@ test('Sessions a connection keeps in a place of its own are listed with it, and 
   const taken = await take('far')
   assert.equal(taken.supplierId, 'work')
   // The connection is in place before the daemon opens the Session, and named to the runtime's plugin.
-  assert.deepEqual(calls.importAgent.mock.calls[0]?.[0].labels, { 'oa.supplierId': 'work' })
+  assert.deepEqual(calls.importAgent.mock.calls[0]?.[0].labels, { 'oa.sessionId': 'oa-1', 'oa.supplierId': 'work' })
   const supplied = calls.invokePluginRpc.mock.calls.findIndex(([, method]) => method === 'supply')
   assert.ok(calls.invokePluginRpc.mock.invocationCallOrder[supplied]! < calls.importAgent.mock.invocationCallOrder[0]!)
   assert.deepEqual(state.agents.find(({ id: key }) => key === 'imported-far')?.metadata?.['oa.places'], supplier.places)
-  // The daemon opened it without what it brings, so it is started anew with that before it gets its mode.
+  // The first open already receives the user's launch configuration.
   const prepared = calls.invokePluginRpc.mock.calls.find(([, method]) => method === 'prepare')?.[2]
   assert.deepEqual((prepared as { arguments: string[] }).arguments, ['--not=work'])
-  assert.deepEqual(calls.refreshAgent.mock.calls, [['imported-far']])
-  const [renewed] = calls.refreshAgent.mock.invocationCallOrder
-  assert.ok(calls.setAgentMetadata.mock.invocationCallOrder[0]! < renewed! && renewed! < calls.setAgentMode.mock.invocationCallOrder[0]!)
+  assert.equal(calls.refreshAgent.mock.calls.length, 0)
+  assert.ok(calls.setAgentMetadata.mock.invocationCallOrder[0]! < calls.setAgentMode.mock.invocationCallOrder[0]!)
 })
 
 test('a directory is given to a Session by starting its agent anew, and taken back when it does not start', async () => {

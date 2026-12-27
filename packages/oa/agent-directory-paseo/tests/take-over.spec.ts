@@ -61,8 +61,8 @@ for (const supplierId of [work, official]) {
       const details = remoteErrorOf(error)?.details
       return details !== undefined && 'reason' in details && details.reason === reason
     }
-    // Neither the start with what it brings nor the first one, and each says why.
-    calls.refreshAgent.mockRejectedValueOnce(new Error('launcher: no device key'))
+    // The single import opens the process with all its resources or reports why it could not.
+    calls.importAgent.mockRejectedValueOnce(new Error('launcher: no device key'))
     await assert.rejects(take('one'), refusal('launcher: no device key'))
     assert.deepEqual([await listed(), state.agents], [[['k', supplierId]], []])
     // Of a command that ended only as its mode was set, the daemon gives the exit code and writes its words down later.
@@ -75,7 +75,7 @@ for (const supplierId of [work, official]) {
     })
     await assert.rejects(take('mode'), refusal('Stopped\n\nno key here'))
     assert.deepEqual([await listed(), state.agents], [[['k', supplierId]], []])
-    calls.importAgent.mockRejectedValueOnce(new Error('launcher: offline'))
+    calls.setAgentMetadata.mockRejectedValueOnce(new Error('launcher: offline'))
     await assert.rejects(take('two'), refusal('launcher: offline'))
     assert.deepEqual(await listed(), [['k', supplierId]])
     // Another Host finds it as well, also when the daemon's record could not be taken back.
@@ -130,7 +130,7 @@ test('a shared terminal store takes over on the connection and model of the last
   await assert.rejects(take('refused', 'k', work))
   assert.equal(state.agents.length, 0)
   const ref = await take('retry', 'k', work)
-  assert.deepEqual(calls.importAgent.mock.calls.at(-1)?.[0].labels, { 'oa.supplierId': work })
+  assert.deepEqual(calls.importAgent.mock.calls.at(-1)?.[0].labels, { 'oa.sessionId': ref.id, 'oa.supplierId': work })
   const taken = state.agents.find(agent => agent.metadata?.['oa.sessionId'] === ref.id)
   assert.deepEqual([taken?.metadata?.['oa.supplierId'], taken?.model], [work, modelId])
   assert.deepEqual(await listed(), [['unknown', undefined]])

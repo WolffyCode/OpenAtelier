@@ -94,6 +94,27 @@ test('the CLI starts in the Session directory without the private runtime path o
 /** What the Host hands over for the Session `s` on the agent's own account. */
 const forOne = { sessionId: 's', provider: 'claude', supplierId: 'official', requestId: 'r', holdId: 'hold', forMs: 1000 }
 
+test('the imported process starts with its prepared arguments, instructions, tools and connection', async () => {
+  const handlers = new Map() as Handlers
+  const hook = openingHook(handlers)
+  handlers.get('hold')?.({ holdId: 'hold' }, { push: () => Promise.resolve() })
+  handlers.get('supply')?.({ provider: 'claude', supplierId: 'relay', environment: { REGION: 'east' } })
+  const mcpServers = { docs: { command: 'serve-docs', args: [] } }
+  await handlers.get('prepare')?.({
+    ...forOne, supplierId: 'relay', arguments: ['--disallowedTools=Write'], instructions: 'Inspect only.', mcpServers, settings: '{"flag":true}',
+  })
+  const labels = { [sessionMetadataKey]: 's', [supplierMetadataKey]: 'relay' }
+  const request = { ...opening('interactive', {}).request, reason: 'import' as const, labels }
+  const result = await hook({ request })
+  assert.deepEqual(result.appendSystemPrompt, ['Inspect only.'])
+  assert.deepEqual(result.mcpServers, mcpServers)
+  assert.equal(result.env.REGION, 'east')
+  assert.match(result.wrap?.join(' ') ?? '', /disallowedTools=Write/u)
+  assert.match(result.wrap?.join(' ') ?? '', /"flag":true/u)
+  await handlers.get('release')?.({ sessionId: 's', requestId: 'r' })
+  await assert.rejects(hook({ request }), /not known/u)
+})
+
 test('the settings of a connection and those of the daemon are given as one, and the daemon\'s win', async () => {
   const handlers = new Map() as Handlers
   const hook = openingHook(handlers)
