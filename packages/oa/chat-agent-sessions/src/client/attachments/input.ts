@@ -1,8 +1,6 @@
 /** Composer text, file references and commands. */
 import type { AgentAttachment } from '@openatelier/backend-contract'
 
-type Lines = { startLine: number; endLine: number }
-
 /**
  * @param title - Label displayed on the attachment.
  * @param text - Content kept separate from the typed prompt.
@@ -13,63 +11,45 @@ export function textAttachment(title: string, text: string): Extract<AgentAttach
 }
 
 /**
- * @param path - Workspace-relative file path.
- * @param lines - Inclusive one-based selection, omitted for a whole file.
- * @returns The workspace reference sent to the agent.
+ * @param cwd - Working directory of the conversation or draft.
+ * @param path - Absolute path or a workspace-relative suggestion.
+ * @param kind - Directories keep their trailing slash.
+ * @param selection - Optional line label and original excerpt from the editor.
+ * @returns Quoted text at the reference's position in the sentence.
  */
-export function workspaceFile(path: string, lines?: Lines) {
-  const relative = path.trim().replace(/^\.\//u, '')
-  const name = relative.slice(relative.lastIndexOf('/') + 1)
-  const text = `Workspace file: ${relative}`
-  if (!lines) return textAttachment(name, text)
-  return textAttachment(name, `${text}\nLines: ${lines.startLine}-${lines.endLine}`)
-}
-
-/**
- * @param text - The current draft.
- * @param cursor - Position at the end of the active query.
- * @param cwd - Workspace used for directory suggestions.
- * @returns The replacement range and suggestion request, or null outside a mention.
- */
-export function fileMention(text: string, cursor: number, cwd: string) {
-  const end = Math.min(text.length, Math.max(0, cursor))
-  const before = text.slice(0, end)
-  for (let start = before.lastIndexOf('@'); start >= 0; start = before.lastIndexOf('@', start - 1)) {
-    if (start > 0 && /[\w+]/u.test(before.charAt(start - 1))) continue
-    const query = before.slice(start + 1)
-    if (/[\s"'<>]/u.test(query)) return null
-    return { start, end, request: { cwd, query, limit: 50, includeFiles: true, includeDirectories: true } }
-  }
-  return null
-}
-
-/**
- * @param text - Draft used for the lookup.
- * @param range - Active mention including the at sign.
- * @param path - Selected relative path, or null if the user left the query as typed.
- * @returns The draft with only the chosen mention replaced.
- */
-export function insertFileMention(text: string, range: { start: number; end: number }, path: string | null): string {
-  if (path === null) return text
-  return text.slice(0, range.start) + '"' + path.replace(/"/gu, '\\"') + '"' + text.slice(range.end)
+export function writeReference(cwd: string, path: string, kind: 'file' | 'directory', selection?: { lines: string; text: string }): string {
+  const prefix = cwd.endsWith('/') ? cwd : cwd + '/'
+  let name = cwd && path.startsWith(prefix) ? path.slice(prefix.length) : path
+  if (kind === 'directory' && !name.endsWith('/')) name += '/'
+  const quoted = '"' + name.replace(/"/gu, '\\"') + '"'
+  if (selection) return `${quoted}:${selection.lines}\n${selection.text}`
+  return quoted
 }
 
 /**
  * @param text - Unmodified composer input.
- * @param hasAttachments - A command with attachments always goes to the agent.
- * @returns The local action, or the original CLI input independent of command discovery.
+ * @param hasAttachments - Attached prompts always go to the agent.
+ * @param reported - CLI names without slashes, or null while unavailable. Only known gaps allow extra local commands.
+ * @returns The local action or the original CLI input.
  */
-export function commandAction(text: string, hasAttachments: boolean) {
-  if (!hasAttachments) {
-    switch (text.trim()) {
-      case '/exit':
-      case '/quit':
-      case '/q':
-        return { kind: 'archive-agent' } as const
-      case '/clear':
-      case '/new':
-        return { kind: 'replace-agent-with-draft' } as const
-    }
+export function commandAction(text: string, hasAttachments: boolean, reported: ReadonlySet<string> | null) {
+  const send = { kind: 'send', text } as const
+  if (hasAttachments) return send
+  const trimmed = text.trim()
+  switch (trimmed) {
+    case '/exit':
+    case '/quit':
+    case '/q':
+      return { kind: 'archive-agent' } as const
+    case '/clear':
+    case '/new':
+      return { kind: 'replace-agent-with-draft' } as const
   }
-  return { kind: 'send', text } as const
+  if (!reported) return send
+  const command = /^\/(plan|fork|branch)(?:\s+([\s\S]*))?$/u.exec(trimmed)
+  const name = command?.[1]
+  if (!name || reported.has(name)) return send
+  if (name === 'plan') return { kind: 'plan', text: command[2] ?? '' } as const
+  if (command[2]) return send
+  return { kind: 'fork' } as const
 }

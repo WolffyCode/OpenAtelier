@@ -30,18 +30,28 @@ it('counts restored images together with local ones and rejects the 101st before
   const upload = vi.fn<Upload>()
   const restored = { ...file, role: 'image' } as const
   const hundred = Array.from({ length: 100 }, () => image)
-  await expect(prepareAttachments([...hundred, restored], { upload }, 'upload')).rejects.toMatchObject({
+  await expect(prepareAttachments([...hundred, restored], { upload })).rejects.toMatchObject({
     code: 'ATTACHMENT_TOO_MANY_IMAGES',
   })
-  const result = await prepareAttachments(hundred, { upload }, 'inline')
-  expect(result.images).toHaveLength(100)
-  expect(result.images?.[0]).toEqual({ data: 'AQID', mimeType: 'image/jpeg' })
   expect(upload).not.toHaveBeenCalled()
+  upload.mockResolvedValue(receipt)
+  const result = await prepareAttachments(hundred, { upload })
+  expect(upload).toHaveBeenCalledTimes(100)
+  expect(result.attachments).toHaveLength(100)
+  expect(result).not.toHaveProperty('images')
+})
+
+it('reports the file and original error when the third upload fails and never starts the fourth', async () => {
+  const upload = vi.fn<Upload>().mockResolvedValueOnce(receipt).mockResolvedValueOnce(receipt)
+    .mockRejectedValueOnce(new Error('connection lost'))
+  const items = [image, image, { ...image, fileName: 'third.jpg' }, image]
+  await expect(prepareAttachments(items, { upload })).rejects.toThrow('third.jpg: connection lost')
+  expect(upload).toHaveBeenCalledTimes(3)
 })
 
 it('uploads original bytes and tags only image receipts, retaining previous references', async () => {
   const upload = vi.fn<Upload>().mockResolvedValue(receipt)
-  const result = await prepareAttachments([image, { ...image, kind: 'file' }, file], { upload }, 'upload')
+  const result = await prepareAttachments([image, { ...image, kind: 'file' }, file], { upload })
   expect(upload).toHaveBeenCalledTimes(2)
   expect(upload).toHaveBeenNthCalledWith(1, { base64: 'AQID', mimeType: 'image/jpeg', fileName: 'scan.jpg' })
   expect(result).toEqual({ attachments: [file, file, { ...file, role: 'image' }] })
@@ -53,7 +63,7 @@ it.each([
   { ...receipt, file: { ...file, size: 2 } },
 ])('rejects an incomplete or inconsistent upload receipt', async (response) => {
   const upload = vi.fn<Upload>().mockResolvedValue(response)
-  await expect(prepareAttachments([image], { upload }, 'upload')).rejects.toMatchObject({ fileName: 'scan.jpg' })
+  await expect(prepareAttachments([image], { upload })).rejects.toMatchObject({ fileName: 'scan.jpg' })
 })
 
 it('names the unreadable image, sends no partial message and restores all original items', async () => {
@@ -65,7 +75,7 @@ it('names the unreadable image, sends no partial message and restores all origin
   const result = await submitMessage({
     agentId: 'chat', chat: { send, switchProvider: vi.fn() },
     composer: { read: () => draft, clear: () => 1, revision: () => 1, restore },
-    prepare: items => prepareAttachments(items, { upload }, 'upload'),
+    prepare: items => prepareAttachments(items, { upload }),
     running: false, awaitingPermission: false, preference: 'steer', alternate: false, providerSwitch: null,
   })
   expect(result).toMatchObject({ kind: 'rejected', error: { fileName: 'missing.png', code: 'ATTACHMENT_UNREADABLE' } })

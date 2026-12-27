@@ -1,5 +1,5 @@
 /** File and image preparation for composer submissions. */
-import { HarnessError } from '@deepseek-ai/dsh-error'
+import { errorMessage, HarnessError } from '@deepseek-ai/dsh-error'
 import { bytesToBase64 } from '@deepseek-ai/dsh-util-crypto'
 import type { AgentAttachment, FileUploadResult, SendMessageOptions } from '@openatelier/backend-contract'
 
@@ -29,7 +29,8 @@ type AttachmentFailure = 'UNREADABLE' | 'TOO_LARGE' | 'TOO_MANY_IMAGES' | 'UNSUP
 /** A local failure identifies the file for the composer's localized report. */
 class AttachmentError extends HarnessError {
   constructor(readonly fileName: string, reason: AttachmentFailure, cause?: unknown) {
-    super(`${fileName}: ${reason}`, `ATTACHMENT_${reason}`, { cause })
+    const detail = cause == null ? reason : errorMessage(cause)
+    super(`${fileName}: ${detail}`, `ATTACHMENT_${reason}`, { cause })
   }
 }
 
@@ -61,13 +62,12 @@ export function checkFileSize(fileName: string, size: number): void {
  * Prepare local originals sequentially. Resizing belongs to the service that knows the provider's limits.
  * @param items - Local files and ready attachments, including those restored from a queue.
  * @param chat - Upload method on the destination host.
- * @param imageMode - Send image data inline or reference uploaded images by their returned file id.
  * @returns The fields shared by an ordinary message, a provider switch and a first prompt.
  * @throws A failed read or upload stops the whole submission and preserves the file name.
  */
 export async function prepareAttachments(
-  items: readonly Attachment[], chat: UploadClient, imageMode: 'inline' | 'upload',
-): Promise<Pick<SendMessageOptions, 'images' | 'attachments'>> {
+  items: readonly Attachment[], chat: UploadClient,
+): Promise<Pick<SendMessageOptions, 'attachments'>> {
   let count = 0
   for (const item of items) {
     if ('kind' in item) {
@@ -77,7 +77,6 @@ export async function prepareAttachments(
     if (count > imageLimit) throw new AttachmentError(item.fileName, 'TOO_MANY_IMAGES')
   }
 
-  const images: NonNullable<SendMessageOptions['images']> = []
   const attachments: AgentAttachment[] = []
   const uploadedImages: AgentAttachment[] = []
   for (const item of items) {
@@ -86,7 +85,8 @@ export async function prepareAttachments(
       continue
     }
     const { fileName, kind } = item
-    const mimeType = kind === 'image' ? imageType(item.mimeType, fileName) : item.mimeType
+    const fileType = item.mimeType.trim() || imageType('', fileName) || 'application/octet-stream'
+    const mimeType = kind === 'image' ? imageType(item.mimeType, fileName) : fileType
     if (mimeType === null) throw new AttachmentError(fileName, 'UNSUPPORTED_IMAGE')
     let bytes: Uint8Array
     try {
@@ -96,10 +96,6 @@ export async function prepareAttachments(
     }
     checkFileSize(fileName, bytes.byteLength)
     const base64 = bytesToBase64(bytes)
-    if (kind === 'image' && imageMode === 'inline') {
-      images.push({ data: base64, mimeType })
-      continue
-    }
     let result: FileUploadResult
     try {
       result = await chat.upload({ fileName, mimeType, base64 })
@@ -113,6 +109,5 @@ export async function prepareAttachments(
     else attachments.push(file)
   }
   attachments.push(...uploadedImages)
-  if (images.length) return { images, attachments }
   return { attachments }
 }

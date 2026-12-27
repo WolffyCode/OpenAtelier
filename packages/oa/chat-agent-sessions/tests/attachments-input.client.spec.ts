@@ -1,39 +1,40 @@
-/** Text submitted through the composer keeps its separate command, mention and attachment semantics. */
+/** File references stay in the sentence. Command collisions favor the CLI. */
 import { expect, it } from 'vitest'
-import { commandAction, fileMention, insertFileMention, workspaceFile } from '../src/client/attachments/input.ts'
+import { commandAction, writeReference } from '../src/client/attachments/input.ts'
 
-it('quotes just the selected path, escapes quotes and leaves the suffix in place', () => {
-  const text = 'open @src after'
-  const found = fileMention(text, 9, 'project')
-  expect(found).toEqual({
-    start: 5, end: 9, request: { cwd: 'project', query: 'src', limit: 50, includeFiles: true, includeDirectories: true },
-  })
-  if (!found) throw new Error('Missing mention')
-  expect(insertFileMention(text, found, 'src/a "quoted" file.ts')).toBe('open "src/a \\"quoted\\" file.ts" after')
-  expect(insertFileMention(text, found, null)).toBe(text)
+it('quotes workspace-relative and external references and retains directory separators', () => {
+  expect(writeReference('/project', '/project/src/a "b".ts', 'file')).toBe('"src/a \\"b\\".ts"')
+  expect(writeReference('/project/', '/project-old/a.ts', 'file')).toBe('"/project-old/a.ts"')
+  expect(writeReference('/project/', '/project/src', 'directory')).toBe('"src/"')
+  expect(writeReference('/project', 'docs/', 'directory')).toBe('"docs/"')
 })
 
-it('does not start a lookup inside an address or across whitespace', () => {
-  expect(fileMention('user@example.com', 16, '.')).toBeNull()
-  expect(fileMention('@a b', 4, '.')).toBeNull()
-  expect(fileMention('@', 1, '.')?.request.query).toBe('')
+it('keeps dropped files in order and appends the original lines to a quoted selection', () => {
+  const first = writeReference('/project', '/project/first', 'file')
+  const second = writeReference('/project', '/project/second', 'file')
+  expect(`Copy ${first} to ${second}`).toBe('Copy "first" to "second"')
+  expect(writeReference('/project', '/project/a.ts', 'file', { lines: '2-4', text: ' x\n  y\nz' }))
+    .toBe('"a.ts":2-4\n x\n  y\nz')
 })
 
-it('uses exactly the workspace path and inclusive line numbers as a text attachment', () => {
-  const file = { type: 'text', mimeType: 'text/plain', title: 'a b.ts', text: 'Workspace file: src/a b.ts' }
-  expect(workspaceFile(' ./src/a b.ts ')).toEqual(file)
-  expect(workspaceFile('src/a b.ts', { startLine: 8, endLine: 8 })).toEqual({ ...file, text: file.text + '\nLines: 8-8' })
-  expect(workspaceFile('src/a b.ts', { startLine: 2, endLine: 10 })).toEqual({ ...file, text: file.text + '\nLines: 2-10' })
+it('recognizes built-in actions only without arguments or attachments', () => {
+  for (const name of ['/q', '/quit', ' /exit\n']) expect(commandAction(name, false, null)).toEqual({ kind: 'archive-agent' })
+  for (const name of ['/clear', '/new']) expect(commandAction(name, false, null)).toEqual({ kind: 'replace-agent-with-draft' })
+  expect(commandAction('/exit', true, null)).toEqual({ kind: 'send', text: '/exit' })
 })
 
-it('recognizes the two built-in actions and their exact aliases without arguments', () => {
-  for (const name of ['/q', '/quit', ' /exit\n']) expect(commandAction(name, false)).toEqual({ kind: 'archive-agent' })
-  for (const name of ['/clear', '/new']) expect(commandAction(name, false)).toEqual({ kind: 'replace-agent-with-draft' })
-})
-
-it('passes through CLI commands, skills, arguments and attached prompts verbatim', () => {
+it('keeps CLI commands, skills, arguments and ambiguous names verbatim when discovery fails', () => {
   for (const text of ['/EXIT', '/compact', '/plan', '/new x', '/clear\ntext', ' /skill   a b  ', '/unknown']) {
-    expect(commandAction(text, false)).toEqual({ kind: 'send', text })
+    expect(commandAction(text, false, null)).toEqual({ kind: 'send', text })
   }
-  expect(commandAction('/exit', true)).toEqual({ kind: 'send', text: '/exit' })
+})
+
+it('offers extra actions only for names the CLI did not claim', () => {
+  const names = new Set(['plan', 'branch', 'fork'])
+  for (const text of ['/plan check', '/fork', '/branch']) {
+    expect(commandAction(text, false, names)).toEqual({ kind: 'send', text })
+  }
+  expect(commandAction('/plan check', false, new Set())).toEqual({ kind: 'plan', text: 'check' })
+  expect(commandAction('/fork', false, new Set(['branch']))).toEqual({ kind: 'fork' })
+  expect(commandAction('/branch', false, new Set(['fork']))).toEqual({ kind: 'fork' })
 })
