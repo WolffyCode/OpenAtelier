@@ -16,7 +16,7 @@ export function fixture(context: TestContext) {
   const run = join(root, 'run')
   mkdirSync(run)
   const env = { HOME: root, TMPDIR: root, PATH: '/usr/bin:/bin', LANG: 'zh_CN.UTF-8' }
-  const main = fileURLToPath(new URL('./invoke.ts', import.meta.url))
+  const main = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
   const official = fileURLToPath(import.meta.resolve('@getpaseo/cli/dist/index.js'))
   function execute(entry: string, argv: readonly string[], extra: Record<string, string>) {
     return new Promise<{ code: number; stdout: string; stderr: string }>((resolve, reject) => {
@@ -52,7 +52,7 @@ export function fixture(context: TestContext) {
   return {
     root, listen, daemon,
     publish: (socket: string) => { writeFileSync(join(run, 'backend.json'), JSON.stringify({ socket })) },
-    oa: (args: readonly string[], extra: Record<string, string> = {}) => execute(main, args, extra),
+    oa: (args: readonly string[], extra: Record<string, string> = {}) => execute(main, args, { OA_DATA_ROOT: root, ELECTRON_RUN_AS_NODE: '1', ...extra }),
     original: (args: readonly string[]) => execute(official, args, {}),
   }
 }

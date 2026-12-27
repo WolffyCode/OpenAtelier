@@ -8,7 +8,7 @@ const otherPermissions = 0o077
 const commandName = /^[a-z][a-z0-9-]*$/
 const environmentName = /^[A-Za-z_][A-Za-z0-9_]*$/
 
-interface Command {
+export interface Command {
   command: string
   args: readonly string[]
   env: Readonly<Record<string, string>>

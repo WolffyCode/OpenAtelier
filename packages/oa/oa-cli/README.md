@@ -24,6 +24,8 @@ The program behind the `oa` command, by which agents and people use OpenAtelier 
 
 Call `runOa(argv, root)` once in a dedicated command process with the arguments after `oa` and the channel data directory. Use its return value as the exit code. The official CLI can also exit the process directly. With no arguments, `oa` displays help. Unknown commands and explicit `--host` or `--home` selectors fail locally.
 
+The private `oa` and `paseo` launchers run `lib/types/bin.js` with the application's executable. It reads the absolute channel root from `OA_DATA_ROOT` and clears both that variable and `ELECTRON_RUN_AS_NODE` before invoking the CLI.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -44,7 +46,7 @@ Prompt content and cache keys stay unchanged.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The desktop launcher, backend socket server and window integration are separate from this client.
+- The backend socket server and window integration are separate from this client.
 
 <a id="dev-note"></a>
 ### Dev Note
