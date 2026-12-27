@@ -15,6 +15,7 @@ function startsTurn(item: AgentTimelineItem): boolean {
 
 function identity(item: AgentTimelineItem, turn: number): string | undefined {
   if (item.type === 'tool_call') return `tool/${turn}/${item.callId}`
+  // Live plugin updates and projected history can place a reused id in different turns; no enabled plugin emits these rows.
   if (item.type === 'plugin') return `plugin/${item.pluginId}/${item.id}`
   return undefined
 }

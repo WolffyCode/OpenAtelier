@@ -31,8 +31,15 @@ function covers(entry: Entry, seq: number): boolean {
 function reconcile(held: Entry[], incoming: Entry[]): Entry[] {
   if (held.length === 0) return [...incoming]
   if (incoming.length === 0) return held
-  const remaining = held.filter(row => !incoming.some(entry => entry.seqEnd >= row.seqEnd && covers(entry, row.seqStart)))
-  const additions = incoming.filter(entry => !remaining.some(row => row.seqEnd > entry.seqEnd && covers(row, entry.seqStart)))
+  const first = held[0]?.seqStart ?? Infinity
+  const from = incoming[0]?.seqStart ?? Infinity
+  const to = incoming.reduce((end, entry) => Math.max(end, entry.seqEnd), 0)
+  if (to < first) return [...incoming, ...held]
+  const reaching = incoming.filter(entry => entry.seqEnd >= first)
+  const remaining = held.filter(row => row.seqEnd < from || row.seqStart > to ||
+    !reaching.some(entry => entry.seqEnd >= row.seqEnd && covers(entry, row.seqStart)))
+  const overlapping = remaining.filter(row => row.seqEnd >= from && row.seqStart <= to)
+  const additions = incoming.filter(entry => !overlapping.some(row => row.seqEnd > entry.seqEnd && covers(row, entry.seqStart)))
   return [...remaining, ...additions].sort((left, right) => left.seqStart - right.seqStart)
 }
 
@@ -94,10 +101,11 @@ export class TimelineSync {
       return false
     }
     if (!page.startCursor || !page.endCursor) {
-      if (!page.hasOlder) this.first = undefined
+      this.first = undefined
       return false
     }
-    if (page.endCursor.seq !== read.cursor.seq - 1) return false
+    // Whole turns can extend through the retired interval up to the next surviving anchor.
+    if (page.endCursor.seq < read.cursor.seq - 1) return false
     for (const retirement of page.retirements ?? []) {
       this.noteRewind(page.epoch, retirement.seq)
       this.retire(retirement)

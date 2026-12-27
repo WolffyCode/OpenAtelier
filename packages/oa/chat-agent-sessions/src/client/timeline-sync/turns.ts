@@ -33,17 +33,32 @@ function failure(text: string): Failure {
 export class TurnLog {
   private active: AgentSnapshotPayload['activeTurn']
   private state: KernelStatus['state'] | undefined
+  private opened: string | undefined
   private readonly disconnected = new Set<string>()
   private readonly observed = new Map<string, { end?: Outcome; metrics?: Metrics | undefined; startedAt?: number; endedAt?: number }>()
 
   /** @param agent - Current conversation snapshot from the list owner. */
-  snapshot(agent: Pick<AgentSnapshotPayload, 'activeTurn'>): void {
+  snapshot(agent: Partial<Pick<AgentSnapshotPayload, 'activeTurn' | 'archivedAt' | 'status'>>): void {
+    if (agent.archivedAt || agent.status === 'closed') {
+      this.opened = undefined
+      this.active = undefined
+      return
+    }
     this.active = agent.activeTurn
+  }
+
+  /** @param turnId - Id of a newly delivered live prompt, never one read back from history. */
+  prompt(turnId: string): void {
+    if (!this.observed.get(turnId)?.end) this.opened = turnId
   }
 
   /** @param state - Connection state observed by this window. */
   connection(state: KernelStatus['state']): void {
-    if (this.state === 'online' && state !== 'online' && this.active) this.disconnected.add(this.active.turnId)
+    if (state !== 'online') {
+      const id = this.opened ?? this.active?.turnId
+      if (id && this.state === 'online') this.disconnected.add(id)
+      this.opened = undefined
+    }
     this.state = state
   }
 
@@ -52,15 +67,17 @@ export class TurnLog {
    * @param timestamp - Its original timestamp when available.
    */
   record(event: Lifecycle, timestamp?: string): void {
-    const id = event.turnId ?? this.active?.turnId
+    const id = event.turnId ?? this.opened ?? this.active?.turnId
     if (!id) return
     const turn = this.observed.get(id) ?? {}
     this.observed.set(id, turn)
     if (event.type === 'turn_started') {
+      this.prompt(id)
       if (timestamp) turn.startedAt = Date.parse(timestamp)
       return
     }
     if (event.type === 'usage_updated') return
+    if (this.opened === id) this.opened = undefined
     if (timestamp) turn.endedAt = Date.parse(timestamp)
     if (event.type === 'turn_failed') {
       const parts = [event.error]
@@ -95,8 +112,9 @@ export class TurnLog {
         case 'completed': return { ...timing, kind: 'completed' }
       }
     }
-    if (id !== undefined && this.active?.turnId === id) {
-      const startedAt = this.active.startedAt ? Date.parse(this.active.startedAt) : times.startedAt
+    // Live prompts precede the active snapshot; its idle successor can precede the terminal event.
+    if (id !== undefined && !observed?.end && (this.active?.turnId === id || this.opened === id)) {
+      const startedAt = this.active?.turnId === id && this.active.startedAt ? Date.parse(this.active.startedAt) : times.startedAt
       return { kind: 'running', startedAt }
     }
     if (error) return { ...times, ...error }

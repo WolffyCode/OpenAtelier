@@ -178,3 +178,110 @@ it.each([
     item: { status: expected, error: expected === 'failed' ? 'failed output' : null },
   })
 })
+
+function atLastTurn() {
+  const sync = new TimelineSync(agentId)
+  sync.accept(required(sync.watch(snapshot)), page(7, [question, reply]))
+  return sync
+}
+
+it('pages past the first loaded prompt after rewind extends the preceding whole-turn window', () => {
+  const sync = atLastTurn()
+  sync.watch({ kind: 'update', value: { type: 'agent.timeline.rewind', payload: { agentId, epoch, seq: 9, retireFromSeq: 7 } } })
+  sync.watch({ kind: 'update', value: timelineRow(question, 10) })
+  const previous = page(5, [question, reply], 'before')
+  previous.endCursor = { epoch, seq: 9 }
+  previous.window = { minSeq: 1, maxSeq: 10, nextSeq: 11 }
+  previous.retirements = [{ seq: 9, retireFromSeq: 7 }]
+  expect(sync.acceptOlder(required(sync.older()), previous)).toBe(true)
+  const next = required(sync.older())
+  expect(next.cursor.seq).toBe(5)
+  expect(sync.acceptOlder(next, page(1, [question, reply, question, reply], 'before'))).toBe(true)
+  expect(sync.hasOlder).toBe(false)
+  expect(sync.entries.map(row => row.seqStart)).toEqual([1, 2, 3, 4, 5, 6, 10])
+})
+
+it('stops at an empty page even when the server still reports older rows after a full rewind', () => {
+  const sync = atLastTurn()
+  sync.watch({ kind: 'update', value: { type: 'agent.timeline.rewind', payload: { agentId, epoch, seq: 9, retireFromSeq: 1 } } })
+  sync.acceptOlder(required(sync.older()), timelinePage([], { direction: 'before', hasOlder: true }))
+  expect(sync.hasOlder).toBe(false)
+  expect(sync.older()).toBeUndefined()
+})
+
+it.each([{ epoch: 'new' }, { staleCursor: true }])('replaces instead of prepending a page with %o', (change) => {
+  const sync = atLastTurn()
+  expect(sync.acceptOlder(required(sync.older()), { ...page(5, [question, reply], 'before'), ...change })).toBe(false)
+  expect(sync.replacement?.direction).toBe('tail')
+  expect(sync.entries.map(row => row.seqStart)).toEqual([7, 8])
+})
+
+it('refuses a previous page that leaves a hole and allows retry from the same cursor', () => {
+  const sync = atLastTurn()
+  expect(sync.acceptOlder(required(sync.older()), page(3, [question, reply], 'before'))).toBe(false)
+  expect(sync.older()?.cursor.seq).toBe(7)
+})
+
+it('takes an older page served after an in-flight rewind without discarding its surviving rows', () => {
+  const sync = atLastTurn()
+  const before = required(sync.older())
+  sync.watch({ kind: 'update', value: { type: 'agent.timeline.rewind', payload: { agentId, epoch, seq: 9, retireFromSeq: 6 } } })
+  const surviving = page(4, [question, reply], 'before')
+  surviving.endCursor = { epoch, seq: 9 }
+  surviving.window = { minSeq: 1, maxSeq: 9, nextSeq: 10 }
+  expect(sync.acceptOlder(before, surviving)).toBe(true)
+  expect(sync.entries.map(row => row.seqStart)).toEqual([4, 5])
+})
+
+it('keeps identical tool ids in separate turns', () => {
+  const second = page(2, [{ ...command, status: 'completed' }]).entries.map(row => ({ ...row, turnId: 'second' }))
+  expect(new TimelineFold().foldRows(epoch, [...tagged([command]), ...second])).toHaveLength(2)
+})
+
+it('does not join assistant fragments across missing source positions', () => {
+  const rows = [...page(1, [reply]).entries, ...page(3, [reply]).entries]
+  expect(new TimelineFold().foldRows(epoch, rows)).toHaveLength(2)
+})
+
+it('rebuilds anchors on epoch change even when the source array is reused', () => {
+  const fold = new TimelineFold()
+  const rows = tagged([reply])
+  fold.foldRows(epoch, rows)
+  expect(fold.foldRows('new', rows)[0]?.id).toBe('new/1')
+})
+
+it('associates an untagged terminal event with the active run', () => {
+  const log = new TurnLog()
+  log.snapshot({ activeTurn: { turnId: 'turn', startedAt: null } })
+  log.record({ type: 'turn_failed', provider: 'codex', error: 'lost' })
+  expect(log.resolve(tagged([question]))).toMatchObject({ kind: 'error', reason: 'lost' })
+})
+
+it('stays running on both sides of the active snapshot and ignores a late active snapshot after completion', () => {
+  const log = new TurnLog()
+  const rows = tagged([question])
+  const active = { activeTurn: { turnId: 'turn', startedAt: null } }
+  log.prompt('turn')
+  expect(log.resolve(rows).kind).toBe('running')
+  log.snapshot(active)
+  log.record({ type: 'turn_started', turnId: 'turn', provider: 'claude' })
+  log.snapshot({ activeTurn: null })
+  expect(log.resolve(rows).kind).toBe('running')
+  log.record({ type: 'turn_completed', provider: 'claude' })
+  log.snapshot(active)
+  expect(log.resolve(rows).kind).toBe('completed')
+})
+
+it('opens on turn start without a prompt and releases on disconnect, archive or close', () => {
+  const rows = tagged([reply])
+  for (const end of ['disconnect', 'closed', 'archived']) {
+    const log = new TurnLog()
+    log.connection('online')
+    log.record({ type: 'turn_started', provider: 'claude', turnId: 'turn' })
+    expect(log.resolve(rows).kind).toBe('running')
+    if (end === 'disconnect') log.connection('reconnecting')
+    else if (end === 'closed') log.snapshot({ status: 'closed' })
+    else log.snapshot({ archivedAt: '2026-01-01T00:00:00Z' })
+    expect(log.resolve(rows)).toMatchObject({ kind: 'interrupted', disconnected: end === 'disconnect' })
+  }
+})
