@@ -5,7 +5,11 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AccountLimit, AgentEntry, AgentId, CommandAction, LaunchProfile, ProfileBook, ProfileFields, ProfileRef, ProfileRequest, ConfigChange, ConfigOption, Destination, ImportableSession, PersonaEntry, SessionEntry, SessionState, SupplierId, WhenBusy } from '@openatelier/agent-contracts/public'
+import type {
+  AccountLimit, AgentEntry, AgentId, CommandAction, LaunchProfile, ProfileBook, ProfileFields, ProfileRef, ProfileRequest,
+  ConfigChange, ConfigOption, Destination, ForgeBlock, ForgeSearch, ImportableSession, PersonaEntry, SessionEntry,
+  SessionState, SupplierId, WhenBusy,
+} from '@openatelier/agent-contracts/public'
 import type { ModeWords } from './modes/words.ts'
 import type { SwitchWords } from './switches/words.ts'
 
@@ -105,6 +109,12 @@ export interface WaitingPlan {
 /** `ctx.agentSessions`. */
 export interface AgentSessionsService {
   readonly profiles: ProfilePanel
+  /** Search and attach repository resources using the active Session's directory and upload receipts. */
+  readonly forge: {
+    search(session: SessionId, text: string, signal: AbortSignal): Promise<ForgeSearch>
+    attach(session: SessionId, block: ForgeBlock): boolean
+    lookup(receiptId: string): ForgeBlock | undefined
+  }
   /** Every agent that is there, in the Host's order; one that is `unlisted` is not to be offered. Empty while {@link known} is. */
   readonly agents: HostObservable<readonly AgentEntry[]>
   /**

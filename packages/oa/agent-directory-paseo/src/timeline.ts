@@ -201,6 +201,7 @@ export class PaseoTimeline {
     const entries = page.entries.filter(({ seqStart }) => seqStart < anchor)
     const rows = new TimelineRows(page.epoch, entries, anchor - 1, undefined, stoppedTurns(page.agent), notes, turnTimes(page.agent))
     rows.serverId = page.serverId
+    rows.metadata = page.agent?.metadata
     rows.isOwnAccount = page.agent === null || hasOwnSignIn(this.agent, supplierIdOf(page.agent))
     rows.moves = page.agent === null ? new Map() : movesOf(this.agent, page.agent)
     rows.link(page.byCall)
@@ -391,6 +392,7 @@ export class PaseoTimeline {
         const rows = new TimelineRows(page.epoch, page.entries, endSeq, agent.activeTurn?.turnId,
           stoppedTurns(agent), notes, turnTimes(agent))
         rows.serverId = lease.serverId
+        rows.metadata = agent.metadata
         rows.isOwnAccount = hasOwnSignIn(this.agent, supplierIdOf(agent))
         rows.moves = movesOf(this.agent, agent)
         const pending = new Map(page.agent.pendingPermissions.map(request => [request.id, request]))

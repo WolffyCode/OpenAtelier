@@ -7,6 +7,7 @@ import type { ComposerRegistry } from '@openatelier/chat-composer-model'
 
 /** The card's share: the plugin's composer models, the Session it shows, and its tab's surface instance. */
 export interface ComposerHost {
+  readonly forge: import('@openatelier/chat-agent-sessions/client/service').AgentSessionsService['forge']
   readonly openReference: (ref: string) => void
   readonly home?: string | undefined
   readonly renderFactorySlot: RenderFactorySlot

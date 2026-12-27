@@ -78,6 +78,7 @@ function CardComposer({ host, bar, beginnings }: {
     const win = card?.ownerDocument.defaultView
     if (!card || !win) return
     const escape = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest('[data-oa-forge-picker]')) return
       if (event.key !== 'Escape' || event.isComposing || !event.composedPath().includes(card)) return
       event.preventDefault()
       event.stopImmediatePropagation()
@@ -121,7 +122,7 @@ function CardComposer({ host, bar, beginnings }: {
             {bar.renderChild('conversation.input.overlay', {})}
           </div>}
           {bar.accessory}
-          {bar.renderChild('conversation.input.attachments', bar.attachments)}
+          <Attachments bar={bar} host={host} />
           <SessionReferences bar={bar} host={host} />
           <DraftEditor {...bar.draft} classNames={css} placeholderText={placeholder} />
           <Tools bar={bar} model={model} snapshot={snapshot} expanded={expanded} toggle={toggleEditor} />
@@ -161,6 +162,33 @@ function Notice({ notice, dismiss }: { readonly notice: InputNotice; readonly di
       <Icon name="lucide/x" size={12} />
     </button>}
   </div>
+}
+
+function Attachments({ bar, host }: { bar: ComposerBarViewProps; host: ComposerHost }) {
+  const t = useWords()
+  const { uploads, attachments, onRemoveAttachment } = bar.attachments
+  const chips: ReactNode[] = []
+  const files = attachments.filter(({ id }) => {
+    const receipt = uploads[id]
+    if (receipt?.status !== 'ready') return true
+    const item = host.forge.lookup(receipt.receiptId)
+    if (!item) return true
+    const project = item.projectPath ?? new URL(item.url).pathname.split('/').slice(1, 3).join('/')
+    const kind = t(item.type === 'forge_issue' ? 'issue' : 'changeRequest')
+    const title = `${kind} · ${project}#${String(item.number)} ${item.title}`
+    chips.push(<div className={[css.reference, css.forge].join(' ')} key={id} data-oa-forge={item.url} title={title}>
+      <Icon name="lucide/git-fork" size={13} />
+      <span className={css.referenceKind}>{kind}</span>
+      <span className={css.referenceName}>{project}#{item.number} {item.title}</span>
+      <button type="button" className={css.removeReference} aria-label={t('removeReference')} disabled={!bar.draft.editable}
+        onClick={() => { onRemoveAttachment(id) }}><Icon name="lucide/x" size={12} /></button>
+    </div>)
+    return false
+  })
+  return <>
+    {bar.renderChild('conversation.input.attachments', { ...bar.attachments, attachments: files })}
+    {chips.length > 0 && <div className={css.references}>{chips}</div>}
+  </>
 }
 
 function SessionReferences({ bar, host }: { bar: ComposerBarViewProps; host: ComposerHost }) {

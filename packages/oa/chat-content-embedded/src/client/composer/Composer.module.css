@@ -65,6 +65,7 @@
   color: var(--v-fg-muted);
   font-size: var(--v-text-xs);
 }
+.reference.forge { max-width: 100%; padding: 5px 9px; gap: 7px; align-items: center; }
 .reference button {
   display: inline-flex;
   min-width: 0;

@@ -94,8 +94,8 @@ for (const supplierId of [work, official]) {
 
 test('a shared terminal store takes over on the connection and model of the last reply, including a retry', async () => {
   const modelId = 'glm-5.3-flash[1m]'
-  const reason = 'No provider offers this model'
-  const answers = new Map<string, TerminalChoice>([['k', { supplierId: work, modelId }], ['unknown', { reason }]])
+  const terminalProblem = { kind: 'missing', model: 'removed' } as const
+  const answers = new Map<string, TerminalChoice>([['k', { supplierId: work, modelId }], ['unknown', { terminalProblem }]])
   const { cwd, start, state, calls } = await hosts({
     ...scripted, importsSessions: true,
     suppliers: [{ id: work, label: 'Work', models: [{ ...models[0]!, id: modelId }], environment: () => Promise.resolve({ ENDPOINT: 'work' }) }],
@@ -117,7 +117,9 @@ test('a shared terminal store takes over on the connection and model of the last
   }, signal)
   await assert.rejects(take('unknown', 'unknown'), (error: unknown) => {
     const details = remoteErrorOf(error)?.details
-    return details !== undefined && 'reason' in details && details.reason === reason
+    assert.ok(details && 'terminalProblem' in details)
+    assert.deepEqual(details.terminalProblem, terminalProblem)
+    return true
   })
   await assert.rejects(take('wrong', 'k', official))
   answers.clear()

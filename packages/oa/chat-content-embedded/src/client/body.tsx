@@ -10,6 +10,7 @@ import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import type { ChatContentInfo, WorkspaceSwitch } from '@openatelier/component-chat/client/service'
 import { referencedSessionId } from './session-reference.ts'
 import { toDshSessionTarget, toOaSessionId } from '../session-ids.ts'
+import { ForgeLinks } from './composer/ForgeLinks.tsx'
 import { ComposerLanguage } from './composer/locales.ts'
 import { ComposerHostContext, type ComposerHost } from './composer/host.ts'
 import { Composition } from './composition.ts'
@@ -34,6 +35,7 @@ export interface EmbeddedPanel {
 
 /** What the panel's registration hands it: the plugin's composer models. */
 export interface EmbeddedPanelInjected {
+  forge: ComposerHost['forge']
   openReference: (info: ChatContentInfo, ref: string) => void
   translate: React.ContextType<typeof ComposerLanguage>
   home?: string | undefined
@@ -58,6 +60,7 @@ export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> 
   const session = useSession(value => value)
   const conversation = useConversation(value => value)
   const blank = conversationPhase(session, conversation) === 'blank'
+  const cwd = useSessions(state => state.byId[sessionId]?.cwd)
   const listedBlank = useSessions(state => state.byId[sessionId]?.blank)
   const hero = blank && (session.openState === 'open' || listedBlank === true)
   const settling = blank && session.openState === 'loading' && !hero
@@ -66,11 +69,12 @@ export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> 
   // Around the whole content, so the composer view DSH renders deep inside its slots finds this card.
   const composerHost = useMemo<ComposerHost>(() => ({
     openReference: (ref) => { props.openReference(info, ref) },
-    composers, binding, instance: id, renderFactorySlot, home: props.home, directoryGiven, directoryRegistered,
-  }), [composers, binding, id, renderFactorySlot, props.home, directoryGiven, directoryRegistered, props.openReference, info])
+    composers, forge: props.forge, binding, instance: id, renderFactorySlot, home: props.home, directoryGiven, directoryRegistered,
+  }), [composers, binding, id, renderFactorySlot, props.home, directoryGiven, directoryRegistered, props.openReference, props.forge, info])
   return (
     <ComposerLanguage.Provider value={props.translate}>
       <ComposerHostContext.Provider value={composerHost}>
+        <ForgeLinks key={sessionId} useInput={props.useInput} sessionId={sessionId} cwd={cwd} forge={props.forge} />
         {renderFactorySlot('conversation.content', {
           variant: 'embedded', composerOwnsWorkspace: true, phase: settling ? 'settling' : phase, hero, onWorkspaceSelected: select,
           surface: { instance: id, onScreen: visible, viewed },

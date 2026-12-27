@@ -288,6 +288,8 @@ export interface AgentProvider {
   /** After binding, read the actual selections, apply only missing choices and return the confirmed Session. */
   configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>
   mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>
+  /** Search the directory's forge with the same Host as the conversation. */
+  searchForge?(cwd: string, text: string, signal: AbortSignal): Promise<OA.ForgeSearch>
   /** Upload one file to the same Host that will serve the prompt. */
   upload?(file: { fileName: string; mimeType: string; bytes: Uint8Array }, signal: AbortSignal): Promise<import('./attachments.ts').UploadedFileBlock>
   options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>

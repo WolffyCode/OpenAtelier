@@ -4,7 +4,7 @@ import type { AttachmentId, ImageAttachmentRef, ImageMediaType } from '@deepseek
 import type { ContentBlock } from '@deepseek-ai/dsh-llm/types'
 import { base64ToBytes } from '@deepseek-ai/dsh-util-crypto'
 import { assertNever, type JsonValue } from '@deepseek-ai/dsh-util-values'
-import type { LinkBlock, PromptBlock } from '@openatelier/agent-contracts/public'
+import type { LinkBlock, NativeAttachment, PromptBlock } from '@openatelier/agent-contracts/public'
 
 const IMAGE = 'image/'
 
@@ -67,7 +67,10 @@ function imageOf({ uri, name, mimeType }: LinkBlock & { readonly mimeType: strin
  */
 export function messageContent(prompt: readonly PromptBlock[]): readonly ContentBlock[] {
   const images = prompt.filter(isImageLink)
-  const text = prompt.filter(block => !isImageLink(block)).map(textOf).filter(part => part !== '').join('\n\n')
+  const typed = prompt.flatMap(block => block.type === 'text' ? [block.text] : [])
+  const text = prompt.filter(block => !isImageLink(block)
+    && !((block.type === 'forge_issue' || block.type === 'forge_change_request') && typed.some(value => value.includes(block.url))))
+    .map(textOf).filter(part => part !== '').join('\n\n')
   return [
     ...prompt.flatMap((block): ContentBlock[] => block.type === 'uploaded_file' ? [{
       type: 'file', attachment: { attachmentId: brandString<AttachmentId>(block.id), name: block.fileName, bytes: block.size },
@@ -80,7 +83,7 @@ export function messageContent(prompt: readonly PromptBlock[]): readonly Content
 export interface MessageDraft {
   readonly text: string
   readonly images: readonly File[]
-  readonly files?: readonly import('@openatelier/agent-contracts').UploadedFileBlock[]
+  readonly files?: readonly NativeAttachment[]
 }
 
 /**
@@ -89,9 +92,13 @@ export interface MessageDraft {
  * @returns the text with everything that is not an image, and the images.
  */
 export function draftOf(prompt: readonly PromptBlock[]): MessageDraft {
+  const files = prompt.filter((block): block is NativeAttachment => (
+    block.type === 'uploaded_file' || block.type === 'forge_issue' || block.type === 'forge_change_request'
+  ))
   return {
-    text: prompt.map(textOf).filter(part => part !== '').join('\n\n'),
-    ...prompt.some(block => block.type === 'uploaded_file') ? { files: prompt.filter(block => block.type === 'uploaded_file') } : {},
+    text: prompt.filter(block => block.type !== 'forge_issue' && block.type !== 'forge_change_request')
+      .map(textOf).filter(part => part !== '').join('\n\n'),
+    ...files.length > 0 ? { files } : {},
     images: prompt.flatMap(block => block.type === 'image' ? [new File([base64ToBytes(block.data)], '', { type: block.mimeType })] : []),
   }
 }

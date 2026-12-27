@@ -142,6 +142,8 @@ class CanvasConversation extends Conversation {
   }
 
   answerTo(id, text, attachments) {
+    const references = attachments.filter(item => item.type === 'forge_issue' || item.type === 'forge_change_request')
+    if (references.length) writeFileSync(join(process.env.HOME, 'received-forge.json'), JSON.stringify(references))
     if (text.startsWith('/compact')) return this.scripts.compact(id, attachments, text)
     const scenario = scenarios[/scenario-([a-z]+)/u.exec(text)?.[1]]
     return scenario === undefined ? this.line : scenario(this, id, text)
@@ -186,6 +188,15 @@ export function apply(ctx, { line }) {
   let failed = false
   const provider = {
     ...identity, key: identity.provider, agentIds: [entry.id], pluginParts: [],
+    searchForge: async (cwd, query) => {
+      appendFileSync(join(process.env.HOME, 'searched-forge'), query + '\n')
+      const items = [
+        ...cwd.endsWith('editor-project') ? [{ type: 'forge_issue', mimeType: 'application/paseo-forge-issue', forge: 'github', number: 73, title: '编辑器', url: 'https://github.com/atelier/editor/issues/73' }] : [],
+      { type: 'forge_issue', mimeType: 'application/paseo-forge-issue', forge: 'github', number: 42, title: '目录树筛选结果不全', url: 'https://github.com/atelier/editor/issues/42' },
+      { type: 'forge_change_request', mimeType: 'application/paseo-forge-change-request', forge: 'github', number: 42, title: '修复目录树筛选', url: 'https://github.com/atelier/editor/pull/42', body: 'Filter all rows', baseRefName: 'main', headRefName: 'filter' },
+      ]
+      return { items: items.filter(item => item.title.includes(query) || String(item.number) === query || item.url === query) }
+    },
     upload: async ({ fileName, mimeType, bytes }) => {
       if (fileName === 'retry.csv' && !failed) {
         failed = true

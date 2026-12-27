@@ -46,6 +46,10 @@ const binding = {} as SessionBinding
 function bar(occurrence: ComposerBarViewProps['occurrence']) {
   const props: Partial<Parameters<typeof ComposerView>[0]> = {
     renderSlot: name => <button type="button">{name}</button>, occurrence, cardRef: { current: null }, draft: {} as ComposerBarViewProps['draft'],
+    attachments: {
+      attachments: [], uploads: {}, canAcceptDrop: false, onAddFiles: vi.fn(),
+      onRemoveAttachment: vi.fn(), onRetryFile: vi.fn(), uploadFailureText: vi.fn(),
+    },
     filePicker: { enabled: true, pick: () => {} }, renderChild: () => null,
     primary: { kind: 'stop', label: '停止', disabled: false, onPress: () => {} },
   }
@@ -60,7 +64,7 @@ it('keeps DSH\'s view without a card around it', () => {
 
 it('keeps DSH\'s view for an occurrence that is not embedded, even inside a card', () => {
   const { composers, opened } = registry()
-  const host: ComposerHost = { composers, binding, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1', directoryGiven: vi.fn(), directoryRegistered: vi.fn() }
+  const host: ComposerHost = { composers, binding, forge: { search: vi.fn(), attach: vi.fn(), lookup: vi.fn() }, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1', directoryGiven: vi.fn(), directoryRegistered: vi.fn() }
   render(<ComposerHostContext.Provider value={host}><ComposerView {...bar('main')} /></ComposerHostContext.Provider>)
   expect(document.querySelector('[data-oa-composer]')).toBeNull()
   expect(opened).not.toHaveBeenCalled()
@@ -72,7 +76,7 @@ it('forgets a failed check once every CLI can be used', () => {
   const { problem: _, ...back } = away
   const host: ComposerHost = {
     composers: registry({ error: { kind: 'refresh', message: '上一次的还没退完' }, clis: [{ ...back, isDisabled: false }] }).composers,
-    binding, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1', directoryGiven: vi.fn(), directoryRegistered: vi.fn(),
+    binding, forge: { search: vi.fn(), attach: vi.fn(), lookup: vi.fn() }, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1', directoryGiven: vi.fn(), directoryRegistered: vi.fn(),
   }
   render(<ComposerHostContext.Provider value={host}><ComposerView {...bar('embedded')} /></ComposerHostContext.Provider>)
   expect(screen.queryByText('上一次的还没退完')).toBeNull()
@@ -84,7 +88,7 @@ it.each([
   [{ error: { kind: 'refresh' as const, message: '上一次的还没退完' }, clis: [away] }, '上一次的还没退完'],
 ] as const)('explains a blocked or failed draft action', (state, reason) => {
   const host: ComposerHost = {
-    composers: registry(state).composers, binding, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1',
+    composers: registry(state).composers, binding, forge: { search: vi.fn(), attach: vi.fn(), lookup: vi.fn() }, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1',
     directoryGiven: vi.fn(), directoryRegistered: vi.fn(),
   }
   render(<ComposerHostContext.Provider value={host}><ComposerView {...bar('embedded')} /></ComposerHostContext.Provider>)
@@ -96,7 +100,7 @@ it('puts a notice away once there was time to read it, and one that has to be se
   onTestFinished(() => { vi.useRealTimers() })
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const host: ComposerHost = {
-    composers: registry().composers, binding, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1', directoryGiven: vi.fn(), directoryRegistered: vi.fn(),
+    composers: registry().composers, binding, forge: { search: vi.fn(), attach: vi.fn(), lookup: vi.fn() }, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1', directoryGiven: vi.fn(), directoryRegistered: vi.fn(),
   }
   const dismissNotice = vi.fn()
   const show = (notice: ComposerBarViewProps['notice']) => (
@@ -116,7 +120,7 @@ it('puts a notice away once there was time to read it, and one that has to be se
 
 it('opens the card\'s own model under its instance and releases it with the view', () => {
   const { composers, opened, disposed } = registry()
-  const host: ComposerHost = { composers, binding, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1', directoryGiven: vi.fn(), directoryRegistered: vi.fn() }
+  const host: ComposerHost = { composers, binding, forge: { search: vi.fn(), attach: vi.fn(), lookup: vi.fn() }, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1', directoryGiven: vi.fn(), directoryRegistered: vi.fn() }
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const view = render(<ComposerHostContext.Provider value={host}><ComposerView {...bar('embedded')} /></ComposerHostContext.Provider>)
   const root = document.querySelector('[data-oa-composer]')
@@ -134,7 +138,7 @@ it('opens the card\'s own model under its instance and releases it with the view
 it('puts what other plugins offer to begin with on the strip of an empty conversation only', () => {
   const show = (overrides: Partial<Snapshot>) => {
     const host: ComposerHost = {
-      composers: registry(overrides).composers, binding, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1',
+      composers: registry(overrides).composers, binding, forge: { search: vi.fn(), attach: vi.fn(), lookup: vi.fn() }, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1',
       directoryGiven: vi.fn(), directoryRegistered: vi.fn(),
     }
     return render(<ComposerHostContext.Provider value={host}><ComposerView {...bar('embedded')} /></ComposerHostContext.Provider>)

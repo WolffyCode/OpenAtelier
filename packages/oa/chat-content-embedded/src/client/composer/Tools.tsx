@@ -1,5 +1,5 @@
 /** Controls that operate on the resident DSH editor. */
-import { useRef, useState } from 'react'
+import { useCallback, useContext, useRef, useState } from 'react'
 import type { ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
@@ -10,6 +10,8 @@ import { PlanningMark } from './PlanningMark.tsx'
 import { ContextRing } from './ContextRing.tsx'
 import { ModelPicker } from './Picker.tsx'
 import type { ComposerModel, Snapshot } from '@openatelier/chat-composer-model'
+import { ComposerHostContext } from './host.ts'
+import { ForgePicker } from './ForgePicker.tsx'
 import { usePopup } from './popup.ts'
 
 const TOOL_SIZE = 16
@@ -21,9 +23,11 @@ function Attach({ bar, snapshot, model }: {
   model: ComposerModel | undefined
 }) {
   const t = useWords()
-  const [open, setOpen] = useState(false)
+  const host = useContext(ComposerHostContext)
+  const [open, setOpen] = useState<'menu' | 'forge' | false>(false)
   const anchor = useRef<HTMLDivElement>(null)
-  usePopup(anchor, open, () => { setOpen(false) })
+  const close = useCallback(() => { setOpen(false) }, [])
+  usePopup(anchor, !!open, close, open === 'forge' ? () => { bar.draft.editor?.focus() } : undefined)
   function pick(kind: 'images' | 'files') {
     setOpen(false)
     picker.pick(kind)
@@ -32,10 +36,10 @@ function Attach({ bar, snapshot, model }: {
   const plan = snapshot?.switches.find(item => item.category === 'planning' && item.type === 'boolean')
   return <div ref={anchor} className={css.anchor}>
     <button type="button" className={css.add} disabled={bar.locked || (!picker.enabled && !plan)} aria-label={t('attach')}
-      title={t('attach')} aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(!open) }}>
+      title={t('attach')} aria-haspopup="menu" aria-expanded={!!open} onClick={() => { setOpen(open ? false : 'menu') }}>
       <Icon name="lucide/plus" size={TOOL_SIZE} />
     </button>
-    {open && <MenuSurface role="menu" className={[css.popover, css.attachMenu].join(' ')}>
+    {open === 'menu' && <MenuSurface role="menu" className={[css.popover, css.attachMenu].join(' ')}>
       <button className={css.attachItem} disabled={!picker.enabled} role="menuitem" type="button" onClick={() => { pick('images') }}>
         <Icon name="lucide/image" size={15} />{t('images')}</button>
       <button className={css.attachItem} disabled={!picker.enabled} role="menuitem" type="button" onClick={() => { pick('files') }}><Icon name="lucide/file-text" size={15} />{t('files')}</button>
@@ -46,7 +50,10 @@ function Attach({ bar, snapshot, model }: {
         }}><Icon name="lucide/list" size={15} />{t('planMode')}
         {plan.currentValue === true && <span className={css.planCheck}><Icon name="actions/checked" size={15} /></span>}
       </button>}
+      {host?.forge && bar.sessionId && <button type="button" className={css.attachItem} role="menuitem" onClick={() => { setOpen('forge') }}>
+        <Icon name="lucide/git-fork" size={15} />{t('forge')}</button>}
     </MenuSurface>}
+    {open === 'forge' && host && bar.sessionId && <ForgePicker forge={host.forge} session={bar.sessionId} bar={bar} close={close} />}
   </div>
 }
 

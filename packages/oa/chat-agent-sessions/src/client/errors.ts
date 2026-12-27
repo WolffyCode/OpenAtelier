@@ -79,6 +79,11 @@ function explainKeyRisk({ handsOn, unreadable }: KeyRisk, translate: Translate):
  */
 export function explain(error: RemoteFailure, doing: Doing, translate: Translate): string {
   const { details } = error
+  const problem: unknown = 'terminalProblem' in details ? details.terminalProblem : undefined
+  if (problem && typeof problem === 'object' && 'kind' in problem && 'model' in problem && typeof problem.model === 'string') {
+    if (problem.kind === 'ambiguous') return translate('terminal.ambiguous', { model: problem.model })
+    if (problem.kind === 'missing') return translate('terminal.missing', { model: problem.model })
+  }
   if ('keyRisk' in details) return explainKeyRisk(details.keyRisk, translate)
   // An agent's own reason says more than the kind of failure.
   if ('reason' in details && typeof details.reason === 'string') return reasonWords(details.reason, translate)
