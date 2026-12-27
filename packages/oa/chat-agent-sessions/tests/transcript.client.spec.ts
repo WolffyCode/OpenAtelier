@@ -1,32 +1,11 @@
 /** Rows of the public protocol told as the Session events the conversation interface is built from. */
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { AgentId, ConversationItem, HostId, ItemId, MessageId, Page, PublicUpdate, Row, TurnId } from '@openatelier/agent-contracts/public'
 import { describe, expect, it } from 'vitest'
 import { earlierTurns, isTaskSource, RowTranscript, seatBefore, type TranscriptChange, type TranscriptContext } from '../src/client/transcript/transcript.ts'
+import { request, transcriptContext as context } from './support/transcript-context.client.ts'
 
-const request = brandString<SessionRequestId>('request')
-
-const context: TranscriptContext = {
-  model: { provider: 'supplier', model: 'model' }, now: () => 1000,
-  words: { truncated: 'cut', denied: 'refused', stopped: 'stopped' },
-  failures: {
-    'login-required': 'Sign in', 'key-refused': 'Check the key', 'rate-limited': 'Wait', 'usage-limit': 'Used up', 'service-error': 'Service', timeout: 'Slow',
-    disconnected: 'Lost', 'context-full': 'Full', 'not-installed': 'Gone', 'turn-failed': '',
-  },
-  unexplained: { afterWords: 'See above', alone: 'No reason came' },
-  rejectedPlan: 'Rejected plan',
-  retried: 'tried again',
-  compaction: { running: 'compacting', done: 'compacted', stopped: 'left', failed: 'failed', sizes: (before, after) => `${String(before)}>${String(after)}` },
-  requestOf: message => message === 'sent-here' ? request : undefined,
-  changesAfter: () => [],
-  moved: ({ to }) => ({ title: `now ${String(to?.agentId)}` }),
-  moving: () => ({ title: 'on its way' }),
-  iconOf: agent => `${agent}-icon`,
-  childUpdate: (event, title, child) => ({ title: `${title} ${event}`, ...child === undefined ? {} : { opens: brandString<SessionId>(child.id) } }),
-}
 const transcript = (firstSeq = 0) => new RowTranscript(context, { seq: firstSeq, turn: 1 })
 
 let order = 0

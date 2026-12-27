@@ -529,6 +529,25 @@ it('shows a rejected plan after folding the turn', { timeout: TEST_MS }, async (
   expect(await rejected.isVisible()).toBe(true)
 })
 
+it('keeps a conversation whose turn failed, and the one beside it, when the window is loaded again', { timeout: TEST_MS }, async () => {
+  const { start } = await openWindow()
+  const healthy = await start()
+  await healthy.say('SAY 这张没出过错')
+  await healthy.card.getByText('这张没出过错', { exact: true }).waitFor({ timeout: DAEMON_MS })
+  await healthy.settled()
+  // The window opened last shows both.
+  const { page, card: failed, say, settled } = await start()
+  const failure = failed.locator('[data-turn-failure]').filter({ hasText: '接口断开了' })
+  await say('FAIL 接口断开了')
+  await failure.waitFor({ timeout: DAEMON_MS })
+  await settled()
+  await page.reload()
+  const beside = page.locator(`[data-oa-card="${healthy.id}"]`)
+  await beside.getByText('这张没出过错', { exact: true }).waitFor()
+  await failure.waitFor({ timeout: DAEMON_MS })
+  for (const card of [beside, failed]) await card.locator(editor).waitFor()
+})
+
 it('lists the whole prompt outline before loading earlier turns and jumps to the first question', { timeout: TEST_MS }, async () => {
   const { start, open, restart } = await openWindow(6)
   const { page, card, id, say, settled } = await start()
