@@ -1,4 +1,18 @@
-/** Desktop-only omissions from already installed production npm packages. */
+/** Select desktop files from the installed production packages. */
+import { cpSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+
+/**
+ * Paseo's compiler reads built-ins beside app.asar. Stage only the worktree hook from the same server as the archive.
+ * @param modules Installed production node_modules directory.
+ * @param targetRoot Build directory for this platform and architecture.
+ */
+export function stageWorktreeInclude(modules: string, targetRoot: string): void {
+  const plugin = 'builtin-plugins/worktree-include'
+  const destination = join(targetRoot, plugin)
+  rmSync(destination, { recursive: true, force: true })
+  cpSync(join(modules, '@getpaseo/server/dist/server', plugin), destination, { recursive: true })
+}
 
 /**
  * Identify build, diagnostic and other-platform files omitted from the immutable Desktop runtime.
@@ -49,7 +63,7 @@ export function desktopRuntimeFileExclusion(
     if (file.endsWith('.pdb')) return 'node-pty debug symbols'
   }
   if (name === '@koromix/koffi-win32-x64' && entry === 'win32_x64/koffi.lib') return 'Koffi import library'
-  // Several bundled plugins read local credentials or reach vendor services; the private daemon starts without them.
+  // Keep all built-ins out of the archive. Only stageWorktreeInclude supplies an external copy.
   if (name === '@getpaseo/server' && /^dist\/server\/builtin-plugins(?:\/|$)/u.test(entry)) return 'Paseo bundled plugins'
   return undefined
 }

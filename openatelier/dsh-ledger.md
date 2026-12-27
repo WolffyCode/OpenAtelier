@@ -2213,6 +2213,12 @@
 | 1228-backend-D1 | `tsconfig.base.json` | 加后端服务四个新包的源码路径 |
 | 1228-backend-D1 | `tsconfig.client.json` | 加 `@openatelier/backend-contract`、`@openatelier/backend-client` |
 | 1228-backend-D1 | `tsconfig.host.json` | 加 `@openatelier/backend-contract`、`@openatelier/backend`、`@openatelier/oa-cli` |
+| 1228-worktree-D1 | `apps/desktop/scripts/prepare-dsh.ts` | 从当前目标安装的服务包单独取出工作区插件 |
+| 1228-worktree-D1 | `apps/desktop/scripts/runtime-file-policy.ts` | 归档外只准备 worktree-include，重打包前清掉旧副本 |
+| 1228-worktree-D1 | `apps/desktop/scripts/electron-builder-config.mjs` | 把工作区插件放在编译器能读到的归档外资源目录 |
+| 1228-worktree-D1 | `apps/desktop/electron-builder.config.d.mts` | 声明工作区插件的资源路径 |
+| 1228-worktree-D1 | `apps/desktop/tests/macos-signature.spec.ts` | 核对 Mac 包的工作区插件来源和落点 |
+| 1228-worktree-D1 | `apps/desktop/tests/runtime-file-policy.spec.ts` | 验证插件源码和许可随包、其他插件排除、缺失时失败 |
 | 1224-appearance-D4 | `apps/desktop-host/package.json` | 加外观页的包 @openatelier/settings-appearance |
 | 1224-appearance-D4 | `scripts/verify-package-readme-model-experience.ts` | 加外观页的包 @openatelier/settings-appearance |
 | 1224-appearance-D4 | `tsconfig.base.json` | 加外观页的包 @openatelier/settings-appearance |

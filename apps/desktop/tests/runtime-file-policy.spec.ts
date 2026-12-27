@@ -1,8 +1,8 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { expect, it } from 'vitest'
-import { desktopRuntimeFileExclusion } from '../scripts/runtime-file-policy.ts'
+import { desktopRuntimeFileExclusion, stageWorktreeInclude } from '../scripts/runtime-file-policy.ts'
 import { verifyDesktopRuntime, writeDesktopRuntime } from '../src/runtime-tree.ts'
 import { runtimeFixture } from './runtime-fixture.ts'
 
@@ -19,9 +19,35 @@ it('leaves out directory placeholders, which the application archive does not pa
   expect(desktopRuntimeFileExclusion('undici/lib/llhttp/llhttp.wasm', windows, 'win32-x64')).toBeUndefined()
 })
 
-it('leaves out the Paseo bundled plugins and keeps the rest of the server', () => {
+it('stages only the worktree hook outside the archive and requires its sources on every build', () => {
+  const target = mkdtempSync(join(tmpdir(), 'desktop-worktree-'))
+  const modules = join(target, 'node_modules')
+  const source = join(modules, '@getpaseo/server/dist/server/builtin-plugins')
+  const output = join(target, 'builtin-plugins')
+  const plugin = 'worktree-include'
+  try {
+    mkdirSync(join(source, plugin, 'server'), { recursive: true })
+    mkdirSync(join(source, 'other'))
+    writeFileSync(join(source, 'other/index.server.ts'), 'excluded')
+    const files = ['LICENSE', 'paseo-plugin.json', 'index.server.ts', 'server/copy.ts']
+    for (const file of files) writeFileSync(join(source, plugin, file), file)
+    stageWorktreeInclude(modules, target)
+    expect(readdirSync(output)).toEqual([plugin])
+    for (const file of files) expect(readFileSync(join(output, plugin, file), 'utf8')).toBe(file)
+    rmSync(join(source, plugin), { recursive: true })
+    expect(() => { stageWorktreeInclude(modules, target) }).toThrow()
+    expect(existsSync(join(output, plugin))).toBe(false)
+  } finally {
+    rmSync(target, { recursive: true, force: true })
+  }
+})
+
+it('keeps all Paseo built-ins out of the archive and retains the rest of the server', () => {
   const bundled = '@getpaseo/server/dist/server/builtin-plugins'
-  for (const path of [bundled, bundled + '/claude-usage-source/package.json', 'host/node_modules/' + bundled + '/zai-usage-source/index.js']) {
+  for (const path of [
+    bundled, bundled + '/worktree-include/index.server.ts', bundled + '/claude-usage-source/package.json',
+    'host/node_modules/' + bundled + '/zai-usage-source/index.js',
+  ]) {
     expect(desktopRuntimeFileExclusion(path, windows, 'win32-x64')).toBe('Paseo bundled plugins')
   }
   for (const path of ['@getpaseo/server/dist/server/server/plugins/builtin/index.js', 'other/dist/server/builtin-plugins/index.js']) {

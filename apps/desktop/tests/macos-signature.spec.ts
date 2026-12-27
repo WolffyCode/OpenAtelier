@@ -59,7 +59,10 @@ describe('desktop macOS release signature', () => {
       'com.apple.security.cs.disable-library-validation', 'com.apple.security.device.audio-input']) {
       expect(entitlements).toContain(`<key>${key}</key>\n    <true/>`)
     }
-    expect(config.extraResources.map(({ to }) => to)).toEqual(['runtime', 'icon.png', 'menuBarTemplate.png', 'menuBarTemplate@2x.png'])
+    expect(config.extraResources.map(({ to }) => to)).toEqual([
+      'runtime', 'builtin-plugins/worktree-include', 'icon.png', 'menuBarTemplate.png', 'menuBarTemplate@2x.png',
+    ])
+    expect(portablePath(config.extraResources[1]?.from ?? '')).toContain('/targets/mac-arm64/builtin-plugins/worktree-include')
     expect(portablePath(config.extraResources[0]?.from ?? '')).toContain('/.desktop-build/targets/mac-arm64/runtime')
     const [dshFiles, dshNodeModules] = config.files.slice(-2)
     if (!dshFiles || !dshNodeModules || typeof dshFiles === 'string' || typeof dshNodeModules === 'string') {
