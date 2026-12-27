@@ -1,4 +1,5 @@
 /** Branch and change request selection adapted from Paseo v0.22.4. See packages/oa/NOTICE. */
+import { shownReason } from '../errors.ts'
 import type { BackendCalls, CreateWorkspaceRequestOptions } from '@openatelier/backend-contract'
 
 type Action = 'branch-off' | 'checkout'
@@ -84,7 +85,7 @@ type ChangeItem = ChangeRequest & { readonly title: string }
  */
 export function changeRequests(result?: ForgeResult, action: Action = 'checkout') {
   if (!result) return { kind: 'searching' } as const
-  if (result.error) return { kind: 'error', message: result.error } as const
+  if (result.error) return { kind: 'error', message: shownReason({ message: result.error }) } as const
   if (result.authState !== 'authenticated') return { kind: 'auth', reason: result.authState } as const
   const items: ChangeItem[] = []
   for (const item of result.items) {
@@ -157,6 +158,6 @@ export function baseLabel(base: Base, words: import('./locales.ts').WorkspaceWor
  */
 export function branches(result?: Awaited<ReturnType<BackendCalls['workspace.branches']>>, action: Action = 'branch-off') {
   if (!result) return { kind: 'searching' } as const
-  if (result.error) return { kind: 'error', message: result.error } as const
+  if (result.error) return { kind: 'error', message: shownReason({ message: result.error }) } as const
   return { kind: 'ready', items: buildBranchPickerItems(result.branchDetails ?? [], action) } as const
 }

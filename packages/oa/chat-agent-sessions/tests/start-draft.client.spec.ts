@@ -563,3 +563,23 @@ it.each(['gone', 'project', 'base', 'action', 'unknown agent', 'prompt'])('does 
   expect(fake.requests('workspace.create')).toHaveLength(2)
   expect(fake.requests('chat.create')).toHaveLength(0)
 })
+
+it('hides credentials in launch, attachment, inspection and workspace failures without printing errors', async () => {
+  const key = 'sk-TEST-NOT-A-KEY-123456'
+  const reason = 'before ' + key + ' after'
+  const expected = { kind: 'rejected', message: 'before •••• after' }
+  const log = vi.spyOn(console, 'error')
+  const warn = vi.spyOn(console, 'warn')
+  const { input, fake, drafts, id } = setup(branch)
+  fake.answer('chat.create', () => { throw createBackendError({ message: 'diagnostic', userMessage: reason }) })
+  expect(await startDraft(input)).toMatchObject(expected)
+  expect(await startDraft({ ...input, prepare: async () => { throw new Error(reason) } })).toMatchObject(expected)
+  drafts.setPlace(id, worktree)
+  fake.answer('workspace.status', () => ({ ...checkout, error: { code: 'UNKNOWN', message: reason } }))
+  expect(await startDraft(input)).toMatchObject(expected)
+  drafts.setPlace(id, { kind: 'none' })
+  fake.answer('workspace.create', () => ({ ...failure('agent', true), error: reason }))
+  expect(await startDraft(input)).toMatchObject(expected)
+  expect(log).not.toHaveBeenCalled()
+  expect(warn).not.toHaveBeenCalled()
+})

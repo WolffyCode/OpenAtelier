@@ -1,4 +1,5 @@
 /** Recovery checks never change a workspace. Only an explicit restore runs either write. */
+import { shownReason } from '../errors.ts'
 import type { AgentSnapshotPayload, BackendCalls, HostBackend } from '@openatelier/backend-contract'
 import type { WorkspaceWords } from './locales.ts'
 
@@ -16,7 +17,7 @@ function reasonOf(state: Extract<Recovery, { kind: 'unavailable' }>, words: Work
     case 'workspace_directory_missing':
       return words[state.reason]
     default:
-      return state.message
+      return shownReason(state)
   }
 }
 
@@ -34,7 +35,7 @@ export async function checkRestore(host: HostBackend, agent: Agent, active: Read
     state = await host.workspace.checkRestore(workspaceId)
   } catch (error) {
     if (!(error instanceof Error)) throw error
-    return { kind: 'retry', message: error.message }
+    return { kind: 'retry', message: shownReason(error) }
   }
   if (state.kind === 'unavailable') {
     if (state.reason === 'workspace_not_archived') return { kind: 'agent' }

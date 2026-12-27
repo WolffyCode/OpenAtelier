@@ -236,3 +236,14 @@ it.each(['cancel', 'failure'])('distinguishes removed, declined and untouched it
   }
   expect(fake.requests('agents.archive')).toHaveLength(0)
 })
+
+it('hides credentials in warning details and partial archive receipts', async () => {
+  const reason = 'before sk-TEST-NOT-A-KEY-123456 after'
+  const masked = 'before •••• after'
+  expect(warningText({ message: reason }, null, words)).toBe(masked)
+  const { fake, input } = setup()
+  fake.answer('workspace.archive', () => ({ ...success, workspaceId: 'w', archivedAt: null, error: reason }))
+  expect((await archive(input)).failure?.message).toBe(masked)
+  fake.answer('workspace.archive', () => { throw new Error(reason) })
+  expect((await archive(input)).unknown?.message).toBe(masked)
+})

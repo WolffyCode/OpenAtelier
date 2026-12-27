@@ -5,6 +5,7 @@ import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
   AgentSnapshotPayload, BackendError, CreateAgentRequestOptions, HostBackend, PluginId,
 } from '@openatelier/backend-contract'
+import { shownReason } from '../errors.ts'
 import type { WorkspaceWords } from '../workspaces/locales.ts'
 import { checkoutAlternative, defaultBase, existingWorktrees, type ExistingWorkspace, pickerItemToCheckoutRequest } from '../workspaces/base.ts'
 import { draftCreationKey } from './creation-key.ts'
@@ -63,7 +64,7 @@ async function routeFor(place: DraftPlace, input: Start): Promise<Route | Failur
       const projectId = await workspaces.projectIdAt(cwd)
       if (base?.action === 'checkout') {
         const status = await host.workspace.status(cwd)
-        if (status.error) return { kind: 'rejected', message: status.error.message, mayExist: false }
+        if (status.error) return { kind: 'rejected', message: shownReason(status.error), mayExist: false }
         const worktrees = projectId ? existingWorktrees(projectId, await workspaces.active()) : []
         const alternative = checkoutAlternative(base, { path: cwd, currentBranch: status.currentBranch, worktrees })
         if (alternative) return { kind: 'rejected', message: input.words.branchOccupied, mayExist: false, alternative }
@@ -72,7 +73,7 @@ async function routeFor(place: DraftPlace, input: Start): Promise<Route | Failur
         const source = origin && await host.agents.get({ agentId: origin.agentId })
         if (origin && !source) return { kind: 'rejected', message: input.words.missingSource, mayExist: false }
         const status = await host.workspace.status(source?.agent.cwd ?? cwd)
-        if (status.error) return { kind: 'rejected', message: status.error.message, mayExist: false }
+        if (status.error) return { kind: 'rejected', message: shownReason(status.error), mayExist: false }
         base = defaultBase(status, Boolean(origin))
       }
       const worktreeSlug = `oa-${id.slice('draft-'.length, 'draft-'.length + slugDigits)}`
@@ -114,7 +115,8 @@ function firstMessage(input: Start, files: Files, clientMessageId: string) {
 function workspaceOutcome(result: WorkspaceResult, drafts: DraftStore, id: DraftId, place: DraftPlace): AgentSnapshotPayload | Failure {
   const { agent, error, creation } = result
   if (agent && !error) return agent
-  const message = error ?? creation?.error ?? undefined
+  const reason = error ?? creation?.error
+  const message = reason == null ? undefined : shownReason({ message: reason })
   if (creation?.failedStage === 'workspace') {
     if (creation.outcomeUnknown) drafts.nextRound(id)
     else drafts.forgetAttempt(id)
@@ -135,8 +137,8 @@ function isBackendError(error: unknown): error is BackendError {
 }
 
 function failedCall(error: BackendError, input: Start, reused: boolean): Failure {
-  const { code, userMessage, pluginId } = error
-  const message = userMessage ?? error.message
+  const { code, pluginId } = error
+  const message = shownReason(error)
   if (error.outcome === 'unknown' || code === 'DAEMON_CONNECTION_LOST' || code === 'DAEMON_REQUEST_TIMEOUT') {
     return { kind: 'unknown', message }
   }
@@ -175,7 +177,7 @@ async function create(input: Start, place: DraftPlace, clientMessageId: string):
     }
   } catch (error) {
     if (!isBackendError(error)) throw error
-    return { kind: 'rejected', message: error.userMessage ?? error.message, mayExist: false }
+    return { kind: 'rejected', message: shownReason(error), mayExist: false }
   }
 
   if (!drafts.placeOf(id)) return { kind: 'missing' }

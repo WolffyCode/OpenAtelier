@@ -1,5 +1,6 @@
 /** Decide scope separately from inspection and confirmation of irreversible losses. */
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import { shownReason } from '../errors.ts'
 import type { AgentSnapshotPayload, BackendCalls, HostBackend } from '@openatelier/backend-contract'
 import type { WorkspaceWords } from './locales.ts'
 
@@ -97,7 +98,8 @@ function hasSelectedAncestor(agent: Agent, byId: ReadonlyMap<string, Agent>, sel
  * @returns a notice with actual counts, falling back to the original message when details are missing.
  */
 export function warningText(warning: Warning, branch: string | null | undefined, words: WorkspaceWords): string {
-  const { code, message, params = {} } = warning
+  const { code, params = {} } = warning
+  const message = shownReason(warning)
   const { files, additions, deletions, count, entries } = params
   if (!code) return message
   switch (code) {
@@ -128,7 +130,7 @@ async function inspect({ host, plan, words }: ArchiveInput): Promise<Loss[]> {
     inspection = await host.workspace.checkArchive(ids)
   } catch (error) {
     if (!(error instanceof Error)) throw error
-    return ids.map(workspaceId => ({ workspaceId, warnings: [{ code: 'check_failed', message: error.message }] }))
+    return ids.map(workspaceId => ({ workspaceId, warnings: [{ code: 'check_failed', message: shownReason(error) }] }))
   }
   const byId = new Map(inspection.results.map(item => [item.workspaceId, item]))
   const losses: Loss[] = []
@@ -136,7 +138,7 @@ async function inspect({ host, plan, words }: ArchiveInput): Promise<Loss[]> {
     const item = byId.get(workspaceId)
     const error = inspection.error ?? (item ? item.error : words.missingCheck)
     const warnings = [...item?.warnings ?? []]
-    if (error) warnings.push({ code: 'check_failed', message: error })
+    if (error) warnings.push({ code: 'check_failed', message: shownReason({ message: error }) })
     if (warnings.length) losses.push({ workspaceId, warnings })
   }
   return losses
@@ -184,7 +186,7 @@ export async function archive(input: ArchiveInput): Promise<Receipt> {
         }
       } catch (error) {
         if (!(error instanceof Error)) throw error
-        return stopped(plan, { ...receipt, unknown: { id: group.id, message: error.message } })
+        return stopped(plan, { ...receipt, unknown: { id: group.id, message: shownReason(error) } })
       }
       accepted = result.warnings
       decision = await input.confirm([{ workspaceId: group.id, warnings: accepted }])
@@ -197,12 +199,13 @@ export async function archive(input: ArchiveInput): Promise<Receipt> {
     }
     if (result.error || result.warnings?.length || !result.archivedAt) {
       const message = result.error ?? result.warnings?.[0]?.message ?? words.missingCheck
-      return stopped(plan, { ...receipt, failure: { workspaceId: group.id, message } })
+      return stopped(plan, { ...receipt, failure: { workspaceId: group.id, message: shownReason({ message }) } })
     }
     receipt.workspaces.push(group.id)
     if (result.removedDirectory) receipt.removedDirectories.push(group.id)
     if (result.directoryLeftBehind) {
-      receipt.leftBehind.push({ workspaceId: group.id, message: words.leftBehind(result.directoryLeftBehind.reason) })
+      const reason = shownReason({ message: result.directoryLeftBehind.reason })
+      receipt.leftBehind.push({ workspaceId: group.id, message: words.leftBehind(reason) })
     }
   }
   for (const id of chats) {
@@ -210,7 +213,7 @@ export async function archive(input: ArchiveInput): Promise<Receipt> {
       await host.agents.archive(id)
     } catch (error) {
       if (!(error instanceof Error)) throw error
-      return stopped(plan, { ...receipt, unknown: { id, message: error.message } })
+      return stopped(plan, { ...receipt, unknown: { id, message: shownReason(error) } })
     }
     receipt.chats.push(id)
   }

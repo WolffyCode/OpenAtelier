@@ -85,3 +85,9 @@ it('restarts from the active list after losing the connection between steps', as
   expect(fake.requests('workspace.restore')).toHaveLength(1)
   expect(fake.requests('agents.unarchive')).toHaveLength(1)
 })
+
+it('hides credentials in recovery checks', async () => {
+  const { host, fake } = setup()
+  fake.answer('workspace.checkRestore', () => { throw new Error('before sk-TEST-NOT-A-KEY-123456 after') })
+  expect(await checkRestore(host, agent, active, words)).toEqual({ kind: 'retry', message: 'before •••• after' })
+})
