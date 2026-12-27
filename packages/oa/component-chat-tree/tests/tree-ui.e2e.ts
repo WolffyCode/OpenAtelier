@@ -8,7 +8,9 @@ import { existsSync, readFileSync, mkdirSync, rmdirSync, writeFileSync } from 'n
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { cards, editor, focus, headerPoint, newChat, openAnotherWindow, openCanvas, say } from '../../canvas/tests/support/composition-window.ts'
+import {
+  cards, editor, focus, headerPoint, newChat, openAnotherWindow, openCanvas, say, sessionsButton,
+} from '../../canvas/tests/support/composition-window.ts'
 
 const SHOTS = process.env.OA_TREE_SHOTS ?? '/tmp/oa-0316/tree/raw'
 const WINDOW = { width: 1440, height: 900 } as const
@@ -33,7 +35,7 @@ async function treeWindow(viewport: { width: number; height: number } = WINDOW, 
   const { page, sandbox } = await openCanvas('script', 'dark', plugins)
   const zh = await openAnotherWindow(page, viewport, { locale: 'zh-CN', deviceScaleFactor: DPR })
   mkdirSync(join(sandbox.home, 'code', PROJECT_FOLDER), { recursive: true })
-  return { page: zh, sandbox }
+  return { page: zh, sandbox, original: page }
 }
 
 /** Make a tree tab the way a user does: 新增卡片 on the empty canvas, then the kind in the grid. */
@@ -472,9 +474,11 @@ it('rejects a busy project, cancels then stops and archives a run, and undoes th
   await undo.waitFor({ timeout: 7000 })
   expect(readFileSync(record, 'utf8')).toContain('0')
   await shoot(page, '05b-撤销', card)
+  const count = await page.locator(cards).count()
   await undo.press('Space')
   await expect.poll(() => members.count()).toBe(1)
   expect(await running.count()).toBe(0)
+  expect(await page.locator(cards).count()).toBe(count)
 })
 
 it('archives only sent conversations when an unsent draft shares their project (图 10)', async () => {
@@ -629,6 +633,8 @@ it('opens archived conversations by project and restores them to the tree (图 1
   await row.click({ button: 'right' })
   await page.getByText('恢复到原位置', { exact: true }).click()
   await chats.locator(editor).waitFor()
+  await expect.poll(() => chats.getAttribute('data-focused')).toBe('')
+  expect(await chats.count()).toBe(1)
   expect(await chats.locator('[data-oa-status-strip="archived"]').count()).toBe(0)
   await card.getByText('没有归档的对话').waitFor()
   await expect.poll(() => card.getByRole('button', { name: '撤销' }).count()).toBe(0)
@@ -1027,3 +1033,45 @@ it('detaches a conversation from the subagent pill', async () => {
   await chatCardsOf(page).filter({ hasText: 'tree-child' }).waitFor()
   await shoot(page, 'subagent-open')
 })
+
+for (const entry of ['tree', 'recent'] as const) {
+  it(`opens the conversation after restoring from the ${entry} list`, async () => {
+    const { page, original } = await treeWindow()
+    if (entry === 'recent') await sessionsButton(original)
+    const card = await newTreeCard(page)
+    await addProject(page, card)
+    const text = '整理接口变更说明'
+    const row = await startInProject(page, card, text)
+    await pick(page, row, /^归档/)
+    const chats = chatCardsOf(page)
+    await card.getByRole('button', { name: '已归档', exact: true }).waitFor()
+    const originalCard = await chats.getAttribute('data-oa-card')
+    await chats.getByRole('button', { name: '关闭卡片' }).click()
+    await expect.poll(() => chats.count()).toBe(0)
+    if (entry === 'tree') {
+      await card.getByRole('button', { name: '已归档', exact: true }).click()
+      await row.hover()
+    } else {
+      await page.locator('[data-oa-sessions-button]').click()
+      await page.getByRole('group', { name: '显示', exact: true }).getByRole('button', { name: /^已归档/u }).click()
+    }
+    const restore = page.getByRole('button', { name: entry === 'tree' ? '恢复' : '取消归档', exact: true })
+    await restore.hover()
+    await shoot(page, entry + '-before')
+    await restore.click()
+    await chats.locator(editor).waitFor()
+    await chats.getByText(text, { exact: true }).first().waitFor()
+    await expect.poll(() => chats.getAttribute('data-focused')).toBe('')
+    if (entry === 'recent') await page.getByRole('searchbox', { name: '找对话' }).waitFor({ state: 'hidden' })
+    await shoot(page, entry + '-after')
+    const toast = page.locator('[data-oa-toast="undo"]')
+    if (entry === 'recent') {
+      expect(await chats.getAttribute('data-oa-card')).toBe(originalCard)
+      await toast.getByRole('button', { name: '撤销' }).click()
+      await toast.waitFor({ state: 'hidden' })
+      expect(await chats.count()).toBe(1)
+      expect(await chats.locator(editor).count()).toBe(1)
+      expect(await chats.getAttribute('data-oa-card')).toBe(originalCard)
+    }
+  })
+}

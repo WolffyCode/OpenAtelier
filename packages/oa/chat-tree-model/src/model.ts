@@ -715,7 +715,11 @@ export function createTreeModel(ports: Ports): TreeModel {
     const { id } = session
     switch (action) {
       case 'detach': return row.node.edge ? offerDetach(session, row.node.edge.parent) : unavailable
-      case 'restore': return ports.run({ type: 'restore', ids: [id] })
+      case 'restore': {
+        const result = await ports.run({ type: 'restore', ids: [id] })
+        if (!result.ok || disposed) return result
+        return activate(row, 'reuse')
+      }
       case 'pin': return ports.run({ type: 'pin', id })
       case 'unpin': return ports.run({ type: 'unpin', ids: [id] })
       case 'read': case 'unread': return ports.run({ type: 'mark', ids: [id], unread: action === 'unread' })

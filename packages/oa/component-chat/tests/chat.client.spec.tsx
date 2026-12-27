@@ -796,6 +796,7 @@ describe('recent conversations', () => {
     unarchive.mockRejectedValueOnce(new Error('denied'))
     fireEvent.click(screen.getByRole('button', { name: 'Unarchive' }))
     await screen.findByText('denied')
+    expect(canvas.cards.getSnapshot()).toHaveLength(0)
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Unarchive' }))
     })
@@ -803,9 +804,7 @@ describe('recent conversations', () => {
     await runtime.workspaces.update((draft) => { draft.archivedSessionIds = [] })
     expect(screen.queryByText('Chat child')).toBeNull()
     expect(unarchive).toHaveBeenLastCalledWith(sid('child'))
-    expect(canvas.cards.getSnapshot()).toHaveLength(0)
-    fireEvent.click(screen.getByRole('button', { name: /^All/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Chat child/ }))
+    expect(canvas.cards.getSnapshot()).toHaveLength(1)
     await waitFor(() => { expect(canvas.components.getSnapshot()[0]?.state).toEqual(state('child')) })
     await waitFor(() => { expect(screen.queryByRole('searchbox')).toBeNull() })
   })

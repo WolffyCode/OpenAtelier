@@ -38,7 +38,7 @@ Drag a conversation within its group to set a manual order. Drop it on empty can
 
 Tree menus show action names, submenu arrows and check marks. **Copy** lists field names. Choose a field to copy its value. Use ↑ and ↓ to move, → and ← to enter and leave submenus, Enter to choose and Escape to close one level. With a conversation focused, Enter opens it and Shift+Enter opens it in a new card.
 
-Choose **Select** from a conversation’s menu. Click to toggle another row or Shift-click to select a range. Choose **Archive** to archive the selection. The tree asks before stopping running conversations. Press Escape to leave selection mode.
+Choose **Select** from a conversation’s menu. Click to toggle another row or Shift-click to select a range. Choose **Archive** to archive the selection. The tree asks before stopping running conversations. Press Escape to leave selection mode. Restoring one conversation from Archived opens it or reveals its existing card. Children restored with it stay in the tree. Undoing an archive restores the list without opening cards.
 ## Understand the implementation
 
 The `openatelier.chat-tree` component binds each tab to `@openatelier/chat-tree-model`. The model groups conversations, aggregates status and decides which actions are available. `src/client/adapter/` connects the model to the session, workspace and canvas services. `src/client/view/` renders the visible rows and sends user commands to the model.
