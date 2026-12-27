@@ -19,6 +19,8 @@ function page(agents: AgentSnapshotPayload[], nextCursor: string | null = null):
 function setup(first: SnapshotOf<'agents.watch'>) {
   const fake = createFakeBackend()
   fake.answerWatch('agents.watch', () => first)
+  fake.answer('agents.list', () => first)
+  fake.answer('agents.history', () => page([]))
   const controller = new AbortController()
   const list = createConversations(fake.backend.host(fake.hostId), controller.signal)
   onTestFinished(() => { controller.abort() })
@@ -118,12 +120,124 @@ describe('conversation snapshots', () => {
     fake.answerWatch('agents.watch', () => page([older], 'tail'))
     fake.answer('agents.list', () => last.promise)
     fake.restorePaseo()
-    await vi.waitFor(() => { expect(fake.requests('agents.list')).toHaveLength(1) })
+    await vi.waitFor(() => { expect(fake.requests('agents.list').at(-1)?.args[0]?.page?.cursor).toBe('tail') })
     expect(current()).toBe(previous)
     last.resolve(page([added]))
     await ready()
-    expect([...current().values()]).toEqual([newer, added])
+    expect([...current().values()]).toEqual([older, added])
     expect(fake.watches('agents.watch')).toHaveLength(1)
+  })
+
+  it('accepts the restored snapshot before online and trusts a backward archive timestamp', async () => {
+    const { fake, list, current, ready } = setup(page([newer]))
+    await ready()
+    const kernel = fake.watches('kernel.watch')[0]!
+    kernel.update({ state: 'reconnecting', version: 'test' })
+    await vi.waitFor(() => { expect(list.phase.getSnapshot()).toBe('stale') })
+    const archived = { ...older, archivedAt: before }
+    fake.watches('agents.watch')[0]!.snapshot(page([archived]))
+    await ready()
+    kernel.update({ state: 'online', version: 'test' })
+    expect(current().get('a')).toEqual(archived)
+  })
+
+  it('reads from page one when online arrives without a restored snapshot', async () => {
+    const { fake, list, current, ready } = setup(page([older]))
+    await ready()
+    const kernel = fake.watches('kernel.watch')[0]!
+    kernel.update({ state: 'reconnecting', version: 'test' })
+    await vi.waitFor(() => { expect(list.phase.getSnapshot()).toBe('stale') })
+    fake.answer('agents.list', () => page([newer]))
+    kernel.update({ state: 'online', version: 'test' })
+    await ready()
+    expect(current().get('a')).toEqual(newer)
+  })
+
+  it('keeps loading through a failed first page and starts over after the delay without going offline', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => { log.mockRestore() })
+    const { fake, list, current } = setup(page([older], 'tail'))
+    fake.answer('agents.list', (query) => {
+      if (query?.page?.cursor) throw createBackendError({ message: 'timeout' })
+      return page([newer])
+    })
+    await vi.advanceTimersByTimeAsync(499)
+    expect(list.phase.getSnapshot()).toBe('loading')
+    expect(current().size).toBe(0)
+    expect(log).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(fake.requests('agents.list').map(call => call.args[0]?.page?.cursor)).toEqual(['tail', undefined])
+    expect(list.phase.getSnapshot()).toBe('ready')
+    expect(current().get('a')).toEqual(newer)
+  })
+
+  it('reopens an ended subscription on a still-online host and stops scheduled retries on abort', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
+    const { fake, controller, list } = setup(page([older]))
+    const lost = createBackendError({ code: 'DAEMON_CONNECTION_LOST', message: 'lost' })
+    await vi.advanceTimersByTimeAsync(0)
+    fake.watches('agents.watch')[0]!.fail(lost)
+    await vi.advanceTimersByTimeAsync(499)
+    expect(fake.watches('agents.watch')).toHaveLength(1)
+    expect(list.phase.getSnapshot()).toBe('stale')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(fake.watches('agents.watch')).toHaveLength(2)
+    expect(list.phase.getSnapshot()).toBe('ready')
+    fake.watches('agents.watch')[1]!.fail(lost)
+    await vi.advanceTimersByTimeAsync(1)
+    controller.abort()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(fake.watches('agents.watch')).toHaveLength(2)
+  })
+
+  it('remains loading on initial disconnect, backs off repeated kernel failures and cancels the wait', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
+    const { fake, controller, list } = setup(page([]))
+    fake.loseBackend()
+    fake.answerWatch('kernel.watch', () => ({ state: 'reconnecting' as const, version: 'test' }))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(fake.watches('kernel.watch')).toHaveLength(2)
+    fake.loseBackend()
+    await vi.advanceTimersByTimeAsync(999)
+    expect(fake.watches('kernel.watch')).toHaveLength(2)
+    expect(list.phase.getSnapshot()).toBe('loading')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(fake.watches('kernel.watch')).toHaveLength(3)
+    fake.loseBackend()
+    controller.abort()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(fake.watches('kernel.watch')).toHaveLength(3)
+  })
+
+  it('accepts usage and metrics alone from older pushes, not from stale imports', async () => {
+    const { fake, list, current, ready } = setup(page([newer]))
+    await ready()
+    const agent = { ...older, lastUsage: { inputTokens: 10 }, sessionMetrics: [{ id: 'cost', label: 'Cost', value: '1' }] }
+    list.put(agent)
+    expect(current().get('a')).toEqual(newer)
+    fake.watches('agents.watch')[0]!.update({ type: 'agent_update', payload: { kind: 'upsert', agent } })
+    await vi.waitFor(() => {
+      expect(current().get('a')).toEqual({ ...newer, lastUsage: agent.lastUsage, sessionMetrics: agent.sessionMetrics })
+    })
+  })
+
+  it('fills missing conversations from all history pages and confirms removals before dropping them', async () => {
+    const { fake, current, ready } = setup(page([older]))
+    const saved = { ...newer, provider: 'claude-retired', id: 'saved' }
+    fake.answer('agents.history', query => query?.page?.cursor ? page([saved]) : page([newer], 'more'))
+    await ready()
+    expect([...current().values()]).toEqual([older, saved])
+    const watch = fake.watches('agents.watch')[0]!
+    watch.update({ type: 'agent_update', payload: { kind: 'remove', agentId: 'a' } })
+    await vi.waitFor(() => { expect(current().get('a')).toEqual(newer) })
+    fake.answer('agents.history', () => page([]))
+    watch.update({ type: 'agent_update', payload: { kind: 'remove', agentId: 'saved' } })
+    await vi.waitFor(() => { expect(current().has('saved')).toBe(false) })
+    expect(current().get('a')).toEqual(newer)
   })
 
   it('never installs a superseded page read', async () => {
@@ -171,7 +285,7 @@ describe('session entries', () => {
   const hostId = createFakeBackend().hostId
   const serverId = 'server'
   const context = {
-    hostId, serverId, providers: { custom: { extends: 'claude' } }, agents: new Map<string, AgentSnapshotPayload>(), parent: null,
+    hostId, serverId, providers: { custom: { extends: 'claude' } }, agents: new Map<string, AgentSnapshotPayload>(),
   }
 
   it('projects the current provider, mode, prompt time, effective effort and context usage', () => {
@@ -195,10 +309,9 @@ describe('session entries', () => {
   })
 
   it('only links parents of this server, and stops grouping an archived child when its parent is restored', () => {
-    const child = { ...older, archivedAt: after }
-    const parent = { serverId, agentId: 'parent' }
+    const child = { ...older, archivedAt: after, labels: { 'paseo.parent-agent-id': 'parent', 'paseo.parent-server-id': serverId } }
     const agents = new Map([['parent', agentSnapshot({ id: 'parent', archivedAt: before })]])
-    const family = { ...context, parent, agents }
+    const family = { ...context, agents }
     const archived = entryOf(child, family)
     expect(archived).toMatchObject({ parent: { hostId, id: 'parent' }, archived: true, archivedAt: Date.parse(after), isArchivedAlong: true })
     expect(archived.actions).toEqual(['follow', 'earlier', 'search', 'follow-task', 'fork', 'rename', 'unarchive'])
@@ -225,7 +338,8 @@ describe('session entries', () => {
   it('keeps history readable for closed or unavailable conversations without guessing a continuation', () => {
     const closed = agentSnapshot({ status: 'closed' })
     const history = entryOf(closed, context)
-    expect(history).toMatchObject({ recovery: 'history-only', modelId: '', lastPromptAt: Date.parse(closed.createdAt) })
+    expect(history).toMatchObject({ recovery: 'history-only', lastPromptAt: Date.parse(closed.createdAt) })
+    expect(history).not.toHaveProperty('modelId')
     expect(history.actions).not.toContain('send')
     expect(history.actions).toContain('stop-task')
     const saved = entryOf({ ...closed, persistence: { provider: 'claude', sessionId: 'saved' } }, context)
@@ -234,7 +348,9 @@ describe('session entries', () => {
     const offline = entryOf({ ...older, providerUnavailable: true }, context)
     expect(offline.reachable).toBe(false)
     expect(offline.actions).toEqual(['follow', 'earlier', 'search', 'follow-task', 'fork', 'rename', 'archive'])
-    const removed = entryOf({ ...older, provider: 'removed' }, context)
+    const removed = entryOf({ ...older, provider: 'claude-removed' }, context)
+    expect(removed.agentId).toBe('claude-code')
+    expect(entryOf({ ...older, provider: 'codex-removed' }, context).agentId).toBe('codex')
     expect(removed.actions).toContain('move')
     expect(removed.actions).not.toContain('send')
   })

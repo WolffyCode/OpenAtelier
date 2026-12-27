@@ -4,6 +4,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { AgentId, Capability, SessionEntry, SupplierId } from '@openatelier/agent-contracts/public'
+import { getParentAddressFromLabels } from '@openatelier/backend-contract'
 import type {
   AgentSnapshotPayload, BackendCalls, HostBackend, HostId, MutableDaemonConfig, SessionOutboundMessage,
 } from '@openatelier/backend-contract'
@@ -11,7 +12,7 @@ import type {
 type Agent = AgentSnapshotPayload
 type Phase = 'loading' | 'ready' | 'stale'
 type Page = Awaited<ReturnType<BackendCalls['agents.list']>>
-type Change = Extract<SessionOutboundMessage, { type: 'agent_update' }>['payload']
+type Change = Extract<SessionOutboundMessage, { type: 'agent_update' }>['payload'] | { kind: 'put'; agent: Agent }
 type AgentWatch = ReturnType<BackendCalls['agents.watch']>
 const query = { filter: { includeArchived: true }, page: { limit: 200 } }
 
@@ -26,149 +27,209 @@ export interface Conversations {
   put(agent: Agent): void
 }
 
-function applyChange(agents: Map<string, Agent>, change: Change): boolean {
-  if (change.kind === 'remove') return agents.delete(change.agentId)
-  const { agent } = change
+const firstRetryMs = 500
+const longestRetryMs = 30_000
+
+function upsert(agents: Map<string, Agent>, agent: Agent, pushed = false): boolean {
   const previous = agents.get(agent.id)
-  if (previous && Date.parse(previous.updatedAt) > Date.parse(agent.updatedAt)) return false
+  if (previous && Date.parse(previous.updatedAt) > Date.parse(agent.updatedAt)) {
+    // Usage can arrive on a delayed push without advancing the conversation timestamp.
+    if (!pushed || (!agent.lastUsage && !agent.sessionMetrics)) return false
+    agents.set(agent.id, {
+      ...previous,
+      ...(agent.lastUsage ? { lastUsage: agent.lastUsage } : {}),
+      ...(agent.sessionMetrics ? { sessionMetrics: agent.sessionMetrics } : {}),
+    })
+    return true
+  }
   if (agent.background || agent.internal) return agents.delete(agent.id)
   agents.set(agent.id, agent)
   return true
 }
 
-function disconnected(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null || !('code' in error)) return false
-  return error.code === 'DAEMON_CONNECTION_LOST' || error.code === 'oa/kernel-offline'
+function report(error: unknown) {
+  if (typeof error === 'object' && error !== null && 'code' in error &&
+    (error.code === 'DAEMON_CONNECTION_LOST' || error.code === 'oa/kernel-offline')) return
+  console.error(error)
 }
 
 /**
  * @param host - Backend of the host whose conversations are visible.
- * @param signal - Aborting closes both subscriptions and discards outstanding pages.
- * @returns A live list. A disconnected host keeps its last complete list until the next snapshot is complete.
+ * @param signal - Aborting closes both subscriptions and discards outstanding pages and retries.
+ * @returns The latest complete directory, or just local creates and imports until the first full read.
  */
 export function createConversations(host: HostBackend, signal: AbortSignal): Conversations {
   const agents = createSnapshotStore<ReadonlyMap<string, Agent>>(new Map())
   const phase = createSnapshotStore<Phase>('loading')
+  let kernel: ReturnType<BackendCalls['kernel.watch']> | undefined
   let stream: AgentWatch | undefined
   let pending: Change[] | undefined
   let online = false
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let delay = firstRetryMs
 
-  function publish(change: Change) {
+  function publish(agent: Agent, pushed: boolean) {
     const next = new Map(agents.getSnapshot())
-    if (applyChange(next, change)) agents.set(next)
+    if (upsert(next, agent, pushed)) agents.set(next)
   }
 
-  function stale() {
+  function cancelRetry() {
+    clearTimeout(retry)
+    retry = undefined
+  }
+
+  function invalidate() {
     pending = undefined
-    phase.set('stale')
+    if (phase.getSnapshot() === 'ready') phase.set('stale')
   }
 
   function stopStream() {
     stream?.dispose()
     stream = undefined
-    pending = undefined
+    invalidate()
   }
 
-  async function replace(first: Page, changes: Change[]) {
-    const previous = agents.getSnapshot()
-    // Before the first page, the only visible conversations are local creates or imports.
-    const next = new Map(phase.getSnapshot() === 'loading' ? previous : undefined)
-    let page = first
-    for (;;) {
-      for (const { agent } of page.entries) {
-        // Only keep previous rows that still occur in this snapshot. A missing id may have been deleted offline.
-        const known = previous.get(agent.id)
-        if (known && !next.has(agent.id)) next.set(agent.id, known)
-        applyChange(next, { kind: 'upsert', agent })
-      }
-      if (!page.pageInfo.hasMore) break
+  function retryLater() {
+    if (signal.aborted || retry !== undefined || (kernel && !online)) return
+    retry = setTimeout(() => {
+      retry = undefined
+      if (!kernel) void readKernel()
+      else if (online) resume()
+    }, delay)
+    delay = Math.min(delay * 2, longestRetryMs)
+  }
+
+  async function pages(source: 'list' | 'history', changes: Change[], first?: Page) {
+    const next = new Map<string, Agent>()
+    const fetch = host.agents[source]
+    let page = first ?? await fetch(query)
+    while (pending === changes) {
+      for (const { agent } of page.entries) upsert(next, agent)
+      if (!page.pageInfo.hasMore) return next
       const cursor = page.pageInfo.nextCursor
-      if (!cursor) throw /* plain-error: The subscription supplied an incomplete page. */ new Error('Missing conversation page cursor')
-      page = await host.agents.list({ filter: query.filter, page: { ...query.page, cursor } })
-      if (pending !== changes) return
+      if (!cursor) throw /* plain-error: A partial list cannot replace the visible directory. */ new Error('Missing conversation page cursor')
+      page = await fetch({ filter: query.filter, page: { ...query.page, cursor } })
     }
-    for (const change of changes) applyChange(next, change)
-    pending = undefined
-    agents.set(next)
-    phase.set('ready')
+    return undefined
+  }
+
+  async function replace(first?: Page, removal?: Extract<Change, { kind: 'remove' }>) {
+    cancelRetry()
+    const changes: Change[] = removal ? [removal] : []
+    pending = changes
+    try {
+      // On a full read, even an earlier archived timestamp supersedes the previous directory.
+      const initial = phase.getSnapshot() === 'loading' ? agents.getSnapshot() : undefined
+      const next = removal ? new Map(agents.getSnapshot()) : await pages('list', changes, first)
+      if (!next || pending !== changes) return
+      let applied = 0
+      do {
+        // A removal can mean the provider disappeared. Confirm against history *after* the event.
+        const through = changes.length
+        const history = await pages('history', changes)
+        if (!history || pending !== changes) return
+        if (!removal && applied === 0) {
+          for (const [id, agent] of history) if (!next.has(id)) next.set(id, agent)
+          if (initial) for (const agent of initial.values()) upsert(next, agent)
+        }
+        for (const change of changes.slice(applied)) {
+          if (change.kind === 'remove') {
+            if (applied >= through) break
+            const saved = history.get(change.agentId)
+            if (saved) next.set(change.agentId, saved)
+            else next.delete(change.agentId)
+          } else {
+            upsert(next, change.agent, change.kind === 'upsert')
+          }
+          applied++
+        }
+      } while (applied < changes.length)
+      pending = undefined
+      delay = firstRetryMs
+      agents.set(next)
+      phase.set('ready')
+    } catch (error) {
+      if (pending !== changes) return
+      report(error)
+      invalidate()
+      retryLater()
+    }
   }
 
   async function readAgents(watch: AgentWatch) {
     try {
       for await (const item of watch) {
         if (stream !== watch) return
-        if (!online) continue
+        // The snapshot and the kernel's online notification travel on independent streams.
         if (item.kind === 'snapshot') {
-          // Keep consuming the stream during pagination. A newer snapshot supersedes this particular buffer.
-          const changes: Change[] = []
-          pending = changes
-          void replace(item.value, changes).catch((error: unknown) => {
-            if (pending !== changes) return
-            stale()
-            if (!disconnected(error)) console.error(error)
-          })
+          void replace(item.value)
         } else if (item.value.type === 'agent_update') {
-          if (pending) pending.push(item.value.payload)
-          else if (phase.getSnapshot() === 'ready') publish(item.value.payload)
+          const change = item.value.payload
+          if (pending) pending.push(change)
+          else if (change.kind === 'upsert') publish(change.agent, true)
+          else if (phase.getSnapshot() === 'ready') void replace(undefined, change)
         }
       }
     } catch (error) {
-      if (watch === stream && !disconnected(error)) console.error(error)
+      if (watch === stream) report(error)
     } finally {
       if (watch === stream) {
         stopStream()
-        stale()
+        retryLater()
       }
+    }
+  }
+
+  function resume() {
+    if (!stream) {
+      try {
+        stream = host.agents.watch(query)
+        void readAgents(stream)
+      } catch (error) {
+        report(error)
+        retryLater()
+      }
+    } else if (!pending && phase.getSnapshot() !== 'ready') {
+      void replace()
     }
   }
 
   async function readKernel() {
-    const kernel = host.kernel.watch()
-    const stop = () => {
-      kernel.dispose()
-      stopStream()
-    }
-    signal.addEventListener('abort', stop, { once: true })
     try {
+      kernel = host.kernel.watch()
       for await (const { value } of kernel) {
         if (signal.aborted) return
         online = value.state === 'online'
-        if (!online) {
-          if (value.state === 'offline') stopStream()
-          if (value.state !== 'starting') stale()
-        } else if (!stream) {
-          stream = host.agents.watch(query)
-          void readAgents(stream)
-        }
+        cancelRetry()
+        if (online) resume()
+        else if (value.state === 'reconnecting') invalidate()
+        else stopStream()
       }
+    } catch (error) {
+      if (!signal.aborted) report(error)
     } finally {
-      signal.removeEventListener('abort', stop)
-      if (!signal.aborted) {
-        stop()
-        stale()
-      }
+      kernel?.dispose()
+      kernel = undefined
+      online = false
+      stopStream()
+      retryLater()
     }
   }
 
-  async function followKernel() {
-    while (!signal.aborted) {
-      try {
-        await readKernel()
-        return
-      } catch (error) {
-        if (!disconnected(error)) throw error
-      }
-    }
+  if (!signal.aborted) {
+    signal.addEventListener('abort', () => {
+      cancelRetry()
+      kernel?.dispose()
+      stopStream()
+    }, { once: true })
+    void readKernel()
   }
-
-  void followKernel().catch((error: unknown) => { console.error(error) })
   return {
     agents, phase,
     put(agent) {
       if (signal.aborted) return
-      const change = { kind: 'upsert', agent } as const
-      pending?.push(change)
-      publish(change)
+      pending?.push({ kind: 'put', agent })
+      publish(agent, false)
     },
   }
 }
@@ -178,7 +239,6 @@ interface EntryContext {
   serverId: string
   providers: MutableDaemonConfig['providers']
   agents: ReadonlyMap<string, Agent>
-  parent: { serverId: string; agentId: string } | null
 }
 
 const claudeModes = ['default', 'acceptEdits', 'auto', 'bypassPermissions']
@@ -193,13 +253,18 @@ function modeOf(agent: Agent, cli: string) {
 
 /**
  * @param agent - Unmodified conversation snapshot.
- * @param context - This host's provider configuration and conversations, with the parent address resolved from labels.
+ * @param context - This host's provider configuration and conversation snapshots.
  * @returns The session fields consumed by the tree, tabs and status marks.
  */
 export function entryOf(agent: Agent, context: EntryContext): SessionEntry {
-  const { hostId, serverId, providers, agents, parent } = context
+  const { hostId, serverId, providers, agents } = context
+  const parent = getParentAddressFromLabels(agent.labels, serverId)
   const provider = providers[agent.provider]
-  const cli = typeof provider?.extends === 'string' ? provider.extends : agent.provider
+  let cli = typeof provider?.extends === 'string' ? provider.extends : agent.provider
+  if (!provider) {
+    if (cli.startsWith('claude-')) cli = 'claude'
+    else if (cli.startsWith('codex-')) cli = 'codex'
+  }
   const localParent = parent?.serverId === serverId ? parent.agentId : undefined
   const archived = !!agent.archivedAt
   const reachable = agent.providerUnavailable !== true
@@ -235,7 +300,8 @@ export function entryOf(agent: Agent, context: EntryContext): SessionEntry {
     ref: { hostId, id: brandString<OaSessionId>(agent.id) },
     agentId: brandString<AgentId>(cli === 'claude' ? 'claude-code' : cli),
     supplierId: brandString<SupplierId>(agent.provider),
-    title: agent.title ?? '', cwd: agent.cwd, modelId: agent.model ?? '',
+    title: agent.title ?? '', cwd: agent.cwd,
+    ...(agent.model ? { modelId: agent.model } : {}),
     updatedAt: Date.parse(agent.updatedAt), lastPromptAt: Date.parse(agent.lastUserMessageAt ?? agent.createdAt),
     ...(localParent ? { parent: { hostId, id: brandString<OaSessionId>(localParent) } } : {}),
     archived,
