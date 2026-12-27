@@ -28,6 +28,7 @@ import {
   deliverablesDefinition, presentedForClosing, producedFileMentions, selectProducedFiles,
 } from './turn-deliverables.ts'
 
+export { LoadedChangedFile } from './ChangedFiles.tsx'
 export type { ChangesDiff, ChangesHunk, ChangesSummary } from '../changes.ts'
 export type { ChangesListener, ChangesSource, ChangesSources } from './changes-sources.ts'
 export type { PresentedOpenOutcome, PresentedOpenFailure } from './present-open.ts'

@@ -1,11 +1,11 @@
 /** Turn changes use a compact single-file card or a header with a folded file list. */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
+import { fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import {
   FileTypeIcon, HoverCard, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconInspectOutlineRegular, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, SessionStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { changesDiffUrl, type ChangesSummary } from '../changes.ts'
+import { changesDiffUrl, type ChangesDiff, type ChangesSummary } from '../changes.ts'
 import type { DeliverablesInjected } from './Deliverables.tsx'
 import { FileDiff } from './FileDiff.tsx'
 import diffCss from './FileDiff.module.css'
@@ -13,8 +13,10 @@ import { basename } from './turn-deliverables.ts'
 import type { NS } from './locales.ts'
 import css from './ChangedFiles.module.css'
 
-type PreviewProps = Pick<InjectFace<DeliverablesInjected>, 'useChangesDiff' | 'loadChangesDiff'>
+type RecordedPreview = Pick<InjectFace<DeliverablesInjected>, 'useChangesDiff' | 'loadChangesDiff'>
   & Pick<SessionStandardProps, 'sessionId'>
+
+type PreviewProps = { readonly comparison: ChangesDiff } | (RecordedPreview & { readonly seq: number })
 
 /** Rows shown before the fold; the design's summary height for a closing message. */
 const COLLAPSED_ROWS = 4
@@ -35,10 +37,36 @@ function Counts({ added, deleted, t }: { added: number; deleted: number } & Prop
  * @param props - the recorded summary, the file opener, and localized copy.
  * @returns the card.
  */
-export function ChangedFiles({ changes, openFile, t, sessionId, useChangesDiff, loadChangesDiff }: {
-  /** The served summary with the sequence of the event that announced it; paths resolve against its `cwd`. */
-  changes: Pick<ChangesSummary, 'cwd' | 'files' | 'total' | 'added' | 'deleted'> & { seq: number }
-  /** Open a file itself, by its absolute path. */
+export function ChangedFiles({ changes, ...props }: {
+  changes: FileSummary & { seq: number }
+  openFile: (path: string) => void
+} & PropsLocale<typeof NS> & RecordedPreview) {
+  return <ChangesCard {...props} changes={changes} seq={changes.seq} />
+}
+
+type FileSummary = Pick<ChangesSummary, 'cwd' | 'files' | 'total' | 'added' | 'deleted'>
+
+/**
+ * Show a file and its already loaded comparison independently of a turn.
+ * @param props - the comparison, counts and file opener for the owning Session.
+ * @returns the same single-file card used at the end of a turn.
+ */
+export function LoadedChangedFile({ sessionId, comparison, cwd, added, deleted, openResource, t }: PropsLocale<typeof NS>
+  & Pick<SessionStandardProps, 'sessionId'> & {
+    comparison: ChangesDiff
+    cwd: string
+    added: number
+    deleted: number
+    openResource: (url: string) => void
+  }) {
+  const open = useCallback((path: string) => { openResource(fileAddressFor(sessionId, cwd, path)) }, [openResource, sessionId, cwd])
+  const file = { path: comparison.path, display: comparison.display, added, deleted,
+    ...comparison.kind === 'binary' && { binary: true as const }, ...comparison.kind === 'oversized' && { oversized: true as const } }
+  return <ChangesCard changes={{ cwd, files: [file], total: 1, added, deleted }} comparison={comparison} openFile={open} t={t} />
+}
+
+function ChangesCard({ changes, openFile, t, ...preview }: {
+  changes: FileSummary
   openFile: (path: string) => void
 } & PropsLocale<typeof NS> & PreviewProps) {
   const cardRef = useRef<HTMLDivElement>(null)
@@ -46,7 +74,7 @@ export function ChangedFiles({ changes, openFile, t, sessionId, useChangesDiff, 
   const singleFile = changes.total === 1 ? changes.files[0] : undefined
   const foldable = changes.files.length > COLLAPSED_ROWS
   const rows = foldable && !expanded ? changes.files.slice(0, COLLAPSED_ROWS) : changes.files
-  const shared = { cwd: changes.cwd, seq: changes.seq, cardRef, openFile, t, sessionId, useChangesDiff, loadChangesDiff }
+  const shared = { cwd: changes.cwd, cardRef, openFile, t, ...preview }
   const titleOf = (title: string, icon: ReactNode, counts: ReactNode) => <>
     <span className={css.tile}>{icon}</span>
     <span className={css.titles}>
@@ -92,13 +120,12 @@ function FileCounts({ file, t }: { file: ChangesSummary['files'][number] } & Pro
 
 /** One file: a row that shows and hides its comparison below itself, and a button that opens the file. */
 function ChangedFile({
-  file, index, cwd, seq, cardRef, className, openFile, children, t, ...preview
+  file, index, cwd, cardRef, className, openFile, children, t, ...preview
 }: PreviewProps & PropsLocale<typeof NS> & {
   file: ChangesSummary['files'][number]
   /** Its place in the summary. */
   index: number
   cwd: string
-  seq: number
   cardRef: RefObject<HTMLDivElement | null>
   className: string | undefined
   openFile: (path: string) => void
@@ -114,7 +141,7 @@ function ChangedFile({
         <HoverCard variant="preview" widthAnchorRef={cardRef} openDelayMs={500} disabled={isOpen}
           content={<div className={`${diffCss.root} ${css.preview}`} data-changes-hover-preview>
             <div className={diffCss.header}><span className={css.previewPath} data-changes-preview-path>{path}</span></div>
-            <ChangedFileDiff {...preview} seq={seq} index={index} t={t} />
+            <ChangedFileDiff {...preview} index={index} t={t} />
           </div>}
           anchor={<button type="button" className={className} aria-label={t('changes.viewDiff', { name: file.display })}
             aria-describedby={descriptionId} aria-expanded={isOpen} onClick={() => { setOpen(!isOpen) }}>{children}</button>} />
@@ -127,13 +154,20 @@ function ChangedFile({
       <span id={descriptionId} hidden>{path}</span>
     </div>
     {isOpen && <div className={`${diffCss.root} ${css.preview} ${css.below}`} data-changes-below>
-      <ChangedFileDiff {...preview} seq={seq} index={index} t={t} />
+      <ChangedFileDiff {...preview} index={index} t={t} />
     </div>}
   </>
 }
 
 /** Mounted only while the comparison shows, so passing over a row does not read one. */
-function ChangedFileDiff({ sessionId, seq, index, useChangesDiff, loadChangesDiff, t }: PreviewProps & {
+function ChangedFileDiff(props: PreviewProps & { index: number } & PropsLocale<typeof NS>) {
+  if ('comparison' in props) return <FileDiff state={props.comparison} t={props.t} retry={noRetry} />
+  return <RecordedFileDiff {...props} />
+}
+
+const noRetry = () => {}
+
+function RecordedFileDiff({ sessionId, seq, index, useChangesDiff, loadChangesDiff, t }: RecordedPreview & {
   seq: number
   index: number
 } & PropsLocale<typeof NS>) {

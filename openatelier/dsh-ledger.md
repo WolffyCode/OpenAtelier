@@ -34,6 +34,11 @@
 | 1227-D141 | `packages/client/ui-attachment/README.zh.md` | 同步组件说明及双语校验，插件文档不能替代底座的公开说明。 |
 | 1227-D141 | `packages/client/ui-attachment/README.md` | 同步组件说明及双语校验，插件文档不能替代底座的公开说明。 |
 | 1227-D141 | `packages/client/ui-attachment/README.i18n.yaml` | 同步组件说明及双语校验，插件文档不能替代底座的公开说明。 |
+| 1227-130-D2 | `packages/client/ui-deliverables/README.i18n.yaml` | 文件行和差异预览只接收对话轮次号，插件没有轮次号时无法复用，提供传入已有文件差异的组件 |
+| 1227-130-D2 | `packages/client/ui-deliverables/README.md` | 文件行和差异预览只接收对话轮次号，插件没有轮次号时无法复用，提供传入已有文件差异的组件 |
+| 1227-130-D2 | `packages/client/ui-deliverables/README.zh.md` | 文件行和差异预览只接收对话轮次号，插件没有轮次号时无法复用，提供传入已有文件差异的组件 |
+| 1227-130-D2 | `packages/client/ui-deliverables/src/client/ChangedFiles.tsx` | 文件行和差异预览只接收对话轮次号，插件没有轮次号时无法复用，提供传入已有文件差异的组件 |
+| 1227-130-D2 | `packages/client/ui-deliverables/src/client/index.ts` | 文件行和差异预览只接收对话轮次号，插件没有轮次号时无法复用，提供传入已有文件差异的组件 |
 | 1227-130-D1 | `packages/client/ui-conversation/README.i18n.yaml` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
 | 1227-130-D1 | `packages/client/ui-conversation/README.md` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
 | 1227-130-D1 | `packages/client/ui-conversation/README.zh.md` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
