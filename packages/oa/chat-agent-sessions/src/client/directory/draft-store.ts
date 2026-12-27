@@ -38,6 +38,7 @@ interface DraftRecord {
   readonly choice?: DraftChoice
   readonly origin?: DraftOrigin
   readonly attempt?: { readonly fingerprint: string; readonly route: Route }
+  readonly built?: { readonly place: DraftPlace; readonly workspaceId: string; readonly path: string }
   readonly round?: number
   readonly created?: OaSessionId
 }
@@ -126,7 +127,14 @@ export class DraftStore {
   }
 
   rememberAttempt(id: DraftId, attempt: NonNullable<DraftRecord['attempt']>): void {
-    this.write(id, { ...this.record(id), attempt })
+    const { built, ...record } = this.record(id)
+    const keep = attempt.route.kind === 'chat' && attempt.route.workspaceId === built?.workspaceId
+    this.write(id, { ...record, ...(keep && { built }), attempt })
+  }
+
+  /** An edited retry can start an agent directly where the previous attempt finished provisioning. */
+  rememberBuilt(id: DraftId, built: NonNullable<DraftRecord['built']>): void {
+    if (this.places.has(id)) this.write(id, { ...this.record(id), built })
   }
 
   /** A terminal provision failure is replayed forever under the same key. Advance and forget its route together. */

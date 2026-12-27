@@ -522,3 +522,44 @@ it('lets the host handle an external checkout and does not check again after los
   expect(calls[1]?.args).toEqual(calls[0]?.args)
   expect(calls[0]?.args[0].source).toMatchObject({ action: 'checkout', refName: 'topic' })
 })
+
+it.each([worktree, { kind: 'none' }] as const)('reuses a provisioned $kind after editing, while identical retries keep the original key',
+  async (place) => {
+    const { fake, input, drafts, cards, id, snapshot } = setup(place)
+    fake.answer('workspace.status', () => checkout)
+    const built = { ...existing, id: 'built', workspaceDirectory: '/built' }
+    fake.answer('workspace.create', () => ({ ...failure('agent', false), workspace: built }))
+    expect(await startDraft(input)).toMatchObject({ kind: 'rejected', mayExist: false })
+    expect(drafts.record(id).built).toEqual({ place, workspaceId: 'built', path: '/built' })
+    await snapshot(built)
+    const reopened = new DraftStore()
+    reopened.keep(cards)
+    const retry = { ...input, drafts: reopened }
+    await startDraft(retry)
+    const calls = fake.requests('workspace.create')
+    expect(calls).toHaveLength(2)
+    expect(calls[1]?.args).toEqual(calls[0]?.args)
+    reopened.choose(id, { provider: 'another', modeId: 'plan' })
+    expect(await startDraft(retry)).toEqual({ kind: 'created', agentId: agent.id })
+    expect(fake.requests('workspace.create')).toHaveLength(2)
+    expect(fake.requests('chat.create')[0]?.args[0]).toMatchObject({
+      cwd: '/built', workspaceId: 'built', provider: 'another', modeId: 'plan', initialPrompt: text,
+    })
+    expect(reopened.record(id)).toEqual({ created: agent.id })
+  })
+
+it.each(['gone', 'project', 'base', 'action', 'unknown agent', 'prompt'])('does not reuse a provisioned worktree for %s', async (reason) => {
+  const { fake, input, drafts, id, snapshot } = setup(direct)
+  fake.answer('workspace.status', () => checkout)
+  const stage = reason === 'prompt' ? 'prompt' : 'agent'
+  fake.answer('workspace.create', () => failure(stage, reason === 'unknown agent' || reason === 'prompt'))
+  await startDraft(input)
+  if (reason !== 'gone') await snapshot(existing)
+  if (reason === 'project') drafts.setPlace(id, { ...direct, path: '/another' })
+  if (reason === 'base') drafts.setPlace(id, { ...direct, base: { ...direct.base, ref: 'refs/heads/new', name: 'new' } })
+  if (reason === 'action') drafts.setPlace(id, { ...direct, base: { ...direct.base, action: 'branch-off' } })
+  fake.answer('workspace.create', () => success)
+  await startDraft({ ...input, text: 'edited' })
+  expect(fake.requests('workspace.create')).toHaveLength(2)
+  expect(fake.requests('chat.create')).toHaveLength(0)
+})

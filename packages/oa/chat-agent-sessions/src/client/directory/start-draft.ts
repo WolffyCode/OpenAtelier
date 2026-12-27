@@ -1,4 +1,5 @@
 /** Submit the first message as part of creation. A lost response may leave a newly visible workspace. */
+import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
@@ -110,7 +111,7 @@ function firstMessage(input: Start, files: Files, clientMessageId: string) {
   }
 }
 
-function workspaceOutcome(result: WorkspaceResult, drafts: DraftStore, id: DraftId): AgentSnapshotPayload | Failure {
+function workspaceOutcome(result: WorkspaceResult, drafts: DraftStore, id: DraftId, place: DraftPlace): AgentSnapshotPayload | Failure {
   const { agent, error, creation } = result
   if (agent && !error) return agent
   const message = error ?? creation?.error ?? undefined
@@ -120,6 +121,10 @@ function workspaceOutcome(result: WorkspaceResult, drafts: DraftStore, id: Draft
     return { kind: 'rejected', message, mayExist: false }
   }
   if (creation?.failedStage === 'agent' && !creation.outcomeUnknown) {
+    const workspace = result.workspace
+    if (workspace?.workspaceDirectory && (place.kind === 'worktree' || place.kind === 'none')) {
+      drafts.rememberBuilt(id, { place, workspaceId: workspace.id, path: workspace.workspaceDirectory })
+    }
     return { kind: 'rejected', message, mayExist: false }
   }
   return { kind: 'rejected', message, mayExist: true }
@@ -147,7 +152,7 @@ type Creation = AgentSnapshotPayload | Failure | { kind: 'empty' | 'missing' }
 
 async function create(input: Start, place: DraftPlace, clientMessageId: string): Promise<Creation> {
   const { drafts, id, workspaces } = input
-  const { attempt: previous, round } = drafts.record(id)
+  const { attempt: previous, round, built } = drafts.record(id)
   const creationId = round ? `${id}#${round}` : id
   let agent: ReturnType<typeof firstMessage>
   let route: Route
@@ -161,6 +166,8 @@ async function create(input: Start, place: DraftPlace, clientMessageId: string):
       (previous.route.kind !== 'chat' || await workspaces.hasWorkspace(previous.route.workspaceId))) {
       route = previous.route
       reused = true
+    } else if (built && deepEqualJson(place, built.place) && await workspaces.hasWorkspace(built.workspaceId)) {
+      route = { kind: 'chat', workspaceId: built.workspaceId, path: built.path }
     } else {
       const selected = await routeFor(place, input)
       if (selected.kind !== 'workspace' && selected.kind !== 'chat') return selected
@@ -196,7 +203,7 @@ async function create(input: Start, place: DraftPlace, clientMessageId: string):
     if (!isBackendError(error)) throw error
     return failedCall(error, input, reused)
   }
-  return workspaceOutcome(result, drafts, id)
+  return workspaceOutcome(result, drafts, id, place)
 }
 
 /**
