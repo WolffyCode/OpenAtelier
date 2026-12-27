@@ -51,6 +51,7 @@ const prepare = defineRpc({ name: 'prepare', input: launch, output: z.object({})
 const refuse = defineRpc({ name: 'refuse', input: z.object({ agentId: z.string(), reason: z.string() }), output: z.object({}) })
 const release = defineRpc({ name: 'release', input: z.object(request), output: z.object({}) })
 const renew = defineRpc({ name: 'renew', input: z.object({ ...request, forMs: z.number().int().positive() }), output: z.object({}) })
+const timedOut = defineRpc({ name: 'timeout', input: z.object({ agentId: z.string() }), output: z.object({ expired: z.boolean() }) })
 const hold = defineSubscription({ name: 'hold', input: z.object({ holdId: z.string() }), event: z.object({ agentId: z.string(), provider: z.string() }) })
 /** How long the Host is waited for when the daemon starts a Session by itself. */
 const askedMs = 10_000
@@ -122,6 +123,9 @@ export default function contribute(server: PluginServerContext): () => void {
   // By Session, then by request of the Host. A Session may be asked for by two requests at once, each of which forgets
   // only its own.
   const launches = new Map<string, Map<string, Handed>>()
+  const expired = new Set<string>()
+  server.handle(timedOut, ({ agentId }) => Promise.resolve({ expired: expired.has(agentId) }))
+  const pending = new Set<{ agentId: string; provider: string }>()
   const holds = new Map<string, (asked: { agentId: string; provider: string }) => void>()
   /** Sessions that are being made, which are about to be opened for the first time. */
   const made = new Set<string>()
@@ -141,16 +145,21 @@ export default function contribute(server: PluginServerContext): () => void {
   /** Asks the Host for what a Session brings: the daemon starts one by itself to tell it of an agent it follows, or to give it a
    * message that waited, which may take it to another provider. */
   const ask = async (agentId: string, sessionId: string, provider: string) => {
-    if (holds.size === 0) return
+    const request = { agentId, provider }
+    pending.add(request)
     const { promise, resolve, reject } = Promise.withResolvers<void>()
     refused.set(agentId, reject)
     const waiting = awaited.get(sessionId) ?? new Set()
     awaited.set(sessionId, waiting.add(resolve))
-    const timer = setTimeout(resolve, askedMs)
-    for (const askHost of holds.values()) askHost({ agentId, provider })
+    const timer = setTimeout(() => {
+      expired.add(agentId)
+      reject(new Error('Timed out waiting for the Host to supply the settings of the conversation'))
+    }, askedMs)
+    for (const askHost of holds.values()) askHost(request)
     try {
       await promise
     } finally {
+      pending.delete(request)
       clearTimeout(timer)
       waiting.delete(resolve)
       if (waiting.size === 0) awaited.delete(sessionId)
@@ -161,7 +170,9 @@ export default function contribute(server: PluginServerContext): () => void {
   // goes with the connection, and nothing holds past its time unless the request still runs.
   server.handle(hold, ({ holdId }, { push }) => {
     // One that does not arrive ends the wait like a Host that does not answer.
-    holds.set(holdId, (asked) => { push(asked).catch(() => {}) })
+    const notify = (asked: { agentId: string; provider: string }) => { push(asked).catch(() => {}) }
+    holds.set(holdId, notify)
+    for (const request of pending) notify(request)
     return () => {
       holds.delete(holdId)
       for (const [sessionId, handed] of launches) {
@@ -232,6 +243,7 @@ export default function contribute(server: PluginServerContext): () => void {
     const { purpose, provider, reason, metadata, labels, agentId } = request
     // Reading history starts no agent, and the provider says where it is kept.
     if (purpose === 'history') return request
+    expired.delete(agentId)
     const session = metadata[sessionMetadataKey]
     const sessionId = session === undefined ? undefined : String(session)
     // One that is there already is opened as a new one where it moves to, and only the Host knows its connection there.

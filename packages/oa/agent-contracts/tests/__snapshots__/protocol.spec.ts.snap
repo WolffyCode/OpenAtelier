@@ -1094,6 +1094,7 @@ export interface SessionState {
     readonly commands?: readonly Command[];
     readonly queue?: readonly QueuedMessage[];
     readonly queueHeld?: boolean;
+    readonly queueSetupTimedOut?: boolean;
     readonly isQueueStale?: boolean;
     readonly usage?: Usage;
     readonly modeWaits?: {

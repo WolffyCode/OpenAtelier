@@ -72,6 +72,7 @@ export function AgentDock({
     .filter(server => server.problem === 'secret-missing').map(server => server.name).join(', '))
   const unusable = useStates(states => (states.get(sessionId)?.plugins ?? [])
     .filter(plugin => plugin.problem === 'unusable').map(plugin => plugin.name).join(', '))
+  const expired = useStates(states => states.get(sessionId)?.queueSetupTimedOut === true)
   const isHeld = useStates(states => states.get(sessionId)?.queueHeld === true)
   const isQueueStale = useStates(states => states.get(sessionId)?.isQueueStale === true)
   // Told while a turn runs only: its end is known before the settings are read again.
@@ -141,7 +142,7 @@ export function AgentDock({
     return <Strip text={t('goal.paused')} detail={t('goal.pausedDetail')} action={t('settings.seen')} isBusy={false} onAct={seeGoal} isRemark />
   }
   if (isQueueStale) return <Strip text={t('queue.stale')} isRemark />
-  if (isHeld) return <Strip text={t('queue.held')} action={t('queue.sendNow')} isBusy={isBusy} onAct={goOn} />
+  if (isHeld) return <Strip text={t(expired ? 'queue.setupTimeout' : 'queue.held')} action={t('queue.sendNow')} isBusy={isBusy} onAct={goOn} />
   if (problems !== '' && !seenProblems.has(problems)) {
     return <Strip text={t('settings.problem')} detail={problems} action={t('settings.seen')} isBusy={false} onAct={seeProblems} />
   }

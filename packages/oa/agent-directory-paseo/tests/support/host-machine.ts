@@ -80,7 +80,7 @@ export async function machine(cloud = '', version = '0.177.4') {
   }
   const warnings: string[] = []
   const report = (error: unknown) => { warnings.push(String(error)) }
-  const start = async () => {
+  const start = async (configurationDelay = 0) => {
     const runtime = new PaseoRuntime({
       root: paths.data, channel: 'alpha', installationId: 'moves', control, client: createHostClient,
       server: serverResources(repository, controlUrl), command: process.execPath, executable: 'node', stopLater: () => {},
@@ -118,6 +118,11 @@ export async function machine(cloud = '', version = '0.177.4') {
     const options = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000, resources: extensions, traffic: newTraffic() }
     const lifetime = new AbortController()
     for (const agent of [claude, codexAgent]) await runtime.setConnections(agent.provider, ownProvidersOf(agent))
+    if (configurationDelay) {
+      const lease = await runtime.acquire(lifetime.signal)
+      await new Promise(resolve => setTimeout(resolve, configurationDelay))
+      lease.release()
+    }
     const leave = [claude, codexAgent].map(agent =>
       host.register(agentProvider(agent, runtime, { ...options, lifetime: lifetime.signal }, report)))
     const stop = async () => {

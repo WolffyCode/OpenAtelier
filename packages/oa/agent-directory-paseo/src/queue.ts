@@ -3,6 +3,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
 import type { MessageId, Promotion, QueuedMessage, QueueSender, SessionState } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
+import { supplierPlugin } from '@openatelier/paseo-runtime/supplier-names'
 import type { PaseoAgent } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, QueuedItem } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
@@ -12,7 +13,7 @@ import { noQueuedMove, queuedMoves, seatOf } from './moves.ts'
 import { requireOwnAgent } from './sessions.ts'
 
 /** What a conversation shows of its queue. */
-export type QueueState = Pick<SessionState, 'queue' | 'queueHeld' | 'isQueueStale'>
+export type QueueState = Pick<SessionState, 'queue' | 'queueHeld' | 'queueSetupTimedOut' | 'isQueueStale'>
 
 /** What an agent's daemon tells another one of it, as the rows of a conversation call it. */
 const events = { finished: 'finished', errored: 'errored', 'permission-required': 'needs-user', closed: 'closed' } as const
@@ -61,7 +62,10 @@ export class PaseoQueue {
       const isMoving = data.items.some(({ providerSwitch }) => providerSwitch !== undefined)
       const metadata = isMoving ? (await guard.run(client => client.fetchAgent(agentId))).take()?.agent.metadata : undefined
       const queue = data.items.map(item => this.shown(item, metadata, guard.lease.serverId))
-      return { queue, queueHeld: data.meta.held && queue.length > 0, isQueueStale: status === 'error' }
+      const queueHeld = data.meta.held && queue.length > 0
+      const setup = queueHeld && (await guard.run(client => client.invokePluginRpc(supplierPlugin, 'timeout', { agentId }))).take()
+      const expired = typeof setup === 'object' && setup !== null && 'expired' in setup && setup.expired === true
+      return { queue, queueHeld, ...expired && { queueSetupTimedOut: true }, isQueueStale: status === 'error' }
     }
     return { read, leave }
   }

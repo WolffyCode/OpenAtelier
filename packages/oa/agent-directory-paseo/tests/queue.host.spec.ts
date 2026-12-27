@@ -176,3 +176,36 @@ test.concurrent('one that cannot go where it says is refused at once, or goes ba
     await box.close()
   }
 })
+
+test.each([0, 2500, 12_000])('a restart waits for configuration delayed by %i ms', { timeout: 120_000 }, async (delay) => {
+  const box = await machine()
+  let run = await box.start()
+  try {
+    const { ref, chat } = await conversation(box, run)
+    await chat.answered('SAY ready', 'ready')
+    await chat.send('COUNT 400')
+    await until(() => chat.reply().includes('\n3'), replyMs, 'count starts')
+    await chat.send('SAY first', undefined, 'queue')
+    await chat.send('SAY second', undefined, 'queue')
+    await until(() => queued(chat).length === 2, replyMs, 'both waiting')
+    await chat.close()
+    await run.stop()
+    await box.stopDaemon()
+    run = await box.start(delay)
+    const later = windowOn(run.host, ref)
+    const received = () => box.noted('message').flatMap(({ text }) => text.match(/SAY (?:first|second)/gu) ?? [])
+    if (delay > 10_000) {
+      await until(() => later.state.session.queueSetupTimedOut === true, replyMs, 'configuration timeout')
+      assert.equal(later.state.session.queueHeld, true)
+      assert.deepEqual(queued(later), ['SAY first', 'SAY second'])
+      assert.deepEqual(received(), [])
+    } else {
+      await until(() => received().length >= 2 && queued(later).length === 0, replyMs, 'restored queue to drain')
+      assert.deepEqual(received(), ['SAY first', 'SAY second'])
+    }
+    await later.close()
+  } finally {
+    await run.stop()
+    await box.close()
+  }
+})

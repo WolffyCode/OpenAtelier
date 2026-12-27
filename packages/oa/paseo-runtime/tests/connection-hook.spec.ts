@@ -201,12 +201,12 @@ test('an agent the daemon starts for itself on the provider of a connection neve
   await assert.rejects(hook({ request: { ...request, provider: 'claude-ffffffffffff' } }), /This connection has no key/u)
 })
 
-test('the Host is asked for what a Session brings when the daemon starts it by itself, and a Host that is gone refuses it', async () => {
+test('the Host is asked for what a Session brings when the daemon starts it by itself, even before the Host connects', async () => {
   const handlers = new Map() as Handlers
   const hook = openingHook(handlers)
   const session = opening('interactive', { [launchMetadataKey]: {}, [sessionMetadataKey]: 's' })
   handlers.get('connect')?.({ base: 'claude', connections: [own('claude')] })
-  await assert.rejects(hook(session), /What this Session brings is not known/u)
+  const openingSession = hook(session)
   const asked: unknown[] = []
   const push = (event: unknown) => {
     asked.push(event)
@@ -215,7 +215,7 @@ test('the Host is asked for what a Session brings when the daemon starts it by i
     return Promise.resolve()
   }
   handlers.get('hold')?.({ holdId: 'hold' }, { push })
-  const started = await hook(session)
+  const started = await openingSession
   assert.deepEqual([asked, started.appendSystemPrompt, argumentsOf(started, 'a')], [[{ agentId: 'agent-1', provider: 'claude' }], ['Be brief.'], ['x', 'a', '--brought']])
 })
 
