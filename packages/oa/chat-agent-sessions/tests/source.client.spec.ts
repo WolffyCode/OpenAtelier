@@ -126,6 +126,49 @@ it('opens a conversation without rows where a log begins, and leaves room below 
   expect(cleared.records).toMatchObject([{ event: { type: 'oa/history-cleared', seq: cleared.cursor, ignorable: true } }])
 })
 
+it.each(['before receipt', 'after receipt', 'after history'])('places the connection change after the accepted prompt %s', async (when) => {
+  localStorage.clear()
+  const { sessions, conversation } = setup()
+  const entry = entryOf(['send', 'follow', 'configure'], { supplierId: brandString<SupplierId>('own') })
+  sessions.update([entry])
+  const select = (category: 'supplier' | 'model', currentValue: string) => ({
+    type: 'select' as const, category, id: category, currentValue, description: '', name: category,
+    options: [{ value: 'glm-5.4', name: 'GLM 5.4', description: '' }],
+  })
+  sessions.states.set(sessionId, { config: [select('supplier', 'own'), select('model', 'opus')] })
+  const receipt = { messageId: 'first', status: 'accepted' }
+  const first = Promise.withResolvers<Awaited<ReturnType<typeof succeeded<typeof receipt>>>>()
+  conversation.send.mockReturnValueOnce(first.promise)
+  const sent = sessions.session.prompt({
+    sessionId, requestId: brandString<SessionRequestId>('r1'), content: [{ type: 'text', text: 'first' }], mode: 'queue',
+  })
+  if (when !== 'before receipt') {
+    first.resolve(await succeeded(receipt))
+    await sent
+  }
+  const rows = [said('first', 1, 'one', 'user'), said('answer', 2, 'one')]
+  if (when === 'after history') sessions.history.take(sessionId, rows, true)
+  conversation.configure.mockReturnValueOnce(succeeded([select('supplier', 'glm'), select('model', 'glm-5.4')]))
+  await sessions.configure(sessionId, { agentId: entry.agentId, supplierId: brandString<SupplierId>('glm'), modelId: 'glm-5.4' })
+  if (when === 'before receipt') {
+    first.resolve(await succeeded(receipt))
+    await sent
+  }
+  for (const { sessions: view, conversation: remote } of [{ sessions, conversation }, setup()]) {
+    view.update([entry])
+    const frames = feed()
+    remote.follow.mockImplementationOnce((_ref, _from, signal) => frames.read(signal))
+    frames.push({ cursor: brandString<Cursor>('1'), kind: 'baseline', page: { state: { turn: null }, rows, pending: [], hasEarlier: false } })
+    const leaving = new AbortController()
+    const follow = view.session.follow({ address }, leaving.signal)[Symbol.asyncIterator]()
+    const opened = await windowOf(follow)
+    leaving.abort()
+    await follow.return?.(undefined)
+    expect(JSON.stringify(opened.records).match(/GLM 5\.4 from here on/gu)).toHaveLength(1)
+  }
+  localStorage.clear()
+})
+
 it('sends under the request of the composer and says a refusal in the user\'s words', async () => {
   const { sessions, conversation, index } = setup()
   sessions.update([entryOf(['send'])])
