@@ -282,7 +282,12 @@ function notReady(error: unknown): ProviderFailure {
 type Message = Omit<Delivery, 'whenBusy'>
 
 /** What a Session runs with where it goes. */
-interface MoveOptions { readonly model: string; readonly modeId: string; readonly thinkingOptionId?: string }
+interface MoveOptions {
+  readonly model: string
+  readonly modeId: string
+  readonly thinkingOptionId?: string
+  readonly providerOptions?: Record<string, string | boolean>
+}
 
 /** A move the daemon can be asked for. */
 interface ReadyMove {
@@ -434,7 +439,6 @@ export class PaseoSessions {
       }
       const write = (client: Client) => client.createAgent({
         provider, cwd: input.cwd, workspaceId, ...options, modeId, ...(Object.keys(providerOptions).length > 0 ? { providerOptions } : {}),
-        ...(profile?.entry.systemPrompt !== undefined && { systemPrompt: profile.entry.systemPrompt }),
         // The same reservation always uses the same key, so a retry returns the same agent.
         idempotencyKey: `oa-create:${proposedId}`, metadata,
       })
@@ -532,6 +536,13 @@ export class PaseoSessions {
     })
   }
 
+  private async moveOptions(guard: Guard<Client>, agent: AgentSnapshot, to: Destination, snapshot: ProviderSnapshot | undefined) {
+    const { supplier, options } = creationOptions(this.agent, snapshot, to)
+    const profile = to.profile && await this.options.profile(guard, to.profile, agent.cwd, to.supplierId, snapshot)
+    const providerOptions = profile?.options
+    return { supplier, options: { ...options, ...(providerOptions && Object.keys(providerOptions).length && { providerOptions }) } }
+  }
+
   /** @param guard The delivering request.
    * @param agent Daemon agent as just read.
    * @param to Where a message that waits takes the Session.
@@ -546,8 +557,7 @@ export class PaseoSessions {
       const { supplierId, modeId } = to
       if (isProviderOf(this.agent.provider, agent.provider) && supplierIdOf(agent) === supplierId) return undefined
       const snapshot = await loadedProvider(guard, this.agent, agent.cwd)
-      const { supplier, options } = creationOptions(this.agent, snapshot, to)
-      if (to.profile) await this.options.profile(guard, to.profile, agent.cwd, to.supplierId, snapshot)
+      const { supplier, options } = await this.moveOptions(guard, agent, to, snapshot)
       const shared = await this.storeFor(guard, supplier)
       const waiting = [...queuedMoves(agent.metadata).values()]
       const isTaken = (provider: string) => provider === agent.provider
@@ -776,12 +786,11 @@ export class PaseoSessions {
     }
     try {
       const snapshot = await loadedProvider(guard, this.agent, agent.cwd)
-      const { supplier, options } = creationOptions(this.agent, snapshot, to)
-      if (to.profile) await this.options.profile(guard, to.profile, agent.cwd, to.supplierId, snapshot)
+      const { supplier, options } = await this.moveOptions(guard, agent, to, snapshot)
       const provider = await this.storeFor(guard, supplier)
       const isHere = isProviderOf(this.agent.provider, agent.provider) && sharesSessions(this.agent, agent, to.supplierId)
       if (isHere || provider === agent.provider) {
-        return { agent: await this.options.adopt(guard, agent, to) }
+        return { agent: await this.options.adopt(guard, agent, to, options.providerOptions) }
       }
       const { cwd, metadata } = agent
       const { supplierId } = to

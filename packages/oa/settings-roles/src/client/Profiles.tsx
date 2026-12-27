@@ -1,8 +1,8 @@
 /** Named launch settings. The Host keeps the creation-only fields. */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { LaunchProfile, ProfileBook, ProfileFields, ProfileRequest } from '@openatelier/agent-contracts/public'
+import type { ConfigChange, ConfigOption, LaunchProfile, ProfileBook, ProfileFields, ProfileRequest } from '@openatelier/agent-contracts/public'
 import type { ProfileEditor, ProfilePanel } from '@openatelier/chat-agent-sessions/client/service'
-import { SettingsButton, SettingsFailure, SettingsGroup, SettingsQuestion, SettingsRow, SettingsSelect, SettingsSpinner, SettingsTextButton } from '@openatelier/settings/client/parts'
+import { SettingsButton, SettingsFailure, SettingsGroup, SettingsQuestion, SettingsRow, SettingsSelect, SettingsSpinner, SettingsSwitch, SettingsTextButton } from '@openatelier/settings/client/parts'
 import { Icon, iconNamed } from '@openatelier/ui-brand/client/icons'
 import type { Words } from './part-props.ts'
 import css from './Presets.module.css'
@@ -20,8 +20,25 @@ function start(editor: ProfileEditor, book: ProfileBook): Form | undefined {
   return ref && { kind: 'edit', ref, fields: ref }
 }
 
-function Editor({ panel, book, form, t, busy, save, cancel }: Props & {
+function Control({ panel, option, value, change }: {
+  panel: ProfilePanel
+  option: ConfigOption
+  value: string | boolean | undefined
+  change: (change: ConfigChange) => void
+}) {
+  const words = panel.switchWords(option)
+  const label = words?.label ?? option.name
+  const pick = useCallback((next: string | boolean) => { change({ configId: option.id, value: next }) }, [change, option.id])
+  return <SettingsRow name={label} description={words?.detail ?? option.description} marks={{ 'data-profile-control': option.id }}>
+    {option.type === 'boolean' && <SettingsSwitch label={label} isOn={typeof value === 'boolean' ? value : option.currentValue} onChange={pick} />}
+    {option.type === 'select' && <SettingsSelect label={label} value={typeof value === 'string' ? value : option.currentValue} onPick={pick}
+      options={option.options.map(item => ({ label: words?.values.get(item.value) ?? item.name, value: item.value }))} />}
+  </SettingsRow>
+}
+
+function Editor({ panel, book, form, t, busy, save, cancel, cwd }: Props & {
   book: ProfileBook
+  cwd: string | undefined
   form: Form
   busy: boolean
   save: (request: ProfileRequest) => void
@@ -39,6 +56,28 @@ function Editor({ panel, book, form, t, busy, save, cancel }: Props & {
   const account = accounts.find(item => item.value === provider)
   const models = account?.supplier.models ?? []
   const chosen = models.find(item => item.id === model)
+  const agentId = account?.agent.id
+  const supplierId = account?.supplier.id
+  const [controls, show] = useState<readonly ConfigOption[]>([])
+  const [problem, report] = useState<string>()
+  useEffect(() => {
+    let active = true
+    report(undefined)
+    show([])
+    if (agentId && supplierId && model) {
+      void panel.controls(agentId, supplierId, model, cwd).then((options) => {
+        if (active) show(options)
+      }, (error: unknown) => {
+        if (active) report(error instanceof Error ? error.message : t('preset.invalid'))
+      })
+    }
+    return () => { active = false }
+  }, [agentId, supplierId, model, panel, cwd, t])
+  const change = useCallback((next: ConfigChange) => {
+    set(current => ({
+      ...current, featureValues: [...(current.featureValues ?? []).filter(item => item.configId !== next.configId), next],
+    }))
+  }, [])
   const modes = account?.agent.modes ?? []
   const strengths = chosen?.strengths ?? []
   const invalid = !account || !chosen || !!modeId && !modes.some(item => item.id === modeId)
@@ -54,11 +93,11 @@ function Editor({ panel, book, form, t, busy, save, cancel }: Props & {
     set(current => ({ ...current, icon: selected }))
   }, [])
   const pickProvider = useCallback((value: string) => {
-    set(current => ({ name: current.name, provider: value,
+    set(current => ({ name: current.name, provider: value, ...(current.notes && { notes: current.notes }),
       ...(current.icon && { icon: current.icon }), ...(current.color && { color: current.color }) }))
   }, [])
   const pickModel = useCallback((value: string) => {
-    set(({ thinkingOptionId: _, ...rest }) => ({ ...rest, model: value }))
+    set(({ thinkingOptionId: _, featureValues: _controls, ...rest }) => ({ ...rest, model: value }))
   }, [])
   const pickMode = useCallback((value: string) => { set(current => ({ ...current, modeId: value })) }, [])
   const pickStrength = useCallback((value: string) => { set(current => ({ ...current, thinkingOptionId: value })) }, [])
@@ -95,6 +134,13 @@ function Editor({ panel, book, form, t, busy, save, cancel }: Props & {
         <SettingsSelect label={t('preset.strength')} value={thinkingOptionId ?? ''} isDisabled={!strengths.length}
           options={[optional, ...strengths.map(labelOf)]} onPick={pickStrength} />
       </SettingsRow>
+      {controls.map(option => <Control key={option.id} panel={panel} option={option} change={change}
+        value={fields.featureValues?.find(item => item.configId === option.id)?.value} />)}
+      {problem && <SettingsRow name={problem} />}
+      <SettingsRow name={t('preset.notes')} columns="wide">
+        <textarea className={css.profileNotes} aria-label={t('preset.notes')} value={fields.notes ?? ''} rows={2}
+          onChange={(event) => { set({ ...fields, notes: event.target.value }) }} />
+      </SettingsRow>
     </SettingsGroup>
     <footer className={css.profileActions}>
       <SettingsButton disabled={busy} onClick={cancel}>{t('cancel')}</SettingsButton>
@@ -128,11 +174,11 @@ export function Profiles({ panel, t }: Props) {
     setBusy(true)
     remove(undefined)
     fail(undefined)
-    void panel.access(request).then((result) => {
+    void panel.access(request, intent?.cwd).then((result) => {
       edit(undefined)
       setBook(result)
     }, (reason: unknown) => { fail(reason instanceof Error ? reason.message : t('preset.invalid')) }).finally(() => { setBusy(false) })
-  }, [busy, panel, t])
+  }, [busy, panel, t, intent])
   const agents = useSyncExternalStore(listener => panel.agents.subscribe(listener), () => panel.agents.getSnapshot())
   const rows = book ? panel.rows(book, agents) : []
   const retry = useCallback(() => { run({ kind: 'list' }) }, [run])
@@ -152,7 +198,7 @@ export function Profiles({ panel, t }: Props) {
   return <>
     {error && <SettingsFailure text={error} retryLabel={t('preset.retry')} onRetry={retry} />}
     {!book && !error && <SettingsSpinner />}
-    {book && form && <Editor panel={panel} book={book} t={t} form={form} save={run} busy={busy} cancel={cancel} />}
+    {book && form && <Editor cwd={intent?.cwd} panel={panel} book={book} t={t} form={form} save={run} busy={busy} cancel={cancel} />}
     {book && !form && <>
       <div className={css.profileActions}><SettingsButton icon="lucide/plus" onClick={add}>{t('preset.add')}</SettingsButton></div>
       <SettingsGroup title={t('preset.profiles')} about={t('preset.help')} marks={{ 'data-profile-list': '' }}>

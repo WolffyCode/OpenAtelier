@@ -10,7 +10,7 @@ import type { ModeWords } from './modes/words.ts'
 import type { SwitchWords } from './switches/words.ts'
 
 /** Settings opened from a model picker. */
-export type ProfileEditor = { kind: 'edit'; id: string } | { kind: 'create'; fields: ProfileFields }
+export type ProfileEditor = ({ kind: 'edit'; id: string } | { kind: 'create'; fields: ProfileFields }) & { cwd?: string }
 
 /** Discovery status, shared by the picker and both settings views. */
 export type ProfileIssue = { kind: 'missing' | 'invalid' } | { kind: 'loading' | 'failed'; reason: string }
@@ -27,6 +27,8 @@ export interface ProfileRow {
 /** Access to the local Host's profile library. */
 export interface ProfilePanel {
   readonly agents: HostObservable<readonly AgentEntry[]>
+  controls(agentId: AgentId, supplierId: SupplierId, modelId: string, cwd?: string): Promise<readonly ConfigOption[]>
+  switchWords(option: ConfigOption): SwitchWords | undefined
   access(request: ProfileRequest, cwd?: string): Promise<ProfileBook>
   providerName(agent: AgentEntry, supplier: AgentEntry['suppliers'][number]): string
   issue(book: ProfileBook, provider: string, agents: readonly AgentEntry[]): ProfileIssue | undefined

@@ -404,7 +404,11 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         return result.value
       }, mode => modeWords(mode, translateMode), translate, () => {
         scope.get('settingsPanel')?.open(SETTINGS_PAGES.agentPresets)
-      }),
+      }, async (agentId, supplierId, modelId, cwd) => {
+        const result = await scope.remote.oaAgentCatalog.options({ hostId, agentId, supplierId, modelId, cwd: cwd ?? scope.remote.$host.home ?? '/' })
+        if (!result.ok) throw explained(result.error, 'read', translate)
+        return result.value.filter(option => option.category !== 'planning')
+      }, option => switchWords(option, translateSwitch)),
       agents, known,
       problemOf: agent => problemOf(agent, translate), modeWords: mode => modeWords(mode, translateMode),
       switchWords: option => switchWords(option, translateSwitch),

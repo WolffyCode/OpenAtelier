@@ -484,9 +484,12 @@ export class PaseoOptions {
    * @param guard The moving request.
    * @param agent Daemon agent as just read, between turns.
    * @param to What it is to run with.
+   * @param controls Profile controls already checked for the new model.
    * @returns The agent afterwards.
    */
-  async adopt(guard: Guard<Client>, agent: AgentSnapshot, to: Destination): Promise<AgentSnapshot> {
+  async adopt(
+    guard: Guard<Client>, agent: AgentSnapshot, to: Destination, controls?: Record<string, string | boolean>,
+  ): Promise<AgentSnapshot> {
     if (!sharesSessions(this.agent, agent, to.supplierId)) {
       throw new ProviderFailure('unsupported', 'The other connection does not see the history of this Session')
     }
@@ -494,6 +497,13 @@ export class PaseoOptions {
       await this.reconnect(guard, agent, to.supplierId)
     }
     const read = async () => (await guard.run(client => client.fetchAgent(agent.id))).take()?.agent ?? agent
+    if (controls) {
+      const current = await read()
+      await guard.write(client => client.applyAgentConfig(agent.id, {
+        modelId: to.modelId, modeId: to.modeId, ...(to.strengthId && { thinkingOptionId: to.strengthId }), options: controls,
+      }, { expectedProvider: current.provider }))
+      return read()
+    }
     const wanted = [[modelOption, to.modelId], [strengthOption, to.strengthId], [modeOption, to.modeId]] as const
     for (const [configId, value] of wanted) {
       const now = await read()

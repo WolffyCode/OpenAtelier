@@ -717,9 +717,11 @@
 
 .profileActions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
 footer.profileActions { margin-top: 14px; }
+footer.profileActions > button { scroll-margin-block-end: 40px; }
 .profileActions[data-profile-color] { flex-wrap: nowrap; }
 .profileActions > button[aria-pressed] { min-width: 0; }
-.profileName { box-sizing: border-box; width: 100%; height: 32px; padding: 0 10px; background: var(--oa-bg-field); border: 1px solid var(--oa-border-field); border-radius: 8px; color: inherit; font: inherit; }
+.profileNotes { resize: vertical; min-height: 54px; padding-block: 7px; }
+.profileNotes, .profileName { box-sizing: border-box; width: 100%; height: 32px; padding: 0 10px; background: var(--oa-bg-field); border: 1px solid var(--oa-border-field); border-radius: 8px; color: inherit; font: inherit; }
 .profileActions[data-profile-color] > button { padding: 0; border: 0; cursor: grab; }
 .swatch { border-radius: 50%; corner-shape: round; border: none; width: 20px; height: 20px; cursor: pointer; background: currentColor; margin: 4px; }
 .swatch[aria-pressed=true] { outline: 1px solid currentColor; outline-offset: 3px; }

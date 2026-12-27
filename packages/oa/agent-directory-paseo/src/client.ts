@@ -36,7 +36,6 @@ export interface CreateRequest {
   thinkingOptionId?: string
   idempotencyKey: string
   metadata: Record<string, JsonValue>
-  systemPrompt?: string
   providerOptions?: Record<string, string | boolean>
 }
 
@@ -179,6 +178,7 @@ export interface PaseoClient {
     model: string
     modeId: string
     thinkingOptionId?: string
+    providerOptions?: Record<string, string | boolean>
     text: string
     messageId: string
     images?: { data: string; mimeType: string }[]

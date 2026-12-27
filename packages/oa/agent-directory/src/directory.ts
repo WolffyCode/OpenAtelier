@@ -13,7 +13,7 @@ import type {
 } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
-  AgentProvider, AgentReport, CallBatch, Mutation, NativeOrigin, NativeRef, ProviderKey, ProviderRegistry,
+  ProfileDirectory, AgentProvider, AgentReport, CallBatch, Mutation, NativeOrigin, NativeRef, ProviderKey, ProviderRegistry,
   SessionChannel,
 } from '@openatelier/agent-contracts/host'
 import { applyFrame, type Registration, present } from './bindings.ts'
@@ -289,7 +289,14 @@ export class DirectoryHost implements ProviderRegistry {
       if (!agent) throw failure('not-found')
       return agent
     }
-    const profiles = await callProvider(source.key, 'profiles', this.report, scope, () => library.access(request, { resolve }, scope))
+    const directory: ProfileDirectory = {
+      resolve,
+      controls: (agentId, supplierId, modelId) => {
+        const target = { ...query, cwd: query.cwd ?? homedir(), agentId, supplierId, modelId }
+        return this.ask(target, 'options', scope, (provider, lifetime) => provider.options?.(target, lifetime))
+      },
+    }
+    const profiles = await callProvider(source.key, 'profiles', this.report, scope, () => library.access(request, directory, scope))
     return { profiles, accounts }
   }
 

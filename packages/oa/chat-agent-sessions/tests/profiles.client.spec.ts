@@ -21,7 +21,9 @@ const book: ProfileBook = {
 it('enables a loading profile in the open menu on the catalog upsert, without reloading the book', () => {
   const agents = createSnapshotStore<readonly AgentEntry[]>([agent])
   const access = vi.fn(async () => book)
-  const panel = profilePanel(agents, access, mode => ({ label: mode.label, detail: mode.description }), key => key, () => {})
+  const panel = profilePanel(
+    agents, access, mode => ({ label: mode.label, detail: mode.description }), key => key, () => {}, async () => [], () => undefined,
+  )
   const rows = () => panel.rows(book, agents.getSnapshot())
   expect(rows()[0]?.issue?.kind).toBe('loading')
   const draw = vi.fn(rows)

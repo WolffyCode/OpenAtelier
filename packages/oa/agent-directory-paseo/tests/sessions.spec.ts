@@ -226,16 +226,16 @@ test('creation opens the directory and creates an empty agent that claims the re
   assert.equal(leases[0]!.released, 1)
 })
 
-test('a draft resolves the private prompt at launch while live configuration only sends the allowed fields', async () => {
+test('a profile never supplies a system prompt at launch or during live configuration', async () => {
   const { calls, sessions, options, runtime } = setup()
   const entry = { id: 'review', provider: scripted.provider, model: 'sonnet', modeId: 'default', name: 'Review', systemPrompt: '  review  ' }
   const config = { agentProfiles: [entry] }
   const client = { getDaemonConfig: async () => ({ config }), patchDaemonConfig: async () => ({ config }) }
   const store = new ProfileStore({ ...runtime, acquire: async signal => ({ ...await runtime.acquire(signal), client }) })
-  const profile = (await store.access({ kind: 'list' }, { resolve: async () => assert.fail() }, signal))[0]!
+  const profile = (await store.access({ kind: 'list' }, { resolve: async () => assert.fail(), controls: async () => [] }, signal))[0]!
   calls.getDaemonConfig.mockResolvedValue({ requestId: 'profile', config })
   const session = await sessions.create(reservation({ profile, modelId: 'sonnet', modeId: 'default' }), signal)
-  assert.equal(calls.createAgent.mock.calls[0]?.[0].systemPrompt, entry.systemPrompt)
+  assert.equal('systemPrompt' in calls.createAgent.mock.calls[0]![0], false)
   await options.applyProfile(session.native, profile, signal)
   assert.deepEqual(calls.applyAgentConfig.mock.calls, [['agent-1', { modelId: 'sonnet', modeId: 'default' }, { expectedProvider: scripted.provider }]])
   entry.provider = 'personal'

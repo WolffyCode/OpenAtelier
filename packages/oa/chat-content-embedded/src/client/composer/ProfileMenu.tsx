@@ -32,14 +32,24 @@ export function ProfileMenu({ model, snapshot, picker, panel }: {
     }, (reason: unknown) => { if (open) fail(reason instanceof Error ? reason.message : t('preset.invalid')) })
     return () => { open = false }
   }, [panel, cwd, attempt, t])
-  const edit = (id: string) => { model.close(); panel.open({ kind: 'edit', id }) }
+  const edit = (id: string) => { model.close(); panel.open({ kind: 'edit', id, ...(cwd && { cwd }) }) }
+  const live = snapshot.phase !== 'draft'
+  const selection = live ? snapshot.current : picker.path
+  const supplier = agents.find(agent => agent.id === selection?.cliId)?.suppliers.find(entry => entry.id === selection?.supplierId)
+  const selected = supplier?.models.find(entry => entry.id === selection?.modelId)
   const create = () => {
-    const { cliId, supplierId, modelId } = picker.path
-    const supplier = agents.find(agent => agent.id === cliId)?.suppliers.find(entry => entry.id === supplierId)
-    const selected = supplier?.models.find(entry => entry.id === modelId)
-    const fields = { provider: supplier?.providerId ?? '', name: selected?.label ?? '', ...(selected && { model: selected.id }) }
+    if (!selection || !supplier?.providerId || !selected) return
+    const { modeId, strengthId } = selection
+    const featureValues = snapshot.switches.flatMap((item) => {
+      if (item.kind !== 'own' || item.type === 'order' || item.category === 'planning') return []
+      return [{ configId: item.id, value: item.currentValue }]
+    })
+    const fields = {
+      provider: supplier.providerId, name: selected.label, model: selected.id,
+      ...(live && modeId && { modeId }), ...(live && strengthId && { thinkingOptionId: strengthId }), ...(live && { featureValues }),
+    }
     model.close()
-    panel.open({ kind: 'create', fields })
+    panel.open({ kind: 'create', fields, ...(cwd && { cwd }) })
   }
   const apply = useCallback(async (row: ProfileRow) => {
     try {
@@ -63,7 +73,9 @@ export function ProfileMenu({ model, snapshot, picker, panel }: {
   return <>
     <div className={css.profileTop}>
       <strong>{t('preset.profiles')}</strong>
-      <button type="button" disabled={!book || agents.find(agent => agent.id === picker.path.cliId)?.availability !== 'ready'} onClick={create}>{t('preset.add')}</button>
+      <button type="button" disabled={!supplier?.providerId || !selected} onClick={create}>
+        {live ? t('preset.current') : t('preset.add')}
+      </button>
       <button type="button" onClick={() => { model.close(); panel.open() }}>{t('preset.manage')}</button>
     </div>
     <div className={css.choices} data-choices=""><div className={css.list}>
