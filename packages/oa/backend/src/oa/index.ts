@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
 import { join } from 'node:path'
+import { answer } from './daemon.ts'
 import { Channels } from './channel.ts'
 import type { OaParts, StartOa } from './contract.ts'
 import { messages } from './locales.ts'
@@ -14,10 +15,11 @@ const readyTimeout = 15_000
 
 async function route(parts: OaParts, channels: Channels, request: OaCommand, signal: AbortSignal): Promise<OaCommandRoute> {
   const invocation = classify(request.argv)
-  if (invocation.kind !== 'forward') return failure(invocation.json, messages.unsupported)
   const { kernel } = parts
   const ready = AbortSignal.any([signal, AbortSignal.timeout(readyTimeout)])
   try {
+    if (invocation.kind === 'backend') return await answer(parts, invocation, ready)
+    if (invocation.kind !== 'forward') return failure(invocation.json, messages.unsupported)
     await kernel.connect(ready)
     // connect can return a reconnecting client. Only an online supervisor has an identity to hand out.
     if (kernel.status.state !== 'online') {
@@ -30,8 +32,9 @@ async function route(parts: OaParts, channels: Channels, request: OaCommand, sig
     if (kernel.status.state !== 'online' || !record) return failure(invocation.json, offlineNote(kernel.status))
     return { kind: 'forward', home: await channels.offer(record) }
   } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'oa/field-locked') return failure(invocation.json, error.message)
     if (ready.aborted || kernel.status.state === 'offline') return failure(invocation.json, offlineNote(kernel.status))
-    throw error
+    return failure(invocation.json, messages.failed)
   }
 }
 

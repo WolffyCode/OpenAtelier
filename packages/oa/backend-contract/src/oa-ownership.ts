@@ -53,6 +53,7 @@ export interface Invocation {
   readonly kind: Owner | 'help' | 'selector' | 'managed'
   readonly json: boolean
   readonly command: string
+  readonly config?: { readonly args: readonly string[]; readonly literal: boolean }
   readonly target?: string
   readonly help?: string[]
 }
@@ -68,6 +69,7 @@ export function classify(argv: readonly string[]): Invocation {
   const selector = argv.some(arg => /^--(?:host|home)(?:=|$)/u.test(arg))
   let unknownOption = false
   let version = false
+  let literal = false
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] ?? ''
     if (arg === '--') {
@@ -93,8 +95,16 @@ export function classify(argv: readonly string[]): Invocation {
       if (!words.length) version = true
       continue
     }
+    if (arg === '--string' && words[0] === 'daemon' && words[1] === 'config') {
+      literal = true
+      continue
+    }
+    if (words[0] === 'daemon' && words[1] === 'config' && /^-\d/u.test(arg)) {
+      words.push(arg)
+      continue
+    }
     if (arg.startsWith('-')) {
-      if (!words.length || (words.length === 1 && words[0] === 'agent')) unknownOption = true
+      if (!words.length || (words.length === 1 && words[0] === 'agent') || owners.get(words[0] ?? '') === 'backend') unknownOption = true
       if (valueFlags.has(arg)) i++
       continue
     }
@@ -125,6 +135,10 @@ export function classify(argv: readonly string[]): Invocation {
   if (root === 'daemon' && sub && !['status', 'reload', 'config', 'restart'].includes(sub)) {
     return { ...info, kind: 'unsupported' }
   }
+  if (root === 'daemon' && sub === 'config') {
+    return { ...info, kind: 'backend', config: { args: words.slice(2), literal } }
+  }
+  if (owner === 'backend' && words.length > (root === 'daemon' ? 2 : 1)) return { ...info, kind: 'unsupported' }
   if (root === 'agent' && sub === 'open') return { ...info, kind: 'backend' }
   const target = words[root === 'agent' ? 2 : 1]
   if ((command === 'send' || command === 'wait') && target) return { ...info, kind: owner, target }
