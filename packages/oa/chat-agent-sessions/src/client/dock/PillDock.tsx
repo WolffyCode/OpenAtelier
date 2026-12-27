@@ -10,18 +10,23 @@ import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import { GoalPanel, ScriptPanel, SubagentPanel, TodoPanel, type PillWords } from './PillPanels.tsx'
 import { LoadedChangedFile, type ChangesDiff } from '@deepseek-ai/dsh-client-ui-deliverables/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { WorkspaceFile } from '@openatelier/agent-contracts/public'
+import { ForkButton, type ForkInjected } from '../history/ForkAction.tsx'
+import type { SessionState, WorkspaceFile } from '@openatelier/agent-contracts/public'
 import type { GoalPhase, PillFacts, PillKey, PillTask } from './pills.ts'
 import css from './PillDock.module.css'
 
 /** What the plugin gives the pills of one conversation. */
 export interface PillDockInjected {
   readonly hooks: {
+    readonly entries: ForkInjected['hooks']['entries']
+    readonly states: HostObservable<ReadonlyMap<SessionId, SessionState>>
     readonly pills: HostObservable<PillFacts>
     /** The pill open in each conversation. */
     readonly open: HostObservable<ReadonlyMap<SessionId, PillKey>>
     readonly status: HostObservable<ReadonlyMap<SessionId, SessionStatus>>
   }
+  readonly fork: ForkInjected['fork']
+  readonly forkWords: TranslateNS<'oaAgentSessions'>
   readonly fileWords: TranslateNS<'deliverables'>
   readonly openResource: (url: string) => void
   readonly sessionId: SessionId
@@ -232,6 +237,7 @@ function useScripts(session: SessionId, tasks: readonly PillTask[]): PillTask[] 
  * @returns the row, or nothing.
  */
 export function PillDock({
+  useEntries, useStates, fork, forkWords,
   sessionId, openResource, fileWords, input, usePills, useOpen, useStatus, useProjection, Mark, setOpen, editGoal, t,
 }: PillDockProps) {
   const { tasks, goal, putAwayEnded, workspace } = usePills(facts => facts)
@@ -266,7 +272,10 @@ export function PillDock({
     close()
     editGoal(draft)
   }, [close, editGoal])
-  if (!Object.values(has).includes(true)) return null
+  const allowed = useEntries(entries => entries.get(sessionId)?.actions.includes('fork'))
+  const running = useStates(states => states.get(sessionId)?.turn != null)
+  const showFork = allowed && running
+  if (!showFork && !Object.values(has).includes(true)) return null
 
   const pill = (key: PillKey, children: ReactNode) => has[key] && <button type="button" className={`${css.pill} ${key === 'goal' ? css.goalPill : ''}`}
     data-oa-pill={key} aria-expanded={open === key} onClick={() => { setOpen(sessionId, open === key ? undefined : key) }}>
@@ -274,6 +283,7 @@ export function PillDock({
   </button>
   const done = todos.filter(todo => todo.status === 'completed').length
   return <div ref={row} className={css.row} data-oa-pills="" onKeyDown={leave}>
+    {showFork && <ForkButton sessionId={sessionId} fork={fork} t={forkWords} />}
     {open !== undefined && <div className={`${css.panel} ${open === 'goal' ? css.goalPanel : ''}`} data-oa-pill-panel={open}>
       {open === 'goal' && goal !== undefined
         && <GoalPanel goal={goal} now={now} isAsked={isAsked} hasDraft={input.phase !== 'plain' || input.draft.trim() !== ''} edit={edit} t={t} />}

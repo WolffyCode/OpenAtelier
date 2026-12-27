@@ -223,13 +223,15 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       else next.set(session, key)
       openPills.set(next)
     }
+    const fork: ForkInjected['fork'] = (session, workspace, boundary) => continuations.fork(session, workspace, boundary)
     const PillMark = agentMark(markFacts, false)
     scope.slots.inject('conversation.input.dock', () => scope.slots.register({
       name: 'conversation.input.dock', id: 'agent-pills', order: 15, locale: PILLS_NS,
       inject: (sessionId: SessionId): PillDockInjected => ({
         hooks: {
+          entries: sessions.entries, states: sessions.states.current,
           pills: pills.of(sessionId), open: openPills, status: scope.uiSession.sessionStatus,
-        }, sessionId, Mark: PillMark, setOpen: openPill,
+        }, sessionId, fork, forkWords: translate, Mark: PillMark, setOpen: openPill,
         fileWords: scope.locale.bind('deliverables'),
         openResource: (url) => { scope.sidebarRight.openResource(url, { origin: sessionId }) },
         editGoal: (draft) => {
@@ -306,14 +308,11 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       }),
     }, MessageActions))
     const forkActions = (): ForkInjected => ({
-      hooks: { entries: sessions.entries, states: sessions.states.current, replies: sessions.history.replies },
-      fork: (session, workspace, boundary) => continuations.fork(session, workspace, boundary),
+      hooks: { entries: sessions.entries, replies: sessions.history.replies },
+      fork,
     })
     scope.slots.inject('conversation.chat.assistant-actions', () => scope.slots.register({
       name: 'conversation.chat.assistant-actions', id: 'agent-fork', order: 0, locale: NS, inject: forkActions,
-    }, ForkAction))
-    scope.slots.inject('conversation.input.dock', () => scope.slots.register({
-      name: 'conversation.input.dock', id: 'agent-live-fork', order: 0, locale: NS, inject: forkActions,
     }, ForkAction))
     scope.slots.inject('conversation.chat.turn-usage', () => scope.slots.register({
       name: 'conversation.chat.turn-usage', locale: 'chat', inject: (): TurnUsageInjected => ({ hooks: { usages: sessions.usages } }),
