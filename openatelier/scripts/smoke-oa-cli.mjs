@@ -1,7 +1,7 @@
 /** Run with the application's executable, before starting a daemon. No checkout modules are added to the child PATH. */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
@@ -30,15 +30,25 @@ function servers(modules) {
  * @returns The verified CLI entry inside the runtime, including an ASAR deployment.
  */
 export function verifyOaCli(deployment) {
-  const modules = join(deployment, 'node_modules')
+  // Resolution follows symlinks, including the macOS temporary directory.
+  const modules = realpathSync(join(deployment, 'node_modules'))
   const oa = join(modules, '@openatelier/oa-cli')
   const entry = join(oa, 'lib/types/bin.js')
   const local = createRequire(join(oa, 'package.json'))
-  const cli = dirname(local.resolve('@getpaseo/cli/package.json'))
+  const cli = dirname(realpathSync(local.resolve('@getpaseo/cli/package.json')))
   assert.ok(!relative(modules, cli).startsWith('..'), 'CLI resolved outside the runtime')
   const version = manifest(published).version
   assert.equal(manifest(oa).dependencies['@getpaseo/cli'], version)
-  assert.equal(manifest(cli).version, version)
+  const installed = manifest(cli)
+  assert.equal(installed.version, version)
+  assert.deepEqual(installed.dependencies, manifest(published).dependencies)
+  const resolveFromCli = createRequire(join(cli, 'package.json'))
+  for (const name of Object.keys(installed.dependencies)) {
+    // The protocol package exports subpaths only.
+    const request = name === '@getpaseo/protocol' ? '@getpaseo/protocol/messages' : name
+    const dependency = realpathSync(resolveFromCli.resolve(request))
+    assert.ok(!relative(modules, dependency).startsWith('..'), name + ' resolved outside the runtime')
+  }
   assert.equal(servers(modules), 1, 'the runtime must contain exactly one @getpaseo/server')
   assert.equal(manifest(join(modules, '@getpaseo/server')).version, version)
   const distribution = readdirSync(join(published, 'dist'), { recursive: true, withFileTypes: true })
