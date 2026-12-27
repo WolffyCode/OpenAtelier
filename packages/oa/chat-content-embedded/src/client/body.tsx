@@ -1,17 +1,19 @@
 import { HarnessError } from '@deepseek-ai/dsh-error'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding, SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import { conversationPhase, type ConversationViewsProps, type WorkspaceSelectedHandler } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ComposerRegistry } from '@openatelier/chat-composer-model'
+import { ErrorBoundary } from '@openatelier/ui-brand/client'
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import type { ChatContentInfo, WorkspaceSwitch } from '@openatelier/component-chat/client/service'
 import { referencedSessionId } from './session-reference.ts'
 import { toDshSessionTarget, toOaSessionId } from '../session-ids.ts'
 import { ForgeLinks } from './composer/ForgeLinks.tsx'
-import { ComposerLanguage } from './composer/locales.ts'
+import { ComposerLanguage, type ComposerWords } from './composer/locales.ts'
 import { ComposerHostContext, type ComposerHost } from './composer/host.ts'
 import { Composition } from './composition.ts'
 import { DirectoryChange, type DirectoryLock } from './directory-change.ts'
@@ -48,11 +50,32 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   }
 }
 
+/**
+ * Says in its own card that a conversation could not be drawn. Every card draws through the same registrations, and what
+ * throws in one of those has it retired: the conversations of all the cards go.
+ * @param props - the conversation shown, of which another one is tried anew, the words, and what is drawn.
+ * @returns the conversation, or the failure with a way to open it again.
+ */
+function ConversationBoundary({ shown, t, children }: { shown: unknown; t: ComposerWords; children: ReactNode }) {
+  const fallback = useCallback((again: () => void) => <div className={css.failed} role="alert">
+    <p className={css.failedTitle}>{t('conversationFailed')}</p>
+    <p>{t('conversationFailedHint')}</p>
+    <Button variant="outline" size="sm" onClick={again}>{t('reopenConversation')}</Button>
+  </div>, [t])
+  return <ErrorBoundary place="A conversation" revision={shown} fallback={fallback}>{children}</ErrorBoundary>
+}
+
 function ChatView(props: ConversationViewsProps) {
   return <>{props.renderSlot('conversation.session', { view: 'chat' })}</>
 }
 
-export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> & PropsRenderFactories & EmbeddedPanelInjected) {
+type PanelProps = PropsRuntime<'oa.chat.embedded.panel'> & PropsRenderFactories & EmbeddedPanelInjected
+
+export function ConversationPanel(props: PanelProps) {
+  return <ConversationBoundary shown={props.sessionId} t={props.translate}><Panel {...props} /></ConversationBoundary>
+}
+
+function Panel(props: PanelProps) {
   const {
     sessionId, useSession, useConversation, useSessions, renderFactorySlot, info, binding, select, directoryGiven, directoryRegistered,
     composers,
@@ -148,11 +171,18 @@ interface EmbeddedProps {
   tell: (reference: SessionReference, text: string) => void
   directoryLock: DirectoryLock
   carrySettings: WorkspaceSwitch['carrySettings']
+  translate: ComposerWords
 }
 
-export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRenderSlots<'oa.chat.embedded.panel'> & EmbeddedProps) {
-  const { useChatContentInfo, SessionProvider, renderSlot, acquire, switchWorkspace, focus, tell, directoryLock, carrySettings } = props
-  const info = useChatContentInfo()
+type BodyProps = PropsRuntime<'oa.chat.content'> & PropsRenderSlots<'oa.chat.embedded.panel'> & EmbeddedProps
+
+export function EmbeddedBody(props: BodyProps) {
+  const info = props.useChatContentInfo()
+  return <ConversationBoundary shown={info.target.session} t={props.translate}><Body {...props} info={info} /></ConversationBoundary>
+}
+
+function Body(props: BodyProps & { info: ChatContentInfo }) {
+  const { info, SessionProvider, renderSlot, acquire, switchWorkspace, focus, tell, directoryLock, carrySettings } = props
   const [mount, setMount] = useState<Mount>()
   const [failure, setFailure] = useState<string>()
   const body = useRef<HTMLDivElement>(null)

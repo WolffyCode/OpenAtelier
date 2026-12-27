@@ -18,3 +18,25 @@
 .root :global([data-composer-typing-elsewhere]) {
   color: var(--oa-tone-secondary);
 }
+
+/* As the terminal says that there is none. It scrolls in a card too low for all of it. */
+.failed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 16px;
+  overflow: auto;
+  color: var(--dsw-alias-label-secondary);
+  font-size: calc(12px + var(--oa-shell-font-delta));
+  line-height: 1.6;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.failed > p { max-width: 28ch; margin: 0; }
+.failed > .failedTitle { font-size: calc(13px + var(--oa-shell-font-delta)); color: var(--dsw-alias-label-primary); }
+.failed > button { flex: none; margin-top: 8px; }

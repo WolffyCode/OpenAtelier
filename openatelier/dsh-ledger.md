@@ -8,6 +8,7 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1227-crash | `packages/client/ui-renderer/src/client/index.ts` | 插件自己的错误边界要把接线错误照旧往上抛，认不出就会把装错当成内容出错盖住 |
 | 1227-D141 | `packages/client/ui-chat/tests/chat-apply.client.spec.tsx` | 插件无法给聊天组件的独立测试注入工作区文件服务，补齐测试替身。 |
 | 1227-D141 | `packages/client/ui-chat/tests/apply-inject.client.spec.tsx` | 插件无法给聊天组件的独立测试注入工作区文件服务，补齐测试替身。 |
 | 1227-D141 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 正文解析和会话目录分别由 Markdown 与聊天视图持有，插件无法在行内核实路径并复用打开动作。 |

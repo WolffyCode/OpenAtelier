@@ -6,7 +6,7 @@ import { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ChatCard, ChatCardActions } from '../src/contract.ts'
 import { ChatCardRegistry, type CardSurroundings } from '../src/client/model/registry.ts'
 import { commandRun } from '../src/client/model/turn-commands.ts'
-import { CardBoundary } from '../src/client/view/CardBoundary.tsx'
+import { ErrorBoundary } from '@openatelier/ui-brand/client'
 
 afterEach(cleanup)
 
@@ -78,6 +78,6 @@ it('a card that throws leaves only its own place to what stands under it', () =>
   const report = vi.spyOn(console, 'error').mockImplementation(() => {})
   onTestFinished(() => { report.mockRestore() })
   const Broken = (): never => { throw new Error('no') }
-  render(<><p>before</p><CardBoundary cardId="test/broken" fallback={<code>source</code>}><Broken /></CardBoundary><p>after</p></>)
+  render(<><p>before</p><ErrorBoundary place="test/broken" fallback={<code>source</code>}><Broken /></ErrorBoundary><p>after</p></>)
   expect(document.body.textContent).toBe('beforesourceafter')
 })

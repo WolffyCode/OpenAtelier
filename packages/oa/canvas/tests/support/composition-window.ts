@@ -53,6 +53,19 @@ function overlay(home: string, agent: WindowAgent, plugins: readonly PluginRow[]
         let releaseTreeItem
         const filledSections=new Set()
         window.__OA_PROBE__={
+          failNextChat:()=>{
+            const sessions=ctx.sessions
+            const retain=sessions.retain
+            let failed
+            sessions.retain=function(target,options){
+              if(options.source==='oaCanvasContent' && (failed===undefined || failed===target)){
+                failed=target
+                throw new Error('fixture chat failure')
+              }
+              return retain.call(this,target,options)
+            }
+            window.__OA_PROBE__.recoverChat=()=>{sessions.retain=retain}
+          },
           treeChildren:()=>Object.values(ctx.sessions.list.getSnapshot().byId).filter(row=>row.origin==='subagent')
             .map(({id,parentId})=>({id,parentId})),
           legacyTreeItem:()=>slots.inject('sidebar.workspaces.session.menu.item',()=>slots.register(
@@ -223,6 +236,8 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   treeItem(enabled: boolean): void
   legacyTreeItem(): void
   /** The conversations others started, each with the one that did. */
+  failNextChat(): void
+  recoverChat(): void
   treeChildren(): { id: string; parentId: string }[]
   required: string[]
   ready(): boolean
@@ -373,10 +388,11 @@ async function launch(page: Page, url: string, first: boolean) {
 }
 
 /**
- * What the window only writes to its console. The last two are errors: one thrown to a subscriber (`notifySubscribers`), after
- * which the window goes on without what it was told, and one that took what was drawn at a place away.
+ * What the window only writes to its console. The last three are errors: one thrown to a subscriber (`notifySubscribers`), after
+ * which the window goes on without what it was told, one that took what was drawn at a place away, and one a place kept to itself.
  */
-const SWALLOWED = /web boot: warning:|did not activate|is not declared|layout compat:|subscriber failed:|slot entry crashed in/u
+const SWALLOWED =
+  /web boot: warning:|did not activate|is not declared|layout compat:|subscriber failed:|slot entry crashed in|could not be drawn:/u
 
 /**
  * Make a test window fail its test on a page error, an error only its console tells, a boot warning
@@ -461,6 +477,7 @@ export async function sessionsButton(page: Page): Promise<Locator> {
 
 /** How another window looks: its language (the browser's) and its device pixel ratio, for shots laid beside a draft. */
 export interface WindowLook {
+  readonly expectedError?: RegExp
   readonly locale?: string
   readonly deviceScaleFactor?: number
 }
@@ -485,7 +502,8 @@ export async function openAnotherWindow(
   })
   onTestFinished(() => context.close())
   const other = await context.newPage()
-  await watchWindow(other)
+  const allow = await watchWindow(other)
+  if (look.expectedError) allow(look.expectedError)
   await launch(other, page.url(), false)
   return other
 }

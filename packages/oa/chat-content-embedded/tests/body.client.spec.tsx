@@ -260,3 +260,48 @@ it('passes the actual instance and visibility to the factory and assigns workspa
     surface: { instance: 'tab', onScreen: info.component.visible, viewed: info.component.viewed },
   }, { slots: { views: anyFunction } })
 })
+
+it('tries another conversation after the embedded session could not be acquired', async () => {
+  const { info, sessions, focus } = await setup()
+  const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+  onTestFinished(() => { report.mockRestore() })
+  const view = (name: string) => {
+    const shown = { ...info, target: target(name) }
+    const props = {
+      useChatContentInfo: () => shown, SessionProvider: Provider, renderSlot: () => <span>ready</span>,
+      acquire: (current: ChatContentInfo) => {
+        if (current.target.session === target('old').session) throw new Error('failed to acquire')
+        return sessions.acquire(current)
+      },
+      switchWorkspace: sessions.switchWorkspace.bind(sessions), focus, tell: vi.fn(), directoryLock, carrySettings,
+      translate: (key: string) => key,
+    }
+    return <EmbeddedBody {...props as Parameters<typeof EmbeddedBody>[0]} />
+  }
+  const mounted = render(view('old'))
+  expect(mounted.getByRole('alert').textContent).toContain('conversationFailed')
+  mounted.rerender(view('new'))
+  expect(mounted.getByText('ready')).toBeDefined()
+})
+
+it('keeps a panel failure inside the shared panel registration until a retry', async () => {
+  const { info } = await setup()
+  const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+  onTestFinished(() => { report.mockRestore() })
+  let broken = true
+  const props = {
+    sessionId: sid('old'), info, select: vi.fn(), translate: (key: string) => key,
+    renderFactorySlot: () => <span>panel recovered</span>,
+    useInput: () => {
+      if (broken) throw new Error('forge links failed')
+      return ''
+    },
+    useSession: () => ({ blank: true, openState: 'open' }),
+    useConversation: () => ({ activeTargets: new Set() }),
+    useSessions: () => true,
+  }
+  const mounted = render(<ConversationPanel {...props as Parameters<typeof ConversationPanel>[0]} />)
+  broken = false
+  fireEvent.click(mounted.getByRole('button', { name: 'reopenConversation' }))
+  expect(mounted.getByText('panel recovered')).toBeDefined()
+})

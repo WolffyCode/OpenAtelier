@@ -4,9 +4,10 @@
  * close it (S12 一.2).
  * @module
  */
-import { Component, useCallback, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { PlaceChooser } from '@openatelier/shell/client/place-chooser'
+import { ErrorBoundary } from '@openatelier/ui-brand/client'
 import { Icon, iconNamed } from '@openatelier/ui-brand/client/icons'
 import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import { followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
@@ -156,7 +157,8 @@ function OpenPanel({ model, view, canvasLabel, t }: {
         {view.heading !== undefined && <div className={css.heading} data-oa-search-heading=''>{view.heading}</div>}
         {view.emptyHint !== undefined && <div className={css.notice}>{view.emptyHint}</div>}
         {view.emptyHint === undefined && view.rows.length === 0 && <div className={css.notice}>{t('results.none')}</div>}
-        {view.emptyHint === undefined && view.rows.map((row, index) => <RowBoundary key={row.item.id} title={row.item.keys.title}>
+        {view.emptyHint === undefined && view.rows.map((row, index) => <ErrorBoundary key={row.item.id} place='A search row'
+          fallback={<FailedRow title={row.item.keys.title} />}>
           <ResultRow
             model={model}
             index={index}
@@ -166,7 +168,7 @@ function OpenPanel({ model, view, canvasLabel, t }: {
             isChild={row.depth === 1}
             isSelected={index === view.selected}
           />
-        </RowBoundary>)}
+        </ErrorBoundary>)}
       </div>
       <div className={css.footer}>
         <span className={css.footerKeys}>
@@ -218,28 +220,12 @@ function Chooser({ model, choice, canvasLabel, t }: {
   />
 }
 
-/**
- * One row's guard: a plugin's row that throws while it draws shows the warning in its place, and only that row breaks;
- * the panel and the other tabs go on (as the canvas draws a kind it cannot).
- */
-class RowBoundary extends Component<{ readonly title: string; readonly children: ReactNode }, { readonly hasFailed: boolean }> {
-  override state = { hasFailed: false }
-
-  static getDerivedStateFromError(): { readonly hasFailed: boolean } {
-    return { hasFailed: true }
-  }
-
-  override componentDidCatch(error: unknown): void {
-    console.error('search: a row could not draw', error)
-  }
-
-  override render(): ReactNode {
-    if (!this.state.hasFailed) return this.props.children
-    return <div className={css.row} data-oa-search-row-failed=''>
-      <span className={css.rowIcon}><Icon name='status/warning' size={ROW_ICON_PX} /></span>
-      <span className={css.rowTitle}>{this.props.title}</span>
-    </div>
-  }
+/** A plugin's row that threw while it was drawn: the warning in its place (as the canvas draws a kind it cannot). */
+function FailedRow({ title }: { readonly title: string }) {
+  return <div className={css.row} data-oa-search-row-failed=''>
+    <span className={css.rowIcon}><Icon name='status/warning' size={ROW_ICON_PX} /></span>
+    <span className={css.rowTitle}>{title}</span>
+  </div>
 }
 
 /**

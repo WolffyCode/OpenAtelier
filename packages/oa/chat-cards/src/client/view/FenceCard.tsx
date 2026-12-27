@@ -2,9 +2,9 @@
 import { AssistantSequence } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { useContext, useMemo, type ReactNode } from 'react'
 import type { HocShare, InjectFace, PropsRuntime, SlotMap } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { ErrorBoundary } from '@openatelier/ui-brand/client'
 import type { CardNote } from '../../contract.ts'
 import { isSameList } from '../model/later-messages.ts'
-import { CardBoundary } from './CardBoundary.tsx'
 import { useWords, type CardPlaceInjected } from './place.ts'
 
 const NO_NOTES: readonly CardNote[] = []
@@ -43,8 +43,8 @@ export function FenceCard({
   if (reading === undefined) return children
   if ('lines' in reading) return reading.lines.map((line, index) => <p key={index}>{line}</p>)
   return (
-    <CardBoundary key={reading.id} revision={reading} cardId={reading.id} fallback={children}>
+    <ErrorBoundary key={reading.id} revision={reading} place={`chat card "${reading.id}"`} fallback={children}>
       {reading.draw({ wordsOf, actions, sessionId, activity, ...history, isWriting: streaming, notes: NO_NOTES })}
-    </CardBoundary>
+    </ErrorBoundary>
   )
 }
