@@ -94,6 +94,8 @@ export interface ComposerView {
  * trigger-pipeline verbs, which act where the user last typed.
  */
 export interface ComposerKeyboard {
+  /** Read the converter on each paste. Its absence preserves the original plain text path. */
+  readonly convertPaste?: ((plain: string, html: string) => string) | undefined
   /** @returns Whether plain Enter inserts a line break instead of sending. */
   requiresSendModifier?(): boolean
   /** Live machine state for event-handler reads (render reads go through useInput). */

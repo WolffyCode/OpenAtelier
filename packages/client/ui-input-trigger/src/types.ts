@@ -140,10 +140,10 @@ export interface InputTriggerPick {
  * downgrade to the clipboard text).
  */
 export interface ReferenceCodec {
-  /** Clipboard / persistence projection of one reference (e.g. `/name`). */
-  clipboardText(ref: string): string
-  /** Model serialization of one reference (e.g. `<skill>name</skill>`). */
-  serialize(ref: string, signal: AbortSignal): Promise<string>
+  /** Clipboard representation. Outside a Session the original spelling is used. */
+  clipboardText(ref: string, session?: ClientSessionContext): string
+  /** Model serialization. A Session lets a source resolve the current working directory at submission. */
+  serialize(ref: string, signal: AbortSignal, session?: ClientSessionContext): Promise<string>
 }
 
 /**

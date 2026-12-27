@@ -676,6 +676,43 @@ describe('Conversation inject API', () => {
       .toEqual([['files', undefined], ['files', true], ['files', true], ['files', undefined]])
   })
 
+  it('uses the live paste converter only for HTML and leaves file intake independent', async () => {
+    const b = await bench()
+    onTestFinished(() => b.runtime.dispose())
+    const keyboard = b.composerApi(ROOT).keyboard!
+    const editor = keyboard.attachView('main').editor
+    const intakeFiles = vi.fn()
+    const pasteText = vi.fn((text: string) => { keyboard.paste(text) })
+    const off = registerComposerKeymap(editor, {
+      arbitrate: () => 'pass', space: () => false, dismissPopup: () => {}, recallHistory: () => false,
+      canSubmit: () => true, submit: () => {}, pasteText, intakeFiles,
+      get convertPaste() { return keyboard.convertPaste },
+    })
+    onTestFinished(off)
+    function paste(plain: string, html: string, files: File[] = []) {
+      const event = new KeyboardEvent('paste', { cancelable: true })
+      const getData = vi.fn((format: string) => format === 'text/plain' ? plain : html)
+      const items = files.map(file => ({ kind: 'file', getAsFile: () => file }))
+      Object.defineProperty(event, 'clipboardData', { value: { items, getData } })
+      editor.update(() => { editor.dispatchCommand(PASTE_COMMAND, event) }, { discrete: true })
+      return getData
+    }
+    expect(paste('original', '<b>original</b>')).not.toHaveBeenCalledWith('text/html')
+    expect(pasteText).toHaveBeenLastCalledWith('original')
+    const convert = vi.fn(() => 'converted')
+    b.runtime.ctx.conversation.pastes.set(convert)
+    const image = new File(['image'], 'one.png', { type: 'image/png' })
+    paste('', '<b>rich</b>', [image])
+    expect(convert).toHaveBeenCalledExactlyOnceWith('', '<b>rich</b>', ROOT)
+    expect(intakeFiles).toHaveBeenCalledExactlyOnceWith([image], undefined)
+    expect(pasteText).toHaveBeenLastCalledWith('converted')
+    paste('plain only', '')
+    expect(convert).toHaveBeenCalledTimes(1)
+    b.runtime.ctx.conversation.pastes.set(undefined)
+    paste('again', '<b>again</b>')
+    expect(pasteText.mock.calls.map(([text]) => text)).toEqual(['original', 'converted', 'plain only', 'again'])
+  })
+
   it('preserves selected text and file order and restores pasted directory chips from the draft', async () => {
     vi.stubGlobal('__DSH_HOST_PATHS__', { pathFor: (file: File) => `/proj/${file.name}` })
     onTestFinished(() => { vi.unstubAllGlobals(); cleanup() })

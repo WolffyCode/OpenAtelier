@@ -67,13 +67,15 @@ The source keeps candidate encoding internal to the registration effect: the `/c
 
 ### Candidate flow
 
-The browser asks the `fileReferences/list` Remote call and lists files and folders in the order it answers, under a locale-owned group heading without a redundant raw `reference` source title. A drilled query publishes a breadcrumb from the workspace root to the current directory; each crumb carries the drill payload a folder row would, so returning to a step and descending into one are one outcome.
+By default the browser asks the `fileReferences/list` Remote call and lists files and folders in the order it answers, under a locale-owned group heading without a redundant raw `reference` source title. A drilled query publishes a breadcrumb from the workspace root to the current directory; each crumb carries the drill payload a folder row would, so returning to a step and descending into one are one outcome.
 
 Candidate requests require an existing retained Client Session and hold one temporary `referenceCandidates` reference. The listing call waits for that Session's initial history open to succeed; an unretained Session or failed open prevents the RPC. The candidate request's cancellation signal covers the history wait and the call, and the temporary reference is released when the lookup settles.
 
 ### Session drops
 
 Each composer registers its card through a `conversation.input.overlay` entry, and a `shell.overlay` entry renders one [`DropZone`](../ui-primitives/README.md#component-catalog) per offered Session through the document portal. Document drag listeners exist only while a composer is registered, and leave with the plugin. At `dragstart` the plugin reads the `application/x-dsh-session` data that a [Session row](../ui-workspace/README.md) sets, measures the registered cards, and offers a card that contains an editable `data-composer-input` and is the topmost element at its own center, not counting drop targets. A card that is off screen, or inside an `inert` or hidden subtree, is not hit. Drop targets are skipped because the right Sidebar's [open target](../ui-subagent/README.md) for the same drag is already rendered when this plugin measures and reaches over the composer while that Sidebar is collapsed, and because a target left by a drag whose end was missed stays until the next mouse move. This plugin's targets stack above the Sidebar's. A drop focuses the draft before inserting, so the edit starts from the draft's retained caret rather than from the page selection. The browser formats the mention with the [session-reference grammar](../../context/session-reference/README.md#mention-syntax) from the Session list's row.
+
+When the Session source supplies `references`, the menu uses its cancellable lookup even for a draft. The source writes clipboard text at insertion and writes the original path again at submission using the current directory. A pasted copy remains plain text in another project.
 
 ### Serialization
 

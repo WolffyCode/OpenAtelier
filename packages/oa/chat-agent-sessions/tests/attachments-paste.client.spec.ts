@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Rich clipboard text remains editable Markdown, including links in tables. */
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { pastedText } from '../src/client/attachments/paste.ts'
 
 const link = '<a href="https://example.com/task">Task</a>'
@@ -58,4 +58,16 @@ it('keeps the heading, divider and data of a nested table inside the outer cell'
 it('retains list items as Markdown within a table cell', () => {
   const html = `<table><tr><th>Group</th></tr><tr><td><ul><li>${link}</li><li>B</li></ul></td></tr></table>`
   expect(pastedText('Task', html)).toBe(`| Group |\n| --- |\n| -   ${markdown}<br>-   B |`)
+})
+
+it('keeps the original plain text if rich conversion fails', () => {
+  const parse = vi.spyOn(DOMParser.prototype, 'parseFromString').mockImplementation(() => { throw new Error('private details') })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    expect(pastedText('Task', link)).toBe('Task')
+    expect(warn).toHaveBeenCalledExactlyOnceWith('clipboard conversion', undefined)
+  } finally {
+    parse.mockRestore()
+    warn.mockRestore()
+  }
 })

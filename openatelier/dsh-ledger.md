@@ -8,6 +8,35 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1228-references-D1 | `packages/api/session-controller/src/client/sessions/sources.ts` | 允许会话来源提供文件候选与发送写法 |
+| 1228-references-D1 | `packages/api/session-controller/src/client/sessions/service.ts` | 和文件上传共用会话及草稿的来源查找 |
+| 1228-references-D1 | `packages/api/session-controller/package.json` | 引用文件候选的类型 |
+| 1228-references-D1 | `packages/api/session-controller/tsconfig.client.json` | 编译文件候选的类型依赖 |
+| 1228-references-D1 | `packages/api/session-controller/tests/session-sources.client.spec.ts` | 验证会话、草稿和注销后的来源查找 |
+| 1228-references-D1 | `packages/client/ui-input-trigger/src/types.ts` | 引用序列化和复制可读会话编号 |
+| 1228-references-D1 | `packages/client/ui-input-trigger/src/client/controller.ts` | 在发送时把当前会话交给引用的序列化函数 |
+| 1228-references-D1 | `packages/client/ui-input-trigger/tests/service.client.spec.ts` | 验证草稿身份随序列化传递 |
+| 1228-references-D1 | `packages/client/ui-reference/src/client/index.ts` | 候选、复制和发送使用会话的文件引用提供方，未提供时维持原先写法 |
+| 1228-references-D1 | `packages/client/ui-reference/tests/browser-plugin.client.spec.ts` | 验证候选、目录切换、拖入和复制粘贴后发送 |
+| 1228-references-D1 | `packages/api/session-controller/README.md` | 文件引用接口的说明和中英配对记录 |
+| 1228-references-D1 | `packages/api/session-controller/README.zh.md` | 文件引用接口的说明和中英配对记录 |
+| 1228-references-D1 | `packages/api/session-controller/README.i18n.yaml` | 文件引用接口的说明和中英配对记录 |
+| 1228-references-D1 | `packages/client/ui-input-trigger/README.md` | 文件引用接口的说明和中英配对记录 |
+| 1228-references-D1 | `packages/client/ui-input-trigger/README.zh.md` | 文件引用接口的说明和中英配对记录 |
+| 1228-references-D1 | `packages/client/ui-input-trigger/README.i18n.yaml` | 文件引用接口的说明和中英配对记录 |
+| 1228-references-D1 | `packages/client/ui-reference/README.md` | 文件引用接口的说明和中英配对记录 |
+| 1228-references-D1 | `packages/client/ui-reference/README.zh.md` | 文件引用接口的说明和中英配对记录 |
+| 1228-references-D1 | `packages/client/ui-reference/README.i18n.yaml` | 文件引用接口的说明和中英配对记录 |
+| 1228-paste-D1 | `packages/client/ui-conversation/src/client/service.ts` | 提供可撤销的粘贴文本转换登记，随窗口释放 |
+| 1228-paste-D1 | `packages/client/ui-conversation/src/client/contract/draft-editor.ts` | 键盘接口允许在粘贴时读取转换函数 |
+| 1228-paste-D1 | `packages/client/ui-conversation/src/client/input/hub.ts` | 按当前会话查找粘贴转换函数 |
+| 1228-paste-D1 | `packages/client/ui-conversation/src/client/input/facade.ts` | 编辑器按需读取当前转换函数 |
+| 1228-paste-D1 | `packages/client/ui-conversation/src/client/input/editor/view-binding.ts` | 把即时读取的转换函数交给键盘事件 |
+| 1228-paste-D1 | `packages/client/ui-conversation/src/client/input/editor/keymap.ts` | 有转换函数才读取 HTML，仍用一次文字插入，文件照常接收 |
+| 1228-paste-D1 | `packages/client/ui-conversation/tests/apply-inject.client.spec.tsx` | 验证未登记、登记、撤销及文件和文字一起粘贴 |
+| 1228-paste-D1 | `packages/client/ui-conversation/README.md` | 说明粘贴转换入口和默认行为 |
+| 1228-paste-D1 | `packages/client/ui-conversation/README.zh.md` | 说明粘贴转换入口和默认行为 |
+| 1228-paste-D1 | `packages/client/ui-conversation/README.i18n.yaml` | 粘贴转换说明的中英配对记录 |
 | 1228-cleanup-D1 | `apps/desktop-host/src/quit-inspection.ts` | 只有宿主持有退出检查的 IPC 回调。查工作区活动和命令行对话数，不再从底座会话找任务和提醒 |
 | 1228-cleanup-D1 | `apps/desktop-host/src/update-tasks.ts` | 插件不能接管宿主的准入锁。冻结复查和解锁只查工作区登记的活动，不再读底座的任务列表 |
 | 1228-cleanup-D1 | `apps/desktop-host/package.json` | 移除退出、更新检查不再使用的底座 agent、任务和定时依赖，插件不能改变宿主的依赖清单 |
@@ -4139,6 +4168,7 @@
 | 1228-keys | `pnpm-lock.yaml` | 目录、对话转接和插件市场共用后端契约包的密钥遮盖规则 |
 | 1228-oa-contract | `pnpm-lock.yaml` | 命令行运行时从后端契约包读取命令归属表，随命令行安装该依赖 |
 | 1228-oa-bin | `pnpm-lock.yaml` | 后端服务依赖命令行程序，桌面打包清单据此收录 @openatelier/oa-cli |
+| 1228-references-lock | `pnpm-lock.yaml` | 会话控制器声明文件候选类型依赖 |
 | 1228-backend-D3 | `pnpm-lock.yaml` | 桌面宿主装上后端服务，用到它的包各加依赖 |
 | 1228-backend-D1 | `pnpm-lock.yaml` | 后端服务四个新包，和要用它们的九个包的依赖，锁文件跟着重记 |
 | 1228-backend-D1 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 加 `@openatelier/backend-client` |

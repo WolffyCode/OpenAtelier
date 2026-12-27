@@ -140,3 +140,16 @@ it('names the Sessions with a command not answered yet, whoever sent it, until t
   expect(service.commandsRunning.getSnapshot().size).toBe(0)
   reference.release()
 })
+
+it('resolves reference providers for owned Sessions and local drafts until registration ends', async ({ service }) => {
+  const { session } = source()
+  const references = { list: vi.fn(), write: vi.fn() }
+  const draft = brandString<SessionId>('draft')
+  const remove = service.register({ ...session, references, offersCommands: id => id === draft })
+  expect(service.referencesOf(other)).toBe(references)
+  expect(service.referencesOf(draft)).toBe(references)
+  expect(service.referencesOf(own)).toBeUndefined()
+  remove()
+  expect(service.referencesOf(draft)).toBeUndefined()
+  expect(service.referencesOf(other)).toBeUndefined()
+})

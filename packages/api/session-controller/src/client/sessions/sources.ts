@@ -6,6 +6,7 @@
  */
 
 import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { FileReferenceCandidate } from '@deepseek-ai/dsh-file-reference/types'
 import type { CommandDescriptor } from '@deepseek-ai/dsh-commands/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
@@ -52,6 +53,11 @@ export interface SessionSource {
   readonly session: SessionSourceCalls
   /** The slash commands of an owned Session, and of one {@link offersCommands} names. */
   readonly commands: SessionSourceCommands
+  /** File candidates and their prompt spelling, including for blank drafts. Both default to the Host's file references. */
+  readonly references?: {
+    list(id: SessionId, query: string, signal: AbortSignal): Promise<readonly FileReferenceCandidate[]>
+    write(id: SessionId, path: string, kind: 'file' | 'directory'): string
+  }
   /** Files staged by this source, including for blank drafts. */
   readonly files?: {
     refusalOf(file: Pick<File, 'name' | 'size'>): string | undefined
@@ -101,6 +107,11 @@ export interface SessionSourceRegistry {
    * @returns The source's file handler, if present.
    */
   filesOf(sessionId: SessionId): SessionSource['files']
+  /**
+   * @param sessionId - Local Session or draft identity.
+   * @returns Its optional file reference provider, including before a draft becomes a Session.
+   */
+  referencesOf(sessionId: SessionId): SessionSource['references']
   /**
    * Execute one slash-command line of a Session, through the source that answers for its commands or the Host.
    * @param call - Session, full command line and attachments.

@@ -8,6 +8,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { SessionInputShell } from '@deepseek-ai/dsh-client-ui-conversation/src/client/input/facade.ts'
 import { UiConversation } from '@deepseek-ai/dsh-client-ui-conversation/src/client/conversation/assembly.ts'
 import {
   FileReference, FolderReference, type FileReferenceInjected, type PathPresenceInjected,
@@ -551,5 +552,85 @@ describe('reference preview', () => {
     expect(source.openReference?.(session, { ref: '@[Research](dsh-session:abc)', appearance: 'session' })).toBe(false)
     expect(openResource).toHaveBeenCalledTimes(2)
     await fiber.dispose()
+  })
+})
+
+describe('Session-owned file references', () => {
+  async function localReferences(path: string, kind: FileReferenceCandidate['kind'] = 'file') {
+    const remote = vi.fn<RemoteLookup<FileReferenceCandidate>>()
+    const { ctx, source } = await bench(remote)
+    const draft = { sessionId: sid('draft') }
+    let cwd = '/project'
+    const list = vi.fn(async () => [{ path, kind }])
+    const write = vi.fn((_id: SessionId, absolute: string, type: FileReferenceCandidate['kind']) => {
+      const name = absolute.startsWith(cwd + '/') ? absolute.slice(cwd.length + 1) : absolute
+      const suffix = type === 'directory' ? '/' : ''
+      return '"' + name.replace(/"/gu, '\\"') + suffix + '"'
+    })
+    ctx.provide('sessionSources', { referencesOf: (id: SessionId) => id === draft.sessionId ? { list, write } : undefined })
+    const signal = new AbortController().signal
+    async function select() {
+      const [candidate] = await source.candidates(draft, request('part', { signal }))
+      if (!candidate) throw new Error('Missing candidate')
+      const result = source.onPick({
+        candidate, session: draft, action: 'pick', position: 'inline', via: 'menu', span: { start: 0, end: 5, draftRev: 1 },
+      })
+      if (typeof result !== 'object' || !('insert' in result)) throw new Error('Missing reference')
+      return result.insert
+    }
+    const codec = source.codec
+    if (!codec) throw new Error('Missing codec')
+    return { draft, signal, select, codec, list, write, remote, change: (next: string) => { cwd = next } }
+  }
+
+  it('lists for a draft before a Host Session exists and uses the directory at send time', async () => {
+    const b = await localReferences('/project/part/file.ts')
+    const chip = await b.select()
+    expect(b.list).toHaveBeenCalledWith(b.draft.sessionId, 'part', b.signal)
+    expect(b.remote).not.toHaveBeenCalled()
+    expect(chip.clipboardText).toBe('"part/file.ts"')
+    b.change('/project/part')
+    expect(await b.codec.serialize(chip.ref, b.signal, b.draft)).toBe('"file.ts"')
+    expect(b.write).toHaveBeenLastCalledWith(b.draft.sessionId, '/project/part/file.ts', 'file')
+  })
+
+  it('uses the same writer for dropped paths while leaving Session drops and Host sessions unchanged', async () => {
+    const b = await localReferences('/project/src', 'directory')
+    const dropped = '@"/project/src/"'
+    expect(await b.codec.serialize(dropped, b.signal, b.draft)).toBe('"src/"')
+    expect(b.write).toHaveBeenCalledExactlyOnceWith(b.draft.sessionId, '/project/src', 'directory')
+    expect(await b.codec.serialize(dropped, b.signal)).toBe(dropped)
+    expect(await b.codec.serialize(dropped, b.signal, session)).toBe(dropped)
+    const ref = '@[example](dsh-session:Zml4dHVyZQ==)'
+    expect(await b.codec.serialize(ref, b.signal, b.draft)).toBe(ref)
+    expect(b.write).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['a b.ts', '中文.ts', 'a"b.ts'])('copies %s as the same plain text that a direct send uses', async (name) => {
+    const b = await localReferences('/project/' + name)
+    const chip = await b.select()
+    const direct = await b.codec.serialize(chip.ref, b.signal, b.draft)
+    expect(direct).toBe('"' + name.replace(/"/gu, '\\"') + '"')
+    expect(chip.clipboardText).toBe(direct)
+    expect(b.codec.clipboardText(chip.ref, b.draft)).toBe(direct)
+    const sink = vi.fn(async (_text: string) => ({ kind: 'success' as const }))
+    const pasted = new SessionInputShell({
+      actx: new Context(), defaultSink: sink,
+      commandAttachments: { serialize: async () => [], release: () => {}, unsupportedNotice: () => '' },
+    })
+    onTestFinished(() => { pasted.dispose() })
+    b.change('/other')
+    pasted.paste(chip.clipboardText)
+    pasted.submit()
+    await vi.waitFor(() => { expect(sink.mock.calls[0]?.[0]).toBe(direct) })
+    expect(await b.codec.serialize(chip.ref, b.signal, b.draft)).not.toBe(direct)
+    expect(chip.clipboardText).toBe(direct)
+  })
+
+  it('propagates the source error instead of falling through to host completion', async () => {
+    const b = await localReferences('/project/item')
+    b.list.mockRejectedValueOnce(new Error('lookup failed'))
+    await expect(b.select()).rejects.toThrow('lookup failed')
+    expect(b.remote).not.toHaveBeenCalled()
   })
 })

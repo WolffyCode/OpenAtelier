@@ -27,6 +27,8 @@ interface Submission<Item> {
     restore(draft: Draft<Item>): void
   }
   prepare(items: readonly Item[]): Promise<Pick<SendMessageOptions, 'images' | 'attachments'>>
+  /** A live history or queue row can precede a lost reply. No backend lookup is made. */
+  observed?(messageId: string): 'accepted' | 'queued' | undefined
   readonly running: boolean
   readonly awaitingPermission: boolean
   readonly preference: Behavior
@@ -37,7 +39,7 @@ interface Submission<Item> {
 
 type SubmissionResult<Item> =
   | { kind: 'empty' }
-  | { kind: 'accepted' | 'queued'; messageId: string; receipt: AgentMessageReceipt | SwitchAgentProviderResult }
+  | { kind: 'accepted' | 'queued'; messageId: string; receipt?: AgentMessageReceipt | SwitchAgentProviderResult }
   | { kind: 'rejected' | 'unknown'; messageId: string; error: BackendError; draft: Draft<Item>; restored: boolean }
 
 function sendBehavior<Item>(input: Submission<Item>): Behavior {
@@ -90,10 +92,15 @@ export async function submitMessage<Item>(input: Submission<Item>): Promise<Subm
     const kind = receipt.deliveryStatus === 'queued' ? 'queued' : 'accepted'
     return { kind, messageId, receipt }
   } catch (error) {
+    const unknown = requested && isBackendError(error) && outcomeUnknown(error)
+    if (unknown) {
+      const observed = input.observed?.(messageId)
+      if (observed) return { kind: observed, messageId }
+    }
     const restored = composer.revision() === revision
-    if (restored) composer.restore({ text, attachments: draft.attachments })
+    if (restored) composer.restore(draft)
     if (!isBackendError(error)) throw error
-    const kind = requested && outcomeUnknown(error) ? 'unknown' : 'rejected'
+    const kind = unknown ? 'unknown' : 'rejected'
     return { kind, messageId, error, draft, restored }
   }
 }

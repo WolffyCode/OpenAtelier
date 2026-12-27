@@ -30,6 +30,16 @@ function normalizedDestination(value: string): string {
  */
 export function pastedText(plain: string, html: string): string {
   if (!html) return plain
+  try {
+    return linkedText(plain, html)
+  } catch (error) {
+    const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+    console.warn('clipboard conversion', typeof code === 'number' || typeof code === 'string' ? code : undefined)
+    return plain
+  }
+}
+
+function linkedText(plain: string, html: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const links = Array.from(doc.querySelectorAll('a[href]'))
   if (links.every(link => plain.includes(link.getAttribute('href') ?? ''))) return plain

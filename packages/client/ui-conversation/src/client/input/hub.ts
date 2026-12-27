@@ -186,6 +186,7 @@ export class InputHub implements SessionInputResolver {
         })
       },
       messageSubmitted: (submission) => { reportMessageSubmission(this.rootCtx, submission) },
+      pasteConverter: () => this.rootCtx.get('conversation')?.pastes.for(session.sessionId),
       requiresSendModifier: () => actx.bail(actx, 'conversation/require-send-modifier') === true,
       inputTriggers: () => this.controller(actx),
       popup: () => this.popup(actx),
