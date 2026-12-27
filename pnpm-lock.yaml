@@ -20890,6 +20890,9 @@ importers:
       '@openatelier/backend-contract':
         specifier: workspace:~
         version: link:../backend-contract
+      '@openatelier/identity':
+        specifier: workspace:~
+        version: link:../identity
 
   packages/oa/paseo-runtime:
     dependencies:

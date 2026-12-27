@@ -24,7 +24,7 @@ The program behind the `oa` command, by which agents and people use OpenAtelier 
 
 Call `runOa(argv, root)` once in a dedicated command process with the arguments after `oa` and the channel data directory. Use its return value as the exit code. The official CLI can also exit the process directly. With no arguments, `oa` displays help. Unknown commands and explicit `--host` or `--home` selectors fail locally.
 
-The private `oa` and `paseo` launchers run `lib/types/bin.js` with the application's executable. It reads the absolute channel root from `OA_DATA_ROOT` and clears both that variable and `ELECTRON_RUN_AS_NODE` before invoking the CLI.
+The private `oa` and `paseo` launchers pass an absolute `OA_DATA_ROOT` to `lib/types/bin.js`. When the variable is absent, the terminal launcher uses the installed application's `oaChannel` in `app.asar/package.json` and the desktop's channel paths. An invalid override or an unidentified channel stops the command. The entry clears `OA_DATA_ROOT` and `ELECTRON_RUN_AS_NODE` before invoking the CLI.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

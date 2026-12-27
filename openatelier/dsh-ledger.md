@@ -4179,6 +4179,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1228-oa-channel | `pnpm-lock.yaml` | oa 命令与桌面主进程共用 @openatelier/identity 计算渠道目录 |
 | 1228-keys | `pnpm-lock.yaml` | 目录、对话转接和插件市场共用后端契约包的密钥遮盖规则 |
 | 1228-oa-pack | `pnpm-lock.yaml` | 命令行使用 @getpaseo/cli 的正式运行依赖，打包时带上同版官方入口和命令分块 |
 | 1228-oa-contract | `pnpm-lock.yaml` | 命令行运行时从后端契约包读取命令归属表，随命令行安装该依赖 |

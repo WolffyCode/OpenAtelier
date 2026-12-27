@@ -32,6 +32,8 @@ packages/app/src/screens/new-workspace-picker-item.ts, with local data types and
 The macOS shell profile selection and PATH entries in apps/desktop/src/oa-command.ts are adapted from
 Paseo v0.22.4 (c0accf57), packages/desktop/src/integrations/cli-install/shell-rc.ts, with a login shell probe
 and checks on the destination file.
+The macOS user launcher in apps/desktop/oa-bin/oa adapts symlink resolution from Paseo v0.22.4 (c0accf57),
+packages/desktop/bin/paseo. It runs the OpenAtelier application executable in Node mode.
 
 IntelliJ Platform (Apache-2.0)
 ------------------------------
