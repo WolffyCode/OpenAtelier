@@ -11,13 +11,13 @@ import { fieldsOf, textOf } from '@openatelier/agent-directory/parsing'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
 import type { PaseoAgent, PermissionRequest, QuestionAnswer, SearchScope } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, TimelineEntry } from './client.ts'
-import { changed, delivered, ProviderFailure } from './failure.ts'
+import { changed, ProviderFailure } from './failure.ts'
 import { changeByTexts, changesIn, emptyFilesIn } from './file-changes.ts'
 import { withBlanksShown, withHiddenShown } from './hidden-characters.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
 import type { PaseoOptions } from './options.ts'
-import { foreignAgent, stoppedTurn } from './sessions.ts'
+import { foreignAgent } from './sessions.ts'
 
 type ToolDetail = Extract<TimelineEntry['item'], { type: 'tool_call' }>['detail']
 type QuestionReply = Extract<Answer, { kind: 'question' }>['answers'][number]
@@ -366,8 +366,6 @@ export function nativeResponse(agent: PaseoAgent, request: PermissionRequest, mo
  */
 function applied(client: Client, agentId: string, change: Mutation): Promise<unknown> {
   switch (change.kind) {
-    case 'rename':
-      return client.updateAgent(agentId, { name: change.title })
     case 'archive':
       return client.archiveAgent(agentId)
     case 'unarchive':
@@ -423,42 +421,7 @@ export class PaseoInteractions {
     ))
   }
 
-  /** Success only means the daemon took the request. The turn ends when the timeline or the Session view says so.
-   * @param native Agent to stop.
-   * @param signal Caller cancellation before the request is sent.
-   */
-  cancel(native: NativeRef, signal: AbortSignal): Promise<void> {
-    const foreign = foreignAgent(native, this.agent, this.instance)
-    if (foreign) {
-      return Promise.reject(foreign)
-    }
-    return withLease(this.runtime, signal, async (guard) => {
-      const found = (await guard.run(client => client.fetchAgent(native.id))).take()
-      if (!found) {
-        throw new ProviderFailure('not-found', 'The daemon has no such agent')
-      }
-      // Refused before it goes out, or sent; once sent, whatever happened meanwhile, the daemon may have taken it.
-      const stopping = guard.write(client => client.cancelAgent(native.id))
-      try {
-        await stopping
-      } catch (error) {
-        throw delivered(error)
-      }
-      const turnId = found.agent.activeTurn?.turnId
-      if (turnId === undefined) {
-        return
-      }
-      try {
-        const marking = guard.write(client => client.setAgentMetadata(native.id, stoppedTurn(found.agent.metadata, turnId)))
-        await marking
-      } catch (error) {
-        // The turn is stopped all the same. Only a later reader would take it for a finished one.
-        this.parts.report(error)
-      }
-    }, ({ outcome }) => { valueOf(outcome) })
-  }
-
-  /** Renames, archives, restores or marks a Session as read. The Session view shows the change once the daemon has it.
+  /** Archives, restores or marks a Session as read. The Session view shows the change once the daemon has it.
    * @param native Agent to change.
    * @param change What to change.
    * @param signal Caller cancellation before the request is sent.

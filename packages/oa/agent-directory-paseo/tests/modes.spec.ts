@@ -128,5 +128,5 @@ test('a Session made in a terminal is taken over by the same last step, and only
   await assert.rejects(create({}, { kind: 'import', key: 's1' }), (error: unknown) => failsWith('unsupported')(error) && (error as ProviderFailure).reason === 'no')
   assert.deepEqual([state.agents, calls.deleteAgent.mock.calls], [[], [['imported-s1']]])
   const taken = await create({}, { kind: 'import', key: 's1' })
-  assert.deepEqual([taken.claimedId, taken.modeId, calls.importAgent.mock.calls.length], ['oa-1', 'careful', 2])
+  assert.deepEqual([taken.claimedId, taken.modeId, calls.importAgent.mock.calls.length], ['imported-s1', 'careful', 2])
 })

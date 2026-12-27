@@ -10,6 +10,7 @@ import { expect, it, vi } from 'vitest'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { AgentSessions } from '../src/client/source.ts'
+import { createBackendError } from '@openatelier/backend-client/testing'
 import { ConversationMarks } from '../src/client/directory/marks.ts'
 import { busyEnterOf, entryOf, feed, hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
 
@@ -55,6 +56,28 @@ it('lists each Session with what it takes, and tells a row again only when somet
   expect([...sessions.grants.getSnapshot().get(sessionId) ?? []]).toEqual(['session/prompt', 'fileUploads/upload', 'session/cancel', 'session/rename', 'workspace/archiveSession'])
   sessions.update([])
   expect(sessions.owns(sessionId)).toBe(false)
+})
+
+it('stops a turn and renames a conversation by the id Paseo has for it, and says what came of a lost answer', async () => {
+  const { sessions, backend } = setup()
+  sessions.update([entryOf(['cancel', 'rename'])])
+  const { stop, rename } = {
+    stop: () => sessions.session.cancel({ sessionId }), rename: () => sessions.session.rename({ sessionId, title: 'New' }),
+  }
+  backend.answer('chat.cancel', () => {})
+  backend.answer('agents.update', () => {})
+  expect(await stop()).toEqual({ ok: true, value: { accepted: true } })
+  expect(await rename()).toMatchObject({ ok: true, value: { title: 'New' } })
+  expect(backend.requests('chat.cancel').map(({ args }) => args)).toEqual([[ref.id]])
+  expect(backend.requests('agents.update').map(({ args }) => args)).toEqual([[ref.id, { name: 'New' }]])
+
+  backend.answer('agents.update', () => { throw createBackendError({ message: 'for the log', userMessage: 'The name is taken' }) })
+  expect(await rename()).toMatchObject({ ok: false, error: { message: 'The name is taken' } })
+  backend.answer('chat.cancel', () => new Promise<never>(() => {}))
+  const underway = stop()
+  backend.losePaseo()
+  expect(await underway).toMatchObject({ ok: false, error: { message: translate('unconfirmed.stopTurn') } })
+  expect(await stop()).toMatchObject({ ok: false, error: { message: translate('error.offline') } })
 })
 
 it('keeps a Session just made until the index lists it, and lets it go with the index afterwards', () => {

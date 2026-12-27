@@ -1071,6 +1071,15 @@ importers:
       '@openatelier/agent-market':
         specifier: workspace:*
         version: link:../../packages/oa/agent-market
+      '@openatelier/backend':
+        specifier: workspace:*
+        version: link:../../packages/oa/backend
+      '@openatelier/backend-client':
+        specifier: workspace:*
+        version: link:../../packages/oa/backend-client
+      '@openatelier/backend-contract':
+        specifier: workspace:*
+        version: link:../../packages/oa/backend-contract
       '@openatelier/canvas':
         specifier: workspace:*
         version: link:../../packages/oa/canvas
@@ -19344,6 +19353,9 @@ importers:
 
   packages/oa/backend:
     dependencies:
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
       '@getpaseo/client':
         specifier: 0.22.4
         version: 0.22.4
@@ -19357,9 +19369,36 @@ importers:
       '@deepseek-ai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-typert-generator':
+        specifier: workspace:*
+        version: link:../../typert/generator
+      '@deepseek-ai/dsh-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
+      '@deepseek-ai/dsh-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
+      '@openatelier/agent-directory':
+        specifier: workspace:~
+        version: link:../agent-directory
+      '@openatelier/paseo-runtime':
+        specifier: workspace:~
+        version: link:../paseo-runtime
 
   packages/oa/backend-client:
     devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-api-remotes':
+        specifier: workspace:*
+        version: link:../../api/remotes
+      '@deepseek-ai/dsh-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
+      '@openatelier/backend':
+        specifier: workspace:~
+        version: link:../backend
       '@openatelier/backend-contract':
         specifier: workspace:~
         version: link:../backend-contract
@@ -19369,6 +19408,9 @@ importers:
       '@deepseek-ai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
+      '@deepseek-ai/dsh-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
       '@getpaseo/client':
         specifier: 0.22.4
         version: 0.22.4
@@ -21446,6 +21488,9 @@ importers:
       '@openatelier/agent-directory':
         specifier: workspace:*
         version: link:../agent-directory
+      '@openatelier/backend':
+        specifier: workspace:~
+        version: link:../backend
       '@openatelier/backend-client':
         specifier: workspace:~
         version: link:../backend-client

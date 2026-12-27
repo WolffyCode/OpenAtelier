@@ -12,6 +12,7 @@
     "src/client"
   ],
   "references": [
+    { "path": "../backend" },
     { "path": "../backend-contract" },
     {
       "path": "../../core/session"

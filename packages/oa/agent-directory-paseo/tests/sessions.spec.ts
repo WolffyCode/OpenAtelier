@@ -48,12 +48,12 @@ function failsWith(code: string) {
   return (error: unknown) => error instanceof ProviderFailure && error.code === code
 }
 
-test('a daemon agent maps to the native view with its claimed id and recovery state', () => {
+test('a daemon agent maps to the native view with its own id and recovery state', () => {
   const agent = agentSnapshot({
     title: 'Fix it', archivedAt: '2026-12-15T00:00:02.000Z', requiresAttention: true, metadata: { 'oa.sessionId': 'oa-9' },
   })
   assert.deepEqual(nativeSession(scripted, agent, instance, 'srv'), {
-    native: ref('agent-1'), claimedId: 'oa-9', agentId: scripted.id, title: 'Fix it', cwd,
+    native: ref('agent-1'), claimedId: 'agent-1', agentId: scripted.id, title: 'Fix it', cwd,
     updatedAt: Date.parse('2026-12-15T00:00:01.000Z'), lastPromptAt: Date.parse('2026-12-15T00:00:00.000Z'),
     archived: true, archivedAt: Date.parse('2026-12-15T00:00:02.000Z'), unread: true, reachable: true,
     status: 'idle', supplierId: 'official', modelId: 'opus', modeId: 'default', recovery: 'ready',
@@ -216,10 +216,10 @@ test('creation opens the directory and creates an empty agent that claims the re
   const { sessions, calls, leases } = setup()
   const session = await sessions.create(reservation({ modeId: 'default' }), signal)
   assert.equal(session.claimedId, proposedId)
-  assert.deepEqual(session.native, ref('agent-1'))
+  assert.deepEqual(session.native, ref(proposedId))
   assert.deepEqual(calls.openProject.mock.calls, [[cwd]])
   assert.deepEqual(calls.createAgent.mock.calls, [[{
-    provider: scripted.provider, cwd, workspaceId: 'workspace-1', model: 'opus', modeId: 'default',
+    agentId: proposedId, provider: scripted.provider, cwd, workspaceId: 'workspace-1', model: 'opus', modeId: 'default',
     idempotencyKey: 'oa-create:oa-1', metadata: { 'oa.sessionId': 'oa-1', 'oa.chosenMode': 'default', 'oa.launch': { pluginIds: [], mcpServerIds: [], directories: [] } },
   }]])
   assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
@@ -237,7 +237,7 @@ test('a profile never supplies a system prompt at launch or during live configur
   const session = await sessions.create(reservation({ profile, modelId: 'sonnet', modeId: 'default' }), signal)
   assert.equal('systemPrompt' in calls.createAgent.mock.calls[0]![0], false)
   await options.applyProfile(session.native, profile, signal)
-  assert.deepEqual(calls.applyAgentConfig.mock.calls, [['agent-1', { modelId: 'sonnet', modeId: 'default' }, { expectedProvider: scripted.provider }]])
+  assert.deepEqual(calls.applyAgentConfig.mock.calls, [[proposedId, { modelId: 'sonnet', modeId: 'default' }, { expectedProvider: scripted.provider }]])
   entry.provider = 'personal'
   await assert.rejects(options.applyProfile(session.native, profile, signal), failsWith('conflict'))
   await assert.rejects(sessions.create(reservation({ profile }), signal), failsWith('conflict'))

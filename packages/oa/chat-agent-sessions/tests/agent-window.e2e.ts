@@ -1781,6 +1781,25 @@ it('keeps a draft when Enter is pressed twice on the last answer', async () => {
   expect(await card.locator(editor).innerText()).toContain('half a thought')
 })
 
+it('keeps the name the user gave it, and what was said, when the window is opened again', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await say('edit the note')
+  await card.getByText('The note now says card.').waitFor()
+  await settled()
+  const head = card.locator('[data-oa-card-head]')
+  await head.getByText('Scripted agent', { exact: true }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Rename session…', exact: true }).click()
+  const name = page.getByRole('dialog').locator('input')
+  await name.fill('Harbour notes')
+  await name.press('Enter')
+  await head.getByText('Harbour notes', { exact: true }).waitFor()
+  await page.reload()
+  await head.getByText('Harbour notes', { exact: true }).waitFor()
+  await card.getByText('The note now says card.').waitFor()
+  await (await sessionsButton(page)).click()
+  await page.getByRole('region', { name: 'Sessions' }).getByText('Harbour notes').waitFor()
+})
+
 it('is found where every conversation is: in the recent list and in search', async () => {
   const { page, card, say, settled } = await agentDraft()
   await say('edit the note')

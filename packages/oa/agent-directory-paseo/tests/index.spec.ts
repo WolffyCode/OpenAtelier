@@ -61,8 +61,6 @@ test('the provider is one agent of this installation, with every Session action 
   state.agents[0]!.pendingPermissions = [{ id: 'p1', provider: scripted.provider, name: 'Bash', kind: 'tool', detail: { type: 'shell', command: 'ls', cwd: '/w' } }]
   await channel.respond(native, brandString<RequestId>('p1'), { kind: 'permission', optionId: 'accept' }, signal)
   assert.equal(calls.respondToPermissionAndWait.mock.calls[0]?.[3], 11)
-  await channel.cancel(native, signal)
-  assert.deepEqual(calls.cancelAgent.mock.calls, [[native.id]])
   await provider.mutate(native, { kind: 'archive' }, signal)
   assert.deepEqual(calls.archiveAgent.mock.calls, [[native.id]])
 })

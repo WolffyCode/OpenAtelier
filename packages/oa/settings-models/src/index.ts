@@ -26,7 +26,7 @@ declare module '@deepseek-ai/cordis' {
 
 /** The settings of the CLIs as windows reach them. */
 export default class ModelsService extends TypertRemoteService {
-  static inject = ['configEditor', 'credentials', 'oaHostSource', 'oaAgentDirectory']
+  static inject = ['configEditor', 'credentials', 'oaHostSource', 'oaAgentDirectory', 'oaBackend']
 
   private readonly registry: CliRegistry
 

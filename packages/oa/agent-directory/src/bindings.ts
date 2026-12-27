@@ -86,7 +86,9 @@ export function bind(state: Snapshot, provider: AgentProvider, session: NativeSe
   if (existing && (existing.id !== id || existing.agentId !== agentId || existing.cwd !== cwd)) throw failure('conflict')
   if (reservation) {
     const { input, proposedId } = reservation
-    if (agentId !== input.agentId || cwd !== input.cwd || id !== proposedId) {
+    // The daemon gives a Session that it takes over an id of its own.
+    const hasReservedId = id === proposedId || 'key' in input
+    if (agentId !== input.agentId || cwd !== input.cwd || !hasReservedId) {
       throw failure('conflict')
     }
     const creation = state.creates.find(row => row.operationId === input.operationId)

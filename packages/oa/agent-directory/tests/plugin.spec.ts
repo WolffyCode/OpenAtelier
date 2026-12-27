@@ -36,7 +36,7 @@ it('binds directory ports and activity registration to the Cordis owner', async 
     const reader = ctx.oaSessionIndex.follow({ hostId }, signal)[Symbol.asyncIterator]()
     await reader.next()
     await vi.waitFor(async () => {
-      await expect(ctx.oaSessionIndex.rename(ref, 'renamed', signal)).rejects.toMatchObject({ code: 'oa/offline' })
+      await expect(ctx.oaSessionIndex.archive(ref, signal)).rejects.toMatchObject({ code: 'oa/offline' })
     })
     await reader.return?.()
     await activities.freeze(signal)

@@ -5,6 +5,8 @@ import type {
 
 /** Plugins run in the order they registered. Without any, a call waits for nothing. */
 export interface Hooks {
+  /** Whether no plugin registered. A call then goes on as it came. */
+  readonly isEmpty: boolean
   /** @returns takes the plugin's function out again. */
   beforeCreate(plugin: PluginId, hook: BeforeCreate): () => void
   /** @returns takes the plugin's function out again. */

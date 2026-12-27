@@ -96,6 +96,7 @@
       - '@openatelier/shell'
       - '@openatelier/canvas'
       - '@openatelier/hosts'
+      - '@openatelier/backend-client'
       - '@openatelier/settings'
       - '@openatelier/settings-general'
       - '@openatelier/settings-appearance'
@@ -123,6 +124,8 @@
 - insert:
     - id: oa-hosts
       name: '@openatelier/hosts'
+    - id: oa-backend-client
+      name: '@openatelier/backend-client'
     # 命令行 agent：公共后端按这份清单列出各家，顺序就是显示顺序。没有兼容层登记的显示“还没接”。
     - id: oa-agent-directory
       name: '@openatelier/agent-directory'
@@ -141,6 +144,9 @@
         providers:
           claude: {}
           codex: {}
+    # 后端服务：把对话的事原样转交给 paseo 服务，界面和插件都找它。
+    - id: oa-backend
+      name: '@openatelier/backend'
     - id: oa-agent-directory-paseo
       name: '@openatelier/agent-directory-paseo'
     - id: oa-agent-claude

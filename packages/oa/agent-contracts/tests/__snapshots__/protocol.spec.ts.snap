@@ -317,7 +317,7 @@ export interface SessionChannel {
     withdraw?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<OA.QueuedMessage>;
     promote?(native: NativeRef, id: OA.MessageId, how: OA.Promotion, signal: AbortSignal): Promise<readonly OA.MessageId[]>;
     respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<OA.Responded>;
-    cancel(native: NativeRef, signal: AbortSignal): Promise<void>;
+    applyProfile?(native: NativeRef, ref: OA.ProfileRef, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>;
     configure?(native: NativeRef, change: OA.ConfigChange, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>;
     reconcile?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<OA.Reconciled>;
     rewind?(native: NativeRef, input: OA.RewindInput, signal: AbortSignal): Promise<void>;
@@ -330,12 +330,9 @@ export interface SessionChannel {
     stopTask?(native: NativeRef, task: OA.TaskId, signal: AbortSignal): Promise<void>;
     archiveTasks?(native: NativeRef, tasks: readonly OA.TaskId[], signal: AbortSignal): Promise<readonly OA.TaskId[]>;
 }
-export type Mutation = {
-    kind: 'rename';
-    title: string;
-} | {
-    kind: 'archive' | 'unarchive' | 'mark-read' | 'detach';
-};
+export interface Mutation {
+    readonly kind: 'archive' | 'unarchive' | 'mark-read' | 'detach';
+}
 export interface CallTokens {
     readonly input: number;
     readonly cacheRead: number;
@@ -363,6 +360,8 @@ export type CallSource = {
     readonly endedAt: number;
 };
 export interface AgentProvider {
+    readonly profiles?: ProfileLibrary;
+    profileAccounts?(): readonly OA.ProfileAccount[];
     readonly key: ProviderKey;
     readonly instance: InstanceId;
     readonly agentIds: readonly OA.AgentId[];
@@ -374,6 +373,7 @@ export interface AgentProvider {
     create(request: Reservation, signal: AbortSignal): Promise<NativeSession>;
     configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>;
     mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>;
+    searchForge?(cwd: string, text: string, signal: AbortSignal): Promise<OA.ForgeSearch>;
     upload?(file: {
         fileName: string;
         mimeType: string;
@@ -387,6 +387,13 @@ export interface AgentProvider {
 }
 export interface ProviderRegistry {
     register(provider: AgentProvider): () => void;
+}
+export interface ProfileDirectory {
+    resolve(provider: string): Promise<OA.AgentEntry>;
+    controls(agentId: OA.AgentId, supplierId: OA.SupplierId, modelId: string): Promise<readonly OA.ConfigOption[]>;
+}
+export interface ProfileLibrary {
+    access(request: OA.ProfileRequest, directory: ProfileDirectory, signal: AbortSignal): Promise<readonly OA.LaunchProfile[]>;
 }
 export interface RoleLibrary {
     follow(signal: AbortSignal): AsyncIterable<RoleState>;
@@ -474,7 +481,50 @@ export interface ModeEntry extends Choice {
     };
     readonly unattended: boolean;
 }
+export interface ProfileFields {
+    readonly notes?: string;
+    readonly featureValues?: readonly ConfigChange[];
+    readonly name: string;
+    readonly provider: string;
+    readonly model?: string;
+    readonly icon?: string;
+    readonly color?: string;
+    readonly modeId?: string;
+    readonly thinkingOptionId?: string;
+}
+export interface ProfileRef {
+    readonly id: string;
+    readonly revision: string;
+}
+export interface LaunchProfile extends ProfileFields, ProfileRef {
+}
+export type ProfileRequest = {
+    readonly kind: 'list';
+} | {
+    readonly kind: 'create';
+    readonly fields: ProfileFields;
+} | {
+    readonly kind: 'edit' | 'copy';
+    readonly ref: ProfileRef;
+    readonly fields: ProfileFields;
+} | {
+    readonly kind: 'remove' | 'check';
+    readonly ref: ProfileRef;
+} | {
+    readonly kind: 'move';
+    readonly ref: ProfileRef;
+    readonly target: ProfileRef;
+};
+export interface ProfileAccount {
+    readonly agentId: AgentId;
+    readonly provider: string;
+}
+export interface ProfileBook {
+    readonly accounts: readonly ProfileAccount[];
+    readonly profiles: readonly LaunchProfile[];
+}
 export interface SupplierEntry {
+    readonly providerId?: string;
     readonly id: SupplierId;
     readonly label: string;
     readonly official: boolean;
@@ -597,7 +647,10 @@ export interface SessionEntry {
     readonly modelId?: string;
     readonly modeId?: string;
     readonly strengthId?: string;
-    readonly context?: { readonly used: number; readonly size?: number };
+    readonly context?: {
+        readonly used: number;
+        readonly size?: number;
+    };
     readonly segments?: readonly Segment[];
     readonly origin?: Origin;
     readonly undelivered?: OperationId;
@@ -689,7 +742,13 @@ export interface LimitsQuery extends CatalogQuery {
     readonly agentId: AgentId;
     readonly supplierId?: SupplierId;
 }
+export type ForgeBlock = Exclude<NativeAttachment, UploadedFileBlock>;
+export interface ForgeSearch {
+    readonly items: readonly ForgeBlock[];
+    readonly problem?: 'unsupported' | 'cli_missing' | 'unauthenticated' | 'no_remote' | 'error';
+}
 export interface AgentCatalog {
+    searchForge(query: CommandsQuery, text: string, signal: AbortSignal): Promise<ForgeSearch>;
     upload(query: CommandsQuery, file: {
         fileName: string;
         mimeType: string;
@@ -726,7 +785,6 @@ export interface ImportInput {
 export interface SessionIndex {
     list(query: IndexQuery, signal: AbortSignal): Promise<readonly SessionEntry[]>;
     follow(query: IndexQuery, signal: AbortSignal): AsyncIterable<IndexFrame>;
-    rename(ref: SessionRef, title: string, signal: AbortSignal): Promise<void>;
     archive(ref: SessionRef, signal: AbortSignal): Promise<void>;
     detach(ref: SessionRef, signal: AbortSignal): Promise<void>;
     unarchive(ref: SessionRef, signal: AbortSignal): Promise<void>;
@@ -735,6 +793,7 @@ export interface SessionIndex {
     import(input: ImportInput, signal: AbortSignal): Promise<SessionRef>;
 }
 export interface CreateInput {
+    readonly profile?: ProfileRef;
     readonly operationId: OperationId;
     readonly hostId: HostId;
     readonly agentId: AgentId;
@@ -776,6 +835,8 @@ export type ReplyBlock = TextBlock | LinkBlock;
 export type WhenBusy = 'steer' | 'queue' | 'interrupt';
 export type Promotion = Exclude<WhenBusy, 'queue'>;
 export interface Destination extends Required<Seat> {
+    readonly config?: readonly ConfigChange[];
+    readonly profile?: ProfileRef;
     readonly strengthId?: string;
     readonly modeId: string;
 }
@@ -1187,7 +1248,6 @@ export interface Conversation {
     follow(ref: SessionRef, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>;
     send(ref: SessionRef, input: SendInput, signal: AbortSignal): Promise<SendReceipt>;
     respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<Responded>;
-    cancel(ref: SessionRef, signal: AbortSignal): Promise<void>;
     configure(ref: SessionRef, change: ConfigChange, signal: AbortSignal): Promise<readonly ConfigOption[]>;
     withdraw(ref: SessionRef, messageId: MessageId, signal: AbortSignal): Promise<QueuedMessage>;
     promote(ref: SessionRef, messageId: MessageId, how: Promotion, signal: AbortSignal): Promise<readonly MessageId[]>;
@@ -1205,12 +1265,17 @@ export interface Conversation {
 }
 export type FailureCode = 'invalid' | 'unsupported' | 'offline' | 'not-installed' | 'not-found' | 'conflict' | 'directory-restored' | 'directory-unconfirmed' | 'not-switched' | 'stale' | 'busy' | 'message-first' | 'goal-running' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled';
 export type TurnFailureCode = 'not-installed' | 'login-required' | 'key-refused' | 'rate-limited' | 'usage-limit' | 'service-error' | 'timeout' | 'disconnected' | 'context-full' | 'turn-failed';
+export interface TerminalProblem {
+    readonly kind: 'missing' | 'ambiguous';
+    readonly model: string;
+}
 export interface Failure {
     readonly code: FailureCode;
     readonly message: string;
     readonly retryable: boolean;
     readonly reason?: string;
     readonly keyRisk?: KeyRisk;
+    readonly terminalProblem?: TerminalProblem;
 }
 export interface KeyRisk {
     readonly handsOn: readonly {

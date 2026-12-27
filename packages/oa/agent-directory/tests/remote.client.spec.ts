@@ -41,7 +41,7 @@ it('mounts all generated namespaces, validates the wire and permits remounting',
     expect(remote.methods['oaConversation/applyProfile']).toBeDefined()
     expect(remote.methods['oaAgentCatalog/searchForge']).toBeDefined()
     expect(remote.methods['oaConversation/workspaceFiles']).toBeDefined()
-    expect(remote.descriptors).toHaveLength(61)
+    expect(remote.descriptors).toHaveLength(59)
     for (let pass = 0; pass < 2; pass++) {
       const unmount = await ctx.remote.$mount(remote)
       expect(await ctx.remote.oaAgentCatalog.list(query)).toEqual({ ok: true, value: [] })

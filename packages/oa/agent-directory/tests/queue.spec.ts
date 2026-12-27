@@ -105,10 +105,8 @@ it('shows what waits with the Sessions and pictures it knows, gives one back who
   await frames.return?.()
 })
 
-it('has one sent now the way it is asked, and leaves what waits to the daemon when a turn is stopped', async () => {
+it('has one sent now the way it is asked', async () => {
   promote.mockResolvedValueOnce([one])
   expect(await host.promote(ref, one, 'interrupt', live)).toEqual([one])
   expect(promote.mock.calls[0]?.slice(1, 3)).toEqual([one, 'interrupt'])
-  await host.cancel(ref, live)
-  expect(fake.channel.cancel).toHaveBeenCalledOnce()
 })

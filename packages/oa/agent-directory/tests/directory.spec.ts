@@ -121,12 +121,10 @@ it('rejects duplicate registrations and keeps delayed disposal from removing the
 
 it('routes metadata to the provider of a Session', async () => {
   const ref = await chat.create(fake.input, live)
-  await index.rename(ref, 'renamed', live)
   await index.archive(ref, live)
   await index.unarchive(ref, live)
   await index.markRead(ref, live)
-  expect(fake.adapter.mutate.mock.calls.map(call => call[1].kind)).toEqual(['rename', 'archive', 'unarchive', 'mark-read'])
-  await expect(index.rename(ref, ' ', live)).rejects.toMatchObject({ code: 'oa/invalid' })
+  expect(fake.adapter.mutate.mock.calls.map(call => call[1].kind)).toEqual(['archive', 'unarchive', 'mark-read'])
 })
 
 it('keeps accepted writes after caller cancellation, freezes admission and drains once', async () => {
@@ -177,13 +175,13 @@ it('stops before dispatch on invalid paths, unavailable choices, bad targets and
     { ...fake.input, personaId: 'nobody' }, { ...fake.input, fallbackModelIds: ['selected'] },
   ]) await expect(chat.create(input, live)).rejects.toMatchObject({ code: 'oa/invalid' })
   await expect(catalog.list({ hostId: brandString<HostId>('wrong') }, live)).rejects.toMatchObject({ code: 'oa/not-found' })
-  await expect(chat.cancel({ hostId, id: brandString<OaSessionId>('missing') }, live)).rejects.toMatchObject({ code: 'oa/not-found' })
+  await expect(index.archive({ hostId, id: brandString<OaSessionId>('missing') }, live)).rejects.toMatchObject({ code: 'oa/not-found' })
   await expect(chat.create(fake.input, AbortSignal.abort())).rejects.toMatchObject({ code: 'oa/cancelled' })
   expect(fake.adapter.create).not.toHaveBeenCalled()
-  expect(fake.channel.cancel).not.toHaveBeenCalled()
+  expect(fake.adapter.mutate).not.toHaveBeenCalled()
 })
 
-it('delivers once, projects failures and sends cancellation to the selected channel', async () => {
+it('delivers once and projects failures of the selected channel', async () => {
   const ref = await chat.create(fake.input, live)
   const receipt = await chat.send(ref, prompt, live)
   expect(receipt.status).toBe('accepted')
@@ -192,8 +190,6 @@ it('delivers once, projects failures and sends cancellation to the selected chan
   await expect(chat.respond(ref, requestId, answer, live)).rejects.toMatchObject({ code: 'oa/stale', details: { retryable: false } })
   fake.channel.respond.mockResolvedValueOnce({})
   expect(await chat.respond(ref, requestId, answer, live)).toEqual({})
-  await chat.cancel(ref, live)
-  expect(fake.channel.cancel).toHaveBeenCalledOnce()
   const reading = chat.remoteExportFollow(ref, {}, live)[Symbol.asyncIterator]()
   const first = reading.next()
   await vi.waitFor(() => { expect(fake.conversation.size).toBe(1) })
@@ -417,7 +413,6 @@ it('projects provider failures without exposing private messages', async () => {
   const ref = await chat.create(fake.input, live)
   fake.adapter.refresh.mockRejectedValueOnce(secret)
   fake.adapter.mutate.mockRejectedValueOnce(secret)
-  fake.channel.cancel.mockRejectedValueOnce(secret)
   fake.channel.send.mockRejectedValueOnce({ code: 'invalid' })
   await expect(chat.send(ref, prompt, live)).rejects.toMatchObject({ code: 'oa/invalid' })
   fake.channel.follow.mockImplementationOnce(() => { throw secret })
@@ -425,7 +420,6 @@ it('projects provider failures without exposing private messages', async () => {
   for (const call of [
     () => catalog.refresh(query, live),
     () => index.archive(ref, live),
-    () => chat.cancel(ref, live),
     () => chat.follow(ref, undefined, live)[Symbol.asyncIterator]().next(),
     () => chat.create({ ...fake.input, operationId: brandString<OperationId>('new') }, live),
   ]) await expect(call()).rejects.toMatchObject({
@@ -639,7 +633,7 @@ it('refuses inconsistent snapshots without replacing the last valid generation',
 it('enforces per-Session capabilities and never treats incoming agent text as a receipt', async () => {
   const ref = await chat.create(fake.input, live)
   await store.update((state) => { state.bindings[0]!.actions = ['follow'] })
-  await expect(chat.cancel(ref, live)).rejects.toMatchObject({ code: 'oa/unsupported' })
+  await expect(chat.respond(ref, requestId, answer, live)).rejects.toMatchObject({ code: 'oa/unsupported' })
   const messages = chat.follow(ref, undefined, live)[Symbol.asyncIterator]()
   const reading = messages.next()
   fake.conversation.push({ kind: 'upsert', cursor: brandString<Cursor>('head'), row: {
@@ -650,7 +644,7 @@ it('enforces per-Session capabilities and never treats incoming agent text as a 
   } })
   expect((await reading).value).toMatchObject({ kind: 'upsert' })
   await messages.return?.()
-  expect(fake.channel.cancel).not.toHaveBeenCalled()
+  expect(fake.adapter.mutate).not.toHaveBeenCalled()
   expect(store.state.sends).toEqual([])
 })
 
@@ -709,7 +703,7 @@ it.each(['frame', 'failure'])('ignores late conversation %s after cancellation',
   reader.abort()
   delayed.resolve(undefined)
   expect((await next).done).toBe(true)
-  expect(fake.channel.cancel).not.toHaveBeenCalled()
+  expect(fake.adapter.mutate).not.toHaveBeenCalled()
 })
 
 it('refuses a list and a freeze whose caller is gone', async () => {
@@ -873,11 +867,10 @@ it('retains the safe diagnostic and original cause on the Host only', async () =
   const ref = await chat.create(fake.input, live)
   const cause = new TypeError('private token')
   fake.adapter.mutate.mockRejectedValueOnce(cause)
-  await expect(index.rename(ref, '  Name  ', live)).rejects.toMatchObject({ code: 'oa/offline', cause })
-  expect(fake.adapter.mutate.mock.calls[0]?.[1]).toEqual({ kind: 'rename', title: '  Name  ' })
-  expect(report.mock.calls).toEqual([[{ provider: fake.adapter.key, category: 'TypeError', operation: 'rename' }]])
-  fake.channel.cancel.mockRejectedValueOnce({ code: 'stale', message: 'token' })
-  await expect(chat.cancel(ref, live)).rejects.toMatchObject({ code: 'oa/stale' })
+  await expect(index.archive(ref, live)).rejects.toMatchObject({ code: 'oa/offline', cause })
+  expect(report.mock.calls).toEqual([[{ provider: fake.adapter.key, category: 'TypeError', operation: 'archive' }]])
+  fake.channel.respond.mockRejectedValueOnce({ code: 'stale', message: 'token' })
+  await expect(chat.respond(ref, requestId, answer, live)).rejects.toMatchObject({ code: 'oa/stale' })
   expect(report).toHaveBeenCalledOnce()
   fake.adapter.refresh.mockRejectedValueOnce('private')
   await expect(catalog.refresh(query, live)).rejects.toMatchObject({ code: 'oa/offline' })
@@ -1314,8 +1307,8 @@ it('detaches a Session that is at work without stopping it, once the daemon says
   fake.adapter.mutate.mockImplementationOnce(async () => { told('child', { status: 'running' }) })
   await index.detach(child, live)
   expect([await parentOf('child'), await parentOf('leaf')]).toEqual([undefined, 'child'])
-  expect(fake.adapter.mutate.mock.lastCall?.slice(0, 2)).toEqual([fake.session('child').native, { kind: 'detach' }])
-  expect(fake.channel.cancel).not.toHaveBeenCalled()
+  const asked = fake.adapter.mutate.mock.calls.map(([native, change]) => [native, change])
+  expect(asked).toEqual(Array(2).fill([fake.session('child').native, { kind: 'detach' }]))
 })
 
 it('brings back with a Session those that were put away along with it, and no other', async () => {

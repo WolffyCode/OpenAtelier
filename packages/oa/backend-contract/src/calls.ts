@@ -1,7 +1,6 @@
 /** What a caller sees: every call with the parameters and results of the official client. */
 import type { OwnedSubscription } from '@getpaseo/client'
 import type { DaemonClient } from '@getpaseo/client/internal/daemon-client'
-import type { CapabilityEntry } from './capability.ts'
 import type { HostId, PluginId } from './ids.ts'
 import type { KernelStatus } from './kernel-status.ts'
 import type {
@@ -84,7 +83,6 @@ export interface OwnCalls {
   'chat.resumeCommand': (agentId: string) => Promise<{ readonly command: string }>
   /** Each update is something to open. Of all windows that watch, the one that called last gets it. */
   'windows.watch': () => Watch<null, WindowTarget>
-  'oa.list': () => Promise<readonly CapabilityEntry[]>
 }
 
 type Rows = typeof backendRows

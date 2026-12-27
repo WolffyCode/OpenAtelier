@@ -2,25 +2,13 @@
  * A backend that a test plays: it says what each call answers, sees what was asked, and takes the connection away. Values
  * pass as JSON, as they do between processes.
  */
-import { backendRows } from '@openatelier/backend-contract'
+import { backendRows, createBackendError, errorOf, failureOf, hostCalls } from '@openatelier/backend-contract'
 import type {
-  Backend, BackendCalls, BackendRow, CallName, HostBackend, HostId, KernelStatus, OwnCalls, PluginId, RequestName, WatchName,
+  Backend, BackendCalls, CallName, HostBackend, HostId, KernelStatus, PluginId, RequestName, WatchName,
 } from '@openatelier/backend-contract'
-import { createBackendError } from '../backend-error.ts'
 import { type FakeWatch, type SnapshotOf, type UpdateOf, WatchChannel } from './fake-watch.ts'
 
 const fakeVersion = '0.0.0-fake'
-const ownNames = ['kernel.watch', 'kernel.restart', 'chat.resumeCommand', 'windows.watch', 'oa.list'] as const satisfies
-  readonly (keyof OwnCalls)[]
-/** Every call that answers with a stream. */
-const watchNames: ReadonlySet<string> = new Set([
-  'kernel.watch', 'windows.watch',
-  ...Object.entries<BackendRow>(backendRows).flatMap(([name, row]) => {
-    const isStream = row.kind === 'watch' || (row.kind === 'adapt' && row.isStream === true)
-    return isStream ? [name] : []
-  }),
-])
-
 type AnswerOf<Name extends RequestName> = (
   ...args: Parameters<BackendCalls[Name]>
 ) => Awaited<ReturnType<BackendCalls[Name]>> | ReturnType<BackendCalls[Name]>
@@ -95,13 +83,6 @@ function overWire(value: unknown): unknown {
   return (JSON.parse(text) as { value?: unknown }).value
 }
 
-/** @returns the error with the fields that JSON can hold. */
-function errorOverWire(error: unknown): Error {
-  const source = error instanceof Error ? error : createBackendError({ message: String(error) })
-  const fields = overWire(Object.fromEntries(Object.entries(source))) as object
-  return createBackendError({ ...fields, message: source.message })
-}
-
 /** @returns the error of a request that was sent and never answered. */
 function lostUnderway(): Error {
   return createBackendError({ message: 'Connection lost', code: 'DAEMON_CONNECTION_LOST', outcome: 'unknown' })
@@ -126,7 +107,7 @@ class Fake implements FakeBackend {
     this.hostId = hostId
     this.snapshots.set('kernel.watch', () => this.status)
     this.snapshots.set('windows.watch', () => null)
-    this.backend = { host: wanted => this.calls(wanted, []) }
+    this.backend = { host: wanted => this.calls(wanted) }
   }
 
   answer<Name extends RequestName>(name: Name, answer: AnswerOf<Name>): void {
@@ -151,7 +132,7 @@ class Fake implements FakeBackend {
       },
       snapshot: (value: SnapshotOf<Name>) => { channel.push({ kind: 'snapshot', value: overWire(value) }) },
       update: (value: UpdateOf<Name>) => { channel.push({ kind: 'update', value: overWire(value) }) },
-      fail: (error: Error) => { channel.fail(errorOverWire(error)) },
+      fail: (error: Error) => { channel.fail(errorOf(failureOf(error))) },
     }))
   }
 
@@ -197,20 +178,11 @@ class Fake implements FakeBackend {
     }
   }
 
-  private calls(hostId: HostId, skippedHooks: readonly PluginId[]): HostBackend {
-    const groups: Record<string, Record<string, unknown>> = {}
-    const add = (name: string, call: (...args: unknown[]) => unknown) => {
-      const [group = '', short = ''] = name.split('.')
-      const calls = groups[group] ??= {}
-      calls[short] = call
-    }
-    const names = [...Object.keys(backendRows), ...ownNames] as CallName[]
-    for (const name of names) {
-      if (watchNames.has(name)) add(name, (...args) => this.open(hostId, name as WatchName, args))
-      else add(name, (...args) => this.request(hostId, name, args, skippedHooks))
-    }
-    const withoutHooks = (plugins: readonly PluginId[]) => this.calls(hostId, plugins)
-    return { ...groups, withoutHooks } as Partial<HostBackend> as HostBackend
+  private calls(hostId: HostId): HostBackend {
+    return hostCalls({
+      request: (name, args, skippedHooks) => this.request(hostId, name, args, skippedHooks),
+      open: (name, args) => this.open(hostId, name, args),
+    })
   }
 
   /** @returns why no call can be made now. */
@@ -241,7 +213,7 @@ class Fake implements FakeBackend {
     try {
       return overWire(await Promise.race([answer(...received), lost.promise]))
     } catch (error) {
-      throw errorOverWire(error)
+      throw errorOf(failureOf(error))
     } finally {
       this.waiting.delete(waiting)
     }

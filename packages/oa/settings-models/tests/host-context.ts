@@ -66,8 +66,8 @@ export function openHost(
     oaAgentDirectory: {
       index: { list: ({ agentId }: { agentId: string }) => Promise.resolve(conversations.filter(entry => entry.agentId === agentId)
         .map(({ id, status }) => ({ ref: { hostId, id }, status }))) },
-      conversation: { cancel: ({ id }: { id: string }) => { stopped.push(id); return Promise.resolve() } },
     },
+    oaBackend: { host: () => ({ chat: { cancel: (id: string) => { stopped.push(id); return Promise.resolve() } } }) },
     logger: { warn: () => {} },
     effect: (run: () => () => void) => run(),
     on: (event: string, listener: () => void) => {

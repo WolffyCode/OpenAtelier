@@ -441,7 +441,6 @@ export class DirectoryHost implements ProviderRegistry {
 
   async mutate(ref: SessionRef, command: Mutation, signal: AbortSignal): Promise<void> {
     this.checkQuery(ref)
-    if (command.kind === 'rename' && !validText(command.title)) throw failure('invalid')
     await this.operations.admit(signal, async () => {
       // Its agent has no part in whose Session it is, so it may be detached whatever else can be done with it.
       const { kind } = command
@@ -788,10 +787,6 @@ export class DirectoryHost implements ProviderRegistry {
       this.sessions.changes.publish()
       return outcome
     }))
-  }
-
-  async cancel(ref: SessionRef, signal: AbortSignal): Promise<void> {
-    await this.act(ref, 'cancel', signal, (channel, native, scope) => channel.cancel(native, scope))
   }
 
   /** One action on an open Session. The Session must offer it, and the provider must have the method behind it.

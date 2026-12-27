@@ -21,6 +21,8 @@ export type KernelProcess = Omit<DaemonInstance, 'listen' | 'ownerEndpoint'>
 
 /** Runs the paseo service and holds the connection to it. */
 export interface Kernel {
+  /** The folder the paseo service keeps its own data in, keys included. */
+  readonly home: string
   /** The latest status, as `observe` tells it. */
   readonly status: KernelStatus
   /** The current supervisor without either address. Available only while online. */

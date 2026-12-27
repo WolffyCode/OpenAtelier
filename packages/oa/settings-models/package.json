@@ -104,6 +104,7 @@
     "@deepseek-ai/dsh-settings": "workspace:*",
     "@lezer/highlight": "^1.2.5",
     "@openatelier/agent-directory": "workspace:*",
+    "@openatelier/backend": "workspace:~",
     "@openatelier/backend-client": "workspace:~",
     "@openatelier/backend-contract": "workspace:~",
     "@openatelier/canvas": "workspace:~",

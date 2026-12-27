@@ -12,10 +12,6 @@ import type {
 const sources = resolve(import.meta.dirname, '../src')
 
 describe('what reaches the browser', () => {
-  it('is the mask and the table', () => {
-    expect(Object.keys(contract).sort()).toEqual(['MASKED_ENV', 'backendRows'])
-  })
-
   it('never runs a Paseo package', () => {
     for (const file of readdirSync(sources)) {
       const text = readFileSync(resolve(sources, file), 'utf8')
@@ -49,6 +45,20 @@ describe('the interface table', () => {
     const rows = Object.values<BackendRow>(contract.backendRows)
     const carried = rows.flatMap(row => row.kind === 'adapt' ? [] : [row.method])
     expect(new Set(carried).size).toBe(carried.length)
+  })
+
+  it('has each public method of the client, or says why not', () => {
+    type Rows = typeof contract.backendRows
+    type Carried = Rows[keyof Rows] extends infer Row
+      ? Row extends { readonly method: infer Method } ? Method
+        : Row extends { readonly methods: readonly (infer Method)[] } ? Method : never
+      : never
+    type Omitted = (typeof contract.omittedMethods)[number]['methods'][number]
+    expectTypeOf<Exclude<PaseoMethod, Carried | Omitted>>().toBeNever()
+    expectTypeOf<Extract<Omitted, Carried>>().toBeNever()
+    const groups: readonly contract.Omission[] = contract.omittedMethods
+    const omitted = groups.flatMap(({ methods }) => methods)
+    expect(new Set(omitted).size).toBe(omitted.length)
   })
 
   it('names methods that the client really has', () => {

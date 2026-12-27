@@ -88,6 +88,7 @@ export const backendRows = {
   'workspace.markUnread': { kind: 'pass', method: 'markWorkspaceUnread' },
   'workspace.watch': { kind: 'watch', method: 'observeWorkspaces' },
   'workspace.setup': { kind: 'watch', method: 'observeWorkspaceSetup' },
+  'workspace.runSetup': { kind: 'pass', method: 'runWorkspaceSetup' },
   'workspace.archive': { kind: 'pass', method: 'archiveWorkspace' },
   'workspace.checkArchive': { kind: 'pass', method: 'inspectWorkspaceArchive' },
   'workspace.archived': { kind: 'pass', method: 'listArchivedWorkspaces' },

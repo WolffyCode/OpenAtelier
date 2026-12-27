@@ -201,7 +201,6 @@ export interface SessionChannel {
   withdraw?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<OA.QueuedMessage>
   promote?(native: NativeRef, id: OA.MessageId, how: OA.Promotion, signal: AbortSignal): Promise<readonly OA.MessageId[]>
   respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<OA.Responded>
-  cancel(native: NativeRef, signal: AbortSignal): Promise<void>
   /** The rest is optional: a provider offers a capability only with the method behind it. */
   applyProfile?(native: NativeRef, ref: OA.ProfileRef, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
   configure?(native: NativeRef, change: OA.ConfigChange, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
@@ -219,9 +218,7 @@ export interface SessionChannel {
 }
 
 /** Changes of a Session besides its conversation. `detach` has it stand on its own, whatever its agent does meanwhile. */
-export type Mutation =
-  | { kind: 'rename'; title: string }
-  | { kind: 'archive' | 'unarchive' | 'mark-read' | 'detach' }
+export interface Mutation { readonly kind: 'archive' | 'unarchive' | 'mark-read' | 'detach' }
 
 /**
  * Tokens of one model call. The four do not overlap: `input` is what no cache had, and `output` has the thinking in it.

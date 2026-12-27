@@ -46,7 +46,7 @@ async function open(context: TestContext) {
   )
   const workspaceId = (await daemon(client => client.openProject(paths.work))).workspace!.id
   const made = (modeId: string, metadata: Record<string, string> = {}) => daemon(client => client.createAgent({
-    provider: 'codex', cwd: paths.work, workspaceId, model: model.modelId, modeId, idempotencyKey: randomUUID(), metadata,
+    agentId: randomUUID(), provider: 'codex', cwd: paths.work, workspaceId, model: model.modelId, modeId, idempotencyKey: randomUUID(), metadata,
   }))
   const entryOf = async (id: string) => (await current.host.listSessions({ hostId }, signal)).find(({ ref }) => ref.id === id)
   const restart = async () => {

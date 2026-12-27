@@ -5,6 +5,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { NativeAttachment } from '@openatelier/agent-contracts'
+import type {} from '@openatelier/backend-client/client'
 import { bytesToBase64, randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { RemoteStreamCarrierError } from '@deepseek-ai/dsh-api-gateway/client'
 import type { ImageMediaType } from '@deepseek-ai/dsh-attachment/types'
@@ -32,7 +33,7 @@ import { sendMoving } from './directory/moving-message.ts'
 import { aboutOf, AgentQueue, inboxOf } from './directory/queue.ts'
 import { AgentReading } from './directory/reading.ts'
 import { AgentStates } from './directory/states.ts'
-import { closedUp, explained, type Doing, type Translate } from './errors.ts'
+import { closedUp, explained, explainedFailure, type Doing, type Translate } from './errors.ts'
 import { AgentTasks, isTaskSession } from './tasks/tasks.ts'
 import type { AgentChoice, AgentSessionsService } from './service.ts'
 import { modelName } from './turns/model-name.ts'
@@ -480,12 +481,22 @@ export class AgentSessions implements SessionSource {
       }
     },
     cancel: async ({ sessionId }) => {
-      const result = await this.ctx.remote.oaConversation.cancel(this.refOf(sessionId))
-      return result.ok ? { ok: true, value: { accepted: true } } : this.refused(result.error, 'stop-turn')
+      const { hostId, id } = this.refOf(sessionId)
+      try {
+        await this.ctx.oaBackend.host(hostId).chat.cancel(id)
+      } catch (error) {
+        return { ok: false, error: explainedFailure(error, 'stop-turn', this.translate) }
+      }
+      return { ok: true, value: { accepted: true } }
     },
     rename: async ({ sessionId, title }) => {
-      const result = await this.ctx.remote.oaSessionIndex.rename(this.refOf(sessionId), title)
-      return result.ok ? { ok: true, value: { title, seq: this.nextMark() } } : this.refused(result.error, 'rename')
+      const { hostId, id } = this.refOf(sessionId)
+      try {
+        await this.ctx.oaBackend.host(hostId).agents.update(id, { name: title })
+      } catch (error) {
+        return { ok: false, error: explainedFailure(error, 'rename', this.translate) }
+      }
+      return { ok: true, value: { title, seq: this.nextMark() } }
     },
     updateQueue: async ({ sessionId, itemId, action }) => {
       if (!this.owns(sessionId)) return unsupported()

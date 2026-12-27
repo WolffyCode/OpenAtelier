@@ -107,11 +107,6 @@ export class Index extends TypertRemoteService implements SessionIndex {
   }
 
   @Remote
-  async rename(ref: SessionRef, title: string, signal: AbortSignal): Promise<void> {
-    await this.host.mutate(ref, { kind: 'rename', title }, signal)
-  }
-
-  @Remote
   async archive(ref: SessionRef, signal: AbortSignal): Promise<void> {
     await this.host.mutate(ref, { kind: 'archive' }, signal)
   }
@@ -175,11 +170,6 @@ export class Conversations extends TypertRemoteService implements Conversation {
   @Remote
   async respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<Responded> {
     return this.host.respond(ref, requestId, answer, signal)
-  }
-
-  @Remote
-  async cancel(ref: SessionRef, signal: AbortSignal): Promise<void> {
-    await this.host.cancel(ref, signal)
   }
 
   @Remote

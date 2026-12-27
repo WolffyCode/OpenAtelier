@@ -41,7 +41,7 @@ test.skipIf(!isEnabled)('a Codex Session is used every day: attachments, a skill
   let first: Awaited<ReturnType<typeof start>> | undefined
   try {
     first = await start(run, key, fake.port, `relay-${randomBytes(8).toString('hex')}`)
-    const { host, extensions, runtime } = first
+    const { host, extensions, runtime, backend } = first
     const { fingerprint } = await extensions.inspectPlugin(kit)
     await extensions.setPluginEnabled((await extensions.addPlugin(kit, fingerprint)).id, true)
     // 1. Codex runs the project's hook only where the user trusted that hook in Codex itself.
@@ -97,7 +97,7 @@ test.skipIf(!isEnabled)('a Codex Session is used every day: attachments, a skill
     await until(() => waiting().length === 0, replyMs, 'the empty queue')
     const held = await send([text('SAY held')], 'queue')
     await until(() => waiting().includes(held), replyMs, 'the message in the queue again')
-    await host.cancel(ref, signal)
+    await backend.chat.cancel(ref.id)
     await until(() => session().queueHeld === true, replyMs, 'the queue to be held')
     await promote(held)
     await until(async () => conversation.reply() === 'held' && await idle(), replyMs, 'the held message to be answered')
@@ -149,7 +149,7 @@ test.skipIf(!isEnabled)('a Codex Session is used every day: attachments, a skill
     assert.ok((await entry()).unread)
     await host.mutate(ref, { kind: 'mark-read' }, signal)
     await until(async () => !(await entry()).unread, replyMs, 'the Session to be read')
-    await host.mutate(ref, { kind: 'rename', title: 'Harbour notes' }, signal)
+    await backend.agents.update(ref.id, { name: 'Harbour notes' })
     await until(async () => (await entry()).title === 'Harbour notes', replyMs, 'the name')
     assert.deepEqual((await host.listSessions({ hostId, query: 'harbour' }, signal)).map(({ ref: { id } }) => id), [ref.id])
     await host.mutate(ref, { kind: 'archive' }, signal)

@@ -1,6 +1,7 @@
 /** What the directory's failures say to the user. The Host's own messages are for logs. */
 import { RemoteError, type RemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
 import type { AgentEntry, FailureCode, KeyRisk } from '@openatelier/agent-contracts/public'
+import type { BackendError } from '@openatelier/backend-contract'
 import type { AgentSessionsKey } from './locales.ts'
 
 const EXPLAINED: Readonly<Record<string, AgentSessionsKey>> = {
@@ -101,6 +102,28 @@ export function explain(error: RemoteFailure, doing: Doing, translate: Translate
  */
 export function explained(error: RemoteFailure, doing: Doing, translate: Translate): RemoteFailure {
   return new RemoteError('session/source-refused', explain(error, doing, translate), {}, { cause: error })
+}
+
+/** The codes that say the request never went out. */
+const NOT_CONNECTED: ReadonlySet<string> = new Set(['DAEMON_CONNECTION_LOST', 'oa/kernel-offline'])
+const NOT_ANSWERED = 'DAEMON_REQUEST_TIMEOUT'
+
+/**
+ * Say why a call of the backend failed.
+ * @param error - what the call rejected with.
+ * @param doing - what the user asked for.
+ * @param translate - copy of this package.
+ * @returns the failure to hand on, with a message for the user.
+ */
+export function explainedFailure(error: unknown, doing: Doing, translate: Translate): RemoteFailure {
+  const failure: Partial<BackendError> & Pick<Error, 'message'> = error instanceof Error ? error : { message: String(error) }
+  const { code = '', outcome, userMessage, message } = failure
+  const words = () => {
+    if (outcome === 'unknown' || code === NOT_ANSWERED) return translate(UNCONFIRMED[doing])
+    if (NOT_CONNECTED.has(code)) return translate('error.offline')
+    return userMessage ?? message
+  }
+  return new RemoteError('session/source-refused', words(), {}, { cause: error })
 }
 
 const UNAVAILABLE: Readonly<Record<Exclude<AgentEntry['availability'], 'ready'>, AgentSessionsKey>> = {

@@ -126,7 +126,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     // 8. A stop during a long reply.
     before = await ask('COUNT')
     await until(() => conversation.users() > before && conversation.reply().includes('\n5'), replyMs, 'the count to start')
-    await host.cancel(ref, signal)
+    await first.backend.chat.cancel(ref.id)
     await until(async () => (await status()) === 'idle', replyMs, 'the stopped turn to end')
     const ends = () => [...conversation.rows.values()].filter(row => row.item.kind === 'turn-end').map(row => row.item)
     assert.deepEqual(ends(), [{ kind: 'turn-end', reason: 'cancelled' }])

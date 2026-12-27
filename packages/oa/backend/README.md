@@ -22,7 +22,7 @@ This private Host plugin runs the paseo service and passes on, unchanged, everyt
 <a id="use-this-package"></a>
 ## Use this package
 
-Other packages reach the backend through its service, not through imports: the package exports its plugin entry only. Types come from [`backend-contract`](../backend-contract/README.md).
+Plugins of the Host inject `oaBackend` and call `ctx.oaBackend.host(id)`, with the same methods as in the interface. Other packages import nothing from here but the plugin entry, which declares the service. Types come from [`backend-contract`](../backend-contract/README.md).
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -39,7 +39,13 @@ Starts, takes over, restarts and stops the paseo service, and holds the one conn
 
 ### `passthrough/`
 
-Passes calls and subscriptions on by the interface table, with the functions of its `adapt` rows.
+Passes calls and subscriptions on by the interface table, with the functions of its `adapt` rows. A `pass` row hands its arguments to the method of the official client as they are, so a new row needs no code. A subscription holds what a slow window has not read yet; past `backlogLimit` it ends with an error, and the window opens it again.
+
+`files.read` is the one call that refuses something by itself: the files of the paseo service hold keys, so only the user's content in its folder is read (`private-files.ts`).
+
+### `remote.ts`
+
+The only way in from a window: `call` for one answer and `watch` for a stream, each with the name of a row. Failures travel as answers, because an error thrown across keeps its code and message only, and those of Paseo carry more.
 
 ### `providers/`
 
@@ -47,11 +53,11 @@ Saves complete Claude and Codex entries in the local Paseo configuration. Saving
 
 ### `hooks/`
 
-Runs what plugins add before a conversation is created or a message is sent.
+Runs what plugins add before a conversation is created or a message is sent, one after the other. Each has `hookMs`, all together `hooksTogetherMs`. When one fails, a conversation is not created. A message goes out without what that plugin adds.
 
 ### `oa/`
 
-Keeps the list of abilities and takes the commands of `oa`.
+Takes the commands of `oa`.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -66,7 +72,9 @@ Prompt content and cache keys stay unchanged.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The plugin entry provides nothing yet, and no profile mounts it.
+- The client is borrowed from [`paseo-runtime`](../paseo-runtime/README.md) (`borrowed-kernel.ts`) until `kernel/` starts the service itself.
+- `chat.resumeCommand` fails with a message that names it.
+- When a plugin adds nothing to a message because it failed, only the log says so.
 
 <a id="dev-note"></a>
 ### Dev Note

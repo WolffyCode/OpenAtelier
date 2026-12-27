@@ -22,7 +22,9 @@ This private browser plugin gives the interface and its plugins the backend serv
 <a id="use-this-package"></a>
 ## Use this package
 
-Take types from [`backend-contract`](../backend-contract/README.md). Plugins of the interface use this package for calls and never a Paseo package.
+Take types from [`backend-contract`](../backend-contract/README.md). Plugins of the interface inject `oaBackend` and never use a Paseo package. `ctx.oaBackend.host(id)` has every call of the interface table; `withoutHooks(ids)` gives the same calls without what those plugins add.
+
+A subscription is read with `for await` and ends by `dispose()`. When it ends in any other way it rejects, and the reader opens it again.
 
 ### A backend for tests
 
@@ -43,7 +45,7 @@ Take types from [`backend-contract`](../backend-contract/README.md). Plugins of 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-The methods come from the interface table, so a new row needs no code here.
+The methods come from the interface table, so a new row needs no code here. When the way to the backend is lost, a call rejects as the official client does: `DAEMON_CONNECTION_LOST` with `outcome: 'unknown'`.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -58,7 +60,7 @@ Prompt content and cache keys stay unchanged.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The plugin provides nothing yet, and no profile mounts it.
+- There is one backend, that of this computer. Another computer's id fails with `oa/host-unknown`.
 
 <a id="dev-note"></a>
 ### Dev Note
