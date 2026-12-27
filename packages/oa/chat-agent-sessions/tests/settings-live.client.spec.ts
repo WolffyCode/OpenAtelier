@@ -16,7 +16,7 @@ function setup() {
   const agents = createSnapshotStore<ReadonlyMap<string, AgentSnapshotPayload>>(new Map([[id, agent]]))
   const phase = createSnapshotStore<'loading' | 'ready' | 'stale'>('ready')
   const live = new LiveSettings({ agents, phase }, fake.backend.host(fake.hostId).settings)
-  onTestFinished(() => live.dispose())
+  onTestFinished(() => { live.dispose() })
   return { live, fake, agents, phase }
 }
 
@@ -32,7 +32,7 @@ it('projects all ten picks immediately, dispatches only the first and last, and 
   })
   expect(fake.requests('settings.model')).toHaveLength(1)
   first.resolve(undefined)
-  expect(await Promise.all(writes)).toEqual(['applied', ...Array(8).fill('superseded'), 'applied'])
+  expect(await Promise.all(writes)).toEqual(['applied', ...Array<string>(8).fill('superseded'), 'applied'])
   expect(fake.requests('settings.model').map(call => call.args)).toEqual([[id, '0', guard], [id, '1', guard]])
   expect(live.read(id)?.model).toBe('1')
   agents.set(new Map([[id, { ...agent, model: '1', effectiveThinkingOptionId: 'medium' }]]))
@@ -143,4 +143,20 @@ it('keeps snapshot identity across unrelated updates and never claims a lost req
   fake.losePaseo()
   expect(await plan).toBe('superseded')
   expect(live.read(id)).toMatchObject({ controls: [{ value: false }] })
+})
+
+it('drops the effort of a skipped model without submitting a reset for the final model', async () => {
+  const { live, fake } = setup()
+  const hold = Promise.withResolvers<null>()
+  fake.answer('settings.mode', () => hold.promise)
+  fake.answer('settings.model', () => {})
+  const mode = live.change(id, { kind: 'mode', modeId: 'auto-review' })
+  const skipped = live.change(id, { kind: 'model', modelId: 'b', thinkingOptionId: 'high' })
+  const last = live.change(id, { kind: 'model', modelId: 'c' })
+  expect(live.read(id)).toMatchObject({ model: 'c', thinkingOptionId: 'low' })
+  hold.resolve(null)
+  expect(await Promise.all([mode, skipped, last])).toEqual(['applied', 'superseded', 'applied'])
+  expect(fake.requests('settings.thinking')).toHaveLength(0)
+  expect(fake.requests('settings.apply')).toHaveLength(0)
+  expect(fake.requests('settings.model')[0]?.args).toEqual([id, 'c', guard])
 })

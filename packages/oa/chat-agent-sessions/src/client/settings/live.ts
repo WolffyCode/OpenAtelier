@@ -82,12 +82,12 @@ export class LiveSettings {
   private readonly views = new Map<string, Running>()
   private readonly lines = new Map<string, Line>()
   private readonly revision = createSnapshotStore(0)
-  readonly subscribe = this.revision.subscribe
+  readonly subscribe = this.revision.subscribe.bind(this.revision)
   private readonly stops: (() => void)[]
   private disposed = false
 
   constructor(private readonly conversations: Conversations, private readonly settings: HostBackend['settings']) {
-    const update = () => this.sync()
+    const update = () => { this.sync() }
     this.stops = [conversations.agents.subscribe(update), conversations.phase.subscribe(update)]
   }
 
@@ -148,6 +148,9 @@ export class LiveSettings {
       if (queued.change.kind === change.kind) {
         if (change.kind === 'option' && queued.change.kind === 'option' && queued.change.key !== change.key) continue
         line.queue.splice(index, 1)
+        for (const [slot, owner] of line.overlays) {
+          if (owner === queued) line.overlays.delete(slot)
+        }
         queued.resolve('superseded')
         break
       }
@@ -200,7 +203,7 @@ export class LiveSettings {
         }
         const agent = this.conversations.agents.getSnapshot().get(agentId)
         if (agent && !synced(agent, write.config) && [...line.overlays.values()].includes(write)) {
-          write.timer = setTimeout(() => this.release(line, write), syncTimeoutMs)
+          write.timer = setTimeout(() => { this.release(line, write) }, syncTimeoutMs)
         } else this.release(line, write)
         write.resolve(this.lines.get(agentId) === line ? 'applied' : 'superseded')
       } catch (error) {
