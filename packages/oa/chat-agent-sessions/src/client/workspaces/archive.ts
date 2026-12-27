@@ -134,23 +134,24 @@ export async function archive(input: ArchiveInput): Promise<Receipt> {
   if (decision === 'cancel') return { ...receipt, cancelled: true }
   const chats = [...plan.chats]
   for (const group of plan.workspaces) {
-    if (decision === 'chats') {
+    let accepted = losses.find(item => item.workspaceId === group.id)?.warnings
+    let result: Archived | undefined
+    while (decision === 'delete') {
+      // A confirmation can stay open while more files change. Recheck after every answer.
+      result = await host.workspace.archive(group.id)
+      if (!result.warnings?.length) break
+      if (accepted && JSON.stringify(accepted) === JSON.stringify(result.warnings)) {
+        result = await host.workspace.archive(group.id, undefined, { force: true })
+        break
+      }
+      accepted = result.warnings
+      decision = await input.confirm([{ workspaceId: group.id, warnings: accepted }])
+      result = undefined
+    }
+    if (decision === 'cancel') return { ...receipt, cancelled: true }
+    if (!result) {
       chats.push(...group.chats)
       continue
-    }
-    let result = await host.workspace.archive(group.id)
-    // The first write always rechecks. A force request covers only warnings the user actually accepted.
-    if (result.warnings?.length) {
-      const accepted = losses.find(item => item.workspaceId === group.id)
-      if (!accepted || JSON.stringify(accepted.warnings) !== JSON.stringify(result.warnings)) {
-        decision = await input.confirm([{ workspaceId: group.id, warnings: result.warnings }])
-        if (decision === 'cancel') return { ...receipt, cancelled: true }
-        if (decision === 'chats') {
-          chats.push(...group.chats)
-          continue
-        }
-      }
-      result = await host.workspace.archive(group.id, undefined, { force: true })
     }
     if (result.error || result.warnings?.length || !result.archivedAt) {
       const message = result.error ?? result.warnings?.[0]?.message ?? words.missingCheck

@@ -114,7 +114,8 @@ it.each([true, false])('rechecks without force and asks again only if the losses
   expect((await archive(input)).workspaces).toEqual(['w'])
   expect(confirm).toHaveBeenCalledTimes(changed ? 2 : 1)
   expect(confirm).toHaveBeenLastCalledWith([{ workspaceId: 'w', warnings }])
-  expect(fake.requests('workspace.archive').map(call => call.args)).toEqual([['w'], ['w', undefined, { force: true }]])
+  const checks = changed ? [['w'], ['w']] : [['w']]
+  expect(fake.requests('workspace.archive').map(call => call.args)).toEqual([...checks, ['w', undefined, { force: true }]])
 })
 
 it('cancels when new warnings arrive with an error instead of treating the error as final or forcing', async () => {
@@ -148,4 +149,18 @@ it('reports a returned failure without removing the chat, and separately reports
   expect(await archive(input)).toMatchObject({ failure: { workspaceId: 'w', message: 'declined' }, workspaces: [], chats: [] })
   fake.answer('workspace.archive', () => ({ ...success, workspaceId: 'w', directoryLeftBehind: { path: '/work', reason: 'busy' } }))
   expect(await archive(input)).toMatchObject({ workspaces: ['w'], leftBehind: [{ workspaceId: 'w', message: '文件夹没删掉：busy' }] })
+})
+
+it('does not force-delete a new file added while the second question is open', async () => {
+  const { input, fake, confirm } = setup()
+  const more = { ...changes, params: { files: 2, additions: 21, deletions: 0 } }
+  const newest = { ...changes, params: { files: 3, additions: 41, deletions: 0 } }
+  fake.answer('workspace.checkArchive', () => ({
+    requestId: 'inspect', error: null, results: [{ workspaceId: 'w', error: null, warnings: [changes] }],
+  }))
+  confirm.mockResolvedValueOnce('delete').mockResolvedValueOnce('delete').mockResolvedValueOnce('cancel')
+  fake.answer('workspace.archive', () => ({ ...blocked, warnings: confirm.mock.calls.length === 1 ? [more] : [newest] }))
+  expect(await archive(input)).toMatchObject({ cancelled: true, workspaces: [] })
+  expect(confirm).toHaveBeenLastCalledWith([{ workspaceId: 'w', warnings: [newest] }])
+  expect(fake.requests('workspace.archive').map(call => call.args)).toEqual([['w'], ['w']])
 })
