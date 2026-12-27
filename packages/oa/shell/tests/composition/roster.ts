@@ -1,6 +1,6 @@
 export const disabled = [
   'ui-layout', 'ui-sidebar', 'ui-session-panel', 'ui-jobs', 'ui-sidebar-terminal', 'ui-sidebar-browser', 'ui-plugin-manager',
-  'client-ui-plugin-recommendations', 'entry-customization', 'ui-shortcuts',
+  'product-analytics', 'client-ui-plugin-recommendations', 'entry-customization', 'ui-shortcuts',
 ]
 /** What only the agent of DSH's own uses, which no conversation goes to. */
 export const disabledForAgent = ['schedule', 'ui-schedule', 'session-reference']

@@ -4,6 +4,8 @@
 
 桌面图标取自 OpenAtelier `961b77f1` 的 `apps/desktop/icons`。
 
+产品配置 `apps/desktop-host/openatelier.patch.yml` 禁用 `product-analytics`：OpenAtelier 不采集底座的产品统计，也不加载它依赖的 `deepseekAccount`。
+
 ## 口子
 
 | 变更号 | 路径 | 用途 |
