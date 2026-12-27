@@ -244,7 +244,9 @@ export default function contribute(server: PluginServerContext): () => void {
     // Reading history starts no agent, and the provider says where it is kept.
     if (purpose === 'history') return request
     expired.delete(agentId)
-    const session = metadata[sessionMetadataKey]
+    // Only an import may use a reservation label: ordinary agents can set labels on their children.
+    const reservation = reason === 'import' ? labels[sessionMetadataKey] : undefined
+    const session = reservation ?? metadata[sessionMetadataKey]
     const sessionId = session === undefined ? undefined : String(session)
     // One that is there already is opened as a new one where it moves to, and only the Host knows its connection there.
     const isMoving = reason === 'create' && sessionId !== undefined && !made.delete(sessionId)
@@ -252,7 +254,7 @@ export default function contribute(server: PluginServerContext): () => void {
     if (isBringing && sessionId !== undefined && broughtBy(sessionId, provider) === undefined) await ask(agentId, sessionId, provider)
     const brought = sessionId === undefined ? undefined : broughtBy(sessionId, provider)
     // The Session would otherwise go on without what the user gave it, and nobody would know.
-    if (isBringing && brought === undefined) throw new Error('What this Session brings is not known')
+    if ((reservation !== undefined || isBringing) && brought === undefined) throw new Error('What this Session brings is not known')
     // Of a Session that moves here the metadata tells where it goes, under the name of this provider. One taken over has none
     // yet when it is opened, and names its connection by a label. An agent can give labels to those it creates, so no other
     // start goes by them.
