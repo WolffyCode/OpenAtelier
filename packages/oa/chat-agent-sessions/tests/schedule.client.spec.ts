@@ -264,7 +264,7 @@ describe('background work', () => {
     }
     const nested = { ...task, id: 'nested', parentSubagentId: task.id }
     const { rows, counts } = subagentRows([
-      { ...child, id: 'error', status: 'error', lastError: 'failure' },
+      { ...child, id: 'error', status: 'error', lastError: 'failure: token=fixture123' },
       { ...child, pendingPermissions: [approval] },
       { ...child, id: 'two', pendingPermissions: [{ ...approval, kind: 'question' }] },
       { ...child, id: 'idle', status: 'idle', backgroundWork: { count: 1, runningCount: 0 } },
@@ -275,7 +275,7 @@ describe('background work', () => {
     ])
     expect(rows[0]).toMatchObject({ action: '去批准' })
     expect(rows[1]).toMatchObject({ action: '去回答' })
-    expect(rows[2]).toMatchObject({ error: 'failure' })
+    expect(rows[2]).toMatchObject({ error: 'failure: token=••••' })
     expect(counts.map(group => group.label)).toEqual(['等你批准', '等你回答', '失败', '在跑', '在等'])
     expect(subagentRows([child], [task, nested], labels, task.id).rows.map(row => row.id)).toEqual(['nested'])
     expect(subagentRows([], [{ ...task, status: 'completed' }], labels).total).toBe('1 个子 agent')

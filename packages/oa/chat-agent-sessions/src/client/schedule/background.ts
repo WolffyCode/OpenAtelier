@@ -1,5 +1,6 @@
 /** Background work and independent child conversations have separate controls and lifetimes. */
 import type { AgentBackgroundWorkItem, AgentSnapshotPayload, ProviderSubagentListPayload } from '@openatelier/backend-contract'
+import { shownReason } from '../errors.ts'
 import type { scheduleLocales } from './locales.ts'
 
 type Copy = typeof scheduleLocales.en
@@ -81,7 +82,7 @@ export function subagentRows(
     if (status === 'question') action = labels['schedule.answer']
     return {
       kind: 'agent' as const, id: child.id, title: child.title, createdAt: child.createdAt, status, action,
-      error: status === 'failed' ? child.lastError : undefined,
+      error: status === 'failed' && child.lastError ? shownReason({ message: child.lastError }) : undefined,
     }
   })
   const providerTasks = tasks.filter(task => !task.archivedAt && (task.parentSubagentId ?? null) === parentSubagentId)
