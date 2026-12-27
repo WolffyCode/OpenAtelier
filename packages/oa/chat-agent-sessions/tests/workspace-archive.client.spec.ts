@@ -1,0 +1,151 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import { createFakeBackend } from '@openatelier/backend-client/testing'
+import { expect, it, vi } from 'vitest'
+import { archive, archivePlan, isOwned, warningText } from '../src/client/workspaces/archive.ts'
+import { workspaceLocales } from '../src/client/workspaces/locales.ts'
+
+const words = workspaceLocales.zh
+const first = brandString<OaSessionId>('first')
+const second = brandString<OaSessionId>('second')
+const owned = { id: 'w', projectId: 'project', worktreeSlug: 'topic', branch: 'topic' }
+const folder = { id: 'folder', projectId: null }
+const agent = { id: first, workspaceId: 'w' }
+const other = { id: second, workspaceId: 'folder' }
+const workspaces = [owned, folder]
+const plan = archivePlan([first], [agent], workspaces)
+const message = '1 file has uncommitted changes that will be deleted.'
+const changes = { code: 'worktree.uncommitted_changes', message, params: { files: 1, additions: 1, deletions: 0 } }
+const success = { error: null, archivedAt: 'now', requestId: 'archive' }
+const blocked = { requestId: 'archive', workspaceId: 'w', archivedAt: null, error: message, warnings: [changes] }
+type Confirm = Parameters<typeof archive>[0]['confirm']
+
+function setup() {
+  const fake = createFakeBackend()
+  const host = fake.backend.host(fake.hostId)
+  const confirm = vi.fn<Confirm>().mockResolvedValue('delete')
+  fake.answer('workspace.checkArchive', ids => ({
+    requestId: 'check', results: ids.map(workspaceId => ({ workspaceId, error: null, warnings: [] })), error: null,
+  }))
+  fake.answer('workspace.archive', workspaceId => ({ ...success, workspaceId }))
+  fake.answer('agents.archive', () => ({ archivedAt: 'now' }))
+  return { fake, confirm, input: { host, plan, words, confirm } }
+}
+
+it('never requests removal of a user git worktree, even for its last conversation', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'user-checkout-'))
+  const checkout = join(root, 'manual')
+  function git(...args: string[]) {
+    return execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], {
+      cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: '1' },
+    })
+  }
+  try {
+    git('init', '-q', '-b', 'main')
+    git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', 'commit', '-qm', 'base', '--allow-empty')
+    git('worktree', 'add', '-q', '-b', 'manual', checkout)
+    const file = join(checkout, 'keep')
+    writeFileSync(file, 'local edits')
+    const before = git('worktree', 'list', '--porcelain')
+    const workspace = { id: 'w', projectId: 'project', workspaceKind: 'worktree', workspaceDirectory: checkout }
+    expect(isOwned(workspace)).toBe(false)
+    const { fake, input } = setup()
+    const scope = archivePlan([first], [agent], [workspace])
+    const receipt = await archive({ ...input, plan: scope })
+    expect(receipt.chats).toEqual([first])
+    expect(fake.requests('workspace.checkArchive')).toHaveLength(0)
+    expect(fake.requests('workspace.archive')).toHaveLength(0)
+    expect(git('worktree', 'list', '--porcelain')).toBe(before)
+    expect(readFileSync(file, 'utf8')).toBe('local edits')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('requires complete lists and counts scheduled and background conversations but not children or archived siblings', () => {
+  expect(isOwned(folder)).toBe(true)
+  expect(isOwned(owned)).toBe(true)
+  const chats = { chats: [first], workspaces: [] }
+  expect(archivePlan([first], undefined, workspaces)).toEqual(chats)
+  expect(archivePlan([first], [agent], undefined)).toEqual(chats)
+  const sibling = { ...agent, id: 'sibling' }
+  for (const extra of [{ background: true }, { scheduled: true }, { parent: 'unselected' }]) {
+    expect(archivePlan([first], [agent, { ...sibling, ...extra }], workspaces)).toEqual(chats)
+  }
+  const child = { ...sibling, parent: first }
+  expect(archivePlan([first], [agent, child, { ...agent, id: 'old', archivedAt: 'past' }], workspaces))
+    .toEqual({ chats: [], workspaces: [{ id: 'w', chats: [first] }] })
+})
+
+it('checks the full batch once and archives clean workspaces without force or individual writes', async () => {
+  const { fake, input, confirm } = setup()
+  const scope = archivePlan([first, second, first], [agent, other], workspaces)
+  const receipt = await archive({ ...input, plan: scope })
+  expect(receipt.workspaces).toEqual(['w', 'folder'])
+  expect(fake.requests('workspace.checkArchive').map(call => call.args)).toEqual([[['w', 'folder']]])
+  expect(fake.requests('workspace.archive').map(call => call.args)).toEqual([['w'], ['folder']])
+  expect(fake.requests('agents.archive')).toHaveLength(0)
+  expect(confirm).not.toHaveBeenCalled()
+})
+
+it('uses real warning fields and preserves unexpected server messages', () => {
+  expect(warningText(changes, 'topic', words)).toBe('1 个没提交的文件会丢，找不回来（加 1 行，减 0 行）。分支 topic 留着。')
+  expect(warningText({ code: changes.code, message }, null, words)).toBe(message)
+  expect(warningText({ code: 'agents.running', message, params: { count: 3 } }, null, words)).toBe('3 个还在跑的 agent 会停。')
+  expect(warningText({ code: 'directory.not_empty', message, params: { entries: 2 } }, null, words)).toContain('2 样东西')
+  expect(warningText({ code: 'check_failed', message: 'failure' }, null, words)).toBe('没查出来会丢什么：failure')
+  expect(warningText({ code: 'other', message }, null, words)).toBe(message)
+})
+
+it.each([true, false])('rechecks without force and asks again only if the losses changed (%s)', async (changed) => {
+  const { fake, input, confirm } = setup()
+  fake.answer('workspace.checkArchive', () => ({
+    requestId: 'inspect', error: null, results: [{ workspaceId: 'w', error: null, warnings: [changes] }],
+  }))
+  const warnings = changed ? [{ ...changes, params: { ...changes.params, additions: 2 } }] : [changes]
+  fake.answer('workspace.archive', (workspaceId, _request, options) => {
+    if (!options?.force) return { ...blocked, warnings }
+    return { ...success, workspaceId }
+  })
+  expect((await archive(input)).workspaces).toEqual(['w'])
+  expect(confirm).toHaveBeenCalledTimes(changed ? 2 : 1)
+  expect(confirm).toHaveBeenLastCalledWith([{ workspaceId: 'w', warnings }])
+  expect(fake.requests('workspace.archive').map(call => call.args)).toEqual([['w'], ['w', undefined, { force: true }]])
+})
+
+it('cancels when new warnings arrive with an error instead of treating the error as final or forcing', async () => {
+  const { fake, input, confirm } = setup()
+  fake.answer('workspace.archive', () => blocked)
+  confirm.mockResolvedValue('cancel')
+  expect((await archive(input)).cancelled).toBe(true)
+  expect(fake.requests('workspace.archive')).toHaveLength(1)
+  expect(fake.requests('agents.archive')).toHaveLength(0)
+})
+
+it.each(['throw', 'response', 'entry'])('offers chat-only for the entire selection after a failed inspection (%s)', async (mode) => {
+  const { fake, input, confirm } = setup()
+  const scope = archivePlan([first, second], [agent, other], workspaces)
+  fake.answer('workspace.checkArchive', (ids) => {
+    if (mode === 'throw') throw new Error('failed')
+    const results = ids.map(workspaceId => ({ workspaceId, warnings: [], error: mode === 'entry' ? 'failed' : null }))
+    return { requestId: 'inspect', results, error: mode === 'response' ? 'failed' : null }
+  })
+  confirm.mockResolvedValue('chats')
+  expect((await archive({ ...input, plan: scope })).chats).toEqual([first, second])
+  expect(confirm).toHaveBeenCalledOnce()
+  expect(confirm.mock.calls[0]?.[0][0]?.warnings[0]).toEqual({ code: 'check_failed', message: 'failed' })
+  expect(fake.requests('workspace.archive')).toHaveLength(0)
+  expect(fake.requests('agents.archive')).toHaveLength(2)
+})
+
+it('reports a returned failure without removing the chat, and separately reports a folder left behind on success', async () => {
+  const { fake, input } = setup()
+  fake.answer('workspace.archive', () => ({ ...success, workspaceId: 'w', archivedAt: null, error: 'declined' }))
+  expect(await archive(input)).toMatchObject({ failure: { workspaceId: 'w', message: 'declined' }, workspaces: [], chats: [] })
+  fake.answer('workspace.archive', () => ({ ...success, workspaceId: 'w', directoryLeftBehind: { path: '/work', reason: 'busy' } }))
+  expect(await archive(input)).toMatchObject({ workspaces: ['w'], leftBehind: [{ workspaceId: 'w', message: '文件夹没删掉：busy' }] })
+})

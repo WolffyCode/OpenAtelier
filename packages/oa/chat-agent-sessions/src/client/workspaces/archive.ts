@@ -1,0 +1,169 @@
+/** Decide scope separately from inspection and confirmation of irreversible losses. */
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import type { AgentSnapshotPayload, BackendCalls, HostBackend } from '@openatelier/backend-contract'
+import type { WorkspaceWords } from './locales.ts'
+
+type Workspace = Pick<NonNullable<Awaited<ReturnType<BackendCalls['workspace.create']>>['workspace']>,
+  'id' | 'projectId' | 'worktreeSlug' | 'branch'>
+type Agent = Pick<AgentSnapshotPayload, 'id' | 'workspaceId' | 'archivedAt'> & { readonly parent?: string }
+type Archived = Awaited<ReturnType<BackendCalls['workspace.archive']>>
+type Warning = NonNullable<Archived['warnings']>[number]
+
+interface Group { id: string; chats: OaSessionId[] }
+interface Plan { chats: OaSessionId[]; workspaces: Group[] }
+interface Loss { workspaceId: string; warnings: Warning[] }
+type Decision = 'delete' | 'chats' | 'cancel'
+interface ArchiveInput {
+  host: HostBackend
+  plan: Plan
+  words: WorkspaceWords
+  confirm(losses: readonly Loss[]): Promise<Decision>
+}
+interface Receipt {
+  chats: OaSessionId[]
+  workspaces: string[]
+  leftBehind: { workspaceId: string; message: string }[]
+  cancelled: boolean
+  failure?: { workspaceId: string; message: string }
+}
+
+/** @param workspace - descriptor from the host.
+ * @returns whether the host owns the folder. Git worktree membership alone conveys no ownership.
+ */
+export function isOwned(workspace: Pick<Workspace, 'projectId' | 'worktreeSlug'>): boolean {
+  return Boolean(workspace.worktreeSlug) || workspace.projectId === null
+}
+
+/** @param ids - conversations selected for archive.
+ * @param agents - complete, fresh list including background agents, with same-host parents resolved, or undefined.
+ * @param workspaces - complete workspace list, or undefined if incomplete.
+ * @returns only last-conversation managed workspaces may be removed. Clear always supplies a chat-only plan.
+ */
+export function archivePlan(ids: readonly OaSessionId[], agents?: readonly Agent[], workspaces?: readonly Workspace[]): Plan {
+  const unique = [...new Set(ids)]
+  if (!agents || !workspaces) return { chats: unique, workspaces: [] }
+  const byId = new Map(agents.map(agent => [agent.id, agent]))
+  const owned = new Set(workspaces.filter(isOwned).map(item => item.id))
+  const groups = new Map<string, Group>()
+  const chats: OaSessionId[] = []
+  for (const id of unique) {
+    const agent = byId.get(id)
+    const workspace = agent?.workspaceId
+    if (!workspace || !owned.has(workspace) || agent.archivedAt) {
+      chats.push(id)
+      continue
+    }
+    const group = groups.get(workspace) ?? { id: workspace, chats: [] }
+    group.chats.push(id)
+    groups.set(workspace, group)
+  }
+  const selected = new Set<string>(unique)
+  const occupied = new Set<string>()
+  for (const agent of agents) {
+    if (!agent.workspaceId || agent.archivedAt || selected.has(agent.id)) continue
+    if (agent.parent && selected.has(agent.parent) && byId.get(agent.parent)?.workspaceId === agent.workspaceId) continue
+    occupied.add(agent.workspaceId)
+  }
+  const whole: Group[] = []
+  for (const group of groups.values()) {
+    if (occupied.has(group.id)) chats.push(...group.chats)
+    else whole.push(group)
+  }
+  return { chats, workspaces: whole }
+}
+
+/** @param warning - one server check, including unknown plugin warnings.
+ * @param branch - branch kept after deleting the checkout.
+ * @param words - localized loss notices.
+ * @returns a notice with actual counts, falling back to the original message when details are missing.
+ */
+export function warningText(warning: Warning, branch: string | null | undefined, words: WorkspaceWords): string {
+  const { code, message, params = {} } = warning
+  const { files, additions, deletions, count, entries } = params
+  if (!code) return message
+  switch (code) {
+    case 'worktree.uncommitted_changes': {
+      let changes = message
+      if (typeof files === 'number' && typeof additions === 'number' && typeof deletions === 'number') {
+        changes = words.changes(files, additions, deletions)
+      }
+      return branch ? changes + words.keepBranch(branch) : changes
+    }
+    case 'agents.running':
+      if (typeof count === 'number') return words.running(count)
+      break
+    case 'directory.not_empty':
+      if (typeof entries === 'number') return words.contents(entries)
+      break
+    case 'check_failed':
+      return words.unchecked(message)
+  }
+  return message
+}
+
+async function inspect({ host, plan, words }: ArchiveInput): Promise<Loss[]> {
+  const ids = plan.workspaces.map(group => group.id)
+  if (!ids.length) return []
+  let inspection
+  try {
+    inspection = await host.workspace.checkArchive(ids)
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    return ids.map(workspaceId => ({ workspaceId, warnings: [{ code: 'check_failed', message: error.message }] }))
+  }
+  const byId = new Map(inspection.results.map(item => [item.workspaceId, item]))
+  const losses: Loss[] = []
+  for (const workspaceId of ids) {
+    const item = byId.get(workspaceId)
+    const error = inspection.error ?? (item ? item.error : words.missingCheck)
+    const warnings = [...item?.warnings ?? []]
+    if (error) warnings.push({ code: 'check_failed', message: error })
+    if (warnings.length) losses.push({ workspaceId, warnings })
+  }
+  return losses
+}
+
+/** @param input - selected scope, backend, and the single batch question or a changed warning.
+ * @returns completed operations, including partial progress on a cancellation or server refusal.
+ */
+export async function archive(input: ArchiveInput): Promise<Receipt> {
+  const { host, plan, words } = input
+  const receipt: Receipt = { chats: [], workspaces: [], leftBehind: [], cancelled: false }
+  const losses = await inspect(input)
+  let decision: Decision = losses.length ? await input.confirm(losses) : 'delete'
+  if (decision === 'cancel') return { ...receipt, cancelled: true }
+  const chats = [...plan.chats]
+  for (const group of plan.workspaces) {
+    if (decision === 'chats') {
+      chats.push(...group.chats)
+      continue
+    }
+    let result = await host.workspace.archive(group.id)
+    // The first write always rechecks. A force request covers only warnings the user actually accepted.
+    if (result.warnings?.length) {
+      const accepted = losses.find(item => item.workspaceId === group.id)
+      if (!accepted || JSON.stringify(accepted.warnings) !== JSON.stringify(result.warnings)) {
+        decision = await input.confirm([{ workspaceId: group.id, warnings: result.warnings }])
+        if (decision === 'cancel') return { ...receipt, cancelled: true }
+        if (decision === 'chats') {
+          chats.push(...group.chats)
+          continue
+        }
+      }
+      result = await host.workspace.archive(group.id, undefined, { force: true })
+    }
+    if (result.error || result.warnings?.length || !result.archivedAt) {
+      const message = result.error ?? result.warnings?.[0]?.message ?? words.missingCheck
+      return { ...receipt, failure: { workspaceId: group.id, message } }
+    }
+    receipt.workspaces.push(group.id)
+    if (result.directoryLeftBehind) {
+      receipt.leftBehind.push({ workspaceId: group.id, message: words.leftBehind(result.directoryLeftBehind.reason) })
+    }
+  }
+  for (const id of chats) {
+    await host.agents.archive(id)
+    receipt.chats.push(id)
+  }
+  return receipt
+}
