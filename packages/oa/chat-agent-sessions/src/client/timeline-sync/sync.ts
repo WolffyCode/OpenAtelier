@@ -10,6 +10,9 @@ type Rewind = Extract<SessionOutboundMessage, { type: 'agent.timeline.rewind' }>
 
 const pageOptions = { limit: 40, projection: 'projected', wholeTurns: true } as const satisfies FetchAgentTimelineOptions
 type Read = typeof pageOptions & ({ direction: 'tail' } | { direction: 'after'; cursor: Cursor })
+const promptPageSize = 200
+type OlderRead = FetchAgentTimelineOptions & { direction: 'before'; cursor: Cursor }
+type Retirement = NonNullable<Page['retirements']>[number]
 type Reason = 'resume' | 'gap' | 'replacement'
 
 interface Pending {
@@ -28,8 +31,15 @@ function covers(entry: Entry, seq: number): boolean {
 function reconcile(held: Entry[], incoming: Entry[]): Entry[] {
   if (held.length === 0) return [...incoming]
   if (incoming.length === 0) return held
-  const remaining = held.filter(row => !incoming.some(entry => entry.seqEnd >= row.seqEnd && covers(entry, row.seqStart)))
-  const additions = incoming.filter(entry => !remaining.some(row => row.seqEnd > entry.seqEnd && covers(row, entry.seqStart)))
+  const first = held[0]?.seqStart ?? Infinity
+  const from = incoming[0]?.seqStart ?? Infinity
+  const to = incoming.reduce((end, entry) => Math.max(end, entry.seqEnd), 0)
+  if (to < first) return [...incoming, ...held]
+  const reaching = incoming.filter(entry => entry.seqEnd >= first)
+  const remaining = held.filter(row => row.seqEnd < from || row.seqStart > to ||
+    !reaching.some(entry => entry.seqEnd >= row.seqEnd && covers(entry, row.seqStart)))
+  const overlapping = remaining.filter(row => row.seqEnd >= from && row.seqStart <= to)
+  const additions = incoming.filter(entry => !overlapping.some(row => row.seqEnd > entry.seqEnd && covers(row, entry.seqStart)))
   return [...remaining, ...additions].sort((left, right) => left.seqStart - right.seqStart)
 }
 
@@ -37,6 +47,8 @@ function reconcile(held: Entry[], incoming: Entry[]): Entry[] {
 export class TimelineSync {
   private rows: Entry[] = []
   private pending: Pending | undefined
+  private first: Cursor | undefined
+  private backwards: { read: OlderRead; retirements: Retirement[] } | undefined
   /** Zero marks a confirmed empty history; no position means the first read is still outstanding. */
   private position: Cursor | undefined
   private overlayEpoch: string | undefined
@@ -50,6 +62,72 @@ export class TimelineSync {
   get cursor(): Cursor | undefined {
     if (this.position?.seq === 0) return undefined
     return this.position
+  }
+
+  /** Epoch of the rows, including live delivery before the initial tail. */
+  get epoch(): string | undefined {
+    return this.position?.epoch ?? this.overlayEpoch
+  }
+
+  /** Whether another contiguous page is available before this window. */
+  get hasOlder(): boolean {
+    return this.first !== undefined
+  }
+
+  /**
+   * @param jump - Use a larger page when navigating to an unloaded prompt instead of scrolling.
+   * @returns One independent read before the oldest page, unless exhausted or already fetching.
+   */
+  older(jump = false): OlderRead | undefined {
+    if (!this.first || this.backwards) return undefined
+    const limit = jump ? promptPageSize : pageOptions.limit
+    const read: OlderRead = { ...pageOptions, direction: 'before', cursor: this.first, limit }
+    this.backwards = { read, retirements: [] }
+    return read
+  }
+
+  /**
+   * @param read - Original older-page ticket.
+   * @param page - Page returned by the host.
+   * @returns Whether the page joined the window. A stale cursor requests a replacement instead.
+   */
+  acceptOlder(read: OlderRead, page: Page): boolean {
+    if (this.backwards?.read !== read || page.agentId !== this.agentId) return false
+    const { retirements } = this.backwards
+    this.backwards = undefined
+    if (page.error) throw /* plain-error: The feed reports the page error verbatim. */ new Error(page.error)
+    if (page.reset || page.staleCursor || page.epoch !== read.cursor.epoch) {
+      this.replace()
+      return false
+    }
+    if (!page.startCursor || !page.endCursor) {
+      this.first = undefined
+      return false
+    }
+    // Whole turns can extend through the retired interval up to the next surviving anchor.
+    if (page.endCursor.seq < read.cursor.seq - 1) return false
+    for (const retirement of page.retirements ?? []) {
+      this.noteRewind(page.epoch, retirement.seq)
+      this.retire(retirement)
+    }
+    const older = page.entries.filter(row => row.seqStart < read.cursor.seq && !retirements.some(retirement =>
+      retirement.seq > page.window.maxSeq && row.seqStart >= retirement.retireFromSeq && row.seqStart < retirement.seq,
+    ))
+    this.rows = reconcile(this.rows, older)
+    this.first = page.hasOlder ? page.startCursor : undefined
+    return true
+  }
+
+  /** A stale older page can require a new tail rather than a prepend. */
+  get replacement(): Read | undefined {
+    if (this.pending?.reason === 'replacement') return this.pending.read
+    return undefined
+  }
+
+  /** @returns A fresh tail ticket invalidating any previous window reads. */
+  replace(): Read {
+    this.backwards = undefined
+    return this.begin('replacement', undefined)
   }
 
   /** Projected history and live source rows in anchor order. Local sends do not count toward coverage. */
@@ -87,7 +165,7 @@ export class TimelineSync {
     if (message.type === 'agent_stream' && message.payload.agentId === this.agentId) return this.stream(message.payload)
     if (message.type === 'agent.timeline.rewind' && message.payload.agentId === this.agentId) return this.rewind(message.payload)
     if (message.type === 'agent.timeline.replacement' && message.payload.agentId === this.agentId) {
-      return this.begin('replacement', undefined)
+      return this.replace()
     }
     return undefined
   }
@@ -96,7 +174,11 @@ export class TimelineSync {
    * @param read - The failed ticket. The caller reports the transport error.
    * @returns Whether this attempt still owns the read.
    */
-  fail(read: Read): boolean {
+  fail(read: Read | OlderRead): boolean {
+    if (this.backwards?.read === read) {
+      this.backwards = undefined
+      return true
+    }
     if (this.pending?.read !== read) return false
     this.pending = { ...this.pending, failed: true }
     return true
@@ -131,6 +213,8 @@ export class TimelineSync {
     if (current.epoch !== epoch && seq === 1) {
       this.pending = undefined
       this.missed = undefined
+      this.first = undefined
+      this.backwards = undefined
       this.rows = [row]
       this.position = { epoch, seq }
       return undefined
@@ -194,6 +278,8 @@ export class TimelineSync {
       const sameEpoch = (current?.epoch ?? this.overlayEpoch) === page.epoch
       const boundary = Math.max(startedAt?.seq ?? 0, end ?? 0)
       const newer = sameEpoch ? this.rows.filter(row => row.seqStart > boundary) : []
+      this.first = page.hasOlder ? page.startCursor ?? undefined : undefined
+      this.backwards = undefined
       this.rows = reconcile(newer, page.entries)
       this.position = { epoch: page.epoch, seq: end ?? 0 }
       this.overlayEpoch = undefined
@@ -217,7 +303,8 @@ export class TimelineSync {
     this.latestRewind = { epoch, seq }
   }
 
-  private retire({ retireFromSeq, seq }: Pick<Rewind, 'retireFromSeq' | 'seq'>): void {
+  private retire({ retireFromSeq, seq }: Retirement): void {
+    this.backwards?.retirements.push({ retireFromSeq, seq })
     this.rows = this.rows.filter(row => row.seqStart < retireFromSeq || row.seqStart >= seq)
   }
 
