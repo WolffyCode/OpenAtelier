@@ -540,7 +540,18 @@ export class PaseoSessions {
   private async moveOptions(guard: Guard<Client>, agent: AgentSnapshot, to: Destination, snapshot: ProviderSnapshot | undefined) {
     const { supplier, options } = creationOptions(this.agent, snapshot, to)
     const profile = to.profile && await this.options.profile(guard, to.profile, agent.cwd, to.supplierId, snapshot)
-    const providerOptions = profile?.options
+    const providerOptions = profile?.options ?? {}
+    if (!profile && to.config?.length) {
+      const offered = await this.options.switches(guard, agent.cwd, options.model)
+      for (const { configId, value } of to.config) {
+        const option = offered.find(item => item.id === configId)
+        if (!option) continue
+        if (option.type === 'boolean' ? typeof value !== 'boolean' : !option.options.some(item => item.value === value)) continue
+        if (configId === planningOption && this.agent.planningModeId !== undefined) {
+          if (value === true) options.modeId = this.agent.planningModeId
+        } else providerOptions[configId] = value
+      }
+    }
     return { supplier, options: { ...options, ...(providerOptions && Object.keys(providerOptions).length && { providerOptions }) } }
   }
 

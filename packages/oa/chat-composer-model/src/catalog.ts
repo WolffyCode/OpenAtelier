@@ -113,6 +113,10 @@ export class Recall {
     if (typeof localStorage !== 'undefined') storeMap(storageKey, this.permissions)
   }
 
+  savedSwitches(host: string, choice: Choice): readonly ConfigChange[] {
+    return this.permissions.get(JSON.stringify([host, choice.cliId, choice.supplierId]))?.switches ?? []
+  }
+
   switches(host: string, cli: string, supplier: string, offered: readonly ConfigOption[]): ConfigChange[] {
     const saved = this.permissions.get(JSON.stringify([host, cli, supplier]))?.switches ?? []
     return saved.filter(({ configId, value }) => offered.some(option => option.id === configId

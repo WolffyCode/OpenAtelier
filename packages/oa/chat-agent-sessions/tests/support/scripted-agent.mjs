@@ -562,6 +562,9 @@ export class Conversation {
       })
       await this.write(`${id}-after`, 'agent_message_chunk', `Plan decision: ${optionId}.`)
     },
+    reportMode: async (id) => {
+      await this.write(`${id}-after`, 'agent_message_chunk', `Mode received: ${this.modeId}`)
+    },
     edit: async (id) => {
       const call = {
         sessionUpdate: 'tool_call', toolCallId: `${id}-call`, name: 'Edit', kind: 'edit',

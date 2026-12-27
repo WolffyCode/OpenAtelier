@@ -601,6 +601,8 @@ export type Promotion = Exclude<WhenBusy, 'queue'>
 
 /** Where a conversation goes on: an agent, one of its connections, and what it runs with there. */
 export interface Destination extends Required<Seat> {
+  /** The target connection's switches, to be checked against its model when dispatched. */
+  readonly config?: readonly ConfigChange[]
   /** Recheck a staged selection before sending the first message to another account. */
   readonly profile?: ProfileRef
   readonly strengthId?: string

@@ -200,14 +200,11 @@ export class ComposerSession {
     if (!choice || !exists(browse.clis, choice)) return
     if (selectsMode) this.modeChosen = true
     this.error = null
+    const moving = !browse.draft && current !== null && (current.cliId !== choice.cliId || current.supplierId !== choice.supplierId)
+    const saved = moving && !choice.profile ? this.recall.savedSwitches(browse.host, choice) : []
+    const target = saved.length === 0 ? choice : { ...choice, config: saved }
     if (isHandover(browse, choice)) {
-      if (choice.modeId !== undefined) {
-        this.source.plan?.(choice)
-        if (selectsMode) {
-          const { modeId, ...route } = choice
-          this.recall.remember(browse.host, clearMode ? route : { ...route, modeId })
-        }
-      }
+      if (choice.modeId !== undefined) this.source.plan?.(target)
       return
     }
     if (base.handover !== null) this.source.plan?.(undefined)
@@ -216,7 +213,7 @@ export class ComposerSession {
     const configure = this.source.configure?.bind(this.source)
     const kind = choice.modeId !== base.current?.modeId ? 'mode' : 'model'
     const preference = clearMode ? 'clear' : 'set'
-    if (configure) void this.save(choice, configure, kind, selectsMode ? preference : 'keep')
+    if (configure) void this.save(target, configure, kind, selectsMode && !moving ? preference : 'keep')
   }
 
   async setSwitch(id: string, value: SwitchChange) {

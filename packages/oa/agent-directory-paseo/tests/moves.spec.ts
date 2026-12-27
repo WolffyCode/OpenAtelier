@@ -192,3 +192,11 @@ test('each part keeps what is needed to read it, over connections in one place a
     vi.useRealTimers()
   }
 })
+
+test('only the remembered controls still available on the destination reach its command', async () => {
+  const { state, sessions, switched } = run
+  state.controls = [{ type: 'toggle', key: 'fast_mode', label: 'Fast', defaultValue: false }]
+  const config = [{ configId: 'fast_mode', value: true }, { configId: 'other', value: true }]
+  await sessions.moveHere(native, words(), { ...move, to: { ...to, config } }, messageId, signal)
+  assert.deepEqual(switched.mock.calls[0]![1].providerOptions, { fast_mode: true })
+})
