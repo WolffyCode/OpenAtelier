@@ -26,7 +26,8 @@ function values(controls: readonly AgentOptionControl[] = [], options: Record<st
 export function runningSettings(agent: AgentSnapshotPayload, providerModes: readonly AgentMode[] = []) {
   return {
     provider: agent.provider,
-    model: agent.model ?? agent.runtimeInfo?.model ?? null,
+    model: agent.model,
+    displayModel: agent.model ?? agent.runtimeInfo?.model ?? null,
     thinkingOptionId: agent.effectiveThinkingOptionId ?? agent.thinkingOptionId ?? null,
     modeId: agent.currentModeId,
     modes: agent.availableModes.length ? agent.availableModes : providerModes,
@@ -63,47 +64,85 @@ interface Display {
   readonly error?: string
 }
 
+/** Share expensive provider lookups between drafts on the same host, including concurrent requests. */
+export class ControlAnswers {
+  private readonly cache = new Map<Query, { answer: Answer; expires: number }>()
+  private readonly pending = new Map<Query, Promise<Answer>>()
+
+  constructor(private readonly providers: Pick<HostBackend['providers'], 'controls'>) {}
+
+  cached(query: Query): Answer | undefined {
+    const now = Date.now()
+    for (const [key, entry] of this.cache) {
+      if (entry.expires <= now) this.cache.delete(key)
+      else if (deepEqualJson(key, query)) return entry.answer
+    }
+    return undefined
+  }
+
+  async request(query: Query): Promise<Answer> {
+    const cached = this.cached(query)
+    if (cached) return cached
+    for (const [key, read] of this.pending) {
+      if (deepEqualJson(key, query)) return read
+    }
+    const request = this.providers.controls(query)
+    this.pending.set(query, request)
+    try {
+      const answer = await request
+      if (!answer.error) this.cache.set(query, { answer, expires: Date.now() + reuseMs })
+      return answer
+    } finally {
+      this.pending.delete(query)
+    }
+  }
+}
+
 /** One draft's display state. Returned defaults are never written back into the user's providerOptions. */
 export class DraftControls {
   readonly state = createSnapshotStore<Display>({ controls: [], pending: false })
-  private readonly cache = new Map<Query, { answer: Answer; expires: number }>()
   private current?: Query
-  private previous?: Answer
+  private previous?: { query: Query; answer: Answer }
   private timer?: ReturnType<typeof setTimeout>
 
-  constructor(private readonly providers: Pick<HostBackend['providers'], 'controls'>) {}
+  constructor(private readonly answers: ControlAnswers) {}
 
   /** @param query - Complete draft selection, with cwd resolved by the draft owner. */
   update(query: Query): void {
     const { pending, error } = this.state.getSnapshot()
-    if ((pending || error) && deepEqualJson(this.current, query)) return
+    const unchanged = deepEqualJson(this.current, query)
+    if (unchanged && (pending || error)) return
     clearTimeout(this.timer)
     const next = structuredClone(query)
+    const cached = this.answers.cached(next)
+    if (unchanged && cached && cached === this.previous?.answer) return
     this.current = next
-    if (this.previous?.provider !== next.provider) delete this.previous
-    const now = Date.now()
-    for (const [key, entry] of this.cache) {
-      if (entry.expires <= now) this.cache.delete(key)
-      else if (deepEqualJson(key, next)) {
-        this.previous = entry.answer
-        this.display(next, false)
-        return
-      }
+    if (this.previous?.query.provider !== next.provider) delete this.previous
+    if (cached) {
+      this.previous = { query: next, answer: cached }
+      this.display(next, false)
+      return
     }
     this.display(next, true)
     this.timer = setTimeout(() => { void this.load(next) }, settleMs)
   }
 
+  /** Retry a failed read on menu open or reconnection, never while another request is pending. */
+  retry(): void {
+    if (!this.current || !this.state.getSnapshot().error) return
+    this.display(this.current, true)
+    void this.load(this.current)
+  }
+
   private async load(query: Query) {
     try {
-      const answer = await this.providers.controls(query)
+      const answer = await this.answers.request(query)
       if (query !== this.current) return
       if (answer.error) {
         this.display(query, false, answer.error)
         return
       }
-      this.cache.set(query, { answer, expires: Date.now() + reuseMs })
-      this.previous = answer
+      this.previous = { query, answer }
       this.display(query, false)
     } catch (error) {
       if (query === this.current) this.display(query, false, errorMessage(error))
@@ -111,7 +150,15 @@ export class DraftControls {
   }
 
   private display(query: Query, pending: boolean, error?: string) {
-    const controls = values(this.previous?.controls, { ...this.previous?.options, ...query.providerOptions })
+    const { previous } = this
+    let options = previous?.answer.options
+    if (previous && previous.query !== query) {
+      // The previous answer contains its user's overrides, not just the provider defaults.
+      const overrides = previous.query.providerOptions ?? {}
+      const defaults = Object.entries(options ?? {}).filter(([key]) => !Object.hasOwn(overrides, key))
+      options = { ...Object.fromEntries(defaults), ...query.providerOptions }
+    }
+    const controls = values(previous?.answer.controls, options)
     this.state.set({ controls, pending, ...(error && { error }) })
   }
 
@@ -120,6 +167,5 @@ export class DraftControls {
     clearTimeout(this.timer)
     delete this.current
     delete this.previous
-    this.cache.clear()
   }
 }

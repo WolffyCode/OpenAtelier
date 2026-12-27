@@ -1,7 +1,7 @@
 import { agentSnapshot, createFakeBackend } from '@openatelier/backend-client/testing'
 import type { AgentMode, AgentOptionControl, BackendCalls } from '@openatelier/backend-contract'
 import { afterEach, expect, it, vi } from 'vitest'
-import { DraftControls, modelChoices, preferredMode, runningSettings } from '../src/client/settings/controls.ts'
+import { ControlAnswers, DraftControls, modelChoices, preferredMode, runningSettings } from '../src/client/settings/controls.ts'
 
 const modes: AgentMode[] = [{ id: 'plan', label: 'Plan' }, { id: 'default', label: 'Ask' }]
 const controls: AgentOptionControl[] = [
@@ -23,7 +23,7 @@ it('uses the live snapshot, including effective effort, permission order and ope
     controls: [{ key: 'plan_mode', value: true }, { key: 'tier', label: 'Tier', value: null }],
   })
   const idle = agentSnapshot({ controls: controls.slice(0, 1), runtimeInfo: { model: 'runtime', provider: 'claude', sessionId: null } })
-  expect(runningSettings(idle, modes)).toMatchObject({ model: 'runtime', modes, controls: [{ value: false }] })
+  expect(runningSettings(idle, modes)).toMatchObject({ model: null, displayModel: 'runtime', modes, controls: [{ value: false }] })
   expect(preferredMode(modes, 'default', 'plan')).toBe('plan')
   expect(preferredMode(modes, 'default', 'gone')).toBe('default')
 })
@@ -34,10 +34,10 @@ it('offers a model-less CLI default only on a ready provider and never sends a s
   expect(runningSettings(agentSnapshot()).model).toBeNull()
 })
 
-it('waits for a stable query, merges only for display and reuses answers for five minutes', async () => {
+it('waits for a stable query, uses the returned effective values and reuses answers for five minutes', async () => {
   vi.useFakeTimers()
   const fake = createFakeBackend()
-  const draft = new DraftControls(fake.backend.host(fake.hostId).providers)
+  const draft = new DraftControls(new ControlAnswers(fake.backend.host(fake.hostId).providers))
   fake.answer('providers.controls', () => payload)
   draft.update({ ...query, model: 'skipped' })
   await vi.advanceTimersByTimeAsync(150)
@@ -47,7 +47,7 @@ it('waits for a stable query, merges only for display and reuses answers for fiv
   expect(fake.requests('providers.controls')).toHaveLength(0)
   await vi.advanceTimersByTimeAsync(1)
   expect(fake.requests('providers.controls').map(row => row.args)).toEqual([[query]])
-  expect(draft.state.getSnapshot()).toMatchObject({ pending: false, controls: [{ value: true }, { value: 'fast' }] })
+  expect(draft.state.getSnapshot()).toMatchObject({ pending: false, controls: [{ value: false }, { value: 'fast' }] })
   expect(query.providerOptions).toEqual({ plan_mode: true })
   draft.update({ ...query, cwd: '/other' })
   await vi.advanceTimersByTimeAsync(200)
@@ -64,7 +64,7 @@ it('waits for a stable query, merges only for display and reuses answers for fiv
 it('keeps same-provider controls on failure and ignores late responses after changing provider', async () => {
   vi.useFakeTimers()
   const fake = createFakeBackend()
-  const draft = new DraftControls(fake.backend.host(fake.hostId).providers)
+  const draft = new DraftControls(new ControlAnswers(fake.backend.host(fake.hostId).providers))
   fake.answer('providers.controls', () => payload)
   draft.update(query)
   await vi.advanceTimersByTimeAsync(200)
@@ -85,4 +85,47 @@ it('keeps same-provider controls on failure and ignores late responses after cha
   draft.dispose()
   await vi.advanceTimersByTimeAsync(200)
   expect(fake.requests('providers.controls')).toHaveLength(4)
+})
+
+it('shares cached and pending answers across drafts on the same host, not their edits', async () => {
+  vi.useFakeTimers()
+  const fake = createFakeBackend()
+  const answers = new ControlAnswers(fake.backend.host(fake.hostId).providers)
+  const first = new DraftControls(answers)
+  const second = new DraftControls(answers)
+  const pending = Promise.withResolvers<typeof payload>()
+  fake.answer('providers.controls', () => pending.promise)
+  first.update(query)
+  second.update(query)
+  await vi.advanceTimersByTimeAsync(200)
+  expect(fake.requests('providers.controls')).toHaveLength(1)
+  pending.resolve({ ...payload, options: { plan_mode: true, tier: 'fast' } })
+  await vi.advanceTimersByTimeAsync(1)
+  first.update({ ...query, providerOptions: {} })
+  expect(first.state.getSnapshot()).toMatchObject({ pending: true, controls: [{ value: false }, { value: 'fast' }] })
+  expect(second.state.getSnapshot()).toMatchObject({ pending: false, controls: [{ value: true }, { value: 'fast' }] })
+  first.update(query)
+  expect(first.state.getSnapshot().pending).toBe(false)
+  first.dispose()
+  second.dispose()
+})
+
+it('retries failures only when requested and does not overwrite a provider correction', async () => {
+  vi.useFakeTimers()
+  const fake = createFakeBackend()
+  const draft = new DraftControls(new ControlAnswers(fake.backend.host(fake.hostId).providers))
+  fake.answer('providers.controls', () => { throw new Error('disconnected') })
+  draft.update(query)
+  await vi.advanceTimersByTimeAsync(200)
+  draft.update(query)
+  await vi.advanceTimersByTimeAsync(200)
+  expect(fake.requests('providers.controls')).toHaveLength(1)
+  fake.answer('providers.controls', () => payload)
+  draft.retry()
+  draft.retry()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(fake.requests('providers.controls')).toHaveLength(2)
+  expect(draft.state.getSnapshot()).toMatchObject({ pending: false, controls: [{ value: false }, { value: 'fast' }] })
+  expect(draft.state.getSnapshot().error).toBeUndefined()
+  draft.dispose()
 })
