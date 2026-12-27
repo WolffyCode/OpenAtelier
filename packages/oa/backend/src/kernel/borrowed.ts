@@ -40,7 +40,7 @@ declare module '@deepseek-ai/cordis' {
  * @param installationId Stable local Host id.
  * @returns The directory port and the synchronous status listener that invalidates leases.
  */
-export function borrow(kernel: Pick<Kernel, 'connect' | 'process'>, installationId: string) {
+export function borrow(kernel: Pick<Kernel, 'connect' | 'process'> & { frozen: boolean }, installationId: string) {
   const health = new Status<Health>({ state: 'starting' })
   let generation = 0
   let online: { lost: AbortController; connectedAt: number } | undefined
@@ -59,24 +59,44 @@ export function borrow(kernel: Pick<Kernel, 'connect' | 'process'>, installation
       health.publish({ state: 'offline', reason: 'disconnect' })
     } else {
       health.publish({ state: 'offline', reason: status.reason === 'identity' ? 'identity' : 'connection' })
-      if (status.reason === 'stopped') health.close()
     }
   }
+  function setFrozen(frozen: boolean) {
+    kernel.frozen = frozen
+    if (!frozen && online) health.publish(health.value)
+  }
+  const accepting = () => !kernel.frozen
   const port: Runtime<KernelConnection['client']> & Pick<Kernel, 'process'> = {
     installationId,
     get health() { return health.value },
     get process() { return kernel.process },
-    observe: (signal: AbortSignal) => health.observe(signal),
+    // Only cancellation ends observation. The directory reacquires immediately when the stream ends.
+    async *observe(signal: AbortSignal) {
+      let last: Health | undefined
+      for await (const value of health.observe(signal)) {
+        // A thaw wakes acquisitions, but isn't a new connection for existing observers.
+        if (value !== last) yield value
+        last = value
+      }
+    },
     async acquire(signal: AbortSignal) {
       signal.throwIfAborted()
       for await (const value of health.observe(signal)) {
         signal.throwIfAborted()
         if (value.state === 'offline' && value.reason !== 'disconnect') throw new Offline()
         if (value.state !== 'online' || !online || value.generation !== generation) continue
+        if (!accepting()) continue
         const current = online
-        const { client, ended } = await kernel.connect(signal)
+        let connection
+        try {
+          connection = await kernel.connect(signal)
+        } catch (error) {
+          if (!accepting() || current.lost.signal.aborted) continue
+          throw error
+        }
         signal.throwIfAborted()
-        if (current.lost.signal.aborted || ended.aborted) continue
+        const { client, ended } = connection
+        if (!accepting() || current.lost.signal.aborted || ended.aborted) continue
         const serverId = client.getLastServerInfoMessage()?.serverId
         if (!serverId) throw new Offline()
         return {
@@ -88,5 +108,5 @@ export function borrow(kernel: Pick<Kernel, 'connect' | 'process'>, installation
       throw new Offline()
     },
   }
-  return { port, changed }
+  return { port, changed, setFrozen }
 }

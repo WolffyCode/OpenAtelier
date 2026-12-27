@@ -61,3 +61,12 @@ test('a foreign installation is neither stopped nor counted as our work', async 
   assert.ok(acknowledgesShutdown('update', stopped))
   assert.equal(running.mock.calls.length, 0)
 })
+
+for (const reason of ['dispose', 'replace'] as const) {
+  test(`a Host ${reason} cannot confirm application shutdown`, async (context) => {
+    const { ctx, running } = host(context, new IdentityConflict('foreign'))
+    const result = await stopDesktopInterruptibleWork(ctx, reason, performance.now() + 5_000)
+    assert.deepEqual(result, { kind: 'pending', reason: 'unconfirmed' })
+    assert.equal(running.mock.calls.length, 0)
+  })
+}

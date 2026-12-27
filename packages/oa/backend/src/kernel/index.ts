@@ -27,7 +27,9 @@ export interface Config {
       inspect(signal: AbortSignal): Promise<'idle' | 'active' | 'unknown'>
       freeze(signal: AbortSignal): Promise<void>
       thaw(): void
-      stop(reason: 'quit' | 'update' | 'replace' | 'dispose', deadlineMs: number, signal: AbortSignal): Promise<{ kind: 'stopped' }>
+      stop(reason: 'quit' | 'update' | 'replace' | 'dispose', deadlineMs: number, signal: AbortSignal): Promise<
+        { kind: 'stopped' } | { kind: 'pending'; reason: 'unconfirmed' }
+      >
     }, owner: string): () => void
   }
 }
@@ -62,15 +64,14 @@ export const startKernel = ((ctx, config) => {
       inspect: signal => kernel.inspect(signal),
       freeze(signal) {
         signal.throwIfAborted()
-        kernel.frozen = true
+        borrowed.setFrozen(true)
         return Promise.resolve()
       },
-      thaw() { kernel.frozen = false },
+      thaw() { borrowed.setFrozen(false) },
       async stop(reason) {
-        if (reason === 'quit' || reason === 'update') {
-          quit()
-          await kernel.close(true)
-        }
+        if (reason === 'dispose' || reason === 'replace') return { kind: 'pending', reason: 'unconfirmed' }
+        quit()
+        await kernel.close(true)
         return { kind: 'stopped' }
       },
     }, 'oa-backend')
