@@ -95,9 +95,10 @@ export class TurnLog {
   /**
    * @param rows - All rows of one turn, including trailing untagged tools and failures.
    * @param task - A CLI task owns a single turn whose status comes only from its descriptor.
+   * @param followed - A later run already exists; a lagging snapshot cannot keep an earlier run open.
    * @returns The strongest evidence for this turn, independent of unrelated turns in the session.
    */
-  resolve(rows: readonly Entry[], task?: ProviderSubagentListPayload['subagents'][number]): TurnOutcome {
+  resolve(rows: readonly Entry[], task?: ProviderSubagentListPayload['subagents'][number], followed = false): TurnOutcome {
     const id = rows.find(row => row.turnId !== undefined)?.turnId
     const observed = id === undefined ? undefined : this.observed.get(id)
     const metrics = rows.findLast(row => row.turnMetrics?.length)?.turnMetrics ?? observed?.metrics
@@ -113,7 +114,7 @@ export class TurnLog {
       }
     }
     // Live prompts precede the active snapshot; its idle successor can precede the terminal event.
-    if (id !== undefined && !observed?.end && (this.active?.turnId === id || this.opened === id)) {
+    if (!followed && id !== undefined && !observed?.end && (this.active?.turnId === id || this.opened === id)) {
       const startedAt = this.active?.turnId === id && this.active.startedAt ? Date.parse(this.active.startedAt) : times.startedAt
       return { kind: 'running', startedAt }
     }

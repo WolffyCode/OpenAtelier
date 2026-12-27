@@ -2,7 +2,7 @@
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { ToolCallTimelineItem as Call } from '@openatelier/backend-contract'
 import type { TimelineWords } from './locales.ts'
-import { diffsOf, type FileChange } from './timeline-changes.ts'
+import { diffsOf, fileDiffs, type FileChange } from './timeline-changes.ts'
 
 /** Name of the subagent tool view. */
 export const TASK_CALL = 'subagent_task'
@@ -22,7 +22,7 @@ export interface ToolContext {
 export interface TranslatedCall {
   name: string
   args: Record<string, unknown>
-  change?: FileChange
+  changes?: readonly FileChange[]
   result?: {
     text: string
     meta: Record<string, unknown>
@@ -40,6 +40,14 @@ function printed(value: unknown): string {
 function fields(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
   return value as Record<string, unknown>
+}
+
+function errorText(error: unknown): string {
+  const { message, content } = fields(error)
+  const value = message ?? content
+  if (typeof value === 'string') return value
+  if (!Array.isArray(value)) return printed(error)
+  return value.map((part: unknown) => fields(part).text).filter(text => typeof text === 'string').join('\n')
 }
 
 function childId(output: unknown): string | undefined {
@@ -83,7 +91,7 @@ export function translateTool(call: Call, context: ToolContext): TranslatedCall 
   const { words } = context
   let name = call.name
   let args: Record<string, unknown>
-  let change: FileChange | undefined
+  let changes: FileChange[] = []
   const meta: Record<string, unknown> = { status, mcp }
   const output: string[] = []
   let hideAnswers = false
@@ -100,6 +108,9 @@ export function translateTool(call: Call, context: ToolContext): TranslatedCall 
       const item = fields(value)
       return { id: String(index), question: item.question ?? item.header }
     }) : [] }
+    if ((!Array.isArray(questions) || !questions.length) && detail.type === 'plain_text' && detail.label) {
+      args.questions = [{ id: '0', question: detail.label }]
+    }
     if (!hideAnswers && detail.type === 'unknown' && detail.output != null) output.push(printed(detail.output))
     if (!hideAnswers && detail.type === 'plain_text' && detail.text) output.push(detail.text)
   } else switch (detail.type) {
@@ -130,20 +141,21 @@ export function translateTool(call: Call, context: ToolContext): TranslatedCall 
       args = { file_path: path, old_string: oldString, new_string: newString }
       if (unifiedDiff !== undefined) {
         meta.unifiedDiff = unifiedDiff
-        change = { path, diff: unifiedDiff }
-      } else if (oldString !== undefined && newString !== undefined) {
-        change = { path, before: oldString, after: newString }
+        changes = fileDiffs(path, unifiedDiff)
+      } else if (oldString !== undefined || newString !== undefined) {
+        // Claude omits the empty side for insertions and deletions.
+        const before = oldString ?? ''
+        const after = newString ?? ''
+        args = { file_path: path, old_string: before, new_string: after }
+        changes = [{ path, before, after }]
       }
       break
     }
     case 'write': {
       name = 'write'
       args = { file_path: detail.filePath }
-      change = { path: detail.filePath, before: null }
-      if (detail.content !== undefined) {
-        args.content = detail.content
-        change.after = detail.content
-      }
+      changes = [{ path: detail.filePath, before: null, ...detail.content === undefined ? {} : { after: detail.content } }]
+      if (detail.content !== undefined) args.content = detail.content
       break
     }
     case 'search': {
@@ -222,20 +234,22 @@ export function translateTool(call: Call, context: ToolContext): TranslatedCall 
     default: return assertNever(detail, 'tool detail')
   }
   if (status === 'running') return { name, args }
-  if (!hideAnswers && status === 'failed' && call.error != null) {
-    const error = printed(call.error)
+  const exited = detail.type === 'shell' && typeof detail.exitCode === 'number'
+  if (!hideAnswers && status === 'failed' && !exited && call.error != null) {
+    const error = errorText(call.error)
     if (error && !output.includes(error)) output.push(error)
   }
-  const exited = detail.type === 'shell' && typeof detail.exitCode === 'number'
   if (detail.type === 'shell' && detail.exitCode !== undefined && detail.exitCode !== 0) {
+    // The terminal view recognizes the marker only after a newline, even for empty output.
+    if (!output.length) output.push('')
     output.push(`[exit code: ${String(detail.exitCode)}]`)
   }
   const canceled = status === 'canceled'
   if (canceled && !output.join('')) output.push(words.stopped)
-  if (status === 'completed' && change) meta.diffs = diffsOf(change)
+  if (status === 'completed' && changes.length) meta.diffs = changes.flatMap(diffsOf)
   const result = {
     text: output.join('\n'), meta, isError: canceled || (status === 'failed' && !exited) || meta.outcome === 'rejected',
     ...canceled ? { error: { name: 'Interrupted', code: 'interrupted' } } : {},
   }
-  return { name, args, result, ...status === 'completed' && change ? { change } : {} }
+  return { name, args, result, ...status === 'completed' && changes.length ? { changes } : {} }
 }

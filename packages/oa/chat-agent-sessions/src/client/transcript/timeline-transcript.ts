@@ -95,7 +95,7 @@ interface OpenTurn {
   readonly first: number
   readonly startedAt: number
   readonly changes: FileChange[]
-  readonly toolSteps: Map<string, number>
+  readonly toolSteps: Map<string, { step: number; name: string; args: string }>
   steps: number
   unusedStep: number | undefined
   reply?: string
@@ -139,6 +139,7 @@ export class RowTranscript {
   private readonly toldChanges = new Map<string, string>()
   private readonly compactions: string[] = []
   private turn: OpenTurn | undefined
+  private ended: { anchor: number; first: number; kind: TurnOutcome['kind'] } | undefined
   private attempt: ReplyAttempt | undefined
   private nextSeq: number
   private turns: number
@@ -213,8 +214,18 @@ export class RowTranscript {
       if (row.item !== previous.item && JSON.stringify(row.item) !== JSON.stringify(previous.item)) {
         const runningTool = previous.item.type === 'tool_call' && previous.item.status === 'running' && this.turn?.toolSteps.has(row.id)
         if (!runningTool && row.id !== this.attempt?.row && row.item.type !== 'plugin') return undefined
+        if (row.item.type === 'tool_call' && row.item.detail.type === 'plan' && row.item.metadata?.approved === false) return undefined
         changed.push(row)
       }
+    }
+    const { ended } = this
+    if (ended && !this.turn) {
+      // The journal cannot append content or change an outcome after turn/end.
+      if (rows[this.drawn.length]?.turn === ended.anchor) return undefined
+      let next = ended.first
+      while (rows[next]?.turn === ended.anchor) next++
+      const outcome = turns.resolve(rows.slice(ended.first, next), this.context.task, next < rows.length)
+      if (outcome.kind !== ended.kind) return undefined
     }
     for (const row of changed) this.draw(row)
     this.apply(rows, turns)
@@ -230,7 +241,7 @@ export class RowTranscript {
     for (let index = start; index < rows.length; index++) {
       const row = rows[index]
       if (!row) continue
-      if (this.turn && this.turn.anchor !== row.turn) this.finish(turns)
+      if (this.turn && this.turn.anchor !== row.turn) this.finish(turns, true)
       this.drawn.push(row)
       this.time = Date.parse(row.timestamp)
       if (!this.turn && this.belongsToTurn(row.item)) {
@@ -255,15 +266,18 @@ export class RowTranscript {
       item.type !== 'error' && item.type !== 'compaction'
   }
 
-  private finish(turns: TurnLog): void {
+  private finish(turns: TurnLog, followed = false): void {
     const turn = this.turn
     if (!turn) return
     const rows = this.drawn.slice(turn.first)
-    const outcome = turns.resolve(rows, this.context.task)
+    const outcome = turns.resolve(rows, this.context.task, followed)
     if (outcome.kind === 'running') return
     this.settleReply()
+    for (const id of this.compactions.splice(0)) {
+      this.notice({ id, title: this.context.words.stopped, severity: 'info', description: '' }, true)
+    }
     if (turn.unusedStep !== undefined) this.append('step/end', { turn: turn.number, step: turn.unusedStep })
-    for (const step of turn.toolSteps.values()) this.append('step/end', { turn: turn.number, step })
+    for (const { step } of turn.toolSteps.values()) this.append('step/end', { turn: turn.number, step })
     if (turn.changes.length) {
       const { seq } = this.push('workspace/changes', { turn: turn.number })
       this.context.changed?.(seq, turn.number, turn.changes)
@@ -276,6 +290,7 @@ export class RowTranscript {
     const timing = { startedAt: outcome.startedAt ?? turn.startedAt, endedAt: outcome.endedAt ?? this.time }
     const data: NonNullable<TurnLocation['end']>['data'] = { turn: turn.number, reason: reasonOf(outcome), timing }
     this.append('turn/end', data)
+    this.ended = { anchor: turn.anchor, first: turn.first, kind: outcome.kind }
     this.turn = undefined
   }
 
@@ -389,7 +404,7 @@ export class RowTranscript {
       this.notice({ id, title: proseWithoutKeys(detail.text ?? detail.label ?? ''), severity, description: '' })
       return
     }
-    if (detail.type === 'plan' && item.metadata?.approved === false && !this.turn?.toolSteps.has(id)) {
+    if (detail.type === 'plan' && item.metadata?.approved === false) {
       this.notice({ id, title: this.context.words.rejected, severity: 'warning', description: '', detail: detail.text, isPlan: true })
       return
     }
@@ -400,16 +415,17 @@ export class RowTranscript {
     const turn = this.turn
     if (!turn) return
     const callId = brandString<ToolCallId>(nativeId)
-    let step = turn.toolSteps.get(id)
-    if (step === undefined) {
-      this.settleReply()
-      step = this.openStep()
-      turn.toolSteps.set(id, step)
-      this.append('tool/call', { turn: turn.number, step, callId, name: call.name, arguments: JSON.stringify(call.args) })
+    const previous = turn.toolSteps.get(id)
+    if (!previous) this.settleReply()
+    const step = previous?.step ?? this.openStep()
+    const args = JSON.stringify(call.args)
+    if (previous?.name !== call.name || previous.args !== args) {
+      turn.toolSteps.set(id, { step, name: call.name, args })
+      this.append('tool/call', { turn: turn.number, step, callId, name: call.name, arguments: args })
     }
     const { result } = call
     if (!result) return
-    if (call.change) turn.changes.push(call.change)
+    if (call.changes) turn.changes.push(...call.changes)
     this.append('tool/result', {
       turn: turn.number, step, message: {
         id: brandString<DshMessageId>(`${id}/result`), role: 'tool', toolCallId: callId, source: { kind: 'tool', callId },

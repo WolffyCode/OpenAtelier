@@ -71,6 +71,20 @@ export function diffsOf(change: FileChange): DiffHunk[] {
   }))
 }
 
+/**
+ * @param path - Primary path named by an edit.
+ * @param diff - Unified patch returned by a provider, possibly for several files.
+ * @returns Each file with only its own hunks. Content lines always carry a patch prefix.
+ */
+export function fileDiffs(path: string, diff: string): FileChange[] {
+  const parts = diff.split(/^(?=diff --git )/mu).filter(part => part.startsWith('diff --git '))
+  if (parts.length < 2) return [{ path, diff }]
+  return parts.map((part) => {
+    const head = /^diff --git a\/.* b\/(.+)$/mu.exec(part)
+    return { path: head?.[1] ?? path, diff: part.replace(/\n+$/u, '') }
+  })
+}
+
 /** What one change does. The texts of an edit are only the part it replaced, wherever in the file that is. */
 function readChange(change: FileChange): Pick<ChangedFile, 'isNew' | 'isGone' | 'hunks'> {
   if ('diff' in change) {

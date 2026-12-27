@@ -1,5 +1,7 @@
 /** One script through a live subscription and through a projected history read. */
 import { describe, expect, it } from 'vitest'
+import { claude } from './support/cut7-claude.ts'
+import { codex } from './support/cut7-codex.ts'
 import { agentSnapshot, createFakeBackend, timelinePage, timelineRow } from '@openatelier/backend-client/testing'
 import type { AgentTimelineItem, ToolCallDetail, ToolCallTimelineItem } from '@openatelier/backend-contract'
 import { TimelineFold } from '../src/client/timeline-sync/fold.ts'
@@ -190,4 +192,80 @@ it('marks interrupted and imported turns differently, with adjacent DSH numbers 
   expect(earlier.events.at(-1)).toMatchObject({ seq: 49, data: { turn: 6, reason: { kind: 'interrupted' } } })
   expect(earlier.interruptions.has(6)).toBe(true)
   expect(draw([question, reply]).events.at(-1)).toMatchObject({ data: { reason: { kind: 'unknown' } } })
+})
+
+it('updates the running tool arguments before the result even if the first command was empty', () => {
+  const log = new TurnLog()
+  log.prompt('turn')
+  const rows = (tool: ToolCallTimelineItem) => new TimelineFold().foldRows('e',
+    timelinePage([question, tool]).entries.map(entry => ({ ...entry, turnId: 'turn' })))
+  const transcript = new RowTranscript(options)
+  transcript.open(rows(claude.early), log)
+  const changing = transcript.update(rows(claude.running), log)
+  expect(changing).toMatchObject([{ event: { type: 'tool/call' } }])
+  expect(JSON.stringify(changing)).toContain('pwd')
+  expect(transcript.update(rows(claude.done), log)).toMatchObject([{ event: { type: 'tool/result' } }, { event: { type: 'step/end' } }])
+  const direct = new RowTranscript(options)
+  direct.open(rows(claude.early), log)
+  expect(direct.update(rows(claude.done), log)?.map(frame => frame.type === 'event' && frame.event.type))
+    .toEqual(['tool/call', 'tool/result', 'step/end'])
+})
+
+it('keeps an empty failed command output distinct from its exit marker and reads provider error text', () => {
+  expect(translateTool(codex.failed, options).result?.text).toBe('\n[exit code: 2]')
+  expect(translateTool(claude.failed, options).result?.text).toBe('Tool call failed')
+  const error = { content: [{ type: 'text', text: 'missing' }, { type: 'text', text: 'file' }] }
+  expect(translateTool({ ...claude.failed, error }, options).result?.text).toBe('missing\nfile')
+})
+
+it('presents each file of a Codex patch separately and restores the omitted empty side of Claude edits', () => {
+  const { changes, result } = translateTool(codex.patch, options)
+  expect(changes?.map(change => change.path)).toEqual(['src/one.ts', 'src/two.ts'])
+  expect(result?.meta.diffs).toMatchObject([{ path: 'src/one.ts', oldText: 'old', newText: 'new' }, { path: 'src/two.ts' }])
+  expect(translateTool(claude.deletion, options).changes).toEqual([{ path: 'src/one.ts', before: 'remove', after: '' }])
+  expect(translateTool(claude.addition, options).changes).toEqual([{ path: 'src/one.ts', before: '', after: 'add' }])
+})
+
+it('redraws a settled turn when a late snapshot, a missing reply or a later metric changes its ending', () => {
+  const rows = new TimelineFold().foldRows('e', timelinePage([question, reply]).entries.map(entry => ({ ...entry, turnId: 'turn' })))
+  const log = new TurnLog()
+  const transcript = new RowTranscript(options)
+  transcript.open(rows.slice(0, 1), log)
+  expect(transcript.update(rows, log)).toBeUndefined()
+  log.snapshot({ activeTurn: { turnId: 'turn', startedAt: null } })
+  expect(transcript.update(rows.slice(0, 1), log)).toBeUndefined()
+  log.snapshot({ activeTurn: null })
+  expect(transcript.update(rows.slice(0, 1).map(row => ({ ...row, turnMetrics: [{ label: 'Model', value: 'm' }] })), log)).toBeUndefined()
+})
+
+it('closes a preceding run even while the snapshot still says it is active', () => {
+  const log = new TurnLog()
+  log.snapshot({ activeTurn: { turnId: 'first', startedAt: null } })
+  const rows = new TimelineFold().foldRows('e', timelinePage([question, reply, { ...question, clientMessageId: 'second' }]).entries
+    .map((entry, index) => ({ ...entry, turnId: index === 2 ? 'second' : 'first' })))
+  const transcript = new RowTranscript(options)
+  transcript.open(rows.slice(0, 2), log)
+  const updates = transcript.update(rows, log)
+  const boundaries = updates?.flatMap(frame => frame.type === 'event' && frame.event.type.startsWith('turn/') ? [frame.event.type] : [])
+  expect(boundaries).toEqual(['turn/end', 'turn/start', 'turn/end'])
+})
+
+it('stops a compaction on an interrupted turn and uses a question label without an answer', () => {
+  const events = draw([question, { type: 'compaction', status: 'loading' }]).events
+  expect(events.find(event => event.type === 'oa-agent/notice-change')).toMatchObject({ data: { title: words.stopped } })
+  const ask = { ...call({ type: 'plain_text', label: 'What next?' }), name: 'AskUserQuestion' }
+  expect(translateTool(ask, options)).toMatchObject({ args: { questions: [{ question: 'What next?' }] }, result: { text: '' } })
+})
+
+it('redraws a submitted plan when rejection moves it out of the tool group', () => {
+  const log = new TurnLog()
+  log.prompt('turn')
+  const plan = call({ type: 'plan', text: 'proposal' })
+  const rows = (tool: ToolCallTimelineItem) => new TimelineFold().foldRows('e',
+    timelinePage([question, tool]).entries.map(entry => ({ ...entry, turnId: 'turn' })))
+  const transcript = new RowTranscript(options)
+  transcript.open(rows({ ...plan, status: 'running', error: null }), log)
+  const refused = rows({ ...plan, metadata: { approved: false } })
+  expect(transcript.update(refused, log)).toBeUndefined()
+  expect(new RowTranscript(options).open(refused, log).events.at(-1)).toMatchObject({ type: 'oa-agent/notice', data: { isPlan: true } })
 })
