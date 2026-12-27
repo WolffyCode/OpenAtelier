@@ -132,7 +132,7 @@ function overlay(home: string, agent: WindowAgent, plugins: readonly PluginRow[]
             const id='fixture/'+section
             if(!filledSections.has(section)){
               filledSections.add(section)
-              ctx.settingsPanel.registerPage({id,group:'components',icon:'g-note',label:()=>id})
+              ctx.settingsPanel.registerPage({id,group:'components',look:{icon:'lucide/settings'},label:()=>id})
               slots.register({name:'oa.settings.page',key:id},({renderFactorySlot,close})=>renderFactorySlot('settings.section.view',{id:section,close}))
             }
             ctx.settingsPanel.open(id)
@@ -173,12 +173,14 @@ function overlay(home: string, agent: WindowAgent, plugins: readonly PluginRow[]
           openIn:(origin,address)=>ctx.sidebarRight.openResourceIn(origin,address),
           openBeside:(origin,address)=>ctx.sidebarRight.openResourceIn(origin,address,{preferNewPane:true}),
           pointAt:(origin,address)=>ctx.sidebarRight.pointResource(address,{origin}),
+          orphan:()=>ctx.canvas.open({scene:'${ORPHAN_SCENE}',target:{}},{userInitiated:true}),
           addresses:origin=>{
             const nav=ctx.sidebarRight
-            nav.openResource('dsh-resource://file/one',{origin})
+            const prefix='dsh-resource://file/session/'+encodeURIComponent(origin)+'/'
+            nav.openResource(prefix+'one',{origin})
             nav.openContent('file',{},{origin})
             nav.openTab('browser',{origin,trigger:'auto'})
-            nav.openResourceIn(origin,'dsh-resource://file/two')
+            nav.openResourceIn(origin,prefix+'two')
             nav.openTabIn(origin,'browser')
           },
           states:Object.fromEntries(Array.from(ctx.loader.entries(), e=>[e.options.name,e.fiber?.state])),
@@ -269,6 +271,7 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   openIn(origin: string, address: string): void
   openBeside(origin: string, address: string): void
   pointAt(origin: string, address: string | undefined): void
+  orphan(): Promise<unknown>
   addresses(origin: string): void
   states: Record<string, number>
   root: string[]
@@ -292,10 +295,6 @@ declare global {
     __slides?: number[]
     /** The durations of the long animation frames a test watches for. */
     __longFrames?: number[]
-    /** The desktop application's way to the system's directory chooser, as a test stands in for it. */
-    __DSH_DIRECTORY_PICKER__?: { pick(): Promise<string | null> }
-    /** Answers the stand-in chooser: a directory, or null for a cancel. */
-    __chooserAnswers?: (path: string | null) => void
   }
 }
 

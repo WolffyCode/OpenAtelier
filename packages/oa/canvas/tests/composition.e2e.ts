@@ -2,13 +2,13 @@
  * The cards in the whole window (开发员甲): opening, tabs, merging and dragging out, maximizing and pinning, focus,
  * conversations on the cards. The canvas and the shell are in canvas-shell.e2e.ts.
  */
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
   cards, editor, focus, reply, openCanvas, openAnotherWindow, newChat, addSecondCard, say, headerPoint, storedRecord,
-  VIEW_SAVED_TIMEOUT_MS, sessionsButton, bringHeadDown, verifyBoot, chooseFolder, givePaths, holdStateWrite,
+  VIEW_SAVED_TIMEOUT_MS, sessionsButton, bringHeadDown, chooseFolder, givePaths, holdStateWrite,
   NO_PROJECT_FOLDER, pickHeld, promptsOf, referredFiles, sessionShown,
 } from './support/composition-window.ts'
 import { CAMERA_FAR_MS } from '../src/layout/camera-flight.ts'
@@ -310,8 +310,16 @@ it('reveals an existing session from the Sessions panel and opens no other card'
 })
 
 it('records only the initiating component when a different card has focus', async () => {
-  const { page } = await openCanvas()
+  const { page, sandbox } = await openCanvas()
   await newChat(page)
+  const directory = join(sandbox.home, 'Open files')
+  mkdirSync(directory)
+  for (const name of ['one', 'two']) writeFileSync(join(directory, name), 'file contents ' + name)
+  await chooseFolder(page, directory)
+  await page.getByText('Open files', { exact: true }).first().waitFor()
+  await page.locator(editor).click()
+  await say(page, 'open files')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
   const [[componentId, session]] = await page.evaluate<[[string, string]]>('window.__OA_PROBE__.sessions()')
   await addSecondCard(page)
   const events: Promise<unknown>[] = []
@@ -319,12 +327,33 @@ it('records only the initiating component when a different card has focus', asyn
     if (line.type() === 'debug' && line.text().startsWith('Canvas open')) events.push(line.args()[1]!.jsonValue())
   })
   await page.evaluate('window.__OA_PROBE__.addresses(' + JSON.stringify(session) + ')')
-  // The two addresses go through the canvas, whose notice comes after its queue and stays on the shared notice line.
-  await page.getByText('This kind of content cannot be shown on the canvas yet').first().waitFor()
+  for (const name of ['one', 'two']) {
+    await page.getByRole('tab').filter({ hasText: name }).click()
+    await page.getByText('file contents ' + name, { exact: true }).waitFor()
+  }
   await expect.poll(() => events.length).toBe(5)
   const canvasId = await page.locator('[data-oa-canvas]').getAttribute('data-oa-canvas')
   expect(await Promise.all(events)).toEqual(['resource', 'content', 'tab', 'resource', 'tab']
     .map((entry, index) => ({ canvasId, componentId, entry, trigger: index === 2 ? 'auto' : 'user' })))
+})
+
+it('reports a missing session file at the bridge', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await say(page, 'missing file')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  const session = await sessionShown(page)
+  if (!session) throw new Error('No conversation')
+  await page.evaluate((id) => {
+    window.__OA_PROBE__.openIn(id, 'dsh-resource://file/session/' + encodeURIComponent(id) + '/missing')
+  }, session)
+  await page.getByText('This version cannot display this content on the canvas yet.', { exact: true }).first().waitFor()
+})
+
+it('reports an unsupported scene on the canvas', async () => {
+  const { page } = await openCanvas()
+  await page.evaluate(() => window.__OA_PROBE__.orphan())
+  await page.getByText('This kind of content cannot be shown on the canvas yet').first().waitFor()
 })
 
 it('keeps focus and selection separate and closes just one page per key press', async () => {
@@ -2336,36 +2365,10 @@ it.each([
   await card.locator('p').filter({ hasText: reply }).waitFor()
 })
 
-/**
- * Give the window the desktop application's way to a directory: the system's own chooser, which the page only asks. Here
- * it answers what the test says, and nothing is shown.
- */
-async function withSystemChooser(page: Page) {
-  await page.addInitScript(() => {
-    // The Host's page says it has none; that word does not count here.
-    Object.defineProperty(window, '__DSH_DIRECTORY_PICKER_BACKEND__', { get: () => ({ kind: 'native' }), set: () => {} })
-    window.__DSH_DIRECTORY_PICKER__ = { pick: () => new Promise((resolve) => { window.__chooserAnswers = resolve }) }
-  })
-  await page.reload()
-  await verifyBoot(page)
-  return {
-    ask: async () => {
-      await page.locator('[data-oa-composer] button[title="Directory"]').click()
-      await page.getByRole('menuitem', { name: 'Choose another directory on this computer…' }).click()
-      await page.waitForFunction('!!window.__chooserAnswers')
-    },
-    answer: (path: string | null) => page.evaluate((given) => {
-      window.__chooserAnswers?.(given)
-      delete window.__chooserAnswers
-    }, path),
-  }
-}
-
-it.each(['made', 'refused'])('sends nothing from the moment the system chooser gives a directory whose project is then %s', async (outcome) => {
+it.each(['made', 'refused'])('sends nothing from the moment the file picker gives a directory whose project is then %s', async (outcome) => {
   const { page, sandbox } = await openCanvas()
   const directory = join(sandbox.home, 'Picked folder')
   mkdirSync(directory)
-  const chooser = await withSystemChooser(page)
   await newChat(page)
   const left = await sessionShown(page)
   const prompts = promptsOf(page)
@@ -2377,8 +2380,7 @@ it.each(['made', 'refused'])('sends nothing from the moment the system chooser g
     if (outcome === 'made') await route.fallback()
     else await route.continue({ postData: (route.request().postData() ?? '').replace(directory, join(directory, 'gone')) })
   })
-  await chooser.ask()
-  await chooser.answer(directory)
+  await chooseFolder(page, directory)
   await expect.poll(() => isRegistering).toBe(true)
   const card = page.locator(cards)
   const input = card.locator(editor)
@@ -2399,7 +2401,6 @@ it('ignores a directory whose project is made only after that was given up, and 
   const { page, sandbox } = await openCanvas()
   const [late, other] = [join(sandbox.home, 'Late folder'), join(sandbox.home, 'Other folder')]
   for (const directory of [late, other]) mkdirSync(directory)
-  const chooser = await withSystemChooser(page)
   await newChat(page)
   const card = page.locator(cards)
   const left = await sessionShown(page)
@@ -2408,25 +2409,26 @@ it('ignores a directory whose project is made only after that was given up, and 
     if ((route.request().postData() ?? '').includes('Late folder')) await registered.promise
     await route.fallback()
   })
-  await chooser.ask()
-  await chooser.answer(late)
+  await chooseFolder(page, late)
   await card.getByText('Changing the directory took too long').waitFor({ timeout: GIVEN_UP_MS })
   registered.resolve(undefined)
   await page.waitForTimeout(SWITCH_WOULD_SHOW_MS)
   expect(await sessionShown(page)).toBe(left)
-  await chooser.ask()
-  await chooser.answer(other)
+  await chooseFolder(page, other)
   await card.getByRole('button', { name: 'Choose a project' }).getByText('Other folder', { exact: true }).waitFor()
 })
 
-it('sends as ever once the system chooser was cancelled', async () => {
+it('sends as ever once the file picker was cancelled', async () => {
   const { page } = await openCanvas()
-  const chooser = await withSystemChooser(page)
   await newChat(page)
   const prompts = promptsOf(page)
   await page.keyboard.insertText('stay here')
-  await chooser.ask()
-  await chooser.answer(null)
+  await page.locator('[data-oa-composer] button[title="Directory"]').click()
+  await page.getByRole('menuitem', { name: 'Choose another directory on this computer…' }).click()
+  const picker = page.locator('[data-oa-file-picker]')
+  await picker.waitFor()
+  await page.keyboard.press('Escape')
+  await picker.waitFor({ state: 'detached' })
   await page.locator(cards).locator(editor).click()
   await page.keyboard.press('Enter')
   await page.locator('p').filter({ hasText: reply }).waitFor()

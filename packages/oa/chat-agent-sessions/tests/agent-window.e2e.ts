@@ -554,7 +554,15 @@ it('starts as a definition of the user, with models to fall back on and the agen
   const panel = card.getByRole('dialog', { name: 'Advanced' })
   // A small card shows the whole width of the panel, wherever its button is.
   const isInCard = async () => {
-    const box = await panel.boundingBox()
+    // Measure on resize delivery, after useRoomInCard's earlier observer places the resized panel before paint.
+    const box = await panel.evaluate(element => new Promise<Pick<DOMRect, 'x' | 'y' | 'width'>>((resolve) => {
+      const observer = new ResizeObserver(() => {
+        observer.disconnect()
+        const { x, y, width } = element.getBoundingClientRect()
+        resolve({ x, y, width })
+      })
+      observer.observe(element)
+    }))
     const shown = await card.boundingBox()
     assert.ok(box && shown)
     expect(box.x).toBeGreaterThanOrEqual(shown.x)
