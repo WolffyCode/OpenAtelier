@@ -565,7 +565,7 @@ button.chevron {
   font-size: var(--v-text-xs);
   min-width: 16px;
   height: 16px;
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: 8px;
   background: var(--v-wash-2);
   text-align: center;
