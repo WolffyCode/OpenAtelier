@@ -130,7 +130,7 @@ const unconfirmed = 'Paseo could not confirm whether the conversation was rewoun
 
 it.each([
   Object.assign(new Error('lost'), { outcome: 'unknown' }),
-  Object.assign(new Error('lost'), { code: 'DAEMON_CONNECTION_LOST' }),
+  Object.assign(new Error('lost'), { code: 'DAEMON_CONNECTION_LOST', outcome: 'unknown' }),
   Object.assign(new Error('timed out'), { code: 'DAEMON_REQUEST_TIMEOUT' }),
   new Error(unconfirmed),
 ])('offers recovery exactly once without repeating an uncertain rewind: %s', async (error) => {
@@ -188,4 +188,12 @@ it('offers only close for an uncertain file-only rewind', async () => {
   expect(result.recovery.view()).toBeUndefined()
   expect(composer.restore).not.toHaveBeenCalled()
   expect(acquireImage).not.toHaveBeenCalled()
+})
+
+it('keeps the dialog open if the host was disconnected before rewind could be sent', async () => {
+  const { action, input, rewind, composer } = setup()
+  const error = Object.assign(new Error('Not connected'), { code: 'DAEMON_CONNECTION_LOST' })
+  rewind.mockRejectedValueOnce(error)
+  await expect(action.run('conversation', input)).rejects.toMatchObject({ code: error.code, message: error.message })
+  expect(composer.restore).not.toHaveBeenCalled()
 })

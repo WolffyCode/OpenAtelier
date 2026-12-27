@@ -58,7 +58,7 @@ const unconfirmed = 'Paseo could not confirm whether the conversation was rewoun
 function uncertain(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false
   if ('outcome' in error && error.outcome === 'unknown') return true
-  if ('code' in error && (error.code === 'DAEMON_REQUEST_TIMEOUT' || error.code === 'DAEMON_CONNECTION_LOST')) return true
+  if ('code' in error && error.code === 'DAEMON_REQUEST_TIMEOUT') return true
   return 'message' in error && typeof error.message === 'string' && error.message.includes(unconfirmed)
 }
 
@@ -101,6 +101,7 @@ function copyNotice(count: number) {
 }
 
 /**
+ * Copy the last prompt for the composer’s copyLast action without changing the conversation.
  * @param input - The prompt, its image reader and the current draft.
  * @returns Missing image details for logging and the single notice for a copy without a rewind.
  */
