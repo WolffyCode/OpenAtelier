@@ -65,7 +65,7 @@ export function archivePlan(ids: readonly OaSessionId[], agents?: readonly Agent
   const occupied = new Set<string>()
   for (const agent of agents) {
     if (!agent.workspaceId || agent.archivedAt || selected.has(agent.id)) continue
-    if (agent.parent && selected.has(agent.parent) && byId.get(agent.parent)?.workspaceId === agent.workspaceId) continue
+    if (hasSelectedAncestor(agent, byId, selected)) continue
     occupied.add(agent.workspaceId)
   }
   const whole: Group[] = []
@@ -74,6 +74,19 @@ export function archivePlan(ids: readonly OaSessionId[], agents?: readonly Agent
     else whole.push(group)
   }
   return { chats, workspaces: whole }
+}
+
+function hasSelectedAncestor(agent: Agent, byId: ReadonlyMap<string, Agent>, selected: ReadonlySet<string>): boolean {
+  const seen = new Set([agent.id])
+  let next = agent.parent
+  while (next && !seen.has(next)) {
+    const parent = byId.get(next)
+    if (!parent || parent.workspaceId !== agent.workspaceId) return false
+    if (selected.has(next)) return true
+    seen.add(next)
+    next = parent.parent
+  }
+  return false
 }
 
 /** @param warning - one server check, including unknown plugin warnings.

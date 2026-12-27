@@ -204,3 +204,13 @@ it.each(['workspace', 'force', 'chat'])('returns progress and stops at a lost %s
   expect(fake.requests('agents.archive').map(call => call.args)).toEqual(step === 'chat' ? [[third]] : [])
   if (step === 'force') expect(fake.requests('workspace.archive').at(-1)?.args[2]).toEqual({ force: true })
 })
+
+it('follows same-workspace descendants but keeps the folder for an unrelated parent cycle or a broken chain', () => {
+  const child = { id: 'child', workspaceId: 'w', parent: first }
+  const grandchild = { id: 'grandchild', workspaceId: 'w', parent: child.id }
+  expect(archivePlan([first], [grandchild, child, agent], workspaces)).toEqual(plan)
+  for (const parent of ['missing', grandchild.id, child.id]) {
+    expect(archivePlan([first], [grandchild, { ...child, parent }, agent], workspaces)).toEqual({ chats: [first], workspaces: [] })
+  }
+  expect(archivePlan([first], [grandchild, { ...child, workspaceId: 'folder' }, agent], workspaces).workspaces).toEqual([])
+})
