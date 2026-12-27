@@ -40,6 +40,7 @@ function dock(state: SessionState, { children = [], todos, draft = '', isAsked =
   let open: PillKey | undefined
   const props = (): PillDockProps => ({
     sessionId: session, input: { phase: 'plain', draft }, t, editGoal,
+    useEntries: () => false, useStates: () => false,
     usePills: (select: (value: typeof facts) => unknown) => select(facts), useStatus: () => isAsked, useProjection: () => todos,
     Mark: ({ sessionId }: { sessionId: string }) => <i data-mark={sessionId} />,
     useOpen: (select: (value: ReadonlyMap<SessionId, PillKey>) => unknown) => select(new Map(open === undefined ? [] : [[session, open]])),
