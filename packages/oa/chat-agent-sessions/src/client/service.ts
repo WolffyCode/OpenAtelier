@@ -333,5 +333,6 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
+export { storedMap, storeMap } from './stored.ts'
 export { DetachConfirmation } from './DetachConfirmation.tsx'
 export { detachWords } from './detach-words.ts'

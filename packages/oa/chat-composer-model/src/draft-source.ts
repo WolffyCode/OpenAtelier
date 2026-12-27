@@ -4,7 +4,7 @@ import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/cli
 import type { ComposerBlock } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@openatelier/chat-agent-sessions/client/service'
 import { agentChoiceOf, agentCli, pickedChoice } from './agent-catalog.ts'
-import { Recall, usable } from './catalog.ts'
+import { type Recall, usable } from './catalog.ts'
 import { canStartOn, draftHold } from './hold.ts'
 import type { Source } from './session.ts'
 import { surroundingsOf } from './surroundings.ts'
@@ -17,9 +17,10 @@ const LOOKING_FOR_CLI: ComposerBlock = { reason: 'CLI 加载中', acceptsText: t
  * Drive a blank conversation until its first message: it may still go to any agent, and to nobody before one is chosen.
  * @param ctx - embedded chat plugin scope.
  * @param binding - retained Session.
+ * @param recall - settings per connection.
  * @returns the source of its composer.
  */
-export function draftSource(ctx: Context, binding: SessionBinding): Source {
+export function draftSource(ctx: Context, binding: SessionBinding, recall: Recall): Source {
   const { sessionId } = binding
   const surroundings = surroundingsOf(ctx, binding)
   const { agents, known, choices, offers } = ctx.agentSessions
@@ -33,6 +34,15 @@ export function draftSource(ctx: Context, binding: SessionBinding): Source {
     const isForNobody = surroundings.read().phase === 'draft' && !choices.getSnapshot().has(sessionId)
     if (isForNobody && !block.getSnapshot()) blocks.set(sessionId, LOOKING_FOR_CLI)
     if (!isForNobody && block.getSnapshot() === LOOKING_FOR_CLI) blocks.set(sessionId, undefined)
+  }
+
+  function restoreSwitches() {
+    const choice = choices.getSnapshot().get(sessionId)
+    const options = offers.getSnapshot().get(sessionId)?.options
+    if (!choice?.supplierId || !options || choice.profile) return
+    const saved = recall.switches(ctx.hosts.local, choice.agentId, choice.supplierId, options)
+    const missing = saved.filter(item => !choice.config?.some(existing => existing.configId === item.configId))
+    if (missing.length) ctx.agentSessions.choose(sessionId, { ...choice, config: [...choice.config ?? [], ...missing] })
   }
 
   function findDefault() {
@@ -58,7 +68,7 @@ export function draftSource(ctx: Context, binding: SessionBinding): Source {
       if (agent.availability !== 'ready' || !agent.capabilities.includes('create')) continue
       const suppliers = agent.suppliers.filter(canStartOn)
       const cli = agentCli({ ...agent, suppliers }, ctx.agentSessions)
-      const choice = usable(cli) ? new Recall().restore(agent.hostId, cli) : null
+      const choice = usable(cli) ? recall.restore(agent.hostId, cli) : null
       if (choice !== null) return choice
     }
     return undefined
@@ -92,13 +102,14 @@ export function draftSource(ctx: Context, binding: SessionBinding): Source {
       // The conversation was opened.
       ctx.agentSessions.lookAgain(sessionId)
       const disposers = [
-        surroundings.subscribe(changed), choices.subscribe(changed), offers.subscribe(listener),
+        surroundings.subscribe(changed), choices.subscribe(changed), offers.subscribe(() => { restoreSwitches(); listener() }),
         ...[known, agents].map(store => store.subscribe(() => {
           chooseDefault()
           listener()
         })),
       ]
       chooseDefault()
+      restoreSwitches()
       return () => { for (const stop of disposers) stop() }
     },
     async refresh() {

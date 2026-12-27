@@ -23,6 +23,7 @@ type Page = Awaited<ReturnType<typeof openCanvas>>['page']
 type Locator = ReturnType<Page['locator']>
 /** What a stand-in was given. */
 interface Note {
+  readonly mode?: string
   readonly kind: string
   readonly name: string
   readonly text: string
@@ -581,4 +582,39 @@ it('lists the whole prompt outline before loading earlier turns and jumps to the
       return box.top >= frame.top && box.bottom <= frame.bottom
     })).toBe(true)
   }
+})
+
+it('recalls the permission mode in a new conversation before and after a restart', { timeout: TEST_MS }, async () => {
+  const { start, messages, restart } = await openWindow()
+  const { page, card, say, settled } = await start()
+  await card.locator('[data-mode]').click()
+  await card.getByRole('menuitem', { name: /^完全访问/u }).click()
+  await page.getByRole('dialog').getByRole('button').last().click()
+  await expect.poll(() => card.locator('[data-mode]').innerText()).toContain('完全访问')
+  await say('第一条消息')
+  await expect.poll(() => messages().length, { timeout: DAEMON_MS }).toBe(1)
+  await settled()
+  expect(messages()[0]?.mode).toBe('bypassPermissions')
+  const again = async (text: string, capture = false) => {
+    await newChat(page)
+    const draftId = await page.locator(cards).filter({ has: page.locator(focus) }).getAttribute('data-oa-card')
+    const draft = page.locator(`[data-oa-card="${draftId}"]`)
+    await resizeCard(page, draft, sizes[0])
+    await expect.poll(() => draft.locator('[data-mode]').innerText()).toContain('完全访问')
+    if (capture && shots) {
+      await page.mouse.move(5, 5)
+      await draft.screenshot({ path: join(shots, 'after.png') })
+    }
+    const view = cardOf(page, draft)
+    await view.say(text)
+    await expect.poll(() => messages().find(note => note.text === text)?.mode, { timeout: DAEMON_MS }).toBe('bypassPermissions')
+    await view.settled()
+  }
+  await again('第二条消息', true)
+  const url = page.url()
+  await page.goto('about:blank')
+  await restart()
+  await page.goto(url)
+  await page.locator('[data-oa-canvas]').waitFor()
+  await again('重启后的消息')
 })

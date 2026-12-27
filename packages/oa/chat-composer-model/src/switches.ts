@@ -111,7 +111,7 @@ export function keepSwitches(before: AgentChoice | undefined, next: AgentChoice)
   const config = next.profile ? next.config : before.config
   const others = supplierId === next.supplierId ? fallbackModelIds.filter(id => id !== next.modelId) : []
   return {
-    ...next, ...personaId === undefined ? {} : { personaId }, ...config === undefined ? {} : { config },
+    ...next, ...personaId === undefined ? {} : { personaId }, ...config === undefined || supplierId !== next.supplierId ? {} : { config },
     ...others.length === 0 ? {} : { fallbackModelIds: others },
   }
 }

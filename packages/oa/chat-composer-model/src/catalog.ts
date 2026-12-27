@@ -1,4 +1,6 @@
 /** CLI roster and resolution of provider-qualified selections. */
+import { storedMap, storeMap } from '@openatelier/chat-agent-sessions/client/service'
+import type { ConfigChange, ConfigOption } from '@openatelier/agent-contracts/public'
 import type { AgentEntry, Choice, Chosen, Item, ModelChoice, SupplierEntry } from './types.ts'
 
 /** A resolved runtime with the implicit official provider expanded. */
@@ -63,34 +65,73 @@ export function withModel(route: Choice, model?: ModelChoice): Choice {
   }
 }
 
-/** Local choices shared by the cards of one registry, isolated by host. */
+const storageKey = 'oa.composer.permissions'
+type Settings = { modeId?: string; switches: ConfigChange[] }
+
+function settingsOf(value: unknown): Settings | undefined {
+  if (!value || typeof value !== 'object' || !('switches' in value) || !Array.isArray(value.switches)) return undefined
+  const modeId = 'modeId' in value ? value.modeId : undefined
+  if (modeId !== undefined && typeof modeId !== 'string') return undefined
+  const switches: ConfigChange[] = []
+  for (const item of value.switches as unknown[]) {
+    if (!item || typeof item !== 'object' || !('configId' in item) || typeof item.configId !== 'string' || !('value' in item)
+      || typeof item.value !== 'boolean' && typeof item.value !== 'string') return undefined
+    switches.push({ configId: item.configId, value: item.value })
+  }
+  return { ...modeId && { modeId }, switches }
+}
+
+/** Model choices stay local to this registry. Modes and switches survive a reload per connection. */
 export class Recall {
   private readonly choices = new Map<string, Choice>()
+  private readonly permissions = new Map<string, Settings>()
 
-  remember(host: string, choice: Choice) {
+  constructor() {
+    if (typeof localStorage === 'undefined') return
+    for (const [key, value] of storedMap<unknown, unknown>(storageKey)) {
+      const settings = settingsOf(value)
+      if (typeof key === 'string' && settings) this.permissions.set(key, settings)
+    }
+  }
+
+  remember(host: string, choice: Choice, change?: ConfigChange) {
+    const key = JSON.stringify([host, choice.cliId, choice.supplierId])
     this.choices.set(JSON.stringify([host, choice.cliId]), choice)
-    this.choices.set(JSON.stringify([host, choice.cliId, choice.supplierId]), choice)
+    this.choices.set(key, choice)
+    const saved = this.permissions.get(key)?.switches ?? []
+    const updates = change ? [change] : choice.config ?? []
+    const switches = [...saved.filter(item => !updates.some(update => update.configId === item.configId)), ...updates]
+    const settings = { ...choice.modeId && { modeId: choice.modeId }, switches }
+    this.permissions.set(key, settings)
+    if (typeof localStorage !== 'undefined') storeMap(storageKey, this.permissions)
+  }
+
+  switches(host: string, cli: string, supplier: string, offered: readonly ConfigOption[]): ConfigChange[] {
+    const saved = this.permissions.get(JSON.stringify([host, cli, supplier]))?.switches ?? []
+    return saved.filter(({ configId, value }) => offered.some(option => option.id === configId
+      && (option.type === 'boolean' ? typeof value === 'boolean' : option.options.some(entry => entry.value === value))))
   }
 
   restore(host: string, cli: Cli, supplierId?: string): Choice | null {
     const standard = supplierId === undefined ? cli.suppliers.find(entry => entry.id === cli.defaultSupplierId) : undefined
     // Taken whether or not it works, which the conversation tells: another one would run on another account unnoticed.
-    if (standard) return this.starting(cli, standard)
+    if (standard) return this.starting(host, cli, standard)
     const remembered = this.choices.get(JSON.stringify([host, cli.id]))
     const wanted = supplierId ?? remembered?.supplierId
     const supplier = cli.suppliers.find(entry => entry.id === wanted) ?? cli.suppliers[0]
     if (!supplier) return null
-    return this.starting(cli, supplier, this.choices.get(JSON.stringify([host, cli.id, supplier.id])))
+    return this.starting(host, cli, supplier, this.choices.get(JSON.stringify([host, cli.id, supplier.id])))
   }
 
   /**
    * Start on a connection with its own defaults, or as it was used last.
+   * @param host - host of the connection.
    * @param cli - its CLI.
    * @param supplier - the connection.
    * @param last - model and effort used there last, left out for the defaults.
    */
-  private starting(cli: Cli, supplier: SupplierEntry, last?: Choice): Choice {
-    const modeId = targetMode(cli)
+  private starting(host: string, cli: Cli, supplier: SupplierEntry, last?: Choice): Choice {
+    const modeId = targetMode(cli, this.permissions.get(JSON.stringify([host, cli.id, supplier.id]))?.modeId)
     const model = supplier.models.find(entry => entry.id === last?.modelId)
       ?? supplier.models.find(entry => entry.id === supplier.defaultModelId) ?? supplier.models[0]
     return withModel({
