@@ -1,18 +1,14 @@
 /** Question forms keep the original input for submission and address drafts by position, not by header. */
+import type { AskUserQuestionAnswerItem, AskUserQuestionOption } from '@deepseek-ai/dsh-user-questions/types'
 import type { AgentPermissionRequest, AgentPermissionResponse } from '@openatelier/backend-contract'
 
-interface Option {
-  label: string
-  description: string | undefined
-  preview: string | undefined
-}
-
 interface Question {
+  id: string
   header: string
   question: string
-  options: Option[]
+  options: AskUserQuestionOption[]
   multiSelect: boolean
-  showTextInput: boolean
+  isSecret: boolean
   allowEmpty: boolean
   placeholder: string | undefined
 }
@@ -20,12 +16,8 @@ interface Question {
 interface QuestionForm {
   input: NonNullable<AgentPermissionRequest['input']>
   questions: Question[]
+  secretIds: string[]
   dismissLabel: string | undefined
-}
-
-interface Draft {
-  selected?: ReadonlySet<number>
-  text?: string
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -49,64 +41,57 @@ export function parseQuestionForm(input: AgentPermissionRequest['input']): Quest
     if (!isRecord(item) || typeof item.header !== 'string' || typeof item.question !== 'string') return null
     if (!Array.isArray(item.options)) return null
 
-    const options: Option[] = []
+    const options: AskUserQuestionOption[] = []
     for (const choice of item.options) {
       if (!isRecord(choice) || typeof choice.label !== 'string') return null
-      options.push({
-        label: choice.label,
-        description: optionalText(choice.description),
-        preview: optionalText(choice.preview),
-      })
+      const description = [optionalText(choice.description), optionalText(choice.preview)].filter(Boolean).join('\n')
+      options.push({ label: choice.label, ...(description ? { description } : {}) })
     }
     dismissLabel ||= optionalText(item.dismissLabel) || undefined
     questions.push({
+      id: String(questions.length + 1),
       header: item.header,
       question: item.question,
       options,
       multiSelect: item.multiSelect === true,
-      showTextInput: options.length === 0 || item.allowOther === true || item.isOther === true,
+      isSecret: item.isSecret === true,
       allowEmpty: item.allowEmpty === true,
       placeholder: optionalText(item.placeholder),
     })
   }
-  return { input, questions, dismissLabel }
+  const secretIds = questions.filter(question => question.isSecret).map(question => question.id)
+  return { input, questions, secretIds, dismissLabel }
 }
 
 /**
- * @param form - The parsed form, including the unmodified request input.
- * @param drafts - Checked option indices and free text in question order.
+ * Match the question card's ordinal ids to both keys used by providers. Empty selections are skips.
+ * @param form - Parsed questions and the unmodified request input.
+ * @param drafts - The card's selected labels and custom answers, never a persisted draft.
  * @param intent - Whether the user submitted the answers or dismissed the form.
- * @returns The reply, or null when there is no form or a required answer is missing on submit.
+ * @returns The reply, or null for a malformed form.
  */
 export function questionResponse(
-  form: QuestionForm | null, drafts: readonly Draft[], intent: 'submit' | 'dismiss',
+  form: QuestionForm | null, drafts: readonly AskUserQuestionAnswerItem[], intent: 'submit' | 'dismiss',
 ): AgentPermissionResponse | null {
   if (!form) return null
-  if (intent === 'dismiss' && form.questions.some(item => !item.allowEmpty || item.options.length > 0)) {
-    return { behavior: 'deny', message: 'Dismissed by user' }
-  }
+  const optionalFeedback = form.questions.every(item => item.allowEmpty && !item.options.length)
+  const dismissed = { behavior: 'deny', message: 'Dismissed by user' } as const
+  const allSkipped = drafts.every(draft => !draft.selected.length && !draft.custom?.trim())
+  const dismiss = intent === 'dismiss' || allSkipped
+  if (dismiss && !optionalFeedback) return dismissed
 
-  const answers: Record<string, string> = {}
-  for (const [index, item] of form.questions.entries()) {
-    const draft = drafts[index]
-    const text = item.showTextInput ? draft?.text?.trim() : undefined
-    const values: string[] = []
-    if (!text || item.multiSelect) {
-      for (const option of draft?.selected ?? []) {
-        const choice = item.options[option]
-        if (!choice) return null
-        values.push(choice.label)
-      }
-    }
-    if (text) values.push(text)
-    if (values.length === 0) {
-      if (!item.showTextInput || !item.allowEmpty) return null
-      // Only optional free-text prompts send an explicit empty answer.
-      if (item.options.length > 0) continue
-    }
+  const byId = new Map(drafts.map(draft => [draft.id, draft]))
+  const answers = new Map<string, string>()
+  for (const item of form.questions) {
+    const draft = byId.get(item.id)
+    const custom = draft?.custom?.trim()
+    const selected = draft?.selected ?? []
+    if (!dismiss && !custom && !selected.length) continue
+    const values = custom && !item.multiSelect ? [] : [...selected]
+    if (custom) values.push(custom)
     const answer = values.join(', ')
-    answers[item.header] = answer
-    answers[item.question] = answer
+    answers.set(item.header, answer)
+    answers.set(item.question, answer)
   }
-  return { behavior: 'allow', updatedInput: { ...form.input, answers } }
+  return { behavior: 'allow', updatedInput: { ...form.input, answers: Object.fromEntries(answers) } }
 }
