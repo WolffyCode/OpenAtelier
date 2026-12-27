@@ -30,7 +30,6 @@ function activeRunTime(schedule: Schedule): number | null {
 function titleOf({ name, target, prompt }: Schedule, labels: Copy): string {
   const title = name?.trim()
   if (title) return title
-  if (target.type === 'new-agent' && target.config.title?.trim()) return target.config.title.trim()
   const firstLine = prompt.split('\n').find(line => line.trim())
   if (firstLine) return firstLine.trim()
   return target.type === 'agent' ? labels['schedule.heartbeat'] : labels['schedule.untitled']
@@ -111,8 +110,8 @@ function stateOf(schedule: Schedule, now: number, reason: string | null) {
 }
 
 function runActions(status: Schedule['status']) {
-  if (status === 'paused') return ['resume', 'runNow'] as const
-  if (status === 'active') return ['pause', 'runNow'] as const
+  if (status === 'paused') return ['runNow', 'resume'] as const
+  if (status === 'active') return ['runNow', 'pause'] as const
   return [] as const
 }
 
@@ -126,9 +125,19 @@ export function scheduleRow(schedule: Schedule, context: RowContext, logs = cont
   const { reason, ...target } = targetOf(schedule, context, logs)
   const state = stateOf(schedule, context.now, reason)
   const runnable = state === 'active' || state === 'paused'
-  const controls = runnable && schedule.target.type === 'new-agent' ? runActions(schedule.status) : []
+  const { labels } = context
+  const controls = runnable ? runActions(schedule.status) : []
+  const open = runnable && schedule.target.type === 'agent' ? ['open'] as const : []
+  let destination: string
+  if (schedule.target.type === 'agent') {
+    destination = labels['schedule.sendTo'].replace('{title}', () => target.label)
+  } else {
+    const type = schedule.target.config.isolation === 'worktree' ? labels['schedule.worktree'] : labels['schedule.newAgent']
+    destination = `${target.label} · ${type}`
+  }
   const clock = new Intl.DateTimeFormat(context.locale, { dateStyle: 'medium', timeStyle: 'short' })
   const local = (time: number | null) => time === null ? null : clock.format(time)
+  const nextRunAt = state === 'active' ? local(activeRunTime(schedule)) : null
   const latest = logs?.error ? undefined : logs?.runs.at(-1)
   const result = latest?.status ?? (schedule.lastRunAt || logs?.error ? 'unknown' : 'never')
   return {
@@ -136,14 +145,29 @@ export function scheduleRow(schedule: Schedule, context: RowContext, logs = cont
     kind: schedule.target.type === 'agent' ? 'heartbeat' : 'schedule',
     title: titleOf(schedule, context.labels),
     target, state, reason: state === 'targetGone' ? reason : null, bucket: runnable ? 'runnable' : 'ended',
-    actions: ['edit', ...controls, 'delete'] as const,
+    actions: ['edit', ...controls, ...open, 'delete'] as const,
+    statusText: state === 'active' ? nextRunAt : labels[`schedule.${state}`],
+    destination: state === 'targetGone' ? reason : destination,
     cadence: cadenceText(schedule.cadence, context),
     createdAt: local(timestamp(schedule.createdAt)),
     expiresAt: local(timestamp(schedule.expiresAt)),
-    nextRunAt: state === 'active' ? local(activeRunTime(schedule)) : null,
+    nextRunAt,
     lastRunAt: local(timestamp(latest?.endedAt ?? latest?.startedAt ?? schedule.lastRunAt)),
     result, runError: latest?.error ?? null, logError: logs?.error ?? null,
   }
+}
+
+/**
+ * @param schedules - The complete schedule list for a host.
+ * @param context - Directory, run histories and display preferences for that host.
+ * @returns Newest first in each group. Only the first group counts toward the active badge.
+ */
+export function scheduleGroups(schedules: readonly Schedule[], context: RowContext) {
+  const rows = schedules.toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    .map(schedule => scheduleRow(schedule, context))
+  return (['runnable', 'ended'] as const).map(bucket => ({
+    bucket, label: context.labels[`schedule.${bucket}`], rows: rows.filter(row => row.bucket === bucket),
+  }))
 }
 
 /**
@@ -169,5 +193,9 @@ export function agentHeartbeats(schedules: readonly Schedule[], agentId: string,
     rows.push({ ...row, actions: runActions(item.status) })
   }
   const paused = rows.length > 0 && rows.every(row => row.state === 'paused')
-  return { rows, stopped, paused, nextRunAt: rows[0]?.nextRunAt ?? null }
+  const nextRunAt = rows[0]?.nextRunAt ?? null
+  const count = context.labels['schedule.heartbeats'].replace('{count}', String(rows.length))
+  const when = paused ? context.labels['schedule.paused'] : nextRunAt
+  const pill = rows.length ? [count, when].filter(Boolean).join(' · ') : null
+  return { rows, stopped, paused, nextRunAt, pill }
 }

@@ -2,65 +2,101 @@
 import type { AgentBackgroundWorkItem, AgentSnapshotPayload, ProviderSubagentListPayload } from '@openatelier/backend-contract'
 import type { scheduleLocales } from './locales.ts'
 
+type Copy = typeof scheduleLocales.en
+type Stop = { item: AgentBackgroundWorkItem; status: 'pending' | 'failed' }
 interface BackgroundState {
   status: 'loading' | 'stale' | 'ready' | 'error'
   items: readonly AgentBackgroundWorkItem[] | null
   summary?: AgentSnapshotPayload['backgroundWork']
   stopSupported: boolean
-  stopping: ReadonlySet<string>
+  stops: ReadonlyMap<string, Stop>
 }
 
 /**
- * @param state - The current host snapshot and stop requests in flight, keyed by stop token.
- * @param labels - Localized fallback titles when the host supplied no description or command.
- * @returns Background rows excluding heartbeats, and a count while the list is unavailable.
+ * @param state - Stop attempts by item id and the latest items, which own the current stop tokens.
+ * @param labels - Localized titles, actions and status messages.
+ * @returns Tasks without heartbeats, retaining failed stops until dismissed even if the task disappeared.
  */
-export function backgroundWork(state: BackgroundState, labels: typeof scheduleLocales.en) {
-  const { items, status, summary, stopping, stopSupported } = state
-  if (!items) {
-    const total = summary?.count ?? 0
-    const count = status === 'error' ? total : summary?.runningCount ?? total
-    return { rows: [], count }
+export function backgroundWork(state: BackgroundState, labels: Copy) {
+  const { items, status, summary, stops, stopSupported } = state
+  const live = new Map(items?.filter(item => item.kind !== 'heartbeat').map(item => [item.id, item]))
+  const visible = new Map(live)
+  for (const { item, status: stop } of stops.values()) {
+    if (stop === 'failed' && !live.has(item.id)) visible.set(item.id, item)
   }
-  const rows = items.filter(item => item.kind !== 'heartbeat').map((item) => {
+  const rows = [...visible.values()].map((item) => {
     const kind = item.kind === 'shell' || item.kind === 'monitor' ? item.kind : 'other'
     const title = item.description ?? item.command ?? labels[`schedule.${kind}`]
     const command = item.command && item.command !== title ? item.command : null
-    const pending = !!item.stopToken && stopping.has(item.stopToken)
-    const canStop = stopSupported && status === 'ready' && !!item.canStop && !!item.stopToken && !pending
-    return { item, kind, title, command, pending, canStop }
+    const stop = stops.get(item.id)?.status
+    const pending = stop === 'pending'
+    const canStop = live.has(item.id) && stopSupported && status === 'ready' && !!item.canStop && !!item.stopToken && !pending
+    let action = canStop ? labels['schedule.stop'] : null
+    let detail = labels[`schedule.${kind}`]
+    if (pending) detail = labels['schedule.stopping']
+    if (stop === 'failed') {
+      detail = live.has(item.id) ? labels['schedule.stopFailed'] : labels['schedule.notRunning']
+      if (canStop) action = labels['schedule.stopAgain']
+      if (!live.has(item.id)) action = labels['schedule.close']
+    }
+    return { item, kind, title, command, pending, canStop, action, detail }
   })
-  return { rows, count: rows.length }
+  const count = items ? rows.length : summary?.runningCount ?? 0
+  const pill = status === 'error' ? labels['schedule.loadFailed'] : labels['schedule.background'].replace('{count}', String(count))
+  return { rows, count, pill, retry: status === 'error' ? labels['schedule.retry'] : null }
 }
 
 type Child = Pick<AgentSnapshotPayload,
   'id' | 'title' | 'createdAt' | 'status' | 'archivedAt' | 'background' | 'pendingPermissions' |
-  'attentionReason' | 'waitingOn' | 'backgroundWork'>
+  'lastError' | 'waitingOn' | 'backgroundWork'>
 type ProviderChild = ProviderSubagentListPayload['subagents'][number]
+const order = ['needsInput', 'question', 'failed', 'running', 'waiting', 'canceled', 'done'] as const
+type Status = typeof order[number]
 
-function childStatus(child: Child) {
-  if (child.pendingPermissions.length || child.attentionReason === 'permission') return 'needsInput'
+function childStatus(child: Child): Status {
+  if (child.pendingPermissions.length) {
+    return child.pendingPermissions.every(request => request.kind === 'question') ? 'question' : 'needsInput'
+  }
   if (child.status === 'error') return 'failed'
-  if (child.status === 'running') return 'running'
-  const waiting = child.waitingOn ?? child.backgroundWork?.runningCount ?? child.backgroundWork?.count ?? 0
-  return waiting > 0 ? 'waiting' : 'done'
+  if (child.status === 'running' || child.status === 'initializing') return 'running'
+  if ((child.waitingOn ?? 0) > 0 || (child.backgroundWork?.count ?? 0) > 0) return 'waiting'
+  return 'done'
 }
 
 /**
- * @param children - Child conversations belonging to the current parent.
- * @param tasks - CLI subagents reported for that parent, including any nested tasks.
+ * @param children - Independent conversations belonging to the current parent.
+ * @param tasks - CLI subagents reported for that parent, including nested tasks.
+ * @param labels - Status text and the actions that open an independent child conversation.
  * @param parentSubagentId - Show only direct descendants of this CLI task when drilling down.
- * @returns Visible children, oldest first. Only independent conversations report pending approvals.
+ * @returns Status groups in priority order and the counts to show in the pill.
  */
-export function subagentRows(children: readonly Child[], tasks: readonly ProviderChild[], parentSubagentId: string | null = null) {
+export function subagentRows(
+  children: readonly Child[], tasks: readonly ProviderChild[], labels: Copy, parentSubagentId: string | null = null,
+) {
   const agents = parentSubagentId === null ? children : []
-  const conversations = agents.filter(child => !child.archivedAt && !child.background).map(child => ({
-    kind: 'agent' as const, id: child.id, title: child.title, status: childStatus(child), createdAt: child.createdAt,
-  }))
+  const conversations = agents.filter(child => !child.archivedAt && !child.background).map((child) => {
+    const status = childStatus(child)
+    let action: string | null = null
+    if (status === 'needsInput') action = labels['schedule.approve']
+    if (status === 'question') action = labels['schedule.answer']
+    return {
+      kind: 'agent' as const, id: child.id, title: child.title, createdAt: child.createdAt, status, action,
+      error: status === 'failed' ? child.lastError : undefined,
+    }
+  })
   const providerTasks = tasks.filter(task => !task.archivedAt && (task.parentSubagentId ?? null) === parentSubagentId)
     .map(task => ({
       kind: 'provider' as const, id: task.id, title: task.description?.trim() || task.title,
-      subtitle: task.subtitle ?? (task.description?.trim() ? task.title : null), status: task.status, createdAt: task.createdAt,
+      subtitle: task.subtitle ?? (task.description?.trim() ? task.title : null),
+      status: task.status === 'completed' ? 'done' as const : task.status, createdAt: task.createdAt,
     }))
-  return [...conversations, ...providerTasks].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+  const rows = [...conversations, ...providerTasks].sort((a, b) =>
+    order.indexOf(a.status) - order.indexOf(b.status) || Date.parse(a.createdAt) - Date.parse(b.createdAt))
+  const counts = order.flatMap((status) => {
+    if (status === 'done') return []
+    const count = rows.filter(row => row.status === status).length
+    return count ? [{ count, label: labels[`schedule.${status}`] }] : []
+  })
+  const total = rows.length && !counts.length ? labels['schedule.children'].replace('{count}', String(rows.length)) : null
+  return { rows, counts, total }
 }
