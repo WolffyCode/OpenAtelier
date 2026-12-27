@@ -91,9 +91,11 @@ it('resolves retired settings, replaces the draft and looks up the current promp
   const selection = profileChoice(retired, catalog)
   if (selection.kind !== 'draft') throw new Error('Expected draft')
   expect(selection.choice).toEqual({ provider: 'codex', model: 'small', modeId: 'auto', thinkingOptionId: 'medium', providerOptions: original.options })
-  expect(store.forCreation(selection.id, selection.choice).systemPrompt).toBe(original.systemPrompt)
+  expect((await store.forCreation(selection, selection.choice)).systemPrompt).toBe(original.systemPrompt)
   await store.write({ kind: 'remove', original })
-  expect(() => store.forCreation(selection.id, selection.choice)).toThrow()
+  await expect(store.forCreation(selection, selection.choice)).rejects.toMatchObject({ code: 'OA_PROFILE_REMOVED' })
+  const otherProvider = { provider: 'claude', model: 'large', systemPrompt: 'not for this provider' }
+  expect(await store.forCreation(selection, otherProvider)).toEqual({ provider: 'claude', model: 'large' })
 })
 
 it('applies only specified settings on the current provider, stages others and rejects unavailable providers', () => {
@@ -136,4 +138,20 @@ it('never substitutes a default model or permission in a live profile', () => {
     kind: 'apply', config: { modelId: 'unlisted', thinkingOptionId: 'low', options: original.options },
   })
   expect(profileChoice(preset, provider)).toMatchObject({ kind: 'draft', choice: { model: 'small', modeId: 'auto' } })
+})
+
+it('waits for the ongoing profile read before resolving the first message', async () => {
+  const { host, fake } = setup()
+  const originalConfig = await host.config.get()
+  const loading = Promise.withResolvers<MutableDaemonConfig>()
+  fake.answer('config.get', () => loading.promise)
+  const store = new ProfileStore(host.config)
+  const refresh = store.reload()
+  const selection = profileChoice(original, catalog)
+  if (selection.kind !== 'draft') throw new Error('Expected draft')
+  const first = store.forCreation(selection, selection.choice)
+  loading.resolve(originalConfig)
+  await refresh
+  expect((await first).systemPrompt).toBe(original.systemPrompt)
+  expect(fake.requests('config.get')).toHaveLength(2)
 })

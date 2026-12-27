@@ -70,21 +70,29 @@ function revise(profiles: Profile[], edit: Edit) {
 export class ProfileStore {
   readonly profiles = createSnapshotStore<readonly Profile[]>([])
   private tail = Promise.resolve()
-  private readId = 0
+  private loaded = false
+  private loading?: Promise<void>
 
   constructor(private readonly config: HostBackend['config']) {}
 
   /** Accept the same config response that supplied the provider catalog. */
   accept(config: MutableDaemonConfig): void {
-    this.readId++
+    delete this.loading
+    this.loaded = true
     this.profiles.set(config.agentProfiles ?? [])
   }
 
   /** Refresh on a daemon configuration change, ignoring reads superseded by a new snapshot. */
   async reload(): Promise<void> {
-    const id = ++this.readId
-    const config = await this.config.get()
-    if (id === this.readId) this.accept(config)
+    const read = this.config.get().then((config) => {
+      if (this.loading === read) this.accept(config)
+    })
+    this.loading = read
+    try {
+      await read
+    } finally {
+      if (this.loading === read) delete this.loading
+    }
   }
 
   /** @returns After the host has accepted and returned the updated list. Conflicts reject before patching. */
@@ -100,10 +108,14 @@ export class ProfileStore {
   }
 
   /** Look up the creation-only prompt at send time, not when selecting the profile. */
-  forCreation(id: string, choice: DraftChoice): DraftChoice {
-    const entry = this.profiles.getSnapshot().find(item => item.id === id)
-    if (!entry || entry.provider !== choice.provider) throw conflict()
+  async forCreation(selected: { id: string; choice: DraftChoice } | undefined, choice: DraftChoice): Promise<DraftChoice> {
     const { systemPrompt: _prompt, ...settings } = choice
+    if (!selected || selected.choice.provider !== choice.provider) return settings
+    if (!this.loaded && !this.loading) await this.reload()
+    while (this.loading) await this.loading
+    const entry = this.profiles.getSnapshot().find(item => item.id === selected.id)
+    if (!entry) throw new HarnessError('This profile has been deleted', 'OA_PROFILE_REMOVED')
+    if (entry.provider !== choice.provider) throw conflict()
     return { ...settings, ...(entry.systemPrompt && { systemPrompt: entry.systemPrompt }) }
   }
 }
