@@ -22,12 +22,14 @@ The program behind the `oa` command, by which agents and people use OpenAtelier 
 <a id="use-this-package"></a>
 ## Use this package
 
-Nothing can be run yet. What the program and the backend tell each other is declared in [`backend-contract`](../backend-contract/README.md) as `BackendAddress`, `OaCommand` and `OaCommandRoute`.
+Call `runOa(argv, root)` once in a dedicated command process with the arguments after `oa` and the channel data directory. Use its return value as the exit code. The official CLI can also exit the process directly. With no arguments, `oa` displays help. Unknown commands and explicit `--host` or `--home` selectors fail locally.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-`oa` reads `run/backend.json` in the data folder to find the backend, and asks it who carries a command out. It never looks for another Paseo. `@getpaseo/cli` is pinned for development, to check the help texts against; the packaged application brings the official release itself.
+For commands requiring a backend, `oa` reads `run/backend.json` and retries the local connection for up to 15 seconds. It sends one [`OaCommand`](../backend-contract/README.md) JSON line with the arguments, working directory and, when present, the caller ID from `PASEO_AGENT_ID`. It never resends the request. Only a command marked for forwarding can run against the private directory returned by the backend. Help and hooks run locally.
+
+The pinned CLI supplies help and executes forwarded commands. Only help text changes names. When a connection drops during delivery, check `oa logs <id>` before resending. If a new agent ID was unavailable, use `oa ls`. In JSON mode workspace notices can precede the final error object on stderr.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -42,7 +44,7 @@ Prompt content and cache keys stay unchanged.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The program has no commands yet.
+- The desktop launcher, backend socket server and window integration are separate from this client.
 
 <a id="dev-note"></a>
 ### Dev Note
