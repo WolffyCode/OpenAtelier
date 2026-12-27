@@ -24,6 +24,8 @@ interface ArchiveInput {
 interface Receipt {
   chats: OaSessionId[]
   workspaces: string[]
+  removedDirectories: string[]
+  untouched?: { workspaces: string[]; chats: OaSessionId[] }
   leftBehind: { workspaceId: string; message: string }[]
   cancelled: boolean
   /** A write was dispatched but the reply was lost. Everything after this item stays untouched. */
@@ -148,15 +150,24 @@ async function stillWhole(input: ArchiveInput, group: Group): Promise<boolean> {
   return current.chats.every(id => selected.has(id))
 }
 
+function stopped(plan: Plan, receipt: Receipt): Receipt {
+  const handled = new Set<string>([...receipt.workspaces, ...receipt.chats])
+  if (receipt.unknown) handled.add(receipt.unknown.id)
+  if (receipt.failure) handled.add(receipt.failure.workspaceId)
+  const remaining = plan.workspaces.filter(group => !handled.has(group.id))
+  const chats = [...plan.chats, ...remaining.flatMap(group => group.chats)].filter(id => !handled.has(id))
+  return { ...receipt, untouched: { workspaces: remaining.map(group => group.id), chats } }
+}
+
 /** @param input - selected scope, backend, and the single batch question or a changed warning.
  * @returns completed operations, including partial progress on a cancellation or server refusal.
  */
 export async function archive(input: ArchiveInput): Promise<Receipt> {
   const { host, plan, words } = input
-  const receipt: Receipt = { chats: [], workspaces: [], leftBehind: [], cancelled: false }
+  const receipt: Receipt = { chats: [], workspaces: [], removedDirectories: [], leftBehind: [], cancelled: false }
   const losses = await inspect(input)
   let decision: Decision = losses.length ? await input.confirm(losses) : 'delete'
-  if (decision === 'cancel') return { ...receipt, cancelled: true }
+  if (decision === 'cancel') return stopped(plan, { ...receipt, cancelled: true })
   const chats = [...plan.chats]
   for (const group of plan.workspaces) {
     let accepted = losses.find(item => item.workspaceId === group.id)?.warnings
@@ -173,22 +184,23 @@ export async function archive(input: ArchiveInput): Promise<Receipt> {
         }
       } catch (error) {
         if (!(error instanceof Error)) throw error
-        return { ...receipt, unknown: { id: group.id, message: error.message } }
+        return stopped(plan, { ...receipt, unknown: { id: group.id, message: error.message } })
       }
       accepted = result.warnings
       decision = await input.confirm([{ workspaceId: group.id, warnings: accepted }])
       result = undefined
     }
-    if (decision === 'cancel') return { ...receipt, cancelled: true }
+    if (decision === 'cancel') return stopped(plan, { ...receipt, cancelled: true })
     if (!result) {
       chats.push(...group.chats)
       continue
     }
     if (result.error || result.warnings?.length || !result.archivedAt) {
       const message = result.error ?? result.warnings?.[0]?.message ?? words.missingCheck
-      return { ...receipt, failure: { workspaceId: group.id, message } }
+      return stopped(plan, { ...receipt, failure: { workspaceId: group.id, message } })
     }
     receipt.workspaces.push(group.id)
+    if (result.removedDirectory) receipt.removedDirectories.push(group.id)
     if (result.directoryLeftBehind) {
       receipt.leftBehind.push({ workspaceId: group.id, message: words.leftBehind(result.directoryLeftBehind.reason) })
     }
@@ -198,7 +210,7 @@ export async function archive(input: ArchiveInput): Promise<Receipt> {
       await host.agents.archive(id)
     } catch (error) {
       if (!(error instanceof Error)) throw error
-      return { ...receipt, unknown: { id, message: error.message } }
+      return stopped(plan, { ...receipt, unknown: { id, message: error.message } })
     }
     receipt.chats.push(id)
   }

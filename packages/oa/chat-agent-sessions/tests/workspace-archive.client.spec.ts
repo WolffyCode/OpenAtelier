@@ -214,3 +214,25 @@ it('follows same-workspace descendants but keeps the folder for an unrelated par
   }
   expect(archivePlan([first], [grandchild, { ...child, workspaceId: 'folder' }, agent], workspaces).workspaces).toEqual([])
 })
+
+it.each(['cancel', 'failure'])('distinguishes removed, declined and untouched items on %s', async (reason) => {
+  const { fake, input, confirm } = setup()
+  const last = brandString<OaSessionId>('last')
+  const batch = archivePlan([first, second, last], [agent, other], workspaces)
+  confirm.mockResolvedValue('cancel')
+  fake.answer('workspace.archive', (workspaceId) => {
+    if (workspaceId === 'w') return { ...success, workspaceId, removedDirectory: true }
+    if (reason === 'cancel') return { ...blocked, workspaceId }
+    return { ...success, workspaceId, archivedAt: null, error: 'declined' }
+  })
+  const result = await archive({ ...input, plan: batch, latestPlan: () => batch })
+  expect(result.removedDirectories).toEqual(['w'])
+  expect(result.cancelled).toBe(reason === 'cancel')
+  if (reason === 'failure') {
+    expect(result.failure).toEqual({ workspaceId: 'folder', message: 'declined' })
+    expect(result.untouched).toEqual({ workspaces: [], chats: [last] })
+  } else {
+    expect(result.untouched).toEqual({ workspaces: ['folder'], chats: [last, second] })
+  }
+  expect(fake.requests('agents.archive')).toHaveLength(0)
+})
