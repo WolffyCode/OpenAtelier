@@ -6,6 +6,7 @@ import type { BackendCalls, PluginId } from '@openatelier/backend-contract'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { draftCreationKey } from '../src/client/directory/creation-key.ts'
 import { DraftStore, newDraftId, type DraftPlace } from '../src/client/directory/draft-store.ts'
+import { workspaceLocales } from '../src/client/workspaces/locales.ts'
 import { startDraft } from '../src/client/directory/start-draft.ts'
 
 type Input = Parameters<typeof startDraft>[0]
@@ -47,7 +48,7 @@ function setup(place: DraftPlace = project) {
     hasWorkspace: vi.fn(async (key: string) => entries.some(item => item.id === key)),
   }
   const input = {
-    host, id, drafts, workspaces, defaults: { provider: 'test' }, text, prepare: async () => ({}),
+    host, id, drafts, workspaces, words: workspaceLocales.zh, defaults: { provider: 'test' }, text, prepare: async () => ({}),
     showPending: vi.fn(), hidePending: vi.fn(), accept: vi.fn(), echo: vi.fn(), clear: vi.fn(),
   } satisfies Input
   fake.answer('chat.create', () => agent)
@@ -482,4 +483,14 @@ it('advances only on a received terminal provisioning failure and keeps the new 
   expect(next?.idempotencyKey).toBe(first?.idempotencyKey?.replace(id, id + '#1'))
   expect(last).toEqual(next)
   expect(reopened.record(id)).toEqual({ created: agent.id })
+})
+
+it('keeps an existing draft and explains that the fork source is missing', async () => {
+  const { input, drafts, id, fake } = setup(worktree)
+  drafts.open(id, worktree, { origin })
+  fake.answer('agents.get', () => null)
+  expect(await startDraft(input)).toEqual({ kind: 'rejected', mayExist: false, message: workspaceLocales.zh.missingSource })
+  expect(drafts.record(id).origin).toEqual(origin)
+  expect(fake.requests('workspace.create')).toHaveLength(0)
+  expect(input.clear).not.toHaveBeenCalled()
 })

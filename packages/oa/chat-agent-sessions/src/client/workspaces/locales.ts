@@ -1,5 +1,6 @@
 /** Workspace messages for the base picker, archive checks and recovery. */
 const zh = {
+  missingSource: '找不到来源对话，无法确定从哪个分支新开工作区。',
   local: (name: string) => `${name}（本地）`,
   branchOff: (name: string) => `从 ${name} 开新分支`,
   checkout: (name: string) => `用 ${name}`,
@@ -21,6 +22,7 @@ const zh = {
 }
 
 const en: typeof zh = {
+  missingSource: 'The source conversation is missing. Cannot determine the branch for the new worktree.',
   local: name => `${name} (local)`,
   branchOff: name => `Branch off ${name}`,
   checkout: name => `Use ${name}`,

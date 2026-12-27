@@ -4,6 +4,7 @@ import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
   AgentSnapshotPayload, BackendError, CreateAgentRequestOptions, HostBackend, PluginId,
 } from '@openatelier/backend-contract'
+import type { WorkspaceWords } from '../workspaces/locales.ts'
 import { defaultBase, pickerItemToCheckoutRequest } from '../workspaces/base.ts'
 import { draftCreationKey } from './creation-key.ts'
 import type { DraftChoice, DraftId, DraftPlace, DraftStore, Route } from './draft-store.ts'
@@ -24,6 +25,7 @@ interface Start {
   readonly drafts: DraftStore
   readonly id: DraftId
   readonly host: HostBackend
+  readonly words: WorkspaceWords
   readonly workspaces: Workspaces
   readonly defaults: DraftChoice
   readonly text: string
@@ -46,7 +48,7 @@ type Result = Failure | { kind: 'busy' | 'missing' | 'empty' } | { kind: 'create
 
 const slugDigits = 8
 
-async function routeFor(place: DraftPlace, input: Start): Promise<Route | Failure | { kind: 'missing' }> {
+async function routeFor(place: DraftPlace, input: Start): Promise<Route | Failure> {
   const { id, workspaces, host, drafts } = input
   switch (place.kind) {
     case 'workspace':
@@ -59,7 +61,7 @@ async function routeFor(place: DraftPlace, input: Start): Promise<Route | Failur
       if (!base) {
         const origin = drafts.record(id).origin
         const source = origin && await host.agents.get({ agentId: origin.agentId })
-        if (origin && !source) return { kind: 'missing' }
+        if (origin && !source) return { kind: 'rejected', message: input.words.missingSource, mayExist: false }
         const status = await host.workspace.status(source?.agent.cwd ?? cwd)
         if (status.error) return { kind: 'rejected', message: status.error.message, mayExist: false }
         base = defaultBase(status, Boolean(origin))
