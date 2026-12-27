@@ -44,19 +44,14 @@
   :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']):has(
     ~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])
   ) .actions {
-    opacity: 0;
+    opacity: var(--row-actions, 0);
     transition: opacity 80ms ease;
   }
 
-  [data-actions-reveal='hover']:hover .actions,
-  [data-actions-reveal='hover']:focus-within .actions,
-  :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']):has(
-    ~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])
-  ):hover .actions,
-  :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']):has(
-    ~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])
-  ):focus-within .actions {
-    opacity: 1;
+  [data-actions-reveal='hover']:is(:hover, :focus-within),
+  [data-chat-flow-kind='user']:has(~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])):is(:hover, :focus-within),
+  [data-chat-flow-kind='steering']:has(~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])):is(:hover, :focus-within) {
+    --row-actions: 1;
   }
 
   /* A slot entry marks an action in progress with data-action-ongoing, such as

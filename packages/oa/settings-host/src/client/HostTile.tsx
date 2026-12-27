@@ -36,11 +36,12 @@ export function HostDot({ state }: { readonly state: HostLinkState }) {
  * @param props - the host's look, the size, and the state of its link when a dot is to say it.
  * @returns the tile.
  */
-export function HostTile({ icon, color, size, state }: Pick<HostEntry, 'icon' | 'color'> & {
+export function HostTile({ icon, color, size, state, className }: Pick<HostEntry, 'icon' | 'color'> & {
   readonly size: keyof typeof ICON_SIZES
+  readonly className?: string | undefined
   readonly state?: HostLinkState
 }) {
-  return <span className={css.tile} data-size={size} style={hostColorStyle(color)}>
+  return <span className={[css.tile, className].filter(Boolean).join(' ')} data-size={size} style={hostColorStyle(color)}>
     <Icon name={HOST_PICTURES[icon]} size={ICON_SIZES[size]} />
     {state !== undefined && <HostDot state={state} />}
   </span>
