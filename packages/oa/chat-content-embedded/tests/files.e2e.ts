@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { resizeCard } from '../../canvas/tests/support/card-size.ts'
 import { expect, it } from 'vitest'
@@ -17,7 +17,8 @@ it('selects a CSV in the chat card and sends it', { timeout: 120_000 }, async ()
   await chat.keyboard.insertText('汇总本月销售额')
   const name = '销售明细.csv'
   const path = join(sandbox.home, name)
-  writeFileSync(path, '日期,金额\n12-01,100')
+  const csv = '日期,金额\n12-01,100'
+  writeFileSync(path, csv)
   await chat.getByRole('button', { name: '附件', exact: true }).click()
   await chat.getByRole('menuitem', { name: /选文件/u }).click()
   const picker = chat.locator('[data-oa-file-picker]')
@@ -33,11 +34,21 @@ it('selects a CSV in the chat card and sends it', { timeout: 120_000 }, async ()
     await chat.evaluate(() => document.fonts.ready.then(() => undefined))
     await chat.screenshot({ path: join(process.env.OA_FILE_SHOTS, 'files' + suffix + '.png'), animations: 'disabled' })
   }
+  // The file name is visible during upload. Enter at that point leaves the draft unsent.
+  const send = card.locator('[data-action=send]')
+  await expect.poll(() => send.isEnabled()).toBe(true)
   await input.press('End')
   await shoot('-draft')
   await chat.keyboard.press('Enter')
   await chat.getByText('script completed').first().waitFor()
   await card.getByText(name, { exact: true }).first().waitFor()
+  const received = () => JSON.parse(readFileSync(join(sandbox.home, 'canvas-agent.json'), 'utf8')) as {
+    rows: { item: { update?: { sessionUpdate: string; attachments?: { type: string; fileName: string; path: string }[] } } }[]
+  }[]
+  const filesSent = () => received().flatMap(talk => talk.rows.flatMap(({ item }) =>
+    item.update?.sessionUpdate === 'user_message_chunk' ? item.update.attachments ?? [] : []))
+  await expect.poll(filesSent).toMatchObject([{ type: 'uploaded_file', fileName: name }])
+  expect(readFileSync(filesSent()[0]!.path, 'utf8')).toBe(csv)
   await shoot('-sent')
   const drop = async (files: [string, number][]) => {
     await input.evaluate((node, items) => {
@@ -54,7 +65,8 @@ it('selects a CSV in the chat card and sends it', { timeout: 120_000 }, async ()
   await shoot('-retry')
   await retry.click()
   await retry.waitFor({ state: 'detached' })
-  await card.locator('[data-action=send]').click()
+  await send.click()
+  await expect.poll(() => filesSent().map(file => file.fileName)).toEqual([name, '明细.csv', 'retry.csv'])
   await card.getByText('retry.csv', { exact: true }).first().waitFor()
   await input.click()
   await chat.waitForTimeout(800)
