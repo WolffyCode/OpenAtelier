@@ -18,13 +18,12 @@ test('a peer restarting the daemon replaces the old connection, process record a
   const signal = AbortSignal.timeout(55_000)
   const first = startTestKernel(input)
   try {
-    const original = await first.kernel.connect(signal)
-    const before = first.kernel.process
-    assert.ok(before)
-    console.info('test supervisor pid', before.pid)
     const second = startTestKernel(input)
     try {
-      await second.kernel.connect(signal)
+      const [original] = await Promise.all([first.kernel.connect(signal), second.kernel.connect(signal)])
+      const before = first.kernel.process
+      assert.ok(before)
+      console.info('test supervisor pid', before.pid)
       assert.equal(second.kernel.process?.pid, before.pid)
       await second.kernel.restart()
       const after = second.kernel.process

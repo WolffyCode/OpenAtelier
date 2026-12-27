@@ -39,6 +39,7 @@ function processRecord(lock: DaemonInstance): KernelProcess {
 export class Runtime implements Kernel {
   private readonly states = new Status<KernelStatus>({ state: 'starting' })
   private readonly lifetime = new AbortController()
+  private readonly quit = new AbortController()
   private readonly create: () => Service
   private service?: Service
   private active: Active | undefined
@@ -152,7 +153,8 @@ export class Runtime implements Kernel {
         signal.throwIfAborted()
         try {
           const service = this.service ??= this.create()
-          const opened = await service.open(signal, mode === 'recover' ? 'recover' : 'startup')
+          const intent = mode === 'restart' && attempt > 1 ? 'startup' : mode
+          const opened = await service.open(signal, intent, this.quit.signal)
           const active: Active = { ...opened, ended: new AbortController(), checking: false, failedChecks: 0 }
           this.active = active
           active.unsubscribe = active.client.subscribeConnectionStatus(({ status }) => {
@@ -240,6 +242,7 @@ export class Runtime implements Kernel {
 
   private async finish(quit: boolean): Promise<void> {
     this.lifetime.abort()
+    if (quit) this.quit.abort()
     await this.transition
     const lock = this.active?.lock
     const foreign = this.status.state === 'offline' && this.status.reason === 'identity'

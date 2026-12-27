@@ -62,9 +62,12 @@ test('omitting commands leaves the directory alone, but a publication failure st
   const f = fixture(context)
   await expect(new Instance(f.deployment).open(f.signal)).rejects.toBe(f.started)
   expect(existsSync(f.bin)).toBe(false)
-  symlinkSync(f.deployment.root, f.bin)
-  await expect(f.instance.open(f.signal)).rejects.toThrow('Unsafe command directory')
-  expect(f.control.startDaemonInstance).toHaveBeenCalledOnce()
+  const unsafe = fixture(context)
+  symlinkSync(unsafe.deployment.root, unsafe.bin)
+  await expect(unsafe.instance.open(unsafe.signal)).rejects.toThrow('Unsafe command directory')
+  const intent = unsafe.instance.storage.owner()
+  expect(intent && 'launchingAt' in intent).toBe(true)
+  expect(unsafe.control.startDaemonInstance).not.toHaveBeenCalled()
 })
 
 test('startup names the missing CLI entry before it can publish either launcher', (context) => {

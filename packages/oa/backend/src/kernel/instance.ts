@@ -1,4 +1,5 @@
 /** Detached supervisor ownership is independent of the Host's connection lifetime. */
+import { setTimeout as delay } from 'node:timers/promises'
 import { DaemonInstanceError, isSameDaemonInstance, type DaemonInstance } from '@getpaseo/server/daemon-control'
 import type * as Official from '@getpaseo/server/daemon-control'
 import { failureMessages } from './diagnostics.ts'
@@ -27,6 +28,7 @@ interface Deployment<C extends Connection> extends Installation {
 
 // ps reports whole seconds and the clock can change while a supervisor starts.
 const startToleranceMs = 5_000
+const acquisitionRetryMs = 250
 
 /** A different release may take over while this Host is disconnected. */
 export class VersionConflict extends /* plain-error: An unattended recovery must yield to a different release. */ Error {
@@ -49,6 +51,7 @@ export class LaunchFailure extends /* plain-error: Lifecycle diagnostics disting
 export class Instance<C extends Connection> {
   readonly storage: ChannelFiles
   private readonly deployment: Deployment<C>
+  private unconfirmed: LaunchFailure | undefined
 
   constructor(deployment: Deployment<C>) {
     this.deployment = deployment
@@ -92,22 +95,33 @@ export class Instance<C extends Connection> {
     }
   }
 
-  /** @param signal Aborts startup, never an already running supervisor.
+  private publishCommands(): void {
+    for (const [name, launch] of Object.entries(this.deployment.commands ?? {})) {
+      placeCommand(this.storage.home, name, launch)
+    }
+  }
+
+  /** @param signal Ends this Host's wait for a connection, not an in-progress launch.
    * @param mode Only application startup or an explicit restart may replace a different release.
+   * @param quit Cancels the spawned child on application exit only. Omit for a non-cancellable launch.
    * @returns One connected client and its supervisor lock. Closing the client does not stop the supervisor.
    */
-  async open(signal: AbortSignal, mode: 'startup' | 'recover' = 'startup') {
+  async open(signal: AbortSignal, mode: 'startup' | 'recover' | 'restart' = 'startup', quit?: AbortSignal) {
     const { storage, deployment } = this
     const { server, control, timeoutMs } = deployment
     signal.throwIfAborted()
-    const running = await this.running()
-    // A surviving supervisor keeps this directory on PATH after an application update.
-    for (const [name, launch] of Object.entries(deployment.commands ?? {})) {
-      placeCommand(storage.home, name, launch)
+    let running = await this.running()
+    // DAEMON_NOT_READY leaves the child alive. Retrying must look for its lock, not spawn another one.
+    if (!running && this.unconfirmed && mode !== 'restart') {
+      await delay(acquisitionRetryMs, undefined, { signal })
+      running = await this.running()
+      if (!running) throw this.unconfirmed
     }
+    this.unconfirmed = undefined
     if (running) {
       const owner = storage.checkOwnership(running)
       if (owner.version === server.version) {
+        this.publishCommands()
         const ready = await control.waitForDaemonReady(storage.home, { instance: running, timeoutMs, signal })
         const client = await this.connect(ready, signal)
         if (client) return { client, lock: ready }
@@ -120,12 +134,12 @@ export class Instance<C extends Connection> {
     storage.configure()
     const supervisor = privateSupervisor(server.supervisor, server.version, deployment.root)
     storage.beginLaunch(server.version)
+    this.publishCommands()
     let result
     try {
       result = await control.startDaemonInstance({
         ...supervisorLaunch(deployment.environment, storage.home, deployment.executable),
-        // Cancelling a managed launch signals the child. Plugin disposal must let it finish instead.
-        command: deployment.command, args: [supervisor], timeoutMs,
+        command: deployment.command, args: [supervisor], timeoutMs, ...(quit ? { signal: quit } : {}),
         onAcquired: (lock) => { storage.save(lock, server.version) },
         onReady: (lock) => {
           storage.checkOwnership(lock)
@@ -133,14 +147,23 @@ export class Instance<C extends Connection> {
         },
       })
     } catch (error) {
-      if (error instanceof DaemonInstanceError) throw new LaunchFailure(error)
-      throw error
+      if (!(error instanceof DaemonInstanceError)) throw error
+      const failure = new LaunchFailure(error)
+      if (error.code === 'DAEMON_NOT_READY') this.unconfirmed = failure
+      throw failure
     }
-    if (!result.spawned) throw new IdentityConflict('Another supervisor acquired the directory')
-    const lock = result.instance
+    let lock = result.instance
+    if (!result.spawned) {
+      // The winner can own the PID lock just before its Host publishes the record.
+      await delay(acquisitionRetryMs, undefined, { signal })
+      const winner = await this.running()
+      if (!winner || !isSameDaemonInstance(winner, lock)) throw new IdentityConflict('Launch winner changed')
+      if (storage.checkOwnership(winner).version !== server.version) throw new VersionConflict()
+      lock = await control.waitForDaemonReady(storage.home, { instance: winner, timeoutMs, signal })
+    }
     const client = await this.connect(lock, signal)
     if (!client) {
-      if (mode === 'recover') throw new VersionConflict()
+      if (!result.spawned || mode === 'recover') throw new VersionConflict()
       await this.stop(lock)
       throw new IdentityConflict('Installed supervisor reported an unexpected release')
     }
