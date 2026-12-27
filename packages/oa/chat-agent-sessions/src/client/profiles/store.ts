@@ -48,7 +48,8 @@ function revise(profiles: Profile[], edit: Edit) {
     profiles.splice(target, 0, current)
     return
   }
-  const next = { ...current }
+  // The daemon echoes options twice. Sending the echo back would override edits to options.
+  const { featureValues: _echo, ...next } = current
   const { fields } = edit
   const changedProvider = fields.provider !== undefined && fields.provider !== current.provider
   if (changedProvider) {
@@ -57,7 +58,8 @@ function revise(profiles: Profile[], edit: Edit) {
   }
   if (changedProvider || 'model' in fields && fields.model !== current.model) {
     delete next.thinkingOptionId
-    delete next.options
+    // Omission tells the host to retain its stored options.
+    next.options = {}
   }
   Object.assign(next, editedFields(fields))
   if (edit.kind === 'copy') profiles.splice(index + 1, 0, { ...next, id: randomUUID() })
@@ -132,9 +134,11 @@ export function profileChoice(
     ?? efforts.find(item => item.id === model?.defaultThinkingOptionId)?.id ?? efforts[0]?.id
   const { options } = profile
   if (live) {
+    const modelId = profile.model?.trim()
+    const requestedMode = profile.modeId?.trim()
     const config = {
-      ...(profile.model?.trim() && { modelId: model?.id ?? null }),
-      ...(profile.modeId?.trim() && modeId && { modeId }),
+      ...(modelId && { modelId }),
+      ...(requestedMode && provider.modes?.some(mode => mode.id === requestedMode) && { modeId: requestedMode }),
       ...(effort && { thinkingOptionId: thinkingOptionId ?? null }),
       ...(options && Object.keys(options).length && { options }),
     }

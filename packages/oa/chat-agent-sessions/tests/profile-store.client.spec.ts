@@ -5,7 +5,7 @@ import { ProfileStore, profileChoice } from '../src/client/profiles/store.ts'
 
 const original = {
   id: 'one', provider: 'codex', name: 'One', modeId: 'auto', model: 'small', thinkingOptionId: 'low', options: { fast_mode: true },
-  systemPrompt: '  only when creating  ', extra: { nested: true },
+  featureValues: { fast_mode: true }, systemPrompt: '  only when creating  ', extra: { nested: true },
 }
 const other = { name: 'Two', id: 'two', provider: 'claude' }
 const catalog: ProviderSnapshotEntry = {
@@ -25,7 +25,13 @@ function setup() {
   }
   fake.answer('config.get', () => config)
   fake.answer('config.patch', ({ agentProfiles }) => {
-    config = { ...config, agentProfiles }
+    const echoed = agentProfiles?.map(({ featureValues, options, ...entry }) => {
+      const existing = config.agentProfiles?.find(item => item.id === entry.id && item.provider === entry.provider)
+      const merged = { ...options ?? existing?.options, ...featureValues }
+      if (!Object.keys(merged).length) return entry
+      return { ...entry, options: merged, featureValues: merged }
+    })
+    config = { ...config, agentProfiles: echoed }
     return config
   })
   const host = fake.backend.host(fake.hostId)
@@ -41,7 +47,8 @@ it('edits the latest list, preserving unseen fields and system prompts even when
   await second.write({ kind: 'edit', original: other, fields: { name: 'Another' } })
   await store.write({ kind: 'edit', original, fields: { name: 'Changed' } })
   const saved = [{ ...original, name: 'Changed' }, { ...other, name: 'Another' }]
-  expect(fake.requests('config.patch').at(-1)?.args).toEqual([{ agentProfiles: saved }])
+  const { featureValues: _echo, ...fields } = original
+  expect(fake.requests('config.patch').at(-1)?.args).toEqual([{ agentProfiles: [{ ...fields, name: 'Changed' }, saved[1]] }])
   await expect(second.write({ kind: 'edit', original, fields: { name: 'Stale' } })).rejects.toMatchObject({ code: 'OA_PROFILE_CONFLICT' })
   expect(fake.requests('config.patch')).toHaveLength(2)
   await second.reload()
@@ -108,4 +115,25 @@ it('restricts edits to editor fields even if the supplied object contains hidden
   const fields = { name: 'Renamed', systemPrompt: '', extra: { nested: false } }
   await store.write({ kind: 'edit', original, fields })
   expect(store.profiles.getSnapshot()[0]).toEqual({ ...original, name: fields.name })
+})
+
+it('sends only current options when changing a switch, and an explicit empty object when changing providers', async () => {
+  const { fake, store } = setup()
+  await store.write({ kind: 'edit', original, fields: { options: { fast_mode: false } } })
+  const updated = store.profiles.getSnapshot()[0]
+  if (!updated) throw new Error('Missing entry')
+  expect(updated.options).toEqual({ fast_mode: false })
+  await store.write({ kind: 'edit', original: updated, fields: { provider: 'claude' } })
+  const sent = fake.requests('config.patch').map(item => item.args[0].agentProfiles?.[0])
+  expect(sent.map(item => item?.options)).toEqual([{ fast_mode: false }, {}])
+  for (const entry of sent) expect(entry).not.toHaveProperty('featureValues')
+})
+
+it('never substitutes a default model or permission in a live profile', () => {
+  const preset = { ...original, provider: 'claude', model: 'unlisted', modeId: 'retired' }
+  const provider = { ...catalog, provider: 'claude' }
+  expect(profileChoice(preset, provider, { provider: 'claude', model: 'current' })).toEqual({
+    kind: 'apply', config: { modelId: 'unlisted', thinkingOptionId: 'low', options: original.options },
+  })
+  expect(profileChoice(preset, provider)).toMatchObject({ kind: 'draft', choice: { model: 'small', modeId: 'auto' } })
 })
