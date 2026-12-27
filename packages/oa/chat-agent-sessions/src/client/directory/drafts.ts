@@ -192,7 +192,7 @@ export class AgentDrafts implements DraftSpeaker {
     if (dropped !== undefined) return { kind: 'error', text: dropped }
     const choice = chosen
     const images = message.attachments.flatMap(({ kind, file }) => kind === 'image' ? [{ mediaType: file.type, bytes: file.size }] : [])
-    const refusal = refusalOf(images, this.sessions.inputsOf(choice.agentId), this.translate)
+    const refusal = refusalOf(images, this.sessions.names.inputsOf(choice.agentId), this.translate)
     if (refusal !== undefined) return { kind: 'error', text: refusal }
     const origin = this.originOf(draft, choice.agentId)
     const made = { ...choice, ...origin === undefined ? {} : { origin } }
@@ -216,7 +216,7 @@ export class AgentDrafts implements DraftSpeaker {
     // Taken back meanwhile; the Session waits for the message the user sends instead.
     if (message.signal.aborted) return { kind: 'error', text: this.translate('start.takenBack') }
     const { hostId: _host, cwd, ...made } = asked
-    const session = this.sessions.adopt(created, made, cwd)
+    const session = this.sessions.list.adopt(created, made, cwd)
     // Sent before its tab is there, which so opens on the message.
     await this.send(session, message, async () => {
       this.emptyComposer(draft)

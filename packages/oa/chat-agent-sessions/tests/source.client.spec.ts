@@ -43,24 +43,24 @@ function setup() {
 it('lists each Session with what it takes, and tells a row again only when something in it changed', () => {
   const { sessions } = setup()
   const idle = entryOf(['send', 'follow'])
-  sessions.update([idle])
+  sessions.list.update([idle])
   const [first] = sessions.rows.getSnapshot()
   expect(first).toMatchObject({ sessionId, cwd: '/work', running: false, projections: { values: { title: 'Title' } } })
   expect([...sessions.grants.getSnapshot().get(sessionId) ?? []]).toEqual(['session/prompt', 'fileUploads/upload'])
-  sessions.update([idle])
+  sessions.list.update([idle])
   expect(sessions.rows.getSnapshot()[0]).toBe(first)
-  sessions.update([entryOf(['send', 'cancel', 'rename', 'archive'], { status: 'needs-input' })])
+  sessions.list.update([entryOf(['send', 'cancel', 'rename', 'archive'], { status: 'needs-input' })])
   const [second] = sessions.rows.getSnapshot()
   expect(second?.running).toBe(true)
   expect(second?.projections?.asOfSeq).toBeGreaterThan(first?.projections?.asOfSeq ?? Infinity)
   expect([...sessions.grants.getSnapshot().get(sessionId) ?? []]).toEqual(['session/prompt', 'fileUploads/upload', 'session/cancel', 'session/rename', 'workspace/archiveSession'])
-  sessions.update([])
+  sessions.list.update([])
   expect(sessions.owns(sessionId)).toBe(false)
 })
 
 it('stops a turn and renames a conversation by the id Paseo has for it, and says what came of a lost answer', async () => {
   const { sessions, backend } = setup()
-  sessions.update([entryOf(['cancel', 'rename'])])
+  sessions.list.update([entryOf(['cancel', 'rename'])])
   const { stop, rename } = {
     stop: () => sessions.session.cancel({ sessionId }), rename: () => sessions.session.rename({ sessionId, title: 'New' }),
   }
@@ -83,17 +83,17 @@ it('stops a turn and renames a conversation by the id Paseo has for it, and says
 it('keeps a Session just made until the index lists it, and lets it go with the index afterwards', () => {
   const { sessions } = setup()
   const { agentId } = entryOf([])
-  expect(sessions.adopt(ref, { agentId }, '/work')).toBe(sessionId)
-  sessions.update([])
+  expect(sessions.list.adopt(ref, { agentId }, '/work')).toBe(sessionId)
+  sessions.list.update([])
   expect(sessions.owns(sessionId)).toBe(true)
-  sessions.update([entryOf(['send'])])
-  sessions.update([])
+  sessions.list.update([entryOf(['send'])])
+  sessions.list.update([])
   expect(sessions.owns(sessionId)).toBe(false)
 })
 
 it('follows a conversation with its to-dos and requests, and loads the turns before it', async () => {
   const { sessions, conversation, pending } = setup()
-  sessions.update([entryOf(['send', 'follow'])])
+  sessions.list.update([entryOf(['send', 'follow'])])
   const frames = feed()
   conversation.follow.mockImplementation((_ref: unknown, _from: unknown, signal: AbortSignal) => frames.read(signal))
   const plan = row('plan', 12, { kind: 'update', update: { sessionUpdate: 'plan', entries: [{ content: 'Read', priority: 'medium', status: 'completed' }] } })
@@ -126,7 +126,7 @@ it('follows a conversation with its to-dos and requests, and loads the turns bef
 
 it('opens a conversation without rows where a log begins, and leaves room below the window that replaces it', async () => {
   const { sessions, conversation } = setup()
-  sessions.update([entryOf(['send', 'follow'])])
+  sessions.list.update([entryOf(['send', 'follow'])])
   const open = async (rows: Row[]) => {
     const frames = feed()
     conversation.follow.mockImplementationOnce((_ref: unknown, _from: unknown, signal: AbortSignal) => frames.read(signal))
@@ -156,7 +156,7 @@ it.each(['before receipt', 'after receipt', 'after history', 'queued', 'refused'
     localStorage.clear()
     const { sessions, conversation, catalog } = setup()
     const entry = entryOf(['send', 'follow', 'configure'], { supplierId: brandString<SupplierId>('own') })
-    sessions.update([entry])
+    sessions.list.update([entry])
     const select = (category: 'supplier' | 'model', currentValue: string) => ({
       type: 'select' as const, category, id: category, currentValue, description: '', name: category,
       options: [{ value: 'glm-5.4', name: 'GLM 5.4', description: '' }],
@@ -184,7 +184,7 @@ it.each(['before receipt', 'after receipt', 'after history', 'queued', 'refused'
     catalog.options.mockReturnValueOnce(succeeded([fast(false)]))
     conversation.configure.mockReturnValueOnce(succeeded([...switched, fast(true)]))
       .mockReturnValueOnce(succeeded([...switched, fast(false)]))
-    const switching = sessions.configure(sessionId, target)
+    const switching = sessions.settings.configure(sessionId, target)
     if (inFlight) {
       expect(conversation.configure).not.toHaveBeenCalled()
       first.resolve(when === 'refused' ? refused('oa/login-required') : succeeded(receipt))
@@ -200,7 +200,7 @@ it.each(['before receipt', 'after receipt', 'after history', 'queued', 'refused'
     expect(new ConversationMarks().after(sessionId, after)).toEqual([{ kind: 'model', after, model: 'GLM 5.4' }])
     if (outside) expect(new ConversationMarks().after(sessionId, brandString<MessageId>('first'))).toEqual([])
     for (const { sessions: view, conversation: remote } of [{ sessions, conversation }, setup()]) {
-      view.update([entry])
+      view.list.update([entry])
       const frames = feed()
       remote.follow.mockImplementationOnce((_ref, _from, signal) => frames.read(signal))
       frames.push({ cursor: brandString<Cursor>('1'), kind: 'baseline', page: { state: { turn: null }, rows, pending: [], hasEarlier: false } })
@@ -217,7 +217,7 @@ it.each(['before receipt', 'after receipt', 'after history', 'queued', 'refused'
 
 it('sends under the request of the composer and says a refusal in the user\'s words', async () => {
   const { sessions, conversation, index } = setup()
-  sessions.update([entryOf(['send'])])
+  sessions.list.update([entryOf(['send'])])
   conversation.send.mockReturnValueOnce(succeeded({ messageId: 'm1', status: 'accepted' }))
   const prompt = (requestId: string) => sessions.session.prompt({
     sessionId, requestId: brandString<SessionRequestId>(requestId), content: [{ type: 'text', text: 'hello' }], mode: 'queue',
@@ -227,17 +227,17 @@ it('sends under the request of the composer and says a refusal in the user\'s wo
   conversation.send.mockReturnValueOnce(refused('oa/login-required'))
   expect(await prompt('r2')).toMatchObject({ ok: false, error: { message: 'No key is stored for this model provider. Add it and send again, or choose another one' } })
   index.archive.mockReturnValueOnce(refused('oa/unknown-result') as never).mockReturnValueOnce(refused('oa/unknown-result') as never)
-  await expect(sessions.setArchived(sessionId, true)).rejects.toThrow('whether it was archived')
-  await expect(sessions.setArchived(sessionId, true, 'put-away')).rejects.toThrow('whether it was cleared')
+  await expect(sessions.list.setArchived(sessionId, true)).rejects.toThrow('whether it was archived')
+  await expect(sessions.list.setArchived(sessionId, true, 'put-away')).rejects.toThrow('whether it was cleared')
   index.archive.mockReturnValueOnce(refused('oa/storage') as never)
-  await expect(sessions.setArchived(sessionId, true)).rejects.toThrow('Check the disk space')
-  await sessions.setArchived(sessionId, false)
+  await expect(sessions.list.setArchived(sessionId, true)).rejects.toThrow('Check the disk space')
+  await sessions.list.setArchived(sessionId, false)
   expect(index.unarchive).toHaveBeenCalledWith(ref)
 })
 
 it('sends images the agent takes, says why it does not take others, and reads one back by its address', async () => {
   const { sessions, conversation } = setup()
-  sessions.update([entryOf(['send', 'queue'])])
+  sessions.list.update([entryOf(['send', 'queue'])])
   const requestId = brandString<SessionRequestId>('r1')
   const image = (data: string) => ({ type: 'image' as const, mediaType: 'image/png' as const, data })
   const send = (...images: ReturnType<typeof image>[]) => sessions.session.prompt({ sessionId, requestId, mode: 'queue', content: images })
@@ -257,11 +257,11 @@ it('sends images the agent takes, says why it does not take others, and reads on
 
 it('lists a subagent looked at under its conversation, reads it by its task and forgets it once put away', async () => {
   const { sessions, conversation } = setup()
-  sessions.update([entryOf(['send', 'follow'])])
+  sessions.list.update([entryOf(['send', 'follow'])])
   const task: Task = {
     id: brandString<TaskId>('finder'), kind: 'subagent', title: 'Find it', detail: 'Explore · Haiku 5.5 · 66.5k tokens', status: 'running', actions: ['follow-task'],
   }
-  const child = sessions.openTask(sessionId, task)
+  const child = sessions.list.openTask(sessionId, task)
   expect(sessions.rows.getSnapshot().at(-1)).toMatchObject({ sessionId: child, origin: 'subagent', parentSessionId: sessionId })
   // Nobody writes to it or puts it away.
   expect([...sessions.grants.getSnapshot().get(child) ?? []]).toEqual([])
@@ -283,13 +283,13 @@ it('lists a subagent looked at under its conversation, reads it by its task and 
   leaving.abort()
   // Another window lists it again, as the tab on it is still there.
   const again = setup().sessions
-  again.update([entryOf(['send'])])
+  again.list.update([entryOf(['send'])])
   expect(again.owns(child)).toBe(true)
   conversation.stopTask.mockReturnValueOnce(refused('oa/unknown-result'))
   await expect(sessions.tasks.stop(sessionId, task.id)).rejects.toThrow('whether it stopped')
   conversation.archiveTasks.mockReturnValueOnce(succeeded([]))
   await sessions.tasks.putAway(sessionId, [task.id])
-  sessions.update([entryOf(['send'])])
+  sessions.list.update([entryOf(['send'])])
   expect(sessions.owns(child)).toBe(false)
 })
 
@@ -306,8 +306,8 @@ it('starts a new conversation on the connection the Host sets, and like the one 
     const sessions = new AgentSessions(
       ctx, hostId, vi.fn(), translate, () => defaults && agent(defaults, availability), busyEnterOf('steer'),
     )
-    sessions.update([entryOf(['send'], { supplierId: relayId, modelId: 'glm', modeId: 'plan' })])
-    return [sessions.startingSettingsOf(sessionId), sessions.settingsOf(sessionId)]
+    sessions.list.update([entryOf(['send'], { supplierId: relayId, modelId: 'glm', modeId: 'plan' })])
+    return [sessions.settings.startingSettingsOf(sessionId), sessions.settings.settingsOf(sessionId)]
   }
   const before = { agentId, supplierId: relayId, modelId: 'glm', modeId: 'plan' }
   expect(startingWith({ supplierId: workId, isSupplierSet: true })).toEqual([
@@ -325,11 +325,11 @@ it('lists an independent child before it opens, keeping its own composer and ide
   const { sessions } = setup()
   const child = { hostId, id: brandString<OaSessionId>('child') }
   const id = toDshSessionId(child.id)
-  sessions.update([entryOf(['send']), entryOf(['send', 'follow'], { ref: child, parent: ref })])
+  sessions.list.update([entryOf(['send']), entryOf(['send', 'follow'], { ref: child, parent: ref })])
   expect(sessions.rows.getSnapshot().find(row => row.sessionId === id)).toMatchObject({ origin: 'subagent', parentSessionId: sessionId })
   expect(sessions.grants.getSnapshot().get(id)?.has('session/prompt')).toBe(true)
   expect(sessions.refOf(id)).toEqual(child)
-  sessions.update([entryOf(['send']), entryOf(['send', 'follow'], { ref: child })])
+  sessions.list.update([entryOf(['send']), entryOf(['send', 'follow'], { ref: child })])
   expect(sessions.rows.getSnapshot().find(row => row.sessionId === id)?.parentSessionId).toBeUndefined()
   expect(sessions.refOf(id)).toEqual(child)
 })
@@ -338,23 +338,23 @@ it('has what is open go on by itself before what it is under is put away, and no
   const { sessions, index } = setup()
   const refTo = (id: string) => ({ hostId, id: brandString<OaSessionId>(id) })
   const under = (id: string, parent: typeof ref, more: Partial<SessionEntry> = {}) => entryOf(['send'], { ref: refTo(id), parent, ...more })
-  sessions.update([
+  sessions.list.update([
     entryOf(['send']), under('open', ref), under('below-open', refTo('open')), under('shut', ref), under('open-below', refTo('shut')),
     under('gone', ref, { archived: true }),
   ])
-  await sessions.setArchived(sessionId, true)
+  await sessions.list.setArchived(sessionId, true)
   // Nobody said what is open.
   expect(index.detach).not.toHaveBeenCalled()
   const open = new Set(['open', 'below-open', 'open-below', 'gone'])
-  sessions.isOpen = id => open.has(id)
-  await sessions.setArchived(sessionId, false)
+  sessions.list.isOpen = id => open.has(id)
+  await sessions.list.setArchived(sessionId, false)
   expect(index.detach).not.toHaveBeenCalled()
-  await sessions.setArchived(sessionId, true)
+  await sessions.list.setArchived(sessionId, true)
   expect(index.detach.mock.calls).toEqual([[refTo('open')], [refTo('open-below')]])
   expect(index.archive.mock.lastCall).toEqual([ref])
   expect(index.archive.mock.invocationCallOrder.at(-1)).toBeGreaterThan(index.detach.mock.invocationCallOrder.at(-1)!)
   // One that could not be detached would go with it.
   index.detach.mockReturnValueOnce(refused('oa/offline') as never)
-  await expect(sessions.setArchived(sessionId, true)).rejects.toThrow()
+  await expect(sessions.list.setArchived(sessionId, true)).rejects.toThrow()
   expect(index.archive).toHaveBeenCalledTimes(2)
 })

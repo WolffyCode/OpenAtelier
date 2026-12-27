@@ -75,7 +75,7 @@ function setup({ behavior = 'steer', status = 'running' }: { behavior?: WhenBusy
   }
   const sessions = new AgentSessions(scope.ctx, hostId, () => {}, translate, () => agent, busyEnterOf(behavior))
   onTestFinished(() => { sessions.moves.dispose() })
-  sessions.update([entryOf(['send', 'follow', 'queue', 'steer', 'interrupt', 'move'], { status })])
+  sessions.list.update([entryOf(['send', 'follow', 'queue', 'steer', 'interrupt', 'move'], { status })])
   const send = (id: string, mode: 'queue' | 'steer' = 'steer') => sessions.session.prompt({
     sessionId, requestId: brandString<SessionRequestId>(id), content: [{ type: 'text', text: 'hi' }], mode,
   }, new AbortController().signal)
@@ -143,14 +143,14 @@ it('leaves the conversation where it was when it could not move, and says why in
 it('takes a waiting message back into the composer with its images and where it was to go', async () => {
   const { sessions, conversation, initialize, takeAttachments, composer, now } = setup()
   conversation.withdraw.mockReturnValue(succeeded({ messageId: 'm1', prompt: [{ type: 'text', text: 'and this' }, image], queuedAt: 1, to }))
-  expect(await sessions.takeBack(sessionId, waiting)).toBe('taken')
+  expect(await sessions.waiting.takeBack(sessionId, waiting)).toBe('taken')
   expect(initialize.mock.lastCall?.[1]).toEqual({ prompt: 'and this', whenDraftExists: 'replace', releaseAttachments: true })
   expect(takeAttachments.mock.lastCall?.[1].map(file => [file.type, file.size])).toEqual([['image/png', 3]])
   expect(now()).toEqual({ to, phase: 'chosen' })
   // The composer sends just then: nothing else holds the message, so it waits for that.
   composer.set({ phase: 'sending' })
   let isBack = false
-  const again = sessions.takeBack(sessionId, waiting).then(() => { isBack = true })
+  const again = sessions.waiting.takeBack(sessionId, waiting).then(() => { isBack = true })
   await vi.waitFor(() => { expect(initialize).toHaveBeenCalledTimes(2) })
   expect(isBack).toBe(false)
   composer.set({ phase: 'plain' })
@@ -158,7 +158,7 @@ it('takes a waiting message back into the composer with its images and where it 
   expect(initialize).toHaveLastReturnedWith('applied')
   // It is being sent already, and the composer stays as it is.
   conversation.withdraw.mockReturnValueOnce(refused('oa/stale'))
-  expect(await sessions.takeBack(sessionId, waiting)).toBe('sent')
+  expect(await sessions.waiting.takeBack(sessionId, waiting)).toBe('sent')
   expect(initialize).toHaveBeenCalledTimes(3)
 })
 

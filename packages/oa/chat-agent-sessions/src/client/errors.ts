@@ -1,5 +1,5 @@
 /** What the directory's failures say to the user. The Host's own messages are for logs. */
-import { RemoteError, type RemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
+import { RemoteError, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { AgentEntry, FailureCode, KeyRisk } from '@openatelier/agent-contracts/public'
 import type { BackendError } from '@openatelier/backend-contract'
 import type { AgentSessionsKey } from './locales.ts'
@@ -124,6 +124,11 @@ export function explainedFailure(error: unknown, doing: Doing, translate: Transl
     return userMessage ?? message
   }
   return new RemoteError('session/source-refused', words(), {}, { cause: error })
+}
+
+/** @returns the refusal of what an agent does not offer. */
+export function unsupported(): RemoteResult<never> {
+  return { ok: false, error: new RemoteError('gateway/internal', 'The agent does not offer this action', {}) }
 }
 
 const UNAVAILABLE: Readonly<Record<Exclude<AgentEntry['availability'], 'ready'>, AgentSessionsKey>> = {
