@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { rmSync } from 'node:fs'
 import { basename } from 'node:path'
 import { onTestFinished } from 'vitest'
-import { stopLeftDaemon } from '../../../paseo-runtime/tests/support/left-daemon.ts'
+import { stopLeftDaemon } from './left-daemon.ts'
 import type { isolatedEnvironment } from './isolation.ts'
 
 /**

@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { ProviderModel } from '../../../paseo-runtime/src/policy.ts'
-import { stopLeftDaemon } from '../../../paseo-runtime/tests/support/left-daemon.ts'
+import { stopLeftDaemon } from '../../../shell/tests/composition/left-daemon.ts'
 import type { ConnectionModel } from '@openatelier/agent-directory-paseo'
 
 const entryName = 'glm-opencodebay'
