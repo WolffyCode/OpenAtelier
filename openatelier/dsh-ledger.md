@@ -2205,6 +2205,7 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1228-backend-D2 | `tsconfig.base.json` | 加测试用假后端 `@openatelier/backend-client/testing` 的源码路径 |
 | 1228-backend-D1 | `pnpm-workspace.yaml` | 放行同一次 Paseo 发布里的命令行包 `@getpaseo/cli@0.22.4`，`oa` 开发时核对帮助文字用 |
 | 1228-backend-D1 | `scripts/product-package-policy.ts` | 登记后端服务的四个新包：类型包，和桌面宿主才装的三个 |
 | 1228-backend-D1 | `scripts/verify-product-use.ts` | 类型包这一类认 `packages/oa/backend-contract` 这条路径 |
