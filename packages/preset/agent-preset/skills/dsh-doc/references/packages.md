@@ -411,6 +411,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@openatelier/agent-directory` | yes | OpenAtelier agent catalog, Session index and conversation routing |
 | `@openatelier/agent-directory-paseo` | yes | OpenAtelier Session provider for Paseo agents |
 | `@openatelier/agent-market` | yes | Fetches skills, MCP servers and plugins for agents from markets, and fills their page of the settings |
+| `@openatelier/backend-client` | no | The OpenAtelier backend service for plugins of the interface |
 | `@openatelier/canvas` | no | OpenAtelier infinite canvas, cards and the component contract |
 | `@openatelier/change-requests` | no | OpenAtelier pull requests and merge requests in conversations |
 | `@openatelier/chat-agent-sessions` | yes | Conversations of the OpenAtelier agent directory in the DSH conversation interface |

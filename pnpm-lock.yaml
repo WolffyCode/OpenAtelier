@@ -19351,6 +19351,40 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1
 
+  packages/oa/backend:
+    dependencies:
+      '@getpaseo/client':
+        specifier: 0.22.4
+        version: 0.22.4
+      '@getpaseo/server':
+        specifier: 0.22.4
+        version: 0.22.4(@xterm/xterm@6.1.0-beta.340)(effect@4.0.0-rc.112)(react@19.3.1)(supports-color@9.4.0)
+      '@openatelier/backend-contract':
+        specifier: workspace:~
+        version: link:../backend-contract
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+
+  packages/oa/backend-client:
+    devDependencies:
+      '@openatelier/backend-contract':
+        specifier: workspace:~
+        version: link:../backend-contract
+
+  packages/oa/backend-contract:
+    devDependencies:
+      '@deepseek-ai/dsh-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@getpaseo/client':
+        specifier: 0.22.4
+        version: 0.22.4
+      '@getpaseo/protocol':
+        specifier: 0.22.4
+        version: 0.22.4
+
   packages/oa/canvas:
     dependencies:
       '@deepseek-ai/dsh-brand':
@@ -19607,6 +19641,12 @@ importers:
       '@openatelier/agent-directory':
         specifier: workspace:~
         version: link:../agent-directory
+      '@openatelier/backend-client':
+        specifier: workspace:~
+        version: link:../backend-client
+      '@openatelier/backend-contract':
+        specifier: workspace:~
+        version: link:../backend-contract
       '@openatelier/chat-content-embedded':
         specifier: workspace:~
         version: link:../chat-content-embedded
@@ -19767,6 +19807,12 @@ importers:
       '@openatelier/agent-contracts':
         specifier: workspace:~
         version: link:../agent-contracts
+      '@openatelier/backend-client':
+        specifier: workspace:~
+        version: link:../backend-client
+      '@openatelier/backend-contract':
+        specifier: workspace:~
+        version: link:../backend-contract
       '@openatelier/chat-agent-sessions':
         specifier: workspace:~
         version: link:../chat-agent-sessions
@@ -19843,6 +19889,12 @@ importers:
       '@openatelier/agent-contracts':
         specifier: workspace:~
         version: link:../agent-contracts
+      '@openatelier/backend-client':
+        specifier: workspace:~
+        version: link:../backend-client
+      '@openatelier/backend-contract':
+        specifier: workspace:~
+        version: link:../backend-contract
       '@openatelier/canvas':
         specifier: workspace:~
         version: link:../canvas
@@ -20055,6 +20107,12 @@ importers:
       '@openatelier/agent-contracts':
         specifier: workspace:~
         version: link:../agent-contracts
+      '@openatelier/backend-client':
+        specifier: workspace:~
+        version: link:../backend-client
+      '@openatelier/backend-contract':
+        specifier: workspace:~
+        version: link:../backend-contract
       '@openatelier/canvas':
         specifier: workspace:~
         version: link:../canvas
@@ -20139,6 +20197,12 @@ importers:
       '@openatelier/agent-contracts':
         specifier: workspace:~
         version: link:../agent-contracts
+      '@openatelier/backend-client':
+        specifier: workspace:~
+        version: link:../backend-client
+      '@openatelier/backend-contract':
+        specifier: workspace:~
+        version: link:../backend-contract
       '@openatelier/canvas':
         specifier: workspace:~
         version: link:../canvas
@@ -20761,6 +20825,15 @@ importers:
         specifier: 4.6.6
         version: 4.6.6
 
+  packages/oa/oa-cli:
+    devDependencies:
+      '@getpaseo/cli':
+        specifier: 0.22.4
+        version: 0.22.4(@xterm/xterm@6.1.0-beta.340)(react@19.3.1)(supports-color@9.4.0)
+      '@openatelier/backend-contract':
+        specifier: workspace:~
+        version: link:../backend-contract
+
   packages/oa/paseo-runtime:
     dependencies:
       '@getpaseo/client':
@@ -20928,6 +21001,9 @@ importers:
       '@deepseek-ai/dsh-workspace':
         specifier: workspace:*
         version: link:../../workspace/workspace
+      '@openatelier/backend-contract':
+        specifier: workspace:~
+        version: link:../backend-contract
       '@openatelier/paseo-runtime':
         specifier: workspace:*
         version: link:../paseo-runtime
@@ -21252,6 +21328,12 @@ importers:
       '@deepseek-ai/dsh-util-workspace-path':
         specifier: workspace:*
         version: link:../../util/workspace-path
+      '@openatelier/backend-client':
+        specifier: workspace:~
+        version: link:../backend-client
+      '@openatelier/backend-contract':
+        specifier: workspace:~
+        version: link:../backend-contract
       '@openatelier/canvas':
         specifier: workspace:~
         version: link:../canvas
@@ -21379,6 +21461,12 @@ importers:
       '@openatelier/agent-directory':
         specifier: workspace:*
         version: link:../agent-directory
+      '@openatelier/backend-client':
+        specifier: workspace:~
+        version: link:../backend-client
+      '@openatelier/backend-contract':
+        specifier: workspace:~
+        version: link:../backend-contract
       '@openatelier/canvas':
         specifier: workspace:~
         version: link:../canvas
@@ -21585,6 +21673,12 @@ importers:
       '@openatelier/agent-directory':
         specifier: workspace:*
         version: link:../agent-directory
+      '@openatelier/backend-client':
+        specifier: workspace:~
+        version: link:../backend-client
+      '@openatelier/backend-contract':
+        specifier: workspace:~
+        version: link:../backend-contract
       '@openatelier/canvas':
         specifier: workspace:~
         version: link:../canvas
@@ -28471,9 +28565,15 @@ packages:
   '@chevrotain/types@11.1.2':
     resolution: {integrity: sha512-U+HFai5+zmJCkK86QsaJtoITlboZHBqrVketcO2ROv865xfCMSFpELQoz1GkX5GzME8pTa+3kbKrZHQtI0gdbw==}
 
+  '@clack/core@1.1.0':
+    resolution: {integrity: sha512-SVcm4Dqm2ukn64/8Gub2wnlA5nS2iWJyCkdNHcvNHPIeBTGojpdJ+9cZKwLfmqy7irD4N5qLteSilJlE0WLAtA==}
+
   '@clack/core@1.6.0':
     resolution: {integrity: sha512-4GZynIB2IIe431odxesswvWTCP6orvqd6e2b07b3VFWBQRqUqIHc/EPIZwFoKS692QBp+ooPuXKaJV8g4kXuYA==}
     engines: {node: '>= 20.12.0'}
+
+  '@clack/prompts@1.1.0':
+    resolution: {integrity: sha512-pkqbPGtohJAvm4Dphs2M8xE29ggupihHdy1x84HNojZuMtFsHiUlRvqD24tM2+XmI+61LlfNceM3Wr7U5QES5g==}
 
   '@clack/prompts@1.9.0':
     resolution: {integrity: sha512-tEj8X2No2A1c9NDnZECxiiJ8TP3vmFlN9tLlLeSaMqVW4tUmVG2R4qpv/eP4zymWxnymYLkLcIYVV0VcWj3RCQ==}
@@ -29468,6 +29568,11 @@ packages:
 
   '@fuman/utils@0.0.23':
     resolution: {integrity: sha512-dTpiCi5CLkqfpf2PvsvEyX4WP3dj3r8j/ffm0/H/Xi3atCI4O4wNWhN+nn8th6k24zC1+8ooJJdiSKylepJnag==}
+
+  '@getpaseo/cli@0.22.4':
+    resolution: {integrity: sha512-KdJSkaNmq9Rv38AgjMu/k5fkDy+UXzla3c9IertKiYiJn+vNSGlP/n3RTGUOnyX4z54gux7V1z/DkW9kwFtB1A==}
+    engines: {node: '>=22.16.0'}
+    hasBin: true
 
   '@getpaseo/client@0.22.4':
     resolution: {integrity: sha512-C/+t2hpz3SI0+ASEIHw/nn5PpVWPrWTJMAwkh9zyRw76A4wMn03OKB86qOA+YAOcfGADnoWR7q5ggkiQmkzOTg==}
@@ -32473,6 +32578,10 @@ packages:
     resolution: {integrity: sha512-oKnbhFyRIXpUuez8iBMmyEa4nbj4IOQyuhc/wy9kY7/WVPcwIO9VA668Pu8RkO7+0G76SLROeyw9CpQ061i4mA==}
     engines: {node: '>=10'}
 
+  chalk@5.6.2:
+    resolution: {integrity: sha512-7NzBL0rN6fMUW+f7A6Io4h40qQlG+xGmtMxfbnH/K7TAtt8JQWVQK+6g0UXKMeVJoyV5EkkNsErQ8pVD3bLHbA==}
+    engines: {node: ^12.17.0 || ^14.13 || >=16.0.0}
+
   chalk@6.0.0:
     resolution: {integrity: sha512-2uNTXIuTTxk7ciZgAU1BQcgnchcG0xXnrs6jzkQfj9SsRa9M2s5zE8WT96hS6KmG4MzWHSrvH43DF1m4XRkrFg==}
     engines: {node: '>=22'}
@@ -32569,6 +32678,10 @@ packages:
 
   comma-separated-tokens@2.0.3:
     resolution: {integrity: sha512-Fu4hJdvzeylCfQPp9SGWidpzrMs7tTrlu6Vb8XGaRGck8QSNZJJp538Wrb60Lax4fPwR64ViY468OIUTbRlGZg==}
+
+  commander@12.1.0:
+    resolution: {integrity: sha512-Vw8qHK3bZM9y/P10u3Vib8o/DdkvA2OtPtZvD871QKjy74Wj1WSKFILMPRPSdUSx5RFK1arlJzEtA4PkFgnbuA==}
+    engines: {node: '>=18'}
 
   commander@15.0.0:
     resolution: {integrity: sha512-z67u4ZhzCL/Tydu1lJARtEZYWbWaN7oYLHbsuzocr6y4N6WZAagG3RQ4FW61V1/0+jImpj293XfrcYnd1qxtPg==}
@@ -35789,6 +35902,9 @@ packages:
     resolution: {integrity: sha512-a2B9Y0KlNXl9u/vsW6sTIu9vGEpfKu2wRV6l1H3XEas/0gUIzGzBoP/IouTcUQbm9JWZLH3COxyn03TYlFax6w==}
     engines: {node: '>=10'}
 
+  sisteransi@1.0.5:
+    resolution: {integrity: sha512-bLGGlR1QxBcynn2d5YmDX4MGjlZvy2MRBDRNHLJ8VI6l6+9FUiyTFNJ0IveOSP0bcXgVDPRcfGqA0pjaqUpfVg==}
+
   sisteransi@2.0.0:
     resolution: {integrity: sha512-2WCqLdt12eN6ehLI50S2/ZxoowXU3DD1KVPRyVP0WEsFahrGZZmCdq1K59qjJljMRIDTwx1D9YaRK+hDneBUMg==}
     engines: {node: '>=20'}
@@ -37398,11 +37514,20 @@ snapshots:
 
   '@chevrotain/types@11.1.2': {}
 
+  '@clack/core@1.1.0':
+    dependencies:
+      sisteransi: 1.0.5
+
   '@clack/core@1.6.0':
     dependencies:
       fast-string-width: 3.0.2
       fast-wrap-ansi: 0.2.2
       sisteransi: 2.0.0
+
+  '@clack/prompts@1.1.0':
+    dependencies:
+      '@clack/core': 1.1.0
+      sisteransi: 1.0.5
 
   '@clack/prompts@1.9.0':
     dependencies:
@@ -38427,6 +38552,30 @@ snapshots:
       ws: 8.21.3
 
   '@fuman/utils@0.0.23': {}
+
+  '@getpaseo/cli@0.22.4(@xterm/xterm@6.1.0-beta.340)(react@19.3.1)(supports-color@9.4.0)':
+    dependencies:
+      '@clack/prompts': 1.1.0
+      '@getpaseo/client': 0.22.4
+      '@getpaseo/protocol': 0.22.4
+      '@getpaseo/server': 0.22.4(@xterm/xterm@6.1.0-beta.340)(effect@4.0.0-rc.112)(react@19.3.1)(supports-color@9.4.0)
+      chalk: 5.6.2
+      commander: 12.1.0
+      mime-types: 2.1.35
+      tree-kill: 1.2.2
+      ws: 8.23.2
+      yaml: 2.9.1
+      zod: 4.6.7
+    transitivePeerDependencies:
+      - '@cfworker/json-schema'
+      - '@xterm/xterm'
+      - bufferutil
+      - effect
+      - react
+      - react-native
+      - solid-js
+      - supports-color
+      - utf-8-validate
 
   '@getpaseo/client@0.22.4':
     dependencies:
@@ -41294,6 +41443,8 @@ snapshots:
       ansi-styles: 4.3.0
       supports-color: 7.2.0
 
+  chalk@5.6.2: {}
+
   chalk@6.0.0: {}
 
   character-entities-html4@2.1.0: {}
@@ -41369,6 +41520,8 @@ snapshots:
       delayed-stream: 1.0.0
 
   comma-separated-tokens@2.0.3: {}
+
+  commander@12.1.0: {}
 
   commander@15.0.0: {}
 
@@ -45171,6 +45324,8 @@ snapshots:
   simple-update-notifier@2.0.0:
     dependencies:
       semver: 7.8.5
+
+  sisteransi@1.0.5: {}
 
   sisteransi@2.0.0: {}
 

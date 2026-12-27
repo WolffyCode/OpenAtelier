@@ -147,6 +147,8 @@ minimumReleaseAgeExclude:
   - electron@44.11.5
   # Stagehand 4.4.0 carries the reviewed zod 4.6.6 pin; install it without the release-age wait.
   - '@browserbasehq/stagehand@4.4.0'
+  # Pin the command line package from the same reviewed Paseo server release.
+  - '@getpaseo/cli@0.22.4'
   # Pin the client package from the same reviewed Paseo server release.
   - '@getpaseo/client@0.22.4'
   # Pin the highlight package from the same reviewed Paseo server release.

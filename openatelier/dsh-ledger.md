@@ -2205,6 +2205,13 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1228-backend-D1 | `pnpm-workspace.yaml` | 放行同一次 Paseo 发布里的命令行包 `@getpaseo/cli@0.22.4`，`oa` 开发时核对帮助文字用 |
+| 1228-backend-D1 | `scripts/product-package-policy.ts` | 登记后端服务的四个新包：类型包，和桌面宿主才装的三个 |
+| 1228-backend-D1 | `scripts/verify-product-use.ts` | 类型包这一类认 `packages/oa/backend-contract` 这条路径 |
+| 1228-backend-D1 | `scripts/verify-package-readme-model-experience.ts` | 后端服务的四个新包不碰模型输入 |
+| 1228-backend-D1 | `tsconfig.base.json` | 加后端服务四个新包的源码路径 |
+| 1228-backend-D1 | `tsconfig.client.json` | 加 `@openatelier/backend-contract`、`@openatelier/backend-client` |
+| 1228-backend-D1 | `tsconfig.host.json` | 加 `@openatelier/backend-contract`、`@openatelier/backend`、`@openatelier/oa-cli` |
 | 1224-appearance-D4 | `apps/desktop-host/package.json` | 加外观页的包 @openatelier/settings-appearance |
 | 1224-appearance-D4 | `scripts/verify-package-readme-model-experience.ts` | 加外观页的包 @openatelier/settings-appearance |
 | 1224-appearance-D4 | `tsconfig.base.json` | 加外观页的包 @openatelier/settings-appearance |
@@ -4101,6 +4108,8 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1228-backend-D1 | `pnpm-lock.yaml` | 后端服务四个新包，和要用它们的九个包的依赖，锁文件跟着重记 |
+| 1228-backend-D1 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 加 `@openatelier/backend-client` |
 | 1227-130 | `pnpm-lock.yaml` | 工作区改动清单复用对话树的虚拟列表依赖 |
 | 1226-tools-D1 | `pnpm-lock.yaml` | 桌面宿主少一个依赖：自建的委派包删了，开子 agent 用 Paseo 自带的工具 |
 | 1226-tools-D1 | `docs/config-catalog.md` | 跟着去掉委派包的一段，Paseo 适配包少一个注入 |
