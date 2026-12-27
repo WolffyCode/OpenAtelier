@@ -48,10 +48,10 @@ function upsert(agents: Map<string, Agent>, agent: Agent, pushed = false): boole
   return true
 }
 
-function report(error: unknown) {
-  if (typeof error === 'object' && error !== null && 'code' in error &&
-    (error.code === 'DAEMON_CONNECTION_LOST' || error.code === 'oa/kernel-offline')) return
-  console.error(error)
+function report(step: string, error: unknown) {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+  if (code === 'DAEMON_CONNECTION_LOST' || code === 'oa/kernel-offline') return
+  console.error(step, typeof code === 'string' ? code : undefined)
 }
 
 /**
@@ -143,7 +143,7 @@ export function createConversations(host: HostBackend, signal: AbortSignal): Con
       if (removals.size) void confirmRemovals()
     } catch (error) {
       if (checking !== batch) return
-      report(error)
+      report('agents.history', error)
       invalidate()
       retryLater()
     }
@@ -199,7 +199,7 @@ export function createConversations(host: HostBackend, signal: AbortSignal): Con
       phase.set('ready')
     } catch (error) {
       if (pending !== changes) return
-      report(error)
+      report('agents.list', error)
       invalidate()
       retryLater()
     }
@@ -222,7 +222,7 @@ export function createConversations(host: HostBackend, signal: AbortSignal): Con
         }
       }
     } catch (error) {
-      if (watch === stream) report(error)
+      if (watch === stream) report('agents.watch', error)
     } finally {
       if (watch === stream) {
         stopStream()
@@ -237,7 +237,7 @@ export function createConversations(host: HostBackend, signal: AbortSignal): Con
         stream = host.agents.watch(query)
         void readAgents(stream)
       } catch (error) {
-        report(error)
+        report('agents.watch', error)
         retryLater()
       }
     } else if (!pending && phase.getSnapshot() !== 'ready') {
@@ -257,7 +257,7 @@ export function createConversations(host: HostBackend, signal: AbortSignal): Con
         else stopStream()
       }
     } catch (error) {
-      if (!signal.aborted) report(error)
+      if (!signal.aborted) report('kernel.watch', error)
     } finally {
       kernel?.dispose()
       kernel = undefined
