@@ -16,7 +16,7 @@ export const turnClockDefinition: ConversationNodeDefinition<Clock | undefined> 
   kind: 'turn-clock',
   match: (event) => {
     const clock = clockOf(event)
-    return clock === undefined ? null : { id: String(clock.turn), role: 'start', exclusive: true }
+    return clock === undefined ? null : { id: String(clock.turn), role: 'start' }
   },
   start: (_context, match) => clockOf(match.event),
   update: ({ state }, match) => {

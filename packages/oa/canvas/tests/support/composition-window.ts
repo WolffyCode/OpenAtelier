@@ -374,7 +374,14 @@ async function launch(page: Page, url: string, first: boolean) {
 }
 
 /**
- * Make a test window fail its test on a page error, a boot warning or a request off this machine, which it blocks.
+ * What the window only writes to its console. The last two are errors: one thrown to a subscriber (`notifySubscribers`), after
+ * which the window goes on without what it was told, and one that took what was drawn at a place away.
+ */
+const SWALLOWED = /web boot: warning:|did not activate|is not declared|layout compat:|subscriber failed:|slot entry crashed in/u
+
+/**
+ * Make a test window fail its test on a page error, an error only its console tells, a boot warning
+ * or a request off this machine, which it blocks.
  * @param page - the window, before it loads the canvas.
  * @returns letting through the errors a test brings about on purpose, matched by a pattern.
  */
@@ -384,7 +391,7 @@ async function watchWindow(page: Page): Promise<(expected: RegExp) => void> {
   const expected: RegExp[] = []
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', (line) => {
-    if (/web boot: warning:|did not activate|is not declared|layout compat:/u.test(line.text())) errors.push(line.text())
+    if (SWALLOWED.test(line.text())) errors.push(line.text())
   })
   await page.route('**/*', async (route) => {
     if (new URL(route.request().url()).hostname === '127.0.0.1') return route.continue()
