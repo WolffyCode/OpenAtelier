@@ -3,6 +3,7 @@ import {
   createBackendError, type MutableDaemonConfigPatch, type SessionOutboundMessage,
 } from '@openatelier/backend-contract'
 import { maskConfig, removeProvider, saveProvider } from '../providers/index.ts'
+import { namedFile } from '../private-files.ts'
 import type { Adapters, OfficialSubscription, OpenedWatch } from './contract.ts'
 
 /** Changed by `providers.save` and `providers.remove`, or by the backend alone. */
@@ -24,10 +25,10 @@ function refuseLocked(change: MutableDaemonConfigPatch): void {
 }
 
 /**
- * @param isPrivate - whether a file belongs to the paseo service itself, such as the one with its keys.
+ * @param isPrivate - whether the file at an absolute path belongs to the paseo service itself, such as the one with its keys.
  * @returns the functions.
  */
-export function createAdapters(isPrivate: (cwd: string, path: string) => Promise<boolean>): Adapters {
+export function createAdapters(isPrivate: (path: string) => Promise<boolean>): Adapters {
   return {
     'chat.upload': (client, { fileName, mimeType, base64 }) =>
       client.uploadFile({ fileName, mimeType, bytes: Buffer.from(base64, 'base64') }),
@@ -44,10 +45,11 @@ export function createAdapters(isPrivate: (cwd: string, path: string) => Promise
       return maskConfig((await client.patchDaemonConfig(change)).config)
     },
     'files.read': async (client, cwd, path) => {
-      if (await isPrivate(cwd, path)) {
+      const file = namedFile(cwd, path)
+      if (await isPrivate(file.path)) {
         throw createBackendError({ message: 'This file belongs to the application itself', code: 'oa/file-private' })
       }
-      const { bytes, mime, size } = await client.readFile(cwd, path)
+      const { bytes, mime, size } = await client.readFile(file.cwd, file.path)
       return { mime, size, base64: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64') }
     },
   }

@@ -21,7 +21,7 @@ export function backendOf(runtime: object, hostId: HostId, home: string): HostBa
   const kernel = borrowKernel(runtime as Runtime<DaemonClient>, home)
   const backend = new OaBackend(new Context(), {
     hostId, kernel, hooks: createHooks({ eachMs: 2_000, togetherMs: 5_000 }), windows: new Windows(), backlogLimit: 10_000,
-    adapters: createAdapters((cwd, path) => isPrivateFile(home, cwd, path)), tellFailed: () => {},
+    adapters: createAdapters(path => isPrivateFile(home, path)), tellFailed: () => {},
   })
   return backend.host(hostId)
 }

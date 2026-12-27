@@ -26,13 +26,15 @@ function jsonOf(value: unknown): JsonValue | undefined {
 }
 
 /**
- * Takes an error apart. No list says which fields pass, so one that a later Paseo adds arrives too.
+ * Takes an error apart. No list says which fields pass, so one that a later Paseo adds arrives too. Its cause stays: an error
+ * of the connection names the socket.
  * @param error - what a call threw.
  * @returns its message and every other field that JSON can hold.
  */
 export function failureOf(error: unknown): WireFailure {
   if (!(error instanceof Error)) return { message: String(error) }
-  const fields = Object.entries(error).flatMap(([name, value]) => {
+  const { cause: _cause, ...told } = error
+  const fields = Object.entries(told).flatMap(([name, value]) => {
     const held = jsonOf(value)
     return held === undefined ? [] : [[name, held] as const]
   })

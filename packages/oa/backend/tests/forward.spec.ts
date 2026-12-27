@@ -105,6 +105,19 @@ describe('a window', () => {
     expect(errorOf(answer.failure)).toMatchObject({ message: 'Lost', code: 'DAEMON_CONNECTION_LOST', outcome: 'unknown', agent, tomorrow: 1 })
   })
 
+  it('is not told the cause of an error, which names the socket', async () => {
+    const cause = Object.assign(new Error('Nothing answers'), { code: 'ENOENT', address: '/data/run/paseo.sock' })
+    const { wire, connect, hooks } = setup({ createAgent: () => Promise.resolve({}) })
+    hooks.beforeCreate('roles' as PluginId, () => Promise.reject(cause))
+    const refused = await wire.call(here, 'chat.create', [{ value: { provider: 'claude', cwd: '/w' } }], [], forever)
+    expect(refused).toMatchObject({ ok: false, failure: { code: 'oa/hook-failed', pluginId: 'roles' } })
+    expect(refused).not.toHaveProperty('failure.cause')
+    const offline = createBackendError({ message: 'The paseo service is not connected', code: 'oa/kernel-offline' })
+    connect.mockRejectedValueOnce(Object.assign(offline, { cause }))
+    const failure = { message: offline.message, code: 'oa/kernel-offline' }
+    expect(await wire.call(here, 'agents.list', [], [], forever)).toEqual({ ok: false, failure })
+  })
+
   it('leaves an argument out without turning it into null', async () => {
     const archiveWorkspace = vi.fn(() => Promise.resolve(undefined))
     const { wire } = setup({ archiveWorkspace })
@@ -187,7 +200,8 @@ describe('the adapted calls', () => {
     const { host } = setup({ uploadFile, readFile })
     await host.chat.upload({ fileName: 'a.bin', mimeType: 'x/y', base64: Buffer.from(bytes).toString('base64') })
     expect([...uploadFile.mock.calls[0]?.[0].bytes ?? []]).toEqual([...bytes])
-    const read = await host.files.read('/w', 'x')
+    const read = await host.files.read(' /w ', '../w/x')
+    expect(readFile).toHaveBeenCalledWith('/w', '/w/x')
     expect(read).toEqual({ mime: 'image/png', size: 3, base64: Buffer.from([255, 128, 10]).toString('base64') })
     const closed = setup({ readFile }, true)
     await expect(closed.host.files.read('/home', 'config.json')).rejects.toMatchObject({ code: 'oa/file-private' })

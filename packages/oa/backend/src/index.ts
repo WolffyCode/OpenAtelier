@@ -61,7 +61,7 @@ export function apply(ctx: Context, config: Config): void {
     hostId: ctx.oaHostSource.local().id,
     kernel,
     hooks: createHooks({ eachMs: config.hookMs, togetherMs: config.hooksTogetherMs }),
-    adapters: createAdapters((cwd, path) => isPrivateFile(kernel.home, cwd, path)),
+    adapters: createAdapters(path => isPrivateFile(kernel.home, path)),
     backlogLimit: config.backlogLimit,
     tellFailed: (plugins) => { ctx.logger.warn('A message went without what these plugins add', plugins) },
     windows: new Windows(),

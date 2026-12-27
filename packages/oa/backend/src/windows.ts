@@ -17,9 +17,9 @@ export class Windows {
     const items = new ItemBuffer<WatchItem<null, WindowTarget>>(waitingLimit, () => (
       createBackendError({ message: 'The window does not open anything', code: 'DAEMON_CONNECTION_LOST' })
     ))
+    if (signal.aborted) return
     const leave = () => { items.finish() }
     signal.addEventListener('abort', leave, { once: true })
-    if (signal.aborted) return
     items.push({ kind: 'snapshot', value: null })
     this.watching.push(items)
     try {
