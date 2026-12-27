@@ -1,0 +1,21 @@
+{
+  "name": "@openatelier/schedules",
+  "description": "Client state for scheduled conversations and heartbeats",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/types/client/store.js",
+  "types": "lib/types/client/store.d.ts",
+  "exports": {
+    ".": { "types": "./lib/types/client/store.d.ts", "default": "./lib/types/client/store.js" },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-client-store": "workspace:*",
+    "@openatelier/backend-contract": "workspace:~"
+  },
+  "devDependencies": {
+    "@openatelier/backend-client": "workspace:~"
+  }
+}
