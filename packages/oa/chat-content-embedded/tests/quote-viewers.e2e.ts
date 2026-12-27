@@ -36,7 +36,7 @@ async function choose(page: Page, row: string, option: string): Promise<void> {
 it('draws quoted code with a plugin, as the settings say, and plain when the viewer breaks or the editor is off', { timeout: 180_000 }, async () => {
   const root = mkdtempSync(join(tmpdir(), 'oa-shouting-viewer-'))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
-  const { page } = await openCanvas('script', 'dark', [shoutingViewer(root)])
+  const { page, allowErrors } = await openCanvas('script', 'dark', [shoutingViewer(root)])
   await newChat(page)
   await say(page, 'scenario-blocks')
   const chat = page.locator(cards).filter({ has: page.locator('[data-composer-input]') })
@@ -64,7 +64,11 @@ it('draws quoted code with a plugin, as the settings say, and plain when the vie
 
   // A viewer that throws leaves its own block plain and whole.
   const text = await code.locator('pre').textContent()
+  const broken = /^slot entry crashed in 'document\.fragment': Error: the fixture viewer is broken(?:\n|$)/u
+  allowErrors(broken)
+  const reported = page.waitForEvent('console', line => broken.test(line.text()))
   await page.evaluate(() => { window.__SHOUT__.on(true) })
+  expect((await reported).text()).toMatch(broken)
   await expect.poll(() => isColored(code)).toBe(false)
   expect(await code.locator('pre').textContent()).toBe(text)
   await expect.poll(() => isColored(json)).toBe(true)
