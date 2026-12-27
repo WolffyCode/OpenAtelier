@@ -34,8 +34,9 @@ export function fixture(context: TestContext) {
   const parts: OaParts = {
     root, kernel, config: { get: vi.fn(), patch: vi.fn() }, getAgent: vi.fn(), openInWindow: vi.fn(),
   }
+  const log = vi.fn<(code: string) => void>()
   async function start(input = parts) {
-    const stop = await listenOa(input)
+    const stop = await listenOa(input, log)
     context.onTestFinished(stop)
     const address = JSON.parse(readFileSync(join(input.root, 'run', 'backend.json'), 'utf8')) as BackendAddress
     return address.socket
@@ -60,5 +61,5 @@ export function fixture(context: TestContext) {
     const lock = JSON.parse(readFileSync(pid, 'utf8')) as { listen: string; ownerEndpoint: string; pid: number }
     return { home: result.home, pid, lock }
   }
-  return { root, run, path, file, record, kernel, connect, restart, openChannel, parts, start, send, command, offer }
+  return { root, run, path, file, log, record, kernel, connect, restart, openChannel, parts, start, send, command, offer }
 }

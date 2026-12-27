@@ -2,11 +2,12 @@ import type { KernelStatus, OaCommandRoute } from '@openatelier/backend-contract
 import { messages } from './locales.ts'
 
 /** @param json Print a structured error when requested.
+ * @param code Machine-readable error category.
  * @param message Safe diagnostic for the caller.
  * @returns A completed command with no stdout.
  */
-export function failure(json: boolean, message: string): OaCommandRoute {
-  const text = json ? JSON.stringify({ error: { message } }) : message
+export function failure(json: boolean, code: string, message: string): OaCommandRoute {
+  const text = json ? JSON.stringify({ error: { code, message } }) : message
   return { kind: 'done', exitCode: 1, stdout: '', stderr: text + '\n' }
 }
 

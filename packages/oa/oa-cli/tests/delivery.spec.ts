@@ -128,3 +128,15 @@ test('a lost reply never replays the request', async (context) => {
   assert.equal(result.code, 1)
   assert.match(result.stderr, /没有返回有效/u)
 })
+
+test('a connected restart can take longer than the discovery deadline', { timeout: 24_000 }, async (context) => {
+  const f = fixture(context)
+  f.publish(await f.listen('backend', (socket) => {
+    socket.once('data', () => {
+      setTimeout(() => {
+        socket.end(JSON.stringify({ kind: 'done', exitCode: 0, stdout: 'restarted', stderr: '' }) + '\n')
+      }, 17_000)
+    })
+  }))
+  assert.deepEqual(await f.oa(['restart']), { code: 0, stdout: 'restarted', stderr: '' })
+})

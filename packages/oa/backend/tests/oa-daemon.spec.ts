@@ -115,10 +115,39 @@ test('get uses masked configuration and set builds nested changes with typed or 
     const message = 'These settings cannot be changed here: ' + field
     f.patch.mockRejectedValueOnce(createBackendError({ code: 'oa/field-locked', message }))
     const refused = await call('set', field, 'test')
-    expect(refused).toMatchObject({ exitCode: 1, stderr: JSON.stringify({ error: { message } }) + '\n' })
+    expect(refused).toMatchObject({ exitCode: 1, stderr: JSON.stringify({ error: { code: 'oa/field-locked', message } }) + '\n' })
   }
   expect(await call('unset', 'providers')).toMatchObject({ exitCode: 1 })
   expect(await call('set', '__proto__.bad', '1')).toMatchObject({ exitCode: 1 })
   expect(f.patch).toHaveBeenCalledTimes(5)
   expect(f.openChannel).not.toHaveBeenCalled()
+})
+
+test('config errors identify the field and log only a code, never the submitted value', async (context) => {
+  const f = setup(context)
+  const value = 'synthetic-test-value'
+  f.patch.mockRejectedValueOnce(Object.assign(new Error(value), { code: 'INVALID_FIELD' }))
+  await f.start({ ...f.parts, config: { get: f.get, patch: f.patch } })
+  const response = await f.command('daemon', 'config', 'set', 'mcp.injectIntoAgents', value, '--json')
+  expect(response.kind).toBe('done')
+  if (response.kind !== 'done') return
+  expect(response.exitCode).toBe(1)
+  expect(JSON.parse(response.stderr)).toEqual({ error: { code: 'OA_CONFIG', message: messages.field + ' mcp.injectIntoAgents' } })
+  expect(f.log.mock.calls).toEqual([['INVALID_FIELD']])
+})
+
+test('only config reads and forwarding expire while a slow restart finishes', { timeout: 24_000 }, async (context) => {
+  const f = setup(context)
+  f.get.mockImplementation(() => new Promise(() => {}))
+  f.connect.mockImplementationOnce(() => new Promise(() => {}))
+  f.restart.mockImplementation(async () => { await new Promise(resolve => setTimeout(resolve, 17_000)) })
+  await f.start({ ...f.parts, config: { get: f.get, patch: f.patch } })
+  const [ls, get, restart] = await Promise.all([
+    f.command('ls', '--json'), f.command('daemon', 'config', 'get', '--json'), f.command('restart', '--json'),
+  ])
+  for (const response of [ls, get]) {
+    expect(response).toMatchObject({ kind: 'done', exitCode: 1 })
+    expect(response.kind === 'done' && JSON.parse(response.stderr)).toMatchObject({ error: { code: 'OA_TIMEOUT' } })
+  }
+  expect(data(restart)).toMatchObject({ connectedDaemon: 'reachable' })
 })

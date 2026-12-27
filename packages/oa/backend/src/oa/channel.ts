@@ -1,33 +1,43 @@
 import { once } from 'node:events'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, Socket } from 'node:net'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import type { Kernel, KernelProcess } from '../kernel/contract.ts'
-import { messages } from './locales.ts'
-import { listen, socketByteLimit } from './sockets.ts'
+import { shortDirectory } from './leftovers.ts'
+import { listen, type Report, socketByteLimit } from './sockets.ts'
 
 const pickupTimeout = 15_000
 
-async function transfer(peer: Socket, kernel: Kernel, record: KernelProcess, signal: AbortSignal) {
+async function transfer(peer: Socket, kernel: Kernel, record: KernelProcess, signal: AbortSignal, report: Report) {
   const closed = new AbortController()
   const lifetime = AbortSignal.any([signal, closed.signal])
   const close = () => { peer.destroy() }
+  const fail = (error: Error) => {
+    report(error)
+    close()
+  }
   peer.once('close', () => { closed.abort() })
-  peer.once('error', close)
+  peer.once('error', fail)
   lifetime.addEventListener('abort', close, { once: true })
   let channel: Duplex | undefined
   try {
     const opened = await kernel.openChannel(lifetime)
     channel = opened.channel
     if (lifetime.aborted || opened.process.pid !== record.pid || opened.process.startedAt !== record.startedAt) return
-    channel.once('error', close)
-    channel.once('close', close)
-    channel.once('end', close)
-    peer.once('end', close)
-    peer.pipe(channel).pipe(peer)
-    await once(lifetime, 'abort')
+    const source = channel
+    source.once('error', fail)
+    // A readable may close after EOF while its peer still has buffered output. Let pipe finish those writes.
+    source.once('close', () => {
+      if (!source.readableEnded || peer.writableFinished) close()
+    })
+    peer.once('finish', close)
+    source.once('finish', () => {
+      if (peer.readableEnded && !source.readableEnded) close()
+    })
+    const done = once(lifetime, 'abort')
+    peer.pipe(source).pipe(peer)
+    await done
   } finally {
     channel?.destroy()
     peer.destroy()
@@ -41,29 +51,32 @@ export class Channels {
 
   /** @param run Private run directory.
    * @param kernel Source of dedicated connections.
+   * @param report Record channel failures.
    */
-  constructor(private readonly run: string, private readonly kernel: Kernel) {}
+  constructor(private readonly run: string, private readonly kernel: Kernel, private readonly report: Report) {}
 
   /** @param record Identity recorded before a command starts.
    * @returns A private home ready for the official CLI.
    */
   async offer(record: KernelProcess): Promise<string> {
     this.stop.signal.throwIfAborted()
-    const home = mkdtempSync(join(this.run, 'c-'))
-    const server = createServer({ pauseOnConnect: true })
+    const home = mkdtempSync(join(this.run, 'c-' + String(process.pid) + '-'))
+    const server = createServer({ pauseOnConnect: true, allowHalfOpen: true })
     let temporary: string | undefined
     const cleanup = () => {
       if (server.listening) server.close()
-      rmSync(home, { recursive: true, force: true })
       if (temporary) rmSync(temporary, { recursive: true, force: true })
+      rmSync(home, { recursive: true, force: true })
     }
     try {
       let path = join(home, 'cli.sock')
       if (Buffer.byteLength(path) > socketByteLimit) {
-        temporary = mkdtempSync(join(tmpdir(), 'oa-'))
+        const short = shortDirectory(home)
+        mkdirSync(short, { mode: 0o700 })
+        temporary = short
         path = join(temporary, 'cli.sock')
       }
-      await listen(server, path)
+      await listen(server, path, this.report)
       this.stop.signal.throwIfAborted()
       writeFileSync(join(home, 'paseo.pid'), JSON.stringify({ ...record, listen: path, ownerEndpoint: 'unix://' + path }),
         { mode: 0o600, flag: 'wx' })
@@ -78,15 +91,16 @@ export class Channels {
             peer.destroy()
             return
           }
-          await transfer(peer, this.kernel, record, lifetime)
+          await transfer(peer, this.kernel, record, lifetime, this.report)
         })
         .catch((error: unknown) => {
-          if (!(error instanceof Error && error.name === 'AbortError')) process.emitWarning(messages.transfer)
+          if (!(error instanceof Error && error.name === 'AbortError')) this.report(error)
         })
         .finally(() => {
           this.pending.delete(task)
           cleanup()
         })
+        .catch(this.report)
       this.pending.add(task)
       return home
     } catch (error) {

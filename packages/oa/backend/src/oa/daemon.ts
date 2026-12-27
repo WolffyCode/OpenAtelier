@@ -2,6 +2,7 @@ import type { Invocation, MutableDaemonConfigPatch, OaCommandRoute } from '@open
 import type { Kernel } from '../kernel/contract.ts'
 import type { OaParts } from './contract.ts'
 import { messages } from './locales.ts'
+import type { Report } from './sockets.ts'
 import { failure, offlineNote } from './replies.ts'
 
 const probeTimeout = 1500
@@ -15,7 +16,7 @@ function result(json: boolean, data: Record<string, unknown>): OaCommandRoute {
   return { kind: 'done', stdout: output + '\n', stderr: '', exitCode: 0 }
 }
 
-async function status(kernel: Kernel, json: boolean, signal: AbortSignal): Promise<OaCommandRoute> {
+async function status(kernel: Kernel, json: boolean, signal: AbortSignal, report: Report): Promise<OaCommandRoute> {
   const state = kernel.status
   const record = kernel.process
   const data = {
@@ -30,17 +31,23 @@ async function status(kernel: Kernel, json: boolean, signal: AbortSignal): Promi
   if (state.state === 'starting') return result(json, { ...data, connectedDaemon: 'not_probed' })
   if (state.state === 'reconnecting') return result(json, { ...data, connectedDaemon: 'unreachable' })
 
-  const connection = await kernel.connect(signal).catch(() => undefined)
+  const connection = await kernel.connect(signal).catch((error: unknown) => {
+    report(error)
+    return undefined
+  })
   if (!connection) return result(json, { ...data, connectedDaemon: 'unreachable', note: messages.details })
   const { client } = connection
   const observed = await client.getDaemonStatus({ timeout: probeTimeout }).catch((error: unknown) => {
+    report(error)
     if (error instanceof Error && 'code' in error && error.code === 'DAEMON_REQUEST_TIMEOUT') return 'timeout' as const
     return 'failed' as const
   })
   const current = kernel.process
-  if (!record || record.pid !== current?.pid || record.startedAt !== current.startedAt) return failure(json, messages.replaced)
+  if (!record || record.pid !== current?.pid || record.startedAt !== current.startedAt) {
+    return failure(json, 'DAEMON_REPLACED', messages.replaced)
+  }
   const connectedDaemon = client.isConnected ? 'reachable' : 'unreachable'
-  if (observed === 'failed' || (observed === 'timeout' && !client.isConnected)) return failure(json, messages.details)
+  if (observed === 'failed' || (observed === 'timeout' && !client.isConnected)) return failure(json, 'OA_STATUS', messages.details)
   if (observed === 'timeout') {
     return result(json, { ...data, connectedDaemon, daemonVersion: state.version, note: messages.details })
   }
@@ -63,11 +70,13 @@ function parseValue(raw: string, literal: boolean): unknown {
 
 async function configuration(parts: OaParts, json: boolean, input: NonNullable<Invocation['config']>): Promise<OaCommandRoute> {
   const [operation, path, raw] = input.args
-  if (operation !== 'get' && operation !== 'set') return failure(json, messages.unsupported)
+  if (operation !== 'get' && operation !== 'set') return failure(json, 'OA_UNSUPPORTED', messages.unsupported)
   const keys = path?.split('.') ?? []
-  if (keys.some(key => !key || ['__proto__', 'prototype', 'constructor'].includes(key))) return failure(json, messages.invalid)
+  if (keys.some(key => !key || ['__proto__', 'prototype', 'constructor'].includes(key))) {
+    return failure(json, 'OA_INVALID', messages.invalid)
+  }
   if (operation === 'get') {
-    if (input.literal || input.args.length > 2) return failure(json, messages.invalid)
+    if (input.literal || input.args.length > 2) return failure(json, 'OA_INVALID', messages.invalid)
     let value: unknown = await parts.config.get()
     for (const key of keys) {
       if (value === null || typeof value !== 'object' || !Object.hasOwn(value, key)) {
@@ -78,7 +87,7 @@ async function configuration(parts: OaParts, json: boolean, input: NonNullable<I
     }
     return result(json, { source: 'configured', path: path ?? null, set: value !== undefined, value })
   }
-  if (!path || raw === undefined || input.args.length !== 3) return failure(json, messages.invalid)
+  if (!path || raw === undefined || input.args.length !== 3) return failure(json, 'OA_INVALID', messages.invalid)
   let change: unknown = parseValue(raw, input.literal)
   for (const key of keys.reverse()) change = { [key]: change }
   // The backend's config.patch owns field restrictions and the official client validates the patch.
@@ -89,13 +98,14 @@ async function configuration(parts: OaParts, json: boolean, input: NonNullable<I
 /** @param parts Shared kernel and masked configuration operations.
  * @param invocation Parsed locally from the request by the shared classifier.
  * @param signal Deadline and caller disconnection.
+ * @param report Records failures without including private data.
  * @returns The backend's answer, never a forwarding address.
  */
-export async function answer(parts: OaParts, invocation: Invocation, signal: AbortSignal): Promise<OaCommandRoute> {
+export async function answer(parts: OaParts, invocation: Invocation, signal: AbortSignal, report: Report): Promise<OaCommandRoute> {
   const { json, config, command } = invocation
   const { kernel } = parts
   if (config) return configuration(parts, json, config)
-  if (command === 'status') return status(kernel, json, signal)
+  if (command === 'status') return status(kernel, json, signal, report)
   if (command === 'reload') {
     const { client } = await kernel.connect(signal)
     const { appliedPaths, restartRequiredPaths, overrideControlledPaths } = await client.reloadDaemonConfig()
@@ -103,7 +113,7 @@ export async function answer(parts: OaParts, invocation: Invocation, signal: Abo
   }
   if (command === 'restart') {
     await kernel.restart()
-    return status(kernel, json, signal)
+    return status(kernel, json, signal, report)
   }
-  return failure(json, messages.unsupported)
+  return failure(json, 'OA_UNSUPPORTED', messages.unsupported)
 }

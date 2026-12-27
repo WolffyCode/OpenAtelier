@@ -59,7 +59,7 @@ Runs what plugins add before a conversation is created or a message is sent, one
 
 ### `oa/`
 
-Listens for one command per local connection in the private run directory. It checks the arguments against the same ownership table as the CLI. A forwarded command gets a private directory and a single connection to the supervisor it observed. The listener revokes unclaimed connections after 15 seconds and drops both ends if the supervisor changes before the channel opens.
+Listens for one command per local connection in the private run directory. It checks the arguments against the same ownership table as the CLI. A forwarded command gets a private directory and a single connection to the supervisor it observed. The listener removes its abandoned directories and publication files after checking the owner and process. It revokes unclaimed connections after 15 seconds and drops both ends if the supervisor changes before the channel opens.
 
 Status reports the supervisor separately from the worker and leaves private endpoints out. A stopped supervisor is a successful status observation. Reload and restart use the shared kernel. Configuration reads use the masked settings and updates go through the same field checks as the interface. Deletion is unavailable.
 

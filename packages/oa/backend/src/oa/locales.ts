@@ -1,6 +1,8 @@
 const zh = {
   unsupported: '不支持这条命令',
   offline: '后台服务没能启动',
+  field: '请检查配置项',
+  timeout: '等待后台服务超时',
   invalid: '命令参数有误',
   replaced: '读取状态期间监护进程已更换',
   details: '无法读取后台状态详情',
@@ -14,6 +16,8 @@ const zh = {
 const en: typeof zh = {
   unsupported: 'This command is not supported',
   offline: 'The backend could not start',
+  field: 'Check configuration field',
+  timeout: 'Timed out waiting for the backend',
   invalid: 'Invalid command arguments',
   replaced: 'Supervisor exited or was replaced during status observation.',
   details: 'Status details unavailable',

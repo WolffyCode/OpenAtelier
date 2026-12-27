@@ -22,16 +22,16 @@ test('a 103-byte path works, an extra byte is refused even for short multibyte n
   const f = fixture(context)
   const count = 103 - Buffer.byteLength(f.path) - 4
   const root = join(f.root, '云' + 'x'.repeat(count))
-  const stop = await listenOa({ ...f.parts, root })
+  const stop = await listenOa({ ...f.parts, root }, f.log)
   await stop()
   expect(existsSync(join(root, 'run/backend.json'))).toBe(false)
-  await expect(listenOa({ ...f.parts, root: root + 'x' })).rejects.toThrow(messages.longPath)
+  await expect(listenOa({ ...f.parts, root: root + 'x' }, f.log)).rejects.toThrow(messages.longPath)
   expect(existsSync(join(root + 'x', 'run/backend.json'))).toBe(false)
 })
 
 test('a live owner survives a second start and stale command homes wait for the next owner', async (context) => {
   const f = fixture(context)
-  const stale = join(f.run, 'c-stale')
+  const stale = join(f.run, 'c-2147483647-Stale1')
   mkdirSync(stale)
   const keep = join(f.run, 'other')
   mkdirSync(keep)
@@ -39,7 +39,7 @@ test('a live owner survives a second start and stale command homes wait for the 
   expect(existsSync(stale)).toBe(false)
   expect(existsSync(keep)).toBe(true)
   const { home } = await f.offer()
-  await expect(listenOa(f.parts)).rejects.toThrow(messages.inUse)
+  await expect(listenOa(f.parts, f.log)).rejects.toThrow(messages.inUse)
   expect(existsSync(home)).toBe(true)
   expect(await f.command('unknown')).toMatchObject({ exitCode: 1 })
 })
@@ -47,7 +47,7 @@ test('a live owner survives a second start and stale command homes wait for the 
 test('a refused leftover socket is reclaimed but a regular file is never removed', async (context) => {
   const f = fixture(context)
   writeFileSync(f.path, 'keep')
-  await expect(listenOa(f.parts)).rejects.toThrow()
+  await expect(listenOa(f.parts, f.log)).rejects.toThrow()
   expect(readFileSync(f.path, 'utf8')).toBe('keep')
   const old = createServer()
   old.listen(join(f.run, 'stale'))
@@ -59,7 +59,7 @@ test('a refused leftover socket is reclaimed but a regular file is never removed
 
 test('disposal cannot remove another publication even when the address is reused', async (context) => {
   const f = fixture(context)
-  const stop = await listenOa(f.parts)
+  const stop = await listenOa(f.parts, f.log)
   const next = join(f.run, 'next')
   writeFileSync(next, readFileSync(f.file))
   renameSync(next, f.file)
@@ -105,4 +105,32 @@ test('claimed ownership cannot authorize a blocked command or a target selector'
   }
   expect(f.openChannel).not.toHaveBeenCalled()
   expect(f.connect).not.toHaveBeenCalled()
+})
+
+test('startup removes only paired artifacts of a dead owner and preserves live or unrelated paths', async (context) => {
+  const f = fixture(context)
+  const stale = join(f.run, 'c-2147483647-Dead01')
+  const live = join(f.run, 'c-' + String(process.pid) + '-Live01')
+  const { shortDirectory } = await import('../src/oa/leftovers.ts')
+  const orphan = shortDirectory(stale)
+  const oldFile = join(f.run, 'oa-backend-2147483647-12345678-1234-1234-1234-123456789abc.tmp')
+  const newFile = oldFile.replace('2147483647', String(process.pid))
+  const unrelated = join(f.run, 'c-other')
+  for (const dir of [live, stale, unrelated, orphan]) mkdirSync(dir, { mode: 0o700 })
+  for (const file of [oldFile, newFile]) writeFileSync(file, '')
+  await f.start()
+  expect([stale, orphan, oldFile].map(path => existsSync(path))).toEqual([false, false, false])
+  expect([live, newFile, unrelated].map(path => existsSync(path))).toEqual([true, true, true])
+})
+
+test('a listener error after publication reports its code without crashing the server', async (context) => {
+  const f = fixture(context)
+  const { listen } = await import('../src/oa/sockets.ts')
+  const server = createServer()
+  const { errorCode } = await import('../src/oa/sockets.ts')
+  await listen(server, f.path, (error) => { f.log(errorCode(error)) })
+  context.onTestFinished(() => server[Symbol.asyncDispose]())
+  server.emit('error', Object.assign(new Error(f.path), { code: 'EMFILE' }))
+  expect(f.log.mock.calls).toEqual([['EMFILE']])
+  expect(server.listening).toBe(true)
 })

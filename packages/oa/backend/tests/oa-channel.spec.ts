@@ -112,7 +112,7 @@ test('the official CLI uses owner IPC and omits an ambient password from the upg
   const firstPacket = new Promise<boolean>((resolve) => {
     ws.once('connection', (socket, request) => {
       socket.once('message', (data) => {
-        const packet = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data)
+        const packet = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(new Uint8Array(data))
         resolve(JSON.stringify(request.headers).includes(password) || packet.includes(password))
         socket.terminate()
       })
@@ -153,3 +153,23 @@ test('an offline kernel reports only safe diagnostics and cannot issue a home', 
   expect(JSON.stringify(result)).not.toContain('synthetic')
   expect(f.openChannel).not.toHaveBeenCalled()
 })
+
+for (const size of [20_000, 5_000_000]) {
+  test('a slow reader receives all ' + String(size) + ' bytes before normal EOF', async (context) => {
+    const f = fixture(context)
+    await f.start()
+    const { lock } = await f.offer()
+    const payload = Buffer.alloc(size, 0x61)
+    const source = new PassThrough()
+    f.openChannel.mockResolvedValue({ channel: source, process: f.record })
+    const client = createConnection(lock.listen)
+    await once(client, 'connect')
+    source.end(payload)
+    await new Promise(resolve => setTimeout(resolve, 300))
+    const received: Buffer[] = []
+    for await (const chunk of client) {
+      if (Buffer.isBuffer(chunk)) received.push(chunk)
+    }
+    expect(Buffer.concat(received).equals(payload)).toBe(true)
+  })
+}

@@ -1,6 +1,7 @@
 /** The official help lists every entry except the hidden worktree alias. */
 type Owner = 'forward' | 'backend' | 'unsupported' | 'plugin' | 'local'
 
+/** Every supported, local or explicitly rejected top-level command, including hidden aliases. */
 export const owners: ReadonlyMap<string, Owner> = new Map<string, Owner>([
   ['ls', 'forward'],
   ['run', 'forward'],
@@ -49,6 +50,7 @@ const managed = new Set(['start', 'stop', 'pair', 'onboard', 'set-password', 'ru
 const groups = new Set(['agent', 'daemon', 'project', 'schedule', 'workspace', 'terminal', 'heartbeat', 'script', 'permit', 'provider', 'worktree'])
 const helpFlags = new Set(['--help', '-h'])
 
+/** A command's owner, output selection and operands needed for backend actions and error reporting. */
 export interface Invocation {
   readonly kind: Owner | 'help' | 'selector' | 'managed'
   readonly json: boolean
