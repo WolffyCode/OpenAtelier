@@ -5,7 +5,7 @@
  * Usage: ELECTRON_RUN_AS_NODE=1 <application executable> smoke-paseo-runtime.mjs <application>/Contents/Resources/app.asar/dsh
  */
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -24,7 +24,11 @@ assert.equal(existsSync(join(process.cwd(), 'node_modules')), false, 'the workin
 
 const versionOf = name => JSON.parse(readFileSync(join(modules, name, 'package.json'), 'utf8')).version
 const versions = Object.fromEntries([...shipped, '@getpaseo/server', '@getpaseo/client'].map(name => [name, versionOf(name)]))
-assert.equal(existsSync(join(modules, '@getpaseo', 'server', 'dist', 'server', 'builtin-plugins')), false, 'bundled plugins shipped')
+assert.equal(existsSync(join(modules, '@getpaseo', 'server', 'dist', 'server', 'builtin-plugins')), false, 'built-ins must be outside app.asar')
+const builtins = join(deploymentRoot, '..', '..', 'builtin-plugins')
+const worktreePlugin = 'worktree-include'
+assert.deepEqual(readdirSync(builtins), [worktreePlugin], 'unexpected built-in plugin inventory')
+assert.ok(existsSync(join(builtins, worktreePlugin, 'LICENSE')), 'worktree-include license missing')
 
 // The OpenAtelier deployment patch must insert every Host plugin.
 const patch = readFileSync(join(modules, '@deepseek-ai', 'dsh-desktop-host', 'openatelier.patch.yml'), 'utf8')
@@ -47,9 +51,16 @@ await apply({
 assert.ok(runtime, 'the runtime plugin provided no service')
 const lease = await runtime.acquire(AbortSignal.timeout(startMs))
 const generation = lease.generation
-assert.equal(lease.lost.aborted, false)
-lease.release()
-const stopped = await runtime.stop('quit', performance.now() + stopMs, AbortSignal.timeout(stopMs))
+let stopped
+try {
+  assert.equal(lease.lost.aborted, false)
+  // The daemon stays online even if a built-in failed to compile.
+  const logs = await lease.client.getPluginLogs(worktreePlugin)
+  assert.ok(logs.some(entry => entry.message === '[paseo] Plugin ready'), 'worktree-include did not start')
+} finally {
+  lease.release()
+  stopped = await runtime.stop('quit', performance.now() + stopMs, AbortSignal.timeout(stopMs))
+  for (const dispose of disposers) await dispose()
+}
 assert.deepEqual(stopped, { kind: 'stopped' })
-for (const dispose of disposers) await dispose()
 console.log(JSON.stringify({ versions, generation, stopped, root }))
