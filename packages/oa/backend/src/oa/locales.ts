@@ -1,0 +1,23 @@
+const zh = {
+  unsupported: '不支持这条命令',
+  offline: '后台服务没能启动',
+  invalid: '命令参数有误',
+  failed: '无法执行这条命令',
+  listener: '无法启动 oa 命令服务',
+  transfer: 'oa 连接已断开',
+  longPath: 'oa 套接字路径超过 103 字节',
+  inUse: '另一个 oa 命令服务正在运行',
+}
+
+const en: typeof zh = {
+  unsupported: 'This command is not supported',
+  offline: 'The backend could not start',
+  invalid: 'Invalid command arguments',
+  failed: 'The command failed',
+  listener: 'Could not start the oa command service',
+  transfer: 'The oa connection closed',
+  longPath: 'The oa socket path exceeds 103 bytes',
+  inUse: 'Another oa command service is running',
+}
+
+export const messages = /^en(?:[_.-]|$)/iu.test(process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG || '') ? en : zh

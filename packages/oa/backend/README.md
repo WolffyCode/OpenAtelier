@@ -59,7 +59,7 @@ Runs what plugins add before a conversation is created or a message is sent, one
 
 ### `oa/`
 
-Takes the commands of `oa`.
+Listens for one command per local connection in the private run directory. It checks the arguments against the same ownership table as the CLI. A forwarded command gets a private directory and a single connection to the supervisor it observed. The listener revokes unclaimed connections after 15 seconds and drops both ends if the supervisor changes before the channel opens.
 
 <a id="model-experience"></a>
 ## Model Experience
