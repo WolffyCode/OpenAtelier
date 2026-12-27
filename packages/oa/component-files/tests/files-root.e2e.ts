@@ -64,9 +64,14 @@ it('is a row like the others: it opens and closes, is walked to, and is no part 
   const { page, project, restart } = window
   const tree = await openTree(window)
   const { root, row } = tree
-  const [first, child] = [await boxOf(root), await boxOf(row('src'))]
-  // The canvas may put the card between two pixels.
-  expect([first.height, child.y - first.y, child.x - first.x].map(Math.round)).toEqual([28, 28, 0])
+  // Sample both rows in one layout, even while the canvas is still moving the card.
+  const measurements = await root.or(row('src')).evaluateAll(([first, child]) => {
+    if (!first || !child) throw new Error('Missing root or first directory')
+    const a = first.getBoundingClientRect()
+    const b = child.getBoundingClientRect()
+    return [a.height, b.y - a.y, b.x - a.x].map(Math.round)
+  })
+  expect(measurements).toEqual([28, 28, 0])
   const indentOf = (target: Locator): Promise<number> => target.evaluate(button => Number.parseFloat(getComputedStyle(button).paddingLeft))
   expect(await indentOf(row('src')) - await indentOf(root)).toBe(14)
   expect(await root.locator('span').first().evaluate(name => getComputedStyle(name).fontWeight)).toBe('600')

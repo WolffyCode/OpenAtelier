@@ -13,6 +13,10 @@ import {
 /** A beat after the rows stop sliding, for the browser to hit-test the row now under a resting pointer. */
 const REST_AFTER_SLIDE_MS = 200
 
+function cornerShape(value: string): string {
+  return value === 'superellipse(1)' ? 'round' : value
+}
+
 async function firstCardPosition(card: Locator) {
   return card.evaluate((element: HTMLElement) => {
     const topRow = document.querySelector('[data-oa-bar="top"]')
@@ -193,13 +197,14 @@ it('stays dark in a light browser and offers only the dark appearance', async ()
   await page.keyboard.press('Meta+Alt+Comma')
   const panel = page.locator('[data-shortcut-modal=settings]')
   await panel.waitFor()
-  const appearance = (name: string) => panel.getByRole('button', { name, exact: true })
-  await appearance('Dark').waitFor()
-  expect(await appearance('Dark').getAttribute('aria-pressed')).toBe('true')
-  expect(await appearance('Dark').isDisabled()).toBe(false)
-  expect(await appearance('Light').isDisabled()).toBe(true)
-  expect(await appearance('System').isDisabled()).toBe(true)
-  await appearance('Light').click({ force: true })
+  await panel.getByText('Appearance', { exact: true }).first().click()
+  await panel.getByRole('button', { name: 'Interface theme: Dark', exact: true }).click()
+  const theme = (name: string) => page.getByRole('menuitemradio', { name })
+  expect(await theme('Dark').getAttribute('aria-checked')).toBe('true')
+  expect(await theme('Dark').isEnabled()).toBe(true)
+  expect(await theme('Light').isDisabled()).toBe(true)
+  expect(await theme('Follow the system').isDisabled()).toBe(true)
+  await theme('Light').click({ force: true })
   expect(await page.evaluate(() => document.documentElement.dataset.dsThemeSource)).toBe('dark')
 })
 
@@ -369,8 +374,12 @@ it('draws the top row 40 high: the canvas button from 84 alone in it; settings a
     expect.soft(await text.evaluate(node => getComputedStyle(node).fontFamily)).toBe(shellFont)
   }
   const badge = capsule.locator('[data-oa-canvas-square]')
-  expect(await badge.evaluate(node => [getComputedStyle(node).borderRadius, getComputedStyle(node).getPropertyValue('corner-shape')]))
-    .toEqual(['5px', 'round'])
+  const badgeStyle = await badge.evaluate((node) => {
+    const style = getComputedStyle(node)
+    return { radius: style.borderRadius, corner: style.getPropertyValue('corner-shape') }
+  })
+  expect(badgeStyle.radius).toBe('5px')
+  expect(cornerShape(badgeStyle.corner)).toBe('round')
   const appearance = await capsule.evaluate((button) => {
     const style = getComputedStyle(button)
     const square = button.querySelector('[data-oa-canvas-square]')?.getBoundingClientRect()
@@ -382,7 +391,8 @@ it('draws the top row 40 high: the canvas button from 84 alone in it; settings a
       square: [square?.width, square?.height], arrow: [arrow?.width, arrow?.height],
     }
   })
-  expect(appearance).toMatchObject({ height: 28, radius: '8px', corner: 'round', square: [20, 20], arrow: [14, 14] })
+  expect(cornerShape(appearance.corner)).toBe('round')
+  expect(appearance).toMatchObject({ height: 28, radius: '8px', square: [20, 20], arrow: [14, 14] })
   expect(appearance.fill).not.toBe('rgba(0, 0, 0, 0)')
   expect(appearance.line).toContain('inset')
   const icons = await page.locator('[data-oa-bar="right"] [data-oa-bar-icon-button]').evaluateAll(buttons => buttons.map((button) => {
@@ -773,9 +783,12 @@ it('holds the undo bar while the pointer is on it, undoes once, and closes on ×
   await bar.waitFor()
   const box = await bar.boundingBox()
   const viewport = page.viewportSize()
-  // 18 above the bottom bar, which the default puts the zoom chip on (S11 1.1, 1.8).
-  expect(box === null || viewport === null ? undefined : Math.round(viewport.height - box.y - box.height)).toBe(36 + 18)
-  expect(box === null || viewport === null ? undefined : Math.round(box.x + box.width / 2)).toBe((viewport?.width ?? 0) / 2)
+  // The four bars share a grid: a 28px button with 6px on each side (S11 1.2).
+  const bottom = await page.locator('[data-oa-bar="bottom"]').boundingBox()
+  if (!box || !bottom || !viewport) throw new Error('The undo bar or bottom bar is missing')
+  expect(viewport.height - bottom.y).toBe(6 + 28 + 6)
+  expect(Math.round(bottom.y - box.y - box.height)).toBe(18)
+  expect(Math.round(box.x + box.width / 2)).toBe(viewport.width / 2)
   await bar.hover()
   await page.waitForTimeout(2200)
   await expect.poll(() => bar.count()).toBe(1)
@@ -1241,7 +1254,9 @@ it('keeps the focused card through a ⇧⌘ pan from anywhere: header, tab, its 
   await expect.poll(() => second.getByRole('tab').count()).toBe(2)
   const focusedCards = () => page.locator('[data-oa-card][data-focused]').evaluateAll(elements =>
     elements.map(element => element.getAttribute('data-oa-card')))
-  const metaDragFrom = async (start: Locator) => {
+  const metaDragFrom = async (name: string, start: Locator) => {
+    // The inactive card reveals its pin when the pointer enters the header.
+    if (name === 'pin') await second.locator('[data-oa-card-head]').hover()
     const box = await start.boundingBox()
     if (!box) throw new Error('No place to start the pan')
     const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
@@ -1277,7 +1292,7 @@ it('keeps the focused card through a ⇧⌘ pan from anywhere: header, tab, its 
   const focusedId = await first.getAttribute('data-oa-card')
   await expect.poll(focusedCards).toEqual([focusedId])
   for (const [name, start] of starts.filter(([name]) => name !== 'empty canvas')) {
-    await metaDragFrom(start)
+    await metaDragFrom(name, start)
     expect(await focusedCards(), name).toEqual([focusedId])
     expect(await page.locator(cards).count(), name).toBe(2)
     expect(await second.getByRole('tab').count(), name).toBe(2)
@@ -1287,7 +1302,7 @@ it('keeps the focused card through a ⇧⌘ pan from anywhere: header, tab, its 
   await page.mouse.click(800, 900)
   expect(await focusedCards()).toEqual([])
   for (const [name, start] of starts) {
-    await metaDragFrom(start)
+    await metaDragFrom(name, start)
     expect(await focusedCards(), name).toEqual([])
   }
 })
