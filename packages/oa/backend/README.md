@@ -37,7 +37,7 @@ Starts, takes over, restarts and stops the paseo service, and holds the one conn
 
 `capabilities.ts` names what the connection says it can handle beyond the client's defaults. Without them Paseo leaves conversations out of the list.
 
-With `commands`, the kernel publishes the supplied launchers before it starts or takes over the supervisor. A failed write prevents startup. Without them the directory stays unchanged. The private `paseo` path remains selected in both cases.
+The desktop includes `@openatelier/oa-cli` through the backend’s production dependencies. Startup checks that the resolved package contains `lib/types/bin.js`. With `commands`, the kernel publishes the supplied launchers before it starts or takes over the supervisor. A failed write prevents startup. Without them the directory stays unchanged. The private `paseo` path remains selected in both cases.
 
 ### `passthrough/`
 

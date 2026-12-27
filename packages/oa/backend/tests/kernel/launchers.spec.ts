@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, symlinkSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { expect, test, vi, type TestContext } from 'vitest'
 import { Instance } from '../../src/kernel/instance.ts'
 import { oaCommands } from '../../src/oa-commands.ts'
@@ -7,7 +8,11 @@ import { desktop } from './fixture.ts'
 
 function fixture(context: TestContext) {
   const installation = desktop(context)
-  const commands = oaCommands(installation.root)
+  const location = join(installation.root, 'staged', 'command-package')
+  const entry = join(location, 'lib/types/bin.js')
+  mkdirSync(join(location, 'lib/types'), { recursive: true })
+  writeFileSync(entry, '')
+  const commands = oaCommands(installation.root, pathToFileURL(join(location, 'package.json')).href)
   const version = 'fixture'
   const started = new Error('reached start')
   const attached = new Error('reached takeover')
@@ -23,18 +28,18 @@ function fixture(context: TestContext) {
   }
   const instance = new Instance({ ...deployment, commands })
   const bin = join(instance.storage.home, 'oa-bin')
-  return { deployment, commands, instance, control, started, attached, bin, signal: new AbortController().signal }
+  return { deployment, entry, commands, instance, control, started, attached, bin, signal: new AbortController().signal }
 }
 
-test('both names point to the sibling CLI and are present before the first supervisor starts', async (context) => {
+test('both names point to the resolved CLI and are present before the first supervisor starts', async (context) => {
   const f = fixture(context)
   expect(f.commands.oa).toEqual(f.commands.paseo)
   expect(f.commands.oa.command).toBe(process.execPath)
-  expect(f.commands.oa.args).toEqual([resolve(import.meta.dirname, '../../../oa-cli/lib/types/bin.js')])
+  expect(f.commands.oa.args).toEqual([f.entry])
   expect(f.commands.oa.env).toEqual({ OA_DATA_ROOT: f.deployment.root, ELECTRON_RUN_AS_NODE: '1' })
   await expect(f.instance.open(f.signal)).rejects.toBe(f.started)
   for (const name of ['oa', 'paseo']) {
-    expect(readFileSync(join(f.bin, name), 'utf8')).toContain('oa-cli/lib/types/bin.js')
+    expect(readFileSync(join(f.bin, name), 'utf8')).toContain(f.entry)
   }
 })
 
@@ -60,4 +65,10 @@ test('omitting commands leaves the directory alone, but a publication failure st
   symlinkSync(f.deployment.root, f.bin)
   await expect(f.instance.open(f.signal)).rejects.toThrow('Unsafe command directory')
   expect(f.control.startDaemonInstance).toHaveBeenCalledOnce()
+})
+
+test('startup names the missing CLI entry before it can publish either launcher', (context) => {
+  const { root } = desktop(context)
+  const manifest = pathToFileURL(join(root, 'package.json')).href
+  expect(() => oaCommands(root, manifest)).toThrow('@openatelier/oa-cli/lib/types/bin.js')
 })

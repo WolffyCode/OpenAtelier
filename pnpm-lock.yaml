@@ -19374,6 +19374,9 @@ importers:
       '@openatelier/backend-contract':
         specifier: workspace:~
         version: link:../backend-contract
+      '@openatelier/oa-cli':
+        specifier: workspace:~
+        version: link:../oa-cli
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:~

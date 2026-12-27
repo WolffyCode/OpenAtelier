@@ -31,7 +31,8 @@
     "@deepseek-ai/schemastery": "workspace:~",
     "@getpaseo/client": "0.22.4",
     "@getpaseo/server": "0.22.4",
-    "@openatelier/backend-contract": "workspace:~"
+    "@openatelier/backend-contract": "workspace:~",
+    "@openatelier/oa-cli": "workspace:~"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
