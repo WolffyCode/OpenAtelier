@@ -5,6 +5,8 @@ import { TaskFeed, taskError, type Child } from './feed.ts'
 
 type Host = Pick<HostBackend, 'events' | 'tasks'>
 type Work = AgentBackgroundWorkItem
+const retryDelayMs = 2_000
+const maxRetries = 3
 type Update = Extract<SessionOutboundMessage, { type: 'agent.provider_subagents.update' }>['payload']
 type Stop = { item: Work; status: 'stopping' | 'waiting' } | { item: Work; status: 'failed' | 'gone'; reason: string }
 
@@ -116,7 +118,10 @@ export class ParentTasks {
     const current = this.state.getSnapshot()
     const stops = new Map(current.stops)
     for (const [id, stop] of stops) {
-      if (items.some(item => item.id === id)) continue
+      if (items.some(item => item.id === id)) {
+        if (stop.status === 'gone') stops.set(id, { ...stop, status: 'failed' })
+        continue
+      }
       if (stop.status === 'waiting') stops.delete(id)
       else if (stop.status === 'failed') stops.set(id, { ...stop, status: 'gone' })
     }
@@ -226,6 +231,9 @@ export class TaskStore {
   private readonly parents = new Map<string, ParentTasks>()
   private watch: ReturnType<Host['events']['watch']> | undefined
   private ready = false
+  private connected = true
+  private retries = 0
+  private timer: ReturnType<typeof setTimeout> | undefined
 
   /** @param host - Backend for the window's host. */
   constructor(private readonly host: Host) {}
@@ -243,20 +251,36 @@ export class TaskStore {
     const tasks = new ParentTasks(this.host.tasks, agent)
     this.parents.set(agent.id, tasks)
     if (this.ready) void tasks.refresh()
-    else this.online()
+    else if (this.connected && !this.timer) this.openWatch()
     return tasks
   }
 
-  /** Restore a failed subscription once the host is reachable again. */
-  online(): void {
-    if (this.watch || !this.parents.size) return
+  /** @param connected - Reopen a failed event stream only after the host itself is back online. */
+  connection(connected: boolean): void {
+    this.connected = connected
+    clearTimeout(this.timer)
+    this.timer = undefined
+    if (connected) this.openWatch()
+  }
+
+  private openWatch(): void {
+    if (!this.connected || this.watch || !this.parents.size) return
     const watch = this.host.events.watch(['agent.provider_subagents.update', 'agent.background_work.update'])
     this.watch = watch
     void this.listen(watch).catch((error: unknown) => {
       if (this.watch !== watch) return
       this.watch = undefined
       this.ready = false
-      for (const parent of this.parents.values()) parent.stale(error)
+      if (!this.connected) return
+      if (this.retries >= maxRetries) {
+        for (const parent of this.parents.values()) parent.stale(error)
+        return
+      }
+      this.retries++
+      this.timer = setTimeout(() => {
+        this.timer = undefined
+        this.openWatch()
+      }, retryDelayMs)
     })
   }
 
@@ -269,6 +293,9 @@ export class TaskStore {
 
   /** Release the window's subscription and all of its parent stores. */
   dispose(): void {
+    clearTimeout(this.timer)
+    this.timer = undefined
+    this.retries = 0
     this.watch?.dispose()
     this.watch = undefined
     this.ready = false
@@ -281,6 +308,7 @@ export class TaskStore {
       if (this.watch !== watch) return
       if (item.kind === 'snapshot') {
         this.ready = true
+        this.retries = 0
         for (const parent of this.parents.values()) parent.resume()
       } else if (item.value.type === 'agent.background_work.update') {
         const { agentId, items } = item.value.payload

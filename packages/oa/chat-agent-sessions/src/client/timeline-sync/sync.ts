@@ -74,6 +74,11 @@ export class TimelineSync {
     return this.position?.epoch ?? this.overlayEpoch
   }
 
+  /** Whether a page has arrived, rather than live rows alone. */
+  get loaded(): boolean {
+    return this.position !== undefined
+  }
+
   /** Whether another contiguous page is available before this window. */
   get hasOlder(): boolean {
     return this.first !== undefined
@@ -112,7 +117,8 @@ export class TimelineSync {
     // Whole turns can extend through the retired interval up to the next surviving anchor.
     if (page.endCursor.seq < read.cursor.seq - 1) return false
     for (const retirement of page.retirements ?? []) {
-      this.noteRewind(page.epoch, retirement.seq)
+      // An old rewind met while scrolling back changes nothing that is on screen or found already.
+      if (retirement.seq > (this.position?.seq ?? 0)) this.noteRewind(page.epoch, retirement.seq)
       this.retire(retirement)
     }
     const older = page.entries.filter(row => row.seqStart < read.cursor.seq && !retirements.some(retirement =>
@@ -301,7 +307,9 @@ export class TimelineSync {
       this.rows = reconcile(newer, page.entries)
       this.position = { epoch: page.epoch, seq: end ?? 0 }
       this.overlayEpoch = undefined
-      if (page.reset || this.missed?.epoch !== page.epoch) this.missed = undefined
+      // Within an epoch a reset means that rows were lost. A new epoch's live rows still have to be read.
+      const isShortened = page.reset && startedAt?.epoch === page.epoch
+      if (isShortened || this.missed?.epoch !== page.epoch) this.missed = undefined
       const last = newer.at(-1)
       if (last) return this.noteGap({ epoch: page.epoch, seq: last.seqEnd })
     } else if (current.epoch === page.epoch && end !== undefined && end > current.seq) {

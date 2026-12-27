@@ -37,6 +37,8 @@ export class TimelineFeed {
   private online = false
   private timer: ReturnType<typeof setTimeout> | undefined
   private retries = 0
+  /** Stays until the missing history arrives, whatever else is delivered in the meantime. */
+  private problem: unknown
   private previous: Promise<boolean> | undefined
   /** Terminal events and the snapshot from the conversation list meet here. */
   readonly turns = new TurnLog()
@@ -62,7 +64,8 @@ export class TimelineFeed {
 
   /** @returns Readiness of the first page. An initial read error reaches DSH directly. */
   start(): Promise<void> {
-    if (!this.active && !this.disposed) {
+    if (this.disposed) return Promise.reject(new DOMException('Timeline closed', 'AbortError'))
+    if (!this.active) {
       this.active = true
       this.open()
     }
@@ -100,12 +103,12 @@ export class TimelineFeed {
   /** @returns Completion of a manual retry, or a new subscription when the old one failed. */
   async retry(): Promise<void> {
     if (this.disposed || !this.online) return
+    this.retries = 0
+    clearTimeout(this.timer)
     if (!this.watch) {
       this.open()
       return
     }
-    this.retries = 0
-    clearTimeout(this.timer)
     const read = this.sync.retry()
     if (read) await this.forward(read)
   }
@@ -166,9 +169,25 @@ export class TimelineFeed {
     void this.consume(watch).catch((error: unknown) => {
       if (this.disposed || watch !== this.watch) return
       this.watch = undefined
-      if (disconnected(error)) this.turns.connection('reconnecting')
-      this.failed(error)
+      // The host connection owns offline recovery. A watch may also end alone if a reader falls behind.
+      if (!this.online) return
+      if (this.retries >= maxRetries) {
+        this.failed(error)
+        return
+      }
+      this.later(() => {
+        if (!this.watch) this.open()
+      })
     })
+  }
+
+  /** One timer for both recoveries, so that closing leaves none behind. */
+  private later(run: () => void): void {
+    clearTimeout(this.timer)
+    this.retries++
+    this.timer = setTimeout(() => {
+      if (this.online && !this.disposed) run()
+    }, retryDelayMs)
   }
 
   private async consume(watch: ReturnType<Timeline['watch']>): Promise<void> {
@@ -182,6 +201,7 @@ export class TimelineFeed {
         if (payload.agentId !== this.agentId || !this.record(payload)) continue
       }
       const read = this.sync.watch(item)
+      if (item.kind === 'snapshot' && !read) this.problem = undefined
       if (read) void this.forward(read).catch((error: unknown) => { this.failed(error) })
       if (item.kind === 'update' || !read) this.publish()
     }
@@ -214,18 +234,19 @@ export class TimelineFeed {
         read = this.sync.accept(read, page)
       } catch (error) {
         if (this.disposed || !this.sync.fail(request)) return
-        if (disconnected(error)) return
+        // The next snapshot reads again.
+        if (disconnected(error) || (this.ready && !this.watch)) return
         if (!this.ready || this.retries >= maxRetries) throw error
         if (this.online) {
-          this.retries++
-          this.timer = setTimeout(() => {
+          this.later(() => {
             const next = this.sync.retry()
             if (next) void this.forward(next).catch((failure: unknown) => { this.failed(failure) })
-          }, retryDelayMs)
+          })
         }
         return
       }
       this.retries = 0
+      if (!read && this.watch) this.problem = undefined
       this.publish()
     }
     if (!this.disposed && !this.ready) {
@@ -237,16 +258,20 @@ export class TimelineFeed {
   private failed(error: unknown): void {
     if (this.disposed) return
     if (!this.ready) this.initial.reject(error)
-    this.status.set({ revision: this.status.getSnapshot().revision + 1, error })
+    this.problem = error
+    this.publish()
   }
 
   private publish(): void {
     const { epoch, hasOlder, rewindSeq } = this.sync
-    const firstSeq = this.sync.entries[0]?.seqStart ?? 0
+    // A rewind can leave nothing on screen while older history remains.
+    const firstSeq = this.sync.entries[0]?.seqStart ?? (this.sync.cursor?.seq ?? 0) + 1
     const prior = this.window.getSnapshot()
-    if (epoch && (prior?.epoch !== epoch || prior.firstSeq !== firstSeq || prior.hasOlder !== hasOlder || prior.rewind !== rewindSeq)) {
+    const isUnchanged = prior?.epoch === epoch && prior?.firstSeq === firstSeq && prior.hasOlder === hasOlder && prior.rewind === rewindSeq
+    if (epoch && this.sync.loaded && !isUnchanged) {
       this.window.set({ epoch, firstSeq, hasOlder, ...rewindSeq === undefined ? {} : { rewind: rewindSeq } })
     }
-    this.status.set({ revision: this.status.getSnapshot().revision + 1 })
+    const revision = this.status.getSnapshot().revision + 1
+    this.status.set(this.problem === undefined ? { revision } : { revision, error: this.problem })
   }
 }

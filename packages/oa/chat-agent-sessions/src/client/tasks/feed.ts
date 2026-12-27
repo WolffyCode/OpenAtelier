@@ -33,6 +33,8 @@ export class TaskFeed {
   private first: Cursor | undefined
   private end: Cursor | undefined
   private closed = false
+  private forwardError: string | undefined
+  private olderError: string | undefined
   private pending: Promise<boolean> = Promise.resolve(true)
   /** A fresh descriptor, not the state of a parent tool, decides the outcome. */
   readonly turns = new TurnLog()
@@ -69,7 +71,7 @@ export class TaskFeed {
     return this.enqueue(async () => {
       if (!this.first) return false
       return this.read('before')
-    })
+    }, true)
   }
 
   /**
@@ -98,12 +100,15 @@ export class TaskFeed {
     this.closed = true
   }
 
-  private enqueue(run: () => Promise<boolean>): Promise<boolean> {
+  private enqueue(run: () => Promise<boolean>, older = false): Promise<boolean> {
     this.pending = this.pending.then(() => {
       if (this.closed) return false
       return run()
     }).catch((error: unknown) => {
-      if (!this.closed) this.status.set({ revision: this.status.getSnapshot().revision + 1, error: taskError(error) })
+      if (this.closed) return false
+      if (older) this.olderError = taskError(error)
+      else this.forwardError = taskError(error)
+      this.publish()
       return false
     })
     return this.pending
@@ -133,14 +138,20 @@ export class TaskFeed {
     if (direction !== 'after') this.first = page.hasOlder ? page.startCursor ?? undefined : undefined
     if (direction === 'tail') this.end = page.endCursor ?? { epoch: page.epoch, seq: 0 }
     if (direction === 'after' && page.endCursor) this.end = page.endCursor
+    if (direction !== 'after') this.olderError = undefined
+    if (direction === 'tail' || (direction === 'after' && !page.hasNewer)) this.forwardError = undefined
     this.publish()
     if (direction === 'after' && page.hasNewer) return this.read('after')
     return direction !== 'before' || (page.startCursor?.seq ?? Infinity) < (cursor?.seq ?? 0)
   }
 
   private publish(): void {
-    if (!this.end) return
-    this.window.set({ epoch: this.end.epoch, firstSeq: this.entries[0]?.seqStart ?? 0, hasOlder: this.first !== undefined })
-    this.status.set({ revision: this.status.getSnapshot().revision + 1 })
+    if (this.end) {
+      const firstSeq = this.entries[0]?.seqStart ?? this.end.seq + 1
+      this.window.set({ epoch: this.end.epoch, firstSeq, hasOlder: this.first !== undefined })
+    }
+    const revision = this.status.getSnapshot().revision + 1
+    const error = this.forwardError ?? this.olderError
+    this.status.set(error === undefined ? { revision } : { revision, error })
   }
 }

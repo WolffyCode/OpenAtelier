@@ -91,11 +91,13 @@ export class FindModel {
 
   /**
    * @param local - Re-measured text and its current coverage, including scroll and stream changes.
-   * @returns A new search signal only when the history changed, not when its window simply grew.
+   * @returns A new search signal only when the history or the window was replaced, not when the window simply grew.
    */
   rendered(local: RenderedMatches): AbortSignal | undefined {
     if (this.phase === 'idle') return undefined
-    if (local.epoch !== this.local.epoch || local.rewind !== this.local.rewind) return this.start(this.query, local)
+    // A long outage can replace the window by a later one. What it no longer shows was never counted as earlier.
+    const isReplaced = local.epoch !== this.local.epoch || local.rewind !== this.local.rewind || local.firstSeq > this.local.firstSeq
+    if (isReplaced) return this.start(this.query, local)
     if (!this.reading) this.local = local
     return undefined
   }

@@ -106,3 +106,12 @@ it('discards stale reads after query change, rewind, replacement and close', () 
   expect(replaced?.aborted).toBe(true)
   expect(model.view.phase).toBe('idle')
 })
+
+it('restarts when the current window shrinks to a later tail in the same epoch', () => {
+  const model = new FindModel()
+  const signal = model.start('x', visible(1, 0, 261))
+  model.batch(signal, [{ seq: 7, count: 1 }])
+  model.finish(signal)
+  expect(model.rendered(visible(0, 0, 361))).toBeDefined()
+  expect(signal.aborted).toBe(true)
+})
