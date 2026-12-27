@@ -1,5 +1,7 @@
 /** Workspace messages for the base picker, archive checks and recovery. */
 const zh = {
+  branchOccupied: '这个分支已经在当前项目中打开，请使用已有的目录。',
+  checkoutNote: '这个分支要是在别的地方开着，会从它开一个新分支。',
   missingSource: '找不到来源对话，无法确定从哪个分支新开工作区。',
   local: (name: string) => `${name}（本地）`,
   branchOff: (name: string) => `从 ${name} 开新分支`,
@@ -22,6 +24,8 @@ const zh = {
 }
 
 const en: typeof zh = {
+  branchOccupied: 'This branch is already open in this project. Use the existing directory.',
+  checkoutNote: 'If this branch is checked out elsewhere, a new branch will be created from it.',
   missingSource: 'The source conversation is missing. Cannot determine the branch for the new worktree.',
   local: name => `${name} (local)`,
   branchOff: name => `Branch off ${name}`,

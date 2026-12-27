@@ -42,6 +42,7 @@ function setup(place: DraftPlace = project) {
   drafts.keep(cards)
   let entries: Workspace[] = []
   const workspaces = {
+    active: async () => entries,
     projectIdAt: vi.fn(async (path: string) => entries.find(item => item.projectRootPath === path)?.projectId ?? undefined),
     workspaceAt: vi.fn(async (path: string) => entries.find(item =>
       item.workspaceDirectory === path && !item.archivingAt && !item.background)),
@@ -424,6 +425,7 @@ it('replays a worktree request after disconnect and reload without a second conv
 it('waits for the first message and sends the selected change request without legacy fields or naming the branch', async () => {
   const base = { kind: 'change-request', forge: 'gitlab', head: 'topic', number: 5, projectPath: 'a/b', action: 'checkout' } as const
   const { fake, input, drafts, id } = setup({ ...worktree, base })
+  fake.answer('workspace.status', () => checkout)
   drafts.setPlace(id, project)
   drafts.setPlace(id, { ...worktree, base })
   expect(fake.requests('workspace.create')).toHaveLength(0)
@@ -434,7 +436,7 @@ it('waits for the first message and sends the selected change request without le
     checkoutSource: { kind: 'change_request', projectPath: 'a/b', forge: 'gitlab', number: 5 },
   })
   expect(request).not.toHaveProperty('firstAgentContext')
-  expect(fake.requests('workspace.status')).toHaveLength(0)
+  expect(fake.requests('workspace.status')).toHaveLength(1)
 })
 
 it('bases a fork on the source conversation’s current local branch and preserves the project subdirectory', async () => {
@@ -451,16 +453,12 @@ it('bases a fork on the source conversation’s current local branch and preserv
   })
 })
 
-it('does not start when checkout inspection fails and preserves the structured checkout conflict on a later attempt', async () => {
+it('does not start when checkout inspection fails', async () => {
   const { fake, input, id, drafts } = setup(worktree)
   fake.answer('workspace.status', () => ({ ...checkout, error: { code: 'UNKNOWN', message: 'cannot read checkout' } }))
   expect(await startDraft(input)).toEqual({ kind: 'rejected', message: 'cannot read checkout', mayExist: false })
   expect(drafts.record(id).attempt).toBeUndefined()
   expect(fake.requests('workspace.create')).toHaveLength(0)
-  const base = { kind: 'branch', ref: 'refs/heads/main', name: 'main', action: 'checkout' } as const
-  drafts.setPlace(id, { ...worktree, base })
-  fake.answer('workspace.create', () => ({ ...failure('workspace', true), errorCode: 'branch_already_checked_out' }))
-  expect(await startDraft(input)).toEqual({ kind: 'rejected', message: '原话', mayExist: false, errorCode: 'branch_already_checked_out' })
   expect(input.clear).not.toHaveBeenCalled()
 })
 
@@ -493,4 +491,34 @@ it('keeps an existing draft and explains that the fork source is missing', async
   expect(drafts.record(id).origin).toEqual(origin)
   expect(fake.requests('workspace.create')).toHaveLength(0)
   expect(input.clear).not.toHaveBeenCalled()
+})
+
+const direct = { ...worktree, base: { kind: 'branch', ref: 'refs/heads/topic', name: 'topic', action: 'checkout' } } as const
+
+it.each(['project', 'workspace'])('rechecks the branch before sending and offers the existing %s', async (kind) => {
+  const { input, fake, snapshot, drafts, id } = setup(direct)
+  fake.answer('workspace.status', () => ({ ...checkout, currentBranch: kind === 'project' ? 'topic' : 'main' }))
+  await snapshot(existing, { ...existing, id: 'open', branch: kind === 'workspace' ? 'topic' : 'other',
+    worktreeSlug: 'managed', workspaceDirectory: '/managed' })
+  const alternative = kind === 'project' ? project : { kind, workspaceId: 'open', path: '/managed' }
+  expect(await startDraft(input)).toEqual({ kind: 'rejected', message: workspaceLocales.zh.branchOccupied, mayExist: false, alternative })
+  expect(fake.requests('workspace.create')).toHaveLength(0)
+  expect(fake.requests('chat.create')).toHaveLength(0)
+  expect(drafts.record(id).attempt).toBeUndefined()
+  expect(input.clear).not.toHaveBeenCalled()
+})
+
+it('lets the host handle an external checkout and does not check again after losing the first response', async () => {
+  const { input, fake, snapshot } = setup(direct)
+  fake.answer('workspace.status', () => checkout)
+  await snapshot(existing, { ...existing, id: 'manual', branch: 'topic', workspaceDirectory: '/manual' })
+  fake.answer('workspace.create', () => { throw createBackendError({ code: 'DAEMON_CONNECTION_LOST', message: 'lost' }) })
+  expect(await startDraft(input)).toMatchObject({ kind: 'unknown' })
+  fake.answer('workspace.status', () => ({ ...checkout, currentBranch: 'topic' }))
+  fake.answer('workspace.create', () => ({ ...success, workspace: { ...existing, branch: 'topic-1' } }))
+  expect(await startDraft(input)).toMatchObject({ kind: 'created' })
+  expect(fake.requests('workspace.status')).toHaveLength(1)
+  const calls = fake.requests('workspace.create')
+  expect(calls[1]?.args).toEqual(calls[0]?.args)
+  expect(calls[0]?.args[0].source).toMatchObject({ action: 'checkout', refName: 'topic' })
 })

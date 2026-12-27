@@ -5,7 +5,7 @@ import type {
   AgentSnapshotPayload, BackendError, CreateAgentRequestOptions, HostBackend, PluginId,
 } from '@openatelier/backend-contract'
 import type { WorkspaceWords } from '../workspaces/locales.ts'
-import { defaultBase, pickerItemToCheckoutRequest } from '../workspaces/base.ts'
+import { checkoutAlternative, defaultBase, existingWorktrees, type ExistingWorkspace, pickerItemToCheckoutRequest } from '../workspaces/base.ts'
 import { draftCreationKey } from './creation-key.ts'
 import type { DraftChoice, DraftId, DraftPlace, DraftStore, Route } from './draft-store.ts'
 
@@ -18,6 +18,7 @@ interface Workspaces {
   workspaceAt(path: string): Promise<Workspace | undefined>
   /** Includes projects with no active workspace. */
   projectIdAt(path: string): Promise<string | undefined>
+  active(): Promise<readonly ExistingWorkspace[]>
   hasWorkspace(id: string): Promise<boolean>
 }
 
@@ -40,7 +41,7 @@ interface Start {
 }
 
 type Failure =
-  | { kind: 'rejected'; message: string | undefined; mayExist: boolean; pluginId?: PluginId; errorCode?: string }
+  | { kind: 'rejected'; message: string | undefined; mayExist: boolean; pluginId?: PluginId; alternative?: DraftPlace }
   | { kind: 'unknown'; message: string }
   | { kind: 'storage'; error: unknown }
 
@@ -58,7 +59,14 @@ async function routeFor(place: DraftPlace, input: Start): Promise<Route | Failur
     case 'worktree': {
       const cwd = place.path
       let base = place.base
-      if (!base) {
+      const projectId = await workspaces.projectIdAt(cwd)
+      if (base?.action === 'checkout') {
+        const status = await host.workspace.status(cwd)
+        if (status.error) return { kind: 'rejected', message: status.error.message, mayExist: false }
+        const worktrees = projectId ? existingWorktrees(projectId, await workspaces.active()) : []
+        const alternative = checkoutAlternative(base, { path: cwd, currentBranch: status.currentBranch, worktrees })
+        if (alternative) return { kind: 'rejected', message: input.words.branchOccupied, mayExist: false, alternative }
+      } else if (!base) {
         const origin = drafts.record(id).origin
         const source = origin && await host.agents.get({ agentId: origin.agentId })
         if (origin && !source) return { kind: 'rejected', message: input.words.missingSource, mayExist: false }
@@ -66,7 +74,6 @@ async function routeFor(place: DraftPlace, input: Start): Promise<Route | Failur
         if (status.error) return { kind: 'rejected', message: status.error.message, mayExist: false }
         base = defaultBase(status, Boolean(origin))
       }
-      const projectId = await workspaces.projectIdAt(cwd)
       const worktreeSlug = `oa-${id.slice('draft-'.length, 'draft-'.length + slugDigits)}`
       return {
         kind: 'workspace',
@@ -189,11 +196,7 @@ async function create(input: Start, place: DraftPlace, clientMessageId: string):
     if (!isBackendError(error)) throw error
     return failedCall(error, input, reused)
   }
-  const outcome = workspaceOutcome(result, drafts, id)
-  if ('kind' in outcome && outcome.kind === 'rejected' && result.errorCode) {
-    return { ...outcome, errorCode: result.errorCode }
-  }
-  return outcome
+  return workspaceOutcome(result, drafts, id)
 }
 
 /**

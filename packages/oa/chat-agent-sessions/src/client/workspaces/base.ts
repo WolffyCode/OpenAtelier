@@ -21,7 +21,7 @@ export type Base = Branch | ChangeRequest
 type BranchDetail = NonNullable<Awaited<ReturnType<BackendCalls['workspace.branches']>>['branchDetails']>[number]
 type Checkout = Pick<Extract<CreateWorkspaceRequestOptions['source'], { kind: 'worktree' }>, 'action' | 'refName' | 'checkoutSource'>
 type Status = Pick<Awaited<ReturnType<BackendCalls['workspace.status']>>, 'isGit' | 'currentBranch' | 'defaultBaseRef'>
-type Existing = Pick<NonNullable<Awaited<ReturnType<BackendCalls['workspace.create']>>['workspace']>,
+export type ExistingWorkspace = Pick<NonNullable<Awaited<ReturnType<BackendCalls['workspace.create']>>['workspace']>,
   'id' | 'projectId' | 'workspaceDirectory' | 'worktreeSlug' | 'archivingAt' | 'activityAt' | 'branch'>
 
 const local = 'refs/heads/'
@@ -122,26 +122,24 @@ export function pickerItemToCheckoutRequest(base: Base): Checkout {
  * @param all - active workspace snapshots.
  * @returns managed worktrees ordered by most recent activity.
  */
-export function existingWorktrees(projectId: string, all: readonly Existing[]): Existing[] {
+export function existingWorktrees(projectId: string, all: readonly ExistingWorkspace[]): ExistingWorkspace[] {
   return all.filter(item => item.projectId === projectId && item.worktreeSlug && !item.archivingAt)
     .sort((a, b) => (b.activityAt ?? '').localeCompare(a.activityAt ?? ''))
 }
 
 /** @param base - user's selection.
  * @param project - main checkout, its branch and the project's managed worktrees.
- * @param errorCode - after a failed creation, only a checkout conflict offers a different placement.
- * @returns where the branch is already in use or a new-branch alternative after an external collision.
+ * @returns an existing destination when the requested branch is known to be checked out.
  */
 export function checkoutAlternative(
-  base: Base, project: { path: string; currentBranch: string | null; worktrees: readonly Existing[] }, errorCode?: string,
+  base: Base, project: { path: string; currentBranch: string | null; worktrees: readonly ExistingWorkspace[] },
 ) {
-  if (base.action !== 'checkout' || (errorCode !== undefined && errorCode !== 'branch_already_checked_out')) return
+  if (base.action !== 'checkout') return
   const branch = base.kind === 'branch' ? branchNameFromRef(base.ref) : base.head
   if (!branch) return
   const open = project.worktrees.find(item => item.branch === branch)
   if (open) return { kind: 'workspace', workspaceId: open.id, path: open.workspaceDirectory } as const
   if (project.currentBranch === branch) return { kind: 'project', path: project.path } as const
-  if (errorCode) return { kind: 'worktree', path: project.path, base: { ...base, action: 'branch-off' } } as const
 }
 
 /** @param base - explicit selection or resolved default.

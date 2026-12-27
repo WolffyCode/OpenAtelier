@@ -57,7 +57,7 @@ it('keeps only change requests with a head and sends the forge-neutral source', 
   expect(buildBranchPickerItems([detail])[0]?.action).toBe('branch-off')
 })
 
-it('offers the same checkout alternatives before submit and on a structured branch collision', () => {
+it('offers a known checkout or leaves an external checkout to the host', () => {
   const open = {
     id: 'other', workspaceDirectory: '/other', projectId: 'p', worktreeSlug: 'other', archivingAt: null,
     activityAt: '2026-02-01', branch: detail.name,
@@ -70,11 +70,8 @@ it('offers the same checkout alternatives before submit and on a structured bran
   const project = { path: '/repo', currentBranch: detail.name, worktrees }
   const alternative = { kind: 'workspace', workspaceId: 'other', path: '/other' }
   expect(checkoutAlternative(base, project)).toEqual(alternative)
-  expect(checkoutAlternative(base, project, 'branch_already_checked_out')).toEqual(alternative)
   expect(checkoutAlternative(base, { ...project, worktrees: [] })).toEqual({ kind: 'project', path: '/repo' })
   const outside = { ...project, currentBranch: 'main', worktrees: [] }
   expect(checkoutAlternative(base, outside)).toBeUndefined()
-  expect(checkoutAlternative(base, outside, 'branch_already_checked_out')).toMatchObject({ kind: 'worktree', base: { action: 'branch-off' } })
-  expect(checkoutAlternative(base, outside, 'other')).toBeUndefined()
   expect(checkoutAlternative({ ...base, action: 'branch-off' }, project)).toBeUndefined()
 })
