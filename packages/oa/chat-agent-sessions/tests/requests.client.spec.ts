@@ -292,6 +292,10 @@ it('shows a request once while it is open, and withdraws the card when it is gon
 
 it('gives the reason an agent states itself, and the kind of failure without one', () => {
   const failure = (details: object) => ({ code: 'oa/offline', message: 'for the log', details }) as never
+  const model = 'relay-42'
+  expect(explain(failure({ terminalProblem: { kind: 'missing', model } }), 'take-over', translate)).toContain('No provider offers “relay-42”')
+  expect(explain(failure({ terminalProblem: { kind: 'ambiguous', model } }), 'take-over', translate)).toContain('Several providers offer “relay-42”')
+  expect(dictionaries.zh['terminal.ambiguous']).not.toContain('加回来')
   expect(explain(failure({ reason: 'The account is locked' }), 'send', translate)).toBe('The account is locked')
   const keyRisk = { handsOn: [{ file: '/work/.codex/config.toml', settings: ['mcp_servers.x.env_vars', 'features.plugins'] }], unreadable: ['/work/app/.codex/config.toml'] }
   expect(explain(failure({ keyRisk }), 'send', translate).split('\n').slice(1)).toEqual([

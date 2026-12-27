@@ -31,7 +31,7 @@ const messages = {
 const transient = new Set<FailureCode>(['busy', 'offline', 'timeout', 'cancelled'])
 
 /** Only the stable category and safe message travel to the client. */
-export function failure(code: FailureCode, cause?: unknown, stage?: 'configure', why: Pick<Failure, 'reason' | 'keyRisk'> = {}) {
+export function failure(code: FailureCode, cause?: unknown, stage?: 'configure', why: Pick<Failure, 'reason' | 'keyRisk' | 'terminalProblem'> = {}) {
   const message = messages[code]
   const details = {
     code, message, retryable: stage !== undefined || transient.has(code),
@@ -57,7 +57,12 @@ export function providerFailure(error: unknown, provider: ProviderKey, operation
     const reason = 'reason' in detail && typeof detail.reason === 'string' ? detail.reason : undefined
     // Made by our own provider in this process.
     const keyRisk = 'keyRisk' in detail ? detail.keyRisk as KeyRisk | undefined : undefined
+    const problem = 'terminalProblem' in detail ? detail.terminalProblem : undefined
+    const terminalProblem = typeof problem === 'object' && problem !== null && 'kind' in problem && 'model' in problem
+      && (problem.kind === 'missing' || problem.kind === 'ambiguous') && typeof problem.model === 'string'
+      ? { kind: problem.kind, model: problem.model } satisfies NonNullable<Failure['terminalProblem']> : undefined
     return failure(detail.code as FailureCode, error, undefined, {
+      ...terminalProblem === undefined ? {} : { terminalProblem },
       ...reason === undefined ? {} : { reason }, ...keyRisk === undefined ? {} : { keyRisk },
     })
   }

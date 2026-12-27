@@ -5,7 +5,7 @@ import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type {
   AgentEntry, AgentId, AgentInputs, Asked, Command, ConfigOption, Detail, ImportableSession,
   KeyRisk, ModeEntry, ModelEntry, Pending, Question,
-  SupplierId, TurnFailureCode, Unshown,
+  SupplierId, TerminalProblem, TurnFailureCode, Unshown,
 } from '@openatelier/agent-contracts/public'
 import type { AgentSnapshot, TimelineEntry } from './client.ts'
 
@@ -47,7 +47,7 @@ export type SearchScope = Pick<Extract<Detail, { kind: 'search' }>, 'path' | 'gl
 export type KeptSession = Pick<ImportableSession, 'key' | 'title' | 'cwd' | 'updatedAt'>
 
 /** How to resume a terminal Session, or why none of the configured connections can safely take it. */
-export type TerminalChoice = { readonly supplierId: SupplierId; readonly modelId?: string } | { readonly reason: string }
+export type TerminalChoice = { readonly supplierId: SupplierId; readonly modelId?: string } | { readonly terminalProblem: TerminalProblem }
 
 /** Where an agent keeps what it recorded of a Session. */
 export interface SessionRecords {

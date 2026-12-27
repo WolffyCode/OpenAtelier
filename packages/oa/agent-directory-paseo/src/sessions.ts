@@ -856,7 +856,7 @@ export class PaseoSessions {
     const supplier = this.agent.suppliers.find(({ id }) => id === supplierId)
     const choices = supplier?.places === undefined ? await terminalChoices(guard, this.agent, new Set([key])) : undefined
     const choice = choices?.get(key)
-    if (choice && 'reason' in choice) throw new ProviderFailure('unsupported', 'The terminal connection is unknown', { reason: choice.reason })
+    if (choice && 'terminalProblem' in choice) throw new ProviderFailure('unsupported', 'The terminal connection is unknown', choice)
     if (choices && (!choice || choice.supplierId !== supplierId)) {
       throw new ProviderFailure('stale', 'The terminal connection changed')
     }

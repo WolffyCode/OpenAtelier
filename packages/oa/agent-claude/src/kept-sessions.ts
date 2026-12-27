@@ -139,8 +139,7 @@ function connectionFor(model: string | undefined, choices: ReadonlyMap<SupplierI
   if (official) return official
   if (matches.length === 1 && matches[0]) return matches[0]
   if (matches.length === 0 && name.startsWith('claude-')) return { supplierId: officialSupplier }
-  const problem = matches.length === 0 ? `找不到提供模型「${model}」的提供方` : `多家提供方都有模型「${model}」，无法确定这段对话用的是哪一家`
-  return { reason: `${problem}。请去设置的「模型与 CLI」里把用过的提供方加回来。` }
+  return { terminalProblem: { kind: matches.length === 0 ? 'missing' : 'ambiguous', model } }
 }
 
 /** Identify the terminal connection from the last real reply. Older Claude models resume on the official default.

@@ -1137,6 +1137,12 @@ export type FailureCode = 'invalid' | 'unsupported' | 'offline' | 'not-installed
  */
 export type TurnFailureCode = 'not-installed' | 'login-required' | 'key-refused' | 'rate-limited' | 'usage-limit' | 'service-error' | 'timeout' | 'disconnected' | 'context-full' | 'turn-failed'
 
+/** Why the last terminal model does not identify a connection. */
+export interface TerminalProblem {
+  readonly kind: 'missing' | 'ambiguous'
+  readonly model: string
+}
+
 /** Public error details exclude the underlying provider exception. */
 export interface Failure {
   readonly code: FailureCode
@@ -1146,6 +1152,7 @@ export interface Failure {
   readonly reason?: string
   /** Why the key of the connection was not handed over, so nothing was started. */
   readonly keyRisk?: KeyRisk
+  readonly terminalProblem?: TerminalProblem
 }
 
 /**
