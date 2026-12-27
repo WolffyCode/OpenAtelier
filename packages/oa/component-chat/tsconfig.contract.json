@@ -2,5 +2,5 @@
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": { "rootDir": "src", "outDir": "lib/types", "tsBuildInfoFile": "lib/tsconfig.contract.tsbuildinfo", "types": [] },
   "files": ["src/contract.ts"],
-  "references": [{ "path": "../agent-contracts" }]
+  "references": [{ "path": "../backend-contract" }, { "path": "../agent-contracts" }]
 }

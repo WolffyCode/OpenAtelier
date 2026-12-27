@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Cliente del servicio en segundo plano",
+    "description": "Conecta la interfaz y sus plugins con el servicio en segundo plano."
+  }
+}

@@ -59,6 +59,8 @@
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
     "@deepseek-ai/dsh-error": "workspace:*",
     "@deepseek-ai/dsh-util-workspace-path": "workspace:*",
+    "@openatelier/backend-client": "workspace:~",
+    "@openatelier/backend-contract": "workspace:~",
     "@openatelier/canvas": "workspace:~",
     "@openatelier/component-terminal": "workspace:~",
     "@openatelier/hosts": "workspace:~",

@@ -9,6 +9,8 @@
   ],
   "exclude": ["src/contract.ts", "src/client/service.ts"],
   "references": [
+    { "path": "../backend-contract" },
+    { "path": "../backend-client" },
     {
       "path": "../settings"
     },

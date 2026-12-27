@@ -8,6 +8,7 @@
     "src"
   ],
   "references": [
+    { "path": "../backend-contract" },
     { "path": "../../../vendor/cordis" },
     { "path": "../../../vendor/schemastery" },
     { "path": "../../../vendor/loader" },

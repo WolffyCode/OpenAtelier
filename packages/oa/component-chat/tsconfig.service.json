@@ -3,6 +3,7 @@
   "compilerOptions": { "rootDir": "src", "outDir": "lib/types", "tsBuildInfoFile": "lib/tsconfig.service.tsbuildinfo" },
   "files": ["src/client/service.ts"],
   "references": [
+    { "path": "../backend-contract" },
     { "path": "./tsconfig.contract.json" },
     { "path": "../../../vendor/cordis" },
     { "path": "../../client/ui-slots" },

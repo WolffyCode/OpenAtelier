@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OpenAtelier-Hintergrunddienst",
+    "description": "Startet den Agentendienst und leitet alles, was Konversationen betrifft, unverändert weiter."
+  }
+}

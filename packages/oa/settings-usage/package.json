@@ -79,6 +79,8 @@
     "@deepseek-ai/dsh-config-editor": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
     "@openatelier/agent-directory": "workspace:*",
+    "@openatelier/backend-client": "workspace:~",
+    "@openatelier/backend-contract": "workspace:~",
     "@openatelier/canvas": "workspace:~",
     "@openatelier/component-chat": "workspace:~",
     "@openatelier/hosts": "workspace:~",

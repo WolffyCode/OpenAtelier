@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Client du service en arrière-plan",
+    "description": "Relie l’interface et ses plugins au service en arrière-plan."
+  }
+}

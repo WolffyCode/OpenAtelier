@@ -1,0 +1,65 @@
+---
+description: "OpenAtelier 后端服务的类型。"
+kind: "package-reference"
+---
+
+# @openatelier/backend-contract
+
+[English](README.md) | 中文
+
+## 概述
+
+界面、插件和 `oa` 命令跟后端服务共用的类型，外加它们要用的唯一一个常量 `MASKED_ENV`。
+
+## 目录
+
+- [使用这个包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [模型体验](#model-experience)
+- [已知限制与暂缓工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+<a id="use-this-package"></a>
+## 使用这个包
+
+用 `import type` 从 `@openatelier/backend-contract` 引入。Paseo 自己的类型也从这里拿，名字照旧，因为只有后端和 `oa` 可以依赖 Paseo。
+
+| 用在哪 | 类型 |
+|---|---|
+| 对话里的每一行 | `AgentTimelineItem`、`ToolCallTimelineItem`、`AgentStreamMessage`、`FetchAgentTimelinePayload` |
+| 发送和新建 | `SendMessageOptions`、`AgentMessageReceipt`、`CreateAgentRequestOptions`、`SwitchAgentProviderOptions` |
+| 批准和提问 | `AgentPermissionRequest`、`AgentPermissionAction`、`AgentPermissionResponse` |
+| 排队 | `AgentQueueItem`、`AgentQueueWithdrawResult`、`AgentQueuePromoteResult` |
+| 调用失败 | `BackendError`、`BackendErrorCode` |
+| 连没连上 | `KernelStatus` |
+| 后端插件 | `BeforeCreate`、`BeforeSend`、`Capability`、`Caller` |
+
+提供方的环境变量值是 `MASKED_ENV`，表示已经设置、不给看。原样交回来就是不改。
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+`paseo.ts` 只转出类型，Paseo 升级后字段变了，用到它的地方会编译不过。`table.ts` 是接口表每一行的类型：`pass` 和 `watch` 只写官方客户端的方法名，`adapt` 要写明为什么需要自己的函数。
+
+`BackendError` 在调用方的进程里重新拼出来，能转成 JSON 的字段都在。分辨错误看字段，不用 `instanceof`。带 `outcome: 'unknown'` 的，请求可能已经送到，所以不自动重发。
+
+<a id="model-experience"></a>
+## 模型体验
+
+无。这个包不增加模型输入。
+
+#### KV Cache 影响
+
+提示词和缓存键保持不变。
+
+## 已知限制与暂缓工作
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- 接口表目前只有行的类型，还没有行。
+- `HostId` 在这里和 `@openatelier/hosts/types` 各声明了一份，品牌相同。
+
+<a id="dev-note"></a>
+### 开发备注
+
+值只有 `MASKED_ENV` 一个；引用 Paseo 的包一律只引类型。

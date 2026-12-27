@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Service en arrière-plan",
+    "description": "Démarre le service des agents et transmet sans modification tout ce qui concerne les conversations."
+  }
+}
