@@ -1,4 +1,6 @@
 /** Question forms keep the original input for submission and address drafts by position, not by header. */
+import type { AgentPermissionRequest, AgentPermissionResponse } from '@openatelier/backend-contract'
+
 interface Option {
   label: string
   description: string | undefined
@@ -16,7 +18,7 @@ interface Question {
 }
 
 interface QuestionForm {
-  input: Record<string, unknown>
+  input: NonNullable<AgentPermissionRequest['input']>
   questions: Question[]
   dismissLabel: string | undefined
 }
@@ -38,8 +40,8 @@ function optionalText(value: unknown): string | undefined {
  * @param input - The question request's tool input.
  * @returns The entire form, or null when any question or choice lacks a required field.
  */
-export function parseQuestionForm(input: unknown): QuestionForm | null {
-  if (!isRecord(input) || !Array.isArray(input.questions) || !input.questions.length) return null
+export function parseQuestionForm(input: AgentPermissionRequest['input']): QuestionForm | null {
+  if (!input || !Array.isArray(input.questions) || !input.questions.length) return null
 
   const questions: Question[] = []
   let dismissLabel: string | undefined
@@ -76,10 +78,12 @@ export function parseQuestionForm(input: unknown): QuestionForm | null {
  * @param intent - Whether the user submitted the answers or dismissed the form.
  * @returns The reply, or null when there is no form or a required answer is missing on submit.
  */
-export function questionResponse(form: QuestionForm | null, drafts: readonly Draft[], intent: 'submit' | 'dismiss') {
+export function questionResponse(
+  form: QuestionForm | null, drafts: readonly Draft[], intent: 'submit' | 'dismiss',
+): AgentPermissionResponse | null {
   if (!form) return null
   if (intent === 'dismiss' && form.questions.some(item => !item.allowEmpty || item.options.length > 0)) {
-    return { behavior: 'deny' as const, message: 'Dismissed by user' }
+    return { behavior: 'deny', message: 'Dismissed by user' }
   }
 
   const answers: Record<string, string> = {}
@@ -104,5 +108,5 @@ export function questionResponse(form: QuestionForm | null, drafts: readonly Dra
     answers[item.header] = answer
     answers[item.question] = answer
   }
-  return { behavior: 'allow' as const, updatedInput: { ...form.input, answers } }
+  return { behavior: 'allow', updatedInput: { ...form.input, answers } }
 }
