@@ -10,18 +10,40 @@ import { inspectOaCommand, runOaCommand } from '../src/oa-command.ts'
 
 const launcher = 'Contents/Resources/bin/oa'
 const line = 'export PATH="$HOME/.local/bin:$PATH"'
-const faults = vi.hoisted(() => ({ collision: '', failRename: '' }))
+const faults = vi.hoisted(() => ({ collision: '', failLink: '', swap: '', occupy: false, partial: '', concurrent: '' }))
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof import('node:fs/promises')>()
   return {
     ...fs,
     async symlink(target: string, link: string) {
+      if (link === faults.failLink) {
+        faults.failLink = ''
+        throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
+      }
       if (link === faults.collision) await fs.writeFile(link, 'occupied')
       await fs.symlink(target, link)
     },
     async rename(from: string, to: string) {
-      if (to === faults.failRename) throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
+      const swap = from === faults.swap
+      if (swap) {
+        await fs.unlink(from)
+        await fs.writeFile(from, 'replacement')
+      }
       await fs.rename(from, to)
+      if (swap && faults.occupy) await fs.writeFile(from, 'new owner')
+    },
+    async open(path: string, flags: number, mode?: number) {
+      const handle = await fs.open(path, flags, mode)
+      if (path === faults.partial) {
+        const append = handle.appendFile.bind(handle)
+        handle.appendFile = async (data) => {
+          assert(Buffer.isBuffer(data))
+          await append(data.subarray(0, -2))
+          if (faults.concurrent) await append(faults.concurrent)
+          throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+        }
+      }
+      return handle
     },
   }
 })
@@ -89,6 +111,8 @@ it('recognizes a relative link and distinguishes an installed copy from a moved 
   const replacement = join(other.appPath, launcher)
   await mkdir(dirname(replacement), { recursive: true })
   await writeFile(replacement, 'release', { mode: 0o755 })
+  await bundleId(options.appPath, 'com.wolffycode.openatelier.canvas')
+  await bundleId(other.appPath, 'com.wolffycode.openatelier')
   const seen = await inspectOaCommand(other)
   expect(seen.state).toEqual({ kind: 'other-copy', target })
   await runOaCommand(other, 'remove', seen.seen)
@@ -134,15 +158,15 @@ it('leaves an entry that appears before the click or during symlink creation alo
   expect(await readFile(link, 'utf8')).toBe('occupied')
 })
 
-it('does not remove a replacement, and cleans up a failed atomic repair without moving the original', async () => {
+it('does not remove a replacement, and restores the original after a failed repair', async () => {
   const { options, home, link } = await fixture()
   const installed = await runOaCommand(options, 'install', (await inspectOaCommand(options)).seen)
   await unlink(link)
-  const stale = join(home, 'Gone.app', launcher)
+  const stale = join(home, 'OpenAtelier Gone.app', launcher)
   await symlink(stale, link)
   const current = await runOaCommand(options, 'remove', installed.seen)
   expect(current.state).toEqual({ kind: 'moved', target: stale })
-  faults.failRename = link
+  faults.failLink = link
   await expect(runOaCommand(options, 'repair', current.seen)).rejects.toMatchObject({ code: 'EACCES', message: 'permission denied' })
   expect(await readlink(link)).toBe(stale)
   expect(await readdir(dirname(link))).toEqual(['oa'])
@@ -203,10 +227,13 @@ it('times out an unresponsive login shell after five seconds', async () => {
   const { options, home, rc, link, target } = await fixture()
   await mkdir(dirname(link), { recursive: true })
   await symlink(target, link)
-  const shell = await fakeShell(home, 'zsh', 'exec /bin/sleep 30')
+  const shell = await fakeShell(home, 'zsh', '/bin/sleep 30 & echo $! > "$HOME/child"; wait')
   const start = performance.now()
   expect((await inspectOaCommand({ ...options, shell })).state).toEqual({ kind: 'installed', reach: { kind: 'unknown' } })
   expect(performance.now() - start).toBeGreaterThanOrEqual(4900)
+  const child = Number(await readFile(join(home, 'child'), 'utf8'))
+  assert(Number.isInteger(child) && child > 1)
+  await vi.waitFor(() => { expect(() => { process.kill(child, 0) }).toThrow(/ESRCH/u) })
   await expect(lstat(rc)).rejects.toMatchObject({ code: 'ENOENT' })
 }, 10000)
 
@@ -227,8 +254,96 @@ it('supplies a manual line for an unrecognized shell and does not write its prof
   const shell = await fakeShell(home, 'sh', "printf '\\0OA_PATH\\0/bin\\0\\0OA_END\\0'")
   const context = { ...options, shell }
   const before = await inspectOaCommand(context)
-  expect(before.state).toEqual({ kind: 'absent' })
+  expect(before.state).toEqual({ kind: 'absent', line })
   const installed = await runOaCommand(context, 'install', before.seen)
   expect(installed.state).toEqual({ kind: 'installed', reach: { kind: 'not-on-path', line } })
   await expect(lstat(rc)).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+async function bundleId(bundle: string, id: string) {
+  const manifest = '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>' + id + '</string></dict></plist>'
+  await writeFile(join(bundle, 'Contents/Info.plist'), manifest)
+}
+
+it.each(['remove', 'repair'] as const)('puts back an unrelated file swapped in just before %s', async (action) => {
+  const { options, link, home, target } = await fixture()
+  await mkdir(dirname(link), { recursive: true })
+  await symlink(action === 'remove' ? target : join(home, 'OpenAtelier Old.app', launcher), link)
+  const before = await inspectOaCommand(options)
+  faults.swap = link
+  faults.occupy = false
+  const result = await runOaCommand(options, action, before.seen)
+  expect(result.state.kind).toBe('taken')
+  expect(await readFile(link, 'utf8')).toBe('replacement')
+  expect(await readdir(dirname(link))).toEqual(['oa'])
+})
+
+it('preserves both files if the name is occupied again during recovery', async () => {
+  const { options, link, target } = await fixture()
+  await mkdir(dirname(link), { recursive: true })
+  await symlink(target, link)
+  const before = await inspectOaCommand(options)
+  faults.swap = link
+  faults.occupy = true
+  await expect(runOaCommand(options, 'remove', before.seen)).rejects.toMatchObject({ code: 'EEXIST' })
+  expect(await readFile(link, 'utf8')).toBe('new owner')
+  const saved = (await readdir(dirname(link))).find(name => name.startsWith('.oa-'))
+  assert(saved)
+  expect(await readFile(join(dirname(link), saved), 'utf8')).toBe('replacement')
+})
+
+it.each(['', 'user edit'])('truncates a partial rc append only if its entire suffix is ours (%s)', async (concurrent) => {
+  const { home, options, rc } = await fixture()
+  const before = "alias ll='ls -l'\n# 中文\n"
+  await writeFile(rc, before)
+  const shell = await fakeShell(home, 'zsh', "printf '\\0OA_PATH\\0/bin\\0\\0OA_END\\0'")
+  const login = { ...options, shell }
+  const seen = await inspectOaCommand(login)
+  faults.partial = rc
+  faults.concurrent = concurrent
+  const result = await runOaCommand(login, 'install', seen.seen)
+  expect(result.state).toMatchObject({ kind: 'installed', reach: { kind: 'not-on-path', line } })
+  const after = await readFile(rc, 'utf8')
+  if (concurrent) expect(after).toBe(before + '\n# Added by OpenAtelier\n' + line.slice(0, -1) + concurrent)
+  else expect(after).toBe(before)
+})
+
+it('finishes on the marker even if a background job holds stdout, with stdin closed and autostart disabled', async () => {
+  const { home, options, link, target } = await fixture()
+  await mkdir(dirname(link), { recursive: true })
+  await symlink(target, link)
+  const shell = await fakeShell(home, 'zsh', [
+    'read reply && exit 1',
+    '[ "$DISABLE_AUTO_UPDATE:$ZSH_TMUX_AUTOSTARTED:$ZSH_TMUX_AUTOSTART" = true:true:false ] || exit 1',
+    '/bin/sleep 2 &',
+    "printf '\\0OA_PATH\\0%s/.local/bin/\\0%s/.local/bin//oa\\n\\0OA_END\\0' \"$HOME\" \"$HOME\"",
+  ].join('\n'))
+  const start = performance.now()
+  expect((await inspectOaCommand({ ...options, shell })).state).toEqual({ kind: 'installed', reach: { kind: 'found' } })
+  expect(performance.now() - start).toBeLessThan(1800)
+})
+
+it.each(['different id', 'missing bundle', 'not a directory'])('never manages a foreign bundle link (%s)', async (kind) => {
+  const { home, options, link } = await fixture()
+  await mkdir(dirname(link), { recursive: true })
+  const bundle = join(home, 'OpenAudible.app')
+  const target = join(bundle, launcher)
+  if (kind === 'different id') {
+    await mkdir(dirname(target), { recursive: true })
+    await writeFile(target, 'someone else')
+    await bundleId(bundle, 'com.wolffycode.openatelierwrong')
+  } else if (kind === 'not a directory') await writeFile(bundle, 'data')
+  await symlink(target, link)
+  const before = await inspectOaCommand(options)
+  expect(before.state).toEqual({ kind: 'taken', target })
+  await runOaCommand(options, 'repair', before.seen)
+  await runOaCommand(options, 'remove', before.seen)
+  expect(await readlink(link)).toBe(target)
+})
+
+it('reports absence for a non-directory parent without replacing it', async () => {
+  const { options, home } = await fixture()
+  await writeFile(join(home, '.local'), 'foreign')
+  expect((await inspectOaCommand(options)).state).toEqual({ kind: 'absent' })
+  expect(await readFile(join(home, '.local'), 'utf8')).toBe('foreign')
 })

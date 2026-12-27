@@ -1,8 +1,8 @@
 /** Inspect and manage the current user's macOS oa link, independently of Electron. */
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { lstat, mkdir, open, readlink, rename, symlink, unlink } from 'node:fs/promises'
+import { link as hardLink, lstat, mkdir, open, readlink, rename, symlink, unlink } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import assert from 'node:assert/strict'
@@ -21,7 +21,7 @@ type Reach =
   | { kind: 'unknown' }
 
 export type OaCommandState =
-  | { kind: 'absent'; rcFile?: string }
+  | { kind: 'absent'; rcFile?: string; line?: string }
   | { kind: 'installed'; reach: Reach }
   | { kind: 'moved' | 'other-copy'; target: string }
   | { kind: 'taken'; target?: string }
@@ -41,7 +41,62 @@ const shellOutputLimit = 65536
 const launcher = 'Contents/Resources/bin/oa'
 const exportLine = 'export PATH="$HOME/.local/bin:$PATH"'
 const localBin = '.local/bin'
-const shellQuery = promisify(execFile)
+const ownBundleId = 'com.wolffycode.openatelier'
+// The same variables the desktop's environment probe sets, so oh-my-zsh and tmux plugins do not wait for an answer.
+const probeEnvironment = { DISABLE_AUTO_UPDATE: 'true', ZSH_TMUX_AUTOSTARTED: 'true', ZSH_TMUX_AUTOSTART: 'false' }
+const framedAnswer = /\0OA_PATH\0([^\0]*)\0([^\0]*)\0OA_END\0/u
+
+/** Settle at the closing marker: programs started by a profile can hold stdout open long after the answer. */
+function askShell(shell: string, home: string, query: string): Promise<RegExpExecArray | undefined> {
+  return new Promise((settle, reject) => {
+    const child = spawn(shell, ['-ilc', query], {
+      cwd: home, stdio: ['ignore', 'pipe', 'ignore'], detached: true,
+      env: {
+        ...probeEnvironment, HOME: home, SHELL: shell, ZDOTDIR: home, XDG_CONFIG_HOME: join(home, '.config'),
+        PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+      },
+    })
+    let output = ''
+    let finished = false
+    const finish = (answer?: RegExpExecArray) => {
+      if (finished) return
+      finished = true
+      clearTimeout(timer)
+      child.stdout.off('data', read)
+      child.stdout.resume()
+      child.unref()
+      settle(answer)
+    }
+    const killGroup = () => {
+      if (child.pid === undefined) return
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ESRCH') return
+        reject(/* plain-error: Local probe failure only. */ new Error('Failed to stop login shell', { cause: error }))
+      }
+    }
+    const timer = setTimeout(() => {
+      killGroup()
+      finish()
+    }, shellTimeoutMs)
+    const read = (chunk: string) => {
+      output += chunk
+      const answer = framedAnswer.exec(output)
+      if (answer) finish(answer)
+      // Profiles may print any amount before the answer; only the end can still hold it.
+      else if (output.length > 2 * shellOutputLimit) output = output.slice(-shellOutputLimit)
+    }
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', read)
+    child.stdout.on('error', () => {
+      if (!finished) killGroup()
+      finish()
+    })
+    child.on('error', () => { finish() })
+    child.on('close', () => { finish() })
+  })
+}
 
 // Adapted from Paseo's desktop cli-install/shell-rc.ts for the macOS login files.
 function shellRc({ shell, home }: OaCommandOptions) {
@@ -57,35 +112,73 @@ async function login({ home, shell }: OaCommandOptions): Promise<Login | undefin
   if (!shell || !isAbsolute(shell)) return
   const path = basename(shell) === 'fish' ? '(string join : $PATH)' : '"$PATH"'
   const query = `printf '\\0OA_PATH\\0%s\\0' ${path}; command -v oa; printf '\\0OA_END\\0'`
-  let stdout: string
-  try {
-    const result = await shellQuery(shell, ['-ilc', query], {
-      cwd: home, timeout: shellTimeoutMs, maxBuffer: shellOutputLimit, killSignal: 'SIGKILL',
-      env: { HOME: home, SHELL: shell, ZDOTDIR: home, XDG_CONFIG_HOME: join(home, '.config'), PATH: '/usr/bin:/bin:/usr/sbin:/sbin' },
-    })
-    stdout = result.stdout
-  } catch (error) {
-    // Login scripts may print credentials. A failed or timed-out probe yields no diagnostics to the window.
-    if (error instanceof Error) return
-    throw error
-  }
-  const framed = /\0OA_PATH\0([^\0]*)\0([^\0]*)\0OA_END\0/u.exec(stdout)
+  const framed = await askShell(shell, home, query)
   if (!framed) return
   const paths = (framed[1] ?? '').split(':')
   const onPath = paths.some(item => item === '~/.local/bin' || (isAbsolute(item) && resolve(item) === join(home, localBin)))
-  return { onPath, command: (framed[2] ?? '').trim() }
+  const command = (framed[2] ?? '').trim()
+  return { onPath, command: isAbsolute(command) ? resolve(command) : command }
 }
 
 async function metadata(path: string) {
   try {
     return await lstat(path, { bigint: true })
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return
+    if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return
     throw error
   }
 }
 
-async function inspectEntry({ home, appPath }: OaCommandOptions): Promise<{ entry: Entry; seen: string }> {
+/** Another program may ship its own bin/oa in its bundle; only the bundle id tells whose it is. */
+async function isOpenAtelier(bundle: string): Promise<boolean> {
+  const plist = join(bundle, 'Contents/Info.plist')
+  try {
+    if (!(await metadata(plist))?.isFile()) return false
+    const { stdout } = await promisify(execFile)('/usr/bin/plutil', ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', plist])
+    const id = stdout.trim()
+    return id === ownBundleId || id.startsWith(ownBundleId + '.')
+  } catch (error) {
+    // An unreadable identity never gives permission to replace an existing application's command.
+    if (error instanceof Error) return false
+    throw error
+  }
+}
+
+interface Seen { dev: bigint; ino: bigint; text: string }
+
+/** Move the entry away first, then look at what was moved: nothing can be swapped in between the look and the change. */
+async function takeAside(link: string, expected: Seen): Promise<string | undefined> {
+  const aside = join(dirname(link), '.oa-' + randomUUID())
+  try {
+    await rename(link, aside)
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined
+    throw error
+  }
+  const moved = await lstat(aside, { bigint: true })
+  if (moved.isSymbolicLink() && moved.dev === expected.dev && moved.ino === expected.ino
+    && await readlink(aside) === expected.text) return aside
+  await putBack(aside, link)
+  return undefined
+}
+
+/** Never overwrites: when the name is taken again, the entry stays aside and the error names it. */
+async function putBack(aside: string, link: string) {
+  const info = await lstat(aside)
+  if (info.isSymbolicLink()) await symlink(await readlink(aside), link)
+  else if (info.isFile()) await hardLink(aside, link)
+  else {
+    if (await metadata(link)) {
+      const collision = /* plain-error: Match the file system's EEXIST. */ new Error(`The entry is kept at ${aside}`)
+      throw Object.assign(collision, { code: 'EEXIST' })
+    }
+    await rename(aside, link)
+    return
+  }
+  await unlink(aside)
+}
+
+async function inspectEntry({ home, appPath }: OaCommandOptions): Promise<{ entry: Entry; seen: string; link?: Seen }> {
   assert(isAbsolute(home) && isAbsolute(appPath), 'Absolute home and application paths required')
   const app = resolve(appPath)
   if (app.startsWith('/Volumes/') || app.includes('/AppTranslocation/')) return { entry: { kind: 'temporary' }, seen: 'temporary' }
@@ -93,22 +186,27 @@ async function inspectEntry({ home, appPath }: OaCommandOptions): Promise<{ entr
   const info = await metadata(link)
   if (!info) return { entry: { kind: 'absent' }, seen: 'absent' }
   let entry: Entry = { kind: 'taken' }
+  let text = ''
   if (info.isSymbolicLink()) {
-    const target = resolve(dirname(link), await readlink(link))
+    text = await readlink(link)
+    const target = resolve(dirname(link), text)
     if (target === join(app, launcher)) {
       entry = { kind: 'installed' }
     } else if (target.endsWith('.app/' + launcher)) {
+      const bundle = resolve(target, '../../../..')
       const other = await metadata(target)
-      if (!other) entry = { kind: 'moved', target }
-      else if (other.isFile()) entry = { kind: 'other-copy', target }
-      else entry = { kind: 'taken', target }
+      const ours = await isOpenAtelier(bundle)
+      if (other?.isFile() && ours) entry = { kind: 'other-copy', target }
+      else if (!other && (ours || (!await metadata(bundle) && basename(bundle).startsWith('OpenAtelier')))) {
+        entry = { kind: 'moved', target }
+      } else entry = { kind: 'taken', target }
     } else {
       entry = { kind: 'taken', target }
     }
   }
   const identity = [info.dev, info.ino, info.mode, info.mtimeNs, info.ctimeNs, JSON.stringify(entry)]
   const seen = createHash('sha256').update(identity.join(':')).digest('hex')
-  return { entry, seen }
+  return { entry, seen, ...(info.isSymbolicLink() && { link: { dev: info.dev, ino: info.ino, text } }) }
 }
 
 /** Refuse non-files and links. Read and append on the same descriptor so a replaced path cannot redirect a write. */
@@ -122,8 +220,26 @@ async function checkRc(rcFile: string, append?: string): Promise<boolean> {
   try {
     const current = await file.stat()
     if (!current.isFile() || current.nlink !== 1) return false
-    if ((await file.readFile('utf8')).includes(localBin)) return false
-    if (append) await file.appendFile(`\n# Added by OpenAtelier\n${append}\n`)
+    const original = await file.readFile()
+    if (original.length !== current.size || original.includes(localBin)) return false
+    if (append) {
+      const addition = Buffer.from(`\n# Added by OpenAtelier\n${append}\n`)
+      try {
+        await file.appendFile(addition)
+      } catch (error) {
+        // Half a line can hold an unmatched quote, and then every new terminal reports an error.
+        const { size } = await file.stat()
+        const extra = size - current.size
+        if (extra > 0 && extra <= addition.length) {
+          const written = Buffer.alloc(extra)
+          const { bytesRead } = await file.read(written, 0, extra, current.size)
+          if (bytesRead === extra && addition.subarray(0, extra).equals(written) && (await file.stat()).size === size) {
+            await file.truncate(current.size)
+          }
+        }
+        throw error
+      }
+    }
     return true
   } finally {
     await file.close()
@@ -137,6 +253,7 @@ async function describeCommand(options: OaCommandOptions, { entry, seen }: Link,
   const result = await login(options)
   const rc = shellRc(options)
   if (entry.kind === 'absent') {
+    if (result && !result.onPath && !rc.rcFile) return { state: { kind: 'absent', line: rc.line }, seen }
     if (result && !result.onPath && rc.rcFile) {
       try {
         if (await checkRc(rc.rcFile)) return { state: { kind: 'absent', rcFile: rc.rcFile }, seen }
@@ -183,9 +300,12 @@ export async function runOaCommand(options: OaCommandOptions, action: Action, se
   const { kind } = current.entry
   if (current.seen !== seen) return describeCommand(options, current, false)
   const link = join(options.home, localBin, 'oa')
-  const target = join(options.appPath, launcher)
+  const target = resolve(options.appPath, launcher)
   if (action === 'remove') {
-    if (kind === 'installed' || kind === 'moved') await unlink(link)
+    if (current.link && (kind === 'installed' || kind === 'moved')) {
+      const aside = await takeAside(link, current.link)
+      if (aside) await unlink(aside)
+    }
     return inspectOaCommand(options)
   }
   if (action === 'install' && kind === 'absent') {
@@ -196,19 +316,21 @@ export async function runOaCommand(options: OaCommandOptions, action: Action, se
       if (error instanceof Error && 'code' in error && error.code === 'EEXIST') return inspectOaCommand(options)
       throw error
     }
-  } else if (action === 'repair' && (kind === 'moved' || kind === 'other-copy')) {
-    const temp = join(dirname(link), '.oa-' + randomUUID())
-    await symlink(target, temp)
-    let replaced = false
+  } else if (action === 'repair' && current.link && (kind === 'moved' || kind === 'other-copy')) {
+    const aside = await takeAside(link, current.link)
+    if (!aside) return inspectOaCommand(options)
     try {
-      if ((await inspectEntry(options)).seen === seen) {
-        await rename(temp, link)
-        replaced = true
+      await symlink(target, link)
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
+        // Someone else took the name: leave it to them.
+        await unlink(aside)
+        return inspectOaCommand(options)
       }
-    } finally {
-      if (!replaced) await unlink(temp)
+      await putBack(aside, link)
+      throw error
     }
-    if (!replaced) return inspectOaCommand(options)
+    await unlink(aside)
   } else {
     return inspectOaCommand(options)
   }
