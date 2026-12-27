@@ -1,7 +1,7 @@
 /** What the directory's failures say to the user. The Host's own messages are for logs. */
 import { RemoteError, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { AgentEntry, FailureCode, KeyRisk } from '@openatelier/agent-contracts/public'
-import type { BackendError } from '@openatelier/backend-contract'
+import { type BackendError, proseWithoutKeys } from '@openatelier/backend-contract'
 import type { AgentSessionsKey } from './locales.ts'
 
 const EXPLAINED: Readonly<Record<string, AgentSessionsKey>> = {
@@ -32,7 +32,7 @@ const SYSTEM: Readonly<Record<string, AgentSessionsKey>> = {
 
 function reasonWords(reason: string, translate: Translate): string {
   const key = SYSTEM[/^([A-Z]+): /u.exec(reason)?.[1] ?? '']
-  return key === undefined ? reason : translate(key)
+  return key === undefined ? proseWithoutKeys(reason) : translate(key)
 }
 
 /**
@@ -76,7 +76,7 @@ function explainKeyRisk({ handsOn, unreadable }: KeyRisk, translate: Translate):
  * @param error - failure of a directory call, or of the connection to the Host.
  * @param doing - what the user asked for.
  * @param translate - copy of this package.
- * @returns the sentence to show; the original message for a failure that is not the directory's.
+ * @returns the sentence to show; unrecognized failures keep their wording with keys hidden.
  */
 export function explain(error: RemoteFailure, doing: Doing, translate: Translate): string {
   const { details } = error
@@ -90,7 +90,7 @@ export function explain(error: RemoteFailure, doing: Doing, translate: Translate
   if ('reason' in details && typeof details.reason === 'string') return reasonWords(details.reason, translate)
   const code: string = error.code
   const key = code === 'oa/unknown-result' ? UNCONFIRMED[doing] : EXPLAINED[code]
-  return key === undefined ? error.message : translate(key)
+  return key === undefined ? shownReason(error) : translate(key)
 }
 
 /**
@@ -102,6 +102,14 @@ export function explain(error: RemoteFailure, doing: Doing, translate: Translate
  */
 export function explained(error: RemoteFailure, doing: Doing, translate: Translate): RemoteFailure {
   return new RemoteError('session/source-refused', explain(error, doing, translate), {}, { cause: error })
+}
+
+/** The only backend error text for display, without credentials.
+ * @param error - failure of a backend call.
+ * @returns the user-facing message when supplied, otherwise the diagnostic message, with keys hidden.
+ */
+export function shownReason(error: Pick<BackendError, 'message' | 'userMessage'>): string {
+  return proseWithoutKeys(error.userMessage ?? error.message)
 }
 
 /** The codes that say the request never went out. */
@@ -117,11 +125,11 @@ const NOT_ANSWERED = 'DAEMON_REQUEST_TIMEOUT'
  */
 export function explainedFailure(error: unknown, doing: Doing, translate: Translate): RemoteFailure {
   const failure: Partial<BackendError> & Pick<Error, 'message'> = error instanceof Error ? error : { message: String(error) }
-  const { code = '', outcome, userMessage, message } = failure
+  const { code = '', outcome } = failure
   const words = () => {
     if (outcome === 'unknown' || code === NOT_ANSWERED) return translate(UNCONFIRMED[doing])
     if (NOT_CONNECTED.has(code)) return translate('error.offline')
-    return userMessage ?? message
+    return shownReason(failure)
   }
   return new RemoteError('session/source-refused', words(), {}, { cause: error })
 }

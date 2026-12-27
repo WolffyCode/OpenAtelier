@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
   AgentNotice, ConversationItem, Cursor, ItemId, MessageId, PublicUpdate, Row, TaskId, ToolOutput, TurnFailureCode, TurnId, TurnUsage,
 } from '@openatelier/agent-contracts/public'
-import { proseWithoutKeys } from '@openatelier/agent-directory/parsing'
+import { proseWithoutKeys } from '@openatelier/backend-contract'
 import type { PaseoAgent } from './agent.ts'
 import type { CallNote } from './call-notes.ts'
 import { referencesIn } from './forge.ts'

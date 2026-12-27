@@ -8,8 +8,9 @@ import { basename, join, relative, resolve, sep } from 'node:path'
 import type {
   HookHandler, PartSupport, PluginAllowance, PluginContents, PluginHook, PluginItem, PluginPart,
 } from '@openatelier/agent-contracts/extensions'
+import { withoutKeys } from '@openatelier/backend-contract'
 import { parse as parseYaml } from 'yaml'
-import { type Fields, fieldsOf, handedTo, hooksOf, listOf, readFields, type Run, serversOf, textOf, withoutKeys } from './parsing.ts'
+import { type Fields, fieldsOf, handedTo, hooksOf, listOf, readFields, type Run, serversOf, textOf } from './parsing.ts'
 
 /** A package as it is on disk now. */
 export interface PluginPackage {

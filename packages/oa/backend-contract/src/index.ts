@@ -17,3 +17,4 @@ export { type CallCarrier, hostCalls, isCallName, isWatchName } from './host-cal
 export { MASKED_ENV } from './masked-env.ts'
 export { type Omission, omittedMethods } from './omitted.ts'
 export { backendRows } from './rows.ts'
+export { masked, proseWithoutKeys, withoutKeys } from './without-keys.ts'

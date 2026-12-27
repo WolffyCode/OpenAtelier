@@ -1,6 +1,6 @@
 /** Failures the directory projects to its public codes. The message stays in the Host log. */
 import type { FailureCode, KeyRisk, TerminalProblem } from '@openatelier/agent-contracts/public'
-import { proseWithoutKeys } from '@openatelier/agent-directory/parsing'
+import { proseWithoutKeys } from '@openatelier/backend-contract'
 
 /** How a failure came about. */
 export interface FailureOptions extends ErrorOptions {

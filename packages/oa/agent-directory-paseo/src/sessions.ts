@@ -11,7 +11,7 @@ import type {
   SupplierId, TurnFailureCode,
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
-import { proseWithoutKeys } from '@openatelier/agent-directory/parsing'
+import { proseWithoutKeys } from '@openatelier/backend-contract'
 import { isProviderOf, modelMetadataKey, placesMetadataKey, sessionMetadataKey, supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import { getParentAddressFromLabels } from '@getpaseo/protocol/agent-labels'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'

@@ -19179,6 +19179,9 @@ importers:
       '@openatelier/agent-contracts':
         specifier: workspace:*
         version: link:../agent-contracts
+      '@openatelier/backend-contract':
+        specifier: workspace:~
+        version: link:../backend-contract
       '@openatelier/identity':
         specifier: workspace:*
         version: link:../identity
@@ -19234,6 +19237,9 @@ importers:
       '@openatelier/agent-contracts':
         specifier: workspace:*
         version: link:../agent-contracts
+      '@openatelier/backend-contract':
+        specifier: workspace:~
+        version: link:../backend-contract
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:~
@@ -19277,6 +19283,9 @@ importers:
       '@openatelier/agent-directory':
         specifier: workspace:*
         version: link:../agent-directory
+      '@openatelier/backend-contract':
+        specifier: workspace:~
+        version: link:../backend-contract
       '@openatelier/plugin-market':
         specifier: workspace:*
         version: link:../plugin-market
