@@ -21,10 +21,13 @@ it('keeps complete Markdown with international or escaped destinations', () => {
   }
 })
 
-it('preserves recognized web links but copies a recognized local target as its label', () => {
-  const recognized = 'data-paseo-markdown-recognized-link'
-  const html = `<a ${recognized} href="file:///docs">docs</a> and <a ${recognized} href="https://example.com/task">Task</a>`
-  expect(pastedText('docs and Task', html)).toBe('docs and ' + markdown)
+it.each([
+  ['a@b.com', 'mailto:a@b.com'],
+  ['example.com', 'http://example.com/'],
+  ['https://example.com/wiki/中文', 'https://example.com/wiki/%E4%B8%AD%E6%96%87'],
+])('keeps the original text for a displayed address %s', (label, href) => {
+  const plain = 'See ' + label
+  expect(pastedText(plain, `See <a href="${href}">${label}</a>`)).toBe(plain)
 })
 
 it('keeps pipes and line breaks inside a single GFM table cell', () => {
@@ -39,4 +42,20 @@ it('preserves headerless HTML and never adds a synthetic heading or drops a rowl
   expect(pastedText('Task closed', html)).toBe(html)
   expect(pastedText('Task', link + '<table></table>')).toBe(markdown)
   expect(pastedText('Task', link + '<table><caption>Context</caption></table>')).toBe(markdown + '\n\nContext')
+})
+
+it('uses one separator per heading even when one spans two columns', () => {
+  const html = `<table><tr><th colspan="2">Group</th><th>State</th></tr><tr><td>${link}</td><td>1</td><td>open</td></tr></table>`
+  expect(pastedText('Task', html)).toBe(`| Group | State |\n| --- | --- |\n| ${markdown} | 1 | open |`)
+})
+
+it('keeps the heading, divider and data of a nested table inside the outer cell', () => {
+  const nested = `<table><tr><th>Item</th></tr><tr><td>${link}</td></tr></table>`
+  const html = `<table><tr><th>Group</th></tr><tr><td>${nested}</td></tr></table>`
+  expect(pastedText('Task', html)).toBe(`| Group |\n| --- |\n| \\| Item \\|<br>\\| --- \\|<br>\\| ${markdown} \\| |`)
+})
+
+it('retains list items as Markdown within a table cell', () => {
+  const html = `<table><tr><th>Group</th></tr><tr><td><ul><li>${link}</li><li>B</li></ul></td></tr></table>`
+  expect(pastedText('Task', html)).toBe(`| Group |\n| --- |\n| -   ${markdown}<br>-   B |`)
 })

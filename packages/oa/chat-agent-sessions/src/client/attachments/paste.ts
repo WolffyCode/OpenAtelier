@@ -1,39 +1,20 @@
-/** Adapted from Paseo's web clipboard rules for the Joplin table plugin. See packages/oa/NOTICE. */
-import { tables } from '@joplin/turndown-plugin-gfm'
+/** Adapted from Paseo's web clipboard rules. See packages/oa/NOTICE. */
+import { tables } from 'turndown-plugin-gfm'
 import TurndownService from 'turndown'
 
-const recognized = 'data-paseo-markdown-recognized-link'
 const converter = new TurndownService({ bulletListMarker: '-', codeBlockStyle: 'fenced' })
 converter.use(tables)
+converter.addRule('rowlessTable', {
+  filter: node => node.nodeName === 'TABLE' && (node as HTMLTableElement).rows.length === 0,
+  replacement: content => content ? `\n\n${content}\n\n` : '',
+})
 converter.addRule('tableCell', {
-  filter: ['td', 'th'],
+  filter: ['th', 'td'],
   replacement(content, node) {
     const prefix = node.previousElementSibling ? ' ' : '| '
     const cell = content.trim().replace(/\|/gu, '\\|').replace(/ *\n/gu, '<br>')
     return `${prefix}${cell} |`
   },
-})
-// Joplin would insert an empty header and drop the caption of a table with no rows.
-converter.addRule('tableWithoutHeader', {
-  filter(node) {
-    if (node.nodeName !== 'TABLE') return false
-    const row = (node as HTMLTableElement).rows[0]
-    if (!row) return true
-    return row.parentElement?.tagName !== 'THEAD' && Array.from(row.cells).some(cell => cell.tagName !== 'TH')
-  },
-  replacement(_content, node) {
-    const table = node as HTMLTableElement
-    const body = table.rows.length ? table.outerHTML : converter.turndown(table.caption ?? '')
-    return body ? `\n\n${body}\n\n` : ''
-  },
-})
-converter.addRule('recognizedLink', {
-  filter: node => node.tagName === 'A' && node.hasAttribute(recognized) && !/^https?:\/\//iu.test(node.getAttribute('href') ?? ''),
-  replacement: content => content,
-})
-converter.addRule('strikethrough', {
-  filter: ['s', 'del'],
-  replacement: content => `~~${content}~~`,
 })
 
 function normalizedDestination(value: string): string {
@@ -50,8 +31,8 @@ function normalizedDestination(value: string): string {
 export function pastedText(plain: string, html: string): string {
   if (!html) return plain
   const doc = new DOMParser().parseFromString(html, 'text/html')
-  const links = Array.from(doc.querySelectorAll('a[href]'), node => node.getAttribute('href') ?? '')
-  if (links.every(link => plain.includes(link))) return plain
+  const links = Array.from(doc.querySelectorAll('a[href]'))
+  if (links.every(link => plain.includes(link.getAttribute('href') ?? ''))) return plain
 
   // A browser may encode international host names and paths in the HTML version of a copied link.
   const destinations = new Set<string>()
@@ -59,6 +40,14 @@ export function pastedText(plain: string, html: string): string {
     const destination = match[1] ?? match[2]
     if (destination) destinations.add(normalizedDestination(destination))
   }
-  if (links.every(link => plain.includes(link) || destinations.has(normalizedDestination(link)))) return plain
+  const complete = links.every((link) => {
+    const href = link.getAttribute('href') ?? ''
+    const target = normalizedDestination(href)
+    if (plain.includes(href) || destinations.has(target)) return true
+    const label = link.textContent.trim()
+    if (!label || !plain.includes(label)) return false
+    return ['', 'http://', 'https://', 'mailto:'].some(prefix => normalizedDestination(prefix + label) === target)
+  })
+  if (complete) return plain
   return converter.turndown(doc.body) || plain
 }
