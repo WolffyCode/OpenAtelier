@@ -267,6 +267,8 @@ button.taskMain { cursor: pointer; }
 .workspace { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; }
 .files {
   display: grid;
+  grid-auto-rows: max-content;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   min-height: 0;
   overflow: auto;
