@@ -12,9 +12,13 @@ import type { SwitchWords } from './switches/words.ts'
 /** Settings opened from a model picker. */
 export type ProfileEditor = { kind: 'edit'; id: string } | { kind: 'create'; fields: ProfileFields }
 
+/** Discovery status, shared by the picker and both settings views. */
+export type ProfileIssue = { kind: 'missing' | 'invalid' } | { kind: 'loading' | 'failed'; reason: string }
+
 /** A profile with display labels and a checked selection. */
 export interface ProfileRow {
   readonly profile: LaunchProfile
+  readonly issue?: ProfileIssue
   readonly choice: AgentChoice | undefined
   readonly description: string
   readonly unattended: boolean
@@ -22,9 +26,11 @@ export interface ProfileRow {
 
 /** Access to the local Host's profile library. */
 export interface ProfilePanel {
+  readonly agents: HostObservable<readonly AgentEntry[]>
   access(request: ProfileRequest, cwd?: string): Promise<ProfileBook>
   providerName(agent: AgentEntry, supplier: AgentEntry['suppliers'][number]): string
-  rows(book: ProfileBook): readonly ProfileRow[]
+  issue(book: ProfileBook, provider: string, agents: readonly AgentEntry[]): ProfileIssue | undefined
+  rows(book: ProfileBook, agents: readonly AgentEntry[]): readonly ProfileRow[]
   open(editor?: ProfileEditor): void
   take(): ProfileEditor | undefined
   modeWords(mode: AgentEntry['modes'][number]): ModeWords

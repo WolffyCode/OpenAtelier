@@ -1,5 +1,5 @@
 /** The configuration side of the model picker. */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { ProfileBook } from '@openatelier/agent-contracts/public'
 import type { ProfilePanel, ProfileRow } from '@openatelier/chat-agent-sessions/client/service'
 import type { ComposerModel, Picker, Snapshot } from '@openatelier/chat-composer-model'
@@ -18,6 +18,7 @@ export function ProfileMenu({ model, snapshot, picker, panel }: {
   panel: ProfilePanel
 }) {
   const t = useWords()
+  const agents = useSyncExternalStore(listener => panel.agents.subscribe(listener), () => panel.agents.getSnapshot())
   const [book, setBook] = useState<ProfileBook>()
   const [pending, confirm] = useState<ProfileRow>()
   const [error, fail] = useState<string>()
@@ -25,6 +26,7 @@ export function ProfileMenu({ model, snapshot, picker, panel }: {
   const cwd = snapshot.location.project?.path
   useEffect(() => {
     let open = true
+    setBook(undefined)
     void panel.access({ kind: 'list' }, cwd).then((result) => {
       if (open) { setBook(result); fail(undefined) }
     }, (reason: unknown) => { if (open) fail(reason instanceof Error ? reason.message : t('preset.invalid')) })
@@ -33,7 +35,7 @@ export function ProfileMenu({ model, snapshot, picker, panel }: {
   const edit = (id: string) => { model.close(); panel.open({ kind: 'edit', id }) }
   const create = () => {
     const { cliId, supplierId, modelId } = picker.path
-    const supplier = book?.agents.find(agent => agent.id === cliId)?.suppliers.find(entry => entry.id === supplierId)
+    const supplier = agents.find(agent => agent.id === cliId)?.suppliers.find(entry => entry.id === supplierId)
     const selected = supplier?.models.find(entry => entry.id === modelId)
     const fields = { provider: supplier?.providerId ?? '', name: selected?.label ?? '', ...(selected && { model: selected.id }) }
     model.close()
@@ -42,7 +44,7 @@ export function ProfileMenu({ model, snapshot, picker, panel }: {
   const apply = useCallback(async (row: ProfileRow) => {
     try {
       const result = await panel.access({ kind: 'check', ref: row.profile }, cwd)
-      const checked = panel.rows(result).find(entry => entry.profile.id === row.profile.id)
+      const checked = panel.rows(result, panel.agents.getSnapshot()).find(entry => entry.profile.id === row.profile.id)
       if (!checked || !model.applyProfile?.(checked)) fail(t('preset.invalid'))
     } catch (reason) {
       fail(reason instanceof Error ? reason.message : t('preset.invalid'))
@@ -57,11 +59,11 @@ export function ProfileMenu({ model, snapshot, picker, panel }: {
     else if (row.unattended) confirm(row)
     else void apply(row)
   }
-  const rows = book ? panel.rows(book) : []
+  const rows = book ? panel.rows(book, agents) : []
   return <>
     <div className={css.profileTop}>
       <strong>{t('preset.profiles')}</strong>
-      <button type="button" disabled={!book} onClick={create}>{t('preset.add')}</button>
+      <button type="button" disabled={!book || agents.find(agent => agent.id === picker.path.cliId)?.availability !== 'ready'} onClick={create}>{t('preset.add')}</button>
       <button type="button" onClick={() => { model.close(); panel.open() }}>{t('preset.manage')}</button>
     </div>
     <div className={css.choices} data-choices=""><div className={css.list}>
@@ -69,13 +71,16 @@ export function ProfileMenu({ model, snapshot, picker, panel }: {
       {!error && !rows.length && <div className={css.title}>{book ? t('preset.empty') : t('loading')}</div>}
       {rows.map((row) => {
         const { profile, description, choice } = row
-        const why = description ? t('preset.invalid') : t('preset.missing')
+        const { issue } = row
+        const loading = issue?.kind === 'loading'
+        const why = issue?.kind === 'missing' ? t('preset.missing') : t('preset.invalid')
+        const label = issue && 'reason' in issue ? issue.reason : why
         return <div key={profile.id} className={css.profileRow}>
-          <button type="button" role="menuitem" onClick={() => { pick(row) }} data-profile-pick={profile.id}>
+          <button type="button" role="menuitem" disabled={loading} onClick={() => { pick(row) }} data-profile-pick={profile.id}>
             <span data-profile-color={profile.color}><Icon name={iconNamed(`lucide/${profile.icon ?? 'bot'}`)} size={18} /></span>
-            <span className={css.name}>{profile.name}<small data-invalid={!choice}>{choice ? description : why}</small></span>
+            <span className={css.name}>{profile.name}<small data-invalid={!choice}>{choice ? description : label}</small></span>
           </button>
-          <button type="button" onClick={() => { edit(profile.id) }}>{t('preset.modify')}</button>
+          <button type="button" disabled={loading} onClick={() => { edit(profile.id) }}>{t('preset.modify')}</button>
         </div>
       })}
     </div></div>

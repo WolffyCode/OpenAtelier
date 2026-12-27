@@ -16,6 +16,7 @@ import { PaseoQueue } from './queue.ts'
 import { type DeliveryClaims, PaseoSessions } from './sessions.ts'
 import { PaseoTasks } from './tasks.ts'
 import { PaseoTimeline, type TimelineLimits } from './timeline.ts'
+import { ownProviderOf } from './suppliers.ts'
 import { upload } from './upload.ts'
 import { ProviderFailure } from './failure.ts'
 import { valueOf, withLease } from './leases.ts'
@@ -79,6 +80,9 @@ export function agentProvider(
   })
   return {
     ...(options.profiles && { profiles: options.profiles }),
+    profileAccounts: () => [undefined, ...agent.suppliers].map(supplier => ({
+      agentId: agent.id, provider: ownProviderOf(agent, supplier),
+    })),
     key: providerKey(agent),
     instance,
     agentIds: [agent.id],

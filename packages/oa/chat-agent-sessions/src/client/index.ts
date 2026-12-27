@@ -398,11 +398,11 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       return result.value
     }
     scope.provide('agentSessions', {
-      profiles: profilePanel(async (request, cwd) => {
+      profiles: profilePanel(known, async (request, cwd) => {
         const result = await scope.remote.oaAgentCatalog.profiles({ hostId, ...(cwd && { cwd }) }, request)
         if (!result.ok) throw explained(result.error, request.kind === 'list' ? 'read' : 'configure', translate)
         return result.value
-      }, mode => modeWords(mode, translateMode), () => translate('move.official'), () => {
+      }, mode => modeWords(mode, translateMode), translate, () => {
         scope.get('settingsPanel')?.open(SETTINGS_PAGES.agentPresets)
       }),
       agents, known,
