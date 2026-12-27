@@ -1,4 +1,4 @@
-import { createFakeBackend } from '@openatelier/backend-client/testing'
+import { createBackendError, createFakeBackend } from '@openatelier/backend-client/testing'
 import type { MutableDaemonConfig, ProviderSnapshotEntry } from '@openatelier/backend-contract'
 import { expect, it } from 'vitest'
 import { ProfileStore, profileChoice } from '../src/client/profiles/store.ts'
@@ -99,12 +99,12 @@ it('resolves retired settings, replaces the draft and looks up the current promp
 })
 
 it('applies only specified settings on the current provider, stages others and rejects unavailable providers', () => {
-  expect(profileChoice(original, catalog, { provider: 'codex', model: 'small' })).toEqual({
+  expect(profileChoice(original, catalog, { provider: 'codex' })).toEqual({
     kind: 'apply', config: { modelId: 'small', modeId: 'auto', thinkingOptionId: 'low', options: { fast_mode: true } },
   })
   const minimal = { ...other, provider: 'codex', modeId: 'auto', systemPrompt: 'not sent' }
-  expect(profileChoice(minimal, catalog, { provider: 'codex', model: 'small' })).toEqual({ kind: 'apply', config: { modeId: 'auto' } })
-  const move = profileChoice(original, catalog, { provider: 'claude', model: null })
+  expect(profileChoice(minimal, catalog, { provider: 'codex' })).toEqual({ kind: 'apply', config: { modeId: 'auto' } })
+  const move = profileChoice(original, catalog, { provider: 'claude' })
   expect(move).toMatchObject({ kind: 'move', choice: { provider: 'codex', model: 'small' } })
   expect(move).not.toHaveProperty('choice.systemPrompt')
   expect(profileChoice(original, { ...catalog, enabled: false }).kind).toBe('disabled')
@@ -134,7 +134,7 @@ it('sends only current options when changing a switch, and an explicit empty obj
 it('never substitutes a default model or permission in a live profile', () => {
   const preset = { ...original, provider: 'claude', model: 'unlisted', modeId: 'retired' }
   const provider = { ...catalog, provider: 'claude' }
-  expect(profileChoice(preset, provider, { provider: 'claude', model: 'current' })).toEqual({
+  expect(profileChoice(preset, provider, { provider: 'claude' })).toEqual({
     kind: 'apply', config: { modelId: 'unlisted', thinkingOptionId: 'low', options: original.options },
   })
   expect(profileChoice(preset, provider)).toMatchObject({ kind: 'draft', choice: { model: 'small', modeId: 'auto' } })
@@ -156,12 +156,12 @@ it('waits for the ongoing profile read before resolving the first message', asyn
   expect(fake.requests('config.get')).toHaveLength(2)
 })
 
-it('distinguishes unloaded, deleted and reassigned profiles without applying a different provider’s prompt', async () => {
+it('reads an unloaded list and distinguishes deleted and reassigned profiles without applying a different provider’s prompt', async () => {
   const { host, store } = setup()
   const selection = profileChoice(original, catalog)
   if (selection.kind !== 'draft') throw new Error('Expected draft')
   const unopened = new ProfileStore(host.config)
-  await expect(unopened.forCreation(selection, selection.choice)).rejects.toMatchObject({ code: 'OA_PROFILE_NOT_READY' })
+  expect((await unopened.forCreation(selection, selection.choice)).systemPrompt).toBe(original.systemPrompt)
   await store.write({ kind: 'edit', original, fields: { provider: 'claude' } })
   await expect(store.forCreation(selection, selection.choice)).rejects.toMatchObject({ code: 'OA_PROFILE_PROVIDER_CHANGED' })
   const changed = store.profiles.getSnapshot()[0]
@@ -172,13 +172,58 @@ it('distinguishes unloaded, deleted and reassigned profiles without applying a d
 
 it.each([{ models: catalog.models }, { models: [] }])('keeps the live profile effort even without a matching model: %o', ({ models }) => {
   const selected = { ...original, model: 'not-listed', thinkingOptionId: 'custom' }
-  const result = profileChoice(selected, { ...catalog, models }, { provider: original.provider, model: null })
+  const result = profileChoice(selected, { ...catalog, models }, { provider: original.provider })
   expect(result).toMatchObject({ kind: 'apply', config: { modelId: 'not-listed', thinkingOptionId: 'custom' } })
 })
 
 it('keeps an effort outside the default model list without forcing a model on the live conversation', () => {
   const profile = { ...other, provider: 'codex', thinkingOptionId: 'custom' }
-  const current = { provider: 'codex', model: 'small' }
+  const current = { provider: 'codex' }
   expect(profileChoice(profile, catalog, current)).toEqual({ kind: 'apply', config: { thinkingOptionId: 'custom' } })
   expect(profileChoice({ ...profile, thinkingOptionId: '  ' }, catalog, current)).toEqual({ kind: 'apply', config: {} })
+})
+
+it('reads again after a failed first read, and ignores the failure of a superseded read', async () => {
+  const { host, fake } = setup()
+  const selection = profileChoice(original, catalog)
+  if (selection.kind !== 'draft') throw new Error('Expected draft')
+  const config = await host.config.get()
+  const lost = createBackendError({ message: 'No response', code: 'DAEMON_REQUEST_TIMEOUT' })
+  const store = new ProfileStore(host.config)
+  fake.answer('config.get', () => { throw lost })
+  await expect(store.reload()).rejects.toMatchObject({ code: lost.code })
+  await expect(store.forCreation(selection, selection.choice)).rejects.toMatchObject({ code: lost.code, message: 'No response' })
+  expect(fake.requests('config.get')).toHaveLength(3)
+  const slow = Promise.withResolvers<MutableDaemonConfig>()
+  fake.answer('config.get', () => slow.promise)
+  const superseded = store.reload()
+  const first = store.forCreation(selection, selection.choice)
+  fake.answer('config.get', () => config)
+  await store.reload()
+  slow.reject(lost)
+  await superseded
+  expect((await first).systemPrompt).toBe(original.systemPrompt)
+})
+
+it('says that a profile deleted elsewhere is gone instead of asking to reopen it', async () => {
+  const { store } = setup()
+  await store.write({ kind: 'remove', original })
+  await expect(store.write({ kind: 'edit', original, fields: { name: 'Late' } })).rejects.toMatchObject({ code: 'OA_PROFILE_REMOVED' })
+})
+
+it('waits for a newer read that supersedes the initial lookup started by creation', async () => {
+  const { host, fake } = setup()
+  const config = await host.config.get()
+  const store = new ProfileStore(host.config)
+  const first = Promise.withResolvers<MutableDaemonConfig>()
+  const next = Promise.withResolvers<MutableDaemonConfig>()
+  const selection = { id: original.id, choice: { provider: original.provider } }
+  fake.answer('config.get', () => first.promise)
+  const creating = store.forCreation(selection, selection.choice)
+  fake.answer('config.get', () => next.promise)
+  const latest = store.reload()
+  first.reject(new Error('superseded'))
+  next.resolve(config)
+  await latest
+  expect((await creating).systemPrompt).toBe(original.systemPrompt)
 })

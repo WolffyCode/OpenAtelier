@@ -21,6 +21,10 @@ function conflict() {
   return new HarnessError('Profile changed elsewhere', 'OA_PROFILE_CONFLICT')
 }
 
+function removed() {
+  return new HarnessError('This profile has been deleted', 'OA_PROFILE_REMOVED')
+}
+
 function editedFields(fields: Partial<Fields>) {
   const changes: Record<string, unknown> = {}
   for (const key of editable) {
@@ -36,14 +40,15 @@ function revise(profiles: Profile[], edit: Edit) {
   }
   const index = profiles.findIndex(item => item.id === edit.original.id)
   const current = profiles[index]
-  if (!current || !deepEqualJson(current, edit.original)) throw conflict()
+  if (!current) throw removed()
+  if (!deepEqualJson(current, edit.original)) throw conflict()
   if (edit.kind === 'remove') {
     profiles.splice(index, 1)
     return
   }
   if (edit.kind === 'move') {
     const target = profiles.findIndex(item => item.id === edit.targetId)
-    if (target < 0) throw conflict()
+    if (target < 0) throw removed()
     profiles.splice(index, 1)
     profiles.splice(target, 0, current)
     return
@@ -86,6 +91,8 @@ export class ProfileStore {
   async reload(): Promise<void> {
     const read = this.config.get().then((config) => {
       if (this.loading === read) this.accept(config)
+    }, (error: unknown) => {
+      if (this.loading === read) throw error
     })
     this.loading = read
     try {
@@ -111,10 +118,11 @@ export class ProfileStore {
   async forCreation(selected: { id: string; choice: DraftChoice } | undefined, choice: DraftChoice): Promise<DraftChoice> {
     const { systemPrompt: _prompt, ...settings } = choice
     if (!selected || selected.choice.provider !== choice.provider) return settings
+    // A failed first load leaves no reader. A newer refresh may also supersede the read started here.
+    if (!this.loaded && !this.loading) await this.reload()
     while (this.loading) await this.loading
-    if (!this.loaded) throw new HarnessError('Profiles have not loaded', 'OA_PROFILE_NOT_READY')
     const entry = this.profiles.getSnapshot().find(item => item.id === selected.id)
-    if (!entry) throw new HarnessError('This profile has been deleted', 'OA_PROFILE_REMOVED')
+    if (!entry) throw removed()
     if (entry.provider !== choice.provider) throw new HarnessError('Profile provider changed', 'OA_PROFILE_PROVIDER_CHANGED')
     return { ...settings, ...(entry.systemPrompt && { systemPrompt: entry.systemPrompt }) }
   }
@@ -127,7 +135,7 @@ export class ProfileStore {
  * @returns An entire draft choice, a staged provider switch, or just the specified live fields.
  */
 export function profileChoice(
-  profile: Profile, provider: ProviderSnapshotEntry | undefined, current?: { provider: string; model: string | null },
+  profile: Profile, provider: ProviderSnapshotEntry | undefined, current?: { provider: string },
 ) {
   if (!provider || profile.provider !== provider.provider) return { kind: 'missing' } as const
   if (!provider.enabled) return { kind: 'disabled' } as const
