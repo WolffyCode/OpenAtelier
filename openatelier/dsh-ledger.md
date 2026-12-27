@@ -4166,6 +4166,7 @@
 | 变更号 | 路径 | 来源 |
 |---|---|---|
 | 1228-keys | `pnpm-lock.yaml` | 目录、对话转接和插件市场共用后端契约包的密钥遮盖规则 |
+| 1228-oa-pack | `pnpm-lock.yaml` | 命令行使用 @getpaseo/cli 的正式运行依赖，打包时带上同版官方入口和命令分块 |
 | 1228-oa-contract | `pnpm-lock.yaml` | 命令行运行时从后端契约包读取命令归属表，随命令行安装该依赖 |
 | 1228-oa-bin | `pnpm-lock.yaml` | 后端服务依赖命令行程序，桌面打包清单据此收录 @openatelier/oa-cli |
 | 1228-references-lock | `pnpm-lock.yaml` | 会话控制器声明文件候选类型依赖 |
