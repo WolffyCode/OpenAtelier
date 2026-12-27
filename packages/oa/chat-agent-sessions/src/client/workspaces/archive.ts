@@ -26,6 +26,8 @@ interface Receipt {
   chats: OaSessionId[]
   workspaces: string[]
   removedDirectories: string[]
+  /** The fresh scope no longer permits deleting these workspaces. */
+  keptWorkspaces: string[]
   untouched?: { workspaces: string[]; chats: OaSessionId[] }
   leftBehind: { workspaceId: string; message: string }[]
   cancelled: boolean
@@ -144,18 +146,26 @@ async function inspect({ host, plan, words }: ArchiveInput): Promise<Loss[]> {
   return losses
 }
 
+class ListUnread extends /* plain-error: Only distinguishes an inspection from a dispatched write inside archive. */ Error {}
+
 async function stillWhole(input: ArchiveInput, group: Group): Promise<boolean> {
-  const latest = await input.latestPlan()
+  let latest: Plan
+  try {
+    latest = await input.latestPlan()
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    throw new ListUnread(shownReason(error))
+  }
   const current = latest.workspaces.find(item => item.id === group.id)
   if (!current || current.chats.length !== group.chats.length) return false
   const selected = new Set(group.chats)
   return current.chats.every(id => selected.has(id))
 }
 
-function stopped(plan: Plan, receipt: Receipt): Receipt {
+function stopped(plan: Plan, receipt: Receipt, beforeWrite = false): Receipt {
   const handled = new Set<string>([...receipt.workspaces, ...receipt.chats])
   if (receipt.unknown) handled.add(receipt.unknown.id)
-  if (receipt.failure) handled.add(receipt.failure.workspaceId)
+  if (receipt.failure && !beforeWrite) handled.add(receipt.failure.workspaceId)
   const remaining = plan.workspaces.filter(group => !handled.has(group.id))
   const chats = [...plan.chats, ...remaining.flatMap(group => group.chats)].filter(id => !handled.has(id))
   return { ...receipt, untouched: { workspaces: remaining.map(group => group.id), chats } }
@@ -166,7 +176,9 @@ function stopped(plan: Plan, receipt: Receipt): Receipt {
  */
 export async function archive(input: ArchiveInput): Promise<Receipt> {
   const { host, plan, words } = input
-  const receipt: Receipt = { chats: [], workspaces: [], removedDirectories: [], leftBehind: [], cancelled: false }
+  const receipt: Receipt = {
+    chats: [], workspaces: [], removedDirectories: [], keptWorkspaces: [], leftBehind: [], cancelled: false,
+  }
   const losses = await inspect(input)
   let decision: Decision = losses.length ? await input.confirm(losses) : 'delete'
   if (decision === 'cancel') return stopped(plan, { ...receipt, cancelled: true })
@@ -174,9 +186,10 @@ export async function archive(input: ArchiveInput): Promise<Receipt> {
   for (const group of plan.workspaces) {
     let accepted = losses.find(item => item.workspaceId === group.id)?.warnings
     let result: Archived | undefined
-    while (decision === 'delete' && await stillWhole(input, group)) {
+    while (decision === 'delete') {
       // A confirmation can stay open while more files change. Recheck after every answer.
       try {
+        if (!await stillWhole(input, group)) break
         result = await host.workspace.archive(group.id)
         if (!result.warnings?.length) break
         if (accepted && JSON.stringify(accepted) === JSON.stringify(result.warnings)) {
@@ -185,6 +198,9 @@ export async function archive(input: ArchiveInput): Promise<Receipt> {
           break
         }
       } catch (error) {
+        if (error instanceof ListUnread) {
+          return stopped(plan, { ...receipt, failure: { workspaceId: group.id, message: shownReason(error) } }, true)
+        }
         if (!(error instanceof Error)) throw error
         return stopped(plan, { ...receipt, unknown: { id: group.id, message: shownReason(error) } })
       }
@@ -194,6 +210,7 @@ export async function archive(input: ArchiveInput): Promise<Receipt> {
     }
     if (decision === 'cancel') return stopped(plan, { ...receipt, cancelled: true })
     if (!result) {
+      if (decision === 'delete') receipt.keptWorkspaces.push(group.id)
       chats.push(...group.chats)
       continue
     }

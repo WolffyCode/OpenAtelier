@@ -247,3 +247,46 @@ it('hides credentials in warning details and partial archive receipts', async ()
   fake.answer('workspace.archive', () => { throw new Error(reason) })
   expect((await archive(input)).unknown?.message).toBe(masked)
 })
+
+it.each(['before archive', 'before force'])('stops on a failed list read %s with a definite, untouched second workspace', async (when) => {
+  const { fake, input } = setup()
+  const third = brandString<OaSessionId>('third')
+  const batch = archivePlan([first, second, third], [agent, other], workspaces)
+  fake.answer('workspace.checkArchive', () => ({
+    requestId: 'inspect', error: null, results: [
+      { workspaceId: 'w', error: null, warnings: [] }, { workspaceId: 'folder', error: null, warnings: [changes] },
+    ],
+  }))
+  fake.answer('workspace.archive', workspaceId => workspaceId === 'w'
+    ? { ...success, workspaceId, removedDirectory: true }
+    : { ...blocked, workspaceId })
+  const latestPlan = vi.fn().mockResolvedValueOnce(batch)
+  if (when === 'before force') latestPlan.mockResolvedValueOnce(batch)
+  latestPlan.mockRejectedValue(new Error('list unavailable'))
+  const result = await archive({ ...input, plan: batch, latestPlan })
+  expect(result.removedDirectories).toEqual(['w'])
+  expect(result.failure).toEqual({ workspaceId: 'folder', message: 'list unavailable' })
+  expect(result.unknown).toBeUndefined()
+  expect(result.untouched).toEqual({ workspaces: ['folder'], chats: [third, second] })
+  expect(fake.requests('agents.archive')).toHaveLength(0)
+  const calls = fake.requests('workspace.archive').map(call => call.args)
+  expect(calls).toEqual(when === 'before force' ? [['w'], ['folder']] : [['w']])
+})
+
+it('keeps the worktree when a conversation opens after the warning recheck but before force', async () => {
+  const { fake, input } = setup()
+  fake.answer('workspace.checkArchive', () => ({
+    requestId: 'inspect', error: null, results: [{ workspaceId: 'w', error: null, warnings: [changes] }],
+  }))
+  let active = [agent]
+  fake.answer('workspace.archive', () => {
+    active = [agent, { id: second, workspaceId: 'w' }]
+    return blocked
+  })
+  const latestPlan = async () => archivePlan([first], active, workspaces)
+  const result = await archive({ ...input, latestPlan })
+  expect(result.keptWorkspaces).toEqual(['w'])
+  expect(result.chats).toEqual([first])
+  expect(result.removedDirectories).toEqual([])
+  expect(fake.requests('workspace.archive').map(call => call.args)).toEqual([['w']])
+})
