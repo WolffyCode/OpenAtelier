@@ -39,6 +39,8 @@
 | 1228-paste-D1 | `packages/client/ui-conversation/README.md` | 说明粘贴转换入口和默认行为 |
 | 1228-paste-D1 | `packages/client/ui-conversation/README.zh.md` | 说明粘贴转换入口和默认行为 |
 | 1228-paste-D1 | `packages/client/ui-conversation/README.i18n.yaml` | 粘贴转换说明的中英配对记录 |
+| 1228-analytics-D1 | `apps/desktop-host/src/desktop-bundles.ts` | 宿主在插件启动前校验产品统计与发送端均已停用，普通插件无法在自身加载前拒绝错误配置 |
+| 1228-analytics-D1 | `apps/desktop-host/tests/desktop-bundles.spec.ts` | 分别启用采集端、发送端，验证宿主在加载前拒绝 |
 | 1228-cleanup-D1 | `apps/desktop-host/src/quit-inspection.ts` | 只有宿主持有退出检查的 IPC 回调。查工作区活动和命令行对话数，不再从底座会话找任务和提醒 |
 | 1228-cleanup-D1 | `apps/desktop-host/src/update-tasks.ts` | 插件不能接管宿主的准入锁。冻结复查和解锁只查工作区登记的活动，不再读底座的任务列表 |
 | 1228-cleanup-D1 | `apps/desktop-host/package.json` | 移除退出、更新检查不再使用的底座 agent、任务和定时依赖，插件不能改变宿主的依赖清单 |
