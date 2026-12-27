@@ -43,7 +43,7 @@ kind: "package-reference"
 
 ### `providers/`
 
-把 Claude、Codex 的提供方写进 Paseo 的配置，并遮住密钥。
+把 Claude 和 Codex 的整条提供方设置写进本机的 Paseo 配置。保存时保留打码项的原值，再重读配置。提供方环境变量只显示名单中的模型名、配置目录和不含账号、密码、查询参数或片段的中转地址。删除提供方时也会把它从自动起名清单中移除。
 
 ### `hooks/`
 
