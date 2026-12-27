@@ -285,3 +285,11 @@ it('opens on turn start without a prompt and releases on disconnect, archive or 
     expect(log.resolve(rows)).toMatchObject({ kind: 'interrupted', disconnected: end === 'disconnect' })
   }
 })
+
+it('uses the persisted latest tool status when a failed call completes within the same tagged turn', () => {
+  const completed = { ...command, status: 'completed' } as const
+  const live = tagged([{ ...command, status: 'failed', error: 'retrying' }, completed])
+  const reloaded = tagged([completed])
+  const projected = new TimelineFold().foldRows(epoch, reloaded)
+  expect(new TimelineFold().foldRows(epoch, live).map(row => row.item)).toEqual(projected.map(row => row.item))
+})

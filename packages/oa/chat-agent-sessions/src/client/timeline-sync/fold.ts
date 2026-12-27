@@ -31,10 +31,12 @@ function mergeAgentToolCallStatus(existing: ToolStatus, incoming: ToolStatus): T
   return 'running'
 }
 
-function mergeTool(previous: ToolCallTimelineItem, next: ToolCallTimelineItem): ToolCallTimelineItem {
+function mergeTool(previous: ToolCallTimelineItem, next: ToolCallTimelineItem, sameTurnId: boolean): ToolCallTimelineItem {
   const detail = next.detail.type === 'unknown' && previous.detail.type !== 'unknown' ? previous.detail : next.detail
   const result = { ...previous, ...next, detail }
   if (previous.metadata || next.metadata) result.metadata = { ...previous.metadata, ...next.metadata }
+  // The stored projection uses the latest status for matching ids; only an untagged tail needs the display rule.
+  if (sameTurnId) return result
   const status = mergeAgentToolCallStatus(previous.status, next.status)
   if (status === 'failed') return { ...result, status, error: next.error ?? previous.error }
   return { ...result, status, error: null }
@@ -76,7 +78,7 @@ function merge(previous: TimelineRow, entry: Entry): TimelineRow {
   const { item } = entry
   let kind: Entry['collapsed'][number]
   if (item.type === 'tool_call' && previous.item.type === 'tool_call') {
-    row.item = mergeTool(previous.item, item)
+    row.item = mergeTool(previous.item, item, previous.turnId === entry.turnId)
     kind = 'tool_lifecycle'
   } else if (item.type === 'plugin') {
     row.item = item
