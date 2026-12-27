@@ -168,7 +168,9 @@ export class ComposerSession {
     }
   }
 
-  private async save(choice: Choice, configure: (choice: Choice) => Promise<void>, kind: ComposerError['kind'], clearMode: boolean) {
+  private async save(
+    choice: Choice, configure: (choice: Choice) => Promise<void>, kind: ComposerError['kind'], preference: 'keep' | 'set' | 'clear',
+  ) {
     this.saving = true
     this.error = null
     this.publish()
@@ -176,7 +178,9 @@ export class ComposerSession {
       await configure(choice)
       if (this.disposed) return
       const { modeId, ...route } = choice
-      this.recall.remember(this.source.read().places.hostId, clearMode || !modeId ? route : choice)
+      const host = this.source.read().places.hostId
+      if (preference === 'keep') this.recall.rememberModel(host, choice)
+      else this.recall.remember(host, preference === 'clear' || !modeId ? route : choice)
     } catch (error) {
       this.error = { kind, message: errorMessage(error) }
     } finally {
@@ -196,8 +200,11 @@ export class ComposerSession {
     if (!choice || !exists(browse.clis, choice)) return
     if (selectsMode) this.modeChosen = true
     this.error = null
+    const moving = !browse.draft && current !== null && (current.cliId !== choice.cliId || current.supplierId !== choice.supplierId)
+    const saved = moving && !choice.profile ? this.recall.savedSwitches(browse.host, choice) : []
+    const target = saved.length === 0 ? choice : { ...choice, config: saved }
     if (isHandover(browse, choice)) {
-      if (choice.modeId !== undefined) this.source.plan?.(choice)
+      if (choice.modeId !== undefined) this.source.plan?.(target)
       return
     }
     if (base.handover !== null) this.source.plan?.(undefined)
@@ -205,7 +212,8 @@ export class ComposerSession {
     if (!browse.draft && resolvePath(browse.clis, current).cli?.capabilities.includes('configure') !== true) return
     const configure = this.source.configure?.bind(this.source)
     const kind = choice.modeId !== base.current?.modeId ? 'mode' : 'model'
-    if (configure) void this.save(choice, configure, kind, clearMode)
+    const preference = clearMode ? 'clear' : 'set'
+    if (configure) void this.save(target, configure, kind, selectsMode && !moving ? preference : 'keep')
   }
 
   async setSwitch(id: string, value: SwitchChange) {

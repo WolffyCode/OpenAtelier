@@ -128,18 +128,18 @@ export function pickerOf(cursor: Cursor, facts: Browse): Picker {
  * Resolve permission from the conversation, including when a picker outlives a mode change.
  * @param choice - model route selected in the picker.
  * @param facts - latest conversation and catalog.
- * @returns the current mode on the same CLI or a mode from the target CLI.
+ * @returns the current mode on the same connection or the target connection’s own mode.
  */
 export function permittedRoute(choice: Choice, facts: Browse): Choice | null {
   const { current } = facts
   if (!current) return null
   const { modeId: _mode, ...route } = choice
-  if (current.cliId === choice.cliId && (!facts.draft || current.supplierId === choice.supplierId)) {
+  if (current.cliId === choice.cliId && current.supplierId === choice.supplierId) {
     return current.modeId === undefined ? route : { ...route, modeId: current.modeId }
   }
   const target = resolvePath(facts.clis, choice).cli
   if (!target) return null
-  const modeId = targetMode(target, choice.modeId)
+  const modeId = targetMode(target, facts.recall.restore(facts.host, target, choice.supplierId)?.modeId)
   if (modeId !== undefined) return { ...route, modeId }
   return current.modeId === undefined && !target.defaultModeId ? route : null
 }

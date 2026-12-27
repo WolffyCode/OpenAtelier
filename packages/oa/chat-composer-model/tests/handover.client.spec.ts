@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Choosing somebody else for a conversation that already started: noted at once, settled by the next message. */
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { Recall, resolveCli } from '../src/catalog.ts'
 import { ComposerSession, type Facts, type Source } from '../src/session.ts'
 import { Surface } from '../src/surface.ts'
@@ -16,6 +16,8 @@ const cli = (id: string, suppliers: readonly SupplierEntry[], modes: readonly Mo
 const claude = cli('claude', [supplier('own'), supplier('relay'), supplier('away', { isElsewhere: true })], [mode('ask', 'ask-always'), mode('free', 'never-ask')])
 const codex = cli('codex', [supplier('own')], [mode('careful', 'ask-always'), mode('all', 'never-ask')])
 const current = { cliId: 'claude', supplierId: 'own', modelId: 'm1', modeId: 'free' }
+
+beforeEach(() => { localStorage.clear() })
 
 function setup(more: Partial<Facts> = {}) {
   const facts: Facts = {
@@ -35,8 +37,10 @@ function setup(more: Partial<Facts> = {}) {
     read: () => facts, subscribe(listener) { publish = listener; return () => { publish = () => {} } },
     findHold: () => undefined, refresh: async () => {}, setDraft: () => {}, configure, plan,
   }
-  const view = new Surface(new ComposerSession(source, new Recall()), 'first', () => {})
-  return { view, facts, plan, configure, update: () => { publish() } }
+  const recall = new Recall()
+  const session = new ComposerSession(source, recall)
+  const view = new Surface(session, 'first', () => {})
+  return { view, facts, plan, configure, recall, session, update: () => { publish() } }
 }
 
 it('notes another CLI at once with its first listed mode, and changes nothing yet', () => {
@@ -76,7 +80,7 @@ it('hands over to a connection that keeps its conversations elsewhere, and chang
   expect(plan).not.toHaveBeenCalled()
   view.pick('model', 'm2')
   await Promise.resolve()
-  expect(configure).toHaveBeenCalledExactlyOnceWith({ ...current, supplierId: 'relay', modelId: 'm2' })
+  expect(configure).toHaveBeenCalledExactlyOnceWith({ ...current, supplierId: 'relay', modelId: 'm2', modeId: 'ask' })
   view.toggle('supplier')
   view.pick('supplier', 'away')
   expect(view.getSnapshot().handover).toMatchObject({ phase: 'chosen', name: 'away' })
@@ -102,4 +106,43 @@ it('says what sending does to the turn, for a message and not for a command', ()
   facts.draft = '/compact'
   update()
   expect(view.getSnapshot().sends).toBeNull()
+})
+
+it.each([
+  ['draft selects a mode', 'draft', 'relay', false, true],
+  ['draft applies a profile', 'draft', 'relay', true, true],
+  ['same provider selects a mode', 'idle', 'own', false, true],
+  ['same provider applies a profile', 'idle', 'own', true, true],
+  ['immediate move', 'idle', 'relay', false, false],
+  ['immediate profile move', 'idle', 'relay', true, false],
+  ['staged override', 'idle', 'away', false, false],
+  ['staged profile', 'idle', 'away', true, false],
+] as const)('%s persists only independent choices', async (_, phase, supplierId, preset, persists) => {
+  const { recall, session, plan, configure } = setup({ phase })
+  const choice = { ...current, supplierId, modeId: 'ask' }
+  recall.remember('host', { ...choice, modeId: 'free' }, { configId: 'fast', value: true })
+  recall.remember('host', { ...choice, modeId: 'free' })
+  const config = [{ configId: 'fast', value: false }]
+  const picked = preset ? { ...choice, profile: { id: 'p', revision: '1' }, config } : choice
+  session.commit(picked, true)
+  await Promise.resolve()
+  expect(supplierId === 'away' ? plan : configure).toHaveBeenCalledWith(expect.objectContaining(picked))
+  const next = new Recall()
+  expect(next.restore('host', claude, supplierId)?.modeId).toBe(persists ? 'ask' : 'free')
+  expect(next.savedSwitches('host', choice)).toEqual([{ configId: 'fast', value: !(preset && persists) }])
+})
+
+it('uses a staged override only for that move, and remembers a new selection after it arrives', async () => {
+  const { recall, facts, session, plan, update } = setup()
+  const target = { ...current, supplierId: 'away', modeId: 'ask' }
+  recall.remember('host', target)
+  session.commit({ ...target, modeId: 'free' }, true)
+  expect(plan).toHaveBeenLastCalledWith({ ...target, modeId: 'free' })
+  expect(recall.restore('host', claude, 'away')?.modeId).toBe('ask')
+  delete facts.move
+  facts.current = target
+  update()
+  session.commit({ ...target, modeId: 'free' }, true)
+  await Promise.resolve()
+  expect(new Recall().restore('host', claude, 'away')?.modeId).toBe('free')
 })

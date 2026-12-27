@@ -94,16 +94,27 @@ export class Recall {
     }
   }
 
-  remember(host: string, choice: Choice, change?: ConfigChange) {
+  rememberModel(host: string, choice: Choice) {
     const key = JSON.stringify([host, choice.cliId, choice.supplierId])
     this.choices.set(JSON.stringify([host, choice.cliId]), choice)
     this.choices.set(key, choice)
-    const saved = this.permissions.get(key)?.switches ?? []
+  }
+
+  remember(host: string, choice: Choice, change?: ConfigChange) {
+    this.rememberModel(host, choice)
+    const key = JSON.stringify([host, choice.cliId, choice.supplierId])
+    const previous = this.permissions.get(key)
+    const saved = previous?.switches ?? []
     const updates = change ? [change] : choice.config ?? []
     const switches = [...saved.filter(item => !updates.some(update => update.configId === item.configId)), ...updates]
-    const settings = { ...choice.modeId && { modeId: choice.modeId }, switches }
+    const modeId = change ? previous?.modeId : choice.modeId
+    const settings = { ...modeId && { modeId }, switches }
     this.permissions.set(key, settings)
     if (typeof localStorage !== 'undefined') storeMap(storageKey, this.permissions)
+  }
+
+  savedSwitches(host: string, choice: Choice): readonly ConfigChange[] {
+    return this.permissions.get(JSON.stringify([host, choice.cliId, choice.supplierId]))?.switches ?? []
   }
 
   switches(host: string, cli: string, supplier: string, offered: readonly ConfigOption[]): ConfigChange[] {

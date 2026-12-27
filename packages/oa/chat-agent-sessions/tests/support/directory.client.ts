@@ -62,7 +62,7 @@ export function scopeWith(services: Readonly<Record<string, unknown>>) {
   }
   const done = () => vi.fn(() => succeeded(undefined))
   const index = { rename: done(), archive: done(), unarchive: done(), markRead: done(), detach: done() }
-  const catalog = { commands: remoteCall() }
+  const catalog = { commands: remoteCall(), options: remoteCall() }
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   ctx.provide('remote', { oaConversation: conversation, oaSessionIndex: index, oaAgentCatalog: catalog } as never)

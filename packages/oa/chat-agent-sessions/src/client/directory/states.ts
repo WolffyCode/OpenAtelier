@@ -52,11 +52,31 @@ export class AgentStates {
       this.merge(session, { config: result.value })
       return
     }
+    let switched = false
     for (const [category, field] of CHOSEN) {
       const value = choice[field]
       const option = this.current.getSnapshot().get(session)?.config?.find(candidate => candidate.category === category)
       if (value === undefined || option === undefined || option.currentValue === value) continue
       await this.change(session, { configId: option.id, value })
+      if (category === 'supplier') switched = true
+    }
+    if (!switched) return
+    const { agentId, supplierId, modelId } = choice
+    const { hostId } = this.refOf(session)
+    const cwd = this.ctx.sessions.list.getSnapshot().byId[session]?.cwd
+    if (cwd === undefined) return
+    const result = await this.ctx.remote.oaAgentCatalog.options({
+      hostId, cwd, agentId, ...(supplierId && { supplierId }), ...(modelId && { modelId }),
+    })
+    if (!result.ok) throw explained(result.error, 'configure', this.translate)
+    for (const option of result.value) {
+      const configId = option.id
+      const current = this.current.getSnapshot().get(session)?.config?.find(item => item.id === configId)
+      if (!current) continue
+      const saved = choice.config?.find(change => change.configId === configId)?.value
+      const valid = option.type === 'boolean' ? typeof saved === 'boolean' : option.options.some(item => item.value === saved)
+      const value = valid && saved !== undefined ? saved : option.currentValue
+      if (current.currentValue !== value) await this.change(session, { configId, value })
     }
   }
 

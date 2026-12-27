@@ -85,6 +85,7 @@ function claude() {
   }
   const session = valueOf('--resume') ?? valueOf('--session-id') ?? randomUUID()
   let model = valueOf('--model') ?? 'stand-in'
+  let fast = JSON.parse(valueOf('--settings') ?? '{}').fastMode === true
   let mode = valueOf('--permission-mode') ?? 'default'
   const file = join(home, 'projects', process.cwd().replaceAll(/[^a-zA-Z0-9]/gu, '-'), `${session}.jsonl`)
   note({ kind: 'start', home, args, session, isResumed: args.some(arg => arg.startsWith('--resume')) })
@@ -117,7 +118,7 @@ function claude() {
   const turn = async ({ message, uuid = randomUUID() }) => {
     const blocks = typeof message.content === 'string' ? [{ type: 'text', text: message.content }] : message.content
     const text = blocks.filter(block => block.type === 'text').map(block => block.text).join('\n')
-    note({ kind: 'message', home, session, model, mode, text, images: blocks.filter(({ type }) => type === 'image').length })
+    note({ kind: 'message', home, session, model, mode, fast, text, images: blocks.filter(({ type }) => type === 'image').length })
     record(file, { type: 'user', uuid, parentUuid: last, message: { role: 'user', content: blocks }, ...common() })
     send(init())
     send({ type: 'user', message, uuid, session_id: session, parent_tool_use_id: null, isReplay: true })
@@ -181,6 +182,7 @@ function claude() {
     if (message.type !== 'control_request') return
     const { request, request_id } = message
     if (request.subtype === 'set_model') model = request.model ?? model
+    if (request.subtype === 'apply_flag_settings' && request.settings.fastMode !== undefined) fast = request.settings.fastMode === true
     if (request.subtype === 'set_permission_mode') mode = request.mode
     if (request.subtype === 'interrupt') stop.abort()
     const response = request.subtype === 'initialize'

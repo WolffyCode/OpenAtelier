@@ -69,7 +69,7 @@ it('browses without changing the toolbar and uses the provider default before th
   expect(view.getSnapshot().picker?.column).toBe('strength')
   expect(sibling.getSnapshot().picker).toBeNull()
   expect(sibling.getSnapshot().chosen?.supplier).toMatchObject({ kind: 'custom' })
-  expect(configure).toHaveBeenCalledWith({ ...initial, supplierId: 'two', strengthId: 'low' })
+  expect(configure).toHaveBeenCalledWith({ ...initial, supplierId: 'two', strengthId: 'low', modeId: 'full' })
   await Promise.resolve()
   view.pick('model', '0')
   expect(view.getSnapshot().picker).toBeNull()
@@ -192,7 +192,7 @@ it('goes to another CLI whose new conversations start in a mode that asks for no
 const cautious = { id: 'ask', label: 'Ask', level: 'ask-always', isSelected: false, dangerous: false, requiresConfirmation: false } as const
 const full = { ...local.modes[0]!, level: 'never-ask' } as const
 
-it.each(['draft', 'idle'] as const)('uses the target choice in a draft and keeps the current mode in a live %s conversation', async (phase) => {
+it.each(['draft', 'idle'] as const)('uses the target connection’s remembered mode in a %s conversation', async (phase) => {
   const { view, facts, configure, recall, update } = setup()
   facts.phase = phase
   facts.clis = [{ ...local, modes: [cautious, full], defaultModeId: 'full' }]
@@ -204,7 +204,7 @@ it.each(['draft', 'idle'] as const)('uses the target choice in a draft and keeps
   view.toggle('supplier')
   view.pick('supplier', 'two')
   view.pick('model', 'a')
-  expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ supplierId: 'two', modeId: phase === 'draft' ? 'full' : 'ask' }))
+  expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ supplierId: 'two', modeId: 'full' }))
 })
 
 it('uses the target default even when the source has a different permission level', async () => {
@@ -240,7 +240,7 @@ it('lets a conversation leave a connection that is gone for another of its CLI',
   view.toggle('supplier')
   view.pick('supplier', 'two')
   view.pick('model', 'b')
-  expect(configure).toHaveBeenLastCalledWith({ cliId: 'local', supplierId: 'two', modelId: 'b', strengthId: 'low' })
+  expect(configure).toHaveBeenLastCalledWith({ cliId: 'local', supplierId: 'two', modelId: 'b', strengthId: 'low', modeId: 'full' })
 })
 
 it('shows what a started conversation runs with when nothing of its CLI works, and says so in a blank one', () => {
@@ -413,6 +413,7 @@ it('starts on the configured connection even after another was selected and only
   const recall = new Recall()
   const cli = { ...local, modes: [cautious, full], defaultModeId: 'ask', defaultSupplierId: 'one' }
   const option = { id: 'plan / fast', type: 'boolean', name: 'Plan', description: '', currentValue: false } as const
+  recall.remember('host', { ...initial, modeId: 'full' })
   recall.remember('host', { ...initial, modeId: 'full', modelId: 'b' }, { configId: option.id, value: true })
   recall.remember('host', { ...initial, supplierId: 'two', modeId: 'ask' })
   expect(recall.restore('host', cli)).toMatchObject({ supplierId: 'one', modeId: 'full', modelId: 'a' })
@@ -463,4 +464,38 @@ it('ignores malformed stored options but accepts spaces and slashes in identifie
   expect(new Recall().restore('host', cli)?.modeId).toBe('ask')
   new Recall().remember('host', { ...initial, cliId: cli.id, modeId: 'full' })
   expect(new Recall().restore('host', cli)?.modeId).toBe('full')
+})
+
+it.each(['ask', 'full'] as const)('restores the official %s mode after a round trip without changing any preferences', async (modeId) => {
+  const { recall, facts, session, configure } = setup()
+  const cli = { ...local, modes: [cautious, full], defaultModeId: 'ask' }
+  const target = { ...initial, supplierId: 'two', modeId: modeId === 'ask' ? 'full' : 'ask' }
+  facts.clis = [cli, other]
+  facts.current = { ...initial, modeId }
+  recall.remember('host', facts.current)
+  recall.remember('host', target)
+  const before = localStorage.getItem('oa.composer.permissions')
+  session.commit({ ...target, modeId })
+  await Promise.resolve()
+  expect(configure).toHaveBeenLastCalledWith(target)
+  expect(new Recall().restore('host', cli, 'two')?.modeId).toBe(target.modeId)
+  session.commit({ ...initial, modeId: target.modeId })
+  await Promise.resolve()
+  expect(configure).toHaveBeenLastCalledWith({ ...initial, modeId })
+  session.commit({ ...initial, modelId: 'b', strengthId: 'low', modeId: target.modeId })
+  await Promise.resolve()
+  expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: 'b', modeId }))
+  expect(localStorage.getItem('oa.composer.permissions')).toBe(before)
+})
+
+it('never grants a fresh connection the full access of the conversation it takes over', async () => {
+  const { facts, session, configure } = setup()
+  const cli = { ...local, modes: [cautious, full], defaultModeId: 'ask' }
+  facts.clis = [cli]
+  facts.current = { ...initial, modeId: 'full' }
+  session.commit({ ...initial, supplierId: 'two', modeId: 'full' })
+  await Promise.resolve()
+  expect(configure).toHaveBeenCalledWith(expect.objectContaining({ supplierId: 'two', modeId: 'ask' }))
+  expect(new Recall().restore('host', cli, 'two')?.modeId).toBe('ask')
+  expect(localStorage.getItem('oa.composer.permissions')).toBeNull()
 })
