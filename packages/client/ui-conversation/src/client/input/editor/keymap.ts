@@ -50,6 +50,8 @@ export interface ComposerKeymapHandlers {
    * @param directories - known directory members; absent when no entry identifies a directory.
    */
   intakeFiles(files: readonly File[], directories?: ReadonlySet<File>): void
+  /** HTML is read only when a converter is present. */
+  readonly convertPaste?: ((plain: string, html: string) => string) | undefined
   /** Pasted plain text (sanitized insertion through the shell). */
   pasteText(text: string): void
 }
@@ -351,7 +353,10 @@ export function registerComposerKeymap(editor: LexicalEditor, handlers: Composer
       if (clipboardData === null) return false
       const { files, directories } = clipboardFiles(clipboardData)
       if (files.length > 0) handlers.intakeFiles(files, directories.size === 0 ? undefined : directories)
-      const text = clipboardData.getData('text/plain')
+      const plain = clipboardData.getData('text/plain')
+      const convert = handlers.convertPaste
+      const html = convert ? clipboardData.getData('text/html') : ''
+      const text = convert && html ? convert(plain, html) : plain
       if (text === '') {
         if (files.length === 0) return false
         event.preventDefault()

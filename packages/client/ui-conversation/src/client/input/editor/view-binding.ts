@@ -171,6 +171,7 @@ export function installDraftKeymap(
       ), 'enter')
     },
     intakeFiles: (files, directories) => { gate.current.intakeFiles(files, directories) },
+    get convertPaste() { return keyboard.convertPaste },
     pasteText: (text) => {
       if (!gate.current.editable) return
       keyboard.paste(text)

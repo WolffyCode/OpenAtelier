@@ -64,6 +64,8 @@ export interface SessionInputDeps {
   actx: Context
   /** Whether the primary send chord needs Ctrl or Cmd. */
   requiresSendModifier?: () => boolean
+  /** Looks up this Session's clipboard converter when a paste arrives. */
+  pasteConverter?: () => ((plain: string, html: string) => string) | undefined
   /** Snapshot the Session facts before asynchronous command arbitration. */
   submissionState?: () => MessageSubmissionState
   /** Notify one ordinary message attempt before reference serialization. */
@@ -541,6 +543,11 @@ export class SessionInputShell implements SessionInput {
     this.attachmentIds = ids
     if (!isSame) this.endNotice(notice => notice.until === 'attachments')
     this.publish()
+  }
+
+  /** The current clipboard converter for this Session, or undefined to paste plain text. */
+  get convertPaste() {
+    return this.deps.pasteConverter?.()
   }
 
   /**

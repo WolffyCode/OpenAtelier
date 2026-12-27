@@ -34,12 +34,36 @@ import type {
 } from './contract/input.ts'
 import type { InputSubmitMode } from './contract/composer-submission.ts'
 
+type PasteConverter = (plain: string, html: string, id: SessionId) => string
+
+/** A converter is read at paste time so mounted composers observe installation and removal. */
+class ComposerPastes {
+  private converter: PasteConverter | undefined
+
+  /** @param convert - Converter for this window. Pass undefined to restore plain text insertion. */
+  set(convert: PasteConverter | undefined): void {
+    this.converter = convert
+  }
+
+  /**
+   * @param id - Session receiving the paste.
+   * @returns The current converter bound to this Session, or undefined for plain text.
+   */
+  for(id: SessionId) {
+    const convert = this.converter
+    if (!convert) return undefined
+    return (plain: string, html: string) => convert(plain, html, id)
+  }
+}
+
 /**
  * The outward conversation face (`ctx.conversation`): the scope-addressed
  * verbs and the input registry other plugins may reach — and exactly what a
  * test fake must supply.
  */
 export interface IConversation {
+  /** Optional rich clipboard conversion before insertion into the focused draft. */
+  readonly pastes: ComposerPastes
   /** @param id Draft file.
    * @returns Its ready receipt, when available.
    */
@@ -181,6 +205,7 @@ const ABSENT_UPLOAD_LIMIT = 2
 
 /** Scope-addressed conversation service (root singleton, provided as `conversation`). */
 export class ConversationController extends Service implements IConversation {
+  readonly pastes = new ComposerPastes()
   /** The per-session input machine registry (SessionInputResolver face). */
   readonly input: SessionInputResolver
   /** The per-session composer-block registry. */
