@@ -157,6 +157,8 @@ export function windowOn(host: DirectoryHost, ref: SessionRef) {
     host.send(ref, { ...prompt(text), ...(to ? { to } : {}), ...(whenBusy ? { whenBusy } : {}) }, signal)
   )
   const answered = async (text: string, reply: string, to?: Destination) => {
+    // Messages from before the window opened are not counted as new ones.
+    await until(() => view.state.frames > 0, replyMs, 'the history')
     const before = view.users()
     await send(text, to)
     await until(async () => view.users() === before + 1 && view.reply() === reply && (await entry()).status === 'idle', replyMs, `the answer to ${text}`)
