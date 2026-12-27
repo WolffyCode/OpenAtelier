@@ -464,3 +464,37 @@ it('ignores malformed stored options but accepts spaces and slashes in identifie
   new Recall().remember('host', { ...initial, cliId: cli.id, modeId: 'full' })
   expect(new Recall().restore('host', cli)?.modeId).toBe('full')
 })
+
+it.each(['ask', 'full'] as const)('restores the official %s mode after a round trip without changing any preferences', async (modeId) => {
+  const { recall, facts, session, configure } = setup()
+  const cli = { ...local, modes: [cautious, full], defaultModeId: 'ask' }
+  const target = { ...initial, supplierId: 'two', modeId: modeId === 'ask' ? 'full' : 'ask' }
+  facts.clis = [cli, other]
+  facts.current = { ...initial, modeId }
+  recall.remember('host', facts.current)
+  recall.remember('host', target)
+  const before = localStorage.getItem('oa.composer.permissions')
+  session.commit({ ...target, modeId })
+  await Promise.resolve()
+  expect(configure).toHaveBeenLastCalledWith(target)
+  expect(new Recall().restore('host', cli, 'two')?.modeId).toBe(target.modeId)
+  session.commit({ ...initial, modeId: target.modeId })
+  await Promise.resolve()
+  expect(configure).toHaveBeenLastCalledWith({ ...initial, modeId })
+  session.commit({ ...initial, modelId: 'b', modeId: target.modeId })
+  await Promise.resolve()
+  expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: 'b', modeId }))
+  expect(localStorage.getItem('oa.composer.permissions')).toBe(before)
+})
+
+it('never grants a fresh connection the full access of the conversation it takes over', async () => {
+  const { facts, session, configure } = setup()
+  const cli = { ...local, modes: [cautious, full], defaultModeId: 'ask' }
+  facts.clis = [cli]
+  facts.current = { ...initial, modeId: 'full' }
+  session.commit({ ...initial, supplierId: 'two', modeId: 'full' })
+  await Promise.resolve()
+  expect(configure).toHaveBeenCalledWith(expect.objectContaining({ supplierId: 'two', modeId: 'ask' }))
+  expect(new Recall().restore('host', cli, 'two')?.modeId).toBe('ask')
+  expect(localStorage.getItem('oa.composer.permissions')).toBeNull()
+})
