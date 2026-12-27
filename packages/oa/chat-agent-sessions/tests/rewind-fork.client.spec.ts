@@ -19,7 +19,6 @@ function setup() {
   const forkContext = vi.fn<HostBackend['chat']['forkContext']>().mockResolvedValue(payload)
   const input = {
     hostId: brandString<HostId>('host'), agent, draftId: 'draft', reply, chat: { forkContext },
-    features: { agentForkContext: true, agentForkContextCursor: true },
   }
   return { input, forkContext }
 }
@@ -48,9 +47,9 @@ it('takes an in-flight reply immediately without an end cursor or a message id',
   expect(await draft).toMatchObject({ kind: 'ready' })
 })
 
-it('uses a native message id when cursor support is absent and a cursor for a reply with no id', async () => {
+it('uses a native message id when the cursor is absent and a cursor for a reply with no id', async () => {
   const { input, forkContext } = setup()
-  await prepareFork({ ...input, features: { agentForkContext: true, agentForkContextCursor: false } })
+  await prepareFork({ ...input, reply: { kind: 'completed', messageId: 'reply' } })
   expect(forkContext).toHaveBeenLastCalledWith('agent', { boundaryMessageId: 'reply' })
   await prepareFork({ ...input, reply: { kind: 'completed', cursor } })
   expect(forkContext).toHaveBeenLastCalledWith('agent', { boundaryCursor: { epoch: 'e', seq: 9 } })
@@ -73,9 +72,8 @@ it('uses the chosen destination settings without inheriting source permissions, 
   expect(result.setup).toEqual({ provider: 'second', cwd: 'project', model: 'other', modeId: null, thinkingOptionId: null, providerOptions: { plan_mode: true } })
 })
 
-it('does not create a partial draft on unsupported or read-only hosts, missing history or a lost connection', async () => {
+it('does not create a partial draft on read-only hosts, missing history or a lost connection', async () => {
   const { input, forkContext } = setup()
-  expect(await prepareFork({ ...input, features: { agentForkContext: false } })).toEqual({ kind: 'unavailable' })
   expect(await prepareFork({ ...input, readOnly: true })).toEqual({ kind: 'unavailable' })
   expect(await prepareFork({ ...input, chat: null })).toEqual({ kind: 'disconnected' })
   expect(forkContext).not.toHaveBeenCalled()

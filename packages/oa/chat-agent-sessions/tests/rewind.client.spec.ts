@@ -1,7 +1,7 @@
 import type { AgentAttachment, UploadedImage } from '@openatelier/backend-contract'
 import { expect, it, vi } from 'vitest'
-import { ConversationRewind, rewindModes } from '../src/client/rewind/rewind.ts'
-import { rewindWords } from '../src/client/rewind/locales.ts'
+import { ConversationRewind, copyPrompt, rewindModes } from '../src/client/rewind/rewind.ts'
+import { imageNotice, rewindWords } from '../src/client/rewind/locales.ts'
 
 const capabilities = { supportsRewindConversation: true, supportsRewindFiles: true, supportsRewindBoth: true }
 const image: UploadedImage = { id: 'a', path: 'a.png', fileName: 'a.png', size: 3, mimeType: 'image/png' }
@@ -34,7 +34,7 @@ function setup() {
   const draft = { text: '', attachments: [] as string[] }
   const composer = { read: vi.fn(() => draft), restore: vi.fn() }
   const action = new ConversationRewind('agent', { rewind })
-  const input = { ...target, acquireImage, composer, liveRewind: true }
+  const input = { ...target, acquireImage, composer }
   return { action, input, rewind, acquireImage, draft, composer }
 }
 
@@ -52,7 +52,7 @@ it.each(['conversation', 'both'] as const)('acquires images before %s and restor
 
 it('does not read images, touch the draft or request a new timeline for files only', async () => {
   const { action, input, rewind, acquireImage, composer } = setup()
-  const result = await action.run('files', { ...input, liveRewind: false })
+  const result = await action.run('files', input)
   expect(rewind).toHaveBeenCalledExactlyOnceWith('agent', 'question', 'files')
   expect(result).toMatchObject({ kind: 'done', timeline: 'unchanged', restored: false })
   expect(acquireImage).not.toHaveBeenCalled()
@@ -61,25 +61,46 @@ it('does not read images, touch the draft or request a new timeline for files on
 })
 
 it.each([{ text: 'new', attachments: [] }, { text: ' ', attachments: [] }, { text: '', attachments: ['new.png'] }])(
-  'leaves a draft edited during rewind untouched: %o', async (edit) => {
+  'appends after edits made during rewind: %o', async (edit) => {
     const { action, input, draft, composer } = setup()
     const result = action.run('conversation', input)
     Object.assign(draft, edit)
-    expect(await result).toMatchObject({ kind: 'done', restored: false })
-    expect(composer.restore).not.toHaveBeenCalled()
+    expect(await result).toMatchObject({ kind: 'done', restored: true })
+    expect(composer.restore).toHaveBeenCalledExactlyOnceWith({
+      text: edit.text ? `${edit.text}\n\n${message.text}` : message.text,
+      attachments: [...edit.attachments, { kind: 'image', metadata: 'a' }, { kind: 'file', attachment: file }, { kind: 'agent_attachment', attachment: reference }],
+    })
   },
 )
 
-it('reports missing images by name, keeps the others in order and requests a tail fetch without live delivery', async () => {
+it('restores the first and third image in order and counts just the missing middle one without logging its path', async () => {
   const { action, input, acquireImage, composer } = setup()
-  const error = new Error('unavailable')
-  acquireImage.mockRejectedValueOnce(error)
-  const images = [image, { ...image, id: 'second' }]
-  const result = await action.run('both', { ...input, liveRewind: false, message: { ...message, text: '', images, attachments: [] } })
-  expect(result).toMatchObject({ kind: 'done', timeline: 'refetch', missing: [{ fileName: image.fileName, error }], notice: 'missingImages' })
-  expect(composer.restore).toHaveBeenCalledWith({ text: '', attachments: [{ kind: 'image', metadata: 'second' }] })
-  expect(rewindWords['zh-CN'].missingImages).toContain('图片')
-  expect(rewindWords.en.missingImages).toContain('images')
+  const error = Object.assign(new Error('private path'), { code: 'ENOENT' })
+  acquireImage.mockResolvedValueOnce('first').mockRejectedValueOnce(error).mockResolvedValueOnce('third')
+  const images = [image, { ...image, fileName: 'private/b.png' }, image]
+  const result = await action.run('both', { ...input, message: { ...message, images, attachments: [] } })
+  expect(result).toMatchObject({
+    kind: 'done', missing: [{ fileName: 'b.png', code: 'ENOENT' }], notice: { key: 'rewind.doneMissing', count: 1 },
+  })
+  expect(composer.restore).toHaveBeenCalledWith({ text: message.text, attachments: [
+    { kind: 'image', metadata: 'first' }, { kind: 'image', metadata: 'third' },
+  ] })
+})
+
+it('does not claim to have restored text when the only contents were missing images', async () => {
+  const { action, input, acquireImage, composer } = setup()
+  acquireImage.mockRejectedValue(new Error('unavailable'))
+  const onlyImages = { ...message, text: '', images: [image, image], attachments: [] }
+  const result = await action.run('conversation', { ...input, message: onlyImages })
+  expect(result).toMatchObject({ restored: false, notice: { key: 'rewind.doneNothing', count: 2 } })
+  expect(composer.restore).not.toHaveBeenCalled()
+  expect(await copyPrompt({ ...input, message })).toMatchObject({ notice: { key: 'rewind.copyMissing', count: 1 } })
+  expect(composer.restore).toHaveBeenCalledWith(expect.objectContaining({ text: message.text }))
+  expect(imageNotice('en', { key: 'rewind.doneMissing', count: 1 })).toContain('1 missing image again')
+  expect(imageNotice('en', { key: 'rewind.doneMissing', count: 2 })).toContain('2 missing images again')
+  expect(imageNotice('zh', { key: 'rewind.doneNothing', count: 2 })).toEqual('已回到那条消息之前。有 2 张图取不回来，要用就重新贴')
+  expect(Object.keys(rewindWords)).toHaveLength(8)
+  for (const words of Object.values(rewindWords)) expect(words['rewind.doneMissing']).toContain('{count}')
 })
 
 it('rejects an unavailable mode, suppresses a second request and releases the lock after an error', async () => {
@@ -93,4 +114,78 @@ it('rejects an unavailable mode, suppresses a second request and releases the lo
   expect(composer.restore).not.toHaveBeenCalled()
   expect(rewind).toHaveBeenCalledTimes(1)
   expect(await action.run('files', input)).toMatchObject({ kind: 'done' })
+})
+
+it('keeps typed text intact for image-only rewinds and accepts a local image reference', async () => {
+  const { action, input, composer, draft } = setup()
+  draft.text = 'typing'
+  const images = [{ fileName: 'photo.png', handle: 42 }]
+  await action.run('both', {
+    ...input, message: { messageId: 'q', text: '', images }, acquireImage: async item => item.handle,
+  })
+  expect(composer.restore).toHaveBeenCalledExactlyOnceWith({ text: 'typing', attachments: [{ kind: 'image', metadata: 42 }] })
+})
+
+const unconfirmed = 'Paseo could not confirm whether the conversation was rewound. Reload the agent to check, or fork the chat from an earlier message.'
+
+it.each([
+  Object.assign(new Error('lost'), { outcome: 'unknown' }),
+  Object.assign(new Error('lost'), { code: 'DAEMON_CONNECTION_LOST' }),
+  Object.assign(new Error('timed out'), { code: 'DAEMON_REQUEST_TIMEOUT' }),
+  new Error(unconfirmed),
+])('offers recovery exactly once without repeating an uncertain rewind: %s', async (error) => {
+  const { action, input, composer, draft, rewind } = setup()
+  rewind.mockRejectedValueOnce(error)
+  const result = await action.run('both', input)
+  if (result.kind !== 'unknown') throw new Error('Expected recovery')
+  const { recovery } = result
+  expect(result.closeDialog).toBe(true)
+  expect(recovery.view()).toMatchObject({ key: 'rewind.uncertain', text: message.text, actions: ['restore', 'reload'] })
+  expect(recovery.keepsDraftOnRejection(new Error(unconfirmed))).toBe(true)
+  expect(composer.restore).not.toHaveBeenCalled()
+  draft.text = 'new'
+  draft.attachments.push('mine')
+  recovery.restore()
+  recovery.restore()
+  expect(composer.restore).toHaveBeenCalledExactlyOnceWith({
+    text: `new\n\n${message.text}`, attachments: [
+      'mine', { kind: 'image', metadata: 'a' }, { kind: 'file', attachment: file }, { kind: 'agent_attachment', attachment: reference },
+    ],
+  })
+  expect(recovery.view()?.actions).toEqual(['reload'])
+  recovery.reloaded('absent')
+  expect(recovery.view()).toBeUndefined()
+  expect(rewind).toHaveBeenCalledTimes(1)
+})
+
+it.each(['present', 'absent'] as const)('keeps the original available until the exact message is checked: %s', async (presence) => {
+  const { action, input, rewind, acquireImage, composer } = setup()
+  acquireImage.mockRejectedValueOnce(new Error('gone'))
+  rewind.mockRejectedValueOnce(new Error(unconfirmed))
+  const result = await action.run('conversation', input)
+  if (result.kind !== 'unknown') throw new Error('Expected recovery')
+  const { recovery } = result
+  expect(recovery.messageId).toBe(message.messageId)
+  recovery.reloaded('unverified')
+  expect(recovery.view()?.actions).toContain('reload')
+  recovery.reloaded(presence)
+  if (presence === 'absent') {
+    expect(recovery.view()).toMatchObject({ key: 'rewind.confirmed', actions: ['close', 'restore'] })
+    expect(recovery.restore()).toEqual({ key: 'rewind.copyMissing', count: 1 })
+    expect(composer.restore).toHaveBeenCalledOnce()
+  } else expect(composer.restore).not.toHaveBeenCalled()
+  expect(recovery.view()).toBeUndefined()
+})
+
+it('offers only close for an uncertain file-only rewind', async () => {
+  const { action, input, rewind, acquireImage, composer } = setup()
+  rewind.mockRejectedValueOnce(new Error(unconfirmed))
+  const result = await action.run('files', input)
+  if (result.kind !== 'unknown') throw new Error('Expected recovery')
+  expect(result.recovery.view()).toEqual({ key: 'rewind.filesUncertain', actions: ['close'] })
+  result.recovery.restore()
+  result.recovery.close()
+  expect(result.recovery.view()).toBeUndefined()
+  expect(composer.restore).not.toHaveBeenCalled()
+  expect(acquireImage).not.toHaveBeenCalled()
 })
