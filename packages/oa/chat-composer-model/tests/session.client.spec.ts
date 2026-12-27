@@ -69,7 +69,7 @@ it('browses without changing the toolbar and uses the provider default before th
   expect(view.getSnapshot().picker?.column).toBe('strength')
   expect(sibling.getSnapshot().picker).toBeNull()
   expect(sibling.getSnapshot().chosen?.supplier).toMatchObject({ kind: 'custom' })
-  expect(configure).toHaveBeenCalledWith({ ...initial, supplierId: 'two', strengthId: 'low' })
+  expect(configure).toHaveBeenCalledWith({ ...initial, supplierId: 'two', strengthId: 'low', modeId: 'full' })
   await Promise.resolve()
   view.pick('model', '0')
   expect(view.getSnapshot().picker).toBeNull()
@@ -240,7 +240,7 @@ it('lets a conversation leave a connection that is gone for another of its CLI',
   view.toggle('supplier')
   view.pick('supplier', 'two')
   view.pick('model', 'b')
-  expect(configure).toHaveBeenLastCalledWith({ cliId: 'local', supplierId: 'two', modelId: 'b', strengthId: 'low' })
+  expect(configure).toHaveBeenLastCalledWith({ cliId: 'local', supplierId: 'two', modelId: 'b', strengthId: 'low', modeId: 'full' })
 })
 
 it('shows what a started conversation runs with when nothing of its CLI works, and says so in a blank one', () => {
@@ -413,6 +413,7 @@ it('starts on the configured connection even after another was selected and only
   const recall = new Recall()
   const cli = { ...local, modes: [cautious, full], defaultModeId: 'ask', defaultSupplierId: 'one' }
   const option = { id: 'plan / fast', type: 'boolean', name: 'Plan', description: '', currentValue: false } as const
+  recall.remember('host', { ...initial, modeId: 'full' })
   recall.remember('host', { ...initial, modeId: 'full', modelId: 'b' }, { configId: option.id, value: true })
   recall.remember('host', { ...initial, supplierId: 'two', modeId: 'ask' })
   expect(recall.restore('host', cli)).toMatchObject({ supplierId: 'one', modeId: 'full', modelId: 'a' })
@@ -481,7 +482,7 @@ it.each(['ask', 'full'] as const)('restores the official %s mode after a round t
   session.commit({ ...initial, modeId: target.modeId })
   await Promise.resolve()
   expect(configure).toHaveBeenLastCalledWith({ ...initial, modeId })
-  session.commit({ ...initial, modelId: 'b', modeId: target.modeId })
+  session.commit({ ...initial, modelId: 'b', strengthId: 'low', modeId: target.modeId })
   await Promise.resolve()
   expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: 'b', modeId }))
   expect(localStorage.getItem('oa.composer.permissions')).toBe(before)
