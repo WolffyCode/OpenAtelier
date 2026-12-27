@@ -270,18 +270,27 @@ export class DirectoryHost implements ProviderRegistry {
     this.sessions.changes.publish()
   }
 
-  /** Read the same directory the picker uses before resolving a provider. */
+  /** Discovery of one account never holds up listing or managing the others. */
   async profiles(query: CatalogQuery, request: ProfileRequest, signal: AbortSignal): Promise<ProfileBook> {
     this.checkQuery(query)
     const scope = this.scope(signal)
-    const agents = await this.listAgents(query, scope)
     const sources = [...this.registrations.values()].filter(({ provider }) => provider.profiles !== undefined)
     const source = sources[0]?.provider
     const library = source?.profiles
     if (!library) throw failure('unsupported')
     if (sources.some(({ provider }) => provider.profiles !== library)) throw failure('conflict')
-    const profiles = await callProvider(source.key, 'profiles', this.report, scope, () => library.access(request, agents, scope))
-    return { profiles, agents }
+    const accounts = sources.flatMap(({ provider }) => provider.profileAccounts?.() ?? [])
+    const resolve = async (provider: string) => {
+      const matches = accounts.filter(account => account.provider === provider)
+      const id = matches[0]?.agentId
+      if (!id || matches.length !== 1 || !this.roster.serves(id)) throw failure('not-found')
+      const entries = await this.listAgents(query, scope, id)
+      const agent = entries.find(entry => entry.id === id)
+      if (!agent) throw failure('not-found')
+      return agent
+    }
+    const profiles = await callProvider(source.key, 'profiles', this.report, scope, () => library.access(request, { resolve }, scope))
+    return { profiles, accounts }
   }
 
   async listAgents(query: CatalogQuery, signal: AbortSignal, target?: AgentId): Promise<readonly AgentEntry[]> {

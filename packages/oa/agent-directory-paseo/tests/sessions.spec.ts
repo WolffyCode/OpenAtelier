@@ -232,7 +232,7 @@ test('a draft resolves the private prompt at launch while live configuration onl
   const config = { agentProfiles: [entry] }
   const client = { getDaemonConfig: async () => ({ config }), patchDaemonConfig: async () => ({ config }) }
   const store = new ProfileStore({ ...runtime, acquire: async signal => ({ ...await runtime.acquire(signal), client }) })
-  const profile = (await store.access({ kind: 'list' }, [], signal))[0]!
+  const profile = (await store.access({ kind: 'list' }, { resolve: async () => assert.fail() }, signal))[0]!
   calls.getDaemonConfig.mockResolvedValue({ requestId: 'profile', config })
   const session = await sessions.create(reservation({ profile, modelId: 'sonnet', modeId: 'default' }), signal)
   assert.equal(calls.createAgent.mock.calls[0]?.[0].systemPrompt, entry.systemPrompt)

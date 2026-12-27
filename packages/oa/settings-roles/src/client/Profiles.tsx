@@ -1,5 +1,5 @@
 /** Named launch settings. The Host keeps the creation-only fields. */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { LaunchProfile, ProfileBook, ProfileFields, ProfileRequest } from '@openatelier/agent-contracts/public'
 import type { ProfileEditor, ProfilePanel } from '@openatelier/chat-agent-sessions/client/service'
 import { SettingsButton, SettingsFailure, SettingsGroup, SettingsQuestion, SettingsRow, SettingsSelect, SettingsSpinner, SettingsTextButton } from '@openatelier/settings/client/parts'
@@ -29,7 +29,8 @@ function Editor({ panel, book, form, t, busy, save, cancel }: Props & {
 }) {
   const [fields, set] = useState(form.fields)
   const { provider, model, icon, color, modeId, thinkingOptionId } = fields
-  const accounts = book.agents.flatMap(agent => agent.suppliers.flatMap((supplier) => {
+  const agents = useSyncExternalStore(listener => panel.agents.subscribe(listener), () => panel.agents.getSnapshot())
+  const accounts = agents.flatMap(agent => agent.suppliers.flatMap((supplier) => {
     if (!supplier.providerId || agent.removed || agent.unlisted || agent.availability !== 'ready' || supplier.problem
       || supplier.status !== 'ready' || supplier.unlisted) return []
     const label = panel.providerName(agent, supplier)
@@ -42,8 +43,9 @@ function Editor({ panel, book, form, t, busy, save, cancel }: Props & {
   const strengths = chosen?.strengths ?? []
   const invalid = !account || !chosen || !!modeId && !modes.some(item => item.id === modeId)
     || !!thinkingOptionId && !strengths.some(item => item.id === thinkingOptionId)
-  const gone = provider !== '' && !book.agents.some(agent => agent.suppliers.some(item => item.providerId === provider))
-  const unavailable = gone ? t('preset.missing') : t('preset.invalid')
+  const issue = panel.issue(book, provider, agents)
+  const why = issue?.kind === 'missing' ? t('preset.missing') : t('preset.invalid')
+  const unavailable = issue && 'reason' in issue ? issue.reason : why
   const titles = { create: t('preset.make'), edit: t('preset.edit'), copy: t('preset.copy') }
   const optional = { label: t('default'), value: '' }
   const labelOf = (entry: { label: string; id: string }) => ({ label: entry.label, value: entry.id })
@@ -131,7 +133,8 @@ export function Profiles({ panel, t }: Props) {
       setBook(result)
     }, (reason: unknown) => { fail(reason instanceof Error ? reason.message : t('preset.invalid')) }).finally(() => { setBusy(false) })
   }, [busy, panel, t])
-  const rows = book ? panel.rows(book) : []
+  const agents = useSyncExternalStore(listener => panel.agents.subscribe(listener), () => panel.agents.getSnapshot())
+  const rows = book ? panel.rows(book, agents) : []
   const retry = useCallback(() => { run({ kind: 'list' }) }, [run])
   const cancel = useCallback(() => { edit(undefined) }, [])
   const add = useCallback(() => { edit({ kind: 'create', fields: empty }) }, [])
@@ -154,7 +157,7 @@ export function Profiles({ panel, t }: Props) {
       <div className={css.profileActions}><SettingsButton icon="lucide/plus" onClick={add}>{t('preset.add')}</SettingsButton></div>
       <SettingsGroup title={t('preset.profiles')} about={t('preset.help')} marks={{ 'data-profile-list': '' }}>
         {!rows.length && <SettingsRow name={t('preset.empty')} />}
-        {rows.map(({ profile, choice, description }, i) => {
+        {rows.map(({ profile, choice, description, issue }, i) => {
           const move = (ref: LaunchProfile | undefined, target: LaunchProfile | undefined) => {
             if (ref && target && ref !== target) run({ kind: 'move', ref, target })
           }
@@ -169,7 +172,8 @@ export function Profiles({ panel, t }: Props) {
               }}><Icon name="lucide/grip-vertical" size={16} /></button>
             <Icon name={iconNamed(`lucide/${profile.icon ?? 'bot'}`)} size={20} />
           </div>
-          const message = description ? t('preset.invalid') : t('preset.missing')
+          const why = issue?.kind === 'missing' ? t('preset.missing') : t('preset.invalid')
+          const message = issue && 'reason' in issue ? issue.reason : why
           return <SettingsRow key={profile.id} picture={picture} name={profile.name} description={description} columns="wide"
             note={choice ? undefined : { tone: 'warn', text: message }} marks={{ 'data-profile-row': profile.id }}>
             <div className={css.profileActions}>

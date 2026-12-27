@@ -1,7 +1,8 @@
 /** One Host owns the daemon's read-modify-write sequence for every window. */
 import { createHash, randomUUID } from 'node:crypto'
 import type { AgentProfile } from '@getpaseo/protocol/messages'
-import type { AgentEntry, LaunchProfile, ProfileFields, ProfileRef, ProfileRequest, SupplierEntry } from '@openatelier/agent-contracts/public'
+import type { ProfileDirectory } from '@openatelier/agent-contracts/host'
+import type { LaunchProfile, ProfileFields, ProfileRef, ProfileRequest, SupplierEntry } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { delivered, ProviderFailure } from './failure.ts'
 import { valueOf, withLease } from './leases.ts'
@@ -59,22 +60,21 @@ export function profileTarget(
   return supplier
 }
 
-function check(fields: ProfileFields, agents: readonly AgentEntry[]): void {
-  const targets = agents.filter(agent => agent.suppliers.some(entry => entry.providerId === fields.provider))
-  const agent = targets[0]
-  if (!agent || targets.length !== 1 || agent.unlisted || agent.removed || agent.availability !== 'ready') {
+async function check(fields: ProfileFields, directory: ProfileDirectory): Promise<void> {
+  const agent = await directory.resolve(fields.provider)
+  if (agent.unlisted || agent.removed || agent.availability !== 'ready') {
     throw new ProviderFailure('not-found', 'The profile agent is unavailable')
   }
   profileTarget(fields, agent.suppliers, agent.modes)
 }
 
-function revised(current: AgentProfile[], request: ProfileRequest, agents: readonly AgentEntry[]): AgentProfile[] {
+async function revised(current: AgentProfile[], request: ProfileRequest, directory: ProfileDirectory): Promise<AgentProfile[]> {
   if (request.kind === 'list') return current
   const original = request.kind === 'create' ? undefined : selectedProfile(current, request.ref)
   const index = original ? current.indexOf(original) : -1
   if (!('fields' in request) && request.kind !== 'move') {
     if (request.kind === 'remove') return current.toSpliced(index, 1)
-    if (original) check(visible(original), agents)
+    if (original) await check(visible(original), directory)
     return current
   }
   if (request.kind === 'move') {
@@ -85,7 +85,8 @@ function revised(current: AgentProfile[], request: ProfileRequest, agents: reado
   const fields = visible(request.fields)
   const name = fields.name.trim()
   if (!name || !fields.provider || !fields.model) throw new ProviderFailure('invalid', 'Incomplete launch profile')
-  check(fields, agents)
+  if (!original || fields.provider !== original.provider || fields.model !== original.model || fields.modeId !== original.modeId
+    || fields.thinkingOptionId !== original.thinkingOptionId) await check(fields, directory)
   const saved: AgentProfile = { ...fields, id: request.kind === 'edit' ? request.ref.id : randomUUID(), name }
   if (original?.systemPrompt !== undefined) saved.systemPrompt = original.systemPrompt
   if (original?.notes !== undefined) saved.notes = original.notes
@@ -103,14 +104,14 @@ export class ProfileStore {
   constructor(private readonly runtime: Runtime<ProfileClient>) {}
 
   /** @param request One operation from the picker or editor.
-   * @param agents Directory against which to check the target.
+   * @param directory Directory against which to check the target.
    * @param signal Caller lifetime.
    * @returns The current list without private creation fields.
    */
-  access(request: ProfileRequest, agents: readonly AgentEntry[], signal: AbortSignal): Promise<LaunchProfile[]> {
+  access(request: ProfileRequest, directory: ProfileDirectory, signal: AbortSignal): Promise<LaunchProfile[]> {
     const pending = this.tail.then(() => withLease(this.runtime, signal, async (guard) => {
       const current = (await guard.run(client => client.getDaemonConfig())).take().config.agentProfiles ?? []
-      const agentProfiles = revised(current, request, agents)
+      const agentProfiles = await revised(current, request, directory)
       if (agentProfiles === current) return current
       const { config } = await guard.write(client => client.patchDaemonConfig({ agentProfiles })).catch((error: unknown) => {
         throw delivered(error)

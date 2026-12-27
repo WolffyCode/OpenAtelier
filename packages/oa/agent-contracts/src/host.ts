@@ -267,6 +267,8 @@ export type CallSource =
 export interface AgentProvider {
   /** Shared by providers using the same configuration store. */
   readonly profiles?: ProfileLibrary
+  /** Identities of configured accounts, also while discovery is pending or has failed. */
+  profileAccounts?(): readonly OA.ProfileAccount[]
   readonly key: ProviderKey
   readonly instance: InstanceId
   readonly agentIds: readonly OA.AgentId[]
@@ -304,9 +306,14 @@ export interface ProviderRegistry {
   register(provider: AgentProvider): () => void
 }
 
+/** Look up only the agent whose model selection is changing. */
+export interface ProfileDirectory {
+  resolve(provider: string): Promise<OA.AgentEntry>
+}
+
 /** The single launch-profile store of this Host. */
 export interface ProfileLibrary {
-  access(request: OA.ProfileRequest, agents: readonly OA.AgentEntry[], signal: AbortSignal): Promise<readonly OA.LaunchProfile[]>
+  access(request: OA.ProfileRequest, directory: ProfileDirectory, signal: AbortSignal): Promise<readonly OA.LaunchProfile[]>
 }
 
 /** The agent roles of this Host, for whoever knows the CLIs and directories they are set for. */

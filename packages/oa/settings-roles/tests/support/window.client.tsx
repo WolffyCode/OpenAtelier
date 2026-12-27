@@ -94,7 +94,7 @@ export async function openWindow({ roles = [], things = [], agents = [], presets
   const pick = vi.fn(() => Promise.resolve({ paths: ['/work/new'] }))
   ctx.provide('pluginIcons', new PluginIconRegistry())
   ctx.provide('agentMarket', market)
-  ctx.provide('agentSessions', { agents: createSnapshotStore(agents), sessions, profiles: { take: () => undefined, access: async () => ({ profiles: [], agents }), rows: () => [] } } as never)
+  ctx.provide('agentSessions', { agents: createSnapshotStore(agents), sessions, profiles: { agents: createSnapshotStore(agents), take: () => undefined, access: async () => ({ profiles: [], accounts: [] }), rows: () => [] } } as never)
   Object.assign(ctx.uiSession.surfaces, { commandTarget })
   ctx.provide('filePicker', { pick } as never)
   ctx.provide('hosts', { local: 'host' } as never)

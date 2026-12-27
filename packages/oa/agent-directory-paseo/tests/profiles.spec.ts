@@ -30,7 +30,7 @@ function opened() {
   const { runtime } = fakeRuntime(fakePaseo().client)
   const store = new ProfileStore({ ...runtime, acquire: async signal => ({ ...await runtime.acquire(signal), client }) })
   return {
-    access: (request: ProfileRequest, entry = agent) => store.access(request, [entry], signal),
+    access: (request: ProfileRequest, entry = agent) => store.access(request, { resolve: async () => entry }, signal),
     saved: () => agentProfiles,
   }
 }

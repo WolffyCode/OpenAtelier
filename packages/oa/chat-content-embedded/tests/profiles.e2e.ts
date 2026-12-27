@@ -2,6 +2,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { expect, it } from 'vitest'
+import { chooseByPath } from '../../file-picker/tests/support/pick.ts'
 import { resizeCard } from '../../canvas/tests/support/card-size.ts'
 import { cards, editor, newChat, openAnotherWindow, openCanvas } from '../../canvas/tests/support/composition-window.ts'
 
@@ -34,6 +35,13 @@ it('distinguishes equal models, retains profiles on restart and repairs a missin
   const page = await openAnotherWindow(window.page, viewport, look)
   await newChat(page)
   await resizeCard(page, page.locator(cards).first(), { width: 760, height: 640 })
+  const directory = join(window.sandbox.home, 'profiles-project')
+  mkdirSync(directory)
+  const project = page.locator('[data-oa-composer] button[aria-label="选择项目"]')
+  await project.click()
+  await page.getByRole('menuitem', { name: '选别的文件夹…' }).click()
+  await chooseByPath(page, directory)
+  await expect.poll(() => project.textContent()).toContain('profiles-project')
   const menu = async () => {
     await page.locator('[data-model-picker]').click()
     await page.locator('[data-agent-profiles]').click()

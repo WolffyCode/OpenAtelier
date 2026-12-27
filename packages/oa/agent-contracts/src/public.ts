@@ -131,10 +131,13 @@ export type ProfileRequest =
   | { readonly kind: 'remove' | 'check'; readonly ref: ProfileRef }
   | { readonly kind: 'move'; readonly ref: ProfileRef; readonly target: ProfileRef }
 
-/** Profiles with the current catalog for this directory. */
+/** A configured account may not have reported its models yet. */
+export interface ProfileAccount { readonly agentId: AgentId; readonly provider: string }
+
+/** The saved list and account identities, independent of command discovery. */
 export interface ProfileBook {
+  readonly accounts: readonly ProfileAccount[]
   readonly profiles: readonly LaunchProfile[]
-  readonly agents: readonly AgentEntry[]
 }
 
 /** One connection of an agent. Its address and credentials never reach the browser. */

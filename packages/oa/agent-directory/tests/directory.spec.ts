@@ -1385,3 +1385,22 @@ it('names the Sessions of agents a conversation tells of, one opened just now as
   expect(unknown).not.toHaveProperty('sender')
   await follow.return?.(undefined)
 })
+
+it('lists profiles immediately and checks only the selected agent when another never responds', async () => {
+  const slow = provider('slow')
+  slow.adapter.catalog.mockImplementation((_query, signal) => slow.catalog.read(signal))
+  host.register(slow.adapter)
+  remove()
+  host.register({ ...fake.adapter, profiles: {
+    async access(request, directory) {
+      if (request.kind === 'check') expect(await directory.resolve('account')).toMatchObject({ availability: 'ready' })
+      return []
+    },
+  }, profileAccounts: () => [{ provider: 'account', agentId: fake.entry.id }] })
+  const book = await catalog.profiles(query, { kind: 'list' }, live)
+  expect(book.accounts).toEqual([{ provider: 'account', agentId: fake.entry.id }])
+  expect(fake.adapter.catalog).not.toHaveBeenCalled()
+  expect(slow.adapter.catalog).not.toHaveBeenCalled()
+  await catalog.profiles(query, { kind: 'check', ref: { id: 'one', revision: 'first' } }, live)
+  expect(fake.adapter.catalog).toHaveBeenCalledOnce()
+})

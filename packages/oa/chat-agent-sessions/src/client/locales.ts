@@ -168,7 +168,7 @@ const zh = {
   'tool.truncated': '结果不全，工具只给了一部分',
   'tool.denied': '你拒绝了，没有执行',
   'tool.stopped': '已停止',
-  'agent.loading': '正在查找…',
+  'agent.loading': '正在加载…',
   'agent.notConnected': '还没接上',
   'agent.notInstalled': '没有安装',
   'agent.disabled': '已停用',
