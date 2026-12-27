@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import type { AgentEntry } from '@openatelier/agent-contracts/public'
-import { expect, it, onTestFinished, vi } from 'vitest'
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { createComposerRegistry } from '../src/index.ts'
+
+beforeEach(() => { localStorage.clear() })
 
 /** The directory's own words, short. */
 const problemOf = ({ availability }: AgentEntry) => availability === 'ready' ? undefined : 'cannot start'
@@ -67,11 +69,11 @@ function setup() {
   const registry = createComposerRegistry(ctx as never)
   const left = registry.open(binding as never, 'left')
   return {
-    registry, left, agents, known, choose, block, commandsRunning, statuses, input, session,
+    registry, left, agents, known, choose, block, commandsRunning, statuses, input, session, offers: ctx.agentSessions.offers,
   }
 }
 
-const strengths = [{ id: 'high', label: 'High', description: '' }]
+const strengths = [{ id: 'high', label: 'High', description: '' }, { id: 'low', label: 'Low', description: '' }]
 const agent = (id: string, more: object = {}) => ({
   hostId: 'h', id, label: id, order: 0, availability: 'ready', modes: [], defaults: {}, capabilities: ['create'],
   inputs: { prompt: {}, mcp: {}, plugins: [] },
@@ -82,13 +84,82 @@ const agent = (id: string, more: object = {}) => ({
 it('binds a fresh draft to the first agent that can run', () => {
   const { agents, choose, left, registry } = setup()
   agents.set([agent('away', { availability: 'not-installed' }), agent('one')])
-  expect(choose).toHaveBeenCalledWith('s', { agentId: 'one', supplierId: 'own', modelId: 'big' })
+  expect(choose).toHaveBeenCalledWith('s', { agentId: 'one', supplierId: 'own', modelId: 'big', strengthId: 'high' })
   expect(left.getSnapshot().readiness).toBe('ready')
   registry.dispose()
 })
 
 const connection = (id: string, more: object = {}) => ({
   id, label: id, official: id === 'own', status: 'ready', models: [{ id: 'big', label: 'Big', description: '', strengths }], ...more,
+})
+
+it('restores the last CLI, connection, model, effort and permission in a new registry', async () => {
+  const models = ['big', 'small'].map(id => ({ id, label: id, description: '', strengths }))
+  const modes = ['ask', 'full'].map(id => ({ id, label: id, description: '', unattended: id === 'full' }))
+  const catalog = [agent('first'), agent('second', {
+    modes, suppliers: [connection('own'), connection('work', { models })],
+    defaults: { supplierId: 'own', isSupplierSet: true },
+  })]
+  const first = setup()
+  first.agents.set(catalog)
+  first.left.toggle('cli')
+  first.left.pick('cli', 'second')
+  first.left.pick('supplier', 'work')
+  first.left.pick('model', 'small')
+  await Promise.resolve()
+  first.left.pick('strength', 'low')
+  await Promise.resolve()
+  first.left.selectMode('full', true)
+  await Promise.resolve()
+  first.registry.dispose()
+
+  const next = setup()
+  next.agents.set(catalog)
+  expect(next.choose).toHaveBeenCalledExactlyOnceWith('s', {
+    agentId: 'second', supplierId: 'work', modelId: 'small', strengthId: 'low', modeId: 'full',
+  })
+  next.registry.dispose()
+})
+
+const plan = { id: 'plan_mode', type: 'boolean', category: 'planning', name: 'Plan', description: '', currentValue: false }
+const fast = { ...plan, id: 'fast_mode', category: 'speed', name: 'Fast' }
+const offer = new Map([['s', { options: [plan, fast] }]])
+const permissions = ['default', 'acceptEdits', 'auto', 'bypassPermissions']
+const modes = permissions.map(id => ({ id, label: id, description: '', unattended: id === 'bypassPermissions' }))
+
+it.each(permissions)('leaves planning when choosing Claude permission %s, including after restart', async (modeId) => {
+  const claude = agent('claude-code', { modes })
+  const first = setup()
+  first.agents.set([claude])
+  first.offers.set(offer)
+  first.left.setSwitch('fast_mode', true)
+  await Promise.resolve()
+  first.left.setSwitch('plan_mode', true)
+  await Promise.resolve()
+  expect(first.left.getSnapshot().modes.some(mode => mode.isSelected)).toBe(false)
+  first.left.selectMode(modeId, true)
+  await Promise.resolve()
+  const config = [{ configId: 'fast_mode', value: true }, { configId: 'plan_mode', value: false }]
+  expect(first.left.getSnapshot().current).toMatchObject({ modeId, config })
+  expect(first.left.getSnapshot().modes.find(mode => mode.isSelected)?.id).toBe(modeId)
+  first.registry.dispose()
+
+  const next = setup()
+  next.agents.set([claude])
+  next.offers.set(offer)
+  expect(next.left.getSnapshot().current).toMatchObject({ modeId, config })
+  next.registry.dispose()
+})
+
+it('keeps the independent Codex planning switch when changing permissions', async () => {
+  const { left, agents, offers, registry } = setup()
+  agents.set([agent('codex', { modes })])
+  offers.set(offer)
+  left.setSwitch('plan_mode', true)
+  await Promise.resolve()
+  left.selectMode('auto')
+  expect(left.getSnapshot().current).toMatchObject({ modeId: 'auto', config: [{ configId: 'plan_mode', value: true }] })
+  registry.dispose()
 })
 
 it('starts a draft on the connection the deployment chose, and passes over an agent whose only one cannot be used', () => {
@@ -99,8 +170,8 @@ it('starts a draft on the connection the deployment chose, and passes over an ag
     return choose.mock.calls.map(([, choice]) => choice)
   }
   const suppliers = [connection('own'), connection('work')]
-  expect(started({ suppliers, defaults: { supplierId: 'work', isSupplierSet: true } })).toEqual([{ agentId: 'one', supplierId: 'work', modelId: 'big' }])
-  expect(started({ suppliers: [connection('own', { problem: 'misconfigured' })] })).toEqual([{ agentId: 'two', supplierId: 'own', modelId: 'big' }])
+  expect(started({ suppliers, defaults: { supplierId: 'work', isSupplierSet: true } })).toEqual([{ agentId: 'one', supplierId: 'work', modelId: 'big', strengthId: 'high' }])
+  expect(started({ suppliers: [connection('own', { problem: 'misconfigured' })] })).toEqual([{ agentId: 'two', supplierId: 'own', modelId: 'big', strengthId: 'high' }])
 })
 
 it('waits for the first agent while it is looked for', () => {
@@ -108,7 +179,7 @@ it('waits for the first agent while it is looked for', () => {
   agents.set([agent('one', { availability: 'loading', suppliers: [] }), agent('two')])
   expect(choose).not.toHaveBeenCalled()
   agents.set([agent('one'), agent('two')])
-  expect(choose.mock.calls).toEqual([['s', { agentId: 'one', supplierId: 'own', modelId: 'big' }]])
+  expect(choose.mock.calls).toEqual([['s', { agentId: 'one', supplierId: 'own', modelId: 'big', strengthId: 'high' }]])
   registry.dispose()
 })
 
@@ -118,7 +189,7 @@ it('starts a draft on the first agent that is offered and on nobody while there 
   const isOff = [agent('two', { unlisted: true }), one]
   known.set(isOff)
   agents.set(isOff)
-  expect(choose).toHaveBeenLastCalledWith('s', { agentId: 'one', supplierId: 'own', modelId: 'big' })
+  expect(choose).toHaveBeenLastCalledWith('s', { agentId: 'one', supplierId: 'own', modelId: 'big', strengthId: 'high' })
   expect(left.getSnapshot().clis.map(({ id }) => id)).toEqual(['one'])
   expect(block.getSnapshot()).toBeUndefined()
   // The one it was to start with is removed as well: the Host does not take the message in its place.
@@ -153,7 +224,7 @@ it('offers the agents of the directory in a draft and leaves the draft to the on
   left.toggle('cli')
   left.pick('cli', 'two')
   left.pick('model', 'big')
-  expect(choose).toHaveBeenLastCalledWith('s', { agentId: 'two', supplierId: 'own', modelId: 'big' })
+  expect(choose).toHaveBeenLastCalledWith('s', { agentId: 'two', supplierId: 'own', modelId: 'big', strengthId: 'high' })
   expect(left.getSnapshot().chosen?.cli.id).toBe('two')
   await vi.waitFor(() => { expect(left.getSnapshot().isSaving).toBe(false) })
   registry.dispose()
@@ -181,7 +252,7 @@ it('goes on showing the agent that was picked, unchangeable, while the first mes
   const { left, agents, choose, registry, input, session } = setup()
   onTestFinished(left.subscribe(() => {}))
   agents.set([agent('one')])
-  choose('s', { agentId: 'one', supplierId: 'own', modelId: 'big' })
+  choose('s', { agentId: 'one', supplierId: 'own', modelId: 'big', strengthId: 'high' })
   const current = { cliId: 'one', modelId: 'big' }
   const draft = input.getSnapshot()
   input.set({ ...draft, phase: 'sending' })

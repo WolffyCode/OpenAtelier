@@ -50,7 +50,7 @@ export type Row = Item & {
   readonly notConnected?: true
   readonly problem?: string
   readonly official?: boolean
-  /** The connection every new conversation starts on. */
+  /** The configured default connection. */
   readonly isDefault?: true
   readonly trouble?: SupplierTrouble
   readonly contextWindow?: number
@@ -327,6 +327,6 @@ export type AgentEntry = Item & {
   readonly models: readonly ModelChoice[]
   readonly modes: readonly Mode[]
   readonly defaultModeId?: string
-  /** The connection every new conversation starts on, whatever was picked last. */
+  /** The configured connection used when no remembered connection is available. */
   readonly defaultSupplierId?: string
 }

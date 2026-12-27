@@ -3,7 +3,7 @@ import type { Allowance, Choice, Column, ComposerModel, Key, LocationRequest, Sn
 import type { ComposerSession } from './session.ts'
 import { navigate, pickerOf, pickRow, type Cursor, type Movement } from './picker.ts'
 import type { ProfilePanel, ProfileRow } from '@openatelier/chat-agent-sessions/client/service'
-import { resolvePath, targetMode, withModel } from './catalog.ts'
+import { resolvePath, targetMode } from './catalog.ts'
 
 /** Per-surface subscriptions and picker. */
 export class Surface implements ComposerModel {
@@ -99,8 +99,10 @@ export class Surface implements ComposerModel {
     if (!cli || !supplier || !model || supplier.trouble || supplier.isUnlisted) return false
     const same = current?.cliId === cliId && current.supplierId === supplierId
     const mode = targetMode(cli, modeId ?? (same ? current.modeId : undefined))
-    const strength = strengthId ?? (same ? current.strengthId : undefined)
-    const route = withModel({ cliId, supplierId, ...(mode && { modeId: mode }), ...(strength && { strengthId: strength }) }, model)
+    const strength = strengthId ?? (same && current.modelId === model.id ? current.strengthId : undefined)
+    const route = browse.recall.selectModel(browse.host, {
+      cliId, supplierId, modelId: model.id, ...(mode && { modeId: mode }), ...(strength && { strengthId: strength }),
+    }, model)
     if (modeId && modeId !== mode || strengthId && strengthId !== route.strengthId) return false
     this.session.commit({
       ...route, config: choice.config, profile: { id: profile.id, revision: profile.revision },
