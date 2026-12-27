@@ -33,8 +33,8 @@ export function pastedText(plain: string, html: string): string {
   try {
     return linkedText(plain, html)
   } catch (error) {
-    const code = error instanceof DOMException ? error.code : undefined
-    console.warn('clipboard conversion', code)
+    const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+    console.warn('clipboard conversion', typeof code === 'number' || typeof code === 'string' ? code : undefined)
     return plain
   }
 }

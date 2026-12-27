@@ -15,13 +15,13 @@ function setup() {
   const chat = fake.backend.host(fake.hostId).chat
   const unsent = new Unsent<Item>()
   const sends = new ComposerSends(unsent)
-  const input: Input = {
+  const input = {
     agentId: 'a', chat, turn: agentSnapshot({ status: 'running' }), preference: 'steer', mode: 'steer',
     connection: { state: 'online' }, offlineText: 'offline', uploadBlock: null, plain: Promise.resolve(),
     composer: { read: () => ({ text: 'hello', attachments: [] }), clear: vi.fn(() => 0), revision: () => 0, restore: vi.fn() },
     prepare: items => prepareAttachments(items, chat),
     observed: () => undefined, accept: vi.fn(), retire: vi.fn(), move: vi.fn(), providerSwitch: null,
-  }
+  } satisfies Input
   function submit(changes: Partial<Input> = {}) {
     const started = sends.start({ ...input, ...changes })
     if (started.kind === 'error') throw new Error(started.text)
@@ -65,8 +65,8 @@ it.each(['accepted', 'queued', 'rejected', 'unknown'] as const)('settles a provi
   expect(input.accept).toHaveBeenCalledTimes(kind === 'accepted' ? 1 : 0)
   expect(input.retire).toHaveBeenCalledTimes(kind === 'accepted' ? 0 : 1)
   if (kind === 'unknown' || kind === 'rejected') {
-    expect(unsent.current.getSnapshot().get('a')).toMatchObject({
-      kind, words: kind === 'unknown' ? 'lost' : 'No such directory', restored: true, text: 'hello',
+    expect(unsent.current.getSnapshot().get('a')?.restored).toMatchObject({
+      kind, words: kind === 'unknown' ? 'lost' : 'No such directory', text: 'hello',
     })
   } else {
     expect(unsent.current.getSnapshot().size).toBe(0)
@@ -95,7 +95,7 @@ it('does not let two later messages pass an upload or let one refusal block the 
   expect(results.map(result => result.kind)).toEqual(['accepted', 'rejected', 'accepted'])
   expect(fake.requests('chat.send').map(call => call.args[1])).toEqual(['independent', 'first', 'second', 'third'])
   expect(fake.requests('chat.send')[1]?.args[2]?.attachments).toEqual([{ ...file, role: 'image' }])
-  expect(unsent.current.getSnapshot().get('a')).toMatchObject({ text: 'second', words: 'refused' })
+  expect(unsent.current.getSnapshot().get('a')?.restored).toMatchObject({ text: 'second', words: 'refused' })
   await send('fourth', [])
   expect(unsent.current.getSnapshot().size).toBe(0)
 })
@@ -128,7 +128,7 @@ it('keeps user text verbatim while masking the send or enqueue failure before di
   fake.answer('chat.send', () => { throw createBackendError({ message: 'failed', userMessage: 'token=sample1234' }) })
   const text = '  token=written5678  '
   await submit({ preference: 'queue', mode: 'queue', composer: { ...input.composer, read: () => ({ text, attachments: [] }) } })
-  expect(unsent.current.getSnapshot().get('a')).toMatchObject({ text, words: 'token=••••' })
+  expect(unsent.current.getSnapshot().get('a')?.restored).toMatchObject({ text, words: 'token=••••' })
   expect(localStorage.getItem('oa.unsent')).not.toContain('sample1234')
   expect(localStorage.getItem('oa.unsent')).toContain(text)
 })
@@ -145,4 +145,55 @@ it('keeps the third message behind the first when the middle preparation fails',
   hold.resolve(undefined)
   await Promise.all([first, middle, third])
   expect(fake.requests('chat.send').map(call => call.args[1])).toEqual(['hello', 'hello', 'third'])
+})
+
+it('records both drafts while the first image uploads and removes each record only after its result', async () => {
+  const { fake, submit, input } = setup()
+  const wait = Promise.withResolvers<undefined>()
+  fake.answer('chat.send', () => ({}))
+  const first = submit({
+    composer: { ...input.composer, read: () => ({ text: 'one', attachments: [photo] }) },
+    prepare: async () => { await wait.promise; return {} },
+  })
+  const second = submit({ composer: { ...input.composer, read: () => ({ text: 'two', attachments: [] }) } })
+  await vi.waitFor(() => {
+    const stored: unknown = JSON.parse(localStorage.getItem('oa.unsent') ?? 'null')
+    expect(stored).toMatchObject([['a', { sending: [{ text: 'one', hasAttachments: true }, { text: 'two', hasAttachments: false }] }]])
+  })
+  wait.resolve(undefined)
+  await Promise.all([first, second])
+  expect(localStorage.getItem('oa.unsent')).toBeNull()
+})
+
+it('interrupts only the waiting turn and queues the next two messages before the snapshot changes', async () => {
+  const { fake, submit } = setup()
+  fake.answer('chat.send', () => ({}))
+  const turn = agentSnapshot({
+    status: 'running', pendingPermissions: [{ id: 'ask', kind: 'tool', name: 'Shell', provider: 'claude' }],
+  })
+  const send = () => submit({ turn, preference: 'queue', mode: 'queue' })
+  await Promise.all([send(), send(), send()])
+  expect(fake.requests('chat.send').map(call => call.args[2]?.activeTurnBehavior)).toEqual(['interrupt', 'queue', 'queue'])
+})
+
+it('tracks both lost receipts so the earlier history echo clears only the first restored draft', async () => {
+  const { fake, input, submit, unsent } = setup()
+  const fail = () => { throw createBackendError({ message: 'lost', outcome: 'unknown' }) }
+  fake.answer('chat.send', fail)
+  let revision = 0
+  const send = (text: string) => submit({
+    composer: {
+      ...input.composer, read: () => ({ text, attachments: [] }), revision: () => revision,
+      restore: () => { revision += 1 },
+    },
+  })
+  const [first, second] = await Promise.all([send('one'), send('two')])
+  if (first.kind !== 'unknown' || second.kind !== 'unknown') throw new Error('Expected lost replies')
+  expect(unsent.current.getSnapshot().get('a')).toMatchObject({
+    restored: { text: 'one', messageId: first.messageId }, separate: { text: 'two', messageId: second.messageId },
+  })
+  expect(unsent.observed('a', first.messageId, first.draft)).toBe(true)
+  expect(unsent.current.getSnapshot().get('a')?.separate?.messageId).toBe(second.messageId)
+  expect(unsent.observed('a', second.messageId, second.draft)).toBe(false)
+  expect(unsent.current.getSnapshot().size).toBe(0)
 })

@@ -42,15 +42,17 @@ export class ComposerSends<Item> {
     if (input.uploadBlock !== null) return { kind: 'error', text: input.uploadBlock }
 
     const { agentId } = input
-    const shown = this.unsent.current.getSnapshot().get(agentId)?.messageId
+    const shown = this.unsent.current.getSnapshot().get(agentId)?.restored?.messageId
     const previous = this.pending.get(agentId)
     const settled = Promise.withResolvers<undefined>()
     this.pending.set(agentId, settled.promise)
-    const completion = this.deliver(input, previous, shown).finally(async () => {
-      // Even a failure before preparation must not let a third send overtake the first.
-      await previous
+    const delivery = this.deliver(input, previous, shown)
+    // Even a failure before preparation must not let a third send overtake the first.
+    const completion = Promise.allSettled([previous, delivery]).then(([, result]) => {
       settled.resolve(undefined)
       if (this.pending.get(agentId) === settled.promise) this.pending.delete(agentId)
+      if (result.status === 'rejected') throw result.reason
+      return result.value
     })
     return { kind: 'success', completion }
   }
@@ -59,11 +61,21 @@ export class ComposerSends<Item> {
     await input.plain
     const { turn, agentId, preference, providerSwitch } = input
     const preferredMode = preference === 'queue' ? 'queue' : 'steer'
+    const draft = input.composer.read()
     const result = await submitMessage<Item>({
       ...input,
+      composer: {
+        read: () => draft,
+        clear: (messageId, placement) => {
+          this.unsent.sending(agentId, messageId, draft)
+          return input.composer.clear(messageId, placement)
+        },
+        revision: () => input.composer.revision(),
+        restore: (original) => { input.composer.restore(original) },
+      },
       // A previous message can start a turn before the captured snapshot changes.
       running: previous !== undefined || turn.status === 'running' || turn.status === 'initializing',
-      awaitingPermission: turn.pendingPermissions.length > 0,
+      awaitingPermission: previous === undefined && turn.pendingPermissions.length > 0,
       alternate: input.mode !== preferredMode,
       async prepare(items) {
         try {
@@ -84,7 +96,7 @@ export class ComposerSends<Item> {
       if (providerSwitch) input.move(result.kind === 'unknown' ? 'stay' : 'fail', result)
       return result
     }
-    this.unsent.succeeded(agentId, shown)
+    this.unsent.succeeded(agentId, result.messageId, shown)
     if (result.kind === 'accepted') input.accept(result.messageId)
     if (providerSwitch) input.move(result.kind === 'accepted' ? 'arrive' : 'waits', result)
     return result
