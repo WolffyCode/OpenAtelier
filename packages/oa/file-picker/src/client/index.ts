@@ -61,7 +61,7 @@ function offer(ctx: Context): void {
       if (!await writeClipboard(text)) throw /* plain-error: The picker says that the path was not copied, whatever is thrown. */ new Error('the clipboard refused')
     },
   })
-  const keyCaps = (key: PickerKeyName): readonly string[] => capsOf(key, platform)
+  const keyCaps = (key: PickerKeyName): readonly string[] => capsOf(key, ctx.shortcuts)
   let controls: DialogControls | undefined
   ctx.effect(() => ctx.shortcuts.registerModalKeys(PICKER_MODAL, (gesture, context) => {
     const picker = picking.open.getSnapshot()

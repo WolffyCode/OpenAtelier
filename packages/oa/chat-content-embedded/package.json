@@ -27,6 +27,7 @@
     "client": {
       "platform": "web",
       "inject": [
+        "@deepseek-ai/dsh-client-shortcuts",
         "@deepseek-ai/dsh-client-ui-workspace",
         "@openatelier/component-chat",
         "@openatelier/chat-agent-sessions",
@@ -54,6 +55,7 @@
   },
   "devDependencies": {
     "@deepseek-ai/dsh-util-workspace-path": "workspace:*",
+    "@deepseek-ai/dsh-client-shortcuts": "workspace:*",
     "@deepseek-ai/dsh-client-ui-workspace": "workspace:*",
     "@openatelier/ui-brand": "workspace:~",
     "@openatelier/chat-agent-sessions": "workspace:~",

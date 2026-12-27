@@ -38,6 +38,7 @@ it('takes references into the draft of a Session this window holds, and says whe
   }
   runtime.ctx.provide('conversation', { input: { for: () => input } } as never)
   runtime.ctx.provide('hosts', { local: undefined } as never)
+  runtime.ctx.provide('shortcuts', { platform: 'macos' } as never)
   let provider: ChatContentProvider | undefined
   runtime.ctx.provide('chatComponent', {
     registerContentProvider: (registered: ChatContentProvider) => {
@@ -72,6 +73,7 @@ it('makes what was typed into a card being made the whole draft of its Session, 
   const requestDraftInitialization = vi.fn(() => 'applied' as const)
   runtime.ctx.provide('conversation', { input: { requestDraftInitialization } } as never)
   runtime.ctx.provide('hosts', { local: undefined } as never)
+  runtime.ctx.provide('shortcuts', { platform: 'macos' } as never)
   let provider: ChatContentProvider | undefined
   runtime.ctx.provide('chatComponent', {
     registerContentProvider: (registered: ChatContentProvider) => {

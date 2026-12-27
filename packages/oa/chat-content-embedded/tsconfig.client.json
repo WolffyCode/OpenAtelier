@@ -12,6 +12,7 @@
     "src/session-ids.ts"
   ],
   "references": [
+    { "path": "../../client/shortcuts/tsconfig.client.json" },
     { "path": "../../context/session-reference" },
     { "path": "../../util/workspace-path" },
     { "path": "../../client/ui-workspace/tsconfig.client.json" },

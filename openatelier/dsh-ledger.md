@@ -4646,6 +4646,7 @@
 | 1226-reclaude-D1 | `docs/config-catalog.md` | 重新生成：有自己命令的供应商各算一个提供方，不再有独立的 reclaude |
 | 1226-reclaude-D1 | `docs/config-catalog.zh.md` | 重新生成：有自己命令的供应商各算一个提供方，不再有独立的 reclaude |
 | 1226-login-D1 | `pnpm-lock.yaml` | 模型与 CLI 页、内嵌对话、打开桥各少一个依赖：去登录的按钮没了 |
+| 1227-keyhint-D1 | `pnpm-lock.yaml` | 内嵌对话使用已有快捷键服务按平台显示按键提示 |
 
 ## 迁走
 

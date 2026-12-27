@@ -779,7 +779,7 @@ it('sends pasted and picked images, shows them again after a reload, and has the
   await page.keyboard.press('Control+Enter')
   await dock.getByText('look later and closer').waitFor()
   await dock.locator('img').waitFor()
-  await card.getByText('↩ Steer · ⌃↩ Queue · Esc Stop').waitFor({ state: 'attached' })
+  await card.getByText('↩ Steer · ⌘↩ Queue · Esc Stop').waitFor({ state: 'attached' })
   await card.locator(editor).click()
   await page.keyboard.press('Escape')
   await card.locator('[data-agent-dock]').getByRole('button', { name: 'Send now' }).click()
@@ -852,19 +852,29 @@ it('keeps an expanded workspace diff through task updates, turn ends, changed to
 
 it('renders only the visible workspace rows and measures an expanded file among a thousand', async () => {
   const { list, rows, file } = await openWorkspaceFiles(1000)
+  const bottom = async () => {
+    await list.evaluate((node) => { node.scrollTop = node.scrollHeight })
+    await file(999).waitFor()
+    await expect.poll(() => shownWhole(list.locator('[data-index="999"]'))).toBe(true)
+  }
   expect(await rows.count()).toBeLessThan(20)
+  await bottom()
+  await list.evaluate((node) => {
+    node.style.setProperty('--oa-shell-font-delta', '3px')
+    node.scrollTop = 0
+  })
+  await file(1).click()
   await file(0).click()
-  await list.getByText(/Revision 1/u).waitFor()
+  await list.getByText(/Revision 1/u).first().waitFor()
   await expect.poll(() => rows.first().evaluate((row) => {
     const next = row.parentElement?.nextElementSibling
     return next !== null && next !== undefined && next.getBoundingClientRect().top >= row.getBoundingClientRect().bottom
   })).toBe(true)
-  await list.evaluate((node) => { node.scrollTop = node.scrollHeight })
-  await file(999).waitFor()
+  await bottom()
   expect(await rows.count()).toBeLessThan(20)
   expect(await file(0).count()).toBe(0)
   await list.evaluate((node) => { node.scrollTop = 0 })
-  await list.getByText(/Revision 1/u).waitFor()
+  await list.getByText(/Revision 1/u).first().waitFor()
   expect(await file(0).getAttribute('aria-expanded')).toBe('true')
 })
 
@@ -1059,7 +1069,7 @@ it('has a queued message take the place of a turn that waits for an approval, fo
   await page.keyboard.press('Escape')
   await panel.waitFor({ state: 'detached' })
   await say('hold on')
-  await card.getByText('↩ Queue · ⌃↩ Interrupt · Esc Stop').waitFor({ state: 'attached' })
+  await card.getByText('↩ Queue · ⌘↩ Interrupt · Esc Stop').waitFor({ state: 'attached' })
   await say('write the note')
   await card.locator('[data-queue-dock]').getByText('write the note').waitFor()
   await card.locator('[data-queue-dock]').getByRole('button', { name: 'Remove queued message' }).click()
@@ -1086,7 +1096,7 @@ it('stops a turn that waits for an approval or an answer with one Escape, and ke
     for (const draft of ['', 'half a thought']) {
       await say(words)
       await request.waitFor()
-      await card.getByText('↩ Steer · ⌃↩ Queue · Esc Stop').waitFor({ state: 'attached' })
+      await card.getByText('↩ Steer · ⌘↩ Queue · Esc Stop').waitFor({ state: 'attached' })
       await card.locator(editor).click()
       if (draft !== '') await page.keyboard.insertText(draft)
       await page.keyboard.press('Escape')
