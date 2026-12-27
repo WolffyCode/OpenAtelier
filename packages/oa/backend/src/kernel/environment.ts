@@ -1,5 +1,5 @@
 /** The desktop Host already inherits the user's login shell. */
-import { delimiter, isAbsolute } from 'node:path'
+import { delimiter, isAbsolute, join } from 'node:path'
 import { commandDirectory } from './commands.ts'
 
 /**
@@ -16,6 +16,7 @@ export function supervisorLaunch(source: NodeJS.ProcessEnv, home: string, execut
   const login = Object.entries(source).filter(([key]) => !key.startsWith('OA_') && !key.startsWith('DSH_'))
   const env: NodeJS.ProcessEnv = Object.fromEntries(login)
   const bin = commandDirectory(home)
+  env.PASEO_CLI = join(bin, 'paseo')
   env.PATH = env.PATH ? `${bin}${delimiter}${env.PATH}` : bin
   if (executable === 'electron') env.ELECTRON_RUN_AS_NODE = '1'
   return { home, env, mode: 'managed' as const }

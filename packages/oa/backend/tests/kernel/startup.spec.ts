@@ -16,13 +16,14 @@ test('managed launch retains login values and caller identity, not host or daemo
     PASEO_AGENT_ID: 'sample', PASEO_WORKSPACE_ID: 'workspace', PASEO_AGENT_CWD: home,
   }
   const host = {
-    ...login, PASEO_HOME: 'other', PASEO_LISTEN: 'other', PASEO_HOST: 'other', PASEO_DESKTOP_MANAGED: '1',
+    ...login, PASEO_CLI: 'other', PASEO_HOME: 'other', PASEO_LISTEN: 'other', PASEO_HOST: 'other', PASEO_DESKTOP_MANAGED: '1',
     OA_CHANNEL: 'other', DSH_HOME: 'other', PASEO_RELAY_ENABLED: '1', PORT: '1', MCP_DEBUG: '1',
   }
   const launch = supervisorLaunch(Object.freeze(host), home, 'electron')
   const env = daemonLaunchEnvironment(launch)
   assert.deepEqual(env, {
-    ...login, PASEO_HOME: home, PATH: [join(home, 'oa-bin'), login.PATH].join(delimiter), ELECTRON_RUN_AS_NODE: '1',
+    ...login, PASEO_HOME: home, PASEO_CLI: join(home, 'oa-bin', 'paseo'),
+    PATH: [join(home, 'oa-bin'), login.PATH].join(delimiter), ELECTRON_RUN_AS_NODE: '1',
   })
   assert.equal(daemonLaunchEnvironment(supervisorLaunch({}, home, 'node')).PATH, join(home, 'oa-bin'))
 })
