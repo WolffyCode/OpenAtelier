@@ -40,6 +40,15 @@
 | 1227-D122 | `packages/api/session-controller/src/client/sessions/service.ts` | 让输入框向会话来源查询上传能力。 |
 | 1227-D122 | `packages/client/ui-conversation/src/client/service.ts` | 原上传仅支持本地会话，外部来源复用草稿上传、重试以及撤回后的文件回执。 |
 | 1227-D122 | `packages/client/ui-conversation/src/client/apply.ts` | 选择和拖入文件时，向已登记的会话交付文件本身。原入口在插件收到文件之前已将其换成路径。 |
+| 1227-clock-D1 | `packages/client/ui-chat/README.i18n.yaml` | 工作中和结束后的计时由底座绘制，插件无法改写已发布的起止事件，沿用轮次数据订阅后到的起止时间和停止标记 |
+| 1227-clock-D1 | `packages/client/ui-chat/README.md` | 工作中和结束后的计时由底座绘制，插件无法改写已发布的起止事件，沿用轮次数据订阅后到的起止时间和停止标记 |
+| 1227-clock-D1 | `packages/client/ui-chat/README.zh.md` | 工作中和结束后的计时由底座绘制，插件无法改写已发布的起止事件，沿用轮次数据订阅后到的起止时间和停止标记 |
+| 1227-clock-D1 | `packages/client/ui-chat/src/client/chat/ChatFlow.tsx` | 工作中和结束后的计时由底座绘制，插件无法改写已发布的起止事件，沿用轮次数据订阅后到的起止时间和停止标记 |
+| 1227-clock-D1 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 工作中和结束后的计时由底座绘制，插件无法改写已发布的起止事件，沿用轮次数据订阅后到的起止时间和停止标记 |
+| 1227-clock-D1 | `packages/client/ui-chat/src/client/chat/TurnProcessNodeView.tsx` | 工作中和结束后的计时由底座绘制，插件无法改写已发布的起止事件，沿用轮次数据订阅后到的起止时间和停止标记 |
+| 1227-clock-D1 | `packages/client/ui-chat/src/client/chat/TurnTailNodeView.tsx` | 工作中和结束后的计时由底座绘制，插件无法改写已发布的起止事件，沿用轮次数据订阅后到的起止时间和停止标记 |
+| 1227-clock-D1 | `packages/client/ui-chat/src/client/chat/message-chrome.ts` | 工作中和结束后的计时由底座绘制，插件无法改写已发布的起止事件，沿用轮次数据订阅后到的起止时间和停止标记 |
+| 1227-clock-D1 | `packages/client/ui-chat/src/client/contract/chat-nodes.ts` | 工作中和结束后的计时由底座绘制，插件无法改写已发布的起止事件，沿用轮次数据订阅后到的起止时间和停止标记 |
 | 1227-turn-D1 | `packages/client/ui-chat/README.i18n.yaml` | 内置过程和时间行没有替换插槽，区分来源记录的轮次起止和日志时间，供时钟和停止行共用 |
 | 1227-turn-D1 | `packages/client/ui-chat/README.md` | 内置过程和时间行没有替换插槽，区分来源记录的轮次起止和日志时间，供时钟和停止行共用 |
 | 1227-turn-D1 | `packages/client/ui-chat/README.zh.md` | 内置过程和时间行没有替换插槽，区分来源记录的轮次起止和日志时间，供时钟和停止行共用 |

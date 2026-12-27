@@ -1,7 +1,7 @@
 import { memo, useCallback } from 'react'
 import type { InjectFace, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ChatNodeViewProps, PerformanceUsageInjected, TurnTailOwnerProps } from '../contract/slots.ts'
-import { formatRunDuration, turnClock } from './message-chrome.ts'
+import { formatRunDuration, useTurnClock } from './message-chrome.ts'
 import { FlowDivider, IconStopFillRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { MessageIconActions } from './MessageIconActions.tsx'
 import { TurnUsagePanel } from './TurnUsagePanel.tsx'
@@ -26,10 +26,7 @@ function lastContent(snapshot: ChatSnapshot, turn: number, skipWarning: boolean)
 }
 
 /** Say that the user stopped the Turn, and after how long; the Session's next Turn follows below. */
-function StoppedLine({ turn, t }: { readonly turn: TurnTailOwnerProps['turn']; readonly t: TurnTailNodeViewProps['t'] }) {
-  const reason = turn.end?.data.reason
-  if (reason?.kind !== 'aborted' || reason.reason.kind !== 'user') return null
-  const elapsed = turnClock(turn).duration
+function StoppedLine({ elapsed, t }: { readonly elapsed: number | undefined; readonly t: TurnTailNodeViewProps['t'] }) {
   const label = elapsed === undefined ? t('message.stopped')
     : t('message.stoppedByUser', { duration: formatRunDuration(elapsed, t).map(part => part.text).join('') })
   return <FlowDivider icon={<IconStopFillRegular size={14} />} label={label} />
@@ -55,12 +52,12 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
   const turn = node.location.kind === 'turn' || node.location.kind === 'step'
     ? node.location.turn
     : undefined
-  if (turn === undefined) return null
-  const { endedAt } = turnClock(turn)
+  const clock = useTurnClock(turn)
+  if (turn === undefined || clock === undefined) return null
   const closing = data.closing
   const owner: TurnTailOwnerProps = { turn, seq: closing?.finalNode.seq ?? data.seq, openFile }
   const tail = renderSlot('conversation.chat.turnTail', owner)
-  const stopped = <StoppedLine turn={turn} t={t} />
+  const stopped = clock.stoppedByUser && <StoppedLine elapsed={clock.duration} t={t} />
   if (closing === null) return <>{tail !== null && <div className={css.root} data-turn-tail={data.turn}>{tail}</div>}{stopped}</>
   // Interruption-frozen partials carry no messageId, so they address no
   // durable message and contribute no per-message actions.
@@ -81,7 +78,7 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
       {tail}
       <MessageIconActions
         text={data.copyText}
-        time={endedAt}
+        time={clock.endedAt}
         clock="end"
         // The branch action owns boundary resolution: it sends the real
         // turn/end seq it already has, and the Host cuts exactly there.

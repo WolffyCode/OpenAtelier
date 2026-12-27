@@ -11,7 +11,7 @@ import type {
   ChatNodeOwnerProps, ChatNodeViewProps, ChatViewSlotProps, UserContentAttachment, UserContentData, UserContentInput,
 } from '../contract/slots.ts'
 import type { ModelRetryNode, TurnErrorNode, UserMessageNode } from '../contract/snapshot.ts'
-import { formatRunDuration, turnClock } from './message-chrome.ts'
+import { formatRunDuration, useTurnClock } from './message-chrome.ts'
 import { CommandStatusRow } from './CommandStatusRow.tsx'
 import { CompactionItem, type CompactionRowInjected } from './CompactionItem.tsx'
 import { ContextInjectionRow } from './ContextInjectionRow.tsx'
@@ -501,7 +501,8 @@ export const TurnErrorNodeView = memo(function TurnErrorNodeView({
   const { turn, seq, code } = node.data
   const location = node.location
   const owner = location.kind === 'turn' || location.kind === 'step' ? location.turn : undefined
-  const duration = owner?.end?.data.reason.kind === 'error' ? turnClock(owner).duration : undefined
+  const clock = useTurnClock(owner)
+  const duration = owner?.end?.data.reason.kind === 'error' ? clock?.duration : undefined
   return <TurnErrorItem node={node.data} t={t} duration={duration}
     actions={<TurnNoticeActions turn={turn} useSession={useSession} useChat={useChat}>
       {renderSlot('conversation.chat.turn-error.actions', { seq, code })}

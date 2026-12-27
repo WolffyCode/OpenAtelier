@@ -107,7 +107,7 @@ Preference menus restore focus to their trigger without scrolling before publish
 <a id="completed-turn-footer"></a>
 ## Completed-turn footer
 
-Copy includes each original reply in order, separated by blank lines, with Markdown intact and reasoning omitted. The process header shows elapsed time. The footer shows the end time.
+Copy includes each original reply in order, separated by blank lines, with Markdown intact and reasoning omitted. The live clock, process header and footer subscribe to `turn-clock` for late reports of turn boundaries and cancellation. The process header shows elapsed time. The footer shows the end time.
 
 Artifact extensions can subscribe to one Turn and Node kind through `ChatNodeStore.turnDataSource`. The source includes hidden Nodes and exposes their business data in anchor order. Membership updates incrementally; only observed collections materialize ordered arrays, and unrelated Turns or kinds do not notify them.
 
