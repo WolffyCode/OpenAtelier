@@ -6,8 +6,60 @@
   padding: 5px;
   font-size: var(--v-text-sm);
 }
-.search { display: flex; align-items: center; gap: 8px; padding: 8px 10px; color: var(--v-fg-muted); }
-.search input { min-width: 0; flex: 1; font: inherit; color: var(--v-fg); background: none; border: 0; }
+.search {
+  display: flex;
+  flex: none;
+  margin: 4px 5px 6px;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 110px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--v-card-border);
+  border-radius: 7px;
+  background: var(--v-field);
+  color: var(--v-icon);
+}
+
+.search:focus-within {
+  border-color: var(--v-ring);
+}
+
+.search > svg {
+  flex: none;
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--v-fg);
+  font: inherit;
+}
+
+.search input::placeholder {
+  color: var(--v-fg-xmuted);
+}
+
+.search button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  background: none;
+  color: inherit;
+  cursor: default;
+}
+
 .list { overflow: auto; }
 .item { display: flex; width: 100%; flex-direction: column; align-items: start; gap: 2px; padding: 7px 10px; border: 0; border-radius: 8px; font: inherit; text-align: left; cursor: pointer; background: none; color: var(--v-fg); }
 .kind, .status { color: var(--v-fg-muted); }
