@@ -250,7 +250,7 @@ it('passes the actual instance and visibility to the factory and assigns workspa
     sessionId: sid('old'), info, select, renderFactorySlot,
     useSession: () => ({ blank: true, openState: 'open' }),
     useConversation: () => ({ activeTargets: new Set() }),
-    useSessions: () => true,
+    useSessions: () => true, useInput: () => '',
   }
   render(<ConversationPanel {...props as Parameters<typeof ConversationPanel>[0]} />)
   // Vitest types its matchers as any; held as unknown it stays a matcher without an assertion.

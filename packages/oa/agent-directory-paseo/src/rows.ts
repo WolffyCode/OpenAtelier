@@ -7,7 +7,8 @@ import type {
 import { proseWithoutKeys } from '@openatelier/agent-directory/parsing'
 import type { PaseoAgent } from './agent.ts'
 import type { CallNote } from './call-notes.ts'
-import type { TimelineEntry } from './client.ts'
+import { referencesIn } from './forge.ts'
+import type { AgentSnapshot, TimelineEntry } from './client.ts'
 import { isPauseSentHere } from './goals.ts'
 import { toolDetail } from './interactions.ts'
 import { messageOf } from './message.ts'
@@ -38,6 +39,8 @@ export interface RowContext extends Pick<PaseoAgent, 'askedIn' | 'namesCommandDi
   readonly notes: ReadonlyMap<string, CallNote>
   /** Between which agents the conversation went as it left one, by the agent's own id of its Session there. */
   readonly moves?: Moves
+  /** Compact references the daemon does not repeat in its history. */
+  readonly metadata?: AgentSnapshot['metadata']
   /** The task each call started. */
   readonly tasks?: ReadonlyMap<string, TaskId>
   /** Whether a user message joined a turn already running. */
@@ -296,13 +299,14 @@ export function conversationItem(item: Item, rowId: string, context: RowContext)
   switch (item.type) {
     case 'user_message': {
       const { typed, attachments } = messageOf(item)
-      // The directory's message id is what this provider sent as the client id.
+      const messageId = item.clientMessageId ?? item.messageId ?? rowId
+      attachments.push(...referencesIn(context.metadata, messageId))
       return {
         kind: 'update',
         update: {
           sessionUpdate: 'user_message_chunk', content: { type: 'text', text: typed },
           ...(attachments.length === 0 ? {} : { attachments }),
-          messageId: brandString<MessageId>(item.clientMessageId ?? item.messageId ?? rowId),
+          messageId: brandString<MessageId>(messageId),
           ...(context.isSteered ? { steered: true } : {}),
         },
       }
@@ -462,6 +466,8 @@ export class TimelineRows {
   private readonly passed = new Set<number>()
   /** Between which agents the conversation went. */
   moves: Moves = new Map()
+  /** Metadata of the agent that supplied the page. */
+  metadata: AgentSnapshot['metadata']
   /** Server that supplied this page. */
   serverId?: string
   /** Whether the Session runs on the agent's own account now. The history does not tell on which connection a turn ran. */
@@ -797,7 +803,7 @@ export function publicRow(agent: PaseoAgent, rows: TimelineRows, row: HeldRow): 
   const isStopped = rows.wasStopped(row.turnId)
   const item = conversationItem(row.item, id, {
     ...agent, serverId: rows.serverId, isOwnAccount: rows.isOwnAccount, isTurnless: row.isTurnless, isSteered: row.isSteered, isStopped,
-    notes: rows.notes, moves: rows.moves, tasks: rows.started,
+    notes: rows.notes, moves: rows.moves, tasks: rows.started, metadata: rows.metadata,
   })
   if (item === undefined) return undefined
   const times = item.kind === 'error' ? rows.times.get(row.turnId) : row

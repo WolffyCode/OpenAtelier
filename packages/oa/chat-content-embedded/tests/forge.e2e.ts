@@ -39,4 +39,33 @@ it('sends the selected change request, distinct from the issue of the same numbe
     title: '修复目录树筛选', url: 'https://github.com/atelier/editor/pull/42', body: 'Filter all rows', baseRefName: 'main', headRefName: 'filter',
   }])
   await shoot('sent')
+  await chat.reload()
+  await card.getByText('script completed').first().waitFor()
+  expect(await card.innerText()).toContain('https://github.com/atelier/editor/pull/42')
+  const issue = 'https://github.com/atelier/editor/issues/42'
+  const other = 'https://github.com/atelier/other/issues/42'
+  await input.click()
+  await chat.keyboard.insertText(`${other} ${issue} ${issue}#comment`)
+  const references = card.locator('[data-oa-forge]')
+  await references.first().waitFor()
+  expect(await references.count()).toBe(1)
+  expect(await references.first().getAttribute('data-oa-forge')).toBe(issue)
+  await references.first().hover()
+  await references.getByRole('button').click()
+  await input.click()
+  await chat.keyboard.press('End')
+  await chat.keyboard.insertText(' 继续核对')
+  await card.getByRole('button', { name: '附件', exact: true }).click()
+  await card.getByRole('menuitem', { name: /GitHub/u }).click()
+  await card.getByRole('searchbox').fill('目录树')
+  await card.getByText('目录树筛选结果不全').waitFor()
+  expect(await references.count()).toBe(0)
+  await card.getByText('目录树筛选结果不全').click()
+  await references.first().waitFor()
+  expect(await references.count()).toBe(1)
+  await input.press('Enter')
+  await card.getByText('script completed').last().waitFor()
+  await expect.poll((): unknown => JSON.parse(readFileSync(join(sandbox.home, 'received-forge.json'), 'utf8'))).toMatchObject([
+    { type: 'forge_issue', url: issue },
+  ])
 })

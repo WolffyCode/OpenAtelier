@@ -191,7 +191,7 @@ export function apply(ctx, { line }) {
     searchForge: async (_cwd, query) => ({ items: [
       { type: 'forge_issue', mimeType: 'application/paseo-forge-issue', forge: 'github', number: 42, title: '目录树筛选结果不全', url: 'https://github.com/atelier/editor/issues/42' },
       { type: 'forge_change_request', mimeType: 'application/paseo-forge-change-request', forge: 'github', number: 42, title: '修复目录树筛选', url: 'https://github.com/atelier/editor/pull/42', body: 'Filter all rows', baseRefName: 'main', headRefName: 'filter' },
-    ].filter(item => item.title.includes(query) || item.url === query) }),
+    ].filter(item => item.title.includes(query) || String(item.number) === query || item.url === query) }),
     upload: async ({ fileName, mimeType, bytes }) => {
       if (fileName === 'retry.csv' && !failed) {
         failed = true

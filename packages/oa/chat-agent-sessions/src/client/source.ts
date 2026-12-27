@@ -21,7 +21,6 @@ import type {
   AgentEntry, AgentId, AgentInputs, Capability, CommandsQuery, ConfigOption, Destination, HostId, ItemId, MessageId, Pending,
   QueuedMessage, Row, Seat, SessionEntry, SessionRef, Task, TurnUsage,
 } from '@openatelier/agent-contracts/public'
-import type { AgentSessionsService } from './service.ts'
 import { toOaSessionId, toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { AgentCommands, type Speaker } from './directory/commands.ts'
 import { AgentDeliveries, type Arrived } from './directory/deliveries.ts'
@@ -35,7 +34,7 @@ import { AgentReading } from './directory/reading.ts'
 import { AgentStates } from './directory/states.ts'
 import { closedUp, explained, type Doing, type Translate } from './errors.ts'
 import { AgentTasks, isTaskSession } from './tasks/tasks.ts'
-import type { AgentChoice } from './service.ts'
+import type { AgentChoice, AgentSessionsService } from './service.ts'
 import { modelName } from './turns/model-name.ts'
 import { AgentChanges } from './transcript/turn-changes.ts'
 import { draftOf } from './transcript/message.ts'
@@ -380,13 +379,21 @@ export class AgentSessions implements SessionSource {
       if (!query) return { items: [], problem: 'no_remote' }
       const result = await this.ctx.remote.oaAgentCatalog.searchForge(query, text, signal)
       if (result.ok) return result.value
-      return { items: [], problem: String(result.error.code) === 'oa/unsupported' ? 'unsupported' : 'error' }
+      const code: string = result.error.code
+      return { items: [], problem: code === 'oa/unsupported' ? 'unsupported' : 'error' }
     },
-    attach: (id, block, label) => {
+    attach: (id, block) => {
       const binding = this.ctx.sessions.binding(id)
       if (!binding) return false
       const { conversation } = this.ctx
-      const receipt = this.keepFile(block, label)
+      const input = conversation.input.for(binding.ctx).state.getSnapshot()
+      if (input.phase !== 'plain') return false
+      for (const draftId of input.attachmentIds) {
+        const known = conversation.fileReceipt(draftId)
+        const item = known && this.forge.lookup(known.receiptId)
+        if (item?.type === block.type && item.url === block.url) return true
+      }
+      const receipt = this.keepFile(block)
       const draft = conversation.restoreFile(receipt)
       if (conversation.takeAttachments(binding, [draft])) return true
       this.receipts.delete(receipt.receiptId)
@@ -398,9 +405,9 @@ export class AgentSessions implements SessionSource {
     },
   }
 
-  private keepFile(file: NativeAttachment, label?: string): Parameters<Context['conversation']['restoreFile']>[0] {
+  private keepFile(file: NativeAttachment): Parameters<Context['conversation']['restoreFile']>[0] {
     const id = file.type === 'uploaded_file' ? file.id : randomUUID()
-    const name = file.type === 'uploaded_file' ? file.fileName : label ?? file.title
+    const name = file.type === 'uploaded_file' ? file.fileName : file.title
     const bytes = file.type === 'uploaded_file' ? file.size : 0
     this.receipts.set(id, file)
     type Receipt = Parameters<Context['conversation']['restoreFile']>[0]

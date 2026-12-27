@@ -45,8 +45,9 @@ export function ForgePicker({ session, bar, forge, close }: Props) {
   }, [forge, session, query])
   const { attachments, uploads, onRemoveAttachment } = bar.attachments
   const { problem } = result ?? {}
-  const empty = result === undefined ? 'forgeLoading' : 'forgeEmpty'
-  const label = problem === 'error' ? 'forgeError' : problem ?? empty
+  const empty = result === undefined ? t('forgeLoading') : t('forgeEmpty')
+  const failure = problem === 'error' ? t('forgeError') : undefined
+  const label = problem && problem !== 'error' ? t(problem) : failure ?? empty
   const row = (item: ForgeBlock) => {
     const project = item.projectPath ?? new URL(item.url).pathname.split('/').slice(1, 3).join('/')
     const kind = t(item.type === 'forge_issue' ? 'issue' : 'changeRequest')
@@ -59,7 +60,7 @@ export function ForgePicker({ session, bar, forge, close }: Props) {
     })
     const toggle = () => {
       if (selected) onRemoveAttachment(selected.id)
-      else if (!forge.attach(session, item, `${name} ${item.title}`)) return
+      else if (!forge.attach(session, item)) return
       close()
       bar.draft.editor?.focus()
     }
@@ -72,6 +73,6 @@ export function ForgePicker({ session, bar, forge, close }: Props) {
       <input ref={input} type="search" value={query} placeholder={t('forgeSearch')} aria-label={t('forgeSearch')}
         onChange={(event) => { setQuery(event.target.value); setResult(undefined) }} />
     </label>
-    <div className={css.list}>{result?.items.length ? result.items.map(row) : <div role="status" className={css.status}>{t(label)}</div>}</div>
+    <div className={css.list}>{result?.items.length ? result.items.map(row) : <div role="status" className={css.status}>{label}</div>}</div>
   </MenuSurface>
 }

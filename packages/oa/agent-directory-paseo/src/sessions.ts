@@ -19,6 +19,7 @@ import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
 import { betweenTurns } from './catalog.ts'
 import type { AgentSnapshot, AgentsQuery, ConversationText, PaseoClient as Client, ProviderSnapshot, TimelineQuery, TimelinePage } from './client.ts'
 import { delivered, moveRefusal, ProviderFailure, translate } from './failure.ts'
+import { forgeMark } from './forge.ts'
 import { goalCommand, goalNoted, knowsMode, LostProcesses, modeSetNow, pauseGoal, startAnew, startsGoal } from './goals.ts'
 import { importedAs, terminalChoices, textOfSession } from './history.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped, type Stake, valueOf, withLease } from './leases.ts'
@@ -499,6 +500,8 @@ export class PaseoSessions {
       const { text, images, attachments } = outgoing(input.prompt, this.agent)
       const more = { ...(images.length === 0 ? {} : { images }), ...(attachments.length === 0 ? {} : { attachments }) }
       const going = await this.placeInQueue(guard, found.agent, move.to)
+      const mark = forgeMark(found.agent.metadata, messageId, input.prompt)
+      if (mark) await guard.write(client => client.setAgentMetadata(native.id, mark))
       this.options.handed.add(native.id, messageId)
       if (going === undefined) {
         try {
@@ -650,6 +653,8 @@ export class PaseoSessions {
         const sessionId = found.agent.metadata?.[originKey] === true ? sessionIdOf(found.agent) : undefined
         const earlier = sessionId && await this.parts.launches.earlier.read(sessionId)
         const attachments = [...(earlier === undefined ? [] : [earlierConversation(earlier)]), ...references]
+        const mark = forgeMark(found.agent.metadata, messageId, input.prompt)
+        if (mark) await guard.write(client => client.setAgentMetadata(native.id, mark))
         const note = goalNoted(goal, found.agent.metadata)
         if (isStart && note !== undefined) {
           // Before it is sent: a goal nobody knows of would go on through a change of the mode.

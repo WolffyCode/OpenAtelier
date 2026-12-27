@@ -112,7 +112,7 @@ export interface AgentSessionsService {
   /** Search and attach repository resources using the active Session's directory and upload receipts. */
   readonly forge: {
     search(session: SessionId, text: string, signal: AbortSignal): Promise<ForgeSearch>
-    attach(session: SessionId, block: ForgeBlock, label: string): boolean
+    attach(session: SessionId, block: ForgeBlock): boolean
     lookup(receiptId: string): ForgeBlock | undefined
   }
   /** Every agent that is there, in the Host's order; one that is `unlisted` is not to be offered. Empty while {@link known} is. */

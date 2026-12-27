@@ -13,4 +13,7 @@
 .kind, .status { color: var(--v-fg-muted); }
 .kind, .title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status { padding: 8px 10px; }
-.item:hover, .item[aria-pressed='true'] { background: var(--v-wash-2); }
+@media (hover: hover) and (pointer: fine) {
+  .item:hover { background: var(--v-wash-2); }
+}
+.item[aria-pressed='true'] { background: var(--v-wash-2); }
