@@ -99,7 +99,8 @@ function linkedItems(text: string, remote: string) {
     if (hostName(url.hostname) !== repo.host) continue
     const path = decoded(url.pathname)?.toLowerCase()
     if (!path?.startsWith(repo.prefix)) continue
-    const parts = /^(pulls?|issues|-\/issues|-\/merge_requests)\/(\d+)(?:\/|$)/u.exec(path.slice(repo.prefix.length))
+    // Keep the composer's support for Chinese punctuation immediately after a pasted number.
+    const parts = /^(pulls?|issues|-\/issues|-\/merge_requests)\/(\d+)(?:[\/，。！？、；：）】》」”’]|$)/u.exec(path.slice(repo.prefix.length))
     if (!parts?.[1] || (routes && !routes.includes(parts[1]))) continue
     const number = Number(parts[2])
     if (!Number.isSafeInteger(number) || number < 1) continue
@@ -120,7 +121,7 @@ interface DraftLinks {
 /** A single composer's link lookups. Removal suppresses automatic selection for the life of this draft. */
 export class ForgeLinks {
   private readonly removed = new Set<string>()
-  private current?: DraftLinks
+  private current?: { hostId: string; cwd: string; signature: string }
 
   /** @param item - A reference the user removed, including one restored from the queue. */
   remove(item: Resource): void {
@@ -128,31 +129,35 @@ export class ForgeLinks {
   }
 
   /**
-   * @param draft - The latest draft snapshot, including updates that clear links or change workspaces.
+   * @param draft - Latest draft, after the remote for its working directory is known. Include edits that remove links.
    * @param forge - The selected host, or null while disconnected.
    * @returns New references in text order and failed lookups. An older response cannot modify a newer draft.
    */
   async resolve(draft: DraftLinks, forge: Forge | null) {
     const refs = linkedItems(draft.text, draft.remote)
     const before = this.current
-    this.current = draft
     if (before?.cwd && draft.cwd && (before.hostId !== draft.hostId || before.cwd !== draft.cwd)) {
       for (const id of refs.keys()) this.removed.add(id)
     }
     const additions: Resource[] = []
     const problems: unknown[] = []
-    if (!forge || !draft.cwd.trim()) return { additions, problems }
     for (const item of draft.attachments) {
       if (item.type === 'forge_issue' || item.type === 'forge_change_request') refs.delete(key(item))
     }
     for (const id of this.removed) refs.delete(id)
+    const { hostId, cwd, remote } = draft
+    const signature = JSON.stringify([hostId, cwd, remote, forge !== null, ...refs.keys()])
+    if (before?.signature === signature) return { additions, problems }
+    const lookup = { hostId, cwd, signature }
+    this.current = lookup
+    if (!forge || !cwd.trim() || !refs.size) return { additions, problems }
     const queries = new Map<number, ReturnType<typeof searchForge>>()
     for (const number of refs.values()) {
       if (!queries.has(number)) queries.set(number, searchForge(forge, draft.cwd, String(number)))
     }
     const numbers = [...queries.keys()]
     const replies = await Promise.allSettled(queries.values())
-    if (this.current !== draft) return { additions, problems }
+    if (this.current !== lookup) return { additions, problems }
     const found = new Map<string, Resource>()
     for (const [index, reply] of replies.entries()) {
       if (reply.status === 'rejected') {

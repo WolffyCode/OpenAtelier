@@ -28,28 +28,29 @@ export function writeReference(cwd: string, path: string, kind: 'file' | 'direct
 
 /**
  * @param text - Unmodified composer input.
- * @param hasAttachments - Attached prompts always go to the agent.
+ * @param hasAttachments - Attachments keep archive and fresh-draft commands from running locally.
  * @param reported - CLI names without slashes, or null while unavailable. Only known gaps allow extra local commands.
  * @returns The local action or the original CLI input.
  */
 export function commandAction(text: string, hasAttachments: boolean, reported: ReadonlySet<string> | null) {
   const send = { kind: 'send', text } as const
-  if (hasAttachments) return send
   const trimmed = text.trim()
-  switch (trimmed) {
-    case '/exit':
-    case '/quit':
-    case '/q':
-      return { kind: 'archive-agent' } as const
-    case '/clear':
-    case '/new':
-      return { kind: 'replace-agent-with-draft' } as const
+  if (!hasAttachments) {
+    switch (trimmed) {
+      case '/exit':
+      case '/quit':
+      case '/q':
+        return { kind: 'archive-agent' } as const
+      case '/clear':
+      case '/new':
+        return { kind: 'replace-agent-with-draft' } as const
+    }
   }
   if (!reported) return send
   const command = /^\/(plan|fork|branch)(?:\s+([\s\S]*))?$/u.exec(trimmed)
   const name = command?.[1]
   if (!name || reported.has(name)) return send
   if (name === 'plan') return { kind: 'plan', text: command[2] ?? '' } as const
-  if (command[2]) return send
+  if (hasAttachments || command[2]) return send
   return { kind: 'fork' } as const
 }

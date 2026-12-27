@@ -38,3 +38,16 @@ it('offers extra actions only for names the CLI did not claim', () => {
   expect(commandAction('/fork', false, new Set(['branch']))).toEqual({ kind: 'fork' })
   expect(commandAction('/branch', false, new Set(['fork']))).toEqual({ kind: 'fork' })
 })
+
+it('allows the local plan action to carry an image but leaves attached archive and clear commands intact', () => {
+  const text = '/plan 照这张图做'
+  expect(commandAction(text, true, new Set())).toEqual({ kind: 'plan', text: '照这张图做' })
+  expect(commandAction(text, true, new Set(['plan']))).toEqual({ kind: 'send', text })
+  for (const prompt of ['/exit', '/clear', '/new']) {
+    expect(commandAction(prompt, true, new Set())).toEqual({ kind: 'send', text: prompt })
+  }
+})
+
+it('does not intercept a fork command with arguments', () => {
+  expect(commandAction('/fork topic', false, new Set())).toEqual({ kind: 'send', text: '/fork topic' })
+})

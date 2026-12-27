@@ -149,3 +149,52 @@ it('includes failure output, annotated lines, job logs and truncation in a singl
     '', 'Note: Check details were truncated by CI/API or local caps.',
   ].join('\n'))
 })
+
+it('reports a sign-in failure once while unrelated typing leaves the same links pending', async () => {
+  const links = new ForgeLinks()
+  const search = vi.fn<Search>().mockResolvedValue({ ...reply(), authState: 'unauthenticated' })
+  const source = { ...draft, text: issue.url }
+  expect((await links.resolve(source, { search })).problems).toEqual([{ authState: 'unauthenticated', error: null }])
+  for (let i = 0; i < 10; i++) {
+    expect(await links.resolve({ ...source, text: issue.url + ' ' + String(i) }, { search })).toEqual({ additions: [], problems: [] })
+  }
+  expect(search).toHaveBeenCalledTimes(1)
+  await links.resolve(source, null)
+  await links.resolve(source, { search })
+  expect(search).toHaveBeenCalledTimes(2)
+})
+
+it('does not invalidate a pending lookup on a keystroke outside the link', async () => {
+  const links = new ForgeLinks()
+  const delayed = Promise.withResolvers<ReturnType<typeof reply>>()
+  const search = vi.fn<Search>().mockReturnValue(delayed.promise)
+  const pending = links.resolve({ ...draft, text: issue.url }, { search })
+  expect(await links.resolve({ ...draft, text: issue.url + ' please' }, { search })).toEqual({ additions: [], problems: [] })
+  delayed.resolve(reply(issue))
+  expect((await pending).additions).toMatchObject([{ type: 'forge_issue', number: 4 }])
+  expect(search).toHaveBeenCalledTimes(1)
+})
+
+it.each(['，看看', '。', '！', '？', '、', '；', '：', '）', '】', '》', '」', '”', '’'])('recognizes a link followed by %s', async (suffix) => {
+  const links = new ForgeLinks()
+  const remote = 'git@github.com:team/project.git'
+  const url = 'https://github.com/team/project/pull/7'
+  const search = vi.fn<Search>().mockResolvedValue(reply({ ...request, forge: 'github', url }))
+  const result = await links.resolve({ ...draft, remote, text: url + suffix }, { search })
+  expect(result.additions).toMatchObject([{ number: 7, forge: 'github' }])
+})
+
+it('does not use a different number returned by the same search', async () => {
+  const links = new ForgeLinks()
+  const search = vi.fn<Search>().mockResolvedValue(reply({ ...issue, number: 40 }))
+  expect((await links.resolve({ ...draft, text: issue.url }, { search })).additions).toEqual([])
+})
+
+it('uses GitHub pull request wording and numbering for a review', () => {
+  const github = { forge: 'github', number: 9, title: 'Fix', url: 'https://github.com/team/project/pull/9' }
+  const review = { ...comment, kind: 'review', reviewState: 'approved', url: github.url + '#review' } as const
+  expect(reviewAttachment(github, review)?.text).toBe([
+    'GitHub pull request review', 'Pull request: #9 Fix', 'Pull request URL: ' + github.url,
+    'URL: ' + review.url, 'Author: Reviewer', 'State: approved', 'Created: 2h', '', 'Fix this',
+  ].join('\n'))
+})

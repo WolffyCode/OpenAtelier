@@ -82,3 +82,37 @@ it('names the unreadable image, sends no partial message and restores all origin
   expect(send).not.toHaveBeenCalled()
   expect(restore).toHaveBeenCalledWith(draft)
 })
+
+it('checks the actual bytes again immediately before upload', async () => {
+  const upload = vi.fn<Upload>()
+  const tooLarge = { ...image, readBytes: async () => new Uint8Array(50 * 1024 * 1024 + 1) }
+  await expect(prepareAttachments([tooLarge], { upload })).rejects.toMatchObject({
+    code: 'ATTACHMENT_TOO_LARGE', fileName: image.fileName,
+  })
+  expect(upload).not.toHaveBeenCalled()
+})
+
+it('rejects the entire submission for an unsupported image', async () => {
+  const unsupported = { ...image, mimeType: 'image/svg+xml', fileName: 'diagram.svg' }
+  const draft = { text: 'Explain', attachments: [unsupported] }
+  const send = vi.fn()
+  const upload = vi.fn<Upload>()
+  const restore = vi.fn()
+  const result = await submitMessage({
+    agentId: 'chat', chat: { send, switchProvider: vi.fn() },
+    composer: { read: () => draft, clear: () => 1, revision: () => 1, restore },
+    prepare: items => prepareAttachments(items, { upload }),
+    running: false, awaitingPermission: false, preference: 'steer', alternate: false, providerSwitch: null,
+  })
+  expect(result).toMatchObject({ kind: 'rejected', error: { code: 'ATTACHMENT_UNSUPPORTED_IMAGE', fileName: 'diagram.svg' } })
+  expect(send).not.toHaveBeenCalled()
+  expect(upload).not.toHaveBeenCalled()
+  expect(restore).toHaveBeenCalledWith(draft)
+})
+
+it('uses a known extension or the binary file default when the browser supplied no type', async () => {
+  const upload = vi.fn<Upload>().mockResolvedValue(receipt)
+  const item = { ...image, kind: 'file', mimeType: '' } as const
+  await prepareAttachments([item, { ...item, fileName: 'data.unknown' }], { upload })
+  expect(upload.mock.calls.map(([input]) => input.mimeType)).toEqual(['image/jpeg', 'application/octet-stream'])
+})
