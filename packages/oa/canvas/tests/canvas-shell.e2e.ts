@@ -13,6 +13,10 @@ import {
 /** A beat after the rows stop sliding, for the browser to hit-test the row now under a resting pointer. */
 const REST_AFTER_SLIDE_MS = 200
 
+function cornerShape(value: string): string {
+  return value === 'superellipse(1)' ? 'round' : value
+}
+
 async function firstCardPosition(card: Locator) {
   return card.evaluate((element: HTMLElement) => {
     const topRow = document.querySelector('[data-oa-bar="top"]')
@@ -370,11 +374,12 @@ it('draws the top row 40 high: the canvas button from 84 alone in it; settings a
     expect.soft(await text.evaluate(node => getComputedStyle(node).fontFamily)).toBe(shellFont)
   }
   const badge = capsule.locator('[data-oa-canvas-square]')
-  expect(await badge.evaluate((node) => {
+  const badgeStyle = await badge.evaluate((node) => {
     const style = getComputedStyle(node)
-    const shape = style.getPropertyValue('corner-shape')
-    return [style.borderRadius, shape === 'superellipse(1)' ? 'round' : shape]
-  })).toEqual(['5px', 'round'])
+    return { radius: style.borderRadius, corner: style.getPropertyValue('corner-shape') }
+  })
+  expect(badgeStyle.radius).toBe('5px')
+  expect(cornerShape(badgeStyle.corner)).toBe('round')
   const appearance = await capsule.evaluate((button) => {
     const style = getComputedStyle(button)
     const square = button.querySelector('[data-oa-canvas-square]')?.getBoundingClientRect()
@@ -386,7 +391,8 @@ it('draws the top row 40 high: the canvas button from 84 alone in it; settings a
       square: [square?.width, square?.height], arrow: [arrow?.width, arrow?.height],
     }
   })
-  expect(appearance).toMatchObject({ height: 28, radius: '8px', corner: 'round', square: [20, 20], arrow: [14, 14] })
+  expect(cornerShape(appearance.corner)).toBe('round')
+  expect(appearance).toMatchObject({ height: 28, radius: '8px', square: [20, 20], arrow: [14, 14] })
   expect(appearance.fill).not.toBe('rgba(0, 0, 0, 0)')
   expect(appearance.line).toContain('inset')
   const icons = await page.locator('[data-oa-bar="right"] [data-oa-bar-icon-button]').evaluateAll(buttons => buttons.map((button) => {
