@@ -82,6 +82,8 @@ export function questionResponse(
 
   const byId = new Map(drafts.map(draft => [draft.id, draft]))
   const answers = new Map<string, string>()
+  const headers = new Map<string, number>()
+  for (const { header } of form.questions) headers.set(header, (headers.get(header) ?? 0) + 1)
   for (const item of form.questions) {
     const draft = byId.get(item.id)
     const custom = draft?.custom?.trim()
@@ -90,8 +92,14 @@ export function questionResponse(
     const values = custom && !item.multiSelect ? [] : [...selected]
     if (custom) values.push(custom)
     const answer = values.join(', ')
-    answers.set(item.header, answer)
-    answers.set(item.question, answer)
+    // Codex reads the header instead of the question, even when several questions share it.
+    if (headers.get(item.header) === 1) answers.set(item.header, answer)
+    else {
+      const line = `${item.question}：${answer}`
+      const previous = answers.get(item.header)
+      answers.set(item.header, previous ? `${previous}\n${line}` : line)
+    }
+    if (item.question !== item.header) answers.set(item.question, answer)
   }
   return { behavior: 'allow', updatedInput: { ...form.input, answers: Object.fromEntries(answers) } }
 }

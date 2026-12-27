@@ -1,107 +1,141 @@
-/** A response is repeatable only for its exact pending request after a fresh directory snapshot. */
+/** A lost response never authorizes a second action, even when the host reuses the id and input. */
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { agentSnapshot, createBackendError, createFakeBackend } from '@openatelier/backend-client/testing'
-import type { AgentSnapshotPayload } from '@openatelier/backend-contract'
+import type { AgentPermissionRequest, AgentSnapshotPayload } from '@openatelier/backend-contract'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { buttonLocales } from '../src/client/permission/button-locales.ts'
+import { approvalButtons } from '../src/client/permission/labels.ts'
+import { parseQuestionForm, questionResponse } from '../src/client/permission/questions.ts'
 import { createPermissionReplies } from '../src/client/permission/replies.ts'
 
-const request = { id: 'request', provider: 'claude', kind: 'tool' as const, name: 'command' }
-const agent = agentSnapshot({ id: 'first', pendingPermissions: [request] })
-const answer = { behavior: 'allow', selectedActionId: 'mcp_persist_session' } as const
+const request: AgentPermissionRequest = {
+  id: 'permission-command', provider: 'codex', kind: 'tool', name: 'CodexBash', detail: { type: 'shell', command: 'echo hello' },
+  actions: [
+    { id: 'mcp_persist_always', label: 'Always', behavior: 'allow', variant: 'primary' },
+    { id: 'accept', label: 'Once', behavior: 'allow' },
+  ],
+}
+const retry = { ...request, description: 'Retry without the sandbox?' }
+const answer = { behavior: 'allow', selectedActionId: 'mcp_persist_always' } as const
+const timeout = createBackendError({ code: 'DAEMON_REQUEST_TIMEOUT', message: 'timeout' })
 
-function setup() {
+function setup(initial = request) {
   const fake = createFakeBackend()
   const host = fake.backend.host(fake.hostId)
-  const agents = createSnapshotStore<ReadonlyMap<string, AgentSnapshotPayload>>(new Map([[agent.id, agent]]))
+  const agents = createSnapshotStore<ReadonlyMap<string, AgentSnapshotPayload>>(new Map())
+  const replace = (...pendingPermissions: AgentPermissionRequest[]) => {
+    agents.set(new Map([['a', agentSnapshot({ id: 'a', pendingPermissions })]]))
+  }
+  replace(initial)
   const phase = createSnapshotStore<'loading' | 'stale' | 'ready'>('ready')
   const controller = new AbortController()
   const replies = createPermissionReplies(host, { agents, phase, put: () => {} }, controller.signal)
-  const state = () => replies.stateOf(agent.id, request.id)
+  const state = () => replies.stateOf('a', initial.id)
   const submitted = () => fake.requests('permission.respond').map(call => call.args)
-  const submit = () => replies.submit(agent.id, request.id, answer)
+  const submit = () => replies.submit('a', initial, answer)
   const accept = () => {
     fake.answer('permission.respond', (agentId, requestId, resolution) => ({ agentId, requestId, resolution }))
   }
   onTestFinished(() => { controller.abort() })
-  return { fake, phase, agents, replies, state, submit, submitted, accept, controller }
+  return { fake, phase, replace, replies, state, submit, submitted, accept, controller }
 }
 
-it('remembers the original action across a disconnect and submits it once on the next ready snapshot', async () => {
-  const { fake, phase, agents, state, submit, submitted, accept } = setup()
-  fake.answer('permission.respond', () => new Promise<never>(() => {}))
-  const waiting = submit()
-  fake.losePaseo()
-  phase.set('stale')
-  await waiting
-  expect(state()).toEqual({ status: 'waiting' })
-  expect(agents.getSnapshot().get(agent.id)?.pendingPermissions).toEqual([request])
-  accept()
-  fake.restorePaseo()
-  await submit()
-  expect(submitted()).toHaveLength(1)
-  phase.set('ready')
-  await vi.waitFor(() => { expect(state()).toEqual({ status: 'accepted' }) })
-  agents.set(new Map([[agent.id, agent]]))
-  expect(submitted()).toEqual([[agent.id, request.id, answer], [agent.id, request.id, answer]])
-})
+it.each([['different', retry], ['identical', { ...request }]] as const)(
+  'does not replay approval after reconnecting to a second %s request with the same id', async (_, second) => {
+    const { fake, phase, replace, state, submit, submitted, accept, replies } = setup()
+    fake.answer('permission.respond', () => new Promise<never>(() => {}))
+    const waiting = submit()
+    fake.losePaseo()
+    phase.set('stale')
+    await waiting
+    expect(state()).toEqual({ status: 'waiting' })
+    await submit()
+    accept()
+    fake.restorePaseo()
+    replace(second)
+    phase.set('ready')
+    expect(submitted()).toHaveLength(1)
+    if (second.description) expect(state()).toBeUndefined()
+    else expect(state()).toMatchObject({ status: 'retry', notice: { kind: 'unconfirmed' }, resetToOnce: true })
+    await replies.submit('a', second, { behavior: 'deny' })
+    expect(submitted()).toEqual([['a', request.id, answer], ['a', request.id, { behavior: 'deny' }]])
+  },
+)
 
-it('discards a reply handled elsewhere, even if a different conversation asks with the same id', async () => {
-  const { phase, agents, submitted, submit, state } = setup()
-  phase.set('stale')
+it('rejects the stale card and accepts the changed request after a confirmed response', async () => {
+  const { replace, state, submit, submitted, accept, replies } = setup()
+  accept()
   await submit()
-  agents.set(new Map([['other', { ...agent, id: 'other' }]]))
-  phase.set('ready')
+  expect(state()?.status).toBe('accepted')
+  replace(retry)
   expect(state()).toBeUndefined()
-  expect(submitted()).toEqual([])
-})
-
-it('waits after a timeout rather than retrying on an unrelated agent change', async () => {
-  const { fake, phase, agents, submit, submitted, accept, state } = setup()
-  fake.answer('permission.respond', () => { throw createBackendError({ code: 'DAEMON_REQUEST_TIMEOUT', message: 'timeout' }) })
   await submit()
-  agents.set(new Map([[agent.id, { ...agent, title: 'New title' }]]))
-  expect(state()).toEqual({ status: 'waiting' })
   expect(submitted()).toHaveLength(1)
-  accept()
-  phase.set('stale')
-  phase.set('ready')
-  await vi.waitFor(() => { expect(state()?.status).toBe('accepted') })
+  await replies.submit('a', retry, { behavior: 'deny' })
   expect(submitted()).toHaveLength(2)
 })
 
-it('recognizes a snapshot that came back before the old failure reached the caller', async () => {
-  const { fake, phase, submit, submitted, accept, state } = setup()
-  const first = Promise.withResolvers<never>()
-  fake.answer('permission.respond', () => first.promise)
+it('reopens immediately after a live timeout, resets the grant, and clears only the separate notice on input', async () => {
+  const { fake, state, submitted, submit, replies } = setup()
+  fake.answer('permission.respond', () => { throw timeout })
+  await submit()
+  const reopened = state()
+  expect(reopened).not.toHaveProperty('caution')
+  expect(reopened).toMatchObject({ status: 'retry', resetToOnce: true, notice: { kind: 'unconfirmed' } })
+  expect(approvalButtons(request, buttonLocales.zh, reopened?.status === 'retry' && reopened.resetToOnce).choices[0])
+    .toMatchObject({ id: 'accept', isPreselected: true })
+  replies.interact('a', request.id)
+  expect(state()).toMatchObject({ notice: null })
+  await submit()
+  expect(submitted()).toHaveLength(2)
+  expect(state()).toMatchObject({ notice: { kind: 'unconfirmed' } })
+})
+
+it('returns to the first question with only non-secret draft fields and flags lost secret inputs', async () => {
+  const input = { questions: [
+    { header: 'A', question: 'Pick', options: [{ label: 'A' }] },
+    { header: 'B', question: 'Text', options: [] },
+    { header: 'C', question: 'Private', options: [], isSecret: true },
+  ] }
+  const form = { ...request, kind: 'question' as const, input }
+  const { fake, state, replies, controller, submitted } = setup(form)
+  fake.answer('permission.respond', () => { throw timeout })
+  const drafts = [{ id: '1', selected: ['A'] }, { id: '2', selected: [], custom: 'text' }, { id: '3', selected: [], custom: 'private value' }]
+  const response = questionResponse(parseQuestionForm(input), drafts, 'submit')!
+  await replies.submit('a', form, response, drafts)
+  expect(state()).toEqual({
+    status: 'retry', notice: { kind: 'unconfirmed' }, firstQuestion: 0, resetToOnce: false,
+    restore: { answers: drafts.slice(0, 2), omittedSecretIds: ['3'] },
+  })
+  replies.interact('a', form.id)
+  expect(state()).toMatchObject({ notice: null, restore: { answers: drafts.slice(0, 2) } })
+  controller.abort()
+  expect(state()).toBeUndefined()
+  expect(submitted()).toHaveLength(1)
+})
+
+it('does not revive a request answered elsewhere or retain its decision across an early reconnect', async () => {
+  const { fake, phase, replace, submit, submitted, state } = setup()
+  const failure = Promise.withResolvers<never>()
+  fake.answer('permission.respond', () => failure.promise)
   const waiting = submit()
   phase.set('stale')
+  replace()
   phase.set('ready')
-  accept()
-  first.reject(createBackendError({ code: 'DAEMON_CONNECTION_LOST', message: 'lost' }))
+  failure.reject(timeout)
   await waiting
-  await vi.waitFor(() => { expect(state()?.status).toBe('accepted') })
-  expect(submitted()).toHaveLength(2)
+  expect(state()).toBeUndefined()
+  expect(submitted()).toHaveLength(1)
 })
 
-it('shows only the redacted user-facing error and allows another decision', async () => {
-  const { fake, state, submitted, submit, accept } = setup()
+it('shows only the redacted reason on a definite failure, without a delivery warning or console output', async () => {
+  const { fake, state, submit } = setup()
+  const log = vi.spyOn(console, 'error')
+  onTestFinished(() => { log.mockRestore() })
   fake.answer('permission.respond', () => {
     throw createBackendError({ message: 'diagnostic', userMessage: 'Refused: token=fixture123' })
   })
   await submit()
-  expect(state()).toEqual({ status: 'failed', reason: 'Refused: token=••••' })
-  accept()
-  await submit()
-  expect(submitted()).toHaveLength(2)
-})
-
-it('keeps deferred secret text out of observable state and drops it on disposal', async () => {
-  const { phase, replies, controller, state, submitted } = setup()
-  phase.set('stale')
-  await replies.submit(agent.id, request.id, { behavior: 'allow', updatedInput: { answers: { value: 'private' } } })
-  expect(state()).toEqual({ status: 'waiting' })
-  controller.abort()
-  phase.set('ready')
-  expect(state()).toBeUndefined()
-  expect(submitted()).toEqual([])
+  expect(state()).toMatchObject({ status: 'retry', notice: { kind: 'rejected', reason: 'Refused: token=••••' } })
+  expect(log).not.toHaveBeenCalled()
 })

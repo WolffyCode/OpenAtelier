@@ -23,20 +23,27 @@ function labelOf(action: AgentPermissionAction, labels: Labels): string {
  * Put the first primary action first and leave every other choice in request order.
  * @param request - Approval request, or a question only when its form could not be parsed.
  * @param labels - Localized button text.
+ * @param resetToOnce - An unconfirmed decision must not preselect a lasting grant.
  * @returns The refusal and the ordered choices. An unreadable form can only be refused.
  */
-export function approvalButtons(request: AgentPermissionRequest, labels: Labels) {
+export function approvalButtons(request: AgentPermissionRequest, labels: Labels, resetToOnce = false) {
   if (request.kind === 'question') {
     return { choices: [], deny: { id: 'reject', label: labels.deny, behavior: 'deny' as const } }
   }
   const actions = permissionActions(request, labels)
   const deny = actions.find(action => action.behavior === 'deny')
   const allowed = actions.filter(action => action.behavior === 'allow')
-  const primary = allowed.findIndex(action => action.variant === 'primary')
+  let primary = allowed.findIndex(action => action.variant === 'primary')
+  if (resetToOnce) {
+    const once = allowed.findIndex(action => action.id === 'accept' || action.id === 'allow_once')
+    if (once >= 0) primary = once
+  }
   if (primary > 0) allowed.unshift(...allowed.splice(primary, 1))
   const choices = allowed.map((action, index) => ({
     id: action.id, label: labelOf(action, labels),
     ...(index === 0 && primary >= 0 ? { isPreselected: true as const } : {}),
   }))
-  return { choices, deny: deny && { ...deny, label: labels.deny } }
+  const singlePlan = request.kind === 'plan' && choices.length === 1
+  if (singlePlan && choices[0]) choices[0].label = labels.implement
+  return { choices, deny: deny && { ...deny, label: labels.deny }, ...(singlePlan ? { allowLabel: labels.implement } : {}) }
 }

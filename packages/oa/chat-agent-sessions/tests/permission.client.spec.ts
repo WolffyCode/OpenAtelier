@@ -63,12 +63,12 @@ const second = { id: 'two', header: 'H', question: 'Second?', options: [] }
 const choices = [{ label: 'A', description: 'Alpha', preview: 'Example' }, { label: 'B' }]
 
 describe('question replies', () => {
-  it('preserves the input and both text keys when the second answer overwrites a shared header', () => {
+  it('preserves the input and both text keys and lists every answer under the shared header', () => {
     const input = { questions: [first, second], context: { extra: true } }
     const form = parseQuestionForm(input)
     expect(form?.questions.map(question => question.id)).toEqual(['1', '2'])
     expect(questionResponse(form, [{ id: '1', selected: [], custom: ' A ' }, { id: '2', selected: [], custom: 'B' }], 'submit')).toEqual({
-      behavior: 'allow', updatedInput: { ...input, answers: { 'First?': 'A', 'Second?': 'B', H: 'B' } },
+      behavior: 'allow', updatedInput: { ...input, answers: { 'First?': 'A', 'Second?': 'B', H: 'First?：A\nSecond?：B' } },
     })
     expect(input).not.toHaveProperty('answers')
   })
@@ -89,7 +89,7 @@ describe('question replies', () => {
     expect(form?.questions[0]).toMatchObject({ isSecret: true, options: [{ label: 'A', description: 'Alpha\nExample' }, { label: 'B' }] })
     expect(form?.secretIds).toEqual(['1'])
     expect(questionResponse(form, [{ id: '1', selected: [], custom: 'typed' }], 'submit')).toEqual({
-      behavior: 'allow', updatedInput: { ...input, answers: { H: 'typed', 'First?': 'typed' } },
+      behavior: 'allow', updatedInput: { ...input, answers: { H: 'First?：typed', 'First?': 'typed' } },
     })
     expect(form).not.toHaveProperty('answers')
   })
@@ -98,7 +98,7 @@ describe('question replies', () => {
     const input = { questions: [first, second] }
     const form = parseQuestionForm(input)
     expect(questionResponse(form, [{ id: '1', selected: [] }, { id: '2', selected: ['B'] }], 'submit')).toEqual({
-      behavior: 'allow', updatedInput: { ...input, answers: { H: 'B', 'Second?': 'B' } },
+      behavior: 'allow', updatedInput: { ...input, answers: { H: 'Second?：B', 'Second?': 'B' } },
     })
     expect(questionResponse(form, [{ id: '1', selected: [] }, { id: '2', selected: [] }], 'submit')).toEqual({
       behavior: 'deny', message: 'Dismissed by user',
@@ -114,7 +114,7 @@ describe('question replies', () => {
       { id: '1', selected: ['A'], custom: ' C ' },
       { id: '2', selected: ['B', 'A'], custom: ' D ' },
     ], 'submit')).toEqual({
-      behavior: 'allow', updatedInput: { ...input, answers: { 'First?': 'C', 'Second?': 'B, A, D', H: 'B, A, D' } },
+      behavior: 'allow', updatedInput: { ...input, answers: { 'First?': 'C', 'Second?': 'B, A, D', H: 'First?：C\nSecond?：B, A, D' } },
     })
   })
 
@@ -127,15 +127,15 @@ describe('question replies', () => {
     expect(form?.dismissLabel).toBe('Skip')
     expect(form?.questions[0]?.placeholder).toBe('Optional')
     expect(questionResponse(form, [], 'dismiss')).toEqual({
-      behavior: 'allow', updatedInput: { ...input, answers: { 'First?': '', 'Second?': '', H: '' } },
+      behavior: 'allow', updatedInput: { ...input, answers: { 'First?': '', 'Second?': '', H: 'First?：\nSecond?：' } },
     })
     const drafts = [{ id: '1', selected: [], custom: ' ' }, { id: '2', selected: [], custom: ' Feedback ' }]
     const reply = questionResponse(form, drafts, 'dismiss')
     expect(reply).toEqual({
-      behavior: 'allow', updatedInput: { ...input, answers: { 'First?': '', 'Second?': 'Feedback', H: 'Feedback' } },
+      behavior: 'allow', updatedInput: { ...input, answers: { 'First?': '', 'Second?': 'Feedback', H: 'First?：\nSecond?：Feedback' } },
     })
     expect(questionResponse(form, drafts, 'submit')).toEqual({
-      behavior: 'allow', updatedInput: { ...input, answers: { 'Second?': 'Feedback', H: 'Feedback' } },
+      behavior: 'allow', updatedInput: { ...input, answers: { 'Second?': 'Feedback', H: 'Second?：Feedback' } },
     })
   })
 
@@ -191,11 +191,61 @@ describe('card content', () => {
     expect(permissionSubject({ ...plan, metadata: { planText: 'new' } }, '', translate).document).toBe('new')
   })
 
+  it('uses the plan label for the sole approval instead of a one-time tool grant', () => {
+    const plan = { ...request, kind: 'plan' as const, actions: [reject, accept] }
+    expect(approvalButtons(plan, copy)).toMatchObject({ allowLabel: '按计划做', choices: [{ id: 'accept', label: '按计划做' }] })
+  })
+
+  it('includes the search location and restrictions that the detail does not carry', () => {
+    const detail = { type: 'search' as const, query: 'test' }
+    const input = { path: '/other', glob: '*.ts', type: 'ts' }
+    const card = permissionSubject({ ...request, detail, input }, '/project', translate)
+    expect(card.location?.path).toBe('/other')
+    expect(card.description).toContain('不在这个项目里')
+    expect(card.description).toContain('*.ts')
+    expect(card.description).toContain('只搜 ts 类型的文件')
+  })
+
+  it('names moves and empty files beside a drawn patch and calls out omitted changes', () => {
+    const unifiedDiff = [
+      'diff --git a/a b/a', '@@ -1 +1 @@', '-old', '+new',
+      'diff --git a/b b/c', 'rename from b', 'rename to /other/c',
+      'diff --git a/empty b/empty', '--- /dev/null', '+++ b/empty', '...[2 more files omitted]',
+    ].join('\n')
+    const detail = { type: 'edit' as const, filePath: 'a', unifiedDiff }
+    const card = permissionSubject({ ...request, detail }, '/project', translate)
+    expect(card.changes?.[0]).toMatchObject({ path: 'a', oldText: 'old', newText: 'new' })
+    expect(card.description).toContain('b → /other/c')
+    expect(card.description).toContain('empty')
+    expect(card.description).toContain('改动太长')
+    expect(card.description).toContain('不在这个项目里')
+  })
+
+  it('does not hide a MultiEdit behind a file name or treat a Codex MCP form as arguments', () => {
+    const input = { edits: [{ old_string: 'A', new_string: 'B' }, { old_string: 'C', new_string: 'D' }] }
+    const card = permissionSubject({ ...request, input, name: 'MultiEdit', detail: { type: 'edit', filePath: 'a' } }, '/project', translate)
+    expect(JSON.parse(card.command!)).toEqual(input)
+    const mcp = { server: 'Test', tool: 'search' }
+    const form = { mode: 'form', requestedSchema: { type: 'object' } }
+    const tool = permissionSubject({ ...request, provider: 'codex', mcp, input: form }, '/project', translate)
+    expect(tool).not.toHaveProperty('command')
+    expect(tool).toMatchObject({ reason: '要用这个工具吗？', description: 'Test · search' })
+  })
+
+  it('makes hidden separators and direction changes visible without altering the submitted request', () => {
+    const detail = { type: 'shell' as const, command: 'echo a\u202e\u2066b\u00a0\u200bx\n\t👩‍💻' }
+    const card = permissionSubject({ ...request, detail }, '/project', translate)
+    expect(card.command).toBe('echo a⟨U+202E⟩⟨U+2066⟩b⟨U+00A0⟩⟨U+200B⟩x\n\t👩‍💻')
+    expect(card).not.toHaveProperty('caution')
+    expect(detail.command).toContain('\u202e')
+  })
+
   it('preserves MCP inputs and allows only refusal for an unreadable question', () => {
     const input = { questions: [{ question: 'Missing header' }] }
     const mcp = { server: 'Test', tool: 'read' }
     const card = permissionSubject({ ...request, input, mcp }, '', translate)
-    expect(card.reason).toBe('Test · read')
+    expect(card.reason).toBe('要用这个工具吗？')
+    expect(card.description).toBe('Test · read')
     expect(JSON.parse(card.command!)).toEqual(input)
     const question = { ...request, kind: 'question' as const, input }
     expect(permissionSubject(question, '', translate).rejectOnly).toBe(true)
