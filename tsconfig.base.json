@@ -55,6 +55,7 @@
       "@openatelier/backend": ["./packages/oa/backend/src/index.ts"],
       "@openatelier/backend-client": ["./packages/oa/backend-client/src/index.ts"],
       "@openatelier/backend-client/client": ["./packages/oa/backend-client/src/client/index.ts"],
+      "@openatelier/backend-client/testing": ["./packages/oa/backend-client/src/testing/index.ts"],
       "@openatelier/oa-cli": ["./packages/oa/oa-cli/src/index.ts"],
       "@openatelier/change-requests": ["./packages/oa/change-requests/src/index.ts"],
       "@openatelier/change-requests/types": ["./packages/oa/change-requests/src/types.ts"],

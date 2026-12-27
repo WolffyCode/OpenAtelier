@@ -29,17 +29,29 @@ Other packages reach the backend through its service, not through imports: the p
 
 Each folder states in its `contract.ts` what the others may use. The code of a folder imports another folder's `contract.ts` as types; `src/index.ts` alone puts the implementations together.
 
-| Folder | What it does |
-|---|---|
-| `kernel/` | Starts, takes over, restarts and stops the paseo service, and holds the one connection to it. |
-| `passthrough/` | Passes calls and subscriptions on by the interface table, with the functions of its `adapt` rows. |
-| `providers/` | Writes the providers of Claude and Codex into Paseo's configuration, and hides their keys. |
-| `hooks/` | Runs what plugins add before a conversation is created or a message is sent. |
-| `oa/` | Keeps the list of abilities and takes the commands of `oa`. |
+Nothing here keeps a conversation, judges a call or waits on its behalf. A call is a row of the interface table in `backend-contract`; only a row that says `adapt`, and why, has a function of its own.
 
-`Kernel.connect` waits while the paseo service starts, hands out the client while it reconnects, and rejects while it is offline. `KernelConnection.ended` tells that a client will not come back; the official client mends every other drop itself.
+### `kernel/`
 
-`kernel/capabilities.ts` names what the connection says it can handle beyond the client's defaults. Without them Paseo leaves conversations out of the list.
+Starts, takes over, restarts and stops the paseo service, and holds the one connection to it. `connect` waits while the service starts, hands out the client while it reconnects, and rejects while it is offline. `KernelConnection.ended` tells that a client will not come back; the official client mends every other drop itself. When the plugin goes, only the connection ends, and the agents work on.
+
+`capabilities.ts` names what the connection says it can handle beyond the client's defaults. Without them Paseo leaves conversations out of the list.
+
+### `passthrough/`
+
+Passes calls and subscriptions on by the interface table, with the functions of its `adapt` rows.
+
+### `providers/`
+
+Writes the providers of Claude and Codex into Paseo's configuration, and hides their keys.
+
+### `hooks/`
+
+Runs what plugins add before a conversation is created or a message is sent.
+
+### `oa/`
+
+Keeps the list of abilities and takes the commands of `oa`.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -54,7 +66,7 @@ Prompt content and cache keys stay unchanged.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The folders hold their interfaces only; the plugin entry provides nothing yet, and no profile mounts it.
+- The plugin entry provides nothing yet, and no profile mounts it.
 
 <a id="dev-note"></a>
 ### Dev Note

@@ -24,6 +24,22 @@ kind: "package-reference"
 
 类型从 [`backend-contract`](../backend-contract/README.zh.md) 引入。界面插件要调用时用这个包，不直接用 Paseo 的包。
 
+### 测试用的假后端
+
+`@openatelier/backend-client/testing` 扮演后端。被测代码要 `ctx.oaBackend` 的地方，给它 `fake.backend`。
+
+| 假后端上的方法 | 做什么 |
+|---|---|
+| `answer(name, answer)` | 定下一个调用怎么答。可以抛错，也可以返回一个由测试稍后了结的 promise。没定的调用会报错并写出自己的名字。 |
+| `requests(name)` | 这个调用收到过哪些参数，旧的在前。 |
+| `answerWatch(name, snapshot)` | 定下订阅一打开、以及每次重连后给出的状态。 |
+| `watches(name)` | 打开过的订阅，每个都有 `snapshot`、`update`、`fail`。 |
+| `losePaseo()`、`restorePaseo()` | 等着的调用报 `outcome: 'unknown'`，新的调用不带它。订阅留着，恢复后再给一次状态。 |
+| `loseBackend()` | 等着的调用报 `outcome: 'unknown'`，订阅全部失败。 |
+| `goOffline(status)` | 调用和订阅都报 `oa/kernel-offline`。 |
+
+`agentSnapshot`、`timelinePage`、`timelineRow` 按给的几项拼出合规的 Paseo 数据，`createBackendError` 造一个带字段的错误。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
