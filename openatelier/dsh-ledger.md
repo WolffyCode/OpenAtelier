@@ -2734,6 +2734,7 @@
 | 0311-D29 | `THIRD_PARTY_NOTICES.md` | 开发依赖清单加 `@getpaseo/plugin` |
 | 0326-D1 | `patches/tsdown@0.22.2.patch` | tsdown 0.22.2 的命令行入口打开了 Node 编译缓存，又每次用带随机参数的新地址加载配置，缓存只增不复用，一次 host 打包多约 2600 个文件；用 pnpm patch 去掉打开缓存的调用 |
 | 0326-D1 | `pnpm-workspace.yaml` | 登记 tsdown 0.22.2 的补丁 |
+| 1228-attachments-D1 | `THIRD_PARTY_NOTICES.md` | 重新生成，登记 turndown-plugin-gfm，补上以前漏掉的 @shikijs/themes、@codemirror/autocomplete、@codemirror/lang-json、@codemirror/legacy-modes、@dagrejs/dagre 和 @getpaseo/cli |
 | 0326-D1 | `THIRD_PARTY_NOTICES.md` | 重生成：排正 pinyin-pro 一行的顺序 |
 | 0313-D48 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 分叉会话在网页上的键从 ⇧⌘F 改成 ⌥⇧⌘F，⇧⌘F 让给搜索面板（S12 六） |
 | 0313-D48 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 分叉会话网页键的断言改成 ⌥⇧⌘F |
@@ -4689,6 +4690,7 @@
 | 1226-reclaude-D1 | `docs/config-catalog.md` | 重新生成：有自己命令的供应商各算一个提供方，不再有独立的 reclaude |
 | 1226-reclaude-D1 | `docs/config-catalog.zh.md` | 重新生成：有自己命令的供应商各算一个提供方，不再有独立的 reclaude |
 | 1226-login-D1 | `pnpm-lock.yaml` | 模型与 CLI 页、内嵌对话、打开桥各少一个依赖：去登录的按钮没了 |
+| 1228-attachments | `pnpm-lock.yaml` | 对话输入框使用 Turndown 和 turndown-plugin-gfm 1.0.2 保留网页链接和表格 |
 | 1227-keyhint-D1 | `pnpm-lock.yaml` | 内嵌对话使用已有快捷键服务按平台显示按键提示 |
 
 ## 迁走

@@ -57,7 +57,9 @@
     "watch": "tsdown --watch"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "workspace:~"
+    "@deepseek-ai/schemastery": "workspace:~",
+    "turndown": "^7.2.4",
+    "turndown-plugin-gfm": "1.0.2"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~"
@@ -108,6 +110,7 @@
     "@openatelier/settings": "workspace:~",
     "@openatelier/ui-brand": "workspace:~",
     "@tanstack/react-virtual": "3.14.10",
+    "@types/turndown": "^5.0.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "vite": "8.2.2",
