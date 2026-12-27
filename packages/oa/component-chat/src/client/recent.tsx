@@ -114,7 +114,18 @@ export function recentSessions(ctx: Context, sessions: CanvasSessions) {
     anyRunning,
     /** The Session the user is working in, marked in the list (演示页 .row.sel). */
     current: ctx.uiSession.surfaces.commandTarget,
-    restore: (id: SessionId) => ctx.uiWorkspace.unarchiveSession(id),
+    async restore(id: SessionId) {
+      await ctx.uiWorkspace.unarchiveSession(id)
+      const entries = ctx.agentSessions.sessions
+      if (!entries.getSnapshot().get(id)?.archived) return
+      await new Promise<void>((resolve) => {
+        const stop = entries.subscribe(() => {
+          if (entries.getSnapshot().get(id)?.archived) return
+          stop()
+          resolve()
+        })
+      })
+    },
     open: sessions.openRecent.bind(sessions),
     /** Whether an agent has conversations from outside this app that can go on here. */
     canTakeOver: observe([ctx.agentSessions.agents], () =>
@@ -301,7 +312,12 @@ export function RecentSessions({ t, recent, close, folds: keptFolds }: ListProps
             </span>
           </button>
           {row.archived && <button type="button" disabled={busy} className={css.restore}
-            onClick={() => { void run(() => recent.restore(row.id)) }}>{t('restore')}</button>}
+            onClick={() => {
+              void run(async () => {
+                await recent.restore(row.id)
+                await pick(row.id)
+              })
+            }}>{t('restore')}</button>}
         </div>)}
       </div>)}
     </div>

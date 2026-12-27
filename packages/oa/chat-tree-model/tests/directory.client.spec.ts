@@ -287,7 +287,7 @@ describe('search, display and archive', () => {
     expect(first('node')).toMatchObject({ depth: 1, missingParent: true, quick: ['restore', 'more'] })
     expect(ids()).toEqual(['child', 'leaf'])
     await model.dispatch({ type: 'invoke', action: 'restore', key })
-    expect(effects).toEqual([{ type: 'restore', ids: [orphan.id] }])
+    expect(effects).toEqual([{ type: 'restore', ids: [orphan.id] }, { type: 'open', id: orphan.id, parent, mode: 'reuse' }])
   })
 
   it('waits for a ready list before promoting a missing branch after offline startup', () => {
@@ -340,7 +340,7 @@ describe('search, display and archive', () => {
     expect(model.detail(third.key)?.restoreOwner?.id).toBe(child.id)
     expect(model.drag(third.key)).toBeUndefined()
     await model.dispatch({ type: 'invoke', key: parent.key, action: 'restore' })
-    expect(effects).toEqual([{ type: 'restore', ids: [root.id] }])
+    expect(effects).toEqual([{ type: 'restore', ids: [root.id] }, { type: 'open', id: root.id, mode: 'reuse' }])
     catalog.set({ ...catalog.getSnapshot(), sessions: [{ ...root, archived: false }, child, leaf] })
     expect(ids()).toEqual(['child', 'leaf'])
     expect(first('node').quick).toContain('restore')

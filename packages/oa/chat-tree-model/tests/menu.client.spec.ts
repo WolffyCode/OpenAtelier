@@ -106,7 +106,20 @@ it('keeps the undo strip for a partially restored batch and clears it after the 
   await model.dispatch({ type: 'invoke', key: key('node'), action: 'restore' })
   update({ sessions: [first, second] })
   expect(model.getSnapshot().undo).toBeNull()
-  expect(effects.slice(1)).toEqual([{ type: 'restore', ids: [id] }, { type: 'restore', ids: [peer] }])
+  expect(effects.slice(1)).toEqual([
+    { type: 'restore', ids: [id] }, { type: 'open', id, mode: 'reuse' },
+    { type: 'restore', ids: [peer] }, { type: 'open', id: peer, mode: 'reuse' },
+  ])
+})
+
+it('leaves the archived row in place without opening a card when restoration fails', async () => {
+  const { model, key, replies, effects } = fixture([{ ...first, archived: true }])
+  await model.dispatch({ type: 'invoke', key: 'tab', action: 'showArchive' })
+  const row = key('node')
+  replies.push({ ok: false, code: 'actionFailed' })
+  expect(await model.dispatch({ type: 'invoke', key: row, action: 'restore' })).toMatchObject({ ok: false, code: 'actionFailed' })
+  expect(key('node')).toBe(row)
+  expect(effects).toEqual([{ type: 'restore', ids: [id] }])
 })
 
 it('keeps undo scoped to this batch when a restored conversation is archived again elsewhere', async () => {
