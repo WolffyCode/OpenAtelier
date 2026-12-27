@@ -37,6 +37,8 @@ Starts, takes over, restarts and stops the paseo service, and holds the one conn
 
 `capabilities.ts` names what the connection says it can handle beyond the client's defaults. Without them Paseo leaves conversations out of the list.
 
+With `commands`, the kernel publishes the supplied launchers before it starts or takes over the supervisor. A failed write prevents startup. Without them the directory stays unchanged. The private `paseo` path remains selected in both cases.
+
 ### `passthrough/`
 
 Passes calls and subscriptions on by the interface table, with the functions of its `adapt` rows. A `pass` row hands its arguments to the method of the official client as they are, so a new row needs no code. A subscription holds what a slow window has not read yet; past `backlogLimit` it ends with an error, and the window opens it again.

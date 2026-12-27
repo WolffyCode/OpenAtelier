@@ -71,3 +71,12 @@ test('unregistered commands and target selectors never reach a live backend', as
   assert.equal((await f.oa(['new-verb'])).code, 1)
   assert.equal(hits, 0)
 })
+
+test('the entry point never uses the working directory as a missing data root', async (context) => {
+  const f = fixture(context)
+  for (const OA_DATA_ROOT of ['', 'relative']) {
+    const result = await f.oa(['ls', '--json'], { OA_DATA_ROOT })
+    assert.equal(result.code, 1)
+    assert.deepEqual(JSON.parse(result.stderr), { error: { code: 'OA_OFFLINE', message: 'OpenAtelier 没开' } })
+  }
+})

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { createHostClient } from '@getpaseo/client/node'
 import * as control from '@getpaseo/server/daemon-control'
 import { borrow } from './borrowed.ts'
+import type { Command } from './commands.ts'
 import { interfaceCapabilities } from './capabilities.ts'
 import type { StartKernel } from './contract.ts'
 import { Instance } from './instance.ts'
@@ -16,6 +17,8 @@ const timeoutMs = 15_000
 export interface Config {
   /** Local Host identity shared by updates of this installation. */
   installationId: string
+  /** Commands to publish on every start or takeover. Omit to leave the private directory unchanged. */
+  commands?: Readonly<Record<string, Command>>
   /** Login shell snapshot; defaults to the Host's environment. */
   environment?: NodeJS.ProcessEnv
   /** Desktop workspace activity registry. The standalone Web profile exits on process signals instead. */
@@ -43,7 +46,7 @@ export const startKernel = ((ctx, config) => {
     return new Instance({
       root, channel: environment.OA_CHANNEL ?? '', installationId,
       environment, command: process.execPath, executable: process.versions.electron ? 'electron' : 'node',
-      timeoutMs, server, control,
+      timeoutMs, server, control, ...(config.commands ? { commands: config.commands } : {}),
       client: channel => createHostClient(channel, {
         clientId: randomUUID(), clientType: 'cli', appVersion: server.version,
         capabilities: interfaceCapabilities, reconnect: { enabled: true }, connectTimeoutMs: timeoutMs,

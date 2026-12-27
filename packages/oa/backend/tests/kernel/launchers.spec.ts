@@ -1,0 +1,63 @@
+import { existsSync, readFileSync, symlinkSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { expect, test, vi, type TestContext } from 'vitest'
+import { Instance } from '../../src/kernel/instance.ts'
+import { oaCommands } from '../../src/oa-commands.ts'
+import { desktop } from './fixture.ts'
+
+function fixture(context: TestContext) {
+  const installation = desktop(context)
+  const commands = oaCommands(installation.root)
+  const version = 'fixture'
+  const started = new Error('reached start')
+  const attached = new Error('reached takeover')
+  const control = {
+    readDaemonInstance: vi.fn(async () => null),
+    waitForDaemonReady: vi.fn(async () => { throw attached }),
+    startDaemonInstance: vi.fn(async () => { throw started }),
+    stopDaemonInstance: vi.fn(),
+  }
+  const deployment = {
+    ...installation, command: process.execPath, executable: 'node' as const, timeoutMs: 1000, control,
+    server: { supervisor: join(installation.root, 'app.asar', 'supervisor.js'), version }, client: vi.fn(),
+  }
+  const instance = new Instance({ ...deployment, commands })
+  const bin = join(instance.storage.home, 'oa-bin')
+  return { deployment, commands, instance, control, started, attached, bin, signal: new AbortController().signal }
+}
+
+test('both names point to the sibling CLI and are present before the first supervisor starts', async (context) => {
+  const f = fixture(context)
+  expect(f.commands.oa).toEqual(f.commands.paseo)
+  expect(f.commands.oa.command).toBe(process.execPath)
+  expect(f.commands.oa.args).toEqual([resolve(import.meta.dirname, '../../../oa-cli/lib/types/bin.js')])
+  expect(f.commands.oa.env).toEqual({ OA_DATA_ROOT: f.deployment.root, ELECTRON_RUN_AS_NODE: '1' })
+  await expect(f.instance.open(f.signal)).rejects.toBe(f.started)
+  for (const name of ['oa', 'paseo']) {
+    expect(readFileSync(join(f.bin, name), 'utf8')).toContain('oa-cli/lib/types/bin.js')
+  }
+})
+
+test('a new host republishes both aliases before attaching to the running supervisor', async (context) => {
+  const f = fixture(context)
+  await expect(f.instance.open(f.signal)).rejects.toBe(f.started)
+  const launch = { ...f.commands.oa, args: ['new-installation'] }
+  const next = new Instance({ ...f.deployment, commands: { oa: launch, paseo: launch } })
+  const lock = {
+    pid: process.pid, startedAt: new Date().toISOString(), hostname: 'fixture', uid: process.getuid?.() ?? 0, listen: null,
+  }
+  next.storage.save(lock, f.deployment.server.version)
+  vi.spyOn(next, 'running').mockResolvedValue(lock)
+  await expect(next.open(f.signal)).rejects.toBe(f.attached)
+  expect(f.control.startDaemonInstance).toHaveBeenCalledOnce()
+  for (const name of ['oa', 'paseo']) expect(readFileSync(join(f.bin, name), 'utf8')).toContain('new-installation')
+})
+
+test('omitting commands leaves the directory alone, but a publication failure stops startup', async (context) => {
+  const f = fixture(context)
+  await expect(new Instance(f.deployment).open(f.signal)).rejects.toBe(f.started)
+  expect(existsSync(f.bin)).toBe(false)
+  symlinkSync(f.deployment.root, f.bin)
+  await expect(f.instance.open(f.signal)).rejects.toThrow('Unsafe command directory')
+  expect(f.control.startDaemonInstance).toHaveBeenCalledOnce()
+})

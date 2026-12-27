@@ -2,6 +2,7 @@
 import { DaemonInstanceError, isSameDaemonInstance, type DaemonInstance } from '@getpaseo/server/daemon-control'
 import type * as Official from '@getpaseo/server/daemon-control'
 import { failureMessages } from './diagnostics.ts'
+import { placeCommand, type Command } from './commands.ts'
 import { supervisorLaunch } from './environment.ts'
 import { privateSupervisor } from './private-server.ts'
 import { processStartedAt } from './process-start.ts'
@@ -15,6 +16,7 @@ interface Connection {
 
 interface Deployment<C extends Connection> extends Installation {
   command: string
+  commands?: Readonly<Record<string, Command>>
   executable: 'node' | 'electron'
   environment: NodeJS.ProcessEnv
   timeoutMs: number
@@ -91,6 +93,10 @@ export class Instance<C extends Connection> {
     const { server, control, timeoutMs } = deployment
     signal.throwIfAborted()
     const running = await this.running()
+    // A surviving supervisor keeps this directory on PATH after an application update.
+    for (const [name, launch] of Object.entries(deployment.commands ?? {})) {
+      placeCommand(storage.home, name, launch)
+    }
     if (running) {
       const owner = storage.checkOwnership(running)
       if (owner.version === server.version) {
