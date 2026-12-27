@@ -1,5 +1,5 @@
 /** Why something was not fetched or added, in the few kinds the page has words for. @module */
-import { withoutKeys } from '@openatelier/agent-directory/parsing'
+import { withoutKeys } from '@openatelier/backend-contract'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { MarketFailure } from '../types.ts'
 

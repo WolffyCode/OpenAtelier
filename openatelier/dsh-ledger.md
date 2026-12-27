@@ -4136,6 +4136,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1228-keys | `pnpm-lock.yaml` | 目录、对话转接和插件市场共用后端契约包的密钥遮盖规则 |
 | 1228-backend-D3 | `pnpm-lock.yaml` | 桌面宿主装上后端服务，用到它的包各加依赖 |
 | 1228-backend-D1 | `pnpm-lock.yaml` | 后端服务四个新包，和要用它们的九个包的依赖，锁文件跟着重记 |
 | 1228-backend-D1 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 加 `@openatelier/backend-client` |

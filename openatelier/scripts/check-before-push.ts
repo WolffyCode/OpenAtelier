@@ -2,6 +2,9 @@
 import assert from 'node:assert/strict'
 import { checkLedger, git, historyJoin, resolutionBaseline } from './check-dsh-ledger.ts'
 import { checkResolutions } from './check-dsh-resolutions.ts'
+import { checkShownReasons } from './check-shown-reasons.ts'
+
+checkShownReasons()
 
 const upstream = '5cbf6b8d614020bb10f4c1343b0f26c61a40767f'
 const snapshot = '7c1883ac0f4910512b76c20df72e9cf0e755e107'

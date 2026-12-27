@@ -39,6 +39,8 @@ kind: "package-reference"
 
 `getParentAddressFromLabels` 从标签里读出 agent 是哪个对话开的，`getOpenAgentTabLabel` 读出它要不要显示出来。两个都是从 Paseo 搬来的（`agent-labels.ts`）。
 
+报错用 `proseWithoutKeys`，设置中的命令和地址用 `withoutKeys`。两者都用 `masked` 替换密钥，不读文件。对话正文和工具输出不做这种替换。
+
 提供方的环境变量值是 `MASKED_ENV`，表示已经设置、不给看。原样交回来就是不改。
 
 <a id="understand-the-implementation"></a>

@@ -23,6 +23,7 @@
     "src/index.ts"
   ],
   "references": [
+    { "path": "../backend-contract" },
     {
       "path": "../../../vendor/cordis"
     },

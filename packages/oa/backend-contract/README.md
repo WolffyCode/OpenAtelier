@@ -39,6 +39,8 @@ The types that cross to the backend are also in `@openatelier/backend-contract/t
 
 `getParentAddressFromLabels` reads which conversation opened an agent from its labels, and `getOpenAgentTabLabel` whether it asked to be shown. Both are Paseo's own (`agent-labels.ts`).
 
+Use `proseWithoutKeys` for error messages and `withoutKeys` for commands and addresses in settings. Both replace secrets with `masked` without reading files. Do not apply them to conversation content or tool output.
+
 An environment value of a provider that reads `MASKED_ENV` is set and hidden. Hand it back unchanged to keep the value.
 
 <a id="understand-the-implementation"></a>

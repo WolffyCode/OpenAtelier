@@ -80,6 +80,26 @@ it('stops a turn and renames a conversation by the id Paseo has for it, and says
   expect(await stop()).toMatchObject({ ok: false, error: { message: translate('error.offline') } })
 })
 
+it('hides only the key in a refused stop or rename, preferring the message meant for the user', async () => {
+  const { sessions, backend } = setup()
+  sessions.list.update([entryOf(['cancel', 'rename'])])
+  const fakeKey = ['sk', 'TEST-NOT-A-KEY-123456'].join('-')
+  using warnings = vi.spyOn(console, 'warn')
+  using errors = vi.spyOn(console, 'error')
+  backend.answer('chat.cancel', () => {
+    throw createBackendError({ message: `Stop refused: ${fakeKey}, try again.` })
+  })
+  backend.answer('agents.update', () => {
+    throw createBackendError({ message: 'for the log', userMessage: `改名失败：${fakeKey}，请重试。` })
+  })
+  const stopped = await sessions.session.cancel({ sessionId })
+  const renamed = await sessions.session.rename({ sessionId, title: 'New' })
+  expect(warnings).not.toHaveBeenCalled()
+  expect(errors).not.toHaveBeenCalled()
+  expect(stopped).toMatchObject({ ok: false, error: { message: 'Stop refused: ••••, try again.' } })
+  expect(renamed).toMatchObject({ ok: false, error: { message: '改名失败：••••，请重试。' } })
+})
+
 it('keeps a Session just made until the index lists it, and lets it go with the index afterwards', () => {
   const { sessions } = setup()
   const { agentId } = entryOf([])
