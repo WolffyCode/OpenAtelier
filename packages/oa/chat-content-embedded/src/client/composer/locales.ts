@@ -5,6 +5,9 @@ import type { HandoverNote, Snapshot } from '@openatelier/chat-composer-model'
 /** zh composer strings. */
 export const zh = {
   'preset.current': '用当前配置新建预设',
+  'conversationFailed': '这段对话显示出错',
+  'conversationFailedHint': '对话记录还在，可以重新打开试试',
+  'reopenConversation': '重新打开',
   'preset.profiles': '配置预设',
   'preset.add': '新建',
   'preset.modify': '编辑',
@@ -162,6 +165,9 @@ export const zh = {
 /** en composer strings. */
 export const en = {
   'preset.current': 'Save current settings as preset',
+  'conversationFailed': 'This conversation could not be shown',
+  'conversationFailedHint': 'Its history is still there. Try opening it again.',
+  'reopenConversation': 'Open again',
   'preset.profiles': 'Configuration presets',
   'preset.add': 'New',
   'preset.modify': 'Edit',
@@ -319,6 +325,9 @@ export const en = {
 /** ja composer strings. */
 export const ja = {
   'preset.current': '現在の設定から作成',
+  'conversationFailed': 'この会話を表示できませんでした',
+  'conversationFailedHint': '会話の記録は残っています。もう一度開いてみてください',
+  'reopenConversation': 'もう一度開く',
   'preset.profiles': '設定プリセット',
   'preset.add': '新規',
   'preset.modify': '編集',
@@ -476,6 +485,9 @@ export const ja = {
 /** es composer strings. */
 export const es = {
   'preset.current': 'Guardar ajustes actuales',
+  'conversationFailed': 'No se pudo mostrar esta conversación',
+  'conversationFailedHint': 'El historial sigue ahí. Prueba a abrirla de nuevo.',
+  'reopenConversation': 'Abrir de nuevo',
   'preset.profiles': 'Ajustes predefinidos',
   'preset.add': 'Nuevo',
   'preset.modify': 'Editar',
@@ -633,6 +645,9 @@ export const es = {
 /** fr composer strings. */
 export const fr = {
   'preset.current': 'Enregistrer les réglages actuels',
+  'conversationFailed': 'Impossible d’afficher cette conversation',
+  'conversationFailedHint': 'L’historique est toujours là. Essayez de la rouvrir.',
+  'reopenConversation': 'Rouvrir',
   'preset.profiles': 'Préréglages',
   'preset.add': 'Nouveau',
   'preset.modify': 'Modifier',
@@ -790,6 +805,9 @@ export const fr = {
 /** de composer strings. */
 export const de = {
   'preset.current': 'Aktuelle Einstellungen speichern',
+  'conversationFailed': 'Dieses Gespräch konnte nicht angezeigt werden',
+  'conversationFailedHint': 'Der Verlauf ist noch da. Versuche, es erneut zu öffnen.',
+  'reopenConversation': 'Erneut öffnen',
   'preset.profiles': 'Voreinstellungen',
   'preset.add': 'Neu',
   'preset.modify': 'Bearbeiten',
@@ -947,6 +965,9 @@ export const de = {
 /** ru composer strings. */
 export const ru = {
   'preset.current': 'Сохранить текущие настройки',
+  'conversationFailed': 'Не удалось показать этот разговор',
+  'conversationFailedHint': 'История сохранилась. Попробуйте открыть его снова.',
+  'reopenConversation': 'Открыть снова',
   'preset.profiles': 'Пресеты',
   'preset.add': 'Создать',
   'preset.modify': 'Изменить',
@@ -1104,6 +1125,9 @@ export const ru = {
 /** pt composer strings. */
 export const pt = {
   'preset.current': 'Salvar configurações atuais',
+  'conversationFailed': 'Não foi possível mostrar esta conversa',
+  'conversationFailedHint': 'O histórico continua lá. Tente abri-la de novo.',
+  'reopenConversation': 'Abrir de novo',
   'preset.profiles': 'Predefinições',
   'preset.add': 'Novo',
   'preset.modify': 'Editar',

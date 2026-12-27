@@ -81,6 +81,7 @@ export function apply(ctx: Context): void {
       words: { busy: () => translate('directoryBusy'), changing: () => translate('changingDirectory'), tooLong: () => translate('directoryTooLong') },
     } satisfies DirectoryLock,
     carrySettings,
+    translate,
   }
   ctx.effect(() => ctx.slots.inject(CHAT_CONTENT_SLOT, () => ctx.slots.register({
     name: CHAT_CONTENT_SLOT, key: provider.id, inject: () => input,

@@ -41,7 +41,7 @@
         "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-locale"
       ],
-      "external": [
+      "external": ["@openatelier/ui-brand/client",
         "@deepseek-ai/dsh-client-ui-conversation/client"
       ]
     }

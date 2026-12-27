@@ -29,6 +29,7 @@
   ],
   "dsh": {
     "client": {
+      "external": ["@openatelier/ui-brand/client"],
       "platform": "web",
       "inject": [
         "@openatelier/shell",

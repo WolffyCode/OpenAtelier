@@ -65,3 +65,4 @@ export function apply(ctx: Context): void {
   ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register({ name: 'conversation.hero.brand.mark' }, BrandMark))
   ctx.slots.inject('conversation.hero.frame', () => ctx.slots.register({ name: 'conversation.hero.frame', id: 'oa-frame' }, HeroFrame))
 }
+export { ErrorBoundary } from './error-boundary.tsx'
