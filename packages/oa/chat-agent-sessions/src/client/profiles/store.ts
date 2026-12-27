@@ -111,11 +111,11 @@ export class ProfileStore {
   async forCreation(selected: { id: string; choice: DraftChoice } | undefined, choice: DraftChoice): Promise<DraftChoice> {
     const { systemPrompt: _prompt, ...settings } = choice
     if (!selected || selected.choice.provider !== choice.provider) return settings
-    if (!this.loaded && !this.loading) await this.reload()
     while (this.loading) await this.loading
+    if (!this.loaded) throw new HarnessError('Profiles have not loaded', 'OA_PROFILE_NOT_READY')
     const entry = this.profiles.getSnapshot().find(item => item.id === selected.id)
     if (!entry) throw new HarnessError('This profile has been deleted', 'OA_PROFILE_REMOVED')
-    if (entry.provider !== choice.provider) throw conflict()
+    if (entry.provider !== choice.provider) throw new HarnessError('Profile provider changed', 'OA_PROFILE_PROVIDER_CHANGED')
     return { ...settings, ...(entry.systemPrompt && { systemPrompt: entry.systemPrompt }) }
   }
 }
@@ -133,9 +133,21 @@ export function profileChoice(
   if (!provider.enabled) return { kind: 'disabled' } as const
   if (provider.status === 'loading' || profile.modeId && !provider.modes) return { kind: 'loading' } as const
   if (provider.status !== 'ready') return { kind: 'failed', error: provider.error } as const
-  const live = current?.provider === provider.provider
+  const { options } = profile
+  if (current?.provider === provider.provider) {
+    const thinkingOptionId = profile.thinkingOptionId?.trim()
+    const modelId = profile.model?.trim()
+    const requestedMode = profile.modeId?.trim()
+    const config = {
+      ...(modelId && { modelId }),
+      ...(requestedMode && provider.modes?.some(mode => mode.id === requestedMode) && { modeId: requestedMode }),
+      ...(thinkingOptionId && { thinkingOptionId }),
+      ...(options && Object.keys(options).length && { options }),
+    }
+    return { kind: 'apply', config } as const
+  }
   const models = provider.models?.filter(item => item.isSelectable !== false) ?? []
-  const wanted = profile.model?.trim() || (live ? current.model : null)
+  const wanted = profile.model?.trim()
   const model = models.find(item => item.id === wanted) ?? models.find(item => wanted && item.aliases?.includes(wanted))
     ?? models.find(item => item.isDefault) ?? models[0]
   const modeId = preferredMode(provider.modes ?? [], provider.defaultModeId, profile.modeId?.trim())
@@ -144,18 +156,6 @@ export function profileChoice(
   const thinkingOptionId = efforts.find(item => item.id === effort)?.id
     ?? efforts.find(item => effort && item.metadata?.replacesThinkingOptionId === effort)?.id
     ?? efforts.find(item => item.id === model?.defaultThinkingOptionId)?.id ?? efforts[0]?.id
-  const { options } = profile
-  if (live) {
-    const modelId = profile.model?.trim()
-    const requestedMode = profile.modeId?.trim()
-    const config = {
-      ...(modelId && { modelId }),
-      ...(requestedMode && provider.modes?.some(mode => mode.id === requestedMode) && { modeId: requestedMode }),
-      ...(effort && { thinkingOptionId: thinkingOptionId ?? null }),
-      ...(options && Object.keys(options).length && { options }),
-    }
-    return { kind: 'apply', config } as const
-  }
   const choice: DraftChoice = {
     provider: profile.provider, ...(model && { model: model.id }), ...(modeId && { modeId }),
     ...(thinkingOptionId && { thinkingOptionId }), ...(options && { providerOptions: options }),

@@ -8,13 +8,13 @@ const original = {
   featureValues: { fast_mode: true }, systemPrompt: '  only when creating  ', extra: { nested: true },
 }
 const other = { name: 'Two', id: 'two', provider: 'claude' }
-const catalog: ProviderSnapshotEntry = {
+const catalog = {
   provider: 'codex', status: 'ready', enabled: true, defaultModeId: 'auto', modes: [{ id: 'auto', label: 'Auto' }],
   models: [{
     id: 'small', provider: 'codex', label: 'Small', defaultThinkingOptionId: 'medium',
     thinkingOptions: [{ id: 'low', label: 'Low' }, { id: 'medium', label: 'Medium' }],
   }],
-}
+} satisfies ProviderSnapshotEntry
 
 function setup() {
   const fake = createFakeBackend()
@@ -154,4 +154,31 @@ it('waits for the ongoing profile read before resolving the first message', asyn
   await refresh
   expect((await first).systemPrompt).toBe(original.systemPrompt)
   expect(fake.requests('config.get')).toHaveLength(2)
+})
+
+it('distinguishes unloaded, deleted and reassigned profiles without applying a different provider’s prompt', async () => {
+  const { host, store } = setup()
+  const selection = profileChoice(original, catalog)
+  if (selection.kind !== 'draft') throw new Error('Expected draft')
+  const unopened = new ProfileStore(host.config)
+  await expect(unopened.forCreation(selection, selection.choice)).rejects.toMatchObject({ code: 'OA_PROFILE_NOT_READY' })
+  await store.write({ kind: 'edit', original, fields: { provider: 'claude' } })
+  await expect(store.forCreation(selection, selection.choice)).rejects.toMatchObject({ code: 'OA_PROFILE_PROVIDER_CHANGED' })
+  const changed = store.profiles.getSnapshot()[0]
+  if (!changed) throw new Error('Missing profile')
+  await store.write({ kind: 'remove', original: changed })
+  await expect(store.forCreation(selection, selection.choice)).rejects.toMatchObject({ code: 'OA_PROFILE_REMOVED' })
+})
+
+it.each([{ models: catalog.models }, { models: [] }])('keeps the live profile effort even without a matching model: %o', ({ models }) => {
+  const selected = { ...original, model: 'not-listed', thinkingOptionId: 'custom' }
+  const result = profileChoice(selected, { ...catalog, models }, { provider: original.provider, model: null })
+  expect(result).toMatchObject({ kind: 'apply', config: { modelId: 'not-listed', thinkingOptionId: 'custom' } })
+})
+
+it('keeps an effort outside the default model list without forcing a model on the live conversation', () => {
+  const profile = { ...other, provider: 'codex', thinkingOptionId: 'custom' }
+  const current = { provider: 'codex', model: 'small' }
+  expect(profileChoice(profile, catalog, current)).toEqual({ kind: 'apply', config: { thinkingOptionId: 'custom' } })
+  expect(profileChoice({ ...profile, thinkingOptionId: '  ' }, catalog, current)).toEqual({ kind: 'apply', config: {} })
 })
