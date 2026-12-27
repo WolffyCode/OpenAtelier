@@ -549,7 +549,7 @@ it('keeps a conversation whose turn failed, and the one beside it, when the wind
 })
 
 it('lists the whole prompt outline before loading earlier turns and jumps to the first question', { timeout: TEST_MS }, async () => {
-  const { start, open, restart } = await openWindow(6)
+  const { start, open, restart, messages: received } = await openWindow(6)
   const { page, card, id, say, settled } = await start()
   await resizeCard(page, card, { width: 980, height: 740 })
   const prompts = ['登录页打开后为什么会闪一下？', '列出可能的原因', '先看缓存逻辑', '浏览器后退时也会出现吗？', '再检查一次', '把复现步骤整理一下', '加个回归测试', '再检查一次']
@@ -558,6 +558,9 @@ it('lists the whole prompt outline before loading earlier turns and jumps to the
     await card.getByText(text, { exact: true }).last().waitFor()
     await settled()
   }
+  // The last prompt repeats an earlier one. Its text can already be visible before the command receives it.
+  await expect.poll(() => received().map(note => note.text), { timeout: DAEMON_MS }).toEqual(prompts)
+  await settled()
   await page.goto('about:blank')
   await restart()
   const again = await open()
