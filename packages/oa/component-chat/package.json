@@ -70,6 +70,8 @@
   },
   "devDependencies": {
     "@deepseek-ai/dsh-client-ui-theme": "workspace:*",
+    "@openatelier/backend-client": "workspace:~",
+    "@openatelier/backend-contract": "workspace:~",
     "@openatelier/settings": "workspace:~",
     "@deepseek-ai/dsh-util-text-search": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~",

@@ -1,0 +1,29 @@
+{
+  "name": "@openatelier/oa-cli",
+  "description": "The oa command of OpenAtelier",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "devDependencies": {
+    "@getpaseo/cli": "0.22.4",
+    "@openatelier/backend-contract": "workspace:~"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types"
+  ]
+}

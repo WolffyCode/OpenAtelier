@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Backend client",
+    "description": "Connects the interface and its plugins to the backend service."
+  }
+}

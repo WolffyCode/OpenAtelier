@@ -138,6 +138,8 @@
     { "path": "./packages/client/ui-brand-official" },
     { "path": "./packages/oa/ui-brand" },
     { "path": "./packages/oa/agent-contracts" },
+    { "path": "./packages/oa/backend-contract" },
+    { "path": "./packages/oa/backend-client" },
     { "path": "./packages/oa/hosts/tsconfig.client.json" },
     { "path": "./packages/oa/shell" },
     { "path": "./packages/oa/notices" },

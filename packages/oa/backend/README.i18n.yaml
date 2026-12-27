@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/oa/backend/README.md
+/:
+  en: f9915788d63bee20
+  zh: 1586db9a9748d53d
+/openatelier-backend:
+  en: fe940c630cad41b6
+  zh: eec74ee9f6d0e8af
+/openatelier-backend/summary:
+  en: 14e6938793e1a3a4
+  zh: 9c173c94343c9f6e
+/openatelier-backend/table-of-contents:
+  en: 122f0d41696980b1
+  zh: 7f47415caa2bfd4d
+/openatelier-backend/use-this-package:
+  en: b65e9a84990dd227
+  zh: a184d0b98aa8635f
+/openatelier-backend/understand-the-implementation:
+  en: b36d0c71e6f48fa6
+  zh: 39fecc908183d043
+/openatelier-backend/model-experience:
+  en: 5be010431b0bc281
+  zh: fd9ff5df4fa213b9
+/openatelier-backend/model-experience/kv-cache-effect:
+  en: 45904fd068993021
+  zh: 19b00b53b97ee0be
+/openatelier-backend/known-limitations-and-deferred-work:
+  en: ed3100260947de3f
+  zh: 59acde704346b6ff
+/openatelier-backend/known-limitations-and-deferred-work/dev-note:
+  en: d623925a2c4bdbe7
+  zh: 5e907641ce4753be

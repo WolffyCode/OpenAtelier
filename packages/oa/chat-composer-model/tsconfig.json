@@ -8,6 +8,8 @@
     "src"
   ],
   "references": [
+    { "path": "../backend-contract" },
+    { "path": "../backend-client" },
     {
       "path": "../../client/store"
     },

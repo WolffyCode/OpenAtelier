@@ -12,6 +12,8 @@
     "src/session-ids.ts"
   ],
   "references": [
+    { "path": "../backend-contract" },
+    { "path": "../backend-client" },
     { "path": "../../client/shortcuts/tsconfig.client.json" },
     { "path": "../../context/session-reference" },
     { "path": "../../util/workspace-path" },

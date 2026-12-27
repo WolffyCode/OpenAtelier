@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Servicio en segundo plano",
+    "description": "Inicia el servicio de agentes y transmite sin cambios todo lo relativo a las conversaciones."
+  }
+}

@@ -68,6 +68,8 @@
     "@deepseek-ai/dsh-client-ui-workspace": "workspace:*",
     "@deepseek-ai/dsh-util-workspace-path": "workspace:*",
     "@openatelier/agent-contracts": "workspace:~",
+    "@openatelier/backend-client": "workspace:~",
+    "@openatelier/backend-contract": "workspace:~",
     "@openatelier/canvas": "workspace:~",
     "@openatelier/chat-composer-model": "workspace:~",
     "@openatelier/chat-content-embedded": "workspace:~",

@@ -100,6 +100,8 @@
     "@deepseek-ai/dsh-util-values": "workspace:*",
     "@openatelier/agent-contracts": "workspace:~",
     "@openatelier/agent-directory": "workspace:~",
+    "@openatelier/backend-client": "workspace:~",
+    "@openatelier/backend-contract": "workspace:~",
     "@openatelier/chat-content-embedded": "workspace:~",
     "@openatelier/hosts": "workspace:~",
     "@openatelier/settings": "workspace:~",

@@ -20,6 +20,10 @@ The OpenAtelier desktop build uses private packages for application identity, br
 
 | Package | Role |
 |---|---|
+| [`backend`](backend/README.md) | Runs the paseo service and passes calls on to it. |
+| [`backend-client`](backend-client/README.md) | Gives plugins of the interface the backend service. |
+| [`backend-contract`](backend-contract/README.md) | Declares the types of the backend service. |
+| [`oa-cli`](oa-cli/README.md) | The `oa` command. |
 | [`agent-contracts`](agent-contracts/README.md) | Declares public agent services and Host registration types. |
 | [`agent-directory`](agent-directory/README.md) | Routes Session operations through registered providers. |
 | [`agent-directory-paseo`](agent-directory-paseo/README.md) | Adapts Paseo agents to the directory. |

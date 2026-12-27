@@ -21,6 +21,10 @@ OpenAtelier 桌面端使用私有包管理应用身份、界面品牌和 agent �
 
 | 包 | 职责 |
 |---|---|
+| [`backend`](backend/README.zh.md) | 运行 paseo 服务，把调用转交给它。 |
+| [`backend-client`](backend-client/README.zh.md) | 把后端服务交给界面插件。 |
+| [`backend-contract`](backend-contract/README.zh.md) | 声明后端服务的类型。 |
+| [`oa-cli`](oa-cli/README.zh.md) | `oa` 命令。 |
 | [`agent-contracts`](agent-contracts/README.zh.md) | 声明公共 agent 服务和 Host 登记类型。 |
 | [`agent-directory`](agent-directory/README.zh.md) | 按已登记的提供方分派会话操作。 |
 | [`agent-directory-paseo`](agent-directory-paseo/README.zh.md) | 将 Paseo agent 接入目录。 |

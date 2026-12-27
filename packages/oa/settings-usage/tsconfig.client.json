@@ -9,6 +9,8 @@
     "src/client"
   ],
   "references": [
+    { "path": "../backend-contract" },
+    { "path": "../backend-client" },
     {
       "path": "./tsconfig.host.json"
     },

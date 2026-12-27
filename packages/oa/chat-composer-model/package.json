@@ -35,6 +35,8 @@
     "@deepseek-ai/dsh-session-stats": "workspace:*",
     "@deepseek-ai/dsh-token-meter": "workspace:*",
     "@openatelier/agent-contracts": "workspace:~",
+    "@openatelier/backend-client": "workspace:~",
+    "@openatelier/backend-contract": "workspace:~",
     "@openatelier/chat-agent-sessions": "workspace:~",
     "@openatelier/hosts": "workspace:~",
     "@openatelier/settings": "workspace:~"
