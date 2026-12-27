@@ -342,6 +342,14 @@ export class Conversation {
     this.leave()
   }
 
+  /** What a turn answers with, once it does; nothing when it is stopped while it waits for the user, which ends it. */
+  async untilLeft(id, answering) {
+    const left = new Promise((resolve) => { this.leave = () => { resolve(undefined) } })
+    const ended = await Promise.race([Promise.resolve(answering).then(answer => ({ answer })), left])
+    if (ended === undefined) this.put(`${id}-end`, { kind: 'turn-end', reason: 'cancelled' })
+    return ended
+  }
+
   answer(requestId, answer) {
     this.pending = this.pending.filter(request => request.requestId !== requestId)
     this.emit({ kind: 'pending', requests: this.pending })
@@ -691,9 +699,8 @@ export class Conversation {
     this.emit({ kind: 'state', state: { turn: this.running(), ...this.waitsNow() } })
     const script = text === '/compact' ? 'compact' : Object.keys(this.scripts).find(candidate => text.startsWith(candidate)) ?? 'edit'
     const id = `t${String(this.turn)}`
-    const stopped = new Promise((resolve) => { this.leave = () => { resolve(true) } })
-    if (await Promise.race([this.scripts[script](id, attachments, text), stopped]) === true) this.put(`${id}-end`, { kind: 'turn-end', reason: 'cancelled' })
-    else if (script === 'write' || script === 'compact') this.put(`${id}-end`, { kind: 'turn-end', reason: 'end_turn' })
+    const ended = await this.untilLeft(id, this.scripts[script](id, attachments, text))
+    if (ended !== undefined && (script === 'write' || script === 'compact')) this.put(`${id}-end`, { kind: 'turn-end', reason: 'end_turn' })
     this.finish()
   }
 

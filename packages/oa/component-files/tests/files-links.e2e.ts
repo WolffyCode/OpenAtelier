@@ -92,8 +92,10 @@ it('gives what is dragged to a card of files and a conversation, and adds to a c
   await chat.getByText('把 notes.txt 添加到对话').waitFor()
   await shoot(page, '47-拖到对话')
   await page.mouse.up()
-  const chips = input.locator('[data-composer-chip]')
+  // It is referred to where it is; no copy goes along, unlike a file from the system.
+  const chips = input.locator('[data-composer-chip="reference"]')
   await expect.poll(() => chips.allTextContents(), { timeout: ANSWER_TIMEOUT }).toEqual([expect.stringContaining('notes.txt')])
+  expect(await chat.getByRole('button', { name: /^移除文件/u }).count()).toBe(0)
   await row('src').click({ button: 'right' })
   await page.getByRole('menuitem', { name: '添加到对话', exact: true }).waitFor()
   await shoot(page, '48-添加到对话')

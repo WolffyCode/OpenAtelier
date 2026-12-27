@@ -130,7 +130,7 @@ class CanvasConversation extends Conversation {
     this.setStatus('running')
     this.emit({ kind: 'state', state: { turn: this.running(), ...this.waitsNow() } })
     const id = `t${String(this.turn)}`
-    const answer = await this.answerTo(id, text, attachments)
+    const answer = (await this.untilLeft(id, this.answerTo(id, text, attachments)))?.answer
     if (answer) {
       await this.write(`${id}-after`, 'agent_message_chunk', answer)
       if (this.title === '') this.title = answer.split('\n')[0]

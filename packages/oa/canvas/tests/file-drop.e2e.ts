@@ -5,7 +5,7 @@
  */
 import type { JSHandle, Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { addSecondCard, cards, givePaths, newChat, openCanvas, referredFiles } from './support/composition-window.ts'
+import { addSecondCard, attachedFile, cards, givePaths, newChat, openCanvas } from './support/composition-window.ts'
 
 async function noteTransfer(page: Page): Promise<JSHandle<DataTransfer>> {
   return page.evaluateHandle(() => {
@@ -48,9 +48,8 @@ it('lights only the conversation card under a file drag, and a drop on its head 
 
   await dragOver(first.locator('[data-oa-card-head]'), transfer)
   await first.locator('[data-oa-card-head]').dispatchEvent('drop', { dataTransfer: transfer })
-  await first.locator(referredFiles).waitFor()
-  expect(await first.locator(referredFiles).textContent()).toContain('限流方案.md')
-  expect(await second.locator(referredFiles).count()).toBe(0)
+  await attachedFile(first, '限流方案.md').waitFor()
+  expect(await attachedFile(second, '限流方案.md').count()).toBe(0)
   await expect.poll(() => page.locator('[data-file-drop-target]').count()).toBe(0)
   await transfer.dispose()
 })
@@ -71,9 +70,8 @@ it('asks which conversation files let go on the empty canvas go into, then puts 
   expect(await rows.nth(2).textContent()).toBe('New conversation')
   // The second card is focused, so it is the one being looked at: listed first; pick the other.
   await rows.nth(1).click()
-  await first.locator(referredFiles).waitFor()
-  expect(await first.locator(referredFiles).textContent()).toContain('限流方案.md')
-  expect(await second.locator(referredFiles).count()).toBe(0)
+  await attachedFile(first, '限流方案.md').waitFor()
+  expect(await attachedFile(second, '限流方案.md').count()).toBe(0)
   expect(await page.locator(cards).count()).toBe(2)
   await transfer.dispose()
 })
