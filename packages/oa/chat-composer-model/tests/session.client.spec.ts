@@ -192,7 +192,7 @@ it('goes to another CLI whose new conversations start in a mode that asks for no
 const cautious = { id: 'ask', label: 'Ask', level: 'ask-always', isSelected: false, dangerous: false, requiresConfirmation: false } as const
 const full = { ...local.modes[0]!, level: 'never-ask' } as const
 
-it.each(['draft', 'idle'] as const)('uses the target choice in a draft and keeps the current mode in a live %s conversation', async (phase) => {
+it.each(['draft', 'idle'] as const)('uses the target connection’s remembered mode in a %s conversation', async (phase) => {
   const { view, facts, configure, recall, update } = setup()
   facts.phase = phase
   facts.clis = [{ ...local, modes: [cautious, full], defaultModeId: 'full' }]
@@ -204,7 +204,7 @@ it.each(['draft', 'idle'] as const)('uses the target choice in a draft and keeps
   view.toggle('supplier')
   view.pick('supplier', 'two')
   view.pick('model', 'a')
-  expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ supplierId: 'two', modeId: phase === 'draft' ? 'full' : 'ask' }))
+  expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ supplierId: 'two', modeId: 'full' }))
 })
 
 it('uses the target default even when the source has a different permission level', async () => {

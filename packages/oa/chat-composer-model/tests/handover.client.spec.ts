@@ -76,7 +76,7 @@ it('hands over to a connection that keeps its conversations elsewhere, and chang
   expect(plan).not.toHaveBeenCalled()
   view.pick('model', 'm2')
   await Promise.resolve()
-  expect(configure).toHaveBeenCalledExactlyOnceWith({ ...current, supplierId: 'relay', modelId: 'm2' })
+  expect(configure).toHaveBeenCalledExactlyOnceWith({ ...current, supplierId: 'relay', modelId: 'm2', modeId: 'ask' })
   view.toggle('supplier')
   view.pick('supplier', 'away')
   expect(view.getSnapshot().handover).toMatchObject({ phase: 'chosen', name: 'away' })
