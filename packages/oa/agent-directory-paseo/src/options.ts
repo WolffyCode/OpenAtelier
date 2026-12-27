@@ -266,13 +266,19 @@ export class PaseoOptions {
   }
 
   /** Resolve private settings inside the same lease as creation or live configuration. */
-  async profile(guard: Guard<Client>, ref: ProfileRef, cwd: string, supplierId: SupplierId, snapshot: ProviderSnapshot | undefined) {
+  async profile(
+    guard: Guard<Client>, ref: ProfileRef, cwd: string, expected: SupplierId | AgentSnapshot, snapshot: ProviderSnapshot | undefined,
+  ) {
     if (!snapshot?.enabled || snapshot.status !== 'ready') throw new ProviderFailure('offline', 'Profile agent is not ready')
     const { config } = (await guard.run(client => client.getDaemonConfig())).take()
     const entry = selectedProfile(config.agentProfiles ?? [], ref)
     const suppliers = supplierEntries(this.agent, snapshot, await supplierFindings(this.agent, cwd))
     const target = profileTarget(entry, suppliers, modeEntries(this.agent, snapshot.modes ?? []))
-    if (target.id !== supplierId) throw new ProviderFailure('conflict', 'Profile account changed')
+    if (typeof expected === 'string') {
+      if (target.id !== expected) throw new ProviderFailure('conflict', 'Profile account changed')
+    } else if (!sharesSessions(this.agent, expected, target.id)) {
+      throw new ProviderFailure('unsupported', 'The other connection does not see the history of this Session')
+    }
     const options: Record<string, string | boolean> = {}
     const values = Object.entries(entry.options ?? entry.featureValues ?? {})
     if (values.length) {
@@ -283,7 +289,7 @@ export class PaseoOptions {
         options[configId] = value
       }
     }
-    return { entry, options }
+    return { entry, options, target }
   }
 
   /** Apply the allowed live fields together, guarded by the actual daemon provider. */
@@ -295,9 +301,13 @@ export class PaseoOptions {
       if (!found) throw new ProviderFailure('not-found', 'The Session is gone')
       const { agent } = found
       const snapshot = await loadedProvider(guard, this.agent, agent.cwd)
-      const { entry, options } = await this.profile(guard, ref, agent.cwd, supplierIdOf(agent), snapshot)
-      await supply(guard, this.runtime, this.agent, connectionOf(this.agent, agent), agent)
-      await this.launches.prepare(guard, agent)
+      const { entry, options, target } = await this.profile(guard, ref, agent.cwd, agent, snapshot)
+      if (target.id !== supplierIdOf(agent)) {
+        await this.reconnect(guard, agent, target.id)
+      } else {
+        await supply(guard, this.runtime, this.agent, connectionOf(this.agent, agent), agent)
+        await this.launches.prepare(guard, agent)
+      }
       const { model, modeId, thinkingOptionId } = entry
       try {
         if (modeId && modeId !== agent.currentModeId) {
