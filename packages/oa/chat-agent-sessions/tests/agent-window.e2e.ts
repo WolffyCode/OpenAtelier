@@ -852,19 +852,29 @@ it('keeps an expanded workspace diff through task updates, turn ends, changed to
 
 it('renders only the visible workspace rows and measures an expanded file among a thousand', async () => {
   const { list, rows, file } = await openWorkspaceFiles(1000)
+  const bottom = async () => {
+    await list.evaluate((node) => { node.scrollTop = node.scrollHeight })
+    await file(999).waitFor()
+    await expect.poll(() => shownWhole(list.locator('[data-index="999"]'))).toBe(true)
+  }
   expect(await rows.count()).toBeLessThan(20)
+  await bottom()
+  await list.evaluate((node) => {
+    node.style.setProperty('--oa-shell-font-delta', '3px')
+    node.scrollTop = 0
+  })
+  await file(1).click()
   await file(0).click()
-  await list.getByText(/Revision 1/u).waitFor()
+  await list.getByText(/Revision 1/u).first().waitFor()
   await expect.poll(() => rows.first().evaluate((row) => {
     const next = row.parentElement?.nextElementSibling
     return next !== null && next !== undefined && next.getBoundingClientRect().top >= row.getBoundingClientRect().bottom
   })).toBe(true)
-  await list.evaluate((node) => { node.scrollTop = node.scrollHeight })
-  await file(999).waitFor()
+  await bottom()
   expect(await rows.count()).toBeLessThan(20)
   expect(await file(0).count()).toBe(0)
   await list.evaluate((node) => { node.scrollTop = 0 })
-  await list.getByText(/Revision 1/u).waitFor()
+  await list.getByText(/Revision 1/u).first().waitFor()
   expect(await file(0).getAttribute('aria-expanded')).toBe('true')
 })
 

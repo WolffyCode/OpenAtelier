@@ -111,8 +111,8 @@ function comparisonOf(file: WorkspaceFile): ChangesDiff {
 
 type FileActions = Pick<PillDockInjected, 'sessionId' | 'openResource' | 'fileWords'>
 
-/** Before the first measurement, use the height of a collapsed single-file card. */
-const FILE_ROW_PX = 61
+/** Bootstrap only until a collapsed row has been laid out with the current shell font. */
+const INITIAL_FILE_HEIGHT = 66
 const FILE_GAP_PX = 6
 const FILE_OVERSCAN = 3
 
@@ -136,13 +136,34 @@ function WorkspaceFiles({ files, ...actions }: FileActions & { files: readonly W
     })
   }, [])
   const getItemKey = useCallback((index: number) => files[index]?.path ?? index, [files])
+  const collapsed = useRef(INITIAL_FILE_HEIGHT)
   const list = useVirtualizer({
     count: files.length, getItemKey, getScrollElement: () => scroller.current,
-    estimateSize: () => FILE_ROW_PX, gap: FILE_GAP_PX, overscan: FILE_OVERSCAN,
+    estimateSize: () => collapsed.current, gap: FILE_GAP_PX, overscan: FILE_OVERSCAN,
   })
+  // Use a rendered row so changes to --oa-shell-font-delta, padding and borders are all included.
+  const visible = list.getVirtualItems()
+  const sample = visible.find(item => !expanded.has(String(item.key)))?.index
+  useLayoutEffect(() => {
+    const root = scroller.current
+    if (sample === undefined || !root) return
+    const row = root.querySelector<HTMLElement>('[data-index="' + String(sample) + '"]')
+    if (!row) return
+    const measure = () => {
+      const height = row.offsetHeight
+      if (!height || height === collapsed.current) return
+      collapsed.current = height
+      list.measure()
+      for (const item of root.querySelectorAll<HTMLElement>('[data-index]')) list.measureElement(item)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(row)
+    return () => { observer.disconnect() }
+  }, [list, sample])
   return <div ref={scroller} className={css.files} data-workspace-files="">
     <div className={css.fileList} style={{ height: list.getTotalSize() }}>
-      {list.getVirtualItems().map((row) => {
+      {visible.map((row) => {
         const file = files[row.index]
         if (!file) return null
         return <div key={row.key} data-index={row.index} ref={list.measureElement} className={css.fileRow}
