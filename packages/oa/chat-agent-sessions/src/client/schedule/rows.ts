@@ -10,8 +10,9 @@ interface RowContext {
   now: number
   locale: string
   labels: Copy
-  agents: ReadonlyMap<string, Pick<AgentSnapshotPayload, 'title' | 'provider'>>
-  agentsLoaded: boolean
+  agents: ReadonlyMap<string, Pick<AgentSnapshotPayload, 'title' | 'provider' | 'archivedAt'>>
+  phase: 'loading' | 'stale' | 'ready'
+  logs?: ReadonlyMap<string, Pick<Logs, 'runs' | 'error'>>
   projects: ReadonlyMap<string, string>
 }
 
@@ -73,25 +74,38 @@ function cadenceText(cadence: Schedule['cadence'], { labels, locale }: Display):
   return expression
 }
 
-function targetOf(target: Schedule['target'], context: RowContext) {
-  const { labels, agents, projects, agentsLoaded } = context
+function targetOf(schedule: Schedule, context: RowContext, logs?: Pick<Logs, 'runs' | 'error'>) {
+  const { labels, agents, projects, phase } = context
+  const { target, status, maxRuns } = schedule
   if (target.type === 'new-agent') {
     const { cwd, provider } = target.config
     const label = projects.get(cwd) ?? cwd.replace(/^\/(?:Users|home)\/[^/]+/, '~')
-    return { label, provider, gone: false }
+    return { label, provider, reason: null }
   }
   const agent = agents.get(target.agentId)
-  if (agent) {
-    return { label: agent.title?.trim() || labels['schedule.untitledAgent'], provider: agent.provider, gone: false }
+  const title = agent?.title?.trim() || labels['schedule.untitledAgent']
+  const label = agent ? title : labels['schedule.unavailable']
+  const provider = agent?.provider ?? null
+  if (phase === 'ready') {
+    if (!agent) return { label, provider, reason: labels['schedule.missing'] }
+    if (agent.archivedAt) {
+      return { label, provider, reason: labels['schedule.archived'].replace('{title}', () => title) }
+    }
   }
-  const label = agentsLoaded ? labels['schedule.targetGone'] : labels['schedule.unavailable']
-  return { label, provider: null, gone: agentsLoaded }
+  // Archiving completes the heartbeat permanently, even when the conversation is later restored.
+  if (status === 'completed') {
+    const ended = logs && !logs.error ? logs.runs.filter(run => run.status !== 'running').length : undefined
+    if (maxRuns === null || (ended !== undefined && ended < maxRuns)) {
+      return { label, provider, reason: labels['schedule.stopped'] }
+    }
+  }
+  return { label, provider, reason: null }
 }
 
-function stateOf(schedule: Schedule, now: number, gone: boolean) {
+function stateOf(schedule: Schedule, now: number, reason: string | null) {
   const expiry = timestamp(schedule.expiresAt)
   if (expiry !== null && expiry <= now) return 'expired'
-  if (gone) return 'targetGone'
+  if (reason) return 'targetGone'
   if (schedule.status === 'completed') return 'finished'
   return schedule.status
 }
@@ -108,9 +122,9 @@ function runActions(status: Schedule['status']) {
  * @param logs - Run history for this entry, ordered by start time. A timestamp alone cannot establish success.
  * @returns List actions, target and local dates. A log failure is independent of the last run's error.
  */
-export function scheduleRow(schedule: Schedule, context: RowContext, logs?: Pick<Logs, 'runs' | 'error'>) {
-  const target = targetOf(schedule.target, context)
-  const state = stateOf(schedule, context.now, target.gone)
+export function scheduleRow(schedule: Schedule, context: RowContext, logs = context.logs?.get(schedule.id)) {
+  const { reason, ...target } = targetOf(schedule, context, logs)
+  const state = stateOf(schedule, context.now, reason)
   const runnable = state === 'active' || state === 'paused'
   const controls = runnable && schedule.target.type === 'new-agent' ? runActions(schedule.status) : []
   const clock = new Intl.DateTimeFormat(context.locale, { dateStyle: 'medium', timeStyle: 'short' })
@@ -121,7 +135,7 @@ export function scheduleRow(schedule: Schedule, context: RowContext, logs?: Pick
     id: schedule.id,
     kind: schedule.target.type === 'agent' ? 'heartbeat' : 'schedule',
     title: titleOf(schedule, context.labels),
-    target, state, bucket: runnable ? 'runnable' : 'ended',
+    target, state, reason: state === 'targetGone' ? reason : null, bucket: runnable ? 'runnable' : 'ended',
     actions: ['edit', ...controls, 'delete'] as const,
     cadence: cadenceText(schedule.cadence, context),
     createdAt: local(timestamp(schedule.createdAt)),
@@ -135,25 +149,25 @@ export function scheduleRow(schedule: Schedule, context: RowContext, logs?: Pick
 /**
  * @param schedules - Schedules of the current host only.
  * @param agentId - Existing conversation on that host.
- * @param display - Localized schedule labels and language for the device clock.
- * @returns Heartbeats in next-run order, with their conversation-only actions and the earliest known run.
+ * @param context - Conversation directory and the local clock for the current host.
+ * @returns Active and paused rows for the pill, and permanently stopped heartbeats separately.
  */
-export function agentHeartbeats(schedules: readonly Schedule[], agentId: string, display: Display) {
-  const items = schedules.filter(({ target, status }) =>
-    target.type === 'agent' && target.agentId === agentId && status !== 'completed')
+export function agentHeartbeats(schedules: readonly Schedule[], agentId: string, context: RowContext) {
+  const items = schedules.filter(({ target }) => target.type === 'agent' && target.agentId === agentId)
   items.sort((left, right) => {
     const a = activeRunTime(left) ?? Infinity
     const b = activeRunTime(right) ?? Infinity
     if (a !== b) return a - b
     return left.createdAt.localeCompare(right.createdAt)
   })
-  const clock = new Intl.DateTimeFormat(display.locale, { dateStyle: 'medium', timeStyle: 'short' })
-  const rows = items.map((item) => {
-    const next = activeRunTime(item)
-    return {
-      id: item.id, title: titleOf(item, display.labels), cadence: cadenceText(item.cadence, display),
-      actions: runActions(item.status), nextRunAt: next === null ? null : clock.format(next),
-    }
-  })
-  return { rows, paused: items.length > 0 && items.every(item => item.status === 'paused'), nextRunAt: rows[0]?.nextRunAt ?? null }
+  const rows = []
+  const stopped = []
+  for (const item of items) {
+    const row = scheduleRow(item, context)
+    if (row.state === 'targetGone') stopped.push(row)
+    if (row.bucket !== 'runnable') continue
+    rows.push({ ...row, actions: runActions(item.status) })
+  }
+  const paused = rows.length > 0 && rows.every(row => row.state === 'paused')
+  return { rows, stopped, paused, nextRunAt: rows[0]?.nextRunAt ?? null }
 }

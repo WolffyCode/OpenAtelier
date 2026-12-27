@@ -19,7 +19,7 @@ const schedule = {
 } as const satisfies Schedule
 const heartbeat = { ...schedule, id: 'heartbeat', target: { type: 'agent', agentId: 'chat' } } as const
 const directory = {
-  now, locale, labels, projects: new Map([[config.cwd, 'Project']]), agentsLoaded: true,
+  now, locale, labels, projects: new Map([[config.cwd, 'Project']]), phase: 'ready' as const,
   agents: new Map([['chat', { title: 'Chat', provider: 'mock' }]]),
 }
 const localNext = new Date(next).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
@@ -55,14 +55,43 @@ describe('schedules and heartbeats', () => {
 
   it('only reports missing targets after the directory loads, with expiry taking precedence', () => {
     const missing = { ...directory, agents: new Map() }
-    expect(scheduleRow(heartbeat, { ...missing, agentsLoaded: false })).toMatchObject({
+    expect(scheduleRow(heartbeat, { ...missing, phase: 'loading' })).toMatchObject({
       state: 'active', target: { label: labels['schedule.unavailable'] },
     })
     expect(scheduleRow({ ...heartbeat, status: 'completed' }, missing)).toMatchObject({
-      state: 'targetGone', bucket: 'ended', target: { label: labels['schedule.targetGone'] }, nextRunAt: null,
+      state: 'targetGone', bucket: 'ended', reason: '要发到的那段没了', nextRunAt: null,
     })
     expect(scheduleRow({ ...heartbeat, expiresAt: start }, missing).state).toBe('expired')
     expect(scheduleRow({ ...heartbeat, expiresAt: 'invalid' }, directory).state).toBe('active')
+  })
+
+  it('keeps an archived heartbeat stopped even after restoring the conversation', () => {
+    const archived = { ...directory, agents: new Map([['chat', { title: 'Chat', provider: 'mock', archivedAt: start }]]) }
+    const paused = { ...heartbeat, status: 'paused' as const }
+    expect(scheduleRow(paused, archived)).toMatchObject({
+      state: 'targetGone', reason: '要发到的「Chat」归档了', actions: ['edit', 'delete'],
+    })
+    expect(scheduleRow(paused, { ...archived, phase: 'stale' }).state).toBe('paused')
+    const stopped = { ...heartbeat, status: 'completed' as const }
+    const expired = { ...heartbeat, expiresAt: start }
+    expect(scheduleRow(expired, archived)).toMatchObject({ state: 'expired', reason: null })
+    const result = agentHeartbeats([stopped, expired], 'chat', directory)
+    expect(result.rows).toEqual([])
+    expect(result.stopped).toMatchObject([{
+      state: 'targetGone', reason: '那段对话归档过，心跳当时就停了', actions: ['edit', 'delete'],
+    }])
+  })
+
+  it('counts both successes and failures toward the limit, not a running invocation', () => {
+    const limited = { ...heartbeat, status: 'completed' as const, maxRuns: 2 }
+    const run = {
+      id: 'one', status: 'failed', scheduledFor: start, startedAt: start, endedAt: start,
+      output: null, error: 'busy', agentId: 'chat',
+    } as const
+    const logs = { error: null, runs: [run, { ...run, id: 'two', status: 'running' as const, endedAt: null }] }
+    expect(scheduleRow(limited, directory, logs).state).toBe('targetGone')
+    expect(scheduleRow(limited, directory, { error: null, runs: [run, { ...run, id: 'two', status: 'succeeded' }] }).state)
+      .toBe('finished')
   })
 
   it('keeps heartbeat controls on the matching conversation and sorts known active times first', () => {
