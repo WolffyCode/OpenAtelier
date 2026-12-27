@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { Recall, resolveCli, targetMode, type Cli } from '../src/catalog.ts'
 import { ComposerSession, type Facts, type Source } from '../src/session.ts'
 import { Surface } from '../src/surface.ts'
@@ -27,6 +27,8 @@ const other = resolveCli({
   id: 'other', label: 'Other', availability: 'ready', models, modes: [], capabilities: [],
 })
 const offline: Cli = { ...other, id: 'offline', availability: 'unavailable' }
+
+beforeEach(() => { localStorage.clear() })
 
 function setup() {
   const facts: Facts = {
@@ -190,7 +192,7 @@ it('goes to another CLI whose new conversations start in a mode that asks for no
 const cautious = { id: 'ask', label: 'Ask', level: 'ask-always', isSelected: false, dangerous: false, requiresConfirmation: false } as const
 const full = { ...local.modes[0]!, level: 'never-ask' } as const
 
-it.each(['draft', 'idle'] as const)('keeps the current mode across suppliers in a %s conversation', async (phase) => {
+it.each(['draft', 'idle'] as const)('uses the target choice in a draft and keeps the current mode in a live %s conversation', async (phase) => {
   const { view, facts, configure, recall, update } = setup()
   facts.phase = phase
   facts.clis = [{ ...local, modes: [cautious, full], defaultModeId: 'full' }]
@@ -202,7 +204,7 @@ it.each(['draft', 'idle'] as const)('keeps the current mode across suppliers in 
   view.toggle('supplier')
   view.pick('supplier', 'two')
   view.pick('model', 'a')
-  expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ supplierId: 'two', modeId: 'ask' }))
+  expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ supplierId: 'two', modeId: phase === 'draft' ? 'full' : 'ask' }))
 })
 
 it('uses the target default even when the source has a different permission level', async () => {
@@ -384,4 +386,58 @@ it('leaves everything as it was chosen while the first message is on its way', a
   expect(view.getSnapshot().picker).toBeNull()
   expect(configure).not.toHaveBeenCalled()
   expect(setSwitch).not.toHaveBeenCalled()
+})
+
+it('recalls a draft mode after restart, isolates providers and falls back when a mode disappears', async () => {
+  const { view, facts, update } = setup()
+  const cli = { ...local, modes: [cautious, full], defaultModeId: 'ask' }
+  facts.clis = [cli]
+  facts.phase = 'draft'
+  facts.current = { ...initial, modeId: 'ask' }
+  update()
+  view.selectMode('full', true)
+  await Promise.resolve()
+  const next = new Recall()
+  expect(next.restore('host', cli)?.modeId).toBe('full')
+  expect(next.restore('host', cli, 'two')?.modeId).toBe('ask')
+  expect(next.restore('host', { ...cli, id: 'other' })?.modeId).toBe('ask')
+  expect(next.restore('host', { ...cli, modes: [cautious] })?.modeId).toBe('ask')
+  facts.phase = 'idle'
+  update()
+  view.selectMode('ask')
+  await Promise.resolve()
+  expect(new Recall().restore('host', { ...cli, defaultModeId: 'full' })?.modeId).toBe('ask')
+})
+
+it('starts on the configured connection even after another was selected and only restores offered switches', () => {
+  const recall = new Recall()
+  const cli = { ...local, modes: [cautious, full], defaultModeId: 'ask', defaultSupplierId: 'one' }
+  const option = { id: 'plan / fast', type: 'boolean', name: 'Plan', description: '', currentValue: false } as const
+  recall.remember('host', { ...initial, modeId: 'full', modelId: 'b' }, { configId: option.id, value: true })
+  recall.remember('host', { ...initial, supplierId: 'two', modeId: 'ask' })
+  expect(recall.restore('host', cli)).toMatchObject({ supplierId: 'one', modeId: 'full', modelId: 'a' })
+  expect(new Recall().switches('host', 'local', 'one', [option])).toEqual([{ configId: option.id, value: true }])
+  expect(recall.switches('host', 'local', 'two', [option])).toEqual([])
+  expect(recall.switches('host', 'local', 'one', [])).toEqual([])
+})
+
+it('takes the profile mode and controls, clearing a remembered mode for a profile without one', async () => {
+  const { session, facts, update } = setup()
+  const cli = { ...local, modes: [cautious, full], defaultModeId: 'ask' }
+  facts.phase = 'draft'
+  facts.clis = [cli]
+  facts.current = { ...initial, modeId: 'ask' }
+  update()
+  const profile = { id: 'example', revision: '1' }
+  const config = [{ configId: 'fast', value: true }]
+  session.commit({ ...initial, modeId: 'full', profile, config }, true)
+  await Promise.resolve()
+  const saved = new Recall()
+  expect(saved.restore('host', cli)?.modeId).toBe('full')
+  expect(saved.switches('host', 'local', 'one', [
+    { id: 'fast', name: 'Fast', description: '', type: 'boolean', currentValue: false },
+  ])).toEqual(config)
+  session.commit({ ...initial, modeId: 'full', profile }, true, true)
+  await Promise.resolve()
+  expect(new Recall().restore('host', cli)?.modeId).toBe('ask')
 })

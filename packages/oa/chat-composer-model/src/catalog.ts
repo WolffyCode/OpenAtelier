@@ -68,18 +68,14 @@ export function withModel(route: Choice, model?: ModelChoice): Choice {
 const storageKey = 'oa.composer.permissions'
 type Settings = { modeId?: string; switches: ConfigChange[] }
 
-function validId(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0 && value.length <= 160 && !/[\\/\s]/u.test(value)
-}
-
 function settingsOf(value: unknown): Settings | undefined {
   if (!value || typeof value !== 'object' || !('switches' in value) || !Array.isArray(value.switches)) return undefined
   const modeId = 'modeId' in value ? value.modeId : undefined
-  if (modeId !== undefined && !validId(modeId)) return undefined
+  if (modeId !== undefined && typeof modeId !== 'string') return undefined
   const switches: ConfigChange[] = []
   for (const item of value.switches as unknown[]) {
-    if (!item || typeof item !== 'object' || !('configId' in item) || !validId(item.configId) || !('value' in item)
-      || !(typeof item.value === 'boolean' || validId(item.value))) return undefined
+    if (!item || typeof item !== 'object' || !('configId' in item) || typeof item.configId !== 'string' || !('value' in item)
+      || typeof item.value !== 'boolean' && typeof item.value !== 'string') return undefined
     switches.push({ configId: item.configId, value: item.value })
   }
   return { ...modeId && { modeId }, switches }
@@ -102,12 +98,10 @@ export class Recall {
     const key = JSON.stringify([host, choice.cliId, choice.supplierId])
     this.choices.set(JSON.stringify([host, choice.cliId]), choice)
     this.choices.set(key, choice)
-    const switches = this.permissions.get(key)?.switches ?? []
-    const settings = settingsOf({
-      modeId: choice.modeId,
-      switches: change ? [...switches.filter(item => item.configId !== change.configId), change] : switches,
-    })
-    if (!settings || ![host, choice.cliId, choice.supplierId].every(validId)) return
+    const saved = this.permissions.get(key)?.switches ?? []
+    const updates = change ? [change] : choice.config ?? []
+    const switches = [...saved.filter(item => !updates.some(update => update.configId === item.configId)), ...updates]
+    const settings = { ...choice.modeId && { modeId: choice.modeId }, switches }
     this.permissions.set(key, settings)
     if (typeof localStorage !== 'undefined') storeMap(storageKey, this.permissions)
   }
@@ -137,7 +131,7 @@ export class Recall {
    * @param last - model and effort used there last, left out for the defaults.
    */
   private starting(host: string, cli: Cli, supplier: SupplierEntry, last?: Choice): Choice {
-    const modeId = targetMode(cli, this.permissions.get(JSON.stringify([host, cli.id, supplier.id]))?.modeId ?? last?.modeId)
+    const modeId = targetMode(cli, this.permissions.get(JSON.stringify([host, cli.id, supplier.id]))?.modeId)
     const model = supplier.models.find(entry => entry.id === last?.modelId)
       ?? supplier.models.find(entry => entry.id === supplier.defaultModelId) ?? supplier.models[0]
     return withModel({

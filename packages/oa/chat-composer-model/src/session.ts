@@ -168,14 +168,15 @@ export class ComposerSession {
     }
   }
 
-  private async save(choice: Choice, configure: (choice: Choice) => Promise<void>, kind: ComposerError['kind'] = 'model') {
+  private async save(choice: Choice, configure: (choice: Choice) => Promise<void>, kind: ComposerError['kind'], clearMode: boolean) {
     this.saving = true
     this.error = null
     this.publish()
     try {
       await configure(choice)
       if (this.disposed) return
-      this.recall.remember(this.source.read().places.hostId, choice)
+      const { modeId, ...route } = choice
+      this.recall.remember(this.source.read().places.hostId, clearMode || !modeId ? route : choice)
     } catch (error) {
       this.error = { kind, message: errorMessage(error) }
     } finally {
@@ -184,7 +185,7 @@ export class ComposerSession {
     }
   }
 
-  commit(selection: Choice, selectsMode = false) {
+  commit(selection: Choice, selectsMode = false, clearMode = false) {
     const { base, browse } = this.read()
     if (this.disposed || base.isSaving || !base.canConfigure) return
     const { staged, current } = base
@@ -204,7 +205,7 @@ export class ComposerSession {
     if (!browse.draft && resolvePath(browse.clis, current).cli?.capabilities.includes('configure') !== true) return
     const configure = this.source.configure?.bind(this.source)
     const kind = choice.modeId !== base.current?.modeId ? 'mode' : 'model'
-    if (configure) void this.save(choice, configure, kind)
+    if (configure) void this.save(choice, configure, kind, clearMode)
   }
 
   async setSwitch(id: string, value: SwitchChange) {
