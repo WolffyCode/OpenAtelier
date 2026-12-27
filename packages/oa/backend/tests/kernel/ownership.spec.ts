@@ -56,3 +56,17 @@ test('expected omissions do not hide other errors or consume the last log lines'
   const log = [message, ...Array<string>(20).fill(failed('codex-usage-source')), failed('worktree-include')]
   assert.deepEqual(failureMessages(log.join('\n')), ['Worker exited', 'Failed to start built-in plugin'])
 })
+
+test('an intended launch never claims an older lock, a different user or a different listener', (context) => {
+  const files = new ChannelFiles(desktop(context))
+  files.configure()
+  files.beginLaunch('fixture')
+  const lock = { ...lockOf(files), startedAt: new Date(Date.now() + 1).toISOString() }
+  for (const changed of [{ startedAt: new Date(0).toISOString() }, { uid: lock.uid + 1 }, { listen: 'foreign' }]) {
+    assert.throws(() => files.checkOwnership({ ...lock, ...changed }), IdentityConflict)
+  }
+  writeFileSync(join(files.home, 'paseo.pid'), JSON.stringify({ ...lock, listen: 'foreign' }))
+  assert.throws(() => { files.verifyAbandonedLock() }, IdentityConflict)
+  assert.equal(files.checkOwnership(lock).pid, lock.pid)
+  assert.throws(() => files.checkOwnership({ ...lock, pid: lock.pid + 1 }), IdentityConflict)
+})

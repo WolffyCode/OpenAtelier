@@ -110,6 +110,7 @@ export class Instance<C extends Connection> {
     signal.throwIfAborted()
     storage.configure()
     const supervisor = privateSupervisor(server.supervisor, server.version, deployment.root)
+    storage.beginLaunch(server.version)
     let result
     try {
       result = await control.startDaemonInstance({
