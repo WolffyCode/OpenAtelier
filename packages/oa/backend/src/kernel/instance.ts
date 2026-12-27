@@ -28,6 +28,13 @@ interface Deployment<C extends Connection> extends Installation {
 // ps reports whole seconds and the clock can change while a supervisor starts.
 const startToleranceMs = 5_000
 
+/** A different release may take over while this Host is disconnected. */
+export class VersionConflict extends /* plain-error: An unattended recovery must yield to a different release. */ Error {
+  constructor() {
+    super('Supervisor runs a different release')
+  }
+}
+
 /** The control API embeds raw logs in its error message. Only expose the code and filtered messages. */
 export class LaunchFailure extends /* plain-error: Lifecycle diagnostics distinguish daemon startup failures. */ Error {
   readonly messages: string[]
@@ -86,9 +93,10 @@ export class Instance<C extends Connection> {
   }
 
   /** @param signal Aborts startup, never an already running supervisor.
+   * @param mode Only application startup or an explicit restart may replace a different release.
    * @returns One connected client and its supervisor lock. Closing the client does not stop the supervisor.
    */
-  async open(signal: AbortSignal) {
+  async open(signal: AbortSignal, mode: 'startup' | 'recover' = 'startup') {
     const { storage, deployment } = this
     const { server, control, timeoutMs } = deployment
     signal.throwIfAborted()
@@ -104,6 +112,7 @@ export class Instance<C extends Connection> {
         const client = await this.connect(ready, signal)
         if (client) return { client, lock: ready }
       }
+      if (mode === 'recover') throw new VersionConflict()
       signal.throwIfAborted()
       await this.stop(running)
     }
@@ -131,10 +140,24 @@ export class Instance<C extends Connection> {
     const lock = result.instance
     const client = await this.connect(lock, signal)
     if (!client) {
+      if (mode === 'recover') throw new VersionConflict()
       await this.stop(lock)
       throw new IdentityConflict('Installed supervisor reported an unexpected release')
     }
     return { client, lock }
+  }
+
+  /** @param lock Fresh, live lock for the current transport.
+   * @param client Client that received the hello.
+   * @returns Whether both the owner record and the handshake match the installed release.
+   */
+  matchesRelease(lock: DaemonInstance, client: C): boolean {
+    const owner = this.storage.checkOwnership(lock)
+    const info = client.getLastServerInfoMessage()
+    if (!lock.serverId || info?.serverId !== lock.serverId || !info.version) {
+      throw new IdentityConflict('Unexpected server handshake')
+    }
+    return owner.version === this.version && info.version === this.version
   }
 
   private async connect(lock: DaemonInstance, signal: AbortSignal): Promise<C | null> {
@@ -150,10 +173,8 @@ export class Instance<C extends Connection> {
     try {
       await Promise.race([client.connect(), cancelled.promise])
       signal.throwIfAborted()
-      const info = client.getLastServerInfoMessage()
-      if (info?.serverId !== lock.serverId || !info.version) throw new IdentityConflict('Unexpected server handshake')
-      if (info.version === deployment.server.version) {
-        if (!owner.serverId) storage.save(lock, info.version)
+      if (this.matchesRelease(lock, client)) {
+        if (!owner.serverId) storage.save(lock, this.version)
         return client
       }
     } catch (error) {

@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isSameDaemonInstance, readDaemonInstance } from '@getpaseo/server/daemon-control'
 import { test, vi } from 'vitest'
+import { Instance } from '../../src/kernel/instance.ts'
 import { startTestKernel } from '../support/kernel.ts'
 import { desktop } from './fixture.ts'
 
@@ -54,6 +55,8 @@ test('worker loss reconnects the shared client; supervisor loss replaces it and 
     assert.deepEqual(await history(), before)
     const same = await readDaemonInstance(home)
     assert.ok(same && isSameDaemonInstance(same, supervisor))
+    const checks = vi.spyOn(Instance.prototype, 'running').mockRejectedValueOnce(new Error('temporary lock read failure'))
+    context.onTestFinished(() => { checks.mockRestore() })
     process.kill(supervisor.pid, 'SIGKILL')
     await vi.waitFor(() => { assert.ok(second.lost.aborted) }, { timeout })
     assert.equal(kernel.status.state, 'reconnecting')
