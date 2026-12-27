@@ -2256,6 +2256,10 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1228-oa-install-D2 | `apps/desktop/src/oa-command.ts` | 挪开后核对链接，辨认应用编号，回退不完整的配置追加，超时收掉登录终端的进程组 |
+| 1228-oa-install-D2 | `apps/desktop/tests/oa-command.spec.ts` | 验证链接调换、写入中止、其他应用占名和登录终端探测 |
+| 1228-oa-install-D1 | `apps/desktop/src/oa-command.ts` | 桌面主进程检查、安装、修复和移除本机 oa 链接，按登录终端的查找结果追加用户路径 |
+| 1228-oa-install-D1 | `apps/desktop/tests/oa-command.spec.ts` | 在临时用户目录验证链接归属、并发冲突、终端查找、权限与配置追加 |
 | 1228-backend-D3 | `tsconfig.base.json` | 加后端类型包的子路径 `@openatelier/backend-contract/types`，远程方法的签名从这里引类型 |
 | 1228-backend-D3 | `apps/desktop-host/package.json` | 装上后端服务的三个包：后台、界面、类型 |
 | 1228-backend-D2 | `tsconfig.base.json` | 加测试用假后端 `@openatelier/backend-client/testing` 的源码路径 |
