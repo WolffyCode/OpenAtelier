@@ -43,7 +43,7 @@ Passes calls and subscriptions on by the interface table, with the functions of 
 
 ### `providers/`
 
-Writes the providers of Claude and Codex into Paseo's configuration, and hides their keys.
+Saves complete Claude and Codex entries in the local Paseo configuration. Saving keeps masked values and reloads the configuration. Only listed model names, configuration directories and relay addresses without credentials, queries or fragments are visible in provider environments. Removing a provider also removes it from title generation.
 
 ### `hooks/`
 
