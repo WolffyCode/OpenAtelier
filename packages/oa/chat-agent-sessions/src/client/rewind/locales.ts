@@ -1,5 +1,11 @@
-/** Notices for a successful rewind that could not recover every image. */
+/** Notices after rewinding a conversation. */
 export const rewindWords = {
-  'zh-CN': { missingImages: '回退成功，但有图片没能取回。发送前请重新添加缺少的图片。' },
-  en: { missingImages: 'Rewind succeeded, but some images could not be restored. Add the missing images again before sending.' },
+  'zh-CN': {
+    missingImages: '有图片取不到，需要重新添加。',
+    uncertain: '不确定退了没有，先看看记录。',
+  },
+  en: {
+    missingImages: 'Some images could not be restored. Add them again before sending.',
+    uncertain: 'The rewind was not confirmed. Check the conversation history first.',
+  },
 }

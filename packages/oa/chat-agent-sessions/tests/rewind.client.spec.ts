@@ -34,7 +34,7 @@ function setup() {
   const draft = { text: '', attachments: [] as string[] }
   const composer = { read: vi.fn(() => draft), restore: vi.fn() }
   const action = new ConversationRewind('agent', { rewind })
-  const input = { ...target, acquireImage, composer, liveRewind: true }
+  const input = { ...target, acquireImage, composer }
   return { action, input, rewind, acquireImage, draft, composer }
 }
 
@@ -52,7 +52,7 @@ it.each(['conversation', 'both'] as const)('acquires images before %s and restor
 
 it('does not read images, touch the draft or request a new timeline for files only', async () => {
   const { action, input, rewind, acquireImage, composer } = setup()
-  const result = await action.run('files', { ...input, liveRewind: false })
+  const result = await action.run('files', input)
   expect(rewind).toHaveBeenCalledExactlyOnceWith('agent', 'question', 'files')
   expect(result).toMatchObject({ kind: 'done', timeline: 'unchanged', restored: false })
   expect(acquireImage).not.toHaveBeenCalled()
@@ -61,22 +61,25 @@ it('does not read images, touch the draft or request a new timeline for files on
 })
 
 it.each([{ text: 'new', attachments: [] }, { text: ' ', attachments: [] }, { text: '', attachments: ['new.png'] }])(
-  'leaves a draft edited during rewind untouched: %o', async (edit) => {
+  'appends after edits made during rewind: %o', async (edit) => {
     const { action, input, draft, composer } = setup()
     const result = action.run('conversation', input)
     Object.assign(draft, edit)
-    expect(await result).toMatchObject({ kind: 'done', restored: false })
-    expect(composer.restore).not.toHaveBeenCalled()
+    expect(await result).toMatchObject({ kind: 'done', restored: true })
+    expect(composer.restore).toHaveBeenCalledExactlyOnceWith({
+      text: edit.text ? `${edit.text}\n\n${message.text}` : message.text,
+      attachments: [...edit.attachments, { kind: 'image', metadata: 'a' }, { kind: 'file', attachment: file }, { kind: 'agent_attachment', attachment: reference }],
+    })
   },
 )
 
-it('reports missing images by name, keeps the others in order and requests a tail fetch without live delivery', async () => {
+it('reports missing images by name, keeps the others in order', async () => {
   const { action, input, acquireImage, composer } = setup()
   const error = new Error('unavailable')
   acquireImage.mockRejectedValueOnce(error)
   const images = [image, { ...image, id: 'second' }]
-  const result = await action.run('both', { ...input, liveRewind: false, message: { ...message, text: '', images, attachments: [] } })
-  expect(result).toMatchObject({ kind: 'done', timeline: 'refetch', missing: [{ fileName: image.fileName, error }], notice: 'missingImages' })
+  const result = await action.run('both', { ...input, message: { ...message, text: '', images, attachments: [] } })
+  expect(result).toMatchObject({ kind: 'done', timeline: 'live', missing: [{ fileName: image.fileName, error }], notice: 'missingImages' })
   expect(composer.restore).toHaveBeenCalledWith({ text: '', attachments: [{ kind: 'image', metadata: 'second' }] })
   expect(rewindWords['zh-CN'].missingImages).toContain('图片')
   expect(rewindWords.en.missingImages).toContain('images')
@@ -93,4 +96,23 @@ it('rejects an unavailable mode, suppresses a second request and releases the lo
   expect(composer.restore).not.toHaveBeenCalled()
   expect(rewind).toHaveBeenCalledTimes(1)
   expect(await action.run('files', input)).toMatchObject({ kind: 'done' })
+})
+
+it('keeps typed text intact for image-only rewinds and accepts a local image reference', async () => {
+  const { action, input, composer, draft } = setup()
+  draft.text = 'typing'
+  const images = [{ fileName: 'photo.png', handle: 42 }]
+  await action.run('both', {
+    ...input, message: { messageId: 'q', text: '', images }, acquireImage: async item => item.handle,
+  })
+  expect(composer.restore).toHaveBeenCalledExactlyOnceWith({ text: 'typing', attachments: [{ kind: 'image', metadata: 42 }] })
+})
+
+it('reports an uncertain rewind without retrying or editing the draft', async () => {
+  const { action, input, composer, rewind } = setup()
+  const error = Object.assign(new Error('lost'), { outcome: 'unknown' })
+  rewind.mockRejectedValueOnce(error)
+  expect(await action.run('both', input)).toEqual({ kind: 'unknown', notice: 'uncertain', error })
+  expect(rewind).toHaveBeenCalledTimes(1)
+  expect(composer.restore).not.toHaveBeenCalled()
 })

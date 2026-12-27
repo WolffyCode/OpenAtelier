@@ -20,7 +20,6 @@ interface ForkRequest {
   readonly agent: Agent
   readonly reply: Reply
   readonly chat: Pick<HostBackend['chat'], 'forkContext'> | null
-  readonly features: { agentForkContext?: boolean; agentForkContextCursor?: boolean }
   readonly readOnly?: boolean
   /** The target provider's resolved selection, only when changing provider in the fork draft. */
   readonly destination?: Destination
@@ -44,12 +43,12 @@ function draftSetup(agent: Agent, destination?: Destination) {
 }
 
 /**
- * @param input - Source conversation, host capabilities and reply selected at click time.
+ * @param input - Source conversation and reply selected at click time.
  * @returns A draft only when the host supplied its history. Transport errors reject unchanged.
  */
 export async function prepareFork(input: ForkRequest) {
-  const { agent, chat, reply, features, draftId, hostId } = input
-  if (input.readOnly || !features.agentForkContext) return { kind: 'unavailable' } as const
+  const { agent, chat, reply, draftId, hostId } = input
+  if (input.readOnly) return { kind: 'unavailable' } as const
   if (!chat) return { kind: 'disconnected' } as const
   const setup = draftSetup(agent, input.destination)
   let history
@@ -57,7 +56,7 @@ export async function prepareFork(input: ForkRequest) {
     history = await chat.forkContext(agent.id)
   } else {
     const { cursor, messageId, next } = reply
-    if (features.agentForkContextCursor && cursor) {
+    if (cursor) {
       // An in-place update can move the end of a reply past the next prompt. Its anchor cannot recover that snapshot.
       if (next && (next.epoch !== cursor.epoch || cursor.seq >= next.anchorSeq)) return { kind: 'no-boundary' } as const
       history = await chat.forkContext(agent.id, {
