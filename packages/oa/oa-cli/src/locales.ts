@@ -1,6 +1,7 @@
 const zh = {
   intro: 'OpenAtelier 命令行工具',
   offline: 'OpenAtelier 没开',
+  timeout: '等待后台服务回答超时，请先检查执行结果，不要直接重发。',
   selector: 'oa 只连接 OpenAtelier，不接受 --host 或 --home。',
   unsupported: '不支持这条命令',
   managed: '这项操作由 OpenAtelier 管理',
@@ -13,6 +14,7 @@ const zh = {
 const en: typeof zh = {
   intro: 'OpenAtelier command line',
   offline: 'OpenAtelier is not running',
+  timeout: 'The backend did not answer in time. Check the result before resending.',
   selector: 'oa connects only to OpenAtelier. It does not accept --host or --home.',
   unsupported: 'This command is not supported',
   managed: 'OpenAtelier manages this operation',

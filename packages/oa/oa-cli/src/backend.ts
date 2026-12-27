@@ -6,6 +6,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { BackendAddress, OaCommand, OaCommandRoute } from '@openatelier/backend-contract'
 
 const connectTimeout = 15_000
+const replyTimeout = 30_000
+const restartTimeout = 180_000
 const retryInterval = 150
 
 function address(value: unknown): BackendAddress | undefined {
@@ -60,11 +62,17 @@ async function connect(root: string, signal: AbortSignal) {
 /** Send one JSON line on a fresh socket. Retry only before writing, since the backend may act immediately.
  * @param root Channel data directory.
  * @param request Command and caller identity.
- * @returns The one reply, offline at the connection deadline, or invalid if the exchange failed.
+ * @param restart Whether this command waits for the supervisor to restart.
+ * @returns One reply, or the connection, response deadline or protocol failure.
  */
-export async function askBackend(root: string, request: OaCommand): Promise<OaCommandRoute | 'offline' | 'invalid'> {
+export async function askBackend(
+  root: string, request: OaCommand, restart: boolean,
+): Promise<OaCommandRoute | 'offline' | 'timeout' | 'invalid'> {
   const socket = await connect(root, AbortSignal.timeout(connectTimeout))
   if (!socket) return 'offline'
+  // Bound the complete response, even if a stalled backend trickles out a partial line.
+  const timeout = /* plain-error: Private signal consumed by this socket's reader. */ new Error('OA_TIMEOUT')
+  const timer = setTimeout(() => { socket.destroy(timeout) }, restart ? restartTimeout : replyTimeout)
   try {
     socket.setEncoding('utf8')
     socket.write(JSON.stringify(request) + '\n')
@@ -75,9 +83,11 @@ export async function askBackend(root: string, request: OaCommand): Promise<OaCo
     }
     return route(JSON.parse(reply)) ?? 'invalid'
   } catch (error) {
+    if (error === timeout) return 'timeout'
     if (error instanceof SyntaxError || (error instanceof Error && 'code' in error)) return 'invalid'
     throw error
   } finally {
+    clearTimeout(timer)
     socket.destroy()
   }
 }
