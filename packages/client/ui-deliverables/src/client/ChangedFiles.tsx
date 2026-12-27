@@ -16,7 +16,13 @@ import css from './ChangedFiles.module.css'
 type RecordedPreview = Pick<InjectFace<DeliverablesInjected>, 'useChangesDiff' | 'loadChangesDiff'>
   & Pick<SessionStandardProps, 'sessionId'>
 
-type PreviewProps = { readonly comparison: ChangesDiff } | (RecordedPreview & { readonly seq: number })
+interface LoadedPreview {
+  readonly comparison: ChangesDiff
+  readonly expanded: boolean
+  readonly toggle: (path: string) => void
+}
+
+type PreviewProps = LoadedPreview | (RecordedPreview & { readonly seq: number })
 
 /** Rows shown before the fold; the design's summary height for a closing message. */
 const COLLAPSED_ROWS = 4
@@ -48,12 +54,11 @@ type FileSummary = Pick<ChangesSummary, 'cwd' | 'files' | 'total' | 'added' | 'd
 
 /**
  * Show a file and its already loaded comparison independently of a turn.
- * @param props - the comparison, counts and file opener for the owning Session.
+ * @param props - the comparison, counts, file opener and expansion state kept by the owning list.
  * @returns the same single-file card used at the end of a turn.
  */
-export function LoadedChangedFile({ sessionId, comparison, cwd, added, deleted, openResource, t }: PropsLocale<typeof NS>
-  & Pick<SessionStandardProps, 'sessionId'> & {
-    comparison: ChangesDiff
+export function LoadedChangedFile({ sessionId, comparison, cwd, added, deleted, openResource, t, expanded, toggle }: PropsLocale<typeof NS>
+  & Pick<SessionStandardProps, 'sessionId'> & LoadedPreview & {
     cwd: string
     added: number
     deleted: number
@@ -62,7 +67,8 @@ export function LoadedChangedFile({ sessionId, comparison, cwd, added, deleted, 
   const open = useCallback((path: string) => { openResource(fileAddressFor(sessionId, cwd, path)) }, [openResource, sessionId, cwd])
   const file = { path: comparison.path, display: comparison.display, added, deleted,
     ...comparison.kind === 'binary' && { binary: true as const }, ...comparison.kind === 'oversized' && { oversized: true as const } }
-  return <ChangesCard changes={{ cwd, files: [file], total: 1, added, deleted }} comparison={comparison} openFile={open} t={t} />
+  return <ChangesCard changes={{ cwd, files: [file], total: 1, added, deleted }} comparison={comparison}
+    expanded={expanded} toggle={toggle} openFile={open} t={t} />
 }
 
 function ChangesCard({ changes, openFile, t, ...preview }: {
@@ -132,7 +138,12 @@ function ChangedFile({
   children: ReactNode
 }) {
   const descriptionId = useId()
-  const [isOpen, setOpen] = useState(false)
+  const [recordedOpen, setRecordedOpen] = useState(false)
+  const isOpen = 'comparison' in preview ? preview.expanded : recordedOpen
+  const toggle = () => {
+    if ('comparison' in preview) preview.toggle(file.path)
+    else setRecordedOpen(open => !open)
+  }
   const path = resolveWorkspacePath(cwd, file.path)
   const openLabel = t('changes.openFile', { name: file.display })
   return <>
@@ -144,7 +155,7 @@ function ChangedFile({
             <ChangedFileDiff {...preview} index={index} t={t} />
           </div>}
           anchor={<button type="button" className={className} aria-label={t('changes.viewDiff', { name: file.display })}
-            aria-describedby={descriptionId} aria-expanded={isOpen} onClick={() => { setOpen(!isOpen) }}>{children}</button>} />
+            aria-describedby={descriptionId} aria-expanded={isOpen} onClick={toggle}>{children}</button>} />
       </div>
       <Tooltip label={openLabel}>
         <button type="button" className={css.open} aria-label={openLabel} onClick={() => { openFile(path) }}>
