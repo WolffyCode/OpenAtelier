@@ -1,7 +1,7 @@
 /** Forward synchronization for one viewed conversation. The caller owns transport and retries. */
 import type {
   AgentStreamMessage, FetchAgentTimelineCursor as Cursor, FetchAgentTimelineOptions, FetchAgentTimelinePayload as Page,
-  SessionOutboundMessage, WatchItem,
+  BackendCalls, SessionOutboundMessage, WatchItem,
 } from '@openatelier/backend-contract'
 
 type Entry = Page['entries'][number]
@@ -55,6 +55,17 @@ export class TimelineSync {
   /** Projected history and live source rows in anchor order. Local sends do not count toward coverage. */
   get entries(): readonly Entry[] {
     return this.rows
+  }
+
+  /**
+   * Open initially or after a failed subscription. An in-place reconnection delivers another snapshot instead.
+   * @param timeline - The host's timeline methods.
+   * @returns A subscription for the caller to consume and dispose.
+   */
+  open(timeline: { watch: BackendCalls['timeline.watch'] }): ReturnType<BackendCalls['timeline.watch']> {
+    const cursor = this.cursor
+    if (!cursor) return timeline.watch([this.agentId])
+    return timeline.watch([this.agentId], { cursors: { [this.agentId]: cursor } })
   }
 
   /**
