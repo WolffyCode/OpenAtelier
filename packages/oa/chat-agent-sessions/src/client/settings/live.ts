@@ -1,6 +1,5 @@
 /** Pending settings belong to one conversation on one host and never replace its authoritative snapshot. */
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import type {
@@ -32,10 +31,14 @@ interface Conversations {
   readonly phase: HostObservable<'loading' | 'ready' | 'stale'>
 }
 
+/** Only an applied write may trigger a follow-up message or a model divider. */
+export type SettingOutcome = 'applied' | 'superseded'
+type Running = ReturnType<typeof runningSettings> & { canEdit: boolean }
+
 interface Write {
   change: SettingChange
   config: Config
-  resolve(): void
+  resolve(outcome: SettingOutcome): void
   reject(error: unknown): void
   timer?: ReturnType<typeof setTimeout>
 }
@@ -45,7 +48,7 @@ interface Line {
   turn: string | undefined
   queue: Write[]
   overlays: Map<string, Write>
-  sending: boolean
+  active?: Write
   latest?: Write
 }
 
@@ -76,6 +79,7 @@ function synced(agent: AgentSnapshotPayload, config: Config): boolean {
 /** Per-host writer. Conversations can change independently; writes to one conversation are serialized. */
 export class LiveSettings {
   readonly notices = createSnapshotStore<ReadonlyMap<string, AgentProviderNotice>>(new Map())
+  private readonly views = new Map<string, Running>()
   private readonly lines = new Map<string, Line>()
   private readonly revision = createSnapshotStore(0)
   readonly subscribe = this.revision.subscribe
@@ -111,28 +115,32 @@ export class LiveSettings {
       view.options[key] = write.config.options?.[key]
     }
     const canEdit = !this.disposed && this.conversations.phase.getSnapshot() === 'ready'
-    return { ...runningSettings(view, providerModes), canEdit }
+    const next = { ...runningSettings(view, providerModes), canEdit }
+    const previous = this.views.get(agentId)
+    if (previous && deepEqualJson(previous, next)) return previous
+    this.views.set(agentId, next)
+    return next
   }
 
   /** @returns When applied or superseded. A refused write rejects with the backend's original error. */
-  async change(agentId: string, change: SettingChange): Promise<void> {
+  async change(agentId: string, change: SettingChange): Promise<SettingOutcome> {
     const agent = this.conversations.agents.getSnapshot().get(agentId)
     if (this.disposed || !agent || this.conversations.phase.getSnapshot() !== 'ready') {
-      throw new HarnessError('Settings unavailable', 'OA_SETTINGS_UNAVAILABLE')
+      return 'superseded'
     }
     let line = this.lines.get(agentId)
     if (!line) {
-      line = { provider: agent.provider, turn: agent.activeTurn?.turnId, queue: [], overlays: new Map(), sending: false }
+      line = { provider: agent.provider, turn: agent.activeTurn?.turnId, queue: [], overlays: new Map() }
       this.lines.set(agentId, line)
     }
     this.dismiss(agentId)
-    const pending = Promise.withResolvers<void>()
+    const pending = Promise.withResolvers<SettingOutcome>()
     const config = configOf(change)
     const write: Write = { change, config, resolve: pending.resolve, reject: pending.reject }
     const slots = Object.keys(config.options ?? {}).map(key => `option:${key}`)
     if (config.modeId !== undefined) slots.push('mode')
     if (config.modelId !== undefined) slots.push('model')
-    if (config.modelId !== undefined || config.thinkingOptionId !== undefined) slots.push('thinking')
+    if (config.thinkingOptionId !== undefined) slots.push('thinking')
     // Do not move a strength edit across a model change, or any edit across a profile application.
     for (let index = line.queue.length - 1; index >= 0 && change.kind !== 'apply'; index--) {
       const queued = line.queue[index]
@@ -140,7 +148,7 @@ export class LiveSettings {
       if (queued.change.kind === change.kind) {
         if (change.kind === 'option' && queued.change.kind === 'option' && queued.change.key !== change.key) continue
         line.queue.splice(index, 1)
-        queued.resolve()
+        queued.resolve('superseded')
         break
       }
       if (queued.change.kind === 'model' || change.kind === 'model' && queued.change.kind === 'thinking') break
@@ -153,7 +161,7 @@ export class LiveSettings {
     }
     line.queue.push(write)
     this.publish()
-    if (!line.sending) void this.drain(agentId, line)
+    if (!line.active) void this.drain(agentId, line)
     return pending.promise
   }
 
@@ -181,10 +189,10 @@ export class LiveSettings {
   }
 
   private async drain(agentId: string, line: Line) {
-    line.sending = true
     while (line.queue.length) {
       const write = line.queue.shift()
       if (!write) break
+      line.active = write
       try {
         const notice = await this.send(agentId, write.change, line.provider)
         if (this.lines.get(agentId) === line && line.latest === write && notice) {
@@ -194,16 +202,22 @@ export class LiveSettings {
         if (agent && !synced(agent, write.config) && [...line.overlays.values()].includes(write)) {
           write.timer = setTimeout(() => this.release(line, write), syncTimeoutMs)
         } else this.release(line, write)
-        write.resolve()
+        write.resolve(this.lines.get(agentId) === line ? 'applied' : 'superseded')
       } catch (error) {
-        if (this.lines.get(agentId) !== line) write.resolve()
-        else {
+        if (this.lines.get(agentId) !== line) write.resolve('superseded')
+        else if (error && typeof error === 'object' && (
+          'outcome' in error && error.outcome === 'unknown' ||
+          'code' in error && (error.code === 'DAEMON_CONNECTION_LOST' || error.code === 'oa/kernel-offline')
+        )) {
+          this.drop(agentId, line)
+          this.publish()
+        } else {
           this.release(line, write)
           write.reject(error)
         }
       }
     }
-    line.sending = false
+    delete line.active
   }
 
   private release(line: Line, write: Write) {
@@ -216,6 +230,9 @@ export class LiveSettings {
   }
 
   private sync() {
+    for (const id of this.views.keys()) {
+      if (!this.conversations.agents.getSnapshot().has(id)) this.views.delete(id)
+    }
     for (const [id, line] of this.lines) {
       const agent = this.conversations.agents.getSnapshot().get(id)
       if (!agent || agent.provider !== line.provider || this.conversations.phase.getSnapshot() !== 'ready') {
@@ -239,7 +256,8 @@ export class LiveSettings {
 
   private drop(id: string, line: Line) {
     this.lines.delete(id)
-    for (const write of line.queue.splice(0)) write.resolve()
+    line.active?.resolve('superseded')
+    for (const write of line.queue.splice(0)) write.resolve('superseded')
     for (const write of line.overlays.values()) clearTimeout(write.timer)
     line.overlays.clear()
     this.dismiss(id)
@@ -247,6 +265,7 @@ export class LiveSettings {
 
   dispose(): void {
     this.disposed = true
+    this.views.clear()
     for (const stop of this.stops) stop()
     for (const [id, line] of this.lines) this.drop(id, line)
   }
