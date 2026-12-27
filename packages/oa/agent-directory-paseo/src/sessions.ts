@@ -552,7 +552,7 @@ export class PaseoSessions {
         } else providerOptions[configId] = value
       }
     }
-    return { supplier, options: { ...options, ...(providerOptions && Object.keys(providerOptions).length && { providerOptions }) } }
+    return { supplier, options: { ...options, ...(Object.keys(providerOptions).length && { providerOptions }) } }
   }
 
   /** @param guard The delivering request.
