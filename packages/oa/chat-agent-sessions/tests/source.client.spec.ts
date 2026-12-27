@@ -32,7 +32,8 @@ async function windowOf(follow: AsyncIterator<SessionFollowFrame>) {
 const inputs: AgentInputs = { prompt: { image: true }, images: { mediaTypes: ['image/png'], maxCount: 1, maxBytes: 3 }, mcp: {}, plugins: [] }
 
 function setup() {
-  const scope = scopeWith({ sessions: { binding: () => undefined }, conversation: { senders: { set: () => {} } } })
+  const list = { getSnapshot: () => ({ byId: { [sessionId]: { cwd: '/work' } } }) }
+  const scope = scopeWith({ sessions: { list, binding: () => undefined }, conversation: { senders: { set: () => {} } } })
   const pending = vi.fn()
   const sessions = new AgentSessions(scope.ctx, hostId, pending, translate, () => ({ inputs, suppliers: [] as AgentEntry['suppliers'] }) as AgentEntry, busyEnterOf('steer'))
   return { ...scope, pending, sessions }
@@ -130,14 +131,15 @@ it('opens a conversation without rows where a log begins, and leaves room below 
 it.each(['before receipt', 'after receipt', 'after history', 'queued', 'refused'])(
   'anchors a connection change to the last prompt in the conversation: %s', async (when) => {
     localStorage.clear()
-    const { sessions, conversation } = setup()
+    const { sessions, conversation, catalog } = setup()
     const entry = entryOf(['send', 'follow', 'configure'], { supplierId: brandString<SupplierId>('own') })
     sessions.update([entry])
     const select = (category: 'supplier' | 'model', currentValue: string) => ({
       type: 'select' as const, category, id: category, currentValue, description: '', name: category,
       options: [{ value: 'glm-5.4', name: 'GLM 5.4', description: '' }],
     })
-    sessions.states.set(sessionId, { config: [select('supplier', 'own'), select('model', 'opus')] })
+    const fast = (currentValue: boolean) => ({ id: 'fast_mode', type: 'boolean' as const, name: 'Fast', description: '', currentValue })
+    sessions.states.set(sessionId, { config: [select('supplier', 'own'), select('model', 'opus'), fast(true)] })
     const outside = when === 'queued' || when === 'refused'
     const previous = [said('earlier', 1, 'one', 'user'), said('reply', 2, 'one')]
     if (outside) sessions.history.take(sessionId, previous, true)
@@ -154,15 +156,23 @@ it.each(['before receipt', 'after receipt', 'after history', 'queued', 'refused'
     }
     const rows = outside ? previous : [said('first', 1, 'one', 'user'), said('answer', 2, 'one')]
     if (when === 'after history') sessions.history.take(sessionId, rows, true)
-    conversation.configure.mockReturnValueOnce(succeeded([select('supplier', 'glm'), select('model', 'glm-5.4')]))
-    const switching = sessions.configure(sessionId, { agentId: entry.agentId, supplierId: brandString<SupplierId>('glm'), modelId: 'glm-5.4' })
+    const target = { agentId: entry.agentId, supplierId: brandString<SupplierId>('glm'), modelId: 'glm-5.4' }
+    const switched = [select('supplier', 'glm'), select('model', 'glm-5.4')]
+    catalog.options.mockReturnValueOnce(succeeded([fast(false)]))
+    conversation.configure.mockReturnValueOnce(succeeded([...switched, fast(true)]))
+      .mockReturnValueOnce(succeeded([...switched, fast(false)]))
+    const switching = sessions.configure(sessionId, target)
     if (inFlight) {
       expect(conversation.configure).not.toHaveBeenCalled()
       first.resolve(when === 'refused' ? refused('oa/login-required') : succeeded(receipt))
       expect((await sent).ok).toBe(when !== 'refused')
     }
     await switching
-    expect(conversation.configure).toHaveBeenCalledOnce()
+    expect(catalog.options).toHaveBeenCalledWith({ ...target, hostId, cwd: '/work' })
+    expect(conversation.configure.mock.calls.map(call => call[1])).toEqual([
+      { configId: 'supplier', value: 'glm' }, { configId: 'fast_mode', value: false },
+    ])
+    expect(sessions.states.current.getSnapshot().get(sessionId)?.config).toContainEqual(fast(false))
     const after = brandString<MessageId>(outside ? 'earlier' : 'first')
     expect(new ConversationMarks().after(sessionId, after)).toEqual([{ kind: 'model', after, model: 'GLM 5.4' }])
     if (outside) expect(new ConversationMarks().after(sessionId, brandString<MessageId>('first'))).toEqual([])
