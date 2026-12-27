@@ -17,6 +17,8 @@ export interface ComposerPreferences {
 export class BusyEnter {
   /** What the user picked. */
   readonly current: SnapshotStore<WhenBusy>
+  /** Whether Enter alone inserts a newline. */
+  readonly modEnter = createSnapshotStore(false)
 
   /**
    * @param composer - the settings of DSH's conversation plugin.
@@ -28,7 +30,10 @@ export class BusyEnter {
 
   /** @returns stop following the Host's settings. */
   follow(): () => void {
-    const update = (): void => { this.current.set(this.read()) }
+    const update = (): void => {
+      this.current.set(this.read())
+      this.modEnter.set(this.own.getSnapshot().value?.modEnter === true)
+    }
     const stops = [this.composer.subscribe(update), this.own.subscribe(update)]
     update()
     return () => { for (const stop of stops) stop() }
@@ -38,6 +43,9 @@ export class BusyEnter {
     if (this.composer.getSnapshot().value?.busyEnter === 'queue') return 'queue'
     return this.own.getSnapshot().value?.interrupts === true ? 'interrupt' : 'steer'
   }
+
+  /** @param required Whether sending requires Ctrl or Cmd. */
+  async requireModifier(required: boolean): Promise<void> { await this.own.set('modEnter', required) }
 
   /** @param behavior - what Enter is to do from now on. */
   async pick(behavior: WhenBusy): Promise<void> {
@@ -54,6 +62,10 @@ export class BusyEnter {
    */
   keys(isAwaiting: boolean): EnterKeys {
     const picked = this.current.getSnapshot()
+    if (this.modEnter.getSnapshot()) {
+      const plain = picked === 'queue' && isAwaiting ? 'interrupt' : picked
+      return { plain, accelerated: plain, modEnter: true }
+    }
     if (picked !== 'queue') return { plain: picked, accelerated: 'queue' }
     return { plain: isAwaiting ? 'interrupt' : 'queue', accelerated: 'interrupt' }
   }

@@ -62,6 +62,8 @@ export interface PopupDismissFace {
 export interface SessionInputDeps {
   /** Session-scope ctx handed to claim.submit transactions. */
   actx: Context
+  /** Whether the primary send chord needs Ctrl or Cmd. */
+  requiresSendModifier?: () => boolean
   /** Snapshot the Session facts before asynchronous command arbitration. */
   submissionState?: () => MessageSubmissionState
   /** Notify one ordinary message attempt before reference serialization. */
@@ -593,6 +595,14 @@ export class SessionInputShell implements SessionInput {
       this.deps.popup?.()?.dismiss()
       this.deps.inputTriggers?.()?.track(this.projection.detectText, 0, { tier: 'frozen' }, this.rev)
     }
+  }
+
+  /**
+   * Read the modifier policy of this Session.
+   * @returns Whether modified Enter is the primary submit chord.
+   */
+  requiresSendModifier(): boolean {
+    return this.deps.requiresSendModifier?.() === true
   }
 
   /**

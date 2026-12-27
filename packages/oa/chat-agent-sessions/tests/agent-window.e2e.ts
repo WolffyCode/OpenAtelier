@@ -1,6 +1,6 @@
 /** A directory agent's conversation in the card every conversation is shown in, in the whole canvas window. */
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -135,7 +135,12 @@ it('keeps measured stop and /compact durations after restarting the Host', async
   const stopped = card.getByText(/You stopped it after \d+s/u)
   await stopped.waitFor()
   await settled()
-  await say('/compact')
+  await card.locator(editor).click()
+  await page.keyboard.type('/compact')
+  await page.getByRole('option', { name: /compact/u }).first().waitFor()
+  await page.keyboard.press('Enter')
+  await page.getByRole('option').first().waitFor({ state: 'detached' })
+  await page.keyboard.press('Enter')
   await card.getByText('The conversation so far was compacted').waitFor()
   await settled()
   const compacted = card.locator('[data-turn-process]').filter({ hasText: /Completed in \d+s/u })
@@ -781,6 +786,80 @@ it('sends pasted and picked images, shows them again after a reload, and has the
   await settled()
 })
 
+async function openWorkspaceFiles(fileCount: number, extra: object = {}) {
+  const { card, page, say, settled } = await agentDraft({ fileCount, ...extra })
+  await resizeCard(page, card, { width: 740, height: 760 })
+  await say('edit the note')
+  await card.getByText('The note now says card.').waitFor()
+  await settled()
+  await card.locator('[data-oa-pill=workspace]').click()
+  const list = card.locator('[data-workspace-files]')
+  const rows = list.locator('[data-changed-files]')
+  const file = (index: number) => list.getByRole('button', { name: `View changes to note-${String(index)}.txt`, exact: true })
+  await file(0).waitFor()
+  return { page, card, list, rows, file }
+}
+
+it('keeps an expanded workspace diff through task updates, turn ends, changed totals and a failed refresh', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'workspace-reads-'))
+  onTestFinished(() => { rmSync(folder, { recursive: true, force: true }) })
+  const readLog = join(folder, 'count')
+  const { page, card, list, file } = await openWorkspaceFiles(30, { readLog, failRead: 4 })
+  const other = await openAnotherWindow(page, { width: 1280, height: 900 })
+  const send = async (text: string) => {
+    await other.locator(cards).locator(editor).click()
+    await other.keyboard.insertText(text)
+    await other.keyboard.press('Enter')
+  }
+  await list.evaluate((node) => { node.scrollTop = 550 })
+  await file(10).click()
+  await list.getByText(/Revision 1/u).waitFor()
+  const top = await list.evaluate(node => node.scrollTop)
+  const panel = card.locator('[data-oa-pill-panel=workspace]')
+  const monitor = await panel.evaluateHandle((node) => {
+    const original = node.querySelector('[data-changes-below]')
+    const failures: string[] = []
+    const observer = new MutationObserver(() => {
+      if (!original?.isConnected || node.textContent?.includes('Loadingâ€¦')) failures.push('lost the open diff')
+    })
+    observer.observe(node, { childList: true, subtree: true })
+    return { observer, failures }
+  })
+  await send('workspace')
+  await card.getByText('A background command started.').waitFor()
+  expect(readFileSync(readLog, 'utf8')).toBe('1')
+  await other.keyboard.press('Escape')
+  await list.getByText(/Revision 2/u).waitFor()
+  await send('modify')
+  await list.getByText(/Revision 3/u).waitFor()
+  await card.getByText('Another line was added.').waitFor()
+  await other.keyboard.press('Escape')
+  await panel.getByRole('alert').filter({ hasText: /Refresh failed/u }).waitFor()
+  expect(await list.innerText()).toContain('Revision 3')
+  expect(await file(10).getAttribute('aria-expanded')).toBe('true')
+  expect(await list.evaluate(node => node.scrollTop)).toBe(top)
+  expect(await monitor.evaluate(({ observer, failures }) => { observer.disconnect(); return failures })).toEqual([])
+  await monitor.dispose()
+})
+
+it('renders only the visible workspace rows and measures an expanded file among a thousand', async () => {
+  const { list, rows, file } = await openWorkspaceFiles(1000)
+  expect(await rows.count()).toBeLessThan(20)
+  await file(0).click()
+  await list.getByText(/Revision 1/u).waitFor()
+  await expect.poll(() => rows.first().evaluate((row) => {
+    const next = row.parentElement?.nextElementSibling
+    return next !== null && next !== undefined && next.getBoundingClientRect().top >= row.getBoundingClientRect().bottom
+  })).toBe(true)
+  await list.evaluate((node) => { node.scrollTop = node.scrollHeight })
+  await file(999).waitFor()
+  expect(await rows.count()).toBeLessThan(20)
+  expect(await file(0).count()).toBe(0)
+  await list.evaluate((node) => { node.scrollTop = 0 })
+  await list.getByText(/Revision 1/u).waitFor()
+  expect(await file(0).getAttribute('aria-expanded')).toBe('true')
+})
+
 it('shows what runs beside the conversation as pills, opens a subagent to look at, stops it and puts it away', async () => {
   const { page, card, say, settled } = await agentDraft()
   await say('delegate it')
@@ -1268,6 +1347,27 @@ it('cuts a long message short, and finds words in the whole conversation with âŒ
   if (shots !== undefined) await shootInChinese(page, await card.getAttribute('data-oa-card') ?? '')
 })
 
+it.each(['/con', '/context', '/review'])('fills %s from the menu and sends the finished line once', async (prefix) => {
+  const folder = mkdtempSync(join(tmpdir(), 'agent-command-'))
+  onTestFinished(() => { rmSync(folder, { recursive: true, force: true }) })
+  const received = join(folder, 'received')
+  writeFileSync(received, '')
+  const { page, card, settled } = await agentDraft({ received })
+  const command = prefix === '/review' ? 'review' : 'context'
+  await card.locator(editor).click()
+  await page.keyboard.type(prefix)
+  await page.getByRole('option', { name: new RegExp(command, 'u') }).first().waitFor()
+  await page.keyboard.press('Enter')
+  await page.getByRole('option').first().waitFor({ state: 'detached' })
+  expect(readFileSync(received, 'utf8')).toBe('')
+  await page.keyboard.insertText('the next change')
+  await page.keyboard.press('Enter')
+  await card.locator('[data-chat-flow]').getByText(`/${command} the next change`, { exact: true }).waitFor()
+  await settled()
+  const line = JSON.stringify([{ type: 'text', text: `/${command} the next change` }])
+  await expect.poll(() => readFileSync(received, 'utf8').trim()).toBe(line)
+})
+
 it('offers the commands of the agent before and after the start, and carries out the ones that are ours', async () => {
   const { page, card, say, settled } = await agentDraft({ misconfigured: true, keyless: true })
   await card.getByText('A settings file is wrong, so its settings do not apply').waitFor()
@@ -1276,7 +1376,7 @@ it('offers the commands of the agent before and after the start, and carries out
   await card.locator(editor).click()
   await page.keyboard.type('/')
   const row = (name: string) => page.getByRole('option', { name: new RegExp(name, 'u') }).first()
-  await row('context').waitFor()
+  await page.getByRole('option', { name: /context/u }).first().waitFor()
   await row('Ask the agent about models').waitFor()
   await shoot(page, '33-commands')
   // What nobody carries out is not offered, nor what only the Host's own agent understands.
@@ -1284,7 +1384,11 @@ it('offers the commands of the agent before and after the start, and carries out
   expect(await row('export').count()).toBe(0)
   await page.keyboard.press('Escape')
   await page.keyboard.press('Backspace')
-  await say('/context')
+  await card.locator(editor).click()
+  await page.keyboard.type('/con')
+  await page.getByRole('option', { name: /context/u }).first().waitFor()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
   await card.getByText('12% of the context is used').waitFor()
   await settled()
   await card.getByText('The key of MCP server tickets is gone').waitFor()
@@ -1444,7 +1548,11 @@ it('shows what every tool gave back, how it ended, and what the agent said besid
     if (row === 'seq 9000' || row === 'make check' || row === 'note.txt') await shoot(page, `19-open-${row.replaceAll(/\W/gu, '-')}`)
   }
   // A line after `/` reaches the agent as it was typed, and its answer shows.
-  await say('/context')
+  await card.locator(editor).click()
+  await page.keyboard.type('/con')
+  await page.getByRole('option', { name: /context/u }).first().waitFor()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
   await card.getByText('12% of the context is used').waitFor()
   await settled()
   await shoot(page, '20-command')

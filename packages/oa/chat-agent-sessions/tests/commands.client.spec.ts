@@ -58,7 +58,7 @@ it('says in the language chosen now what a command of the interface does, and pa
   const commands = new AgentCommands(ctx, speaker, (key, params) => isChinese ? dictionaries.zh[key] : translate(key, params))
   commands.register('plan', vi.fn())
   commands.register('fork', vi.fn())
-  const listed = { name: 'review', description: 'Review a PR', input: { hint: '[pr]', optional: true } }
+  const listed = { name: 'review', description: 'Review a PR', input: { hint: '[pr]' } }
   expect(await commands.list(sessionId)).toEqual({ ok: true, value: [
     { name: 'plan', description: 'Plan first, and change nothing until you approve', input: { hint: '[what to plan]', optional: true } },
     { name: 'branch', aliases: ['fork'], description: 'Continue from here in a new conversation' }, listed,

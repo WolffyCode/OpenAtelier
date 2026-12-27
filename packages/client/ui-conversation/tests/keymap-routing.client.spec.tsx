@@ -54,7 +54,9 @@ describe('keymap keydown routing', () => {
     editor.setRootElement(root)
     registerPlainText(editor)
     const submit = vi.fn()
+    let required = false
     registerComposerKeymap(editor, {
+      requiresSendModifier: () => required,
       arbitrate: () => 'pass',
       space: () => false,
       dismissPopup: () => {}, recallHistory: () => false,
@@ -67,6 +69,13 @@ describe('keymap keydown routing', () => {
     expect(submit).toHaveBeenCalledWith(false)
     fireEvent.keyDown(root, { key: 'Enter', metaKey: true })
     expect(submit).toHaveBeenCalledWith(true)
+    required = true
+    submit.mockClear()
+    fireEvent.keyDown(root, { key: 'Enter' })
+    fireEvent.keyDown(root, { key: 'Enter', shiftKey: true })
+    fireEvent.keyDown(root, { key: 'Enter', ctrlKey: true })
+    fireEvent.keyDown(root, { key: 'Enter', metaKey: true })
+    expect(submit.mock.calls).toEqual([[false], [false]])
   })
 
   it.each([

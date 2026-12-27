@@ -352,6 +352,26 @@ const timelineEvent = (seq: number, item: Item, epoch = 'e') => ({
   payload: { agentId: 'agent-1', timestamp: recorded, seq, epoch, event: { type: 'timeline' as const, provider: scripted.provider, item, turnId: 'turn-1' } },
 })
 
+test('shows only this workspace, reads files on demand and releases the workspace subscription', async () => {
+  const { timeline, state, calls } = setup()
+  state.agents = [agentSnapshot({ workspaceId: 'ours', status: 'closed' })]
+  const release = vi.fn(async () => {})
+  const diffStat = { additions: 2, deletions: 1 }
+  const entries = [{ id: 'other', diffStat: { additions: 90, deletions: 88 } }, { id: 'ours', diffStat }]
+  calls.observeWorkspaces.mockReturnValue({ ready: Promise.resolve({ entries }), subscribe: () => () => {}, release })
+  const reader = new AbortController()
+  const frames = timeline.follow(native, undefined, reader.signal)[Symbol.asyncIterator]()
+  assert.equal((await next(frames)).kind, 'baseline')
+  const frame = await nextShown(frames)
+  assert.deepEqual(frame.kind === 'state' && frame.state.workspaceDiff, diffStat)
+  assert.equal(calls.getCheckoutDiff.mock.calls.length, 0)
+  await timeline.workspaceFiles(native, reader.signal)
+  assert.equal(calls.getCheckoutDiff.mock.calls[0]?.[0], '/work/project')
+  reader.abort()
+  await frames.return?.(undefined)
+  assert.equal(release.mock.calls.length, 1)
+})
+
 test('a reader gets the window, then only the events after it, with each chunk as an upsert of its whole row', async () => {
   const { timeline, stream, calls, releasedTimeline } = setup()
   const reader = new AbortController()

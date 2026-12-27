@@ -831,7 +831,7 @@ test('a retry of the new message is refused while its first attempt checks the h
   assert.deepEqual(calls.sendAgentMessage.mock.calls.map(([, text]) => text), ['one', 'two'])
 })
 
-test('a message of unknown outcome is found in the history, stays unknown while it may still arrive, and is given up after a restart', async () => {
+test('a message of unknown outcome is found in the history, stays unknown while it may still arrive, including after a restart', async () => {
   const { sessions, state, calls, runtime } = setup()
   state.agents = [agentSnapshot()]
   state.deliveryFailure = new Error('socket closed')
@@ -841,11 +841,21 @@ test('a message of unknown outcome is found in the history, stays unknown while 
     runtime, instance, scripted, new PaseoOptions(runtime, instance, scripted, noLaunches),
     { launches: noLaunches, report: () => {}, claims: new Map(), agents: [scripted] },
   )
-  assert.equal(await restarted.reconcile(ref('agent-1'), messageId, signal), 'not-delivered')
+  assert.equal(await restarted.reconcile(ref('agent-1'), messageId, signal), 'unknown')
   state.turns.set('agent-1', [{ item: { type: 'user_message', text: 'hi', messageId } }])
   assert.equal(await sessions.reconcile(ref('agent-1'), messageId, signal), 'accepted')
   assert.equal(calls.sendAgentMessage.mock.calls.length, 1)
   await assert.rejects(sessions.reconcile(ref('agent-1', brandString<InstanceId>('other')), messageId, signal), failsWith('not-found'))
+})
+
+test('reconciliation follows earlier pages by client message id without sending', async () => {
+  const { sessions, calls } = setup()
+  const page = turnPage(Array.from({ length: 201 }, () => ({ item: { type: 'assistant_message', text: 'later' } })))
+  calls.fetchAgentTimeline.mockResolvedValueOnce({ ...page, hasOlder: true, entries: page.entries.slice(1) })
+    .mockResolvedValueOnce(turnPage([{ item: { type: 'user_message', text: 'hi', messageId: 'server', clientMessageId: messageId } }]))
+  assert.equal(await sessions.reconcile(ref('agent-1'), messageId, signal), 'accepted')
+  assert.equal(calls.fetchAgentTimeline.mock.lastCall?.[1].direction, 'before')
+  assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
 })
 
 test('a message for a busy agent joins or replaces the turn as asked, and one the daemon holds has arrived', async () => {

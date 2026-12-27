@@ -11,7 +11,7 @@ afterEach(cleanup)
 
 function setup() {
   const composer = formOf<{ busyEnter: 'queue' | 'steer' }>({ busyEnter: 'steer' })
-  const own = formOf({ interrupts: false })
+  const own = formOf({ modEnter: false, interrupts: false })
   const busyEnter = new BusyEnter(composer, own)
   onTestFinished(busyEnter.follow())
   return { composer, own, busyEnter }
@@ -26,7 +26,7 @@ it('keeps the third way beside the two of DSH, and passes through nothing the us
   await busyEnter.pick('queue')
   await busyEnter.pick('steer')
   expect(told.filter((behavior, index) => behavior !== told[index - 1])).toEqual(['queue', 'interrupt', 'queue', 'steer'])
-  expect([composer.getSnapshot().value, own.getSnapshot().value]).toEqual([{ busyEnter: 'steer' }, { interrupts: false }])
+  expect([composer.getSnapshot().value, own.getSnapshot().value]).toEqual([{ busyEnter: 'steer' }, { modEnter: false, interrupts: false }])
 })
 
 it('has a queued message take the place of a turn that waits for the user', async () => {
@@ -41,10 +41,21 @@ it('has a queued message take the place of a turn that waits for the user', asyn
   expect(busyEnter.promotion()).toBe('interrupt')
 })
 
+it('uses the preferred busy behavior for the modified send shortcut', async () => {
+  const { busyEnter } = setup()
+  await busyEnter.requireModifier(true)
+  await busyEnter.pick('queue')
+  expect(busyEnter.keys(false)).toEqual({ plain: 'queue', accelerated: 'queue', modEnter: true })
+  expect(busyEnter.keys(true).plain).toBe('interrupt')
+  await busyEnter.requireModifier(false)
+  expect(busyEnter.keys(false)).toEqual({ plain: 'queue', accelerated: 'interrupt' })
+})
+
 it('lets the user pick one of the three, and says what the other Enter does then', () => {
   const pick = vi.fn()
   const draw = (behavior: WhenBusy) => {
-    const props: Pick<BusyEnterRowProps, 'useBusyEnter' | 'pick' | 't'> = { useBusyEnter: select => select(behavior), pick, t: translate }
+    const props: Pick<BusyEnterRowProps, 'useBusyEnter' | 'pick' | 't' | 'useModEnter' | 'requireModifier'> = {
+      useModEnter: select => select(false), requireModifier: vi.fn(), useBusyEnter: select => select(behavior), pick, t: translate }
     render(<BusyEnterRow {...props as BusyEnterRowProps} />)
   }
   draw('steer')

@@ -143,6 +143,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     const busyEnter = new BusyEnter(scope.configForms.get<ComposerPreferences>(COMPOSER_SETTINGS), preferences)
     const initiallyOpen = () => preferences.getSnapshot().value?.autoExpandReasoning === true
     scope.provide('chatReasoning', { get initiallyOpen() { return initiallyOpen() } })
+    scope.on('conversation/require-send-modifier', () => busyEnter.modEnter.getSnapshot() ? true : undefined)
     scope.effect(() => busyEnter.follow(), 'agent-sessions: busy Enter')
     const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate, agentOf, busyEnter)
     const drafts = new AgentDrafts(
@@ -196,11 +197,14 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     scope.slots.inject(SETTINGS_EXTRA_SLOT, () => scope.slots.register({
       name: SETTINGS_EXTRA_SLOT, key: SETTINGS_PAGES.chat, locale: NS,
       inject: (): ConversationSettingsInjected => ({
-        hooks: { busyEnter: busyEnter.current, expandReasoning: {
+        hooks: { busyEnter: busyEnter.current, modEnter: busyEnter.modEnter, expandReasoning: {
           getSnapshot: initiallyOpen, subscribe: listener => preferences.subscribe(listener),
         } },
         setReasoning: (open) => {
           preferences.set('autoExpandReasoning', open).catch((error: unknown) => { console.warn('[agent-sessions] reasoning preference', error) })
+        },
+        requireModifier: (required) => {
+          busyEnter.requireModifier(required).catch((error: unknown) => { console.warn('[agent-sessions] send shortcut was not saved', error) })
         },
         pick: (behavior) => {
           busyEnter.pick(behavior).catch((error: unknown) => { console.warn('[agent-sessions] what Enter does was not saved', error) })
@@ -225,6 +229,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         hooks: {
           pills: pills.of(sessionId), open: openPills, status: scope.uiSession.sessionStatus,
         }, sessionId, Mark: PillMark, setOpen: openPill,
+        fileWords: scope.locale.bind('deliverables'),
+        openResource: (url) => { scope.sidebarRight.openResource(url, { origin: sessionId }) },
         editGoal: (draft) => {
           const binding = scope.sessions.binding(sessionId)
           if (binding === undefined) return
@@ -382,6 +388,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     }), 'agent-sessions: index')
     scope.inject(['settingsPanel'], (settings) => {
       settings.effect(() => settings.settingsPanel.describeRows(SETTINGS_PAGES.chat, () => [{
+        anchor: 'sendShortcut', words: [translate('sendShortcut.title'), 'enter', 'ctrl', 'cmd'],
+      }, {
         anchor: BUSY_ENTER_ANCHOR, words: [translate('busyEnter.title'), ...(['steer', 'queue', 'interrupt'] as const).map(value => translate(`busyEnter.${value}`)), 'enter'],
       }, { anchor: REASONING_ANCHOR, words: [translate('reasoning.title'), translate('reasoning.group')] }]), 'agent-sessions: settings search')
     })
@@ -414,7 +422,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       lookAgain: (draft) => { drafts.offers.lookAgain(draft) },
       keepDrafts: (kept) => { drafts.keep(kept) },
       states: sessions.states.current, configure: (session, choice) => sessions.configure(session, choice),
-      busyEnter: busyEnter.current, enterKeys: isAwaiting => busyEnter.keys(isAwaiting),
+      busyEnter: busyEnter.current, modEnter: busyEnter.modEnter, enterKeys: isAwaiting => busyEnter.keys(isAwaiting),
       moves: sessions.moves.current, planMove: (session, to) => { sessions.moves.plan(session, to) },
       limits, settingsOf: session => sessions.settingsOf(session),
       startingSettingsOf: session => sessions.startingSettingsOf(session),

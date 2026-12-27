@@ -261,6 +261,21 @@ button.taskMain { cursor: pointer; }
   font-size: calc(12px + var(--oa-shell-font-delta));
   line-height: calc(16px + var(--oa-shell-font-delta));
 }
+.added { color: var(--dsw-alias-state-success-primary); }
+.removed { color: var(--dsw-alias-state-error-primary); margin-inline-start: 4px; }
+.panel[data-oa-pill-panel='workspace'] { width: min(500px, 100%); overflow: hidden; display: flex; }
+.workspace { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; }
+.refresh { margin-inline-start: 8px; color: var(--dsw-alias-state-error-primary); }
+.fileList { position: relative; }
+.fileRow { position: absolute; top: 0; inset-inline: 0; }
+.files {
+  overflow-anchor: none;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dsw-alias-scrollbar-bg-l2) transparent;
+}
 
 .output {
   margin: 0 12px 4px;
@@ -399,9 +414,9 @@ button.taskMain { cursor: pointer; }
   }
 
   /* What can be done with a row shows while it is pointed at. */
-  .taskRow .iconButton { opacity: 0; }
-  .taskRow:hover .iconButton,
-  .taskRow:focus-within .iconButton { opacity: 1; }
+  .taskRow .iconButton[data-on-hover] { opacity: 0; }
+  .taskRow:hover .iconButton[data-on-hover],
+  .taskRow:focus-within .iconButton[data-on-hover] { opacity: 1; }
 }
 
 .footer {

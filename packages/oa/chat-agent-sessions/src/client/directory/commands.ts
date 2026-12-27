@@ -25,9 +25,6 @@ export interface Speaker {
 /** What an agent without commands answers: the line is left to the message. */
 const WITHOUT_COMMANDS = 'oa/unsupported'
 
-/** How agents write input that may be left out: `[what]`, or `<optional what>`. */
-const OPTIONAL_HINT = /^\[|\boptional\b/iu
-
 /** What the interface says of a command it carries out. */
 function wordsOf(action: CommandAction, translate: Translate): Pick<CommandDescriptor, 'description' | 'input'> {
   const description = translate(`command.about.${action}`)
@@ -39,9 +36,8 @@ function descriptorOf(command: Command, translate: Translate): CommandDescriptor
   const { name, aliases } = command
   const named = { name, ...aliases.length === 0 ? {} : { aliases } }
   if (command.runner === 'app') return { ...named, ...wordsOf(command.action, translate) }
-  const { description, input } = command
-  if (input === undefined) return { ...named, description }
-  return { ...named, description, input: { ...input, ...OPTIONAL_HINT.test(input.hint) ? { optional: true } : {} } }
+  // Selecting a provider command always fills the editor, even when it has no hint or its argument is optional.
+  return { ...named, description: command.description, input: { hint: command.input?.hint ?? '' } }
 }
 
 /** Splits `/name input`; the name ends at the first white space. */
@@ -106,7 +102,8 @@ export class AgentCommands implements SessionSourceCommands {
     if (command.runner === 'app' && (command.action === 'close' || command.action === 'new-session') && input !== '') {
       return { ok: true, value: undefined }
     }
-    const done = command.runner === 'agent' ? await this.speaker.say(session, line) : await this.act(command.action, session, input)
+    const text = input === '' ? `/${name}` : line
+    const done = command.runner === 'agent' ? await this.speaker.say(session, text) : await this.act(command.action, session, input)
     if (!done.ok) return done
     return { ok: true, value: { commandId: brandString<CommandId>(randomUUID()), result: { kind: 'success' } } }
   }

@@ -9,4 +9,6 @@ export interface ConversationPreferences {
   readonly interrupts: boolean
   /** Show each new reasoning block open until the reader closes it. */
   readonly autoExpandReasoning?: boolean
+  /** Ctrl or Cmd is required for sending. */
+  readonly modEnter: boolean
 }

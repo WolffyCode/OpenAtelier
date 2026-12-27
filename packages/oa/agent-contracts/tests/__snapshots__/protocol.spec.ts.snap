@@ -326,6 +326,7 @@ export interface SessionChannel {
     earlier?(native: NativeRef, before: OA.ItemId, signal: AbortSignal): Promise<OA.EarlierPage>;
     search?(native: NativeRef, input: OA.SearchInput, signal: AbortSignal): Promise<OA.SearchPage>;
     followTask?(native: NativeRef, task: OA.TaskId, from: OA.Cursor | undefined, signal: AbortSignal): AsyncIterable<OA.ConversationFrame>;
+    workspaceFiles?(native: NativeRef, signal: AbortSignal): Promise<readonly OA.WorkspaceFile[]>;
     stopTask?(native: NativeRef, task: OA.TaskId, signal: AbortSignal): Promise<void>;
     archiveTasks?(native: NativeRef, tasks: readonly OA.TaskId[], signal: AbortSignal): Promise<readonly OA.TaskId[]>;
 }
@@ -1085,7 +1086,31 @@ export interface SessionMcpServer {
     readonly name: string;
     readonly problem?: 'disabled' | 'secret-missing';
 }
+export interface WorkspaceFile {
+    readonly path: string;
+    readonly additions: number;
+    readonly deletions: number;
+    readonly cwd: string;
+    readonly before: boolean;
+    readonly after: boolean;
+    readonly status: 'ok' | 'binary' | 'too_large';
+    readonly hunks: readonly {
+        readonly oldStart: number;
+        readonly oldLines: number;
+        readonly newStart: number;
+        readonly newLines: number;
+        readonly lines: readonly string[];
+    }[];
+}
 export interface SessionState {
+    readonly promptIndex?: {
+        readonly epoch: string;
+        readonly prompts: readonly {
+            readonly seq: number;
+            readonly preview: string;
+            readonly timestamp: string;
+        }[];
+    };
     readonly turn?: {
         readonly id: TurnId;
         readonly startedAt?: number;
@@ -1103,6 +1128,10 @@ export interface SessionState {
     } | null;
     readonly goalPausedAt?: number | null;
     readonly goal?: Goal | null;
+    readonly workspaceDiff?: {
+        readonly additions: number;
+        readonly deletions: number;
+    } | null;
     readonly tasks?: readonly Task[];
     readonly plugins?: readonly SessionPlugin[];
     readonly mcpServers?: readonly SessionMcpServer[];
@@ -1170,6 +1199,7 @@ export interface Conversation {
     search(ref: SessionRef, input: SearchInput, signal: AbortSignal): Promise<SearchPage>;
     image(ref: SessionRef, uri: string, signal: AbortSignal): Promise<ImageBlock>;
     followTask(ref: SessionRef, taskId: TaskId, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>;
+    workspaceFiles(ref: SessionRef, signal: AbortSignal): Promise<readonly WorkspaceFile[]>;
     stopTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
     archiveTasks(ref: SessionRef, taskIds: readonly TaskId[], signal: AbortSignal): Promise<readonly TaskId[]>;
 }

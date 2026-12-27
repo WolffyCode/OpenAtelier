@@ -138,6 +138,7 @@ export function installDraftKeymap(
   gate: RefObject<DraftViewGate>,
 ): () => void {
   return registerComposerKeymap(editor, {
+    requiresSendModifier: () => keyboard.requiresSendModifier?.() === true,
     arbitrate: (key, composing) => keyboard.arbitrate(key, composing),
     space: () => {
       if (gate.current.machineBusy || gate.current.locked) return false

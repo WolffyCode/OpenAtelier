@@ -1,7 +1,8 @@
 /** What opens above a pill: the goal, the subagents, the background commands, the to-do list. */
 import { useCallback, useEffect, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
 import {
-  IconArchiveOutlineRegular, IconCheckOutlineRegular, IconEditOutlineRegular, IconPauseOutlineRegular, IconPlayOutlineRegular,
+  IconCloseOutlineRegular, IconArchiveOutlineRegular, IconCheckOutlineRegular, IconEditOutlineRegular, IconPauseOutlineRegular,
+  IconPlayOutlineRegular,
   IconStopFillRegular, IconTerminalOutlineRegular, IconTrashOutlineRegular, Tooltip, type AgentMarkProps,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -21,8 +22,9 @@ export type PillWords = TranslateNS<'oaPills'>
 const ICON_PX = 14
 
 /** A small button that says what it does when it is pointed at. */
-function IconButton({ label, isDisabled = false, hint, onPress, children }: {
+function IconButton({ label, alwaysVisible, isDisabled = false, hint, onPress, children }: {
   readonly label: string
+  readonly alwaysVisible?: boolean
   readonly isDisabled?: boolean
   /** Why it cannot be pressed. */
   readonly hint?: string | undefined
@@ -34,7 +36,8 @@ function IconButton({ label, isDisabled = false, hint, onPress, children }: {
     if (!isDisabled) onPress()
   }, [isDisabled, onPress])
   return <Tooltip portal label={hint ?? label} side="top">
-    <button type="button" className={css.iconButton} aria-label={label} aria-disabled={isDisabled || undefined} onClick={press}>{children}</button>
+    <button type="button" className={css.iconButton} data-on-hover={!alwaysVisible || undefined}
+      aria-label={label} aria-disabled={isDisabled || undefined} onClick={press}>{children}</button>
   </Tooltip>
 }
 
@@ -133,11 +136,12 @@ function TaskRow({ task, icon, detail, onPress, t }: {
           <Icon name="unlink" size={ICON_PX} />
         </IconButton>}
         {stop !== undefined && <IconButton label={t('stop')} isDisabled={isBusy} onPress={end}><IconStopFillRegular size={ICON_PX} /></IconButton>}
+        {task.dismissFailure && <IconButton alwaysVisible label={t('putAway')} onPress={task.dismissFailure}><IconCloseOutlineRegular size={ICON_PX} /></IconButton>}
         {putAway !== undefined && <IconButton label={t('putAway')} isDisabled={isBusy} onPress={clear}>
           <IconArchiveOutlineRegular size={ICON_PX} />
         </IconButton>}
       </div>}
-    <Failure text={failure} />
+    <Failure text={task.stopFailure ?? failure} />
   </li>
 }
 

@@ -86,5 +86,5 @@ export function formOf<T extends object>(value: T): ConfigForm<T> {
 
 /** What Enter does while a turn runs, for a user who picked this. */
 export function busyEnterOf(behavior: WhenBusy): BusyEnter {
-  return new BusyEnter(formOf({ busyEnter: behavior === 'queue' ? 'queue' : 'steer' }), formOf({ interrupts: behavior === 'interrupt' }))
+  return new BusyEnter(formOf({ busyEnter: behavior === 'queue' ? 'queue' : 'steer' }), formOf({ modEnter: false, interrupts: behavior === 'interrupt' }))
 }

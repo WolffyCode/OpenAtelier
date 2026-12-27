@@ -142,6 +142,11 @@ export interface InputTriggerController {
 declare module '@deepseek-ai/cordis' {
   interface Events {
     /**
+     * Require Ctrl or Cmd for the primary send gesture. Unclaimed Enter uses the default keymap.
+     * @mode bail
+     */
+    'conversation/require-send-modifier'(): true | undefined
+    /**
      * Claim a command token for the scoped input machine.
      * @param request - command claim and span.
      * @mode bail

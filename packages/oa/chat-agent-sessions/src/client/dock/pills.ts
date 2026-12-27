@@ -1,4 +1,5 @@
 /** What the pills above the composer show, the same for a conversation of any agent. */
+import type { WorkspaceFile } from '@openatelier/agent-contracts/public'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 /** What says how a task ended before it was done, by its status. One that failed says so in its own way. */
@@ -27,6 +28,9 @@ export interface PillTask {
   readonly output?: string
   /** Open its conversation beside this one. */
   readonly view?: () => Promise<void>
+  /** A failed stop stays visible after the command leaves the live list. */
+  readonly stopFailure?: string
+  readonly dismissFailure?: () => void
   readonly stop?: () => Promise<void>
   /** Take it off the list once it has ended. */
   readonly putAway?: () => Promise<void>
@@ -59,6 +63,11 @@ export interface NotPutAway { readonly title: string; readonly reason: string }
 
 /** Everything but the to-do list, which every conversation has as a projection. */
 export interface PillFacts {
+  readonly workspace?: {
+    readonly additions: number
+    readonly deletions: number
+    readonly files: (signal: AbortSignal) => Promise<readonly WorkspaceFile[]>
+  }
   readonly tasks: readonly PillTask[]
   /** Takes every subagent off the list that has ended by the time it is asked, and tells which ones it could not. */
   readonly putAwayEnded?: () => Promise<readonly NotPutAway[]>
@@ -66,7 +75,7 @@ export interface PillFacts {
 }
 
 /** A pill, by what it opens. */
-export type PillKey = 'goal' | 'agents' | 'scripts' | 'todos'
+export type PillKey = 'workspace' | 'goal' | 'agents' | 'scripts' | 'todos'
 
 /**
  * Tell whether a task ended before it was done.

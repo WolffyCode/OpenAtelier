@@ -43,7 +43,9 @@ function Attach({ bar, snapshot, model }: {
         disabled={!snapshot?.canSetSwitches} onClick={() => {
           model.setSwitch(plan.id, plan.currentValue !== true)
           setOpen(false)
-        }}><Icon name="lucide/square-check" size={15} />{t('planMode')}</button>}
+        }}><Icon name="lucide/list" size={15} />{t('planMode')}
+        {plan.currentValue === true && <span className={css.planCheck}><Icon name="actions/checked" size={15} /></span>}
+      </button>}
     </MenuSurface>}
   </div>
 }

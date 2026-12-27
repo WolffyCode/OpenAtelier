@@ -34,6 +34,22 @@
 | 1227-D141 | `packages/client/ui-attachment/README.zh.md` | 同步组件说明及双语校验，插件文档不能替代底座的公开说明。 |
 | 1227-D141 | `packages/client/ui-attachment/README.md` | 同步组件说明及双语校验，插件文档不能替代底座的公开说明。 |
 | 1227-D141 | `packages/client/ui-attachment/README.i18n.yaml` | 同步组件说明及双语校验，插件文档不能替代底座的公开说明。 |
+| 1227-130-D3 | `packages/client/ui-deliverables/src/client/ChangedFiles.tsx` | 虚拟列表卸载文件行时行内状态会丢失，允许列表按路径管理已有差异的展开状态 |
+| 1227-130-D2 | `packages/client/ui-deliverables/README.i18n.yaml` | 文件行和差异预览只接收对话轮次号，插件没有轮次号时无法复用，提供传入已有文件差异的组件 |
+| 1227-130-D2 | `packages/client/ui-deliverables/README.md` | 文件行和差异预览只接收对话轮次号，插件没有轮次号时无法复用，提供传入已有文件差异的组件 |
+| 1227-130-D2 | `packages/client/ui-deliverables/README.zh.md` | 文件行和差异预览只接收对话轮次号，插件没有轮次号时无法复用，提供传入已有文件差异的组件 |
+| 1227-130-D2 | `packages/client/ui-deliverables/src/client/ChangedFiles.tsx` | 文件行和差异预览只接收对话轮次号，插件没有轮次号时无法复用，提供传入已有文件差异的组件 |
+| 1227-130-D2 | `packages/client/ui-deliverables/src/client/index.ts` | 文件行和差异预览只接收对话轮次号，插件没有轮次号时无法复用，提供传入已有文件差异的组件 |
+| 1227-130-D1 | `packages/client/ui-conversation/README.i18n.yaml` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
+| 1227-130-D1 | `packages/client/ui-conversation/README.md` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
+| 1227-130-D1 | `packages/client/ui-conversation/README.zh.md` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
+| 1227-130-D1 | `packages/client/ui-conversation/src/client/contract/draft-editor.ts` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
+| 1227-130-D1 | `packages/client/ui-conversation/src/client/contract/input.ts` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
+| 1227-130-D1 | `packages/client/ui-conversation/src/client/input/editor/keymap.ts` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
+| 1227-130-D1 | `packages/client/ui-conversation/src/client/input/editor/view-binding.ts` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
+| 1227-130-D1 | `packages/client/ui-conversation/src/client/input/facade.ts` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
+| 1227-130-D1 | `packages/client/ui-conversation/src/client/input/hub.ts` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
+| 1227-130-D1 | `packages/client/ui-conversation/tests/keymap-routing.client.spec.tsx` | 输入法和菜单处理后的发送判定在编辑器内部，视图插件拿不到该时机。允许插件按会话要求修饰键发送，普通回车换行 |
 | 1227-fork-home | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 嵌入空白页的滚动容器和问候语都在插件输入区外，由页面先收留白、矮时隐藏问候语，溢出从输入区开始显示 |
 | 1227-D122 | `packages/api/session-controller/src/client/sessions/sources.ts` | 会话来源原来只能回答命令和归档，增加可选文件上传，空白草稿沿用命令归属。 |
 | 1227-D122 | `packages/client/ui-conversation/tests/service-orchestration.client.spec.ts` | 测试替身明确返回无文件上传能力。 |
@@ -4082,6 +4098,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1227-130 | `pnpm-lock.yaml` | 工作区改动清单复用对话树的虚拟列表依赖 |
 | 1226-tools-D1 | `pnpm-lock.yaml` | 桌面宿主少一个依赖：自建的委派包删了，开子 agent 用 Paseo 自带的工具 |
 | 1226-tools-D1 | `docs/config-catalog.md` | 跟着去掉委派包的一段，Paseo 适配包少一个注入 |
 | 1226-tools-D1 | `docs/config-catalog.zh.md` | 跟着去掉委派包的一段，Paseo 适配包少一个注入 |

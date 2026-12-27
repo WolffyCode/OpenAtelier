@@ -1,11 +1,16 @@
 /** Above the composer: a row of pills for the goal, the subagents, the background commands and the to-do list. */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
+import { errorMessage } from '@deepseek-ai/dsh-error'
 import { IconGoalOutlineRegular, useDismissOnOutsidePointer, type AgentMarkProps } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionStatus } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import { GoalPanel, ScriptPanel, SubagentPanel, TodoPanel, type PillWords } from './PillPanels.tsx'
+import { LoadedChangedFile, type ChangesDiff } from '@deepseek-ai/dsh-client-ui-deliverables/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { WorkspaceFile } from '@openatelier/agent-contracts/public'
 import type { GoalPhase, PillFacts, PillKey, PillTask } from './pills.ts'
 import css from './PillDock.module.css'
 
@@ -17,6 +22,8 @@ export interface PillDockInjected {
     readonly open: HostObservable<ReadonlyMap<SessionId, PillKey>>
     readonly status: HostObservable<ReadonlyMap<SessionId, SessionStatus>>
   }
+  readonly fileWords: TranslateNS<'deliverables'>
+  readonly openResource: (url: string) => void
   readonly sessionId: SessionId
   /** Draws the CLI a conversation runs on. */
   readonly Mark: ComponentType<AgentMarkProps>
@@ -90,19 +97,130 @@ function usePlacement(isOpen: boolean) {
   return row
 }
 
+function Totals({ additions, deletions }: { readonly additions: number; readonly deletions: number }) {
+  return <><span className={css.added}>+{additions}</span><span className={css.removed}>−{deletions}</span></>
+}
+
+function comparisonOf(file: WorkspaceFile): ChangesDiff {
+  const name = { path: file.path, display: file.path }
+  if (file.status === 'binary') return { ...name, kind: 'binary' }
+  if (file.status === 'too_large') return { ...name, kind: 'oversized' }
+  return { ...name, kind: 'text', before: file.before, after: file.after, coarse: false,
+    hunks: file.hunks.map(hunk => ({ ...hunk, lines: [...hunk.lines] })) }
+}
+
+type FileActions = Pick<PillDockInjected, 'sessionId' | 'openResource' | 'fileWords'>
+
+/** Before the first measurement, use the height of a collapsed single-file card. */
+const FILE_ROW_PX = 61
+const FILE_GAP_PX = 6
+const FILE_OVERSCAN = 3
+
+const WorkspaceRow = memo(function WorkspaceRow({ file, expanded, toggle, sessionId, openResource, fileWords }: FileActions & {
+  file: WorkspaceFile
+  expanded: boolean
+  toggle: (path: string) => void
+}) {
+  return <LoadedChangedFile t={fileWords} openResource={openResource} sessionId={sessionId} toggle={toggle}
+    expanded={expanded} comparison={comparisonOf(file)} cwd={file.cwd} added={file.additions} deleted={file.deletions} />
+})
+
+function WorkspaceFiles({ files, ...actions }: FileActions & { files: readonly WorkspaceFile[] }) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
+  const toggle = useCallback((path: string) => {
+    setExpanded((before) => {
+      const next = new Set(before)
+      if (!next.delete(path)) next.add(path)
+      return next
+    })
+  }, [])
+  const getItemKey = useCallback((index: number) => files[index]?.path ?? index, [files])
+  const list = useVirtualizer({
+    count: files.length, getItemKey, getScrollElement: () => scroller.current,
+    estimateSize: () => FILE_ROW_PX, gap: FILE_GAP_PX, overscan: FILE_OVERSCAN,
+  })
+  return <div ref={scroller} className={css.files} data-workspace-files="">
+    <div className={css.fileList} style={{ height: list.getTotalSize() }}>
+      {list.getVirtualItems().map((row) => {
+        const file = files[row.index]
+        if (!file) return null
+        return <div key={row.key} data-index={row.index} ref={list.measureElement} className={css.fileRow}
+          style={{ transform: `translateY(${String(row.start)}px)` }}>
+          <WorkspaceRow {...actions} file={file} expanded={expanded.has(file.path)} toggle={toggle} />
+        </div>
+      })}
+    </div>
+  </div>
+}
+
+function WorkspacePanel({ workspace, t, ...actions }: {
+  readonly workspace: NonNullable<PillFacts['workspace']>
+  readonly t: PillWords
+} & FileActions) {
+  const [result, setResult] = useState<{ failed: boolean; files?: readonly WorkspaceFile[] }>()
+  useEffect(() => {
+    const reader = new AbortController()
+    workspace.files(reader.signal).then((files) => {
+      if (!reader.signal.aborted) setResult({ failed: false, files })
+    }).catch(() => {
+      if (!reader.signal.aborted) setResult(previous => ({ ...previous, failed: true }))
+    })
+    return () => { reader.abort() }
+  }, [workspace])
+  if (!result) return <div className={css.output}>{t('workspace.loading')}</div>
+  if (!result.files) return <div className={css.output} role="alert">{t('workspace.failed')}</div>
+  return <div className={css.workspace}>
+    <div><strong>{t('workspace.title')}</strong>{result.failed && <span className={css.refresh} role="alert">{t('workspace.refresh')}</span>}</div>
+    <WorkspaceFiles files={result.files} {...actions} />
+  </div>
+}
+
+/** A failed stop belongs to the command, even while the panel is closed or its live row is gone. */
+function useScripts(session: SessionId, tasks: readonly PillTask[]): PillTask[] {
+  const [errors, setErrors] = useState<readonly { session: SessionId; id: string; title: string; detail: string; text: string }[]>([])
+  const scripts: PillTask[] = []
+  const clear = (id: string) => { setErrors(all => all.filter(item => item.session !== session || item.id !== id)) }
+  const failures = errors.filter(item => item.session === session)
+  for (const task of tasks) {
+    if (task.kind !== 'command') continue
+    const { id, title, detail, stop } = task
+    const failure = failures.find(item => item.id === id)
+    scripts.push({
+      ...task,
+      ...failure && { stopFailure: failure.text, ...task.status !== 'running' && { dismissFailure: () => { clear(id) } } },
+      ...stop && { stop: async () => {
+        try { await stop(); clear(id) } catch (error) {
+          const text = errorMessage(error)
+          setErrors(all => [...all.filter(item => item.session !== session || item.id !== id), { session, id, title, detail, text }])
+        }
+      } },
+    })
+  }
+  for (const { id, title, detail, text } of failures) {
+    if (!scripts.some(item => item.id === id)) scripts.push({
+      id, title, detail, kind: 'command', status: 'stopped', stopFailure: text, dismissFailure: () => { clear(id) },
+    })
+  }
+  return scripts
+}
+
 /**
  * Draw a pill for each thing the conversation has, and the panel of the one that is open.
  * @param props - the conversation's facts and what can be done with them.
  * @returns the row, or nothing.
  */
-export function PillDock({ sessionId, input, usePills, useOpen, useStatus, useProjection, Mark, setOpen, editGoal, t }: PillDockProps) {
-  const { tasks, goal, putAwayEnded } = usePills(facts => facts)
+export function PillDock({
+  sessionId, openResource, fileWords, input, usePills, useOpen, useStatus, useProjection, Mark, setOpen, editGoal, t,
+}: PillDockProps) {
+  const { tasks, goal, putAwayEnded, workspace } = usePills(facts => facts)
   const isAsked = useStatus(statuses => statuses.get(sessionId)?.pendingInteraction !== undefined)
   const todos = useProjection('todos') ?? NO_TODOS
   const agents = tasks.filter(task => task.kind === 'subagent')
-  const scripts = tasks.filter(task => task.kind === 'command')
+  const scripts = useScripts(sessionId, tasks)
   const has: Readonly<Record<PillKey, boolean>> = {
-    goal: goal !== undefined, agents: agents.length > 0, scripts: scripts.length > 0, todos: todos.length > 0,
+    workspace: workspace !== undefined, goal: goal !== undefined,
+    agents: agents.length > 0, scripts: scripts.length > 0, todos: todos.length > 0,
   }
   const asked = useOpen(open => open.get(sessionId))
   const open = asked !== undefined && has[asked] ? asked : undefined
@@ -139,6 +257,8 @@ export function PillDock({ sessionId, input, usePills, useOpen, useStatus, usePr
       {open === 'goal' && goal !== undefined
         && <GoalPanel goal={goal} now={now} isAsked={isAsked} hasDraft={input.phase !== 'plain' || input.draft.trim() !== ''} edit={edit} t={t} />}
       {open === 'agents' && <SubagentPanel sessionId={sessionId} Mark={Mark} tasks={agents} putAwayEnded={putAwayEnded} close={close} t={t} />}
+      {open === 'workspace' && workspace && <WorkspacePanel key={sessionId} workspace={workspace} t={t}
+        sessionId={sessionId} openResource={openResource} fileWords={fileWords} />}
       {open === 'scripts' && <ScriptPanel tasks={scripts} now={now} t={t} />}
       {open === 'todos' && <TodoPanel todos={todos} t={t} />}
     </div>}
@@ -146,6 +266,9 @@ export function PillDock({ sessionId, input, usePills, useOpen, useStatus, usePr
       <span className={`${css.segment} ${css.goalText}`}><IconGoalOutlineRegular size={14} /><em>{goal.text}</em></span>
       {goal.phase !== 'active' && <Segment mark={goal.phase === 'blocked' && 'failed'}>{t(GOAL_STANDS[goal.phase])}</Segment>}
     </>)}
+    {workspace && pill('workspace', <span className={css.segment} title={t('workspace.title')}>
+      <Totals additions={workspace.additions} deletions={workspace.deletions} />
+    </span>)}
     {pill('agents', <TaskSegments tasks={agents} words={{ running: 'agents.running', all: 'agents.all' }} t={t} />)}
     {pill('scripts', <TaskSegments tasks={scripts} words={{ running: 'scripts.running', all: 'scripts.all' }} t={t} />)}
     {pill('todos', <Segment mark={todos.some(todo => todo.status === 'in_progress') && 'running'}>

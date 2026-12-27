@@ -8,7 +8,7 @@ import type {
   ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, ItemId, LimitsQuery, OperationId,
   ListQuery, MessageId, OptionsQuery, ProfileBook, ProfileRef, ProfileRequest, Promotion, QueuedMessage,
   HostId, Reconciled, RequestId, Responded, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
-  SessionEntry, SessionIndex, SessionRef, TaskId,
+  SessionEntry, SessionIndex, SessionRef, TaskId, WorkspaceFile,
 } from '@openatelier/agent-contracts/public'
 import type {
   AgentExtensions, ExtensionState, McpServerEntry, McpServerId, McpServerInput, PluginEntry, PluginId, PluginPreview,
@@ -267,6 +267,11 @@ export class Conversations extends TypertRemoteService implements Conversation {
 
   followTask(ref: SessionRef, taskId: TaskId, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame> {
     return this.host.followTask(ref, taskId, from, signal)
+  }
+
+  @Remote
+  async workspaceFiles(ref: SessionRef, signal: AbortSignal): Promise<readonly WorkspaceFile[]> {
+    return this.host.act(ref, 'follow', signal, (channel, native, scope) => channel.workspaceFiles?.(native, scope))
   }
 
   @Remote
