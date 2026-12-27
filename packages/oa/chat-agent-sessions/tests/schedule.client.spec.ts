@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { backgroundWork, subagentRows } from '../src/client/schedule/background.ts'
 import { prepareHeartbeat, prepareSchedule } from '../src/client/schedule/form.ts'
 import { scheduleLocales } from '../src/client/schedule/locales.ts'
-import { agentHeartbeats, scheduleRow, type Schedule } from '../src/client/schedule/rows.ts'
+import { agentHeartbeats, scheduleGroups, scheduleRow, type Schedule } from '../src/client/schedule/rows.ts'
 
 const start = '2026-02-01T23:15:00Z'
 const next = '2026-02-02T00:15:00Z'
@@ -19,23 +19,23 @@ const schedule = {
 } as const satisfies Schedule
 const heartbeat = { ...schedule, id: 'heartbeat', target: { type: 'agent', agentId: 'chat' } } as const
 const directory = {
-  now, locale, labels, projects: new Map([[config.cwd, 'Project']]), agentsLoaded: true,
+  now, locale, labels, projects: new Map([[config.cwd, 'Project']]), phase: 'ready' as const,
   agents: new Map([['chat', { title: 'Chat', provider: 'mock' }]]),
 }
 const localNext = new Date(next).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
 
 describe('schedules and heartbeats', () => {
-  it('uses the name, configured title or first prompt line and displays host timestamps on the local clock', () => {
+  it('uses the name or first prompt line and displays host timestamps on the local clock', () => {
     expect(scheduleRow(schedule, directory)).toMatchObject({
       title: 'First line', target: { label: 'Project', provider: 'mock' }, result: 'never',
-      actions: ['edit', 'pause', 'runNow', 'delete'], nextRunAt: localNext,
+      actions: ['edit', 'runNow', 'pause', 'delete'], nextRunAt: localNext,
     })
     const target = { ...schedule.target, config: { ...config, title: 'Preset' } }
-    expect(scheduleRow({ ...schedule, target }, directory).title).toBe('Preset')
+    expect(scheduleRow({ ...schedule, target }, directory).title).toBe('First line')
     expect(scheduleRow({ ...schedule, target, name: ' Daily ' }, directory).title).toBe('Daily')
     expect(scheduleRow({ ...schedule, nextRunAt: null }, directory).nextRunAt).toBeNull()
     expect(scheduleRow({ ...schedule, status: 'paused' }, directory)).toMatchObject({
-      state: 'paused', nextRunAt: null, actions: ['edit', 'resume', 'runNow', 'delete'],
+      state: 'paused', nextRunAt: null, actions: ['edit', 'runNow', 'resume', 'delete'],
     })
     expect(scheduleRow({ ...schedule, status: 'completed' }, directory)).toMatchObject({
       state: 'finished', nextRunAt: null, actions: ['edit', 'delete'],
@@ -55,19 +55,48 @@ describe('schedules and heartbeats', () => {
 
   it('only reports missing targets after the directory loads, with expiry taking precedence', () => {
     const missing = { ...directory, agents: new Map() }
-    expect(scheduleRow(heartbeat, { ...missing, agentsLoaded: false })).toMatchObject({
+    expect(scheduleRow(heartbeat, { ...missing, phase: 'loading' })).toMatchObject({
       state: 'active', target: { label: labels['schedule.unavailable'] },
     })
     expect(scheduleRow({ ...heartbeat, status: 'completed' }, missing)).toMatchObject({
-      state: 'targetGone', bucket: 'ended', target: { label: labels['schedule.targetGone'] }, nextRunAt: null,
+      state: 'targetGone', bucket: 'ended', reason: '要发到的那段没了', nextRunAt: null,
     })
     expect(scheduleRow({ ...heartbeat, expiresAt: start }, missing).state).toBe('expired')
     expect(scheduleRow({ ...heartbeat, expiresAt: 'invalid' }, directory).state).toBe('active')
   })
 
+  it('keeps an archived heartbeat stopped even after restoring the conversation', () => {
+    const archived = { ...directory, agents: new Map([['chat', { title: 'Chat', provider: 'mock', archivedAt: start }]]) }
+    const paused = { ...heartbeat, status: 'paused' as const }
+    expect(scheduleRow(paused, archived)).toMatchObject({
+      state: 'targetGone', reason: '要发到的「Chat」归档了', actions: ['edit', 'delete'],
+    })
+    expect(scheduleRow(paused, { ...archived, phase: 'stale' }).state).toBe('paused')
+    const stopped = { ...heartbeat, status: 'completed' as const }
+    const expired = { ...heartbeat, expiresAt: start }
+    expect(scheduleRow(expired, archived)).toMatchObject({ state: 'expired', reason: null })
+    const result = agentHeartbeats([stopped, expired], 'chat', directory)
+    expect(result.rows).toEqual([])
+    expect(result.stopped).toMatchObject([{
+      state: 'targetGone', reason: '那段对话归档过，心跳当时就停了', actions: ['edit', 'delete'],
+    }])
+  })
+
+  it('counts both successes and failures toward the limit, not a running invocation', () => {
+    const limited = { ...heartbeat, status: 'completed' as const, maxRuns: 2 }
+    const run = {
+      id: 'one', status: 'failed', scheduledFor: start, startedAt: start, endedAt: start,
+      output: null, error: 'busy', agentId: 'chat',
+    } as const
+    const logs = { error: null, runs: [run, { ...run, id: 'two', status: 'running' as const, endedAt: null }] }
+    expect(scheduleRow(limited, directory, logs).state).toBe('targetGone')
+    expect(scheduleRow(limited, directory, { error: null, runs: [run, { ...run, id: 'two', status: 'succeeded' }] }).state)
+      .toBe('finished')
+  })
+
   it('keeps heartbeat controls on the matching conversation and sorts known active times first', () => {
     expect(scheduleRow(heartbeat, directory)).toMatchObject({
-      kind: 'heartbeat', target: { label: 'Chat' }, actions: ['edit', 'delete'],
+      kind: 'heartbeat', target: { label: 'Chat' }, actions: ['edit', 'runNow', 'pause', 'open', 'delete'],
     })
     const paused = { ...heartbeat, id: 'paused', status: 'paused' } as const
     const result = agentHeartbeats([
@@ -77,13 +106,24 @@ describe('schedules and heartbeats', () => {
     ], 'chat', directory)
     expect(result).toMatchObject({
       rows: [
-        { id: 'heartbeat', actions: ['pause', 'runNow'], nextRunAt: localNext },
-        { id: 'paused', actions: ['resume', 'runNow'], nextRunAt: null },
-        { id: 'unknown', actions: ['pause', 'runNow'], nextRunAt: null },
+        { id: 'heartbeat', actions: ['runNow', 'pause'], nextRunAt: localNext },
+        { id: 'paused', actions: ['runNow', 'resume'], nextRunAt: null },
+        { id: 'unknown', actions: ['runNow', 'pause'], nextRunAt: null },
       ],
       paused: false, nextRunAt: localNext,
     })
-    expect(agentHeartbeats([paused], 'chat', directory)).toMatchObject({ paused: true, nextRunAt: null })
+    expect(agentHeartbeats([paused], 'chat', directory)).toMatchObject({ paused: true, nextRunAt: null, pill: '1 个心跳 · 已暂停' })
+  })
+
+  it('groups paused schedules with active schedules and labels the three ended states', () => {
+    const groups = scheduleGroups([
+      { ...heartbeat, status: 'paused' }, { ...schedule, createdAt: next }, { ...heartbeat, status: 'completed' },
+      { ...schedule, expiresAt: start }, { ...schedule, status: 'completed' },
+    ], directory)
+    expect(groups.map(group => group.label)).toEqual(['生效中', '已结束'])
+    expect(groups[0]?.rows.map(row => row.destination)).toEqual(['Project · 新开对话', '发到「Chat」'])
+    expect(groups[1]?.rows.map(row => row.statusText)).toEqual(['不会再发', '过期了', '跑完了'])
+    expect(agentHeartbeats([], 'chat', directory).pill).toBeNull()
   })
 
   it('distinguishes a log error, an unknown result and the latest actual run', () => {
@@ -178,7 +218,7 @@ describe('background work', () => {
   const shell = {
     id: 'cmd', kind: 'shell', startedAt: start, command: 'echo ok', description: null, canStop: true, stopToken: 'one',
   }
-  const state = { items: [shell], status: 'ready' as const, stopSupported: true, stopping: new Set<string>() }
+  const state = { items: [shell], status: 'ready' as const, stopSupported: true, stops: new Map<string, { item: typeof shell; status: 'pending' | 'failed' }>() }
 
   it('leaves heartbeats out and uses only the host’s stop capability and live token', () => {
     const items = [shell, { ...shell, kind: 'heartbeat', id: 'beat' },
@@ -191,7 +231,7 @@ describe('background work', () => {
         { kind: 'other', canStop: false },
       ],
     })
-    for (const patch of [{ status: 'stale' as const }, { stopSupported: false }, { stopping: new Set(['one']) }]) {
+    for (const patch of [{ status: 'stale' as const }, { stopSupported: false }, { stops: new Map([[shell.id, { item: shell, status: 'pending' as const }]]) }]) {
       expect(backgroundWork({ ...state, ...patch }, labels).rows[0]?.canStop).toBe(false)
     }
   })
@@ -199,7 +239,20 @@ describe('background work', () => {
   it('counts only running work before the list arrives and keeps retry reachable on failure', () => {
     const waiting = { ...state, items: null, summary: { count: 3, runningCount: 1 } }
     expect(backgroundWork({ ...waiting, status: 'loading' }, labels).count).toBe(1)
-    expect(backgroundWork({ ...waiting, status: 'error' }, labels).count).toBe(3)
+    expect(backgroundWork({ ...waiting, status: 'error' }, labels)).toMatchObject({ pill: '没读出后台任务', retry: '重试' })
+  })
+
+  it('retries with the newest stop token and only offers close after the item disappears', () => {
+    const pending = new Map([[shell.id, { item: shell, status: 'pending' as const }]])
+    expect(backgroundWork({ ...state, stops: pending }, labels).rows[0]).toMatchObject({ detail: '正在停…', canStop: false })
+    const stops = new Map([[shell.id, { item: shell, status: 'failed' as const }]])
+    const items = [{ ...shell, stopToken: 'new' }]
+    expect(backgroundWork({ ...state, items, stops }, labels).rows[0]).toMatchObject({
+      detail: '没法确认停了没有', action: '再停一次', item: items[0],
+    })
+    expect(backgroundWork({ ...state, items: [], stops }, labels).rows[0]).toMatchObject({
+      detail: '已经不在跑了', action: '关闭', canStop: false,
+    })
   })
 
   it('gives approval priority over running without inventing an approval for a CLI task', () => {
@@ -210,14 +263,21 @@ describe('background work', () => {
       status: 'running' as const, createdAt: next, updatedAt: next, toolCallId: null,
     }
     const nested = { ...task, id: 'nested', parentSubagentId: task.id }
-    const rows = subagentRows([
-      { ...child, pendingPermissions: [approval] }, { ...child, id: 'two', attentionReason: 'permission' },
+    const { rows, counts } = subagentRows([
+      { ...child, id: 'error', status: 'error', lastError: 'failure' },
+      { ...child, pendingPermissions: [approval] },
+      { ...child, id: 'two', pendingPermissions: [{ ...approval, kind: 'question' }] },
       { ...child, id: 'idle', status: 'idle', backgroundWork: { count: 1, runningCount: 0 } },
       { ...child, id: 'waiting', status: 'idle', waitingOn: 1 }, { ...child, archivedAt: start },
-    ], [task, nested, { ...task, archivedAt: start }])
+    ], [task, nested, { ...task, archivedAt: start }], labels)
     expect(rows.map(row => [row.kind, row.status])).toEqual([
-      ['agent', 'needsInput'], ['agent', 'needsInput'], ['agent', 'done'], ['agent', 'waiting'], ['provider', 'running'],
+      ['agent', 'needsInput'], ['agent', 'question'], ['agent', 'failed'], ['provider', 'running'], ['agent', 'waiting'], ['agent', 'waiting'],
     ])
-    expect(subagentRows([child], [task, nested], task.id).map(row => row.id)).toEqual(['nested'])
+    expect(rows[0]).toMatchObject({ action: '去批准' })
+    expect(rows[1]).toMatchObject({ action: '去回答' })
+    expect(rows[2]).toMatchObject({ error: 'failure' })
+    expect(counts.map(group => group.label)).toEqual(['等你批准', '等你回答', '失败', '在跑', '在等'])
+    expect(subagentRows([child], [task, nested], labels, task.id).rows.map(row => row.id)).toEqual(['nested'])
+    expect(subagentRows([], [{ ...task, status: 'completed' }], labels).total).toBe('1 个子 agent')
   })
 })
