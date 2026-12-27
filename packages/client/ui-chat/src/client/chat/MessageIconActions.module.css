@@ -49,9 +49,8 @@
   }
 
   [data-actions-reveal='hover']:is(:hover, :focus-within),
-  :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']):has(
-    ~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])
-  ):is(:hover, :focus-within) {
+  [data-chat-flow-kind='user']:has(~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])):is(:hover, :focus-within),
+  [data-chat-flow-kind='steering']:has(~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])):is(:hover, :focus-within) {
     --row-actions: 1;
   }
 

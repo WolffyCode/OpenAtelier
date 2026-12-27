@@ -8,6 +8,7 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1227-hover-key | `packages/client/ui-chat/src/client/chat/MessageIconActions.module.css` | 底座消息行按自身类型匹配悬停和键盘焦点，避免无关元素检查后续消息。插件不持有消息行的样式 |
 | 1227-hover | `packages/client/ui-chat/src/client/chat/MessageIconActions.module.css` | 消息操作行的悬停和键盘焦点规则由底座持有，插件无法移除其后代选择器。由消息行传递可见度，避免指针跨卡边时重算所有消息操作行 |
 | 1227-crash | `packages/client/ui-renderer/src/client/index.ts` | 插件自己的错误边界要把接线错误照旧往上抛，认不出就会把装错当成内容出错盖住 |
 | 1227-D141 | `packages/client/ui-chat/tests/chat-apply.client.spec.tsx` | 插件无法给聊天组件的独立测试注入工作区文件服务，补齐测试替身。 |
