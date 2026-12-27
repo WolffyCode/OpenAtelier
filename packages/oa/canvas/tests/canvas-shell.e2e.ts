@@ -329,9 +329,15 @@ it('renames the focused conversation and restores its archived entry from the Se
   await page.getByRole('button', { name: /^Archived/u }).click()
   await page.locator('[data-archived=true]').filter({ hasText: '山 谷' }).waitFor()
   await page.getByText('Unarchive', { exact: true }).click()
-  await page.getByRole('button', { name: /^All/u }).click()
-  await page.locator('[data-archived=false]').filter({ hasText: '山 谷' }).click()
+  await page.getByRole('searchbox').waitFor({ state: 'hidden' })
+  await expect.poll(() => page.title()).toContain('山 谷')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
   await page.locator(focus).waitFor()
+  await page.keyboard.insertText('继续对话')
+  await expect.poll(() => page.locator(editor).textContent()).toContain('继续对话')
+  await (await sessionsButton(page)).click()
+  await page.getByRole('button', { name: /^All/u }).click()
+  await page.locator('[data-session-row][data-archived=false]').filter({ hasText: '山 谷' }).waitFor()
 })
 
 it('draws the top row 40 high: the canvas button from 84 alone in it; settings and the bell on the right bar, the zoom chip on the bottom (S11 1.1, 1.2)', async () => {
