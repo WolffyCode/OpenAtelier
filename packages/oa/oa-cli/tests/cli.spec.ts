@@ -35,7 +35,7 @@ test('a missing backend never sends any command to the user daemon', { timeout: 
   assert.ok(performance.now() - started >= 15_000)
   for (const { name, kind, result } of results) {
     assert.equal(result.code, kind === 'local' ? 0 : 1, name)
-    if (kind === 'forward' || ['status', 'restart', 'reload'].includes(name)) {
+    if (kind === 'forward' || ['daemon', 'status', 'restart', 'reload'].includes(name)) {
       assert.match(result.stderr, /OpenAtelier 没开/u, name)
     }
   }

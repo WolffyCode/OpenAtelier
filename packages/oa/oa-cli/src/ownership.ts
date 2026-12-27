@@ -122,7 +122,7 @@ export function classify(argv: readonly string[]): Invocation {
   }
   if (!owner) return { ...info, kind: 'unsupported' }
   if (owner === 'backend' && managed.has(command)) return { ...info, kind: 'managed' }
-  if (root === 'daemon' && !['status', 'reload', 'config', 'restart'].includes(sub)) {
+  if (root === 'daemon' && sub && !['status', 'reload', 'config', 'restart'].includes(sub)) {
     return { ...info, kind: 'unsupported' }
   }
   if (root === 'agent' && sub === 'open') return { ...info, kind: 'backend' }

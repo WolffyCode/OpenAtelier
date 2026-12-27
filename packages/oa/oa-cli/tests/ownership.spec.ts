@@ -24,7 +24,7 @@ test('the published CLI and the ownership table agree in both directions', async
 
 test('global flags and agent subcommands cannot disguise a different owner', () => {
   for (const args of [['--json', 'agent', '--format=json', 'open', 'abc'], ['agent', '--', 'open', 'abc'],
-    ['daemon', 'config'], ['--format', 'json', 'restart']]) {
+    ['daemon'], ['daemon', 'config'], ['--format', 'json', 'restart']]) {
     assert.equal(classify(args).kind, 'backend')
   }
   for (const args of [['agent', 'stop'], ['stop'], ['worktree'], ['--json', 'agent', 'send', 'abc', 'help']]) {
