@@ -90,10 +90,10 @@ function publish(run: string, path: string) {
 }
 
 /** @param parts Backend services and the channel's data directory.
- * @param log Records only the error code.
+ * @param log Records the error code and identifies cleanup warnings separately.
  * @returns Stops accepting requests, releases all channels and removes this listener's publication.
  */
-export async function listenOa(parts: OaParts, log: (code: string) => void): Promise<() => Promise<void>> {
+export async function listenOa(parts: OaParts, log: (code: string, cleanup?: true) => void): Promise<() => Promise<void>> {
   const run = join(parts.root, 'run')
   const path = join(run, 'oa.sock')
   mkdirSync(run, { mode: 0o700, recursive: true })
@@ -119,7 +119,11 @@ export async function listenOa(parts: OaParts, log: (code: string) => void): Pro
   try {
     await listen(server, path, report)
     // Only the process that won the bind can clean up after the previous owner.
-    cleanLeftovers(run)
+    try {
+      cleanLeftovers(run)
+    } catch (error) {
+      log(errorCode(error), true)
+    }
     unpublish = publish(run, path)
   } catch (error) {
     if (server.listening) server.close()
@@ -141,7 +145,9 @@ export async function listenOa(parts: OaParts, log: (code: string) => void): Pro
  */
 export const startOa: StartOa = (ctx, parts) => {
   ctx.effect(() => {
-    const started = listenOa(parts, (code) => { ctx.logger.warn(messages.transfer, code) }).catch((error: unknown) => {
+    const started = listenOa(parts, (code, cleanup) => {
+      ctx.logger.warn(cleanup ? messages.cleanup : messages.transfer, code)
+    }).catch((error: unknown) => {
       const known = error instanceof Error && [messages.longPath, messages.inUse].includes(error.message)
       ctx.logger.warn(known ? error.message : messages.listener, errorCode(error))
     })
