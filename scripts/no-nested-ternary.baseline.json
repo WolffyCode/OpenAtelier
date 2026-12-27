@@ -142,9 +142,6 @@
   "apps/desktop/tests/fixtures/artifact-update-server.mjs": {
     "6f8e5b70fc005bf3996c8ce7f6047d4a53fed8dd60ed6f2557d2e91645c25370": 1
   },
-  "apps/desktop/tests/fixtures/host-update-qualification.mjs": {
-    "2773a955ca965314f1c4f12accb016aaad92fa8713ff50660f0a3fbb928c7d81": 1
-  },
   "apps/desktop/tests/fixtures/local-updater.mjs": {
     "7f2e25153a009e01a4eeb5867101330428b3fd9a4748e92ec511fa33cdfad0ba": 1
   },

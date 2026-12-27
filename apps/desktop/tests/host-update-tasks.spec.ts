@@ -1,10 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { installDesktopShutdown, receiveDesktopSecret } from '../../desktop-host/src/authentication.ts'
 import { Context } from '@deepseek-ai/cordis'
-import { type JobId, JobRegistry } from '@deepseek-ai/dsh-jobs'
-import { brandString } from '@deepseek-ai/dsh-brand'
-import type { JobStatus, JobView } from '@deepseek-ai/dsh-jobs'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { Readable } from 'node:stream'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,55 +10,28 @@ import {
   acknowledgesShutdown, installDesktopUpdateTaskControl, stopDesktopInterruptibleWork, type DesktopUpdateTaskControl,
 } from '../../desktop-host/src/update-tasks.ts'
 
-type AgentState = { id: SessionId; status: 'idle' | 'running'; inbox: { nextTurn: object[]; nextStep: object[] } }
-
 let ctx: Context
 let control: DesktopUpdateTaskControl
 let inspect: DesktopUpdateTaskControl['request']
 let activities: InterruptibleActivityRegistry
-const agents: AgentState[] = []
-const jobs = new Map<SessionId | undefined, JobStatus[]>()
-
-/** A registry whose only served member is the per-owner roster the inspector reads. */
-class RosterOnlyJobRegistry extends JobRegistry {
-  readonly events = { subscribe: () => () => {} }
-  start(): never { throw new Error('unsupported') }
-  list(caller?: SessionId): JobView[] {
-    return (jobs.get(caller) ?? []).map((status, index) => ({
-      id: brandString<JobId>(`bash-${index + 1}`),
-      kind: 'bash',
-      label: 'sleep 60',
-      ...caller === undefined ? {} : { owner: caller },
-      status,
-      startedAt: 0,
-      output: { total: 0, earliest: 0 },
-    }))
-  }
-  get(): never { throw new Error('unsupported') }
-  read(): never { throw new Error('unsupported') }
-  readAt(): never { throw new Error('unsupported') }
-  kill(): never { throw new Error('unsupported') }
-  wait(): never { throw new Error('unsupported') }
-  remove(): never { throw new Error('unsupported') }
-  attachController(): () => void { return () => {} }
-}
+let runningChats: number
 
 beforeEach(() => {
-  agents.length = 0
-  jobs.clear()
   ctx = new Context()
-  // Narrow service doubles exercise the inspector against a real Cordis event lifecycle.
-  ctx.provide('agents', { list: () => agents } as unknown as Context['agents'])
-  new RosterOnlyJobRegistry(ctx)
+  runningChats = 0
+  const runtime = {
+    ...activitySource([]),
+    inspect: async (): Promise<'active' | 'idle'> => runningChats > 0 ? 'active' : 'idle',
+  }
+  ctx.provide('oaPaseoRuntime', runtime as never)
   activities = new InterruptibleActivityRegistry({ warn: () => {} })
+  activities.register(runtime)
   ctx.provide('workspaceRegistry', { activities } as never)
   control = installDesktopUpdateTaskControl(ctx)
   inspect = action => control.request(action)
 })
 
 afterEach(async () => { vi.useRealTimers(); await ctx.fiber.dispose() })
-
-function idleAgent(): AgentState { return { id: brandString<SessionId>('update-task-owner'), status: 'idle', inbox: { nextTurn: [], nextStep: [] } } }
 
 function request(next: () => Promise<void>) {
   const incoming = Readable.from([]) as IncomingMessage
@@ -71,27 +40,14 @@ function request(next: () => Promise<void>) {
 }
 
 describe('Desktop Host update task protection', () => {
-  it.each(['running', 'nextTurn', 'nextStep'] as const)('counts %s agent work without stopping it', async (kind) => {
-    const agent = idleAgent()
-    if (kind === 'running') agent.status = 'running'
-    else agent.inbox[kind].push({ queued: true })
-    agents.push(agent)
+  it('blocks updates while Claude and Codex are working, until the last conversation stops', async () => {
+    runningChats = 2
     expect(await inspect('inspect')).toBe(true)
-    agent.status = 'idle'
-    agent.inbox.nextTurn.length = 0
-    agent.inbox.nextStep.length = 0
-    expect(await inspect('inspect')).toBe(false)
-  })
-
-  it.each(['running', 'stopping'] as const)('counts global and agent-owned %s jobs', async (status) => {
-    const agent = idleAgent()
-    agents.push(agent)
-    for (const owner of [undefined, agent.id]) {
-      jobs.set(owner, [status])
-      expect(await inspect('inspect')).toBe(true)
-      jobs.set(owner, ['completed'])
-      expect(await inspect('inspect')).toBe(false)
-    }
+    runningChats = 1
+    await expect(inspect('lock')).rejects.toThrow('active')
+    runningChats = 0
+    expect(await inspect('unlock')).toBe(false)
+    expect(await inspect('lock')).toBe(false)
   })
 
   it('does not warn for reads but drains admitted requests before completing the lock', async () => {
@@ -129,16 +85,14 @@ describe('Desktop Host update task protection', () => {
     const pending = request(async () => {
       entered.resolve(undefined)
       await finish.promise
-      const agent = idleAgent()
-      agent.inbox.nextTurn.push({ queued: true })
-      agents.push(agent)
+      runningChats = 1
     })
     try {
       await entered.promise
       expect(await inspect('inspect')).toBe(false)
       const locking = inspect('lock')
       finish.resolve(undefined)
-      expect(await locking).toBe(true)
+      await expect(locking).rejects.toThrow('active')
     } finally { finish.resolve(undefined); await pending.done }
   })
 
@@ -192,7 +146,6 @@ function activitySource(calls: string[], options: { activity?: 'idle' | 'active'
 
 describe('Desktop update admission with interruptible work', () => {
   it('counts registered work that is active or cannot confirm idleness', async () => {
-    agents.push(idleAgent())
     expect(await inspect('inspect')).toBe(false)
     const dispose = activities.register(activitySource([], { activity: 'unknown' }))
     expect(await inspect('inspect')).toBe(true)
@@ -210,7 +163,7 @@ describe('Desktop update admission with interruptible work', () => {
     expect(calls).toEqual(['freeze', 'inspect'])
     expect(await inspect('unlock')).toBe(false)
     expect(control.locked).toBe(false)
-    expect(calls).toEqual(['freeze', 'inspect', 'thaw'])
+    expect(calls).toEqual(['freeze', 'inspect', 'thaw', 'inspect'])
   })
 
   it('rejects the lock when registered work cannot freeze', async () => {
@@ -294,15 +247,14 @@ describe('Desktop admission across parent IPC and activity changes', () => {
     expect(completions).toEqual(ack ? ['shutdown-complete'] : [])
   })
 
-  it.each(['active', 'unknown'] as const)('vetoes %s work even after a busy initial inspection', async (activity) => {
+  it.each(['active', 'unknown'] as const)('refuses the update lock when registered work remains %s', async (activity) => {
     const calls: string[] = []
     activities.register(activitySource(calls, { activity }))
     expect(await inspect('inspect')).toBe(true)
     expect(calls).toEqual(['inspect'])
-    jobs.set(undefined, ['running'])
     await expect(inspect('lock')).rejects.toThrow(activity)
     await inspect('unlock')
-    expect(calls).toEqual(['inspect', 'freeze', 'inspect', 'thaw'])
+    expect(calls).toEqual(['inspect', 'freeze', 'inspect', 'thaw', 'inspect'])
   })
 
   it.each(['register', 'unlock', 'dispose'] as const)('invalidates an idle recheck on %s', async (action) => {

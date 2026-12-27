@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-这个私有后台插件能答出有没有 agent、后台任务或命令行对话在跑；用户开了以后，在跑的时候不让电脑因为没人动而休眠。
+这个私有后台插件能答出命令行对话或其他工作区任务有没有在跑；用户开了以后，在跑的时候不让电脑因为没人动而休眠。
 
 ## 目录
 
@@ -36,7 +36,7 @@ kind: "package-reference"
 
 `KeepAwake` 在开关打开时立刻看一次，之后按间隔看。有任务在跑时留着一个 `/usr/bin/caffeinate -i -w <pid>`。`-i` 只挡没人动时的休眠：屏幕照样会关，合上盖子或者手动睡眠还是会睡。`-w` 让这个进程在后台没了时自己结束，不管后台是怎么没的。
 
-在跑的 agent（包括等用户回答的）、排队的消息、没结束的后台任务，以及登记在 `workspaceRegistry.activities` 里的一切都算在跑，私有的 Paseo 守护进程也在其中。问不出来时当作在跑。询问不会启动守护进程。
+私有运行时把 Claude 和 Codex 对话登记在 `workspaceRegistry.activities` 里。`inspectTasks` 一起检查这些对话和其他工作区活动。运行时缺失或查不清时不算空闲。`countRunningChats` 不会启动守护进程，运行时缺失时不返回数字。
 
 <a id="model-experience"></a>
 ## 模型体验

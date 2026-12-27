@@ -1,6 +1,6 @@
 import { Context } from '@deepseek-ai/cordis'
 import { expect, it, onTestFinished } from 'vitest'
-import { countRunningChats } from '../src/running-tasks.ts'
+import { countRunningChats, inspectTasks } from '../src/running-tasks.ts'
 
 const signal = new AbortController().signal
 
@@ -11,8 +11,14 @@ function host(countWorking?: () => Promise<number>): Context {
   return ctx
 }
 
-it('counts the conversations that run on the daemon, and none without one', async () => {
-  expect(await countRunningChats(host(), signal)).toBe(0)
+it('cannot confirm idleness before the runtime registers its conversations', async () => {
+  const ctx = host()
+  ctx.provide('workspaceRegistry', { activities: { inspect: async () => 'idle' } } as never)
+  expect(await inspectTasks(ctx, signal)).toBe('unknown')
+})
+
+it('counts the conversations that run on the daemon, without reporting zero for an unavailable runtime', async () => {
+  expect(await countRunningChats(host(), signal)).toBeUndefined()
   expect(await countRunningChats(host(() => Promise.resolve(2)), signal)).toBe(2)
 })
 

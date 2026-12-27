@@ -8,6 +8,26 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1228-cleanup-D1 | `apps/desktop-host/src/quit-inspection.ts` | 只有宿主持有退出检查的 IPC 回调。查工作区活动和命令行对话数，不再从底座会话找任务和提醒 |
+| 1228-cleanup-D1 | `apps/desktop-host/src/update-tasks.ts` | 插件不能接管宿主的准入锁。冻结复查和解锁只查工作区登记的活动，不再读底座的任务列表 |
+| 1228-cleanup-D1 | `apps/desktop-host/package.json` | 移除退出、更新检查不再使用的底座 agent、任务和定时依赖，插件不能改变宿主的依赖清单 |
+| 1228-cleanup-D1 | `apps/desktop-host/tsconfig.json` | 移除上述宿主依赖对应的编译引用 |
+| 1228-cleanup-D1 | `apps/desktop-host/tests/quit-inspection.spec.ts` | 在宿主退出入口验证命令行对话计数和查不到状态时的提醒 |
+| 1228-cleanup-D1 | `apps/desktop/tests/host-update-tasks.spec.ts` | 在宿主更新入口验证两家命令行对话、登记的工作和冻结复查 |
+| 1228-cleanup-D1 | `apps/desktop/scripts/test-host-updates.ts` | 宿主更新实测使用私有应用目录，移除为底座 agent 设置的预设 |
+| 1228-cleanup-D1 | `apps/desktop/tests/fixtures/host-update-control.mjs` | 更新实测插件只依赖工作区和连接，不需要底座任务服务 |
+| 1228-cleanup-D1 | `apps/desktop/tests/fixtures/host-update-qualification.mjs` | 在真实宿主里通过工作区活动验证准入锁和复查，移除底座假模型和任务 |
+| 1228-cleanup-D1 | `apps/desktop/scripts/test-workspace-updates.ts` | 移除桌面更新窗口用例的底座 agent 预设 |
+| 1228-cleanup-D1 | `apps/desktop/tests/fixtures/workspace-update-host.mjs` | 桌面窗口用例向工作区登记活动，不再创建底座会话 |
+| 1228-cleanup-D1 | `apps/desktop/tests/fixtures/workspace-updates.mjs` | 窗口用例验证已登记活动阻止安装、活动结束后才允许停机 |
+| 1228-cleanup-D1 | `scripts/no-nested-ternary.baseline.json` | 移除底座假模型用例的嵌套条件例外 |
+| 1228-cleanup-D1 | `scripts/no-unknown-casts.baseline.json` | 移除底座 agent 替身的类型断言例外 |
+| 1228-cleanup-D1 | `apps/desktop/README.md` | 宿主退出和更新检查的任务来源（英文） |
+| 1228-cleanup-D1 | `apps/desktop/README.zh.md` | 宿主退出和更新检查的任务来源（中文） |
+| 1228-cleanup-D1 | `apps/desktop/README.i18n.yaml` | 宿主退出和更新检查的任务来源（双语校验） |
+| 1228-cleanup-D1 | `apps/desktop/tests/README.md` | 宿主更新检查用例的活动来源与覆盖范围（英文） |
+| 1228-cleanup-D1 | `apps/desktop/tests/README.zh.md` | 宿主更新检查用例的活动来源与覆盖范围（中文） |
+| 1228-cleanup-D1 | `apps/desktop/tests/README.i18n.yaml` | 宿主更新检查用例的活动来源与覆盖范围（双语校验） |
 | 1227-hover-key | `packages/client/ui-chat/src/client/chat/MessageIconActions.module.css` | 底座消息行按自身类型匹配悬停和键盘焦点，避免无关元素检查后续消息。插件不持有消息行的样式 |
 | 1227-hover | `packages/client/ui-chat/src/client/chat/MessageIconActions.module.css` | 消息操作行的悬停和键盘焦点规则由底座持有，插件无法移除其后代选择器。由消息行传递可见度，避免指针跨卡边时重算所有消息操作行 |
 | 1227-crash | `packages/client/ui-renderer/src/client/index.ts` | 插件自己的错误边界要把接线错误照旧往上抛，认不出就会把装错当成内容出错盖住 |
@@ -120,8 +140,6 @@
 | 1225-pack-D1 | `apps/desktop/scripts/prepare-package-set.ts` | 要打进桌面包的私有包从依赖里读出来，不再手写名单，新加的包不会漏 |
 | 1225-pack-D1 | `apps/desktop/tests/prepare-package-set.spec.ts` | 缺品牌包的用例只去掉品牌包这一个依赖 |
 | 1225-models-D5 | `vitest.config.ts` | 单测一律先跑 `openatelier/scripts/test-agent-commands.ts`：按名字启动这台电脑的 claude、codex、reclaude 就报错 |
-| 1225-drop-deepseek-D1 | `.oxlintrc.json` | 卸下来放在一边的代码不查 |
-| 1225-drop-deepseek-D1 | `.oxlintrc.staged.json` | 卸下来放在一边的代码不查 |
 | 1225-drop-deepseek-D1 | `apps/desktop-host/package.json` | 桌面宿主不再依赖内置 DeepSeek agent 的适配包 |
 | 1225-drop-deepseek-D1 | `apps/desktop/scripts/prepare-package-set.ts` | 打包清单去掉内置 DeepSeek agent 的适配包 |
 | 1225-drop-deepseek-D1 | `scripts/verify-package-readme-model-experience.ts` | 检查名单去掉内置 DeepSeek agent 的适配包 |
@@ -4117,6 +4135,9 @@
 |---|---|---|
 | 1228-backend-D1 | `pnpm-lock.yaml` | 后端服务四个新包，和要用它们的九个包的依赖，锁文件跟着重记 |
 | 1228-backend-D1 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 加 `@openatelier/backend-client` |
+| 1228-cleanup-D1 | `pnpm-lock.yaml` | 桌面宿主和防休眠插件移除底座任务依赖 |
+| 1228-cleanup-D1 | `docs/config-catalog.md` | 防休眠插件只注入工作区注册表 |
+| 1228-cleanup-D1 | `docs/config-catalog.zh.md` | 防休眠插件只注入工作区注册表 |
 | 1227-130 | `pnpm-lock.yaml` | 工作区改动清单复用对话树的虚拟列表依赖 |
 | 1226-tools-D1 | `pnpm-lock.yaml` | 桌面宿主少一个依赖：自建的委派包删了，开子 agent 用 Paseo 自带的工具 |
 | 1226-tools-D1 | `docs/config-catalog.md` | 跟着去掉委派包的一段，Paseo 适配包少一个注入 |

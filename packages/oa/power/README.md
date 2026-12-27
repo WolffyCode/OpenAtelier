@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private Host plugin tells whether agents, jobs or CLI conversations work, and holds off the idle sleep of the computer for as long as they do, when the user wants that.
+This private Host plugin tells whether CLI conversations or other workspace activities are running, and holds off the idle sleep of the computer for as long as they do, when the user wants that.
 
 ## Table of Contents
 
@@ -36,7 +36,7 @@ Clients mount `@openatelier/power/remote`; `describe()` tells whether this compu
 
 `KeepAwake` looks at once when the setting is turned on, then every interval. While work runs it keeps one `/usr/bin/caffeinate -i -w <pid>` alive. `-i` holds off idle sleep only: the screen still turns off, and closing the lid or choosing Sleep still sleeps. `-w` ends the process when the Host is gone, however that came about.
 
-Work is a running agent, one that waits for the user's answer included, a queued message, a live job, or anything registered with `workspaceRegistry.activities`, which covers the private Paseo daemon. When somebody cannot tell, it counts as work. Asking never starts the daemon.
+The private runtime registers Claude and Codex conversations with `workspaceRegistry.activities`. `inspectTasks` checks that registry, including other workspace activity. A missing runtime or an inconclusive check cannot establish idleness. `countRunningChats` never starts the daemon and returns no count without a runtime.
 
 <a id="model-experience"></a>
 ## Model Experience

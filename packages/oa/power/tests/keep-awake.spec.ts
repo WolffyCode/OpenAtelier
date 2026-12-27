@@ -1,6 +1,9 @@
 import { EventEmitter } from 'node:events'
 import type { ChildProcess } from 'node:child_process'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import { InterruptibleActivityRegistry } from '@deepseek-ai/dsh-workspace/interruptible-activity'
+import { inspectTasks } from '../src/running-tasks.ts'
 import { KeepAwake } from '../src/keep-awake.ts'
 
 const INTERVAL_MS = 30_000
@@ -29,6 +32,36 @@ function setup() {
   const nextLook = () => vi.advanceTimersByTimeAsync(INTERVAL_MS)
   return { now, holders, ask, warn, keepAwake, settle, nextLook }
 }
+
+it('keeps the computer awake for Claude and Codex and until the workspace confirms both stopped', async () => {
+  const ctx = new Context()
+  const activities = new InterruptibleActivityRegistry({ warn: () => {} })
+  ctx.provide('workspaceRegistry', { activities } as never)
+  const { ask, holders, keepAwake, settle, nextLook } = setup()
+  const signal = new AbortController().signal
+  ask.mockImplementation(async () => await inspectTasks(ctx, signal) !== 'idle')
+  try {
+    const running = new Set(['claude', 'codex'])
+    const runtime = {
+      inspect: async (): Promise<'active' | 'idle'> => running.size > 0 ? 'active' : 'idle',
+      freeze: async () => {}, thaw: () => {}, stop: async () => ({ kind: 'stopped' as const }),
+    }
+    activities.register(runtime)
+    ctx.provide('oaPaseoRuntime', runtime as never)
+    keepAwake.refresh()
+    await settle()
+    expect(holders).toHaveLength(1)
+    running.delete('claude')
+    await nextLook()
+    expect(holders[0]!.kill).not.toHaveBeenCalled()
+    running.clear()
+    await nextLook()
+    expect(holders[0]!.kill).toHaveBeenCalledOnce()
+  } finally {
+    keepAwake.dispose()
+    await ctx.fiber.dispose()
+  }
+})
 
 it('holds the computer once while work runs and lets go when it stops', async () => {
   const { now, holders, keepAwake, settle, nextLook } = setup()

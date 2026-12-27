@@ -26,7 +26,7 @@ const items = (names: string[], selected = 0): Row[] => names.map((label, index)
   id: label, label, isDisabled: false, isSelected: selected === index,
 }))
 const strengths = sample ? items(['low', 'medium', 'high', 'xhigh', 'max'], 2) : items(['off', 'low', 'medium', 'high', 'xhigh', 'max'], 5)
-const cli = items(['DeepSeek', 'Claude', 'Codex', ...long ? ['Aider', 'OpenCode', 'Pi', '开发工作室的命令行工具', '其他'] : []], 1)
+const cli = items(['Claude', 'Codex', ...long ? ['Aider', 'OpenCode', 'Pi', '开发工作室的命令行工具', '其他'] : []])
 const extraProviders = long ? Array.from({ length: 7 }, (_, i) => '公司内网中转配置 ' + String(i)) : []
 const suppliers = sample ? items(['Alpha Studio', 'Claude Relay', 'Model Lab', 'DeepSeek']) : items(['官方', 'GLM (OpenCodeBay)', ...extraProviders], 1)
 const models = sample ? items(['Opus 5.6', 'Sonnet 5.6', 'Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5']) : items(['Opus 5.5', 'GLM 5.4 (1M)', 'Sonnet', 'Haiku'], 1)

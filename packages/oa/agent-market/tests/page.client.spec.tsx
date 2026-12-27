@@ -41,7 +41,7 @@ const agentOf = (id: string, takes: readonly PluginPart[], mcp: AgentEntry['inpu
     plugins: parts.map(part => ({ part, support: takes.includes(part) ? 'native' : 'unsupported' })),
   },
 })
-const AGENTS = [agentOf('DeepSeek', [], {}), agentOf('Claude', parts, { stdio: true, http: true, sse: true }), agentOf('Codex', ['mcp-servers'], { stdio: true, http: true })]
+const AGENTS = [agentOf('Example', [], {}), agentOf('Claude', parts, { stdio: true, http: true, sse: true }), agentOf('Codex', ['mcp-servers'], { stdio: true, http: true })]
 const origin = (sourceId: string, entryId: string) => ({ sourceId, entryId, title: entryId, description: `About ${entryId}`, version: '1.0.0', revision: 'a' })
 const contents = { skills: [], commands: [{ name: 'tidy', description: '' }], agents: [], hooks: [], mcpServers: [], other: [] }
 
@@ -164,7 +164,7 @@ it('fetches a thing only after its box was seen, and says nothing of a plugin no
   expect(add).not.toHaveBeenCalled()
   const dialog = screen.getByRole('dialog', { name: 'kit' })
   expect(dialog.textContent).toContain('Nothing is run')
-  expect(dialog.textContent).toContain('DeepSeekNot connected yet')
+  expect(dialog.textContent).toContain('ExampleNot connected yet')
   expect(dialog.textContent).toContain('ClaudeCan use everything')
   expect(dialog.textContent).toContain('CodexOnly uses its MCP servers')
   press('Add', dialog)

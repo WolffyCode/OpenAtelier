@@ -213,7 +213,6 @@ export function Icon({ name, size, className, label }: IconProps) {
 const CLI_MARKS: ReadonlyMap<string, { readonly plain: IconName; readonly quiet: IconName }> = new Map([
   ['claude', { plain: 'cli/claude', quiet: 'cli/claude-quiet' }],
   ['codex', { plain: 'cli/codex', quiet: 'cli/codex-quiet' }],
-  ['deepseek', { plain: 'cli/deepseek', quiet: 'cli/deepseek' }],
 ])
 const UNKNOWN_CLI = { plain: 'lucide/bot', quiet: 'lucide/bot' } as const
 
