@@ -19,7 +19,7 @@ function recoveryText(target: string | undefined): string {
  * @returns The original bytes for all other errors.
  */
 export function deliveryError(text: string, target: string | undefined): string {
-  if (/^Error: Transport closed \(code \d+\)\n?$/u.test(text)) return recoveryText(target) + '\n'
+  if (/^Error: (?:Failed to wait for agent: )?Transport closed \(code \d+\)\n?$/u.test(text)) return recoveryText(target) + '\n'
   if (!text.startsWith('{')) return text
   let result: unknown
   try {
@@ -30,8 +30,12 @@ export function deliveryError(text: string, target: string | undefined): string 
   }
   if (!result || typeof result !== 'object' || !('error' in result)) return text
   const failure = result.error
-  if (!failure || typeof failure !== 'object' || !('code' in failure) || failure.code !== 'DAEMON_CONNECTION_LOST'
-    || !('message' in failure) || typeof failure.message !== 'string' || failure.message.startsWith('Cannot connect to daemon at ')) return text
+  if (!failure || typeof failure !== 'object' || !('code' in failure)
+    || !('message' in failure) || typeof failure.message !== 'string') return text
+  if (failure.message.startsWith('Cannot connect to daemon at ')) return text
+  // wait replaces the transport error code and keeps the reason only in its message.
+  const waitLost = failure.code === 'WAIT_FAILED' && /^Failed to wait for agent: Transport closed \(code \d+\)$/u.test(failure.message)
+  if (failure.code !== 'DAEMON_CONNECTION_LOST' && !waitLost) return text
   failure.message = recoveryText(target)
   return JSON.stringify(result, null, 2) + '\n'
 }

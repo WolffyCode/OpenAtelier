@@ -11,15 +11,25 @@ const lost = {
 const json = JSON.stringify({ error: lost }, null, 2) + '\n'
 const plain = 'Error: ' + lost.message + '\n'
 
-test('send and wait identify the requested conversation after a dropped connection', () => {
-  for (const args of [['--json', 'send', '--image', 'a', 'abc', 'paseo'], ['agent', 'send', 'abc', '--prompt', 'paseo'],
-    ['agent', '--json', 'wait', '--timeout', '30', 'abc']]) {
+test('send identifies the requested conversation after a dropped connection', () => {
+  for (const args of [['--json', 'send', '--image', 'a', 'abc', 'paseo'], ['agent', 'send', 'abc', '--prompt', 'paseo']]) {
     const { target } = classify(args)
     assert.equal(target, 'abc')
     const message = messages.interrupted + '\n' + messages.inspect + '  oa logs abc'
     assert.equal(deliveryError(plain, target), message + '\n')
     assert.deepEqual(JSON.parse(deliveryError(json, target)), { error: { ...lost, message } })
   }
+})
+
+test('wait preserves its command error code and warns only when the transport closed', () => {
+  const { target } = classify(['agent', '--json', 'wait', '--timeout', '30', 'abc'])
+  assert.equal(target, 'abc')
+  const error = { code: 'WAIT_FAILED', message: 'Failed to wait for agent: Transport closed (code 1006)' }
+  const message = messages.interrupted + '\n' + messages.inspect + '  oa logs abc'
+  assert.equal(deliveryError('Error: ' + error.message + '\n', target), message + '\n')
+  assert.deepEqual(JSON.parse(deliveryError(JSON.stringify({ error }), target)), { error: { code: 'WAIT_FAILED', message } })
+  const unrelated = JSON.stringify({ error: { code: 'WAIT_FAILED', message: 'Failed to wait for agent: invalid ID' } })
+  assert.equal(deliveryError(unrelated, target), unrelated)
 })
 
 test('run leaves workspace notices intact and ends with one parseable error without guessing an ID', () => {
