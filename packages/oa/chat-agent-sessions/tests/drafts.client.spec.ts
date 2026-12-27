@@ -133,7 +133,7 @@ it('copies what a blank conversation is to start with, the connection and the ea
     { id: 'fast_mode', name: 'Fast', description: '', type: 'boolean', currentValue: false },
   ] })
   expect(await drafts.copy(draft, other)).toEqual({ personaId: 'reviewer', config: [tone] })
-  expect(sessions.settingsOf(other)).toBe(chosen)
+  expect(sessions.settings.settingsOf(other)).toBe(chosen)
   expect(drafts.origins.current.getSnapshot().get(other)).toBe(origin)
   // Nothing is known of that directory: the agent decides when it starts.
   offer.mockResolvedValueOnce({})
@@ -142,7 +142,7 @@ it('copies what a blank conversation is to start with, the connection and the ea
   drafts.choose(draft, undefined)
   drafts.origins.set(draft, undefined)
   expect(await drafts.copy(draft, other)).toEqual({})
-  expect(sessions.settingsOf(other)).toBeUndefined()
+  expect(sessions.settings.settingsOf(other)).toBeUndefined()
   expect(drafts.origins.current.getSnapshot().size).toBe(0)
   expect(offer).toHaveBeenCalledTimes(2)
 })
@@ -200,7 +200,7 @@ it('goes on from a conversation with its own agent, or with the first that can o
   const agentIs = (id: string, more: object = {}) => ({ id, availability: 'ready', capabilities: ['carry-in'], ...more })
   const entry = { ref, title: 'Kept', agentId: choice.agentId, actions: ['fork'] }
   vi.spyOn(sessions.entries, 'getSnapshot').mockReturnValue(new Map([[sessionId, entry]]) as never)
-  vi.spyOn(sessions, 'settingsOf').mockReturnValue(choice)
+  vi.spyOn(sessions.settings, 'settingsOf').mockReturnValue(choice)
   const agents = createSnapshotStore<readonly unknown[]>([agentIs('first', { capabilities: [] }), agentIs('second'), agentIs(choice.agentId)])
   const continuations = new Continuations({ ctx, hostId, sessions, drafts, translate, agents: agents as never })
   continuations.openBlank = () => Promise.resolve(draft)
@@ -255,7 +255,7 @@ describe('the Session an unanswered try may have left', () => {
     conversation.create.mockReturnValueOnce(refused('oa/timeout')).mockReturnValue(succeeded(ref))
     index.archive.mockReturnValue(succeeded(undefined))
     await send()
-    sessions.update(listed.map(entry => ({ ...left, updatedAt: Date.now(), ...entry })))
+    sessions.list.update(listed.map(entry => ({ ...left, updatedAt: Date.now(), ...entry })))
     drafts.choose(draft, { ...choice, modelId: 'large' })
     expect(await send()).toEqual({ kind: 'success' })
     expect(conversation.create).toHaveBeenCalledTimes(2)

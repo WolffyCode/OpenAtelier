@@ -101,13 +101,13 @@ export class PillSources {
             const resting = child.status === 'error' ? 'failed' : 'completed'
             tasks.push({
               id, session: id, title: child.title, detail: childDetail(child, known, this.modeLabel), kind: 'subagent',
-              detach: () => sessions.detach(id),
+              detach: () => sessions.list.detach(id),
               status: isAtWork(child) ? 'running' : resting, view: () => this.showChild(id),
               ...isInTurn(child) ? { stop: async () => {
                 const result = await sessions.session.cancel({ sessionId: id })
                 if (!result.ok) throw result.error
               } } : {},
-              ...hasEnded(latest, child) ? { putAway: () => sessions.setArchived(id, true, 'put-away') } : {},
+              ...hasEnded(latest, child) ? { putAway: () => sessions.list.setArchived(id, true, 'put-away') } : {},
             })
           }
           facts = {
@@ -133,7 +133,7 @@ export class PillSources {
     const conversations = childrenOf(entries, owner).filter(([, child]) => hasEnded(entries, child))
     const tasks = (sessions.states.current.getSnapshot().get(session)?.tasks ?? []).filter(task => task.actions.includes('archive-task'))
     const attempts = [
-      ...conversations.map(([id, { title }]) => ({ titles: [title], attempt: sessions.setArchived(id, true, 'put-away') })),
+      ...conversations.map(([id, { title }]) => ({ titles: [title], attempt: sessions.list.setArchived(id, true, 'put-away') })),
       ...tasks.length === 0 ? [] : [{
         titles: tasks.map(({ title }) => title), attempt: actions.putAway(session, tasks.map(({ id }) => id)),
       }],

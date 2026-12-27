@@ -197,7 +197,7 @@ it('lists the conversations its agent opened beside what the CLI started itself,
   const own = [task('native', { status: 'completed', actions: ['archive-task'] }), task('works', {})]
   const still = <T,>(value: T) => ({ getSnapshot: () => value, subscribe: () => () => {} })
   const setArchived = vi.fn((id: SessionId) => id === 'failed' ? Promise.reject(new Error('Offline')) : Promise.resolve())
-  const sessions = { entries: still(entries), states: { current: still(new Map([[session, { tasks: own }]])) }, setArchived }
+  const sessions = { entries: still(entries), states: { current: still(new Map([[session, { tasks: own }]])) }, list: { setArchived } }
   const putAway = vi.fn(() => Promise.resolve())
   const actions: TaskActions = { view: vi.fn(), stop: vi.fn(), putAway }
   const facts = new PillSources({} as never, sessions as never, vi.fn(), actions, still([]), vi.fn()).of(session).getSnapshot()

@@ -42,3 +42,15 @@ export function imageLimitsOf({ images }: AgentInputs): ImageAttachmentLimits | 
     maxMessageImageBytes: maxCount * maxBytes, maxImagePixels: Number.MAX_SAFE_INTEGER, maxImageDimension: Number.MAX_SAFE_INTEGER,
   }
 }
+
+const BASE64_CHARACTERS = 4
+const BASE64_BYTES = 3
+
+/**
+ * Measure an image without decoding it.
+ * @param data - base64 content.
+ * @returns its decoded length.
+ */
+export function bytesOf(data: string): number {
+  return Math.floor(data.length / BASE64_CHARACTERS * BASE64_BYTES) - (/=*$/u.exec(data)?.[0].length ?? 0)
+}

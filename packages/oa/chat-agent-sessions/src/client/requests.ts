@@ -13,7 +13,7 @@ import type {
 } from '@openatelier/agent-contracts/public'
 import type { Translate } from './errors.ts'
 import type { WaitingPlan } from './service.ts'
-import type { PendingSink } from './source.ts'
+import type { PendingSink } from './transcript/session-log.ts'
 import { diffsOf } from './transcript/tool-call.ts'
 
 type PermissionRequest = Extract<Pending, { kind: 'permission' }>

@@ -92,7 +92,7 @@ export class Continuations {
   async goOnFrom(source: SessionId, captured?: ForkSnapshot, workspace = false): Promise<void> {
     const { sessions, drafts, agents } = this.parts
     const entry = sessions.entries.getSnapshot().get(source)
-    const settings = sessions.settingsOf(source)
+    const settings = sessions.settings.settingsOf(source)
     if (entry === undefined || settings === undefined) return
     const draft = await this.openBlank?.(source, captured?.path, captured !== undefined && !workspace)
     if (draft === undefined) return
@@ -135,7 +135,7 @@ export class Continuations {
     // The Host answers an operation that failed the same way again, so the next try is another one.
     if (result.ok || NEVER_MADE.has(result.error.code)) this.attempts.delete(attempt)
     if (!result.ok) throw explained(result.error, 'take-over', translate)
-    return sessions.adopt(result.value, { agentId, ...made }, cwd)
+    return sessions.list.adopt(result.value, { agentId, ...made }, cwd)
   }
 }
 

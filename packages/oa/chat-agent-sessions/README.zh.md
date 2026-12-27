@@ -27,6 +27,8 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
+每件事一个目录。目录里的 `register.ts` 把画面放进界面，`*-service.ts` 放它在 `ctx.agentSessions` 里的那一部分和类型，`locales.ts` 放它的文字。`index.ts` 造好大家共用的东西（`window-parts.ts`）再逐个调用；`service.ts` 和 `locales.ts` 只把各部分合起来。`source.ts` 对会话做同样的事：`directory/session-list.ts` 管列表，`send/` 和 `queue/waiting.ts` 管消息，`settings/session-settings.ts` 管对话用什么跑，`transcript/session-log.ts` 管打开着的对话。
+
 `AgentSessions`（`source.ts`）登记到 `ctx.sessionSources`：把目录里的会话列进 `ctx.sessions`，并回答关于它们的调用。它还按目录报的动作告诉 `ctx.remoteAccess` 每个会话接受哪些端点，其余功能的按钮界面就不画。`AgentDrafts`（`directory/drafts.ts`）通过 `ctx.conversation.senders` 接管空白对话输入框的发送。`AgentRequests`（`requests.ts`）用 DSH 自己的批准卡和提问面板显示请求，改文件的批准会带上要改的内容。
 
 `AgentDeliveries`（`directory/deliveries.ts`）保留每条消息，直到确定它的结果，刷新页面也不丢。结果不明的消息会挡住同一会话后面的所有消息，所以发送返回时、索引列出它时、打开对话时都会去查。到了的从输入框里清掉；没到的放回输入框，用户正在写别的内容时就在输入框上方等着（`dock/`）。谁也说不清时，用户可以用第一次的编号再发一次，目录不会送两遍。
