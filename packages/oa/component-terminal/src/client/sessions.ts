@@ -44,6 +44,8 @@ export interface TerminalSession {
   /** The key the Host keeps the terminal under: a `directoryPlace` key. */
   readonly place: SessionId
   readonly view: TerminalModel
+  /** One close per process. Its tab can outlive it when the whole card was closed. */
+  ending?: Promise<CloseTerminalOutcome>
   /** The canvas its tab is on, once seen there; undefined until the tab is placed or after it is gone. */
   canvasId: CanvasId | undefined
   /** True while a tab is being made for it and has not shown yet; nothing ends it meanwhile. */
@@ -190,16 +192,17 @@ export class TerminalSessions {
   }
 
   /**
-   * End a terminal's process and forget it. The Host's model keeps the request when it cannot end the process at once.
+   * End the process once and retire its live snapshot. Only removing the tab releases its model.
    * @param session - the terminal.
+   * @param keepTab - keep the closed view for a card that can reopen; otherwise forget it.
    * @returns once the process is gone, or the Host said it could not end it.
    */
-  async end(session: TerminalSession): Promise<CloseTerminalOutcome> {
-    const outcome = await this.terminals.close(session.place, session.id, session.id, session.id)
+  async end(session: TerminalSession, keepTab = false): Promise<CloseTerminalOutcome> {
+    session.ending ??= this.terminals.close(session.place, session.id, session.id, session.id)
+    const outcome = await session.ending
     if (this.sessions.get(session.id) === session) {
-      this.sessions.delete(session.id)
-      this.snapshots.delete(session.id)
-      this.changes.set(this.changes.getSnapshot() + 1)
+      if (!keepTab) this.sessions.delete(session.id)
+      if (this.snapshots.delete(session.id)) this.changes.set(this.changes.getSnapshot() + 1)
     }
     return outcome
   }
@@ -243,7 +246,7 @@ export class TerminalSessions {
   }
 
   /**
-   * Ask the Host's model to hold the processes of every terminal this window knows, and of no other: a process nobody
+   * Ask the Host's model to hold only the processes that are not being closed: a process nobody
    * holds is reclaimed once it has been idle for long.
    */
   hold(): void {
@@ -255,9 +258,10 @@ export class TerminalSessions {
     this.terminals.retainTabs([])
   }
 
-  /** @returns every terminal, by the key the Host's model holds it under. */
+  /** @returns every terminal still held, by the key the Host's model holds it under. */
   retained(): RetainedTerminal[] {
-    return this.all().map(session => ({ sessionId: session.place, tabId: session.id, contentId: session.id }))
+    return this.all().filter(session => session.ending === undefined)
+      .map(session => ({ sessionId: session.place, tabId: session.id, contentId: session.id }))
   }
 
   private remember(session: TerminalSession): void {
@@ -268,6 +272,7 @@ export class TerminalSessions {
   }
 
   private refresh(session: TerminalSession): void {
+    if (session.ending !== undefined || this.sessions.get(session.id) !== session) return
     const next = snapshotOf(session)
     if (sameSnapshot(this.snapshots.get(session.id), next)) return
     this.snapshots.set(session.id, next)
