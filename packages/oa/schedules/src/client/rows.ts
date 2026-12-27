@@ -139,14 +139,17 @@ export function scheduleRow(schedule: Schedule, context: RowContext, logs = cont
   const local = (time: number | null) => time === null ? null : clock.format(time)
   const nextRunAt = state === 'active' ? local(activeRunTime(schedule)) : null
   const latest = logs?.error ? undefined : logs?.runs.at(-1)
+  const unknownEnd = state === 'finished' && schedule.target.type === 'agent' && schedule.maxRuns !== null && !!logs?.error
   const result = latest?.status ?? (schedule.lastRunAt || logs?.error ? 'unknown' : 'never')
+  let statusText = state === 'active' ? nextRunAt : labels[`schedule.${state}`]
+  if (unknownEnd) statusText = labels['schedule.ended']
   return {
     id: schedule.id,
     kind: schedule.target.type === 'agent' ? 'heartbeat' : 'schedule',
     title: titleOf(schedule, context.labels),
     target, state, reason: state === 'targetGone' ? reason : null, bucket: runnable ? 'runnable' : 'ended',
     actions: ['edit', ...controls, ...open, 'delete'] as const,
-    statusText: state === 'active' ? nextRunAt : labels[`schedule.${state}`],
+    statusText,
     destination: state === 'targetGone' ? reason : destination,
     cadence: cadenceText(schedule.cadence, context),
     createdAt: local(timestamp(schedule.createdAt)),

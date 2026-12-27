@@ -90,6 +90,7 @@ describe('schedules and heartbeats', () => {
     } as const
     const logs = { error: null, runs: [run, { ...run, id: 'two', status: 'running' as const, endedAt: null }] }
     expect(scheduleRow(limited, directory, logs).state).toBe('targetGone')
+    expect(scheduleRow(limited, directory, { error: 'offline', runs: [] })).toMatchObject({ statusText: '已结束', logError: 'offline' })
     expect(scheduleRow(limited, directory, { error: null, runs: [run, { ...run, id: 'two', status: 'succeeded' }] }).state)
       .toBe('finished')
   })

@@ -1,13 +1,13 @@
 /** Client-side schedule list and operations for one host. */
 import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import { createBackendError, type BackendCalls, type BackendError, type HostBackend } from '@openatelier/backend-contract'
+import { createBackendError, proseWithoutKeys, type BackendCalls, type BackendError, type HostBackend } from '@openatelier/backend-contract'
 import { heartbeatChanged, visibleSchedules, type Action, type Agents, type Schedule } from './state.ts'
 
 const foregroundAgeMs = 5000
 const runGraceMs = 2000
 const maxTimeoutMs = 2 ** 31 - 1
 
-type Logs = Awaited<ReturnType<BackendCalls['schedule.logs']>>
+type Logs = Pick<Awaited<ReturnType<BackendCalls['schedule.logs']>>, 'runs' | 'error'>
 type Operation = {
   [Name in Action | 'create']: { method: Name; args: Parameters<BackendCalls[`schedule.${Name}`]>[0] }
 }[Action | 'create']
@@ -112,10 +112,14 @@ export function createScheduleStore(host: HostBackend, directory: Directory, sig
       for (const row of list.schedules) {
         // Only a completed, limited heartbeat needs history to distinguish exhausting its limit from archival.
         if (row.target.type !== 'agent' || row.status !== 'completed' || row.maxRuns === null) continue
-        const history = await host.schedule.logs({ id: row.id })
+        try {
+          const { runs, error } = await host.schedule.logs({ id: row.id })
+          counts.set(row.id, { runs, error: error === null ? null : proseWithoutKeys(error) })
+        } catch (cause) {
+          const failed = failure(cause)
+          counts.set(row.id, { runs: [], error: proseWithoutKeys(failed.userMessage ?? failed.message) })
+        }
         if (reading !== request) return
-        if (history.error !== null) throw createBackendError({ message: history.error })
-        counts.set(row.id, history)
       }
       if (request.dirty) return
       schedules = list.schedules

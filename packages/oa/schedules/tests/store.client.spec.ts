@@ -98,6 +98,24 @@ it('retains the last good list on an error and loads run counts only for limited
   expect(store.getSnapshot()).toMatchObject({ error: null, schedules: [] })
 })
 
+it('keeps unrelated rows and logs available when one history fails or returns an error', async () => {
+  const limited = { ...schedule, maxRuns: 3, status: 'completed' as const }
+  const rows = [limited, { ...limited, id: 'failed' }, { ...limited, id: 'other' }, { ...schedule, id: 'active' }]
+  const { fake, store } = setup(rows)
+  fake.answer('schedule.logs', ({ id }) => {
+    if (id === 'failed') throw createBackendError({ message: 'not available' })
+    if (id === 'first') return { ...success, runs: [], error: 'refused: token=fixture123' }
+    return { ...success, runs: [] }
+  })
+  await tick()
+  const { schedules, error, logs } = store.getSnapshot()
+  expect(schedules).toEqual(rows)
+  expect(error).toBeNull()
+  expect(logs.get('first')?.error).toBe('refused: token=••••')
+  expect(logs.get('failed')?.error).toBe('not available')
+  expect(logs.get('other')?.error).toBeNull()
+})
+
 it('keeps a single trailing refresh and discards a late result after reconnecting', async () => {
   const { store, fake, reads, phase } = setup()
   const old = Promise.withResolvers<Awaited<ReturnType<BackendCalls['schedule.list']>>>()
