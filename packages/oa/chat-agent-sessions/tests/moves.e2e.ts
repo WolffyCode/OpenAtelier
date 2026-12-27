@@ -595,13 +595,13 @@ it('recalls the permission mode in a new conversation before and after a restart
   await expect.poll(() => messages().length, { timeout: DAEMON_MS }).toBe(1)
   await settled()
   expect(messages()[0]?.mode).toBe('bypassPermissions')
-  const again = async (text: string) => {
+  const again = async (text: string, capture = false) => {
     await newChat(page)
     const draftId = await page.locator(cards).filter({ has: page.locator(focus) }).getAttribute('data-oa-card')
     const draft = page.locator(`[data-oa-card="${draftId}"]`)
     await resizeCard(page, draft, sizes[0])
     await expect.poll(() => draft.locator('[data-mode]').innerText()).toContain('完全访问')
-    if (shots) {
+    if (capture && shots) {
       await page.mouse.move(5, 5)
       await draft.screenshot({ path: join(shots, 'after.png') })
     }
@@ -610,7 +610,7 @@ it('recalls the permission mode in a new conversation before and after a restart
     await expect.poll(() => messages().find(note => note.text === text)?.mode, { timeout: DAEMON_MS }).toBe('bypassPermissions')
     await view.settled()
   }
-  await again('第二条消息')
+  await again('第二条消息', true)
   const url = page.url()
   await page.goto('about:blank')
   await restart()

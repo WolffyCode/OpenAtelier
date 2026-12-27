@@ -441,3 +441,26 @@ it('takes the profile mode and controls, clearing a remembered mode for a profil
   await Promise.resolve()
   expect(new Recall().restore('host', cli)?.modeId).toBe('ask')
 })
+
+it('remembers a successful planning switch but not a failed change or a definition', async () => {
+  const { session, source, facts } = setup()
+  const planning = { id: 'plan / work', type: 'boolean', name: 'Plan', description: '', currentValue: false } as const
+  facts.switches = [{ ...planning, kind: 'own', category: 'planning' }]
+  const set = vi.fn(async () => {})
+  source.setSwitch = set
+  await session.setSwitch(planning.id, true)
+  set.mockRejectedValueOnce(new Error('unavailable'))
+  await session.setSwitch(planning.id, false)
+  await session.setSwitch('oa:persona', 'private')
+  expect(new Recall().switches('host', 'local', 'one', [planning])).toEqual([{ configId: planning.id, value: true }])
+  expect(localStorage.getItem('oa.composer.permissions')).not.toContain('private')
+})
+
+it('ignores malformed stored options but accepts spaces and slashes in identifiers', () => {
+  const cli = { ...local, id: 'my / CLI', modes: [cautious, full], defaultModeId: 'ask' }
+  const key = JSON.stringify(['host', cli.id, 'one'])
+  localStorage.setItem('oa.composer.permissions', JSON.stringify([[key, { modeId: 'full', switches: [{ configId: 'bad', value: 4 }] }]]))
+  expect(new Recall().restore('host', cli)?.modeId).toBe('ask')
+  new Recall().remember('host', { ...initial, cliId: cli.id, modeId: 'full' })
+  expect(new Recall().restore('host', cli)?.modeId).toBe('full')
+})
