@@ -27,8 +27,9 @@ interface Note {
   readonly kind: string
   readonly name: string
   readonly session: string
-  readonly model: string
+  readonly model?: string
   readonly text: string
+  readonly args?: readonly string[]
   readonly images: number
 }
 
@@ -129,7 +130,14 @@ async function openWindow(windowRows?: number) {
     return []
   })
   const { home } = window.sandbox
-  const messages = () => readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as Note).filter(({ kind }) => kind === 'message')
+  const notes = () => readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as Note)
+  const messages = () => notes().filter(({ kind }) => kind === 'message')
+  const received = () => notes().map(({ name, kind, model, args }) => ({
+    name, kind, model, args: args?.flatMap((arg, i) => {
+      if (!/^--(?:model|permission-mode|resume)(?:=|$)/u.test(arg)) return []
+      return arg.includes('=') ? [arg] : [arg, args[i + 1]]
+    }),
+  }))
   /** What was asked of the commands that nobody but the user asks: to sign in, or who is signed in. */
   const strays = () => readFileSync(log, 'utf8').split('\n').filter(line => line.includes('"kind":"stray"'))
   /** Who was given a message whose newest line it is, in order. */
@@ -163,7 +171,7 @@ async function openWindow(windowRows?: number) {
     await resizeCard(page, it.card, sizes[0])
     return { ...it, page, id }
   }
-  return { ...window, open, start, takersOf, messages, set, strays }
+  return { ...window, open, start, takersOf, messages, received, set, strays }
 }
 
 it('shows both times for ten short first turns, and the duration of a turn stopped during a question', { timeout: TEST_MS }, async () => {
@@ -399,7 +407,7 @@ it('offers the way back where the one that took over has no allowance left', { t
 })
 
 it('changes at once to a connection that knows the conversation, and hands it over to one that does not', { timeout: TEST_MS }, async () => {
-  const { start, takersOf } = await openWindow()
+  const { start, takersOf, received, messages } = await openWindow()
   const claude = await start()
   await claude.say(first)
   await claude.settled()
@@ -408,12 +416,23 @@ it('changes at once to a connection that knows the conversation, and hands it ov
   await claude.shoot('swsame', () => claude.pick('GLM'))
   await claude.card.getByRole('menuitemradio', { name: 'GLM 5.4' }).click()
   await claude.page.keyboard.press('Escape')
-  await claude.card.getByText('从这里换成 GLM 5.4').waitFor({ timeout: DAEMON_MS })
+  // The stand-in only reports the effective model on its next message, including when the divider is missing.
+  const continueOnGlm = async () => {
+    await claude.say('用 GLM 接着')
+    await expect.poll(() => takersOf('用 GLM 接着'), { timeout: DAEMON_MS }).toEqual(['claude'])
+  }
+  try {
+    await claude.card.getByText('从这里换成 GLM 5.4').waitFor({ timeout: DAEMON_MS })
+  } catch (error) {
+    const model = await claude.card.locator('[data-model-picker]').getAttribute('aria-label')
+    const probe = await continueOnGlm().catch((reason: unknown) => String(reason))
+    throw new Error(`Missing GLM divider: ${JSON.stringify({ model, received: received(), probe })}`, { cause: error })
+  }
   expect(await claude.strip.count()).toBe(0)
   await claude.shoot('swsamed')
   // It goes on there, and then with somebody else; what was said of the connection stays where it is.
-  await claude.say('用 GLM 接着')
-  await expect.poll(() => takersOf('用 GLM 接着'), { timeout: DAEMON_MS }).toEqual(['claude'])
+  await continueOnGlm()
+  expect(messages().filter(note => note.text.trimEnd().endsWith('用 GLM 接着')).map(note => note.model)).toEqual(['glm-5.4'])
   await claude.settled()
   await claude.pick('Codex')
   await claude.page.keyboard.press('Escape')

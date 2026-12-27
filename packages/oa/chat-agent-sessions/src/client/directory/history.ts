@@ -59,6 +59,8 @@ type Anchor = Pick<Row, 'id' | 'order' | 'position' | 'nativeMessageId'> & { rea
 
 /** Goes back in open conversations. */
 export class AgentHistory {
+  /** Accepted prompts already belong to the conversation while the timeline still shows the preceding window. */
+  private readonly accepted = new Map<SessionId, MessageId>()
   private readonly anchors = new Map<SessionId, Map<string, Anchor>>()
   readonly replies = createSnapshotStore<ReadonlyMap<SessionId, ReadonlyMap<string, ForkBoundary>>>(new Map())
 
@@ -80,6 +82,24 @@ export class AgentHistory {
   ) {}
 
   /**
+   * Record a prompt that is in the conversation, not waiting in the queue.
+   * @param session - conversation that took it.
+   * @param id - its id on the receipt and in the timeline.
+   */
+  accept(session: SessionId, id: MessageId): void {
+    this.accepted.set(session, id)
+  }
+
+  /**
+   * Locate a change between turns, including one made before the timeline caught up.
+   * @param session - the conversation.
+   * @returns the last accepted prompt, if any.
+   */
+  lastPrompt(session: SessionId): MessageId | undefined {
+    return this.accepted.get(session) ?? this.prompts.getSnapshot().get(session)?.at(-1)?.id
+  }
+
+  /**
    * Take in rows of a conversation.
    * @param session - the conversation.
    * @param rows - new or changed rows.
@@ -94,6 +114,8 @@ export class AgentHistory {
     this.takeAnchors(session, rows, isWhole)
     const found = rows.flatMap(row => promptOf(row) ?? [])
     if (found.length === 0 && !isWhole) return
+    const accepted = this.accepted.get(session)
+    if (accepted && found.some(prompt => prompt.id === accepted)) this.accepted.delete(session)
     const all = this.prompts.getSnapshot()
     const known = isWhole ? [] : all.get(session) ?? []
     const kept = known.filter(prompt => !found.some(({ id }) => id === prompt.id))

@@ -134,7 +134,7 @@ export class AgentSessions implements SessionSource {
   private readonly sentFiles = new Map<MessageId, readonly NativeAttachment[]>()
   private readonly requests = new Map<MessageId, SessionRequestId>()
   /** Sends whose receipt has not come yet; rows wait for it, so a message never shows without its request. */
-  private readonly sending = new Map<SessionId, Promise<unknown>>()
+  private readonly sending = new Map<SessionId, Promise<RemoteResult<Arrived>>>()
   /** Messages whose arrival is not certain. */
   readonly deliveries: AgentDeliveries
   /** What holds now for each followed conversation. */
@@ -464,6 +464,7 @@ export class AgentSessions implements SessionSource {
       const whenBusy = to === undefined ? asked : withMove
       const sent = this.deliveries.send(sessionId, requestId, { text, attachments, whenBusy, to }, signal).then((result) => {
         if (result.ok) {
+          if (!result.value.isQueued) this.history.accept(sessionId, result.value.messageId)
           this.requests.set(result.value.messageId, requestId)
           if (files.length) this.sentFiles.set(result.value.messageId, files)
         }
@@ -740,16 +741,36 @@ export class AgentSessions implements SessionSource {
       return option?.type === 'select' ? option : undefined
     }
     const before = modelOf()
-    const last = this.history.prompts.getSnapshot().get(session)?.at(-1)
     const name = this.changedName(session, choice, before)
-    const unmark = name === undefined || last === undefined ? undefined : this.marks.add(session, { kind: 'model', after: last.id, model: name })
     const isOnAnother = choice.supplierId !== undefined && choice.supplierId !== this.entries.getSnapshot().get(session)?.supplierId
+    const delivery = this.sending.get(session)
+    // A connection change restarts the process. It must not overtake a prompt already handed to it.
+    if (isOnAnother && delivery) await delivery.catch(() => undefined)
+    const unmark = name === undefined ? undefined : this.markModel(session, name)
     try {
       await this.states.configure(session, choice)
     } finally {
       if (modelOf()?.currentValue !== choice.modelId) unmark?.()
     }
     if (isOnAnother) this.signals.get(session)?.push('changed')
+  }
+
+  /** The send already in progress owns the boundary. Its receipt identifies the prompt before the stream renders it. */
+  private markModel(session: SessionId, model: string): () => void {
+    const previous = this.history.lastPrompt(session)
+    const sending = this.sending.get(session)
+    let cancelled = false
+    let undo: (() => void) | undefined
+    const record = (after: MessageId | undefined) => {
+      if (cancelled || after === undefined) return
+      undo = this.marks.add(session, { kind: 'model', after, model })
+    }
+    if (sending === undefined) record(previous)
+    else void sending.then(
+      (result) => { record(result.ok && !result.value.isQueued ? result.value.messageId : previous) },
+      () => { record(previous) },
+    )
+    return () => { cancelled = true; undo?.() }
   }
 
   /** What a conversation goes on with from here: another model, or the same one on another connection. */
