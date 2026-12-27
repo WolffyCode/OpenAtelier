@@ -136,7 +136,8 @@ it('folds what the window\'s own bar folds, counts it from ten on, and finds one
     }).toBe(true)
   }
   const more = place(design, 'left', 'end').locator('[data-folded]')
-  expect(await more.innerText()).toMatch(/^\+1\d$/u)
+  // Both bars can still agree on the previous viewport before their resize observers run.
+  await expect.poll(() => more.innerText()).toMatch(/^\+1\d$/u)
   await shoot(page, 'folded')
   // Its menu stays in the window, and a row picks the icon up to go elsewhere.
   await more.click()
