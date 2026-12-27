@@ -20,7 +20,7 @@ function setup() {
     connection: { state: 'online' }, offlineText: 'offline', uploadBlock: null, plain: Promise.resolve(),
     composer: { read: () => ({ text: 'hello', attachments: [] }), clear: vi.fn(() => 0), revision: () => 0, restore: vi.fn() },
     prepare: items => prepareAttachments(items, chat),
-    accept: vi.fn(), retire: vi.fn(), move: vi.fn(), providerSwitch: null,
+    observed: () => undefined, accept: vi.fn(), retire: vi.fn(), move: vi.fn(), providerSwitch: null,
   }
   function submit(changes: Partial<Input> = {}) {
     const started = sends.start({ ...input, ...changes })
@@ -95,5 +95,54 @@ it('does not let two later messages pass an upload or let one refusal block the 
   expect(results.map(result => result.kind)).toEqual(['accepted', 'rejected', 'accepted'])
   expect(fake.requests('chat.send').map(call => call.args[1])).toEqual(['independent', 'first', 'second', 'third'])
   expect(fake.requests('chat.send')[1]?.args[2]?.attachments).toEqual([{ ...file, role: 'image' }])
+  expect(unsent.current.getSnapshot().get('a')).toMatchObject({ text: 'second', words: 'refused' })
+  await send('fourth', [])
   expect(unsent.current.getSnapshot().size).toBe(0)
+})
+
+it.each([
+  ['queue', 'interrupt', 'queue'],
+  ['steer', 'steer', 'steer'],
+  ['interrupt', 'interrupt', 'interrupt'],
+] as const)('keeps rapid submissions in order under the %s preference with idle snapshots', async (preference, first, later) => {
+  const { fake, submit } = setup()
+  fake.answer('chat.send', () => ({}))
+  const mode = preference === 'queue' ? 'queue' : 'steer'
+  const send = () => submit({ turn: agentSnapshot(), preference, mode })
+  await Promise.all([send(), send(), send()])
+  expect(fake.requests('chat.send').map(call => call.args[2]?.activeTurnBehavior)).toEqual([first, later, later])
+})
+
+it.each(['accepted', 'queued'] as const)('consults an earlier %s row before restoring a lost reply', async (evidence) => {
+  const { fake, submit, input, unsent } = setup()
+  fake.answer('chat.send', () => { throw createBackendError({ message: 'lost', outcome: 'unknown' }) })
+  const observed = vi.fn(() => evidence)
+  expect(await submit({ observed })).toMatchObject({ kind: evidence })
+  expect(observed).toHaveBeenCalledExactlyOnceWith(fake.requests('chat.send')[0]?.args[2]?.messageId)
+  expect(input.composer.restore).not.toHaveBeenCalled()
+  expect(unsent.current.getSnapshot().size).toBe(0)
+})
+
+it('keeps user text verbatim while masking the send or enqueue failure before display and storage', async () => {
+  const { fake, submit, input, unsent } = setup()
+  fake.answer('chat.send', () => { throw createBackendError({ message: 'failed', userMessage: 'token=sample1234' }) })
+  const text = '  token=written5678  '
+  await submit({ preference: 'queue', mode: 'queue', composer: { ...input.composer, read: () => ({ text, attachments: [] }) } })
+  expect(unsent.current.getSnapshot().get('a')).toMatchObject({ text, words: 'token=••••' })
+  expect(localStorage.getItem('oa.unsent')).not.toContain('sample1234')
+  expect(localStorage.getItem('oa.unsent')).toContain(text)
+})
+
+it('keeps the third message behind the first when the middle preparation fails', async () => {
+  const { fake, submit, input } = setup()
+  fake.answer('chat.send', () => ({}))
+  const hold = Promise.withResolvers<undefined>()
+  const first = submit({ prepare: async () => { await hold.promise; return {} } })
+  const middle = submit({ prepare: async () => { throw new Error('unavailable') } })
+  const third = submit({ composer: { ...input.composer, read: () => ({ text: 'third', attachments: [] }) } })
+  await submit({ agentId: 'b' })
+  expect(fake.requests('chat.send').map(call => call.args[0])).toEqual(['b'])
+  hold.resolve(undefined)
+  await Promise.all([first, middle, third])
+  expect(fake.requests('chat.send').map(call => call.args[1])).toEqual(['hello', 'hello', 'third'])
 })

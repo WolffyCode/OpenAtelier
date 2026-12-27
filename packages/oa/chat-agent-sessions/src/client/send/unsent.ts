@@ -16,7 +16,7 @@ interface Failure<Item> extends Draft<Item> {
   readonly restored: boolean
 }
 
-type Notice<Item> = Failure<Item> & { readonly missingAttachments: boolean }
+type Notice<Item> = Failure<Item> & { readonly missingAttachments: boolean; readonly combined?: true }
 type Saved = Omit<Notice<never>, 'attachments'>
 
 /**
@@ -53,15 +53,23 @@ export class Unsent<Item> {
       this.put(id, { ...failure, missingAttachments: false })
       return
     }
+    if (failure.restored) {
+      this.put(id, { ...before, words: failure.words })
+      return
+    }
     this.put(id, {
-      ...failure, ...appendDraft(before, failure), restored: false,
+      ...failure, ...appendDraft(before, failure), restored: false, combined: true,
       missingAttachments: before.missingAttachments,
     })
   }
 
-  /** @param id - Conversation whose next message was accepted or queued. */
-  succeeded(id: string): void {
-    if (this.current.getSnapshot().get(id)?.restored) this.dismiss(id)
+  /**
+   * @param id - Conversation that accepted a message.
+   * @param shown - Notice visible at the time the user submitted that message.
+   */
+  succeeded(id: string, shown: string | undefined): void {
+    const notice = this.current.getSnapshot().get(id)
+    if (notice?.restored && notice.messageId === shown) this.dismiss(id)
   }
 
   /**
@@ -72,8 +80,8 @@ export class Unsent<Item> {
    */
   observed(id: string, messageId: string, draft: Draft<Item>): boolean {
     const notice = this.current.getSnapshot().get(id)
-    if (!notice?.restored || notice.kind !== 'unknown' || notice.messageId !== messageId) return false
-    const unchanged = notice.text === draft.text && notice.attachments.length === draft.attachments.length
+    if (!notice || notice.combined || notice.kind !== 'unknown' || notice.messageId !== messageId) return false
+    const unchanged = notice.restored && notice.text === draft.text && notice.attachments.length === draft.attachments.length
       && notice.attachments.every((item, index) => draft.attachments[index] === item)
     this.dismiss(id)
     return unchanged
@@ -99,16 +107,20 @@ export class Unsent<Item> {
 
   private put(id: string, notice: Notice<Item> | undefined): void {
     const entries = new Map(this.current.getSnapshot())
+    if (notice) entries.set(id, notice)
+    else entries.delete(id)
+    this.current.set(entries)
     const saved = storedMap<string, Saved>(storageKey)
     if (notice) {
-      entries.set(id, notice)
       const { attachments, ...words } = notice
       saved.set(id, { ...words, missingAttachments: words.missingAttachments || attachments.length > 0 })
     } else {
-      entries.delete(id)
       saved.delete(id)
     }
-    storeMap(storageKey, saved)
-    this.current.set(entries)
+    try {
+      storeMap(storageKey, saved)
+    } catch (error) {
+      console.warn('unsent save', error instanceof DOMException ? error.code : undefined)
+    }
   }
 }

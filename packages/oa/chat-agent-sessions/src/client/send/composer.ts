@@ -1,5 +1,6 @@
 /** Composer ownership and delivery order, independent of the editor. */
 import type { AgentSnapshotPayload } from '@openatelier/backend-contract'
+import { shownReason } from '../errors.ts'
 import type { Connection } from '../connection.ts'
 import { submitMessage } from './submit.ts'
 import type { Unsent } from './unsent.ts'
@@ -8,6 +9,7 @@ type Submit<Item> = Parameters<typeof submitMessage<Item>>[0]
 type Result<Item> = Awaited<ReturnType<typeof submitMessage<Item>>>
 
 interface Delivery<Item> extends Omit<Submit<Item>, 'running' | 'awaitingPermission' | 'alternate'> {
+  observed(messageId: string): 'accepted' | 'queued' | undefined
   readonly connection: Connection
   readonly offlineText: string
   readonly uploadBlock: string | null
@@ -40,10 +42,11 @@ export class ComposerSends<Item> {
     if (input.uploadBlock !== null) return { kind: 'error', text: input.uploadBlock }
 
     const { agentId } = input
+    const shown = this.unsent.current.getSnapshot().get(agentId)?.messageId
     const previous = this.pending.get(agentId)
     const settled = Promise.withResolvers<undefined>()
     this.pending.set(agentId, settled.promise)
-    const completion = this.deliver(input, previous).finally(async () => {
+    const completion = this.deliver(input, previous, shown).finally(async () => {
       // Even a failure before preparation must not let a third send overtake the first.
       await previous
       settled.resolve(undefined)
@@ -52,13 +55,14 @@ export class ComposerSends<Item> {
     return { kind: 'success', completion }
   }
 
-  private async deliver(input: Delivery<Item>, previous: Promise<void> | undefined): Promise<Result<Item>> {
+  private async deliver(input: Delivery<Item>, previous: Promise<void> | undefined, shown: string | undefined): Promise<Result<Item>> {
     await input.plain
     const { turn, agentId, preference, providerSwitch } = input
     const preferredMode = preference === 'queue' ? 'queue' : 'steer'
     const result = await submitMessage<Item>({
       ...input,
-      running: turn.status === 'running' || turn.status === 'initializing',
+      // A previous message can start a turn before the captured snapshot changes.
+      running: previous !== undefined || turn.status === 'running' || turn.status === 'initializing',
       awaitingPermission: turn.pendingPermissions.length > 0,
       alternate: input.mode !== preferredMode,
       async prepare(items) {
@@ -74,13 +78,13 @@ export class ComposerSends<Item> {
     if (result.kind === 'unknown' || result.kind === 'rejected') {
       this.unsent.failed(agentId, {
         kind: result.kind, messageId: result.messageId, restored: result.restored,
-        words: result.error.userMessage ?? result.error.message,
-        text: result.draft.text.trim(), attachments: result.draft.attachments,
+        words: shownReason(result.error),
+        text: result.draft.text, attachments: result.draft.attachments,
       })
       if (providerSwitch) input.move(result.kind === 'unknown' ? 'stay' : 'fail', result)
       return result
     }
-    this.unsent.succeeded(agentId)
+    this.unsent.succeeded(agentId, shown)
     if (result.kind === 'accepted') input.accept(result.messageId)
     if (providerSwitch) input.move(result.kind === 'accepted' ? 'arrive' : 'waits', result)
     return result

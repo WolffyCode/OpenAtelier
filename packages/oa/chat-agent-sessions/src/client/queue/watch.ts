@@ -1,13 +1,14 @@
 /** One queue subscription per open conversation on this host. */
 import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { AgentQueueListResult, HostBackend } from '@openatelier/backend-contract'
+import { shownReason } from '../errors.ts'
 import { followWatch, type Connection } from '../connection.ts'
 import { QueueActions } from '../send/queue.ts'
 
 interface QueueState {
   readonly snapshot: AgentQueueListResult | undefined
   readonly stale: boolean
-  readonly error?: unknown
+  readonly words?: string
 }
 
 interface OpenQueue {
@@ -45,7 +46,9 @@ export class QueueWatches {
           current.set({ snapshot, stale: false })
         },
         interrupted(error) {
-          current.set({ snapshot: current.getSnapshot().snapshot, stale: true, error })
+          const snapshot = current.getSnapshot().snapshot
+          if (error instanceof Error) current.set({ snapshot, stale: true, words: shownReason(error) })
+          else current.set({ snapshot, stale: true })
         },
       })
       entry = { actions, current, stop, readers: 0 }
