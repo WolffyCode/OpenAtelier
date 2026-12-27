@@ -786,6 +786,80 @@ it('sends pasted and picked images, shows them again after a reload, and has the
   await settled()
 })
 
+async function openWorkspaceFiles(fileCount: number, extra: object = {}) {
+  const { card, page, say, settled } = await agentDraft({ fileCount, ...extra })
+  await resizeCard(page, card, { width: 740, height: 760 })
+  await say('edit the note')
+  await card.getByText('The note now says card.').waitFor()
+  await settled()
+  await card.locator('[data-oa-pill=workspace]').click()
+  const list = card.locator('[data-workspace-files]')
+  const rows = list.locator('[data-changed-files]')
+  const file = (index: number) => list.getByRole('button', { name: `View changes to note-${String(index)}.txt`, exact: true })
+  await file(0).waitFor()
+  return { page, card, list, rows, file }
+}
+
+it('keeps an expanded workspace diff through task updates, turn ends, changed totals and a failed refresh', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'workspace-reads-'))
+  onTestFinished(() => { rmSync(folder, { recursive: true, force: true }) })
+  const readLog = join(folder, 'count')
+  const { page, card, list, file } = await openWorkspaceFiles(30, { readLog, failRead: 4 })
+  const other = await openAnotherWindow(page, { width: 1280, height: 900 })
+  const send = async (text: string) => {
+    await other.locator(cards).locator(editor).click()
+    await other.keyboard.insertText(text)
+    await other.keyboard.press('Enter')
+  }
+  await list.evaluate((node) => { node.scrollTop = 550 })
+  await file(10).click()
+  await list.getByText(/Revision 1/u).waitFor()
+  const top = await list.evaluate(node => node.scrollTop)
+  const panel = card.locator('[data-oa-pill-panel=workspace]')
+  const monitor = await panel.evaluateHandle((node) => {
+    const original = node.querySelector('[data-changes-below]')
+    const failures: string[] = []
+    const observer = new MutationObserver(() => {
+      if (!original?.isConnected || node.textContent?.includes('Loading…')) failures.push('lost the open diff')
+    })
+    observer.observe(node, { childList: true, subtree: true })
+    return { observer, failures }
+  })
+  await send('workspace')
+  await card.getByText('A background command started.').waitFor()
+  expect(readFileSync(readLog, 'utf8')).toBe('1')
+  await other.keyboard.press('Escape')
+  await list.getByText(/Revision 2/u).waitFor()
+  await send('modify')
+  await list.getByText(/Revision 3/u).waitFor()
+  await card.getByText('Another line was added.').waitFor()
+  await other.keyboard.press('Escape')
+  await panel.getByRole('alert').filter({ hasText: /Refresh failed/u }).waitFor()
+  expect(await list.innerText()).toContain('Revision 3')
+  expect(await file(10).getAttribute('aria-expanded')).toBe('true')
+  expect(await list.evaluate(node => node.scrollTop)).toBe(top)
+  expect(await monitor.evaluate(({ observer, failures }) => { observer.disconnect(); return failures })).toEqual([])
+  await monitor.dispose()
+})
+
+it('renders only the visible workspace rows and measures an expanded file among a thousand', async () => {
+  const { list, rows, file } = await openWorkspaceFiles(1000)
+  expect(await rows.count()).toBeLessThan(20)
+  await file(0).click()
+  await list.getByText(/Revision 1/u).waitFor()
+  await expect.poll(() => rows.first().evaluate((row) => {
+    const next = row.parentElement?.nextElementSibling
+    return next !== null && next !== undefined && next.getBoundingClientRect().top >= row.getBoundingClientRect().bottom
+  })).toBe(true)
+  await list.evaluate((node) => { node.scrollTop = node.scrollHeight })
+  await file(999).waitFor()
+  expect(await rows.count()).toBeLessThan(20)
+  expect(await file(0).count()).toBe(0)
+  await list.evaluate((node) => { node.scrollTop = 0 })
+  await list.getByText(/Revision 1/u).waitFor()
+  expect(await file(0).getAttribute('aria-expanded')).toBe('true')
+})
+
 it('shows what runs beside the conversation as pills, opens a subagent to look at, stops it and puts it away', async () => {
   const { page, card, say, settled } = await agentDraft()
   await say('delegate it')

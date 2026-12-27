@@ -1,5 +1,6 @@
 /** Above the composer: a row of pills for the goal, the subagents, the background commands and the to-do list. */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import { errorMessage } from '@deepseek-ai/dsh-error'
 import { IconGoalOutlineRegular, useDismissOnOutsidePointer, type AgentMarkProps } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -108,28 +109,70 @@ function comparisonOf(file: WorkspaceFile): ChangesDiff {
     hunks: file.hunks.map(hunk => ({ ...hunk, lines: [...hunk.lines] })) }
 }
 
-function WorkspacePanel({ workspace, t, sessionId, openResource, fileWords }: {
+type FileActions = Pick<PillDockInjected, 'sessionId' | 'openResource' | 'fileWords'>
+
+/** Before the first measurement, use the height of a collapsed single-file card. */
+const FILE_ROW_PX = 61
+const FILE_GAP_PX = 6
+const FILE_OVERSCAN = 3
+
+const WorkspaceRow = memo(function WorkspaceRow({ file, expanded, toggle, sessionId, openResource, fileWords }: FileActions & {
+  file: WorkspaceFile
+  expanded: boolean
+  toggle: (path: string) => void
+}) {
+  return <LoadedChangedFile t={fileWords} openResource={openResource} sessionId={sessionId} toggle={toggle}
+    expanded={expanded} comparison={comparisonOf(file)} cwd={file.cwd} added={file.additions} deleted={file.deletions} />
+})
+
+function WorkspaceFiles({ files, ...actions }: FileActions & { files: readonly WorkspaceFile[] }) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
+  const toggle = useCallback((path: string) => {
+    setExpanded((before) => {
+      const next = new Set(before)
+      if (!next.delete(path)) next.add(path)
+      return next
+    })
+  }, [])
+  const getItemKey = useCallback((index: number) => files[index]?.path ?? index, [files])
+  const list = useVirtualizer({
+    count: files.length, getItemKey, getScrollElement: () => scroller.current,
+    estimateSize: () => FILE_ROW_PX, gap: FILE_GAP_PX, overscan: FILE_OVERSCAN,
+  })
+  return <div ref={scroller} className={css.files} data-workspace-files="">
+    <div className={css.fileList} style={{ height: list.getTotalSize() }}>
+      {list.getVirtualItems().map((row) => {
+        const file = files[row.index]
+        if (!file) return null
+        return <div key={row.key} data-index={row.index} ref={list.measureElement} className={css.fileRow}
+          style={{ transform: `translateY(${String(row.start)}px)` }}>
+          <WorkspaceRow {...actions} file={file} expanded={expanded.has(file.path)} toggle={toggle} />
+        </div>
+      })}
+    </div>
+  </div>
+}
+
+function WorkspacePanel({ workspace, t, ...actions }: {
   readonly workspace: NonNullable<PillFacts['workspace']>
   readonly t: PillWords
-} & Pick<PillDockInjected, 'sessionId' | 'openResource' | 'fileWords'>) {
-  const [result, setResult] = useState<{ source: typeof workspace; files?: readonly WorkspaceFile[] }>()
+} & FileActions) {
+  const [result, setResult] = useState<{ failed: boolean; files?: readonly WorkspaceFile[] }>()
   useEffect(() => {
     const reader = new AbortController()
     workspace.files(reader.signal).then((files) => {
-      if (!reader.signal.aborted) setResult({ source: workspace, files })
+      if (!reader.signal.aborted) setResult({ failed: false, files })
     }).catch(() => {
-      if (!reader.signal.aborted) setResult({ source: workspace })
+      if (!reader.signal.aborted) setResult(previous => ({ ...previous, failed: true }))
     })
     return () => { reader.abort() }
   }, [workspace])
-  if (result?.source !== workspace) return <div className={css.output}>{t('workspace.loading')}</div>
+  if (!result) return <div className={css.output}>{t('workspace.loading')}</div>
   if (!result.files) return <div className={css.output} role="alert">{t('workspace.failed')}</div>
   return <div className={css.workspace}>
-    <strong>{t('workspace.title')}</strong>
-    <div className={css.files}>
-      {result.files.map(file => <LoadedChangedFile key={file.path} t={fileWords} openResource={openResource} sessionId={sessionId}
-        comparison={comparisonOf(file)} cwd={file.cwd} added={file.additions} deleted={file.deletions} />)}
-    </div>
+    <div><strong>{t('workspace.title')}</strong>{result.failed && <span className={css.refresh} role="alert">{t('workspace.refresh')}</span>}</div>
+    <WorkspaceFiles files={result.files} {...actions} />
   </div>
 }
 

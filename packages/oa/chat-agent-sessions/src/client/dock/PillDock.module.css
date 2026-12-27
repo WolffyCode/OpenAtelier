@@ -265,11 +265,11 @@ button.taskMain { cursor: pointer; }
 .removed { color: var(--dsw-alias-state-error-primary); margin-inline-start: 4px; }
 .panel[data-oa-pill-panel='workspace'] { width: min(500px, 100%); overflow: hidden; display: flex; }
 .workspace { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; }
+.refresh { margin-inline-start: 8px; color: var(--dsw-alias-state-error-primary); }
+.fileList { position: relative; }
+.fileRow { position: absolute; top: 0; inset-inline: 0; }
 .files {
-  display: grid;
-  grid-auto-rows: max-content;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
+  overflow-anchor: none;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;

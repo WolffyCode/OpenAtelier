@@ -104,6 +104,7 @@
     "@openatelier/hosts": "workspace:~",
     "@openatelier/settings": "workspace:~",
     "@openatelier/ui-brand": "workspace:~",
+    "@tanstack/react-virtual": "3.14.10",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "vite": "8.2.2",

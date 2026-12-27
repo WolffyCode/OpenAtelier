@@ -71,6 +71,12 @@ export class PillSources {
     let agents: readonly AgentEntry[] | undefined
     let told: SessionState | undefined
     let facts: PillFacts | undefined
+    let workspace: PillFacts['workspace']
+    const files = async (signal: AbortSignal) => {
+      const result = await this.ctx.remote.oaConversation.workspaceFiles(sessions.refOf(session), signal)
+      if (!result.ok) throw result.error
+      return result.value
+    }
     return {
       getSnapshot: () => {
         const state = current.getSnapshot().get(session)
@@ -79,6 +85,12 @@ export class PillSources {
         if (agents !== known || facts === undefined || entries !== latest || state?.tasks !== told?.tasks
           || state?.workspaceDiff !== told?.workspaceDiff
           || state?.goal !== told?.goal || state?.turn !== told?.turn) {
+          const diff = state?.workspaceDiff
+          const ended = told?.turn != null && told.turn.id !== state?.turn?.id
+          if (!diff || (diff.additions === 0 && diff.deletions === 0)) workspace = undefined
+          else if (ended || workspace?.additions !== diff.additions || workspace.deletions !== diff.deletions) {
+            workspace = { ...diff, files }
+          }
           agents = known
           told = state
           entries = latest
@@ -98,15 +110,9 @@ export class PillSources {
               ...hasEnded(latest, child) ? { putAway: () => sessions.setArchived(id, true, 'put-away') } : {},
             })
           }
-          const diff = state?.workspaceDiff
-          const files = async (signal: AbortSignal) => {
-            const result = await this.ctx.remote.oaConversation.workspaceFiles(sessions.refOf(session), signal)
-            if (!result.ok) throw result.error
-            return result.value
-          }
           facts = {
             ...reported, tasks, putAwayEnded: () => this.putAwayEnded(session),
-            ...diff && (diff.additions > 0 || diff.deletions > 0) && { workspace: { ...diff, files } },
+            ...workspace && { workspace },
           }
         }
         return facts

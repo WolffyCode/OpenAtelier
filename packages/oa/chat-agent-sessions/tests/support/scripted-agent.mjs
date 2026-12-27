@@ -137,6 +137,7 @@ export class Conversation {
       ({ id, name: id, description: '', category: id, type: 'select', currentValue, options: values.map(value => ({ value, name: value, description: '' })) })
     return {
       ...this.brought,
+      ...this.workspaceDiff ? { workspaceDiff: this.workspaceDiff } : {},
       ...this.isKeyLost ? { mcpServers: [{ id: 'tickets', name: 'tickets', problem: 'secret-missing' }] } : {},
       ...this.tasks.length === 0 ? {} : { tasks: this.tasks }, goal: this.goal ?? null,
       ...this.directories.length === 0 ? {} : { directories: this.directories },
@@ -608,6 +609,18 @@ export class Conversation {
       this.takeGoal(text.slice('/goal'.length).trim())
       await this.write(`${id}-after`, 'agent_message_chunk', 'Understood.')
     },
+    workspace: async (id) => {
+      this.setTasks([{ id: 'job', title: 'Building', kind: 'command', status: 'running', detail: 'make', actions: [] }])
+      this.emit({ kind: 'state', state: { workspaceDiff: this.workspaceDiff } })
+      await this.write(`${id}-text`, 'agent_message_chunk', 'A background command started.')
+      await this.waitForStop(id)
+    },
+    modify: async (id) => {
+      this.workspaceDiff = { ...this.workspaceDiff, additions: this.workspaceDiff.additions + 1 }
+      this.emit({ kind: 'state', state: { workspaceDiff: this.workspaceDiff } })
+      await this.write(`${id}-text`, 'agent_message_chunk', 'Another line was added.')
+      await this.waitForStop(id)
+    },
     // Everything that runs beside a turn at once, while the turn goes on until it is stopped.
     survey: async (id) => {
       const step = (name, call) => { this.settle(`${id}-${name}`, { sessionUpdate: 'tool_call', toolCallId: `${id}-${name}`, ...call }, { status: 'completed', output: { text: 'done', truncated: false, links: [] } }) }
@@ -780,6 +793,8 @@ export function apply(ctx, config) {
   const { id: hostId } = ctx.oaHostSource.local()
   const isPaged = config?.paged === true
   const conversation = new Conversation(config?.store)
+  let reads = 0
+  if (config?.fileCount) conversation.workspaceDiff = { additions: config.fileCount, deletions: 0 }
   const isStandard = config?.standard === true
   conversation.isConnected = config?.connected === true || isStandard
   conversation.isTunable = config?.tunable === true
@@ -835,6 +850,16 @@ export function apply(ctx, config) {
     mutate: (native, command) => { at(native).mutate(command); return Promise.resolve() },
     channel: {
       ...channelOf(at),
+      workspaceFiles: async (native) => {
+        const revision = ++reads
+        if (config?.readLog) writeFileSync(config.readLog, String(revision))
+        if (config?.failRead === revision) throw Object.assign(new Error('Checkout unavailable'), { code: 'offline' })
+        const cwd = at(native).cwd
+        return Array.from({ length: config.fileCount }, (_, index) => ({
+          cwd, path: `note-${String(index)}.txt`, additions: 1, deletions: 0, before: false, after: true, status: 'ok',
+          hunks: [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: 1, lines: [`+Revision ${String(revision)}`] }],
+        }))
+      },
       follow: (native, _from, signal) => at(native).frames.read(signal, [{
         cursor: String(at(native).cursor), kind: 'baseline',
         page: { state: at(native).state(), pending: at(native).pending, ...at(native).window(isPaged) },

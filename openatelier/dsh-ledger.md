@@ -4098,6 +4098,7 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 1227-130 | `pnpm-lock.yaml` | 工作区改动清单复用对话树的虚拟列表依赖 |
 | 1226-tools-D1 | `pnpm-lock.yaml` | 桌面宿主少一个依赖：自建的委派包删了，开子 agent 用 Paseo 自带的工具 |
 | 1226-tools-D1 | `docs/config-catalog.md` | 跟着去掉委派包的一段，Paseo 适配包少一个注入 |
 | 1226-tools-D1 | `docs/config-catalog.zh.md` | 跟着去掉委派包的一段，Paseo 适配包少一个注入 |
