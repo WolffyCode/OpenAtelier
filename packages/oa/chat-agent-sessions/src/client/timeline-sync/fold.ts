@@ -19,11 +19,24 @@ function identity(item: AgentTimelineItem, turn: number): string | undefined {
   return undefined
 }
 
+type ToolStatus = ToolCallTimelineItem['status']
+
+function mergeAgentToolCallStatus(existing: ToolStatus, incoming: ToolStatus): ToolStatus {
+  // Unlike Paseo, keep canceled over a later failure: Claude can report both when the user stops a tool.
+  if (existing === 'canceled') return 'canceled'
+  if (existing === 'failed' || incoming === 'failed') return 'failed'
+  if (incoming === 'canceled') return existing === 'completed' ? 'completed' : 'canceled'
+  if (existing === 'completed' || incoming === 'completed') return 'completed'
+  return 'running'
+}
+
 function mergeTool(previous: ToolCallTimelineItem, next: ToolCallTimelineItem): ToolCallTimelineItem {
   const detail = next.detail.type === 'unknown' && previous.detail.type !== 'unknown' ? previous.detail : next.detail
   const result = { ...previous, ...next, detail }
   if (previous.metadata || next.metadata) result.metadata = { ...previous.metadata, ...next.metadata }
-  return result
+  const status = mergeAgentToolCallStatus(previous.status, next.status)
+  if (status === 'failed') return { ...result, status, error: next.error ?? previous.error }
+  return { ...result, status, error: null }
 }
 
 function continuation(rows: TimelineRow[], entry: Entry): number | undefined {

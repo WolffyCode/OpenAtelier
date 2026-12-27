@@ -157,3 +157,24 @@ it('does not conflate unrelated tools or split a steer inside one turn', () => {
   expect(rows.map(row => row.turn)).toEqual([1, 1, 1, 1])
   expect(rows.map(row => row.id)).toEqual(['prompt', 'epoch-1/2', 'steer', 'epoch-1/4'])
 })
+
+it.each([
+  ['canceled', 'failed', 'canceled'],
+  ['failed', 'canceled', 'failed'],
+  ['running', 'failed', 'failed'],
+  ['completed', 'canceled', 'completed'],
+  ['canceled', 'completed', 'canceled'],
+  ['completed', 'running', 'completed'],
+] as const)('merges a tagged %s call followed by an untagged %s into one %s result', (first, last, expected) => {
+  function update(status: typeof first): AgentTimelineItem {
+    if (status === 'failed') return { ...command, status, error: 'failed output' }
+    return { ...command, status }
+  }
+  const entries = [...tagged([question, update(first)]), ...page(3, [update(last)]).entries]
+  const rows = new TimelineFold().foldRows(epoch, entries)
+  expect(rows).toHaveLength(2)
+  expect(rows[1]).toMatchObject({
+    turnId: 'turn', seqStart: 2, seqEnd: 3,
+    item: { status: expected, error: expected === 'failed' ? 'failed output' : null },
+  })
+})
