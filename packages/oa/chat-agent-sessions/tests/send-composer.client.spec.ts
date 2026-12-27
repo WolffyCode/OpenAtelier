@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+/** The editor is released before the backend answers. */
+import { agentSnapshot, createBackendError, createFakeBackend } from '@openatelier/backend-client/testing'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { ComposerSends } from '../src/client/send/composer.ts'
+import { Unsent } from '../src/client/send/unsent.ts'
+import { prepareAttachments } from '../src/client/attachments/upload.ts'
+
+const photo = { kind: 'image', fileName: 'scan.png', mimeType: 'image/png', readBytes: async () => new Uint8Array([1]) } as const
+type Item = typeof photo
+type Input = Parameters<ComposerSends<Item>['start']>[0]
+
+function setup() {
+  const fake = createFakeBackend()
+  const chat = fake.backend.host(fake.hostId).chat
+  const unsent = new Unsent<Item>()
+  const sends = new ComposerSends(unsent)
+  const input: Input = {
+    agentId: 'a', chat, turn: agentSnapshot({ status: 'running' }), preference: 'steer', mode: 'steer',
+    connection: { state: 'online' }, offlineText: 'offline', uploadBlock: null, plain: Promise.resolve(),
+    composer: { read: () => ({ text: 'hello', attachments: [] }), clear: vi.fn(() => 0), revision: () => 0, restore: vi.fn() },
+    prepare: items => prepareAttachments(items, chat),
+    accept: vi.fn(), retire: vi.fn(), move: vi.fn(), providerSwitch: null,
+  }
+  function submit(changes: Partial<Input> = {}) {
+    const started = sends.start({ ...input, ...changes })
+    if (started.kind === 'error') throw new Error(started.text)
+    return started.completion
+  }
+  return { fake, unsent, sends, input, submit }
+}
+
+beforeEach(() => { localStorage.clear() })
+
+it('leaves a blocked draft alone, then hands off immediately and waits for the editor to return to plain', async () => {
+  const { fake, sends, input } = setup()
+  expect(sends.start({ ...input, connection: { state: 'reconnecting' } })).toEqual({ kind: 'error', text: 'offline' })
+  expect(sends.start({ ...input, uploadBlock: 'uploading' })).toEqual({ kind: 'error', text: 'uploading' })
+  fake.answer('chat.send', () => ({}))
+  const editor = Promise.withResolvers<undefined>()
+  const started = sends.start({ ...input, plain: editor.promise })
+  expect(started.kind).toBe('success')
+  expect(fake.requests('chat.send')).toHaveLength(0)
+  expect(input.composer.clear).not.toHaveBeenCalled()
+  editor.resolve(undefined)
+  if (started.kind !== 'success') throw new Error('Message did not start')
+  const result = await started.completion
+  expect(result.kind).toBe('accepted')
+  expect(input.accept).toHaveBeenCalledExactlyOnceWith(fake.requests('chat.send')[0]?.args[2]?.messageId)
+  expect(input.retire).not.toHaveBeenCalled()
+})
+
+it.each(['accepted', 'queued', 'rejected', 'unknown'] as const)('settles a provider switch on %s', async (kind) => {
+  const { fake, input, submit, unsent } = setup()
+  fake.answer('chat.switchProvider', () => {
+    if (kind === 'unknown') throw createBackendError({ message: 'lost', outcome: 'unknown' })
+    if (kind === 'rejected') throw createBackendError({ message: 'failure', userMessage: 'No such directory' })
+    if (kind === 'queued') return { deliveryStatus: 'queued' }
+    return { agent: agentSnapshot() }
+  })
+  const result = await submit({ providerSwitch: { provider: 'other' } })
+  expect(result.kind).toBe(kind)
+  const outcomes = { accepted: 'arrive', queued: 'waits', rejected: 'fail', unknown: 'stay' }
+  expect(input.move).toHaveBeenCalledExactlyOnceWith(outcomes[kind], result)
+  expect(input.accept).toHaveBeenCalledTimes(kind === 'accepted' ? 1 : 0)
+  expect(input.retire).toHaveBeenCalledTimes(kind === 'accepted' ? 0 : 1)
+  if (kind === 'unknown' || kind === 'rejected') {
+    expect(unsent.current.getSnapshot().get('a')).toMatchObject({
+      kind, words: kind === 'unknown' ? 'lost' : 'No such directory', restored: true, text: 'hello',
+    })
+  } else {
+    expect(unsent.current.getSnapshot().size).toBe(0)
+  }
+})
+
+it('does not let two later messages pass an upload or let one refusal block the next send', async () => {
+  const { fake, input, submit, unsent } = setup()
+  const upload = Promise.withResolvers<import('@openatelier/backend-contract').FileUploadResult>()
+  fake.answer('chat.upload', () => upload.promise)
+  fake.answer('chat.send', (_agent, text) => {
+    if (text === 'second') throw new Error('refused')
+    return {}
+  })
+  const send = (text: string, attachments: Item[], agentId = 'a') => submit({
+    agentId, composer: { ...input.composer, read: () => ({ text, attachments }) },
+  })
+  const first = send('first', [photo])
+  const second = send('second', [])
+  const third = send('third', [])
+  await send('independent', [], 'b')
+  expect(fake.requests('chat.send').map(call => call.args[1])).toEqual(['independent'])
+  const file = { type: 'uploaded_file', fileName: 'scan.png', path: 'scan.png', mimeType: 'image/png', size: 1, id: 'uploaded' } as const
+  upload.resolve({ file, error: null, requestId: 'upload' })
+  const results = await Promise.all([first, second, third])
+  expect(results.map(result => result.kind)).toEqual(['accepted', 'rejected', 'accepted'])
+  expect(fake.requests('chat.send').map(call => call.args[1])).toEqual(['independent', 'first', 'second', 'third'])
+  expect(fake.requests('chat.send')[1]?.args[2]?.attachments).toEqual([{ ...file, role: 'image' }])
+  expect(unsent.current.getSnapshot().size).toBe(0)
+})
