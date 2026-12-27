@@ -977,7 +977,17 @@ export interface WorkspaceFile {
   readonly path: string
   readonly additions: number
   readonly deletions: number
-  readonly patch: string
+  readonly cwd: string
+  readonly before: boolean
+  readonly after: boolean
+  readonly status: 'ok' | 'binary' | 'too_large'
+  readonly hunks: readonly {
+    readonly oldStart: number
+    readonly oldLines: number
+    readonly newStart: number
+    readonly newLines: number
+    readonly lines: readonly string[]
+  }[]
 }
 
 /** What holds for the Session now, beside its history. An absent field is not reported by this agent. */

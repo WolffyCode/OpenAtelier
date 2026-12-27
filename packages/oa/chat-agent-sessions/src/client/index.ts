@@ -229,6 +229,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         hooks: {
           pills: pills.of(sessionId), open: openPills, status: scope.uiSession.sessionStatus,
         }, sessionId, Mark: PillMark, setOpen: openPill,
+        fileWords: scope.locale.bind('deliverables'),
+        openResource: (url) => { scope.sidebarRight.openResource(url, { origin: sessionId }) },
         editGoal: (draft) => {
           const binding = scope.sessions.binding(sessionId)
           if (binding === undefined) return

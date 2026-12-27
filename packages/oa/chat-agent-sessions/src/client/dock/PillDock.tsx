@@ -7,6 +7,8 @@ import type { SessionStatus } from '@deepseek-ai/dsh-client-ui-session-status/cl
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import { GoalPanel, ScriptPanel, SubagentPanel, TodoPanel, type PillWords } from './PillPanels.tsx'
+import { LoadedChangedFile, type ChangesDiff } from '@deepseek-ai/dsh-client-ui-deliverables/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { WorkspaceFile } from '@openatelier/agent-contracts/public'
 import type { GoalPhase, PillFacts, PillKey, PillTask } from './pills.ts'
 import css from './PillDock.module.css'
@@ -19,6 +21,8 @@ export interface PillDockInjected {
     readonly open: HostObservable<ReadonlyMap<SessionId, PillKey>>
     readonly status: HostObservable<ReadonlyMap<SessionId, SessionStatus>>
   }
+  readonly fileWords: TranslateNS<'deliverables'>
+  readonly openResource: (url: string) => void
   readonly sessionId: SessionId
   /** Draws the CLI a conversation runs on. */
   readonly Mark: ComponentType<AgentMarkProps>
@@ -96,7 +100,18 @@ function Totals({ additions, deletions }: { readonly additions: number; readonly
   return <><span className={css.added}>+{additions}</span><span className={css.removed}>−{deletions}</span></>
 }
 
-function WorkspacePanel({ workspace, t }: { readonly workspace: NonNullable<PillFacts['workspace']>; readonly t: PillWords }) {
+function comparisonOf(file: WorkspaceFile): ChangesDiff {
+  const name = { path: file.path, display: file.path }
+  if (file.status === 'binary') return { ...name, kind: 'binary' }
+  if (file.status === 'too_large') return { ...name, kind: 'oversized' }
+  return { ...name, kind: 'text', before: file.before, after: file.after, coarse: false,
+    hunks: file.hunks.map(hunk => ({ ...hunk, lines: [...hunk.lines] })) }
+}
+
+function WorkspacePanel({ workspace, t, sessionId, openResource, fileWords }: {
+  readonly workspace: NonNullable<PillFacts['workspace']>
+  readonly t: PillWords
+} & Pick<PillDockInjected, 'sessionId' | 'openResource' | 'fileWords'>) {
   const [result, setResult] = useState<{ source: typeof workspace; files?: readonly WorkspaceFile[] }>()
   useEffect(() => {
     const reader = new AbortController()
@@ -109,12 +124,12 @@ function WorkspacePanel({ workspace, t }: { readonly workspace: NonNullable<Pill
   }, [workspace])
   if (result?.source !== workspace) return <div className={css.output}>{t('workspace.loading')}</div>
   if (!result.files) return <div className={css.output} role="alert">{t('workspace.failed')}</div>
-  return <div className={css.output}>
+  return <div className={css.workspace}>
     <strong>{t('workspace.title')}</strong>
-    {result.files.map(file => <details key={file.path}>
-      <summary className={css.file}>{file.path} <Totals additions={file.additions} deletions={file.deletions} /></summary>
-      <pre>{file.patch}</pre>
-    </details>)}
+    <div className={css.files}>
+      {result.files.map(file => <LoadedChangedFile key={file.path} t={fileWords} openResource={openResource} sessionId={sessionId}
+        comparison={comparisonOf(file)} cwd={file.cwd} added={file.additions} deleted={file.deletions} />)}
+    </div>
   </div>
 }
 
@@ -152,7 +167,9 @@ function useScripts(session: SessionId, tasks: readonly PillTask[]): PillTask[] 
  * @param props - the conversation's facts and what can be done with them.
  * @returns the row, or nothing.
  */
-export function PillDock({ sessionId, input, usePills, useOpen, useStatus, useProjection, Mark, setOpen, editGoal, t }: PillDockProps) {
+export function PillDock({
+  sessionId, openResource, fileWords, input, usePills, useOpen, useStatus, useProjection, Mark, setOpen, editGoal, t,
+}: PillDockProps) {
   const { tasks, goal, putAwayEnded, workspace } = usePills(facts => facts)
   const isAsked = useStatus(statuses => statuses.get(sessionId)?.pendingInteraction !== undefined)
   const todos = useProjection('todos') ?? NO_TODOS
@@ -197,7 +214,8 @@ export function PillDock({ sessionId, input, usePills, useOpen, useStatus, usePr
       {open === 'goal' && goal !== undefined
         && <GoalPanel goal={goal} now={now} isAsked={isAsked} hasDraft={input.phase !== 'plain' || input.draft.trim() !== ''} edit={edit} t={t} />}
       {open === 'agents' && <SubagentPanel sessionId={sessionId} Mark={Mark} tasks={agents} putAwayEnded={putAwayEnded} close={close} t={t} />}
-      {open === 'workspace' && workspace && <WorkspacePanel key={sessionId} workspace={workspace} t={t} />}
+      {open === 'workspace' && workspace && <WorkspacePanel key={sessionId} workspace={workspace} t={t}
+        sessionId={sessionId} openResource={openResource} fileWords={fileWords} />}
       {open === 'scripts' && <ScriptPanel tasks={scripts} now={now} t={t} />}
       {open === 'todos' && <TodoPanel todos={todos} t={t} />}
     </div>}

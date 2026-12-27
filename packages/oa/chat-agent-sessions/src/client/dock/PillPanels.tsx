@@ -22,8 +22,9 @@ export type PillWords = TranslateNS<'oaPills'>
 const ICON_PX = 14
 
 /** A small button that says what it does when it is pointed at. */
-function IconButton({ label, isDisabled = false, hint, onPress, children }: {
+function IconButton({ label, alwaysVisible, isDisabled = false, hint, onPress, children }: {
   readonly label: string
+  readonly alwaysVisible?: boolean
   readonly isDisabled?: boolean
   /** Why it cannot be pressed. */
   readonly hint?: string | undefined
@@ -35,7 +36,8 @@ function IconButton({ label, isDisabled = false, hint, onPress, children }: {
     if (!isDisabled) onPress()
   }, [isDisabled, onPress])
   return <Tooltip portal label={hint ?? label} side="top">
-    <button type="button" className={css.iconButton} aria-label={label} aria-disabled={isDisabled || undefined} onClick={press}>{children}</button>
+    <button type="button" className={css.iconButton} data-on-hover={!alwaysVisible || undefined}
+      aria-label={label} aria-disabled={isDisabled || undefined} onClick={press}>{children}</button>
   </Tooltip>
 }
 
@@ -134,7 +136,7 @@ function TaskRow({ task, icon, detail, onPress, t }: {
           <Icon name="unlink" size={ICON_PX} />
         </IconButton>}
         {stop !== undefined && <IconButton label={t('stop')} isDisabled={isBusy} onPress={end}><IconStopFillRegular size={ICON_PX} /></IconButton>}
-        {task.dismissFailure && <IconButton label={t('putAway')} onPress={task.dismissFailure}><IconCloseOutlineRegular size={ICON_PX} /></IconButton>}
+        {task.dismissFailure && <IconButton alwaysVisible label={t('putAway')} onPress={task.dismissFailure}><IconCloseOutlineRegular size={ICON_PX} /></IconButton>}
         {putAway !== undefined && <IconButton label={t('putAway')} isDisabled={isBusy} onPress={clear}>
           <IconArchiveOutlineRegular size={ICON_PX} />
         </IconButton>}

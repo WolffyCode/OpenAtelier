@@ -266,8 +266,13 @@ export class PaseoTimeline {
       if (!found?.agent.workspaceId) throw new ProviderFailure('not-found', 'The workspace is no longer available')
       const result = (await guard.run(client => client.getCheckoutDiff(found.agent.cwd, { mode: 'uncommitted' }))).take()
       if (result.error || result.diffTooLarge) throw new ProviderFailure('invalid', result.error?.message ?? 'The diff is too large')
-      return result.files.map(({ path, additions, deletions, hunks }) => ({
-        path, additions, deletions, patch: hunks.flatMap(hunk => hunk.lines.map(line => line.content)).join('\n'),
+      const prefix = { add: '+', remove: '-', context: ' ' } as const
+      return result.files.map(({ path, additions, deletions, hunks, status, isNew, isDeleted }) => ({
+        cwd: result.cwd, path, additions, deletions, status: status ?? 'ok', before: !isNew, after: !isDeleted,
+        hunks: hunks.map(({ oldStart, oldCount, newStart, newCount, lines }) => ({
+          oldStart, oldLines: oldCount, newStart, newLines: newCount,
+          lines: lines.flatMap(({ type, content }) => type === 'header' ? [] : [prefix[type] + content]),
+        })),
       }))
     })
   }

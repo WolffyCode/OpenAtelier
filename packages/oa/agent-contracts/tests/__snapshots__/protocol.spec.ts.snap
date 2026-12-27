@@ -1090,9 +1090,27 @@ export interface WorkspaceFile {
     readonly path: string;
     readonly additions: number;
     readonly deletions: number;
-    readonly patch: string;
+    readonly cwd: string;
+    readonly before: boolean;
+    readonly after: boolean;
+    readonly status: 'ok' | 'binary' | 'too_large';
+    readonly hunks: readonly {
+        readonly oldStart: number;
+        readonly oldLines: number;
+        readonly newStart: number;
+        readonly newLines: number;
+        readonly lines: readonly string[];
+    }[];
 }
 export interface SessionState {
+    readonly promptIndex?: {
+        readonly epoch: string;
+        readonly prompts: readonly {
+            readonly seq: number;
+            readonly preview: string;
+            readonly timestamp: string;
+        }[];
+    };
     readonly turn?: {
         readonly id: TurnId;
         readonly startedAt?: number;
