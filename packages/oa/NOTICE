@@ -1,5 +1,4 @@
 OpenAtelier
-===========
 
 Each heading below names a work this product contains and its license. The About page of the settings lists them from here.
 
@@ -16,6 +15,11 @@ Conversations with other command line agents run on packages of Paseo (https://g
 They are licensed under the Apache License 2.0. See LICENSE-Apache-2.0.txt.
 The draft creation key in chat-agent-sessions/src/client/directory/creation-key.ts is adapted from
 packages/app/src/composer/draft/creation-key.ts in Paseo v0.22.4 (c0accf57), with local documentation and formatting.
+The composer adapts clipboard, file mention, attachment, forge reference and client command rules from
+Paseo v0.22.4 (c0accf57), packages/app/src/assistant-selection-copy/content.web.ts, composer/pasted-text.web.ts,
+attachments/, utils/file-mention-autocomplete.ts, git/forge-refs.ts, composer/forge-auto-attach.ts,
+utils/review-attachments.ts, git/pull-request-panel/context-attachment.ts and client-slash-commands/index.ts.
+The clipboard converter uses the Joplin GFM plugin. An unreadable image stops submission.
 
 backend-contract/src/agent-labels.ts is adapted from packages/protocol/src/agent-labels.ts of Paseo v0.22.4: the two functions the
 interface needs, with the labels they read.
