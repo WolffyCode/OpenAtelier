@@ -57,7 +57,7 @@ it('keeps journal placement separate from missing turn boundaries', () => {
   for (const history of [rows, [...rows, row('end', { kind: 'turn-end', reason: 'end_turn' })]]) {
     const { events } = transcript().open(page(history))
     expect(events.at(-1)).toMatchObject({ type: 'turn/end', time: 126 })
-    expect(events.at(-1)?.data).toHaveProperty('timing', {})
+    expect(events.at(-1)?.data).toHaveProperty('timing', { startedAt: 100, endedAt: 126 })
   }
 })
 
@@ -73,7 +73,46 @@ it.each(['end_turn', 'cancelled', 'failed'] as const)('uses the same reported bo
   expect(live.upsert(end)?.at(-1)).toMatchObject({ event: completed })
   expect(live.state({ turn: null })).toEqual([])
   expect(transcript().open(page([...rows, { ...end, startedAt: 40 }])).events.at(-1)).toMatchObject(completed)
-  expect(transcript().open(page([...rows, end])).events.at(-1)?.data).toHaveProperty('timing', { endedAt: 900 })
+  expect(transcript().open(page([...rows, end])).events.at(-1)?.data).toHaveProperty('timing', { startedAt: 10, endedAt: 900 })
+})
+
+it('starts with the prompt clock, adopts the real start once and settles on the reported boundaries', () => {
+  const live = transcript()
+  live.open(page([]))
+  const turn = { id: brandString<TurnId>('real'), startedAt: 7000 }
+  const first = live.upsert({ ...user('start', 'one', 'provisional'), startedAt: 1000 })
+  expect(first?.[0]).toMatchObject({ event: { type: 'turn/start', data: { timing: { startedAt: 1000 } } } })
+  expect(live.state({ turn })).toMatchObject([{ event: { type: 'oa-agent/turn-clock', data: { turn: 1, startedAt: 7000 } } }])
+  expect(live.state({ turn })).toEqual([])
+  live.upsert(text('still running', 'answer', 'real'))
+  const steering = live.upsert({ ...user('also', 'two', 'real'), startedAt: 10_000 })
+  expect(told(steering)?.join(' ')).not.toMatch(/turn-clock|turn\/start/u)
+  const end = live.upsert({ ...row('end', { kind: 'turn-end', reason: 'cancelled' }, 'real'), endedAt: 14_100 })
+  expect(end?.at(-1)).toMatchObject({ event: { type: 'turn/end', data: { timing: { startedAt: 7000, endedAt: 14_100 } } } })
+})
+
+it('updates an already closed turn after a later turn starts, without changing the new clock', () => {
+  const live = transcript()
+  const previous = { id: brandString<TurnId>('first'), startedAt: 3000 }
+  live.open({ rows: [user('go', 'u1', 'first'), text('first reply', 'a1', 'first')], state: { turn: previous } })
+  live.state({ turn: null })
+  live.upsert({ ...user('again', 'u2', 'second'), startedAt: 20_000 })
+  const stop = { ...row('late', { kind: 'turn-end', reason: 'cancelled' }, 'first'), startedAt: 3000, endedAt: 10_500 }
+  expect(live.upsert(stop)).toMatchObject([{ event: { type: 'oa-agent/turn-clock', data: {
+    turn: 1, startedAt: 3000, endedAt: 10_500, stoppedByUser: true,
+  } } }])
+  const end = live.upsert({ ...row('done', { kind: 'turn-end', reason: 'end_turn' }, 'second'), endedAt: 24_000 })
+  expect(end?.at(-1)).toMatchObject({ event: { type: 'turn/end', data: { turn: 2, timing: { startedAt: 20_000, endedAt: 24_000 } } } })
+})
+
+it('uses content timestamps for each missing boundary and never uses journal receipt time', () => {
+  const history = transcript().open(page([{ ...user('start'), startedAt: 1000 },
+    { ...row('end', { kind: 'turn-end', reason: 'end_turn' }), endedAt: 3000 }]))
+  expect(history.events.at(-1)?.data).toHaveProperty('timing', { startedAt: 1000, endedAt: 3000 })
+  const missing = transcript().open(page([user('go'), text('done')]))
+  expect(missing.events.at(-1)?.data).toHaveProperty('timing', {})
+  const brief = transcript().open(page([{ ...user('go'), startedAt: 2300 }, { ...text('done'), startedAt: 5900 }]))
+  expect(brief.events.at(-1)?.data).toHaveProperty('timing', { startedAt: 2300, endedAt: 5900 })
 })
 
 it('begins a turn with what another agent wrote, and says in a line that one it follows is done', () => {

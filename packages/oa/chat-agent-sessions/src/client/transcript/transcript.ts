@@ -19,6 +19,7 @@ import type {
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { NOTICE_CHANGE_EVENT, NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
 import { isImageLink, jsonOf, messageContent, pathOf } from './message.ts'
+import { CLOCK_EVENT } from './turn-clock.ts'
 import { TODO_CALL, translateTool, type ToolRow, type ToolWords, type TranslatedCall } from './tool-call.ts'
 
 /** What a live change adds to the window; undefined asks for the whole window again. */
@@ -130,6 +131,10 @@ interface ReplyAttempt {
 
 interface OpenTurn {
   id: TurnId
+  /** Reported start, or the opening content's own timestamp while waiting for it. */
+  startedAt: number | undefined
+  /** Most recent content time, independent of journal placement. */
+  lastContentAt: number | undefined
   readonly number: number
   steps: number
   /** Opened for a user message and not used by a reply yet. */
@@ -231,6 +236,7 @@ export class RowTranscript {
   open(page: Pick<Page, 'rows' | 'state'>, replacing = false): TranscriptWindow {
     this.running = page.state.turn
     for (const row of page.rows.toSorted((left, right) => left.order - right.order)) this.apply(row)
+    if (this.running != null) this.reportStart()
     if (this.running == null) {
       this.endTurn(COMPLETED)
       this.tellChanges()
@@ -263,12 +269,13 @@ export class RowTranscript {
   /**
    * Take in what now holds for the Session; a turn that is over takes no more rows.
    * @param state - the changed fields.
-   * @returns the closing events when the turn in progress ended, none otherwise.
+   * @returns newly reported starts or closing events for the current turn.
    */
   state(state: SessionState): TranscriptChange {
     if (state.turn === undefined) return []
     if (this.running != null && state.turn?.id !== this.running.id) this.endTurn(COMPLETED)
     this.running = state.turn
+    this.reportStart()
     if (this.running === null && this.turn === undefined) this.tellChanges()
     return this.take()
   }
@@ -314,17 +321,35 @@ export class RowTranscript {
     // A following prompt may be the first indication that a turn without a usage row ended.
     if (item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk'
       && !this.settled.has(row.id) && this.turn?.id !== row.turn) this.endTurn(COMPLETED)
-    // Journal placement still needs a time for rows without timestamps. Only reported boundaries feed the clock.
+    // Dates assigned solely for journal placement never enter the turn clock.
     this.time = item.kind === 'turn-end' || item.kind === 'error'
       ? row.endedAt ?? this.time : row.startedAt ?? row.endedAt ?? this.context.now()
     switch (item.kind) {
-      case 'update':
-        return this.applyUpdate(row, item.update)
+      case 'update': {
+        const applied = this.applyUpdate(row, item.update)
+        const turn = this.turn
+        if (applied && turn?.id === row.turn) {
+          const last = row.endedAt ?? row.startedAt
+          if (last !== undefined && (turn.lastContentAt === undefined || last > turn.lastContentAt)) turn.lastContentAt = last
+        }
+        return applied
+      }
       case 'turn-end': {
         const reply = this.replies.get(row.turn)
         if (item.usage !== undefined && reply !== undefined) this.usages.set(reply, item.usage)
         this.noteAuthor(row.turn, item.modelId)
-        if (this.turn?.id === row.turn) this.endTurn(item.reason === 'cancelled' ? STOPPED : COMPLETED, row)
+        const stoppedByUser = item.reason === 'cancelled'
+        if (this.turn?.id === row.turn) {
+          this.endTurn(stoppedByUser ? STOPPED : COMPLETED, row)
+        } else {
+          const turn = this.numbers.get(row.turn)
+          if (turn !== undefined && (row.startedAt !== undefined || row.endedAt !== undefined || stoppedByUser)) {
+            this.push(CLOCK_EVENT, {
+              turn, ...row.startedAt === undefined ? {} : { startedAt: row.startedAt },
+              ...row.endedAt === undefined ? {} : { endedAt: row.endedAt }, ...stoppedByUser ? { stoppedByUser } : {},
+            }, { ignorable: true })
+          }
+        }
         return true
       }
       case 'error':
@@ -576,16 +601,19 @@ export class RowTranscript {
     if (turn !== undefined && (turn.id === row.turn || !turn.hasReply)) {
       // A message can arrive under a turn id of its own before the agent opens the turn that answers it.
       turn.id = row.turn
+      if (this.running?.id === row.turn) this.reportStart()
       return true
     }
     if (turn === undefined && this.closedTurn === row.turn) return false
     if (turn !== undefined) this.endTurn(COMPLETED)
     this.turns += 1
+    const contentTime = row.item.kind === 'update' ? row.startedAt ?? row.endedAt : undefined
+    const startedAt = this.startTime(row.turn) ?? contentTime
     this.turn = {
-      id: row.turn, number: this.turns, steps: 0, unusedStep: undefined, toolSteps: new Map(), hasReply: false, changes: new Map(),
+      id: row.turn, number: this.turns, startedAt, lastContentAt: undefined,
+      steps: 0, unusedStep: undefined, toolSteps: new Map(), hasReply: false, changes: new Map(),
     }
     const { time } = this
-    const startedAt = this.startTime(row.turn)
     this.time = startedAt ?? time
     const data: NonNullable<TurnLocation['start']>['data'] = {
       turn: this.turns, timing: startedAt === undefined ? {} : { startedAt },
@@ -593,6 +621,16 @@ export class RowTranscript {
     this.append('turn/start', data)
     this.time = time
     return true
+  }
+
+  /** A prompt may precede the daemon's turn id. Once a reply exists only its own id can supply the start. */
+  private reportStart(): void {
+    const { turn, running } = this
+    if (turn === undefined || running == null || (turn.id !== running.id && turn.hasReply)) return
+    turn.id = running.id
+    if (running.startedAt === undefined || turn.startedAt === running.startedAt) return
+    turn.startedAt = running.startedAt
+    this.push(CLOCK_EVENT, { turn: turn.number, startedAt: running.startedAt }, { ignorable: true })
   }
 
   private startTime(id: TurnId): number | undefined {
@@ -607,8 +645,8 @@ export class RowTranscript {
     if (turn.unusedStep !== undefined) this.append('step/end', { turn: turn.number, step: turn.unusedStep })
     for (const step of turn.toolSteps.keys()) this.append('step/end', { turn: turn.number, step })
     this.tellFileChanges(turn)
-    const startedAt = this.startTime(turn.id) ?? boundary?.startedAt
-    const endedAt = boundary?.endedAt
+    const startedAt = boundary?.startedAt ?? turn.startedAt
+    const endedAt = boundary?.endedAt ?? turn.lastContentAt
     const timing = {
       ...startedAt === undefined ? {} : { startedAt },
       ...endedAt === undefined ? {} : { endedAt },

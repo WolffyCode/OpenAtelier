@@ -106,12 +106,13 @@ export class Conversation {
   constructor(store) {
     this.store = store
     if (store !== undefined && existsSync(store)) Object.assign(this, JSON.parse(readFileSync(store, 'utf8')))
+    if (this.status === 'running') void this.waitForStop(`t${String(this.turn)}`).then(() => this.finish())
   }
 
   save() {
     if (this.store === undefined) return
-    const { rows, turn, announced, title, id, cwd, modelId, modeId } = this
-    writeFileSync(this.store, JSON.stringify({ rows, turn, announced, title, id, cwd, modelId, modeId }))
+    const { rows, turn, announced, title, id, cwd, modelId, modeId, startedAt, status } = this
+    writeFileSync(this.store, JSON.stringify({ rows, turn, announced, title, id, cwd, modelId, modeId, startedAt, status }))
   }
 
   /** The rows a reader opens with: all of them, or the last turn alone for an agent that hands out its history in pages. */
@@ -661,9 +662,14 @@ export class Conversation {
     },
     hold: async (id) => {
       await this.write(`${id}-text`, 'agent_message_chunk', 'Still working on it')
-      await new Promise((resolve) => { this.stop = resolve })
-      this.put(`${id}-end`, { kind: 'turn-end', reason: 'cancelled' })
+      this.save()
+      await this.waitForStop(id)
     },
+  }
+
+  async waitForStop(id) {
+    await new Promise((resolve) => { this.stop = resolve })
+    this.put(`${id}-end`, { kind: 'turn-end', reason: 'cancelled' })
   }
 
   async run(text, attachments) {
@@ -675,6 +681,10 @@ export class Conversation {
     const stopped = new Promise((resolve) => { this.leave = () => { resolve(true) } })
     if (await Promise.race([this.scripts[script](id, attachments, text), stopped]) === true) this.put(`${id}-end`, { kind: 'turn-end', reason: 'cancelled' })
     else if (script === 'write' || script === 'compact') this.put(`${id}-end`, { kind: 'turn-end', reason: 'end_turn' })
+    this.finish()
+  }
+
+  finish() {
     this.unread = true
     this.setStatus('idle')
     this.emit({ kind: 'state', state: { turn: null } })

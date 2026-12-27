@@ -163,6 +163,46 @@ async function openWindow(windowRows?: number) {
   return { ...window, open, start, takersOf, messages, set, strays }
 }
 
+it('shows both times for ten short first turns, and the duration of a turn stopped during a question', { timeout: TEST_MS }, async () => {
+  const { start } = await openWindow()
+  for (let index = 0; index < 10; index++) {
+    const { page, card, say } = await start()
+    await say('SAY 先热个身')
+    await card.getByText('先热个身', { exact: true }).waitFor({ timeout: DAEMON_MS })
+    await card.locator('[data-turn-process]').filter({ hasText: /已完成，用时 \d+秒/u }).waitFor()
+    await card.locator('[data-turn-tail] [data-clock=end]').filter({ hasText: /\d{2}:\d{2}/u }).waitFor()
+    if (index === 0) {
+      await say('ASK')
+      await card.getByText('Pick a color', { exact: true }).first().waitFor()
+      await page.waitForTimeout(2200)
+      await page.keyboard.press('Escape')
+      await card.getByText(/你停下了，用时 [2-9]\d*秒/u).waitFor()
+    }
+    await page.close()
+  }
+})
+
+it('ticks in each consecutive turn and in the first turn after switching agents', { timeout: TEST_MS }, async () => {
+  const { start } = await openWindow()
+  const { card, page, say, settled, pick } = await start()
+  const clock = card.locator('[data-chat-running]')
+  const seconds = async () => Number(/用时 (\d+)秒/u.exec(await clock.innerText())?.[1])
+  for (const round of [1, 2, 3, 4]) {
+    if (round === 4) {
+      await pick('Codex')
+      await page.keyboard.press('Escape')
+    }
+    await say(`第${String(round)}轮\nCOUNT 55`)
+    if (round === 4) await card.getByText('Codex 从这里接手').waitFor({ timeout: DAEMON_MS })
+    await clock.waitFor({ timeout: DAEMON_MS })
+    await expect.poll(seconds, { timeout: 5000 }).toBeGreaterThan(0)
+    const firstTick = await seconds()
+    await expect.poll(seconds, { timeout: 5000 }).toBeGreaterThan(firstTick)
+    await clock.waitFor({ state: 'detached', timeout: DAEMON_MS })
+    await settled()
+  }
+})
+
 it('goes on with another CLI with the next message, and back, telling who answered what, also after a restart', { timeout: TEST_MS }, async () => {
   const { start, open, takersOf, messages, restart, set } = await openWindow()
   const { page, id, card, input, strip, say, type, pick, settled, press, shoot, openPicker } = await start()
