@@ -64,6 +64,11 @@ export function ForgePicker({ session, bar, forge, close }: Props) {
     close()
     bar.draft.editor?.focus()
   }
+  function change(value: string) {
+    setQuery(value)
+    setActive(-1)
+    setResult(undefined)
+  }
   function navigate(event: KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing || items.length === 0) return
     if (event.key === 'Enter') {
@@ -79,7 +84,7 @@ export function ForgePicker({ session, bar, forge, close }: Props) {
     const next = event.key === 'ArrowDown' ? active + 1 : Math.max(active, 0) - 1
     const index = (next + items.length) % items.length
     setActive(index)
-    panel.current?.querySelectorAll('button')[index]?.scrollIntoView({ block: 'nearest' })
+    panel.current?.querySelectorAll('[role=option]')[index]?.scrollIntoView({ block: 'nearest' })
   }
   const row = (item: ForgeBlock, index: number) => {
     const project = item.projectPath ?? new URL(item.url).pathname.split('/').slice(1, 3).join('/')
@@ -91,10 +96,14 @@ export function ForgePicker({ session, bar, forge, close }: Props) {
     </button>
   }
   return <MenuSurface ref={panel} data-oa-forge-picker="" className={[shared.popover, css.picker].join(' ')} role="dialog" aria-label={t('forgeSearch')}>
-    <label className={css.search}><Icon name="lucide/search" size={14} />
-      <input ref={input} type="search" value={query} placeholder={t('forgeSearch')} aria-label={t('forgeSearch')}
+    <label className={css.search}><Icon name="lucide/search" size={12} />
+      <input ref={input} role="searchbox" spellCheck={false} autoComplete="off" value={query} placeholder={t('forgeSearch')} aria-label={t('forgeSearch')}
         aria-controls={listId} aria-activedescendant={active < 0 ? undefined : `${listId}-${String(active)}`} onKeyDown={navigate}
-        onChange={(event) => { setQuery(event.target.value); setActive(-1); setResult(undefined) }} />
+        onChange={(event) => { change(event.currentTarget.value) }} />
+      {query !== '' && <button type="button" tabIndex={-1} aria-label={t('forgeClear')} onClick={() => {
+        change('')
+        input.current?.focus()
+      }}><Icon name="lucide/x" size={12} /></button>}
     </label>
     <div className={css.list} role="listbox" id={listId}>{result?.items.length ? result.items.map(row) : <div role="status" className={css.status}>{label}</div>}</div>
   </MenuSurface>
