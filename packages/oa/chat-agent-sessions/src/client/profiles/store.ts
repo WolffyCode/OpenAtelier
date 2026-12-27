@@ -1,0 +1,140 @@
+/** Named agent settings. The host stores the entire list, including fields this editor does not know. */
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
+import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
+import type { HostBackend, MutableDaemonConfig, ProviderSnapshotEntry } from '@openatelier/backend-contract'
+import type { DraftChoice } from '../directory/draft-store.ts'
+import { preferredMode } from '../settings/controls.ts'
+
+/** The original entry captured when opening an editor, including unknown fields. */
+export type Profile = NonNullable<MutableDaemonConfig['agentProfiles']>[number]
+type Fields = Pick<Profile, 'name' | 'provider' | 'model' | 'modeId' | 'thinkingOptionId' | 'options' | 'icon' | 'color' | 'notes'>
+type Edit =
+  | { kind: 'create'; fields: Fields }
+  | { kind: 'edit' | 'copy'; original: Profile; fields: Partial<Fields> }
+  | { kind: 'remove'; original: Profile }
+  | { kind: 'move'; original: Profile; targetId: string }
+
+function conflict() {
+  return new HarnessError('Profile changed elsewhere', 'OA_PROFILE_CONFLICT')
+}
+
+function revise(profiles: Profile[], edit: Edit) {
+  if (edit.kind === 'create') {
+    profiles.push({ ...edit.fields, id: randomUUID() })
+    return
+  }
+  const index = profiles.findIndex(item => item.id === edit.original.id)
+  const current = profiles[index]
+  if (!current || !deepEqualJson(current, edit.original)) throw conflict()
+  if (edit.kind === 'remove') {
+    profiles.splice(index, 1)
+    return
+  }
+  if (edit.kind === 'move') {
+    const target = profiles.findIndex(item => item.id === edit.targetId)
+    if (target < 0) throw conflict()
+    profiles.splice(index, 1)
+    profiles.splice(target, 0, current)
+    return
+  }
+  const next = { ...current }
+  const { fields } = edit
+  const changedProvider = fields.provider !== undefined && fields.provider !== current.provider
+  if (changedProvider) {
+    delete next.model
+    delete next.modeId
+  }
+  if (changedProvider || 'model' in fields && fields.model !== current.model) {
+    delete next.thinkingOptionId
+    delete next.options
+  }
+  Object.assign(next, fields)
+  if (edit.kind === 'copy') profiles.splice(index + 1, 0, { ...next, id: randomUUID() })
+  else profiles[index] = next
+}
+
+/** One writer per host in the window. Each write rereads the list after all preceding writes settle. */
+export class ProfileStore {
+  readonly profiles = createSnapshotStore<readonly Profile[]>([])
+  private tail = Promise.resolve()
+  private readId = 0
+
+  constructor(private readonly config: HostBackend['config']) {}
+
+  /** Accept the same config response that supplied the provider catalog. */
+  accept(config: MutableDaemonConfig): void {
+    this.readId++
+    this.profiles.set(config.agentProfiles ?? [])
+  }
+
+  /** Refresh on a daemon configuration change, ignoring reads superseded by a new snapshot. */
+  async reload(): Promise<void> {
+    const id = ++this.readId
+    const config = await this.config.get()
+    if (id === this.readId) this.accept(config)
+  }
+
+  /** @returns After the host has accepted and returned the updated list. Conflicts reject before patching. */
+  write(edit: Edit): Promise<void> {
+    const save = async () => {
+      const latest = await this.config.get()
+      const agentProfiles = [...latest.agentProfiles ?? []]
+      revise(agentProfiles, edit)
+      this.accept(await this.config.patch({ agentProfiles }))
+    }
+    this.tail = this.tail.then(save, save)
+    return this.tail
+  }
+
+  /** Look up the creation-only prompt at send time, not when selecting the profile. */
+  forCreation(id: string, choice: DraftChoice): DraftChoice {
+    const entry = this.profiles.getSnapshot().find(item => item.id === id)
+    if (!entry || entry.provider !== choice.provider) throw conflict()
+    const { systemPrompt: _prompt, ...settings } = choice
+    return { ...settings, ...(entry.systemPrompt && { systemPrompt: entry.systemPrompt }) }
+  }
+}
+
+/**
+ * @param profile - Saved settings, not a patch to the existing draft.
+ * @param provider - Current catalog row, absent when the provider has been removed.
+ * @param current - Current live conversation, omitted for a draft.
+ * @returns An entire draft choice, a staged provider switch, or just the specified live fields.
+ */
+export function profileChoice(
+  profile: Profile, provider: ProviderSnapshotEntry | undefined, current?: { provider: string; model: string | null },
+) {
+  if (!provider || profile.provider !== provider.provider) return { kind: 'missing' } as const
+  if (!provider.enabled) return { kind: 'disabled' } as const
+  if (provider.status === 'loading' || profile.modeId && !provider.modes) return { kind: 'loading' } as const
+  if (provider.status !== 'ready') return { kind: 'failed', error: provider.error } as const
+  const live = current?.provider === provider.provider
+  const models = provider.models?.filter(item => item.isSelectable !== false) ?? []
+  const wanted = profile.model?.trim() || (live ? current.model : null)
+  const model = models.find(item => item.id === wanted) ?? models.find(item => wanted && item.aliases?.includes(wanted))
+    ?? models.find(item => item.isDefault) ?? models[0]
+  const modeId = preferredMode(provider.modes ?? [], provider.defaultModeId, profile.modeId?.trim())
+  const efforts = model?.thinkingOptions ?? []
+  const effort = profile.thinkingOptionId?.trim()
+  const thinkingOptionId = efforts.find(item => item.id === effort)?.id
+    ?? efforts.find(item => effort && item.metadata?.replacesThinkingOptionId === effort)?.id
+    ?? efforts.find(item => item.id === model?.defaultThinkingOptionId)?.id ?? efforts[0]?.id
+  const { options } = profile
+  if (live) {
+    const config = {
+      ...(profile.model?.trim() && { modelId: model?.id ?? null }),
+      ...(profile.modeId?.trim() && modeId && { modeId }),
+      ...(effort && { thinkingOptionId: thinkingOptionId ?? null }),
+      ...(options && Object.keys(options).length && { options }),
+    }
+    return { kind: 'apply', config } as const
+  }
+  const choice: DraftChoice = {
+    provider: profile.provider, ...(model && { model: model.id }), ...(modeId && { modeId }),
+    ...(thinkingOptionId && { thinkingOptionId }), ...(options && { providerOptions: options }),
+  }
+  if (current) return { kind: 'move', choice } as const
+  return { kind: 'draft', id: profile.id, choice } as const
+}
