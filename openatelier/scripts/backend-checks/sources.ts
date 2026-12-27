@@ -13,6 +13,10 @@ const runtime = `${oa}paseo-runtime/`
 const sourceFile = /\.[cm]?[jt]sx?$/u
 const privateFiles = /paseo\.pid|paseo-owner\.json|worker-owner-endpoint\.json|\bownerEndpoint\b|owner-ipc|daemon\.sock|owner-[^\n]*?\.sock/gu
 const oldNames = /\b(?:oaProviderRegistry|ProviderRegistry|ProviderKey|InstanceId|NativeRef)\b/gu
+/** Packaging handles the installed files of the official packages by path. It never runs in the product. */
+const packagingFile = /^(?:apps\/desktop\/(?:scripts|tests)|openatelier\/scripts)\//u
+const contractComparisons = new Set(['agent-labels', 'contract', 'fixtures'].map(name => `${oa}backend-contract/tests/${name}.spec.ts`))
+const backendInside = /(?:^@openatelier\/backend(?:\/(?!remote$)|$)|(?:^|\/)backend\/(?:src|lib)\/)/u
 const forbiddenModule = /^(?:node:)?(?:fs|fs-extra|graceful-fs|timers|sqlite|sqlite3|better-sqlite3|pg|postgres|mysql2?|mongodb|redis|level|knex|sequelize|prisma|@prisma\/client|drizzle-orm|bun:sqlite|@libsql\/client|typeorm|node-schedule|node-cron)(?:\/|$)/u
 const timer = /^(?:setTimeout|setInterval|setImmediate|clearTimeout|clearInterval|clearImmediate)$/u
 
@@ -27,15 +31,15 @@ interface Issue {
   allowance?: string
 }
 
-// The old runtime and supplier plugin end at cut 1. Remaining directory, probe and contract test imports end at cut 7.
+// The old runtime and supplier plugin end at cut 1. Remaining directory and probe imports end at cut 7.
 function expiry(file: string, transition: Transition): number | undefined {
-  if (file.startsWith(runtime) || file === 'apps/desktop/tests/daemon-compiler.spec.ts') {
+  if (file.startsWith(runtime)) {
     return transition.runtime ? 1 : undefined
   }
   if (!transition.directory) return undefined
   if (file === `${oa}shell/tests/composition/left-daemon.ts`) return 7
   if (/^packages\/oa\/agent-(?:contracts|directory|directory-paseo|claude|codex)\//u.test(file)) return 7
-  if (/^packages\/oa\/(?:canvas|chat-agent-sessions|backend-contract)\/tests\//u.test(file)) return 7
+  if (/^packages\/oa\/(?:canvas|chat-agent-sessions)\/tests\//u.test(file)) return 7
   return undefined
 }
 
@@ -44,34 +48,32 @@ function typeOnly(node: ts.Node): boolean {
   return ts.isImportDeclaration(node) && node.importClause?.isTypeOnly === true
 }
 
-function moduleName(node: ts.Node): string | undefined {
-  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-    const name = node.moduleSpecifier
-    if (name && ts.isStringLiteralLike(name)) return name.text
-  }
-  if (ts.isExternalModuleReference(node) && ts.isStringLiteralLike(node.expression)) return node.expression.text
-  if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteralLike(node.argument.literal)) {
-    return node.argument.literal.text
-  }
-  if (!ts.isCallExpression(node)) return
-  const callee = node.expression
-  if (callee.kind !== ts.SyntaxKind.ImportKeyword && !/(?:^|\.)(?:require\w*|resolve|createRequire|mock|doMock|getBuiltinModule)$/u.test(callee.getText())) return
-  const arg = node.arguments[0]
-  if (!arg) return
-  if (ts.isStringLiteralLike(arg)) return arg.text
-  if (ts.isTemplateExpression(arg)) return arg.head.text
-  if (ts.isBinaryExpression(arg) && ts.isStringLiteralLike(arg.left)) return arg.left.text
+/** The strings naming a module here, wherever they stand: a load can go through a variable, a cast or a helper of its own. */
+function namedModule(node: ts.Node): string | undefined {
+  if (ts.isStringLiteralLike(node)) return node.text
+  if (ts.isTemplateExpression(node)) return node.head.text + node.templateSpans.map(span => span.literal.text).join('')
   return undefined
 }
 
-function sharedValue(value: ts.Expression | undefined, type: ts.TypeNode | undefined): boolean {
+function sharedValue(value: ts.Expression | undefined, type: ts.TypeNode | undefined, constant = false): boolean {
   if (!value) return false
-  if (ts.isParenthesizedExpression(value) || ts.isSatisfiesExpression(value)) return sharedValue(value.expression, type)
-  if (ts.isAsExpression(value)) return sharedValue(value.expression, value.type)
-  if (ts.isNewExpression(value)) return true
-  if (ts.isCallExpression(value)) return value.expression.getText() !== 'Object.freeze'
+  if (ts.isParenthesizedExpression(value) || ts.isSatisfiesExpression(value) || ts.isNonNullExpression(value)) {
+    return sharedValue(value.expression, type, constant)
+  }
+  if (ts.isAsExpression(value) || ts.isTypeAssertionExpression(value)) return sharedValue(value.expression, value.type, constant)
+  if (ts.isConditionalExpression(value)) return sharedValue(value.whenTrue, type, constant) || sharedValue(value.whenFalse, type, constant)
+  if (ts.isNewExpression(value)) {
+    return !(type && ts.isTypeReferenceNode(type) && type.typeName.getText() === 'ReadonlySet' && value.expression.getText() === 'Set')
+  }
+  if (ts.isCallExpression(value)) {
+    if (value.expression.getText() !== 'Object.freeze') return true
+    // Freezing a Map or Set does not prevent writes to its entries.
+    return value.arguments.some(argument => sharedValue(argument, undefined, true))
+  }
   if (!ts.isArrayLiteralExpression(value) && !ts.isObjectLiteralExpression(value)) return false
-  return !type || !/^(?:const$|readonly\s|Readonly[<A-Z])/u.test(type.getText())
+  if (!constant && (!type || !/^(?:const$|readonly\s|Readonly[<A-Z])/u.test(type.getText()))) return true
+  if (ts.isArrayLiteralExpression(value)) return value.elements.some(item => sharedValue(item, undefined, true))
+  return value.properties.some(item => ts.isPropertyAssignment(item) && sharedValue(item.initializer, undefined, true))
 }
 
 function mutable(node: ts.Node): boolean {
@@ -80,6 +82,7 @@ function mutable(node: ts.Node): boolean {
     if (!(flags & ts.ModifierFlags.Static)) return false
     return !(flags & ts.ModifierFlags.Readonly) || sharedValue(node.initializer, node.type)
   }
+  if (ts.isExportAssignment(node)) return sharedValue(node.expression, undefined)
   if (!ts.isVariableDeclarationList(node)) return false
   if (!(node.flags & ts.NodeFlags.Const)) return true
   return node.declarations.some(item => sharedValue(item.initializer, item.type))
@@ -127,14 +130,21 @@ export function checkSource(file: string, text: string, transition: Transition):
       }
     }
   }
-  if (!sourceFile.test(file) || (!forwarding && (owner || !text.includes('@getpaseo')))) return issues
+  if (!sourceFile.test(file) || packagingFile.test(file)) return issues
+  const checkOfficial = !owner && !contractComparisons.has(file) && text.includes('@getpaseo')
+  const checkInternal = !file.startsWith(`${oa}backend/`) && !file.includes('/tests/') && text.includes('backend')
+  if (!forwarding && !checkOfficial && !checkInternal) return issues
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
   function visit(node: ts.Node, local: boolean) {
     const line = () => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1
-    const name = moduleName(node)
-    if (!owner && name?.includes('@getpaseo/') && !(contract && typeOnly(node))) {
-      const how = typeOnly(node) ? '类型引用' : '运行时引用'
+    const name = namedModule(node)
+    const isType = name !== undefined && typeOnly(node.parent)
+    if (checkOfficial && name?.includes('@getpaseo') && !(contract && isType)) {
+      const how = isType ? '类型引用' : '运行时引用'
       reject(`${how} ${name}`, '改用 backend-contract；只有 backend、oa-cli 可加载官方包，契约包只许 import type 或 export type。', line())
+    }
+    if (checkInternal && !isType && name && backendInside.test(name)) {
+      reject(`直接引用 ${name}`, '改走 ctx.oaBackend；后端包里只有 remote 给窗口用。', line())
     }
     if (forwarding) {
       if (name && forbiddenModule.test(name)) reject(name, '移除文件、数据库或定时器依赖。', line())

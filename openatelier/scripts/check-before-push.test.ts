@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test } from 'node:test'
+import { suiteProblems } from './check-before-push.ts'
 import { git } from './check-dsh-ledger.ts'
 
 test('allows the shipped fonts but rejects new, renamed and replaced files in the same directory', (t) => {
@@ -50,5 +51,18 @@ test('allows the shipped fonts but rejects new, renamed and replaced files in th
     const rejected = check()
     assert.notEqual(rejected.status, 0, path)
     assert.ok(rejected.stderr.includes('Review binary source ' + next + ' ' + path), rejected.stderr)
+  }
+})
+
+test('identifies the failing push suite and refuses to skip a missing file', () => {
+  const forwarding = { name: 'packages/oa/backend/tests/forward.spec.ts', status: 'passed' }
+  const commands = { name: 'packages/oa/oa-cli/tests/ownership.spec.ts', status: 'passed' }
+  assert.deepEqual(suiteProblems([forwarding, commands]), [])
+  for (const [bad, good] of [[forwarding, commands], [commands, forwarding]] as const) {
+    for (const results of [[good], [good, { ...bad, status: 'failed' }]]) {
+      const failures = suiteProblems(results)
+      assert.equal(failures.length, 1)
+      assert.ok(failures[0]?.startsWith(bad.name))
+    }
   }
 })

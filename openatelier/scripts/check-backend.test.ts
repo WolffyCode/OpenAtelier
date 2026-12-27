@@ -37,13 +37,38 @@ test('1: checks imports, runtime resolution, dependencies and direct daemon acce
   assert.deepEqual(checkSource(contract, "import type { A } from '@getpaseo/client'; export type { B } from '@getpaseo/protocol'", finished), [])
 })
 
+test('1: values, casts, alternate loaders and module declarations cannot hide a Paseo runtime dependency', () => {
+  for (const text of [
+    "const name = '@getpaseo/client'; import(name)", "import('@getpaseo/client' as string)",
+    "import(useClient ? '@getpaseo/client' : 'other')", "createRequire(import.meta.url)('@getpaseo/client')",
+    "vi.importActual('@getpaseo/client')", "declare module '@getpaseo/client' {}",
+  ]) refused(frontend, text)
+  refused(frontend, "import '@openatelier/backend'")
+  refused(frontend, "export * from '../../../backend/src/kernel/index.ts'")
+  refused(frontend, "import('@openatelier/backend/kernel')")
+  assert.deepEqual(checkSource(frontend, "import remote from '@openatelier/backend/remote'", finished), [])
+})
+
+test('1: package inspection and contract comparisons still run after the old runtime and directory are gone', () => {
+  const tools = 'apps/desktop/tests/daemon-compiler.spec.ts'
+  assert.deepEqual(checkSource(tools, "import '@getpaseo/server'", finished), [])
+  for (const name of ['agent-labels', 'contract', 'fixtures']) {
+    const file = `packages/oa/backend-contract/tests/${name}.spec.ts`
+    assert.deepEqual(checkSource(file, "import '@getpaseo/protocol/messages'", finished), [])
+  }
+  refused('packages/oa/backend-contract/tests/another.spec.ts', "import '@getpaseo/client'")
+})
+
 test('2: rejects mutable module state, timers, disk and database access, not call-local state', () => {
   for (const source of [
     "import { readFile } from 'node:fs/promises'", "const sqlite = require('better-sqlite3')", "import('node:sqlite')",
     "import { setTimeout as sleep } from 'node:timers/promises'", 'globalThis.setInterval(f, 1)', 'AbortSignal.timeout(12)',
+    'const values = Object.freeze(new Map())', 'export default new Map()', 'const m = flag ? new Map() : undefined',
+    'const table = { cache: new Map() } as const', 'const table = Object.freeze({ cache: new Map() })',
     'let count = 1', 'const cache = new Map()', 'const log = []', 'class Bridge { static queue = [] }',
     'class Cache { static readonly items = new Set() }', "globalThis['setTimeout'](f, 1)",
   ]) refused(forward, source)
+  assert.deepEqual(checkSource(forward, 'const names: ReadonlySet<string> = new Set()', finished), [])
   assert.deepEqual(checkSource(forward, 'function call() { let index = 0; return ++index }', finished), [])
 })
 

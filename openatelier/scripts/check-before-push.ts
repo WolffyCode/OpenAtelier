@@ -1,6 +1,8 @@
 /** Inspect the imported snapshot and every newly published product commit. */
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
+import { resolve } from 'node:path'
+import z from 'zod'
 import { backendRows } from '../../packages/oa/backend-contract/src/rows.ts'
 import { omittedMethods } from '../../packages/oa/backend-contract/src/omitted.ts'
 import { checkSources } from './backend-checks/sources.ts'
@@ -75,7 +77,25 @@ export function checkHistory(): void {
   console.log(`Checked snapshot, history, ${commits.length} product commits, ledger and lock resolutions`)
 }
 
-/** Check the active checkout and run the CLI owner's own comparison against the installed official command. */
+const suites = [
+  { file: 'packages/oa/backend/tests/forward.spec.ts', fix: '请检查接口表中直通调用和订阅的参数、结果及报错是否原样转发。' },
+  { file: 'packages/oa/oa-cli/tests/ownership.spec.ts', fix: '请根据官方命令清单核对 oa 命令归属和分类。' },
+]
+const report = z.object({ testResults: z.array(z.object({ name: z.string(), status: z.string() })) })
+
+/** @param results Vitest's per-file JSON results.
+ * @returns A specific remedy for each failed or missing suite, even if the other file passed.
+ */
+export function suiteProblems(results: readonly { name: string; status: string }[]): string[] {
+  const issues: string[] = []
+  for (const { file, fix } of suites) {
+    const matches = results.filter(item => resolve(item.name) === resolve(file))
+    if (!matches.length || matches.some(item => item.status !== 'passed')) issues.push(`${file}: ${fix}`)
+  }
+  return issues
+}
+
+/** Check the active checkout, then exercise forwarding and command ownership together. */
 export async function checkBackend(): Promise<void> {
   checkShownReasons()
   // Pin the integrated sources including the move of the sandbox cleanup helper out of the legacy runtime.
@@ -83,12 +103,15 @@ export async function checkBackend(): Promise<void> {
   problems.push(...checkTable(clientTypes(), backendRows, omittedMethods), ...await checkDeployment(legacy))
   if (problems.length) throw new Error(problems.join('\n'))
   console.log('Backend imports, forwarding, public methods, plugins and migration deadlines checked')
-  const ownership = 'packages/oa/oa-cli/tests/ownership.spec.ts'
-  try {
-    execFileSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', '--maxWorkers=2', ownership], { stdio: 'inherit' })
-  } catch (error) {
-    throw new Error(`${ownership}: 请根据官方命令清单核对 oa 命令归属和分类。`, { cause: error })
-  }
+  const result = spawnSync(process.execPath, [
+    'node_modules/vitest/vitest.mjs', 'run', '--maxWorkers=2', '--reporter=json', ...suites.map(suite => suite.file),
+  ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+  if (result.error) throw result.error
+  const { testResults } = report.parse(JSON.parse(result.stdout))
+  const failed = suiteProblems(testResults)
+  if (failed.length) throw new Error(failed.join('\n'))
+  if (result.status !== 0) throw new Error('Vitest 异常退出，请检查转发和命令归属用例的运行环境。')
+  console.log('Forwarding and CLI ownership checked')
 }
 
 if (import.meta.main) {
