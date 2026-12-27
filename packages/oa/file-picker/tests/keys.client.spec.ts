@@ -1,3 +1,4 @@
+import { normalizeBinding, presentBinding, type ShortcutBinding, type ShortcutPlatform } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 /** The keys of an open picker: which press does what, and which stay with a text field. */
 import type { ShortcutGesture } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { expect, it, vi } from 'vitest'
@@ -7,6 +8,13 @@ const pressed = (code: string, held: Partial<ShortcutGesture> = {}): ShortcutGes
   ({ code, alt: false, control: false, meta: true, shift: false, ...held }) as ShortcutGesture
 const content = { region: 'other' } as never
 const field = { region: 'editable' } as never
+
+function shortcuts(platform: ShortcutPlatform) {
+  return { platform, describeBinding: (key: ShortcutBinding | null) => {
+    const binding = key && normalizeBinding(key, platform)
+    return { binding, keys: presentBinding(binding, platform).keys, issue: null, conflicts: [] }
+  } }
+}
 
 it('goes home, makes a folder and searches from anywhere in the dialog', () => {
   const picker = { goTo: vi.fn(), startPath: vi.fn() }
@@ -38,6 +46,6 @@ it('takes no plain N, which a browser keeps, and no press with another key held'
 })
 
 it('writes keys as the device does', () => {
-  expect([capsOf('newFolder', 'macos'), capsOf('newFolder', 'windows'), capsOf('goUp', 'macos')])
+  expect([capsOf('newFolder', shortcuts('macos')), capsOf('newFolder', shortcuts('windows')), capsOf('goUp', shortcuts('macos'))])
     .toEqual([['⌥', '⌘', 'N'], ['Alt', 'Ctrl', 'N'], ['⌘', '↑']])
 })

@@ -4,6 +4,7 @@
  * @module
  */
 import type { ShortcutContext, ShortcutGesture, ShortcutPlatform } from '@deepseek-ai/dsh-client-shortcuts/client'
+import type { Shortcuts, ShortcutBinding } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { Picker } from './model/picker.ts'
 
 /** What only the drawn dialog can do. */
@@ -63,28 +64,26 @@ const KEYS = {
 /** A key of the picker, by what it does. */
 export type PickerKeyName = keyof typeof KEYS
 
-const CAPS: Readonly<Record<string, string>> = {
-  ArrowUp: '↑', ArrowDown: '↓', BracketLeft: '[', BracketRight: ']', Period: '.', Backspace: '⌫',
-}
-
 /**
  * A key as it is written beside what it does.
  * @param name - the key.
- * @param platform - the device's; a Mac has signs for the keys held.
+ * @param shortcuts - the device's; a Mac has signs for the keys held.
  * @returns the key caps.
  */
-export function capsOf(name: PickerKeyName, platform: ShortcutPlatform): readonly string[] {
+export function capsOf(name: PickerKeyName, shortcuts: Pick<Shortcuts, 'platform' | 'describeBinding'>): readonly string[] {
   const { code, isShifted, isAlt }: PickerKey = KEYS[name]
-  const [alt, shift, primary] = platform === 'macos' ? ['⌥', '⇧', '⌘'] : ['Alt', 'Shift', 'Ctrl']
-  const key = CAPS[code] ?? code.replace(/^(?:Key|Digit)/u, '')
-  return [...isAlt === true ? [alt] : [], ...isShifted === true ? [shift] : [], primary, key]
+  const modifiers: ShortcutBinding['modifiers'][number][] = ['primary']
+  if (isAlt) modifiers.push('alt')
+  if (isShifted) modifiers.push('shift')
+  const { keys } = shortcuts.describeBinding({ code, modifiers })
+  return shortcuts.platform === 'windows' ? keys.filter((_, index) => index % 2 === 0) : keys
 }
 
 /**
  * What a press does.
  * @param gesture - the press.
  * @param context - where the keyboard is.
- * @param platform - the device's.
+ * @param shortcuts - the device's.
  * @returns what to do; undefined when it is no key of the picker, or the text field's.
  */
 export function pickerKeyFor(gesture: ShortcutGesture, { region }: ShortcutContext, platform: ShortcutPlatform): KeyAction | undefined {

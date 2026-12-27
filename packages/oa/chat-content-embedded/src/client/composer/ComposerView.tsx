@@ -1,5 +1,7 @@
 /** The composer of a canvas conversation card: the 'conversation.composer.bar.view' entry. */
 import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import type { Shortcuts } from '@deepseek-ai/dsh-client-shortcuts/client'
+import { formatHint } from './hint.ts'
 import type { ReactNode } from 'react'
 import { DraftEditor, InputBarView, type ComposerBarViewProps, type InputNotice } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -9,7 +11,7 @@ import { FixedPlace, Greeting, LocationStrip, QuickStarts } from './Location.tsx
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { HandoverStrip } from './Handover.tsx'
 import { Tools } from './Tools.tsx'
-import type { ComposerModel, Snapshot, Hint } from '@openatelier/chat-composer-model'
+import type { ComposerModel, Snapshot } from '@openatelier/chat-composer-model'
 import { ComposerHostContext, type ComposerHost } from './host.ts'
 import { tellOfTaker, useWords } from './locales.ts'
 import css from './Composer.module.css'
@@ -20,10 +22,11 @@ import css from './Composer.module.css'
  * @param props - the bar's values, handlers and element references, and the slot on the strip of an empty conversation.
  * @returns the composer.
  */
-export function ComposerView({ renderSlot, ...props }: ComposerBarViewProps & PropsRenderSlots<'oa.chat.beginning'>): ReactNode {
+export function ComposerView({ renderSlot, shortcuts, ...props }:
+  { readonly shortcuts: Shortcuts } & ComposerBarViewProps & PropsRenderSlots<'oa.chat.beginning'>): ReactNode {
   const host = useContext(ComposerHostContext)
   if (host === undefined || props.occurrence !== 'embedded') return <InputBarView {...props} />
-  return <CardComposer host={host} bar={props} beginnings={renderSlot(CHAT_BEGINNING_SLOT, {})} />
+  return <CardComposer shortcuts={shortcuts} host={host} bar={props} beginnings={renderSlot(CHAT_BEGINNING_SLOT, {})} />
 }
 
 /**
@@ -57,7 +60,8 @@ export function useSnapshot(model: ComposerModel | undefined): Snapshot | undefi
   return useSyncExternalStore(subscribe, read)
 }
 
-function CardComposer({ host, bar, beginnings }: {
+function CardComposer({ host, bar, beginnings, shortcuts }: {
+  readonly shortcuts: Shortcuts
   readonly host: ComposerHost
   readonly bar: ComposerBarViewProps
   readonly beginnings: ReactNode
@@ -134,7 +138,7 @@ function CardComposer({ host, bar, beginnings }: {
         <FixedPlace location={snapshot.location} />
         {hint && <span className={css.hint}>{hint.parts.map(({ key: chord, action }) => {
           const words = action === 'queueFor' && handover !== undefined ? tellOfTaker(action, handover, t) : t(action)
-          return formatHint(chord, words)
+          return formatHint(chord, words, shortcuts)
         }).join(' · ')}</span>}
       </div>}
       {!expanded && model && snapshot && <QuickStarts snapshot={snapshot} model={model} />}
@@ -209,10 +213,4 @@ function SessionReferences({ bar, host }: { bar: ComposerBarViewProps; host: Com
       </button>
     </div>)}
   </div>
-}
-
-function formatHint(key: Hint['parts'][number]['key'], text: string) {
-  if (!key) return text
-  const symbol = key.key === 'Enter' ? '↩' : 'Esc'
-  return (key.ctrl ? '⌃' : '') + (key.shift ? '⇧' : '') + symbol + ' ' + text
 }

@@ -18,7 +18,7 @@ const COMPOSER_VIEW_PRIORITY = -1
 
 /** Services used by the embedded DSH renderer. */
 export const inject = [
-  'agentSessions', 'locale', 'chatComponent', 'canvas',
+  'shortcuts', 'agentSessions', 'locale', 'chatComponent', 'canvas',
   'sessions', 'conversation', 'slots', 'hosts', 'hostStatus', 'workspaces',
   'uiSession', 'uiSession.sessionStatus', 'sessionSources', 'remote',
 ]
@@ -93,7 +93,7 @@ export function apply(ctx: Context): void {
     }),
   }, ConversationPanel)), 'embedded: panel')
   ctx.effect(() => ctx.slots.inject('conversation.composer.bar.view', () => ctx.slots.register({
-    name: 'conversation.composer.bar.view', priority: COMPOSER_VIEW_PRIORITY,
+    name: 'conversation.composer.bar.view', priority: COMPOSER_VIEW_PRIORITY, inject: () => ({ shortcuts: ctx.shortcuts }),
     children: { [CHAT_BEGINNING_SLOT]: { kind: 'list', scope: 'root' } },
   }, ComposerView)), 'embedded: composer view')
   ctx.effect(() => ctx.chatComponent.registerContentProvider(provider), 'embedded: local sessions')
