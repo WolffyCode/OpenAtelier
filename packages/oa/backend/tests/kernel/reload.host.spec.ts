@@ -75,6 +75,8 @@ test('reloading releases the client, not the supervisor or a running command; on
     await vi.waitFor(async () => { assert.equal((await resumed.client.fetchAgent(agent.id))?.agent.status, 'idle') }, { timeout })
     const current = activity()
     assert.ok(current)
+    await current.freeze(signal)
+    assert.equal(await current.inspect(signal), 'idle')
     assert.deepEqual(await current.stop('quit', performance.now() + timeout, signal), { kind: 'stopped' })
     assert.equal(await readDaemonInstance(home), null)
     assert.ok(resumed.ended.aborted)

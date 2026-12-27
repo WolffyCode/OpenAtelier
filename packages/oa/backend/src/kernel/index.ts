@@ -59,12 +59,7 @@ export const startKernel = ((ctx, config) => {
     let quitting = false
     const quit = () => { quitting = true }
     const remove = desktop?.register({
-      async inspect(signal) {
-        if (kernel.status.state !== 'online') return 'unknown'
-        const { client } = await kernel.connect(signal)
-        const work = await client.fetchAgents({ filter: { statuses: ['initializing', 'running'] }, page: { limit: 1 } })
-        return work.entries.length ? 'active' : 'idle'
-      },
+      inspect: signal => kernel.inspect(signal),
       freeze(signal) {
         signal.throwIfAborted()
         kernel.frozen = true

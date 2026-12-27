@@ -73,6 +73,28 @@ export class Runtime implements Kernel {
     this.notify?.(status)
   }
 
+  /** Update admission freezes new connections before it rechecks the existing client's work. */
+  async inspect(signal: AbortSignal): Promise<'active' | 'idle' | 'unknown'> {
+    signal.throwIfAborted()
+    const status = this.status
+    if (status.state === 'online' && this.active) {
+      const work = await this.active.client.fetchAgents({ filter: { statuses: ['initializing', 'running'] }, page: { limit: 1 } })
+      if (this.status !== status) return 'unknown'
+      return work.entries.length ? 'active' : 'idle'
+    }
+    if (status.state !== 'offline') return 'unknown'
+    if (status.reason === 'identity') return 'idle'
+    if (status.reason !== 'failed' || !this.service) return 'unknown'
+    try {
+      const supervisor = await this.service.running()
+      if (this.status !== status || supervisor) return 'unknown'
+      return 'idle'
+    } catch {
+      // An unreadable lock is not evidence that the supervisor exited.
+      return 'unknown'
+    }
+  }
+
   async connect(signal: AbortSignal): Promise<KernelConnection> {
     signal.throwIfAborted()
     for await (const status of this.observe(signal)) {
@@ -198,10 +220,11 @@ export class Runtime implements Kernel {
     this.lifetime.abort()
     await this.transition
     const lock = this.active?.lock
+    const foreign = this.status.state === 'offline' && this.status.reason === 'identity'
     this.publish({ state: 'offline', reason: 'stopped', logTail: [] })
     this.states.close()
     await this.disconnect()
-    if (!quit || !this.service) return
+    if (!quit || foreign || !this.service) return
     const current = lock ?? await this.service.running()
     if (current) await this.service.stop(current)
   }
