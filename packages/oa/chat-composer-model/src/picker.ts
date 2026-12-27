@@ -14,7 +14,6 @@ export interface Browse {
   host: string
   recall: Recall
   draft: boolean
-  modeChosen?: boolean
   /** Whether another CLI can take over a conversation that already started. */
   canSwitch: boolean
   /** Where the next message takes it already. */

@@ -35,7 +35,7 @@ function setup(more: Partial<Facts> = {}) {
   const configure = vi.fn(async () => {})
   const source: Source = {
     read: () => facts, subscribe(listener) { publish = listener; return () => { publish = () => {} } },
-    findHold: () => undefined, refresh: async () => {}, setDraft: () => {}, configure, plan,
+    findHold: () => undefined, refresh: async () => {}, setDraft: () => {}, setSwitch: vi.fn(), configure, plan,
   }
   const recall = new Recall()
   const session = new ComposerSession(source, recall)
@@ -70,6 +70,22 @@ it('keeps the mode chosen for whoever goes on, and says when it starts stricter'
   facts.tasks = 2
   update()
   expect(view.getSnapshot().handover).toMatchObject({ tasks: 2, stricterMode: 'some' })
+})
+
+it('keeps planning off when a staged Claude permission change is followed by a model pick', () => {
+  const target = { ...claude, id: 'claude-code' }
+  const { view, recall, plan, configure } = setup({ clis: [claude, target] })
+  const destination = { ...current, cliId: target.id }
+  recall.remember('host', destination, { configId: 'plan_mode', value: true })
+  view.open('cli')
+  view.pick('cli', target.id)
+  view.selectMode('free')
+  view.pick('model', 'm2')
+  expect(plan).toHaveBeenLastCalledWith({
+    ...destination, modelId: 'm2', config: [{ configId: 'plan_mode', value: false }],
+  })
+  expect(configure).not.toHaveBeenCalled()
+  expect(recall.savedSwitches('host', destination)).toEqual([{ configId: 'plan_mode', value: true }])
 })
 
 it('hands over to a connection that keeps its conversations elsewhere, and changes to any other at once', async () => {

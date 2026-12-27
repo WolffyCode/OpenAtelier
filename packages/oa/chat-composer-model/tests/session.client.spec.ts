@@ -50,7 +50,7 @@ function setup() {
   const source: Source = {
     read: () => facts,
     subscribe(listener) { publish = listener; return () => { publish = () => {} } },
-    findHold: () => undefined, refresh: vi.fn(async () => {}), setDraft, configure,
+    findHold: () => undefined, refresh: vi.fn(async () => {}), setDraft, setSwitch: vi.fn(), configure,
   }
   const recall = new Recall()
   const session = new ComposerSession(source, recall)
@@ -478,6 +478,33 @@ it('takes the profile mode and controls, clearing a remembered mode for a profil
   session.commit({ ...initial, modeId: 'full', profile }, true, true)
   await Promise.resolve()
   expect(new Recall().restore('host', cli)?.modeId).toBe('ask')
+})
+
+it('sets the live Claude permission before leaving planning and only remembers both on success', async () => {
+  const { view, source, facts, configure, update, recall } = setup()
+  const cli = { ...local, id: 'claude-code', modes: [cautious, full] }
+  facts.clis = [cli]
+  const choice = { ...initial, cliId: cli.id, modeId: 'ask' }
+  facts.current = choice
+  const planning = { id: 'plan_mode', type: 'boolean', name: 'Plan', description: '', currentValue: true } as const
+  facts.switches = [{ ...planning, kind: 'own', category: 'planning' }]
+  recall.remember('host', choice, { configId: planning.id, value: true })
+  const change = vi.fn(async () => {})
+  source.setSwitch = change
+  change.mockRejectedValueOnce(new Error('cannot leave plan'))
+  update()
+  view.selectMode('full', true)
+  await vi.waitFor(() => { expect(view.getSnapshot().isSaving).toBe(false) })
+  expect(configure).toHaveBeenCalledBefore(change)
+  expect(change).toHaveBeenCalledWith('plan_mode', false)
+  expect(view.getSnapshot().error).toEqual({ kind: 'mode', message: 'cannot leave plan' })
+  expect(new Recall().restore('host', cli)?.modeId).toBe('ask')
+  expect(new Recall().savedSwitches('host', choice)).toEqual([{ configId: 'plan_mode', value: true }])
+  view.selectMode('full', true)
+  await vi.waitFor(() => { expect(view.getSnapshot().isSaving).toBe(false) })
+  expect(change).toHaveBeenCalledTimes(2)
+  expect(new Recall().restore('host', cli)?.modeId).toBe('full')
+  expect(new Recall().savedSwitches('host', choice)).toEqual([{ configId: 'plan_mode', value: false }])
 })
 
 it('remembers a successful planning switch but not a failed change or a definition', async () => {

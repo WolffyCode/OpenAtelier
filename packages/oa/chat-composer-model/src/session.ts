@@ -8,6 +8,9 @@ import { handoverNote, isHandover, permittedRoute, roster, type Browse } from '.
 import { contextOf, locationOf, STARTERS, type Meter, type Places } from './projections.ts'
 import type { AgentSwitch, Allowance, Choice, Conversation, ComposerError, Handover, Phase, Snapshot, SwitchChange } from './types.ts'
 
+const CLAUDE_CODE = 'claude-code'
+const PLAN_MODE = 'plan_mode'
+
 /** Current provider data and editor facts. */
 export interface Facts {
   clis: readonly Cli[]
@@ -46,7 +49,7 @@ export interface Source extends Pick<Conversation, 'configure'> {
   refresh(): Promise<void>
   setDraft(text: string, instance: string): void
   /** Gives one of the switches another value; the change arrives through {@link read}. */
-  setSwitch?(id: string, value: SwitchChange): Promise<void>
+  setSwitch(id: string, value: SwitchChange): Promise<void>
   /** Has the next message take the conversation to somebody else, or leaves it where it is. */
   plan?(to: Choice | undefined): void
   /** Absent for a conversation whose agent has no account to ask about. */
@@ -66,7 +69,6 @@ function isSameChoice(left: Choice, right: Choice): boolean {
 
 /** One selection transaction at a time. The original route stays authoritative until acknowledgement. */
 export class ComposerSession {
-  private modeChosen = false
   private saving = false
   private isChangingDirectory = false
   private refreshing = false
@@ -124,12 +126,16 @@ export class ComposerSession {
     const isLocked = isChangingDirectory || isStarting || move?.phase === 'leaving'
     const canConfigure = !isLocked && (draft || facts.canSwitch || cli?.capabilities.includes('configure') === true)
     const browse: Browse = {
-      current, clis, draft, modeChosen: this.modeChosen, recall: this.recall, host: places.hostId,
+      current, clis, draft, recall: this.recall, host: places.hostId,
       canSwitch: facts.canSwitch, staged, tasks,
     }
     const chosen = chosenOf(clis, selected, facts.loading)
+    // Claude's permission is a return mode while planning. Even that row must remain selectable.
+    const plan = selected?.config?.find(item => item.configId === PLAN_MODE)
+    const activePlan = staged ? undefined : facts.switches?.find(item => item.category === 'planning')
+    const isClaudePlanning = selected?.cliId === CLAUDE_CODE && (activePlan?.currentValue ?? plan?.value) === true
     const modes = (resolvePath(clis, selected).cli?.modes ?? []).map(mode => ({
-      ...mode, isSelected: mode.id === selected?.modeId,
+      ...mode, isSelected: !isClaudePlanning && mode.id === selected?.modeId,
     }))
     const isSaving = facts.saving || this.saving
     const isSettled = !isChangingDirectory && !isSaving && !facts.busy && !facts.isCommandRunning
@@ -158,7 +164,7 @@ export class ComposerSession {
       isRefreshing: this.refreshing, isSaving, switches: facts.switches ?? [],
       error: this.error ?? facts.error, handover: move === undefined ? null : this.handoverOf(move, browse),
     }
-    return { base, browse, unassigned, facts }
+    return { base, browse, unassigned, facts, isClaudePlanning }
   }
 
   private handoverOf({ to, phase, reason }: NonNullable<Facts['move']>, browse: Browse): Handover {
@@ -169,13 +175,16 @@ export class ComposerSession {
   }
 
   private async save(
-    choice: Choice, configure: (choice: Choice) => Promise<void>, kind: ComposerError['kind'], preference: 'keep' | 'set' | 'clear',
+    choice: Choice, kind: ComposerError['kind'], preference: 'keep' | 'set' | 'clear', exitLivePlan: boolean,
   ) {
+    if (!this.source.configure) return
     this.saving = true
     this.error = null
     this.publish()
     try {
-      await configure(choice)
+      await this.source.configure(choice)
+      // The active agent uses the chosen permission when it leaves planning, not when the permission is recorded.
+      if (exitLivePlan) await this.source.setSwitch(PLAN_MODE, false)
       if (this.disposed) return
       const { modeId, ...route } = choice
       const host = this.source.read().places.hostId
@@ -190,7 +199,7 @@ export class ComposerSession {
   }
 
   commit(selection: Choice, selectsMode = false, clearMode = false) {
-    const { base, browse } = this.read()
+    const { base, browse, isClaudePlanning } = this.read()
     if (this.disposed || base.isSaving || !base.canConfigure) return
     const { staged, current } = base
     // The mode the user picked for whoever goes on stays while they look for another model there.
@@ -198,22 +207,28 @@ export class ComposerSession {
     const kept = keepsMode ? { ...selection, modeId: staged.modeId } : permittedRoute(selection, browse)
     const choice = selectsMode ? selection : kept
     if (!choice || !exists(browse.clis, choice)) return
-    if (selectsMode) this.modeChosen = true
     this.error = null
     const moving = !browse.draft && current !== null && (current.cliId !== choice.cliId || current.supplierId !== choice.supplierId)
-    const saved = moving && !choice.profile ? this.recall.savedSwitches(browse.host, choice) : []
-    const target = saved.length === 0 ? choice : { ...choice, config: saved }
+    const selectsPermission = selectsMode && !clearMode && choice.cliId === CLAUDE_CODE
+    const leavesPlan = selectsPermission && isClaudePlanning
+    const saved = moving || selectsPermission ? this.recall.savedSwitches(browse.host, choice) : []
+    let config = choice.config
+    if (moving && !choice.profile) config = keepsMode ? staged.config : saved
+    if (leavesPlan || selectsPermission && saved.some(item => item.configId === PLAN_MODE && item.value === true)) {
+      const others = (config ?? []).filter(item => item.configId !== PLAN_MODE)
+      config = [...others, { configId: PLAN_MODE, value: false }]
+    }
+    const target = config?.length ? { ...choice, config } : choice
     if (isHandover(browse, choice)) {
       if (choice.modeId !== undefined) this.source.plan?.(target)
       return
     }
     if (base.handover !== null) this.source.plan?.(undefined)
-    if (!choice.profile && current !== null && isSameChoice(current, choice)) return
+    if (!leavesPlan && !choice.profile && current !== null && isSameChoice(current, choice)) return
     if (!browse.draft && resolvePath(browse.clis, current).cli?.capabilities.includes('configure') !== true) return
-    const configure = this.source.configure?.bind(this.source)
-    const kind = choice.modeId !== base.current?.modeId ? 'mode' : 'model'
+    const kind = leavesPlan || choice.modeId !== base.current?.modeId ? 'mode' : 'model'
     const preference = clearMode ? 'clear' : 'set'
-    if (configure) void this.save(target, configure, kind, selectsMode && !moving ? preference : 'keep')
+    void this.save(target, kind, selectsMode && !moving ? preference : 'keep', leavesPlan && !browse.draft && !moving)
   }
 
   async setSwitch(id: string, value: SwitchChange) {
@@ -223,7 +238,6 @@ export class ComposerSession {
     this.error = null
     this.publish()
     try {
-      if (!this.source.setSwitch) return
       await this.source.setSwitch(id, value)
       const own = base.switches.find(entry => entry.id === id && entry.kind === 'own')
       if (base.current && own && typeof value !== 'object') this.recall.remember(browse.host, base.current, { configId: id, value })
