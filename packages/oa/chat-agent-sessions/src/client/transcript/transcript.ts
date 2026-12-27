@@ -404,12 +404,19 @@ export class RowTranscript {
 
   private applyMessage(row: Row, prompt: readonly PromptBlock[], messageId: MessageId, sender?: Sender): boolean {
     const files = this.context.filesOf?.(messageId)
-    const content = messageContent(files === undefined || prompt.some(block => block.type === 'uploaded_file' || block.type === 'forge_issue' || block.type === 'forge_change_request') ? prompt : [...prompt, ...files])
+    const attached = prompt.some(block => block.type === 'uploaded_file' || block.type === 'forge_issue' || block.type === 'forge_change_request')
+    const blocks = !files || attached ? prompt : [...prompt, ...files]
+    const forge = blocks.flatMap((block) => {
+      if (block.type !== 'forge_issue' && block.type !== 'forge_change_request') return []
+      const { type, url, title, number, projectPath } = block
+      return [{ type, url, title, number, ...projectPath && { projectPath } }]
+    })
+    const content = messageContent(blocks.filter(block => block.type !== 'forge_issue' && block.type !== 'forge_change_request'))
     const rpcId = this.context.requestOf(messageId)
     const own = rpcId === undefined ? { kind: 'user' as const } : { kind: 'user' as const, rpcId }
-    const ordinary = this.context.isTask === true ? TASK_SOURCE : own
+    const ordinary = this.context.isTask === true ? TASK_SOURCE : { ...own, ...forge.length > 0 && { forge } }
     const source = sender === undefined ? ordinary : { ...TASK_SOURCE, sender }
-    return this.applyWords(row, JSON.stringify([content, sender]), messageId, () => {
+    return this.applyWords(row, JSON.stringify([content, sender, forge]), messageId, () => {
       this.append('user/message', { id: brandString<DshMessageId>(messageId), role: 'user', content, source }, { surfaceOp: 'append' })
     })
   }

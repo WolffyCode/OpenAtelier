@@ -16,4 +16,5 @@
 @media (hover: hover) and (pointer: fine) {
   .item:hover { background: var(--v-wash-2); }
 }
-.item[aria-pressed='true'] { background: var(--v-wash-2); }
+.item[aria-selected='true'] { background: var(--v-wash-2); }
+.item[data-active] { background: var(--v-wash-2); box-shadow: inset 3px 0 var(--v-fg-muted); }

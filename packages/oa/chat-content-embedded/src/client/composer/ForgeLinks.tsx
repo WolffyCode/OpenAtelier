@@ -16,13 +16,10 @@ export function ForgeLinks({ useInput, sessionId, forge, cwd }: Pick<PropsRuntim
 }) {
   const urls = useInput(input => [...new Set(input.draft.match(links)?.map(url => url.toLowerCase()))].join('\n'))
   const seen = useRef(new Set<string>())
-  const previous = useRef(cwd)
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
     const present = new Set(urls.split('\n').filter(Boolean))
-    if (previous.current !== cwd) seen.current = present
-    previous.current = cwd
     for (const url of seen.current) if (!present.has(url)) seen.current.delete(url)
     const pending = [...present].filter(url => !seen.current.has(url))
     if (!pending.length) return
@@ -31,10 +28,9 @@ export function ForgeLinks({ useInput, sessionId, forge, cwd }: Pick<PropsRuntim
         const number = url.slice(url.lastIndexOf('/') + 1)
         const result = await forge.search(sessionId, number, signal).catch(() => undefined)
         if (signal.aborted) return
-        seen.current.add(url)
         const item = result?.items.find(candidate => candidate.url.toLowerCase() === url && String(candidate.number) === number
           && (candidate.type === 'forge_issue') === url.includes('/issues/'))
-        if (item) forge.attach(sessionId, item)
+        if (item && forge.attach(sessionId, item)) seen.current.add(url)
       }
     }
     const timer = setTimeout(() => { void resolve() }, 300)

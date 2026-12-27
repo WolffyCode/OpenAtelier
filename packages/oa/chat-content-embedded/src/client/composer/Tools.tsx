@@ -27,7 +27,7 @@ function Attach({ bar, snapshot, model }: {
   const [open, setOpen] = useState<'menu' | 'forge' | false>(false)
   const anchor = useRef<HTMLDivElement>(null)
   const close = useCallback(() => { setOpen(false) }, [])
-  usePopup(anchor, !!open, close)
+  usePopup(anchor, !!open, close, open === 'forge' ? () => { bar.draft.editor?.focus() } : undefined)
   function pick(kind: 'images' | 'files') {
     setOpen(false)
     picker.pick(kind)

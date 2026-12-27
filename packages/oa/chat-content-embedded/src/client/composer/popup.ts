@@ -6,9 +6,14 @@ import { useEffect, useEffectEvent, useLayoutEffect, type RefObject } from 'reac
  * @param root - the control and its popup.
  * @param open - whether the popup is shown.
  * @param close - the owner's dismiss action.
+ * @param returnFocus - alternate keyboard focus target on Escape.
  */
-export function usePopup(root: RefObject<HTMLElement | null>, open: boolean, close: () => void) {
+export function usePopup(root: RefObject<HTMLElement | null>, open: boolean, close: () => void, returnFocus?: () => void) {
   const dismiss = useEffectEvent(close)
+  const restore = useEffectEvent(() => {
+    if (returnFocus) returnFocus()
+    else root.current?.querySelector<HTMLElement>('[aria-expanded=true]')?.focus({ preventScroll: true })
+  })
   useEffect(() => {
     const anchor = root.current
     if (!open || !anchor) return
@@ -21,7 +26,7 @@ export function usePopup(root: RefObject<HTMLElement | null>, open: boolean, clo
       event.preventDefault()
       event.stopPropagation()
       dismiss()
-      anchor?.querySelector<HTMLElement>('[aria-expanded=true]')?.focus({ preventScroll: true })
+      restore()
     }
     doc.addEventListener('pointerdown', outside, true)
     doc.addEventListener('focusin', outside, true)

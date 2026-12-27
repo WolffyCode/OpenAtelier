@@ -57,6 +57,7 @@ import type { PillKey } from './dock/pills.ts'
 import { PillSources } from './dock/pill-source.ts'
 import { CUT_SHORT } from './dock/pills.ts'
 import { SUBAGENT_CALLS, TaskCall, type TaskCallInjected } from './tasks/TaskCall.tsx'
+import { selectForge, SentForge } from './transcript/ForgePills.tsx'
 import { selectTaskBrief, TaskBrief, type TaskBriefInjected } from './tasks/TaskBrief.tsx'
 import { mainConversationOf, TaskTrigger, type TaskTriggerInjected } from './tasks/TaskTrigger.tsx'
 import { selectTask, TaskBar, type TaskBarInjected } from './tasks/TaskBar.tsx'
@@ -259,6 +260,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         }, TaskCall)
       }
     })
+    scope.slots.inject('conversation.chat.user.before', () => scope.slots.register({
+      name: 'conversation.chat.user.before', locale: PILLS_NS, select: selectForge,
+    }, SentForge))
     scope.slots.inject('conversation.chat.user.before', () => scope.slots.register({
       name: 'conversation.chat.user.before', locale: PILLS_NS, select: selectTaskBrief,
       inject: (): TaskBriefInjected => ({ hooks: { entries: sessions.entries }, show }),

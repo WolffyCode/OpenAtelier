@@ -1,0 +1,24 @@
+.sentReferences { display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: 82%; gap: 6px; }
+.forge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 5px 9px;
+  border: 1px solid var(--v-card-border);
+  border-radius: 9px;
+  background: var(--v-wash-1);
+  color: var(--v-fg-muted);
+  font: inherit;
+  font-size: var(--v-text-xs);
+  text-align: start;
+  cursor: pointer;
+  text-decoration: none;
+}
+.referenceKind { flex: none; color: var(--v-fg-xmuted); }
+.referenceName { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.forge:focus-visible { outline: 2px solid var(--v-fg-muted); }
+@media (hover: hover) and (pointer: fine) {
+  .forge:hover { background: var(--v-wash-2); }
+}

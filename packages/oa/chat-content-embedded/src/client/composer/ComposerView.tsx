@@ -78,6 +78,7 @@ function CardComposer({ host, bar, beginnings }: {
     const win = card?.ownerDocument.defaultView
     if (!card || !win) return
     const escape = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest('[data-oa-forge-picker]')) return
       if (event.key !== 'Escape' || event.isComposing || !event.composedPath().includes(card)) return
       event.preventDefault()
       event.stopImmediatePropagation()
