@@ -373,7 +373,8 @@ it('tabs through the wide draft in visual order and keeps the location visible w
   await chat.keyboard.press('Tab')
   await expect.poll(() => chat.evaluate(() => document.activeElement?.textContent)).toBe('接手终端里开的对话…')
   const order = [
-    '[data-composer-input]', 'button[aria-label="附件"]', '[data-mode]', '[data-model-picker]', '[data-action=send]',
+    '[data-composer-input]', 'button[aria-label="附件"]', '[data-mode]', '[data-model-picker]',
+    'button[aria-label="展开输入框"]', '[data-action=send]',
   ]
   for (const [index, selector] of order.entries()) {
     await chat.keyboard.press('Tab')

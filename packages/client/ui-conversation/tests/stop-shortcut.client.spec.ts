@@ -46,7 +46,7 @@ async function bench() {
     void scoped.cancel()
   }
   const dispose = installStopShortcut(shortcuts, runtime.sessions,
-    binding => conversation.binding(binding).openTurn, runtime.ctx.uiSession, stop)
+    binding => conversation.binding(binding).openTurn, stop)
   disposers.push(dispose)
   const root = document.createElement('div')
   root.dataset.conversationSession = 's1'
@@ -95,17 +95,30 @@ describe('fixed stop routing', () => {
     expect(b.cancel).not.toHaveBeenCalled()
   })
 
-  it('waits while this Session waits on the user, and still stops when another Session does', async () => {
+  it.each(['approval', 'question'])('stops a turn that waits on the user for an %s', async (kind) => {
     const b = await bench()
     const publish = b.runtime.ctx.uiSession.registerPendingInteraction<SessionPendingInteractionBase>(() => 0)
-    const remove = publish({ kind: 'approval', key: 'request-a', sessionId: 's1' as SessionId }, async () => {})
-    expect(b.press()).not.toHaveBeenCalled()
-    remove()
-    const removeOther = publish({ kind: 'approval', key: 'request-other', sessionId: 's2' as SessionId }, async () => {})
+    disposers.push(publish({ kind, key: 'request-a', sessionId: 's1' as SessionId }, async () => {}))
     expect(b.press()).toHaveBeenCalledOnce()
     await Promise.resolve()
     expect(b.cancel).toHaveBeenCalledOnce()
-    removeOther()
+  })
+
+  it('stops from a control of a request, and leaves Escape to a field it is answered in', async () => {
+    const b = await bench()
+    const request = document.createElement('div')
+    request.dataset.composerRequest = ''
+    b.root.append(request)
+    for (const tag of ['input', 'textarea']) {
+      const field = document.createElement(tag)
+      request.append(field)
+      expect(b.press({}, field)).not.toHaveBeenCalled()
+    }
+    const choice = document.createElement('button')
+    request.append(choice)
+    expect(b.press({}, choice)).toHaveBeenCalledOnce()
+    await Promise.resolve()
+    expect(b.cancel).toHaveBeenCalledOnce()
   })
 
   it('excludes terminal, iframe, approval and inert descendants even inside Conversation', async () => {

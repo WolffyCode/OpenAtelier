@@ -40,3 +40,7 @@
 .bar::-webkit-meter-bar { height: 4px; border: 0; border-radius: 2px; background: var(--v-wash-4); }
 .bar::-webkit-meter-optimum-value { border-radius: 2px; background: var(--v-fg-muted); }
 .allowance[data-low='true'] .bar::-webkit-meter-optimum-value { background: var(--v-warning); }
+/* The smallest card has no room for it beside the planning mark, which can be pressed to stop planning. */
+@container (max-width: 280px) {
+  [data-planning] ~ .place { display: none; }
+}

@@ -174,7 +174,7 @@ File chips and editable skill references share a whole-reference hover backgroun
 
 When another writer owns the Session, the send-error toast asks the user to quit other running DSH instances and retry.
 
-One Escape in the focused Chat or Composer stops its current running turn and preserves queued messages. The press arrives after local controls, so an Escape that a menu, popup, editor overlay or composition consumed does not stop, and neither does a repeated key or a press under an open modal, in a terminal or embedded webpage, or while the Session awaits an approval or answer. The shortcut uses the same scoped cancellation as the Stop button. The plugin registers Stop as a fixed action in the `input` display group. Its registration reserves plain Escape against editable shortcuts and supplies the `Esc` key shown in the Stop button’s hover and keyboard-focus tooltip.
+One Escape in the focused Chat or Composer stops its current running turn and preserves queued messages, also while the turn awaits an approval or answer, which withdraws the request and keeps the draft. The press arrives after local controls, so an Escape that a menu, popup, editor overlay or composition consumed does not stop, and neither does a repeated key or a press under an open modal, in a terminal or embedded webpage, or in a field that answers a request. On a focused approval card Escape rejects instead. The shortcut uses the same scoped cancellation as the Stop button. The plugin registers Stop as a fixed action in the `input` display group. Its registration reserves plain Escape against editable shortcuts and supplies the `Esc` key shown in the Stop button’s hover and keyboard-focus tooltip.
 
 ### Control geometry
 
