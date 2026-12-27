@@ -742,8 +742,11 @@ export class AgentSessions implements SessionSource {
     }
     const before = modelOf()
     const name = this.changedName(session, choice, before)
-    const unmark = name === undefined ? undefined : this.markModel(session, name)
     const isOnAnother = choice.supplierId !== undefined && choice.supplierId !== this.entries.getSnapshot().get(session)?.supplierId
+    const delivery = this.sending.get(session)
+    // A connection change restarts the process. It must not overtake a prompt already handed to it.
+    if (isOnAnother && delivery) await delivery.catch(() => undefined)
+    const unmark = name === undefined ? undefined : this.markModel(session, name)
     try {
       await this.states.configure(session, choice)
     } finally {
@@ -764,7 +767,7 @@ export class AgentSessions implements SessionSource {
     }
     if (sending === undefined) record(previous)
     else void sending.then(
-      result => record(result.ok && !result.value.isQueued ? result.value.messageId : previous),
+      (result) => { record(result.ok && !result.value.isQueued ? result.value.messageId : previous) },
       () => { record(previous) },
     )
     return () => { cancelled = true; undo?.() }

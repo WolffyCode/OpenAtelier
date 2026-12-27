@@ -10,6 +10,7 @@ import { expect, it, vi } from 'vitest'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { AgentSessions } from '../src/client/source.ts'
+import { ConversationMarks } from '../src/client/directory/marks.ts'
 import { busyEnterOf, entryOf, feed, hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
 
 const address = { kind: 'session' as const, sessionId }
@@ -126,48 +127,60 @@ it('opens a conversation without rows where a log begins, and leaves room below 
   expect(cleared.records).toMatchObject([{ event: { type: 'oa/history-cleared', seq: cleared.cursor, ignorable: true } }])
 })
 
-it.each(['before receipt', 'after receipt', 'after history'])('places the connection change after the accepted prompt %s', async (when) => {
-  localStorage.clear()
-  const { sessions, conversation } = setup()
-  const entry = entryOf(['send', 'follow', 'configure'], { supplierId: brandString<SupplierId>('own') })
-  sessions.update([entry])
-  const select = (category: 'supplier' | 'model', currentValue: string) => ({
-    type: 'select' as const, category, id: category, currentValue, description: '', name: category,
-    options: [{ value: 'glm-5.4', name: 'GLM 5.4', description: '' }],
-  })
-  sessions.states.set(sessionId, { config: [select('supplier', 'own'), select('model', 'opus')] })
-  const receipt = { messageId: 'first', status: 'accepted' }
-  const first = Promise.withResolvers<Awaited<ReturnType<typeof succeeded<typeof receipt>>>>()
-  conversation.send.mockReturnValueOnce(first.promise)
-  const sent = sessions.session.prompt({
-    sessionId, requestId: brandString<SessionRequestId>('r1'), content: [{ type: 'text', text: 'first' }], mode: 'queue',
-  })
-  if (when !== 'before receipt') {
-    first.resolve(await succeeded(receipt))
-    await sent
-  }
-  const rows = [said('first', 1, 'one', 'user'), said('answer', 2, 'one')]
-  if (when === 'after history') sessions.history.take(sessionId, rows, true)
-  conversation.configure.mockReturnValueOnce(succeeded([select('supplier', 'glm'), select('model', 'glm-5.4')]))
-  await sessions.configure(sessionId, { agentId: entry.agentId, supplierId: brandString<SupplierId>('glm'), modelId: 'glm-5.4' })
-  if (when === 'before receipt') {
-    first.resolve(await succeeded(receipt))
-    await sent
-  }
-  for (const { sessions: view, conversation: remote } of [{ sessions, conversation }, setup()]) {
-    view.update([entry])
-    const frames = feed()
-    remote.follow.mockImplementationOnce((_ref, _from, signal) => frames.read(signal))
-    frames.push({ cursor: brandString<Cursor>('1'), kind: 'baseline', page: { state: { turn: null }, rows, pending: [], hasEarlier: false } })
-    const leaving = new AbortController()
-    const follow = view.session.follow({ address }, leaving.signal)[Symbol.asyncIterator]()
-    const opened = await windowOf(follow)
-    leaving.abort()
-    await follow.return?.(undefined)
-    expect(JSON.stringify(opened.records).match(/GLM 5\.4 from here on/gu)).toHaveLength(1)
-  }
-  localStorage.clear()
-})
+it.each(['before receipt', 'after receipt', 'after history', 'queued', 'refused'])(
+  'anchors a connection change to the last prompt in the conversation: %s', async (when) => {
+    localStorage.clear()
+    const { sessions, conversation } = setup()
+    const entry = entryOf(['send', 'follow', 'configure'], { supplierId: brandString<SupplierId>('own') })
+    sessions.update([entry])
+    const select = (category: 'supplier' | 'model', currentValue: string) => ({
+      type: 'select' as const, category, id: category, currentValue, description: '', name: category,
+      options: [{ value: 'glm-5.4', name: 'GLM 5.4', description: '' }],
+    })
+    sessions.states.set(sessionId, { config: [select('supplier', 'own'), select('model', 'opus')] })
+    const outside = when === 'queued' || when === 'refused'
+    const previous = [said('earlier', 1, 'one', 'user'), said('reply', 2, 'one')]
+    if (outside) sessions.history.take(sessionId, previous, true)
+    const receipt = { messageId: 'first', status: 'accepted', isQueued: when === 'queued' }
+    const first = Promise.withResolvers<unknown>()
+    conversation.send.mockReturnValueOnce(first.promise)
+    const sent = sessions.session.prompt({
+      sessionId, requestId: brandString<SessionRequestId>('r1'), content: [{ type: 'text', text: 'first' }], mode: 'queue',
+    })
+    const inFlight = when === 'before receipt' || outside
+    if (!inFlight) {
+      first.resolve(await succeeded(receipt))
+      await sent
+    }
+    const rows = outside ? previous : [said('first', 1, 'one', 'user'), said('answer', 2, 'one')]
+    if (when === 'after history') sessions.history.take(sessionId, rows, true)
+    conversation.configure.mockReturnValueOnce(succeeded([select('supplier', 'glm'), select('model', 'glm-5.4')]))
+    const switching = sessions.configure(sessionId, { agentId: entry.agentId, supplierId: brandString<SupplierId>('glm'), modelId: 'glm-5.4' })
+    if (inFlight) {
+      expect(conversation.configure).not.toHaveBeenCalled()
+      first.resolve(when === 'refused' ? refused('oa/login-required') : succeeded(receipt))
+      expect((await sent).ok).toBe(when !== 'refused')
+    }
+    await switching
+    expect(conversation.configure).toHaveBeenCalledOnce()
+    const after = brandString<MessageId>(outside ? 'earlier' : 'first')
+    expect(new ConversationMarks().after(sessionId, after)).toEqual([{ kind: 'model', after, model: 'GLM 5.4' }])
+    if (outside) expect(new ConversationMarks().after(sessionId, brandString<MessageId>('first'))).toEqual([])
+    for (const { sessions: view, conversation: remote } of [{ sessions, conversation }, setup()]) {
+      view.update([entry])
+      const frames = feed()
+      remote.follow.mockImplementationOnce((_ref, _from, signal) => frames.read(signal))
+      frames.push({ cursor: brandString<Cursor>('1'), kind: 'baseline', page: { state: { turn: null }, rows, pending: [], hasEarlier: false } })
+      const leaving = new AbortController()
+      const follow = view.session.follow({ address }, leaving.signal)[Symbol.asyncIterator]()
+      const opened = await windowOf(follow)
+      leaving.abort()
+      await follow.return?.(undefined)
+      expect(JSON.stringify(opened.records).match(/GLM 5\.4 from here on/gu)).toHaveLength(1)
+    }
+    localStorage.clear()
+  },
+)
 
 it('sends under the request of the composer and says a refusal in the user\'s words', async () => {
   const { sessions, conversation, index } = setup()
