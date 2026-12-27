@@ -8,17 +8,13 @@ import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { cardSizes, resizeCard } from '../../canvas/tests/support/card-size.ts'
 import {
-  addSecondCard, cards, editor, newChat, openAnotherWindow, openCanvas, placeBarButtons, sessionsButton,
+  addSecondCard, cards, editor, newChat, openAnotherWindow, openCanvas, placeBarButtons, playedPaseo, sessionsButton,
 } from '../../canvas/tests/support/composition-window.ts'
 
 const shots = process.env.OA_AGENT_SHOTS
 /** ⌘F of the desktop app, as the web has it: the browser keeps the plain one. */
 const findKey = 'Meta+Alt+KeyF'
 const support = join(import.meta.dirname, 'support')
-/** The product's directory listing the scripted agent in place of the installed ones. */
-const directory = { id: 'oa-agent-directory', config: { agents: [
-  { id: 'fixture-agent', label: 'Fixture', icon: 'claude' },
-] } }
 
 type Page = Awaited<ReturnType<typeof openCanvas>>['page']
 type Locator = ReturnType<Page['locator']>
@@ -76,7 +72,7 @@ function shownWhole(part: Locator): Promise<boolean> {
 /** A window with a new conversation left to the scripted agent. */
 async function agentDraft(agent: object = {}) {
   const window = await openCanvas('own', 'dark', [
-    directory, { id: 'fixture-scripted-agent', name: join(support, 'scripted-agent.mjs'), config: agent },
+    ...playedPaseo, { id: 'fixture-scripted-agent', name: join(support, 'scripted-agent.mjs'), config: agent },
   ])
   const { page } = window
   await newChat(page)
@@ -84,7 +80,7 @@ async function agentDraft(agent: object = {}) {
   const card = page.locator(`[data-oa-card="${await page.locator(cards).getAttribute('data-oa-card') ?? ''}"]`)
   const picker = card.locator('[data-model-picker]')
   await picker.click()
-  await card.getByRole('menuitemradio', { name: 'Fixture' }).click()
+  await card.getByRole('menuitemradio', { name: 'Claude' }).click()
   await card.getByRole('menuitemradio', { name: /Official/u }).click()
   await card.getByRole('menuitemradio', { name: 'Small' }).click()
   await page.keyboard.press('Escape')
@@ -325,7 +321,7 @@ it('lets a command run whose directory the agent cannot tell, with everything th
   for (const size of cardSizes) {
     await resizeCard(page, card, size)
     // Nothing is scrolled yet: the start of the command, the directory's last segment, the warning and both answers show.
-    const parts = [command, directory.getByText('/default-workspace'), card.getByText('Fixture may have changed directory'),
+    const parts = [command, directory.getByText('/default-workspace'), card.getByText('Claude may have changed directory'),
       card.getByRole('button', { name: 'Reject' }), allow]
     await shoot(page, `10-unknown-directory-${String(size.width)}`)
     for (const part of parts) await expect.poll(() => shownWhole(part)).toBe(true)
@@ -633,7 +629,7 @@ it('uses Relay’s own mode without changing the permission remembered for eithe
   await expect.poll(() => mode.getAttribute('aria-label')).toContain('Full access')
   await page.keyboard.press('Escape')
   await say('reportMode relay')
-  await card.getByText('Mode received: free').waitFor()
+  await card.getByText('Mode received: bypassPermissions').waitFor()
   await settled()
   await picker.click()
   await card.getByRole('menuitemradio', { name: 'Official' }).click()
@@ -641,11 +637,11 @@ it('uses Relay’s own mode without changing the permission remembered for eithe
   await page.keyboard.press('Escape')
   await expect.poll(() => mode.getAttribute('aria-label')).toContain('Always ask')
   await say('reportMode official')
-  await card.getByText('Mode received: ask').waitFor()
+  await card.getByText('Mode received: default').waitFor()
   await settled()
   const { second } = await addSecondCard(page)
   await second.locator('[data-model-picker]').click()
-  for (const name of ['Fixture', 'Relay', 'Far']) await second.getByRole('menuitemradio', { name }).first().click()
+  for (const name of ['Claude', 'Relay', 'Far']) await second.getByRole('menuitemradio', { name }).first().click()
   await page.keyboard.press('Escape')
   await expect.poll(() => second.locator('[data-mode]').getAttribute('aria-label')).toContain('Full access')
   await shoot(page, 'supplier-permission')
@@ -680,7 +676,7 @@ it('starts a new conversation on the connection used last, with the one set as t
   await card.getByText('The note now says card.').waitFor()
   const { second: next } = await addSecondCard(page)
   await next.locator('[data-model-picker]').click()
-  await next.getByRole('menuitemradio', { name: 'Fixture' }).click()
+  await next.getByRole('menuitemradio', { name: 'Claude' }).click()
   await expect.poll(() => next.getByRole('menuitemradio', { name: /Official/u }).getAttribute('aria-checked')).toBe('true')
   await shoot(page, '41-default-connection-menu')
   expect((await next.locator('[data-list=supplier]').innerText()).split('\n')).toEqual(['Official', 'Relay', 'Default'])
@@ -1971,7 +1967,7 @@ it('goes on from a message in a new conversation that says where it came from, a
   const next = page.locator(cards).filter({ hasText: 'Goes on from' })
   const source = page.locator(cards).filter({ hasNotText: 'Goes on from' })
   await next.getByText('Goes on from “Scripted agent”').waitFor()
-  await next.getByText('sends the conversation up to that point to Fixture as text').waitFor()
+  await next.getByText('sends the conversation up to that point to Claude as text').waitFor()
   await expect.poll(() => next.locator('[data-column=model]').innerText()).toContain('Small')
   await shoot(page, '73-goes-on')
   await page.reload()

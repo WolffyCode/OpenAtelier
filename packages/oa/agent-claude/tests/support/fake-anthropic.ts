@@ -11,7 +11,7 @@ import { once } from 'node:events'
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createServer, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
-import { stopLeftDaemon } from '../../../paseo-runtime/tests/support/left-daemon.ts'
+import { stopLeftDaemon } from '../../../shell/tests/composition/left-daemon.ts'
 import { claudeEnvironment } from './glm-relay.ts'
 
 /** Closed at once, the connection may be reset before the command has read what came. */

@@ -13,7 +13,8 @@ import { SmokeChannel } from '../../../../../apps/desktop/scripts/smoke-channel.
 const loopback = '127.0.0.1'
 const fixtureRoot = import.meta.dirname
 const startupTimeoutMs = 60_000
-const shutdownTimeoutMs = 10_000
+/** The product gives the paseo service time to stop before it leaves it. */
+const shutdownTimeoutMs = 20_000
 const webAnnouncement = 'dsh web: '
 const deploymentPatch = 'openatelier.patch.yml'
 /** Nobody installs an agent's command here, as they do beside Node or in a folder of their own. */

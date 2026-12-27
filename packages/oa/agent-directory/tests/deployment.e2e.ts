@@ -5,7 +5,7 @@ import { delimiter, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test } from 'vitest'
 import type { AgentEntry } from '@openatelier/agent-contracts/public'
-import { stopLeftDaemon } from '../../paseo-runtime/tests/support/left-daemon.ts'
+import { stopLeftDaemon } from '../../shell/tests/composition/left-daemon.ts'
 import { isolatedEnvironment, startCanvasWeb } from '../../shell/tests/composition/isolation.ts'
 import { endSandbox } from '../../shell/tests/composition/sandbox-end.ts'
 

@@ -2,6 +2,7 @@
  * Test-only agent of the directory, loaded as a Host plugin by the window suites. It makes one conversation, and
  * one that goes on from it, and answers each message with the script its first word names.
  */
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -9,11 +10,11 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 
 export const name = 'fixtureScriptedAgent'
-export const inject = ['oaProviderRegistry', 'oaHostSource', 'oaPaseoRuntime']
+export const inject = ['oaProviderRegistry', 'oaHostSource', 'oaStandInPaseo']
 
 const key = 'fixture'
 const instance = 'fixture'
-const agentId = 'fixture-agent'
+const agentId = 'claude-code'
 /** Which provider and installation the conversations belong to. */
 export const identity = { provider: key, instance }
 
@@ -123,7 +124,7 @@ export class Conversation {
 
   entry() {
     return {
-      native: this.native, claimedId: this.id, agentId, title: this.title, cwd: this.cwd, supplierId: this.supplierId ?? 'own', modelId: this.modelId, modeId: this.modeId, updatedAt: Date.now(), lastPromptAt: this.lastPromptAt, archived: this.archived, unread: this.unread,
+      native: this.native, claimedId: this.id, agentId, title: this.title, cwd: this.cwd, supplierId: this.supplierId ?? 'claude', modelId: this.modelId, modeId: this.modeId, updatedAt: Date.now(), lastPromptAt: this.lastPromptAt, archived: this.archived, unread: this.unread,
       ...this.nativeParent === undefined ? {} : { nativeParent: this.nativeParent }, ...this.archivedAt === undefined ? {} : { archivedAt: this.archivedAt },
       reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', this.archived ? 'unarchive' : 'archive', 'earlier', 'reconcile', 'configure', 'queue', 'follow-task', 'stop-task', 'archive-task',
         ...this.status === 'idle' ? [] : ['steer', 'interrupt'], ...this.isReversible && this.status === 'idle' ? ['rewind-conversation', 'rewind-files', 'add-directory'] : [], ...this.isReversible ? ['fork'] : [], ...this.unread ? ['mark-read'] : []],
@@ -143,7 +144,7 @@ export class Conversation {
       ...this.directories.length === 0 ? {} : { directories: this.directories },
       ...this.waitsNow(), ...this.queueNow(), turn: this.running(), commands, usage: { used: this.used, size: 200_000, cost: { amount: 1.84, currency: 'USD' } },
       config: [
-        select('mode', this.modeId ?? 'ask', ['ask', 'edits', 'free']), ...this.isConnected ? [select('supplier', this.supplierId ?? 'own', ['own', 'relay'])] : [],
+        select('mode', this.modeId ?? 'default', ['default', 'acceptEdits', 'bypassPermissions']), ...this.isConnected ? [select('supplier', this.supplierId ?? 'claude', ['claude', 'relay'])] : [],
         select('model', this.modelId ?? 'large', this.supplierId === 'relay' ? ['far'] : ['large', 'small']),
         ...strengths.length === 0 ? [] : [select('thought_level', this.strengthId, strengths)],
         ...this.isTunable ? switchesOf(this) : [], planningOf(this),
@@ -154,8 +155,8 @@ export class Conversation {
   configure({ configId, value }) {
     if (configId === 'mode') {
       // The turn that runs goes on in the mode it began in.
-      const order = ['ask', 'edits', 'free']
-      const [inMode, turn] = [this.waits?.inMode ?? this.modeId ?? 'ask', this.running()]
+      const order = ['default', 'acceptEdits', 'bypassPermissions']
+      const [inMode, turn] = [this.waits?.inMode ?? this.modeId ?? 'default', this.running()]
       this.waits = turn === null || inMode === value ? undefined : { inMode, turn: turn.id, isStricter: order.indexOf(value) < order.indexOf(inMode) }
       this.modeId = value
     }
@@ -726,7 +727,7 @@ const pluginParts = [
 ]
 
 const personas = [
-  { id: 'reviewer', label: 'reviewer', description: 'Looks for mistakes and changes nothing', fileModeId: 'free', mayActUnasked: true },
+  { id: 'reviewer', label: 'reviewer', description: 'Looks for mistakes and changes nothing', fileModeId: 'bypassPermissions', mayActUnasked: true },
   { id: 'writer', label: 'writer', description: 'Writes the notes' },
 ]
 
@@ -747,19 +748,19 @@ export const commands = [
  */
 export function entryOf(hostId, config) {
   return {
-    hostId, id: agentId, label: 'Fixture', order: 1, availability: 'ready',
+    hostId, id: agentId, label: 'Claude', order: 1, availability: 'ready',
     suppliers: [{
-      id: 'own', label: 'Own', official: true, status: 'ready', defaultModelId: 'large',
+      id: 'claude', label: 'Claude', official: true, status: 'ready', defaultModelId: 'large',
       models: [{ id: 'large', label: 'Large', description: '', strengths: [{ id: 'low', label: 'Low', description: '' }, { id: 'high', label: 'High', description: '' }], defaultStrengthId: 'low' }, { id: 'small', label: 'Small', description: '', strengths: [] },
       ...Array.from({ length: config.models ?? 0 }, (_, index) => ({ id: `more-${String(index + 1)}`, label: `More ${String(index + 1)}`, description: '', strengths: [] }))],
     }, ...config.connected === true ? [{
       id: 'relay', label: 'Relay', official: false, status: 'ready', defaultModelId: 'far', models: [{ id: 'far', label: 'Far', description: '', strengths: [] }],
     }] : []],
     modes: [
-      { id: 'ask', label: 'Ask', description: '', standing: { level: 'ask-always', practice: 'asks-before-changes' }, unattended: false },
-      { id: 'edits', label: 'Edits', description: '', standing: { level: 'ask-beyond-workspace', practice: 'edits-unasked' }, unattended: false },
-      { id: 'free', label: 'Free', description: '', standing: { level: 'never-ask', practice: 'unrestricted' }, unattended: true },
-    ], defaults: { modeId: config.fullDefault === true ? 'free' : 'ask', ...config.standard === true ? { supplierId: 'relay', isSupplierSet: true } : {} }, ...config.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: { image: true, embeddedContext: true }, images: { mediaTypes: ['image/png'], maxCount: 2, maxBytes: 1024 * 1024 }, mcp: { stdio: true }, plugins: [], ...config.tunable === true ? { fallbackModels: true } : {} }, upkeep: [], capabilities: [...config.limited === true ? ['limits'] : [], ...config.reversible === true ? ['rewind-conversation', 'rewind-files', 'fork', 'carry-in', 'import', 'add-directory'] : [], 'create', 'send', 'follow', 'configure', 'queue', 'steer'],
+      { id: 'default', label: 'Ask', description: '', standing: { level: 'ask-always', practice: 'asks-before-changes' }, unattended: false },
+      { id: 'acceptEdits', label: 'Edits', description: '', standing: { level: 'ask-beyond-workspace', practice: 'edits-unasked' }, unattended: false },
+      { id: 'bypassPermissions', label: 'Free', description: '', standing: { level: 'never-ask', practice: 'unrestricted' }, unattended: true },
+    ], defaults: { modeId: config.fullDefault === true ? 'bypassPermissions' : 'default', ...config.standard === true ? { supplierId: 'relay', isSupplierSet: true } : {} }, ...config.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: { image: true, embeddedContext: true }, images: { mediaTypes: ['image/png'], maxCount: 2, maxBytes: 1024 * 1024 }, mcp: { stdio: true }, plugins: [], ...config.tunable === true ? { fallbackModels: true } : {} }, upkeep: [], capabilities: [...config.limited === true ? ['limits'] : [], ...config.reversible === true ? ['rewind-conversation', 'rewind-files', 'fork', 'carry-in', 'import', 'add-directory'] : [], 'create', 'send', 'follow', 'configure', 'queue', 'steer'],
   }
 }
 
@@ -793,32 +794,46 @@ export function channelOf(at) {
   }
 }
 
-/** Has the paseo service stop and rename the conversations of this agent, which it does not know, beside its own. */
-function answerForPaseo(runtime, conversations) {
+/** The agent as the paseo service lists it: one provider for each connection. Codex is turned off, or not installed. */
+function providersOf({ suppliers, modes, defaults }, isCodexListed) {
+  const entries = suppliers.map(({ id, label, models, defaultModelId }) => ({
+    provider: id, status: 'ready', enabled: true, label, defaultModeId: defaults.modeId,
+    models: models.map(model => ({
+      provider: id, id: model.id, label: model.label, description: model.description, isDefault: model.id === defaultModelId,
+      thinkingOptions: model.strengths, ...model.defaultStrengthId === undefined ? {} : { defaultThinkingOptionId: model.defaultStrengthId },
+    })),
+    modes: modes.map(({ id: modeId, label: modeLabel, description, unattended }) => ({ id: modeId, label: modeLabel, description, isUnattended: unattended })),
+  }))
+  const added = suppliers.filter(({ official }) => !official).map(({ id, label }) => [id, { extends: 'claude', label }])
+  if (isCodexListed) entries.push({ provider: 'codex', status: 'unavailable', enabled: true, label: 'Codex' })
+  return { entries, settings: { codex: { enabled: isCodexListed }, ...Object.fromEntries(added) } }
+}
+
+/**
+ * What the paseo service answers for a played agent, by the methods of its client. What the interface asks of the paseo
+ * service next is answered here too.
+ * @param entry - the agent, from `entryOf`.
+ * @param conversations - returns all of its conversations.
+ * @param isCodexListed - whether Codex is listed as not installed; it is turned off otherwise.
+ */
+export function paseoAnswers(entry, conversations, isCodexListed = false) {
+  const { entries, settings } = providersOf(entry, isCodexListed)
   const named = (agentId) => {
-    const found = conversations.find(({ id }) => id === agentId)
+    const found = conversations().find(({ id }) => id === agentId)
     if (found === undefined) throw new Error(`No conversation ${agentId}`)
     return found
   }
-  const answers = {
+  return {
+    getProvidersSnapshot: async () => ({ entries, generatedAt: new Date().toISOString(), requestId: randomUUID() }),
+    refreshProvidersSnapshot: async () => ({ acknowledged: true, requestId: randomUUID() }),
+    getDaemonConfig: async () => ({ config: { providers: settings, metadataGeneration: { providers: [] } }, requestId: randomUUID() }),
     cancelAgent: async (agentId) => {
       const conversation = named(agentId)
       conversation.changeQueue(conversation.queue, true)
       conversation.withdrawRequests()
       conversation.stop?.()
     },
-    updateAgent: async (agentId, { name }) => { named(agentId).rename(name) },
-  }
-  const acquire = runtime.acquire.bind(runtime)
-  runtime.acquire = async (signal) => {
-    const lease = await acquire(signal)
-    const client = new Proxy(lease.client, {
-      get: (target, name) => {
-        const value = answers[name] ?? Reflect.get(target, name, target)
-        return typeof value === 'function' ? value.bind(target) : value
-      },
-    })
-    return { ...lease, client }
+    updateAgent: async (agentId, { name: title }) => { named(agentId).rename(title) },
   }
 }
 
@@ -843,10 +858,10 @@ export function apply(ctx, config) {
   second.sessions = conversation.sessions
   const at = ({ id }) => id === 'two' ? second : conversation
   conversation.isKeyLost = config?.keyless === true
-  answerForPaseo(ctx.oaPaseoRuntime, [conversation, second])
   const lost = new Set()
   let refusals = config?.refused ?? 0
   const agent = entryOf(hostId, { ...config, connected: conversation.isConnected })
+  ctx.oaStandInPaseo.answer(paseoAnswers(agent, () => [conversation, second]))
   const provider = {
     key, instance, agentIds: [agentId], pluginParts,
     refresh: () => Promise.resolve(),

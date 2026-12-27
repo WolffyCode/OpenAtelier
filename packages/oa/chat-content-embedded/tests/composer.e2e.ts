@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 type Page = Awaited<ReturnType<typeof openCanvas>>['page']
 import { expect, it, onTestFinished } from 'vitest'
-import { editor, newChat, openCanvas, say } from '../../canvas/tests/support/composition-window.ts'
+import { editor, newChat, openCanvas, say, scriptedReply } from '../../canvas/tests/support/composition-window.ts'
 import { chooseByPath } from '../../file-picker/tests/support/pick.ts'
 
 const surface = '[data-oa-composer] [data-composer-card]'
@@ -11,12 +11,12 @@ const shots = process.env.OA_COMPOSER_SHOTS
 const viewport = { width: 1440, height: 900 }
 
 /** The product's other CLI, which this computer does not have, and one that nothing serves. */
-const others = { id: 'oa-agent-directory', config: { agents: [
-  { id: 'fixture-agent', label: 'Claude', icon: 'claude' }, { id: 'codex', label: 'Codex', icon: 'codex' }, { id: 'other', label: 'Other', icon: 'other' },
-] } }
+const others = [{ id: 'canvas-agent', config: { line: scriptedReply, codex: true } }, { id: 'oa-agent-directory', config: { agents: [
+  { id: 'claude-code', label: 'Claude', icon: 'claude' }, { id: 'codex', label: 'Codex', icon: 'codex' }, { id: 'other', label: 'Other', icon: 'other' },
+] } }]
 
 async function openChat(locale = 'zh-CN') {
-  const { page, sandbox } = await openCanvas('script', 'dark', [others])
+  const { page, sandbox } = await openCanvas('script', 'dark', others)
   const browser = page.context().browser()
   if (!browser) throw new Error('The canvas has no browser')
   const context = await browser.newContext({

@@ -8,7 +8,7 @@ import { once } from 'node:events'
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
-import { stopLeftDaemon } from '../../../paseo-runtime/tests/support/left-daemon.ts'
+import { stopLeftDaemon } from '../../../shell/tests/composition/left-daemon.ts'
 
 const sandboxCommand = '/usr/bin/sandbox-exec'
 

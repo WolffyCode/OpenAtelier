@@ -7,9 +7,7 @@ import { resizeCard } from '../../canvas/tests/support/card-size.ts'
 import { editor, newChat, openAnotherWindow, openCanvas } from '../../canvas/tests/support/composition-window.ts'
 
 it('sends the selected change request, distinct from the issue of the same number', { timeout: 90_000 }, async () => {
-  const { page, sandbox } = await openCanvas('script', 'dark', [{ id: 'oa-agent-directory', config: { agents: [
-    { id: 'fixture-agent', label: 'Claude', icon: 'claude' },
-  ] } }])
+  const { page, sandbox } = await openCanvas('script')
   const chat = await openAnotherWindow(page, { width: 1440, height: 960 }, { locale: 'zh-CN', deviceScaleFactor: 2 })
   await newChat(chat)
   const card = chat.locator('[data-oa-card]').first()
@@ -99,9 +97,7 @@ it('sends the selected change request, distinct from the issue of the same numbe
 })
 
 it('resolves an unmatched link on choosing a repository, and leaves a removed one out', { timeout: 90_000 }, async () => {
-  const { page, sandbox } = await openCanvas('script', 'dark', [{ id: 'oa-agent-directory', config: { agents: [
-    { id: 'fixture-agent', label: 'Claude', icon: 'claude' },
-  ] } }])
+  const { page, sandbox } = await openCanvas('script')
   const chat = await openAnotherWindow(page, { width: 1440, height: 960 }, { locale: 'zh-CN' })
   await newChat(chat)
   const input = chat.locator(editor)

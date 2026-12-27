@@ -7,12 +7,12 @@ import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
-  channelOf, commands, Conversation, entryOf, Feed, identity, kept, planningOf,
+  channelOf, commands, Conversation, entryOf, Feed, identity, kept, paseoAnswers, planningOf,
 } from '../../../chat-agent-sessions/tests/support/scripted-agent.mjs'
 import { blocks, treeAfter, treeBefore } from './canvas-agent-answers.mjs'
 
 export const name = 'fixtureCanvasAgent'
-export const inject = ['oaProviderRegistry', 'oaHostSource']
+export const inject = ['oaProviderRegistry', 'oaHostSource', 'oaStandInPaseo']
 
 /** How long a held turn goes on when nobody stops it. */
 const HELD_MS = 30_000
@@ -157,8 +157,8 @@ function stored({ native, nativeParent, rows, turn, cursor, announced, archived,
   return { native, nativeParent, rows, turn, cursor, announced, archived, archivedAt, unread, title, id, cwd, modelId, modeId, lastPromptAt }
 }
 
-/** @param config - `line`: what every message is answered with. */
-export function apply(ctx, { line }) {
+/** @param config - `line`: what every message is answered with; `codex` lists Codex too, as not installed. */
+export function apply(ctx, { line, codex = false }) {
   const { id: hostId } = ctx.oaHostSource.local()
   const entry = entryOf(hostId, { fullDefault: true, reversible: true })
   const store = join(process.env.HOME, 'canvas-agent.json')
@@ -186,10 +186,12 @@ export function apply(ctx, { line }) {
     return talk
   }
   if (existsSync(store)) for (const row of JSON.parse(readFileSync(store, 'utf8'))) Object.assign(make(row.native.id), row)
+  ctx.oaStandInPaseo.answer(paseoAnswers(entry, () => [...talks.values()], codex))
   const at = ({ id }) => talks.get(id)
   let failed = false
+  const entries = codex ? [entry, { ...entry, id: 'codex', label: 'Codex', order: 2, availability: 'not-installed', suppliers: [] }] : [entry]
   const provider = {
-    ...identity, key: identity.provider, agentIds: [entry.id], pluginParts: [],
+    ...identity, key: identity.provider, agentIds: entries.map(({ id }) => id), pluginParts: [],
     searchForge: async (cwd, query) => {
       appendFileSync(join(process.env.HOME, 'searched-forge'), query + '\n')
       const items = [
@@ -211,7 +213,7 @@ export function apply(ctx, { line }) {
     },
     refresh: () => Promise.resolve(),
     commands: () => Promise.resolve(commands),
-    catalog: (_query, signal) => new Feed().read(signal, [{ kind: 'baseline', entries: [entry] }]),
+    catalog: (_query, signal) => new Feed().read(signal, [{ kind: 'baseline', entries }]),
     options: () => Promise.resolve([planningOf({})]),
     sessions: signal => sessions.read(signal, [{ kind: 'baseline', entries: [...talks.values()].map(talk => talk.entry()) }]),
     importable: () => Promise.resolve([]),
