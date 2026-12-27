@@ -6,6 +6,10 @@
   disabled: true
 - id: remote-config
   disabled: true
+- id: desktop-product-telemetry
+  disabled: true
+- id: product-analytics
+  disabled: true
 - id: deepseek-account
   disabled: true
 - id: llm-deepseek-account

@@ -4,7 +4,9 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { test } from 'node:test'
+import { suiteProblems } from './check-before-push.ts'
 import { git } from './check-dsh-ledger.ts'
 
 test('allows the shipped fonts but rejects new, renamed and replaced files in the same directory', (t) => {
@@ -15,7 +17,9 @@ test('allows the shipped fonts but rejects new, renamed and replaced files in th
     GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'test@example.org', GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'test@example.org',
   }
   const run = (...args: string[]) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim()
-  const check = () => spawnSync(process.execPath, [resolve('openatelier/scripts/check-before-push.ts')], { cwd, env, encoding: 'utf8' })
+  const checker = pathToFileURL(resolve('openatelier/scripts/check-before-push.ts')).href
+  const history = `import { checkHistory } from ${JSON.stringify(checker)}; checkHistory()`
+  const check = () => spawnSync(process.execPath, ['--input-type=module', '--eval', history], { cwd, env, encoding: 'utf8' })
   const directory = 'packages/oa/shell/src/client/assets/fonts/'
   const latin = directory + 'inter-latin-wght-normal.woff2'
   const original = git('log', '-1', '--diff-filter=A', '--format=%H', '--', latin)
@@ -47,5 +51,18 @@ test('allows the shipped fonts but rejects new, renamed and replaced files in th
     const rejected = check()
     assert.notEqual(rejected.status, 0, path)
     assert.ok(rejected.stderr.includes('Review binary source ' + next + ' ' + path), rejected.stderr)
+  }
+})
+
+test('identifies the failing push suite and refuses to skip a missing file', () => {
+  const forwarding = { name: 'packages/oa/backend/tests/forward.spec.ts', status: 'passed' }
+  const commands = { name: 'packages/oa/oa-cli/tests/ownership.spec.ts', status: 'passed' }
+  assert.deepEqual(suiteProblems([forwarding, commands]), [])
+  for (const [bad, good] of [[forwarding, commands], [commands, forwarding]] as const) {
+    for (const results of [[good], [good, { ...bad, status: 'failed' }]]) {
+      const failures = suiteProblems(results)
+      assert.equal(failures.length, 1)
+      assert.ok(failures[0]?.startsWith(bad.name))
+    }
   }
 })

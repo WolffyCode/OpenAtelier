@@ -72,6 +72,14 @@ it('rejects missing startup policy, missing files and skipped desktop bundles', 
   expect(() => readProfilePatches('test', profile)).toThrow('both bundled patch files')
 })
 
+it.each(['desktop-product-telemetry', 'product-analytics'])('rejects desktop defaults enabling %s', (id) => {
+  const { profile, defaultsPath } = fixture()
+  const enabled = defaults.replace(`- id: ${id}\n  disabled: true`, `- id: ${id}\n  disabled: false`)
+  expect(enabled).not.toBe(defaults)
+  writeFileSync(defaultsPath, enabled)
+  expect(() => readProfilePatches('test', profile)).toThrow(id)
+})
+
 it.each(['profile', 'home'].flatMap(layer => [true, false].map(desktop => ({ layer, desktop }))))(
   'preserves a $layer persona-only override through save, reload and restart (desktop=$desktop)', async ({ layer, desktop }) => {
     const { profile: original, defaultsPath } = fixture()

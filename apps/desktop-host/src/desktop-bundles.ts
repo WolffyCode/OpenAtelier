@@ -9,7 +9,7 @@ const required = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', desktop]
 export const disabledDesktopRows = Object.freeze([
   'session-log-deepseek', 'ui-settings-session-log', 'plugin-package-inventory-deepseek', 'remote-config',
   'deepseek-account', 'llm-deepseek-account', 'ui-settings-account', 'ui-account-notifications', 'deepseek-chat-import',
-  'ui-brand-official',
+  'desktop-product-telemetry', 'product-analytics', 'ui-brand-official',
 ])
 
 /**
