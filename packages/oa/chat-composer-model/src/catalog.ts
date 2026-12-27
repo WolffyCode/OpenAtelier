@@ -50,13 +50,15 @@ function prefer(items: readonly Item[] | undefined, wanted?: string, fallback?: 
 }
 
 /**
- * Select a model and keep the old effort only if the new model offers it.
+ * Resolve effort within the selected model, never from another model on the same connection.
  * @param route - CLI and connection with optional previous settings.
  * @param model - chosen model, absent on an empty connection.
+ * @param preferred - effort saved for this model, if any.
  * @returns a path with no obsolete effort or model.
  */
-export function withModel(route: Choice, model?: ModelChoice): Choice {
-  const strengthId = prefer(model?.strengths, route.strengthId, model?.defaultStrengthId)
+export function withModel(route: Choice, model?: ModelChoice, preferred?: string): Choice {
+  const current = route.modelId === model?.id ? route.strengthId : undefined
+  const strengthId = prefer(model?.strengths, current ?? preferred, model?.defaultStrengthId) ?? model?.strengths?.[0]?.id
   return {
     cliId: route.cliId, supplierId: route.supplierId,
     ...route.modeId === undefined ? {} : { modeId: route.modeId },
@@ -65,11 +67,12 @@ export function withModel(route: Choice, model?: ModelChoice): Choice {
   }
 }
 
-const storageKey = 'oa.composer.permissions'
-type Settings = { modeId?: string; switches: ConfigChange[] }
+const storageKey = 'oa.composer.preferences'
+type Settings = { modelId: string | null; modeId?: string; switches: ConfigChange[] }
 
 function settingsOf(value: unknown): Settings | undefined {
   if (!value || typeof value !== 'object' || !('switches' in value) || !Array.isArray(value.switches)) return undefined
+  if (!('modelId' in value) || value.modelId !== null && typeof value.modelId !== 'string') return undefined
   const modeId = 'modeId' in value ? value.modeId : undefined
   if (modeId !== undefined && typeof modeId !== 'string') return undefined
   const switches: ConfigChange[] = []
@@ -78,77 +81,84 @@ function settingsOf(value: unknown): Settings | undefined {
       || typeof item.value !== 'boolean' && typeof item.value !== 'string') return undefined
     switches.push({ configId: item.configId, value: item.value })
   }
-  return { ...modeId && { modeId }, switches }
+  return { modelId: value.modelId, ...modeId && { modeId }, switches }
 }
 
-/** Model choices stay local to this registry. Modes and switches survive a reload per connection. */
+/** Each path prefix remembers the last selection in its own list across reloads. */
 export class Recall {
-  private readonly choices = new Map<string, Choice>()
-  private readonly permissions = new Map<string, Settings>()
+  private readonly preferences = new Map<string, string | Settings>()
 
   constructor() {
     if (typeof localStorage === 'undefined') return
     for (const [key, value] of storedMap<unknown, unknown>(storageKey)) {
-      const settings = settingsOf(value)
-      if (typeof key === 'string' && settings) this.permissions.set(key, settings)
+      if (typeof key !== 'string') continue
+      const entry = typeof value === 'string' ? value : settingsOf(value)
+      if (entry !== undefined) this.preferences.set(key, entry)
     }
   }
 
-  rememberModel(host: string, choice: Choice) {
-    const key = JSON.stringify([host, choice.cliId, choice.supplierId])
-    this.choices.set(JSON.stringify([host, choice.cliId]), choice)
-    this.choices.set(key, choice)
+  private settings(host: string, cli: string, supplier: string) {
+    const value = this.preferences.get(JSON.stringify([host, cli, supplier]))
+    return typeof value === 'object' ? value : undefined
   }
 
-  remember(host: string, choice: Choice, change?: ConfigChange) {
-    this.rememberModel(host, choice)
-    const key = JSON.stringify([host, choice.cliId, choice.supplierId])
-    const previous = this.permissions.get(key)
+  private selected(...path: string[]) {
+    const value = this.preferences.get(JSON.stringify(path))
+    return typeof value === 'string' ? value : undefined
+  }
+
+  lastCli(host: string): string | undefined {
+    return this.selected(host)
+  }
+
+  selectModel(host: string, route: Choice, model?: ModelChoice): Choice {
+    const preferred = model && this.selected(host, route.cliId, route.supplierId, model.id)
+    return withModel(route, model, preferred)
+  }
+
+  /** Model picks and individual switch changes must not promote a conversation's permission to a default. */
+  remember(host: string, choice: Choice, change?: ConfigChange | 'model') {
+    const { cliId, supplierId, modelId, strengthId } = choice
+    const previous = this.settings(host, cliId, supplierId)
     const saved = previous?.switches ?? []
-    const updates = change ? [change] : choice.config ?? []
+    let updates = choice.config ?? []
+    if (change === 'model') updates = []
+    else if (change) updates = [change]
     const switches = [...saved.filter(item => !updates.some(update => update.configId === item.configId)), ...updates]
     const modeId = change ? previous?.modeId : choice.modeId
-    const settings = { ...modeId && { modeId }, switches }
-    this.permissions.set(key, settings)
-    if (typeof localStorage !== 'undefined') storeMap(storageKey, this.permissions)
+    this.preferences.set(JSON.stringify([host]), cliId)
+    this.preferences.set(JSON.stringify([host, cliId]), supplierId)
+    this.preferences.set(JSON.stringify([host, cliId, supplierId]), {
+      modelId: modelId ?? previous?.modelId ?? null, ...modeId && { modeId }, switches,
+    })
+    if (modelId && strengthId) this.preferences.set(JSON.stringify([host, cliId, supplierId, modelId]), strengthId)
+    if (typeof localStorage !== 'undefined') storeMap(storageKey, this.preferences)
   }
 
   savedSwitches(host: string, choice: Choice): readonly ConfigChange[] {
-    return this.permissions.get(JSON.stringify([host, choice.cliId, choice.supplierId]))?.switches ?? []
+    return this.settings(host, choice.cliId, choice.supplierId)?.switches ?? []
   }
 
   switches(host: string, cli: string, supplier: string, offered: readonly ConfigOption[]): ConfigChange[] {
-    const saved = this.permissions.get(JSON.stringify([host, cli, supplier]))?.switches ?? []
+    const saved = this.settings(host, cli, supplier)?.switches ?? []
     return saved.filter(({ configId, value }) => offered.some(option => option.id === configId
       && (option.type === 'boolean' ? typeof value === 'boolean' : option.options.some(entry => entry.value === value))))
   }
 
   restore(host: string, cli: Cli, supplierId?: string): Choice | null {
-    const standard = supplierId === undefined ? cli.suppliers.find(entry => entry.id === cli.defaultSupplierId) : undefined
-    // Taken whether or not it works, which the conversation tells: another one would run on another account unnoticed.
-    if (standard) return this.starting(host, cli, standard)
-    const remembered = this.choices.get(JSON.stringify([host, cli.id]))
-    const wanted = supplierId ?? remembered?.supplierId
-    const supplier = cli.suppliers.find(entry => entry.id === wanted) ?? cli.suppliers[0]
+    const wanted = supplierId ?? this.selected(host, cli.id)
+    const supplier = cli.suppliers.find(entry => entry.id === wanted)
+      ?? cli.suppliers.find(entry => entry.id === cli.defaultSupplierId)
+      ?? cli.suppliers[0]
     if (!supplier) return null
-    return this.starting(host, cli, supplier, this.choices.get(JSON.stringify([host, cli.id, supplier.id])))
-  }
-
-  /**
-   * Start on a connection with its own defaults, or as it was used last.
-   * @param host - host of the connection.
-   * @param cli - its CLI.
-   * @param supplier - the connection.
-   * @param last - model and effort used there last, left out for the defaults.
-   */
-  private starting(host: string, cli: Cli, supplier: SupplierEntry, last?: Choice): Choice {
-    const modeId = targetMode(cli, this.permissions.get(JSON.stringify([host, cli.id, supplier.id]))?.modeId)
-    const model = supplier.models.find(entry => entry.id === last?.modelId)
-      ?? supplier.models.find(entry => entry.id === supplier.defaultModelId) ?? supplier.models[0]
-    return withModel({
+    const saved = this.settings(host, cli.id, supplier.id)
+    const modeId = targetMode(cli, saved?.modeId)
+    const model = supplier.models.find(entry => entry.id === saved?.modelId)
+      ?? supplier.models.find(entry => entry.id === supplier.defaultModelId)
+      ?? supplier.models[0]
+    return this.selectModel(host, {
       cliId: cli.id, supplierId: supplier.id,
       ...modeId === undefined ? {} : { modeId },
-      ...last?.strengthId === undefined ? {} : { strengthId: last.strengthId },
     }, model)
   }
 }

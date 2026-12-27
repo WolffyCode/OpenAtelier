@@ -8,6 +8,10 @@ import type { Choice } from '../src/index.ts'
 
 const low = { id: 'low', label: 'Low' }
 const high = { id: 'high', label: 'High' }
+const astra = {
+  id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra',
+  strengths: [low, { id: 'medium', label: 'Medium' }], defaultStrengthId: 'medium',
+}
 const models = [
   { id: 'a', label: 'First', strengths: [low, high], defaultStrengthId: 'high' },
   { id: 'b', label: 'Second', strengths: [low], defaultStrengthId: 'low' },
@@ -55,6 +59,17 @@ function setup() {
   return { view, openSettings, session, source, facts, configure, setDraft, recall, update: () => { publish() } }
 }
 
+it('starts GPT-6.3 Astra at medium even when the previous model used low', () => {
+  const { view, facts, configure, update } = setup()
+  facts.phase = 'draft'
+  facts.current = { ...initial, strengthId: 'low' }
+  facts.clis = [{ ...local, suppliers: [{ ...local.suppliers[0]!, models: [...models, astra] }] }]
+  update()
+  view.open('model')
+  view.pick('model', astra.id)
+  expect(configure).toHaveBeenCalledExactlyOnceWith({ ...initial, modelId: astra.id, strengthId: 'medium' })
+})
+
 it('browses without changing the toolbar and uses the provider default before the first pick', async () => {
   const { view, configure, session } = setup()
   const sibling = new Surface(session, 'second', vi.fn())
@@ -69,7 +84,7 @@ it('browses without changing the toolbar and uses the provider default before th
   expect(view.getSnapshot().picker?.column).toBe('strength')
   expect(sibling.getSnapshot().picker).toBeNull()
   expect(sibling.getSnapshot().chosen?.supplier).toMatchObject({ kind: 'custom' })
-  expect(configure).toHaveBeenCalledWith({ ...initial, supplierId: 'two', strengthId: 'low', modeId: 'full' })
+  expect(configure).toHaveBeenCalledWith({ ...initial, supplierId: 'two', strengthId: 'high', modeId: 'full' })
   await Promise.resolve()
   view.pick('model', '0')
   expect(view.getSnapshot().picker).toBeNull()
@@ -318,16 +333,38 @@ it('recalls the latest valid provider per host and drops removed choices', () =>
   expect(recall.restore('host', { ...local, suppliers: local.suppliers.slice(0, 1) })).toEqual({ ...initial, modeId: local.modes[0]!.id })
 })
 
-it('starts every new conversation on the connection set as the default, with its defaults', () => {
+it('restores effort per model and connection without saving failed changes', async () => {
+  const { view, configure, recall, facts, update } = setup()
+  facts.clis = [{ ...local, suppliers: [{ ...local.suppliers[0]!, models: [...models, astra] }] }]
+  update()
+  view.open('strength')
+  view.pick('strength', 'low')
+  await Promise.resolve()
+  view.open('model')
+  view.pick('model', astra.id)
+  await Promise.resolve()
+  expect(view.getSnapshot().current?.strengthId).toBe('medium')
+  view.pick('model', 'a')
+  expect(view.getSnapshot().current).toEqual({ ...initial, strengthId: 'low' })
+  await Promise.resolve()
+  configure.mockRejectedValueOnce(new Error('refused'))
+  view.pick('strength', 'high')
+  await Promise.resolve()
+  expect(view.getSnapshot().error?.message).toBe('refused')
+  expect(new Recall().restore('host', local)?.strengthId).toBe('low')
+  const other = { ...local, suppliers: [{ ...local.suppliers[1]!, defaultModelId: 'a' }] }
+  expect(recall.restore('host', other)?.strengthId).toBe('high')
+})
+
+it('uses the configured default only when the remembered connection is unavailable', () => {
   const { recall } = setup()
-  const [one, two] = local.suppliers
-  const models = two!.models.map(model => ({ ...model, defaultStrengthId: 'low' }))
-  const set = { ...local, defaultSupplierId: 'two', suppliers: [one!, { ...two!, models }] }
-  recall.remember('host', { ...initial, supplierId: 'two', modelId: models.at(-1)!.id, strengthId: 'gone' })
-  recall.remember('host', { ...initial, supplierId: 'one' })
-  expect(recall.restore('host', set)).toMatchObject({ supplierId: 'two', modelId: two!.defaultModelId ?? models[0]!.id, strengthId: 'low' })
-  // One the user names is taken as it was used last.
-  expect(recall.restore('host', set, 'one')).toMatchObject({ supplierId: 'one' })
+  const cli = { ...local, defaultSupplierId: 'two' }
+  expect(recall.restore('host', cli)).toMatchObject({ supplierId: 'two', modelId: 'b' })
+  recall.remember('host', initial, 'model')
+  expect(new Recall().restore('host', cli)).toMatchObject(initial)
+  expect(recall.restore('host', cli, 'two')).toMatchObject({ supplierId: 'two', modelId: 'b' })
+  recall.remember('host', { ...initial, supplierId: 'gone' }, 'model')
+  expect(recall.restore('host', cli)?.supplierId).toBe('two')
 })
 
 it('offers a refresh only while a CLI cannot be used', () => {
@@ -409,14 +446,14 @@ it('recalls a draft mode after restart, isolates providers and falls back when a
   expect(new Recall().restore('host', { ...cli, defaultModeId: 'full' })?.modeId).toBe('ask')
 })
 
-it('starts on the configured connection even after another was selected and only restores offered switches', () => {
+it('keeps modes and offered switches scoped to the selected connection', () => {
   const recall = new Recall()
   const cli = { ...local, modes: [cautious, full], defaultModeId: 'ask', defaultSupplierId: 'one' }
   const option = { id: 'plan / fast', type: 'boolean', name: 'Plan', description: '', currentValue: false } as const
   recall.remember('host', { ...initial, modeId: 'full' })
   recall.remember('host', { ...initial, modeId: 'full', modelId: 'b' }, { configId: option.id, value: true })
   recall.remember('host', { ...initial, supplierId: 'two', modeId: 'ask' })
-  expect(recall.restore('host', cli)).toMatchObject({ supplierId: 'one', modeId: 'full', modelId: 'a' })
+  expect(recall.restore('host', cli)).toMatchObject({ supplierId: 'two', modeId: 'ask', modelId: 'a' })
   expect(new Recall().switches('host', 'local', 'one', [option])).toEqual([{ configId: option.id, value: true }])
   expect(recall.switches('host', 'local', 'two', [option])).toEqual([])
   expect(recall.switches('host', 'local', 'one', [])).toEqual([])
@@ -454,19 +491,28 @@ it('remembers a successful planning switch but not a failed change or a definiti
   await session.setSwitch(planning.id, false)
   await session.setSwitch('oa:persona', 'private')
   expect(new Recall().switches('host', 'local', 'one', [planning])).toEqual([{ configId: planning.id, value: true }])
-  expect(localStorage.getItem('oa.composer.permissions')).not.toContain('private')
+  expect(localStorage.getItem('oa.composer.preferences')).not.toContain('private')
+})
+
+it('ignores obsolete local permission and planning records', () => {
+  const key = JSON.stringify(['host', local.id, 'one'])
+  const saved = { modeId: 'full', switches: [{ configId: 'plan_mode', value: true }] }
+  localStorage.setItem('oa.composer.permissions', JSON.stringify([[key, saved]]))
+  const recall = new Recall()
+  expect(recall.restore('host', { ...local, modes: [cautious, full] })?.modeId).toBe('ask')
+  expect(recall.savedSwitches('host', initial)).toEqual([])
 })
 
 it('ignores malformed stored options but accepts spaces and slashes in identifiers', () => {
   const cli = { ...local, id: 'my / CLI', modes: [cautious, full], defaultModeId: 'ask' }
   const key = JSON.stringify(['host', cli.id, 'one'])
-  localStorage.setItem('oa.composer.permissions', JSON.stringify([[key, { modeId: 'full', switches: [{ configId: 'bad', value: 4 }] }]]))
+  localStorage.setItem('oa.composer.preferences', JSON.stringify([[key, { modelId: 'b', modeId: 'full', switches: [{ configId: 'bad', value: 4 }] }]]))
   expect(new Recall().restore('host', cli)?.modeId).toBe('ask')
   new Recall().remember('host', { ...initial, cliId: cli.id, modeId: 'full' })
   expect(new Recall().restore('host', cli)?.modeId).toBe('full')
 })
 
-it.each(['ask', 'full'] as const)('restores the official %s mode after a round trip without changing any preferences', async (modeId) => {
+it.each(['ask', 'full'] as const)('restores the official %s mode after a round trip without changing either permission', async (modeId) => {
   const { recall, facts, session, configure } = setup()
   const cli = { ...local, modes: [cautious, full], defaultModeId: 'ask' }
   const target = { ...initial, supplierId: 'two', modeId: modeId === 'ask' ? 'full' : 'ask' }
@@ -474,7 +520,6 @@ it.each(['ask', 'full'] as const)('restores the official %s mode after a round t
   facts.current = { ...initial, modeId }
   recall.remember('host', facts.current)
   recall.remember('host', target)
-  const before = localStorage.getItem('oa.composer.permissions')
   session.commit({ ...target, modeId })
   await Promise.resolve()
   expect(configure).toHaveBeenLastCalledWith(target)
@@ -485,7 +530,9 @@ it.each(['ask', 'full'] as const)('restores the official %s mode after a round t
   session.commit({ ...initial, modelId: 'b', strengthId: 'low', modeId: target.modeId })
   await Promise.resolve()
   expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: 'b', modeId }))
-  expect(localStorage.getItem('oa.composer.permissions')).toBe(before)
+  const restored = new Recall()
+  expect(restored.restore('host', cli)).toMatchObject({ modeId, modelId: 'b' })
+  expect(restored.restore('host', cli, 'two')?.modeId).toBe(target.modeId)
 })
 
 it('never grants a fresh connection the full access of the conversation it takes over', async () => {
@@ -497,5 +544,5 @@ it('never grants a fresh connection the full access of the conversation it takes
   await Promise.resolve()
   expect(configure).toHaveBeenCalledWith(expect.objectContaining({ supplierId: 'two', modeId: 'ask' }))
   expect(new Recall().restore('host', cli, 'two')?.modeId).toBe('ask')
-  expect(localStorage.getItem('oa.composer.permissions')).toBeNull()
+  expect(new Recall().restore('host', { ...cli, defaultModeId: 'full' })?.modeId).toBe('full')
 })

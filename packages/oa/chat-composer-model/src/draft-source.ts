@@ -57,12 +57,13 @@ export function draftSource(ctx: Context, binding: SessionBinding, recall: Recal
     if (choice !== undefined) ctx.agentSessions.choose(sessionId, agentChoiceOf(choice))
   }
 
-  /**
-   * The first agent, in the user's order, with a connection nothing certain speaks against. One of which that is still being
-   * found out is waited for: the conversation would start on another account unnoticed.
-   */
+  /** Wait for the preferred CLI before falling back to directory order on another account. */
   function firstChoice(): Choice | undefined {
-    for (const agent of agents.getSnapshot()) {
+    const listed = agents.getSnapshot()
+    const last = recall.lastCli(ctx.hosts.local)
+    const preferred = listed.find(agent => agent.id === last)
+    const ordered = preferred ? [preferred, ...listed.filter(agent => agent !== preferred)] : listed
+    for (const agent of ordered) {
       if (agent.unlisted) continue
       if (agent.availability === 'loading') return undefined
       if (agent.availability !== 'ready' || !agent.capabilities.includes('create')) continue

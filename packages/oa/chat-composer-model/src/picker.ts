@@ -1,5 +1,5 @@
 /** Per-surface browsing, separate from the Session's choice. */
-import { resolvePath, targetMode, usable, withModel, type Cli, type Recall } from './catalog.ts'
+import { resolvePath, targetMode, usable, type Cli, type Recall } from './catalog.ts'
 import type { Choice, Column, HandoverNote, Item, Key, Mode, Picker, Row } from './types.ts'
 
 const COLUMNS: readonly Column[] = ['cli', 'supplier', 'model', 'strength']
@@ -160,7 +160,10 @@ function pathThrough(cursor: Cursor, column: Column, id: string, facts: Browse) 
     const restored = id === path.supplierId ? path : facts.recall.restore(facts.host, cli, id)
     return restored && permittedRoute(restored, facts)
   }
-  if (column === 'model') return withModel(path, supplier?.models.find(item => item.id === id))
+  if (column === 'model') {
+    const model = supplier?.models.find(item => item.id === id)
+    return facts.recall.selectModel(facts.host, path, model)
+  }
   return { ...path, strengthId: id }
 }
 

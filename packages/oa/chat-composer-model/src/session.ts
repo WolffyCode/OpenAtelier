@@ -2,7 +2,7 @@
 import { errorMessage } from '@deepseek-ai/dsh-error'
 import type { EnterKeys } from '@openatelier/chat-agent-sessions/client/service'
 import { hintOf } from './behavior.ts'
-import { chosenOf, type Cli, type Recall, resolvePath, usable, withModel } from './catalog.ts'
+import { chosenOf, type Cli, type Recall, resolvePath, usable } from './catalog.ts'
 import { UNSETTLED, type Finding, type Hold } from './hold.ts'
 import { handoverNote, isHandover, permittedRoute, roster, type Browse } from './picker.ts'
 import { contextOf, locationOf, STARTERS, type Meter, type Places } from './projections.ts'
@@ -100,7 +100,7 @@ export class ComposerSession {
     if (move?.phase !== 'chosen' || move.to.modeId !== undefined) return
     const { browse } = this.read()
     const { model } = resolvePath(browse.clis, move.to)
-    const route = permittedRoute(withModel(move.to, model), browse)
+    const route = permittedRoute(this.recall.selectModel(browse.host, move.to, model), browse)
     this.source.plan?.(route?.modeId === undefined ? undefined : route)
   }
 
@@ -179,7 +179,7 @@ export class ComposerSession {
       if (this.disposed) return
       const { modeId, ...route } = choice
       const host = this.source.read().places.hostId
-      if (preference === 'keep') this.recall.rememberModel(host, choice)
+      if (preference === 'keep') this.recall.remember(host, choice, 'model')
       else this.recall.remember(host, preference === 'clear' || !modeId ? route : choice)
     } catch (error) {
       this.error = { kind, message: errorMessage(error) }
