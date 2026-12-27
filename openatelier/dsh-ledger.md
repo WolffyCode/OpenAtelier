@@ -2254,6 +2254,10 @@
 |---|---|---|
 | 1228-backend-D3 | `tsconfig.base.json` | 加后端类型包的子路径 `@openatelier/backend-contract/types`，远程方法的签名从这里引类型 |
 | 1228-backend-D3 | `apps/desktop-host/package.json` | 装上后端服务的三个包：后台、界面、类型 |
+| 1228-schedules | `tsconfig.base.json` | 登记定时清单数据包的源码路径 |
+| 1228-schedules | `tsconfig.client.json` | 前端编译包含定时清单数据包 |
+| 1228-schedules | `scripts/product-package-policy.ts` | 定时清单数据只供桌面界面使用 |
+| 1228-schedules | `scripts/verify-package-readme-model-experience.ts` | 定时清单包不生成模型输入 |
 | 1228-backend-D2 | `tsconfig.base.json` | 加测试用假后端 `@openatelier/backend-client/testing` 的源码路径 |
 | 1228-backend-D1 | `pnpm-workspace.yaml` | 放行同一次 Paseo 发布里的命令行包 `@getpaseo/cli@0.22.4`，`oa` 开发时核对帮助文字用 |
 | 1228-backend-D1 | `scripts/product-package-policy.ts` | 登记后端服务的四个新包：类型包，和桌面宿主才装的三个 |
@@ -4170,6 +4174,7 @@
 | 1228-oa-bin | `pnpm-lock.yaml` | 后端服务依赖命令行程序，桌面打包清单据此收录 @openatelier/oa-cli |
 | 1228-references-lock | `pnpm-lock.yaml` | 会话控制器声明文件候选类型依赖 |
 | 1228-backend-D3 | `pnpm-lock.yaml` | 桌面宿主装上后端服务，用到它的包各加依赖 |
+| 1228-schedules | `pnpm-lock.yaml` | 定时清单依赖前端状态库和后端服务类型，测试使用假后端 |
 | 1228-backend-D1 | `pnpm-lock.yaml` | 后端服务四个新包，和要用它们的九个包的依赖，锁文件跟着重记 |
 | 1228-backend-D1 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 加 `@openatelier/backend-client` |
 | 1228-cleanup-D1 | `pnpm-lock.yaml` | 桌面宿主和防休眠插件移除底座任务依赖 |

@@ -21060,6 +21060,19 @@ importers:
         specifier: workspace:*
         version: link:../paseo-runtime
 
+  packages/oa/schedules:
+    dependencies:
+      '@deepseek-ai/dsh-client-store':
+        specifier: workspace:*
+        version: link:../../client/store
+      '@openatelier/backend-contract':
+        specifier: workspace:~
+        version: link:../backend-contract
+    devDependencies:
+      '@openatelier/backend-client':
+        specifier: workspace:~
+        version: link:../backend-client
+
   packages/oa/search:
     devDependencies:
       '@deepseek-ai/cordis':

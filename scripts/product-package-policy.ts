@@ -65,6 +65,7 @@ export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolic
   'packages/oa/backend-contract': { category: 'declarations', reason: 'Types of the OpenAtelier backend service and the constant that masks its keys; the interface, backend plugins and the oa command import them.' },
   'packages/oa/backend': { category: 'optional', reason: 'OpenAtelier backend service for the private Desktop Host, outside default CLI and Web profiles.' },
   'packages/oa/backend-client': { category: 'optional', reason: 'Browser half of the OpenAtelier backend service, outside default CLI and Web profiles.' },
+  'packages/oa/schedules': { category: 'optional', reason: 'Schedule data for the OpenAtelier interface, outside default CLI and Web profiles.' },
   'packages/oa/oa-cli': { category: 'optional', reason: 'The oa command shipped with the private OpenAtelier application.' },
   'packages/oa/agent-contracts': { category: 'declarations', reason: 'OpenAtelier agent protocol (ACP) identifiers that the canvas, conversation and bridge plugins import type-only; the Paseo backend line implements the providers.' },
 }
