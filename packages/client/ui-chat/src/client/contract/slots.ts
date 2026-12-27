@@ -376,7 +376,9 @@ export interface ChatViewInjected {
    * The pointer came onto a file link in a message or left it, so whoever routes this Session's opens can show where
    * it would go; absent, pointing shows nothing.
    */
-  pointFile?: ((path: string | undefined) => void) | undefined
+  readonly hasFile?: ((path: string, signal: AbortSignal) => Promise<boolean>) | undefined
+  /** Report the file under the pointer. */
+  readonly pointFile?: ((path: string | undefined) => void) | undefined
   /** Prepare one older page without publishing it. */
   loadOlder: () => void
   /** Consume the prepared page synchronously; false when none is ready. */

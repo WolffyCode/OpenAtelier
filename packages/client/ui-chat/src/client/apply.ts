@@ -15,7 +15,10 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-browser/client'
 import type {} from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 // The `file` entry of `SidebarRightResourceParamsMap`, which types `{ params: { line } }` below.
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
-import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
+import type {} from '@deepseek-ai/dsh-api-workspace-files/remote'
+import { directoryPlace } from '@deepseek-ai/dsh-session/directory-place'
+import { fileChecks } from './file-checks.ts'
+import { fileAddressFor, relativePathUnder, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 // Type-only service and declaration merges used by the apply world.
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -86,7 +89,7 @@ export const CHAT_NODE_INJECT: ChatNodeInjected = {
 /** Services required by the Chat target and its presentation registrations. */
 export const inject = [
   'slots', 'sessions', 'uiWorkspace', 'uiSession', 'uiConversation', 'locale',
-  'configForms', 'connection', 'remote', 'remote.session', 'sidebarRight', 'fileDrag',
+  'configForms', 'connection', 'remote', 'remote.session', 'remote.workspaceFiles', 'sidebarRight', 'fileDrag',
 ]
 
 /**
@@ -100,6 +103,25 @@ export function apply(ctx: Context): void {
   // issued for: one arriving after a dismissal or a later acquisition leaves
   // that newer hold alone.
   const quotaNoticeHolds = new Set<symbol>()
+  const lookups = new WeakMap<SessionBinding, ReturnType<typeof fileChecks>>()
+  const checksFor = (binding: SessionBinding) => {
+    const known = lookups.get(binding)
+    if (known) return known
+    const owner = new AbortController()
+    const lookup = fileChecks(() => sessionDirectory(ctx.sessions, binding.session.sessionId), async (root, path, signal) => {
+      if (path.split(/[/\\]/u).includes('..')) return false
+      const target = resolveWorkspacePath(root, path)
+      if (relativePathUnder(root, target) === undefined) return false
+      const result = await ctx.remote.workspaceFiles.stat(directoryPlace(root), target, signal)
+      return result.ok && relativePathUnder(root, result.value.absolutePath) !== undefined
+    }, owner.signal)
+    lookups.set(binding, lookup)
+    binding.ctx.effect(() => () => {
+      owner.abort()
+      lookups.delete(binding)
+    }, 'chat: file links')
+    return lookup
+  }
   const chatSources = new WeakMap<SessionBinding, ObservableSnapshot<ChatSnapshot>>()
   const quotaSubscriptions = new Set<() => Promise<void>>()
   ctx.effect(() => async () => {
@@ -340,6 +362,7 @@ export function apply(ctx: Context): void {
             await Promise.resolve()
           },
           // Pointing at a file link names the same address its click would open.
+          hasFile: checksFor(binding),
           pointFile: (path) => {
             const url = path === undefined ? undefined : fileAddressFor(sessionId, sessionDirectory(ctx.sessions, sessionId), path)
             ctx.sidebarRight.pointResource(url, { origin: sessionId })

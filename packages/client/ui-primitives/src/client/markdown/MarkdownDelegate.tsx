@@ -66,6 +66,8 @@ export interface MarkdownDelegate {
    * The pointer came onto a local link or left it, so the owner can show where that link would open.
    * @param path - The link's path, or `undefined` once the pointer has left it.
    */
+  readonly hasFile?: ((path: string, signal: AbortSignal) => Promise<boolean>) | undefined
+  /** Report the file under the pointer. */
   readonly pointFile?: ((path: string | undefined) => void) | undefined
   /**
    * Render one fence whose language is final: it has a language and content.
@@ -93,14 +95,14 @@ export interface MarkdownDelegateProviderProps extends MarkdownDelegate {
 export function MarkdownDelegateProvider({
   children,
   openExternalLink,
-  openFile,
+  openFile, hasFile,
   pointFile,
   fileImages,
   getTriggerProps,
   renderCode,
 }: MarkdownDelegateProviderProps): ReactNode {
-  const delegate = useMemo(() => ({ openExternalLink, openFile, pointFile, fileImages, getTriggerProps, renderCode }),
-    [openExternalLink, openFile, pointFile, fileImages, getTriggerProps, renderCode])
+  const delegate = useMemo(() => ({ openExternalLink, openFile, hasFile, pointFile, fileImages, getTriggerProps, renderCode }),
+    [openExternalLink, openFile, hasFile, pointFile, fileImages, getTriggerProps, renderCode])
   return (
     <MarkdownDelegateContext.Provider value={delegate}>
       {children}

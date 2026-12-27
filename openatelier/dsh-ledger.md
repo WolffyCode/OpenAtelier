@@ -8,6 +8,32 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1227-D141 | `packages/client/ui-chat/tests/chat-apply.client.spec.tsx` | 插件无法给聊天组件的独立测试注入工作区文件服务，补齐测试替身。 |
+| 1227-D141 | `packages/client/ui-chat/tests/apply-inject.client.spec.tsx` | 插件无法给聊天组件的独立测试注入工作区文件服务，补齐测试替身。 |
+| 1227-D141 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 正文解析和会话目录分别由 Markdown 与聊天视图持有，插件无法在行内核实路径并复用打开动作。 |
+| 1227-D141 | `packages/client/ui-primitives/src/client/markdown/literal-links.ts` | 正文解析和会话目录分别由 Markdown 与聊天视图持有，插件无法在行内核实路径并复用打开动作。 |
+| 1227-D141 | `packages/client/ui-primitives/src/client/markdown/MarkdownDelegate.tsx` | 正文解析和会话目录分别由 Markdown 与聊天视图持有，插件无法在行内核实路径并复用打开动作。 |
+| 1227-D141 | `packages/client/ui-primitives/src/client/icons/index.tsx` | 原图浮层、图标和本地化标签由共享组件内部创建，插件无法接管缩放和复原。 |
+| 1227-D141 | `packages/client/ui-primitives/src/client/icons/artwork.ts` | 原图浮层、图标和本地化标签由共享组件内部创建，插件无法接管缩放和复原。 |
+| 1227-D141 | `packages/client/ui-primitives/src/client/ImageLightbox.tsx` | 原图浮层、图标和本地化标签由共享组件内部创建，插件无法接管缩放和复原。 |
+| 1227-D141 | `packages/client/ui-primitives/src/client/ImageLightbox.module.css` | 原图浮层、图标和本地化标签由共享组件内部创建，插件无法接管缩放和复原。 |
+| 1227-D141 | `packages/client/ui-primitives/README.zh.md` | 同步组件说明及双语校验，插件文档不能替代底座的公开说明。 |
+| 1227-D141 | `packages/client/ui-primitives/README.md` | 同步组件说明及双语校验，插件文档不能替代底座的公开说明。 |
+| 1227-D141 | `packages/client/ui-primitives/README.i18n.yaml` | 同步组件说明及双语校验，插件文档不能替代底座的公开说明。 |
+| 1227-D141 | `packages/client/ui-conversation/src/client/locales.ts` | 原图浮层、图标和本地化标签由共享组件内部创建，插件无法接管缩放和复原。 |
+| 1227-D141 | `packages/client/ui-chat/tests/file-checks.client.spec.ts` | 查询随会话绑定共享和释放，外部插件拿不到正文渲染器的查询生命周期。 |
+| 1227-D141 | `packages/client/ui-chat/src/client/locale.ts` | 正文解析和会话目录分别由 Markdown 与聊天视图持有，插件无法在行内核实路径并复用打开动作。 |
+| 1227-D141 | `packages/client/ui-chat/src/client/file-checks.ts` | 查询随会话绑定共享和释放，外部插件拿不到正文渲染器的查询生命周期。 |
+| 1227-D141 | `packages/client/ui-chat/src/client/contract/slots.ts` | 正文解析和会话目录分别由 Markdown 与聊天视图持有，插件无法在行内核实路径并复用打开动作。 |
+| 1227-D141 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 正文解析和会话目录分别由 Markdown 与聊天视图持有，插件无法在行内核实路径并复用打开动作。 |
+| 1227-D141 | `packages/client/ui-chat/src/client/apply.ts` | 正文解析和会话目录分别由 Markdown 与聊天视图持有，插件无法在行内核实路径并复用打开动作。 |
+| 1227-D141 | `packages/client/ui-chat/README.zh.md` | 同步组件说明及双语校验，插件文档不能替代底座的公开说明。 |
+| 1227-D141 | `packages/client/ui-chat/README.md` | 同步组件说明及双语校验，插件文档不能替代底座的公开说明。 |
+| 1227-D141 | `packages/client/ui-chat/README.i18n.yaml` | 同步组件说明及双语校验，插件文档不能替代底座的公开说明。 |
+| 1227-D141 | `packages/client/ui-attachment/src/client/labels.ts` | 原图浮层、图标和本地化标签由共享组件内部创建，插件无法接管缩放和复原。 |
+| 1227-D141 | `packages/client/ui-attachment/README.zh.md` | 同步组件说明及双语校验，插件文档不能替代底座的公开说明。 |
+| 1227-D141 | `packages/client/ui-attachment/README.md` | 同步组件说明及双语校验，插件文档不能替代底座的公开说明。 |
+| 1227-D141 | `packages/client/ui-attachment/README.i18n.yaml` | 同步组件说明及双语校验，插件文档不能替代底座的公开说明。 |
 | 1227-fork-home | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 嵌入空白页的滚动容器和问候语都在插件输入区外，由页面先收留白、矮时隐藏问候语，溢出从输入区开始显示 |
 | 1227-D122 | `packages/api/session-controller/src/client/sessions/sources.ts` | 会话来源原来只能回答命令和归档，增加可选文件上传，空白草稿沿用命令归属。 |
 | 1227-D122 | `packages/client/ui-conversation/tests/service-orchestration.client.spec.ts` | 测试替身明确返回无文件上传能力。 |

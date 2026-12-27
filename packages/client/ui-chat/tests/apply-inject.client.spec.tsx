@@ -104,7 +104,7 @@ async function bench(initialSettings?: ChatSettings, withBrowserRegistry = true,
       type: 'compaction/summary', seq: throughSeq ?? 42, time: 0, data: { summary: [{ type: 'text', text: '# Summary' }] },
     } }] },
   }))
-  runtime.remote.provideNamespaces({ desktopFiles: { open }, session: { events } })
+  runtime.remote.provideNamespaces({ workspaceFiles: {}, desktopFiles: { open }, session: { events } })
   const openSession = vi.fn<(id: SessionId) => void>()
   runtime.ctx.provide('uiWorkspace', {
     openWorkspace: vi.fn(async (_workspaceId: WorkspaceId, beforeOpen: (id: SessionId) => void) => {

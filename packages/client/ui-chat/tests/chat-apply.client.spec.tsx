@@ -80,7 +80,7 @@ async function bench() {
     openSession,
   } as never)
   runtime.remote.provideNamespaces({
-    session: {},
+    session: {}, workspaceFiles: {},
   })
   const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)

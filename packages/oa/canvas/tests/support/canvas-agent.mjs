@@ -25,6 +25,11 @@ const output = (text, exitCode) => ({ text, truncated: false, links: [], ...exit
 
 /** Each scenario returns what the conversation answers with at its end; nothing for a turn that was stopped. */
 const scenarios = {
+  paths: talk => {
+    mkdirSync(join(talk.cwd, 'src'), { recursive: true })
+    writeFileSync(join(talk.cwd, 'src/auth.ts'), '\n'.repeat(11) + 'export const signedIn = true\n')
+    return '登录逻辑在 src/auth.ts，检查入口见 src/auth.ts:12。\n\n没有找到 src/missing.ts。当前版本 1.2.3。'
+  },
   link: talk => {
     writeFileSync(join(talk.cwd, 'canvas-note.txt'), 'canvas\n')
     return '[Read the note](./canvas-note.txt)'

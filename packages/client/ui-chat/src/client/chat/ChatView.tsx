@@ -64,7 +64,7 @@ const MOTION_TAIL_MS = 800
  */
 export function ChatView({
   useSession, useChat, useConversation, useSessions, renderSlot, renderSlotChain,
-  sessionId, openFile, pointFile, openExternalLink, resolveFilePath, useContextMenu,
+  sessionId, openFile, hasFile, pointFile, openExternalLink, resolveFilePath, useContextMenu,
   loadOlder, consumeOlder, loadThrough, loadImage, inspectCall, inspectRequest, chatScroll, forkAt,
   usePresentation, useProjection, useInteractionIds, useQuoteDrawing, dispatchInteraction, t, fileDrag,
 }: ChatViewSlotProps) {
@@ -113,6 +113,7 @@ export function ChatView({
     resourceAddress: (path: string) => sessionFileAddress(sessionId, resolveWorkspacePath(directory, path)),
     labels: {
       open: t('image.open'), loading: t('image.loading'), failed: t('image.failed'),
+      zoom: { in: t('image.zoomIn'), out: t('image.zoomOut'), reset: t('image.resetZoom') },
       dialog: t('image.dialog'), close: t('image.close'),
     },
   }), [directory, t, fileDrag, sessionId])
@@ -298,6 +299,7 @@ export function ChatView({
             <MarkdownDelegateProvider
               getTriggerProps={getMarkdownTriggerProps}
               openFile={requestOpenFile}
+              hasFile={hasFile}
               pointFile={pointFile}
               openExternalLink={openExternalLink}
               fileImages={fileImages}

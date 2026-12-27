@@ -652,10 +652,25 @@ function breakable(text: string): ReactNode {
 }
 
 /** Keep the spelling of a text while what it names can be opened; a complete inline code token may name a file alone. */
+function ProseFile({ link, text }: { link: Extract<LiteralLink, { kind: 'file' }>; text: string }) {
+  const { hasFile } = useMarkdownDelegate()
+  const [found, setFound] = useState<string>()
+  useEffect(() => {
+    if (!hasFile) return
+    const controller = new AbortController()
+    void hasFile(link.path, controller.signal).then((exists) => {
+      if (!controller.signal.aborted) setFound(exists ? link.path : undefined)
+    }, () => { if (!controller.signal.aborted) setFound(undefined) })
+    return () => { controller.abort() }
+  }, [hasFile, link.path])
+  if (hasFile ? found !== link.path : link.line === undefined) return text
+  return renderLiteralLink(link, [text], link.start, true)
+}
+
 function linkedText(text: string, inline = false): ReactNode {
   if (inline && isFileName(text)) return renderLiteralLink({ start: 0, end: text.length, kind: 'file', path: text }, [breakable(text)], 'file', true)
   // In a command written as inline code an address is an argument, so there only a whole token is one to open.
-  const links = literalLinks(text).filter(({ kind, start, end }) => !inline || kind === 'file' || end - start === text.length)
+  const links = literalLinks(text, !inline).filter(({ kind, start, end }) => !inline || kind === 'file' || end - start === text.length)
   const written = (part: string): ReactNode => inline ? breakable(part) : part
   if (links.length === 0) return written(text)
   const parts: ReactNode[] = []
@@ -663,7 +678,9 @@ function linkedText(text: string, inline = false): ReactNode {
   for (const link of links) {
     parts.push(
       <Fragment key={`before-${link.start}`}>{written(text.slice(cursor, link.start))}</Fragment>,
-      renderLiteralLink(link, [written(text.slice(link.start, link.end))], link.start, true),
+      !inline && link.kind === 'file'
+        ? <ProseFile key={link.start} link={link} text={text.slice(link.start, link.end)} />
+        : renderLiteralLink(link, [written(text.slice(link.start, link.end))], link.start, true),
     )
     cursor = link.end
   }

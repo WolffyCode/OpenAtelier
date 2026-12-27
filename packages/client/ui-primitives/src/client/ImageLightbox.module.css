@@ -12,7 +12,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 40px;
+  padding: 16px;
+  container-type: size;
+  overflow: hidden;
 }
 
 /* Shared dimming mask below the preview and its controls. */
@@ -25,7 +27,8 @@
 
 .image {
   position: relative;
-  max-width: min(100%, 1600px);
+  cursor: grab;
+  touch-action: none;
   max-height: 100%;
   object-fit: contain;
   border-radius: var(--dsw-radius-lg);
@@ -52,3 +55,32 @@
 }
 
 .close:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 3px; }
+
+.image:active { cursor: grabbing; }
+
+.tools {
+  position: absolute;
+  bottom: 20px;
+  display: flex;
+  padding: 4px;
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-specific-input-major);
+  box-shadow: var(--dsw-elevation-prominent);
+}
+
+.tools button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  border: none;
+  border-radius: var(--dsw-radius-lg);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .tools button:hover { background: var(--dsw-alias-border-l2-darkmode-thin); }
+}
+.tools button:disabled { opacity: 0.4; cursor: default; }
