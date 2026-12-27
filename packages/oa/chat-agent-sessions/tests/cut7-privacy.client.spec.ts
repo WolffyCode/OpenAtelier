@@ -6,7 +6,7 @@ import { TimelineFold } from '../src/client/timeline-sync/fold.ts'
 import { TurnLog } from '../src/client/timeline-sync/turns.ts'
 import { RowTranscript } from '../src/client/transcript/timeline-transcript.ts'
 import { timelineDictionaries } from '../src/client/transcript/locales.ts'
-import { question } from './support/cut7-question.ts'
+import { question } from './support/cut7-question.client.ts'
 
 const marker = 'sk-TEST-NOT-A-KEY-123456'
 const warning = `Request refused: ${marker} (retry later)`

@@ -1,7 +1,7 @@
 /** One script through a live subscription and through a projected history read. */
 import { describe, expect, it } from 'vitest'
-import { claude } from './support/cut7-claude.ts'
-import { codex } from './support/cut7-codex.ts'
+import { claude } from './support/cut7-claude.client.ts'
+import { codex } from './support/cut7-codex.client.ts'
 import { agentSnapshot, createFakeBackend, timelinePage, timelineRow } from '@openatelier/backend-client/testing'
 import type { AgentTimelineItem, ToolCallDetail, ToolCallTimelineItem } from '@openatelier/backend-contract'
 import { TimelineFold } from '../src/client/timeline-sync/fold.ts'
