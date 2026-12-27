@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-界面、插件和 `oa` 命令跟后端服务共用的类型，外加它们要用的唯一一个常量 `MASKED_ENV`。
+界面、插件和 `oa` 命令跟后端服务共用的类型，外加接口表和常量 `MASKED_ENV`。
 
 ## 目录
 
@@ -26,6 +26,7 @@ kind: "package-reference"
 
 | 用在哪 | 类型 |
 |---|---|
+| 全部调用 | `Backend`、`HostBackend`、`Watch` |
 | 对话里的每一行 | `AgentTimelineItem`、`ToolCallTimelineItem`、`AgentStreamMessage`、`FetchAgentTimelinePayload` |
 | 发送和新建 | `SendMessageOptions`、`AgentMessageReceipt`、`CreateAgentRequestOptions`、`SwitchAgentProviderOptions` |
 | 批准和提问 | `AgentPermissionRequest`、`AgentPermissionAction`、`AgentPermissionResponse` |
@@ -39,7 +40,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`paseo.ts` 只转出类型，Paseo 升级后字段变了，用到它的地方会编译不过。`table.ts` 是接口表每一行的类型：`pass` 和 `watch` 只写官方客户端的方法名，`adapt` 要写明为什么需要自己的函数。
+`paseo.ts` 只转出类型，Paseo 升级后字段变了，用到它的地方会编译不过。`rows.ts` 是接口表：`pass` 和 `watch` 只写官方客户端的方法名，`adapt` 要写明为什么需要自己的函数。`calls.ts` 从表里推出每个调用，参数和结果跟官方方法一样，只去掉出不了进程的函数和取消信号。Paseo 没有的调用写在 `OwnCalls`。
 
 `BackendError` 在调用方的进程里重新拼出来，能转成 JSON 的字段都在。分辨错误看字段，不用 `instanceof`。带 `outcome: 'unknown'` 的，请求可能已经送到，所以不自动重发。
 
@@ -56,10 +57,9 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 接口表目前只有行的类型，还没有行。
 - `HostId` 在这里和 `@openatelier/hosts/types` 各声明了一份，品牌相同。
 
 <a id="dev-note"></a>
 ### 开发备注
 
-值只有 `MASKED_ENV` 一个；引用 Paseo 的包一律只引类型。
+值只有 `MASKED_ENV` 和 `backendRows` 两个；引用 Paseo 的包一律只引类型。

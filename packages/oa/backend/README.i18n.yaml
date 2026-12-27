@@ -18,8 +18,23 @@
   en: b65e9a84990dd227
   zh: a184d0b98aa8635f
 /openatelier-backend/understand-the-implementation:
-  en: b36d0c71e6f48fa6
-  zh: 39fecc908183d043
+  en: 6b01635d0d846a36
+  zh: 722356c9ec12150b
+/openatelier-backend/understand-the-implementation/kernel:
+  en: 1639cd6717cc3b2e
+  zh: ffd164468863e197
+/openatelier-backend/understand-the-implementation/passthrough:
+  en: da2ab79cc85de9f0
+  zh: 207b43b47df887ff
+/openatelier-backend/understand-the-implementation/providers:
+  en: c35ddde56ad6e0c9
+  zh: 9e301f42161f9925
+/openatelier-backend/understand-the-implementation/hooks:
+  en: 3c190a41cf61f055
+  zh: cc962549c856c8af
+/openatelier-backend/understand-the-implementation/oa:
+  en: a3139f39ba488f94
+  zh: 14cd0eea00fcfbbb
 /openatelier-backend/model-experience:
   en: 5be010431b0bc281
   zh: fd9ff5df4fa213b9
@@ -27,8 +42,8 @@
   en: 45904fd068993021
   zh: 19b00b53b97ee0be
 /openatelier-backend/known-limitations-and-deferred-work:
-  en: ed3100260947de3f
-  zh: 59acde704346b6ff
+  en: 2b5d963698949250
+  zh: 4e1115f6a90efd86
 /openatelier-backend/known-limitations-and-deferred-work/dev-note:
   en: d623925a2c4bdbe7
   zh: 5e907641ce4753be

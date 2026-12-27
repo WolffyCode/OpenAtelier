@@ -6,8 +6,9 @@ import type { MutableDaemonConfig, ProviderOverride } from '@openatelier/backend
 export type ConfigClient = Pick<DaemonClient, 'getDaemonConfig' | 'patchDaemonConfig' | 'reloadDaemonConfig'>
 
 /**
- * `maskConfig`: replaces every environment value of every provider with `MASKED_ENV`. Whatever carries a configuration out
- * of the backend passes through it.
+ * `maskConfig`: replaces the environment values of every provider with `MASKED_ENV`, save those of the variables on a list:
+ * addresses, model names and configuration folders. An address that holds a user, a password or a query is replaced too.
+ * Whatever carries a configuration out of the backend passes through it.
  */
 export type MaskConfig = (config: MutableDaemonConfig) => MutableDaemonConfig
 

@@ -1,7 +1,7 @@
 /** The list of abilities and the way in for the `oa` command. `oa/index.ts` implements it. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {
-  Capability, CapabilityEntry, FetchAgentResult, MutableDaemonConfig, MutableDaemonConfigPatch, PluginId,
+  Capability, CapabilityEntry, FetchAgentResult, MutableDaemonConfig, MutableDaemonConfigPatch, PluginId, WindowTarget,
 } from '@openatelier/backend-contract'
 import type { Kernel } from '../kernel/contract.ts'
 
@@ -18,6 +18,12 @@ export interface OaParts {
    * @param agentId - what the caller's environment says.
    */
   getAgent(agentId: string): Promise<FetchAgentResult | null>
+  /**
+   * Hands it to the window that was used last, through `windows.watch`.
+   * @param target - what to open.
+   * @throws `oa/window-needed` when no window is open.
+   */
+  openInWindow(target: WindowTarget): void
 }
 
 /** The abilities of every plugin and of Paseo. */

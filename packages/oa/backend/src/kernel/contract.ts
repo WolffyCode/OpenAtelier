@@ -50,7 +50,8 @@ export interface Kernel {
 }
 
 /**
- * Starts or takes over the paseo service at once, without waiting for someone to need it. Its end is registered on the
- * context: when the plugin goes, the paseo service stops.
+ * Starts or takes over the paseo service at once, without waiting for someone to need it. When the plugin goes, only the
+ * connection ends: the paseo service and the agents in it go on, and the next backend takes them over. It stops with the
+ * application alone.
  */
 export type StartKernel<Config> = (ctx: Context, config: Config) => Kernel

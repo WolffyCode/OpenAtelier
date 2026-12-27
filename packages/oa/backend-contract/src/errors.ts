@@ -7,7 +7,7 @@ import type { PluginId } from './ids.ts'
  * - `oa/kernel-offline`: the paseo service is not connected.
  * - `oa/host-unknown`: no computer has this host id.
  * - `oa/hook-failed`: a plugin failed before a conversation was created, and nothing was created.
- * - `oa/window-needed`: the capability runs in a window and none is open.
+ * - `oa/window-needed`: only a window can do it and none is open.
  */
 export type BackendErrorCode = 'oa/kernel-offline' | 'oa/host-unknown' | 'oa/hook-failed' | 'oa/window-needed'
 

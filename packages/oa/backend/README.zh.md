@@ -29,17 +29,29 @@ kind: "package-reference"
 
 每个目录在自己的 `contract.ts` 里写明别人能用什么。目录之间只引对方 `contract.ts` 里的类型，由 `src/index.ts` 一处把实现拼起来。
 
-| 目录 | 做什么 |
-|---|---|
-| `kernel/` | 启动、接上、重启、停止 paseo 服务，持有唯一一条连接。 |
-| `passthrough/` | 按接口表转交调用和订阅，放 `adapt` 那几行的函数。 |
-| `providers/` | 把 Claude、Codex 的提供方写进 Paseo 的配置，并遮住密钥。 |
-| `hooks/` | 在新建对话前、发送消息前，运行插件要补的内容。 |
-| `oa/` | 保管能力清单，接收 `oa` 的命令。 |
+这里不存对话，不判断一次调用该不该做，也不替谁等。一次调用就是 `backend-contract` 里接口表的一行；只有写着 `adapt` 并说明原因的行，才有自己的函数。
 
-`Kernel.connect` 在 paseo 服务启动时会等，在重连时照样把客户端交出去，在离线时直接拒绝。`KernelConnection.ended` 表示这个客户端不会再回来；其他断线由官方客户端自己恢复。
+### `kernel/`
 
-`kernel/capabilities.ts` 列出连接时要在官方默认之外多报的能力。不报的话，Paseo 会把一些对话从列表里去掉。
+启动、接上、重启、停止 paseo 服务，持有唯一一条连接。`connect` 在服务启动时会等，在重连时照样把客户端交出去，在离线时直接拒绝。`KernelConnection.ended` 表示这个客户端不会再回来；其他断线由官方客户端自己恢复。插件卸下只断开连接，agent 照常干活。
+
+`capabilities.ts` 列出连接时要在官方默认之外多报的能力。不报的话，Paseo 会把一些对话从列表里去掉。
+
+### `passthrough/`
+
+按接口表转交调用和订阅，放 `adapt` 那几行的函数。
+
+### `providers/`
+
+把 Claude、Codex 的提供方写进 Paseo 的配置，并遮住密钥。
+
+### `hooks/`
+
+在新建对话前、发送消息前，运行插件要补的内容。
+
+### `oa/`
+
+保管能力清单，接收 `oa` 的命令。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -54,7 +66,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 各目录目前只有接口；插件入口还不提供任何东西，也没有部署清单装它。
+- 插件入口还不提供任何东西，也没有部署清单装它。
 
 <a id="dev-note"></a>
 ### 开发备注

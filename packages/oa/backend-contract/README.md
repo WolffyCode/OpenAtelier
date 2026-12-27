@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The types that the interface, plugins and the `oa` command share with the backend service, and the one constant they need, `MASKED_ENV`.
+The types that the interface, plugins and the `oa` command share with the backend service, with the interface table and the constant `MASKED_ENV`.
 
 ## Table of Contents
 
@@ -26,6 +26,7 @@ Import from `@openatelier/backend-contract` with `import type`. Paseo's own type
 
 | For | Types |
 |---|---|
+| Every call | `Backend`, `HostBackend`, `Watch` |
 | Rows of a conversation | `AgentTimelineItem`, `ToolCallTimelineItem`, `AgentStreamMessage`, `FetchAgentTimelinePayload` |
 | Sending and creating | `SendMessageOptions`, `AgentMessageReceipt`, `CreateAgentRequestOptions`, `SwitchAgentProviderOptions` |
 | Approvals and questions | `AgentPermissionRequest`, `AgentPermissionAction`, `AgentPermissionResponse` |
@@ -39,7 +40,7 @@ An environment value of a provider that reads `MASKED_ENV` is set and hidden. Ha
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-`paseo.ts` only passes types on, so a new Paseo release shows as a compile error where a field is used. `table.ts` holds the rows of the interface table: `pass` and `watch` name a method of the official client, and `adapt` gives a reason for a function of our own.
+`paseo.ts` only passes types on, so a new Paseo release shows as a compile error where a field is used. `rows.ts` is the interface table: `pass` and `watch` name a method of the official client, and `adapt` gives a reason for a function of our own. `calls.ts` derives every call from it, with the parameters and results of the official method, less functions and signals, which cannot leave the process. The calls that Paseo has no method for are in `OwnCalls`.
 
 A `BackendError` is rebuilt in the caller's process with every field that JSON can hold. Tell errors apart by their fields, not with `instanceof`. With `outcome: 'unknown'` the request may have arrived, so it is not sent again by itself.
 
@@ -56,10 +57,9 @@ Prompt content and cache keys stay unchanged.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The interface table has row types and no rows yet.
 - `HostId` is declared here and in `@openatelier/hosts/types` with the same brand.
 
 <a id="dev-note"></a>
 ### Dev Note
 
-`MASKED_ENV` is the only value; every import of a Paseo package is type-only.
+`MASKED_ENV` and `backendRows` are the only values; every import of a Paseo package is type-only.
