@@ -256,7 +256,6 @@ export function fakePaseo() {
       subscribe: vi.fn((_observer: TimelineObserver) => () => {}),
       release: vi.fn(() => Promise.resolve()),
     })),
-    updateAgent: vi.fn(async (_agentId: string, _updates: { name: string }) => {}),
     archiveAgent: vi.fn(async (_agentId: string): Promise<unknown> => ({})),
     deleteAgent: vi.fn(async (agentId: string) => { state.agents = state.agents.filter(({ id }) => id !== agentId) }),
     unarchiveAgent: vi.fn(async (_agentId: string) => {}),
@@ -276,7 +275,7 @@ export function fakePaseo() {
         return prior.agent
       }
       const agent = agentSnapshot({
-        id: `agent-${String(state.creations.size + 1)}`, provider: request.provider, cwd: request.cwd, model: request.model,
+        id: request.agentId, provider: request.provider, cwd: request.cwd, model: request.model,
         currentModeId: request.modeId, metadata: request.metadata,
       })
       state.creations.set(idempotencyKey, { request: fingerprint, agent })

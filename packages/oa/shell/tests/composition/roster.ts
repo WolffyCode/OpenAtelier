@@ -5,11 +5,11 @@ export const disabled = [
 /** What only the agent of DSH's own uses, which no conversation goes to. */
 export const disabledForAgent = ['schedule', 'ui-schedule', 'session-reference']
 export const additions = [
-  'hosts', 'shell', 'canvas', 'settings', 'settings-models', 'settings-roles', 'settings-usage', 'settings-general', 'settings-appearance', 'settings-shortcuts', 'settings-host', 'settings-about', 'component-browser', 'component-chat', 'component-chat-tree', 'component-editor', 'component-files', 'file-picker', 'component-terminal', 'chat-agent-sessions', 'chat-content-embedded', 'chat-cards', 'dsh-open-bridge', 'search', 'notices', 'plugin-market', 'agent-market',
+  'hosts', 'backend-client', 'shell', 'canvas', 'settings', 'settings-models', 'settings-roles', 'settings-usage', 'settings-general', 'settings-appearance', 'settings-shortcuts', 'settings-host', 'settings-about', 'component-browser', 'component-chat', 'component-chat-tree', 'component-editor', 'component-files', 'file-picker', 'component-terminal', 'chat-agent-sessions', 'chat-content-embedded', 'chat-cards', 'dsh-open-bridge', 'search', 'notices', 'plugin-market', 'agent-market',
 ].map(name => ({ id: 'oa-' + name, name: '@openatelier/' + name }))
 /** Added to the Host only, so no page loads them. */
 export const hostAdditions = [
-  ...['agent-directory', 'paseo-runtime', 'agent-directory-paseo', 'agent-claude', 'agent-codex', 'change-requests', 'power']
+  ...['agent-directory', 'paseo-runtime', 'backend', 'agent-directory-paseo', 'agent-claude', 'agent-codex', 'change-requests', 'power']
     .map(name => ({ id: 'oa-' + name, name: '@openatelier/' + name })),
   { id: 'oa-forge', name: '@deepseek-ai/dsh-experimental-forge' },
   { id: 'oa-forge-github', name: '@deepseek-ai/dsh-experimental-forge-github' },

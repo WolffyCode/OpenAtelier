@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-界面、插件和 `oa` 命令跟后端服务共用的类型，外加接口表和常量 `MASKED_ENV`。
+界面、插件和 `oa` 命令跟后端服务共用的类型，外加接口表和两边都要用的几个函数。
 
 ## 目录
 
@@ -33,14 +33,18 @@ kind: "package-reference"
 | 排队 | `AgentQueueItem`、`AgentQueueWithdrawResult`、`AgentQueuePromoteResult` |
 | 调用失败 | `BackendError`、`BackendErrorCode` |
 | 连没连上 | `KernelStatus` |
-| 后端插件 | `BeforeCreate`、`BeforeSend`、`Capability`、`Caller` |
+| 后端插件 | `BeforeCreate`、`BeforeSend` |
+
+要传到后端的类型也在 `@openatelier/backend-contract/types`，那里没有值。
+
+`getParentAddressFromLabels` 从标签里读出 agent 是哪个对话开的，`getOpenAgentTabLabel` 读出它要不要显示出来。两个都是从 Paseo 搬来的（`agent-labels.ts`）。
 
 提供方的环境变量值是 `MASKED_ENV`，表示已经设置、不给看。原样交回来就是不改。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`paseo.ts` 只转出类型，Paseo 升级后字段变了，用到它的地方会编译不过。`rows.ts` 是接口表：`pass` 和 `watch` 只写官方客户端的方法名，`adapt` 要写明为什么需要自己的函数。`calls.ts` 从表里推出每个调用，参数和结果跟官方方法一样，只去掉出不了进程的函数和取消信号。Paseo 没有的调用写在 `OwnCalls`。
+`paseo.ts` 只转出类型，Paseo 升级后字段变了，用到它的地方会编译不过。`rows.ts` 是接口表：`pass` 和 `watch` 只写官方客户端的方法名，`adapt` 要写明为什么需要自己的函数。`calls.ts` 从表里推出每个调用，参数和结果跟官方方法一样，只去掉出不了进程的函数和取消信号。Paseo 没有的调用写在 `OwnCalls`。`omitted.ts` 列出官方客户端里没接的每个方法和不接的原因。一个方法两边都没有，测试就不过，所以 Paseo 升级后加了什么看得见。
 
 `BackendError` 在调用方的进程里重新拼出来，能转成 JSON 的字段都在。分辨错误看字段，不用 `instanceof`。带 `outcome: 'unknown'` 的，请求可能已经送到，所以不自动重发。
 
@@ -62,4 +66,4 @@ kind: "package-reference"
 <a id="dev-note"></a>
 ### 开发备注
 
-值只有 `MASKED_ENV` 和 `backendRows` 两个；引用 Paseo 的包一律只引类型。
+引用 Paseo 的包一律只引类型。后端和调用方都要用的值才放进来。

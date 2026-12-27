@@ -160,7 +160,7 @@ export function nativeSession(
   const strengthId = agent.effectiveThinkingOptionId ?? agent.thinkingOptionId
   const { contextWindowUsedTokens: used, contextWindowMaxTokens: size } = agent.lastUsage ?? {}
   const capacity = size === undefined ? {} : { size }
-  const claimed = startingMode(agent.metadata) === undefined ? agent.metadata?.[sessionMetadataKey] : undefined
+  const isClaimed = startingMode(agent.metadata) === undefined && typeof agent.metadata?.[sessionMetadataKey] === 'string'
   const isClosed = agent.status === 'closed'
   const needsInput = agent.pendingPermissions.length > 0
   const reachable = agent.providerUnavailable !== true
@@ -184,7 +184,8 @@ export function nativeSession(
   const managing: Capability[] = ['rename', archived ? 'unarchive' : 'archive', ...unread ? ['mark-read' as const] : []]
   return {
     native: { provider: providerKey(definition), instance, id: brandString<NativeId>(agent.id) },
-    ...(typeof claimed === 'string' ? { claimedId: brandString<OaSessionId>(claimed) } : {}),
+    // The Session has the daemon's own id. The mark in the metadata only says that it is ready to be shown.
+    ...(isClaimed ? { claimedId: brandString<OaSessionId>(agent.id) } : {}),
     // One of another daemon is not in this directory, though an agent here may have the same id.
     ...(parent?.serverId === serverId ? { nativeParent: brandString<NativeId>(parent.agentId) } : {}),
     ...(isAwaiting && !isBusy(agent) ? { isAwaiting: true } : {}),
@@ -437,7 +438,8 @@ export class PaseoSessions {
         await earlier.keep(proposedId, text)
       }
       const write = (client: Client) => client.createAgent({
-        provider, cwd: input.cwd, workspaceId, ...options, modeId, ...(Object.keys(providerOptions).length > 0 ? { providerOptions } : {}),
+        agentId: proposedId, provider, cwd: input.cwd, workspaceId, ...options, modeId,
+        ...(Object.keys(providerOptions).length > 0 ? { providerOptions } : {}),
         // The same reservation always uses the same key, so a retry returns the same agent.
         idempotencyKey: `oa-create:${proposedId}`, metadata,
       })
@@ -454,8 +456,8 @@ export class PaseoSessions {
       }
       const { agent, serverId } = outcome.value
       const session = nativeSession(this.agent, agent, this.instance, serverId)
-      if (session?.claimedId !== proposedId) {
-        throw new ProviderFailure('conflict', 'The created agent does not carry the reserved Session id')
+      if (session?.claimedId === undefined) {
+        throw new ProviderFailure('conflict', 'The created agent claims no Session')
       }
       return session
     })

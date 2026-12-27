@@ -98,7 +98,6 @@ export function agentProvider(
       earlier: (native, before, signal) => timeline.earlier(native, before, signal),
       search: (native, input, signal) => timeline.search(native, input, signal),
       respond: (native, request, answer, signal) => interactions.respond(native, request, answer, signal),
-      cancel: (native, signal) => interactions.cancel(native, signal),
       applyProfile: (native, ref, signal) => settings.applyProfile(native, ref, signal),
       configure: (native, change, signal) => settings.configure(native, change, signal),
       withdraw: (native, id, signal) => queue.withdraw(native, id, signal),

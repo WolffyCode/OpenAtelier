@@ -25,7 +25,10 @@
   },
   "dsh": {
     "client": {
-      "platform": "web"
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes"
+      ]
     }
   },
   "scripts": {
@@ -33,6 +36,13 @@
     "watch": "tsdown --watch"
   },
   "devDependencies": {
+    "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/dsh-api-remotes": "workspace:*",
+    "@deepseek-ai/dsh-typert-protocol": "workspace:*",
+    "@openatelier/backend": "workspace:~",
     "@openatelier/backend-contract": "workspace:~"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "workspace:~"
   }
 }

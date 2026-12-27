@@ -17,6 +17,7 @@ import { PluginCopies, SkillCopies } from '../../../agent-directory/src/plugin-c
 import { memorySecrets } from '../../../agent-directory/tests/support/extensions.ts'
 import { IndexStore } from '../../../agent-directory/src/index-store.ts'
 import { Roster } from '../../../agent-directory/src/roster.ts'
+import { backendOf } from '../../../backend/tests/support/backend-of.ts'
 import { PaseoRuntime } from '../../../paseo-runtime/src/runtime.ts'
 import type { PaseoClient } from '../../../agent-directory-paseo/src/client.ts'
 import type { Connection } from '../../../paseo-runtime/src/instance.ts'
@@ -173,7 +174,7 @@ export async function start(run: Run, entry: RelayEntry, secrets = memorySecrets
     await runtime.freeze(signal)
     return { activity, result: await runtime.stop('dispose', performance.now() + 15_000, signal) }
   }
-  return { runtime, host, store, warnings, extensions, stop }
+  return { runtime, host, store, warnings, extensions, stop, backend: backendOf(runtime, hostId, join(paths.data, 'paseo')) }
 }
 
 /** Follows one Session and keeps its rows and open requests. */

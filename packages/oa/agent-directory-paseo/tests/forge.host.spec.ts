@@ -47,7 +47,7 @@ test('keeps the selected forge resource through delivery, a queued move, withdra
     await until(() => !!chat.state.session.queue?.length, replyMs, 'the queued issue')
     const withdrawn = await run.host.withdraw(ref, queued.messageId, signal)
     assert.deepEqual(withdrawn.prompt.at(-1), issue)
-    await run.host.cancel(ref, signal)
+    await run.backend.chat.cancel(ref.id)
     await until(async () => (await chat.entry()).status === 'idle', replyMs, 'the stopped count')
     await run.host.send(ref, { operationId: operation('move'), prompt: [{ type: 'text', text: 'Review' }, issue], to }, signal)
     await until(() => box.noted('message').some(item => item.name === 'codex' && item.text.includes(issue.url)), replyMs, 'the issue on Codex')

@@ -10,7 +10,6 @@ import { AgentLine } from '../src/agent-line.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import type { PaseoAgent } from '../src/agent.ts'
 import { PaseoInteractions, missingIn, nativeResponse, pendingOf as pendingWith, questionDismissal, toolDetail } from '../src/interactions.ts'
-import { stoppedTurns } from '../src/sessions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, scripted, scriptedKey } from './fake-paseo.ts'
 
 type Request = AgentSnapshot['pendingPermissions'][number]
@@ -334,60 +333,30 @@ test('an unconfirmed answer is reported as unknown and never sent again on its o
   assert.equal(calls.respondToPermissionAndWait.mock.calls.length, 2)
 })
 
-test('answers and stops go only to agents of this installation that the daemon still has', async () => {
+test('answers go only to agents of this installation that the daemon still has', async () => {
   const { interactions, state, calls } = setup()
   const other = { ...native, instance: brandString<InstanceId>('installation-2') }
   await assert.rejects(interactions.respond(other, requestId, allow, signal), failsWith('not-found'))
-  await assert.rejects(interactions.cancel(other, signal), failsWith('not-found'))
   state.agents = []
   await assert.rejects(interactions.respond(native, requestId, allow, signal), failsWith('not-found'))
-  await assert.rejects(interactions.cancel(native, signal), failsWith('not-found'))
-  assert.equal(calls.cancelAgent.mock.calls.length + calls.respondToPermissionAndWait.mock.calls.length, 0)
+  assert.equal(calls.respondToPermissionAndWait.mock.calls.length, 0)
 })
 
-test('a stop is sent once; a failure in transit is an unknown outcome, a daemon conflict stays a conflict', async () => {
+test('a caller who leaves before an answer goes out gets the cancellation, and nothing is sent', async () => {
   const { interactions, calls } = setup()
-  await interactions.cancel(native, signal)
-  assert.deepEqual(calls.cancelAgent.mock.calls, [['agent-1']])
-  calls.cancelAgent.mockRejectedValueOnce(new Error('socket closed'))
-  await assert.rejects(interactions.cancel(native, signal), failsWith('unknown-result'))
-  calls.cancelAgent.mockRejectedValueOnce(new Error('agent_request_key_conflict'))
-  await assert.rejects(interactions.cancel(native, signal), failsWith('conflict'))
-})
-
-test('a stop whose connection is lost while the agent is looked up is not sent', async () => {
-  const { interactions, calls, leases } = setup()
   const found = Promise.withResolvers<undefined>()
   const fetch = calls.fetchAgent.getMockImplementation()!
   calls.fetchAgent.mockImplementationOnce(async (id: string) => {
     await found.promise
     return fetch(id)
   })
-  const stopping = interactions.cancel(native, signal)
+  const caller = new AbortController()
+  const running = interactions.respond(native, requestId, allow, caller.signal)
   await new Promise(resolve => setImmediate(resolve))
-  leases[0]!.lost.abort()
+  caller.abort()
   found.resolve(undefined)
-  await assert.rejects(stopping, failsWith('offline'))
-  assert.equal(calls.cancelAgent.mock.calls.length, 0)
-})
-
-test('a caller who leaves before a stop or an answer goes out gets the cancellation, and nothing is sent', async () => {
-  for (const step of ['stop', 'answer'] as const) {
-    const { interactions, calls } = setup()
-    const found = Promise.withResolvers<undefined>()
-    const fetch = calls.fetchAgent.getMockImplementation()!
-    calls.fetchAgent.mockImplementationOnce(async (id: string) => {
-      await found.promise
-      return fetch(id)
-    })
-    const caller = new AbortController()
-    const running = step === 'stop' ? interactions.cancel(native, caller.signal) : interactions.respond(native, requestId, allow, caller.signal)
-    await new Promise(resolve => setImmediate(resolve))
-    caller.abort()
-    found.resolve(undefined)
-    await assert.rejects(running, (error: unknown) => error instanceof Error && error.name === 'AbortError', step)
-    assert.equal(calls.cancelAgent.mock.calls.length + calls.respondToPermissionAndWait.mock.calls.length, 0, step)
-  }
+  await assert.rejects(running, (error: unknown) => error instanceof Error && error.name === 'AbortError')
+  assert.equal(calls.respondToPermissionAndWait.mock.calls.length, 0)
 })
 
 test('a refused call is remembered at once and across restarts, an approved one is not, and a lost mark changes no answer', async () => {
@@ -428,28 +397,14 @@ test('where a search looks is shown for approval and kept with the call, and a d
   assert.deepEqual(doubted.kind === 'permission' && [doubted.detail, doubted.directoryUnknown], [{ kind: 'exec', command: 'rm -rf build' }, true])
 })
 
-test('a stop marks the running turn, and stands when the mark cannot be kept', async () => {
-  const { interactions, calls, state, reported } = setup()
-  const { signal } = new AbortController()
-  await interactions.cancel(native, signal)
-  assert.equal(calls.setAgentMetadata.mock.calls.length, 0)
-  state.agents[0]!.activeTurn = { turnId: 'turn-9', startedAt: null }
-  await interactions.cancel(native, signal)
-  assert.deepEqual(stoppedTurns(state.agents[0]!), ['turn-9'])
-  const lost = new Error('socket closed')
-  calls.setAgentMetadata.mockRejectedValueOnce(lost)
-  await interactions.cancel(native, signal)
-  assert.deepEqual(reported, [lost])
-})
-
-test('a Session is renamed, put away, brought back and marked read by the daemon, and a lost answer is an unknown outcome', async () => {
+test('a Session is put away, brought back and marked read by the daemon, and a lost answer is an unknown outcome', async () => {
   const { interactions, calls } = setup()
   const { signal } = new AbortController()
-  for (const change of [{ kind: 'rename', title: 'New' }, { kind: 'archive' }, { kind: 'unarchive' }, { kind: 'mark-read' }] as const) {
+  for (const change of [{ kind: 'archive' }, { kind: 'unarchive' }, { kind: 'mark-read' }] as const) {
     await interactions.mutate(native, change, signal)
   }
-  const sent = [calls.updateAgent, calls.archiveAgent, calls.unarchiveAgent, calls.clearAgentAttention].map(call => call.mock.calls)
-  assert.deepEqual(sent, [[['agent-1', { name: 'New' }]], [['agent-1']], [['agent-1']], [['agent-1']]])
+  const sent = [calls.archiveAgent, calls.unarchiveAgent, calls.clearAgentAttention].map(call => call.mock.calls)
+  assert.deepEqual(sent, [[['agent-1']], [['agent-1']], [['agent-1']]])
   calls.archiveAgent.mockRejectedValueOnce(new Error('socket closed'))
   await assert.rejects(interactions.mutate(native, { kind: 'archive' }, signal), failsWith('unknown-result'))
   // As paseo 0.22.4 client/daemon-client-core DaemonRpcError, whose class is not exported.

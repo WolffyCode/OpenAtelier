@@ -118,7 +118,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     before = conversation.users()
     await host.send(ref, prompt('Count from 1 to 400, one number per line, with no other text.'), signal)
     await until(() => conversation.users() > before && conversation.reply().includes('\n12'), replyMs, 'the count to start')
-    await host.cancel(ref, signal)
+    await first.backend.chat.cancel(ref.id)
     await until(async () => (await status()) === 'idle', replyMs, 'the stopped turn to end')
     const isCutShort = !conversation.reply().includes('399')
     const endOf = (rows: ReturnType<typeof follow>['rows']) => [...rows.values()].filter(row => row.item.kind === 'turn-end').map(row => row.item)

@@ -23,6 +23,7 @@ import { IndexStore } from '../../../agent-directory/src/index-store.ts'
 import { PluginCopies, SkillCopies } from '../../../agent-directory/src/plugin-copies.ts'
 import { Roster } from '../../../agent-directory/src/roster.ts'
 import { memorySecrets } from '../../../agent-directory/tests/support/extensions.ts'
+import { backendOf } from '../../../backend/tests/support/backend-of.ts'
 import type { Connection } from '../../../paseo-runtime/src/instance.ts'
 import { serverResources } from '../../../paseo-runtime/src/resources.ts'
 import { PaseoRuntime } from '../../../paseo-runtime/src/runtime.ts'
@@ -133,7 +134,7 @@ export async function machine(cloud = '', version = '0.177.4') {
       await runtime.freeze(AbortSignal.timeout(replyMs))
       await runtime.stop('dispose', performance.now() + replyMs, AbortSignal.timeout(replyMs))
     }
-    return { host, stop, runtime }
+    return { host, stop, runtime, backend: backendOf(runtime, hostId, join(paths.data, 'paseo')) }
   }
   /** Transcripts a home has, by the directory they are in. */
   const transcripts = (home: string, directory: string) => {

@@ -164,7 +164,7 @@ test('Sessions made elsewhere are listed until they are here, and one taken over
   calls.importAgent.mockClear()
   calls.setAgentMode.mockClear()
   const taken = await create({ kind: 'import', key: 's1' })
-  assert.deepEqual([taken.claimedId, taken.modeId, taken.supplierId], ['oa-1', 'default', 'official'])
+  assert.deepEqual([taken.claimedId, taken.modeId, taken.supplierId], ['imported-s1', 'default', 'official'])
   assert.deepEqual(calls.setAgentMode.mock.calls, [['imported-s1', 'default']])
   assert.equal(calls.refreshAgent.mock.calls.length, 0)
   assert.equal(calls.createAgent.mock.calls.length, 0)

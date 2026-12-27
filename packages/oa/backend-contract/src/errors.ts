@@ -7,9 +7,12 @@ import type { PluginId } from './ids.ts'
  * - `oa/kernel-offline`: the paseo service is not connected.
  * - `oa/host-unknown`: no computer has this host id.
  * - `oa/hook-failed`: a plugin failed before a conversation was created, and nothing was created.
+ * - `oa/field-locked`: the setting belongs to another call or to the backend.
+ * - `oa/file-private`: the file is the paseo service's own.
  * - `oa/window-needed`: only a window can do it and none is open.
  */
-export type BackendErrorCode = 'oa/kernel-offline' | 'oa/host-unknown' | 'oa/hook-failed' | 'oa/window-needed'
+export type BackendErrorCode =
+  | 'oa/kernel-offline' | 'oa/host-unknown' | 'oa/hook-failed' | 'oa/field-locked' | 'oa/file-private' | 'oa/window-needed'
 
 /** A connection lost under a waiting call. With `outcome: 'unknown'` the request may have arrived. */
 export type ConnectionErrorCode = DaemonConnectionError['code']

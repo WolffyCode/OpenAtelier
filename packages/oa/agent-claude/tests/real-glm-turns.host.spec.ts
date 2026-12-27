@@ -79,6 +79,7 @@ async function open(context: TestContext, prepare?: Prepare) {
   const optionOf = (configId: string) => session().config?.find(({ id }) => id === configId)?.currentValue
   return {
     run, host, ref, signal, conversation, status, session, send, sendAll, settled, asked, optionOf, configure, withdraw, promote, restart,
+    backend: () => current.backend,
   }
 }
 
@@ -100,7 +101,7 @@ function real(body: (setup: Awaited<ReturnType<typeof open>>) => Promise<void>, 
 }
 
 test.skipIf(!isEnabled)('messages for a busy agent wait, are taken back, join the turn or replace it', { timeout: caseMs }, real(async (setup) => {
-  const { run, host, ref, signal, conversation, session, send, status, withdraw, promote } = setup
+  const { run, ref, conversation, session, send, status, withdraw, promote } = setup
   const waiting = () => (session().queue ?? []).map(({ messageId }) => messageId)
   await send(countSlowly)
   await until(() => conversation.reply().includes('\n5'), replyMs, 'the count')
@@ -121,7 +122,7 @@ test.skipIf(!isEnabled)('messages for a busy agent wait, are taken back, join th
   await until(() => conversation.reply().includes('\n5'), replyMs, 'the second count')
   const held = await send('Reply with the single word: HELD', 'queue')
   await until(() => waiting().includes(held), replyMs, 'the message in the queue again')
-  await host.cancel(ref, signal)
+  await setup.backend().chat.cancel(ref.id)
   await until(() => session().queueHeld === true, replyMs, 'the queue to be held')
   run.record('held', session().queue)
   await promote(held)
@@ -540,7 +541,7 @@ test.skipIf(!isEnabled)('a project\'s own server and hooks work, tasks show, and
   assert.ok((await entry()).unread)
   await host.mutate(ref, { kind: 'mark-read' }, signal)
   await until(async () => !(await entry()).unread, replyMs, 'the Session to be read')
-  await host.mutate(ref, { kind: 'rename', title: 'Harbour notes' }, signal)
+  await setup.backend().agents.update(ref.id, { name: 'Harbour notes' })
   await until(async () => (await entry()).title === 'Harbour notes', replyMs, 'the name')
   await host.mutate(ref, { kind: 'archive' }, signal)
   await until(async () => (await entry()).archived, replyMs, 'the archive')

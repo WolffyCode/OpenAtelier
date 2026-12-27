@@ -1,6 +1,7 @@
 /** Turning a CLI off, removing it and taking it back. What is kept of that is the agent directory's to say. */
 import type { Context } from '@deepseek-ai/cordis'
 import type { AgentStanding } from '@openatelier/agent-directory'
+import type {} from '@openatelier/backend'
 import type { AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ProviderSettings, RemovalEffects } from '../types.ts'
@@ -67,9 +68,8 @@ export class Standings {
    * @param cliId - the CLI.
    */
   async stop(cliId: string): Promise<void> {
-    const signal = AbortSignal.timeout(STOP_MS)
     const running = (await this.conversations(cliId)).filter(isRunning)
-    const stopped = running.map(({ ref }) => this.ctx.oaAgentDirectory.conversation.cancel(ref, signal))
+    const stopped = running.map(({ ref }) => this.ctx.oaBackend.host(ref.hostId).chat.cancel(ref.id))
     for (const result of await Promise.allSettled(stopped)) {
       // One that ended by itself meanwhile has nothing to stop, and one that does not answer must not keep the CLI.
       if (result.status === 'rejected') this.ctx.logger.warn('settings-models: a conversation of a removed CLI was not stopped', result.reason)

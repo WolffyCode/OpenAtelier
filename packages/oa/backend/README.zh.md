@@ -22,7 +22,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用这个包
 
-别的包通过它提供的服务使用后端，不直接引用代码：这个包只导出插件入口。类型在 [`backend-contract`](../backend-contract/README.zh.md)。
+Host 插件注入 `oaBackend`，用 `ctx.oaBackend.host(id)` 调用，方法跟界面里的一样。别的包只引它的插件入口（服务在那里声明），不引其他代码。类型在 [`backend-contract`](../backend-contract/README.zh.md)。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -39,7 +39,13 @@ kind: "package-reference"
 
 ### `passthrough/`
 
-按接口表转交调用和订阅，放 `adapt` 那几行的函数。
+按接口表转交调用和订阅，放 `adapt` 那几行的函数。`pass` 的行把参数原样交给官方客户端的方法，所以加一行不用写代码。窗口读得慢时，订阅先替它存着没读的；超过 `backlogLimit` 就报错结束，由窗口重新打开。
+
+只有 `files.read` 会自己拒绝：paseo 服务的文件里有密钥，所以它的目录里只读得到用户自己的内容（`private-files.ts`）。
+
+### `remote.ts`
+
+窗口进来的唯一入口：`call` 答一次，`watch` 给一串，都带上接口表里那一行的名字。失败也当作回答送回去，因为直接抛出去的错误只剩错误码和文字，而 Paseo 的错误带的更多。
 
 ### `providers/`
 
@@ -47,11 +53,11 @@ kind: "package-reference"
 
 ### `hooks/`
 
-在新建对话前、发送消息前，运行插件要补的内容。
+在新建对话前、发送消息前，逐个运行插件要补的内容。每个最多 `hookMs`，合起来最多 `hooksTogetherMs`。有一个失败，对话就不建；消息照发，只是不带那个插件补的内容。
 
 ### `oa/`
 
-保管能力清单，接收 `oa` 的命令。
+接收 `oa` 的命令。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -66,7 +72,9 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 插件入口还不提供任何东西，也没有部署清单装它。
+- 在 `kernel/` 自己启动服务之前，客户端先向 [`paseo-runtime`](../paseo-runtime/README.zh.md) 借（`borrowed-kernel.ts`）。
+- `chat.resumeCommand` 会报错，并写出自己的名字。
+- 插件失败、消息没带上它补的内容时，只有日志里有记录。
 
 <a id="dev-note"></a>
 ### 开发备注

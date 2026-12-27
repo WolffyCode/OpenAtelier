@@ -520,7 +520,6 @@ export interface ImportInput {
 export interface SessionIndex {
   list(query: IndexQuery, signal: AbortSignal): Promise<readonly SessionEntry[]>
   follow(query: IndexQuery, signal: AbortSignal): AsyncIterable<IndexFrame>
-  rename(ref: SessionRef, title: string, signal: AbortSignal): Promise<void>
   archive(ref: SessionRef, signal: AbortSignal): Promise<void>
   detach(ref: SessionRef, signal: AbortSignal): Promise<void>
   unarchive(ref: SessionRef, signal: AbortSignal): Promise<void>
@@ -1088,8 +1087,6 @@ export interface Conversation {
   follow(ref: SessionRef, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>
   send(ref: SessionRef, input: SendInput, signal: AbortSignal): Promise<SendReceipt>
   respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<Responded>
-  /** Stop the current turn. Queued messages stay queued. */
-  cancel(ref: SessionRef, signal: AbortSignal): Promise<void>
   /** Resolves with every option, since one change may alter the others. */
   configure(ref: SessionRef, change: ConfigChange, signal: AbortSignal): Promise<readonly ConfigOption[]>
   /** Take a waiting message out of the queue. It is answered whole, with its images. `stale` when it is being sent or is gone. */

@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 
 export const name = 'fixtureScriptedAgent'
-export const inject = ['oaProviderRegistry', 'oaHostSource']
+export const inject = ['oaProviderRegistry', 'oaHostSource', 'oaPaseoRuntime']
 
 const key = 'fixture'
 const instance = 'fixture'
@@ -289,8 +289,12 @@ export class Conversation {
     }
   }
 
-  mutate({ kind, title }) {
-    if (kind === 'rename') this.title = title
+  rename(title) {
+    this.title = title
+    this.setStatus(this.status)
+  }
+
+  mutate({ kind }) {
     if (kind === 'mark-read') this.unread = false
     if (kind === 'detach') this.nativeParent = undefined
     if (kind === 'archive' || kind === 'unarchive') this.archived = kind === 'archive'
@@ -784,14 +788,37 @@ export function channelOf(at) {
       at(native).emit({ kind: 'state', state: { directories: at(native).directories } })
       return Promise.resolve()
     },
-    cancel: (native) => {
-      at(native).changeQueue(at(native).queue, true)
-      at(native).withdrawRequests()
-      at(native).stop?.()
-      return Promise.resolve()
-    },
     withdraw: async (native, messageId) => at(native).withdraw(messageId),
     promote: async (native, messageId, how) => at(native).promote(messageId, how),
+  }
+}
+
+/** Has the paseo service stop and rename the conversations of this agent, which it does not know, beside its own. */
+function answerForPaseo(runtime, conversations) {
+  const named = (agentId) => {
+    const found = conversations.find(({ id }) => id === agentId)
+    if (found === undefined) throw new Error(`No conversation ${agentId}`)
+    return found
+  }
+  const answers = {
+    cancelAgent: async (agentId) => {
+      const conversation = named(agentId)
+      conversation.changeQueue(conversation.queue, true)
+      conversation.withdrawRequests()
+      conversation.stop?.()
+    },
+    updateAgent: async (agentId, { name }) => { named(agentId).rename(name) },
+  }
+  const acquire = runtime.acquire.bind(runtime)
+  runtime.acquire = async (signal) => {
+    const lease = await acquire(signal)
+    const client = new Proxy(lease.client, {
+      get: (target, name) => {
+        const value = answers[name] ?? Reflect.get(target, name, target)
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    return { ...lease, client }
   }
 }
 
@@ -816,6 +843,7 @@ export function apply(ctx, config) {
   second.sessions = conversation.sessions
   const at = ({ id }) => id === 'two' ? second : conversation
   conversation.isKeyLost = config?.keyless === true
+  answerForPaseo(ctx.oaPaseoRuntime, [conversation, second])
   const lost = new Set()
   let refusals = config?.refused ?? 0
   const agent = entryOf(hostId, { ...config, connected: conversation.isConnected })

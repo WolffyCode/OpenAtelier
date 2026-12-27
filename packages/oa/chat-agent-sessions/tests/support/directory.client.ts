@@ -7,6 +7,7 @@ import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentId, Capability, ConversationFrame, HostId, SessionEntry, WhenBusy } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import { createFakeBackend } from '@openatelier/backend-client/testing'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { onTestFinished, vi } from 'vitest'
 import { dictionaries } from '../../src/client/locales.ts'
@@ -58,16 +59,18 @@ export function scopeWith(services: Readonly<Record<string, unknown>>) {
     followTask: vi.fn<(ref: unknown, task: unknown, from: unknown, signal: AbortSignal) => unknown>(),
     stopTask: remoteCall(), archiveTasks: remoteCall(),
     withdraw: remoteCall(), promote: remoteCall(),
-    respond: vi.fn(() => succeeded({})), cancel: vi.fn(() => succeeded(undefined)),
+    respond: vi.fn(() => succeeded({})),
   }
   const done = () => vi.fn(() => succeeded(undefined))
-  const index = { rename: done(), archive: done(), unarchive: done(), markRead: done(), detach: done() }
+  const index = { archive: done(), unarchive: done(), markRead: done(), detach: done() }
   const catalog = { commands: remoteCall(), options: remoteCall() }
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   ctx.provide('remote', { oaConversation: conversation, oaSessionIndex: index, oaAgentCatalog: catalog } as never)
+  const backend = createFakeBackend(hostId)
+  ctx.provide('oaBackend', backend.backend)
   for (const [name, service] of Object.entries(services)) ctx.provide(name as never, service as never)
-  return { ctx, conversation, index, catalog }
+  return { ctx, conversation, index, catalog, backend }
 }
 
 /** A form of the Host's settings that takes every change at once. */

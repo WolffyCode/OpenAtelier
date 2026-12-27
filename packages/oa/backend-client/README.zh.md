@@ -22,7 +22,9 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用这个包
 
-类型从 [`backend-contract`](../backend-contract/README.zh.md) 引入。界面插件要调用时用这个包，不直接用 Paseo 的包。
+类型从 [`backend-contract`](../backend-contract/README.zh.md) 引入。界面插件注入 `oaBackend`，不直接用 Paseo 的包。`ctx.oaBackend.host(id)` 上有接口表里的全部调用；`withoutHooks(ids)` 给出同样的调用，但不带那几个插件补的内容。
+
+订阅用 `for await` 读，用 `dispose()` 结束。因为别的原因结束时会报错，由读的一方重新打开。
 
 ### 测试用的假后端
 
@@ -43,7 +45,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-方法由接口表推出来，表里加一行，这里不用写代码。
+方法由接口表推出来，表里加一行，这里不用写代码。跟后端断开时，调用照官方客户端的样子报错：`DAEMON_CONNECTION_LOST`，带 `outcome: 'unknown'`。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -58,7 +60,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 插件还不提供任何东西，也没有部署清单装它。
+- 后端只有本机这一个，用别的电脑的编号会报 `oa/host-unknown`。
 
 <a id="dev-note"></a>
 ### 开发备注

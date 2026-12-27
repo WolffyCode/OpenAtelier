@@ -28,6 +28,8 @@ export interface AgentsQuery {
 
 /** Creation fields this provider sets. Everything else keeps the daemon's defaults. */
 export interface CreateRequest {
+  /** The id the daemon gives the agent. */
+  agentId: string
   provider: string
   cwd: string
   workspaceId: string
@@ -217,7 +219,6 @@ export interface PaseoClient {
   invokePluginRpc(pluginId: string, method: string, input: unknown): Promise<unknown>
   /** `plugin.rpc.closed` comes as an update when the daemon ends the subscription itself. */
   observePluginRpc(pluginId: string, method: string, input: unknown, options: { signal: AbortSignal }): Observation
-  updateAgent(agentId: string, updates: { name: string }): Promise<void>
   archiveAgent(agentId: string): Promise<unknown>
   /** Closes the agent and removes it with its history in the daemon. */
   deleteAgent(agentId: string): Promise<void>

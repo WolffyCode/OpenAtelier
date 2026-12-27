@@ -17,6 +17,9 @@ They are licensed under the Apache License 2.0. See LICENSE-Apache-2.0.txt.
 The draft creation key in chat-agent-sessions/src/client/directory/creation-key.ts is adapted from
 packages/app/src/composer/draft/creation-key.ts in Paseo v0.22.4 (c0accf57), with local documentation and formatting.
 
+backend-contract/src/agent-labels.ts is adapted from packages/protocol/src/agent-labels.ts of Paseo v0.22.4: the two functions the
+interface needs, with the labels they read.
+
 IntelliJ Platform (Apache-2.0)
 ------------------------------
 
