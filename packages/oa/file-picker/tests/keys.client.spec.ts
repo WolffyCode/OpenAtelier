@@ -47,5 +47,5 @@ it('takes no plain N, which a browser keeps, and no press with another key held'
 
 it('writes keys as the device does', () => {
   expect([capsOf('newFolder', shortcuts('macos')), capsOf('newFolder', shortcuts('windows')), capsOf('goUp', shortcuts('macos'))])
-    .toEqual([['⌥', '⌘', 'N'], ['Alt', 'Ctrl', 'N'], ['⌘', '↑']])
+    .toEqual([['⌥', '⌘', 'N'], ['Ctrl', 'Alt', 'N'], ['⌘', '↑']])
 })
