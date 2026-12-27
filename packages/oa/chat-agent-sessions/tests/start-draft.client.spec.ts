@@ -6,6 +6,7 @@ import type { BackendCalls, PluginId } from '@openatelier/backend-contract'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { draftCreationKey } from '../src/client/directory/creation-key.ts'
 import { DraftStore, newDraftId, type DraftPlace } from '../src/client/directory/draft-store.ts'
+import { workspaceLocales } from '../src/client/workspaces/locales.ts'
 import { startDraft } from '../src/client/directory/start-draft.ts'
 
 type Input = Parameters<typeof startDraft>[0]
@@ -41,12 +42,14 @@ function setup(place: DraftPlace = project) {
   drafts.keep(cards)
   let entries: Workspace[] = []
   const workspaces = {
+    active: async () => entries,
+    projectIdAt: vi.fn(async (path: string) => entries.find(item => item.projectRootPath === path)?.projectId ?? undefined),
     workspaceAt: vi.fn(async (path: string) => entries.find(item =>
       item.workspaceDirectory === path && !item.archivingAt && !item.background)),
     hasWorkspace: vi.fn(async (key: string) => entries.some(item => item.id === key)),
   }
   const input = {
-    host, id, drafts, workspaces, defaults: { provider: 'test' }, text, prepare: async () => ({}),
+    host, id, drafts, workspaces, words: workspaceLocales.zh, defaults: { provider: 'test' }, text, prepare: async () => ({}),
     showPending: vi.fn(), hidePending: vi.fn(), accept: vi.fn(), echo: vi.fn(), clear: vi.fn(),
   } satisfies Input
   fake.answer('chat.create', () => agent)
@@ -224,7 +227,7 @@ it('opens a card in another browser with just its location and the local default
 it.each([
   { stage: 'workspace', unknown: false, mayExist: false, keep: false },
   { stage: 'agent', unknown: false, mayExist: false, keep: true },
-  { stage: 'workspace', unknown: true, mayExist: true, keep: true },
+  { stage: 'workspace', unknown: true, mayExist: false, keep: false },
   { stage: 'agent', unknown: true, mayExist: true, keep: true },
   { stage: 'prompt', unknown: true, mayExist: true, keep: true },
 ] as const)('handles failure at $stage with outcomeUnknown=$unknown', async ({ stage, unknown, mayExist, keep }) => {
@@ -371,4 +374,212 @@ it.each(['text', 'image', 'attachment', 'setting', 'place'])('reselects after ed
   const request = fake.requests('chat.create')[0]?.args[0]
   expect(request?.workspaceId).toBe(change === 'place' ? branch.workspaceId : existing.id)
   expect(request?.idempotencyKey).not.toBe(fake.requests('workspace.create')[0]?.args[0].idempotencyKey)
+})
+
+const checkout = {
+  isGit: true, cwd: project.path, repoRoot: project.path, isPaseoOwnedWorktree: false, mainRepoRoot: null, currentBranch: 'local',
+  isDirty: false, baseRef: 'main', aheadBehind: null, aheadOfOrigin: null, behindOfOrigin: null, hasRemote: true, remoteUrl: null,
+  defaultBaseRef: 'refs/remotes/origin/main', error: null, requestId: 'status',
+} as const
+const worktree = { kind: 'worktree', path: project.path } as const
+
+it('replays a worktree request after disconnect and reload without a second conversation, directory or branch', async () => {
+  const { fake, input, snapshot, id, workspaces, cards } = setup(worktree)
+  await snapshot(existing)
+  fake.answer('workspace.status', () => checkout)
+  const sent = Promise.withResolvers<boolean>()
+  const creations = new Map<string, { agentId: string; directory: string; branch: string }>()
+  fake.answer('workspace.create', ({ source, idempotencyKey }) => {
+    if (source.kind !== 'worktree' || !source.worktreeSlug || !idempotencyKey) throw new Error('Incomplete worktree request')
+    if (creations.has(idempotencyKey)) return success
+    creations.set(idempotencyKey, { agentId: agent.id, directory: source.worktreeSlug, branch: 'topic' })
+    sent.resolve(true)
+    return new Promise<WorkspaceResult>(() => {})
+  })
+  const pending = startDraft(input)
+  await sent.promise
+  fake.losePaseo()
+  expect(await pending).toMatchObject({ kind: 'unknown' })
+  fake.restorePaseo()
+  const slug = 'oa-' + id.slice(6, 14)
+  expect(slug).toMatch(/^oa-[a-f0-9]{8}$/u)
+  await snapshot({ ...existing, worktreeSlug: slug, branch: 'topic', workspaceDirectory: '/created', projectId: 'changed' })
+  fake.answer('workspace.status', () => ({ ...checkout, defaultBaseRef: 'refs/heads/changed' }))
+  const drafts = new DraftStore()
+  drafts.keep(cards)
+  expect(await startDraft({ ...input, drafts })).toEqual({ kind: 'created', agentId: agent.id })
+  const calls = fake.requests('workspace.create')
+  expect(calls).toHaveLength(2)
+  const request = {
+    source: { kind: 'worktree', cwd: project.path, worktreeSlug: slug, projectId: 'project', action: 'branch-off', refName: checkout.defaultBaseRef },
+    agent: { provider: 'test', cwd: project.path, initialPrompt: text, clientMessageId: id + ':initial-message' },
+  }
+  expect(calls[0]?.args).toEqual([{ ...request, idempotencyKey: draftCreationKey(id, request) }])
+  expect(calls[1]?.args).toEqual(calls[0]?.args)
+  expect([...creations.values()]).toEqual([{ agentId: agent.id, directory: slug, branch: 'topic' }])
+  expect(fake.requests('workspace.status')).toHaveLength(1)
+  expect(workspaces.projectIdAt).toHaveBeenCalledOnce()
+  expect(fake.requests('chat.create')).toHaveLength(0)
+})
+
+it('waits for the first message and sends the selected change request without legacy fields or naming the branch', async () => {
+  const base = { kind: 'change-request', forge: 'gitlab', head: 'topic', number: 5, projectPath: 'a/b', action: 'checkout' } as const
+  const { fake, input, drafts, id } = setup({ ...worktree, base })
+  fake.answer('workspace.status', () => checkout)
+  drafts.setPlace(id, project)
+  drafts.setPlace(id, { ...worktree, base })
+  expect(fake.requests('workspace.create')).toHaveLength(0)
+  await startDraft(input)
+  const request = fake.requests('workspace.create')[0]?.args[0]
+  expect(request?.source).toEqual({
+    kind: 'worktree', cwd: project.path, worktreeSlug: 'oa-' + id.slice(6, 14), action: 'checkout', refName: 'topic',
+    checkoutSource: { kind: 'change_request', projectPath: 'a/b', forge: 'gitlab', number: 5 },
+  })
+  expect(request).not.toHaveProperty('firstAgentContext')
+  expect(fake.requests('workspace.status')).toHaveLength(1)
+})
+
+it('bases a fork on the source conversation’s current local branch and preserves the project subdirectory', async () => {
+  const path = '/repo/sub'
+  const place = { ...worktree, path }
+  const { fake, input, id, drafts } = setup(place)
+  drafts.open(id, place, { origin })
+  fake.answer('agents.get', () => ({ agent: agentSnapshot({ id: origin.agentId, cwd: '/source' }), project: null }))
+  fake.answer('workspace.status', () => ({ ...checkout, cwd: '/source', currentBranch: 'unpushed' }))
+  await startDraft(input)
+  expect(fake.requests('workspace.status')[0]?.args).toEqual(['/source'])
+  expect(fake.requests('workspace.create')[0]?.args[0]).toMatchObject({
+    agent: { cwd: path, attachments: [origin.attachment] }, source: { cwd: path, refName: 'refs/heads/unpushed' },
+  })
+})
+
+it('does not start when checkout inspection fails', async () => {
+  const { fake, input, id, drafts } = setup(worktree)
+  fake.answer('workspace.status', () => ({ ...checkout, error: { code: 'UNKNOWN', message: 'cannot read checkout' } }))
+  expect(await startDraft(input)).toEqual({ kind: 'rejected', message: 'cannot read checkout', mayExist: false })
+  expect(drafts.record(id).attempt).toBeUndefined()
+  expect(fake.requests('workspace.create')).toHaveLength(0)
+  expect(input.clear).not.toHaveBeenCalled()
+})
+
+it('advances only on a received terminal provisioning failure and keeps the new key through reload and connection loss', async () => {
+  const { input, drafts, id, fake, cards } = setup(worktree)
+  fake.answer('workspace.status', () => checkout)
+  fake.answer('workspace.create', () => failure('workspace', true))
+  expect(await startDraft(input)).toEqual({ kind: 'rejected', message: '原话', mayExist: false })
+  expect(drafts.record(id)).toEqual({ round: 1 })
+  const reopened = new DraftStore()
+  reopened.keep(cards)
+  const retry = { ...input, drafts: reopened }
+  fake.answer('workspace.create', () => { throw createBackendError({ code: 'DAEMON_CONNECTION_LOST', message: 'lost' }) })
+  expect(await startDraft(retry)).toMatchObject({ kind: 'unknown' })
+  expect(reopened.record(id).round).toBe(1)
+  fake.answer('workspace.create', () => success)
+  expect(await startDraft(retry)).toEqual({ kind: 'created', agentId: agent.id })
+  const [first, next, last] = fake.requests('workspace.create').map(call => call.args[0])
+  expect(first?.idempotencyKey).toMatch(new RegExp('^' + id + ':'))
+  expect(next?.idempotencyKey).toBe(first?.idempotencyKey?.replace(id, id + '#1'))
+  expect(last).toEqual(next)
+  expect(reopened.record(id)).toEqual({ created: agent.id })
+})
+
+it('keeps an existing draft and explains that the fork source is missing', async () => {
+  const { input, drafts, id, fake } = setup(worktree)
+  drafts.open(id, worktree, { origin })
+  fake.answer('agents.get', () => null)
+  expect(await startDraft(input)).toEqual({ kind: 'rejected', mayExist: false, message: workspaceLocales.zh.missingSource })
+  expect(drafts.record(id).origin).toEqual(origin)
+  expect(fake.requests('workspace.create')).toHaveLength(0)
+  expect(input.clear).not.toHaveBeenCalled()
+})
+
+const direct = { ...worktree, base: { kind: 'branch', ref: 'refs/heads/topic', name: 'topic', action: 'checkout' } } as const
+
+it.each(['project', 'workspace'])('rechecks the branch before sending and offers the existing %s', async (kind) => {
+  const { input, fake, snapshot, drafts, id } = setup(direct)
+  fake.answer('workspace.status', () => ({ ...checkout, currentBranch: kind === 'project' ? 'topic' : 'main' }))
+  await snapshot(existing, { ...existing, id: 'open', branch: kind === 'workspace' ? 'topic' : 'other',
+    worktreeSlug: 'managed', workspaceDirectory: '/managed' })
+  const alternative = kind === 'project' ? project : { kind, workspaceId: 'open', path: '/managed' }
+  expect(await startDraft(input)).toEqual({ kind: 'rejected', message: workspaceLocales.zh.branchOccupied, mayExist: false, alternative })
+  expect(fake.requests('workspace.create')).toHaveLength(0)
+  expect(fake.requests('chat.create')).toHaveLength(0)
+  expect(drafts.record(id).attempt).toBeUndefined()
+  expect(input.clear).not.toHaveBeenCalled()
+})
+
+it('lets the host handle an external checkout and does not check again after losing the first response', async () => {
+  const { input, fake, snapshot } = setup(direct)
+  fake.answer('workspace.status', () => checkout)
+  await snapshot(existing, { ...existing, id: 'manual', branch: 'topic', workspaceDirectory: '/manual' })
+  fake.answer('workspace.create', () => { throw createBackendError({ code: 'DAEMON_CONNECTION_LOST', message: 'lost' }) })
+  expect(await startDraft(input)).toMatchObject({ kind: 'unknown' })
+  fake.answer('workspace.status', () => ({ ...checkout, currentBranch: 'topic' }))
+  fake.answer('workspace.create', () => ({ ...success, workspace: { ...existing, branch: 'topic-1' } }))
+  expect(await startDraft(input)).toMatchObject({ kind: 'created' })
+  expect(fake.requests('workspace.status')).toHaveLength(1)
+  const calls = fake.requests('workspace.create')
+  expect(calls[1]?.args).toEqual(calls[0]?.args)
+  expect(calls[0]?.args[0].source).toMatchObject({ action: 'checkout', refName: 'topic' })
+})
+
+it.each([worktree, { kind: 'none' }] as const)('reuses a provisioned $kind after editing, while identical retries keep the original key',
+  async (place) => {
+    const { fake, input, drafts, cards, id, snapshot } = setup(place)
+    fake.answer('workspace.status', () => checkout)
+    const built = { ...existing, id: 'built', workspaceDirectory: '/built' }
+    fake.answer('workspace.create', () => ({ ...failure('agent', false), workspace: built }))
+    expect(await startDraft(input)).toMatchObject({ kind: 'rejected', mayExist: false })
+    expect(drafts.record(id).built).toEqual({ place, workspaceId: 'built', path: '/built' })
+    await snapshot(built)
+    const reopened = new DraftStore()
+    reopened.keep(cards)
+    const retry = { ...input, drafts: reopened }
+    await startDraft(retry)
+    const calls = fake.requests('workspace.create')
+    expect(calls).toHaveLength(2)
+    expect(calls[1]?.args).toEqual(calls[0]?.args)
+    reopened.choose(id, { provider: 'another', modeId: 'plan' })
+    expect(await startDraft(retry)).toEqual({ kind: 'created', agentId: agent.id })
+    expect(fake.requests('workspace.create')).toHaveLength(2)
+    expect(fake.requests('chat.create')[0]?.args[0]).toMatchObject({
+      cwd: '/built', workspaceId: 'built', provider: 'another', modeId: 'plan', initialPrompt: text,
+    })
+    expect(reopened.record(id)).toEqual({ created: agent.id })
+  })
+
+it.each(['gone', 'project', 'base', 'action', 'unknown agent', 'prompt'])('does not reuse a provisioned worktree for %s', async (reason) => {
+  const { fake, input, drafts, id, snapshot } = setup(direct)
+  fake.answer('workspace.status', () => checkout)
+  const stage = reason === 'prompt' ? 'prompt' : 'agent'
+  fake.answer('workspace.create', () => failure(stage, reason === 'unknown agent' || reason === 'prompt'))
+  await startDraft(input)
+  if (reason !== 'gone') await snapshot(existing)
+  if (reason === 'project') drafts.setPlace(id, { ...direct, path: '/another' })
+  if (reason === 'base') drafts.setPlace(id, { ...direct, base: { ...direct.base, ref: 'refs/heads/new', name: 'new' } })
+  if (reason === 'action') drafts.setPlace(id, { ...direct, base: { ...direct.base, action: 'branch-off' } })
+  fake.answer('workspace.create', () => success)
+  await startDraft({ ...input, text: 'edited' })
+  expect(fake.requests('workspace.create')).toHaveLength(2)
+  expect(fake.requests('chat.create')).toHaveLength(0)
+})
+
+it('hides credentials in launch, attachment, inspection and workspace failures without printing errors', async () => {
+  const key = 'sk-TEST-NOT-A-KEY-123456'
+  const reason = 'before ' + key + ' after'
+  const expected = { kind: 'rejected', message: 'before •••• after' }
+  const log = vi.spyOn(console, 'error')
+  const warn = vi.spyOn(console, 'warn')
+  const { input, fake, drafts, id } = setup(branch)
+  fake.answer('chat.create', () => { throw createBackendError({ message: 'diagnostic', userMessage: reason }) })
+  expect(await startDraft(input)).toMatchObject(expected)
+  expect(await startDraft({ ...input, prepare: async () => { throw new Error(reason) } })).toMatchObject(expected)
+  drafts.setPlace(id, worktree)
+  fake.answer('workspace.status', () => ({ ...checkout, error: { code: 'UNKNOWN', message: reason } }))
+  expect(await startDraft(input)).toMatchObject(expected)
+  drafts.setPlace(id, { kind: 'none' })
+  fake.answer('workspace.create', () => ({ ...failure('agent', true), error: reason }))
+  expect(await startDraft(input)).toMatchObject(expected)
+  expect(log).not.toHaveBeenCalled()
+  expect(warn).not.toHaveBeenCalled()
 })

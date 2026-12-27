@@ -4,7 +4,8 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { BackendCalls, CreateAgentRequestOptions } from '@openatelier/backend-contract'
+import type { BackendCalls, CreateAgentRequestOptions, CreateWorkspaceRequestOptions } from '@openatelier/backend-contract'
+import type { Base } from '../workspaces/base.ts'
 import { storedMap, storeMap } from '../stored.ts'
 
 const storageKey = 'oa.drafts'
@@ -13,11 +14,15 @@ export type DraftId = Branded<'openatelier.draftId'>
 export type DraftPlace =
   | { readonly kind: 'none' }
   | { readonly kind: 'project'; readonly path: string }
+  | { readonly kind: 'worktree'; readonly path: string; readonly base?: Base }
   | { readonly kind: 'workspace'; readonly workspaceId: string; readonly path: string }
+
+type WorktreeSource = Pick<Extract<CreateWorkspaceRequestOptions['source'], { kind: 'worktree' }>,
+  'kind' | 'projectId' | 'action' | 'refName' | 'checkoutSource'> & { cwd: string; worktreeSlug: string }
 
 export type Route =
   | { readonly kind: 'chat'; readonly workspaceId: string; readonly path: string }
-  | { readonly kind: 'workspace'; readonly source: { kind: 'directory'; path: string } | { kind: 'managed_directory' } }
+  | { readonly kind: 'workspace'; readonly source: { kind: 'directory'; path: string } | { kind: 'managed_directory' } | WorktreeSource }
 
 export type DraftChoice = Readonly<Pick<CreateAgentRequestOptions,
   'model' | 'modeId' | 'thinkingOptionId' | 'providerOptions' | 'systemPrompt'>> & { readonly provider: string }
@@ -33,6 +38,8 @@ interface DraftRecord {
   readonly choice?: DraftChoice
   readonly origin?: DraftOrigin
   readonly attempt?: { readonly fingerprint: string; readonly route: Route }
+  readonly built?: { readonly place: DraftPlace; readonly workspaceId: string; readonly path: string }
+  readonly round?: number
   readonly created?: OaSessionId
 }
 
@@ -120,7 +127,20 @@ export class DraftStore {
   }
 
   rememberAttempt(id: DraftId, attempt: NonNullable<DraftRecord['attempt']>): void {
-    this.write(id, { ...this.record(id), attempt })
+    const { built, ...record } = this.record(id)
+    const keep = attempt.route.kind === 'chat' && attempt.route.workspaceId === built?.workspaceId
+    this.write(id, { ...record, ...(keep && { built }), attempt })
+  }
+
+  /** An edited retry can start an agent directly where the previous attempt finished provisioning. */
+  rememberBuilt(id: DraftId, built: NonNullable<DraftRecord['built']>): void {
+    if (this.places.has(id)) this.write(id, { ...this.record(id), built })
+  }
+
+  /** A terminal provision failure is replayed forever under the same key. Advance and forget its route together. */
+  nextRound(id: DraftId): void {
+    const { attempt, round = 0, ...rest } = this.record(id)
+    if (attempt) this.write(id, { ...rest, round: round + 1 })
   }
 
   forgetAttempt(id: DraftId): void {

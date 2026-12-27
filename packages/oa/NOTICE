@@ -26,6 +26,9 @@ The clipboard converter uses turndown-plugin-gfm 1.0.2. An unreadable image stop
 
 backend-contract/src/agent-labels.ts is adapted from packages/protocol/src/agent-labels.ts of Paseo v0.22.4: the two functions the
 interface needs, with the labels they read.
+The branch picker and checkout requests in chat-agent-sessions/src/client/workspaces/base.ts adapt
+buildBranchPickerItems, branchNameFromRef and pickerItemToCheckoutRequest from Paseo v0.22.4 (c0accf57),
+packages/app/src/screens/new-workspace-picker-item.ts, with local data types and forge-neutral requests.
 
 IntelliJ Platform (Apache-2.0)
 ------------------------------
