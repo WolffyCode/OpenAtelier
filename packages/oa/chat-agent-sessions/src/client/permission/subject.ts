@@ -60,13 +60,15 @@ export function permissionSubject(request: AgentPermissionRequest, directory: st
     const text = typeof plan === 'string' && plan ? plan : input?.plan
     return { ...base, reason: translate('permission.plan'), ...(typeof text === 'string' ? { document: text } : {}) }
   }
+  // Elicitation inputs describe the form, not tool arguments. The id can be null and the tool unnamed.
+  const form = metadata !== undefined && Object.hasOwn(metadata, 'elicitationId')
   if (mcp) {
-    const form = input?.requestedSchema !== undefined && (request.provider === 'codex' || request.provider.startsWith('codex-'))
     return {
       ...base, reason: translate('permission.call'), ...description(`${mcp.server} · ${mcp.tool}`),
       ...(form ? {} : { command: generic.command }),
     }
   }
+  if (form) return { ...base, reason: request.title ?? name }
   switch (detail?.type) {
     case 'shell': return {
       ...base, reason: translate('permission.exec'), command: visibleCommand(detail.command),

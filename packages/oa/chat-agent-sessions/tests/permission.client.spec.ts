@@ -221,14 +221,19 @@ describe('card content', () => {
     expect(card.description).toContain('不在这个项目里')
   })
 
-  it('does not hide a MultiEdit behind a file name or treat a Codex MCP form as arguments', () => {
+  it('does not hide a MultiEdit behind a file name', () => {
     const input = { edits: [{ old_string: 'A', new_string: 'B' }, { old_string: 'C', new_string: 'D' }] }
     const card = permissionSubject({ ...request, input, name: 'MultiEdit', detail: { type: 'edit', filePath: 'a' } }, '/project', translate)
     expect(JSON.parse(card.command!)).toEqual(input)
+  })
+
+  it.each(['codex', 'my-relay'])('does not show the MCP elicitation schema for %s even with a null id', (provider) => {
     const mcp = { server: 'Test', tool: 'search' }
+    const metadata = { elicitationId: null }
     const form = { mode: 'form', requestedSchema: { type: 'object' } }
-    const tool = permissionSubject({ ...request, provider: 'codex', mcp, input: form }, '/project', translate)
+    const tool = permissionSubject({ ...request, provider, metadata, mcp, input: form }, '/project', translate)
     expect(tool).not.toHaveProperty('command')
+    expect(permissionSubject({ ...request, provider, metadata, input: form }, '', translate)).not.toHaveProperty('command')
     expect(tool).toMatchObject({ reason: '要用这个工具吗？', description: 'Test · search' })
   })
 
@@ -241,7 +246,7 @@ describe('card content', () => {
   })
 
   it('preserves MCP inputs and allows only refusal for an unreadable question', () => {
-    const input = { questions: [{ question: 'Missing header' }] }
+    const input = { questions: [{ question: 'Missing header' }], requestedSchema: 'real argument' }
     const mcp = { server: 'Test', tool: 'read' }
     const card = permissionSubject({ ...request, input, mcp }, '', translate)
     expect(card.reason).toBe('要用这个工具吗？')
