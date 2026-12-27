@@ -1,0 +1,226 @@
+/** Forward synchronization for one viewed conversation. The caller owns transport and retries. */
+import type {
+  AgentStreamMessage, FetchAgentTimelineCursor as Cursor, FetchAgentTimelineOptions, FetchAgentTimelinePayload as Page,
+  SessionOutboundMessage, WatchItem,
+} from '@openatelier/backend-contract'
+
+type Entry = Page['entries'][number]
+type Snapshot = Extract<SessionOutboundMessage, { type: 'agent.timeline.set_subscription.response' }>['payload']
+type Rewind = Extract<SessionOutboundMessage, { type: 'agent.timeline.rewind' }>['payload']
+
+const pageOptions = { limit: 40, projection: 'projected', wholeTurns: true } as const satisfies FetchAgentTimelineOptions
+type Read = typeof pageOptions & ({ direction: 'tail' } | { direction: 'after'; cursor: Cursor })
+type Reason = 'resume' | 'gap' | 'replacement'
+
+interface Pending {
+  readonly read: Read
+  readonly reason: Reason
+  readonly startedAt: Cursor | undefined
+  readonly failed: boolean
+}
+
+function covers(entry: Entry, seq: number): boolean {
+  if (entry.sourceSeqRanges.length === 0) return entry.seqStart <= seq && seq <= entry.seqEnd
+  return entry.sourceSeqRanges.some(range => range.startSeq <= seq && seq <= range.endSeq)
+}
+
+/** A projection can span a prompt without owning it, or include a tool update beyond this page's cursor. */
+function reconcile(held: Entry[], incoming: Entry[]): Entry[] {
+  if (held.length === 0) return [...incoming]
+  if (incoming.length === 0) return held
+  const remaining = held.filter(row => !incoming.some(entry => entry.seqEnd >= row.seqEnd && covers(entry, row.seqStart)))
+  const additions = incoming.filter(entry => !remaining.some(row => row.seqEnd > entry.seqEnd && covers(row, entry.seqStart)))
+  return [...remaining, ...additions].sort((left, right) => left.seqStart - right.seqStart)
+}
+
+/** A returned read is both the fetch options and the ticket for accepting its answer. */
+export class TimelineSync {
+  private rows: Entry[] = []
+  private pending: Pending | undefined
+  /** Zero marks a confirmed empty history; no position means the first read is still outstanding. */
+  private position: Cursor | undefined
+  private overlayEpoch: string | undefined
+  private latestRewind: Cursor | undefined
+  private missed: Cursor | undefined
+
+  /** @param agentId - Conversation within the host that owns the subscription. */
+  constructor(private readonly agentId: string) {}
+
+  /** Contiguous coverage for subscription freshness checks, absent on first open and after an empty tail. */
+  get cursor(): Cursor | undefined {
+    if (this.position?.seq === 0) return undefined
+    return this.position
+  }
+
+  /** Projected history and live source rows in anchor order. Local sends do not count toward coverage. */
+  get entries(): readonly Entry[] {
+    return this.rows
+  }
+
+  /**
+   * @param item - A timeline subscription snapshot (including reconnections) or a live update.
+   * @returns A fetch to issue once, or undefined when no new read is needed.
+   */
+  watch(item: WatchItem<Snapshot, SessionOutboundMessage>): Read | undefined {
+    if (item.kind === 'snapshot') {
+      if (!item.value.agentIds.includes(this.agentId)) return undefined
+      // A snapshot starts a new subscription lifetime, even if the cursor did not move.
+      const replacing = this.pending?.reason === 'replacement'
+      this.pending = undefined
+      if (replacing) return this.begin('replacement', undefined)
+      if (this.missed) return this.begin('gap', this.position)
+      if (this.cursor && item.value.timelines?.[this.agentId] === 'current') return undefined
+      return this.begin('resume', this.cursor)
+    }
+    const message = item.value
+    if (message.type === 'agent_stream' && message.payload.agentId === this.agentId) return this.stream(message.payload)
+    if (message.type === 'agent.timeline.rewind' && message.payload.agentId === this.agentId) return this.rewind(message.payload)
+    if (message.type === 'agent.timeline.replacement' && message.payload.agentId === this.agentId) {
+      return this.begin('replacement', undefined)
+    }
+    return undefined
+  }
+
+  /**
+   * @param read - The failed ticket. The caller reports the transport error.
+   * @returns Whether this attempt still owns the read.
+   */
+  fail(read: Read): boolean {
+    if (this.pending?.read !== read) return false
+    this.pending = { ...this.pending, failed: true }
+    return true
+  }
+
+  /** @returns A fresh ticket for the failed read, advanced past any rows applied in the meantime. */
+  retry(): Read | undefined {
+    if (!this.pending?.failed) return undefined
+    const { reason, read } = this.pending
+    if (read.direction === 'tail') return this.begin(reason, undefined)
+    return this.begin(reason, this.cursor ?? read.cursor)
+  }
+
+  /**
+   * @param payload - One stream update. Turn and permission events have no history position.
+   * @returns A single recovery read if this event exposes a gap.
+   */
+  private stream(payload: AgentStreamMessage['payload']): Read | undefined {
+    const { epoch, seq, event, timestamp } = payload
+    if (event.type !== 'timeline' || epoch === undefined || seq === undefined) return undefined
+    const row: Entry = {
+      provider: event.provider, item: event.item, turnId: event.turnId, turnMetrics: event.turnMetrics, timestamp,
+      seqStart: seq, seqEnd: seq, sourceSeqRanges: [{ startSeq: seq, endSeq: seq }], collapsed: [],
+    }
+    const current = this.position
+    if (!current) {
+      if (this.overlayEpoch !== epoch) this.rows = []
+      this.overlayEpoch = epoch
+      if (seq > (this.rows.at(-1)?.seqEnd ?? 0)) this.rows.push(row)
+      return undefined
+    }
+    if (current.epoch !== epoch && seq === 1) {
+      this.pending = undefined
+      this.missed = undefined
+      this.rows = [row]
+      this.position = { epoch, seq }
+      return undefined
+    }
+    if (current.epoch !== epoch || seq > current.seq + 1) return this.noteGap({ epoch, seq })
+    if (seq <= current.seq) return undefined
+    this.position = { epoch, seq }
+    // A first page overtaken by live delivery can leave visible rows ahead of coverage.
+    if (this.missed || this.pending?.reason === 'gap') this.rows = reconcile(this.rows, [row])
+    else this.rows.push(row)
+    return undefined
+  }
+
+  /**
+   * @param rewind - A sequenced retirement, not a replacement of the epoch.
+   * @returns An after read when a missing interval precedes the retirement.
+   */
+  private rewind(rewind: Rewind): Read | undefined {
+    const { epoch, seq } = rewind
+    const current = this.position
+    if (current && (current.epoch !== epoch || seq <= current.seq)) return undefined
+    this.noteRewind(epoch, seq)
+    if (current && seq > current.seq + 1) return this.noteGap({ epoch, seq })
+    if (current || this.overlayEpoch === epoch) this.retire(rewind)
+    if (current) this.position = { epoch, seq }
+    return undefined
+  }
+
+  /**
+   * @param read - Original ticket returned by this instance, not a copy of the fetch options.
+   * @param page - Result of the matching timeline fetch.
+   * @returns The next required read. Obsolete answers cannot commit or start more work.
+   */
+  accept(read: Read, page: Page): Read | undefined {
+    if (this.pending?.read !== read || this.pending.failed || page.agentId !== this.agentId) return undefined
+    if (page.error || (page.hasNewer && !page.endCursor)) {
+      this.fail(read)
+      throw /* plain-error: The caller reports the failed page and offers a targeted retry. */ new Error(page.error || 'Missing timeline end cursor')
+    }
+    const { reason, startedAt } = this.pending
+    this.pending = undefined
+    const rewind = this.latestRewind
+    if (page.direction === 'tail' && rewind?.epoch === page.epoch && page.window.maxSeq < rewind.seq) {
+      return this.begin(reason, undefined)
+    }
+    for (const retirement of page.retirements ?? []) this.noteRewind(page.epoch, retirement.seq)
+    // Resume may skip a backlog. A witnessed gap on an open timeline must instead be filled page by page.
+    const canSkipBacklog = (reason === 'resume' && !this.missed) || !this.cursor
+    if (read.direction === 'after' && page.hasNewer && !page.reset && canSkipBacklog) {
+      return this.begin('resume', undefined)
+    }
+    const current = this.position
+    const start = page.startCursor?.seq
+    const end = page.endCursor?.seq
+    const separateTail = page.direction === 'tail' && current && (
+      current.epoch !== page.epoch || page.window.maxSeq < current.seq ||
+      (page.window.maxSeq > current.seq && (start === undefined || start > current.seq + 1))
+    )
+    const replace = page.reset || reason === 'replacement' || !current || separateTail
+    if (replace) {
+      const sameEpoch = (current?.epoch ?? this.overlayEpoch) === page.epoch
+      const boundary = Math.max(startedAt?.seq ?? 0, end ?? 0)
+      const newer = sameEpoch ? this.rows.filter(row => row.seqStart > boundary) : []
+      this.rows = reconcile(newer, page.entries)
+      this.position = { epoch: page.epoch, seq: end ?? 0 }
+      this.overlayEpoch = undefined
+      if (page.reset || this.missed?.epoch !== page.epoch) this.missed = undefined
+      const last = newer.at(-1)
+      if (last) return this.noteGap({ epoch: page.epoch, seq: last.seqEnd })
+    } else if (current.epoch === page.epoch && end !== undefined && end > current.seq) {
+      if (start === undefined || start > current.seq + 1) return this.noteGap({ epoch: page.epoch, seq: end })
+      for (const retirement of page.retirements ?? []) this.retire(retirement)
+      this.rows = reconcile(this.rows, page.entries.filter(row => row.seqEnd > current.seq))
+      this.position = { epoch: page.epoch, seq: end }
+    }
+    const applied = this.position
+    if (applied && this.missed?.epoch === applied.epoch && this.missed.seq <= applied.seq) this.missed = undefined
+    if (page.hasNewer || this.missed) return this.begin('gap', applied)
+    return undefined
+  }
+
+  private noteRewind(epoch: string, seq: number): void {
+    if (this.latestRewind?.epoch === epoch && this.latestRewind.seq >= seq) return
+    this.latestRewind = { epoch, seq }
+  }
+
+  private retire({ retireFromSeq, seq }: Pick<Rewind, 'retireFromSeq' | 'seq'>): void {
+    this.rows = this.rows.filter(row => row.seqStart < retireFromSeq || row.seqStart >= seq)
+  }
+
+  private noteGap(cursor: Cursor): Read | undefined {
+    if (this.missed?.epoch !== cursor.epoch || this.missed.seq < cursor.seq) this.missed = cursor
+    if (this.pending) return undefined
+    return this.begin('gap', this.position)
+  }
+
+  private begin(reason: Reason, cursor: Cursor | undefined): Read {
+    const read: Read = cursor === undefined
+      ? { ...pageOptions, direction: 'tail' }
+      : { ...pageOptions, direction: 'after', cursor }
+    this.pending = { read, reason, startedAt: this.position, failed: false }
+    return read
+  }
+}
