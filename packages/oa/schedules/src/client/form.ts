@@ -1,7 +1,7 @@
 /** Schedule form validation and the fields sent by create and edit. */
 import type { BackendCalls, ProviderSnapshotEntry } from '@openatelier/backend-contract'
 import type { scheduleLocales } from './locales.ts'
-import type { Schedule } from './rows.ts'
+import type { Schedule } from './state.ts'
 
 const hourly = '0 * * * *'
 const cronBounds = [[0, 59], [0, 23], [1, 31], [1, 12], [0, 6]] as const

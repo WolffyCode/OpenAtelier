@@ -1,9 +1,9 @@
 /** Background work and independent child conversations have separate controls and lifetimes. */
 import type { AgentBackgroundWorkItem, AgentSnapshotPayload, ProviderSubagentListPayload } from '@openatelier/backend-contract'
 import { shownReason } from '../errors.ts'
-import type { scheduleLocales } from './locales.ts'
+import type { backgroundLocales } from './locales.ts'
 
-type Copy = typeof scheduleLocales.en
+type Copy = typeof backgroundLocales.en
 type Stop = { item: AgentBackgroundWorkItem; status: 'pending' | 'failed' }
 interface BackgroundState {
   status: 'loading' | 'stale' | 'ready' | 'error'
@@ -27,24 +27,24 @@ export function backgroundWork(state: BackgroundState, labels: Copy) {
   }
   const rows = [...visible.values()].map((item) => {
     const kind = item.kind === 'shell' || item.kind === 'monitor' ? item.kind : 'other'
-    const title = item.description ?? item.command ?? labels[`schedule.${kind}`]
+    const title = item.description ?? item.command ?? labels[`background.${kind}`]
     const command = item.command && item.command !== title ? item.command : null
     const stop = stops.get(item.id)?.status
     const pending = stop === 'pending'
     const canStop = live.has(item.id) && stopSupported && status === 'ready' && !!item.canStop && !!item.stopToken && !pending
-    let action = canStop ? labels['schedule.stop'] : null
-    let detail = labels[`schedule.${kind}`]
-    if (pending) detail = labels['schedule.stopping']
+    let action = canStop ? labels['background.stop'] : null
+    let detail = labels[`background.${kind}`]
+    if (pending) detail = labels['background.stopping']
     if (stop === 'failed') {
-      detail = live.has(item.id) ? labels['schedule.stopFailed'] : labels['schedule.notRunning']
-      if (canStop) action = labels['schedule.stopAgain']
-      if (!live.has(item.id)) action = labels['schedule.close']
+      detail = live.has(item.id) ? labels['background.stopFailed'] : labels['background.notRunning']
+      if (canStop) action = labels['background.stopAgain']
+      if (!live.has(item.id)) action = labels['background.close']
     }
     return { item, kind, title, command, pending, canStop, action, detail }
   })
   const count = items ? rows.length : summary?.runningCount ?? 0
-  const pill = status === 'error' ? labels['schedule.loadFailed'] : labels['schedule.background'].replace('{count}', String(count))
-  return { rows, count, pill, retry: status === 'error' ? labels['schedule.retry'] : null }
+  const pill = status === 'error' ? labels['background.loadFailed'] : labels['background.background'].replace('{count}', String(count))
+  return { rows, count, pill, retry: status === 'error' ? labels['background.retry'] : null }
 }
 
 type Child = Pick<AgentSnapshotPayload,
@@ -78,8 +78,8 @@ export function subagentRows(
   const conversations = agents.filter(child => !child.archivedAt && !child.background).map((child) => {
     const status = childStatus(child)
     let action: string | null = null
-    if (status === 'needsInput') action = labels['schedule.approve']
-    if (status === 'question') action = labels['schedule.answer']
+    if (status === 'needsInput') action = labels['background.approve']
+    if (status === 'question') action = labels['background.answer']
     return {
       kind: 'agent' as const, id: child.id, title: child.title, createdAt: child.createdAt, status, action,
       error: status === 'failed' && child.lastError ? shownReason({ message: child.lastError }) : undefined,
@@ -96,8 +96,8 @@ export function subagentRows(
   const counts = order.flatMap((status) => {
     if (status === 'done') return []
     const count = rows.filter(row => row.status === status).length
-    return count ? [{ count, label: labels[`schedule.${status}`] }] : []
+    return count ? [{ count, label: labels[`background.${status}`] }] : []
   })
-  const total = rows.length && !counts.length ? labels['schedule.children'].replace('{count}', String(rows.length)) : null
+  const total = rows.length && !counts.length ? labels['background.children'].replace('{count}', String(rows.length)) : null
   return { rows, counts, total }
 }

@@ -2,8 +2,8 @@
 import type { AgentSnapshotPayload, BackendCalls } from '@openatelier/backend-contract'
 import type { scheduleLocales } from './locales.ts'
 
-/** A list entry has no run history until the logs are fetched. */
-export type Schedule = Awaited<ReturnType<BackendCalls['schedule.list']>>['schedules'][number]
+import type { Schedule } from './state.ts'
+
 type Logs = Awaited<ReturnType<BackendCalls['schedule.logs']>>
 type Copy = typeof scheduleLocales.en
 interface RowContext {
