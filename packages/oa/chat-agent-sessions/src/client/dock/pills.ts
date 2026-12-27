@@ -15,6 +15,7 @@ export interface PillTask {
   readonly kind: 'subagent' | 'command'
   /** The conversation of a subagent that has one of its own, which may run on another CLI. */
   readonly session?: SessionId
+  readonly detach?: () => Promise<void>
   readonly title: string
   /** The kind of subagent, its model, strength and use, or the command itself; empty where nothing more is known. */
   readonly detail: string

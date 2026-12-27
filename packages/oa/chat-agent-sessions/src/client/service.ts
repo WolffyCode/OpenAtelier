@@ -311,3 +311,6 @@ declare module '@deepseek-ai/cordis' {
     agentSessions: AgentSessionsService
   }
 }
+
+export { DetachConfirmation } from './DetachConfirmation.tsx'
+export { detachWords } from './detach-words.ts'

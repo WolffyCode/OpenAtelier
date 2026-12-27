@@ -333,6 +333,8 @@ export interface SessionEntry {
   readonly supplierId?: SupplierId
   readonly modelId?: string
   readonly modeId?: string
+  readonly strengthId?: string
+  readonly context?: { readonly used: number; readonly size?: number }
   /** In their order, the present one last. More than one once the conversation has moved. Absent when its agent tells none. */
   readonly segments?: readonly Segment[]
   readonly origin?: Origin

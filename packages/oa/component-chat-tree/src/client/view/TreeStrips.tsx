@@ -4,6 +4,7 @@
  * 「知道了」 when adding a folder did not work.
  * @module
  */
+import { DetachConfirmation } from '@openatelier/chat-agent-sessions/client/service'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -134,6 +135,8 @@ export function TreeFooter({ model, snapshot, t, send }: {
     const timer = setTimeout(() => { setDetached(undefined) }, NOTICE_MS)
     return () => { clearTimeout(timer) }
   }, [detached])
+  const confirm = useCallback(() => { send({ type: 'confirm' }) }, [send])
+  const cancel = useCallback(() => { send({ type: 'cancel' }) }, [send])
   const primary = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (confirmation) primary.current?.focus()
@@ -149,11 +152,11 @@ export function TreeFooter({ model, snapshot, t, send }: {
     const title = confirmation.titles[0] || t('row.untitled')
     const count = confirmation.ids.length
     let prompt = t('operation.stopAsk', { name: title })
-    let action = project ? t('row.archive') : t('operation.stop')
-    if (confirmation.detach) {
-      prompt = t('detach.ask', { name: title })
-      action = t('detach.confirm')
-    } else if (project) prompt = t('operation.projectAsk', { name: project.title, count })
+    if (confirmation.detach) return <DetachConfirmation styles={css} prompt={t('detach.ask', { name: title })}
+      impact={detachImpact(confirmation, t)} action={t('detach.confirm')} cancel={t('operation.cancel')}
+      onConfirm={confirm} onCancel={cancel} />
+    const action = project ? t('row.archive') : t('operation.stop')
+    if (project) prompt = t('operation.projectAsk', { name: project.title, count })
     else if (selection) prompt = t('selection.stopAsk', { count, running: confirmation.running })
     return (
       <div className={css.footer} role="group" aria-label={prompt} onKeyDown={(event) => {
@@ -164,8 +167,7 @@ export function TreeFooter({ model, snapshot, t, send }: {
       }}>
         <span className={css.bannerText}>
           {prompt}
-          {confirmation.detach && <span className={css.work}>{detachImpact(confirmation, t)}</span>}
-          {!confirmation.detach && confirmation.work.map((work, index) => <span className={css.work} key={index}>{work}</span>)}
+          {confirmation.work.map((work, index) => <span className={css.work} key={index}>{work}</span>)}
         </span>
         <button ref={primary} type="button" className={css.bannerAction} data-tone={confirmation.running ? 'danger' : undefined}
           onClick={() => { send({ type: 'confirm' }) }}>

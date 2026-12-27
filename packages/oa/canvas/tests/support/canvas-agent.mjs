@@ -102,6 +102,11 @@ const scenarios = {
 }
 
 class CanvasConversation extends Conversation {
+  entry() {
+    const session = super.entry()
+    return this.nativeParent === undefined ? session : { ...session, strengthId: this.strengthId, context: { used: 10, size: 1000000 } }
+  }
+
   constructor(id, agent) {
     super()
     Object.assign(this, { native: { ...identity, id }, sessions: agent.sessions, line: agent.line, keep: agent.keep,

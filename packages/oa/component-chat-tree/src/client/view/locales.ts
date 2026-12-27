@@ -4,10 +4,12 @@
  * them; the English follows v1's English.
  * @module
  */
+import { detachWords } from '@openatelier/chat-agent-sessions/client/service'
 import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** Simplified Chinese dictionary and key-set source of truth. */
 export const zh = {
+  ...detachWords.zh,
   'selection.count': '已选 {count} 项',
   'selection.exit': '退出选择',
   'selection.stopAsk': '选中的 {count} 个里有 {running} 个在跑，停止并归档？',
@@ -40,15 +42,12 @@ export const zh = {
   'archive.ancestor': '要恢复请恢复上级对话「{name}」',
   'archive.owner': '要恢复请恢复它的父对话「{name}」',
   'menu.detach': '变成独立对话…',
-  'detach.ask': '把「{name}」变成独立对话？',
-  'detach.confirm': '变成独立对话',
   'detach.failure': '没能把「{name}」变成独立对话：{reason}',
   'detach.retry': '重试',
   'detach.done': '「{name}」已变成独立对话',
   'detach.at': '在「{project}」下',
   'detach.move': '离开「{parent}」，挪到「{project}」下',
   'detach.follow': '；它下面的 {count} 个子 agent 跟着它',
-  'detach.keep': '对话、记录、链接都不变，正在做的事接着做',
   'detach.plan': '{move}{children}；{keep}',
   'detach.complete': '{at}{children}',
   'detach.join': '，它下面的 {count} 个子 agent 跟着走',
@@ -206,6 +205,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 }
 
 export const en = {
+  ...detachWords.en,
   'selection.count': '{count} selected',
   'selection.exit': 'Exit selection',
   'selection.stopAsk': '{running} of {count} selected conversations are running. Stop and archive?',
@@ -238,15 +238,12 @@ export const en = {
   'archive.ancestor': 'To restore, restore the ancestor conversation “{name}”.',
   'archive.owner': 'To restore, restore the parent conversation “{name}”.',
   'menu.detach': 'Make independent…',
-  'detach.ask': 'Make “{name}” independent?',
-  'detach.confirm': 'Make independent',
   'detach.failure': 'Could not make “{name}” independent: {reason}',
   'detach.retry': 'Retry',
   'detach.done': '“{name}” is now independent',
   'detach.at': 'Under “{project}”',
   'detach.move': 'Move from “{parent}” to “{project}”',
   'detach.follow': '. Subagents moving with it: {count}',
-  'detach.keep': 'The conversation, history and links stay the same, and running work goes on',
   'detach.plan': '{move}{children}. {keep}.',
   'detach.complete': '{at}{children}',
   'detach.join': '. Subagents moving with it: {count}',
@@ -394,6 +391,7 @@ export const en = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const ja = {
+  ...detachWords.ja,
   'selection.count': '{count} 件選択中',
   'selection.exit': '選択を終了',
   'selection.stopAsk': '選択した {count} 件のうち {running} 件が実行中です。停止してアーカイブしますか？',
@@ -426,15 +424,12 @@ export const ja = {
   'archive.ancestor': '復元するには上位の会話「{name}」を復元してください',
   'archive.owner': '復元するには親の会話「{name}」を復元してください',
   'menu.detach': '独立した会話にする…',
-  'detach.ask': '「{name}」を独立した会話にしますか？',
-  'detach.confirm': '独立した会話にする',
   'detach.failure': '「{name}」を独立できませんでした：{reason}',
   'detach.retry': '再試行',
   'detach.done': '「{name}」を独立させました',
   'detach.at': '「{project}」内',
   'detach.move': '「{parent}」から「{project}」に移動',
   'detach.follow': '。配下の {count} 件も移動',
-  'detach.keep': '会話、履歴、リンクは変わらず、実行中の作業も続きます',
   'detach.plan': '{move}{children}。{keep}。',
   'detach.complete': '{at}{children}',
   'detach.join': '、配下の {count} 件も移動',
@@ -582,6 +577,7 @@ export const ja = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const es = {
+  ...detachWords.es,
   'selection.count': 'Selección: {count}',
   'selection.exit': 'Salir de la selección',
   'selection.stopAsk': 'De las {count} conversaciones seleccionadas, {running} están en curso. ¿Detener y archivar?',
@@ -614,15 +610,12 @@ export const es = {
   'archive.ancestor': 'Restaura la conversación superior «{name}».',
   'archive.owner': 'Para restaurar, restaura la conversación principal «{name}».',
   'menu.detach': 'Convertir en conversación independiente…',
-  'detach.ask': '¿Independizar «{name}»?',
-  'detach.confirm': 'Independizar',
   'detach.failure': 'No se pudo independizar «{name}»: {reason}',
   'detach.retry': 'Reintentar',
   'detach.done': '«{name}» ya es independiente',
   'detach.at': 'En «{project}»',
   'detach.move': 'Mover de «{parent}» a «{project}»',
   'detach.follow': '. Subagentes que se moverán: {count}',
-  'detach.keep': 'Se conservan conversación, historial y enlaces, y el trabajo en curso continúa',
   'detach.plan': '{move}{children}. {keep}.',
   'detach.complete': '{at}{children}',
   'detach.join': '. Subagentes que se moverán: {count}',
@@ -770,6 +763,7 @@ export const es = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const fr = {
+  ...detachWords.fr,
   'selection.count': 'Sélection : {count}',
   'selection.exit': 'Quitter la sélection',
   'selection.stopAsk': 'Sur les {count} conversations sélectionnées, {running} sont en cours. Arrêter et archiver ?',
@@ -802,15 +796,12 @@ export const fr = {
   'archive.ancestor': 'Restaurez la conversation parente de niveau supérieur « {name} ».',
   'archive.owner': 'Pour restaurer, restaurez la conversation parente « {name} ».',
   'menu.detach': 'Rendre la conversation indépendante…',
-  'detach.ask': 'Rendre « {name} » indépendant ?',
-  'detach.confirm': 'Rendre indépendant',
   'detach.failure': 'Impossible de détacher « {name} » : {reason}',
   'detach.retry': 'Réessayer',
   'detach.done': '« {name} » est indépendant',
   'detach.at': 'Dans « {project} »',
   'detach.move': 'Déplacer de « {parent} » vers « {project} »',
   'detach.follow': '. Sous-agents déplacés : {count}',
-  'detach.keep': 'Conversation, historique et liens inchangés, le travail en cours continue',
   'detach.plan': '{move}{children}. {keep}.',
   'detach.complete': '{at}{children}',
   'detach.join': '. Sous-agents déplacés : {count}',
@@ -958,6 +949,7 @@ export const fr = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const de = {
+  ...detachWords.de,
   'selection.count': '{count} ausgewählt',
   'selection.exit': 'Auswahl beenden',
   'selection.stopAsk': '{running} von {count} ausgewählten Chats laufen. Stoppen und archivieren?',
@@ -990,15 +982,12 @@ export const de = {
   'archive.ancestor': 'Zuerst die übergeordnete Unterhaltung „{name}“ wiederherstellen.',
   'archive.owner': 'Zum Wiederherstellen die übergeordnete Unterhaltung „{name}“ wiederherstellen.',
   'menu.detach': 'Eigenständige Unterhaltung machen…',
-  'detach.ask': '„{name}“ eigenständig machen?',
-  'detach.confirm': 'Eigenständig machen',
   'detach.failure': '„{name}“ konnte nicht gelöst werden: {reason}',
   'detach.retry': 'Erneut versuchen',
   'detach.done': '„{name}“ ist jetzt eigenständig',
   'detach.at': 'Unter „{project}“',
   'detach.move': 'Aus „{parent}“ nach „{project}“ verschieben',
   'detach.follow': '. Mitverschobene Subagenten: {count}',
-  'detach.keep': 'Chat, Verlauf und Links bleiben erhalten, laufende Arbeit geht weiter',
   'detach.plan': '{move}{children}. {keep}.',
   'detach.complete': '{at}{children}',
   'detach.join': '. Mitverschobene Subagenten: {count}',
@@ -1146,6 +1135,7 @@ export const de = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const ru = {
+  ...detachWords.ru,
   'selection.count': 'Выбрано: {count}',
   'selection.exit': 'Выйти из режима выбора',
   'selection.stopAsk': 'Из выбранных чатов ({count}) в работе: {running}. Остановить и архивировать?',
@@ -1178,15 +1168,12 @@ export const ru = {
   'archive.ancestor': 'Восстановите вышестоящий диалог «{name}».',
   'archive.owner': 'Чтобы восстановить, восстановите родительский диалог «{name}».',
   'menu.detach': 'Сделать самостоятельным диалогом…',
-  'detach.ask': 'Отделить «{name}»?',
-  'detach.confirm': 'Отделить',
   'detach.failure': 'Не удалось отделить «{name}»: {reason}',
   'detach.retry': 'Повторить',
   'detach.done': '«{name}» стал отдельным диалогом',
   'detach.at': 'В «{project}»',
   'detach.move': 'Перенести из «{parent}» в «{project}»',
   'detach.follow': '. Переносимых субагентов: {count}',
-  'detach.keep': 'Диалог, история и ссылки сохранятся, текущая работа продолжится',
   'detach.plan': '{move}{children}. {keep}.',
   'detach.complete': '{at}{children}',
   'detach.join': '. Переносимых субагентов: {count}',
@@ -1334,6 +1321,7 @@ export const ru = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const pt = {
+  ...detachWords.pt,
   'selection.count': 'Seleção: {count}',
   'selection.exit': 'Sair da seleção',
   'selection.stopAsk': 'Das {count} conversas selecionadas, {running} estão em execução. Parar e arquivar?',
@@ -1366,15 +1354,12 @@ export const pt = {
   'archive.ancestor': 'Restaure a conversa superior “{name}”.',
   'archive.owner': 'Para restaurar, restaure a conversa principal “{name}”.',
   'menu.detach': 'Tornar conversa independente…',
-  'detach.ask': 'Tornar “{name}” independente?',
-  'detach.confirm': 'Tornar independente',
   'detach.failure': 'Não foi possível separar “{name}”: {reason}',
   'detach.retry': 'Tentar novamente',
   'detach.done': '“{name}” é independente',
   'detach.at': 'Em “{project}”',
   'detach.move': 'Mover de “{parent}” para “{project}”',
   'detach.follow': '. Subagentes transferidos: {count}',
-  'detach.keep': 'Conversa, histórico e links não mudam, e o trabalho em andamento continua',
   'detach.plan': '{move}{children}. {keep}.',
   'detach.complete': '{at}{children}',
   'detach.join': '. Subagentes transferidos: {count}',

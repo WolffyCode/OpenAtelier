@@ -36,6 +36,7 @@
 
 /* A card lets its text be selected. In a button that puts the caret into the text, and Chromium then drops the ellipsis. */
 .pill,
+.bannerAction,
 .wide,
 button.taskMain { user-select: none; }
 
@@ -126,6 +127,7 @@ button.taskMain { user-select: none; }
   background: var(--dsw-alias-border-l1);
 }
 
+.bannerAction,
 .wide,
 .taskMain {
   display: flex;
@@ -139,6 +141,7 @@ button.taskMain { user-select: none; }
   text-align: start;
 }
 
+.bannerAction,
 .wide {
   box-sizing: border-box;
   width: calc(100% - 8px);
@@ -386,6 +389,7 @@ button.taskMain { cursor: pointer; }
     color: var(--dsw-alias-label-primary);
   }
 
+  .bannerAction:hover,
   .wide:hover,
   .taskRow:hover { background: var(--dsw-alias-interactive-bg-hover-solid); }
 
@@ -398,4 +402,27 @@ button.taskMain { cursor: pointer; }
   .taskRow .iconButton { opacity: 0; }
   .taskRow:hover .iconButton,
   .taskRow:focus-within .iconButton { opacity: 1; }
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.bannerText {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.work {
+  display: block;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.bannerAction {
+  width: auto;
+  margin: 0;
 }

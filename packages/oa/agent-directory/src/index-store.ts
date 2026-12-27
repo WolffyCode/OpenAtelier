@@ -51,6 +51,7 @@ const binding = z.strictObject({
   archived: z.boolean(), archivedAt: z.number().optional(), unread: z.boolean(),
   reachable: z.boolean(), removed: z.boolean(),
   supplierId: identifier<SupplierId>().optional(), modelId: z.string().optional(), modeId: z.string().optional(),
+  strengthId: z.string().optional(), context: z.object({ used: z.number(), size: z.number().exactOptional() }).optional(),
   status: z.enum(['idle', 'running', 'needs-input', 'error', 'closed']),
   isAwaiting: z.literal(true).optional(), recovery: z.enum(['ready', 'requires-resume', 'history-only', 'unknown']),
   segments: z.array(z.strictObject({
