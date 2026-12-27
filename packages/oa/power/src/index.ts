@@ -12,7 +12,7 @@ import { KeepAwake } from './keep-awake.ts'
 import { Power } from './remote.ts'
 import { inspectTasks } from './running-tasks.ts'
 
-export { countRunningChats, hasActiveTasks, inspectTasks, type RunningTasks } from './running-tasks.ts'
+export { countRunningChats, inspectTasks } from './running-tasks.ts'
 export type { PowerSupport } from './types.ts'
 
 /** Comes with every Mac. */
@@ -25,7 +25,7 @@ const MIN_CHECK_INTERVAL_MS = 1000
 /** Cordis plugin name. */
 export const name = 'oaPower'
 /** Everything that knows of running work. */
-export const inject = ['agents', 'jobs', 'workspaceRegistry']
+export const inject = ['workspaceRegistry']
 
 /** What the user chose, and how often to look. */
 export interface Config {
@@ -40,11 +40,6 @@ export const Config = z.object({
   keepAwake: z.boolean().default(false).volatile(),
   checkIntervalMs: z.natural().min(MIN_CHECK_INTERVAL_MS).default(DEFAULT_CHECK_INTERVAL_MS),
 })
-
-async function isBusy(ctx: Context): Promise<boolean> {
-  const { busy, activity } = await inspectTasks(ctx, AbortSignal.timeout(ANSWER_MS))
-  return busy || activity !== 'idle'
-}
 
 /** Only idle sleep is held off. The process ends by itself when this one is gone, however that came about. */
 function caffeinate() {
@@ -65,7 +60,7 @@ export function apply(ctx: Context, config: Config): void {
   if (!canKeepAwake) return
   const keepAwake = new KeepAwake({
     isWanted: () => config.keepAwake.get(),
-    isBusy: () => isBusy(ctx),
+    isBusy: async () => await inspectTasks(ctx, AbortSignal.timeout(ANSWER_MS)) !== 'idle',
     hold: caffeinate,
     checkIntervalMs: config.checkIntervalMs,
     warn: (message, error) => { ctx.logger.warn(message, error) },

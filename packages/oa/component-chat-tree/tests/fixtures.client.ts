@@ -18,7 +18,7 @@ export function treeFixture(): { catalog: Catalog; state: TreeState } {
     id: id(name), title: name, kind: 'ordinary',
     project: name === 'unassigned' ? null : project,
     archived: name === 'archived', can: ['open', 'archive'], status: idle,
-    cli: { id: 'deepseek', name: 'DeepSeek' }, lastPromptAt: 1_700_000_000_000 + index,
+    cli: { id: 'claude', name: 'Claude' }, lastPromptAt: 1_700_000_000_000 + index,
   }))
   for (const [index, session] of sessions.entries()) {
     switch (session.id as string) {

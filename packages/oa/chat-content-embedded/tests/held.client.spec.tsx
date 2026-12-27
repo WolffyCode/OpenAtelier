@@ -143,15 +143,15 @@ it('gives the keyboard back once what was missing is there and the settings are 
 it('offers a new conversation each CLI with the step of its own', () => {
   const { hold, show, cliSetup } = setup()
   const steps: DraftHold['steps'] = [
-    { cli: { id: 'ds', label: 'DeepSeek' }, step: 'fillKey', supplierId: 'own' }, { cli: claude, step: 'turnOn' },
+    { cli: { id: 'example', label: 'Example' }, step: 'fillKey', supplierId: 'own' }, { cli: claude, step: 'turnOn' },
     { cli: { id: 'codex', label: 'Codex' }, step: 'install' }, { cli: { id: 'old', label: 'Old' }, step: 'look' },
   ]
   hold({ kind: 'steps-left', steps })
   show()
   expect(screen.getByRole('heading').textContent).toBe('还差一步就能聊')
-  expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['DeepSeek填密钥', 'Claude启用', 'Codex去安装', 'Old去看看'])
+  expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['Example填密钥', 'Claude启用', 'Codex去安装', 'Old去看看'])
   screen.getAllByRole('button').forEach((button) => { fireEvent.click(button) })
-  expect([cliSetup.showProvider.mock.calls, cliSetup.turnOn.mock.calls, cliSetup.showCli.mock.calls]).toEqual([[['ds', 'own']], [['claude-code']], [['codex'], ['old']]])
+  expect([cliSetup.showProvider.mock.calls, cliSetup.turnOn.mock.calls, cliSetup.showCli.mock.calls]).toEqual([[['example', 'own']], [['claude-code']], [['codex'], ['old']]])
   cleanup()
   hold({ kind: 'no-cli', steps: [{ cli: claude, step: 'add' }] })
   show()

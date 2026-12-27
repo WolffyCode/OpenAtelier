@@ -9,7 +9,7 @@ import { type Dimension, totalOf, type UsageColumn, type UsageFilter, type Usage
 const now = new Date(2026, 11, 24, 21, 50)
 const today = dayOf(now)
 const houses = new Map<number, House>([
-  [1, { cli: 'deepseek', house: 'api.deepseek.com', name: 'DeepSeek' }], [2, { cli: 'claude', house: 'open.bigmodel.cn', name: 'GLM' }],
+  [1, { cli: 'claude', house: 'api.deepseek.com', name: 'DeepSeek' }], [2, { cli: 'claude', house: 'open.bigmodel.cn', name: 'GLM' }],
   [3, { cli: 'codex', house: 'open.bigmodel.cn', name: 'GLM' }], [4, { cli: 'claude', house: 'claude/work', name: 'Work' }],
   [5, { cli: 'codex', house: 'ai.example.com', name: 'Relay' }],
 ])
@@ -23,7 +23,7 @@ const slot = (more: Partial<Slot> = {}): Slot => ({
 })
 const books = (slots: readonly Slot[], more: Partial<Books> = {}): Books => ({
   slots, houses, quarters: new Quarters(), now: today * 24 + 21, folderOf: id => folders[id] ?? '', isSubscribed: house => house.includes('/'),
-  showsEstimate: false, orders: { cli: ['deepseek', 'claude', 'codex'], house: [], model: [] }, ...more,
+  showsEstimate: false, orders: { cli: ['claude', 'codex'], house: [], model: [] }, ...more,
 })
 
 /** Numbers that look random and are the same every time. */
@@ -60,7 +60,7 @@ it('adds up to the same everywhere, whatever is filtered, split and counted', ()
   let compared = 0
   for (let round = 0; round < 80; round++) {
     const filter: UsageFilter = {
-      clis: roll() < 0.4 ? pick(['deepseek', 'claude', 'codex'], 2) : [],
+      clis: roll() < 0.4 ? pick(['claude', 'codex'], 2) : [],
       providers: roll() < 0.4 ? pick([...houses.values()].map(({ cli, house }) => `${cli}/${house}`), 3) : [],
       models: roll() < 0.4 ? pick(['m0', 'm1', 'm2', 'm3', 'm4'], 3) : [],
       conversations: roll() < 0.2 ? pick(['a', 'b', 'c'], 2) : [], projects: roll() < 0.2 ? pick(['/shop', '/docs', ''], 2) : [],
@@ -104,7 +104,7 @@ it('has the picture of the days follow the filter and not the time', () => {
 
 it('cuts the days by the clock of the Host, and a turn over midnight in two', () => {
   const report = countUsage(books([slot({ quarter: at(1, 23, 45) }), slot({ quarter: at(0, 0) })]), query())
-  expect(report.chart.columns.slice(-2).map(({ values }) => values)).toEqual([{ deepseek: 115 }, { deepseek: 115 }])
+  expect(report.chart.columns.slice(-2).map(({ values }) => values)).toEqual([{ claude: 115 }, { claude: 115 }])
   expect(report.days.tokens.slice(-3)).toEqual([0, 115, 115])
   expect(clockOf(now)).toBe(Date.UTC(2026, 11, 24, 21, 50))
 })
@@ -112,7 +112,7 @@ it('cuts the days by the clock of the Host, and a turn over midnight in two', ()
 it('draws a day by its hours, up to 35 days by the day and more by weeks from Monday', () => {
   const slots = [slot({ quarter: at(80, 9) }), slot({ quarter: at(0, 9, 30) })]
   const hours = countUsage(books(slots), query({ range: 'today' })).chart
-  const used = hours.columns.findIndex(({ values }) => values.deepseek)
+  const used = hours.columns.findIndex(({ values }) => values.claude)
   expect([hours.unit, hours.columns.length, used, hours.columns.findIndex(({ isFuture }) => isFuture)])
     .toEqual(['hour', 24, 9, 22])
   const past = countUsage(books(slots), query({ range: { from: today - 80, to: today - 80 } })).chart
@@ -142,10 +142,10 @@ it('keeps what is paid, what is on a subscription and what has no price apart', 
     sums: { cost: 2, estimate: 7, metered: 115, subscribed: 115, unpriced: 115 }, unpriced: ['ai.example.com'],
     houses: { metered: ['api.deepseek.com', 'ai.example.com'], subscribed: ['claude/work'] },
   })
-  expect(plain.groups.rows.map(({ key, unpriced }) => [key, unpriced])).toEqual([['deepseek', []], ['claude', []], ['codex', ['ai.example.com']]])
-  expect(plain.chart.series.map(({ key }) => key)).toEqual(['deepseek'])
+  expect(plain.groups.rows.map(({ key, unpriced }) => [key, unpriced])).toEqual([['claude', []], ['codex', ['ai.example.com']]])
+  expect(plain.chart.series.map(({ key }) => key)).toEqual(['claude'])
   const estimated = countUsage(books(slots, { showsEstimate: true }), query({ measure: 'cost' }))
-  expect(estimated.groups.rows.map(({ key }) => key)).toEqual(['claude', 'deepseek', 'codex'])
+  expect(estimated.groups.rows.map(({ key }) => key)).toEqual(['claude', 'codex'])
   expect(plain.conversations.rows.map(({ key }) => key)).toEqual(['a', 'b', ''])
 })
 
@@ -163,8 +163,8 @@ it('offers what fits the steps before, with numbers that picking does not change
     slot({ house: 2, modelId: 'glm' }), slot({ house: 4, modelId: 'opus', quarter: at(20, 9) }), slot({ house: 5, modelId: 'gpt' }), slot({ house: 1 }),
   ]
   const { options, tree } = countUsage(books(slots), query({ filter: { ...nothing, clis: ['claude'], providers: ['claude/open.bigmodel.cn'], models: ['other'] } }))
-  expect(options.clis.map(({ key, tokens }) => [key, tokens])).toEqual([['claude', 115], ['codex', 115], ['deepseek', 115]])
-  expect(options.providers).toEqual([{ key: 'claude/open.bigmodel.cn', tokens: 115 }, { key: 'claude/claude/work', tokens: 0 }])
+  expect(options.clis.map(({ key, tokens }) => [key, tokens])).toEqual([['claude', 230], ['codex', 115]])
+  expect(options.providers).toEqual([{ key: 'claude/open.bigmodel.cn', tokens: 115 }, { key: 'claude/api.deepseek.com', tokens: 115 }, { key: 'claude/claude/work', tokens: 0 }])
   expect(options.models).toEqual([{ key: 'glm', tokens: 115 }])
   expect(tree['claude/claude/work']).toEqual(['opus'])
 })

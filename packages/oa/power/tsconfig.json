@@ -12,8 +12,6 @@
     { "path": "../../../vendor/cordis" },
     { "path": "../../../vendor/schemastery" },
     { "path": "../../../vendor/loader" },
-    { "path": "../../core/agent" },
-    { "path": "../../jobs/jobs" },
     { "path": "../../settings/settings" },
     { "path": "../../typert/protocol" },
     { "path": "../../workspace/workspace" },

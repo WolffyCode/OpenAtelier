@@ -38,7 +38,6 @@ const STATUS = {
 const CLI = {
   claude: { id: 'claude', name: 'Claude Code' },
   codex: { id: 'codex', name: 'Codex' },
-  deepseek: { id: 'deepseek', name: 'DeepSeek' },
 } as const
 
 const ALL_ACTIONS = ['open', 'new', 'pin', 'unpin', 'rename', 'read', 'unread', 'fork', 'stop', 'archive', 'restore', 'reveal'] as const
@@ -86,20 +85,20 @@ const MAIN_SESSIONS: readonly TreeSession[] = [
   session('expiry', { title: '补会话过期的测试', project: ACME.id, cli: 'claude', ago: 2 * MINUTE_MS, status: STATUS.running }),
   session('migrate', { title: '迁移会话表', project: ACME.id, cli: 'claude', ago: 7 * MINUTE_MS, status: STATUS.attention }),
   session('redis', { title: '把 Redis 客户端换成连接池', project: ACME.id, cli: 'codex', ago: 39 * MINUTE_MS, status: STATUS.failed }),
-  session('notes', { title: '整理发版说明', project: ACME.id, cli: 'deepseek', ago: HOUR_MS, status: STATUS.unread }),
+  session('notes', { title: '整理发版说明', project: ACME.id, cli: 'claude', ago: HOUR_MS, status: STATUS.unread }),
   session('rate', { title: '查限流顺序', project: ACME.id, cli: 'claude', ago: 4 * HOUR_MS }),
-  session('bench', { title: '压测脚本', project: ACME.id, cli: 'deepseek', ago: DAY_MS + HOUR_MS }),
+  session('bench', { title: '压测脚本', project: ACME.id, cli: 'claude', ago: DAY_MS + HOUR_MS }),
   session('login', { title: '登录页改版', project: ACME.id, cli: 'claude', ago: 3 * DAY_MS }),
   session('cache', { title: '缓存失效排查', project: ACME.id, cli: 'claude', ago: 4 * DAY_MS }),
   session('docs', { title: '补接口文档', project: ACME.id, cli: 'codex', ago: 5 * DAY_MS }),
   session('web', { title: '首页改版', project: WEB.id, cli: 'claude', ago: 3 * HOUR_MS, status: STATUS.unread }),
-  session('rust', { title: 'Rust 生命周期怎么理解', project: null, cli: 'deepseek', ago: 0 }),
+  session('rust', { title: 'Rust 生命周期怎么理解', project: null, cli: 'claude', ago: 0 }),
   session('ask', { title: '随便问问', project: null, cli: 'claude', ago: 2 * HOUR_MS }),
 ]
 
 /** A new tree (图 02): no project yet; the conversations without one are shared by every tree, one still untitled. */
 const NEW_TREE_SESSIONS: readonly TreeSession[] = [
-  session('rust', { title: 'Rust 生命周期怎么理解', project: null, cli: 'deepseek', ago: 0 }),
+  session('rust', { title: 'Rust 生命周期怎么理解', project: null, cli: 'claude', ago: 0 }),
   session('ask', { title: '随便问问', project: null, cli: 'claude', ago: 2 * HOUR_MS }),
   session('untitled', { title: null, project: null, cli: 'claude', ago: 5 * MINUTE_MS }),
 ]
@@ -112,10 +111,10 @@ const STATE_SESSIONS: readonly TreeSession[] = [
   session('expiry', { title: '补会话过期的测试', project: ACME.id, cli: 'claude', ago: 2 * MINUTE_MS, status: STATUS.running }),
   session('migrate', { title: '迁移会话表', project: ACME.id, cli: 'claude', ago: 7 * MINUTE_MS, status: STATUS.attention }),
   session('redis', { title: '把 Redis 客户端换成连接池', project: ACME.id, cli: 'codex', ago: 39 * MINUTE_MS, status: STATUS.failed }),
-  session('notes', { title: '整理发版说明', project: ACME.id, cli: 'deepseek', ago: HOUR_MS, status: STATUS.unread }),
+  session('notes', { title: '整理发版说明', project: ACME.id, cli: 'claude', ago: HOUR_MS, status: STATUS.unread }),
   session('rate', { title: '查限流顺序', project: ACME.id, cli: 'claude', ago: 4 * HOUR_MS }),
   session('web', { title: '首页改版', project: WEB.id, cli: 'claude', ago: 3 * HOUR_MS, status: STATUS.attention }),
-  session('rust', { title: 'Rust 生命周期怎么理解', project: null, cli: 'deepseek', ago: 0, status: STATUS.unread }),
+  session('rust', { title: 'Rust 生命周期怎么理解', project: null, cli: 'claude', ago: 0, status: STATUS.unread }),
 ]
 
 const UNASSIGNED = MAIN_SESSIONS.filter(each => each.project === null)
@@ -145,7 +144,7 @@ const PINNED_AND_ACME: readonly TreeSession[] = [
 /** 图 04: one pinned, then acme-api with four; the pointer rests on 查限流顺序. */
 const HOVER_SESSIONS: readonly TreeSession[] = [
   ...PINNED_AND_ACME,
-  session('notes', { title: '整理发版说明', project: ACME.id, cli: 'deepseek', ago: HOUR_MS, status: STATUS.unread }),
+  session('notes', { title: '整理发版说明', project: ACME.id, cli: 'claude', ago: HOUR_MS, status: STATUS.unread }),
 ]
 
 const ARCHIVED: readonly TreeSession[] = ['old1', 'old2', 'old3'].map(name => ({
@@ -290,8 +289,8 @@ function childScenes(): GalleryScene[] {
   const runner = child('run', '补过期用例', 'claude', 1, STATUS.running)
   const helper = child('helper', '测试员：跑端到端', 'claude', 0, STATUS.running)
   const grand = child('grand', '复查并发锁', 'codex', 3)
-  const dsParent = child('ds-parent', '整理发版说明', 'deepseek', 60, STATUS.unread)
-  const ds = child('ds', '汇总这周的提交', 'deepseek', 60)
+  const release = child('release', '整理发版说明', 'claude', 60, STATUS.unread)
+  const summary = child('summary', '汇总这周的提交', 'claude', 60)
   const earlier = child('earlier', '读旧实现', 'claude', 12)
   const archiveExamples = ['旧版限流方案', '试 Redis 集群', '接口超时统一'].map((title, index) => ({
     ...ARCHIVED[index]!, title, archivedAt: NOW - HOUR_MS - index * DAY_MS,
@@ -311,7 +310,7 @@ function childScenes(): GalleryScene[] {
       { ...root, status: archive ? IDLE : root.status, archived: archive, archivedAt: NOW },
       ...rows.map(kid => enabled ? kid : { ...kid, can: ALL_ACTIONS }),
       ...withGrand ? [grand] : [], ...archiveExamples,
-      ...expanded ? [dsParent, ds, MAIN_SESSIONS[5]!] : [],
+      ...expanded ? [release, summary, MAIN_SESSIONS[5]!] : [],
       ...closed || name === '30c-成功' ? [MAIN_SESSIONS[2]!, MAIN_SESSIONS[5]!] : [],
       ...name === '29-打开' ? [MAIN_SESSIONS[2]!] : [],
     ]
@@ -320,9 +319,9 @@ function childScenes(): GalleryScene[] {
       parent: root.id, child: item.id, order,
     }))
     if (withGrand) edges.push({ role: 'agent', parent: review, child: grand.id, order: 0 })
-    if (expanded) edges.push({ role: 'agent', parent: dsParent.id, child: ds.id, order: 0 })
+    if (expanded) edges.push({ role: 'agent', parent: release.id, child: summary.id, order: 0 })
     const expandedNodes = closed ? [] : [root.id]
-    if (expanded) expandedNodes.push(dsParent.id)
+    if (expanded) expandedNodes.push(release.id)
     if (archive) expandedNodes.push(review)
     const open = name.startsWith('29-') ? [helper.id] : []
     return { name, at: { x, y }, size: { w, h },
@@ -352,7 +351,7 @@ function childScenes(): GalleryScene[] {
 function directoryScenes(): GalleryScene[] {
   const history = ['旧版限流方案', '试 Redis 集群', '接口超时统一', '随手查个正则', '上次的记录'].map((title, index) => {
     const ago = ([0, 1, 3, 12, 15][index] ?? index) * DAY_MS
-    const cli = (['claude', 'codex', 'deepseek'] as const)[index] ?? 'claude'
+    const cli = (['claude', 'codex'] as const)[index] ?? 'claude'
     return {
       ...session('archived-' + String(index), { title, project: index < 3 ? ACME.id : null, cli, ago }),
       archived: true, archivedAt: NOW - ago,

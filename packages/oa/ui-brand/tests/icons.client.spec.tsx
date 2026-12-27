@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 /** The one icon table (G4, S8): every icon draws on its own grid, says what it is only when asked, and draws in currentColor. */
-import { FISH_LOGO_PATH, FISH_LOGO_VIEWBOX } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { CliMark, Icon, ICON_NAMES } from '../src/client/icons.tsx'
@@ -52,19 +51,10 @@ describe('icon table', () => {
   it('draws a CLI by its catalog icon, thinner among the steps of a conversation, and a bot for one it does not know', () => {
     const nameOf = (cliId: string | undefined, isQuiet: boolean) => render(<CliMark cliId={cliId} size={14} isQuiet={isQuiet} />)
       .container.querySelector('svg')?.getAttribute('data-oa-icon')
-    expect(['claude', 'codex', 'deepseek', 'other', undefined].map(cliId => [nameOf(cliId, false), nameOf(cliId, true)])).toEqual([
-      ['cli/claude', 'cli/claude-quiet'], ['cli/codex', 'cli/codex-quiet'], ['cli/deepseek', 'cli/deepseek'],
+    expect(['claude', 'codex', 'other', undefined].map(cliId => [nameOf(cliId, false), nameOf(cliId, true)])).toEqual([
+      ['cli/claude', 'cli/claude-quiet'], ['cli/codex', 'cli/codex-quiet'],
       ['lucide/bot', 'lucide/bot'], ['lucide/bot', 'lucide/bot'],
     ])
-  })
-
-  it('draws DeepSeek as the whale DSH has, inside the icon\'s square', () => {
-    const whale = render(<Icon name='cli/deepseek' size={16} />).container.querySelector('svg')
-    const path = whale?.querySelector('path')
-    expect([whale?.getAttribute('fill'), path?.getAttribute('d')]).toEqual(['currentColor', FISH_LOGO_PATH])
-    const [top = 0, scale = 0] = (path?.getAttribute('transform') ?? '').match(/[\d.]+/gu)?.slice(1).map(Number) ?? []
-    expect(FISH_LOGO_VIEWBOX.width * scale).toBeCloseTo(24, 6)
-    expect(top * 2 + FISH_LOGO_VIEWBOX.height * scale).toBeCloseTo(24, 6)
   })
 
   it('takes a size and a label', () => {

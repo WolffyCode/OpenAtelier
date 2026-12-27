@@ -20,7 +20,7 @@ const now = new Date(2026, 11, 24, 21, 50)
 const today = dayOf(now)
 const at = (daysAgo: number, hour = 9) => Math.floor(new Date(2026, 11, 24 - daysAgo, hour).getTime() / quarterMs)
 const books = new Map<number, House>([
-  [1, { cli: 'deepseek', house: 'api.deepseek.com', name: 'DeepSeek' }], [2, { cli: 'claude', house: 'glm.example', name: 'GLM' }],
+  [1, { cli: 'claude', house: 'api.deepseek.com', name: 'DeepSeek' }], [2, { cli: 'claude', house: 'glm.example', name: 'GLM' }],
   [3, { cli: 'codex', house: 'glm.example', name: 'GLM' }], [4, { cli: 'codex', house: 'codex/official', name: '' }],
   [5, { cli: 'codex', house: 'relay.example', name: 'Relay' }],
 ])
@@ -46,14 +46,14 @@ function reportOf({ slots, more }: Host, query: UsageQuery): UsageReport {
   const counted = countUsage({
     slots, houses: books, quarters: new Quarters(), now: today * 24 + 21, folderOf: id => conversations[id] ?? '',
     isSubscribed: house => looks[house]?.isSubscribed === true, showsEstimate: more?.money?.showsEstimate ?? false,
-    orders: { cli: ['deepseek', 'claude', 'codex'], house: [], model: [] },
+    orders: { cli: ['claude', 'codex'], house: [], model: [] },
   }, query)
   return {
     ...counted, countedAt: Date.UTC(2026, 11, 24, 21, 48), levels: [1e7, 5e7, 1e8], money: { currency: 'CNY', rate: 7, showsEstimate: false },
     filling: null, gaps: [],
     names: {
       clis: {
-        deepseek: { name: 'DeepSeek', icon: 'deepseek' }, claude: { name: 'Claude', icon: 'claude' }, codex: { name: 'Codex', icon: 'codex' },
+        claude: { name: 'Claude', icon: 'claude' }, codex: { name: 'Codex', icon: 'codex' },
       },
       houses: looks, models: { flash: 'Flash', glm: 'GLM 5.4', sol: 'Sol', astra: 'Astra' },
       conversations: Object.fromEntries(Object.entries(conversations).map(([id, cwd]) => [id, { title: `Talk ${id}`, cwd, path: cwd }])),
@@ -67,10 +67,10 @@ const relay = (more: Partial<HousePrices> = {}): HousePrices => ({
 })
 const listed = { input: 0.3, cacheRead: 0.006, cacheWrite: 0, output: 1.2 }
 const settings = (houses: readonly HousePrices[]): PriceSettings => ({
-  money: { currency: 'CNY', rate: 7, showsEstimate: false }, houses, clis: { deepseek: { name: 'DeepSeek' }, codex: { name: 'Codex', icon: 'codex' } },
+  money: { currency: 'CNY', rate: 7, showsEstimate: false }, houses, clis: { claude: { name: 'Claude' }, codex: { name: 'Codex', icon: 'codex' } },
 })
 const maker: HousePrices = {
-  ...looks['api.deepseek.com']!, house: 'api.deepseek.com', clis: ['deepseek'], hasCheapHours: true, models: [{ model: 'flash', name: 'Flash', listed }],
+  ...looks['api.deepseek.com']!, house: 'api.deepseek.com', clis: ['claude'], hasCheapHours: true, models: [{ model: 'flash', name: 'Flash', listed }],
 }
 
 /** Tells what it is given last, now and after each change. */
@@ -148,15 +148,15 @@ it('has everything on the page follow the filter, from the bar as from a row', a
   const { show } = await openPages()
   show('usage')
   await waitFor(() => { expect(shown()).toBe(total(usual.slice(0, 5))) })
-  expect(rowsOf('cli')).toEqual(['deepseek', 'claude', 'codex'])
+  expect(rowsOf('cli')).toEqual(['claude', 'codex'])
   press('CLI: All CLIs')
-  fireEvent.click(option('claude'))
   fireEvent.click(option('codex'))
-  await waitFor(() => { expect(shown()).toBe('6000000') })
-  expect(screen.getByRole('button', { name: 'CLI: Claude, Codex' })).toBeTruthy()
+  await waitFor(() => { expect(shown()).toBe('3000000') })
+  expect(screen.getByRole('button', { name: 'CLI: Codex' })).toBeTruthy()
+  press('Clear')
   // One company however many CLIs use it: its row stands for it under each of them.
   tab('Provider')
-  await waitFor(() => { expect(rowsOf('house')).toEqual(['glm.example', 'codex/official']) })
+  await waitFor(() => { expect(rowsOf('house')).toEqual(['glm.example', 'api.deepseek.com', 'codex/official']) })
   expect(row('codex/official').textContent).toContain('Codex: Own account')
   fireEvent.click(within(row('glm.example')).getByRole('button', { name: 'GLM' }))
   await waitFor(() => { expect(shown()).toBe('5000000') })
@@ -191,7 +191,9 @@ it('keeps the time and what it goes by for the next time, and nothing else', asy
   fireEvent.click(screen.getByRole('menuitemradio', { name: 'All time' }))
   tab('Money')
   await waitFor(() => { expect(shown()).toBe(total(usual)) })
-  fireEvent.click(within(row('deepseek')).getByRole('button', { name: 'DeepSeek' }))
+  tab('Provider')
+  await waitFor(() => { expect(rowsOf('house')).toContain('api.deepseek.com') })
+  fireEvent.click(within(row('api.deepseek.com')).getByRole('button', { name: 'DeepSeek' }))
   await waitFor(() => { expect(shown()).toBe('4750000') })
   act(() => { isOpen.set(false) })
   act(() => { isOpen.set(true) })
@@ -206,7 +208,7 @@ it('says what is paid by use and what is on a subscription, and leads to a price
   show('usage')
   await screen.findByText('4.50M tokens are paid by use; 6.00M more are on subscriptions at no extra cost')
   expect(screen.getByText('¥ 14.00', { selector: 'section b' })).toBeTruthy()
-  expect(row('claude').textContent).toContain('Nothing extraAll on subscriptions')
+  expect(row('codex').textContent).toContain('Nothing extraAll on subscriptions')
   await host.tell({ slots: [...usual, unpriced] })
   await screen.findByText(/^Relay has models without a price/u)
   expect(row('codex').textContent).toContain('Fill in the price81% is on subscriptions')
