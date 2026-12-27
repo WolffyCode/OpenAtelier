@@ -16,6 +16,8 @@ type Decision = 'delete' | 'chats' | 'cancel'
 interface ArchiveInput {
   host: HostBackend
   plan: Plan
+  /** Read all agents again, including background conversations. An incomplete list yields a chat-only plan. */
+  latestPlan(): Plan | Promise<Plan>
   words: WorkspaceWords
   confirm(losses: readonly Loss[]): Promise<Decision>
 }
@@ -123,6 +125,14 @@ async function inspect({ host, plan, words }: ArchiveInput): Promise<Loss[]> {
   return losses
 }
 
+async function stillWhole(input: ArchiveInput, group: Group): Promise<boolean> {
+  const latest = await input.latestPlan()
+  const current = latest.workspaces.find(item => item.id === group.id)
+  if (!current || current.chats.length !== group.chats.length) return false
+  const selected = new Set(group.chats)
+  return current.chats.every(id => selected.has(id))
+}
+
 /** @param input - selected scope, backend, and the single batch question or a changed warning.
  * @returns completed operations, including partial progress on a cancellation or server refusal.
  */
@@ -136,12 +146,13 @@ export async function archive(input: ArchiveInput): Promise<Receipt> {
   for (const group of plan.workspaces) {
     let accepted = losses.find(item => item.workspaceId === group.id)?.warnings
     let result: Archived | undefined
-    while (decision === 'delete') {
+    while (decision === 'delete' && await stillWhole(input, group)) {
       // A confirmation can stay open while more files change. Recheck after every answer.
       result = await host.workspace.archive(group.id)
       if (!result.warnings?.length) break
       if (accepted && JSON.stringify(accepted) === JSON.stringify(result.warnings)) {
-        result = await host.workspace.archive(group.id, undefined, { force: true })
+        result = undefined
+        if (await stillWhole(input, group)) result = await host.workspace.archive(group.id, undefined, { force: true })
         break
       }
       accepted = result.warnings

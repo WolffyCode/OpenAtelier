@@ -33,7 +33,7 @@ function setup() {
   }))
   fake.answer('workspace.archive', workspaceId => ({ ...success, workspaceId }))
   fake.answer('agents.archive', () => ({ archivedAt: 'now' }))
-  return { fake, confirm, input: { host, plan, words, confirm } }
+  return { fake, confirm, input: { host, plan, words, confirm, latestPlan: () => plan } }
 }
 
 it('never requests removal of a user git worktree, even for its last conversation', async () => {
@@ -55,7 +55,7 @@ it('never requests removal of a user git worktree, even for its last conversatio
     expect(isOwned(workspace)).toBe(false)
     const { fake, input } = setup()
     const scope = archivePlan([first], [agent], [workspace])
-    const receipt = await archive({ ...input, plan: scope })
+    const receipt = await archive({ ...input, plan: scope, latestPlan: () => scope })
     expect(receipt.chats).toEqual([first])
     expect(fake.requests('workspace.checkArchive')).toHaveLength(0)
     expect(fake.requests('workspace.archive')).toHaveLength(0)
@@ -84,7 +84,7 @@ it('requires complete lists and counts scheduled and background conversations bu
 it('checks the full batch once and archives clean workspaces without force or individual writes', async () => {
   const { fake, input, confirm } = setup()
   const scope = archivePlan([first, second, first], [agent, other], workspaces)
-  const receipt = await archive({ ...input, plan: scope })
+  const receipt = await archive({ ...input, plan: scope, latestPlan: () => scope })
   expect(receipt.workspaces).toEqual(['w', 'folder'])
   expect(fake.requests('workspace.checkArchive').map(call => call.args)).toEqual([[['w', 'folder']]])
   expect(fake.requests('workspace.archive').map(call => call.args)).toEqual([['w'], ['folder']])
@@ -136,7 +136,7 @@ it.each(['throw', 'response', 'entry'])('offers chat-only for the entire selecti
     return { requestId: 'inspect', results, error: mode === 'response' ? 'failed' : null }
   })
   confirm.mockResolvedValue('chats')
-  expect((await archive({ ...input, plan: scope })).chats).toEqual([first, second])
+  expect((await archive({ ...input, plan: scope, latestPlan: () => scope })).chats).toEqual([first, second])
   expect(confirm).toHaveBeenCalledOnce()
   expect(confirm.mock.calls[0]?.[0][0]?.warnings[0]).toEqual({ code: 'check_failed', message: 'failed' })
   expect(fake.requests('workspace.archive')).toHaveLength(0)
@@ -163,4 +163,26 @@ it('does not force-delete a new file added while the second question is open', a
   expect(await archive(input)).toMatchObject({ cancelled: true, workspaces: [] })
   expect(confirm).toHaveBeenLastCalledWith([{ workspaceId: 'w', warnings: [newest] }])
   expect(fake.requests('workspace.archive').map(call => call.args)).toEqual([['w'], ['w']])
+})
+
+it('falls back to chats when an idle sibling appears while a warning is open', async () => {
+  const { fake, input, confirm } = setup()
+  let current = [agent]
+  fake.answer('workspace.archive', () => blocked)
+  confirm.mockImplementation(async () => {
+    current = [agent, { id: second, workspaceId: 'w' }]
+    return 'delete'
+  })
+  const latestPlan = async () => archivePlan([first], current, workspaces)
+  expect(await archive({ ...input, latestPlan })).toMatchObject({ chats: [first], workspaces: [] })
+  expect(fake.requests('workspace.archive').map(call => call.args)).toEqual([['w']])
+  expect(fake.requests('agents.archive')[0]?.args).toEqual([first])
+})
+
+it('checks each workspace separately and keeps the second if its latest list is incomplete', async () => {
+  const { fake, input } = setup()
+  const batch = archivePlan([first, second], [agent, other], workspaces)
+  const latestPlan = vi.fn().mockReturnValueOnce(batch).mockReturnValue(archivePlan([first, second], undefined, workspaces))
+  expect(await archive({ ...input, plan: batch, latestPlan })).toMatchObject({ chats: [second], workspaces: ['w'] })
+  expect(fake.requests('workspace.archive').map(call => call.args)).toEqual([['w']])
 })
