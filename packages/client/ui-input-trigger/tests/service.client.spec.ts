@@ -1336,3 +1336,16 @@ describe('reference activation', () => {
     expect(controller.openReference('skill', { ref: '/review' })).toBe(false)
   })
 })
+
+it('passes the current local draft identity to the reference serializer', async () => {
+  const serialize = vi.fn(async (ref: string) => ref)
+  const { source } = deferredSource('@', 'reference', { codec: { clipboardText: ref => ref, serialize } })
+  const { controller, root } = controllerBench([source], 'draft')
+  try {
+    const signal = new AbortController().signal
+    await controller.serializeReference('reference', '@file', signal)
+    expect(serialize).toHaveBeenCalledExactlyOnceWith('@file', signal, { sessionId: sid('draft') })
+  } finally {
+    await root.fiber.dispose()
+  }
+})

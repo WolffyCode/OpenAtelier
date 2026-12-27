@@ -99,32 +99,48 @@ export function apply(ctx: ClientContext): void {
       name: 'conversation.user.text.node', key: 'folder', priority: 100, inject: presenceFor,
     }, FolderReference)
   })
+  function writeReference(ref: string, session?: ClientSessionContext): string {
+    if (!session || !ref.startsWith('@') || /^@\[.*\]\(dsh-session:/u.test(ref)) return ref
+    const provider = ctx.get('sessionSources')?.referencesOf(session.sessionId)
+    if (!provider) return ref
+    const path = mentionPath(ref)
+    const directory = path.endsWith('/')
+    return provider.write(session.sessionId, directory ? path.slice(0, -1) : path, directory ? 'directory' : 'file')
+  }
+
   const source: InputTriggerSource = {
     trigger: '@',
     name: 'reference',
     showGroupTitle: false,
     async candidates(session: ClientSessionContext, { query, quoted, drilled, signal }) {
-      if (sessions.binding(session.sessionId) === undefined) {
+      const provider = ctx.get('sessionSources')?.referencesOf(session.sessionId)
+      if (!provider && sessions.binding(session.sessionId) === undefined) {
         throw new Error(`reference candidates require a retained session "${session.sessionId}"`)
       }
-      const fileItems = await sessions.using(
-        session.sessionId,
-        { source: 'referenceCandidates', signal },
-        async (reference) => {
-          signal.throwIfAborted()
-          const state = reference.binding.session.getSnapshot()
-          if (state.openState !== 'open') {
-            throw state.openError ?? new Error(`session "${session.sessionId}" is not open`)
-          }
-          const listed = await ctx.remote.fileReferences.list(session.sessionId, query, signal)
-          return listed.ok ? listed.value : []
-        },
-      )
+      let fileItems: readonly FileReferenceCandidate[]
+      if (provider) {
+        signal.throwIfAborted()
+        fileItems = await provider.list(session.sessionId, query, signal)
+      } else {
+        fileItems = await sessions.using(
+          session.sessionId,
+          { source: 'referenceCandidates', signal },
+          async (reference) => {
+            signal.throwIfAborted()
+            const state = reference.binding.session.getSnapshot()
+            if (state.openState !== 'open') {
+              throw state.openError ?? new Error(`session "${session.sessionId}" is not open`)
+            }
+            const listed = await ctx.remote.fileReferences.list(session.sessionId, query, signal)
+            return listed.ok ? listed.value : []
+          },
+        )
+      }
       if (signal.aborted) return []
       // The header already names the directory being listed; rows repeat it only
       // when there is no header to carry it.
       const withLocation = crumbsFor(query, quoted === true, drilled, t) === undefined
-      return fileItems.flatMap(candidate => fileCandidate(candidate, quoted === true, withLocation, t))
+      return fileItems.flatMap(candidate => fileCandidate(candidate, quoted === true, withLocation, t, !!provider))
     },
     header(_session: ClientSessionContext, req) {
       return crumbsFor(req.query, req.quoted === true, req.drilled, t)
@@ -139,7 +155,8 @@ export function apply(ctx: ClientContext): void {
         if (value.fileKind === 'directory' && action === 'drill') {
           return { text: value.mention, continue: true }
         }
-        const mention = absoluteMention(value.mention, sessionDirectory(sessions, session.sessionId))
+        const directory = sessionDirectory(sessions, session.sessionId)
+        const mention = absoluteMention(value.mention, directory, !!ctx.get('sessionSources')?.referencesOf(session.sessionId))
         // The Host has just listed this path, so its sent echo renders as a chip without a stat.
         presence.confirm(session.sessionId, mentionPath(mention))
         return {
@@ -148,7 +165,8 @@ export function apply(ctx: ClientContext): void {
             ref: mention,
             label: value.fileKind === 'directory' ? `${value.label}/` : value.label,
             appearance: value.fileKind === 'directory' ? 'folder' : 'file',
-            clipboardText: mention,
+            // A paste into a different project is ordinary text. Only the original chip follows directory changes.
+            clipboardText: writeReference(mention, session),
           },
         }
       }
@@ -162,8 +180,8 @@ export function apply(ctx: ClientContext): void {
       return true
     },
     codec: {
-      clipboardText: ref => ref,
-      serialize: ref => Promise.resolve(ref),
+      clipboardText: writeReference,
+      serialize: (ref, _signal, session) => Promise.resolve(writeReference(ref, session)),
     },
   }
   const inputTriggers = ctx.get('inputTriggers') as InputTriggerServiceContract
@@ -176,14 +194,15 @@ type Translate = (key: ReferenceKey, params?: Record<string, unknown>) => string
  * Spell a listed mention by its absolute path, so the sent text names the same file after the Session's directory moves.
  * @param mention - the listed `@path` spelling, relative to the Session's directory.
  * @param directory - the Session's directory, when known.
+ * @param custom - The source can serialize paths containing embedded quotes.
  * @returns the absolute spelling; the listed one when the path is already absolute, no directory is known, or the
  *   absolute path cannot be written as a mention.
  */
-function absoluteMention(mention: string, directory: string | undefined): string {
+function absoluteMention(mention: string, directory: string | undefined, custom: boolean): string {
   const listed = mentionPath(mention)
   const path = resolveWorkspacePath(directory, listed)
   if (path === listed) return mention
-  return formatFileMention({ path, kind: 'file' }, mention.startsWith('@"')) ?? mention
+  return chipMention({ path, kind: 'file' }, mention.startsWith('@"'), custom) ?? mention
 }
 
 interface ReferenceCandidateValue {
@@ -240,13 +259,22 @@ function directoryValue(label: string, mention: string): string {
   return JSON.stringify(value)
 }
 
+function chipMention(candidate: FileReferenceCandidate, preserveQuote: boolean, custom: boolean): string | undefined {
+  const mention = formatFileMention(candidate, preserveQuote)
+  if (mention || !custom || !candidate.path.includes('"') || /[\u0000-\u001f\u007f-\u009f]/u.test(candidate.path)) return mention
+  // The embedded path is opaque inside a chip. The Session source quotes it for the prompt.
+  const path = candidate.kind === 'directory' ? candidate.path + '/' : candidate.path
+  return `@"${path}"`
+}
+
 function fileCandidate(
   candidate: FileReferenceCandidate,
   preserveQuote: boolean,
   withLocation: boolean,
   t: Translate,
+  custom: boolean,
 ) {
-  const mention = formatFileMention(candidate, preserveQuote)
+  const mention = chipMention(candidate, preserveQuote, custom)
   if (mention === undefined) return []
   const slash = candidate.path.lastIndexOf('/')
   const name = candidate.path.slice(slash + 1)

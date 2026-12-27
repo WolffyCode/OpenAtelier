@@ -335,6 +335,11 @@ export class ClientSessions implements ISessions, SessionSourceRegistry {
   }
 
   /** @inheritdoc */
+  referencesOf(sessionId: SessionId): SessionSource['references'] {
+    return this.sources.sourceFor(sessionId)?.references
+  }
+
+  /** @inheritdoc */
   archiveOf(sessionId: SessionId): ReturnType<SessionSourceRegistry['archiveOf']> {
     return this.sources.ownerOf(sessionId)?.archive
   }
