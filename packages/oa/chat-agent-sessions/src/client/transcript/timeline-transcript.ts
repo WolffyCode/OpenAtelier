@@ -8,6 +8,7 @@ import type { TurnLocation } from '@deepseek-ai/dsh-client-ui-conversation/clien
 import type { ContentBlock, LlmAttemptId, MessageId as DshMessageId, ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import { SessionSeq, type SessionId, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
+import { proseWithoutKeys } from '@openatelier/backend-contract'
 import type { AgentTimelineItem, ProviderSubagentListPayload, ToolCallTimelineItem } from '@openatelier/backend-contract'
 import { NOTICE_CHANGE_EVENT, NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
 import type { TimelineRow } from '../timeline-sync/fold.ts'
@@ -119,7 +120,10 @@ function reasonOf(outcome: TurnOutcome): TurnEndReason {
     case 'unknown': return { kind: 'unknown' }
     case 'error': {
       const { reason, original } = outcome
-      const error = { message: '', code: '', reason, original }
+      const error = {
+        message: '', code: '', reason: proseWithoutKeys(reason),
+        ...original === undefined ? {} : { original: proseWithoutKeys(original) },
+      }
       return { kind: 'error', error }
     }
     case 'running': throw /* plain-error: Running turns have no terminal event. */ new Error('The turn is still running')
@@ -310,7 +314,7 @@ export class RowTranscript {
       }
       case 'error':
       case 'notification':
-        this.notice({ id, title: item.message, severity: item.type === 'error' ? 'error' : item.level, description: '' })
+        this.notice({ id, title: proseWithoutKeys(item.message), severity: item.type === 'error' ? 'error' : item.level, description: '' })
         return
       case 'compaction': {
         this.settleReply()
@@ -374,12 +378,15 @@ export class RowTranscript {
         this.message(id, { type: 'user_message', text }, origin)
         return
       }
-      this.notice({ ...origin, id, description: text, severity: event === 'errored' ? 'error' : 'info' })
+      this.notice({
+        ...origin, id, title: proseWithoutKeys(origin.title), description: proseWithoutKeys(text),
+        severity: event === 'errored' ? 'error' : 'info',
+      })
       return
     }
     if (detail.type === 'plain_text' && (childNotices.has(item.name) || item.metadata?.source === 'codex_stream_retry')) {
       const severity = item.name === 'agent_errored' ? 'error' : 'info'
-      this.notice({ id, title: detail.text ?? detail.label ?? '', severity, description: '' })
+      this.notice({ id, title: proseWithoutKeys(detail.text ?? detail.label ?? ''), severity, description: '' })
       return
     }
     if (detail.type === 'plan' && item.metadata?.approved === false && !this.turn?.toolSteps.has(id)) {

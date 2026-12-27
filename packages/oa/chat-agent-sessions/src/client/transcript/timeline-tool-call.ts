@@ -86,17 +86,22 @@ export function translateTool(call: Call, context: ToolContext): TranslatedCall 
   let change: FileChange | undefined
   const meta: Record<string, unknown> = { status, mcp }
   const output: string[] = []
+  let hideAnswers = false
   const question = !mcp && ['AskUserQuestion', 'request_user_input', 'ask_user_question'].includes(name)
   if (question) {
     const input = detail.type === 'unknown' ? fields(detail.input) : {}
     const questions = call.metadata?.questions ?? input.questions
+    // Codex repeats answers in plain text. One secret field makes the entire result unsuitable for display.
+    hideAnswers = [call.metadata?.questions, input.questions].some(list =>
+      Array.isArray(list) && list.some(value => fields(value).isSecret === true),
+    )
     name = 'ask_user_question'
     args = { questions: Array.isArray(questions) ? questions.map((value: unknown, index) => {
       const item = fields(value)
       return { id: String(index), question: item.question ?? item.header }
     }) : [] }
-    if (detail.type === 'unknown' && detail.output != null) output.push(printed(detail.output))
-    if (detail.type === 'plain_text' && detail.text) output.push(detail.text)
+    if (!hideAnswers && detail.type === 'unknown' && detail.output != null) output.push(printed(detail.output))
+    if (!hideAnswers && detail.type === 'plain_text' && detail.text) output.push(detail.text)
   } else switch (detail.type) {
     case 'shell': {
       name = 'bash'
@@ -217,7 +222,7 @@ export function translateTool(call: Call, context: ToolContext): TranslatedCall 
     default: return assertNever(detail, 'tool detail')
   }
   if (status === 'running') return { name, args }
-  if (status === 'failed' && call.error != null) {
+  if (!hideAnswers && status === 'failed' && call.error != null) {
     const error = printed(call.error)
     if (error && !output.includes(error)) output.push(error)
   }
