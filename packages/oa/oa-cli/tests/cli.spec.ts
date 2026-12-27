@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { owners } from '../src/ownership.ts'
+import { owners } from '@openatelier/backend-contract'
 import { fixture } from './fixture.ts'
 
 test('empty invocation shows help, never onboarding, and nested help uses oa', async (context) => {

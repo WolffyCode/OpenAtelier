@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { messages } from '../src/locales.ts'
 import { deliveryError } from '../src/official.ts'
-import { classify } from '../src/ownership.ts'
+import { classify } from '@openatelier/backend-contract'
 import { fixture } from './fixture.ts'
 
 const lost = {

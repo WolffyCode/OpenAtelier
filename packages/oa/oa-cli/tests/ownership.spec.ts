@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { classify, owners } from '../src/ownership.ts'
+import { classify, owners } from '@openatelier/backend-contract'
 import { fixture } from './fixture.ts'
 
 function verify(help: string, registered: Iterable<string>) {
