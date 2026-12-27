@@ -2,11 +2,11 @@
 import { once } from 'node:events'
 import { createConnection } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
-import { isSameDaemonInstance, type DaemonInstance } from '@getpaseo/server/daemon-control'
+import { isSameDaemonInstance, readDaemonInstance, type DaemonInstance } from '@getpaseo/server/daemon-control'
 import type { KernelStatus } from '@openatelier/backend-contract'
 import type { Kernel, KernelConnection, KernelProcess } from './contract.ts'
 import { logTail } from './diagnostics.ts'
-import { type Instance, LaunchFailure } from './instance.ts'
+import { type Instance, LaunchFailure, VersionConflict } from './instance.ts'
 import { Status } from './status.ts'
 import { IdentityConflict } from './storage.ts'
 
@@ -26,6 +26,8 @@ interface Active {
   client: Client
   ended: AbortController
   unsubscribe?: () => void
+  checking: boolean
+  failedChecks: number
 }
 
 function processRecord(lock: DaemonInstance): KernelProcess {
@@ -37,6 +39,7 @@ function processRecord(lock: DaemonInstance): KernelProcess {
 export class Runtime implements Kernel {
   private readonly states = new Status<KernelStatus>({ state: 'starting' })
   private readonly lifetime = new AbortController()
+  private readonly quit = new AbortController()
   private readonly create: () => Service
   private service?: Service
   private active: Active | undefined
@@ -64,13 +67,36 @@ export class Runtime implements Kernel {
 
   start(notify: (status: KernelStatus) => void): void {
     this.notify = notify
-    void this.begin(false)
+    void this.begin('startup')
   }
 
   private publish(status: KernelStatus): void {
     if (this.status.state === status.state && status.state !== 'offline') return
     this.states.publish(status)
     this.notify?.(status)
+  }
+
+  /** Update admission freezes new connections before it rechecks the existing client's work. */
+  async inspect(signal: AbortSignal): Promise<'active' | 'idle' | 'unknown'> {
+    signal.throwIfAborted()
+    const status = this.status
+    if (status.state === 'online' && this.active) {
+      const work = await this.active.client.fetchAgents({ filter: { statuses: ['initializing', 'running'] }, page: { limit: 1 } })
+      if (this.status !== status) return 'unknown'
+      return work.entries.length ? 'active' : 'idle'
+    }
+    if (status.state !== 'offline') return 'unknown'
+    if (status.reason === 'identity') return 'idle'
+    if (status.reason !== 'failed') return 'unknown'
+    try {
+      // Without a service the installation itself is damaged, which only an update repairs.
+      const supervisor = await (this.service?.running() ?? readDaemonInstance(this.home))
+      if (this.status !== status || supervisor) return 'unknown'
+      return 'idle'
+    } catch {
+      // An unreadable lock is not evidence that the supervisor exited.
+      return 'unknown'
+    }
   }
 
   async connect(signal: AbortSignal): Promise<KernelConnection> {
@@ -109,18 +135,18 @@ export class Runtime implements Kernel {
 
   async restart(): Promise<void> {
     if (this.closing || this.frozen) throw new Offline()
-    await this.begin(true)
+    await this.begin('restart')
     if (this.status.state !== 'online') throw new Offline()
   }
 
-  private begin(restart: boolean): Promise<void> {
+  private begin(mode: 'startup' | 'restart' | 'recover'): Promise<void> {
     if (this.transition) return this.transition
     this.transition = Promise.resolve().then(async () => {
       const { signal } = this.lifetime
       this.publish({ state: 'starting' })
       const previous = this.active?.lock
       await this.disconnect()
-      if (restart && this.service) {
+      if (mode === 'restart' && this.service) {
         const current = previous ?? await this.service.running()
         if (current) await this.service.stop(current)
       }
@@ -128,15 +154,15 @@ export class Runtime implements Kernel {
         signal.throwIfAborted()
         try {
           const service = this.service ??= this.create()
-          const opened = await service.open(signal)
-          const active: Active = { ...opened, ended: new AbortController() }
+          const intent = mode === 'restart' && attempt > 1 ? 'startup' : mode
+          const opened = await service.open(signal, intent, this.quit.signal)
+          const active: Active = { ...opened, ended: new AbortController(), checking: false, failedChecks: 0 }
           this.active = active
           active.unsubscribe = active.client.subscribeConnectionStatus(({ status }) => {
             if (this.active !== active || signal.aborted) return
             if (status === 'connected') {
-              clearTimeout(this.check)
-              this.check = undefined
-              this.publish({ state: 'online', version: service.version })
+              if (this.status.state === 'reconnecting') void this.checkSupervisor(active, service)
+              else this.publish({ state: 'online', version: service.version })
             } else if (this.status.state !== 'reconnecting') {
               this.publish({ state: 'reconnecting', version: service.version })
               this.scheduleCheck(active, service)
@@ -144,7 +170,7 @@ export class Runtime implements Kernel {
           })
           return
         } catch (error) {
-          if (error instanceof IdentityConflict || attempt === attempts) throw error
+          if (error instanceof IdentityConflict || error instanceof VersionConflict || attempt === attempts) throw error
           await delay(retryDelayMs, undefined, { signal })
         }
       }
@@ -153,20 +179,41 @@ export class Runtime implements Kernel {
   }
 
   private scheduleCheck(active: Active, service: Service): void {
-    this.check = setTimeout(() => {
-      void service.running().then((lock) => {
-        if (this.active !== active || this.status.state !== 'reconnecting' || this.closing) return
-        if (lock && isSameDaemonInstance(lock, active.lock)) {
-          this.scheduleCheck(active, service)
-          return
-        }
-        return this.begin(false)
-      }).catch(async (error: unknown) => {
-        if (this.active !== active || this.status.state !== 'reconnecting') return
-        await this.disconnect()
-        this.failed(error)
-      })
-    }, lockDelayMs)
+    this.check = setTimeout(() => { void this.checkSupervisor(active, service) }, lockDelayMs)
+  }
+
+  private async checkSupervisor(active: Active, service: Service): Promise<void> {
+    if (this.active !== active || active.checking || this.lifetime.signal.aborted) return
+    clearTimeout(this.check)
+    active.checking = true
+    try {
+      const lock = await service.running()
+      if (this.active !== active || this.closing) return
+      if (!lock || !isSameDaemonInstance(lock, active.lock)) {
+        await this.begin('recover')
+        return
+      }
+      if (!active.client.isConnected || !lock.listen) {
+        active.failedChecks = 0
+        this.scheduleCheck(active, service)
+        return
+      }
+      if (!service.matchesRelease(lock, active.client)) throw new VersionConflict()
+      active.failedChecks = 0
+      active.lock = lock
+      this.publish({ state: 'online', version: service.version })
+    } catch (error) {
+      if (this.active !== active || this.closing) return
+      active.failedChecks++
+      if (!(error instanceof IdentityConflict || error instanceof VersionConflict) && active.failedChecks < attempts) {
+        this.scheduleCheck(active, service)
+        return
+      }
+      await this.disconnect()
+      this.failed(error)
+    } finally {
+      active.checking = false
+    }
   }
 
   private failed(error: unknown): void {
@@ -196,13 +243,17 @@ export class Runtime implements Kernel {
 
   private async finish(quit: boolean): Promise<void> {
     this.lifetime.abort()
+    if (quit) this.quit.abort()
     await this.transition
-    const lock = this.active?.lock
+    const foreign = this.status.state === 'offline' && this.status.reason === 'identity'
     this.publish({ state: 'offline', reason: 'stopped', logTail: [] })
     this.states.close()
     await this.disconnect()
-    if (!quit || !this.service) return
-    const current = lock ?? await this.service.running()
-    if (current) await this.service.stop(current)
+    if (!quit || foreign || !this.service) return
+    // Read anew: a newer release may have taken over since this Host last looked.
+    const current = await this.service.running()
+    if (current && this.service.storage.checkOwnership(current).version === this.service.version) {
+      await this.service.stop(current)
+    }
   }
 }

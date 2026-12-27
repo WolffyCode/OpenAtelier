@@ -1,6 +1,7 @@
 /** Only directory leases end on a reparable drop. The kernel still owns its shared client. */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { createHostClient } from '@getpaseo/client/node'
 import { test, vi, type TestContext } from 'vitest'
 import { borrow } from '../src/kernel/borrowed.ts'
@@ -17,8 +18,8 @@ function fixture(context: TestContext) {
   const close = vi.spyOn(client, 'close')
   context.onTestFinished(() => client.close())
   const connect = vi.fn(async () => ({ client, ended: signal }))
-  const { port, changed } = borrow({ connect, process: undefined }, installationId)
-  return { port, changed, close, connect }
+  const borrowed = borrow({ connect, process: undefined, frozen: false }, installationId)
+  return { ...borrowed, close, connect }
 }
 
 test('all old leases are lost before disconnect is announced; the same client gets a new generation', async (context) => {
@@ -90,3 +91,30 @@ for (const reason of ['identity', 'failed', 'stopped'] as const) {
     assert.equal(connect.mock.calls.length, 0)
   })
 }
+
+test('freezing makes borrowers wait without spinning; thawing reuses the same generation', async (context) => {
+  const { port, changed, setFrozen, connect } = fixture(context)
+  changed(online)
+  setFrozen(true)
+  const pending = port.acquire(signal)
+  const user = new AbortController()
+  const cancelled = port.acquire(user.signal)
+  user.abort()
+  await assert.rejects(cancelled, { name: 'AbortError' })
+  assert.equal(await Promise.race([pending, nextTurn('waiting')]), 'waiting')
+  assert.equal(connect.mock.calls.length, 0)
+  setFrozen(false)
+  assert.equal((await pending).generation, 1)
+})
+
+test('a stopped kernel reports offline and leaves the directory observer waiting for cancellation', async (context) => {
+  const { port, changed } = fixture(context)
+  const user = new AbortController()
+  changed({ state: 'offline', reason: 'stopped', logTail: [] })
+  const states = port.observe(user.signal)[Symbol.asyncIterator]()
+  assert.deepEqual((await states.next()).value, { state: 'offline', reason: 'connection' })
+  const pending = states.next()
+  assert.equal(await Promise.race([pending, nextTurn('waiting')]), 'waiting')
+  user.abort()
+  assert.equal((await pending).done, true)
+})
