@@ -269,3 +269,17 @@ it('redraws a submitted plan when rejection moves it out of the tool group', () 
   expect(transcript.update(refused, log)).toBeUndefined()
   expect(new RowTranscript(options).open(refused, log).events.at(-1)).toMatchObject({ type: 'oa-agent/notice', data: { isPlan: true } })
 })
+
+it('uses the file headers, including deleted files with spaces before b, not a separator inside the name', () => {
+  const diff = [
+    'diff --git a/a b/一.ts b/a b/一.ts', '--- a/a b/一.ts', '+++ b/a b/一.ts', '@@ -1 +1 @@', '-a', '+b',
+    'diff --git a/a b/二.ts b/a b/二.ts', '--- a/a b/二.ts', '+++ /dev/null', '@@ -1 +0,0 @@', '-a',
+  ].join('\n')
+  const edit = call({ type: 'edit', filePath: 'a b/一.ts', unifiedDiff: diff })
+  expect(translateTool(edit, options).changes?.map(change => change.path)).toEqual(['a b/一.ts', 'a b/二.ts'])
+})
+
+it('gives an asynchronous Codex question without a label a localized title', () => {
+  const ask = { ...call({ type: 'plain_text', text: 'provider output' }), name: 'request_user_input_async' }
+  expect(translateTool(ask, options)).toMatchObject({ name: 'ask_user_question', args: { questions: [{ question: words.question }] } })
+})

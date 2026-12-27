@@ -49,3 +49,9 @@ it('keeps actual incoming messages, assistant prose and reasoning intact', () =>
   expect(displayed({ type: 'assistant_message', text: warning })).toContain(marker)
   expect(displayed({ type: 'reasoning', text: warning })).toContain(marker)
 })
+
+it('does not expose a secret answer repeated by the failed question', () => {
+  const result = displayed({ ...question, status: 'failed', error: { message: 'hidden-answer' } })
+  expect(result).toContain('Enter code')
+  expect(result).not.toContain('hidden-answer')
+})
