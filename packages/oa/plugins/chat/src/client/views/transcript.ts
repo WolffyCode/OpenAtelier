@@ -63,11 +63,25 @@ export function transcript() {
   const activity = element('div', 'activity')
   activity.setAttribute('role', 'status')
   column.append(activity)
+  // A projection can replace a streaming node. Track the first visible surviving
+  // row by its model key, then measure its actual displacement after reconciliation.
+  function readingAnchor(live: ReadonlySet<string>) {
+    const viewport = root.getBoundingClientRect()
+    for (const row of rows ?? []) {
+      if (!live.has(row.id)) continue
+      const rect = nodes.get(row.id)!.node.getBoundingClientRect()
+      if (rect.top >= viewport.bottom) break
+      if (rect.bottom > viewport.top) return { id: row.id, top: rect.top }
+    }
+  }
+
   function update(state: ChatState, pinned: boolean) {
     const completed = state.turn?.type === 'turn_completed' && !state.running
+    let anchor: ReturnType<typeof readingAnchor>
     if (rows !== state.rows || turn !== state.turn || running !== state.running) {
-      summary.remove()
       const live = new Set(state.rows.map(row => row.id))
+      if (!pinned) anchor = readingAnchor(live)
+      summary.remove()
       for (const [id, entry] of nodes) {
         if (live.has(id)) continue
         entry.node.remove()
@@ -103,6 +117,10 @@ export function transcript() {
     const message = currentActivity(state)
     if (activity.textContent !== message) activity.textContent = message
     if (pinned) root.scrollTop = root.scrollHeight
+    else if (anchor) {
+      const shift = nodes.get(anchor.id)!.node.getBoundingClientRect().top - anchor.top
+      if (shift) root.scrollTop += shift
+    }
   }
   return { root, update, following: () => root.scrollHeight - root.clientHeight - root.scrollTop <= 8 }
 }
