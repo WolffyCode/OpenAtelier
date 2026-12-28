@@ -1,7 +1,7 @@
 /** One agent observation. A page owns its reply until superseded by a new observation or reset. */
 import { BackendError, methods } from '@openatelier/contracts-backend'
 import type {
-  AgentStreamMessage, Backend, FetchAgentTimelinePayload as Page, FetchOptions, Provider,
+  AgentSnapshotPayload, AgentStreamMessage, Backend, FetchAgentTimelinePayload as Page, FetchOptions, Provider,
 } from '@openatelier/contracts-backend'
 import { project } from './rows.ts'
 import type { ChatState } from './types.ts'
@@ -20,6 +20,7 @@ export class Timeline {
   private agentId: string
   private provider: Provider
   private backend: Backend
+  private validateAgent: (agent: AgentSnapshotPayload) => void
   private publish: (window: Window, page?: Page) => void
   private fail: (error: unknown) => void
   private retry = false
@@ -27,6 +28,7 @@ export class Timeline {
   private unsupported: string | null = null
 
   constructor(agentId: string, provider: Provider, backend: Backend, initial: Window,
+    validateAgent: (agent: AgentSnapshotPayload) => void,
     publish: (window: Window, page?: Page) => void, fail: (error: unknown) => void) {
     this.agentId = agentId
     this.provider = provider
@@ -34,6 +36,7 @@ export class Timeline {
     this.rows = initial.rows
     this.position = initial.cursor
     this.epoch = initial.cursor?.epoch
+    this.validateAgent = validateAgent
     this.publish = publish
     this.fail = fail
   }
@@ -128,8 +131,10 @@ export class Timeline {
   }
 
   private accept(options: FetchOptions, page: Page): void {
-    if (page.agentId !== this.agentId || (page.agent && page.agent.id !== this.agentId) ||
-      page.entries.some(row => row.provider !== this.provider)) throw new BackendError('oa:error.forbidden')
+    if (page.agentId !== this.agentId || page.entries.some(row => row.provider !== this.provider)) {
+      throw new BackendError('oa:error.forbidden')
+    }
+    if (page.agent) this.validateAgent(page.agent)
     if (page.error) throw new BackendError('oa:error.unavailable')
     const { epoch, endCursor, startCursor } = page
     if (page.hasNewer && !endCursor || endCursor && endCursor.epoch !== epoch) {

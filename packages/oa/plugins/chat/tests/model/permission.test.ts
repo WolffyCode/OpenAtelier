@@ -340,3 +340,151 @@ test('a different agent receipt or unrelated resolution never supplies a termina
   await waiting
   assert.equal(state().permissionResult, null)
 })
+
+const activeA = { ...agent, status: 'running', activeTurn: { turnId: 'a', startedAt: null } } as const
+const activeB = { ...activeA, activeTurn: { turnId: 'b', startedAt: null } }
+const withoutTurn = { ...activeA, activeTurn: null, pendingPermissions: [request] }
+
+for (const route of ['snapshot', 'refresh'] as const) {
+  for (const same of [true, false]) {
+    test('a request keeps its known turn through an unnumbered snapshot and ' + route + ', same turn ' + same, async (t) => {
+      const reply = Promise.withResolvers<PermissionResult>()
+      const { model, state, feed, feeds, backend } = await opened({ [methods.respond]: () => reply.promise })
+      t.after(model.dispose)
+      feed.snapshot(activeA)
+      feed.event({ type: 'permission_requested', provider: 'codex', request })
+      feed.snapshot(withoutTurn)
+      await flush()
+      assert.equal(state().agent?.activeTurn, null)
+      const resolution = { behavior: 'deny' } as const
+      const writing = model.respond(request.id, resolution)
+      const next = same ? activeA : activeB
+      if (route === 'refresh') {
+        backend[methods.get] = async () => ({ agent: next, project: null })
+        await model.refresh()
+      }
+      const current = feeds.at(-1)!
+      current.snapshot(next)
+      if (same) current.event({ type: 'turn_completed', provider: 'codex', turnId: 'a' })
+      await flush()
+      const before = state()
+      let changes = 0
+      model.subscribe(() => changes++)
+      const result = { agentId: id, requestId: request.id, resolution }
+      reply.resolve(result)
+      await writing
+      assert.equal(state().permissionResult, same ? result : null)
+      assert.equal(changes, same ? 1 : 0)
+      if (!same) assert.equal(state(), before)
+    })
+  }
+}
+
+for (const nativeFirst of [true, false]) {
+  test('a successful receipt after a new turn is silent, prior native resolution ' + nativeFirst, async (t) => {
+    const reply = Promise.withResolvers<PermissionResult>()
+    const { model, state, feed } = await opened({ [methods.respond]: () => reply.promise })
+    t.after(model.dispose)
+    feed.snapshot({ ...activeA, pendingPermissions: [request] })
+    await flush()
+    const resolution = { behavior: 'allow' } as const
+    const writing = model.respond(request.id, resolution)
+    if (nativeFirst) feed.event({ type: 'permission_resolved', provider: 'codex', requestId: request.id, resolution })
+    feed.event({ type: 'turn_completed', provider: 'codex', turnId: 'a' })
+    feed.event({ type: 'turn_started', provider: 'codex', turnId: 'b' })
+    await flush()
+    const before = state()
+    let changes = 0
+    model.subscribe(() => changes++)
+    reply.resolve({ agentId: id, requestId: request.id, resolution })
+    await writing
+    feed.event({ type: 'permission_resolved', provider: 'codex', requestId: request.id, resolution })
+    await flush()
+    assert.equal(changes, 0)
+    assert.equal(state(), before)
+    assert.equal(state().permissionResult, null)
+  })
+}
+
+for (const code of ['oa:error.rejected', 'oa:error.unconfirmed'] as const) {
+  test('missing turn metadata preserves the approval retry policy for ' + code, async (t) => {
+    let calls = 0
+    const { model, state, feed } = await opened({ [methods.respond]: async () => {
+      calls++
+      throw new BackendError(code)
+    } })
+    t.after(model.dispose)
+    feed.snapshot({ ...activeA, pendingPermissions: [request] })
+    feed.snapshot(withoutTurn)
+    await flush()
+    await model.respond(request.id, { behavior: 'allow' })
+    feed.snapshot(withoutTurn)
+    await flush()
+    assert.equal(state().error?.code, code)
+    await model.respond(request.id, { behavior: 'deny' })
+    assert.equal(calls, code === 'oa:error.rejected' ? 2 : 1)
+    feed.snapshot(activeB)
+    await flush()
+    const before = state()
+    let changes = 0
+    model.subscribe(() => changes++)
+    feed.event({ type: 'permission_resolved', provider: 'codex', requestId: request.id, resolution: { behavior: 'allow' } })
+    await flush()
+    assert.equal(state().permissionResult, null)
+    assert.equal(changes, 0)
+    assert.equal(state(), before)
+  })
+}
+
+test('a request with no known turn cannot claim a newly identified turn after the request vanished', async (t) => {
+  const reply = Promise.withResolvers<PermissionResult>()
+  const { model, state, feed } = await opened({ [methods.respond]: () => reply.promise })
+  t.after(model.dispose)
+  feed.snapshot(withoutTurn)
+  await flush()
+  const resolution = { behavior: 'allow' } as const
+  const writing = model.respond(request.id, resolution)
+  feed.snapshot(activeB)
+  await flush()
+  const before = state()
+  reply.resolve({ agentId: id, requestId: request.id, resolution })
+  await writing
+  assert.equal(state().permissionResult, null)
+  assert.equal(state(), before)
+})
+
+test('a still pending request can establish its previously unknown turn without a second submission', async (t) => {
+  const reply = Promise.withResolvers<PermissionResult>()
+  let calls = 0
+  const { model, feed, state } = await opened({ [methods.respond]: () => { calls++; return reply.promise } })
+  t.after(model.dispose)
+  feed.snapshot(withoutTurn)
+  await flush()
+  const resolution = { behavior: 'allow' } as const
+  const writing = model.respond(request.id, resolution)
+  feed.snapshot({ ...activeA, pendingPermissions: [request] })
+  feed.snapshot(withoutTurn)
+  await flush()
+  const duplicate = model.respond(request.id, { behavior: 'deny' })
+  assert.equal(calls, 1)
+  await duplicate
+  feed.snapshot(activeA)
+  await flush()
+  const result = { agentId: id, requestId: request.id, resolution }
+  reply.resolve(result)
+  await writing
+  assert.equal(state().permissionResult, result)
+})
+
+test('a prior request cannot be reactivated by a later snapshot of a different turn', async (t) => {
+  const { model, state, feed, decisions } = await opened()
+  t.after(model.dispose)
+  feed.snapshot({ ...activeA, pendingPermissions: [request] })
+  feed.snapshot(withoutTurn)
+  feed.snapshot(activeB)
+  feed.snapshot({ ...activeB, pendingPermissions: [request] })
+  await flush()
+  await model.respond(request.id, { behavior: 'allow' })
+  assert.deepEqual(state().permissions, [])
+  assert.deepEqual(decisions, [])
+})

@@ -56,7 +56,8 @@ export class Activity {
       this.cancellation = undefined
     }
     if (this.cancellation && turnId) this.cancellation.turnId = turnId
-    this.current = turnId
+    // Running snapshots can omit activeTurn. Only a terminal state ends the known turn.
+    this.current = running ? turnId ?? this.current : undefined
     return !!this.cancellation
   }
 
@@ -75,6 +76,9 @@ export class Activity {
 
   snapshot(agent: AgentSnapshotPayload, state: ChatState, selection: ProviderSelection): Partial<ChatState> {
     const turnId = agent.activeTurn?.turnId
+    if (turnId && this.current && turnId !== this.current) {
+      for (const { request } of state.permissions) this.resolvePrompt(request.id)
+    }
     const permissions = agent.pendingPermissions.filter(request => !this.resolved.has(request.id)).map((request) => {
       const item = this.permission(request, selection, agent)
       if (agent.pendingPermissions.filter(other => other.id === request.id).length > 1) item.supported = false
@@ -85,8 +89,11 @@ export class Activity {
     const same = running && state.turn?.type === 'turn_started' && state.turn.turnId === turnId
     let turn = state.turn
     if (!same && (running || turn?.type === 'turn_started')) turn = null
-    const changedTurn = running && (!state.running || (turnId && this.decision?.turnId && turnId !== this.decision.turnId))
-    if (this.decision && turnId) this.decision.turnId ??= turnId
+    const decision = this.decision
+    if (decision && turnId && permissions.some(p => p.request.id === decision.requestId)) {
+      decision.turnId ??= turnId
+    }
+    const changedTurn = running && (!state.running || (turnId && decision && turnId !== decision.turnId))
     const newRequest = permissions.some(p => !state.permissions.some(old => old.request.id === p.request.id))
     const reset = changedTurn || newRequest ? this.clearDecision(state) : {}
     return { ...reset, agent, permissions, running, turn, stopping: this.setTurn(running, turnId) }
@@ -97,12 +104,14 @@ export class Activity {
     this.resolved.add(requestId)
   }
 
-  resolve(result: PermissionResult, state: ChatState): Partial<ChatState> {
+  resolve(result: PermissionResult, state: ChatState): Partial<ChatState> | undefined {
     const { requestId } = result
     this.resolvePrompt(requestId)
-    const permissions = state.permissions.filter(p => p.request.id !== requestId)
+    const pending = state.permissions.some(p => p.request.id === requestId)
+    if (!pending && this.decision?.requestId !== requestId) return
+    const permissions = pending ? state.permissions.filter(p => p.request.id !== requestId) : state.permissions
     if (this.decision?.requestId !== requestId) return { permissions }
-    if (state.permissionResult && state.permissionResult.resolution.behavior !== result.resolution.behavior) return { permissions }
+    if (state.permissionResult && state.permissionResult.resolution.behavior !== result.resolution.behavior) return
     const clearError = this.decision.error === state.error
     return { permissions, permissionResult: result, ...(clearError ? { error: null } : {}) }
   }

@@ -192,3 +192,29 @@ test('an unavailable derived selection cannot send or silently switch to its bas
   assert.equal(f.creates.length, 0)
   await model.dispose()
 })
+
+for (const selection of [left, right]) {
+  test(selection.id + ' checks the attached agent before requesting another history page', async (t) => {
+    let reads = 0
+    const provider = selection.id
+    const selected = { ...agent, provider, model: selection.model }
+    const f = fixture({
+      [methods.bootstrap]: async () => catalog,
+      [methods.get]: async () => ({ agent: selected, project: null }),
+      [methods.fetch]: async () => page([{ ...entry(1, answer('foreign')), provider }], {
+        agent: { ...selected, model: 'different' }, hasNewer: ++reads === 1,
+      }),
+    })
+    const model = createChatModel({ target })
+    t.after(model.dispose)
+    await model.connect(f.backend)
+    f.feeds[0]!.snapshot(selected)
+    await flush()
+    const state = model.getSnapshot()
+    assert.equal(state.error?.code, 'oa:error.forbidden')
+    assert.equal(reads, 1)
+    assert.equal(state.cursor, null)
+    assert.deepEqual(state.rows, [])
+    assert.equal(f.feeds[0]!.releases, 1)
+  })
+}

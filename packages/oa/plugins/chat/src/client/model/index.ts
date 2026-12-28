@@ -121,10 +121,10 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
       watch = stream
       let acknowledged = false
       let needsAgent = false
-      const sync = new Timeline(agentId, selection.id, client, state, (window, page) => {
+      const validateAgent = (agent: AgentSnapshotPayload) => checkedAgent(agent, state)
+      const sync = new Timeline(agentId, selection.id, client, state, validateAgent, (window, page) => {
         if (owner !== generation) return
-        if (page?.agent) checkedAgent(page.agent, state)
-        const change = needsAgent && page?.agent ? snapshot(page.agent) : {}
+        const change = needsAgent && page?.agent ? activity.snapshot(page.agent, state, selection) : {}
         if (page) needsAgent = false
         const match = state.pending?.unconfirmed && observed({ ...state, ...window }, state.pending.messageId)
         publish({
@@ -312,7 +312,8 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
       const result = await client[methods.respond](agentId, requestId, decision)
       if (result.agentId !== agentId || result.requestId !== requestId) throw new BackendError('oa:error.conflict')
       settle(source, () => {
-        publish(activity.resolve(result, state))
+        const change = activity.resolve(result, state)
+        if (change) publish(change)
       })
     } catch (error) {
       const failure = publicError(error)
