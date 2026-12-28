@@ -10,7 +10,7 @@ All sessions on one gateway represent the same local user. The first ready boots
 
 ## Lifetime and limits
 
-A connection permits 64 concurrent calls and up to 32 observations including pending releases. Reusing a request or observation ID is a protocol violation. Reconnect before exhausting 65,536 IDs. Closing an observation never cancels a turn. An observation exceeding 4 MiB of queued wire data ends with an overflow error. The socket closes if total output would exceed 32 MiB. Incoming messages are capped at 8 MiB.
+A connection permits 64 concurrent calls and 32 observations independently. An observation occupies its slot until release completes. Excess calls receive a failed result and excess observations receive a stream end, both with `oa:error.overflow`. Neither is dispatched. Existing work and close requests continue normally. Reusing an ID is a protocol violation. Each attempt consumes an ID, including a refusal at a concurrency limit. After 65,536 IDs, new calls and opens return overflow until reconnection. Closing an observation never cancels a turn. An observation exceeding 4 MiB of queued wire data ends with an overflow error. The socket closes if total output would exceed 32 MiB. Incoming messages are capped at 8 MiB.
 
 Await `gateway.close()` before stopping the backend. It stops new work, closes connections and waits for releases. Calls already dispatched may still have effects. Verify outstanding writes before retrying.
 

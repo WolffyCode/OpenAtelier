@@ -51,6 +51,15 @@ export function servePeer(ws: WebSocket, access: Access, expires: number) {
     })
   }
 
+  function overflow(frame: CallFrame | OpenFrame, message: string) {
+    const error = publicError(new BackendError('oa:error.overflow', message))
+    if (frame.type === 'oa:call') {
+      emit({ type: 'oa:result', requestId: frame.requestId, ok: false, error })
+    } else {
+      emit({ type: 'oa:stream.end', subscriptionId: frame.subscriptionId, error })
+    }
+  }
+
   function finish(id: string, error?: PublicError) {
     const stream = streams.get(id)
     if (!stream) return
@@ -65,6 +74,7 @@ export function servePeer(ws: WebSocket, access: Access, expires: number) {
   }
 
   async function observe(frame: OpenFrame) {
+    if (streams.size + releasing.size >= 32) return overflow(frame, 'Concurrent observation limit reached')
     const id = frame.subscriptionId
     const [[agentId]] = frame.args
     const stream: Stream = { controller: new AbortController() }
@@ -92,6 +102,7 @@ export function servePeer(ws: WebSocket, access: Access, expires: number) {
   }
 
   async function call(frame: CallFrame) {
+    if (calls >= 64) return overflow(frame, 'Concurrent call limit reached')
     const { requestId } = frame
     calls++
     try {
@@ -126,7 +137,7 @@ export function servePeer(ws: WebSocket, access: Access, expires: number) {
     if (frame.type === 'oa:stream.close') return finish(frame.subscriptionId)
     const id = frame.type === 'oa:call' ? frame.requestId : frame.subscriptionId
     if (ids.has(id)) return disconnect(1002)
-    if (ids.size >= 65_536 || calls >= 64 || streams.size + releasing.size >= 32) return disconnect(1008)
+    if (ids.size >= 65_536) return overflow(frame, 'Connection ID limit reached. Reconnect to continue.')
     ids.add(id)
     if (frame.type === 'oa:call') void call(frame)
     else void observe(frame)
