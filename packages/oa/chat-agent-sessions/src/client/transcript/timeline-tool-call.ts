@@ -95,7 +95,7 @@ export function translateTool(call: Call, context: ToolContext): TranslatedCall 
   const meta: Record<string, unknown> = { status, mcp }
   const output: string[] = []
   let hideAnswers = false
-  const question = !mcp && ['AskUserQuestion', 'request_user_input', 'ask_user_question'].includes(name)
+  const question = !mcp && ['AskUserQuestion', 'request_user_input', 'request_user_input_async', 'ask_user_question'].includes(name)
   if (question) {
     const input = detail.type === 'unknown' ? fields(detail.input) : {}
     const questions = call.metadata?.questions ?? input.questions
@@ -108,8 +108,9 @@ export function translateTool(call: Call, context: ToolContext): TranslatedCall 
       const item = fields(value)
       return { id: String(index), question: item.question ?? item.header }
     }) : [] }
-    if ((!Array.isArray(questions) || !questions.length) && detail.type === 'plain_text' && detail.label) {
-      args.questions = [{ id: '0', question: detail.label }]
+    if (!Array.isArray(questions) || !questions.length) {
+      const label = detail.type === 'plain_text' ? detail.label : undefined
+      args.questions = [{ id: '0', question: label ?? words.question }]
     }
     if (!hideAnswers && detail.type === 'unknown' && detail.output != null) output.push(printed(detail.output))
     if (!hideAnswers && detail.type === 'plain_text' && detail.text) output.push(detail.text)

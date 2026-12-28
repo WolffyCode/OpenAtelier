@@ -1,11 +1,13 @@
 /** Terminal evidence belongs to one viewed conversation, not to a global status cache. */
 import type {
-  AgentSnapshotPayload, AgentStreamEvent, AgentTimelineItem, FetchAgentTimelinePayload, KernelStatus, ProviderSubagentListPayload,
+  AgentSnapshotPayload, AgentStreamMessage, AgentTimelineItem, FetchAgentTimelinePayload, KernelStatus, ProviderSubagentListPayload,
 } from '@openatelier/backend-contract'
 
 type Entry = FetchAgentTimelinePayload['entries'][number]
 type Metrics = NonNullable<Entry['turnMetrics']>
-type Lifecycle = Extract<AgentStreamEvent, { type: 'turn_started' | 'turn_failed' | 'turn_completed' | 'turn_canceled' | 'usage_updated' }>
+type Lifecycle = Extract<AgentStreamMessage['payload']['event'], {
+  type: 'turn_started' | 'turn_failed' | 'turn_completed' | 'turn_canceled'
+}>
 type Failure = { kind: 'error'; reason: string; original?: string }
 type Outcome = Failure | { kind: 'completed' | 'unknown' | 'running' | 'aborted' } | { kind: 'interrupted'; disconnected: boolean }
 
@@ -76,7 +78,6 @@ export class TurnLog {
       if (timestamp) turn.startedAt = Date.parse(timestamp)
       return
     }
-    if (event.type === 'usage_updated') return
     if (this.opened === id) this.opened = undefined
     if (timestamp) turn.endedAt = Date.parse(timestamp)
     if (event.type === 'turn_failed') {

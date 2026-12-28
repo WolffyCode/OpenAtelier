@@ -80,8 +80,10 @@ export function fileDiffs(path: string, diff: string): FileChange[] {
   const parts = diff.split(/^(?=diff --git )/mu).filter(part => part.startsWith('diff --git '))
   if (parts.length < 2) return [{ path, diff }]
   return parts.map((part) => {
-    const head = /^diff --git a\/.* b\/(.+)$/mu.exec(part)
-    return { path: head?.[1] ?? path, diff: part.replace(/\n+$/u, '') }
+    const header = part.split(/^@@/mu, 1)[0] ?? ''
+    const target = /^\+\+\+ b\/(.+)$/mu.exec(header)?.[1] ?? /^--- a\/(.+)$/mu.exec(header)?.[1]
+    const name = target ?? /^diff --git a\/.* b\/(.+)$/mu.exec(header)?.[1] ?? path
+    return { path: name, diff: part.replace(/\n+$/u, '') }
   })
 }
 

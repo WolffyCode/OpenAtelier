@@ -19,6 +19,8 @@ interface Pending {
   readonly read: Read
   readonly reason: Reason
   readonly startedAt: Cursor | undefined
+  /** The gap known when the read was issued. */
+  readonly missed: Cursor | undefined
   readonly failed: boolean
 }
 
@@ -27,8 +29,13 @@ function covers(entry: Entry, seq: number): boolean {
   return entry.sourceSeqRanges.some(range => range.startSeq <= seq && seq <= range.endSeq)
 }
 
-/** A projection can span a prompt without owning it, or include a tool update beyond this page's cursor. */
-function reconcile(held: Entry[], incoming: Entry[]): Entry[] {
+/**
+ * A projection can span a prompt without owning it, or include a tool update beyond this page's cursor.
+ * @param held - Existing projected history and live fragments in anchor order.
+ * @param incoming - Page of the same epoch, also in anchor order.
+ * @returns A single row for each covered source position, not counting gaps between its ranges.
+ */
+export function reconcile(held: Entry[], incoming: Entry[]): Entry[] {
   if (held.length === 0) return [...incoming]
   if (incoming.length === 0) return held
   const first = held[0]?.seqStart ?? Infinity
@@ -69,6 +76,11 @@ export class TimelineSync {
     return this.position?.epoch ?? this.overlayEpoch
   }
 
+  /** Whether a page has arrived, rather than live rows alone. */
+  get loaded(): boolean {
+    return this.position !== undefined
+  }
+
   /** Whether another contiguous page is available before this window. */
   get hasOlder(): boolean {
     return this.first !== undefined
@@ -107,7 +119,8 @@ export class TimelineSync {
     // Whole turns can extend through the retired interval up to the next surviving anchor.
     if (page.endCursor.seq < read.cursor.seq - 1) return false
     for (const retirement of page.retirements ?? []) {
-      this.noteRewind(page.epoch, retirement.seq)
+      // An old rewind met while scrolling back changes nothing that is on screen or found already.
+      if (retirement.seq > (this.position?.seq ?? 0)) this.noteRewind(page.epoch, retirement.seq)
       this.retire(retirement)
     }
     const older = page.entries.filter(row => row.seqStart < read.cursor.seq && !retirements.some(retirement =>
@@ -128,6 +141,19 @@ export class TimelineSync {
   replace(): Read {
     this.backwards = undefined
     return this.begin('replacement', undefined)
+  }
+
+  /** The rewind position invalidates search results even when the first visible anchor stays put. */
+  get rewindSeq(): number | undefined {
+    if (this.latestRewind?.epoch === this.epoch) return this.latestRewind?.seq
+    return undefined
+  }
+
+  /** @param read - The original ticket.
+   * @returns Whether the response still belongs to this view.
+   */
+  owns(read: Read | OlderRead): boolean {
+    return this.pending?.read === read || this.backwards?.read === read
   }
 
   /** Projected history and live source rows in anchor order. Local sends do not count toward coverage. */
@@ -235,9 +261,10 @@ export class TimelineSync {
   private rewind(rewind: Rewind): Read | undefined {
     const { epoch, seq } = rewind
     const current = this.position
-    if (current && (current.epoch !== epoch || seq <= current.seq)) return undefined
+    if (current?.epoch === epoch && seq <= current.seq) return undefined
     this.noteRewind(epoch, seq)
-    if (current && seq > current.seq + 1) return this.noteGap({ epoch, seq })
+    // The page being read may predate a rewind of the epoch it brings.
+    if (current && (current.epoch !== epoch || seq > current.seq + 1)) return this.noteGap({ epoch, seq })
     if (current || this.overlayEpoch === epoch) this.retire(rewind)
     if (current) this.position = { epoch, seq }
     return undefined
@@ -254,7 +281,7 @@ export class TimelineSync {
       this.fail(read)
       throw /* plain-error: The caller reports the failed page and offers a targeted retry. */ new Error(page.error || 'Missing timeline end cursor')
     }
-    const { reason, startedAt } = this.pending
+    const { reason, startedAt, missed } = this.pending
     this.pending = undefined
     const rewind = this.latestRewind
     if (page.direction === 'tail' && rewind?.epoch === page.epoch && page.window.maxSeq < rewind.seq) {
@@ -283,7 +310,9 @@ export class TimelineSync {
       this.rows = reconcile(newer, page.entries)
       this.position = { epoch: page.epoch, seq: end ?? 0 }
       this.overlayEpoch = undefined
-      if (page.reset || this.missed?.epoch !== page.epoch) this.missed = undefined
+      // Within an epoch a reset means that rows were lost. A new epoch's live rows still have to be read.
+      const isShortened = page.reset && startedAt?.epoch === page.epoch
+      if (isShortened || this.missed?.epoch !== page.epoch) this.missed = undefined
       const last = newer.at(-1)
       if (last) return this.noteGap({ epoch: page.epoch, seq: last.seqEnd })
     } else if (current.epoch === page.epoch && end !== undefined && end > current.seq) {
@@ -294,6 +323,8 @@ export class TimelineSync {
     }
     const applied = this.position
     if (applied && this.missed?.epoch === applied.epoch && this.missed.seq <= applied.seq) this.missed = undefined
+    // The host still knows this epoch, so a gap of another one that prompted the read came late from an earlier epoch.
+    if (this.missed && this.missed === missed && this.missed.epoch !== applied?.epoch) this.missed = undefined
     if (page.hasNewer || this.missed) return this.begin('gap', applied)
     return undefined
   }
@@ -318,7 +349,7 @@ export class TimelineSync {
     const read: Read = cursor === undefined
       ? { ...pageOptions, direction: 'tail' }
       : { ...pageOptions, direction: 'after', cursor }
-    this.pending = { read, reason, startedAt: this.position, failed: false }
+    this.pending = { read, reason, startedAt: this.position, missed: this.missed, failed: false }
     return read
   }
 }
