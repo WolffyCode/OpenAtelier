@@ -41,7 +41,7 @@ it('claims immediately on reload, waits for both reads, ignores delivered entrie
   expect(next.current.getSnapshot().size).toBe(0)
   next.recover('a', new Set(['in history']), new Set(['in queue']), 'unknown')
   expect(next.current.getSnapshot().get('a')?.separate).toMatchObject({
-    text: 'first\n\nlast', kind: 'unknown', missingAttachments: true, combined: true,
+    text: 'first\n\nlast', kind: 'unknown', missingAttachments: true, combined: ['first', 'last'],
   })
   expect(next.recovering.getSnapshot().size).toBe(0)
   next.dismiss('a', 'separate')
@@ -125,7 +125,7 @@ it('keeps restored text and appends unmatched in-flight messages to the other no
   next.recover('a', empty, empty, 'unknown')
   expect(next.current.getSnapshot().get('a')).toMatchObject({
     restored: { text: 'first', messageId: 'one' },
-    separate: { text: 'second\n\nthird', missingAttachments: true, combined: true },
+    separate: { text: 'second\n\nthird', missingAttachments: true, combined: ['two', 'three'] },
   })
   next.dismiss('a', 'restored')
   expect(next.current.getSnapshot().get('a')?.separate?.text).toBe('second\n\nthird')

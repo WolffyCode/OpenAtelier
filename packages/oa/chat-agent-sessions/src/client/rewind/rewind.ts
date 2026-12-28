@@ -58,7 +58,7 @@ const unconfirmed = 'Paseo could not confirm whether the conversation was rewoun
 function uncertain(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false
   if ('outcome' in error && error.outcome === 'unknown') return true
-  if ('code' in error && (error.code === 'DAEMON_REQUEST_TIMEOUT' || error.code === 'DAEMON_CONNECTION_LOST')) return true
+  if ('code' in error && error.code === 'DAEMON_REQUEST_TIMEOUT') return true
   return 'message' in error && typeof error.message === 'string' && error.message.includes(unconfirmed)
 }
 
@@ -71,15 +71,19 @@ async function collect<Source extends { fileName: string }, Image, Existing>(
       return { kind: 'image' as const, metadata: await input.acquireImage(image) }
     } catch (error) {
       const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
-      const fileName = image.fileName.replace(/^.*[/\\]/u, '')
-      return { kind: 'missing' as const, fileName, ...(typeof code === 'string' && { code }) }
+      const fileName = image.fileName.slice(Math.max(image.fileName.lastIndexOf('/'), image.fileName.lastIndexOf('\\')) + 1)
+      const missing: Missing = { fileName }
+      if (typeof code === 'string' && /^(?:oa\/)?[\w-]+$/u.test(code)) missing.code = code
+      if (typeof code === 'number') missing.code = String(code)
+      console.warn('rewind image', missing)
+      return { kind: 'missing' as const, missing }
     }
   }))
   const attachments: DraftAttachment<Image>[] = []
   const missing: Missing[] = []
   for (const result of reads) {
     if (result.kind === 'image') attachments.push(result)
-    else missing.push({ fileName: result.fileName, ...(result.code && { code: result.code }) })
+    else missing.push(result.missing)
   }
   for (const attachment of message.attachments ?? []) {
     if (attachment.type === 'uploaded_file') attachments.push({ kind: 'file', attachment })
@@ -96,18 +100,24 @@ function append<Image, Existing>(composer: Composer<Image, Existing>, prompt: Pr
   return true
 }
 
+function promptFacts(prompt: Prompt<unknown>) {
+  return { hasText: prompt.text.trim().length > 0, missing: prompt.missing, missingCount: prompt.missing.length }
+}
+
 function copyNotice(count: number) {
   return count ? { key: 'rewind.copyMissing' as const, count } : undefined
 }
 
 /**
+ * Copy the last prompt for the composer’s copyLast action without changing the conversation.
  * @param input - The prompt, its image reader and the current draft.
- * @returns Missing image details for logging and the single notice for a copy without a rewind.
+ * @returns The original prompt facts and one notice for a copy without a rewind.
  */
 export async function copyPrompt<Source extends { fileName: string }, Image, Existing>(input: Request<Source, Image, Existing>) {
   const prompt = await collect(input)
   const restored = append(input.composer, prompt)
-  return { restored, missing: prompt.missing, notice: copyNotice(prompt.missing.length) }
+  const facts = promptFacts(prompt)
+  return { restored, ...facts, notice: copyNotice(facts.missingCount) }
 }
 
 /** Only a verified history after a successful reload can settle a conversation rewind. */
@@ -160,7 +170,8 @@ export class ConversationRewind {
   /**
    * @param mode - Action chosen by the user.
    * @param input - The prompt, image reader and current composer.
-   * @returns A success notice or recovery actions above the input. Refusals reject unchanged and leave the dialog open.
+   * @returns On success, the original text presence, missing image count and notice. Uncertain results offer recovery.
+   *   Refusals reject unchanged.
    */
   async run<Source extends { fileName: string }, Image, Existing>(mode: Mode, input: Request<Source, Image, Existing>) {
     if (this.pending) return { kind: 'pending' } as const
@@ -178,13 +189,16 @@ export class ConversationRewind {
         return { kind: 'unknown', closeDialog: true, recovery, error } as const
       }
       if (!prompt) {
-        return { kind: 'done', timeline: 'unchanged', restored: false, missing: [], notice: { key: 'rewind.filesDone' } } as const
+        return {
+          kind: 'done', timeline: 'unchanged', restored: false, hasText: message.text.trim().length > 0,
+          missing: [], missingCount: 0, notice: { key: 'rewind.filesDone' },
+        } as const
       }
       const restored = append(composer, prompt)
-      const { missing } = prompt
-      const key = restored ? 'rewind.doneMissing' : 'rewind.doneNothing'
-      const notice = missing.length ? { key, count: missing.length } as const : { key: 'rewind.done' } as const
-      return { kind: 'done', timeline: 'live', restored, missing, notice } as const
+      const facts = promptFacts(prompt)
+      const key = facts.hasText ? 'rewind.doneMissing' : 'rewind.doneNothing'
+      const notice = facts.missingCount ? { key, count: facts.missingCount } as const : { key: 'rewind.done' } as const
+      return { kind: 'done', timeline: 'live', restored, ...facts, notice } as const
     } finally {
       this.pending = false
     }

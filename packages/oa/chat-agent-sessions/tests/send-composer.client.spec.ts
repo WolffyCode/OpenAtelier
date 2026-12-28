@@ -197,3 +197,17 @@ it('tracks both lost receipts so the earlier history echo clears only the first 
   expect(unsent.observed('a', second.messageId, second.draft)).toBe(false)
   expect(unsent.current.getSnapshot().size).toBe(0)
 })
+
+it('keeps alternate sends queued behind a pending permission until a default send interrupts that turn', async () => {
+  const { fake, submit } = setup()
+  fake.answer('chat.send', () => ({ deliveryStatus: 'queued' }))
+  const turn = agentSnapshot({
+    status: 'running', pendingPermissions: [{ id: 'ask', kind: 'tool', name: 'Shell', provider: 'claude' }],
+  })
+  const alternate = () => submit({ turn, preference: 'queue', mode: 'steer' })
+  const plain = () => submit({ turn, preference: 'queue', mode: 'queue' })
+  await Promise.all([alternate(), alternate(), alternate(), plain(), plain(), plain()])
+  expect(fake.requests('chat.send').map(call => call.args[2]?.activeTurnBehavior)).toEqual([
+    'queue', 'queue', 'queue', 'interrupt', 'queue', 'queue',
+  ])
+})

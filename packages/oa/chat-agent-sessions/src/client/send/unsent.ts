@@ -17,9 +17,19 @@ interface Failure<Item> extends Draft<Item> {
   readonly restored: boolean
 }
 
-type Notice<Item> = Omit<Failure<Item>, 'restored'> & { readonly missingAttachments: boolean; readonly combined?: true }
+type Notice<Item> = Omit<Failure<Item>, 'restored'> & {
+  readonly missingAttachments: boolean
+  /** Every message in a combined notice, oldest first. */
+  readonly combined?: readonly string[]
+}
 type Slot = 'restored' | 'separate'
 type Notices<Item> = Partial<Record<Slot, Notice<Item>>>
+interface Change<Item> {
+  slot: Slot
+  before: Notice<Item> | undefined
+  notice: Notice<Item> | undefined
+}
+
 interface Sending {
   readonly messageId: string
   readonly text: string
@@ -27,7 +37,12 @@ interface Sending {
   window: string
 }
 
-interface Saved extends Partial<Record<Slot, Omit<Notice<never>, 'attachments'>>> {
+type SavedNotice = Omit<Notice<never>, 'attachments' | 'combined'>
+
+interface Saved {
+  restored?: SavedNotice
+  /** One entry per message, so that a window removes only the ones it showed. */
+  separate?: SavedNotice[]
   sending?: Sending[]
 }
 
@@ -62,6 +77,17 @@ export function appendDraft<Item>(draft: Draft<Item>, incoming: Draft<Item>): Dr
   }
 }
 
+function idsOf(notice: Notice<unknown>): readonly string[] {
+  return notice.combined ?? [notice.messageId]
+}
+
+function combine<Item>(before: Notice<Item>, incoming: Notice<Item>): Notice<Item> {
+  return {
+    ...incoming, ...appendDraft(before, incoming), combined: [...idsOf(before), ...idsOf(incoming)],
+    missingAttachments: before.missingAttachments || incoming.missingAttachments,
+  }
+}
+
 /** A restored failure can be superseded by success. A separate draft stays until the user acts. */
 export class Unsent<Item> {
   readonly current = createSnapshotStore<ReadonlyMap<string, Notices<Item>>>(new Map())
@@ -77,7 +103,10 @@ export class Unsent<Item> {
       if (!restored && !separate) continue
       const notices: Notices<Item> = {}
       if (restored) notices.restored = { ...restored, attachments: [] }
-      if (separate) notices.separate = { ...separate, attachments: [] }
+      for (const message of separate ?? []) {
+        const notice = { ...message, attachments: [] }
+        notices.separate = notices.separate ? combine(notices.separate, notice) : notice
+      }
       entries.set(id, notices)
     }
     this.current.set(entries)
@@ -130,18 +159,12 @@ export class Unsent<Item> {
     remaining.delete(id)
     this.recovering.set(remaining)
     const missing = pending.filter(item => !history.has(item.messageId) && !queue.has(item.messageId))
-    const last = missing.at(-1)
-    const resolved = new Set(pending.map(item => item.messageId))
-    if (!last) {
-      this.finish(id, resolved)
-      return
+    const delivered = pending.filter(item => history.has(item.messageId) || queue.has(item.messageId))
+    if (delivered.length) this.finish(id, new Set(delivered.map(item => item.messageId)))
+    for (const { messageId, text, hasAttachments } of missing) {
+      const notice = { kind: 'unknown', messageId, text, words, attachments: [], missingAttachments: hasAttachments } as const
+      this.put(id, 'separate', notice, new Set([messageId]))
     }
-    this.addSeparate(id, {
-      text: missing.map(item => item.text).filter(Boolean).join('\n\n'),
-      attachments: [], kind: 'unknown', messageId: last.messageId, words,
-      missingAttachments: missing.some(item => item.hasAttachments),
-      ...missing.length > 1 && { combined: true },
-    }, resolved)
   }
 
   /**
@@ -152,20 +175,7 @@ export class Unsent<Item> {
     const { restored, ...draft } = failure
     const notice = { ...draft, missingAttachments: false }
     const resolved = new Set([failure.messageId])
-    if (restored) this.put(id, 'restored', notice, resolved)
-    else this.addSeparate(id, notice, resolved)
-  }
-
-  private addSeparate(id: string, notice: Notice<Item>, resolved: ReadonlySet<string>): void {
-    const before = this.current.getSnapshot().get(id)?.separate
-    if (!before) {
-      this.put(id, 'separate', notice, resolved)
-      return
-    }
-    this.put(id, 'separate', {
-      ...notice, ...appendDraft(before, notice), combined: true,
-      missingAttachments: before.missingAttachments || notice.missingAttachments,
-    }, resolved)
+    this.put(id, restored ? 'restored' : 'separate', notice, resolved)
   }
 
   /**
@@ -176,8 +186,10 @@ export class Unsent<Item> {
   succeeded(id: string, messageId: string, shown: string | undefined): void {
     const notice = this.current.getSnapshot().get(id)?.restored
     const resolved = new Set([messageId])
-    if (notice && notice.messageId === shown) this.put(id, 'restored', undefined, resolved)
-    else this.finish(id, resolved)
+    if (notice && notice.messageId === shown) {
+      resolved.add(notice.messageId)
+      this.put(id, 'restored', undefined, resolved)
+    } else this.finish(id, resolved)
   }
 
   /**
@@ -215,36 +227,55 @@ export class Unsent<Item> {
    * @param slot - Only the selected notice is dismissed.
    */
   dismiss(id: string, slot: Slot): void {
-    if (this.current.getSnapshot().get(id)?.[slot]) this.put(id, slot, undefined)
+    const notice = this.current.getSnapshot().get(id)?.[slot]
+    // Two windows failing at once can overwrite each other, which leaves a settled message listed as in flight.
+    if (notice) this.put(id, slot, undefined, new Set(idsOf(notice)))
   }
 
   private put(id: string, slot: Slot, notice: Notice<Item> | undefined, resolved: ReadonlySet<string> = new Set()): void {
     const entries = new Map(this.current.getSnapshot())
     const slots = { ...entries.get(id) }
-    if (notice) slots[slot] = notice
+    const before = slots[slot]
+    if (slot === 'separate' && before && notice) {
+      slots.separate = combine(before, notice)
+    } else if (notice) slots[slot] = notice
     else if (slot === 'restored') delete slots.restored
     else delete slots.separate
     if (slots.restored || slots.separate) entries.set(id, slots)
     else entries.delete(id)
     this.current.set(entries)
-    this.finish(id, resolved, { slot, notice })
+    this.finish(id, resolved, { slot, before, notice })
   }
 
-  private finish(id: string, resolved: ReadonlySet<string>, update?: { slot: Slot; notice: Notice<Item> | undefined }): void {
+  private finish(id: string, resolved: ReadonlySet<string>, update?: Change<Item>): void {
     const saved = read()
     const entry = saved.get(id) ?? {}
     const pending = entry.sending?.filter(item => !resolved.has(item.messageId))
     if (pending?.length) entry.sending = pending
     else delete entry.sending
-    if (update?.notice) {
-      const { attachments, ...notice } = update.notice
-      entry[update.slot] = { ...notice, missingAttachments: notice.missingAttachments || attachments.length > 0 }
-    } else if (update) {
-      if (update.slot === 'restored') delete entry.restored
-      else delete entry.separate
-    }
+    if (update) this.store(entry, update)
     if (entry.restored || entry.separate || entry.sending) saved.set(id, entry)
     else saved.delete(id)
     save(saved)
+  }
+
+  /** Another window with this conversation may have stored its own message since this one last looked. */
+  private store(entry: Saved, { slot, before, notice }: Change<Item>): void {
+    if (notice) {
+      const { attachments, combined: _combined, ...message } = notice
+      const kept = { ...message, missingAttachments: notice.missingAttachments || attachments.length > 0 }
+      if (slot === 'restored') entry.restored = kept
+      else entry.separate = [...entry.separate ?? [], kept]
+      return
+    }
+    if (!before) return
+    const shown = new Set(idsOf(before))
+    if (slot === 'restored') {
+      if (entry.restored && shown.has(entry.restored.messageId)) delete entry.restored
+      return
+    }
+    const others = entry.separate?.filter(message => !shown.has(message.messageId))
+    if (others?.length) entry.separate = others
+    else delete entry.separate
   }
 }

@@ -70,7 +70,7 @@ it('replaces an already restored failure and combines separate messages in send 
   expect(notices.current.getSnapshot().get('a')?.separate?.text).toBe('first')
   notices.failed('a', { ...separate, ...edited, messageId: 'm2' })
   expect(notices.current.getSnapshot().get('a')?.separate).toMatchObject({
-    text: 'first\n\nnext', attachments: [image, ...edited.attachments], combined: true,
+    text: 'first\n\nnext', attachments: [image, ...edited.attachments], combined: ['m1', 'm2'],
   })
   expect(notices.observed('a', 'm2', edited)).toBe(false)
   notices.succeeded('a', 'sent', 'm1')
@@ -107,4 +107,70 @@ it('keeps the only copy on screen when storage fills and logs no private details
     full.mockRestore()
     warn.mockRestore()
   }
+})
+
+it('keeps both windows’ separate drafts after reload without duplicating an earlier contribution', () => {
+  const first = new Unsent<typeof image>()
+  const second = new Unsent<typeof image>()
+  first.failed('a', separate)
+  second.failed('a', { ...separate, messageId: 'm2', text: 'second', attachments: [] })
+  expect(new Unsent().current.getSnapshot().get('a')?.separate).toMatchObject({
+    text: 'first\n\nsecond', combined: ['m1', 'm2'], missingAttachments: true,
+  })
+  first.failed('a', { ...separate, messageId: 'm3', text: 'third', attachments: [] })
+  expect(new Unsent().current.getSnapshot().get('a')?.separate?.text).toBe('first\n\nsecond\n\nthird')
+})
+
+it.each([['first', 'second'], ['second', 'first']])('closing the %s window’s notice keeps only the %s window’s text', (which, kept) => {
+  const first = new Unsent<typeof image>()
+  const second = new Unsent<typeof image>()
+  first.failed('a', separate)
+  second.failed('a', { ...separate, messageId: 'm2', text: 'second' })
+  const closing = which === 'first' ? first : second
+  closing.dismiss('a', 'separate')
+  expect(closing.current.getSnapshot().has('a')).toBe(false)
+  const reopened = new Unsent<typeof image>()
+  expect(reopened.current.getSnapshot().get('a')?.separate?.text).toBe(kept)
+  reopened.dismiss('a', 'separate')
+  expect(localStorage.getItem('oa.unsent')).toBeNull()
+})
+
+it('does not clear another window’s more recent restored notice on success', () => {
+  const first = new Unsent<typeof image>()
+  const second = new Unsent<typeof image>()
+  first.failed('a', refused)
+  second.failed('a', { ...refused, messageId: 'm2', text: 'second' })
+  first.succeeded('a', 'sent', 'm1')
+  expect(new Unsent().current.getSnapshot().get('a')?.restored?.text).toBe('second')
+})
+
+it('does not bring back a message after every window that showed it has closed it or seen it delivered', () => {
+  const first = new Unsent<typeof image>()
+  first.failed('a', separate)
+  const second = new Unsent<typeof image>()
+  first.dismiss('a', 'separate')
+  second.failed('a', { ...separate, messageId: 'm2', text: 'second' })
+  second.dismiss('a', 'separate')
+  expect(localStorage.getItem('oa.unsent')).toBeNull()
+
+  first.failed('a', { ...separate, messageId: 'm3', text: 'third' })
+  second.failed('a', { ...separate, messageId: 'm4', text: 'fourth' })
+  second.observed('a', 'm4', original)
+  expect(new Unsent().current.getSnapshot().get('a')?.separate?.text).toBe('third')
+})
+
+it('takes back only the displayed ids and removes matching in-flight records left by another writer', () => {
+  const current = new Unsent<typeof image>()
+  const other = new Unsent<typeof image>()
+  current.failed('a', separate)
+  other.failed('a', { ...separate, messageId: 'm2', text: 'other' })
+  current.failed('a', { ...separate, messageId: 'm3', text: 'third' })
+  other.sending('a', 'm1', original)
+  other.sending('a', 'm3', original)
+  expect(current.takeBack('a', edited)?.text).toBe('next\n\nfirst\n\nthird')
+  const reopened = new Unsent<typeof image>()
+  expect(reopened.current.getSnapshot().get('a')?.separate?.text).toBe('other')
+  expect(reopened.recovering.getSnapshot().size).toBe(0)
+  reopened.dismiss('a', 'separate')
+  expect(localStorage.getItem('oa.unsent')).toBeNull()
 })
