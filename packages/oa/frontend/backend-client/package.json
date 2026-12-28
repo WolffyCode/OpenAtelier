@@ -1,0 +1,21 @@
+{
+  "name": "@openatelier/frontend-backend-client",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "test": "node --test --test-concurrency=2 tests/*.test.ts"
+  },
+  "dependencies": {
+    "@openatelier/contracts-backend": "workspace:*"
+  }
+}
