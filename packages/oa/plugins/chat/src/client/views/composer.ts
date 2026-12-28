@@ -1,3 +1,4 @@
+import type { ProviderSummary } from '@openatelier/contracts-backend'
 import type { ChatModel, ChatState } from '../model/index.ts'
 import { button, element } from './elements.ts'
 import { icon } from './icons.ts'
@@ -29,6 +30,22 @@ export function submits(event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'isCompo
   return event.key === 'Enter' && !event.shiftKey && !event.repeat && !event.isComposing && !composing && event.keyCode !== 229
 }
 
+type Identity = Pick<ChatState, 'bootstrap' | 'provider'> & {
+  agent: Pick<NonNullable<ChatState['agent']>, 'provider' | 'model'> | null
+}
+
+/** Never infer an adapter from a catalog key or display the model of a different agent. */
+export function providerDisplay({ bootstrap, provider, agent }: Identity) {
+  const entry = bootstrap?.providers.find(option => option.id === provider)
+  if (!entry || (agent && agent.provider !== entry.id)) return
+  const model = agent?.model ?? entry.model
+  return { id: entry.id, family: entry.family, model }
+}
+
+export function providerName({ id, family }: Pick<ProviderSummary, 'id' | 'family'>) {
+  return id === family ? id : id + ' (' + family + ')'
+}
+
 function chooser(model: ChatModel) {
   const menu = element('div', 'picker')
   const trigger = button('选择提供方', 'segment', () => toggle(Boolean(menu.hidden)))
@@ -39,33 +56,35 @@ function chooser(model: ChatModel) {
   }
   function update(state: ChatState) {
     const options = state.bootstrap?.providers ?? []
-    const provider = state.provider
-    const selected = options.find(p => p.id === provider)
-    const current = state.agent
-    const label = current?.model ?? selected?.model ?? '默认模型'
-    const strength = current?.effectiveThinkingOptionId ?? current?.thinkingOptionId
+    const selected = providerDisplay(state)
+    const strength = state.agent?.effectiveThinkingOptionId ?? state.agent?.thinkingOptionId
     trigger.disabled = !!state.target || state.sending || state.connection !== 'oa:ready' || !options.some(p => p.available)
     if (trigger.disabled) toggle(false)
-    trigger.title = [provider, label, strength].filter(Boolean).join(' · ')
+    trigger.title = selected ? [providerName(selected), selected.model, strength].filter(Boolean).join(' · ') : '选择提供方'
     trigger.setAttribute('aria-label', '提供方与模型 ' + trigger.title)
     trigger.replaceChildren()
-    if (provider) trigger.append(icon(provider, 14))
-    trigger.append(element('b', '', label))
-    if (strength) trigger.append(element('span', 'strength', strength))
+    if (selected) {
+      trigger.append(icon(selected.family, 14), element('b', '', selected.model ?? selected.id))
+      if (strength) trigger.append(element('span', 'strength', strength))
+    } else trigger.append(element('b', '', '选择提供方'))
     trigger.append(icon('chevron-down', 12))
     menu.replaceChildren()
     for (const option of options) {
       if (!option.available) continue
-      const name = option.id === 'claude' ? 'Claude' : 'Codex'
+      const name = providerName(option)
       const row = button(name, 'choice', () => {
         toggle(false)
         model.setProvider(option.id)
         trigger.focus()
       })
-      row.prepend(icon(option.id, 16))
-      row.append(element('span', '', option.model ?? '默认模型'))
-      row.setAttribute('aria-pressed', String(option.id === provider))
-      if (option.id === provider) row.append(icon('check', 14))
+      row.prepend(icon(option.family, 16))
+      if (option.model) {
+        row.append(element('span', '', option.model))
+        row.title = name + ' · ' + option.model
+        row.setAttribute('aria-label', row.title)
+      }
+      row.setAttribute('aria-pressed', String(option.id === selected?.id))
+      if (option.id === selected?.id) row.append(icon('check', 14))
       menu.append(row)
     }
   }
@@ -154,7 +173,7 @@ export function composer(model: ChatModel) {
         previous.target !== state.target || previous.sending !== state.sending) {
       picker.update(state)
       const id = state.agent?.currentModeId
-      modeText.textContent = state.agent?.availableModes.find(m => m.id === id)?.label ?? id ?? '默认权限'
+      modeText.textContent = state.agent?.availableModes.find(m => m.id === id)?.label ?? id ?? ''
     }
     input.placeholder = initial ? '说说要做什么' : '接着聊'
     if (!composing && input.value !== state.draft) input.value = state.draft
