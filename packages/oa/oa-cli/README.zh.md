@@ -24,7 +24,7 @@ kind: "package-reference"
 
 在独立的命令行进程里调用一次 `runOa(argv, root)`，传入 `oa` 之后的参数和当前版本的数据目录。用返回值作退出码。官方命令行也可能直接退出进程。不带参数时显示帮助。未登记的命令和显式指定的 `--host`、`--home` 在本地拒绝。
 
-私有的 `oa` 和 `paseo` 启动程序用应用自身的可执行文件运行 `lib/types/bin.js`。入口从 `OA_DATA_ROOT` 读取当前版本数据目录的绝对路径，调用命令行前清除这个变量和 `ELECTRON_RUN_AS_NODE`。
+私有的 `oa` 和 `paseo` 启动程序通过 `OA_DATA_ROOT` 把数据目录的绝对路径交给 `lib/types/bin.js`。在终端里没有设置这个变量时，入口从软件包的 `app.asar/package.json` 读取 `oaChannel`，按桌面版的同一套规则确定数据目录。指定路径无效或无法识别渠道时，命令报错退出。入口在调用命令行前清除 `OA_DATA_ROOT` 和 `ELECTRON_RUN_AS_NODE`。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
