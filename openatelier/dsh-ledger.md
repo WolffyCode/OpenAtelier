@@ -10,6 +10,8 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1228-contract-D1 | `scripts/package-dependency-policy.ts` | 主人 2026-12-28 同意。依赖检查由仓库统一分类，插件不能自行声明。`@openatelier/backend-contract` 的导出不依赖共享实例或可变状态，允许重复安装。 |
+| 1228-contract-D1 | `scripts/verify-package-dependencies.spec.ts` | 同步完整名单断言，只新增 `@openatelier/backend-contract`，继续拦截其他未经审查的包。 |
 | 1228-chat-prose-D1 | `packages/client/ui-chat/src/client/chat/AssistantMarkdown.tsx` | 只给回复的正文块加 `data-chat-prose`，流式和结束后都能查找 |
 | 1228-chat-prose-D1 | `packages/client/ui-primitives/src/client/markdown/MarkdownText.tsx` | 把调用方给的正文标记放在已有的 Markdown 根元素上，不增加容器 |
 | 1228-chat-prose-D1 | `packages/client/ui-chat/tests/coverage-tails.client.spec.tsx` | 验证流式和完成后的正文标记留在同一节点，思考不带标记 |
