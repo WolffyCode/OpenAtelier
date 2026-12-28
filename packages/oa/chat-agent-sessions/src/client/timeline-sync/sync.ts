@@ -19,6 +19,8 @@ interface Pending {
   readonly read: Read
   readonly reason: Reason
   readonly startedAt: Cursor | undefined
+  /** The gap known when the read was issued. */
+  readonly missed: Cursor | undefined
   readonly failed: boolean
 }
 
@@ -259,9 +261,10 @@ export class TimelineSync {
   private rewind(rewind: Rewind): Read | undefined {
     const { epoch, seq } = rewind
     const current = this.position
-    if (current && (current.epoch !== epoch || seq <= current.seq)) return undefined
+    if (current?.epoch === epoch && seq <= current.seq) return undefined
     this.noteRewind(epoch, seq)
-    if (current && seq > current.seq + 1) return this.noteGap({ epoch, seq })
+    // The page being read may predate a rewind of the epoch it brings.
+    if (current && (current.epoch !== epoch || seq > current.seq + 1)) return this.noteGap({ epoch, seq })
     if (current || this.overlayEpoch === epoch) this.retire(rewind)
     if (current) this.position = { epoch, seq }
     return undefined
@@ -278,7 +281,7 @@ export class TimelineSync {
       this.fail(read)
       throw /* plain-error: The caller reports the failed page and offers a targeted retry. */ new Error(page.error || 'Missing timeline end cursor')
     }
-    const { reason, startedAt } = this.pending
+    const { reason, startedAt, missed } = this.pending
     this.pending = undefined
     const rewind = this.latestRewind
     if (page.direction === 'tail' && rewind?.epoch === page.epoch && page.window.maxSeq < rewind.seq) {
@@ -320,6 +323,8 @@ export class TimelineSync {
     }
     const applied = this.position
     if (applied && this.missed?.epoch === applied.epoch && this.missed.seq <= applied.seq) this.missed = undefined
+    // The host still knows this epoch, so a gap of another one that prompted the read came late from an earlier epoch.
+    if (this.missed && this.missed === missed && this.missed.epoch !== applied?.epoch) this.missed = undefined
     if (page.hasNewer || this.missed) return this.begin('gap', applied)
     return undefined
   }
@@ -344,7 +349,7 @@ export class TimelineSync {
     const read: Read = cursor === undefined
       ? { ...pageOptions, direction: 'tail' }
       : { ...pageOptions, direction: 'after', cursor }
-    this.pending = { read, reason, startedAt: this.position, failed: false }
+    this.pending = { read, reason, startedAt: this.position, missed: this.missed, failed: false }
     return read
   }
 }

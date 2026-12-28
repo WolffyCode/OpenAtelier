@@ -294,3 +294,84 @@ it('recovers new epoch rows that arrive during a reset read', async () => {
   await vi.advanceTimersByTimeAsync(10_000)
   expect(feed.rows.map(r => r.id)).toEqual(['e2/1', 'e2/2'])
 })
+
+it('applies a new epoch rewind delivered while the reset page is in flight', async () => {
+  const { feed, fake } = setup()
+  await feed.start()
+  const reset = Promise.withResolvers<FetchAgentTimelinePayload>()
+  fake.answer('timeline.fetch', () => reset.promise)
+  fake.losePaseo()
+  fake.restorePaseo()
+  await tick()
+  const next = 'epoch-2'
+  const retirement = { retireFromSeq: 3, seq: 5 }
+  firstWatch(fake).update({ type: 'agent.timeline.rewind', payload: { agentId: id, epoch: next, ...retirement } })
+  await tick()
+  fake.answer('timeline.fetch', () => timelinePage([], {
+    direction: 'after', epoch: next, startCursor: { epoch: next, seq: 5 }, endCursor: { epoch: next, seq: 5 },
+    window: win(1, 5), retirements: [retirement],
+  }))
+  reset.resolve(timelinePage([prompt, answer, prompt, answer], { epoch: next, direction: 'after', reset: true }))
+  await tick()
+  expect(feed.rows.map(row => row.seqStart)).toEqual([1, 2])
+  expect(feed.window.getSnapshot()?.rewind).toBe(5)
+  expect(fake.requests('timeline.fetch').at(-1)?.args[1]?.cursor).toEqual({ epoch: next, seq: 4 })
+})
+
+it.each(['row', 'rewind'])('stops after a single check for a late %s from a previous epoch', async (kind) => {
+  const { feed, fake } = setup()
+  await feed.start()
+  let checks = 0
+  fake.answer('timeline.fetch', () => {
+    checks++
+    if (checks > 1) throw new Error('Repeated an obsolete read')
+    return timelinePage([], { direction: 'after', window: win(1, 1) })
+  })
+  const old = 'epoch-0'
+  const watch = firstWatch(fake)
+  if (kind === 'row') watch.update(timelineRow(answer, 9, { epoch: old }))
+  else watch.update({ type: 'agent.timeline.rewind', payload: { agentId: id, epoch: old, retireFromSeq: 3, seq: 9 } })
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(checks).toBe(1)
+  expect(feed.rows.map(row => row.id)).toEqual(['epoch-1/1'])
+  expect(feed.status.getSnapshot().error).toBeUndefined()
+})
+
+it('keeps the read failure until every missing page has arrived', async () => {
+  const { feed, fake } = setup()
+  await feed.start()
+  fake.answer('timeline.fetch', () => { throw new Error('read failed') })
+  firstWatch(fake).update(timelineRow(answer, 9))
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(feed.status.getSnapshot().error).toBeDefined()
+  const rest = Promise.withResolvers<FetchAgentTimelinePayload>()
+  fake.answer('timeline.fetch', (_, options) => options?.cursor?.seq === 1
+    ? timelinePage([answer], { direction: 'after', window: win(2, 2), hasNewer: true })
+    : rest.promise)
+  const retry = feed.retry()
+  await tick()
+  expect(fake.requests('timeline.fetch').at(-1)?.args[1]?.cursor?.seq).toBe(2)
+  expect(feed.status.getSnapshot().error).toBeDefined()
+  rest.resolve(timelinePage(Array.from({ length: 7 }, () => answer), { direction: 'after', window: win(3, 9) }))
+  await retry
+  expect(feed.status.getSnapshot().error).toBeUndefined()
+})
+
+it('waits for the connection instead of using up task subscription retries while offline', async () => {
+  const { fake } = setup()
+  fake.answerWatch('events.watch', () => ({ subscriptionId: 'tasks' }))
+  fake.answer('tasks.subagents', parentAgentId => ({ requestId: 'read', parentAgentId, error: null, subagents: [] }))
+  const store = new TaskStore(fake.backend.host(fake.hostId))
+  disposers.push(() => { store.dispose() })
+  store.open(agentSnapshot({ id }))
+  await tick()
+  store.connection(false)
+  fake.loseBackend()
+  await vi.advanceTimersByTimeAsync(30_000)
+  store.open(agentSnapshot({ id: 'agent-2' }))
+  await tick()
+  expect(fake.watches('events.watch')).toHaveLength(1)
+  store.connection(true)
+  await tick()
+  expect(fake.watches('events.watch')).toHaveLength(2)
+})
