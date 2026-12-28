@@ -197,3 +197,146 @@ test('a rejected response releases only the lock and retains changed permission 
   await first
   assert.deepEqual(state().permissions, [{ request: changed, supported: false, responding: false }])
 })
+
+for (const behavior of ['allow', 'deny'] as const) {
+  for (const order of ['terminal first', 'resolution first', 'receipt first'] as const) {
+    test(behavior + ' remains visible after the turn with ' + order, async () => {
+      const reply = Promise.withResolvers<PermissionResult>()
+      let calls = 0
+      const { model, state, feed } = await opened({ [methods.respond]: () => { calls++; return reply.promise } })
+      feed.event({ type: 'turn_started', provider: 'codex', turnId: 'a' })
+      feed.event({ type: 'permission_requested', provider: 'codex', request })
+      await flush()
+      const writing = model.respond(request.id, { behavior })
+      const resolution = { behavior }
+      const result = { agentId: id, requestId: request.id, resolution }
+      const finish = () => feed.event({ type: 'turn_completed', provider: 'codex', turnId: 'a' })
+      if (order === 'terminal first') finish()
+      if (order === 'receipt first') {
+        reply.resolve(result)
+        await writing
+      }
+      feed.event({ type: 'permission_resolved', provider: 'codex', requestId: request.id, resolution })
+      await flush()
+      assert.deepEqual(state().permissionResult, result)
+      reply.resolve(result)
+      await writing
+      if (order !== 'terminal first') finish()
+      await flush()
+      assert.equal(state().permissionResult, result)
+      assert.equal(state().running, false)
+      assert.deepEqual(state().permissions, [])
+      feed.snapshot({ ...agent, pendingPermissions: [request] })
+      await flush()
+      await model.respond(request.id, { behavior })
+      assert.equal(calls, 1)
+      assert.equal(state().permissionResult, result)
+      feed.event({ type: 'turn_started', provider: 'codex', turnId: 'b' })
+      await flush()
+      assert.equal(state().permissionResult, null)
+    })
+  }
+}
+
+test('a terminal event removes the prompt but a successful receipt still belongs to its turn', async () => {
+  const reply = Promise.withResolvers<PermissionResult>()
+  const { model, feed, state } = await opened({ [methods.respond]: () => reply.promise })
+  feed.event({ type: 'permission_requested', provider: 'codex', request })
+  await flush()
+  const writing = model.respond(request.id, { behavior: 'deny' })
+  feed.event({ type: 'turn_completed', provider: 'codex', turnId: 'a' })
+  await flush()
+  assert.equal(state().permissionResult, null)
+  const result = { agentId: id, requestId: request.id, resolution: { behavior: 'deny' } } as const
+  reply.resolve(result)
+  await writing
+  assert.equal(state().permissionResult, result)
+  model.setDraft('next')
+  await model.send()
+  assert.equal(state().permissionResult, null)
+})
+
+for (const replace of ['request', 'turn', 'snapshot'] as const) {
+  test('late resolution and receipt cannot revive a decision after a new ' + replace, async () => {
+    const reply = Promise.withResolvers<PermissionResult>()
+    const { model, feed, state } = await opened({ [methods.respond]: () => reply.promise })
+    feed.event({ type: 'turn_started', provider: 'codex', turnId: 'a' })
+    feed.event({ type: 'permission_requested', provider: 'codex', request })
+    await flush()
+    const writing = model.respond(request.id, { behavior: 'allow' })
+    if (replace === 'request') {
+      feed.event({ type: 'permission_requested', provider: 'codex', request: { ...request, id: 'next' } })
+    } else if (replace === 'turn') {
+      feed.event({ type: 'turn_started', provider: 'codex', turnId: 'b' })
+    } else {
+      feed.snapshot({ ...agent, status: 'running', activeTurn: { turnId: 'b', startedAt: null } })
+    }
+    const resolution = { behavior: 'allow' } as const
+    feed.event({ type: 'permission_resolved', provider: 'codex', requestId: request.id, resolution })
+    await flush()
+    assert.equal(state().permissionResult, null)
+    reply.resolve({ agentId: id, requestId: request.id, resolution })
+    await writing
+    assert.equal(state().permissionResult, null)
+    if (replace === 'request') assert.equal(state().permissions[0]?.request.id, 'next')
+  })
+}
+
+test('a matching native resolution settles only its own unconfirmed decision', async () => {
+  const { model, feed, state } = await opened({
+    [methods.respond]: async () => { throw new BackendError('oa:error.unconfirmed') },
+  })
+  feed.event({ type: 'permission_requested', provider: 'codex', request })
+  await flush()
+  await model.respond(request.id, { behavior: 'allow' })
+  const resolution = { behavior: 'deny' } as const
+  feed.event({ type: 'permission_resolved', provider: 'codex', requestId: 'other', resolution })
+  await flush()
+  assert.equal(state().permissionResult, null)
+  assert.equal(state().error?.code, 'oa:error.unconfirmed')
+  feed.event({ type: 'permission_resolved', provider: 'codex', requestId: request.id, resolution })
+  await flush()
+  assert.equal(state().error, null)
+  assert.deepEqual(state().permissionResult, { agentId: id, requestId: request.id, resolution })
+})
+
+test('a snapshot for a new turn retires an earlier decision even without a prior active turn ID', async () => {
+  const { model, feed, state } = await opened()
+  feed.event({ type: 'permission_requested', provider: 'codex', request })
+  await flush()
+  await model.respond(request.id, { behavior: 'allow' })
+  feed.event({ type: 'turn_completed', provider: 'codex', turnId: 'first' })
+  await flush()
+  assert.equal(state().permissionResult?.requestId, request.id)
+  feed.snapshot({ ...agent, activeTurn: { turnId: 'next', startedAt: null }, status: 'running' })
+  await flush()
+  assert.equal(state().permissionResult, null)
+})
+
+test('a new prompt clears the prior decision and a duplicate resolution cannot overwrite it', async () => {
+  const { model, feed, state } = await opened()
+  feed.event({ type: 'permission_requested', provider: 'codex', request })
+  await flush()
+  await model.respond(request.id, { behavior: 'deny' })
+  feed.event({ type: 'permission_resolved', provider: 'codex', requestId: request.id, resolution: { behavior: 'allow' } })
+  await flush()
+  assert.equal(state().permissionResult?.resolution.behavior, 'deny')
+  feed.snapshot({ ...agent, pendingPermissions: [{ ...request, id: 'second' }] })
+  await flush()
+  assert.equal(state().permissionResult, null)
+  assert.equal(state().permissions[0]?.request.id, 'second')
+})
+
+test('a different agent receipt or unrelated resolution never supplies a terminal decision', async () => {
+  const reply = Promise.withResolvers<PermissionResult>()
+  const { model, feed, state } = await opened({ [methods.respond]: () => reply.promise })
+  feed.event({ type: 'permission_requested', provider: 'codex', request })
+  await flush()
+  const waiting = model.respond(request.id, { behavior: 'allow' })
+  feed.event({ type: 'turn_completed', provider: 'codex', turnId: 't' })
+  feed.event({ type: 'permission_resolved', provider: 'codex', requestId: 'unrelated', resolution: { behavior: 'allow' } })
+  await flush()
+  reply.resolve({ agentId: 'different', requestId: request.id, resolution: { behavior: 'allow' } })
+  await waiting
+  assert.equal(state().permissionResult, null)
+})

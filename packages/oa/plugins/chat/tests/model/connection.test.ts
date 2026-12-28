@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BackendError, methods, publicError } from '@openatelier/contracts-backend'
-import type { Bootstrap } from '@openatelier/contracts-backend'
+import type { AgentMessageReceipt, Bootstrap } from '@openatelier/contracts-backend'
 import { createChatModel } from '../../src/client/model/index.ts'
-import { bootstrap, fixture, target } from './fixtures.ts'
+import { bootstrap, fixture, flush, prompt, target } from './fixtures.ts'
 
 const expired = { code: 'oa:error.unauthorized', message: 'synthetic private fragment' } as const
 
@@ -71,4 +71,57 @@ test('a closed card ignores the result of an earlier handshake', async () => {
   await model.dispose()
   model.reportConnectionFailure(expired)
   assert.equal(model.getSnapshot(), before)
+})
+
+test('an expired reconnect replaces offline on the same card and preserves an unconfirmed write', async () => {
+  const reply = Promise.withResolvers<AgentMessageReceipt>()
+  const f = fixture({ [methods.send]: () => reply.promise })
+  const old = new AbortController()
+  const model = createChatModel({ target })
+  const state = model.getSnapshot
+  await model.connect(f.backend, old.signal)
+  const feed = f.feeds[0]!
+  feed.snapshot()
+  feed.live(1, prompt('earlier'))
+  await flush()
+  model.setDraft('submitted')
+  const pending = model.send()
+  model.setDraft('keep')
+  old.abort()
+  const lost = state()
+  assert.equal(lost.pending?.unconfirmed, true)
+  assert.equal(lost.error?.code, 'oa:error.unconfirmed')
+  for (let i = 0; i < 2; i++) {
+    model.reportConnectionFailure(expired)
+    await model.refresh()
+    assert.equal(state().connection, 'oa:offline')
+    assert.deepEqual(state().error, publicError(new BackendError('oa:error.unauthorized')))
+    assert.equal(state().pending, lost.pending)
+    assert.equal(state().rows, lost.rows)
+    assert.equal(state().draft, 'keep')
+    assert.deepEqual(state().target, target)
+  }
+  reply.resolve({})
+  await pending
+  assert.equal(state().error?.code, expired.code)
+  const fresh = fixture()
+  await model.connect(fresh.backend, new AbortController().signal)
+  model.reportConnectionFailure(expired)
+  assert.equal(state().connection, 'oa:ready')
+  assert.equal(state().error, null)
+  assert.equal(state().pending, lost.pending)
+  await model.send()
+  assert.equal(fresh.sends.length + fresh.creates.length, 0)
+  await model.dispose()
+})
+
+test('after abort a current handshake failure replaces generic offline but does not expose transport details', async () => {
+  const model = createChatModel()
+  const life = new AbortController()
+  await model.connect(fixture().backend, life.signal)
+  life.abort()
+  assert.equal(model.getSnapshot().error?.code, 'oa:error.offline')
+  model.reportConnectionFailure(expired)
+  assert.equal(model.getSnapshot().error?.message, 'Authentication required')
+  assert.doesNotMatch(JSON.stringify(model.getSnapshot()), /private fragment/)
 })

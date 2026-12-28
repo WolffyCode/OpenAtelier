@@ -54,7 +54,6 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
   let generation = 0
   let disposed = false
   let revision = 0
-  let latestDecision: string | undefined
   let retry: { instanceId: string; input: CreateInput } | undefined
   let watch: TimelineWatch | undefined
   let timeline: Timeline | undefined
@@ -96,7 +95,7 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
 
   function disconnect(error: unknown): void {
     invalidate()
-    if (connection?.ended?.aborted) connection.receipts.length = 0
+    if (connection?.ended?.aborted) connection = undefined
     const pending = interrupted()
     publish({
       connection: 'oa:offline', syncing: false, sending: false, pending,
@@ -220,7 +219,7 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
   }
 
   async function refresh(): Promise<void> {
-    if (connection && !state.sending) await load(connection)
+    if (connection && !connection.ended?.aborted && !state.sending) await load(connection)
   }
 
   async function send(): Promise<void> {
@@ -238,7 +237,7 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
     const sentRevision = ++revision
     const turn = state.turn
     publish({
-      target: { agentId, workspaceId, instanceId }, pending, draft: '', error: null, sending: true, receipt: null,
+      ...activity.clearDecision(state), target: { agentId, workspaceId, instanceId }, pending, draft: '', error: null, sending: true, receipt: null,
     })
     if (owner !== generation) return
     let acknowledged = false
@@ -306,27 +305,19 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
       Object.keys(decision).length !== 1) return
     const agentId = state.agent.id
     const { client } = source
-    latestDecision = requestId
-    publish({
-      permissions: activity.setResponding(requestId, state, true),
-      error: null, permissionResult: null,
-    })
+    publish(activity.beginDecision(requestId, state))
     try {
       if (!current(source)) return
       const result = await client[methods.respond](agentId, requestId, decision)
       if (result.agentId !== agentId || result.requestId !== requestId) throw new BackendError('oa:error.conflict')
       settle(source, () => {
-        if (!state.permissions.some(p => p.request.id === requestId)) return
-        const change = activity.resolve(requestId, state)
-        publish(requestId === latestDecision ? { ...change, permissionResult: result } : change)
+        publish(activity.resolve(result, state))
       })
     } catch (error) {
       const failure = publicError(error)
       settle(source, () => {
         if (!state.permissions.some(p => p.request.id === requestId)) return
-        const unconfirmed = failure.code === 'oa:error.unconfirmed'
-        const permissions = activity.setResponding(requestId, state, unconfirmed)
-        publish(requestId === latestDecision ? { permissions, error: failure } : { permissions })
+        publish(activity.rejectDecision(requestId, state, failure))
       })
     }
   }
@@ -338,7 +329,7 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
       return () => { listeners.delete(listener) }
     },
     reportConnectionFailure(error) {
-      if (disposed || connection) return
+      if (disposed || (connection && !connection.ended?.aborted)) return
       publish({ connection: 'oa:offline', error: publicError(new BackendError(error.code)) })
     },
     connect(client, ended) {

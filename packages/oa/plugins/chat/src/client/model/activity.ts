@@ -1,5 +1,5 @@
 /** Live turn and permission events have identities independent of the timeline cursor. */
-import type { AgentPermissionRequest, AgentSnapshotPayload, AgentStreamMessage } from '@openatelier/contracts-backend'
+import type { AgentPermissionRequest, AgentSnapshotPayload, AgentStreamMessage, PermissionResult, PublicError } from '@openatelier/contracts-backend'
 import type { ChatState } from './types.ts'
 
 type Event = AgentStreamMessage['payload']['event']
@@ -28,6 +28,28 @@ export class Activity {
   private current?: string
   private cancellation?: Cancellation
   private responding = new Set<string>()
+  // The prompt may disappear before the native resolution or the caller's receipt arrives.
+  private decision?: { requestId: string; turnId?: string; error?: PublicError }
+
+  beginDecision(requestId: string, state: ChatState): Partial<ChatState> {
+    this.decision = { requestId, turnId: this.current }
+    return { permissions: this.setResponding(requestId, state, true), error: null, permissionResult: null }
+  }
+
+  rejectDecision(requestId: string, state: ChatState, failure: PublicError): Partial<ChatState> {
+    const unconfirmed = failure.code === 'oa:error.unconfirmed'
+    const permissions = this.setResponding(requestId, state, unconfirmed)
+    if (this.decision?.requestId !== requestId) return { permissions }
+    if (unconfirmed) this.decision.error = failure
+    else this.decision = undefined
+    return { permissions, error: failure }
+  }
+
+  clearDecision(state: ChatState): Partial<ChatState> {
+    const clearError = this.decision?.error === state.error
+    this.decision = undefined
+    return { permissionResult: null, ...(clearError ? { error: null } : {}) }
+  }
 
   /** A cancellation owns its rejection only until the turn ends or a different turn starts. */
   beginStop() {
@@ -51,7 +73,7 @@ export class Activity {
   }
 
   /** Snapshot refreshes replace request details, while delivery belongs to the request ID. */
-  setResponding(requestId: string, state: ChatState, responding: boolean) {
+  private setResponding(requestId: string, state: ChatState, responding: boolean) {
     if (this.resolved.has(requestId)) return state.permissions
     if (responding) this.responding.add(requestId)
     else this.responding.delete(requestId)
@@ -70,21 +92,42 @@ export class Activity {
     const same = running && state.turn?.type === 'turn_started' && state.turn.turnId === turnId
     let turn = state.turn
     if (!same && (running || turn?.type === 'turn_started')) turn = null
-    return { agent, permissions, running, turn, stopping: this.setTurn(running, turnId) }
+    const changedTurn = running && (!state.running || (turnId && this.decision?.turnId && turnId !== this.decision.turnId))
+    if (this.decision && turnId) this.decision.turnId ??= turnId
+    const newRequest = permissions.some(p => !state.permissions.some(old => old.request.id === p.request.id))
+    const reset = changedTurn || newRequest ? this.clearDecision(state) : {}
+    return { ...reset, agent, permissions, running, turn, stopping: this.setTurn(running, turnId) }
   }
 
-  resolve(requestId: string, state: ChatState): Partial<ChatState> {
+  private resolvePrompt(requestId: string): void {
     this.responding.delete(requestId)
     this.resolved.add(requestId)
-    return { permissions: state.permissions.filter(p => p.request.id !== requestId) }
+  }
+
+  resolve(result: PermissionResult, state: ChatState): Partial<ChatState> {
+    const { requestId } = result
+    this.resolvePrompt(requestId)
+    const permissions = state.permissions.filter(p => p.request.id !== requestId)
+    if (this.decision?.requestId !== requestId) return { permissions }
+    if (state.permissionResult && state.permissionResult.resolution.behavior !== result.resolution.behavior) return { permissions }
+    const clearError = this.decision.error === state.error
+    return { permissions, permissionResult: result, ...(clearError ? { error: null } : {}) }
   }
 
   update(event: Event, state: ChatState): Partial<ChatState> | undefined {
     const type = event.type
     switch (event.type) {
-      case 'turn_started':
+      case 'turn_started': {
         if (event.turnId && this.finished.has(event.turnId)) return
-        return { running: true, turn: event, stopping: this.setTurn(true, event.turnId) }
+        const same = event.turnId && this.current === event.turnId
+        const reset = same ? {} : this.clearDecision(state)
+        const changed = !same && this.current && event.turnId
+        if (changed) {
+          for (const { request } of state.permissions) this.resolvePrompt(request.id)
+        }
+        const permissions = changed ? [] : state.permissions
+        return { ...reset, permissions, running: true, turn: event, stopping: this.setTurn(true, event.turnId) }
+      }
       case 'turn_canceled':
       case 'turn_completed':
       case 'turn_failed': {
@@ -93,11 +136,9 @@ export class Activity {
           this.finished.add(event.turnId)
           if (this.current && this.current !== event.turnId) return
         }
+        if (this.decision) this.decision.turnId ??= event.turnId
         this.setTurn(false)
-        for (const { request } of state.permissions) {
-          this.responding.delete(request.id)
-          this.resolved.add(request.id)
-        }
+        for (const { request } of state.permissions) this.resolvePrompt(request.id)
         return {
           turn: event, running: event.type !== 'turn_failed' && !!event.nextTurnPending,
           permissions: [], stopping: false,
@@ -107,10 +148,12 @@ export class Activity {
         const request = event.request
         if (this.resolved.has(request.id) || state.permissions.some(p => p.request.id === request.id)) return
         const item = permission(request, state.agent!.provider, this.responding.has(request.id))
-        return { running: true, permissions: [...state.permissions, item] }
+        return { ...this.clearDecision(state), running: true, permissions: [...state.permissions, item] }
       }
       case 'permission_resolved':
-        return this.resolve(event.requestId, state)
+        if (this.resolved.has(event.requestId) && this.decision?.requestId !== event.requestId) return
+        if (state.permissionResult?.requestId === event.requestId) return
+        return this.resolve({ agentId: state.agent!.id, requestId: event.requestId, resolution: event.resolution }, state)
       case 'thread_started':
       case 'attention_required':
       case 'timeline':
