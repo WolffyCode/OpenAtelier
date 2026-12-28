@@ -115,3 +115,85 @@ test('Claude command input permits a description and the decision never forwards
   await flush()
   assert.equal(state().permissions[0]?.supported, false)
 })
+
+test('a repeated snapshot updates the displayed requests without unlocking an in-flight decision', async () => {
+  const reply = Promise.withResolvers<PermissionResult>()
+  const received: string[] = []
+  const { model, state, feed, reads } = await opened({ [methods.respond]: async (_agentId, _id, decision) => {
+    received.push(decision.behavior)
+    return reply.promise
+  } })
+  feed.event({ type: 'permission_requested', provider: 'codex', request })
+  await flush()
+  const first = model.respond(request.id, { behavior: 'allow' })
+  const extra = { ...request, id: 'extra' }
+  feed.snapshot({ ...agent, pendingPermissions: [{ ...request }, extra] })
+  await flush()
+  const locks = state().permissions.map(p => [p.request.id, p.responding])
+  const opposite = model.respond(request.id, { behavior: 'deny' })
+  reply.resolve({ agentId: id, requestId: request.id, resolution: { behavior: 'allow' } })
+  await Promise.all([first, opposite])
+  assert.deepEqual(received, ['allow'])
+  assert.deepEqual(locks, [[request.id, true], [extra.id, false]])
+  assert.equal(reads.length, 2)
+  assert.deepEqual(state().permissions.map(p => p.request.id), [extra.id])
+})
+
+test('an unconfirmed decision remains locked by ID across snapshots until native resolution', async () => {
+  let calls = 0
+  const { model, state, feed } = await opened({ [methods.respond]: async () => {
+    calls++
+    throw new BackendError('oa:error.unconfirmed')
+  } })
+  feed.snapshot({ ...agent, pendingPermissions: [request] })
+  await flush()
+  await model.respond(request.id, { behavior: 'allow' })
+  feed.snapshot({ ...agent, pendingPermissions: [{ ...request }] })
+  await flush()
+  await model.respond(request.id, { behavior: 'deny' })
+  assert.equal(calls, 1)
+  assert.equal(state().permissions[0]?.responding, true)
+  feed.event({ type: 'permission_resolved', provider: 'codex', requestId: request.id, resolution: { behavior: 'allow' } })
+  feed.snapshot({ ...agent, pendingPermissions: [request] })
+  await flush()
+  assert.deepEqual(state().permissions, [])
+})
+
+for (const resolved of [true, false]) {
+  test('a late approval receipt preserves the more recent result with prior resolution ' + resolved, async () => {
+    const first = Promise.withResolvers<PermissionResult>()
+    const other = { ...request, id: 'second' }
+    const { model, state, feed } = await opened({ [methods.respond]: async (agentId, requestId, resolution) => {
+      if (requestId === request.id) return first.promise
+      return { agentId, requestId, resolution }
+    } })
+    feed.snapshot({ ...agent, pendingPermissions: [request, other] })
+    await flush()
+    const pending = model.respond(request.id, { behavior: 'allow' })
+    if (resolved) {
+      feed.event({ type: 'permission_resolved', provider: 'codex', requestId: request.id, resolution: { behavior: 'allow' } })
+      await flush()
+    }
+    await model.respond(other.id, { behavior: 'deny' })
+    const latest = state().permissionResult
+    assert.equal(latest?.requestId, other.id)
+    first.resolve({ agentId: id, requestId: request.id, resolution: { behavior: 'allow' } })
+    await pending
+    assert.equal(state().permissionResult, latest)
+    assert.deepEqual(state().permissions, [])
+  })
+}
+
+test('a rejected response releases only the lock and retains changed permission details', async () => {
+  const waiting = Promise.withResolvers<PermissionResult>()
+  const { model, state, feed } = await opened({ [methods.respond]: () => waiting.promise })
+  feed.snapshot({ ...agent, pendingPermissions: [request] })
+  await flush()
+  const first = model.respond(request.id, { behavior: 'allow' })
+  const changed = { ...request, kind: 'question' as const }
+  feed.snapshot({ ...agent, pendingPermissions: [changed] })
+  await flush()
+  waiting.reject(new BackendError('oa:error.rejected'))
+  await first
+  assert.deepEqual(state().permissions, [{ request: changed, supported: false, responding: false }])
+})

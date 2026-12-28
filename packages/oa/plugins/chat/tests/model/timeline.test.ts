@@ -232,3 +232,66 @@ test('a gap that cannot advance ends in a bounded failure and retains the last c
   assert.deepEqual(state().cursor, cursor(0))
   assert.deepEqual(state().rows, [])
 })
+
+test('an initial tail conflicting with buffered live data is rechecked before any stale publication', async () => {
+  const first = Promise.withResolvers<Page>()
+  const second = Promise.withResolvers<Page>()
+  const reads: FetchOptions[] = []
+  const { feed, state, model } = await opened({ [methods.fetch]: async (_id, options) => {
+    reads.push(options)
+    return reads.length === 1 ? first.promise : second.promise
+  } })
+  const epochs: string[] = []
+  model.subscribe(() => { if (state().cursor) epochs.push(state().cursor!.epoch) })
+  feed.live(1, answer('a'), 'two')
+  await flush()
+  first.resolve(page([entry(1, answer('old'))]))
+  await flush()
+  assert.deepEqual(reads, [tail, tail])
+  assert.equal(state().syncing, true)
+  assert.equal(state().cursor, null)
+  feed.live(2, answer('b'), 'two')
+  await flush()
+  second.resolve(page([], { epoch: 'two' }))
+  await flush()
+  assert.deepEqual(epochs, ['two'])
+  assert.deepEqual(state().cursor, { epoch: 'two', seq: 2 })
+  assert.deepEqual(state().rows.map(r => r.item), [answer('ab')])
+  assert.equal(state().syncing, false)
+})
+
+test('a persistent epoch conflict stops after one fresh read without accepting the conflicting tail', async () => {
+  const first = Promise.withResolvers<Page>()
+  let calls = 0
+  const { feed, state } = await opened({ [methods.fetch]: async () => {
+    if (++calls === 1) return first.promise
+    if (calls > 2) throw new BackendError('oa:error.internal')
+    return page([entry(1, answer('still old'))])
+  } })
+  feed.live(1, answer('new'), 'two')
+  await flush()
+  first.resolve(page([entry(1, answer('old'))]))
+  await flush()
+  assert.equal(calls, 2)
+  assert.equal(state().cursor, null)
+  assert.deepEqual(state().rows, [])
+  assert.equal(state().syncing, false)
+  assert.equal(state().error?.code, 'oa:error.unavailable')
+  assert.equal(feed.releases, 1)
+})
+
+test('an invalid after cursor and an unchanged tail cannot loop while recovering buffered rows', async () => {
+  const reads: FetchOptions[] = []
+  const { state, feed } = await opened({ [methods.fetch]: async (_id, options) => {
+    reads.push(options)
+    if (reads.length > 4) throw new BackendError('oa:error.internal')
+    if (options.direction === 'after') return page([], { direction: 'after', staleCursor: true })
+    return page([entry(1, prompt('one'))])
+  } })
+  feed.live(3, answer('gap'))
+  await flush()
+  assert.deepEqual(reads, [tail, after(1), tail, after(1)])
+  assert.equal(state().error?.code, 'oa:error.unavailable')
+  assert.deepEqual(state().rows.map(r => r.item), [prompt('one')])
+  assert.equal(state().syncing, false)
+})

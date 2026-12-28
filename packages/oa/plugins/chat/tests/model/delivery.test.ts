@@ -292,3 +292,68 @@ test('an unconfirmed cancel stays locked until the authoritative terminal event'
   await flush()
   assert.equal(state().stopping, false)
 })
+
+function active(turnId: string): AgentSnapshotPayload {
+  return { ...agent, status: 'running', activeTurn: { turnId, startedAt: null } }
+}
+
+test('a late stop rejection cannot release a later cancellation on the same observation', async () => {
+  const first = Promise.withResolvers<void>()
+  const second = Promise.withResolvers<void>()
+  let calls = 0
+  const { model, state, feed } = await opened({ [methods.cancel]: () => ++calls === 1 ? first.promise : second.promise })
+  feed.snapshot(active('a'))
+  await flush()
+  const a = model.stop()
+  feed.event({ type: 'turn_completed', provider: 'codex', turnId: 'a' })
+  feed.event({ type: 'turn_started', provider: 'codex', turnId: 'b' })
+  await flush()
+  const b = model.stop()
+  first.reject(new BackendError('oa:error.rejected'))
+  await a
+  const during = state()
+  const repeated = model.stop()
+  second.resolve()
+  await Promise.all([b, repeated])
+  assert.equal(calls, 2)
+  assert.equal(during.error, null)
+  assert.equal(during.stopping, true)
+  assert.equal(during.canStop, false)
+})
+
+test('reconnection preserves an unconfirmed stop only while the same turn is active', async () => {
+  const f = fixture({
+    [methods.get]: async () => ({ agent: active('a'), project: null }),
+    [methods.cancel]: async () => { throw new BackendError('oa:error.unconfirmed') },
+  })
+  const model = createChatModel({ target })
+  const ended = new AbortController()
+  await model.connect(f.backend, ended.signal)
+  f.feeds[0]!.snapshot(active('a'))
+  await flush()
+  await model.stop()
+  ended.abort()
+  for (const turn of ['a', 'b']) {
+    const other = fixture({ [methods.get]: async () => ({ agent: active(turn), project: null }) })
+    await model.connect(other.backend)
+    other.feeds[0]!.snapshot(active(turn))
+    await flush()
+    await model.stop()
+    const cancels = other.calls.filter(call => call === 'cancel/' + id)
+    assert.equal(cancels.length, turn === 'a' ? 0 : 1)
+    assert.equal(model.getSnapshot().stopping, true)
+  }
+})
+
+test('a new turn start without an intervening terminal event releases only the old stop', async () => {
+  const { model, feed, state } = await opened()
+  feed.event({ type: 'turn_started', provider: 'codex', turnId: 'a' })
+  await flush()
+  await model.stop()
+  feed.snapshot(active('a'))
+  await flush()
+  assert.equal(state().canStop, false)
+  feed.event({ type: 'turn_started', provider: 'codex', turnId: 'b' })
+  await flush()
+  assert.equal(state().canStop, true)
+})

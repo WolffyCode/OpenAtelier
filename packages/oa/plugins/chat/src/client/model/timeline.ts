@@ -22,6 +22,7 @@ export class Timeline {
   private publish: (window: Window, page?: Page) => void
   private fail: (error: unknown) => void
   private retry = false
+  private recheckingTail = false
   private unsupported: string | null = null
 
   constructor(agentId: string, backend: Backend, initial: Window,
@@ -52,6 +53,7 @@ export class Timeline {
 
   resume(): void {
     this.retry = false
+    this.recheckingTail = false
     this.read()
     this.emit()
   }
@@ -131,9 +133,15 @@ export class Timeline {
       throw new BackendError('oa:error.invalid')
     }
     const after = options.direction === 'after'
-    if (after && (page.reset || page.staleCursor || page.gap || epoch !== options.cursor.epoch ||
+    const invalidCursor = after && (page.reset || page.staleCursor || page.gap || epoch !== options.cursor.epoch ||
       page.direction === 'tail' || page.window.maxSeq < options.cursor.seq ||
-      (startCursor && startCursor.seq > options.cursor.seq + 1))) {
+      (startCursor && startCursor.seq > options.cursor.seq + 1))
+    // An in-flight tail can predate the first live delivery. Preserve its buffered rows
+    // and allow a single fresh tail for the entire catch-up, including cursor resets.
+    const conflictsWithLive = this.buffer.size > 0 && this.epoch !== epoch
+    if (invalidCursor || conflictsWithLive) {
+      if (this.recheckingTail) throw new BackendError('oa:error.unavailable')
+      this.recheckingTail = true
       this.position = null
       this.read()
       this.emit()
@@ -142,7 +150,6 @@ export class Timeline {
     const before = this.position?.seq ?? 0
     const seq = endCursor?.seq ?? before
     if (seq < before || (page.hasNewer && seq === before)) throw new BackendError('oa:error.invalid')
-    if (this.epoch !== epoch) this.buffer.clear()
     this.epoch = epoch
     this.position = { epoch, seq }
     const retained = this.rows.filter(row => !page.retirements?.some(
@@ -155,7 +162,10 @@ export class Timeline {
       if (stalled && this.retry) throw new BackendError('oa:error.unavailable')
       this.retry = stalled
       this.read()
-    } else this.ticket = undefined
+    } else {
+      this.ticket = undefined
+      this.recheckingTail = false
+    }
     this.emit(page)
   }
 }

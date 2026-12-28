@@ -49,6 +49,7 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
   let generation = 0
   let disposed = false
   let revision = 0
+  let latestDecision: string | undefined
   let retry: { instanceId: string; input: CreateInput } | undefined
   let watch: TimelineWatch | undefined
   let timeline: Timeline | undefined
@@ -265,13 +266,15 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
     const owner = generation
     const agentId = state.agent.id
     const client = backend
+    const operation = activity.beginStop()
     publish({ stopping: true, error: null })
     try {
       if (owner === generation) await client[methods.cancel](agentId)
     } catch (error) {
-      if (owner !== generation || !state.stopping) return
+      if (owner !== generation) return
       const failure = publicError(error)
-      publish({ stopping: failure.code === 'oa:error.unconfirmed', error: failure })
+      const stopping = failure.code === 'oa:error.unconfirmed'
+      if (activity.rejectStop(operation, stopping)) publish({ stopping, error: failure })
     }
   }
 
@@ -283,8 +286,9 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
       Object.keys(decision).length !== 1) return
     const agentId = state.agent.id
     const owner = generation
+    latestDecision = requestId
     publish({
-      permissions: state.permissions.map(p => p === prompt ? { ...p, responding: true } : p),
+      permissions: activity.setResponding(requestId, state, true),
       error: null, permissionResult: null,
     })
     try {
@@ -292,16 +296,15 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
       const result = await client[methods.respond](agentId, requestId, decision)
       if (owner !== generation) return
       if (result.agentId !== agentId || result.requestId !== requestId) throw new BackendError('oa:error.conflict')
-      publish({ ...activity.resolve(requestId, state), permissionResult: result })
+      const change = activity.resolve(requestId, state)
+      publish(requestId === latestDecision ? { ...change, permissionResult: result } : change)
     } catch (error) {
-      if (owner !== generation || !state.permissions.some(p => p.request.id === requestId)) return
-      publish({
-        permissions: state.permissions.map((p) => {
-          if (p.request.id !== requestId || publicError(error).code === 'oa:error.unconfirmed') return p
-          return prompt
-        }),
-        error: publicError(error),
-      })
+      if (owner !== generation) return
+      const failure = publicError(error)
+      const unconfirmed = failure.code === 'oa:error.unconfirmed'
+      const permissions = activity.setResponding(requestId, state, unconfirmed)
+      if (!permissions.some(p => p.request.id === requestId)) return
+      publish(requestId === latestDecision ? { permissions, error: failure } : { permissions })
     }
   }
 
