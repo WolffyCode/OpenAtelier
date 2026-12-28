@@ -3,7 +3,7 @@ import { execFileSync, type ExecFileSyncOptions } from 'node:child_process'
 import {
   closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync,
 } from 'node:fs'
-import { delimiter, join } from 'node:path'
+import { basename, delimiter, dirname, isAbsolute, join, sep } from 'node:path'
 import { BackendError, type ProviderSelection } from '@openatelier/contracts-backend'
 import type { Configuration } from './index.ts'
 
@@ -12,6 +12,42 @@ const signature = '=anchor apple generic and identifier "codex" and certificate 
 
 function requirePrivate(ok: boolean): asserts ok {
   if (!ok) throw new BackendError('oa:error.forbidden')
+}
+
+// Resolve existing links and the volume's spelling before appending any not-yet-created suffix.
+function prospectiveDirectory(path: string) {
+  requirePrivate(isAbsolute(path))
+  // A trailing slash makes lstat follow the final link, including a dangling link to a future home.
+  let parent = path.replace(/\/+$/u, '') || sep
+  const tail: string[] = []
+  while (!lstatSync(parent, { throwIfNoEntry: false })) {
+    const name = basename(parent)
+    requirePrivate(name !== '..' && parent !== dirname(parent))
+    tail.unshift(name)
+    parent = dirname(parent)
+  }
+  // An unresolved link is ambiguous, even when its immediate target is currently absent.
+  return join(realpathSync.native(parent), ...tail)
+}
+
+function within(path: string, root: string) {
+  return path === root || path.startsWith(root.endsWith(sep) ? root : root + sep)
+}
+
+/** @param dataRoot Existing canonical application root, checked before creating the provider home. */
+export function checkProfileSeparation(dataRoot: string) {
+  const root = realpathSync.native(dataRoot)
+  requirePrivate(!root.split(sep).some(part => part.toLowerCase() === '.codex'))
+  const { HOME, CODEX_HOME } = process.env
+  requirePrivate(!!HOME)
+  const caller = prospectiveDirectory(HOME)
+  requirePrivate(!within(caller, root))
+  const profiles = [join(caller, '.codex')]
+  if (CODEX_HOME) profiles.push(CODEX_HOME)
+  for (const path of profiles) {
+    const profile = prospectiveDirectory(path)
+    requirePrivate(!within(root, profile) && !within(profile, root))
+  }
 }
 
 function directory(path: string) {
@@ -36,12 +72,13 @@ function verifyFile(path: string, expected: string) {
 
 /** @param dataRoot Canonical owner-only application directory.
  * @param home Canonical provider home of this application.
- * @returns A check for changes during the CLI probe. Existing unowned directories are never adopted.
+ * @returns A check bound to these directory identities for the lifetime of the private service.
  */
 export function prepareSettings(dataRoot: string, home: string) {
   requirePrivate(home === join(dataRoot, 'home'))
-  directory(dataRoot)
-  directory(home)
+  checkProfileSeparation(dataRoot)
+  const data = directory(dataRoot)
+  const parent = directory(home)
   const root = join(home, '.codex')
   const owner = join(root, 'oa-owner')
   const file = join(root, 'config.toml')
@@ -54,10 +91,11 @@ export function prepareSettings(dataRoot: string, home: string) {
     writeFileSync(owner, identity, { mode: 0o600, flag: 'wx' })
   }
   function verify() {
-    directory(dataRoot)
-    directory(home)
-    const current = directory(root)
-    requirePrivate(current.dev === stat.dev && current.ino === stat.ino)
+    checkProfileSeparation(dataRoot)
+    for (const [path, original] of [[dataRoot, data], [home, parent], [root, stat]] as const) {
+      const current = directory(path)
+      requirePrivate(current.dev === original.dev && current.ino === original.ino)
+    }
     verifyFile(owner, identity)
     verifyFile(file, settings)
   }
@@ -82,30 +120,55 @@ export function requiresSnapshotGuard(providers: ProviderSelection[]) {
   return providers.some(entry => entry.family === 'codex' && entry.id !== entry.family)
 }
 
-/** @param config Validated deployment. Probe only the native command that will receive derived Codex credentials.
+function checked<T>(operation: () => T): T {
+  try {
+    return operation()
+  } catch (error) {
+    if (error instanceof BackendError) throw error
+    throw new BackendError('oa:error.invalid')
+  }
+}
+
+function executable(path: string) {
+  const candidates = path.split(delimiter).map(dir => join(dir, 'codex'))
+    .filter(file => lstatSync(file, { throwIfNoEntry: false }))
+  const binary = candidates[0]
+  if (!binary || candidates.length !== 1 || process.platform !== 'darwin') throw new BackendError('oa:error.unsupported')
+  const stat = lstatSync(binary, { bigint: true })
+  requirePrivate(stat.isFile() && stat.nlink === 1n && (stat.mode & 0o022n) === 0n &&
+    (Number(stat.uid) === process.getuid?.() || stat.uid === 0n) && realpathSync(binary) === binary)
+  return { binary, stat }
+}
+
+/** @param config Validated deployment.
+ * @returns A per-instance check of the original profile and signed executable, plus a cold-start probe.
  */
 export function verifyCodex(config: Configuration) {
   if (!requiresSnapshotGuard(config.providers)) return
   const { HOME, PATH } = config.environment
-  try {
-    const candidates = PATH.split(delimiter).map(path => join(path, 'codex'))
-      .filter(file => lstatSync(file, { throwIfNoEntry: false }))
-    const binary = candidates[0]
-    if (!binary || candidates.length !== 1 || process.platform !== 'darwin') throw new BackendError('oa:error.unsupported')
-    const stat = lstatSync(binary)
-    requirePrivate(stat.isFile() && stat.nlink === 1 && (stat.mode & 0o022) === 0 &&
-      (stat.uid === process.getuid?.() || stat.uid === 0) && realpathSync(binary) === binary)
+  return checked(() => {
+    const { binary, stat } = executable(PATH)
     const options = {
       env: { HOME, PATH }, cwd: config.workspacePath, timeout: 10_000, killSignal: 'SIGKILL',
       stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024,
     } satisfies ExecFileSyncOptions
     execFileSync('/usr/bin/codesign', ['--verify', '--strict', '-R', signature, binary], options)
     const verify = prepareSettings(config.dataRoot, HOME)
-    const output = execFileSync(binary, ['features', 'list'], options).toString()
-    if (!snapshotsDisabled(output)) throw new BackendError('oa:error.unsupported')
-    verify()
-  } catch (error) {
-    if (error instanceof BackendError) throw error
-    throw new BackendError('oa:error.invalid')
-  }
+    function check() {
+      checked(() => {
+        const current = executable(PATH)
+        requirePrivate(current.binary === binary && current.stat.dev === stat.dev && current.stat.ino === stat.ino &&
+          current.stat.ctimeNs === stat.ctimeNs)
+        verify()
+      })
+    }
+    function probe() {
+      check()
+      const output = checked(() => execFileSync(binary, ['features', 'list'], options).toString())
+      if (!snapshotsDisabled(output)) throw new BackendError('oa:error.unsupported')
+      check()
+    }
+    probe()
+    return { check, probe }
+  })
 }

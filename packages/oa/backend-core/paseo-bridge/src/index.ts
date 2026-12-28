@@ -12,7 +12,7 @@ export type { LocalConfiguration, PaseoBridge }
  */
 export async function startPaseoBridge(options: LocalConfiguration): Promise<PaseoBridge> {
   const { config, overrides } = readConfiguration(options)
-  verifyCodex(config)
+  const codex = verifyCodex(config)
   const { dataRoot, workspacePath, environment } = config
   let runtime
   try {
@@ -20,5 +20,5 @@ export async function startPaseoBridge(options: LocalConfiguration): Promise<Pas
   } catch (error) {
     throw connectionError(error)
   }
-  return bind(config, runtime)
+  return bind(config, runtime, codex)
 }

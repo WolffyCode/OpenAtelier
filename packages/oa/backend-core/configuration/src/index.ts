@@ -4,7 +4,7 @@ import { delimiter, isAbsolute, join, resolve, sep } from 'node:path'
 import { BackendError, parseBootstrap, parseProviderSelections, type Bootstrap, type Provider, type ProviderSelection } from '@openatelier/contracts-backend'
 import { z } from 'zod'
 import { readOverrides } from './source.ts'
-import { requiresSnapshotGuard } from './codex.ts'
+import { checkProfileSeparation, requiresSnapshotGuard } from './codex.ts'
 export { verifyCodex } from './codex.ts'
 
 /** Trusted startup input. Only provider IDs and model names can be selected for publication. */
@@ -51,13 +51,14 @@ export function readConfiguration(input: unknown) {
     const workspacePath = resolveDirectory(options.workspacePath)
     const dataRoot = resolveDirectory(options.dataRoot)
     const guarded = requiresSnapshotGuard(providers)
-    if (guarded) {
-      if (lstatSync(join(dataRoot, 'paseo.lock'), { throwIfNoEntry: false })) throw new BackendError('oa:error.conflict')
-      if (dataRoot === process.env.HOME || dataRoot === process.env.CODEX_HOME ||
-          dataRoot.split(sep).includes('.codex') || join(dataRoot, 'home') === process.env.HOME ||
-          join(dataRoot, 'home', '.codex') === process.env.CODEX_HOME) throw new BackendError('oa:error.forbidden')
-    }
     privateDirectory(guarded ? resolve(options.dataRoot) : options.dataRoot)
+    if (guarded) {
+      checkProfileSeparation(dataRoot)
+      if (lstatSync(join(dataRoot, 'paseo.lock'), { throwIfNoEntry: false }) ||
+          lstatSync(join(dataRoot, 'paseo', 'paseo.pid'), { throwIfNoEntry: false })) {
+        throw new BackendError('oa:error.conflict')
+      }
+    }
     if (dataRoot === workspacePath || dataRoot.startsWith(workspacePath + sep) ||
         workspacePath.startsWith(dataRoot + sep) || dataRoot.split(sep).includes('.paseo')) {
       throw new BackendError('oa:error.forbidden')

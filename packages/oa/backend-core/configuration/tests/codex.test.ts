@@ -87,3 +87,13 @@ test('identity, directory and link checks reject unsafe paths before and after p
   mkdirSync(dir, { mode: 0o700 })
   assert.throws(verify, { code: 'oa:error.forbidden' })
 })
+
+test('moving the intact profile into a replacement provider home invalidates its original check', (t) => {
+  const { home, dir, other, prepare } = fixture(t)
+  const verify = prepare()
+  const previous = join(other, 'previous')
+  renameSync(home, previous)
+  mkdirSync(home, { mode: 0o700 })
+  renameSync(join(previous, '.codex'), dir)
+  assert.throws(verify, { code: 'oa:error.forbidden' })
+})

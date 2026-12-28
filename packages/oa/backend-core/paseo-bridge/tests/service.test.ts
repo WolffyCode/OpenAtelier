@@ -4,8 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { methods, type Backend, type CreateInput, type TimelineWatch } from '@openatelier/contracts-backend'
-import { readConfiguration } from '@openatelier/backend-core-configuration'
+import { BackendError, methods, type Backend, type CreateInput, type TimelineWatch } from '@openatelier/contracts-backend'
+import { readConfiguration, verifyCodex } from '@openatelier/backend-core-configuration'
 import { createPaseoRuntime } from '@openatelier/paseo-service-runtime'
 import { bind } from '../src/bridge.ts'
 import { startPaseoBridge, type LocalConfiguration } from '../src/index.ts'
@@ -63,7 +63,7 @@ test('the private service receives one first prompt across retries, reconnects a
   const runtime = createPaseoRuntime({
     ...config, providers: { codex: { enabled: true } },
   })
-  const bridge = await bind(config, runtime)
+  const bridge = await bind(config, runtime, verifyCodex(config))
   try {
     const backend = bridge.backend
     const input = await setup(t, backend)
@@ -178,7 +178,7 @@ test('the local command approval reaches only its pending provider request', { t
 test('every operation checks the current connection, workspace and native object before use', { timeout: 45_000 }, async (t) => {
   const { config } = readConfiguration(fixture(t))
   const runtime = createPaseoRuntime({ ...config, providers: { codex: { enabled: true } } })
-  const bridge = await bind(config, runtime)
+  const bridge = await bind(config, runtime, verifyCodex(config))
   try {
     const backend = bridge.backend
     assert.deepEqual(Object.keys(backend).sort(), Object.values(methods).sort())
@@ -258,7 +258,12 @@ test('derived create, recovery and approval bind exact IDs, models and native fa
     { id: 'example-left', family: 'claude', model: 'fixture[1m]' },
     { id: 'example-right', family: 'codex', model: 'fixture-x' },
   ] as const
-  const bridge = await bind({ ...config, providers: [...providers] }, runtime)
+  let safe = true
+  const check = t.mock.fn(() => {
+    if (!safe) throw new BackendError('oa:error.conflict')
+  })
+  const probe = t.mock.fn(check)
+  const bridge = await bind({ ...config, providers: [...providers] }, runtime, { check, probe })
   try {
     const backend = bridge.backend
     const { client, workspaceId } = await runtime.connect()
@@ -297,6 +302,26 @@ test('derived create, recovery and approval bind exact IDs, models and native fa
         },
       }
       create.mock.mockImplementation(async () => agent)
+      if (family === 'codex') {
+        const conflict = { code: 'oa:error.conflict' }
+        safe = false
+        const queries = query.mock.callCount()
+        await assert.rejects(backend[methods.bootstrap](), conflict)
+        assert.equal(query.mock.callCount(), queries)
+        safe = true
+        query.mock.mockImplementationOnce(async () => {
+          safe = false
+          return catalog
+        })
+        await assert.rejects(backend[methods.create](input), conflict)
+        safe = true
+        lookup.mock.mockImplementationOnce(async () => {
+          safe = false
+          return { agent, project: null }
+        })
+        await assert.rejects(backend[methods.send](agentId, 'blocked', { messageId: randomUUID() }), conflict)
+        safe = true
+      }
       await assert.rejects(backend[methods.create]({ ...input, provider: family }), forbidden)
       assert.equal(await backend[methods.create](input), agent)
       assert.deepEqual(create.mock.calls.at(-1)?.arguments, [{ ...input, cwd: config.workspacePath, modeId, model }])
@@ -332,6 +357,13 @@ test('derived create, recovery and approval bind exact IDs, models and native fa
       ...catalog, entries: entries.map(item => ({ ...item, source: 'builtin' as const })),
     }))
     assert.deepEqual((await backend[methods.bootstrap]()).providers.map(item => item.available), [false, false])
+    assert.equal(probe.mock.callCount(), 0)
+    await client.close()
+    const connect = t.mock.method(runtime, 'connect')
+    safe = false
+    await assert.rejects(backend[methods.get]({ agentId: randomUUID() }), { code: 'oa:error.conflict' })
+    assert.equal(probe.mock.callCount(), 1)
+    assert.equal(connect.mock.callCount(), 0)
   } finally {
     await bridge.close()
   }
