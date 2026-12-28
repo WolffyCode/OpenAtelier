@@ -107,14 +107,15 @@ export async function bind(config: Configuration, runtime: PaseoRuntime): Promis
       return invoke(connection, () => connection.client.cancelAgent(agentId), true)
     },
     async [methods.fetch](agentId, options) {
-      const { connection } = await target(agentId)
+      const { connection, provider } = await target(agentId)
       const page = await invoke(connection, () => connection.client.fetchAgentTimeline(agentId, options))
-      if (page.agentId !== agentId) throw new BackendError('oa:error.forbidden')
+      if (page.agentId !== agentId || (page.agent && page.agent.provider !== provider.id) ||
+          page.entries.some(entry => entry.provider !== provider.id)) throw new BackendError('oa:error.forbidden')
       if (page.agent) authorize(config, connection, agentId, page.agent)
       return page
     },
     [methods.watch]([agentId], options) {
-      const stream = watch(config, agentId, options, async signal => (await target(agentId, signal)).connection,
+      const stream = watch(config, agentId, options, signal => target(agentId, signal),
         () => streams.delete(stream))
       streams.add(stream)
       return stream

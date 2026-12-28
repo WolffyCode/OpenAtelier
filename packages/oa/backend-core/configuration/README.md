@@ -1,9 +1,17 @@
 # Local conversation settings
 
-The backend core calls `readConfiguration` with a trusted startup object. Supply an existing owner-only `dataRoot`, an existing `workspacePath` outside that directory and a POSIX `executablePath` containing only trusted absolute directories. The workspace cannot contain the data root. The application creates a private `home` directory under the data root for provider processes. It passes that HOME and the explicit PATH to the runtime. Provider credentials and arbitrary environment entries are outside this configuration.
+The backend core reads a trusted startup object. Supply an existing owner-only `dataRoot`, an existing `workspacePath` outside that directory and a POSIX `executablePath` containing only trusted absolute directories. The workspace cannot contain the data root. The application creates a private `home` directory under the data root. Only this HOME and the explicit PATH enter the shared launch environment.
 
-List one or both of `claude` and `codex` in `providers`. Each entry has a unique `id`, its native adapter `family` and a public `model` ID or null for the provider default. Omit a provider to disable it. The browser receives the verified instance ID, workspace ID and directory, connection status, provider IDs, families, configured models and live availability through `summarize`. The executable search path, data directory and raw catalog stay local.
+## Provider selection
+
+Each entry in `providers` names the exact native `id`, its `family` and the public `model`. Select one or two entries with at most one per family. The supported families are `claude` and `codex`.
+
+For derived providers, set `providerSource` to the absolute path of an administrator-approved JSON file and explicitly select the unique default model of each entry. The file must be owned by the current user, have one link, be protected against writes by other users, reside outside both configured directories and fit within 4 MiB. Keep the file private. The reader checks `agents.providers` for the exact selected IDs and verifies that each entry is enabled and extends its declared family. A missing definition, duplicate key, ambiguous identity, command override, unsupported option or mismatched default prevents startup.
+
+The reader passes only approved definitions to the runtime in memory. It retains the label, model IDs, model labels, default flags and tool restrictions. Each derived definition must supply exactly its own HTTPS base URL and credential through `env`. Claude uses `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`. Codex uses `OPENAI_BASE_URL` and `OPENAI_API_KEY`. Never log or persist the return value of `readConfiguration`. Only its `config` member is used to authorize requests or prepare summaries.
+
+For built-in providers, omit `providerSource`, use the family as the ID and supply a model ID or null for the provider default. There is no automatic provider discovery or substitution. Removing a provider from the list disables it on the next launch.
 
 ## Known limitations
 
-These checks require POSIX ownership and directory permissions. The application owner must provision the trusted executables and protect the private directory. Removing the provider home after shutdown removes the local files kept there. Paseo conversation data lives separately under the data root.
+The browser receives the verified instance ID, workspace ID and directory, connection status, provider IDs, families, configured models and live availability. The application owner must protect the source and private directories and provision trusted executables. The checks require POSIX ownership and directory permissions. Removing the provider home after shutdown removes the local files kept there. Paseo conversation data lives separately under the data root.

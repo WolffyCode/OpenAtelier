@@ -16,7 +16,7 @@ function fixture(t: TestContext) {
 
 test('the public summary contains no launch environment or data directory', (t) => {
   const options = fixture(t)
-  const config = readConfiguration(options)
+  const { config } = readConfiguration(options)
   assert.deepEqual(config.environment, { HOME: join(options.dataRoot, 'home'), PATH: realpathSync('/usr/bin') })
   assert.deepEqual(summarize(config, 'server', 'workspace', new Set()), {
     status: 'oa:ready', instanceId: 'server', workspace: { id: 'workspace', cwd: options.workspacePath },

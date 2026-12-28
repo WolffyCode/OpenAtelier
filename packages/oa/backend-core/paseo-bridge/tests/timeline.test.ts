@@ -27,13 +27,16 @@ function fixture() {
   const stream = watch({
     workspacePath: '/workspace', dataRoot: '/data', providers: [], environment: { HOME: '/home', PATH: '/bin' },
   }, 'a', options, async () => ({
-    workspaceId: 'workspace', ended: signal,
-    client: {
-      observeTimeline(ids, received) {
-        events.push('observe')
-        assert.deepEqual(ids, ['a'])
-        assert.equal(received, options)
-        return observation
+    provider: { id: 'example-agent', family: 'codex', model: 'example' },
+    connection: {
+      workspaceId: 'workspace', ended: signal,
+      client: {
+        observeTimeline(ids, received) {
+          events.push('observe')
+          assert.deepEqual(ids, ['a'])
+          assert.equal(received, options)
+          return observation
+        },
       },
     },
   }), () => events.push('dispose'))
@@ -67,13 +70,18 @@ test('snapshot and update retain their native values, release wakes the pending 
 })
 
 test('wrong agent, foreign subscription, backlog and native errors terminate only their observation', async () => {
-  for (const fault of ['agent', 'subscription', 'overflow', 'error']) {
+  for (const fault of ['agent', 'subscription', 'provider', 'overflow', 'error']) {
     const { reader, events, update, subscribed } = fixture()
     const observer = await subscribed
     let code = 'oa:error.forbidden'
     if (fault === 'overflow') {
       code = 'oa:error.overflow'
       for (let index = 0; index < 129; index++) observer.update(update)
+    } else if (fault === 'provider') {
+      observer.update({
+        type: 'agent_stream',
+        payload: { agentId: 'a', timestamp: '2026-01-01', event: { type: 'turn_started', provider: 'codex' } },
+      })
     } else if (fault === 'error') {
       code = 'oa:error.rejected'
       observer.error?.(new Error('private-data'))

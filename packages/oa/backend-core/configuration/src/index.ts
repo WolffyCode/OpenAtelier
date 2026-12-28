@@ -3,12 +3,14 @@ import { lstatSync, mkdirSync, realpathSync } from 'node:fs'
 import { delimiter, isAbsolute, join, sep } from 'node:path'
 import { BackendError, parseBootstrap, parseProviderSelections, type Bootstrap, type Provider, type ProviderSelection } from '@openatelier/contracts-backend'
 import { z } from 'zod'
+import { readOverrides } from './source.ts'
 
 /** Trusted startup input. Only provider IDs and model names can be selected for publication. */
 export interface LocalConfiguration {
   dataRoot: string
   workspacePath: string
   executablePath: string
+  providerSource?: string
   providers: ProviderSelection[]
 }
 
@@ -17,6 +19,7 @@ const settings = z.strictObject({
   dataRoot: directory,
   workspacePath: directory,
   executablePath: z.string().refine(value => value.split(delimiter).every(isAbsolute)),
+  providerSource: directory.optional(),
   providers: z.unknown(),
 })
 
@@ -35,7 +38,7 @@ function privateDirectory(path: string) {
 
 /**
  * @param input Local application settings, never received over the gateway.
- * @returns Canonical paths, a private provider home and an explicit list of allowed providers.
+ * @returns Separate deployment settings and in-memory overrides for the runtime. Never log this result.
  */
 export function readConfiguration(input: unknown) {
   const result = settings.safeParse(input)
@@ -43,7 +46,6 @@ export function readConfiguration(input: unknown) {
   try {
     const options = result.data
     const providers = parseProviderSelections(options.providers)
-    if (providers.some(entry => entry.id !== entry.family)) throw new BackendError('oa:error.invalid')
     const workspacePath = resolveDirectory(options.workspacePath)
     const dataRoot = resolveDirectory(options.dataRoot)
     privateDirectory(options.dataRoot)
@@ -52,10 +54,12 @@ export function readConfiguration(input: unknown) {
       throw new BackendError('oa:error.forbidden')
     }
     const executablePath = options.executablePath.split(delimiter).map(resolveDirectory).join(delimiter)
+    const overrides = readOverrides(options.providerSource, providers, [workspacePath, dataRoot])
     const home = join(dataRoot, 'home')
     mkdirSync(home, { mode: 0o700, recursive: true })
     privateDirectory(home)
-    return { dataRoot, workspacePath, providers, environment: { HOME: home, PATH: executablePath } }
+    const config = { dataRoot, workspacePath, providers, environment: { HOME: home, PATH: executablePath } }
+    return { config, overrides }
   } catch (error) {
     if (error instanceof BackendError) throw error
     throw new BackendError('oa:error.invalid')
@@ -63,7 +67,7 @@ export function readConfiguration(input: unknown) {
 }
 
 /** Values kept by the backend core for a single application lifetime. */
-export type Configuration = ReturnType<typeof readConfiguration>
+export type Configuration = ReturnType<typeof readConfiguration>['config']
 
 /**
  * @param config Validated local deployment.
