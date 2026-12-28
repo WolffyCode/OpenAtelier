@@ -18,6 +18,10 @@ Paseo keeps its identity, workspace records, conversations and caches under `pas
 
 Call and await `close()` once the application stops accepting calls and has released subscriptions. This aborts the active connection, stops the owned daemon and removes its temporary files after exit. Persistent data remains until the owner removes that private installation.
 
+The two processes exchange ownership evidence over their private IPC channel. If the application dies after that handoff, the surviving daemon stops Paseo, verifies the files and removes the temporary directory before releasing the lock. If only the daemon dies, the parent can retire its exact PID record after observing child exit. Reopening the same root preserves the server ID and conversations.
+
+Before stopping the daemon, the worker verifies the private directory and both bound socket identities. Node and Paseo remove sockets by path on close. If a path has changed, the worker closes its agent sessions and flushes their records directly, then exits without invoking listener cleanup. Shutdown remains unconfirmed and the lease stays in place. A surviving parent also verifies any remaining socket before removing the directory.
+
 ## Known limitations
 
-This package requires POSIX ownership checks and Unix sockets. A pre-existing lease or daemon record blocks launch, including after an unclean host exit. The runtime never takes over a process from disk. A shutdown error means exit or cleanup could not be confirmed.
+The application account must keep the runtime directory private throughout startup and shutdown. A replacement during the native close itself cannot be excluded by a preflight check. This package requires POSIX ownership checks and Unix sockets. A pre-existing lease or daemon record blocks launch. If both owners are lost, startup fails before handoff or the files have been replaced, automatic cleanup may be impossible. The runtime never takes over a process from disk. A shutdown error means exit or cleanup could not be confirmed.

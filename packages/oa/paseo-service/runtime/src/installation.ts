@@ -2,10 +2,11 @@
 import { createHash, randomUUID } from 'node:crypto'
 import {
   copyFileSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
-  renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync,
+  renameSync, symlinkSync, writeFileSync,
 } from 'node:fs'
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { claimFile, releaseLease, secure, type Lease } from './lease.ts'
 import { splitProviders } from './providers.ts'
 import { PaseoRuntimeError, type PaseoRuntimeOptions } from './api.ts'
 
@@ -37,17 +38,12 @@ function stageServer(directory: string) {
   symlinkSync(resolve(source, '../..'), join(directory, 'node_modules'), 'dir')
   const extension = import.meta.url.endsWith('.ts') ? 'ts' : 'js'
   const worker = join(entry, 'worker.m' + extension)
+  for (const module of ['api', 'lease']) {
+    const file = module + '.' + extension
+    copyFileSync(new URL('./' + file, import.meta.url), join(entry, file))
+  }
   copyFileSync(new URL('./worker.' + extension, import.meta.url), worker)
   return worker
-}
-
-function secure(path: string, kind: 'file' | 'directory' | 'socket') {
-  const stats = lstatSync(path)
-  const rightType = (kind === 'file' && stats.isFile() && stats.nlink === 1) ||
-    (kind === 'directory' && stats.isDirectory()) || (kind === 'socket' && stats.isSocket())
-  if (!rightType || stats.uid !== process.getuid?.() || (stats.mode & 0o077)) {
-    throw new PaseoRuntimeError('oa:runtime.identity')
-  }
 }
 
 function privateRoot(path: string) {
@@ -85,20 +81,15 @@ function environment(source: NodeJS.ProcessEnv, directory: string) {
 export function prepare(options: PaseoRuntimeOptions) {
   const root = privateRoot(options.dataRoot)
   const home = join(root, 'paseo')
-  const lease = join(root, 'paseo.lock')
+  const lock = join(root, 'paseo.lock')
   const nonce = randomUUID()
+  const rootIdentity = secure(root, 'directory')
+  let lease: Lease
   try {
-    writeFileSync(lease, nonce, { flag: 'wx', mode: 0o600 })
+    lease = { root, rootIdentity, lock: claimFile(lock, nonce) }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new PaseoRuntimeError('oa:runtime.occupied')
     throw error
-  }
-  let stage: string | undefined
-  function releaseFiles() {
-    secure(lease, 'file')
-    if (readFileSync(lease, 'utf8') !== nonce) throw new PaseoRuntimeError('oa:runtime.identity')
-    if (stage) rmSync(stage, { recursive: true, force: true })
-    unlinkSync(lease)
   }
   try {
     const marker = join(home, 'oa-instance')
@@ -113,10 +104,10 @@ export function prepare(options: PaseoRuntimeOptions) {
     if (readFileSync(marker, 'utf8') !== 'oa:paseo') throw new PaseoRuntimeError('oa:runtime.identity')
     // A short private directory prevents Darwin from truncating the address or falling back to a shared IPC directory.
     const directory = mkdtempSync('/tmp/oa-paseo-')
-    stage = directory
     const listen = join(directory, 'daemon.sock')
     const digest = createHash('sha256').update(home).digest('hex').slice(0, 16)
     const endpoint = join(directory, 'paseo', `owner-${digest}.sock`)
+    lease.stage = { directory, identity: secure(directory, 'directory'), ownerEndpoint: endpoint }
     const env = environment(options.environment, directory)
     const { settings, overrides } = splitProviders(options.providers)
     const persisted = config(overrides, listen)
@@ -127,7 +118,7 @@ export function prepare(options: PaseoRuntimeOptions) {
     writeFileSync(temporary, JSON.stringify(persisted), { mode: 0o600, flag: 'wx' })
     renameSync(temporary, target)
     return {
-      home, listen, worker, env, settings, persisted, releaseFiles,
+      home, listen, worker, env, settings, persisted, lease,
       ownerChannel(address: string | undefined) {
         if (address !== endpoint) throw new PaseoRuntimeError('oa:runtime.identity')
         secure(directory, 'directory')
@@ -137,7 +128,7 @@ export function prepare(options: PaseoRuntimeOptions) {
       },
     }
   } catch (error) {
-    releaseFiles()
+    releaseLease(lease)
     throw error
   }
 }

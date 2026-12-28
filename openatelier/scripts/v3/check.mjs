@@ -53,7 +53,7 @@ const packages = {
       'src/providers.ts': ['@getpaseo/protocol/provider-manifest'],
       'src/worker.ts': ['@getpaseo/server', 'node:os'],
       'tests/derived.spec.ts': ['node:child_process'],
-      'tests/runtime.spec.ts': ['node:child_process'],
+      'tests/runtime.spec.ts': ['node:child_process', 'node:net'],
     },
     test: 'vitest run --maxWorkers=2',
   },
