@@ -179,7 +179,7 @@ it('not installed: offers the supplied installation link but no update, and stil
   expect(view().diagnosis).toMatchObject({ text: 'missing' })
 })
 
-it('retains the last 64K characters of long output, and starts a different operation with empty output', async () => {
+it('drops 4K at a cut with no nearby newline, and starts a different operation with empty output', async () => {
   const { view, open, progress } = setup()
   const output = 'head' + 'a'.repeat(70 * 1024) + 'tail\n'
   await open()
@@ -187,7 +187,7 @@ it('retains the last 64K characters of long output, and starts a different opera
   progress(failed, { type: 'stderr', text: output })
   await settle()
   expect(PROVIDER_UPDATE_OUTPUT_LIMIT).toBe(64 * 1024)
-  expect(view().update).toMatchObject({ output: output.slice(-PROVIDER_UPDATE_OUTPUT_LIMIT), isCut: true })
+  expect(view().update).toMatchObject({ output: output.slice(-PROVIDER_UPDATE_OUTPUT_LIMIT + 4 * 1024), isCut: true })
   progress({ ...failed, id: 'second' }, { type: 'stdout', text: 'a\r\nb\t' }, { type: 'message', text: '  c' })
   await settle()
   expect(view().update).toMatchObject({ output: 'a\r\nb\t  c', isCut: false })
@@ -243,7 +243,7 @@ it.each(['thrown', 'response'])('a refused start (%s) is redacted and never retr
 
 it('reopens with a previous failure or success without running another update or announcing an old success', async () => {
   const { fake, model, view, open, snapshot, updated, watch } = setup()
-  fake.answerWatch('providers.watchUpdate', () => snapshot({ operation: failed, output: [{ type: 'message', text: message }], truncated: true }))
+  fake.answerWatch('providers.watchUpdate', () => snapshot({ operation: failed, output: [{ type: 'message', text: ` q8Zt41LmP0\r\n${message}` }], truncated: true }))
   await open()
   expect(view().update).toMatchObject({ state: 'failed', output: hidden, isCut: true })
   model.dispose()
@@ -389,4 +389,137 @@ it('ignores a stale lookup after closing and maps an unsupported provider to no 
   expect(view().version).toBeUndefined()
   expect(view().check.state).toBe('none')
   expect(updateAction(view())).toBe('none')
+})
+
+it('strips colors and hides a key split between three progress events before publishing the report', async () => {
+  const { progress, open, view } = setup()
+  await open()
+  progress(running, { type: 'stdout', text: `a ${key.slice(0, 2)}` })
+  progress(running, { type: 'stderr', text: `\u001b[31m${key.slice(2, 12)}` })
+  progress(failed, { type: 'stdout', text: `${key.slice(12)}\u001b[0m b and token: \u001b[33mq8Zt41LmP0\u001b[0m` })
+  await settle()
+  expect(view().update).toMatchObject({ output: 'a •••• b and token: ••••', isCut: false })
+})
+
+it.each(['within a chunk', 'between chunks'])('discards a credential tail cut %s and nothing from the next line', async (where) => {
+  const { progress, open, view } = setup()
+  const rest = 'line of output\n'.repeat(5_000).slice(-(PROVIDER_UPDATE_OUTPUT_LIMIT - 25))
+  await open()
+  if (where === 'within a chunk') {
+    progress(failed, { type: 'stderr', text: `first line\n${key} extra\n${rest}` })
+  } else {
+    progress(running, { type: 'stdout', text: 'first line\n' + key.slice(0, 8) })
+    progress(running, { type: 'stderr', text: key.slice(8) + '\n' })
+    progress(failed, { type: 'message', text: rest })
+  }
+  await settle()
+  expect(view().update).toMatchObject({ isCut: true, output: rest })
+})
+
+const lost = () => createBackendError({ message: 'Connection lost', code: 'DAEMON_CONNECTION_LOST', outcome: 'unknown' })
+
+it('preserves the version when the subscription breaks before the offline signal, and cancels its retry', async () => {
+  const { enabled, fake, view, open, watch } = setup()
+  await open()
+  const before = view()
+  watch().fail(lost())
+  await settle()
+  enabled.set(false)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(view()).toEqual({ ...before, enabled: false })
+  expect(fake.watches('providers.watchUpdate')).toHaveLength(1)
+  enabled.set(true)
+  await settle()
+  expect(view()).toEqual(before)
+})
+
+it.each(['installation', 'checkUpdate'] as const)('keeps the last answer if %s loses its connection during a refresh', async (call) => {
+  const { model, fake, open, view, enabled } = setup()
+  fake.answer('providers.checkUpdate', () => ({ ...response, updateCheck: { status: 'available', versions: ['v2'] } }))
+  await open()
+  const before = view()
+  fake.answer(`providers.${call}`, () => new Promise<never>(() => {}))
+  const refresh = model.refresh()
+  await settle()
+  fake.losePaseo()
+  await refresh
+  enabled.set(false)
+  expect(view()).toEqual({ ...before, enabled: false })
+})
+
+it('keeps the previous check when the offline signal invalidates the outstanding read first', async () => {
+  const { model, fake, open, view, enabled } = setup()
+  await open()
+  const before = view()
+  fake.answer('providers.installation', () => new Promise<never>(() => {}))
+  const refresh = model.refresh()
+  enabled.set(false)
+  fake.losePaseo()
+  await refresh
+  expect(view()).toEqual({ ...before, enabled: false })
+})
+
+it('resubscribes after two seconds and checks the version without repeating an update or diagnosis', async () => {
+  const { fake, open, view, watch } = setup()
+  await open()
+  watch().fail(createBackendError({ message: 'too far behind' }))
+  await vi.advanceTimersByTimeAsync(1_999)
+  expect(view().enabled).toBe(false)
+  expect(fake.watches('providers.watchUpdate')).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(view().enabled).toBe(true)
+  expect(fake.watches('providers.watchUpdate')).toHaveLength(2)
+  expect(fake.requests('providers.installation')).toHaveLength(2)
+  expect(fake.requests('providers.update')).toEqual([])
+  expect(fake.requests('providers.diagnose')).toEqual([])
+})
+
+it('does not keep retrying a broken subscription after three retries or disposal', async () => {
+  const { model, fake, open, watch } = setup()
+  await open()
+  for (let attempt = 0; attempt < 4; attempt++) {
+    watch().fail(lost())
+    await vi.advanceTimersByTimeAsync(2_000)
+  }
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(fake.watches('providers.watchUpdate')).toHaveLength(4)
+  model.dispose()
+  await open()
+  watch().fail(lost())
+  await settle()
+  model.dispose()
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(fake.watches('providers.watchUpdate')).toHaveLength(5)
+})
+
+it('resolves a lost start reply from a new snapshot without issuing a second update', async () => {
+  const { fake, model, view, snapshot, open, watch } = setup()
+  await open()
+  const first = watch()
+  fake.answer('providers.update', () => { throw lost() })
+  fake.answerWatch('providers.watchUpdate', () => snapshot({ operation: running, output: [] }))
+  await model.update()
+  expect(updateAction(view())).toBe('updating')
+  expect(first.isOpen).toBe(false)
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(view().update.state).toBe('running')
+  expect(fake.watches('providers.watchUpdate')).toHaveLength(2)
+  expect(fake.requests('providers.update')).toHaveLength(1)
+  expect(fake.requests('providers.installation')).toHaveLength(1)
+})
+
+it.each([true, false])('restores the previous diagnostic or closes an empty report on disconnection (prior: %s)', async (prior) => {
+  const { fake, model, view, enabled, open } = setup()
+  await open()
+  if (prior) {
+    fake.answer('providers.diagnose', () => ({ ...response, diagnostic: 'previous' }))
+    await model.diagnose()
+  }
+  const before = view().diagnosis
+  fake.answer('providers.diagnose', () => new Promise<never>(() => {}))
+  const reading = model.diagnose()
+  fake.losePaseo()
+  await reading
+  enabled.set(false)
+  expect(view().diagnosis).toEqual(before)
 })

@@ -40,6 +40,23 @@ export function updateAction(view: CliInstallationView): 'none' | 'updating' | '
   return view.update.state === 'failed' ? 'retry' : 'update'
 }
 
+const retryDelayMs = 2_000
+const maxRetries = 3
+const cutLineLimit = 4 * 1024
+
+/** A lost reply says nothing about the command's outcome. */
+function isLost(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  if ('outcome' in error && error.outcome === 'unknown') return true
+  return 'code' in error && (error.code === 'DAEMON_CONNECTION_LOST' || error.code === 'oa/kernel-offline')
+}
+
+/** Truncation can separate a value from the name or prefix that would have identified it as a credential. */
+function withoutCutLine(output: string): string {
+  const end = /\r\n?|\n/u.exec(output.slice(0, cutLineLimit))
+  return output.slice(end ? end.index + end[0].length : cutLineLimit)
+}
+
 function reason(error: unknown): string {
   if (!(error instanceof Error)) return proseWithoutKeys(String(error))
   const failure: BackendError = error
@@ -49,7 +66,8 @@ function reason(error: unknown): string {
 function failedUpdate(message: string, update?: ProviderInstallationUpdate): CliInstallationView['update'] {
   // A credential can span output entries, including entries from different streams.
   const output = update?.output.map(entry => entry.text).join('') ?? ''
-  return { state: 'failed', message: proseWithoutKeys(message), output: proseWithoutKeys(output), isCut: update?.truncated === true }
+  const isCut = update?.truncated === true
+  return { state: 'failed', message: proseWithoutKeys(message), output: proseWithoutKeys(isCut ? withoutCutLine(output) : output), isCut }
 }
 
 /** Listens while the page is open. Disposing this object never stops an update on the host. */
@@ -59,7 +77,10 @@ export class CliInstallation {
   readonly view: ObservableSnapshot<CliInstallationView> = this.state
   private unsubscribe: (() => void) | undefined
   private watch: UpdateWatch | undefined
+  private retries = 0
+  private retry: ReturnType<typeof setTimeout> | undefined
   private reading = 0
+  private priorCheck: CliInstallationView['check'] = initial.check
   // Closing the report cannot cancel a command already running on the host.
   private diagnosing = false
   private current: ProviderInstallationUpdate | null = null
@@ -91,28 +112,54 @@ export class CliInstallation {
   dispose(): void {
     this.unsubscribe?.()
     this.unsubscribe = undefined
+    this.stopListening()
+    this.reading++
+    this.current = null
+    this.priorCheck = initial.check
+    this.state.set(initial)
+  }
+
+  private stopListening(): void {
+    clearTimeout(this.retry)
+    this.retry = undefined
+    this.retries = 0
     this.watch?.dispose()
     this.watch = undefined
-    this.current = null
+  }
+
+  private pause(): void {
     this.reading++
-    this.state.set(initial)
+    const view = this.state.getSnapshot()
+    const check = view.check.state === 'waiting' ? this.priorCheck : view.check
+    let { diagnosis } = view
+    if (diagnosis.state === 'open' && diagnosis.isRunning) {
+      diagnosis = diagnosis.text === undefined ? initial.diagnosis : { ...diagnosis, isRunning: false }
+    }
+    this.state.set({ ...view, enabled: false, check, diagnosis })
+  }
+
+  private listenLater(): void {
+    if (!this.unsubscribe || !this.available.getSnapshot() || this.retry || this.retries >= maxRetries) return
+    this.retries++
+    this.retry = setTimeout(() => {
+      this.retry = undefined
+      void this.listen()
+    }, retryDelayMs)
   }
 
   private readonly connect = (): void => {
     if (!this.available.getSnapshot()) {
-      this.watch?.dispose()
-      this.watch = undefined
-      this.reading++
-      const view = this.state.getSnapshot()
-      const diagnosis = view.diagnosis
-      this.state.set({ ...view, enabled: false, diagnosis: diagnosis.state === 'open' ? { ...diagnosis, isRunning: false } : diagnosis })
+      this.stopListening()
+      this.pause()
       return
     }
-    if (!this.watch) void this.listen()
+    if (!this.watch && !this.retry) void this.listen()
   }
 
   private async listen(): Promise<void> {
     let watch: UpdateWatch | undefined
+    let receivedAt: number | undefined
+    let interruption: unknown
     try {
       watch = this.providers.watchUpdate(this.cli)
       this.watch = watch
@@ -125,6 +172,7 @@ export class CliInstallation {
             this.state.set({ ...this.state.getSnapshot(), versionProblem: proseWithoutKeys(error), enabled: false })
             continue
           }
+          receivedAt ??= Date.now()
           this.receive(update, true)
           continue
         }
@@ -137,16 +185,18 @@ export class CliInstallation {
         }
       }
     } catch (error) {
-      if (watch !== this.watch) return
-      this.state.set({ ...this.state.getSnapshot(), enabled: false, versionProblem: reason(error) })
+      interruption = error
     } finally {
       watch?.dispose()
-      if (this.watch === watch) {
-        this.watch = undefined
-        this.reading++
-        const view = this.state.getSnapshot()
-        if (view.enabled) this.state.set({ ...view, enabled: false })
-      }
+    }
+    if (watch !== this.watch) return
+    this.watch = undefined
+    // An initial snapshot followed immediately by a failure must not reset the retry limit.
+    if (receivedAt !== undefined && Date.now() - receivedAt >= retryDelayMs) this.retries = 0
+    this.pause()
+    if (this.retries < maxRetries) this.listenLater()
+    else if (interruption && !isLost(interruption)) {
+      this.state.set({ ...this.state.getSnapshot(), versionProblem: reason(interruption) })
     }
   }
 
@@ -178,12 +228,18 @@ export class CliInstallation {
   private async read(refresh: boolean): Promise<void> {
     const request = ++this.reading
     const options: [] | [{ refresh: true }] = refresh ? [{ refresh: true }] : []
-    this.state.set({ ...this.state.getSnapshot(), check: { state: 'waiting' } })
+    const view = this.state.getSnapshot()
+    if (view.check.state !== 'waiting') this.priorCheck = view.check
+    this.state.set({ ...view, check: { state: 'waiting' } })
     let answer: Awaited<ReturnType<Providers['installation']>>
     try {
       answer = await this.providers.installation(this.cli, ...options)
     } catch (error) {
       if (request !== this.reading) return
+      if (isLost(error)) {
+        this.state.set({ ...this.state.getSnapshot(), check: this.priorCheck })
+        return
+      }
       const { update, diagnosis } = this.state.getSnapshot()
       this.state.set({ enabled: true, update, diagnosis, canUpdate: false, check: { state: 'none' }, versionProblem: reason(error) })
       return
@@ -224,6 +280,7 @@ export class CliInstallation {
         ...updateCheck.message !== undefined && { message: proseWithoutKeys(updateCheck.message) },
       }
     } catch (error) {
+      if (isLost(error)) return this.priorCheck
       return { state: 'failed', message: reason(error) }
     }
   }
@@ -247,7 +304,15 @@ export class CliInstallation {
       else if (answer.update.operation.status === 'running') this.receive(answer.update, false)
     } catch (error) {
       const now = this.state.getSnapshot()
-      if (watch === this.watch && now.update === starting) this.state.set({ ...now, update: failedUpdate(reason(error)) })
+      if (watch !== this.watch || now.update !== starting) return
+      if (!isLost(error)) {
+        this.state.set({ ...now, update: failedUpdate(reason(error)) })
+        return
+      }
+      // Do not repeat a command that may be running. The next snapshot identifies the host's actual operation.
+      this.stopListening()
+      this.pause()
+      this.listenLater()
     }
   }
 
@@ -263,6 +328,11 @@ export class CliInstallation {
       const result = await this.providers.diagnose(this.cli)
       text = proseWithoutKeys(result.diagnostic)
     } catch (error) {
+      if (isLost(error)) {
+        const now = this.state.getSnapshot()
+        if (now.diagnosis === running) this.state.set({ ...now, diagnosis: view.diagnosis })
+        return
+      }
       text = reason(error)
     } finally {
       this.diagnosing = false
