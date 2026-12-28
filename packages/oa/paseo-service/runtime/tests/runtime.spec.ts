@@ -1,4 +1,5 @@
-/** Exercise the original supervisor, worker and client with only local fixture commands. */
+/** Exercise the original daemon and client with only local fixture commands. */
+import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -146,7 +147,7 @@ test('timeout and explicit close during startup both drain the owned process', a
   expect(await readDaemonInstance(home)).toBeNull()
 }, 30_000)
 
-test('two roots have distinct supervisor, owner, listener, internal port and server identity', async (context) => {
+test('two roots have distinct daemon, owner, listener, internal port and server identity', async (context) => {
   const left = fixture(context)
   const right = fixture(context)
   const a = left.runtime()
@@ -158,13 +159,16 @@ test('two roots have distinct supervisor, owner, listener, internal port and ser
   expect(l?.ownerEndpoint).not.toBe(r?.ownerEndpoint)
   expect(l?.listen).not.toBe(r?.listen)
   expect(one.serverId).not.toBe(two.serverId)
-  function port(home: string) {
-    const match = /Internal loopback agent endpoint listening on http:\/\/127\.0\.0\.1:(\d+)/u
-      .exec(readFileSync(join(home, 'daemon.log'), 'utf8'))
-    expect(Number(match?.[1])).toBeGreaterThan(0)
-    return match?.[1]
+  function ports(pid: number) {
+    const lines = execFileSync('lsof', ['-nP', '-a', '-p', String(pid), '-iTCP', '-sTCP:LISTEN', '-Fn'], {
+      encoding: 'utf8', env: { PATH: '/usr/sbin:/usr/bin:/bin' },
+    }).split('\n').filter(line => line.startsWith('n'))
+    expect(lines.length).toBeGreaterThan(0)
+    for (const line of lines) expect(line).toMatch(/^n127\.0\.0\.1:\d+$/u)
+    return lines
   }
-  expect(port(left.home)).not.toBe(port(right.home))
+  const rightPorts = ports(r!.pid)
+  for (const port of ports(l!.pid)) expect(rightPorts).not.toContain(port)
   await a.close()
   expect(await two.client.fetchWorkspace(two.workspaceId)).toBeTruthy()
   expect(two.ended.aborted).toBe(false)
@@ -228,7 +232,7 @@ test('a failed workspace check during reconnect neither publishes the client nor
   expect((await service.connect()).workspaceId).toBe(first.workspaceId)
 }, 30_000)
 
-test('loss of the private supervisor ends the connection and a subsequent connect starts one replacement', async (context) => {
+test('loss of the private daemon ends the connection and a subsequent connect starts one replacement', async (context) => {
   const { runtime, home } = fixture(context)
   const service = runtime()
   const connection = await service.connect()

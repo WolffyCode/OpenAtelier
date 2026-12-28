@@ -2,7 +2,7 @@
 import type { DaemonClient } from '@getpaseo/client/internal/daemon-client'
 import type { ProviderOverride } from '@getpaseo/protocol/provider-config'
 
-/** Validated deployment inputs. Provider definitions are public to the local daemon and must contain no secrets. */
+/** Trusted backend inputs. Derived profiles carry credentials only in their adapter-specific env. */
 export interface PaseoRuntimeOptions {
   dataRoot: string
   workspacePath: string
@@ -20,7 +20,7 @@ export interface PaseoConnection {
   readonly workspaceId: string
 }
 
-/** One supervisor and at most one connected client. */
+/** One owned daemon process and at most one connected client. */
 export interface PaseoRuntime {
   readonly status: 'connecting' | 'online' | 'offline' | 'closed'
   /**
