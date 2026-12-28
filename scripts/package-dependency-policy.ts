@@ -65,6 +65,7 @@ const DUPLICATE_SAFE_PACKAGES: readonly string[] = [
   '@deepseek-ai/dsh-util-crypto',
   '@deepseek-ai/dsh-util-text-search',
   '@deepseek-ai/dsh-util-values',
+  '@openatelier/backend-contract',
 ]
 
 /**
