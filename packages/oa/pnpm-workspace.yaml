@@ -5,6 +5,7 @@ packages:
   - backend-core/paseo-bridge
   - backend-service/gateway
   - frontend/backend-client
+  - plugins/chat
 
 # Use the published binaries. Installation must not fetch or compile replacements.
 allowBuilds:

@@ -81,6 +81,15 @@ const packages = {
     tests: [...nodeTests, contract],
     test,
   },
+  'plugins/chat': {
+    name: '@openatelier/plugin-chat',
+    dependencies: { [contract]: 'workspace:*' },
+    imports: [contract],
+    tests: [...nodeTests, contract],
+    test: 'node --test --test-concurrency=2 tests/model/*.test.ts',
+    exports: { './model': { types: './lib/client/model/index.d.ts', default: './lib/client/model/index.js' } },
+    areas: ['src/client/model/', 'tests/model/'],
+  },
 }
 
 function checkImports(dir, file, policy) {
@@ -130,6 +139,7 @@ function checkSources(dir, policy) {
       assert(!entry.isSymbolicLink(), 'Unexpected symlink: ' + entry.name)
       if (entry.isDirectory()) continue
       const file = relative(join(root, dir), join(entry.parentPath, entry.name))
+      if (policy.areas) assert(policy.areas.some(prefix => file.startsWith(prefix)), 'Unexpected package path: ' + file)
       assert(file.endsWith('.ts') || policy.fixtures?.includes(file), 'Unexpected source: ' + file)
       checkImports(dir, file, policy)
     }
@@ -165,7 +175,7 @@ function checkPackage(dir, policy) {
   assert.equal(pkg.license, 'MIT')
   assert.equal(pkg.scripts.build, 'tsc -p tsconfig.json')
   assert.equal(pkg.scripts.test, policy.test)
-  assert.deepEqual(pkg.exports, { '.': { types: './lib/index.d.ts', default: './lib/index.js' } })
+  assert.deepEqual(pkg.exports, policy.exports ?? { '.': { types: './lib/index.d.ts', default: './lib/index.js' } })
   checkSources(dir, policy)
 }
 

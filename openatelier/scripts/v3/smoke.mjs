@@ -95,3 +95,17 @@ const gateway = await loadPackage('backend-service/gateway', '@openatelier/backe
 })
 assert.equal(typeof gateway.startGateway, 'function')
 console.log('Checked built OpenAtelier gateway and browser client')
+
+const chat = await loadPackage('plugins/chat', '@openatelier/plugin-chat/model', { modules: [contract] })
+const model = chat.createChatModel()
+try {
+  assert.equal(model.getSnapshot().target, null)
+  assert.equal(model.getSnapshot().canSend, false)
+  model.setDraft('  fixture  ')
+  model.reportConnectionFailure({ code: 'oa:error.unauthorized', message: 'Authentication required' })
+  assert.equal(model.getSnapshot().error?.code, 'oa:error.unauthorized')
+  assert.equal(model.getSnapshot().draft, '  fixture  ')
+} finally {
+  await model.dispose()
+}
+console.log('Checked built OpenAtelier chat model')
