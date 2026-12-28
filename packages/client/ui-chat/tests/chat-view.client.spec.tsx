@@ -811,6 +811,29 @@ describe('Chat node rendering', () => {
     expect(h.openFile).not.toHaveBeenCalled()
   })
 
+  it('keeps command output outside the assistant prose marker', () => {
+    const h = makeHarness({ nodes: [command(), assistant(6, 'answer')] })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getByText('已进入 plan mode').closest('[data-chat-prose]')).toBeNull()
+    expect(view.getByText('answer').closest('[data-chat-prose]')).not.toBeNull()
+  })
+
+  it('keeps tool rows outside the assistant prose marker', () => {
+    const h = makeHarness({ nodes: [toolResult(1, 'read', 'read'), assistant(2, 'answer')] })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getByTestId('tool-seat-read').closest('[data-chat-prose]')).toBeNull()
+    expect(view.getByText('answer').closest('[data-chat-prose]')).not.toBeNull()
+  })
+
+  it('does not mark a hidden user answer as assistant prose', () => {
+    const ask = toolResult(1, 'private', 'ask_user_question')
+    const h = makeHarness({ nodes: [{ ...ask, content: [{ type: 'text', text: 'hidden response' }] }, assistant(2, 'answer')] })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getByTestId('tool-seat-private').closest('[data-chat-prose]')).toBeNull()
+    const prose = view.container.querySelector('[data-chat-prose]')
+    expect(prose?.textContent).toBe('answer')
+  })
+
   it('opens Markdown references to unmodified files with line navigation', () => {
     const h = makeHarness({
       nodes: [user(1, 'explain'), assistant(2, '[source](src/index.ts#L24-L30)', 1)],

@@ -88,6 +88,7 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
         rendered.push(
           <MarkdownText
             key={i}
+            data-chat-prose=""
             text={block.text}
             streaming={streaming}
             labels={labels}

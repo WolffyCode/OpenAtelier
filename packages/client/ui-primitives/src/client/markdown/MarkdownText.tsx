@@ -194,7 +194,7 @@ class StreamingRenderer {
  */
 export const MarkdownText = memo(function MarkdownText({
   text, streaming = false, labels, fileMentions, pathImages, variant = 'body', omitHtml = false, keepLineBreaks = false,
-  textInteractionSource = false,
+  textInteractionSource = false, 'data-chat-prose': chatProse,
 }: {
   text: string
   streaming?: boolean
@@ -205,6 +205,7 @@ export const MarkdownText = memo(function MarkdownText({
   omitHtml?: boolean
   keepLineBreaks?: boolean
   textInteractionSource?: boolean
+  'data-chat-prose'?: ''
 }) {
   const streamRef = useRef<StreamingRenderer | null>(null)
   const streamLabelsRef = useRef<MarkdownLabels>(labels)
@@ -222,6 +223,7 @@ export const MarkdownText = memo(function MarkdownText({
     return streamRef.current.render(text)
   }, [text, streaming, labels, fileMentions, pathImages, omitHtml, keepLineBreaks])
   return <div className={clsx(css.markdown, variant === 'compact' && css.compact)}
+    data-chat-prose={chatProse}
     data-text-interaction-source={textInteractionSource ? '' : undefined}
     data-markdown-variant={variant === 'compact' ? variant : undefined}
     onCopy={(event) => { copyKatexAsTex(event.nativeEvent, event.currentTarget) }}>{children}</div>
