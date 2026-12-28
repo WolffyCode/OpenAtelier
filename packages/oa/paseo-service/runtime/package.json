@@ -1,0 +1,23 @@
+{
+  "name": "@openatelier/paseo-service-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.tests.json --noEmit",
+    "test": "vitest run --maxWorkers=2"
+  },
+  "dependencies": {
+    "@getpaseo/client": "0.22.4",
+    "@getpaseo/protocol": "0.22.4",
+    "@getpaseo/server": "0.22.4"
+  }
+}
