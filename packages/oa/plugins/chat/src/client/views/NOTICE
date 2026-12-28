@@ -1,0 +1,41 @@
+IntelliJ Platform (Apache-2.0)
+------------------------------
+
+This product includes icons developed by JetBrains s.r.o. and contributors
+as part of the IntelliJ Platform (https://github.com/JetBrains/intellij-community).
+Copyright 2000-2026 JetBrains s.r.o. and contributors.
+
+The expui icons fileTypes/markdown, fileTypes/typeScript, general/add, general/chevronDown, general/chevronRight,
+general/close, general/copy, general/delete, general/edit,
+general/hide, general/history, general/layout, general/locate, general/locked, general/moreHorizontal, general/moreVertical,
+general/pin, general/refresh, general/search, general/settings, general/splitVertically, general/undo, github/comment,
+image/fitContent, nodes/folder, nodes/plugin, status/error, status/info, status/success, status/warning and toolwindows/notifications are adapted from
+OpenIDEA (https://github.com/l0ng-ai/openidea) for JSX, sizing and theme colors, as are OpenIDEA's own
+general/archive, general/fullscreen, general/layers, general/newFile, general/web, general/windowRestore and
+toolwindows/agents.
+These assets are licensed under the Apache License 2.0. See LICENSE-Apache-2.0.txt.
+
+OpenAtelier is not affiliated with JetBrains s.r.o.
+IntelliJ and IntelliJ IDEA are trademarks of JetBrains s.r.o.
+
+OpenIDEA (Apache-2.0)
+---------------------
+
+The icons above were adapted from OpenIDEA, some of them its own, and the canvas uses its design token values.
+Copyright 2026 OpenIDEA contributors.
+These assets are licensed under the Apache License 2.0. See LICENSE-Apache-2.0.txt.
+
+Lucide (ISC)
+------------
+
+The parts of the interface that keep OpenAtelier 1's look draw Lucide icons (https://lucide.dev, lucide-react 1.86.0):
+app-window, archive, archive-restore, arrow-left, arrow-up, arrow-up-down, bot, bug, check, chevron-down, chevron-left, chevron-right, circle-check, clock, cloud, code, columns-3, copy, diff, download, ellipsis, eye, eye-off, file-down, file-text, folder, folder-open, folder-plus, folders, git-branch, git-fork, grip-vertical, hard-drive, house, image, info, laptop, layout-grid, list, list-tree, lock, message-square, messages-square, monitor, moon, pin, pin-off, plus, rotate-ccw, search, settings-2, share-2, shield, shield-alert, sliders-horizontal, sparkles, square, square-check, square-pen, square-terminal, sun, tag, terminal, triangle-alert, user, users, workflow, x, zap.
+They are adapted for JSX and a fixed line width.
+Copyright (c) 2026 Lucide Icons and Contributors. Lucide is licensed under the ISC License. See LICENSE-lucide-ISC.txt.
+
+Feather (MIT)
+-------------
+
+Of the Lucide icons above, arrow-left, arrow-up, check, chevron-down, chevron-left, chevron-right, clock, code, download, info, lock, monitor, plus, search, share-2, square, terminal, x are derived from the Feather project
+(https://github.com/feathericons/feather), Copyright (c) 2013-present Cole Bemis, licensed under the MIT License.
+See LICENSE-lucide-ISC.txt, which carries both licenses.

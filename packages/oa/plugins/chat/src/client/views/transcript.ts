@@ -1,0 +1,119 @@
+import type { ChatRow, ChatState } from '../model/index.ts'
+import type { ToolCallTimelineItem } from '@openatelier/contracts-backend'
+import { button, copy, element } from './elements.ts'
+import { icon } from './icons.ts'
+import { markdown } from './markdown.ts'
+
+const verbs = { read: '读取', edit: '编辑', write: '写入', shell: '运行命令', search: '搜索' }
+const status = { completed: '已完成', running: '执行中', failed: '失败', canceled: '已停止' }
+
+export function describeTool(item: ToolCallTimelineItem) {
+  const info = item.detail
+  switch (info.type) {
+    case 'read':
+    case 'write':
+    case 'edit':
+    case 'shell':
+    case 'search': {
+      const verb = verbs[info.type]
+      const text = info.type === 'shell' ? info.command : info.type === 'search' ? info.query : info.filePath
+      const label = item.status === 'completed' ? '已' + verb : verb + ' · ' + status[item.status]
+      return { label, text }
+    }
+    default: return { label: item.name, text: status[item.status] }
+  }
+}
+
+function time(row: ChatRow) {
+  const date = new Date(row.timestamp)
+  if (!Number.isFinite(date.getTime())) return ''
+  return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+}
+
+function render(row: ChatRow) {
+  const item = row.item
+  switch (item.type) {
+    case 'user_message':
+      return element('div', 'userRow', element('div', 'bubble', item.text),
+        element('div', 'actions', time(row), copy(item.text), button('回退', '', undefined, 'rotate-ccw', 15)))
+    case 'assistant_message':
+      return element('div', 'assistant', markdown(item.text), element('div', 'actions',
+        copy(item.text), button('分享', '', undefined, 'share-2', 15), time(row)))
+    case 'tool_call': {
+      const { label, text } = describeTool(item)
+      return element('div', 'tool', icon(item.detail.type === 'shell' ? 'terminal' : 'file-text', 14),
+        label, ' · ', element('span', '', text))
+    }
+    case 'notification':
+    case 'error': return element('p', item.type, item.message)
+    case 'reasoning': return element('div', 'tool', '思考')
+    default: return element('div', 'tool', '暂不支持的记录 · ' + item.type)
+  }
+}
+
+/** Retain DOM nodes for unchanged native entries, including when earlier items are filled in. */
+export function transcript() {
+  const column = element('div', 'column')
+  const root = element('main', 'transcript', column)
+  const nodes = new Map<string, { row: ChatRow; node: HTMLElement }>()
+  let rows: ChatState['rows'] | undefined
+  let turn: ChatState['turn'] | undefined
+  let running = false
+  const summary = element('div', 'summary')
+  const activity = element('div', 'activity')
+  activity.setAttribute('role', 'status')
+  column.append(activity)
+  function update(state: ChatState, pinned: boolean) {
+    const completed = state.turn?.type === 'turn_completed' && !state.running
+    if (rows !== state.rows || turn !== state.turn || running !== state.running) {
+      summary.remove()
+      const live = new Set(state.rows.map(row => row.id))
+      for (const [id, entry] of nodes) {
+        if (live.has(id)) continue
+        entry.node.remove()
+        nodes.delete(id)
+      }
+      let next: ChildNode | null = column.firstChild
+      for (const row of state.rows) {
+        let entry = nodes.get(row.id)
+        if (entry?.row !== row) {
+          const node = render(row)
+          if (entry) {
+            if (entry.node === next) next = node
+            entry.node.replaceWith(node)
+          }
+          entry = { row, node }
+          nodes.set(row.id, entry)
+        }
+        if (entry.node !== next) column.insertBefore(entry.node, next)
+        next = entry.node.nextSibling
+      }
+      const last = state.rows.at(-1)
+      if (completed && last && last.item.type === 'assistant_message' && state.turn?.type === 'turn_completed' &&
+          last.turnId && state.turn.turnId === last.turnId) {
+        const duration = (state.turn.metrics ?? last.turnMetrics)?.find(metric => metric.label === '用时')
+        summary.textContent = '已完成'
+        if (duration) summary.append('，用时 ', element('span', 'duration', duration.value))
+        nodes.get(last.id)?.node.before(summary)
+      }
+      turn = state.turn
+      running = state.running
+      rows = state.rows
+    }
+    const message = currentActivity(state)
+    if (activity.textContent !== message) activity.textContent = message
+    if (pinned) root.scrollTop = root.scrollHeight
+  }
+  return { root, update, following: () => root.scrollHeight - root.clientHeight - root.scrollTop <= 8 }
+}
+
+export function currentActivity(state: ChatState) {
+  if (state.connection !== 'oa:ready') return ''
+  if (state.stopping) return '正在停止…'
+  if (state.permissions.length) return '等你在下面处理'
+  if (state.running) return '工作中 ···'
+  if (state.turn?.type === 'turn_failed') return '本轮失败 · ' + state.turn.error
+  if (state.turn?.type === 'turn_canceled') return '已停止'
+  if (state.agent?.status === 'error') return '本轮失败'
+  return ''
+}
