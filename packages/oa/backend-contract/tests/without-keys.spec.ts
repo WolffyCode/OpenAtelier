@@ -40,3 +40,14 @@ test('keys are hidden in what a service says, and the words that say what is wro
     'token: expired', 'token: token_expired_or_revoked', 'You\'ve hit your session limit · resets 3pm', 'Invalid API key · Please run /login',
   ]) assert.equal(proseWithoutKeys(text), text)
 })
+
+for (const hide of [proseWithoutKeys, withoutKeys]) {
+  test(`${hide.name} strips terminal colors before looking for keys`, () => {
+    const red = '\u001b[31m'
+    const reset = '\u001b[0m'
+    const key = ['sk', 'TEST-NOT-A-KEY-123456'].join('-')
+    assert.equal(hide(`using ${key.slice(0, 7)}${red}${key.slice(7)}${reset} here`), 'using •••• here')
+    assert.equal(hide(`token: ${red}q8Zt41LmP0${reset} expired`), 'token: •••• expired')
+    assert.equal(hide(`  ${red}first line${reset}\r\n\u001b[38;5;45m下一行${reset}\t`), '  first line\r\n下一行\t')
+  })
+}
