@@ -9,17 +9,21 @@ import { fileURLToPath } from 'node:url'
 const workspace = new URL('../../../packages/oa/', import.meta.url)
 const store = realpathSync(new URL('node_modules/.pnpm', workspace)) + sep
 
-async function loadPackage(dir, name, runtime = false) {
+async function loadPackage(dir, name, { runtime, modules = [], builtins = false } = {}) {
   const pkg = new URL(dir + '/', workspace)
   const load = createRequire(new URL('package.json', pkg))
   const lib = realpathSync(new URL('lib', pkg)) + sep
   assert.equal(lib, fileURLToPath(new URL('lib/', pkg)))
-  const zod = runtime ? undefined : realpathSync(new URL('node_modules/zod', pkg)) + sep
-  if (zod) assert(zod.startsWith(store))
+  const dependencies = modules.map(module => {
+    const path = realpathSync(new URL('node_modules/' + module, pkg)) + sep
+    if (module.startsWith('@openatelier/')) return join(path, 'lib') + sep
+    assert(path.startsWith(store))
+    return path
+  })
   const hook = registerHooks({
     resolve(specifier, context, nextResolve) {
       const resolved = nextResolve(specifier, context)
-      if (runtime && isBuiltin(resolved.url)) return resolved
+      if ((runtime || builtins) && isBuiltin(resolved.url)) return resolved
       const file = realpathSync(fileURLToPath(resolved.url))
       let allowed = file.startsWith(lib)
       if (runtime && file.startsWith(store)) {
@@ -27,7 +31,7 @@ async function loadPackage(dir, name, runtime = false) {
         const direct = parent && fileURLToPath(parent).startsWith(lib)
         allowed = !direct || specifier.startsWith('@getpaseo/')
       }
-      if (zod && file.startsWith(zod)) allowed = true
+      if (dependencies.some(path => file.startsWith(path))) allowed = true
       assert(allowed, 'Unexpected runtime dependency: ' + specifier)
       return resolved
     },
@@ -39,11 +43,11 @@ async function loadPackage(dir, name, runtime = false) {
   }
 }
 
-const api = await loadPackage('contracts/backend', '@openatelier/contracts-backend')
+const api = await loadPackage('contracts/backend', '@openatelier/contracts-backend', { modules: ['zod'] })
 const hello = { type: 'oa:hello', protocol: 'oa:1' }
 assert.deepEqual(api.parseClientFrame(hello), hello)
 assert.throws(() => api.parseClientFrame({ ...hello, protocol: 'legacy' }), api.BackendError)
-const runtime = await loadPackage('paseo-service/runtime', '@openatelier/paseo-service-runtime', true)
+const runtime = await loadPackage('paseo-service/runtime', '@openatelier/paseo-service-runtime', { runtime: true })
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'oa-runtime-')))
 const workspacePath = join(home, 'project')
 mkdirSync(workspacePath)
@@ -71,3 +75,13 @@ try {
 }
 assert.equal(service.status, 'closed')
 console.log('Checked built OpenAtelier backend protocol and private runtime')
+
+const contract = '@openatelier/contracts-backend'
+const configuration = '@openatelier/backend-core-configuration'
+const config = await loadPackage('backend-core/configuration', configuration, { modules: [contract, 'zod'], builtins: true })
+assert.throws(() => config.readConfiguration({}), api.BackendError)
+const bridge = await loadPackage('backend-core/paseo-bridge', '@openatelier/backend-core-paseo-bridge', {
+  modules: [contract, configuration, '@openatelier/paseo-service-runtime'],
+})
+await assert.rejects(bridge.startPaseoBridge({}), api.BackendError)
+console.log('Checked built OpenAtelier configuration and bridge')

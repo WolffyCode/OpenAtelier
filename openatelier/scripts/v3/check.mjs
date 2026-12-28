@@ -20,18 +20,22 @@ const daemonControl = '@getpaseo/server/daemon-control'
 const client = '@getpaseo/client/node'
 const nodeTests = ['node:test', 'node:assert/strict']
 const files = ['node:crypto', 'node:fs', 'node:path']
+const contract = '@openatelier/contracts-backend'
+const runtime = '@openatelier/paseo-service-runtime'
+const configuration = '@openatelier/backend-core-configuration'
+const test = 'node --test --test-concurrency=2 tests/*.test.ts'
 const packages = {
   'contracts/backend': {
-    name: '@openatelier/contracts-backend',
+    name: contract,
     dependencies: { zod: '4.6.7' },
     devDependencies: official,
     imports: ['zod'],
     types: [clientTypes, '@getpaseo/protocol/messages', '@getpaseo/protocol/agent-types'],
     tests: nodeTests,
-    test: 'node --test --test-concurrency=2 tests/*.test.ts',
+    test,
   },
   'paseo-service/runtime': {
-    name: '@openatelier/paseo-service-runtime',
+    name: runtime,
     dependencies: { ...official, '@getpaseo/server': '0.22.4' },
     imports: [...files, 'node:url', 'node:child_process', 'node:timers/promises', client, providerConfig, daemonControl],
     types: [clientTypes],
@@ -39,6 +43,21 @@ const packages = {
     resolvers: [client, providerConfig, daemonControl],
     fixtures: ['tests/provider.mjs'],
     test: 'vitest run --maxWorkers=2',
+  },
+  'backend-core/configuration': {
+    name: configuration,
+    dependencies: { [contract]: 'workspace:*', zod: '4.6.7' },
+    imports: ['node:fs', 'node:path', contract, 'zod'],
+    tests: [...nodeTests, 'node:fs', 'node:path'],
+    test,
+  },
+  'backend-core/paseo-bridge': {
+    name: '@openatelier/backend-core-paseo-bridge',
+    dependencies: { [contract]: 'workspace:*', [configuration]: 'workspace:*', [runtime]: 'workspace:*' },
+    imports: [contract, runtime, configuration],
+    tests: [...nodeTests, ...files, 'node:readline', contract, runtime, configuration],
+    fixtures: ['tests/provider.mjs'],
+    test,
   },
 }
 
@@ -103,7 +122,14 @@ function checkPackage(dir, policy) {
     const declared = pkg[section] ?? {}
     assert.deepEqual(declared, policy[section] ?? {}, dir + ' ' + section)
     const locked = Object.entries(importer[section] ?? {}).map(([name, ref]) => {
-      assert.equal(ref.version.split('(')[0], ref.specifier, 'Unexpected resolution: ' + name)
+      if (ref.specifier === 'workspace:*') {
+        const target = Object.keys(packages).find(key => packages[key].name === name)
+        assert(target, 'Unknown local package: ' + name)
+        assert.equal(ref.version, 'link:' + relative(dir, target), 'Unexpected local resolution: ' + name)
+        assert.equal(realpathSync(join(root, dir, 'node_modules', name)), join(root, target))
+      } else {
+        assert.equal(ref.version.split('(')[0], ref.specifier, 'Unexpected resolution: ' + name)
+      }
       return [name, ref.specifier]
     })
     assert.deepEqual(declared, Object.fromEntries(locked), dir + ' ' + section)
@@ -121,6 +147,7 @@ function checkLock() {
   function visit(entry) {
     for (const group of ['dependencies', 'devDependencies', 'optionalDependencies']) {
       for (const [name, ref] of Object.entries(entry[group] ?? {})) {
+        if (ref.specifier === 'workspace:*') continue
         const key = name + '@' + (ref.version ?? ref)
         if (reachable.has(key)) continue
         assert(Object.hasOwn(lock.snapshots, key), 'Missing dependency: ' + key)

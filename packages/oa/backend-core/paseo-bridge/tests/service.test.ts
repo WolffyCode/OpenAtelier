@@ -1,0 +1,251 @@
+/** Official client, supervisor and daemon with a private local stdio provider. */
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { methods, type Backend, type CreateInput, type TimelineWatch } from '@openatelier/contracts-backend'
+import { readConfiguration } from '@openatelier/backend-core-configuration'
+import { createPaseoRuntime } from '@openatelier/paseo-service-runtime'
+import { bind } from '../src/bridge.ts'
+import { startPaseoBridge, type LocalConfiguration } from '../src/index.ts'
+
+function fixture(t: TestContext): LocalConfiguration {
+  const root = realpathSync(mkdtempSync('/tmp/oa-bridge-'))
+  const dataRoot = join(root, 'data')
+  const home = join(dataRoot, 'home')
+  const workspacePath = join(root, 'work')
+  const bin = join(root, 'bin')
+  for (const dir of [dataRoot, home, workspacePath, bin]) mkdirSync(dir, { mode: 0o700 })
+  writeFileSync(join(home, 'fixture'), 'test')
+  const source = readFileSync(new URL('./provider.mjs', import.meta.url), 'utf8')
+  writeFileSync(join(bin, 'codex'), '#!' + process.execPath + '\n' + source, { mode: 0o700 })
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\nexit 1\n', { mode: 0o700 })
+  t.after(() => {
+    assert.equal(existsSync(join(dataRoot, 'paseo.lock')), false)
+    assert.equal(existsSync(join(dataRoot, 'paseo/paseo.pid')), false)
+    rmSync(root, { recursive: true })
+  })
+  return {
+    dataRoot, workspacePath, executablePath: bin + ':/usr/bin:/bin', providers: [{ id: 'codex', model: 'fixture' }],
+  }
+}
+
+async function setup(t: TestContext, backend: Backend): Promise<CreateInput> {
+  await t.waitFor(async () => assert.equal((await backend[methods.bootstrap]()).providers[0]?.available, true),
+    { timeout: 15_000 })
+  const { workspace } = await backend[methods.bootstrap]()
+  assert.ok(workspace)
+  return {
+    agentId: randomUUID(), workspaceId: workspace.id, initialPrompt: '  dsh:demo 和 oa:demo  ',
+    idempotencyKey: randomUUID(), clientMessageId: randomUUID(), provider: 'codex',
+  }
+}
+
+function received(config: LocalConfiguration) {
+  const contents = readFileSync(join(config.dataRoot, 'home', 'received'), 'utf8')
+  return contents.trim().split('\n').map(line => JSON.parse(line))
+}
+
+async function observe(stream: TimelineWatch) {
+  const reader = stream[Symbol.asyncIterator]()
+  const first = await reader.next()
+  assert.equal(first.done, false)
+  assert.equal(first.value.kind, 'oa:snapshot')
+  return reader
+}
+
+const tail = { direction: 'tail', limit: 40, projection: 'projected', wholeTurns: true } as const
+
+test('the private service receives one first prompt across retries, reconnects and cancellation', { timeout: 60_000 }, async (t) => {
+  const options = fixture(t)
+  const config = readConfiguration(options)
+  const runtime = createPaseoRuntime({
+    ...config, providers: { codex: { enabled: true } },
+  })
+  const bridge = await bind(config, runtime)
+  try {
+    const backend = bridge.backend
+    const input = await setup(t, backend)
+    const { agentId } = input
+    const state = await backend[methods.bootstrap]()
+    assert.deepEqual(state.providers, [{ id: 'codex', model: 'fixture', available: true }])
+    assert.equal(await backend[methods.get]({ agentId }), null)
+    const client = (await runtime.connect()).client
+    const create = t.mock.method(client, 'createAgent')
+    const agents = await Promise.all([backend[methods.create](input), backend[methods.create](input)])
+    assert.ok(create.mock.callCount() > 0)
+    for (const { arguments: [request] } of create.mock.calls) {
+      assert.equal(request.initialPrompt, input.initialPrompt)
+    }
+    assert.deepEqual(agents.map(agent => agent.id), [agentId, agentId])
+    await t.waitFor(async () => assert.equal((await backend[methods.get]({ agentId }))?.agent.status, 'idle'))
+    const page = await backend[methods.fetch](agentId, tail)
+    assert.deepEqual(page.entries.map(entry => entry.item.type), ['user_message', 'assistant_message'])
+    // Paseo 0.22.4 trims the initial prompt inside the server before recording and delivering it.
+    const first = page.entries[0]?.item
+    assert.ok(first?.type === 'user_message')
+    assert.equal(first.text, 'dsh:demo 和 oa:demo')
+    assert.ok(page.endCursor)
+    const stream = backend[methods.watch]([agentId])
+    const reader = await observe(stream)
+    const original = await runtime.connect()
+    await original.client.close()
+    await assert.rejects(reader.next(), { code: 'oa:error.offline' })
+    assert.deepEqual(await backend[methods.bootstrap](), state)
+    assert.equal((await backend[methods.get]({ agentId }))?.agent.id, agentId)
+    assert.equal((await backend[methods.create](input)).id, agentId)
+    await assert.rejects(backend[methods.create]({ ...input, initialPrompt: 'changed' }), { code: 'oa:error.conflict' })
+    await assert.rejects(backend[methods.create]({ ...input, idempotencyKey: randomUUID() }), { code: 'oa:error.conflict' })
+    await assert.rejects(backend[methods.create]({ ...input, workspaceId: randomUUID() }), { code: 'oa:error.forbidden' })
+    const cursor = page.endCursor
+    const next = backend[methods.watch]([agentId], { cursors: { [agentId]: cursor } })
+    const updates = await observe(next)
+    const disposable = backend[methods.watch]([agentId])
+    await observe(disposable)
+    await backend[methods.send](agentId, 'hold', { messageId: randomUUID() })
+    await t.waitFor(() => assert.equal(received(options).filter(row => row.method === 'turn/start').length, 2))
+    await Promise.all([disposable.release(), disposable.release()])
+    assert.equal(received(options).some(row => row.method === 'turn/interrupt'), false)
+    await backend[methods.cancel](agentId)
+    for (;;) {
+      const update = await updates.next()
+      assert.equal(update.done, false)
+      const item = update.value
+      if (item.kind === 'oa:update' && item.value.type === 'agent_stream' &&
+          item.value.payload.event.type === 'turn_canceled') break
+    }
+    const newer = await backend[methods.fetch](agentId, { ...tail, direction: 'after', cursor })
+    assert.equal(newer.entries.filter(entry => entry.item.type === 'user_message').length, 1)
+    const rows = received(options)
+    assert.deepEqual(rows.map(row => row.method), ['thread/start', 'turn/start', 'turn/start', 'turn/interrupt'])
+    assert.deepEqual(rows.filter(row => row.input).map(row => row.input[0].text), [first.text, 'hold'])
+    assert.ok(rows.every(row => row.isolated))
+    assert.deepEqual(rows[0], {
+      method: 'thread/start', cwd: options.workspacePath, model: 'fixture',
+      approvalPolicy: 'on-request', sandbox: 'workspace-write', isolated: true,
+    })
+    assert.equal((await (await runtime.connect()).client.fetchAgents()).entries.length, 1)
+    await Promise.all([bridge.close(), bridge.close()])
+    assert.ok((await updates.next()).done)
+    await assert.rejects(backend[methods.bootstrap](), { code: 'oa:error.offline' })
+    const restarted = await startPaseoBridge(options)
+    try {
+      const restored = restarted.backend
+      const boot = await restored[methods.bootstrap]()
+      assert.equal(boot.instanceId, state.instanceId)
+      assert.deepEqual(boot.workspace, state.workspace)
+      assert.equal((await restored[methods.get]({ agentId }))?.agent.id, agentId)
+      const history = await restored[methods.fetch](agentId, tail)
+      assert.equal(history.entries.filter(entry => entry.item.type === 'user_message').length, 2)
+      assert.equal(received(options).filter(row => row.method === 'turn/start').length, 2)
+    } finally {
+      await restarted.close()
+    }
+  } finally {
+    await bridge.close()
+  }
+})
+
+test('the local command approval reaches only its pending provider request', { timeout: 45_000 }, async (t) => {
+  const options = fixture(t)
+  const bridge = await startPaseoBridge(options)
+  try {
+    const backend = bridge.backend
+    const input = await setup(t, backend)
+    const { agentId } = input
+    await backend[methods.create]({ ...input, initialPrompt: 'ask' })
+    const get = async () => (await backend[methods.get]({ agentId }))?.agent
+    for (const behavior of ['allow', 'deny'] as const) {
+      if (behavior === 'deny') await backend[methods.send](agentId, 'ask', { messageId: randomUUID() })
+      await t.waitFor(async () => assert.equal((await get())?.pendingPermissions.length, 1))
+      const permission = (await get())?.pendingPermissions[0]
+      assert.ok(permission)
+      assert.equal(permission.input?.command, 'echo fixture')
+      await assert.rejects(backend[methods.respond](agentId, 'absent', { behavior }), { code: 'oa:error.not-found' })
+      const result = await backend[methods.respond](agentId, permission.id, { behavior })
+      assert.equal(result.resolution.behavior, behavior)
+      await t.waitFor(async () => assert.equal((await get())?.status, 'idle'))
+      await assert.rejects(backend[methods.respond](agentId, permission.id, { behavior }), { code: 'oa:error.not-found' })
+    }
+    assert.deepEqual(received(options).filter(row => row.method === 'decision').map(row => row.decision),
+      ['accept', 'decline'])
+  } finally {
+    await bridge.close()
+  }
+})
+
+test('every operation checks the current connection, workspace and native object before use', { timeout: 45_000 }, async (t) => {
+  const config = readConfiguration(fixture(t))
+  const runtime = createPaseoRuntime({ ...config, providers: { codex: { enabled: true } } })
+  const bridge = await bind(config, runtime)
+  try {
+    const backend = bridge.backend
+    assert.deepEqual(Object.keys(backend).sort(), Object.values(methods).sort())
+    const input = await setup(t, backend)
+    const { agentId } = input
+    const connection = await runtime.connect()
+    const { client } = connection
+    const forbidden = { code: 'oa:error.forbidden' }
+    const unavailable = { code: 'oa:error.unavailable' }
+    const catalog = await client.getProvidersSnapshot({ cwd: config.workspacePath })
+    const catalogQuery = t.mock.method(client, 'getProvidersSnapshot')
+    for (const fields of [
+      { status: 'error' as const }, { enabled: false }, { models: [] }, { status: 'loading' as const }, { error: 'private-data' },
+    ]) {
+      catalogQuery.mock.mockImplementation(async () => ({
+        ...catalog, entries: catalog.entries.map(row => ({ ...row, ...fields })),
+      }))
+      const summary = await backend[methods.bootstrap]()
+      assert.equal(summary.providers[0]?.available, false)
+      assert.ok(!JSON.stringify(summary).includes('private-data'))
+      await assert.rejects(backend[methods.create](input), unavailable)
+    }
+    catalogQuery.mock.restore()
+    await backend[methods.create](input)
+    const result = await backend[methods.get]({ agentId })
+    assert.ok(result)
+    const connecting = t.mock.method(runtime, 'connect')
+    for (const fields of [{ serverId: randomUUID() }, { workspaceId: randomUUID() }]) {
+      connecting.mock.mockImplementation(async () => ({ ...connection, ...fields }))
+      await assert.rejects(backend[methods.get]({ agentId }), forbidden)
+    }
+    connecting.mock.restore()
+    const lookup = t.mock.method(client, 'fetchAgent')
+    const send = t.mock.method(client, 'sendAgentMessage', async () => ({ deliveryStatus: 'queued' }))
+    const cancel = t.mock.method(client, 'cancelAgent', async () => {})
+    const respond = t.mock.method(client, 'respondToPermissionAndWait')
+    for (const fields of [
+      { id: randomUUID() }, { cwd: config.dataRoot }, { workspaceId: randomUUID() }, { provider: 'claude' },
+      { model: 'other' }, { internal: true }, { currentModeId: 'full-access' },
+    ]) {
+      lookup.mock.mockImplementation(async () => ({ ...result, agent: { ...result.agent, ...fields } }))
+      await assert.rejects(backend[methods.get]({ agentId }), forbidden)
+      await assert.rejects(backend[methods.send](agentId, 'test', { messageId: randomUUID() }), forbidden)
+      await assert.rejects(backend[methods.cancel](agentId), forbidden)
+      await assert.rejects(backend[methods.fetch](agentId, tail), forbidden)
+      await assert.rejects(observe(backend[methods.watch]([agentId])), forbidden)
+      await assert.rejects(backend[methods.respond](agentId, 'id', { behavior: 'allow' }), forbidden)
+    }
+    assert.equal(send.mock.callCount() + cancel.mock.callCount(), 0)
+    lookup.mock.mockImplementation(async () => ({
+      ...result, agent: { ...result.agent, pendingPermissions: [
+        { id: 'id', kind: 'question', name: 'CodexBash', provider: 'codex', input: { command: 'fixture' } },
+      ] },
+    }))
+    await assert.rejects(backend[methods.respond](agentId, 'id', { behavior: 'allow' }), { code: 'oa:error.unsupported' })
+    assert.equal(respond.mock.callCount(), 0)
+    lookup.mock.restore()
+    const messageId = randomUUID()
+    assert.deepEqual(await backend[methods.send](agentId, '  unchanged  ', { messageId }), { deliveryStatus: 'queued' })
+    assert.deepEqual(send.mock.calls[0]?.arguments, [agentId, '  unchanged  ', { messageId }])
+    send.mock.mockImplementation(async () => {
+      await client.close()
+      throw new Error('private-data')
+    })
+    await assert.rejects(backend[methods.send](agentId, 'lost', { messageId: randomUUID() }), { code: 'oa:error.unconfirmed' })
+    assert.equal(send.mock.callCount(), 2)
+  } finally {
+    await bridge.close()
+  }
+})

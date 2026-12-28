@@ -1,6 +1,8 @@
 packages:
   - contracts/backend
   - paseo-service/runtime
+  - backend-core/configuration
+  - backend-core/paseo-bridge
 
 # Use the published binaries. Installation must not fetch or compile replacements.
 allowBuilds:

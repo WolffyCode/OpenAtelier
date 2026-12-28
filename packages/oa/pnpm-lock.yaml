@@ -21,6 +21,27 @@ importers:
         specifier: 2.9.1
         version: 2.9.1
 
+  backend-core/configuration:
+    dependencies:
+      '@openatelier/contracts-backend':
+        specifier: workspace:*
+        version: link:../../contracts/backend
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
+  backend-core/paseo-bridge:
+    dependencies:
+      '@openatelier/backend-core-configuration':
+        specifier: workspace:*
+        version: link:../configuration
+      '@openatelier/contracts-backend':
+        specifier: workspace:*
+        version: link:../../contracts/backend
+      '@openatelier/paseo-service-runtime':
+        specifier: workspace:*
+        version: link:../../paseo-service/runtime
+
   contracts/backend:
     dependencies:
       zod:
