@@ -38,8 +38,12 @@ function isKeyLike(value: string): boolean {
   return value.length >= shortestWithoutDigit && !joinedWords.test(value)
 }
 
+/** Terminal colors can split a credential or separate it from the name that identifies it. */
+const terminalStyle = new RegExp(String.raw`(?:\u001B\[|\u009B)[0-?]*[ -/]*m`, 'gu')
+
 function hideKeys(text: string, isKey: (value: string) => boolean): string {
-  const withoutCertain = certain.reduce((current, pattern) => current.replace(pattern, `$1${masked}`), text)
+  const plain = text.replace(terminalStyle, '')
+  const withoutCertain = certain.reduce((current, pattern) => current.replace(pattern, `$1${masked}`), plain)
   const withoutNamed = named.reduce((current, pattern) => current.replace(pattern, (whole, name: string, value: string) => (
     isKey(value) ? `${name}${masked}` : whole
   )), withoutCertain)
