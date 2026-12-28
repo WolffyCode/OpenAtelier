@@ -41,7 +41,7 @@ test('two cards create independent agents only on first submit and preserve exac
   assert.equal(a.getSnapshot().provider, 'claude')
   const feed = f.feeds[0]!
   feed.snapshot()
-  feed.live(1, prompt(first.clientMessageId, body))
+  feed.event({ type: 'timeline', provider: first.provider, item: prompt(first.clientMessageId, body) }, 1)
   feed.event({ type: 'turn_completed', turnId: 'one', provider: 'claude' })
   await flush()
   assert.equal(a.getSnapshot().rows.length, 1)

@@ -1,5 +1,5 @@
 /** One observable chat, independent of transport ownership, navigation and rendering. */
-import { BackendError, methods, publicError, timelineFrame } from '@openatelier/contracts-backend'
+import { BackendError, matchesProvider, methods, publicError, timelineFrame } from '@openatelier/contracts-backend'
 import type {
   AgentSnapshotPayload, Backend, CreateInput, PermissionDecision, Provider, TimelineWatch,
 } from '@openatelier/contracts-backend'
@@ -25,14 +25,13 @@ function available(state: ChatState, id: Provider | null): boolean {
 }
 
 function checkedAgent(agent: AgentSnapshotPayload, state: ChatState) {
+  const selection = state.bootstrap?.providers.find(item => item.id === (state.provider ?? agent.provider))
   if (agent.id !== state.target?.agentId || agent.workspaceId !== state.target.workspaceId ||
-    agent.cwd !== state.bootstrap?.workspace?.cwd || (state.provider && state.provider !== agent.provider)) {
+    agent.cwd !== state.bootstrap?.workspace?.cwd || !selection || !matchesProvider(selection, agent)) {
     throw new BackendError('oa:error.forbidden')
   }
-  const provider = agent.provider
-  if (provider !== 'claude' && provider !== 'codex') throw new BackendError('oa:error.unsupported')
   if (agent.archivedAt || agent.status === 'closed') throw new BackendError('oa:error.unavailable')
-  return provider
+  return selection
 }
 
 /**
@@ -108,12 +107,13 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
   }
 
   function snapshot(agent: AgentSnapshotPayload): Partial<ChatState> {
-    const provider = checkedAgent(agent, state)
-    return { ...activity.snapshot(agent, state), provider }
+    const selection = checkedAgent(agent, state)
+    return { ...activity.snapshot(agent, state, selection), provider: selection.id }
   }
 
   async function observe(client: Backend, agentId: string, owner: number): Promise<void> {
     try {
+      const selection = checkedAgent(state.agent!, state)
       const cursor = state.cursor
       const stream = cursor
         ? client[methods.watch]([agentId], { cursors: { [agentId]: cursor } })
@@ -121,7 +121,7 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
       watch = stream
       let acknowledged = false
       let needsAgent = false
-      const sync = new Timeline(agentId, client, state, (window, page) => {
+      const sync = new Timeline(agentId, selection.id, client, state, (window, page) => {
         if (owner !== generation) return
         if (page?.agent) checkedAgent(page.agent, state)
         const change = needsAgent && page?.agent ? snapshot(page.agent) : {}
@@ -148,9 +148,10 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
         const update = item.value
         if (update.type === 'agent_stream') {
           const event = update.payload.event
+          if (event.provider !== selection.id) throw new BackendError('oa:error.forbidden')
           if (event.type === 'timeline') sync.append(update.payload)
           else {
-            const change = activity.update(event, state)
+            const change = activity.update(event, state, selection)
             if (change) {
               needsAgent = false
               publish(change)

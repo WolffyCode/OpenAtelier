@@ -1,25 +1,13 @@
 /** Live turn and permission events have identities independent of the timeline cursor. */
-import type { AgentPermissionRequest, AgentSnapshotPayload, AgentStreamMessage, PermissionResult, PublicError } from '@openatelier/contracts-backend'
+import { supportsPermission } from '@openatelier/contracts-backend'
+import type {
+  AgentPermissionRequest, AgentSnapshotPayload, AgentStreamMessage, PermissionResult, ProviderSelection, PublicError,
+} from '@openatelier/contracts-backend'
 import type { ChatState } from './types.ts'
 
 type Event = AgentStreamMessage['payload']['event']
 
 type Cancellation = { turnId?: string }
-
-function permission(request: AgentPermissionRequest, provider: string, responding: boolean) {
-  const { input, name } = request
-  let supported = false
-  if (request.kind === 'tool' && request.provider === provider && !request.mcp && !request.actions?.length &&
-    typeof input?.command === 'string' && input.command.trim()) {
-    const codex = provider === 'codex' && name === 'CodexBash'
-    if (codex || (provider === 'claude' && name === 'Bash')) {
-      const optional = codex ? 'cwd' : 'description'
-      supported = Object.keys(input).every(key => key === 'command' || key === optional) &&
-        (input[optional] === undefined || typeof input[optional] === 'string')
-    }
-  }
-  return { request, supported, responding }
-}
 
 /** The native snapshot owns recovery. Duplicate events cannot reopen a resolved request or a finished turn. */
 export class Activity {
@@ -80,10 +68,15 @@ export class Activity {
     return state.permissions.map(p => p.request.id === requestId ? { ...p, responding } : p)
   }
 
-  snapshot(agent: AgentSnapshotPayload, state: ChatState): Partial<ChatState> {
+  private permission(request: AgentPermissionRequest, selection: ProviderSelection, agent: AgentSnapshotPayload) {
+    const supported = supportsPermission(selection, agent.provider, request)
+    return { request, supported, responding: this.responding.has(request.id) }
+  }
+
+  snapshot(agent: AgentSnapshotPayload, state: ChatState, selection: ProviderSelection): Partial<ChatState> {
     const turnId = agent.activeTurn?.turnId
     const permissions = agent.pendingPermissions.filter(request => !this.resolved.has(request.id)).map((request) => {
-      const item = permission(request, agent.provider, this.responding.has(request.id))
+      const item = this.permission(request, selection, agent)
       if (agent.pendingPermissions.filter(other => other.id === request.id).length > 1) item.supported = false
       return item
     })
@@ -114,7 +107,7 @@ export class Activity {
     return { permissions, permissionResult: result, ...(clearError ? { error: null } : {}) }
   }
 
-  update(event: Event, state: ChatState): Partial<ChatState> | undefined {
+  update(event: Event, state: ChatState, selection: ProviderSelection): Partial<ChatState> | undefined {
     const type = event.type
     switch (event.type) {
       case 'turn_started': {
@@ -147,7 +140,7 @@ export class Activity {
       case 'permission_requested': {
         const request = event.request
         if (this.resolved.has(request.id) || state.permissions.some(p => p.request.id === request.id)) return
-        const item = permission(request, state.agent!.provider, this.responding.has(request.id))
+        const item = this.permission(request, selection, state.agent!)
         return { ...this.clearDecision(state), running: true, permissions: [...state.permissions, item] }
       }
       case 'permission_resolved':

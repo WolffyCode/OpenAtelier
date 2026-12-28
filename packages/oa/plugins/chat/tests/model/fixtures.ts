@@ -21,8 +21,8 @@ export const agent: AgentSnapshotPayload = {
 export const bootstrap: Bootstrap = {
   instanceId: target.instanceId, workspace: { id: target.workspaceId, cwd: agent.cwd }, status: 'oa:ready',
   providers: [
-    { id: 'codex', available: true, model: null },
-    { id: 'claude', available: true, model: null },
+    { id: 'codex', family: 'codex', available: true, model: null },
+    { id: 'claude', family: 'claude', available: true, model: null },
   ],
 }
 

@@ -1,7 +1,7 @@
 /** One agent observation. A page owns its reply until superseded by a new observation or reset. */
 import { BackendError, methods } from '@openatelier/contracts-backend'
 import type {
-  AgentStreamMessage, Backend, FetchAgentTimelinePayload as Page, FetchOptions,
+  AgentStreamMessage, Backend, FetchAgentTimelinePayload as Page, FetchOptions, Provider,
 } from '@openatelier/contracts-backend'
 import { project } from './rows.ts'
 import type { ChatState } from './types.ts'
@@ -18,6 +18,7 @@ export class Timeline {
   private position: Window['cursor']
   private rows: Window['rows']
   private agentId: string
+  private provider: Provider
   private backend: Backend
   private publish: (window: Window, page?: Page) => void
   private fail: (error: unknown) => void
@@ -25,9 +26,10 @@ export class Timeline {
   private recheckingTail = false
   private unsupported: string | null = null
 
-  constructor(agentId: string, backend: Backend, initial: Window,
+  constructor(agentId: string, provider: Provider, backend: Backend, initial: Window,
     publish: (window: Window, page?: Page) => void, fail: (error: unknown) => void) {
     this.agentId = agentId
+    this.provider = provider
     this.backend = backend
     this.rows = initial.rows
     this.position = initial.cursor
@@ -126,7 +128,8 @@ export class Timeline {
   }
 
   private accept(options: FetchOptions, page: Page): void {
-    if (page.agentId !== this.agentId || (page.agent && page.agent.id !== this.agentId)) throw new BackendError('oa:error.forbidden')
+    if (page.agentId !== this.agentId || (page.agent && page.agent.id !== this.agentId) ||
+      page.entries.some(row => row.provider !== this.provider)) throw new BackendError('oa:error.forbidden')
     if (page.error) throw new BackendError('oa:error.unavailable')
     const { epoch, endCursor, startCursor } = page
     if (page.hasNewer && !endCursor || endCursor && endCursor.epoch !== epoch) {
