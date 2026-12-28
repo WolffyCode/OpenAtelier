@@ -9,6 +9,12 @@ import type { ChatModel, ChatState, ChatTarget } from './types.ts'
 
 export type { ChatModel, ChatRow, ChatState, ChatTarget } from './types.ts'
 
+type Connection = {
+  client: Backend
+  ended?: AbortSignal
+  receipts: (() => void)[]
+}
+
 function observed(state: ChatState, id: string): boolean {
   return state.rows.some(({ item }) => item.type === 'user_message' &&
     (item.clientMessageId ?? item.messageId) === id)
@@ -44,8 +50,7 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
     pending: options.target && options.pendingMessageId
       ? { messageId: options.pendingMessageId, text: '', unconfirmed: true } : null,
   }
-  let backend: Backend | undefined
-  let signal: AbortSignal | undefined
+  let connection: Connection | undefined
   let generation = 0
   let disposed = false
   let revision = 0
@@ -71,7 +76,7 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
 
   function invalidate(): void {
     generation++
-    signal?.removeEventListener('abort', offline)
+    connection?.ended?.removeEventListener('abort', offline)
     timeline?.clear()
     timeline = undefined
     const previous = watch
@@ -91,6 +96,7 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
 
   function disconnect(error: unknown): void {
     invalidate()
+    if (connection?.ended?.aborted) connection.receipts.length = 0
     const pending = interrupted()
     publish({
       connection: 'oa:offline', syncing: false, sending: false, pending,
@@ -162,12 +168,24 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
     }
   }
 
-  async function connect(client: Backend, ended?: AbortSignal): Promise<void> {
+  function current(source: Connection): boolean {
+    return source === connection && !disposed && !source.ended?.aborted
+  }
+
+  // A refresh replaces the observation. Only a verified target on the original
+  // connection can accept an outstanding permission or cancellation receipt.
+  function settle(source: Connection, apply: () => void): void {
+    if (!current(source)) return
+    if (state.connection === 'oa:ready') apply()
+    else source.receipts.push(apply)
+  }
+
+  async function load(source: Connection): Promise<void> {
     if (disposed) return
     invalidate()
     const owner = generation
-    backend = client
-    signal = ended
+    connection = source
+    const { client, ended } = source
     if (ended?.aborted) return offline()
     ended?.addEventListener('abort', offline, { once: true })
     publish({ connection: 'oa:connecting', error: null, syncing: !!state.target, pending: interrupted(), sending: false })
@@ -194,6 +212,7 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
       if (!result) throw new BackendError('oa:error.not-found')
       retry = undefined
       publish({ ...snapshot(result.agent), connection: status })
+      for (const apply of source.receipts.splice(0)) settle(source, apply)
       if (owner === generation) void observe(client, target.agentId, owner)
     } catch (error) {
       if (owner === generation) disconnect(error)
@@ -201,12 +220,12 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
   }
 
   async function refresh(): Promise<void> {
-    if (backend && !state.sending) await connect(backend, signal)
+    if (connection && !state.sending) await load(connection)
   }
 
   async function send(): Promise<void> {
     const { draft, provider, bootstrap, agent } = state
-    const client = backend
+    const client = connection?.client
     if (disposed || !state.canSend || !client || !provider || !bootstrap?.workspace) return
     const owner = generation
     const workspaceId = bootstrap.workspace.id
@@ -262,49 +281,53 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
   }
 
   async function stop(): Promise<void> {
-    if (disposed || !backend || !state.canStop || !state.agent) return
-    const owner = generation
+    const source = connection
+    if (disposed || !source || !state.canStop || !state.agent) return
     const agentId = state.agent.id
-    const client = backend
+    const { client } = source
     const operation = activity.beginStop()
     publish({ stopping: true, error: null })
     try {
-      if (owner === generation) await client[methods.cancel](agentId)
+      if (current(source)) await client[methods.cancel](agentId)
     } catch (error) {
-      if (owner !== generation) return
       const failure = publicError(error)
-      const stopping = failure.code === 'oa:error.unconfirmed'
-      if (activity.rejectStop(operation, stopping)) publish({ stopping, error: failure })
+      settle(source, () => {
+        const stopping = failure.code === 'oa:error.unconfirmed'
+        if (activity.rejectStop(operation, stopping)) publish({ stopping, error: failure })
+      })
     }
   }
 
   async function respond(requestId: string, decision: PermissionDecision): Promise<void> {
-    const client = backend
+    const source = connection
     const prompt = state.permissions.find(p => p.request.id === requestId)
-    if (disposed || !client || !state.agent || state.connection !== 'oa:ready' || state.stopping ||
+    if (disposed || !source || !state.agent || state.connection !== 'oa:ready' || state.stopping ||
       !prompt?.supported || prompt.responding || !['allow', 'deny'].includes(decision.behavior) ||
       Object.keys(decision).length !== 1) return
     const agentId = state.agent.id
-    const owner = generation
+    const { client } = source
     latestDecision = requestId
     publish({
       permissions: activity.setResponding(requestId, state, true),
       error: null, permissionResult: null,
     })
     try {
-      if (owner !== generation) return
+      if (!current(source)) return
       const result = await client[methods.respond](agentId, requestId, decision)
-      if (owner !== generation) return
       if (result.agentId !== agentId || result.requestId !== requestId) throw new BackendError('oa:error.conflict')
-      const change = activity.resolve(requestId, state)
-      publish(requestId === latestDecision ? { ...change, permissionResult: result } : change)
+      settle(source, () => {
+        if (!state.permissions.some(p => p.request.id === requestId)) return
+        const change = activity.resolve(requestId, state)
+        publish(requestId === latestDecision ? { ...change, permissionResult: result } : change)
+      })
     } catch (error) {
-      if (owner !== generation) return
       const failure = publicError(error)
-      const unconfirmed = failure.code === 'oa:error.unconfirmed'
-      const permissions = activity.setResponding(requestId, state, unconfirmed)
-      if (!permissions.some(p => p.request.id === requestId)) return
-      publish(requestId === latestDecision ? { permissions, error: failure } : { permissions })
+      settle(source, () => {
+        if (!state.permissions.some(p => p.request.id === requestId)) return
+        const unconfirmed = failure.code === 'oa:error.unconfirmed'
+        const permissions = activity.setResponding(requestId, state, unconfirmed)
+        publish(requestId === latestDecision ? { permissions, error: failure } : { permissions })
+      })
     }
   }
 
@@ -314,7 +337,10 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
       if (!disposed) listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    connect, refresh, send, stop, respond,
+    connect(client, ended) {
+      return load({ client, ended, receipts: [] })
+    },
+    refresh, send, stop, respond,
     setProvider(provider) {
       if (!state.target && available(state, provider)) publish({ provider })
     },
@@ -325,6 +351,7 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
     dispose() {
       disposed = true
       invalidate()
+      connection = undefined
       listeners.clear()
       return releasing
     },
