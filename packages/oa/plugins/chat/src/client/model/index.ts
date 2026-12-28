@@ -1,0 +1,329 @@
+/** One observable chat, independent of transport ownership, navigation and rendering. */
+import { BackendError, methods, publicError, timelineFrame } from '@openatelier/contracts-backend'
+import type {
+  AgentSnapshotPayload, Backend, CreateInput, PermissionDecision, Provider, TimelineWatch,
+} from '@openatelier/contracts-backend'
+import { Activity } from './activity.ts'
+import { Timeline } from './timeline.ts'
+import type { ChatModel, ChatState, ChatTarget } from './types.ts'
+
+export type { ChatModel, ChatRow, ChatState, ChatTarget } from './types.ts'
+
+function observed(state: ChatState, id: string): boolean {
+  return state.rows.some(({ item }) => item.type === 'user_message' &&
+    (item.clientMessageId ?? item.messageId) === id)
+}
+
+function available(state: ChatState, id: Provider | null): boolean {
+  return !!state.bootstrap?.providers.some(provider => provider.id === id && provider.available)
+}
+
+function checkedAgent(agent: AgentSnapshotPayload, state: ChatState) {
+  if (agent.id !== state.target?.agentId || agent.workspaceId !== state.target.workspaceId ||
+    agent.cwd !== state.bootstrap?.workspace?.cwd || (state.provider && state.provider !== agent.provider)) {
+    throw new BackendError('oa:error.forbidden')
+  }
+  const provider = agent.provider
+  if (provider !== 'claude' && provider !== 'codex') throw new BackendError('oa:error.unsupported')
+  if (agent.archivedAt || agent.status === 'closed') throw new BackendError('oa:error.unavailable')
+  return provider
+}
+
+/**
+ * @param options - Restore a verified location and optionally check an in-flight delivery by ID.
+ * @returns An inert per-card store. Connect with the backend and lifetime signal of the current connection.
+ */
+export function createChatModel(options: { target?: ChatTarget; pendingMessageId?: string } = {}): ChatModel {
+  const listeners = new Set<() => void>()
+  const activity = new Activity()
+  let state: ChatState = {
+    connection: 'oa:connecting', bootstrap: null, provider: null, target: options.target ?? null,
+    agent: null, draft: '', rows: [], cursor: null, syncing: false, running: false, stopping: false,
+    sending: false, canSend: false, canStop: false, receipt: null, turn: null, permissions: [],
+    permissionResult: null, error: null, unsupported: null,
+    pending: options.target && options.pendingMessageId
+      ? { messageId: options.pendingMessageId, text: '', unconfirmed: true } : null,
+  }
+  let backend: Backend | undefined
+  let signal: AbortSignal | undefined
+  let generation = 0
+  let disposed = false
+  let revision = 0
+  let retry: { instanceId: string; input: CreateInput } | undefined
+  let watch: TimelineWatch | undefined
+  let timeline: Timeline | undefined
+  let releasing = Promise.resolve()
+
+  function publish(change: Partial<ChatState>): void {
+    if (disposed) return
+    const next = { ...state, ...change }
+    const ready = next.connection === 'oa:ready' && (!next.target || !!next.agent)
+    next.canSend = ready && !next.syncing && !next.sending && !next.pending && !next.running &&
+      !next.stopping && !next.permissions.length && available(next, next.provider) && !next.agent?.providerUnavailable &&
+      !!next.draft.trim() && next.draft.length <= 1048576
+    next.canStop = ready && !!next.agent && next.running && !next.stopping
+    state = next
+    for (const notify of listeners) {
+      try { notify() } catch (error) { globalThis.reportError?.(error) }
+    }
+  }
+
+  function invalidate(): void {
+    generation++
+    signal?.removeEventListener('abort', offline)
+    timeline?.clear()
+    timeline = undefined
+    const previous = watch
+    watch = undefined
+    if (previous) {
+      const released = previous.release().catch((error) => { globalThis.reportError?.(publicError(error)) })
+      releasing = Promise.all([releasing, released]).then(() => {})
+    }
+  }
+
+  function interrupted() {
+    if (state.sending && state.pending && !observed(state, state.pending.messageId)) {
+      return { ...state.pending, unconfirmed: true }
+    }
+    return state.sending ? null : state.pending
+  }
+
+  function disconnect(error: unknown): void {
+    invalidate()
+    const pending = interrupted()
+    publish({
+      connection: 'oa:offline', syncing: false, sending: false, pending,
+      error: publicError(state.sending && pending ? new BackendError('oa:error.unconfirmed') : error),
+    })
+  }
+
+  function offline(): void {
+    disconnect(new BackendError('oa:error.offline'))
+  }
+
+  function snapshot(agent: AgentSnapshotPayload): Partial<ChatState> {
+    const provider = checkedAgent(agent, state)
+    return { ...activity.snapshot(agent, state), provider }
+  }
+
+  async function observe(client: Backend, agentId: string, owner: number): Promise<void> {
+    try {
+      const cursor = state.cursor
+      const stream = cursor
+        ? client[methods.watch]([agentId], { cursors: { [agentId]: cursor } })
+        : client[methods.watch]([agentId])
+      watch = stream
+      let acknowledged = false
+      let needsAgent = false
+      const sync = new Timeline(agentId, client, state, (window, page) => {
+        if (owner !== generation) return
+        if (page?.agent) checkedAgent(page.agent, state)
+        const change = needsAgent && page?.agent ? snapshot(page.agent) : {}
+        if (page) needsAgent = false
+        const match = state.pending?.unconfirmed && observed({ ...state, ...window }, state.pending.messageId)
+        publish({
+          ...window, ...change,
+          ...(match ? { pending: null, error: null } : {}),
+        })
+      }, (error) => { if (owner === generation) disconnect(error) })
+      timeline = sync
+      for await (const item of stream) {
+        if (owner !== generation) return
+        timelineFrame('oa:model.chat', agentId, item)
+        if (item.kind === 'oa:snapshot') {
+          acknowledged = true
+          const agent = item.value.agents?.[agentId]
+          needsAgent = !agent
+          if (agent) publish({ ...snapshot(agent), syncing: true })
+          if (owner === generation) sync.resume()
+          continue
+        }
+        if (!acknowledged) throw new BackendError('oa:error.invalid')
+        const update = item.value
+        if (update.type === 'agent_stream') {
+          const event = update.payload.event
+          if (event.type === 'timeline') sync.append(update.payload)
+          else {
+            const change = activity.update(event, state)
+            if (change) {
+              needsAgent = false
+              publish(change)
+            }
+          }
+        } else if (update.type === 'agent.timeline.rewind') {
+          const { epoch, seq } = update.payload
+          if (state.cursor?.epoch !== epoch || seq > state.cursor.seq) sync.reset(epoch)
+        } else if (update.type === 'agent.timeline.replacement') sync.reset(update.payload.epoch)
+      }
+      if (owner === generation) offline()
+    } catch (error) {
+      if (owner === generation) disconnect(error)
+    }
+  }
+
+  async function connect(client: Backend, ended?: AbortSignal): Promise<void> {
+    if (disposed) return
+    invalidate()
+    const owner = generation
+    backend = client
+    signal = ended
+    if (ended?.aborted) return offline()
+    ended?.addEventListener('abort', offline, { once: true })
+    publish({ connection: 'oa:connecting', error: null, syncing: !!state.target, pending: interrupted(), sending: false })
+    try {
+      const bootstrap = await client[methods.bootstrap]()
+      if (owner !== generation) return
+      const { workspace, status, instanceId } = bootstrap
+      if (status !== 'oa:ready' || !workspace) {
+        publish({ bootstrap, connection: status, syncing: false, error: publicError(new BackendError('oa:error.unavailable')) })
+        return
+      }
+      const target = state.target
+      if (!target) {
+        const provider = state.provider ?? bootstrap.providers.find(p => p.available)?.id ?? null
+        publish({ bootstrap, provider, connection: status })
+        return
+      }
+      if (instanceId !== target.instanceId || workspace.id !== target.workspaceId) {
+        throw new BackendError('oa:error.forbidden')
+      }
+      publish({ bootstrap })
+      const result = await client[methods.get]({ agentId: target.agentId })
+      if (owner !== generation) return
+      if (!result) throw new BackendError('oa:error.not-found')
+      retry = undefined
+      publish({ ...snapshot(result.agent), connection: status })
+      if (owner === generation) void observe(client, target.agentId, owner)
+    } catch (error) {
+      if (owner === generation) disconnect(error)
+    }
+  }
+
+  async function refresh(): Promise<void> {
+    if (backend && !state.sending) await connect(backend, signal)
+  }
+
+  async function send(): Promise<void> {
+    const { draft, provider, bootstrap, agent } = state
+    const client = backend
+    if (disposed || !state.canSend || !client || !provider || !bootstrap?.workspace) return
+    const owner = generation
+    const workspaceId = bootstrap.workspace.id
+    const instanceId = bootstrap.instanceId
+    const prior = !agent && retry?.instanceId === instanceId && retry.input.initialPrompt === draft &&
+      retry.input.provider === provider && retry.input.workspaceId === workspaceId ? retry.input : undefined
+    const agentId = agent?.id ?? prior?.agentId ?? crypto.randomUUID()
+    const messageId = prior?.clientMessageId ?? crypto.randomUUID()
+    const pending = { messageId, text: draft, unconfirmed: false }
+    const sentRevision = ++revision
+    const turn = state.turn
+    publish({
+      target: { agentId, workspaceId, instanceId }, pending, draft: '', error: null, sending: true, receipt: null,
+    })
+    if (owner !== generation) return
+    let acknowledged = false
+    try {
+      if (!agent) {
+        const input = prior ?? { agentId, workspaceId, provider, initialPrompt: draft,
+          idempotencyKey: crypto.randomUUID(), clientMessageId: messageId }
+        retry = { instanceId, input }
+        const created = await client[methods.create](input)
+        acknowledged = true
+        if (owner !== generation) return
+        const change = snapshot(created)
+        retry = undefined
+        publish({ ...change, pending: null, sending: false, syncing: true })
+        if (owner === generation) void observe(client, agentId, owner)
+      } else {
+        const receipt = await client[methods.send](agentId, draft, { messageId })
+        if (owner !== generation) return
+        if (receipt.messageId && receipt.messageId !== messageId) throw new BackendError('oa:error.unconfirmed')
+        const started = state.turn === turn
+        publish({ receipt, pending: null, sending: false, ...(started ? { running: true, turn: null } : {}) })
+      }
+    } catch (error) {
+      if (owner !== generation) return
+      if (observed(state, messageId)) {
+        publish({ sending: false, pending: null })
+        return
+      }
+      const failure = publicError(error)
+      if (acknowledged || ['oa:error.unconfirmed', 'oa:error.timeout', 'oa:error.internal'].includes(failure.code)) {
+        publish({ pending: { ...pending, unconfirmed: true }, sending: false,
+          error: acknowledged ? failure : publicError(new BackendError('oa:error.unconfirmed')) })
+        return
+      }
+      publish({
+        error: failure, sending: false, pending: null, target: agent ? state.target : null,
+        draft: revision === sentRevision ? draft : state.draft,
+      })
+    }
+  }
+
+  async function stop(): Promise<void> {
+    if (disposed || !backend || !state.canStop || !state.agent) return
+    const owner = generation
+    const agentId = state.agent.id
+    const client = backend
+    publish({ stopping: true, error: null })
+    try {
+      if (owner === generation) await client[methods.cancel](agentId)
+    } catch (error) {
+      if (owner !== generation || !state.stopping) return
+      const failure = publicError(error)
+      publish({ stopping: failure.code === 'oa:error.unconfirmed', error: failure })
+    }
+  }
+
+  async function respond(requestId: string, decision: PermissionDecision): Promise<void> {
+    const client = backend
+    const prompt = state.permissions.find(p => p.request.id === requestId)
+    if (disposed || !client || !state.agent || state.connection !== 'oa:ready' || state.stopping ||
+      !prompt?.supported || prompt.responding || !['allow', 'deny'].includes(decision.behavior) ||
+      Object.keys(decision).length !== 1) return
+    const agentId = state.agent.id
+    const owner = generation
+    publish({
+      permissions: state.permissions.map(p => p === prompt ? { ...p, responding: true } : p),
+      error: null, permissionResult: null,
+    })
+    try {
+      if (owner !== generation) return
+      const result = await client[methods.respond](agentId, requestId, decision)
+      if (owner !== generation) return
+      if (result.agentId !== agentId || result.requestId !== requestId) throw new BackendError('oa:error.conflict')
+      publish({ ...activity.resolve(requestId, state), permissionResult: result })
+    } catch (error) {
+      if (owner !== generation || !state.permissions.some(p => p.request.id === requestId)) return
+      publish({
+        permissions: state.permissions.map((p) => {
+          if (p.request.id !== requestId || publicError(error).code === 'oa:error.unconfirmed') return p
+          return prompt
+        }),
+        error: publicError(error),
+      })
+    }
+  }
+
+  return {
+    getSnapshot: () => state,
+    subscribe(listener) {
+      if (!disposed) listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    connect, refresh, send, stop, respond,
+    setProvider(provider) {
+      if (!state.target && available(state, provider)) publish({ provider })
+    },
+    setDraft(draft) {
+      revision++
+      publish({ draft })
+    },
+    dispose() {
+      disposed = true
+      invalidate()
+      listeners.clear()
+      return releasing
+    },
+  }
+}
