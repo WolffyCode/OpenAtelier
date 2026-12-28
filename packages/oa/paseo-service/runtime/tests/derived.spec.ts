@@ -3,7 +3,7 @@ import { fork } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync,
-  realpathSync, rmSync, writeFileSync,
+  realpathSync, renameSync, rmSync, writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
 import { readDaemonInstance } from '@getpaseo/server/daemon-control'
@@ -35,6 +35,49 @@ function profiles() {
   }
 }
 
+function checkDisk(root: string, privateValues: string[], read: (path: string) => Buffer = readFileSync) {
+  function scan(directory: string) {
+    for (const path of readdirSync(directory)) {
+      const file = join(directory, path)
+      const stat = lstatSync(file)
+      if (stat.isDirectory() && path !== 'node_modules') scan(file)
+      if (!stat.isFile()) continue
+      const contents = read(file)
+      expect(privateValues.some(value => contents.includes(value)), 'provider material on disk').toBe(false)
+    }
+  }
+  // A writer can rename a temporary file between enumeration and open. Require one complete pass.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      scan(root)
+      return
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || attempt >= 5) throw error
+    }
+  }
+}
+
+test('a racing rename rescans the published file and never suppresses a credential finding', (context) => {
+  const root = mkdtempSync('/tmp/oa-scan-')
+  context.onTestFinished(() => rmSync(root, { recursive: true }))
+  const temporary = join(root, '.pending')
+  const target = join(root, 'published')
+  const marker = randomUUID()
+  writeFileSync(temporary, marker)
+  const read = (path: string) => {
+    if (path === temporary) renameSync(temporary, target)
+    return readFileSync(path)
+  }
+  expect(() => checkDisk(root, [marker], read)).toThrow('provider material on disk')
+  writeFileSync(target, 'clean')
+  renameSync(target, temporary)
+  checkDisk(root, [marker], read)
+  const denied = vi.fn(() => { throw Object.assign(new Error('denied'), { code: 'EACCES' }) })
+  expect(() => checkDisk(root, [marker], denied)).toThrow('denied')
+  expect(denied).toHaveBeenCalledOnce()
+  expect(() => checkDisk(root, [marker], () => readFileSync(temporary))).toThrow('ENOENT')
+})
+
 function setup(context: TestContext, ids: (typeof alpha | typeof beta)[] = [alpha, beta]) {
   const root = realpathSync(mkdtempSync('/tmp/oa-profiles-'))
   const workspacePath = join(root, 'project')
@@ -62,23 +105,13 @@ function setup(context: TestContext, ids: (typeof alpha | typeof beta)[] = [alph
     const serialized = JSON.stringify(payload)
     if (serialized && privateValues.some(value => serialized.includes(value))) exposed = true
   }
-  function checkDisk(directory = root) {
-    for (const path of readdirSync(directory)) {
-      const file = join(directory, path)
-      const stat = lstatSync(file, { throwIfNoEntry: false })
-      if (stat?.isDirectory() && path !== 'node_modules') checkDisk(file)
-      if (!stat?.isFile()) continue
-      const contents = readFileSync(file)
-      expect(privateValues.some(value => contents.includes(value)), 'provider material on disk').toBe(false)
-    }
-  }
   const runtime = createPaseoRuntime(options)
   context.onTestFinished(async () => {
     await runtime.close()
     expect(exposed, 'provider material in startup arguments or on the private wire').toBe(false)
     expect(existsSync(join(home, 'paseo.pid'))).toBe(false)
     expect(existsSync(join(dataRoot, 'paseo.lock'))).toBe(false)
-    checkDisk()
+    checkDisk(root, privateValues)
     expect(events().some(item => item.leak)).toBe(false)
     rmSync(root, { recursive: true, force: true })
   })
@@ -139,10 +172,10 @@ function setup(context: TestContext, ids: (typeof alpha | typeof beta)[] = [alph
     }
   }
   function checkFiles() {
-    checkDisk()
+    checkDisk(root, privateValues)
     const directory = vi.mocked(fork).mock.calls.at(-1)?.[2]?.env?.TMPDIR
     if (!directory?.startsWith('/tmp/oa-paseo-')) throw new Error('Missing fixture runtime directory')
-    checkDisk(directory)
+    checkDisk(directory, privateValues)
   }
   return { root, options, connect, start, checkFiles, verify, inspect, home, events }
 }
