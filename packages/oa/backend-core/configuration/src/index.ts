@@ -1,9 +1,11 @@
 /** Private deployment settings and their public, per-workspace projection. */
 import { lstatSync, mkdirSync, realpathSync } from 'node:fs'
-import { delimiter, isAbsolute, join, sep } from 'node:path'
+import { delimiter, isAbsolute, join, resolve, sep } from 'node:path'
 import { BackendError, parseBootstrap, parseProviderSelections, type Bootstrap, type Provider, type ProviderSelection } from '@openatelier/contracts-backend'
 import { z } from 'zod'
 import { readOverrides } from './source.ts'
+import { checkProfileSeparation, requiresSnapshotGuard } from './codex.ts'
+export { verifyCodex } from './codex.ts'
 
 /** Trusted startup input. Only provider IDs and model names can be selected for publication. */
 export interface LocalConfiguration {
@@ -48,7 +50,15 @@ export function readConfiguration(input: unknown) {
     const providers = parseProviderSelections(options.providers)
     const workspacePath = resolveDirectory(options.workspacePath)
     const dataRoot = resolveDirectory(options.dataRoot)
-    privateDirectory(options.dataRoot)
+    const guarded = requiresSnapshotGuard(providers)
+    privateDirectory(guarded ? resolve(options.dataRoot) : options.dataRoot)
+    if (guarded) {
+      checkProfileSeparation(dataRoot)
+      if (lstatSync(join(dataRoot, 'paseo.lock'), { throwIfNoEntry: false }) ||
+          lstatSync(join(dataRoot, 'paseo', 'paseo.pid'), { throwIfNoEntry: false })) {
+        throw new BackendError('oa:error.conflict')
+      }
+    }
     if (dataRoot === workspacePath || dataRoot.startsWith(workspacePath + sep) ||
         workspacePath.startsWith(dataRoot + sep) || dataRoot.split(sep).includes('.paseo')) {
       throw new BackendError('oa:error.forbidden')

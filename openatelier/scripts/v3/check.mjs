@@ -58,6 +58,7 @@ const packages = {
     test: 'vitest run --maxWorkers=2',
   },
   'backend-core/configuration': {
+    fileImports: { 'src/codex.ts': ['node:child_process'] },
     name: configuration,
     dependencies: { [contract]: 'workspace:*', zod: '4.6.7' },
     imports: ['node:fs', 'node:path', contract, 'zod'],

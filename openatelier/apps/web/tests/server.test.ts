@@ -6,7 +6,7 @@ import type { LocalConfiguration } from '@openatelier/backend-core-paseo-bridge'
 import { startWeb } from '../src/server.ts'
 import { fonts } from '../src/assets.ts'
 
-function fixture(t: TestContext) {
+function fixture(t: TestContext, family?: 'claude' | 'codex') {
   const root = mkdtempSync('/tmp/oa-web-')
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const dataRoot = root + '/data'
@@ -19,8 +19,10 @@ function fixture(t: TestContext) {
   const file = root + '/local.json'
   const template: LocalConfiguration = JSON.parse(readFileSync(new URL('../local.example.json', import.meta.url), 'utf8'))
   const providerSource = root + '/providers.json'
-  const settings = { ...template, dataRoot, workspacePath, executablePath, providerSource }
-  const providers = Object.fromEntries(settings.providers.map(({ id, family, model }) => [id, {
+  const selected = template.providers.filter(entry => !family || entry.family === family)
+  assert.equal(selected.length, family ? 1 : 2)
+  const settings = { ...template, dataRoot, workspacePath, executablePath, providerSource, providers: selected }
+  const providers = Object.fromEntries(template.providers.map(({ id, family, model }) => [id, {
     enabled: true, extends: family, label: 'private-' + id,
     models: [{ id: model, label: 'Test', isDefault: true }],
     env: family === 'claude'
@@ -54,8 +56,19 @@ test('only a private regular file with valid backend settings can start the serv
   assert.ok(!existsSync(settings.dataRoot + '/paseo'))
 })
 
+test('an unsigned Codex command prevents both single-provider and mixed deployments from starting', async t => {
+  for (const family of ['codex', undefined] as const) {
+    const { file, settings } = fixture(t, family)
+    const code = process.platform === 'darwin' ? 'oa:error.invalid' : 'oa:error.unsupported'
+    await assert.rejects(startWeb(file), { code })
+    assert.ok(!existsSync(settings.dataRoot + '/home/.codex'))
+    assert.ok(!existsSync(settings.dataRoot + '/paseo'))
+    assert.ok(!existsSync(settings.dataRoot + '/paseo.lock'))
+  }
+})
+
 test('loopback serves only the page, bundle, fonts and licenses and consumes each launch once', async t => {
-  const { file, settings } = fixture(t)
+  const { file, settings } = fixture(t, 'claude')
   const app = await startWeb(file)
   const { origin } = app
   try {

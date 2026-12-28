@@ -1,8 +1,8 @@
 /** Static binding of the approved operations to a verified native connection. */
 import {
-  BackendError, methods, supportsPermission, type Backend, type TimelineWatch,
+  BackendError, methods, supportsPermission, type Backend, type ProviderSelection, type TimelineWatch,
 } from '@openatelier/contracts-backend'
-import type { Configuration } from '@openatelier/backend-core-configuration'
+import type { verifyCodex, Configuration } from '@openatelier/backend-core-configuration'
 import type { PaseoRuntime, PaseoConnection } from '@openatelier/paseo-service-runtime'
 import { authorize, bootstrap, connectionError, invoke, mode } from './access.ts'
 import { watch } from './timeline.ts'
@@ -16,9 +16,11 @@ export interface PaseoBridge {
 
 /** @param config Canonical configuration used to start this runtime.
  * @param runtime Owned supervisor with a verified handshake and creation lifecycle.
+ * @param codex Validation of the private profile captured before runtime startup.
  * @returns A binding pinned to the original server and workspace, including across reconnects.
  */
-export async function bind(config: Configuration, runtime: PaseoRuntime): Promise<PaseoBridge> {
+export async function bind(config: Configuration, runtime: PaseoRuntime,
+  codex: ReturnType<typeof verifyCodex>): Promise<PaseoBridge> {
   const streams = new Set<TimelineWatch>()
   let closing: Promise<void> | undefined
 
@@ -49,6 +51,7 @@ export async function bind(config: Configuration, runtime: PaseoRuntime): Promis
   })
 
   async function current(signal?: AbortSignal) {
+    if (runtime.status === 'offline') codex?.probe()
     const connection = await connect(signal)
     if (connection.serverId !== serverId || connection.workspaceId !== workspaceId) {
       throw new BackendError('oa:error.forbidden')
@@ -72,9 +75,19 @@ export async function bind(config: Configuration, runtime: PaseoRuntime): Promis
     return { connection, agent: owned.result.agent, provider: owned.provider }
   }
 
+  // The native catalog can warm up either configured adapter, even for a read.
+  function catalog(connection: PaseoConnection) {
+    codex?.check()
+    return bootstrap(config, connection)
+  }
+
+  function beforeTurn(provider: ProviderSelection) {
+    if (provider.family === 'codex') codex?.check()
+  }
+
   const backend: Backend = {
     async [methods.bootstrap]() {
-      return bootstrap(config, await current())
+      return catalog(await current())
     },
     async [methods.get]({ agentId }) {
       return (await lookup(await current(), agentId))?.result ?? null
@@ -83,11 +96,12 @@ export async function bind(config: Configuration, runtime: PaseoRuntime): Promis
       const selected = config.providers.find(item => item.id === provider)
       if (!selected || requested !== workspaceId) throw new BackendError('oa:error.forbidden')
       const connection = await current()
-      const state = await bootstrap(config, connection)
+      const state = await catalog(connection)
       if (!state.providers.some(item => item.id === provider && item.available)) {
         throw new BackendError('oa:error.unavailable')
       }
       if (closing) throw new BackendError('oa:error.offline')
+      beforeTurn(selected)
       // The native lifecycle claims the UUID and checks the complete intent against its durable receipt.
       const agent = await invoke(connection, () => connection.client.createAgent({
         agentId, provider, workspaceId, initialPrompt, idempotencyKey, clientMessageId,
@@ -99,7 +113,8 @@ export async function bind(config: Configuration, runtime: PaseoRuntime): Promis
       return agent
     },
     async [methods.send](agentId, text, { messageId }) {
-      const { connection } = await target(agentId)
+      const { connection, provider } = await target(agentId)
+      beforeTurn(provider)
       return invoke(connection, () => connection.client.sendAgentMessage(agentId, text, { messageId }), true)
     },
     async [methods.cancel](agentId) {

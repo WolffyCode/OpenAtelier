@@ -1,6 +1,6 @@
 /** Synthetic local definitions. No ambient file or credential is consulted. */
 import assert from 'node:assert/strict'
-import { chmodSync, mkdtempSync, mkdirSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { readConfiguration, summarize } from '../src/index.ts'
@@ -99,4 +99,99 @@ test('the source must be an explicit trusted file outside the runtime and worksp
   }
   chmodSync(input.providerSource, 0o666)
   assert.throws(() => readConfiguration(input), { code: 'oa:error.forbidden' })
+})
+
+test('a derived Codex launch never provisions a home in a personal profile or through a linked root', (t) => {
+  const { input, write } = fixture(t)
+  write({ [right.id]: beta })
+  const profile = join(input.dataRoot, '.codex')
+  const link = join(input.dataRoot, 'linked')
+  mkdirSync(profile, { mode: 0o700 })
+  symlinkSync(profile, link)
+  for (const dataRoot of [profile, link + '/']) {
+    assert.throws(() => readConfiguration({ ...input, dataRoot, providers: [right] }), { code: 'oa:error.forbidden' })
+  }
+  assert.deepEqual(readdirSync(profile), [])
+})
+
+test('an occupied runtime cannot be used to provision a Codex profile', (t) => {
+  const { input, write } = fixture(t)
+  write({ [right.id]: beta })
+  writeFileSync(join(input.dataRoot, 'paseo.lock'), 'occupied')
+  assert.throws(() => readConfiguration({ ...input, providers: [right] }), { code: 'oa:error.conflict' })
+  assert.deepEqual(readdirSync(input.dataRoot), ['paseo.lock'])
+})
+
+test('caller directory identities and missing profile leaves are checked before home creation', (t) => {
+  const { input, write } = fixture(t)
+  write({ [right.id]: beta })
+  const root = realpathSync(join(input.dataRoot, '..'))
+  const alias = join(root, 'alias')
+  symlinkSync(input.dataRoot, alias)
+  const selected = { ...input, providers: [right] }
+  const { HOME, CODEX_HOME } = process.env
+  try {
+    for (const [home, profile] of [
+      [alias + '/', ''], [join(alias, 'home') + '/', ''], [root, alias + '/home/.codex/'],
+      [root, alias + '/home/.CODEX'], [root, alias + '/home/more/missing'], [root, root + '/'],
+    ] as const) {
+      process.env.HOME = home
+      process.env.CODEX_HOME = profile
+      assert.throws(() => readConfiguration(selected), { code: 'oa:error.forbidden' })
+      assert.deepEqual(readdirSync(input.dataRoot), [])
+    }
+    const dangling = join(root, 'dangling')
+    symlinkSync(join(input.dataRoot, 'home'), dangling)
+    process.env.HOME = dangling + '/'
+    delete process.env.CODEX_HOME
+    assert.throws(() => readConfiguration(selected))
+    assert.deepEqual(readdirSync(input.dataRoot), [])
+    const home = join(input.dataRoot, 'home')
+    mkdirSync(home, { mode: 0o700 })
+    const redirected = join(root, 'redirect')
+    symlinkSync(home, redirected)
+    process.env.HOME = redirected + '/'
+    delete process.env.CODEX_HOME
+    assert.throws(() => readConfiguration(selected), { code: 'oa:error.forbidden' })
+    process.env.HOME = root
+    process.env.CODEX_HOME = join(redirected, '.codex') + '/'
+    assert.throws(() => readConfiguration(selected), { code: 'oa:error.forbidden' })
+    assert.deepEqual(readdirSync(home), [])
+    const profile = join(root, 'custom-profile')
+    const child = join(profile, 'nested')
+    mkdirSync(child, { recursive: true, mode: 0o700 })
+    process.env.CODEX_HOME = profile + '/'
+    assert.throws(() => readConfiguration({ ...selected, dataRoot: child }), { code: 'oa:error.forbidden' })
+    assert.deepEqual(readdirSync(child), [])
+    process.env.CODEX_HOME = join(root, 'data-other')
+    assert.equal(readConfiguration(selected).config.environment.HOME, home)
+    const upper = join(root, '.CODEX')
+    mkdirSync(upper, { mode: 0o700 })
+    const nested = join(upper, 'private')
+    mkdirSync(nested, { mode: 0o700 })
+    assert.throws(() => readConfiguration({ ...selected, dataRoot: nested }), { code: 'oa:error.forbidden' })
+    assert.deepEqual(readdirSync(nested), [])
+    if (existsSync(join(root, 'DATA'))) {
+      process.env.CODEX_HOME = join(root, 'DATA', 'HOME', '.CODEX') + '/'
+      assert.throws(() => readConfiguration(selected), { code: 'oa:error.forbidden' })
+    }
+    process.env.HOME = redirected
+    delete process.env.CODEX_HOME
+    symlinkSync(profile, join(home, '.codex'))
+    assert.throws(() => readConfiguration(selected), { code: 'oa:error.forbidden' })
+  } finally {
+    if (HOME === undefined) delete process.env.HOME
+    else process.env.HOME = HOME
+    if (CODEX_HOME === undefined) delete process.env.CODEX_HOME
+    else process.env.CODEX_HOME = CODEX_HOME
+  }
+})
+
+test('a stale private daemon record prevents any profile creation', (t) => {
+  const { input, write } = fixture(t)
+  write({ [right.id]: beta })
+  mkdirSync(join(input.dataRoot, 'paseo'), { mode: 0o700 })
+  writeFileSync(join(input.dataRoot, 'paseo', 'paseo.pid'), 'occupied')
+  assert.throws(() => readConfiguration({ ...input, providers: [right] }), { code: 'oa:error.conflict' })
+  assert.deepEqual(readdirSync(input.dataRoot), ['paseo'])
 })
