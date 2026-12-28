@@ -104,10 +104,10 @@ export function prepare(options: PaseoRuntimeOptions) {
     if (readFileSync(marker, 'utf8') !== 'oa:paseo') throw new PaseoRuntimeError('oa:runtime.identity')
     // A short private directory prevents Darwin from truncating the address or falling back to a shared IPC directory.
     const directory = mkdtempSync('/tmp/oa-paseo-')
-    lease.stage = { directory, identity: secure(directory, 'directory') }
     const listen = join(directory, 'daemon.sock')
     const digest = createHash('sha256').update(home).digest('hex').slice(0, 16)
     const endpoint = join(directory, 'paseo', `owner-${digest}.sock`)
+    lease.stage = { directory, identity: secure(directory, 'directory'), ownerEndpoint: endpoint }
     const env = environment(options.environment, directory)
     const { settings, overrides } = splitProviders(options.providers)
     const persisted = config(overrides, listen)

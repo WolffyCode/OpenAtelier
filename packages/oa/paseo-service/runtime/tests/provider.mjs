@@ -22,7 +22,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       sessionId: params.sessionId,
       update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'fixture reply' } },
     } })
-    output({ id, result: { stopReason: 'end_turn' } })
+    if (!existsSync(join(home, 'hold'))) output({ id, result: { stopReason: 'end_turn' } })
   } else {
     output({ id, result: {} })
   }

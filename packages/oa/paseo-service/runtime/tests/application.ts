@@ -11,6 +11,14 @@ process.once('message', async (options: PaseoRuntimeOptions) => {
       provider: 'sample', model: 'test', cwd: options.workspacePath, workspaceId, agentId: randomUUID(),
       initialPrompt: 'fixture', idempotencyKey: randomUUID(), clientMessageId: randomUUID(),
     })
+    process.once('message', async () => {
+      try {
+        await service.close()
+        process.exit(0)
+      } catch (error) {
+        process.exit(error instanceof Error && error.message === 'oa:runtime.shutdown' ? 2 : 1)
+      }
+    })
     process.send?.({ serverId, workspaceId, agentId: agent.id })
   } catch {
     await service.close()

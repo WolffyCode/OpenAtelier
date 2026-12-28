@@ -1,7 +1,8 @@
 /** Exercise the original daemon and client with only local fixture commands. */
 import { execFileSync, fork } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createConnection, createServer } from 'node:net'
 import { dirname, join } from 'node:path'
 import { DaemonClient } from '@getpaseo/client/internal/daemon-client'
 import { readDaemonInstance } from '@getpaseo/server/daemon-control'
@@ -272,8 +273,9 @@ function retireTestStage(context: TestContext, stage: string, pid: number) {
   })
 }
 
-async function application(context: TestContext) {
+async function application(context: TestContext, active = false) {
   const { root, options, home, runtime } = fixture(context)
+  if (active) writeFileSync(join(root, 'hold'), '1')
   const host = fork(join(import.meta.dirname, 'application.ts'), {
     cwd: root, env: { HOME: root, TMPDIR: root, PATH: options.environment.PATH },
     execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
@@ -300,8 +302,9 @@ async function application(context: TestContext) {
   expect(Number.isSafeInteger(provider) && provider > 1).toBe(true)
   expect(stopped(provider)).toBe(false)
   const lease = join(options.dataRoot, 'paseo.lock')
-  async function killParent() {
-    expect(host.kill('SIGKILL')).toBe(true)
+  async function finish(kill = true) {
+    if (kill) expect(host.kill('SIGKILL')).toBe(true)
+    else host.send('oa:test.close')
     await exited
     await vi.waitFor(() => {
       expect(stopped(owner!.pid)).toBe(true)
@@ -309,7 +312,7 @@ async function application(context: TestContext) {
     }, { timeout: 15_000 })
     expect(existsSync(join(home, 'paseo.pid'))).toBe(false)
   }
-  return { first, owner, stage, lease, killParent, runtime }
+  return { first, owner, stage, lease, killParent: finish, runtime, host }
 }
 
 test('after SIGKILL of the application the surviving daemon retires its lease and temporary directory', async (context) => {
@@ -380,7 +383,7 @@ test('a replaced temporary directory prevents lease release and keeps its conten
   const lock = join(root, 'paseo.lock')
   const lease = {
     root, rootIdentity: secure(root, 'directory'), lock: claimFile(lock, randomUUID()),
-    stage: { directory, identity: secure(directory, 'directory') },
+    stage: { directory, identity: secure(directory, 'directory'), ownerEndpoint: join(directory, 'paseo/owner.sock') },
   }
   renameSync(directory, directory + '.original')
   mkdirSync(directory, { mode: 0o700 })
@@ -390,3 +393,73 @@ test('a replaced temporary directory prevents lease release and keeps its conten
   expect(readFileSync(marker, 'utf8')).toBe('preserve')
   expect(readFileSync(lock, 'utf8')).toBe(lease.lock.contents)
 })
+
+async function peerAt(path: string) {
+  const peer = createServer(socket => socket.end('fixture'))
+  await new Promise<void>((resolve, reject) => {
+    peer.once('error', reject)
+    peer.listen(path, () => resolve())
+  })
+  chmodSync(path, 0o600)
+  return peer
+}
+
+function dial(path: string) {
+  return new Promise<string>((resolve, reject) => {
+    const socket = createConnection(path)
+    let message = ''
+    socket.setEncoding('utf8')
+    socket.on('data', (part) => { message += part })
+    socket.once('error', reject)
+    socket.once('end', () => resolve(message))
+  })
+}
+
+test.for(['directory', 'main', 'owner'] as const)(
+  'daemon shutdown leaves a replacement at the %s path reachable', { timeout: 45_000 }, async (kind, context) => {
+    const { owner, stage, lease, killParent, host } = await application(context, kind !== 'main')
+    const main = owner.listen!
+    const endpoint = owner.ownerEndpoint!
+    const saved = stage + '.original'
+    if (kind === 'directory') {
+      expect(existsSync(saved)).toBe(false)
+      renameSync(stage, saved)
+      mkdirSync(stage, { mode: 0o700 })
+      mkdirSync(dirname(endpoint), { mode: 0o700 })
+      const replacement = lstatSync(stage, { bigint: true })
+      writeFileSync(endpoint, 'preserve', { flag: 'wx', mode: 0o600 })
+      context.onTestFinished(() => {
+        expect(stopped(owner.pid)).toBe(true)
+        expect(lstatSync(stage, { bigint: true }).ino).toBe(replacement.ino)
+        rmSync(stage, { recursive: true })
+        renameSync(saved, stage)
+      })
+    }
+    const target = kind === 'owner' ? endpoint : main
+    if (kind !== 'directory') renameSync(target, target + '.old')
+    const peer = await peerAt(target)
+    context.onTestFinished(() => new Promise<void>((resolve) => { peer.close(() => resolve()) }))
+    expect(await dial(target)).toBe('fixture')
+    await killParent(kind === 'directory')
+    expect(await dial(target)).toBe('fixture')
+    if (kind === 'directory') expect(readFileSync(endpoint, 'utf8')).toBe('preserve')
+    else expect(host.exitCode).toBe(2)
+    expect(existsSync(lease)).toBe(true)
+  },
+)
+
+test('after daemon death the parent leaves a new same-name file untouched', async (context) => {
+  const { options, home } = fixture(context)
+  const runtime = createPaseoRuntime(options)
+  const { serverId } = await runtime.connect()
+  const owner = await readDaemonInstance(home)
+  if (!owner?.listen || owner.serverId !== serverId) throw new Error('Missing fixture daemon')
+  retireTestStage(context, dirname(owner.listen), owner.pid)
+  process.kill(owner.pid, 'SIGKILL')
+  await vi.waitFor(() => expect(stopped(owner.pid)).toBe(true))
+  renameSync(owner.listen, owner.listen + '.old')
+  writeFileSync(owner.listen, 'preserve', { flag: 'wx', mode: 0o600 })
+  await expect(runtime.close()).rejects.toMatchObject({ code: 'oa:runtime.shutdown' })
+  expect(readFileSync(owner.listen, 'utf8')).toBe('preserve')
+  expect(existsSync(join(options.dataRoot, 'paseo.lock'))).toBe(true)
+}, 30_000)

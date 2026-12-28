@@ -6,13 +6,30 @@ import {
   createPaseoDaemon, createRootLogger, resolveConfigFromPersisted,
   type DaemonInstance, type PaseoDaemon, type PaseoDaemonConfig, type PersistedConfig,
 } from '@getpaseo/server'
-import { claimFile, releaseLease, verifyFile, verifyLease, type Lease } from './lease.ts'
+import { boundListeners, claimFile, releaseLease, verifyFile, verifyLease, verifyListeners, type Lease } from './lease.ts'
 
 interface Startup {
   lease: Lease
   type: 'oa:runtime.start'
   persisted: PersistedConfig
   settings: NonNullable<PaseoDaemonConfig['agentProviderSettings']>
+}
+
+async function stopDaemon(daemon: PaseoDaemon, lease: Lease) {
+  try {
+    verifyListeners(lease, false)
+  } catch {
+    // Node and Paseo unlink by pathname during stop. On lost ownership close the sessions directly
+    // and leave the listeners to process exit. The lock must remain because shutdown is unconfirmed.
+    process.exitCode = 2
+    const manager = daemon.agentManager
+    manager.prepareForShutdown()
+    await Promise.allSettled(manager.listAgents({ includeInternal: true }).map(agent => manager.closeAgent(agent.id)))
+    await manager.flushForShutdown()
+    await daemon.agentStorage.flush()
+    return
+  }
+  await daemon.stop({ keepTerminals: false })
 }
 
 async function run({ type, persisted, settings, lease }: Startup) {
@@ -47,7 +64,7 @@ async function run({ type, persisted, settings, lease }: Startup) {
     const claim = claimFile(path, contents)
     if (path !== pidFile) renameSync(path, pidFile)
     if (process.connected) {
-      process.send?.({ type: 'oa:runtime.pid', claim }, (error: Error | null) => {
+      process.send?.({ type: 'oa:runtime.pid', claim, listeners: lease.listeners }, (error: Error | null) => {
         if (error) stop.resolve()
       })
     }
@@ -59,10 +76,11 @@ async function run({ type, persisted, settings, lease }: Startup) {
     await daemon.start()
     const target = daemon.getListenTarget()
     const ownerEndpoint = daemon.getOwnerEndpoint()
-    if (target?.type !== 'socket' || target.path !== config.listen || !ownerEndpoint) {
+    if (target?.type !== 'socket' || target.path !== config.listen || ownerEndpoint !== lease.stage.ownerEndpoint) {
       process.exitCode = 1
       return
     }
+    lease.listeners = boundListeners(lease)
     const ready = JSON.stringify({ ...instance, listen: target.path, serverId: daemon.getServerId(), ownerEndpoint })
     const temporary = join(home, 'oa-ready-' + process.pid)
     verifyFile(pidFile, record)
@@ -70,7 +88,7 @@ async function run({ type, persisted, settings, lease }: Startup) {
     await stop.promise
   } finally {
     try {
-      await daemon?.stop({ keepTerminals: false })
+      if (daemon) await stopDaemon(daemon, lease)
     } catch {
       process.exitCode = 2
     } finally {

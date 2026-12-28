@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { daemonLaunchEnvironment, readDaemonInstance, waitForDaemonReady } from '@getpaseo/server/daemon-control'
 import { PaseoRuntimeError, type PaseoRuntimeOptions } from './api.ts'
 import { prepare } from './installation.ts'
-import { releaseLease, verifyFile, verifyLease, type FileClaim } from './lease.ts'
+import { releaseLease, verifyFile, verifyLease, verifyListeners, type FileClaim, type Lease } from './lease.ts'
 
 /** @param options Trusted launch settings.
  * @returns The owned daemon, its verified address lookup and its shutdown operation.
@@ -31,8 +31,10 @@ export function launch(options: PaseoRuntimeOptions) {
     child.once('close', () => resolve())
   })
   let pidClaim: FileClaim | undefined
-  child.on('message', (message: { type: string; claim: FileClaim }) => {
-    if (message.type === 'oa:runtime.pid') pidClaim = message.claim
+  child.on('message', (message: { type: string; claim: FileClaim; listeners?: Lease['listeners'] }) => {
+    if (message.type !== 'oa:runtime.pid') return
+    pidClaim = message.claim
+    if (message.listeners) lease.listeners = message.listeners
   })
   child.send({ type: 'oa:runtime.start', lease, persisted: files.persisted, settings: files.settings }, (error) => {
     if (error && child.connected) child.disconnect()
@@ -57,6 +59,11 @@ export function launch(options: PaseoRuntimeOptions) {
         if (!alive() || ready.listen !== files.listen || !ready.serverId || (serverId && ready.serverId !== serverId)) {
           throw new PaseoRuntimeError('oa:runtime.identity')
         }
+        if (!lease.listeners) {
+          await delay(10, undefined, { signal })
+          continue
+        }
+        verifyListeners(lease, false)
         serverId = ready.serverId
         return { endpoint: files.ownerChannel(ready.ownerEndpoint), serverId }
       }
