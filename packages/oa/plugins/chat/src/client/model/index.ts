@@ -337,6 +337,10 @@ export function createChatModel(options: { target?: ChatTarget; pendingMessageId
       if (!disposed) listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
+    reportConnectionFailure(error) {
+      if (disposed || connection) return
+      publish({ connection: 'oa:offline', error: publicError(new BackendError(error.code)) })
+    },
     connect(client, ended) {
       return load({ client, ended, receipts: [] })
     },

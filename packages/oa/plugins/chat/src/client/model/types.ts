@@ -39,6 +39,8 @@ export type ChatState = Readonly<{
 export interface ChatModel {
   getSnapshot(): ChatState
   subscribe(listener: () => void): () => void
+  /** Before binding a backend, report the current attempt's public code without its transport details. */
+  reportConnectionFailure(error: PublicError): void
   /** Bootstrap a shared connection and, for a saved target, verify and start observing it. */
   connect(backend: Backend, ended?: AbortSignal): Promise<void>
   setProvider(provider: Provider): void
