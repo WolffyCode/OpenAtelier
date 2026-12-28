@@ -202,7 +202,7 @@ export class UsedFolders {
         continue
       }
       if (reading.answeredAt !== undefined && now - reading.answeredAt < cacheMs) continue
-      const pending = this.readOne(reading.source, since.toISOString())
+      const pending = this.readOne(reading, since.toISOString())
       this.readings.set(id, { source: reading.source, suggestions: reading.suggestions, errors: [], pending })
       waiting.push(pending)
     }
@@ -210,14 +210,23 @@ export class UsedFolders {
     await Promise.all(waiting)
   }
 
-  private async readOne(source: Source, since: string): Promise<void> {
+  private async readOne(previous: Reading, since: string): Promise<void> {
+    const { source } = previous
     let answer: Reading
     try {
       const result = await this.options.project.suggest({ providers: [source.provider], since, limit })
       const errors = result.providerErrors.map(error => proseWithoutKeys(error.message))
-      answer = { source, suggestions: result.suggestions, errors, ...(!errors.length && { answeredAt: Date.now() }) }
+      if (errors.length) {
+        // A partial answer updates known folders without counting the same provider's earlier rows twice.
+        const rows = new Map(previous.suggestions.map(item => [item.rootPath, item]))
+        for (const item of result.suggestions) rows.set(item.rootPath, item)
+        answer = { source, suggestions: [...rows.values()], errors }
+      } else {
+        answer = { source, suggestions: result.suggestions, errors, answeredAt: Date.now() }
+      }
     } catch (error) {
-      answer = { source, suggestions: [], errors: [reason(error)] }
+      // A refresh that fails, or loses the connection, does not take away the folders already shown.
+      answer = { source, suggestions: previous.suggestions, errors: [reason(error)] }
     }
     if (this.readings.get(source.provider)?.source !== source) return
     this.readings.set(source.provider, answer)
@@ -240,11 +249,10 @@ export class UsedFolders {
       return { ...item, checked, pathLabel, ...(failure !== undefined && { failure }) }
     })
     const selected = rows.filter(row => row.checked).length
-    const allFailed = readings.length > 0 && readings.every(item => item.errors.length > 0)
     this.current.set({
       rows, errors, reading, selected, online: this.online, adding: this.adding,
       canAdd: this.online && !this.adding && selected > 0,
-      ...(!rows.length && !reading.length && this.online && { empty: allFailed ? 'failed' : 'none' }),
+      ...(!rows.length && !reading.length && this.online && { empty: errors.length ? 'failed' : 'none' }),
     })
   }
 }

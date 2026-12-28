@@ -1,4 +1,5 @@
 const zh = {
+  missingApp: '找不到 OpenAtelier，在设置里重新装一次 oa',
   intro: 'OpenAtelier 命令行工具',
   offline: 'OpenAtelier 没开',
   timeout: '等待后台服务回答超时，请先检查执行结果，不要直接重发。',
@@ -12,6 +13,7 @@ const zh = {
 }
 
 const en: typeof zh = {
+  missingApp: 'OpenAtelier not found. Reinstall oa in Settings.',
   intro: 'OpenAtelier command line',
   offline: 'OpenAtelier is not running',
   timeout: 'The backend did not answer in time. Check the result before resending.',

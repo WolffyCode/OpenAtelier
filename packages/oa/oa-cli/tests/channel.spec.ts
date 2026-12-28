@@ -58,7 +58,7 @@ test('never runs the CLI without a valid private directory, even with a channel 
     const result = run(manifest)
     assert.equal(result.status, 1)
     assert.equal(result.stdout, '')
-    assert.deepEqual(JSON.parse(result.stderr), { error: { code: 'OA_OFFLINE', message: 'OpenAtelier 没开' } })
+    assert.deepEqual(JSON.parse(result.stderr), { error: { code: 'OA_OFFLINE', message: '找不到 OpenAtelier，在设置里重新装一次 oa' } })
   }
   for (const root of ['', 'relative']) assert.equal(run('{"oaChannel":"release"}', root).status, 1)
 }, 15000)

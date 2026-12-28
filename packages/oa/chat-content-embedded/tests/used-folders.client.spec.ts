@@ -213,3 +213,46 @@ it('retains an explicit add refusal, masks its credential and still adds the rem
   expect(state()?.rows).toMatchObject([{ displayName: 'missing', failure: 'refused ••••', checked: true }])
   expect([...menu]).toEqual([home + '/available'])
 })
+
+it('does not claim that nothing was found while one provider could not be read', async () => {
+  const { fake, folders, menu, state } = setup()
+  fake.answer('project.suggest', (request) => {
+    if (request?.providers?.[0] === 'codex') throw new Error('unavailable')
+    return answer()
+  })
+  await folders.open(both, {}, menu)
+  expect(state()).toMatchObject({ rows: [], empty: 'failed', errors: [{ cli: 'Codex', message: 'unavailable' }] })
+})
+
+it('keeps the folders and choices on screen when a refresh fails before the connection is reported lost', async () => {
+  const { fake, folders, menu, state } = setup()
+  fake.answer('project.suggest', () => answer(folder('kept'), folder('unchecked', 3, 2)))
+  await folders.open([claude], {}, menu)
+  folders.check(home + '/unchecked', false)
+  vi.mocked(Date.now).mockReturnValue(now + 5 * 60_000)
+  fake.answer('project.suggest', () => { throw new Error('Connection lost') })
+  await folders.open([claude], {}, menu)
+  await folders.setOnline(false)
+  expect(state()?.rows.map(row => [row.displayName, row.checked])).toEqual([['kept', true], ['unchecked', false]])
+})
+
+it('preserves prior suggestions across a provider error response and retries without double counting', async () => {
+  const { fake, folders, state, menu, reads } = setup()
+  fake.answer('project.suggest', () => answer(folder('kept'), folder('updated')))
+  await folders.open([claude], {}, menu)
+  folders.check(home + '/kept', false)
+  vi.mocked(Date.now).mockReturnValue(now + 5 * 60_000)
+  fake.answer('project.suggest', () => ({
+    ...answer(folder('updated', 5)), providerErrors: [{ provider: 'claude', message: 'partial' }],
+  }))
+  await folders.open([claude], {}, menu)
+  expect(state()).toMatchObject({
+    errors: [{ cli: 'Claude', message: 'partial' }],
+    rows: [{ displayName: 'kept', checked: false }, { displayName: 'updated', sessionCount: 5 }],
+  })
+  fake.answer('project.suggest', () => answer(folder('updated', 6)))
+  await folders.open([claude], {}, menu)
+  expect(reads()).toHaveLength(3)
+  expect(state()).toMatchObject({ errors: [], rows: [{ displayName: 'updated', sessionCount: 6 }] })
+  expect(state()?.rows).toHaveLength(1)
+})

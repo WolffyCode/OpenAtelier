@@ -30,7 +30,7 @@ async function main() {
   delete process.env.ELECTRON_RUN_AS_NODE
   const args = process.argv.slice(2)
   if (!root || !isAbsolute(root)) {
-    const error = { code: 'OA_OFFLINE', message: messages.offline }
+    const error = { code: 'OA_OFFLINE', message: root === undefined ? messages.missingApp : messages.offline }
     process.stderr.write((args.includes('--json') ? JSON.stringify({ error }) : error.message) + '\n')
     return 1
   }
