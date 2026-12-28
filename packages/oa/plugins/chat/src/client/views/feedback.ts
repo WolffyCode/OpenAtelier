@@ -7,6 +7,18 @@ export function visibleCommand(command: string) {
     '⟨U+' + character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0') + '⟩')
 }
 
+type DecisionState = Pick<ChatState, 'permissionResult' | 'permissions'>
+
+/** The model owns the result's lifetime, including a decision delivered after turn completion. */
+export function decisionText({ permissionResult, permissions }: DecisionState): string {
+  if (permissions.length) return ''
+  switch (permissionResult?.resolution.behavior) {
+    case 'allow': return '已允许一次'
+    case 'deny': return '已拒绝'
+    default: return ''
+  }
+}
+
 export function feedback(model: ChatModel, reconnect: () => void) {
   const root = element('div', 'feedback')
   const approval = element('section', 'approval')
@@ -14,7 +26,6 @@ export function feedback(model: ChatModel, reconnect: () => void) {
   message.setAttribute('role', 'status')
   root.append(approval, message)
   let last: ChatState | undefined
-  let resultTurn: ChatState['turn'] | undefined
   let text = ''
   function update(state: ChatState) {
     const prompt = state.permissions[0]
@@ -43,7 +54,6 @@ export function feedback(model: ChatModel, reconnect: () => void) {
         approval.append(heading, content, element('div', 'answers', answer('deny'), answer('allow')))
       }
     }
-    if (state.permissionResult !== last?.permissionResult) resultTurn = state.turn
     last = state
     let notice = ''
     let retry: (() => void) | undefined
@@ -67,9 +77,8 @@ export function feedback(model: ChatModel, reconnect: () => void) {
       notice = '提供方暂不可用'
       retry = () => { void model.refresh() }
     } else if (state.unsupported) notice = '暂不支持的事件 · ' + state.unsupported
-    else if (state.permissionResult && !prompt && state.running && state.turn === resultTurn) {
-      notice = state.permissionResult.resolution.behavior === 'allow' ? '已允许一次' : '已拒绝'
-    }
+    const decision = decisionText(state)
+    if (decision) notice = notice ? decision + '\n' + notice : decision
     const key = [notice, state.connection, Boolean(retry)].join('/')
     if (text === key) return
     text = key
