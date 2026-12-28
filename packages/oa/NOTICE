@@ -34,6 +34,9 @@ Paseo v0.22.4 (c0accf57), packages/desktop/src/integrations/cli-install/shell-rc
 and checks on the destination file.
 The macOS user launcher in apps/desktop/oa-bin/oa adapts symlink resolution from Paseo v0.22.4 (c0accf57),
 packages/desktop/bin/paseo. It runs the OpenAtelier application executable in Node mode.
+Folder merging, initial selection and sequential project addition in
+chat-content-embedded/src/client/composer/used-folders.ts adapt Paseo v0.22.4 (c0accf57),
+packages/app/src/project-suggestions/internal/suggestions.ts, for per-host caching and shared history directories.
 
 IntelliJ Platform (Apache-2.0)
 ------------------------------
