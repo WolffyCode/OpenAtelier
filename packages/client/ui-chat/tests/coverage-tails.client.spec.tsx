@@ -25,15 +25,28 @@ describe('tails', () => {
     const view = render(body(false, true))
     const paragraph = view.getByText('source words')
     const markdown = paragraph.parentElement
+    expect(view.container.querySelector('[data-chat-prose]')).toBe(markdown)
     expect(view.container.querySelector('[data-text-interaction-source]')).toBeNull()
 
     view.rerender(body(true, false))
     expect(view.container.querySelector('[data-text-interaction-source]')).toBe(markdown)
+    expect(view.container.querySelector('[data-chat-prose]')).toBe(markdown)
     expect(view.getByText('source words')).toBe(paragraph)
 
     view.rerender(body(false, false))
     expect(view.container.querySelector('[data-text-interaction-source]')).toBeNull()
     expect(view.getByText('source words').parentElement).toBe(markdown)
+  })
+
+  it.each([true, false])('marks just the answer in a mixed reasoning and prose message (streaming: %s)', (streaming) => {
+    const view = render(
+      <AssistantMarkdown renderSlot={() => null} useDisclosure={useDisclosure} useGroupAction={useSearchableHidden}
+        usePresentation={useDetailedPresentation} t={t} loadImage={unusedImageLoader} streaming={streaming}
+        textInteractionSource={!streaming} blocks={[{ kind: 'reasoning', text: 'thinking hard' }, { kind: 'text', text: 'answer' }]} />,
+    )
+    expect(view.getByText('thinking hard').closest('[data-chat-prose]')).toBeNull()
+    expect(view.getByText('answer').closest('[data-chat-prose]')).not.toBeNull()
+    expect(view.container.querySelectorAll('[data-chat-prose]')).toHaveLength(1)
   })
 
   it('AssistantMarkdown renders reasoning as a Think row and unknown blocks as JSON fallback', () => {

@@ -10,6 +10,10 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1228-chat-prose-D1 | `packages/client/ui-chat/src/client/chat/AssistantMarkdown.tsx` | 只给回复的正文块加 `data-chat-prose`，流式和结束后都能查找 |
+| 1228-chat-prose-D1 | `packages/client/ui-primitives/src/client/markdown/MarkdownText.tsx` | 把调用方给的正文标记放在已有的 Markdown 根元素上，不增加容器 |
+| 1228-chat-prose-D1 | `packages/client/ui-chat/tests/coverage-tails.client.spec.tsx` | 验证流式和完成后的正文标记留在同一节点，思考不带标记 |
+| 1228-chat-prose-D1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 验证命令输出、工具行和隐藏的回答不在正文里 |
 | 1228-references-D1 | `packages/api/session-controller/src/client/sessions/sources.ts` | 允许会话来源提供文件候选与发送写法 |
 | 1228-references-D1 | `packages/api/session-controller/src/client/sessions/service.ts` | 和文件上传共用会话及草稿的来源查找 |
 | 1228-references-D1 | `packages/api/session-controller/package.json` | 引用文件候选的类型 |
