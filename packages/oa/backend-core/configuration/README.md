@@ -12,6 +12,14 @@ The reader passes only approved definitions to the runtime in memory. It retains
 
 For built-in providers, omit `providerSource`, use the family as the ID and supply a model ID or null for the provider default. There is no automatic provider discovery or substitution. Removing a provider from the list disables it on the next launch.
 
+## Codex shell snapshots
+
+A derived Codex selection requires a dedicated application data root and a single native `codex` executable on the trusted PATH. The macOS signature check requires the OpenAI Developer ID and the Codex identifier. Use the directory containing the signed executable directly. A launcher, link, second candidate or unverifiable signature prevents startup. The built-in selections and Claude-only deployments skip this check.
+
+On first use, the application creates `home/.codex` inside the configured root. It writes `config.toml` with `shell_snapshot = false` in the features table and records the directory identity in `oa-owner`. Directories must be owner-only with mode 0700 and both files must be single-link regular files with mode 0600. The application refuses to adopt an existing profile or overwrite changes. If a profile conflicts, preserve it and provision a separate private root.
+
+Before starting the runtime and reconnecting offline, the application runs `codex features list` in the configured workspace with only the private HOME and trusted PATH. Both `shell_snapshot` and `shell_snapshot_v2` must report false. The table format was verified with Codex 0.177.4. Keep the executable paths, private home and workspace settings under trusted control for the entire session. This check addresses shell snapshots. Native diagnostics can still record service addresses.
+
 ## Known limitations
 
 The browser receives the verified instance ID, workspace ID and directory, connection status, provider IDs, families, configured models and live availability. The application owner must protect the source and private directories and provision trusted executables. The checks require POSIX ownership and directory permissions. Removing the provider home after shutdown removes the local files kept there. Paseo conversation data lives separately under the data root.

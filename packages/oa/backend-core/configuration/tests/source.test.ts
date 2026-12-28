@@ -100,3 +100,24 @@ test('the source must be an explicit trusted file outside the runtime and worksp
   chmodSync(input.providerSource, 0o666)
   assert.throws(() => readConfiguration(input), { code: 'oa:error.forbidden' })
 })
+
+test('a derived Codex launch never provisions a home in a personal profile or through a linked root', (t) => {
+  const { input, write } = fixture(t)
+  write({ [right.id]: beta })
+  const profile = join(input.dataRoot, '.codex')
+  const link = join(input.dataRoot, 'linked')
+  mkdirSync(profile, { mode: 0o700 })
+  symlinkSync(profile, link)
+  for (const dataRoot of [profile, link + '/']) {
+    assert.throws(() => readConfiguration({ ...input, dataRoot, providers: [right] }), { code: 'oa:error.forbidden' })
+  }
+  assert.deepEqual(readdirSync(profile), [])
+})
+
+test('an occupied runtime cannot be used to provision a Codex profile', (t) => {
+  const { input, write } = fixture(t)
+  write({ [right.id]: beta })
+  writeFileSync(join(input.dataRoot, 'paseo.lock'), 'occupied')
+  assert.throws(() => readConfiguration({ ...input, providers: [right] }), { code: 'oa:error.conflict' })
+  assert.deepEqual(readdirSync(input.dataRoot), ['paseo.lock'])
+})

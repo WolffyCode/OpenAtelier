@@ -336,3 +336,20 @@ test('derived create, recovery and approval bind exact IDs, models and native fa
     await bridge.close()
   }
 })
+
+test('a derived Codex selection without a verifiable binary fails before runtime startup', async (t) => {
+  const options = fixture(t)
+  const providerSource = join(options.dataRoot, '..', 'source.json')
+  const selected = { id: 'example-right', family: 'codex', model: 'fixture-x' } as const
+  writeFileSync(providerSource, JSON.stringify({ agents: { providers: {
+    [selected.id]: {
+      enabled: true, extends: selected.family, label: 'Example',
+      models: [{ id: selected.model, label: 'Example', isDefault: true }],
+      env: { OPENAI_API_KEY: 'fixture-sentinel', OPENAI_BASE_URL: 'https://example.invalid' },
+    },
+  } } }), { mode: 0o600 })
+  const settings = { ...options, executablePath: options.workspacePath, providerSource, providers: [selected] }
+  await assert.rejects(startPaseoBridge(settings), { code: 'oa:error.unsupported' })
+  assert.equal(existsSync(join(options.dataRoot, 'paseo')), false)
+  assert.equal(existsSync(join(options.dataRoot, 'home', '.codex')), false)
+})

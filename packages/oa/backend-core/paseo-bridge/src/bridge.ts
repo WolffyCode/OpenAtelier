@@ -2,7 +2,7 @@
 import {
   BackendError, methods, supportsPermission, type Backend, type TimelineWatch,
 } from '@openatelier/contracts-backend'
-import type { Configuration } from '@openatelier/backend-core-configuration'
+import { verifyCodex, type Configuration } from '@openatelier/backend-core-configuration'
 import type { PaseoRuntime, PaseoConnection } from '@openatelier/paseo-service-runtime'
 import { authorize, bootstrap, connectionError, invoke, mode } from './access.ts'
 import { watch } from './timeline.ts'
@@ -49,6 +49,7 @@ export async function bind(config: Configuration, runtime: PaseoRuntime): Promis
   })
 
   async function current(signal?: AbortSignal) {
+    if (runtime.status === 'offline') verifyCodex(config)
     const connection = await connect(signal)
     if (connection.serverId !== serverId || connection.workspaceId !== workspaceId) {
       throw new BackendError('oa:error.forbidden')
