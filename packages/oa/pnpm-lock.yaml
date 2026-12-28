@@ -42,6 +42,22 @@ importers:
         specifier: workspace:*
         version: link:../../paseo-service/runtime
 
+  backend-service/gateway:
+    dependencies:
+      '@openatelier/contracts-backend':
+        specifier: workspace:*
+        version: link:../../contracts/backend
+      ws:
+        specifier: 8.23.2
+        version: 8.23.2
+    devDependencies:
+      '@openatelier/frontend-backend-client':
+        specifier: workspace:*
+        version: link:../../frontend/backend-client
+      '@types/ws':
+        specifier: 8.18.1
+        version: 8.18.1
+
   contracts/backend:
     dependencies:
       zod:
@@ -54,6 +70,12 @@ importers:
       '@getpaseo/protocol':
         specifier: 0.22.4
         version: 0.22.4
+
+  frontend/backend-client:
+    dependencies:
+      '@openatelier/contracts-backend':
+        specifier: workspace:*
+        version: link:../../contracts/backend
 
   paseo-service/runtime:
     dependencies:
@@ -637,6 +659,9 @@ packages:
 
   '@types/node@24.13.3':
     resolution: {integrity: sha512-Dh8vAsV36ig5wa9OX4pXvMc9D3Veibfw2wix0CUwYODLD8nkj9UsLjASr49nPg+2eKzxhBV+v7L8pXvT4e639Q==}
+
+  '@types/ws@8.18.1':
+    resolution: {integrity: sha512-ThVF6DCVhA8kUGy+aazFQ4kXQ7E1Ty7A3ypFOe0IcJV8O/M511G99AW24irKrW56Wt44yG9+ij8FaqoBGkuBXg==}
 
   '@vercel/oidc@3.0.3':
     resolution: {integrity: sha512-yNEQvPcVrK9sIe637+I0jD6leluPxzwJKx/Haw6F4H77CdDsszUn5V3o96LPziXkSNE2B83+Z3mjqGKBK/R6Gg==}
@@ -2451,6 +2476,10 @@ snapshots:
   '@types/node@24.13.3':
     dependencies:
       undici-types: 7.18.2
+
+  '@types/ws@8.18.1':
+    dependencies:
+      '@types/node': 24.13.3
 
   '@vercel/oidc@3.0.3': {}
 

@@ -85,3 +85,13 @@ const bridge = await loadPackage('backend-core/paseo-bridge', '@openatelier/back
 })
 await assert.rejects(bridge.startPaseoBridge({}), api.BackendError)
 console.log('Checked built OpenAtelier configuration and bridge')
+
+const browser = await loadPackage('frontend/backend-client', '@openatelier/frontend-backend-client', {
+  modules: [contract],
+})
+assert.equal(typeof browser.connectBackend, 'function')
+const gateway = await loadPackage('backend-service/gateway', '@openatelier/backend-service-gateway', {
+  modules: [contract, 'ws'], builtins: true,
+})
+assert.equal(typeof gateway.startGateway, 'function')
+console.log('Checked built OpenAtelier gateway and browser client')

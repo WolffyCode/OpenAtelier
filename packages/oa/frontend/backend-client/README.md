@@ -1,0 +1,13 @@
+# OpenAtelier browser backend client
+
+Call `await connectBackend()` once at page startup, before reading routing state or logging any URL. It removes the launch fragment synchronously, exchanges the credential on the current loopback origin and negotiates one WebSocket. On refresh it uses the existing browser session. The returned connection exposes only `backend`, `ended` and `close()`.
+
+## Calls and recovery
+
+Call `backend[methods.bootstrap]()` first. Wait for a ready summary and verify the instance before restoring an agent with `backend[methods.get]({ agentId })`. A successful creation also establishes access for this connection. Use the public method constants and preserve native receipts. Cancellation returns void and does not establish the final turn status.
+
+Each observation has one reader. Await `watch.release()` when leaving it. This settles local reads and sends a close request without waiting for a server round trip. A queue exceeding 256 items or 4 MiB ends with `oa:error.overflow`. Reopen with a verified cursor and fetch the missing window.
+
+The connection aborts `ended` on loss, explicit close or a call exceeding 60 seconds. A write awaiting its receipt fails with `oa:error.unconfirmed`. The client never reconnects or replays writes by itself. On recovery, open a new connection, check the instance and agent, and reconcile outstanding IDs before any new submission.
+
+The package contains no views. Run the package tests after building the public protocol. The gateway tests exercise the built client over real loopback connections.

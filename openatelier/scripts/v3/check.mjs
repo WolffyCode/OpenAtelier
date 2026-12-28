@@ -23,6 +23,7 @@ const files = ['node:crypto', 'node:fs', 'node:path']
 const contract = '@openatelier/contracts-backend'
 const runtime = '@openatelier/paseo-service-runtime'
 const configuration = '@openatelier/backend-core-configuration'
+const backendClient = '@openatelier/frontend-backend-client'
 const test = 'node --test --test-concurrency=2 tests/*.test.ts'
 const packages = {
   'contracts/backend': {
@@ -57,6 +58,21 @@ const packages = {
     imports: [contract, runtime, configuration],
     tests: [...nodeTests, ...files, 'node:readline', contract, runtime, configuration],
     fixtures: ['tests/provider.mjs'],
+    test,
+  },
+  'backend-service/gateway': {
+    name: '@openatelier/backend-service-gateway',
+    dependencies: { [contract]: 'workspace:*', ws: '8.23.2' },
+    devDependencies: { [backendClient]: 'workspace:*', '@types/ws': '8.18.1' },
+    imports: ['node:crypto', 'node:http', 'ws', contract],
+    tests: [...nodeTests, 'node:events', 'node:http', 'ws', contract, backendClient],
+    test,
+  },
+  'frontend/backend-client': {
+    name: backendClient,
+    dependencies: { [contract]: 'workspace:*' },
+    imports: [contract],
+    tests: [...nodeTests, contract],
     test,
   },
 }

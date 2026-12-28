@@ -1,0 +1,136 @@
+/** HTTP authentication and WebSocket protocol rejection tests. */
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { request } from 'node:http'
+import { test } from 'node:test'
+import { WebSocket } from 'ws'
+import { methods, protocol } from '@openatelier/contracts-backend'
+import { startGateway } from '../src/index.ts'
+import { a, endpoint, fake, first, observation, setup, update } from './fixture.ts'
+
+function post(url: string, headers: Record<string, string>) {
+  return new Promise<number | undefined>((resolve, reject) => {
+    const req = request(url, { method: 'POST', headers }, (res) => {
+      res.resume()
+      resolve(res.statusCode)
+    })
+    req.on('error', reject)
+    req.end()
+  })
+}
+
+const hello = { type: 'oa:hello', protocol }
+const bootstrap = { type: 'oa:call', requestId: 'r1', method: methods.bootstrap, args: [] }
+const foreign = 'http://127.0.0.1:1'
+
+test('Host and Origin precede a single atomic exchange, with no credential in the request URL', async (t) => {
+  const { backend } = fake()
+  const gateway = await startGateway({ backend, serve: (_, res) => res.writeHead(200).end() })
+  t.after(() => gateway.close())
+  const url = new URL(gateway.issueLaunchUrl())
+  assert.equal(url.search, '')
+  assert.equal(url.pathname, '/')
+  assert.equal((await fetch(url)).status, 200)
+  const origin = gateway.origin
+  const authorization = 'Bearer ' + url.hash.slice('#oa:access='.length)
+  const path = endpoint(gateway)
+  assert.equal(await post(path, { authorization }), 403)
+  assert.equal(await post(path, { origin: foreign, authorization }), 403)
+  assert.equal(await post(path, { origin, authorization, host: 'localhost' }), 403)
+  assert.equal(await post(path, { origin }), 401)
+  assert.equal(await post(path + '?x', { origin, authorization }), 404)
+  const responses = await Promise.all([1, 2].map(() => fetch(path, { method: 'POST', headers: { origin, authorization } })))
+  assert.deepEqual(responses.map(res => res.status).sort(), [204, 401])
+  const result = responses.find(response => response.status === 204)!
+  const cookie = result.headers.get('set-cookie')!
+  assert.ok(cookie.includes('HttpOnly') && cookie.includes('SameSite=Strict') && cookie.includes('Path=' + new URL(path).pathname))
+  assert.equal(result.headers.get('cache-control'), 'no-store')
+  assert.equal(result.headers.get('access-control-allow-origin'), null)
+  assert.equal(await post(path, { origin, authorization }), 401)
+  await gateway.close()
+  assert.throws(() => gateway.issueLaunchUrl(), { code: 'oa:error.offline' })
+})
+
+test('WebSocket requires the exact origin, authority, path and a session from this listener', async (t) => {
+  const f = await setup(t)
+  const issued = f.gateway.issueLaunchUrl()
+  await f.connect(issued)
+  await assert.rejects(f.connect(issued), { code: 'oa:error.unauthorized' })
+  const origin = f.gateway.origin
+  const cookie = f.cookie()
+  const path = endpoint(f.gateway)
+  const other = await startGateway({ backend: fake().backend })
+  t.after(() => other.close())
+  for (const [url, headers] of [
+    [path, { cookie }], [path, { origin }], [path, { origin: foreign, cookie }], [path, { origin: 'null', cookie }],
+    [path, { origin, cookie, host: 'localhost' }], [path + '?legacy', { origin, cookie }],
+    [path, { origin, cookie: cookie + '; ' + cookie }], [endpoint(other), { origin: other.origin, cookie }],
+    [path, { origin, cookie, 'Sec-WebSocket-Protocol': 'legacy' }],
+  ] as const) {
+    const ws = new WebSocket(url, { headers })
+    await assert.rejects(once(ws, 'open'), /403/)
+  }
+})
+
+test('strict first frame, unique IDs, binary, unknown methods and extra fields close with 1002', async (t) => {
+  const f = await setup(t)
+  await f.connect()
+  for (const [negotiated, frame] of [
+    [false, bootstrap], [false, { ...hello, protocol: 'dsh:1' }], [false, { ...hello, extra: true }],
+    [false, Buffer.from(JSON.stringify(hello))], [true, hello], [true, { ...bootstrap, method: 'dsh:chat.send' }],
+    [true, { ...bootstrap, method: 'chat.send' }], [true, { ...bootstrap, method: 'constructor' }],
+    [true, { ...bootstrap, extra: true }], [true, { ...bootstrap, method: methods.watch }],
+    [true, bootstrap],
+  ] as const) {
+    const ws = new WebSocket(endpoint(f.gateway), { origin: f.gateway.origin, headers: { cookie: f.cookie() } })
+    await once(ws, 'open')
+    if (negotiated) {
+      ws.send(JSON.stringify(hello))
+      assert.deepEqual(JSON.parse(String((await once(ws, 'message'))[0])), hello)
+      ws.send(JSON.stringify(bootstrap))
+      await once(ws, 'message')
+    }
+    ws.send(Buffer.isBuffer(frame) ? frame : JSON.stringify(frame))
+    assert.equal((await once(ws, 'close'))[0], 1002)
+  }
+  assert.equal(f.calls.length, 0)
+})
+
+test('oversized observation fails with overflow, releases once and keeps request traffic usable', async (t) => {
+  const f = await setup(t)
+  const { backend } = await f.connect()
+  await backend[methods.bootstrap]()
+  await backend[methods.get]({ agentId: a })
+  const item = update(a)
+  assert.ok(item.kind === 'oa:update' && item.value.type === 'agent_stream' && item.value.payload.event.type === 'turn_failed')
+  item.value.payload.event.error = '汉'.repeat(1_400_000)
+  const source = observation([first(a), item])
+  f.backend[methods.watch] = () => source.watch
+  await assert.rejects(async () => {
+    for await (const value of backend[methods.watch]([a])) assert.equal(value.kind, 'oa:snapshot')
+  }, { code: 'oa:error.overflow' })
+  assert.equal(source.count(), 1)
+  assert.deepEqual(await backend[methods.bootstrap](), f.summary)
+})
+
+test('a close on a different connection cannot release an active observation with that ID', async (t) => {
+  const f = await setup(t)
+  const { backend } = await f.connect()
+  await backend[methods.bootstrap]()
+  await backend[methods.get]({ agentId: a })
+  const stream = backend[methods.watch]([a])
+  const iterator = stream[Symbol.asyncIterator]()
+  assert.equal((await iterator.next()).value.kind, 'oa:snapshot')
+  const ws = new WebSocket(endpoint(f.gateway), { origin: f.gateway.origin, headers: { cookie: f.cookie() } })
+  await once(ws, 'open')
+  ws.send(JSON.stringify(hello))
+  await once(ws, 'message')
+  ws.send(JSON.stringify({ type: 'oa:stream.close', subscriptionId: '3' }))
+  ws.send(JSON.stringify(bootstrap))
+  await once(ws, 'message')
+  assert.equal(f.watches[0]!.count(), 0)
+  ws.close()
+  await stream.release()
+  await f.watches[0]!.released
+  assert.equal(f.watches[0]!.count(), 1)
+})

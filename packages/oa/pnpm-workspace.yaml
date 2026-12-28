@@ -3,6 +3,8 @@ packages:
   - paseo-service/runtime
   - backend-core/configuration
   - backend-core/paseo-bridge
+  - backend-service/gateway
+  - frontend/backend-client
 
 # Use the published binaries. Installation must not fetch or compile replacements.
 allowBuilds:
