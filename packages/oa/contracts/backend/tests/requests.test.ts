@@ -71,7 +71,7 @@ test('creation and send reject execution overrides, send-as, missing identity an
     invalid({ ...cases[methods.send], args: [agentId, text, { messageId: 'm2', [key]: 'override' }] })
   }
   for (const patch of [
-    { provider: 'other' }, { workspaceId: '' }, { agentId: '*' }, { clientMessageId: null }, { idempotencyKey: '' },
+    { provider: 'other/path' }, { provider: 'copilot' }, { family: 'claude' }, { providerSource: '/test' }, { workspaceId: '' }, { agentId: '*' }, { clientMessageId: null }, { idempotencyKey: '' },
   ]) invalid({ ...cases[methods.create], args: [{ ...create, ...patch }] })
   for (const body of [' \n\t', '', 'x'.repeat(1_048_577), 7]) {
     invalid({ ...cases[methods.create], args: [{ ...create, initialPrompt: body }] })
@@ -118,7 +118,7 @@ test('history limits the window and requires a valid position for catch-up', () 
 
 test('bootstrap rejects private configuration at every level and preserves the exact working path', () => {
   const workspace = { id: 'w1', cwd: '/example/work ' }
-  const provider = { id: 'codex', model: 'fixture-model', available: true } as const
+  const provider = { id: 'codex', family: 'codex', model: 'fixture-model', available: true } as const
   const safe: Bootstrap = { instanceId: 'i1', status: 'oa:ready', workspace, providers: [provider] }
   assert.deepEqual(parseBootstrap(safe), safe)
   for (const patch of [

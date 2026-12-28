@@ -42,7 +42,13 @@ const packages = {
     types: [clientTypes],
     tests: [...files, 'node:readline', 'vitest', clientTypes, daemonControl],
     resolvers: [client, providerConfig, daemonControl],
-    fixtures: ['tests/provider.mjs'],
+    fixtures: ['tests/provider.mjs', 'tests/derived.mjs'],
+    fileImports: {
+      'src/providers.ts': ['@getpaseo/protocol/provider-manifest'],
+      'src/worker.ts': ['@getpaseo/server', 'node:os'],
+      'tests/derived.spec.ts': ['node:child_process'],
+      'tests/runtime.spec.ts': ['node:child_process'],
+    },
     test: 'vitest run --maxWorkers=2',
   },
   'backend-core/configuration': {
@@ -80,7 +86,7 @@ const packages = {
 function checkImports(dir, file, policy) {
   const source = ts.createSourceFile(file, read(join(dir, file)), ts.ScriptTarget.Latest, true)
   const test = file.startsWith('tests/')
-  const allowed = test ? policy.tests : policy.imports
+  const allowed = [...(test ? policy.tests : policy.imports), ...(policy.fileImports?.[file] ?? [])]
   assert(!source.referencedFiles.length && !source.typeReferenceDirectives.length, 'Unexpected reference in ' + file)
   function visit(node) {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
@@ -98,10 +104,15 @@ function checkImports(dir, file, policy) {
       assert(node.expression.kind !== ts.SyntaxKind.ImportKeyword && node.expression.text !== 'require',
         'Dynamic module loading in ' + file)
     }
-    if (ts.isMetaProperty(node) && node.parent.name?.text === 'resolve') {
-      const call = node.parent.parent
-      assert(ts.isCallExpression(call) && call.arguments.length === 1 && ts.isStringLiteral(call.arguments[0])
-        && policy.resolvers?.includes(call.arguments[0].text), 'Unexpected module resolution in ' + file)
+    if (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) {
+      const access = node.parent
+      assert(ts.isPropertyAccessExpression(access), 'Indirect import.meta access in ' + file)
+      if (access.name.text === 'resolve') {
+        const call = access.parent
+        const direct = ts.isCallExpression(call) && call.expression === access && call.arguments.length === 1
+        assert(direct && ts.isStringLiteral(call.arguments[0]) && policy.resolvers?.includes(call.arguments[0].text),
+          'Unexpected module resolution in ' + file)
+      }
     }
     if (ts.isImportEqualsDeclaration(node) || ts.isImportTypeNode(node)) {
       assert.fail('Use static ESM imports in ' + file)

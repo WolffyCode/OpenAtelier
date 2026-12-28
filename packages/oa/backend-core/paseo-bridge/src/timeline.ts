@@ -1,6 +1,6 @@
 /** A bounded, single-reader observation of one native agent timeline. */
 import {
-  BackendError, timelineFrame, type TimelineWatch, type TimelineItem, type WatchOptions,
+  BackendError, timelineFrame, type TimelineWatch, type TimelineItem, type WatchOptions, type ProviderSelection,
 } from '@openatelier/contracts-backend'
 import type { PaseoConnection } from '@openatelier/paseo-service-runtime'
 import type { Configuration } from '@openatelier/backend-core-configuration'
@@ -20,7 +20,7 @@ const maxBytes = 8 * 1024 * 1024
  * @returns A stream whose release also works before native subscription confirmation.
  */
 export function watch(config: Configuration, agentId: string, options: WatchOptions | undefined,
-  acquire: (signal: AbortSignal) => Promise<Source>, disposed: () => void): TimelineWatch {
+  acquire: (signal: AbortSignal) => Promise<{ connection: Source; provider: ProviderSelection }>, disposed: () => void): TimelineWatch {
   const controller = new AbortController()
   const { signal } = controller
   const queue: { item: TimelineItem; size: number }[] = []
@@ -38,7 +38,7 @@ export function watch(config: Configuration, agentId: string, options: WatchOpti
     void release().catch(() => { failure = new BackendError('oa:error.internal') })
   }
 
-  function push(item: TimelineItem, connection: Source) {
+  function push(item: TimelineItem, connection: Source, provider: ProviderSelection) {
     if (signal.aborted) return
     try {
       const id = observation?.subscriptionId
@@ -47,7 +47,11 @@ export function watch(config: Configuration, agentId: string, options: WatchOpti
       timelineFrame(id, agentId, item)
       if (item.kind === 'oa:snapshot') {
         const agent = item.value.agents?.[agentId]
-        if (agent) authorize(config, connection, agentId, agent)
+        if (agent && authorize(config, connection, agentId, agent).id !== provider.id) {
+          throw new BackendError('oa:error.forbidden')
+        }
+      } else if (item.value.type === 'agent_stream' && item.value.payload.event.provider !== provider.id) {
+        throw new BackendError('oa:error.forbidden')
       }
       const size = Buffer.byteLength(JSON.stringify(item))
       if (queue.length >= maxItems || bytes + size > maxBytes) throw new BackendError('oa:error.overflow')
@@ -60,16 +64,16 @@ export function watch(config: Configuration, agentId: string, options: WatchOpti
   }
 
   async function start() {
-    const connection = await acquire(signal)
+    const { connection, provider } = await acquire(signal)
     if (signal.aborted) return
     if (connection.ended.aborted) throw new BackendError('oa:error.offline')
     connection.ended.addEventListener('abort', () => fail(new BackendError('oa:error.offline')), { signal })
     observation = connection.client.observeTimeline([agentId], options)
     unsubscribe = observation.subscribe({
-      snapshot: value => push({ kind: 'oa:snapshot', value }, connection),
+      snapshot: value => push({ kind: 'oa:snapshot', value }, connection, provider),
       update(value) {
         if (value.type === 'agent_stream' || value.type === 'agent.timeline.replacement' ||
-            value.type === 'agent.timeline.rewind') push({ kind: 'oa:update', value }, connection)
+            value.type === 'agent.timeline.rewind') push({ kind: 'oa:update', value }, connection, provider)
       },
       error: error => fail(requestError(error, false)),
     })

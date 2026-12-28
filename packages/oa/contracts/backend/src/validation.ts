@@ -1,12 +1,13 @@
 /** JSON accepted from the browser and the public configuration summary. */
 import { z } from 'zod'
 import { BackendError } from './errors.ts'
+import { providerId, providerSelection, consistentProviders } from './providers.ts'
 import { methods, protocol } from './methods.ts'
 import type { Bootstrap, CallFrame, CallMethod, ClientFrame, Method, OpenFrame } from './types.ts'
 
 const id = z.string().min(1).max(256).regex(/^[^\s\p{Cc}]+$/u)
 const agent = z.uuid()
-const provider = z.enum(['claude', 'codex'])
+
 const text = z.string().max(1_048_576).refine(value => value.trim().length > 0)
 const cursor = z.strictObject({ epoch: id, seq: z.int().nonnegative() })
 
@@ -14,12 +15,12 @@ const bootstrap = z.strictObject({
   instanceId: id,
   status: z.enum(['oa:connecting', 'oa:ready', 'oa:offline']),
   workspace: z.strictObject({ id, cwd: z.string().refine(value => value.trim().length > 0) }).nullable(),
-  providers: z.array(z.strictObject({ id: provider, model: id.nullable(), available: z.boolean() })).max(2),
+  providers: z.array(providerSelection.extend({ available: z.boolean() })).max(2),
 }).refine(value => value.status !== 'oa:ready' || value.workspace !== null)
-  .refine(value => new Set(value.providers.map(entry => entry.id)).size === value.providers.length)
+  .refine(value => consistentProviders(value.providers))
 
 const create = z.strictObject({
-  agentId: agent, provider, workspaceId: id, initialPrompt: text, idempotencyKey: id, clientMessageId: id,
+  agentId: agent, provider: providerId, workspaceId: id, initialPrompt: text, idempotencyKey: id, clientMessageId: id,
 })
 const page = { limit: z.int().min(1).max(200), projection: z.literal('projected'), wholeTurns: z.literal(true) }
 const fetchOptions = z.discriminatedUnion('direction', [

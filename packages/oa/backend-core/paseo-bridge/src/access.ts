@@ -1,6 +1,6 @@
 /** One verified private instance and one canonical workspace per bridge. */
 import {
-  BackendError, type AgentSnapshotPayload, type AgentPermissionRequest, type Provider,
+  BackendError, matchesProvider, type AgentSnapshotPayload, type Provider,
 } from '@openatelier/contracts-backend'
 import { summarize, type Configuration } from '@openatelier/backend-core-configuration'
 import { PaseoRuntimeError, type PaseoConnection } from '@openatelier/paseo-service-runtime'
@@ -78,10 +78,15 @@ export async function bootstrap(config: Configuration, connection: PaseoConnecti
   const snapshot = await invoke(connection, () => client.getProvidersSnapshot({ cwd }))
   if (snapshot.cwd && snapshot.cwd !== cwd) throw new BackendError('oa:error.forbidden')
   const available = new Set<Provider>()
-  for (const { id, model } of config.providers) {
-    const entry = snapshot.entries.find(item => item.provider === id)
-    if (entry?.enabled && entry.status === 'ready' && !entry.error &&
-        (model === null || entry.models?.some(item => item.id === model && item.isSelectable !== false))) available.add(id)
+  for (const { id, family, model } of config.providers) {
+    const matches = snapshot.entries.filter(item => item.provider === id)
+    const entry = matches[0]
+    const source = id === family ? 'builtin' : 'custom'
+    if (matches.length !== 1 || !entry?.enabled || entry.status !== 'ready' || entry.error || entry.source !== source) continue
+    const models = entry.models?.filter(item => item.id === model)
+    if (model === null || (models?.length === 1 && models[0]?.provider === id && models[0].isSelectable !== false)) {
+      available.add(id)
+    }
   }
   return summarize(config, serverId, workspaceId, available)
 }
@@ -90,30 +95,16 @@ export async function bootstrap(config: Configuration, connection: PaseoConnecti
  * @param connection Verified private workspace.
  * @param agentId Requested UUID.
  * @param agent Native row to authorize before use or disclosure.
+ * @returns The exact selected provider for this agent.
  */
 export function authorize(config: Configuration, connection: Pick<PaseoConnection, 'workspaceId'>,
   agentId: string, agent: AgentSnapshotPayload) {
   const provider = config.providers.find(entry => entry.id === agent.provider)
   if (agent.id !== agentId || agent.workspaceId !== connection.workspaceId || agent.cwd !== config.workspacePath ||
-      !provider || (provider.model !== null && agent.model !== provider.model) ||
-      agent.internal || agent.background || (agent.currentModeId && agent.currentModeId !== mode[provider.id])) {
+      !provider || !matchesProvider(provider, agent) ||
+      agent.internal || agent.background || (agent.currentModeId && agent.currentModeId !== mode[provider.family])) {
     throw new BackendError('oa:error.forbidden')
   }
   if (agent.archivedAt) throw new BackendError('oa:error.not-found')
-}
-
-/** @param request A current pending permission, selected by ID from this agent.
- * @returns Whether a single decision can answer the entire request.
- */
-export function simpleCommand(request: AgentPermissionRequest) {
-  if (request.kind !== 'tool' || request.mcp || request.actions?.length) return false
-  const input = request.input
-  if (typeof input?.command !== 'string' || !input.command.trim()) return false
-  if (request.provider === 'codex' && request.name === 'CodexBash') {
-    return Object.keys(input).every(key => key === 'command' || key === 'cwd')
-      && (input.cwd === undefined || typeof input.cwd === 'string')
-  }
-  return request.provider === 'claude' && request.name === 'Bash' &&
-    Object.keys(input).every(key => key === 'command' || key === 'description') &&
-    (input.description === undefined || typeof input.description === 'string')
+  return provider
 }

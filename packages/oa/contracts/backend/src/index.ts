@@ -3,6 +3,7 @@ export { BackendError, publicError } from './errors.ts'
 export type { ErrorCode, PublicError } from './errors.ts'
 export { methods, protocol } from './methods.ts'
 export { isWrite, parseBootstrap, parseClientFrame, targetAgent } from './validation.ts'
+export { matchesProvider, supportsPermission, parseProviderSelections } from './providers.ts'
 export { timelineFrame } from './timeline.ts'
 export type * from './types.ts'
 export type {

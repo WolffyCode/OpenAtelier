@@ -27,7 +27,7 @@ function fixture(t: TestContext): LocalConfiguration {
     rmSync(root, { recursive: true })
   })
   return {
-    dataRoot, workspacePath, executablePath: bin + ':/usr/bin:/bin', providers: [{ id: 'codex', model: 'fixture' }],
+    dataRoot, workspacePath, executablePath: bin + ':/usr/bin:/bin', providers: [{ id: 'codex', family: 'codex', model: 'fixture' }],
   }
 }
 
@@ -59,7 +59,7 @@ const tail = { direction: 'tail', limit: 40, projection: 'projected', wholeTurns
 
 test('the private service receives one first prompt across retries, reconnects and cancellation', { timeout: 60_000 }, async (t) => {
   const options = fixture(t)
-  const config = readConfiguration(options)
+  const { config } = readConfiguration(options)
   const runtime = createPaseoRuntime({
     ...config, providers: { codex: { enabled: true } },
   })
@@ -69,7 +69,7 @@ test('the private service receives one first prompt across retries, reconnects a
     const input = await setup(t, backend)
     const { agentId } = input
     const state = await backend[methods.bootstrap]()
-    assert.deepEqual(state.providers, [{ id: 'codex', model: 'fixture', available: true }])
+    assert.deepEqual(state.providers, [{ id: 'codex', family: 'codex', model: 'fixture', available: true }])
     assert.equal(await backend[methods.get]({ agentId }), null)
     const client = (await runtime.connect()).client
     const create = t.mock.method(client, 'createAgent')
@@ -176,7 +176,7 @@ test('the local command approval reaches only its pending provider request', { t
 })
 
 test('every operation checks the current connection, workspace and native object before use', { timeout: 45_000 }, async (t) => {
-  const config = readConfiguration(fixture(t))
+  const { config } = readConfiguration(fixture(t))
   const runtime = createPaseoRuntime({ ...config, providers: { codex: { enabled: true } } })
   const bridge = await bind(config, runtime)
   try {
@@ -245,6 +245,93 @@ test('every operation checks the current connection, workspace and native object
     })
     await assert.rejects(backend[methods.send](agentId, 'lost', { messageId: randomUUID() }), { code: 'oa:error.unconfirmed' })
     assert.equal(send.mock.callCount(), 2)
+  } finally {
+    await bridge.close()
+  }
+})
+
+test('derived create, recovery and approval bind exact IDs, models and native families', { timeout: 45_000 }, async (t) => {
+  const options = fixture(t)
+  const { config, overrides } = readConfiguration(options)
+  const runtime = createPaseoRuntime({ ...config, providers: overrides })
+  const providers = [
+    { id: 'example-left', family: 'claude', model: 'fixture[1m]' },
+    { id: 'example-right', family: 'codex', model: 'fixture-x' },
+  ] as const
+  const bridge = await bind({ ...config, providers: [...providers] }, runtime)
+  try {
+    const backend = bridge.backend
+    const { client, workspaceId } = await runtime.connect()
+    const entries = providers.map(({ id, model }) => ({
+      provider: id, status: 'ready' as const, source: 'custom' as const, enabled: true,
+      models: [{ id: model, provider: id, label: 'Model', isDefault: true }],
+    }))
+    const catalog = { entries, generatedAt: '2026-01-01', requestId: 'catalog' }
+    const query = t.mock.method(client, 'getProvidersSnapshot', async () => catalog)
+    const create = t.mock.method(client, 'createAgent')
+    const lookup = t.mock.method(client, 'fetchAgent')
+    const send = t.mock.method(client, 'sendAgentMessage', async () => ({}))
+    const fetch = t.mock.method(client, 'fetchAgentTimeline')
+    const respond = t.mock.method(client, 'respondToPermissionAndWait')
+    respond.mock.mockImplementation(async (agentId, requestId, resolution) => ({ agentId, requestId, resolution }))
+    const forbidden = { code: 'oa:error.forbidden' }
+    for (const selected of providers) {
+      const { id, family, model } = selected
+      const agentId = randomUUID()
+      const input = {
+        agentId, workspaceId, provider: id, initialPrompt: 'fixture',
+        idempotencyKey: randomUUID(), clientMessageId: randomUUID(),
+      }
+      const modeId = family === 'claude' ? 'default' : 'auto'
+      const pending = {
+        id: 'pending', provider: family, kind: 'tool' as const, input: { command: 'echo fixture' },
+        name: family === 'claude' ? 'Bash' : 'CodexBash',
+      }
+      const agent = {
+        id: agentId, workspaceId, provider: id, model, cwd: config.workspacePath, status: 'idle' as const,
+        currentModeId: modeId, availableModes: [], pendingPermissions: [pending], persistence: null,
+        createdAt: '2026-01-01', updatedAt: '2026-01-01', lastUserMessageAt: null, title: null, labels: {},
+        capabilities: {
+          supportsStreaming: true, supportsSessionPersistence: true, supportsDynamicModes: false,
+          supportsMcpServers: false, supportsReasoningStream: false, supportsToolInvocations: false,
+        },
+      }
+      create.mock.mockImplementation(async () => agent)
+      await assert.rejects(backend[methods.create]({ ...input, provider: family }), forbidden)
+      assert.equal(await backend[methods.create](input), agent)
+      assert.deepEqual(create.mock.calls.at(-1)?.arguments, [{ ...input, cwd: config.workspacePath, modeId, model }])
+      for (const provider of [id, 'unselected', family === 'claude' ? 'codex' : 'claude']) {
+        lookup.mock.mockImplementation(async () => ({
+          agent: { ...agent, pendingPermissions: [{ ...pending, provider }] }, project: null,
+        }))
+        await assert.rejects(backend[methods.respond](agentId, pending.id, { behavior: 'allow' }), forbidden)
+      }
+      lookup.mock.mockImplementation(async () => ({ agent: { ...agent, provider: family }, project: null }))
+      await assert.rejects(backend[methods.get]({ agentId }), forbidden)
+      await assert.rejects(backend[methods.send](agentId, 'blocked', { messageId: randomUUID() }), forbidden)
+      lookup.mock.mockImplementation(async () => ({ agent, project: null }))
+      assert.equal((await backend[methods.get]({ agentId }))?.agent, agent)
+      fetch.mock.mockImplementation(async () => ({
+        agentId, agent, requestId: 'page', direction: 'tail', projection: 'projected', epoch: 'epoch',
+        reset: false, staleCursor: false, gap: false, window: { minSeq: 1, maxSeq: 1, nextSeq: 2 },
+        startCursor: null, endCursor: null, hasOlder: false, hasNewer: false, error: null,
+        entries: [{
+          provider: family, item: { type: 'user_message', text: 'different provider' }, timestamp: '2026-01-01',
+          seqStart: 1, seqEnd: 1, sourceSeqRanges: [], collapsed: [],
+        }],
+      }))
+      await assert.rejects(backend[methods.fetch](agentId, tail), forbidden)
+      await backend[methods.send](agentId, 'follow up', { messageId: randomUUID() })
+      await backend[methods.respond](agentId, pending.id, { behavior: 'deny' })
+      assert.deepEqual(respond.mock.calls.at(-1)?.arguments, [agentId, pending.id, { behavior: 'deny' }])
+    }
+    assert.equal(create.mock.callCount(), 2)
+    assert.equal(send.mock.callCount(), 2)
+    assert.equal(respond.mock.callCount(), 2)
+    query.mock.mockImplementation(async () => ({
+      ...catalog, entries: entries.map(item => ({ ...item, source: 'builtin' as const })),
+    }))
+    assert.deepEqual((await backend[methods.bootstrap]()).providers.map(item => item.available), [false, false])
   } finally {
     await bridge.close()
   }

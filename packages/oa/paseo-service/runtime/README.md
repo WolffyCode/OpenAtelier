@@ -1,14 +1,22 @@
 # Private Paseo runtime
 
-The backend core owns one runtime per private application data root. Pass an absolute existing workspace directory, an owner-only data root, an explicit environment with HOME and PATH, and trusted local provider definitions to `createPaseoRuntime`. Each definition needs an explicit enabled flag. Supply provider credentials through the process environment only. Commands, arguments and model definitions are persisted. Provider env, options and params are rejected.
+The backend core owns one runtime per private application data root. Pass an absolute existing workspace directory, an owner-only data root, an isolated HOME and a trusted absolute PATH to `createPaseoRuntime`. The runtime starts the published Paseo daemon in its own Node process and connects through its private owner socket.
 
 Call `connect()` on application startup and before taking a new connection. Concurrent callers share startup. Aborting a wait leaves the other callers connected. A successful connection contains the official client, its server ID, the verified workspace ID and an abort signal. Release subscriptions when that signal fires. Reconnect to obtain a fresh client. The runtime never replays agent requests.
 
+## Provider configuration
+
+Select one or two trusted derived profiles, at most one per Claude or Codex adapter. Keep the original profile ID, label, enabled flag, model list with one default and any tool restrictions. Supply the Claude token and HTTPS base URL or the OpenAI API key and HTTPS base URL in the corresponding profile's env. Command overrides and additional environment fields are rejected. A deployment using built-in providers or a keyless test command cannot mix them with these profiles.
+
+The private configuration file contains the selected non-secret definitions. An inherited IPC channel carries adapter settings to the daemon in memory. Only the selected adapter receives its credential and route through Paseo's runtime settings. The base providers stay disabled. No provider credential is set in the shared daemon environment or launch arguments. Changes to provider selection require an application restart.
+
+Treat the configured commands and the local application account as trusted. Each command can read its own environment. Paseo can include command diagnostics in native errors and conversation history. A command that prints a credential can expose it to readers of those records.
+
 ## Data and shutdown
 
-Paseo stores its identity, workspace records, conversations and logs under `paseo/` in the data root. The runtime writes the private daemon configuration there at launch. The supervisor runs from a temporary copy of the published server files with the built-in plugin directory empty. Relay, usage reporting, web UI and external plugin loading are disabled. The client uses the private owner socket. Paseo also binds its internal agent and terminal notification routes to an ephemeral loopback port.
+Paseo keeps its identity, workspace records, conversations and caches under `paseo/` in the data root. The runtime stages the published server files with an empty built-in plugin directory. File logging, relay, usage reporting, web UI and external plugin loading are disabled. Paseo uses ephemeral loopback ports for internal services.
 
-Call and await `close()` once the application stops accepting calls and has released subscriptions. This aborts the active connection, stops the owned supervisor and removes its temporary files after exit. Persistent data remains until the owner removes that private installation.
+Call and await `close()` once the application stops accepting calls and has released subscriptions. This aborts the active connection, stops the owned daemon and removes its temporary files after exit. Persistent data remains until the owner removes that private installation.
 
 ## Known limitations
 

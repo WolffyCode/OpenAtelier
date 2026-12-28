@@ -11,16 +11,16 @@ function fixture(t: TestContext) {
   const dataRoot = join(root, 'data')
   const workspacePath = join(root, 'workspace')
   for (const path of [dataRoot, workspacePath]) mkdirSync(path, { mode: 0o700 })
-  return { dataRoot, workspacePath, executablePath: '/usr/bin', providers: [{ id: 'claude', model: null }] }
+  return { dataRoot, workspacePath, executablePath: '/usr/bin', providers: [{ id: 'claude', family: 'claude', model: null }] }
 }
 
 test('the public summary contains no launch environment or data directory', (t) => {
   const options = fixture(t)
-  const config = readConfiguration(options)
+  const { config } = readConfiguration(options)
   assert.deepEqual(config.environment, { HOME: join(options.dataRoot, 'home'), PATH: realpathSync('/usr/bin') })
   assert.deepEqual(summarize(config, 'server', 'workspace', new Set()), {
     status: 'oa:ready', instanceId: 'server', workspace: { id: 'workspace', cwd: options.workspacePath },
-    providers: [{ id: 'claude', model: null, available: false }],
+    providers: [{ id: 'claude', family: 'claude', model: null, available: false }],
   })
 })
 
@@ -28,7 +28,7 @@ test('rejects options outside the local launch policy', (t) => {
   const valid = fixture(t)
   for (const override of [
     { providers: [] }, { providers: [...valid.providers, ...valid.providers] },
-    { providers: [{ id: 'custom', model: null }] }, { providers: [{ id: 'codex', model: 'bad\nname' }] },
+    { providers: [{ id: 'custom', model: null }] }, { providers: [{ id: 'codex', family: 'codex', model: 'bad\nname' }] },
     { providers: [{ ...valid.providers[0], command: 'untrusted' }] },
     { providers: [{ ...valid.providers[0], modeId: 'full-access' }] },
     { environment: { HOME: valid.workspacePath } }, { workspacePath: '.' },

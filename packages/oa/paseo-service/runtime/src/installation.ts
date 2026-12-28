@@ -1,12 +1,12 @@
-/** Private launch files for one invocation of the official supervisor. */
+/** Private launch files for one invocation of the official daemon. */
 import { createHash, randomUUID } from 'node:crypto'
 import {
-  cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
+  copyFileSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
   renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync,
 } from 'node:fs'
-import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ProviderOverridesSchema } from '@getpaseo/protocol/provider-config'
+import { splitProviders } from './providers.ts'
 import { PaseoRuntimeError, type PaseoRuntimeOptions } from './api.ts'
 
 /** The runtime and handshake must use this exact published version. */
@@ -26,7 +26,8 @@ function stageServer(directory: string) {
   installed(import.meta.resolve('@getpaseo/client/node'), '@getpaseo/client', 2)
   installed(import.meta.resolve('@getpaseo/protocol/provider-config'), '@getpaseo/protocol', 1)
   const source = installed(import.meta.resolve('@getpaseo/server/daemon-control'), '@getpaseo/server', 3)
-  const server = join(directory, 'server')
+  const entry = join(directory, 'entry')
+  const server = join(entry, 'node_modules/@getpaseo/server')
   const plugins = join(source, 'dist/server/builtin-plugins')
   // The official loader scans built-ins even with user plugins disabled. Keep the empty directory.
   cpSync(source, server, {
@@ -34,9 +35,10 @@ function stageServer(directory: string) {
     filter: path => path !== join(source, 'node_modules') && dirname(path) !== plugins,
   })
   symlinkSync(resolve(source, '../..'), join(directory, 'node_modules'), 'dir')
-  const supervisor = join(server, 'dist/scripts/supervisor-entrypoint.js')
-  if (!lstatSync(supervisor).isFile()) throw new PaseoRuntimeError('oa:runtime.version')
-  return supervisor
+  const extension = import.meta.url.endsWith('.ts') ? 'ts' : 'js'
+  const worker = join(entry, 'worker.m' + extension)
+  copyFileSync(new URL('./worker.' + extension, import.meta.url), worker)
+  return worker
 }
 
 function secure(path: string, kind: 'file' | 'directory' | 'socket') {
@@ -58,11 +60,6 @@ function privateRoot(path: string) {
 }
 
 function config(providers: PaseoRuntimeOptions['providers'], listen: string) {
-  const overrides = ProviderOverridesSchema.parse(providers)
-  if (!Object.values(overrides).some(value => value.enabled === true) ||
-      Object.values(overrides).some(value => value.enabled === undefined || value.env || value.options || value.params)) {
-    throw new PaseoRuntimeError('oa:runtime.configuration')
-  }
   const off = { enabled: false }
   return {
     daemon: { listen, relay: off, usage: off, tools: off },
@@ -70,23 +67,16 @@ function config(providers: PaseoRuntimeOptions['providers'], listen: string) {
     pluginsEnabled: false,
     agents: { providers: {
       claude: off, codex: off, copilot: off, opencode: off, pi: off, omp: off,
-      mock: off, 'mock-slow': off, ...overrides,
+      mock: off, 'mock-slow': off, ...providers,
     } },
   }
 }
 
 function environment(source: NodeJS.ProcessEnv, directory: string) {
-  if (!source.HOME || !isAbsolute(source.HOME) || !source.PATH) throw new PaseoRuntimeError('oa:runtime.configuration')
-  const env: NodeJS.ProcessEnv = { XDG_RUNTIME_DIR: directory, TMPDIR: directory }
-  for (const name of [
-    'HOME', 'PATH', 'LANG', 'LC_ALL', 'SHELL', 'USER', 'LOGNAME',
-    'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy',
-    'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CONFIG_DIR',
-    'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'CODEX_HOME', 'CODEX_API_KEY',
-  ]) {
-    if (source[name] !== undefined) env[name] = source[name]
+  if (!source.HOME || !isAbsolute(source.HOME) || !source.PATH?.split(delimiter).every(isAbsolute)) {
+    throw new PaseoRuntimeError('oa:runtime.configuration')
   }
-  return env
+  return { HOME: source.HOME, PATH: source.PATH, XDG_RUNTIME_DIR: directory, TMPDIR: directory }
 }
 
 /** @param options Trusted deployment settings.
@@ -128,15 +118,16 @@ export function prepare(options: PaseoRuntimeOptions) {
     const digest = createHash('sha256').update(home).digest('hex').slice(0, 16)
     const endpoint = join(directory, 'paseo', `owner-${digest}.sock`)
     const env = environment(options.environment, directory)
-    const settings = config(options.providers, listen)
-    const supervisor = stageServer(directory)
+    const { settings, overrides } = splitProviders(options.providers)
+    const persisted = config(overrides, listen)
+    const worker = stageServer(directory)
     const target = join(home, 'config.json')
     if (lstatSync(target, { throwIfNoEntry: false })) secure(target, 'file')
     const temporary = join(home, nonce)
-    writeFileSync(temporary, JSON.stringify(settings), { mode: 0o600, flag: 'wx' })
+    writeFileSync(temporary, JSON.stringify(persisted), { mode: 0o600, flag: 'wx' })
     renameSync(temporary, target)
     return {
-      home, listen, supervisor, env, releaseFiles,
+      home, listen, worker, env, settings, persisted, releaseFiles,
       ownerChannel(address: string | undefined) {
         if (address !== endpoint) throw new PaseoRuntimeError('oa:runtime.identity')
         secure(directory, 'directory')

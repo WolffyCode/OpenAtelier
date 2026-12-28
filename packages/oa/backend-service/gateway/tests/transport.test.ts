@@ -211,3 +211,27 @@ test('shutdown waits for an in-progress release and never stops the agent', asyn
   assert.equal(source.count(), 1)
   assert.equal(f.calls.length, 0)
 })
+
+test('the authenticated scope pins selected identities and never substitutes a base adapter', async (t) => {
+  const f = await setup(t)
+  const selected = { id: 'example-chat', family: 'claude', model: 'example[1m]', available: true } as const
+  f.summary.providers = [selected]
+  const { backend } = await f.connect()
+  assert.deepEqual(await backend[methods.bootstrap](), f.summary)
+  for (const provider of ['claude', 'other']) {
+    await assert.rejects(backend[methods.create]({ ...create, provider }), { code: 'oa:error.unavailable' })
+  }
+  assert.equal(f.calls.length, 0)
+  await assert.rejects(backend[methods.get]({ agentId: a }), denied)
+  const input = { ...create, provider: selected.id }
+  await assert.rejects(backend[methods.create](input), denied)
+  const agent = { ...snapshot(a), provider: selected.id, model: selected.model }
+  f.backend[methods.create] = async () => agent
+  assert.deepEqual(await backend[methods.create](input), agent)
+  f.summary.providers = [{ ...selected, available: false }]
+  assert.deepEqual(await backend[methods.bootstrap](), f.summary)
+  for (const patch of [{ id: 'replacement' }, { family: 'codex' as const }, { model: 'different' }]) {
+    f.summary.providers = [{ ...selected, ...patch }]
+    await assert.rejects(backend[methods.send](a, text, { messageId: 'never' }), denied)
+  }
+})

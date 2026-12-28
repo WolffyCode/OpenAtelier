@@ -1,5 +1,5 @@
 /** Keep the child handle until exit. A PID file alone never grants permission to signal a process. */
-import { spawn } from 'node:child_process'
+import { fork } from 'node:child_process'
 import { lstatSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -8,15 +8,15 @@ import { PaseoRuntimeError, type PaseoRuntimeOptions } from './api.ts'
 import { prepare } from './installation.ts'
 
 /** @param options Trusted launch settings.
- * @returns The owned supervisor, its verified address lookup and its shutdown operation.
+ * @returns The owned daemon, its verified address lookup and its shutdown operation.
  */
 export function launch(options: PaseoRuntimeOptions) {
   const files = prepare(options)
-  const { home, env, supervisor } = files
+  const { home, env, worker } = files
   let child
   try {
-    child = spawn(process.execPath, [supervisor], {
-      cwd: home, stdio: 'ignore', detached: true,
+    child = fork(worker, [], {
+      cwd: home, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], detached: true, execArgv: [],
       env: daemonLaunchEnvironment({ env, home, mode: 'managed' }),
     })
   } catch (error) {
@@ -28,6 +28,9 @@ export function launch(options: PaseoRuntimeOptions) {
       if (!child.pid) resolve()
     })
     child.once('close', () => resolve())
+  })
+  child.send({ type: 'oa:runtime.start', persisted: files.persisted, settings: files.settings }, (error) => {
+    if (error && child.connected) child.disconnect()
   })
   const alive = () => child.pid !== undefined && child.exitCode === null && child.signalCode === null
   let startedAt: string | undefined
@@ -60,7 +63,7 @@ export function launch(options: PaseoRuntimeOptions) {
       if (!stopped) throw new PaseoRuntimeError('oa:runtime.shutdown')
       const remaining = lstatSync(join(home, 'paseo.pid'), { throwIfNoEntry: false })
       files.releaseFiles()
-      if (remaining) throw new PaseoRuntimeError('oa:runtime.shutdown')
+      if (remaining || child.exitCode === 2) throw new PaseoRuntimeError('oa:runtime.shutdown')
     },
   }
 }

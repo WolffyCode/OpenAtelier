@@ -4,14 +4,20 @@ import type { SessionOutboundMessage } from '@getpaseo/protocol/messages'
 import type { PublicError } from './errors.ts'
 import type { methods, protocol } from './methods.ts'
 
-/** Providers selectable at creation. */
-export type Provider = 'claude' | 'codex'
+/** Exact native catalog identifier. Membership is checked against the current deployment. */
+export type Provider = Create['provider'] & string
+/** The two native adapters supported for local conversations. */
+export type ProviderFamily = 'claude' | 'codex'
+/** The external identity stays distinct from the adapter that asks for permission. */
+export type ProviderSelection = { id: Provider; family: ProviderFamily; model: string | null }
+/** Availability is observed at query time. */
+export type ProviderSummary = ProviderSelection & { available: boolean }
 /** The browser can select a provider but cannot supply its launch configuration. */
 export type Bootstrap = {
   instanceId: string
   status: 'oa:connecting' | 'oa:ready' | 'oa:offline'
   workspace: { id: string; cwd: string } | null
-  providers: { id: Provider; model: string | null; available: boolean }[]
+  providers: ProviderSummary[]
 }
 
 type Input<M extends keyof DaemonClient> = Parameters<Extract<DaemonClient[M], (...args: never[]) => unknown>>
@@ -19,7 +25,7 @@ type Create = Input<'createAgent'>[0]
 /** Creation and first delivery share one request. */
 export type CreateInput = Required<Pick<Create,
   'agentId' | 'workspaceId' | 'initialPrompt' | 'idempotencyKey' | 'clientMessageId'
->> & { provider: Provider & Create['provider'] }
+>> & { provider: Provider }
 type Fetch = NonNullable<Input<'fetchAgentTimeline'>[1]>
 /** Read a bounded tail or catch up from a known cursor. */
 export type FetchOptions = Required<Pick<Fetch, 'limit'>> & {
