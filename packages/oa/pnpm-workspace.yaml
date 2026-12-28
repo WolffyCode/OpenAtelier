@@ -6,6 +6,7 @@ packages:
   - backend-service/gateway
   - frontend/backend-client
   - plugins/chat
+  - ../../openatelier/apps/web
 
 # Use the published binaries. Installation must not fetch or compile replacements.
 allowBuilds:

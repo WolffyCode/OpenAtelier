@@ -109,3 +109,7 @@ try {
   await model.dispose()
 }
 console.log('Checked built OpenAtelier chat model')
+
+const views = await loadPackage('plugins/chat', '@openatelier/plugin-chat/views', { modules: [contract] })
+assert.equal(typeof views.mountChatPage, 'function')
+console.log('Checked built OpenAtelier chat views')

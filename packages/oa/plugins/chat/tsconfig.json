@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2024",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "module": "NodeNext",
     "strict": true,
     "noUncheckedIndexedAccess": true,
@@ -13,5 +14,5 @@
     "skipLibCheck": true,
     "noEmitOnError": true
   },
-  "include": ["src/client/model/**/*.ts"]
+  "include": ["src/client/model/**/*.ts", "src/client/views/**/*.ts"]
 }

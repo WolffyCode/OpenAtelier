@@ -5,12 +5,13 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    "./model": { "types": "./lib/client/model/index.d.ts", "default": "./lib/client/model/index.js" }
+    "./model": { "types": "./lib/client/model/index.d.ts", "default": "./lib/client/model/index.js" },
+    "./views": { "types": "./lib/client/views/index.d.ts", "default": "./lib/client/views/index.js" }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
-    "test": "node --test --test-concurrency=2 tests/model/*.test.ts"
+    "test": "node --test --test-concurrency=2 tests/model/*.test.ts tests/views/*.test.ts"
   },
   "dependencies": { "@openatelier/contracts-backend": "workspace:*" }
 }

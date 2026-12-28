@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { browserEntries, checkWebOutput, fonts, webDir } from './web.mjs'
 
 const root = fileURLToPath(new URL('../../../packages/oa/', import.meta.url))
 const load = createRequire(join(root, 'package.json'))
@@ -25,6 +26,11 @@ const runtime = '@openatelier/paseo-service-runtime'
 const configuration = '@openatelier/backend-core-configuration'
 const backendClient = '@openatelier/frontend-backend-client'
 const test = 'node --test --test-concurrency=2 tests/*.test.ts'
+const chat = '@openatelier/plugin-chat'
+const model = chat + '/model'
+const views = chat + '/views'
+const bridge = '@openatelier/backend-core-paseo-bridge'
+const gateway = '@openatelier/backend-service-gateway'
 const packages = {
   'contracts/backend': {
     name: contract,
@@ -59,7 +65,7 @@ const packages = {
     test,
   },
   'backend-core/paseo-bridge': {
-    name: '@openatelier/backend-core-paseo-bridge',
+    name: bridge,
     dependencies: { [contract]: 'workspace:*', [configuration]: 'workspace:*', [runtime]: 'workspace:*' },
     imports: [contract, runtime, configuration],
     tests: [...nodeTests, ...files, 'node:readline', contract, runtime, configuration],
@@ -67,7 +73,7 @@ const packages = {
     test,
   },
   'backend-service/gateway': {
-    name: '@openatelier/backend-service-gateway',
+    name: gateway,
     dependencies: { [contract]: 'workspace:*', ws: '8.23.2' },
     devDependencies: { [backendClient]: 'workspace:*', '@types/ws': '8.18.1' },
     imports: ['node:crypto', 'node:http', 'ws', contract],
@@ -82,20 +88,56 @@ const packages = {
     test,
   },
   'plugins/chat': {
-    name: '@openatelier/plugin-chat',
+    name: chat,
     dependencies: { [contract]: 'workspace:*' },
     imports: [contract],
     tests: [...nodeTests, contract],
-    test: 'node --test --test-concurrency=2 tests/model/*.test.ts',
-    exports: { './model': { types: './lib/client/model/index.d.ts', default: './lib/client/model/index.js' } },
-    areas: ['src/client/model/', 'tests/model/'],
+    test: 'node --test --test-concurrency=2 tests/model/*.test.ts tests/views/*.test.ts',
+    exports: {
+      './model': { types: './lib/client/model/index.d.ts', default: './lib/client/model/index.js' },
+      './views': { types: './lib/client/views/index.d.ts', default: './lib/client/views/index.js' },
+    },
+    areas: ['src/client/model/', 'tests/model/', 'src/client/views/', 'tests/views/'],
+    assets: [
+      'README.md', 'NOTICE', 'LICENSE-Apache-2.0.txt', 'LICENSE-lucide-ISC.txt',
+      ...fonts.map(name => 'fonts/' + name),
+    ].map(name => 'src/client/views/' + name),
+  },
+  [webDir]: {
+    name: '@openatelier/web',
+    dependencies: Object.fromEntries([bridge, gateway, contract, backendClient, chat].map(name => [name, 'workspace:*'])),
+    devDependencies: { '@types/node': '24.13.3', esbuild: '0.25.12', typescript: '6.0.3' },
+    build: 'tsc -p tsconfig.json && node lib/build.js',
+    test,
+    imports: [],
+    tests: [...nodeTests, 'node:fs', contract, model],
+    testTypes: [backendClient, bridge],
+    fileImports: {
+      'src/start.ts': ['node:child_process', 'node:readline', contract, './server.ts'],
+      'src/server.ts': ['node:fs', 'node:path', bridge, gateway, contract, './static.ts'],
+      'src/static.ts': ['node:fs', './assets.ts'],
+      'src/assets.ts': [],
+      'src/build.ts': ['node:fs', 'node:url', 'esbuild', './assets.ts'],
+      ...Object.fromEntries(browserEntries.map(name => [
+        'src/' + name + '.ts',
+        [contract, backendClient, model, views, ...browserEntries.map(entry => './' + entry + '.ts')],
+      ])),
+    },
   },
 }
 
 function checkImports(dir, file, policy) {
-  const source = ts.createSourceFile(file, read(join(dir, file)), ts.ScriptTarget.Latest, true)
+  const path = join(root, dir, file)
+  assert.equal(realpathSync(path), path)
+  const source = ts.createSourceFile(file, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true)
   const test = file.startsWith('tests/')
-  const allowed = [...(test ? policy.tests : policy.imports), ...(policy.fileImports?.[file] ?? [])]
+  const webSource = dir === webDir && !test
+  const sourcePath = file.replace(/^lib\/(.*)\.js$/, 'src/$1.ts')
+  const specific = policy.fileImports?.[sourcePath]
+  if (webSource) assert(specific, 'Unknown web entry: ' + file)
+  const allowed = [...(test ? policy.tests : policy.imports), ...(specific ?? [])]
+  const types = test && policy.testTypes ? policy.testTypes : policy.types
+  const resolvers = webSource && sourcePath === 'src/build.ts' ? [views] : policy.resolvers
   assert(!source.referencedFiles.length && !source.typeReferenceDirectives.length, 'Unexpected reference in ' + file)
   function visit(node) {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
@@ -103,10 +145,18 @@ function checkImports(dir, file, policy) {
       if (specifier?.startsWith('.')) {
         const target = realpathSync(resolve(root, dir, dirname(file), specifier))
         const inside = area => target.startsWith(resolve(root, dir, area) + sep)
-        assert(inside('src') || (test && inside('tests')), 'Import outside package: ' + specifier)
+        if (webSource) {
+          const local = file.startsWith('lib/') ? specifier.replace(/\.js$/, '.ts') : specifier
+          assert(allowed.includes(local), 'Unexpected web import: ' + specifier)
+        } else {
+          assert(inside('src') || (test && inside('tests')), 'Import outside package: ' + specifier)
+          if (file.startsWith('src/client/model/')) assert(inside('src/client/model'), 'Model cannot import views')
+        }
       } else if (specifier) {
-        const types = node.isTypeOnly || node.importClause?.isTypeOnly
-        assert(allowed.includes(specifier) || (types && policy.types?.includes(specifier)), 'Unexpected import: ' + specifier)
+        const typeOnly = node.isTypeOnly || node.importClause?.isTypeOnly
+        const httpType = webSource && sourcePath === 'src/static.ts' && specifier === 'node:http'
+        assert(allowed.includes(specifier) || (typeOnly && (httpType || types?.includes(specifier))),
+          'Unexpected import: ' + specifier)
       }
     }
     if (ts.isCallExpression(node)) {
@@ -119,7 +169,7 @@ function checkImports(dir, file, policy) {
       if (access.name.text === 'resolve') {
         const call = access.parent
         const direct = ts.isCallExpression(call) && call.expression === access && call.arguments.length === 1
-        assert(direct && ts.isStringLiteral(call.arguments[0]) && policy.resolvers?.includes(call.arguments[0].text),
+        assert(direct && ts.isStringLiteral(call.arguments[0]) && resolvers?.includes(call.arguments[0].text),
           'Unexpected module resolution in ' + file)
       }
     }
@@ -132,6 +182,7 @@ function checkImports(dir, file, policy) {
 }
 
 function checkSources(dir, policy) {
+  const assets = new Set(policy.assets)
   for (const area of ['src', 'tests']) {
     const base = join(root, dir, area)
     assert.equal(realpathSync(base), base)
@@ -140,10 +191,12 @@ function checkSources(dir, policy) {
       if (entry.isDirectory()) continue
       const file = relative(join(root, dir), join(entry.parentPath, entry.name))
       if (policy.areas) assert(policy.areas.some(prefix => file.startsWith(prefix)), 'Unexpected package path: ' + file)
+      if (assets.delete(file)) continue
       assert(file.endsWith('.ts') || policy.fixtures?.includes(file), 'Unexpected source: ' + file)
       checkImports(dir, file, policy)
     }
   }
+  assert.equal(assets.size, 0, 'Missing chat resources: ' + [...assets].join(', '))
 }
 
 function checkPackage(dir, policy) {
@@ -162,7 +215,7 @@ function checkPackage(dir, policy) {
       if (ref.specifier === 'workspace:*') {
         const target = Object.keys(packages).find(key => packages[key].name === name)
         assert(target, 'Unknown local package: ' + name)
-        assert.equal(ref.version, 'link:' + relative(dir, target), 'Unexpected local resolution: ' + name)
+        assert.equal(ref.version, 'link:' + relative(resolve(root, dir), resolve(root, target)), 'Unexpected local resolution: ' + name)
         assert.equal(realpathSync(join(root, dir, 'node_modules', name)), join(root, target))
       } else {
         assert.equal(ref.version.split('(')[0], ref.specifier, 'Unexpected resolution: ' + name)
@@ -173,9 +226,15 @@ function checkPackage(dir, policy) {
   }
   if (dir === '.') return
   assert.equal(pkg.license, 'MIT')
-  assert.equal(pkg.scripts.build, 'tsc -p tsconfig.json')
+  assert.equal(pkg.scripts.build, policy.build ?? 'tsc -p tsconfig.json')
   assert.equal(pkg.scripts.test, policy.test)
-  assert.deepEqual(pkg.exports, policy.exports ?? { '.': { types: './lib/index.d.ts', default: './lib/index.js' } })
+  if (dir === webDir || policy.name === chat) assert.equal(pkg.scripts.typecheck, 'tsc -p tsconfig.test.json')
+  if (dir === webDir) {
+    assert.equal(pkg.exports, undefined)
+    assert.equal(pkg.scripts.start, 'node lib/start.js')
+  } else {
+    assert.deepEqual(pkg.exports, policy.exports ?? { '.': { types: './lib/index.d.ts', default: './lib/index.js' } })
+  }
   checkSources(dir, policy)
 }
 
@@ -221,3 +280,10 @@ function check() {
 }
 
 check()
+if (process.argv[2] === '--web-output') {
+  const policy = packages[webDir]
+  for (const file of Object.keys(policy.fileImports)) {
+    checkImports(webDir, file.replace('src/', 'lib/').replace(/\.ts$/, '.js'), policy)
+  }
+  checkWebOutput(root)
+}
