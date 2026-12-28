@@ -16,7 +16,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     output({ id, result: { sessionId: randomUUID() } })
   } else if (method === 'session/prompt') {
     appendFileSync(join(home, 'received'), JSON.stringify({
-      cwd: process.cwd(), prompt: params.prompt, isolated: !process.env.OA_PARENT_SENTINEL && !process.env.PASEO_HOST,
+      pid: process.pid, cwd: process.cwd(), prompt: params.prompt, isolated: !process.env.OA_PARENT_SENTINEL && !process.env.PASEO_HOST,
     }) + '\n')
     output({ method: 'session/update', params: {
       sessionId: params.sessionId,

@@ -1,12 +1,13 @@
 /** Exercise the original daemon and client with only local fixture commands. */
-import { execFileSync } from 'node:child_process'
+import { execFileSync, fork } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DaemonClient } from '@getpaseo/client/internal/daemon-client'
 import { readDaemonInstance } from '@getpaseo/server/daemon-control'
 import { expect, test, vi, type TestContext } from 'vitest'
 import { createPaseoRuntime, type PaseoRuntimeOptions } from '../src/index.ts'
+import { claimFile, releaseLease, secure } from '../src/lease.ts'
 
 function fixture(context: TestContext) {
   const root = realpathSync(mkdtempSync('/tmp/oa-chat-'))
@@ -250,3 +251,142 @@ test('loss of the private daemon ends the connection and a subsequent connect st
   expect(first.workspaceId).toBe(connection.workspaceId)
   expect((await readDaemonInstance(home))?.pid).not.toBe(owned.pid)
 }, 45_000)
+
+function stopped(pid: number) {
+  try {
+    process.kill(pid, 0)
+    return false
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ESRCH'
+  }
+}
+
+function retireTestStage(context: TestContext, stage: string, pid: number) {
+  const original = lstatSync(stage, { bigint: true })
+  context.onTestFinished(() => {
+    const current = lstatSync(stage, { bigint: true, throwIfNoEntry: false })
+    if (!current) return
+    expect(stopped(pid)).toBe(true)
+    expect(current.dev === original.dev && current.ino === original.ino && current.isDirectory()).toBe(true)
+    rmSync(stage, { recursive: true })
+  })
+}
+
+async function application(context: TestContext) {
+  const { root, options, home, runtime } = fixture(context)
+  const host = fork(join(import.meta.dirname, 'application.ts'), {
+    cwd: root, env: { HOME: root, TMPDIR: root, PATH: options.environment.PATH },
+    execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+  })
+  const exited = new Promise<void>((resolve) => { host.once('close', () => resolve()) })
+  context.onTestFinished(async () => {
+    if (host.connected) host.disconnect()
+    await exited
+  })
+  const ready = new Promise<{ serverId: string; workspaceId: string; agentId: string }>((resolve, reject) => {
+    host.once('message', resolve)
+    host.once('error', reject)
+    host.once('exit', () => reject(new Error('Fixture application stopped before startup')))
+  })
+  host.send(options)
+  const first = await ready
+  const owner = await readDaemonInstance(home)
+  if (!owner?.listen || owner.serverId !== first.serverId) throw new Error('Missing fixture daemon')
+  const stage = dirname(owner.listen)
+  retireTestStage(context, stage, owner.pid)
+  const received = join(root, 'received')
+  await vi.waitFor(() => expect(existsSync(received)).toBe(true), { timeout: 10_000 })
+  const provider = JSON.parse(readFileSync(received, 'utf8')).pid
+  expect(Number.isSafeInteger(provider) && provider > 1).toBe(true)
+  expect(stopped(provider)).toBe(false)
+  const lease = join(options.dataRoot, 'paseo.lock')
+  async function killParent() {
+    expect(host.kill('SIGKILL')).toBe(true)
+    await exited
+    await vi.waitFor(() => {
+      expect(stopped(owner!.pid)).toBe(true)
+      expect(stopped(provider)).toBe(true)
+    }, { timeout: 15_000 })
+    expect(existsSync(join(home, 'paseo.pid'))).toBe(false)
+  }
+  return { first, owner, stage, lease, killParent, runtime }
+}
+
+test('after SIGKILL of the application the surviving daemon retires its lease and temporary directory', async (context) => {
+  const { first, owner, stage, lease, killParent, runtime } = await application(context)
+  const competitor = runtime()
+  await expect(competitor.connect()).rejects.toMatchObject({ code: 'oa:runtime.occupied' })
+  await competitor.close()
+  expect(stopped(owner.pid)).toBe(false)
+  await killParent()
+  expect(existsSync(lease)).toBe(false)
+  expect(existsSync(stage)).toBe(false)
+  const reopened = await runtime().connect()
+  expect(reopened.serverId).toBe(first.serverId)
+  expect(reopened.workspaceId).toBe(first.workspaceId)
+  expect((await reopened.client.fetchAgent(first.agentId))?.agent.id).toBe(first.agentId)
+}, 45_000)
+
+test('after parent loss a replaced lease with identical contents survives', async (context) => {
+  const { lease, killParent, runtime } = await application(context)
+  const contents = readFileSync(lease)
+  renameSync(lease, lease + '.original')
+  writeFileSync(lease, contents, { mode: 0o600, flag: 'wx' })
+  await killParent()
+  expect(readFileSync(lease).equals(contents)).toBe(true)
+  await expect(runtime().connect()).rejects.toMatchObject({ code: 'oa:runtime.occupied' })
+}, 45_000)
+
+test('SIGKILL of only the daemon permits its owning parent to reconnect without adopting another process', async (context) => {
+  const { runtime, home } = fixture(context)
+  const service = runtime()
+  const first = await service.connect()
+  const owner = await readDaemonInstance(home)
+  if (!owner?.listen || owner.serverId !== first.serverId) throw new Error('Missing fixture daemon')
+  process.kill(owner.pid, 'SIGKILL')
+  await vi.waitFor(() => {
+    expect(first.ended.aborted).toBe(true)
+    expect(stopped(owner.pid)).toBe(true)
+  })
+  const second = await service.connect()
+  expect(existsSync(dirname(owner.listen))).toBe(false)
+  expect(second.serverId).toBe(first.serverId)
+  expect(second.workspaceId).toBe(first.workspaceId)
+  expect((await readDaemonInstance(home))?.pid).not.toBe(owner.pid)
+}, 45_000)
+
+test('the parent preserves a substituted PID file even after its child dies', async (context) => {
+  const { options, home } = fixture(context)
+  const service = createPaseoRuntime(options)
+  const first = await service.connect()
+  const owner = await readDaemonInstance(home)
+  if (!owner?.listen || owner.serverId !== first.serverId) throw new Error('Missing fixture daemon')
+  retireTestStage(context, dirname(owner.listen), owner.pid)
+  const file = join(home, 'paseo.pid')
+  const contents = readFileSync(file)
+  renameSync(file, file + '.original')
+  writeFileSync(file, contents, { mode: 0o600, flag: 'wx' })
+  process.kill(owner.pid, 'SIGKILL')
+  await vi.waitFor(() => expect(stopped(owner.pid)).toBe(true))
+  await expect(service.close()).rejects.toMatchObject({ code: 'oa:runtime.shutdown' })
+  expect(readFileSync(file).equals(contents)).toBe(true)
+  expect(existsSync(join(options.dataRoot, 'paseo.lock'))).toBe(true)
+  rmSync(file)
+}, 30_000)
+
+test('a replaced temporary directory prevents lease release and keeps its contents', (context) => {
+  const { root } = fixture(context)
+  const directory = mkdtempSync(join(root, 'stage-'))
+  const lock = join(root, 'paseo.lock')
+  const lease = {
+    root, rootIdentity: secure(root, 'directory'), lock: claimFile(lock, randomUUID()),
+    stage: { directory, identity: secure(directory, 'directory') },
+  }
+  renameSync(directory, directory + '.original')
+  mkdirSync(directory, { mode: 0o700 })
+  const marker = join(directory, 'foreign')
+  writeFileSync(marker, 'preserve')
+  expect(() => releaseLease(lease)).toThrow('oa:runtime.identity')
+  expect(readFileSync(marker, 'utf8')).toBe('preserve')
+  expect(readFileSync(lock, 'utf8')).toBe(lease.lock.contents)
+})
