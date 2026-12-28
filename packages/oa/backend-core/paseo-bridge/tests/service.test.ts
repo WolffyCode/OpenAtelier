@@ -27,7 +27,7 @@ function fixture(t: TestContext): LocalConfiguration {
     rmSync(root, { recursive: true })
   })
   return {
-    dataRoot, workspacePath, executablePath: bin + ':/usr/bin:/bin', providers: [{ id: 'codex', model: 'fixture' }],
+    dataRoot, workspacePath, executablePath: bin + ':/usr/bin:/bin', providers: [{ id: 'codex', family: 'codex', model: 'fixture' }],
   }
 }
 
@@ -69,7 +69,7 @@ test('the private service receives one first prompt across retries, reconnects a
     const input = await setup(t, backend)
     const { agentId } = input
     const state = await backend[methods.bootstrap]()
-    assert.deepEqual(state.providers, [{ id: 'codex', model: 'fixture', available: true }])
+    assert.deepEqual(state.providers, [{ id: 'codex', family: 'codex', model: 'fixture', available: true }])
     assert.equal(await backend[methods.get]({ agentId }), null)
     const client = (await runtime.connect()).client
     const create = t.mock.method(client, 'createAgent')

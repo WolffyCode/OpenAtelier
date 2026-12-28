@@ -11,3 +11,9 @@ Keep the connection's subscription ID separate from the native observation ID. U
 ## Local checks
 
 With Node 24 and pnpm 11.28.5, run `pnpm -C packages/oa install --frozen-lockfile` then `pnpm -C packages/oa check` from the repository root. The workspace lists each enabled package explicitly. Use `pnpm -C packages/oa dev` to rebuild the protocol on source changes.
+
+## Provider identity
+
+The bootstrap summary gives the exact native provider ID, adapter family, selected model and current availability. Use the ID unchanged when creating a conversation. The request parser checks its syntax. Only the trusted deployment determines which IDs are available. Each family can supply one selection. Derived selections require an explicit model and cannot be mixed with built-in selections.
+
+Use `matchesProvider` against the selected entry when restoring an agent. The outer session and stream use the selected ID. A pending command request carries the underlying adapter family. Use `supportsPermission` with the trusted selection and the current agent's provider. The backend must still verify the agent and unique pending request ID before submitting a one-time decision.

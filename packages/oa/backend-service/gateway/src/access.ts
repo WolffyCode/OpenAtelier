@@ -1,6 +1,6 @@
 /** Bind authenticated peers to the one trusted backend and its workspace. */
 import {
-  BackendError, methods, parseBootstrap, targetAgent,
+  BackendError, matchesProvider, methods, parseBootstrap, targetAgent,
   type AgentSnapshotPayload, type Backend, type Bootstrap, type CallFrame, type OpenFrame,
 } from '@openatelier/contracts-backend'
 
@@ -22,13 +22,17 @@ export class Access {
     if (state.status === 'oa:ready') {
       this.scope ??= state
       requireAccess(state.instanceId === this.scope.instanceId
-        && state.workspace?.id === this.scope.workspace?.id && state.workspace?.cwd === this.scope.workspace?.cwd)
+        && state.workspace?.id === this.scope.workspace?.id && state.workspace?.cwd === this.scope.workspace?.cwd
+        && state.providers.length === this.scope.providers.length
+        && state.providers.every(entry => this.scope?.providers.some(original =>
+          original.id === entry.id && original.family === entry.family && original.model === entry.model)))
     }
     return state
   }
 
   verify(agentId: string, agent: AgentSnapshotPayload) {
-    requireAccess(agent.id === agentId && agent.workspaceId === this.scope?.workspace?.id)
+    requireAccess(agent.id === agentId && agent.workspaceId === this.scope?.workspace?.id
+      && !!this.scope?.providers.some(entry => matchesProvider(entry, agent)))
   }
 }
 

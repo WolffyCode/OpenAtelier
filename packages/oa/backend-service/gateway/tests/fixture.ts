@@ -61,7 +61,7 @@ export function observation(items: TimelineItem[]) {
 export function fake() {
   const summary: Bootstrap = {
     instanceId: 'one', status: 'oa:ready', workspace: { id: 'work', cwd: '/example' },
-    providers: [{ id: 'codex', model: null, available: true }],
+    providers: [{ id: 'codex', family: 'codex', model: null, available: true }],
   }
   const calls: unknown[][] = []
   const watches: ReturnType<typeof observation>[] = []
