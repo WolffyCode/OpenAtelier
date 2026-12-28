@@ -1,2 +1,9 @@
 packages:
   - contracts/backend
+  - paseo-service/runtime
+
+# Use the published binaries. Installation must not fetch or compile replacements.
+allowBuilds:
+  esbuild: false
+  msgpackr-extract: false
+  node-pty: false

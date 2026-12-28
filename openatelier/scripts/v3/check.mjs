@@ -1,4 +1,4 @@
-/** Check only the enabled workspace, including source imports, tests and the frozen dependency graph. */
+/** Check the enabled workspace, source and test imports, and the entire frozen dependency graph. */
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -10,18 +10,43 @@ const load = createRequire(join(root, 'package.json'))
 const ts = load('typescript')
 const yaml = load('yaml')
 const read = file => readFileSync(join(root, file), 'utf8')
-const manifest = dir => JSON.parse(read(join(dir, 'package.json')))
-
 const workspace = yaml.parse(read('pnpm-workspace.yaml'))
 const lock = yaml.parse(read('pnpm-lock.yaml'))
-const official = ['@getpaseo/client', '@getpaseo/protocol']
-const contracts = 'contracts/backend'
 const legacy = /@deepseek-ai\/|(?:^|["/@\s])(?:dsh|cordis)(?:[-/:@."\s]|$)/i
+const official = { '@getpaseo/client': '0.22.4', '@getpaseo/protocol': '0.22.4' }
+const clientTypes = '@getpaseo/client/internal/daemon-client'
+const providerConfig = '@getpaseo/protocol/provider-config'
+const daemonControl = '@getpaseo/server/daemon-control'
+const client = '@getpaseo/client/node'
+const nodeTests = ['node:test', 'node:assert/strict']
+const files = ['node:crypto', 'node:fs', 'node:path']
+const packages = {
+  'contracts/backend': {
+    name: '@openatelier/contracts-backend',
+    dependencies: { zod: '4.6.7' },
+    devDependencies: official,
+    imports: ['zod'],
+    types: [clientTypes, '@getpaseo/protocol/messages', '@getpaseo/protocol/agent-types'],
+    tests: nodeTests,
+    test: 'node --test --test-concurrency=2 tests/*.test.ts',
+  },
+  'paseo-service/runtime': {
+    name: '@openatelier/paseo-service-runtime',
+    dependencies: { ...official, '@getpaseo/server': '0.22.4' },
+    imports: [...files, 'node:url', 'node:child_process', 'node:timers/promises', client, providerConfig, daemonControl],
+    types: [clientTypes],
+    tests: [...files, 'node:readline', 'vitest', clientTypes, daemonControl],
+    resolvers: [client, providerConfig, daemonControl],
+    fixtures: ['tests/provider.mjs'],
+    test: 'vitest run --maxWorkers=2',
+  },
+}
 
-function checkImports(dir, file) {
-  const source = ts.createSourceFile(file, read(join(dir, file)), ts.ScriptTarget.Latest)
+function checkImports(dir, file, policy) {
+  const source = ts.createSourceFile(file, read(join(dir, file)), ts.ScriptTarget.Latest, true)
   const test = file.startsWith('tests/')
-  const allowed = test ? ['node:test', 'node:assert/strict'] : ['zod']
+  const allowed = test ? policy.tests : policy.imports
+  assert(!source.referencedFiles.length && !source.typeReferenceDirectives.length, 'Unexpected reference in ' + file)
   function visit(node) {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       const specifier = node.moduleSpecifier?.text
@@ -31,13 +56,17 @@ function checkImports(dir, file) {
         assert(inside('src') || (test && inside('tests')), 'Import outside package: ' + specifier)
       } else if (specifier) {
         const types = node.isTypeOnly || node.importClause?.isTypeOnly
-        const native = official.some(pkg => specifier.startsWith(pkg + '/'))
-        assert(allowed.includes(specifier) || (types && native), 'Unexpected import: ' + specifier)
+        assert(allowed.includes(specifier) || (types && policy.types?.includes(specifier)), 'Unexpected import: ' + specifier)
       }
     }
     if (ts.isCallExpression(node)) {
       assert(node.expression.kind !== ts.SyntaxKind.ImportKeyword && node.expression.text !== 'require',
         'Dynamic module loading in ' + file)
+    }
+    if (ts.isMetaProperty(node) && node.parent.name?.text === 'resolve') {
+      const call = node.parent.parent
+      assert(ts.isCallExpression(call) && call.arguments.length === 1 && ts.isStringLiteral(call.arguments[0])
+        && policy.resolvers?.includes(call.arguments[0].text), 'Unexpected module resolution in ' + file)
     }
     if (ts.isImportEqualsDeclaration(node) || ts.isImportTypeNode(node)) {
       assert.fail('Use static ESM imports in ' + file)
@@ -47,49 +76,84 @@ function checkImports(dir, file) {
   visit(source)
 }
 
-function checkPackage(dir) {
-  const pkg = manifest(dir)
-  const importer = lock.importers[dir]
-  assert(!legacy.test(JSON.stringify(pkg)), 'Unexpected package metadata')
-  assert(!pkg.optionalDependencies && !pkg.peerDependencies, 'Unexpected dependency section')
-  assert(!pkg.imports && !pkg.pnpm, 'Dependency resolution must stay in the workspace')
-  for (const section of ['dependencies', 'devDependencies']) {
-    const declared = pkg[section] ?? {}
-    const locked = Object.entries(importer[section] ?? {}).map(([name, ref]) => [name, ref.specifier])
-    assert.deepEqual(declared, Object.fromEntries(locked), dir + ' ' + section)
-    for (const version of Object.values(declared)) {
-      assert(/^\d+\.\d+\.\d+$/.test(version), 'Expected pinned registry dependency')
-    }
-  }
-  if (dir === '.') {
-    assert.deepEqual(Object.keys(pkg.devDependencies).sort(), ['@types/node', 'typescript', 'yaml'])
-    assert(!pkg.dependencies)
-    return
-  }
-  assert.equal(pkg.name, '@openatelier/contracts-backend')
-  assert.deepEqual(Object.keys(pkg.dependencies), ['zod'])
-  assert.deepEqual(pkg.devDependencies, Object.fromEntries(official.map(name => [name, '0.22.4'])))
-  assert.deepEqual(pkg.exports, { '.': { types: './lib/index.d.ts', default: './lib/index.js' } })
+function checkSources(dir, policy) {
   for (const area of ['src', 'tests']) {
-    for (const entry of readdirSync(join(root, dir, area), { recursive: true, withFileTypes: true })) {
+    const base = join(root, dir, area)
+    assert.equal(realpathSync(base), base)
+    for (const entry of readdirSync(base, { recursive: true, withFileTypes: true })) {
       assert(!entry.isSymbolicLink(), 'Unexpected symlink: ' + entry.name)
       if (entry.isDirectory()) continue
-      assert(entry.name.endsWith('.ts'), 'Unexpected source: ' + entry.name)
-      checkImports(dir, relative(join(root, dir), join(entry.parentPath, entry.name)))
+      const file = relative(join(root, dir), join(entry.parentPath, entry.name))
+      assert(file.endsWith('.ts') || policy.fixtures?.includes(file), 'Unexpected source: ' + file)
+      checkImports(dir, file, policy)
     }
   }
 }
 
-function check() {
-  assert.deepEqual(workspace, { packages: [contracts] })
-  const dirs = ['.', ...workspace.packages]
-  assert.deepEqual(Object.keys(lock.importers).sort(), dirs.sort())
+function checkPackage(dir, policy) {
+  const pkg = JSON.parse(read(join(dir, 'package.json')))
+  const importer = lock.importers[dir]
+  assert(!legacy.test(JSON.stringify(pkg)), 'Unexpected package metadata')
+  assert(!pkg.optionalDependencies && !pkg.peerDependencies, 'Unexpected dependency section')
+  assert(!pkg.imports && !pkg.pnpm, 'Dependency resolution must stay in the workspace')
+  assert.equal(pkg.name, policy.name)
+  assert.equal(pkg.private, true)
+  assert.equal(pkg.type, 'module')
+  for (const section of ['dependencies', 'devDependencies']) {
+    const declared = pkg[section] ?? {}
+    assert.deepEqual(declared, policy[section] ?? {}, dir + ' ' + section)
+    const locked = Object.entries(importer[section] ?? {}).map(([name, ref]) => {
+      assert.equal(ref.version.split('(')[0], ref.specifier, 'Unexpected resolution: ' + name)
+      return [name, ref.specifier]
+    })
+    assert.deepEqual(declared, Object.fromEntries(locked), dir + ' ' + section)
+  }
+  if (dir === '.') return
+  assert.equal(pkg.license, 'MIT')
+  assert.equal(pkg.scripts.build, 'tsc -p tsconfig.json')
+  assert.equal(pkg.scripts.test, policy.test)
+  assert.deepEqual(pkg.exports, { '.': { types: './lib/index.d.ts', default: './lib/index.js' } })
+  checkSources(dir, policy)
+}
+
+function checkLock() {
+  const reachable = new Set()
+  function visit(entry) {
+    for (const group of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+      for (const [name, ref] of Object.entries(entry[group] ?? {})) {
+        const key = name + '@' + (ref.version ?? ref)
+        if (reachable.has(key)) continue
+        assert(Object.hasOwn(lock.snapshots, key), 'Missing dependency: ' + key)
+        reachable.add(key)
+        visit(lock.snapshots[key])
+      }
+    }
+  }
+  for (const importer of Object.values(lock.importers)) visit(importer)
+  assert.deepEqual(new Set(Object.keys(lock.snapshots)), reachable, 'Unreachable lock snapshots')
+  const registry = new Set([...reachable].map(key => key.split('(')[0]))
+  assert.deepEqual(new Set(Object.keys(lock.packages)), registry, 'Unreachable registry packages')
   for (const [key, entry] of Object.entries(lock.packages)) {
     assert(!legacy.test(key) && !key.startsWith('@openatelier/'), 'Unexpected dependency: ' + key)
     assert(entry.resolution.integrity && !entry.resolution.tarball, 'Expected registry integrity: ' + key)
+    if (key.startsWith('@getpaseo/')) assert(key.endsWith('@0.22.4'), 'Unexpected Paseo release: ' + key)
   }
-  for (const dir of dirs) checkPackage(dir)
-  console.log('Checked OpenAtelier workspace and contracts')
+}
+
+function check() {
+  assert.equal(realpathSync(join(root, 'vitest.config.mjs')), join(root, 'vitest.config.mjs'))
+  assert.deepEqual(workspace, {
+    packages: Object.keys(packages),
+    allowBuilds: { esbuild: false, 'msgpackr-extract': false, 'node-pty': false },
+  })
+  assert.deepEqual(Object.keys(lock.importers).sort(), ['.', ...workspace.packages].sort())
+  checkPackage('.', {
+    name: '@openatelier/workspace',
+    devDependencies: { '@types/node': '24.13.3', typescript: '6.0.3', vitest: '4.1.11', yaml: '2.9.1' },
+  })
+  for (const dir of workspace.packages) checkPackage(dir, packages[dir])
+  checkLock()
+  console.log('Checked OpenAtelier packages:', workspace.packages.join(', '))
 }
 
 check()
