@@ -1,0 +1,9 @@
+{
+  "dataRoot": "/home/user/openatelier-private/data",
+  "workspacePath": "/home/user/project",
+  "executablePath": "/home/user/provider-bin:/usr/bin:/bin",
+  "providers": [
+    { "id": "codex", "model": null },
+    { "id": "claude", "model": null }
+  ]
+}
