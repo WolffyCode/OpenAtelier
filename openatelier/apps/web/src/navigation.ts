@@ -3,7 +3,7 @@ import type { ChatModel, ChatTarget } from '@openatelier/plugin-chat/model'
 
 type Card = { target?: ChatTarget; pendingMessageId?: string }
 
-const draft = '?oa:chat'
+const draft = 'oa:chat'
 const keys = ['oa:instance', 'oa:workspace', 'oa:agent'] as const
 const pending = 'oa:pending'
 const id = /^[^\s\p{Cc}]{1,256}$/u
@@ -13,7 +13,7 @@ const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i
  * @returns A shareable same-instance location with no in-flight or login credentials.
  */
 export function address(target: ChatTarget | null) {
-  if (!target) return draft
+  if (!target) return '?' + draft
   const values = [target.instanceId, target.workspaceId, target.agentId]
   return '?' + keys.map((key, index) => key + '=' + encodeURIComponent(values[index]!)).join('&')
 }
@@ -23,8 +23,8 @@ export function address(target: ChatTarget | null) {
  * @returns A draft only for an explicit new card. Incomplete links never start a new chat.
  */
 export function restore(query: string, state: unknown): Card | null {
-  if (query === draft) return {}
   const params = new URLSearchParams(query)
+  if (params.size === 1 && params.get(draft) === '') return {}
   const [instanceId, workspaceId, agentId] = keys.map(key => params.get(key))
   if (params.size !== keys.length || !instanceId || !workspaceId || !agentId ||
       !id.test(instanceId) || !id.test(workspaceId) || !uuid.test(agentId)) return null

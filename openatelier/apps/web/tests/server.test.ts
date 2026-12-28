@@ -1,7 +1,8 @@
 /** Deployment and authentication checks with a disposable private instance and no real provider. */
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
+import type { LocalConfiguration } from '@openatelier/backend-core-paseo-bridge'
 import { startWeb } from '../src/server.ts'
 import { fonts } from '../src/assets.ts'
 
@@ -16,7 +17,17 @@ function fixture(t: TestContext) {
     writeFileSync(executablePath + '/' + id, '#!/bin/sh\nexit 1\n', { mode: 0o700 })
   }
   const file = root + '/local.json'
-  const settings = { dataRoot, workspacePath, executablePath, providers: [{ id: 'codex', model: null }] }
+  const template: LocalConfiguration = JSON.parse(readFileSync(new URL('../local.example.json', import.meta.url), 'utf8'))
+  const providerSource = root + '/providers.json'
+  const settings = { ...template, dataRoot, workspacePath, executablePath, providerSource }
+  const providers = Object.fromEntries(settings.providers.map(({ id, family, model }) => [id, {
+    enabled: true, extends: family, label: 'private-' + id,
+    models: [{ id: model, label: 'Test', isDefault: true }],
+    env: family === 'claude'
+      ? { ANTHROPIC_AUTH_TOKEN: 'synthetic-alpha', ANTHROPIC_BASE_URL: 'https://alpha.invalid' }
+      : { OPENAI_API_KEY: 'synthetic-beta', OPENAI_BASE_URL: 'https://beta.invalid' },
+  }]))
+  writeFileSync(providerSource, JSON.stringify({ agents: { providers } }), { mode: 0o600 })
   writeFileSync(file, JSON.stringify(settings), { mode: 0o600 })
   return { root, file, settings }
 }
@@ -32,7 +43,11 @@ test('only a private regular file with valid backend settings can start the serv
     await assert.rejects(startWeb(path), { code: /^oa:error\.(invalid|forbidden)$/ })
   }
   for (const text of ['{', JSON.stringify({ ...settings, env: {} }),
-    JSON.stringify({ ...settings, workspacePath: settings.dataRoot })]) {
+    JSON.stringify({ ...settings, workspacePath: settings.dataRoot }),
+    JSON.stringify({ ...settings, providerSource: undefined }),
+    JSON.stringify({ ...settings, providerSource: 'relative.json' }),
+    JSON.stringify({ ...settings, providers: [{ ...settings.providers[0], model: 'wrong' }] }),
+    JSON.stringify({ ...settings, providers: [{ ...settings.providers[0], family: 'codex' }] })]) {
     writeFileSync(file, text)
     await assert.rejects(startWeb(file), { code: /^oa:error\.(invalid|forbidden)$/ })
   }
@@ -56,15 +71,20 @@ test('loopback serves only the page, bundle, fonts and licenses and consumes eac
     const document = await html.text()
     assert.ok(document.includes('src="/chat.js"'))
     assert.ok(!document.includes('oa:access') && !document.includes(settings.dataRoot))
+    const privateValues = [settings.providerSource, 'providerSource', 'synthetic-alpha', 'synthetic-beta',
+      'https://alpha.invalid', 'https://beta.invalid']
+    assert.ok(privateValues.every(value => !document.includes(value)))
     for (const path of ['/chat.js', ...fonts.map(name => '/fonts/' + name)]) {
       const response = await fetch(origin + path)
       assert.equal(response.status, 200)
-      assert.ok((await response.arrayBuffer()).byteLength > 1024)
+      const content = Buffer.from(await response.arrayBuffer())
+      assert.ok(content.length > 1024)
+      assert.ok(privateValues.every(value => !content.includes(value)))
       const head = await fetch(origin + path, { method: 'HEAD' })
       assert.equal(head.status, 200)
       assert.equal(await head.text(), '')
     }
-    for (const path of ['/local.json', '/local.example.json', '/start.js', '/browser-meta.json',
+    for (const path of ['/local.json', '/providers.json', '/local.example.json', '/start.js', '/browser-meta.json',
       '/fonts/', '/%2e%2e%2flocal.json', '/chat.js.map']) {
       assert.equal((await fetch(origin + path)).status, 404)
     }
