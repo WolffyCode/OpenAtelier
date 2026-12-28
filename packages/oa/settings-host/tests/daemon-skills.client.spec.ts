@@ -150,3 +150,29 @@ it('keeps the last status and both masked messages if the action and the new sca
   await skills.toggle('other', true)
   expect(state()).toEqual({ status: selected, busy: false, error: 'save ••••\nread ••••' })
 })
+
+it('accepts the click that restored focus and ignores the status scan it overtook', async () => {
+  const { fake, skills, state } = await setup(all)
+  const slow = Promise.withResolvers<SkillsStatus>()
+  fake.answer('skills.status', () => slow.promise)
+  fake.answer('skills.select', selection => ({ ...all, selection, confirmationRequired: null }))
+  const reading = skills.refresh()
+  expect(state().busy).toBe(false)
+  await skills.selectAll(false)
+  slow.resolve(all)
+  await reading
+  expect(fake.requests('skills.select')).toHaveLength(1)
+  expect(state().status?.selection).toEqual({ mode: 'custom', skills: available })
+})
+
+it('does not restore an obsolete scan after cancelling an uninstall confirmation', async () => {
+  const { fake, skills, state } = await setup(selected)
+  const slow = Promise.withResolvers<SkillsStatus>()
+  fake.answer('skills.status', () => slow.promise)
+  const reading = skills.refresh()
+  await skills.install(false)
+  skills.cancel()
+  slow.resolve(all)
+  await reading
+  expect(state().status).toEqual(selected)
+})

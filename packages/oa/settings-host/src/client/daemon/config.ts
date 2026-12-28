@@ -131,17 +131,27 @@ export class DaemonConfig {
       this.failure.set(reasonOf(error))
       timer = setTimeout(() => { void follow() }, reopenDelay)
     }
+    const read = async (feed: Events) => {
+      const sequence = ++this.sequence
+      try {
+        const config = await this.host.config.get()
+        this.accept(config, sequence)
+      } catch (error) {
+        // A newer update already supersedes this read; otherwise no event may arrive to recover it.
+        if (events === feed && this.sequence === sequence) restart(error)
+      }
+    }
     const watch = async (feed: Events) => {
       try {
         for await (const item of feed) {
           if (events !== feed) return
           if (item.kind === 'snapshot') {
             // Events carry no initial state or replay. Keep reading changes during the snapshot read.
-            void this.reload()
+            void read(feed)
           } else if (item.value.type === 'status' && item.value.payload.status === 'daemon_config_changed') {
             const { config } = item.value.payload
             if (isConfig(config)) this.accept(config, ++this.sequence)
-            else void this.reload()
+            else void read(feed)
           }
         }
       } catch (error) {
@@ -193,21 +203,10 @@ export class DaemonConfig {
     this.online.set(this.kernelOnline)
   }
 
-  private async reload(): Promise<void> {
-    const read = ++this.sequence
-    try {
-      const config = await this.host.config.get()
-      this.accept(config, read)
-    } catch (error) {
-      if (this.sequence === read) this.failure.set(reasonOf(error))
-    }
-  }
-
   /** @param patch Only the field being edited.
-   * @returns The original failure for that row, or undefined after acceptance.
+   * @returns The original failure for that row, including a lost connection, or undefined after acceptance.
    */
   async save(patch: MutableDaemonConfigPatch): Promise<string | undefined> {
-    if (!this.online.getSnapshot()) return undefined
     const write = ++this.sequence
     try {
       const config = await this.host.config.patch(patch)

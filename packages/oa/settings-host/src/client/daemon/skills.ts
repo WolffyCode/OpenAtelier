@@ -35,6 +35,7 @@ export function skillRows(status: SkillsStatus) {
 /** The page never predicts what a partial file operation installed. */
 export class DaemonSkills {
   private readonly state = new ValueSource<State>({ busy: false })
+  private scan = 0
   /** Latest host scan, in-flight operation and any removal awaiting review. */
   readonly view: HostObservable<State> = this.state
 
@@ -52,28 +53,39 @@ export class DaemonSkills {
     return () => { window.removeEventListener('focus', refresh) }
   }
 
-  /** @returns Completion of the next scan unless an action or confirmation owns this group. */
+  /**
+   * The click that brings the window back also triggers this, so the group stays usable meanwhile.
+   * @returns Completion of the next scan, dropped if an action or confirmation took over.
+   */
   async refresh(): Promise<void> {
-    const current = this.state.getSnapshot()
-    if (current.busy || current.confirmation) return
-    await this.read(current)
-  }
-
-  private async read(previous: State, failure?: string): Promise<void> {
-    this.state.set({ ...previous, busy: true })
+    if (this.isTaken()) return
+    const scan = ++this.scan
+    const isCurrent = () => this.scan === scan && !this.isTaken()
     try {
       const status = await this.skills.status()
-      this.state.set({ status, busy: false, ...(failure === undefined ? {} : { error: failure }) })
+      if (isCurrent()) this.state.set({ status, busy: false })
     } catch (error) {
-      const reasons = [failure, reasonOf(error)].filter(Boolean)
-      this.state.set({ ...previous, busy: false, error: reasons.join('\n') })
+      if (isCurrent()) this.state.set({ ...this.state.getSnapshot(), error: reasonOf(error) })
+    }
+  }
+
+  private isTaken(): boolean {
+    const { busy, confirmation } = this.state.getSnapshot()
+    return busy || confirmation !== undefined
+  }
+
+  private async readAfter(failure: string, previous: SkillsStatus): Promise<void> {
+    try {
+      const status = await this.skills.status()
+      this.state.set({ status, busy: false, error: failure })
+    } catch (error) {
+      this.state.set({ status: previous, busy: false, error: failure + '\n' + reasonOf(error) })
     }
   }
 
   private available(): SkillsStatus | undefined {
-    const { busy, confirmation, status } = this.state.getSnapshot()
-    if (busy || confirmation) return undefined
-    return status
+    if (this.isTaken()) return undefined
+    return this.state.getSnapshot().status
   }
 
   /**
@@ -84,6 +96,7 @@ export class DaemonSkills {
     const status = this.available()
     if (!status) return
     if (!enabled) {
+      this.scan++
       this.state.set({ status, busy: false, confirmation: { kind: 'uninstall', removals: status.installed } })
       return
     }
@@ -137,6 +150,7 @@ export class DaemonSkills {
   }
 
   private async run(status: SkillsStatus, action: Action): Promise<void> {
+    this.scan++
     this.state.set({ status, busy: true })
     try {
       if (action.kind === 'select') {
@@ -156,7 +170,7 @@ export class DaemonSkills {
       const actual = action.kind === 'reconcile' ? await this.skills.reconcile() : await this.skills.uninstall()
       this.state.set({ status: actual, busy: false })
     } catch (error) {
-      await this.read({ status, busy: true }, reasonOf(error))
+      await this.readAfter(reasonOf(error), status)
     }
   }
 }
