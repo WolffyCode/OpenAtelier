@@ -240,7 +240,11 @@ importers:
         specifier: 3.29.5
         version: 3.29.5
 
-  frontend/ui-base: {}
+  frontend/ui-base:
+    dependencies:
+      '@openatelier/contracts-plugin':
+        specifier: workspace:*
+        version: link:../../contracts/plugin
 
   paseo-service/runtime:
     dependencies:

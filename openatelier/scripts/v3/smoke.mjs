@@ -120,7 +120,7 @@ const views = await loadPackage('plugins/chat', '@openatelier/plugin-chat/views'
 assert.equal(typeof views.mountChatContent, 'function')
 console.log('Checked built OpenAtelier chat views')
 
-const ui = await loadPackage('frontend/ui-base', '@openatelier/frontend-ui-base')
+const ui = await loadPackage('frontend/ui-base', '@openatelier/frontend-ui-base', { modules: [plugin] })
 assert.equal(typeof ui.Shortcuts, 'function')
 assert.equal(typeof ui.menu, 'function')
 console.log('Checked built OpenAtelier front-end primitives')

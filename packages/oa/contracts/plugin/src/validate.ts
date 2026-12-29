@@ -1,3 +1,4 @@
+import { PALETTE_NAMES, isGlyph } from './appearance.ts'
 import { publicManifest } from './builtins.ts'
 import type { ApiDeclaration, Json, PluginCatalog, PluginManifest, Schema } from './types.ts'
 import { acceptsPoint, apiIds, isOpenPoint } from './points.ts'
@@ -152,8 +153,17 @@ export function checkApiNames(apis: ApiDeclaration[]) {
 
 export function parseManifest(value: unknown): PluginManifest {
   json(value)
-  fields(value,['id','name','version','permissions','apis','backend','frontend','contributes','requires','points'])
+  fields(value,['id','name','version','permissions','apis','backend','frontend','contributes','requires','points',
+    'icon','description','author','category'])
   check(identifier(value.id) && text(value.name) && text(value.version))
+  for (const key of ['description','author','category']) {
+    if (key in value) check(text(value[key]) && value[key].trim().length > 0, '插件介绍仅接受可显示文本')
+  }
+  if ('icon' in value) {
+    const icon = value.icon
+    fields(icon,['glyph','color'])
+    check(isGlyph(icon.glyph) && PALETTE_NAMES.some(color => color === icon.color), '图标与色彩须使用内置名称')
+  }
   ids(value.permissions)
   if ('backend' in value) check(value.backend === 'backend.mjs')
   if ('frontend' in value) check(value.frontend === 'frontend.mjs')

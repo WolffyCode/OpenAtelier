@@ -1,3 +1,5 @@
+import type { PluginIcon } from './appearance.ts'
+
 /** A plugin descriptor is data, never an executable object or a host-assigned identity. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 export type Schema = {
@@ -44,6 +46,10 @@ export type PluginManifest = {
   id: string
   name: string
   version: string
+  icon?: PluginIcon
+  description?: string
+  author?: string
+  category?: string
   permissions: string[]
   apis: ApiDeclaration[]
   backend?: string

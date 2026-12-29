@@ -21,6 +21,7 @@ export function icon(name: string, size = 16): SVGSVGElement {
   node.setAttribute('aria-hidden', 'true')
   node.dataset.oaIcon = name
   for (const [key, value] of Object.entries(root)) node.setAttribute(key, value)
+  if (name === 'lucide/puzzle') node.setAttribute('stroke-width', String((size >= 20 ? 1.5 : 1.25) * grid / size))
   function append(parent: SVGElement, children: typeof parts) {
     for (const [tag, attributes, nested] of children) {
       const part = document.createElementNS(ns, tag)

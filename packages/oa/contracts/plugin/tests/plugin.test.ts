@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  acceptsPoint, apiIds, checkApiNames, isOpenPoint, parseCatalog, parseManifest, parseUserManifest, points,
+  pluginIcon, acceptsPoint, apiIds, checkApiNames, isOpenPoint, parseCatalog, parseManifest, parseUserManifest, points,
   publicManifest, validateValue, type ApiDeclaration, type PluginManifest,
 } from '../src/index.ts'
 
@@ -102,4 +102,21 @@ test('only granted, correctly shaped calls may be bound to declared contribution
     { payload:{ text:123 } }, { api:apiIds.install }, { action:points.newChat },
   ]) assert.throws(() => parseUserManifest({ ...plugin,contributes:[{ ...entry,...change }] }))
   assert.doesNotThrow(() => parseUserManifest({ ...plugin,contributes:[{ ...entry,payload:{ text:'yes' } }] }))
+})
+
+test('display information has one icon and remains optional for approved bundles', () => {
+  const before = JSON.stringify(plugin)
+  const legacy = parseUserManifest(plugin)
+  assert.deepEqual(pluginIcon(legacy),{ glyph:'lucide/puzzle',color:'graphite' })
+  assert.equal(JSON.stringify(legacy),before)
+  const tile = { id:'oa:user.note.tool',kind:'tile',point:points.tiles,icon:'general/add' }
+  const present = { ...plugin,permissions:[...plugin.permissions,points.tiles],contributes:[tile] }
+  assert.deepEqual(pluginIcon(parseUserManifest(present)),{ glyph:'general/add',color:'graphite' })
+  const icon = { glyph:'g-chat',color:'lime' }
+  const metadata = { icon,author:'示例作者',description:'简短说明',category:'本地工具' }
+  assert.deepEqual(pluginIcon(parseUserManifest({ ...present,...metadata })),icon)
+  for (const invalid of [
+    { icon:{ ...icon,color:'#a69' } }, { icon:{ ...icon,glyph:'unknown' } }, { icon:{ ...icon,url:'https://invalid.example' } },
+    { icon:null }, { author:' ' }, { category:123 }, { description:'a\nb' },
+  ]) assert.throws(() => parseUserManifest({ ...plugin,...invalid }))
 })

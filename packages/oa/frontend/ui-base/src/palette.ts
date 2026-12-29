@@ -5,13 +5,7 @@
  * @module
  */
 
-/** Every name of the palette, in S8's order: sky, lime and apricot with their light and deep shades, orchid, paper, graphite. */
-export const PALETTE_NAMES = [
-  'sky', 'sky-light', 'lime', 'lime-light', 'lime-deep', 'orchid', 'apricot', 'apricot-light', 'paper', 'graphite',
-] as const
-
-/** A name of the palette. */
-export type PaletteName = typeof PALETTE_NAMES[number]
+import { PALETTE_NAMES, type PaletteName } from '@openatelier/contracts-plugin'
 
 /** A name outside the palette draws in graphite (卡片实现规格 3.1). */
 const FALLBACK: PaletteName = 'graphite'

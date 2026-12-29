@@ -142,7 +142,7 @@ const packages = {
     tests: [...nodeTests, contract, plugin],
     test,
   },
-  'frontend/ui-base': frontend(ui, []),
+  'frontend/ui-base': frontend(ui, [plugin]),
   'frontend/card': frontend(card, [contract, ui], true),
   'frontend/canvas': frontend(canvas, [contract, ui, card], true),
   'frontend/plugin-kernel': {
@@ -354,7 +354,7 @@ function check() {
     allowBuilds: { esbuild: false, 'msgpackr-extract': false, 'node-pty': false },
   })
   assert.deepEqual(Object.keys(lock.importers).sort(), ['.', ...workspace.packages].sort())
-  for (const name of ['shell/NOTICE', 'ui-base/NOTICE', 'ui-base/LICENSE-Apache-2.0.txt', 'ui-base/LICENSE-one-dark-pro-MIT.txt']) {
+  for (const name of ['shell/NOTICE', 'ui-base/NOTICE', 'ui-base/LICENSE-Apache-2.0.txt', 'ui-base/LICENSE-lucide-ISC.txt', 'ui-base/LICENSE-one-dark-pro-MIT.txt']) {
     const path = join(root, 'frontend', name)
     assert.equal(realpathSync(path), path)
     assert(readFileSync(path).length > 0, 'Missing UI attribution: ' + name)

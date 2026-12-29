@@ -32,3 +32,9 @@ The dark colors of the interface, the code highlighting and the terminal are One
 (https://github.com/Binaryify/OneDark-Pro), some of them lightened or darkened for contrast,
 as ported to OpenIDEA in One Dark Pro for OpenIDEA 0.0.3 by ffgenius, which carries the same notice.
 Copyright (c) 2013-2022 Binaryify. It is licensed under the MIT License. See LICENSE-one-dark-pro-MIT.txt.
+
+Lucide (ISC)
+------------
+
+The puzzle glyph uses the Lucide drawing from OpenAtelier UI Brand.
+Copyright (c) 2026 Lucide Icons and Contributors. See LICENSE-lucide-ISC.txt.
