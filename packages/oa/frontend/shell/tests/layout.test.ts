@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { BackendError, methods, type Backend, type LayoutSnapshot, type LayoutWrite } from '@openatelier/contracts-backend'
+import { active, freshBoard, openTabs, LayoutWriter, parseLayout, patchTabs, removeBoard, restoreBoard } from '../src/layout.ts'
+import { matchItems } from '../src/matching.ts'
+import { BAR_BUTTON_IDS, DEFAULT_BAR_LAYOUT, layoutOf, spotOf, withButtonAt } from '../src/bar-layout.ts'
+import { folded } from '../src/bars.ts'
+
+const empty = { workspaceId: 'work', instanceId: 'instance', revision: 0, layout: null }
+function fixture() {
+  const doc = parseLayout(empty)
+  const second = freshBoard(doc.boards)
+  doc.boards.push(second)
+  const target = { workspaceId: 'work', instanceId: 'instance', agentId: 'old' }
+  second.canvas.cards.push({
+    id: 'c', x: 3, y: 5, w: 440, h: 360, z: 1, selected: 'first',
+    tabs: [{ id: 'first', kind: 'oa:chat', target, scroll: 200 }, { id: 'copy', kind: 'oa:chat', target, scroll: 80 }],
+  })
+  return { doc, second }
+}
+
+test('default identity survives reordering, deletion, persistence and restoration of the neighbouring board', () => {
+  const { doc, second } = fixture()
+  assert.equal(active(doc).canvas.name, '画布 1')
+  assert.equal(second.canvas.name, '画布 2')
+  assert.equal(second.canvas.color, 'blue')
+  doc.boards.reverse()
+  doc.selected = second.canvas.id
+  assert.equal(removeBoard(doc, doc.primary), doc)
+  const removed = removeBoard(doc, second.canvas.id)
+  assert.equal(removed.primary, removed.selected)
+  assert.equal(openTabs(removed).length, 0)
+  const loaded = parseLayout({ ...empty, revision: 1, layout: JSON.stringify(removed) })
+  assert.deepEqual(restoreBoard(loaded, second.canvas.id), doc)
+})
+
+test('one shared update preserves independent reading positions, closed tabs do not revive', () => {
+  const { doc } = fixture()
+  const next = patchTabs(doc, new Set(['first', 'copy']), { draft: 'type once' })
+  assert.deepEqual(openTabs(next).map(tab => [tab.draft, tab.scroll]), [['type once', 200], ['type once', 80]])
+  assert.equal(patchTabs(next, new Set(['removed']), { draft: 'stale' }), next)
+  assert.equal(patchTabs(next, new Set(['first']), { draft: 'type once' }), next)
+})
+
+test('reject an inconsistent board, another workspace and malformed or duplicate bar controls', () => {
+  const { doc, second } = fixture()
+  const read = () => parseLayout({ ...empty, revision: 1, layout: JSON.stringify(doc) })
+  assert.deepEqual(read(), doc)
+  second.canvas.cards[0]!.tabs[0]!.target!.instanceId = 'other'
+  assert.throws(read, new BackendError('oa:error.forbidden'))
+  second.canvas.cards[0]!.tabs[0]!.target!.instanceId = 'instance'
+  second.canvas.id = doc.primary
+  assert.throws(read, new BackendError('oa:error.invalid'))
+  assert.equal(layoutOf({ ...DEFAULT_BAR_LAYOUT, top: { start: [BAR_BUTTON_IDS.settings], end: [] } }), undefined)
+  assert.equal(layoutOf({ ...DEFAULT_BAR_LAYOUT, top: { start: ['legacy'], end: [] } }), undefined)
+})
+
+test('bar placements are unique, relative to remaining peers and narrow windows fold settings first', () => {
+  const place = { edge: 'right', segment: 'start', index: 1 } as const
+  const moved = withButtonAt(DEFAULT_BAR_LAYOUT, BAR_BUTTON_IDS.settings, place)
+  assert.deepEqual(spotOf(moved, BAR_BUTTON_IDS.settings), place)
+  assert.deepEqual([...folded([BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom, BAR_BUTTON_IDS.notifications], 64, true)],
+    [BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.notifications])
+  assert.notEqual(layoutOf(moved), undefined)
+})
+
+test('search combines Chinese initials, NFKC width normalization and secondary fields', () => {
+  const choices = [{ keys: { title: '重命名', subtitle: '画布' } }, { keys: { title: 'Ｄｅｐｌｏｙ' } }]
+  assert.equal(matchItems(choices, 'cmm 画布')[0]?.item, choices[0])
+  assert.equal(matchItems(choices, 'deploy')[0]?.item, choices[1])
+  assert.equal(matchItems(choices, 'cmm deploy').length, 0)
+})
+
+test('serialize writes and coalesce intervening edits without moving the revision early', async () => {
+  const { doc } = fixture()
+  const calls: LayoutWrite[] = []
+  const pending = Promise.withResolvers<LayoutSnapshot>()
+  const backend = {
+    [methods.saveLayout]: async (input: LayoutWrite) => {
+      calls.push(input)
+      if (calls.length === 1) return pending.promise
+      return { ...input, revision: input.revision + 1 }
+    },
+  } as Backend
+  const writer = new LayoutWriter(empty, backend, error => assert.fail(String(error)))
+  writer.enqueue(doc)
+  const first = writer.flush()
+  writer.enqueue({ ...doc, muted: true })
+  writer.enqueue({ ...doc, muted: true, selected: doc.boards[1]!.canvas.id })
+  await writer.flush()
+  assert.equal(calls.length, 1)
+  pending.resolve({ ...calls[0]!, revision: 1 })
+  await first
+  assert.deepEqual(calls.map(item => item.revision), [0, 1])
+  assert.equal(parseLayout(calls[1]!).selected, doc.boards[1]!.canvas.id)
+  assert.equal(writer.dirty, false)
+})
+
+test('a conflicting writer preserves local edits, stops automatic replay and refuses another workspace', async () => {
+  const { doc } = fixture()
+  const errors: unknown[] = []
+  const conflict = new BackendError('oa:error.conflict')
+  const backend = { [methods.saveLayout]: async () => { throw conflict } } as unknown as Backend
+  const writer = new LayoutWriter(empty, backend, error => errors.push(error))
+  writer.enqueue(doc)
+  await writer.flush()
+  writer.enqueue({ ...doc, muted: true })
+  await writer.flush()
+  assert.deepEqual(errors, [conflict])
+  assert.equal(writer.dirty, true)
+  assert.throws(() => writer.resume(backend, { ...empty, revision: 2 }), conflict)
+  assert.throws(() => writer.resume(backend, { ...empty, workspaceId: 'elsewhere' }), new BackendError('oa:error.forbidden'))
+})
