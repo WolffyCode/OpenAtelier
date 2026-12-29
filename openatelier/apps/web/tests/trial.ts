@@ -17,6 +17,8 @@ delete process.env.PASEO_HOME
 const interrupted = new Promise<void>((resolve) => {
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, resolve)
 })
+// Waiting for a signal does not keep the process alive when its input is closed.
+setInterval(() => {}, 60_000)
 let empty = true
 try {
   const { guard } = await openApplication(file, address => console.info(address))
