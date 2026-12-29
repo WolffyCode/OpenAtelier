@@ -33,7 +33,7 @@ function keyboard(terminal: Terminal, commands: InputCommands, copy: () => void)
     if (!event.metaKey) {
       if (!event.shiftKey || event.key !== 'Enter') return true
       event.preventDefault()
-      terminal.input('\x1b[13;2u', true)
+      terminal.input('\n', true)
       return false
     }
     // Let the browser deliver Command-V as a paste event, including its clipboard payload.
@@ -50,8 +50,11 @@ async function paste(terminal: Terminal, text: string, commands: InputCommands, 
     commands.notify('内容太大，没有粘贴')
     return
   }
-  if (!terminal.modes.bracketedPasteMode && /[\r\n]/.test(text) && !await commands.confirmPaste()) return
-  if (!signal.aborted) terminal.paste(text)
+  // A pasted escape must not terminate the bracketed region before the actual end of the paste.
+  const content = text.replace(/[\p{Cc}--[\t\r\n]]/gv, '')
+  if (!content) return
+  if (!terminal.modes.bracketedPasteMode && /[\r\n]/.test(content) && !await commands.confirmPaste()) return
+  if (!signal.aborted) terminal.paste(content)
 }
 
 /**
@@ -71,24 +74,24 @@ export function attachInput(view: TerminalScreen, commands: InputCommands) {
   terminal.options.linkHandler = { activate: openLink }
   function copy() {
     const text = terminal.getSelection()
-    if (text) void navigator.clipboard.writeText(text).catch(error => commands.notify(String(error)))
+    if (text) void navigator.clipboard.writeText(text).catch(() => commands.notify('没有复制成功'))
   }
-  const selection = terminal.onSelectionChange(() => {
-    if (commands.copyOnSelect()) copy()
-  })
+  const finishSelection = () => { if (commands.copyOnSelect()) copy() }
+  terminal.element!.addEventListener('mousedown', (event) => {
+    if (event.button === 0) window.addEventListener('mouseup', finishSelection, { once: true, signal })
+  }, { capture: true, signal })
   terminal.attachCustomKeyEventHandler(keyboard(terminal, commands, copy))
   element.addEventListener('paste', (event) => {
     const text = event.clipboardData?.getData('text/plain')
     if (!text) return
     event.preventDefault()
     event.stopPropagation()
-    void paste(terminal, text, commands, signal).catch(error => commands.notify(String(error)))
+    void paste(terminal, text, commands, signal).catch(() => commands.notify('没有粘贴成功'))
   }, { capture: true, signal })
   return {
     dispose() {
       lifetime.abort()
       ime.dispose()
-      selection.dispose()
       bytes.dispose()
       links.dispose()
       terminal.options.linkHandler = null

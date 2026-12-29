@@ -20,7 +20,7 @@ const messages = (page: Page) => page.evaluate(() => window.inputLog.sent)
 test('old mouse bytes retain every octet and share keyboard order, SGR remains text', async (t) => {
   const page = await setup(t, '\x1b[?1000h', 223)
   const expected = []
-  for (const col of [95, 96, 100, 223]) {
+  for (const col of [95, 96, 100, 200, 223]) {
     await page.keyboard.press('a')
     expected.push({ type: 'text', text: 'a' })
     await page.mouse.click(5 + (col - 0.5) * 7, 44)
@@ -44,6 +44,16 @@ test('IME preedit, commit and blur deliver only the text Chromium commits', asyn
   await compose('nihao')
   assert.deepEqual(await messages(page), [])
   await capture(page, 'pinyin')
+  const preedit = page.locator('.composition-view.active')
+  const sample = () => preedit.evaluate((node) => {
+    const style = getComputedStyle(node)
+    return [style.backgroundColor, style.color, style.textDecorationLine]
+  })
+  assert.deepEqual(await sample(), ['rgb(0, 43, 54)', 'rgb(131, 148, 150)', 'underline'])
+  await page.evaluate(() => {
+    window.screenView.setTheme({ ...window.screenView.terminal.options.theme, background: '#112233', foreground: '#ffeedd' })
+  })
+  assert.deepEqual(await sample(), ['rgb(17, 34, 51)', 'rgb(255, 238, 221)', 'underline'])
   await session.send('Input.insertText', { text: '你好' })
   await page.waitForFunction(() => window.inputLog.sent.length > 0)
   assert.deepEqual(await messages(page), [{ type: 'text', text: '你好' }])
@@ -76,7 +86,7 @@ test('Shift+Enter is distinct from Return; Ctrl, Option and canvas keys stay ind
     }
     return { ...window.inputLog, before, bubbled }
   })
-  assert.deepEqual(result.sent, ['\x1b[13;2u', '\r', '\x03', '\x01', '\x1bb', '\x1bf'].map(text => ({ type: 'text', text })))
+  assert.deepEqual(result.sent, ['\n', '\r', '\x03', '\x01', '\x1bb', '\x1bf'].map(text => ({ type: 'text', text })))
   assert.deepEqual([result.before, result.bubbled, result.clear, result.find, result.overrides.length], [6, 12, 1, 1, 0])
 })
 
@@ -208,3 +218,42 @@ for (const leaving of ['hidden tab', 'detached tab', 'other application', 'resum
     assert.deepEqual(await messages(page), leaving === 'cancel' ? [] : [{ type: 'text', text: expected }])
   })
 }
+
+
+test('strip C0, DEL and C1 controls in both paste modes without stripping tabs or line breaks', async (t) => {
+  const page = await setup(t)
+  const text = 'A\t中\x00\x03\x07\x1b[201~\nB\rC\x7f\x9b201~\x9f'
+  const clean = 'A\t中[201~\rB\rC201~'
+  await page.evaluate(() => { window.inputLog.accept = true })
+  await paste(page, text)
+  await page.evaluate(() => window.screenView.output('\x1b[?2004h'))
+  await paste(page, text)
+  await paste(page, '\x03\x1b\x9b')
+  assert.deepEqual(await messages(page), [clean, '\x1b[200~' + clean + '\x1b[201~'].map(text => ({ type: 'text', text })))
+  assert.equal(await page.evaluate(() => window.inputLog.prompts), 1)
+})
+
+test('only mouse selection copies automatically; explicit copy still works', async (t) => {
+  const page = await setup(t, 'hello world')
+  await page.evaluate(() => window.screenView.terminal.select(0, 0, 5))
+  assert.deepEqual(await page.evaluate(() => window.inputLog.copied), [])
+  await page.keyboard.press('Meta+c')
+  await page.evaluate(() => { window.inputLog.copyOnSelect = false })
+  await page.mouse.dblclick(60, 10)
+  assert.deepEqual(await page.evaluate(() => window.inputLog.copied), ['hello'])
+  await page.evaluate(() => { window.inputLog.copyOnSelect = true })
+  await page.mouse.dblclick(10, 10)
+  assert.deepEqual(await page.evaluate(() => window.inputLog.copied), ['hello', 'hello'])
+})
+
+test('clipboard failures report Chinese messages without raw exception text', async (t) => {
+  const page = await setup(t, 'hello world')
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new Error('permission denied') }
+    window.screenView.terminal.select(0, 0, 5)
+    window.screenView.terminal.paste = () => { throw new Error('paste failed') }
+  })
+  await page.keyboard.press('Meta+c')
+  await paste(page, 'abc')
+  assert.deepEqual(await page.evaluate(() => window.inputLog.alerts), ['没有复制成功', '没有粘贴成功'])
+})

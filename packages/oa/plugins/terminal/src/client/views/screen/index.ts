@@ -1,5 +1,5 @@
 /** Adapted from packages/oa/component-terminal/src/client/view/TerminalScreen.tsx at 42559876 (MIT). */
-import { Terminal } from '@xterm/xterm'
+import { Terminal, type ITheme } from '@xterm/xterm'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { solarizedDark } from '../colors.ts'
 import { alignColumns, measure } from './metrics.ts'
@@ -42,14 +42,14 @@ export class TerminalScreen {
   constructor(parent: HTMLElement, options: ScreenOptions) {
     this.options = options
     this.element.className = 'oa-terminal-screen'
-    this.element.style.backgroundColor = solarizedDark.background
     parent.append(this.element)
     const { fontFamily, fontSize, lineHeight } = this.cell
     const terminal = this.terminal = new Terminal({
-      fontFamily, fontSize, lineHeight, theme: solarizedDark, scrollback: 10000,
+      fontFamily, fontSize, lineHeight, scrollback: 10000,
       cursorStyle: 'block', cursorInactiveStyle: 'outline', cursorBlink: false,
       drawBoldTextInBrightColors: false, allowProposedApi: true,
     })
+    this.setTheme(solarizedDark)
     silenceQueries(terminal)
     // xterm 6.0 waits for first focus to initialize even the inactive cursor. Visible panes must not steal focus.
     const { coreService } = (terminal as Terminal & { _core: { coreService: { isCursorInitialized: boolean } } })._core
@@ -62,6 +62,13 @@ export class TerminalScreen {
     this.observer = new ResizeObserver(() => this.reportSize())
     this.observer.observe(this.element)
     this.reportSize()
+  }
+
+  /** @param theme - Terminal colors, including the surface outside the character grid. */
+  setTheme(theme: ITheme & { background: string; foreground: string }) {
+    this.element.style.setProperty('--oa-terminal-background', theme.background)
+    this.element.style.setProperty('--oa-terminal-foreground', theme.foreground)
+    this.terminal.options.theme = theme
   }
 
   /** @param family - Primary family. @param size - Font size in CSS pixels. */

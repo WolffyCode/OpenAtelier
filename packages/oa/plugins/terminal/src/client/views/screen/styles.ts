@@ -3,12 +3,18 @@ import base from '@xterm/xterm/css/xterm.css'
 const sheet = new CSSStyleSheet()
 sheet.replaceSync(`${base}
 .oa-terminal-screen {
+  background-color: var(--oa-terminal-background);
   -webkit-font-smoothing: antialiased;
   position: relative;
   box-sizing: border-box;
   width: 100%; height: 100%;
   overflow: hidden;
   padding: 2px 5px;
+}
+.oa-terminal-screen .xterm .composition-view {
+  color: var(--oa-terminal-foreground);
+  background: var(--oa-terminal-background);
+  text-decoration: underline;
 }
 .oa-terminal-screen .xterm .xterm-viewport { background-color: inherit }
 .oa-terminal-screen .xterm { background-color: inherit }
