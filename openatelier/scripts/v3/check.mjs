@@ -95,7 +95,7 @@ const packages = {
     exports: { ...entry, './root': { types: './lib/root.d.ts', default: './lib/root.js' } },
     dependencies: { [contract]: 'workspace:*', zod: '4.6.7' },
     imports: ['node:fs', 'node:path', contract, 'zod'],
-    tests: [...nodeTests, 'node:fs', 'node:path'],
+    tests: [...nodeTests, 'node:fs', 'node:path', contract],
     test,
   },
   'backend-core/layout': {
