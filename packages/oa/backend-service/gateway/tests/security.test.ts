@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { request } from 'node:http'
 import { test } from 'node:test'
 import { WebSocket } from 'ws'
+import { apiWire } from '@openatelier/contracts-plugin'
 import { methods, protocol } from '@openatelier/contracts-backend'
 import { startGateway } from '../src/index.ts'
 import { a, endpoint, fake, first, observation, setup, update } from './fixture.ts'
@@ -72,7 +73,7 @@ test('WebSocket requires the exact origin, authority, path and a session from th
   }
 })
 
-test('strict first frame, unique IDs, binary, unknown methods and extra fields close with 1002', async (t) => {
+test('strict first frame, binary, unknown methods and extra fields close with 1002', async (t) => {
   const f = await setup(t)
   await f.connect()
   for (const [negotiated, frame] of [
@@ -80,7 +81,6 @@ test('strict first frame, unique IDs, binary, unknown methods and extra fields c
     [false, Buffer.from(JSON.stringify(hello))], [true, hello], [true, { ...bootstrap, method: 'dsh:chat.send' }],
     [true, { ...bootstrap, method: 'chat.send' }], [true, { ...bootstrap, method: 'constructor' }],
     [true, { ...bootstrap, extra: true }], [true, { ...bootstrap, method: methods.watch }],
-    [true, bootstrap],
   ] as const) {
     const ws = new WebSocket(endpoint(f.gateway), { origin: f.gateway.origin, headers: { cookie: f.cookie() } })
     await once(ws, 'open')
@@ -133,4 +133,76 @@ test('a close on a different connection cannot release an active observation wit
   await stream.release()
   await f.watches[0]!.released
   assert.equal(f.watches[0]!.count(), 1)
+})
+
+test('only outstanding calls and subscriptions reserve identifiers', async (t) => {
+  const f = await setup(t)
+  await f.connect()
+  for (const mode of ['call', 'watch']) {
+    const ws = new WebSocket(endpoint(f.gateway), { origin: f.gateway.origin, headers: { cookie: f.cookie() } })
+    await once(ws, 'open')
+    const send = (frame: object) => ws.send(JSON.stringify(frame))
+    const receive = async () => JSON.parse(String((await once(ws, 'message'))[0]))
+    send(hello)
+    assert.deepEqual(await receive(), hello)
+    for (let n = 0; n < 2; n++) {
+      send(bootstrap)
+      assert.equal((await receive()).ok, true)
+    }
+    const hold = Promise.withResolvers<void>()
+    const original = f.backend[methods.get]
+    if (mode === 'watch') {
+      send({ ...bootstrap, method: methods.get, args: [{ agentId: a }] })
+      assert.equal((await receive()).ok, true)
+      f.backend[methods.watch] = () => observation([first(a)]).watch
+      send({ type: 'oa:stream.open', method: methods.watch, subscriptionId: bootstrap.requestId, args: [[a]] })
+      assert.equal((await receive()).type, 'oa:stream.item')
+    } else {
+      f.backend[methods.get] = async (input) => { await hold.promise; return original(input) }
+      send({ ...bootstrap, method: methods.get, args: [{ agentId: a }] })
+    }
+    try {
+      send(bootstrap)
+      assert.equal(await outcome(ws), 1002)
+    } finally {
+      f.backend[methods.get] = original
+      hold.resolve()
+      ws.close()
+    }
+  }
+})
+
+function outcome(ws: WebSocket) {
+  return Promise.race([
+    once(ws, 'close').then(([code]) => code),
+    once(ws, 'message').then(([text]) => JSON.parse(String(text))),
+  ])
+}
+
+test('plugin and ordinary requests share one active ID space and free completed IDs', async (t) => {
+  const f = await setup(t)
+  await f.connect()
+  const ws = new WebSocket(endpoint(f.gateway), { origin: f.gateway.origin, headers: { cookie: f.cookie() } })
+  t.after(() => ws.close())
+  await once(ws, 'open')
+  const send = (frame: object) => ws.send(JSON.stringify(frame))
+  send(hello)
+  assert.deepEqual(await outcome(ws), hello)
+  const list = { type: apiWire.list, key: bootstrap.requestId }
+  send(list)
+  const reply = await outcome(ws)
+  assert.equal(reply.type, apiWire.end)
+  assert.equal(reply.error.code, 'oa:error.unsupported')
+  send(bootstrap)
+  assert.equal((await outcome(ws)).ok, true)
+  const hold = Promise.withResolvers<void>()
+  const entered = Promise.withResolvers<void>()
+  const original = f.backend[methods.get]
+  f.backend[methods.get] = async (input) => { entered.resolve(); await hold.promise; return original(input) }
+  try {
+    send({ ...bootstrap, method: methods.get, args: [{ agentId: a }] })
+    await entered.promise
+    send(list)
+    assert.equal(await outcome(ws), 1002)
+  } finally { hold.resolve() }
 })

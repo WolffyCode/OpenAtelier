@@ -1,4 +1,6 @@
-import { BackendError, parseAgentHistory, type AgentHistory, type PluginClient, type PluginStream } from '@openatelier/contracts-backend'
+import {
+  BackendError, parseAgentHistory, tabKind, type AgentHistory, type PluginClient, type PluginStream,
+} from '@openatelier/contracts-backend'
 import { apiIds, parseCatalog, pluginIcon, points, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
 import type { ComponentEvents, ComponentView, LinkItem, TabRecord, Tile } from '@openatelier/frontend-canvas'
 import { toast, type MenuItem } from '@openatelier/frontend-ui-base'
@@ -7,11 +9,7 @@ import { candidate, granted, strategy } from './policy.ts'
 import { loadModule } from './module.ts'
 import { RegistrationScope, ensure, scopedUI, type Entry } from './registration.ts'
 import { view } from './view.ts'
-import type { ActionInput, Activate, Builtin, Context, Dispose, PluginConnection, PluginWindow } from './types.ts'
-
-function tabKind(id: string): id is Tile['kind'] {
-  return id === 'oa:chat' || /^oa:user\.[a-z][a-z0-9-]{0,62}\.[a-zA-Z0-9._-]+$/u.test(id)
-}
+import type { Models, ActionInput, Activate, Builtin, Context, Dispose, PluginConnection, PluginWindow } from './types.ts'
 
 /** A window binds a private client, an immutable set of shipped modules, and a revocable user catalog. */
 export function createPluginHost(connection: PluginConnection, builtins: Builtin[], report: (message: string) => void = toast) {
@@ -131,25 +129,29 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     return rank(items.map(entry => candidate(entry, tab)), catalog?.preferences[point]).map(item => item.value)
   }
   function tileKind(entry: Entry): Tile['kind'] {
-    if (entry.plugin.record.kind === 'official') return 'oa:chat'
-    const id = entry.contribution.id
+    const id = entry.plugin.record.kind === 'official' ? entry.owner : entry.contribution.id
     if (!tabKind(id)) throw new BackendError('oa:error.invalid')
     return id
+  }
+  function visibleTab(item: Entry, tab?: TabRecord) {
+    if (!tab) return
+    const replacement = !tab.kind.startsWith('oa:user.') && item.contribution.point === tab.kind + '.view'
+    if (item.plugin.record.kind === 'official' || replacement) return structuredClone(tab)
+    return { id: tab.id, kind: tab.kind }
   }
   function context(item: Entry, signal: AbortSignal, request: ActionInput): Context {
     return {
       signal,
       ui: scopedUI(signal),
       api: item.plugin.api(signal),
-      tab: request.tab && (item.plugin.record.kind === 'official' || item.contribution.point === points.chatView
-        ? structuredClone(request.tab) : { id: request.tab.id, kind: request.tab.kind }),
+      tab: visibleTab(item, request.tab),
       input: request.input,
-      open(kind) {
+      open({ kind, id, state, beside }) {
         ensure(signal)
         if (item.plugin.record.kind === 'user' && !kind.startsWith(item.owner + '.') &&
-          (kind !== 'oa:chat' || !item.plugin.record.grants?.includes(points.newChat))) throw new BackendError('oa:error.forbidden')
+          !item.plugin.record.grants?.includes(kind + '.new')) throw new BackendError('oa:error.forbidden')
         if (!tabKind(kind) || !at(points.tiles).some(tile => tileKind(tile) === kind)) throw new BackendError('oa:error.not-found')
-        windowHost().open({ kind, ...(request.destination ? { id: request.destination } : {}) })
+        return windowHost().open({ kind, id, state, beside }, request.destination)
       },
       notify(message) {
         ensure(signal)
@@ -159,12 +161,12 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     }
   }
 
-  function mountSingle(root: HTMLElement, entry: Entry, request: ActionInput, model?: object, events?: ComponentEvents) {
+  function mountSingle(root: HTMLElement, entry: Entry, request: ActionInput, models?: Models, events?: ComponentEvents) {
     return view(root, entry, {
       context: (chosen, signal) => context(chosen, signal, request),
       reconnect: () => connection.reconnect(),
       failure: quarantine,
-    }, model, events)
+    }, models, events)
   }
   async function execute(item: Entry, request: ActionInput, path: string[]): Promise<unknown> {
     ensure(item.signal)
@@ -180,7 +182,7 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     if (c.action) {
       const target = item.plugin.entries.find(other => other.contribution.id === c.action)
       if (target && !candidate(target, request.tab).available()) throw new BackendError('oa:error.unavailable')
-      if (target?.contribution.kind === 'tab') return ctx.open(tileKind(target))
+      if (target?.contribution.kind === 'tab') return ctx.open({ kind: tileKind(target) })
       if (target?.contribution.kind === 'action' && target.contribution.point !== c.action) {
         return dispatch(target.contribution.point, request, path)
       }
@@ -190,7 +192,7 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
       }
       return dispatch(c.action, request, path)
     }
-    if (c.kind === 'tab' || c.kind === 'tile') return ctx.open(tileKind(item))
+    if (c.kind === 'tab' || c.kind === 'tile') return ctx.open({ kind: tileKind(item) })
     if (item.view || c.kind === 'panel' || c.kind === 'settings' || c.kind === 'slot') {
       return windowHost().dialog(c.label ?? item.plugin.record.manifest.name, root => renderExtension(root, item))
     }
@@ -239,8 +241,17 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     }))
   }
   function modelEntry(tab: TabRecord) {
-    const point = tab.kind === 'oa:chat' ? points.chatModel : tab.kind + '.model'
+    const point = tab.kind + '.model'
     return at(point, tab).find(entry => entry.models)
+  }
+  function unfinished(tab: TabRecord) {
+    const models = modelEntry(tab)?.models
+    if (models) {
+      const record = structuredClone(tab)
+      if (models.model(record)) return models.unfinished?.(record) ?? []
+    }
+    if (tab.state === undefined && !tab.draft) return []
+    return ['这个页签的插件没在运行，关掉会丢掉它存的内容。']
   }
   function reconcile(records: TabRecord[]) {
     tabs = records
@@ -262,10 +273,11 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     let observer: Dispose | undefined
     let pool: Entry | undefined
     let ended = false
+    let shown = false
     function refresh() {
       if (ended) return
       const tab = tabs.find(record => record.id === initial.id && record.kind === initial.kind) ?? initial
-      const point = tab.kind === 'oa:chat' ? points.chatView : tab.kind
+      const point = tab.kind.startsWith('oa:user.') ? tab.kind : tab.kind + '.view'
       const tile = at(points.tiles, tab).find(item => tileKind(item) === tab.kind)
       const candidates = tile ? at(point, tab).filter(item => item.contribution.kind === 'view') : []
       if (!candidates.length && tile?.plugin.record.kind === 'user') candidates.push(tile)
@@ -283,10 +295,9 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
       for (const item of candidates) {
         if (item.signal.aborted) continue
         try {
-          const model = provider?.models?.model(tab)
-          current = mountSingle(root, item, { tab }, model, events)
+          current = mountSingle(root, item, { tab }, provider?.models, events)
           owner = item
-          current.onShow?.()
+          if (shown) current.onShow?.()
           return
         } catch { quarantine(item) }
       }
@@ -297,7 +308,8 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     subscribers.add(refresh)
     refresh()
     return {
-      onShow() { current?.onShow?.() },
+      onShow() { shown = true; current?.onShow?.() },
+      onHide() { shown = false; current?.onHide?.() },
       focus() { current?.focus?.() },
       drop(files) { current?.drop?.(files) },
       dispose() {
@@ -419,7 +431,8 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
   }
   return {
     retry, glyph, failed: (id: string) => quarantined.has(id),
-    prepare, connect, disconnect, attach, dispatch, invoke, menus, renderExtension, at, tiles, links, openChild, mount, reconcile,
+    prepare, connect, disconnect, attach, dispatch, invoke, menus, renderExtension, at, tiles, links, openChild,
+    mount, reconcile, unfinished,
     history: async (): Promise<AgentHistory> => {
       if (!client) throw new BackendError('oa:error.offline')
       const history = await client.invoke(apiIds.history, {})

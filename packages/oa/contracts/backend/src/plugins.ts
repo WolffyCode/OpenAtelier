@@ -8,17 +8,23 @@ export interface PluginStream<T> extends AsyncIterable<T> {
   release(): Promise<void>
 }
 
+export interface PluginDuplex<In, Out> extends PluginStream<Out> {
+  readonly opened: Promise<void>
+  send(value: In): void
+}
+
 export interface PluginClient {
   catalog(): Promise<PluginCatalog>
   /** Each subscription starts with a complete snapshot and follows changes in revision order. */
   changes(): PluginStream<PluginCatalog>
-  invoke(id: string, input: unknown): Promise<Json>
-  subscribe(id: string, input: unknown): PluginStream<Json>
+  invoke(id: string, input: unknown, pluginId?: string): Promise<Json>
+  subscribe(id: string, input?: unknown, pluginId?: string): PluginStream<Json>
+  connect(id: string, input?: unknown, pluginId?: string): PluginDuplex<Json, Json>
 }
 
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,96}$/)
 const id = z.string().min(4).max(256).startsWith('oa:')
-const endpoint = { key, id, input: z.unknown().refine(value => value !== undefined) }
+const endpoint = { key, id, pluginId: id.optional(), input: z.unknown().refine(value => value !== undefined) }
 const request = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal(apiWire.list), key }),
   z.strictObject({ type: z.literal(apiWire.changes), key }),
@@ -39,7 +45,7 @@ export function pluginRequest(value: unknown): PluginRequest {
   return parsed.data
 }
 
-/** A bounded single-reader queue shared by the gateway, plugin host and browser. */
+/** Single-reader delivery. Catalog and user process streams retain their bounded queue. */
 export class PluginFeed<T> implements PluginStream<T>, AsyncIterator<T> {
   private queue: { value: T; bytes: number }[] = []
   private bytes = 0
@@ -48,19 +54,22 @@ export class PluginFeed<T> implements PluginStream<T>, AsyncIterator<T> {
   private ended = false
   private failure?: BackendError
   private close: () => void
+  private readonly mode: 'bounded' | 'feed' | 'duplex'
 
-  constructor(close: () => void) {
+  constructor(close: () => void, privateMode: 'bounded' | 'feed' | 'duplex' = 'bounded') {
     this.close = close
+    this.mode = privateMode
   }
 
   push(value: T) {
     if (this.ended) return
-    const bytes = new TextEncoder().encode(JSON.stringify(value)).length
-    if (bytes + this.bytes > 4 * 1024 * 1024 || this.queue.length >= 128) return this.end(new BackendError('oa:error.overflow'))
+    const bytes = this.mode === 'bounded' ? new TextEncoder().encode(JSON.stringify(value)).length : 0
+    if (this.mode === 'bounded' && (bytes + this.bytes > 4 * 1024 * 1024 || this.queue.length >= 128)) return this.end(new BackendError('oa:error.overflow'))
     if (this.pending) {
       this.pending.resolve({ value, done: false })
       this.pending = undefined
     } else {
+      if (this.mode === 'feed') this.queue.length = 0
       this.queue.push({ value, bytes })
       this.bytes += bytes
     }

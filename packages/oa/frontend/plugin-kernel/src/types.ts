@@ -21,6 +21,8 @@ export interface ModelEvents {
 }
 /** One pool per registered model. View replacement does not stop or reconnect it. */
 export interface Models {
+  readonly exposed: readonly string[]
+  unfinished?(tab: TabRecord): readonly string[]
   reconcile(tabs: TabRecord[]): void
   model(tab: TabRecord): object | undefined
   openChild?(parent: TabRecord, child: AgentHistory['agents'][number]): boolean
@@ -29,18 +31,30 @@ export interface Models {
 }
 
 export type Dispose = () => void
-export type Business = Pick<PluginClient, 'invoke' | 'subscribe'>
+/** The host binds the caller identity, never the plugin. */
+export interface Business {
+  invoke(id: string, input: unknown): ReturnType<PluginClient['invoke']>
+  subscribe(id: string, input?: unknown): ReturnType<PluginClient['subscribe']>
+  connect(id: string, input?: unknown): ReturnType<PluginClient['connect']>
+}
 export type UI = { element: typeof element; icon: typeof icon; menu: typeof menu; toast: typeof toast; confirm: typeof confirm }
+export interface OpenRequest {
+  kind: string
+  id?: string
+  beside?: string
+  state?: Json
+}
 export interface Context {
   readonly signal: AbortSignal
   readonly api: Business
   readonly ui: UI
   readonly tab?: Readonly<TabRecord>
   readonly input?: unknown
-  open(kind: string): void
+  open(request: OpenRequest): string
   notify(message: string): void
 }
 export interface ViewContext<M extends object = object> extends Context {
+  closeSelf(): void
   readonly root: HTMLElement
   readonly model?: M
   reconnect(): void
@@ -64,7 +78,7 @@ export type Activate = (context: Registration) => void | Dispose
 export type Builtin = { manifest: PluginManifest; activate: Activate }
 export type Extension = { owner: string; contribution: Contribution; signal: AbortSignal }
 export type PluginWindow = ModelEvents & {
-  open(tab: Partial<TabRecord>): void
+  open(request: OpenRequest, destination?: string): string
   notify(message: string): void
   publish?(id: string, title: string, message: string): void
   dialog(title: string, mount: (root: HTMLElement) => ComponentView): void

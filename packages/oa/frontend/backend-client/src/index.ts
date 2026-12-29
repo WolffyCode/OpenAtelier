@@ -1,8 +1,10 @@
 /** Browser connection to the current loopback origin. */
 import {
-  BackendError, isWrite, methods, parseAgentHistory, parseLayoutSnapshot, parseBootstrap, parseClientFrame, protocol, publicError,
-  type Args, type Backend, type CallMethod, type PublicError, type Result, type ServerFrame,
+  BackendError, capabilities, isWrite, methods, parseAgentHistory, parseLayoutSnapshot, parseBootstrap,
+  parseClientFrame, protocol, publicError,
+  type Args, type Backend, type TimelineItem, type CallMethod, type PublicError, type Result, type ServerFrame,
 } from '@openatelier/contracts-backend'
+import { publicStreams } from './streams.ts'
 import { apiWire } from '@openatelier/contracts-plugin'
 import type { PluginClient, PluginReply, PluginRequest } from '@openatelier/contracts-backend'
 import { pluginChannel } from './plugins.ts'
@@ -43,7 +45,8 @@ function negotiate(socket: WebSocket): Promise<BackendConnection> {
   const encoder = new TextEncoder()
   const handshake = Promise.withResolvers<BackendConnection>()
   const lifetime = new AbortController()
-  const plugins = pluginChannel(frame => send(frame, true))
+  const channels = publicStreams(send, () => String(++nextId))
+  const plugins = pluginChannel(frame => send(frame, true), channels)
   const pending = new Map<string, Pending>()
   const streams = new Map<string, Observation>()
   let ready = false
@@ -61,6 +64,7 @@ function negotiate(socket: WebSocket): Promise<BackendConnection> {
     }
     pending.clear()
     plugins.close()
+    channels.close(error)
     for (const stream of streams.values()) stream.end(error)
     streams.clear()
     socket.close()
@@ -94,32 +98,27 @@ function negotiate(socket: WebSocket): Promise<BackendConnection> {
     })
   }
 
-  const backend: Backend = {
-    [methods.bootstrap]: (...args) => call(methods.bootstrap, args),
-    [methods.loadLayout]: (...args) => call(methods.loadLayout, args),
-    [methods.saveLayout]: (...args) => call(methods.saveLayout, args),
-    [methods.history]: (...args) => call(methods.history, args),
-    [methods.create]: (...args) => call(methods.create, args),
-    [methods.get]: (...args) => call(methods.get, args),
-    [methods.send]: (...args) => call(methods.send, args),
-    [methods.cancel]: (...args) => call(methods.cancel, args),
-    [methods.fetch]: (...args) => call(methods.fetch, args),
-    [methods.respond]: (...args) => call(methods.respond, args),
-    [methods.watch]: (ids, options) => {
-      const subscriptionId = String(++nextId)
-      const args = options === undefined ? [ids] : [ids, options]
-      send({ type: 'oa:stream.open', method: methods.watch, subscriptionId, args })
-      const stream = new Observation(subscriptionId, ids[0], () => {
-        streams.delete(subscriptionId)
-        try {
-          send({ type: 'oa:stream.close', subscriptionId })
-        } catch (error) {
-          stop()
-        }
-      })
-      streams.set(subscriptionId, stream)
-      return stream
-    },
+  function observe(ids: [string], options?: Args<typeof methods.watch>[1]) {
+    const subscriptionId = String(++nextId)
+    const args = options === undefined ? [ids] : [ids, options]
+    send({ type: 'oa:stream.open', method: methods.watch, subscriptionId, args })
+    const stream = new Observation(subscriptionId, ids[0], () => {
+      streams.delete(subscriptionId)
+      try {
+        send({ type: 'oa:stream.close', subscriptionId })
+      } catch (error) {
+        stop()
+      }
+    })
+    streams.set(subscriptionId, stream)
+    return stream
+  }
+
+  const backend = {} as Backend
+  for (const [name, row] of Object.entries(capabilities)) {
+    Object.defineProperty(backend, name, { enumerable: true, value:
+      row.kind === 'watch' ? observe : (...args: Args<CallMethod>) => call(name as CallMethod, args),
+    })
   }
 
   function receive(frame: ServerFrame | PluginReply, text: string) {
@@ -164,15 +163,22 @@ function negotiate(socket: WebSocket): Promise<BackendConnection> {
         pending.delete(frame.requestId)
         return
       }
+      case 'oa:stream.opened':
+        exact(frame, 'type', 'subscriptionId')
+        channels.opened(frame.subscriptionId)
+        return
       case 'oa:stream.item':
         exact(frame, 'type', 'subscriptionId', 'item')
-        exact(frame.item, 'kind', 'value')
-        streams.get(frame.subscriptionId)?.push(frame.item, encoder.encode(text).byteLength)
+        if (channels.item(frame.subscriptionId, frame.item) || !streams.has(frame.subscriptionId)) return
+        exact(frame.item as object, 'kind', 'value')
+        streams.get(frame.subscriptionId)?.push(frame.item as TimelineItem, encoder.encode(text).byteLength)
         return
       case 'oa:stream.end':
         if (frame.error === undefined) exact(frame, 'type', 'subscriptionId')
         else exact(frame, 'type', 'subscriptionId', 'error')
-        streams.get(frame.subscriptionId)?.end(frame.error === undefined ? undefined : failure(frame.error))
+        const error = frame.error === undefined ? undefined : failure(frame.error)
+        channels.end(frame.subscriptionId, error)
+        streams.get(frame.subscriptionId)?.end(error)
         streams.delete(frame.subscriptionId)
         return
       default:

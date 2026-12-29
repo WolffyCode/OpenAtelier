@@ -38,7 +38,6 @@ export function contributedCommands(plugins: PluginHost, registry: Shortcuts, ge
     for (const point of [points.shortcuts, points.commands]) {
       for (const item of plugins.at(point, get())) {
         const { id, label, glyph } = face(item)
-        if (!id.startsWith('oa:user.')) continue
         const key = item.contribution.key && parseShortcut(item.contribution.key)
         const run = () => plugins.invoke(item, { tab: get() })
         const command = id as Action['id']

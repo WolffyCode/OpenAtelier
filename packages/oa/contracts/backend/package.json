@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "exports": {
+    "./arguments": { "types": "./lib/arguments/index.d.ts", "default": "./lib/arguments/index.js" },
     ".": {
       "types": "./lib/index.d.ts",
       "default": "./lib/index.js"
