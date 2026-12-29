@@ -1,5 +1,5 @@
 import { BackendError, parseAgentHistory, type AgentHistory, type PluginClient, type PluginStream } from '@openatelier/contracts-backend'
-import { apiIds, parseCatalog, points, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
+import { apiIds, parseCatalog, pluginIcon, points, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
 import type { ComponentEvents, ComponentView, LinkItem, TabRecord, Tile } from '@openatelier/frontend-canvas'
 import { toast, type MenuItem } from '@openatelier/frontend-ui-base'
 import { RankedActions, rank } from './actions.ts'
@@ -224,8 +224,7 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     return at(points.tiles, frame?.current()).map(entry => ({
       kind: tileKind(entry),
       label: entry.contribution.label ?? entry.plugin.record.manifest.name,
-      glyph: entry.contribution.icon ?? 'nodes/plugin',
-      color: entry.tile?.color ?? 'sky',
+      ...pluginIcon(entry.plugin.record.manifest),
       activate: tab => invoke(entry, { tab, destination: tab.id }),
       ...(entry.tile?.same && { same: entry.tile.same }),
     }))
@@ -330,29 +329,43 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     }
     reconcile(tabs)
     emit()
-    const token = generation
-    async function install() {
-      const waiting = active.filter(item => !installed.has(item.manifest.id) && !quarantined.has(item.manifest.id))
-      while (waiting.length && !closed && generation === token && revision === snapshot.revision) {
-        const index = waiting.findIndex(record => granted(record, activeManifest()))
-        if (index < 0) break
-        const [record] = waiting.splice(index, 1)
-        if (!record) break
-        try {
-          const activate = record.manifest.frontend ? await loadModule(record) : undefined
-          if (closed || generation !== token || revision !== snapshot.revision) return
-          if (granted(record, activeManifest())) register(record, activate)
-        } catch {
-          if (closed || generation !== token || revision !== snapshot.revision) return
-          failed(record)
-          quarantined.set(record.manifest.id, record.digest!)
-        }
+    void install(snapshot, active)
+  }
+  let installing = 0
+  async function install(snapshot: PluginCatalog, active: PluginRecord[]) {
+    const token = ++installing
+    const stale = () => closed || catalog !== snapshot || token !== installing
+    const waiting = active.filter(item => !installed.has(item.manifest.id) && !quarantined.has(item.manifest.id))
+    while (waiting.length && !stale()) {
+      const index = waiting.findIndex(record => granted(record, activeManifest()))
+      if (index < 0) break
+      const [record] = waiting.splice(index, 1)
+      if (!record) break
+      try {
+        const activate = record.manifest.frontend ? await loadModule(record) : undefined
+        if (stale()) return
+        if (granted(record, activeManifest())) register(record, activate)
+      } catch {
+        if (stale()) return
+        failed(record)
+        quarantined.set(record.manifest.id, record.digest!)
       }
-      if (closed || token !== generation || revision !== snapshot.revision) return
-      reconcile(tabs)
-      emit()
     }
-    void install()
+    if (stale()) return
+    reconcile(tabs)
+    emit()
+  }
+  function retry(id: string) {
+    if (closed || !catalog || !quarantined.has(id)) return
+    const active = catalog.plugins.filter(record => record.kind === 'user' && record.enabled && record.state === 'active')
+    if (!active.some(item => item.manifest.id === id && item.digest === quarantined.get(id))) return
+    quarantined.delete(id)
+    void install(catalog, active)
+  }
+  function glyph(kind: string) {
+    const manifest = at(points.tiles).find(entry => tileKind(entry) === kind)?.plugin.record.manifest ??
+      builtins.find(item => item.manifest.id === kind)?.manifest
+    return manifest ? pluginIcon(manifest).glyph : 'lucide/puzzle'
   }
   function disconnect() {
     generation++
@@ -405,6 +418,7 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     }))
   }
   return {
+    retry, glyph, failed: (id: string) => quarantined.has(id),
     prepare, connect, disconnect, attach, dispatch, invoke, menus, renderExtension, at, tiles, links, openChild, mount, reconcile,
     history: async (): Promise<AgentHistory> => {
       if (!client) throw new BackendError('oa:error.offline')

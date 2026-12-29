@@ -140,3 +140,37 @@ test('disabled official components are absent on first load and are independentl
   host.dispose()
   assert.equal(stops, 2)
 })
+
+test('frontend retry only reactivates an approved, current, quarantined module', async () => {
+  const trial = harness()
+  const broken = record('bad', [], ['oa:frontend.run'])
+  broken.manifest.frontend = 'frontend.mjs'
+  await trial.send([broken])
+  const id = broken.manifest.id
+  assert.equal(trial.host.failed(id), true)
+  assert.equal(trial.messages.length, 1)
+  await trial.send([broken])
+  assert.equal(trial.messages.length, 1)
+  trial.host.retry(id)
+  trial.host.retry(id)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(trial.messages.length, 2)
+  await trial.send([{ ...broken, enabled: false, state: 'disabled' }])
+  assert.equal(trial.host.failed(id), false)
+  trial.host.retry(id)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(trial.messages.length, 2)
+  await trial.dispose()
+})
+
+test('host tiles and search share the manifest icon even when a tab declares another drawing', async () => {
+  const trial = harness()
+  const name = 'oa:user.notes.note'
+  const plugin = record('notes', [{ kind: 'tab', id: name, point: points.tiles, icon: 'general/edit', text: 'note' }], [points.tiles])
+  plugin.manifest.icon = { glyph: 'stack-cards', color: 'sky' }
+  await trial.send([plugin])
+  assert.equal(trial.host.tiles()[0]?.glyph, 'stack-cards')
+  assert.equal(trial.host.tiles()[0]?.color, 'sky')
+  assert.equal(trial.host.glyph(name), 'stack-cards')
+  await trial.dispose()
+})
