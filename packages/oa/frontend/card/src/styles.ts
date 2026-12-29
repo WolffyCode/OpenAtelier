@@ -259,9 +259,8 @@ html[data-fullscreen] .windowRow {
   opacity: 0.38;
 }
 
-.card > .head:focus-visible {
-  outline-style: solid;
-  outline-offset: calc(-1 * var(--oa-focus-ring-width));
+.card > .head {
+  outline: none;
 }
 
 .head,
