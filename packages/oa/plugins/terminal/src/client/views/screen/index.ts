@@ -1,5 +1,5 @@
 /** Adapted from packages/oa/component-terminal/src/client/view/TerminalScreen.tsx at 42559876 (MIT). */
-import { solarizedDark, type TerminalColors } from '@openatelier/contracts-backend'
+import { solarizedDark, terminalHistory, type TerminalColors } from '@openatelier/contracts-backend'
 import { Terminal } from '@xterm/xterm'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { xtermTheme } from '../colors.ts'
@@ -43,7 +43,7 @@ export class TerminalScreen {
     this.element.className = 'oa-terminal-screen'
     parent.append(this.element)
     const terminal = this.terminal = new Terminal({
-      ...rasterFont(this.cell, scale), scrollback: 10000,
+      ...rasterFont(this.cell, scale), scrollback: terminalHistory,
       cursorStyle: 'block', cursorInactiveStyle: 'outline', cursorBlink: false,
       drawBoldTextInBrightColors: false, allowProposedApi: true,
     })
@@ -127,11 +127,6 @@ export class TerminalScreen {
     this.element.style.setProperty('--oa-terminal-blue', colors.indexed[4]!)
     this.element.style.setProperty('--oa-terminal-white', colors.indexed[15]!)
     this.terminal.options.theme = xtermTheme(colors)
-  }
-
-  /** @param isBright - Raise text that is hard to read on its background to a contrast of 3. */
-  setBrightDimText(isBright: boolean) {
-    this.terminal.options.minimumContrastRatio = isBright ? 3 : 1
   }
 
   /** @param family - Primary family. @param size - Font size in CSS pixels. */

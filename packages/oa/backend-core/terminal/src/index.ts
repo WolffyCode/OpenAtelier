@@ -1,12 +1,12 @@
 /** The terminals of one application, as the gateway offers them. */
+import { userInfo } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import type { guardClient } from '@openatelier/backend-core-guard'
 import {
-  BackendError, solarizedDark, terminalDefaults,
+  BackendError, solarizedDark, terminalHistory,
   type Open, type Source, type TerminalCreateInput, type TerminalDown, type TerminalInfo,
 } from '@openatelier/contracts-backend'
 import { parseInput, validSize } from './input.ts'
-import { accountShell, installedFonts, installedShells } from './installed.ts'
 import { TerminalLink } from './link/index.ts'
 
 interface Options {
@@ -46,8 +46,8 @@ export function openTerminal({ root, version, guard, layout, environment, report
     const env = { ...await environment() }
     try {
       return await link.create({
-        id, title, cols, rows, env, cwd: cwd || env.HOME!, shell: shell || accountShell(),
-        history: terminalDefaults.history, notice: link.isLost(id) ? crashNotice : null,
+        id, title, cols, rows, env, cwd: cwd || env.HOME!, shell: shell || userInfo().shell || '/bin/zsh',
+        history: terminalHistory, notice: link.isLost(id) ? crashNotice : null,
       })
     } catch (error) {
       report(error)
@@ -58,13 +58,6 @@ export function openTerminal({ root, version, guard, layout, environment, report
   async function rename({ id, title }: { id: string; title: string }) {
     try { await link.rename(id, title) } catch { throw unreachable(id) }
     return {}
-  }
-
-  async function fonts() {
-    try { return await installedFonts() } catch (error) {
-      report(error)
-      throw new BackendError('oa:error.unavailable')
-    }
   }
 
   const attach: Open<{ id: string }, unknown, TerminalDown> = ({ id }, out) => {
@@ -85,8 +78,7 @@ export function openTerminal({ root, version, guard, layout, environment, report
   }
 
   return {
-    changes, create, attach, rename, fonts,
-    shells: async () => installedShells(await environment()),
+    changes, create, attach, rename,
     /** Terminals that a quit would stop. */
     interrupted: () => link.interrupted(),
     /** Leaves every shell running. Only the guard stops them. */

@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
-import { alive, readProcesses, sessionLeaders, type ExitObservation, type Identity, type SessionLeader } from '@openatelier/backend-core-guard'
+import { alive, appendLog, readProcesses, sessionLeaders, type ExitObservation, type Identity, type SessionLeader } from '@openatelier/backend-core-guard'
 import { terminate } from './cleanup.ts'
 
 export interface TerminalEndpoint {
@@ -28,9 +28,7 @@ function helpers(root: string, id: string) {
 
 function log(root: string, reason: string) {
   try {
-    const directory = join(root, 'logs')
-    mkdirSync(directory, { recursive: true, mode: 0o700 })
-    appendFileSync(join(directory, 'terminal.log'), `${new Date().toISOString()} ${reason}\n`, { mode: 0o600 })
+    appendLog(root, 'terminal', reason)
   } catch {
     process.stderr.write('终端日志写入失败\n')
   }

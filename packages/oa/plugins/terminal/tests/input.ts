@@ -17,7 +17,7 @@ function mountInput(gpu = true) {
   const log = {
     delegated: [] as string[], sent: [] as Input[], sizes: [] as number[][], raw: [] as string[],
     overrides: [] as (number | null)[], opened: [] as string[], copied: [] as string[],
-    alerts: [] as string[], clear: 0, find: 0, prompts: 0, defer: false, accept: false, copyOnSelect: true,
+    alerts: [] as string[], clear: 0, find: 0, prompts: 0, defer: false, accept: false,
   }
   // Keep even the headless browser away from the system clipboard and external sites.
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { log.copied.push(text) } } })
@@ -40,7 +40,6 @@ function mountInput(gpu = true) {
   const input = attachInput(view, {
     onBytes: bytes => log.sent.push({ type: 'bytes', bytes }),
     clear: () => { log.clear++ }, find: () => { log.find++; search.open() },
-    copyOnSelect: () => log.copyOnSelect,
     confirmPaste: async () => {
       log.prompts++
       if (!log.defer) return log.accept

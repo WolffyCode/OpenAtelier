@@ -1,7 +1,7 @@
 import type { guardClient, Program } from '@openatelier/backend-core-guard'
 import { readEndpoints, recover } from '../host/records.ts'
 import type { TerminalDown, TerminalInfo, TerminalPalette } from '@openatelier/contracts-backend'
-import { terminalProtocol, type TerminalCommand, type TerminalCreate } from '../protocol.ts'
+import { terminalProtocol, type TerminalCreate } from '../protocol.ts'
 import { Connection } from './connection.ts'
 import type { Roster } from '../host/roster.ts'
 
@@ -58,7 +58,6 @@ export class TerminalLink {
   private snapshot: TerminalInfo[] = []
   private readonly tabs: ReturnType<Layout['openTabs']>
   private readonly unsubscribe: () => void
-  private palette: TerminalPalette
   private tabRevision = 0
   private disposed = false
   private reconnect?: NodeJS.Timeout
@@ -67,12 +66,11 @@ export class TerminalLink {
 
   constructor(options: Options) {
     this.options = options
-    this.palette = options.palette
     this.tabs = options.layout.openTabs()
     this.unsubscribe = this.tabs.subscribe(
       () => {
         ++this.tabRevision
-        return this.broadcast({ type: 'tabs', tabs: this.tabIds() }).catch(options.report)
+        return this.broadcastTabs().catch(options.report)
       },
       options.report,
     )
@@ -136,7 +134,7 @@ export class TerminalLink {
     const host: Host = {
       endpoint, disconnected: false, connecting: true, confirmedTabs: null,
       roster: this.hosts.get(endpoint.path)?.roster ?? { type: 'roster', items: [], hidden: endpoint.ids },
-      connection: new Connection(endpoint, this.tabIds(), this.palette, (roster) => {
+      connection: new Connection(endpoint, this.tabIds(), this.options.palette, (roster) => {
         host.roster = roster
         this.acceptRoster(host)
       }, this.options.report),
@@ -233,23 +231,17 @@ export class TerminalLink {
     return () => { this.listeners.delete(listener) }
   }
 
-  private async broadcast(command: Extract<TerminalCommand, { type: 'tabs' | 'palette' }>) {
+  private async broadcastTabs() {
+    const command = { type: 'tabs' as const, tabs: this.tabIds() }
     const revision = this.tabRevision
     let current: Promise<void> | undefined
     for (const host of this.hosts.values()) {
       if (host.disconnected || host.retiring) continue
-      const sent = host.connection.request(command).then(() => {
-        if (command.type === 'tabs') this.confirmTabs(host, revision)
-      })
+      const sent = host.connection.request(command).then(() => this.confirmTabs(host, revision))
       if (host.endpoint.version === this.options.version) current = sent
       else void sent.catch(this.options.report)
     }
     await current
-  }
-
-  setPalette(palette: TerminalPalette) {
-    this.palette = palette
-    return this.broadcast({ type: 'palette', palette })
   }
 
   interrupted(nextProtocol?: number) {
