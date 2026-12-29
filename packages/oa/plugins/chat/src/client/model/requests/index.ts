@@ -32,17 +32,12 @@ export function requests(settle: () => (apply: () => void) => void): ChatPart<'r
         write({ pending, submitting, failures, result: reset ? null : state.result })
       }
 
-      function endTurn() {
-        for (const item of read().requests.pending) resolved.add(item.id)
-        replace([], false)
-      }
-
       function snapshot(agent: AgentSnapshotPayload) {
         const { timeline, requests } = read()
         const changed = !!timeline.turnId && timeline.turnId !== turnId
-        if (changed && turnId) endTurn()
         turnId = timeline.turnId
-        const pending = agent.pendingPermissions.filter(item => !resolved.has(item.id))
+        const pending = agent.pendingPermissions
+        resolved.clear()
         const added = pending.some(item => !requests.pending.some(previous => previous.id === item.id))
         replace(pending, added || (changed && !pending.some(item => item.id === latest)))
       }
@@ -105,10 +100,7 @@ export function requests(settle: () => (apply: () => void) => void): ChatPart<'r
           } else if (event.type === 'permission_resolved') {
             resolve({ agentId, requestId: event.requestId, resolution: event.resolution })
           } else if (timeline.turn === event) {
-            if (event.type === 'turn_started') {
-              if (turnId && timeline.turnId !== turnId) endTurn()
-              if (!turnId || timeline.turnId !== turnId) replace(read().requests.pending, true)
-            } else endTurn()
+            if (event.type === 'turn_started' && (!turnId || timeline.turnId !== turnId)) clear()
             turnId = timeline.turnId
           }
         },

@@ -156,9 +156,11 @@ test('an unconfirmed decision remains retryable by ID across snapshots until nat
   assert.equal(calls, 2)
   assert.equal(Boolean(state().requests.submitting[request.id]), false)
   feed.event({ type: 'permission_resolved', provider: 'codex', requestId: request.id, resolution: { behavior: 'allow' } })
-  feed.snapshot({ ...agent, pendingPermissions: [request] })
   await flush()
   assert.deepEqual(state().requests.pending, [])
+  feed.snapshot({ ...agent, pendingPermissions: [request] })
+  await flush()
+  assert.deepEqual(state().requests.pending, [request])
 })
 
 for (const resolved of [true, false]) {
@@ -230,7 +232,7 @@ for (const behavior of ['allow', 'deny'] as const) {
       assert.equal(state().requests.result, result)
       assert.equal(state().timeline.running, false)
       assert.deepEqual(state().requests.pending, [])
-      feed.snapshot({ ...agent, pendingPermissions: [request] })
+      feed.snapshot({ ...agent, pendingPermissions: [] })
       await flush()
       await model.commands.requests.respond(request.id, { behavior })
       assert.equal(calls, 1)
@@ -238,11 +240,17 @@ for (const behavior of ['allow', 'deny'] as const) {
       feed.event({ type: 'turn_started', provider: 'codex', turnId: 'b' })
       await flush()
       assert.equal(state().requests.result, null)
+      feed.snapshot({ ...agent, pendingPermissions: [request] })
+      await flush()
+      assert.deepEqual(state().requests.pending, [request])
+      await model.commands.requests.respond(request.id, { behavior })
+      assert.equal(calls, 2)
+      assert.equal(state().requests.result, result)
     })
   }
 }
 
-test('a terminal event removes the prompt but a successful receipt still belongs to its turn', async () => {
+test('a terminal event keeps the prompt but a successful receipt still belongs to its turn', async () => {
   const reply = Promise.withResolvers<PermissionResult>()
   const { model, feed, state } = await opened({ [methods.respond]: () => reply.promise })
   feed.event({ type: 'permission_requested', provider: 'codex', request })
@@ -251,6 +259,7 @@ test('a terminal event removes the prompt but a successful receipt still belongs
   feed.event({ type: 'turn_completed', provider: 'codex', turnId: 'a' })
   await flush()
   assert.equal(state().requests.result, null)
+  assert.deepEqual(state().requests.pending, [request])
   const result = { agentId: id, requestId: request.id, resolution: { behavior: 'deny' } } as const
   reply.resolve(result)
   await writing
@@ -385,7 +394,7 @@ for (const route of ['snapshot', 'refresh'] as const) {
 }
 
 for (const nativeFirst of [true, false]) {
-  test('a successful receipt after a new turn is silent, prior native resolution ' + nativeFirst, async (t) => {
+  test('a receipt after a new turn settles only the still pending request, prior native resolution ' + nativeFirst, async (t) => {
     const reply = Promise.withResolvers<PermissionResult>()
     const { model, state, feed } = await opened({ [methods.respond]: () => reply.promise })
     t.after(model.dispose)
@@ -404,8 +413,10 @@ for (const nativeFirst of [true, false]) {
     await writing
     feed.event({ type: 'permission_resolved', provider: 'codex', requestId: request.id, resolution })
     await flush()
-    assert.equal(changes, 0)
-    assert.equal(state(), before)
+    assert.deepEqual(before.requests.pending, nativeFirst ? [] : [request])
+    assert.deepEqual(state().requests.pending, [])
+    assert.equal(changes, nativeFirst ? 0 : 1)
+    if (nativeFirst) assert.equal(state(), before)
     assert.equal(state().requests.result, null)
   })
 }
@@ -480,7 +491,7 @@ test('a still pending request can establish its previously unknown turn without 
   assert.equal(state().requests.result, result)
 })
 
-test('a prior request cannot be reactivated by a later snapshot of a different turn', async (t) => {
+test('a request in a later native snapshot stays actionable across different turns', async (t) => {
   const { model, state, feed, decisions } = await opened()
   t.after(model.dispose)
   feed.snapshot({ ...activeA, pendingPermissions: [request] })
@@ -488,9 +499,10 @@ test('a prior request cannot be reactivated by a later snapshot of a different t
   feed.snapshot(activeB)
   feed.snapshot({ ...activeB, pendingPermissions: [request] })
   await flush()
+  assert.deepEqual(state().requests.pending, [request])
   await model.commands.requests.respond(request.id, { behavior: 'allow' })
   assert.deepEqual(state().requests.pending, [])
-  assert.deepEqual(decisions, [])
+  assert.deepEqual(decisions, [[id, request.id, { behavior: 'allow' }]])
 })
 
 test('two different prompts keep their exact pending objects, submissions and failures independent', async (t) => {
@@ -516,4 +528,27 @@ test('two different prompts keep their exact pending objects, submissions and fa
   assert.deepEqual(state().requests.failures, { ask: failure })
   assert.equal(state().requests.pending[0], request)
   assert.equal(state().requests.pending.length, 1)
+})
+
+test('a Codex plan remains actionable after completion, another turn and a new pending snapshot', async (t) => {
+  const { model, state, feed, decisions } = await opened()
+  t.after(model.dispose)
+  const plan = { id: 'plan', provider: 'codex', kind: 'plan', name: 'Plan', input: { plan: 'review this' } } as const
+  feed.event({ type: 'turn_started', turnId: 'first', provider: 'codex' })
+  feed.event({ type: 'permission_requested', provider: 'codex', request: plan })
+  feed.event({ type: 'turn_completed', turnId: 'first', provider: 'codex' })
+  await flush()
+  assert.equal(state().requests.pending[0], plan)
+  assert.equal(state().timeline.running, false)
+  feed.event({ type: 'turn_started', turnId: 'next', provider: 'codex' })
+  await flush()
+  assert.equal(state().requests.pending[0], plan)
+  const updated = { ...plan, input: { plan: 'revised' } }
+  feed.snapshot({ ...agent, pendingPermissions: [updated] })
+  await flush()
+  assert.equal(state().requests.pending[0], updated)
+  const response = { behavior: 'allow', selectedActionId: 'implement' } as const
+  await model.commands.requests.respond(plan.id, response)
+  assert.deepEqual(decisions, [[id, plan.id, response]])
+  assert.deepEqual(state().requests.pending, [])
 })
