@@ -18,7 +18,6 @@ export interface Stage {
 export function cardActions(stage: Stage, links: (cardId: string, tabId?: string) => void,
   linked: (card: CardRecord, tabs: TabRecord[]) => boolean) {
   const { views, current, commit, reveal } = stage
-  const { shortcut } = stage.options
   let popup: (() => void) | undefined
   const undos = new Set<() => void>()
   function title(tab: TabRecord) { return views.labels.get(tab.id)?.title || tab.name || '新页签' }
@@ -68,13 +67,13 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
     if (!closing.length) return
     const warnings = closing.flatMap(tab => stage.options.unfinished(tab))
     const name = full ? cardName(card) : title(closing[0]!)
-    if (linked(card,closing)) warnings.push('关掉以后，这几条联动将断开，其他卡片保留。')
+    if (linked(card,closing)) warnings.push('关闭以后，这几条联动将断开，其他卡片保留。')
     const owner = current().id
     const tabIds = card.tabs.map(tab => tab.id).join('/')
     if (warnings.length) {
       const approved = await confirm({
-        title: others ? '关掉其他页签？' : '关掉「' + name + '」' + (full ? '这张卡？' : '这个页签？'),
-        body: warnings.join('\n'), accept: '关掉',
+        title: others ? '关闭其他页签？' : '关闭「' + name + '」' + (full ? '这张卡？' : '这个页签？'),
+        body: warnings.join('\n'), accept: '关闭',
       })
       if (!approved) return
     }
@@ -153,7 +152,7 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
       items.push({ label:'页签特有', heading:true, icon:views.labels.get(tab.id)?.glyph,
         tip:'只管这一个页签：'+kind+'「'+title(tab)+'」' })
       if (stage.options.links?.(tab).length || linked(card,[tab])) {
-        items.push({ label:'联动设置…', run:() => links(card.id,tab.id) },null)
+        items.push({ label:'联动设置…', icon:'link-chain', run:() => links(card.id,tab.id) },null)
       }
       const contributed = stage.options.menu?.(card, tab)
       if (contributed?.length) items.push(...contributed, null)
@@ -170,9 +169,8 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
         { label:'拆成新卡', icon:'general/splitVertically', disabled:!multi || !!card.pinned,
           note:only ?? (card.pinned ? '已固定' : undefined),run:() => commit(detach(current(),stage.geo(),tab.id)) },
         null,
-        { label:'关闭页签', icon:'general/close', shortcut: tab.id === card.selected ? shortcut('oa:tab.close') : undefined,
-          run:() => action(card.id,'closeTab',tab.id) },
-        { label:'关闭其他页签', note:only,disabled:!multi,run:() => void close(card,tab.id,true) },null)
+        { label:'关闭页签', icon:'general/close', run:() => action(card.id,'closeTab',tab.id) },
+        { label:'关闭其他页签', icon:'general/close', note:only,disabled:!multi,run:() => void close(card,tab.id,true) },null)
     }
     items.push({ label:'卡片公共',heading:true,icon:'oi/general/layers',tip:'跟着整张卡走，每个页签都一样' })
     items.push(...stage.options.menu?.(card) ?? [])
@@ -182,15 +180,13 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
     const badge = views.frames.get(card.id)?.head.querySelector('.link-count')?.textContent
     const reason = card.maximized ? '放大着' : card.pinned ? '已固定' : undefined
     items.push({ label:'卡片联动…', icon:'link-chain', note:badge ? '已联动 '+badge : undefined,run:run('link') },
-      { label:'新增页签', icon:'general/add', shortcut: shortcut('oa:tab.new'), run:run('newTab') },
-      { label:card.maximized ? '还原' : '放大',icon:card.maximized ? 'restore-arrows' : 'max-arrows',
-        shortcut:tab ? undefined : shortcut('oa:card.maximize'), run:run('maximize') },
-      { label:'对准这张卡',icon:'general/locate',disabled:!!reason,note:reason,shortcut:tab ? undefined : shortcut('oa:canvas.focus'),
+      { label:'新增页签', icon:'general/add', run:run('newTab') },
+      { label:card.maximized ? '还原' : '放大',icon:card.maximized ? 'restore-arrows' : 'max-arrows', run:run('maximize') },
+      { label:'对准这张卡',icon:'general/locate',disabled:!!reason,note:reason,
         run:() => reveal(card.id,undefined,true) })
-    if (card.tabs.length > 1) items.push(null,{ label:card.collapsed ? '展开页签条' : '收起页签条', run:run('collapse') },
+    if (card.tabs.length > 1) items.push(null,{ label:card.collapsed ? '展开页签条' : '收起页签条', icon:card.collapsed ? 'general/expandAll' : 'general/collapseAll', run:run('collapse') },
       { label:'重命名卡片…', icon:'general/edit',run:() => rename(card) })
-    if (!card.maximized) items.push(null, { label:'关闭卡片', icon:'general/close',
-      shortcut: card.tabs.length === 1 ? shortcut('oa:tab.close') : undefined, run:run('closeCard') })
+    if (!card.maximized) items.push(null, { label:'关闭卡片', icon:'general/close', run:run('closeCard') })
     return items
   }
 
@@ -206,7 +202,7 @@ export function cardActions(stage: Stage, links: (cardId: string, tabId?: string
     const page = stage.element.getBoundingClientRect()
     const point = worldPointAt(stage.geo().camera,{ x: event.clientX-page.left, y: event.clientY-page.top })
     const items = card ? entries(card,card.tabs.find(tab => tab.id === tabId)) : [
-      { label: '新增卡片', icon: 'general/add', shortcut: shortcut('oa:card.new'),
+      { label: '新增卡片', icon: 'general/add',
         run: () => commit(addCard(current(),stage.geo(),newTab(),undefined,point)) },
       ...stage.options.extraMenu?.() ?? [],
     ]

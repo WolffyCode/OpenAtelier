@@ -19,7 +19,7 @@ export const PLUGIN_GLYPHS = [
   'general/command', 'oi/toolwindows/agents', 'toolwindows/notifications', 'general/locked',
   'general/refresh', 'status/warning', 'status/error', 'status/info',
   'status/success', 'canvas-infinite', 'canvas-grow-right', 'canvas-grow-down',
-  'canvas-fixed', 'session-new', 'canvas-default', 'stack-cards',
+  'canvas-fixed', 'session-new', 'canvas-default', 'side-bar', 'stack-cards',
   'sync-cards', 'zoom-locked', 'general/layout', 'g-chat',
   'spinner', 'general/chevronRight', 'image/fitContent', 'actions/checked',
   'general/show', 'general/up', 'general/openInToolWindow', 'oi/general/zoomIn',

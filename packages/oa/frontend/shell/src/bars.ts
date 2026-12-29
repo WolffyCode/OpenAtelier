@@ -5,6 +5,7 @@ import {
 } from './bar-layout.ts'
 import { barGridVariables, COLUMN_MIDDLE_PX, CROSS_CUT_PX, SIDE_CUT_PX } from './bar-grid.ts'
 import { button, square } from './panel.ts'
+import { shownPercent } from './zoom-menu.ts'
 import type { Board, Layout } from './layout.ts'
 import type { SettingsHost } from './settings-nav.ts'
 import { appearance, arrange, design, pictureContents } from './design.ts'
@@ -18,9 +19,9 @@ const names = { top: '顶栏', left: '左栏', right: '右栏', bottom: '底栏'
 const foldOrder: string[] = [ids.newSession, ids.settings, ids.sessions, ids.search, ids.minimap, ids.notifications, ids.zoom]
 
 /** Folding affects only the visible projection. Hidden controls stay in the stored order. */
-export function folded(row: string[], room: number, vertical: boolean) {
+export function folded(row: string[], room: number) {
   const more = new Set<string>()
-  const cost = () => row.reduce((n, id) => n + (more.has(id) ? 0 : id === ids.zoom && !vertical ? 62 : 34), more.size ? 34 : 0)
+  const cost = () => row.reduce((n, id) => n + (more.has(id) ? 0 : 34), more.size ? 34 : 0)
   for (const id of [...row.filter(id => !builtins.has(id)).reverse(), ...foldOrder]) {
     if (cost() <= room + 6) break
     if (row.includes(id)) more.add(id)
@@ -39,7 +40,6 @@ type BarHost = SettingsHost & {
   invoke(id: string, anchor: HTMLElement): void
   selector: HTMLElement
   mark(): 'action' | 'info' | undefined
-  shortcut(id: `oa:${string}`): string | undefined
 }
 
 export function bars(root: HTMLElement, host: BarHost) {
@@ -75,16 +75,17 @@ export function bars(root: HTMLElement, host: BarHost) {
     }))
   }
   function extra() {
-    return [null, { label: board().hidden ? '显示边栏' : '隐藏边栏', shortcut: host.shortcut('oa:bars.toggle'), run: toggle },
-      { label: '画布设计…', run: edit }] as const
+    return [null, { label: board().hidden ? '显示边栏' : '隐藏边栏', icon: 'side-bar', run: toggle },
+      { label: '画布设计…', icon: 'canvas-default', run: edit }] as const
   }
   function context(event: MouseEvent, id?: string) {
     event.preventDefault()
     event.stopPropagation()
     const items: (MenuItem | null)[] = []
-    if (id) items.push({ label: '移到', children: wheel(id) }, { label: '从栏里拿掉', run: () => place(id) }, null)
+    if (id) items.push({ label: '移到', icon: 'general/openInToolWindow', children: wheel(id) },
+      { label: '从栏里拿掉', icon: 'general/close', run: () => place(id) }, null)
     const [, visibility, editor] = extra()
-    items.push(editor, { label: '恢复成默认', run: () => host.change({ bars: undefined }) }, visibility)
+    items.push(editor, { label: '恢复成默认', icon: 'general/undo', run: () => host.change({ bars: undefined }) }, visibility)
     menu({ x: event.clientX, y: event.clientY, items })
   }
   function edit() {
@@ -253,20 +254,27 @@ export function bars(root: HTMLElement, host: BarHost) {
     window.addEventListener('blur', finish, { signal })
     window.addEventListener('pointercancel', finish, { signal })
   }
-  function control(id: string, side: boolean) {
+  let zoomButton: HTMLElement | undefined
+  /** The number changes many times in one zoom. Building the bars anew each time would also take away the button its menu opened from. */
+  function paintZoom() {
+    if (!zoomButton) return
+    const { canvas } = board()
+    const percent = shownPercent(canvas)
+    const isLocked = canvas.mode !== 'free'
+    zoomButton.toggleAttribute('data-locked', isLocked)
+    zoomButton.title = isLocked ? '只有无限画布能缩放' : '缩放 ' + percent + '%'
+    zoomButton.setAttribute('aria-label', '缩放 ' + percent + '%')
+    zoomButton.replaceChildren(el('span', 'oa-zoom-number', String(percent)))
+  }
+  function control(id: string) {
     const [name, glyph, color] = labels.get(id)!
     const node = button(name, () => host.invoke(id, node), glyph)
     if (color) node.style.color = color
     node.dataset.id = id
+    node.dataset.oaBarIconButton = ''
     if (id === ids.zoom) {
-      const { camera, mode } = board().canvas
-      node.className = 'oa-zoom-chip'
-      node.toggleAttribute('data-side-bar', side)
-      node.toggleAttribute('data-locked', mode !== 'free')
-      node.replaceChildren(Math.round(camera.zoom * 100) + '%')
-      if (mode !== 'free') node.prepend(icon('zoom-locked', 12))
-    } else {
-      node.dataset.oaBarIconButton = ''
+      zoomButton = node
+      paintZoom()
     }
     node.oncontextmenu = e => context(e, id)
     node.onpointerdown = e => move(e, node, id)
@@ -281,10 +289,11 @@ export function bars(root: HTMLElement, host: BarHost) {
     for (const extension of host.extensions()) labels.set(extension.id, [extension.label, extension.glyph, paletteVar(extension.color)])
     const bars = layoutOf(board())
     const max = canvas.cards.some(card => card.maximized)
-    const next = JSON.stringify([canvas.id, canvas.name, canvas.color, canvas.mode, canvas.camera.zoom,
+    const next = JSON.stringify([canvas.id, canvas.name, canvas.color, canvas.mode,
       hidden, bars, max, [...labels.keys()], host.mark(), innerWidth, innerHeight])
-    if (!force && next === stamp) return
+    if (!force && next === stamp) return paintZoom()
     stamp = next
+    zoomButton = undefined
     area.replaceChildren()
     area.toggleAttribute('data-returning', wasMaximized && !max)
     wasMaximized = max
@@ -309,12 +318,12 @@ export function bars(root: HTMLElement, host: BarHost) {
       bar.oncontextmenu = event => context(event)
       area.append(bar)
       if (hidden) continue
-      const more = folded(idsOn(row), side ? innerHeight - 88 : bar.clientWidth - (edge === 'top' ? selector.offsetWidth + 34 : 0), side)
+      const more = folded(idsOn(row), side ? innerHeight - 88 : bar.clientWidth - (edge === 'top' ? selector.offsetWidth + 34 : 0))
       for (const segment of BAR_SEGMENTS) {
         const group = el('div', 'oa-bar-segment oa-bar-' + segment)
         group.dataset.segment = segment
         if (edge === 'top' && segment === 'start' && row.start.length) group.append(el('span', 'oa-bar-divider'))
-        for (const id of row[segment]) if (!more.has(id)) group.append(control(id, side))
+        for (const id of row[segment]) if (!more.has(id)) group.append(control(id))
         if (segment === 'end' && more.size) {
           const overflow = button('更多', () => {
             const rect = overflow.getBoundingClientRect()

@@ -27,7 +27,6 @@ function fixture() {
   const card = canvas.cards[0]!
   const unfinished = vi.fn(() => ['work is busy'])
   const options: CanvasOptions = {
-    shortcut: id => `hint:${id}`,
     canvas, unfinished, change(next) { canvas = next }, history: vi.fn(), mount: vi.fn(),
   }
   const element = { getBoundingClientRect: () => ({ left: 0, top: 0 }) } as HTMLElement
@@ -148,17 +147,25 @@ it('undo creates a separate card when the original card was closed', () => {
   expect(isCanvas(stage.current())).toBe(true)
 })
 
-it('menus advertise only the actions the focused card and selected tab will receive', () => {
-  const { actions, card } = threeTabs()
-  const hint = (label: string, tab?: string) => itemsFor(actions, card.id, tab).find(item => item?.label === label)?.shortcut
-  expect(hint('关闭页签', 'middle')).toBe('hint:oa:tab.close')
-  expect(hint('关闭页签', 'last')).toBeUndefined()
-  expect(hint('关闭卡片')).toBeUndefined()
-  expect(hint('新增页签')).toBe('hint:oa:tab.new')
-  expect(hint('新增页签', 'last')).toBe('hint:oa:tab.new')
-  actions.action(card.id, 'closeTab')
-  actions.action(card.id, 'closeTab')
-  expect(hint('关闭卡片')).toBe('hint:oa:tab.close')
+it('every menu item has an icon and none ends in its keys, whatever the card', () => {
+  const { stage, actions, card } = threeTabs()
+  const linked = cardActions(stage, vi.fn(), () => true)
+  const check = (tab?: string) => {
+    for (const item of [...itemsFor(actions, card.id, tab), ...itemsFor(linked, card.id, tab)]) {
+      if (!item || item.heading) continue
+      expect(item.icon, item.label).toBeTruthy()
+      expect(item.shortcut, item.label).toBeUndefined()
+    }
+  }
+  check()
+  check('middle')
+  actions.action(card.id, 'collapse')
+  check('middle')
+  for (const name of ['pin', 'pin', 'maximize'] as const) {
+    actions.action(card.id, name)
+    check()
+    check('middle')
+  }
 })
 
 it('rejecting a card close or tab close never offers undo for a change that was not saved', () => {

@@ -35,7 +35,7 @@ function side(edge: string, near: string, far: string): 'near' | 'far' | undefin
 
 /** Pointer movement previews geometry only. Releasing commits once using the live tab data. */
 export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { preview, propose, settle }: Previews,
-  interrupt: () => void, pick: (card?: string) => boolean, signal: AbortSignal) {
+  land: () => boolean, pick: (card?: string) => boolean, signal: AbortSignal) {
   const { element:stage, current, views, commit } = owner
   const guides = element('div','guides')
   const chip = element('div','mergeChip')
@@ -50,6 +50,8 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
   type Drag = {
     id: number
     start: Point
+    /** Where the pointer was last. */
+    at?: Point
     card?: CardRecord
     tab?: string
     edge?: string
@@ -132,7 +134,6 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
       if (!target.closest('.head,.resize,.viewCover,.summary-face,.summary-block')) return
     }
     if (current().cards.some(item => item.maximized)) return
-    interrupt()
     const tab = target.closest<HTMLElement>('[role=tab]')?.dataset.tab
     const edge = target.closest<HTMLElement>('[data-edge]')?.dataset.edge
     drag = { id:event.pointerId,start:point(event),card:pan ? undefined : card,tab,edge,pan,moved:false,geo:owner.geo() }
@@ -161,18 +162,19 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
       clearTimeout(active.timer)
       if (to) active.timer = window.setTimeout(() => { active.held = true; move(event) },DRAG_MS.dwell)
     }
-    if (!to || !head || (!active.tab && !active.held)) return
+    // Within its own header a tab changes places at once. Over another it is torn off first, and that card waits like any other.
+    const isReady = active.tab ? to === source.id : active.held
+    if (!to || !head || !isReady) return
     active.target = to
     if (to !== source.id) frame(to)?.setAttribute('data-merge-target','')
     const nodes = [...head.querySelectorAll<HTMLElement>('[data-tab]')].filter(node => node.dataset.tab !== active.tab)
     const target = cardAt(current(),to)
     if (source.id !== to && target) {
-      const incoming = source.tabs.filter(tab => !active.tab || tab.id === active.tab)
-      const matches = incoming.map(tab => matchingTab(target.tabs,tab,owner.options.tiles)).filter(Boolean)
+      const matches = source.tabs.map(tab => matchingTab(target.tabs,tab,owner.options.tiles)).filter(Boolean)
       for (const match of matches) {
         nodes.find(node => node.dataset.tab === match?.id)?.setAttribute('data-oa-tab-merging','')
       }
-      if (matches.length === incoming.length) return
+      if (matches.length === source.tabs.length) return
     }
     const boxes = nodes.map(node => ({ id:node.dataset.tab!, ...screenBoxOf(node) }))
     active.before = insertionBefore(boxes,event.clientX) ?? undefined
@@ -246,10 +248,12 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
     const active = drag
     if (!active || active.id !== event.pointerId) return
     const at = point(event)
-    const dx = at.x-active.start.x
-    const dy = at.y-active.start.y
-    if (!active.moved && Math.hypot(dx,dy) < 4) return
+    if (!active.moved && Math.hypot(at.x-active.start.x,at.y-active.start.y) < 4) return
+    active.at = at
     if (!active.moved) {
+      if (land()) active.start = at
+      // A flight may also have arrived since the press.
+      active.geo = owner.geo()
       stage.setPointerCapture(event.pointerId)
       if (!active.card && !active.pan && hints++ < 3) toast('按住 ⇧⌘ 拖动来平移画布')
       if (active.pan && current().mode === 'fixed') toast('固定一屏不能平移')
@@ -261,7 +265,8 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
     if (active.pan) {
       const { x,y,zoom } = g.camera
       if (!shield.isConnected) stage.append(shield)
-      active.camera = cameraInExtent({ x:x-dx/zoom, y:y-dy/zoom, zoom },g.extent,g.box)
+      const by = { x:(at.x-active.start.x)/zoom, y:(at.y-active.start.y)/zoom }
+      active.camera = cameraInExtent({ x:x-by.x, y:y-by.y, zoom },g.extent,g.box)
       preview(active.camera)
       overlay.follow(current(),owner.geo())
       return
@@ -271,7 +276,10 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
     stage.dataset.arranging = ''
     source.dataset.dragging = ''
     destination(active,event)
-    if (active.tab && !active.target) source = tearOff(active,at)
+    if (active.tab && !active.target) {
+      source = tearOff(active,at)
+      destination(active,event)
+    }
     const card = active.card
     if (!card || !source) return
     if (active.tab) {
@@ -367,6 +375,13 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
     const isChordHeld = event.shiftKey && (event.metaKey || event.ctrlKey)
     if (drag?.pan && !isChordHeld) endPan()
   },{ signal })
+  /** The camera was moved or zoomed by something else during a pan. The hand goes on from there. */
+  function regrip() {
+    if (!drag?.pan) return
+    drag.start = drag.at ?? drag.start
+    drag.geo = owner.geo()
+    drag.camera = undefined
+  }
   function endPan() {
     const camera = drag?.camera
     cancel()
@@ -391,5 +406,5 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
       if (card) commit(patchCard(current(),id,{ maximized:!card.maximized }))
     }
   },{ signal })
-  return { cancel }
+  return { cancel, regrip, isPanning: () => !!drag?.pan }
 }
