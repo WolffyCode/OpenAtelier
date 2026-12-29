@@ -54,6 +54,7 @@ export class TerminalLink {
   private readonly listeners = new Set<() => void>()
   private readonly creating = new Map<string, Promise<TerminalInfo>>()
   private readonly owners = new Map<string, Host>()
+  private readonly lost = new Set<string>()
   private snapshot: TerminalInfo[] = []
   private readonly tabs: ReturnType<Layout['openTabs']>
   private readonly unsubscribe: () => void
@@ -200,7 +201,10 @@ export class TerminalLink {
     if (this.disposed) return
     const compatible = endpoints.filter(entry => entry.protocol === terminalProtocol)
     if (!compatible.some(entry => entry.version === version)) throw new Error('没有找到终端进程的登记')
-    for (const host of lost) this.hosts.delete(host.endpoint.path)
+    for (const host of lost) {
+      this.hosts.delete(host.endpoint.path)
+      for (const { id, state } of host.roster.items) if (state === 'running') this.lost.add(id)
+    }
     let current: Promise<void> | undefined
     for (const entry of compatible) {
       const existing = this.hosts.get(entry.path)
@@ -253,6 +257,9 @@ export class TerminalLink {
     return this.snapshot.filter(item => item.state === 'running')
   }
 
+  /** Whether this terminal went down with its process and has not been opened again. */
+  isLost(id: string) { return this.lost.has(id) }
+
   has(id: string) { return this.owners.has(id) }
 
   private owner(id: string) {
@@ -277,7 +284,11 @@ export class TerminalLink {
     if (pending) return pending
     const request = this.open(options)
     this.creating.set(id, request)
-    try { return await request } finally { this.creating.delete(id) }
+    try {
+      const info = await request
+      this.lost.delete(id)
+      return info
+    } finally { this.creating.delete(id) }
   }
 
   private async open(options: TerminalCreate) {

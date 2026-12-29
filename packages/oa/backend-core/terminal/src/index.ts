@@ -1,5 +1,4 @@
 /** The terminals of one application, as the gateway offers them. */
-import { userInfo } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import type { guardClient } from '@openatelier/backend-core-guard'
 import {
@@ -7,6 +6,7 @@ import {
   type Open, type Source, type TerminalCreateInput, type TerminalDown, type TerminalInfo,
 } from '@openatelier/contracts-backend'
 import { parseInput, validSize } from './input.ts'
+import { accountShell, installedFonts, installedShells } from './installed.ts'
 import { TerminalLink } from './link/index.ts'
 
 interface Options {
@@ -19,6 +19,8 @@ interface Options {
   environment(): Promise<Readonly<Record<string, string>>>
   report(error: unknown): void
 }
+
+const crashNotice = '终端进程意外退出，原来的程序没了'
 
 function hostProgram(version: string) {
   const entry = new URL(`./host/worker.${import.meta.url.endsWith('.ts') ? 'ts' : 'js'}`, import.meta.url)
@@ -44,10 +46,22 @@ export function openTerminal({ root, version, guard, layout, environment, report
     const env = { ...await environment() }
     try {
       return await link.create({
-        id, title, cols, rows, env, cwd: cwd || env.HOME!, shell: shell || userInfo().shell || '/bin/zsh',
-        history: terminalDefaults.history, notice: null,
+        id, title, cols, rows, env, cwd: cwd || env.HOME!, shell: shell || accountShell(),
+        history: terminalDefaults.history, notice: link.isLost(id) ? crashNotice : null,
       })
     } catch (error) {
+      report(error)
+      throw new BackendError('oa:error.unavailable')
+    }
+  }
+
+  async function rename({ id, title }: { id: string; title: string }) {
+    try { await link.rename(id, title) } catch { throw unreachable(id) }
+    return {}
+  }
+
+  async function fonts() {
+    try { return await installedFonts() } catch (error) {
       report(error)
       throw new BackendError('oa:error.unavailable')
     }
@@ -71,7 +85,8 @@ export function openTerminal({ root, version, guard, layout, environment, report
   }
 
   return {
-    changes, create, attach,
+    changes, create, attach, rename, fonts,
+    shells: async () => installedShells(await environment()),
     /** Terminals that a quit would stop. */
     interrupted: () => link.interrupted(),
     /** Leaves every shell running. Only the guard stops them. */

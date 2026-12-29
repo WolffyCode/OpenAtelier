@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
-import { alive, guardClient, identity, processes, waitForEmpty, type Identity } from '@openatelier/backend-core-guard'
+import { alive, guardClient, identity, processes, signal, waitForEmpty, type Identity } from '@openatelier/backend-core-guard'
 import { methods, type TerminalDown, type TerminalInfo, type TerminalUp } from '@openatelier/contracts-backend'
 import { openApplication } from '../src/application.ts'
 import { browser } from './browser.ts'
@@ -135,6 +135,13 @@ test('双击打开、再双击还是那一份，终端能用，坏输入只断�
   await assert.rejects(plugins.invoke('oa:terminal.create', { ...terminal('bad'), cols: 0 }), { code: 'oa:error.invalid' })
   assert.equal(await (await view(page, 'absent')).ended, 'oa:error.not-found')
 
+  await plugins.invoke('oa:terminal.rename', { id: 'two', title: '' })
+  await until(() => list.find('two')?.title === 'usr')
+  await assert.rejects(plugins.invoke('oa:terminal.rename', { id: 'absent', title: '' }), { code: 'oa:error.not-found' })
+  const { shells } = await plugins.invoke('oa:terminal.shells', {}) as { shells: string[] }
+  assert.ok(shells.includes('/bin/zsh'))
+  assert.equal((await plugins.invoke('oa:terminal.fonts', {}) as string[])[0], 'Monaco')
+
   one.type('nohup sleep 100 & sleep 200')
   await until(() => list.find('one')?.program === 'nohup sleep 100 & sleep 200')
   const interrupted = await plugins.invoke('oa:app.interrupted', {}) as unknown as { terminals: TerminalInfo[] }
@@ -186,6 +193,39 @@ test('登录环境慢时网页先开，终端自己等；关掉页签八秒后�
   await delay(6500)
   assert.ok(alive(shell))
   await until(() => !alive(shell), 5000)
+})
+
+test('终端进程被强杀：先说不知道，再给空名册；重开时印一次原因，下一次不印', async (t) => {
+  const app = await application(t)
+  const page = await app.signIn((await app.open()).address)
+  const { plugins, backend } = page
+  const list = roster(page)
+  await until(() => list.latest)
+  await backend[methods.saveLayout]({ revision: 0, layout: layoutOf('one') })
+  await plugins.invoke('oa:terminal.create', terminal('one'))
+  const one = await view(page, 'one')
+  one.type('print -r -- "pid:$$"')
+  const shell = processes().get(Number((await one.see(/pid:(\d+)/))[1]))!
+  await until(() => list.find('one')?.program === null)
+  const beforeCrash = list.received.length
+  assert.ok(signal(processes().get(shell.parent)!, 'SIGKILL'))
+  assert.equal(await one.ended, 'oa:error.unavailable')
+  await until(() => list.latest?.length === 0)
+  assert.deepEqual(list.received.slice(beforeCrash).filter(items => !items?.length), [null, []])
+  assert.ok(!alive(shell))
+
+  await plugins.invoke('oa:terminal.create', terminal('one'))
+  const reopened = await view(page, 'one')
+  await reopened.see(/^[^\n]*终端进程意外退出，原来的程序没了/)
+  reopened.type('exit')
+  assert.equal(await reopened.ended, null)
+  await backend[methods.saveLayout]({ revision: 1, layout: layoutOf('other') })
+  await until(() => list.latest?.length === 0)
+  await plugins.invoke('oa:terminal.create', terminal('one'))
+  const third = await view(page, 'one')
+  third.type('print -r -- third-$((40 + 2))')
+  const [output] = await third.see(/^[\s\S]*third-42/)
+  assert.doesNotMatch(output, /意外退出/)
 })
 
 test('起不来时说出原因，不留看守', async (t) => {
