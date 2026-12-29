@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GRID_SIZE, MIN_SIZE, newTab, withoutTab, withTabs, type CardRecord } from '../src/records.ts'
+import { GRID_SIZE, MIN_SIZE, mostUrgent, newTab, withoutTab, withTabs, type CardRecord } from '../src/records.ts'
 
 describe('tab identity and placement', () => {
   const target = { instanceId: 'instance', workspaceId: 'workspace', agentId: 'agent' }
@@ -30,4 +30,14 @@ describe('tab identity and placement', () => {
     expect(GRID_SIZE).toEqual({ w: 480, h: 360 })
     expect(MIN_SIZE).toEqual({ w: 260, h: 180 })
   })
+})
+
+it('follows V2 urgency for the whole frame, preserving source order at equal priority', () => {
+  const current = { status:'执行中' }
+  const first = { status:'等你批准' }
+  const second = { status:'等你批准' }
+  const failure = { status:'出错' }
+  expect(mostUrgent([current,first,second])).toBe(first)
+  expect(mostUrgent([first,current,failure])).toBe(failure)
+  expect(mostUrgent([{ status:'' },undefined])).toBeUndefined()
 })

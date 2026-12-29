@@ -29,8 +29,6 @@ interface Stop {
   readonly color: string
 }
 
-
-
 function stopsOf([tail, middle, body, head]: readonly string[]): readonly Stop[] {
   return [
     { at: 0.5, color: 'transparent' },
@@ -42,7 +40,7 @@ function stopsOf([tail, middle, body, head]: readonly string[]): readonly Stop[]
   ]
 }
 
-function paint(shades: readonly string[]): string {
+function paint(shades: readonly string[]): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = PICTURE_SIZE
   canvas.height = PICTURE_SIZE
@@ -67,15 +65,15 @@ function paint(shades: readonly string[]): string {
   }
   context.fillStyle = gradient
   context.fillRect(0, 0, PICTURE_SIZE, PICTURE_SIZE)
-  return canvas.toDataURL()
+  return canvas
 }
 
 /**
  * The picture of the light in the colors an element's style gives it. Cards with the same colors share one.
  * @param element - the element the stylesheet sets the light's colors on.
- * @returns the picture's address; undefined where no stylesheet applies.
+ * @returns the cached raster for this canvas; undefined where no stylesheet applies.
  */
-export function flowLightOf(element: Element, picturesByShades: Map<string, string>): string | undefined {
+export function flowLightOf(element: Element, picturesByShades: Map<string, HTMLCanvasElement>): HTMLCanvasElement | undefined {
   const style = getComputedStyle(element)
   const shades = SHADE_PROPERTIES.map(property => style.getPropertyValue(property).trim())
   if (shades.includes('')) return undefined

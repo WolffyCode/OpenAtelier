@@ -1,5 +1,5 @@
 export * from './records.ts'
 export { insertionBefore, type TabSpan } from './tab-strip.ts'
-export { createFrame, gridBody, type CardAction, type TabLabel } from './frame.ts'
+export { createFrame, gridBody, type CardAction, type TabLabel, type FrameInput } from './frame.ts'
 export { cardStyle } from './styles.ts'
 export { DRAG_MS, isMotionReduced, screenBoxOf, landChip, shrinkIntoChip, growChipInto, openTabCard, flyCardBack, landingBox } from './drag-motion.ts'

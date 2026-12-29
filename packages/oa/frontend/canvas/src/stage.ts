@@ -1,0 +1,238 @@
+import {
+  cardStyle, isMotionReduced, newTab, withTabs, type CardRecord, type TabRecord,
+} from '@openatelier/frontend-card'
+import { element, installStyle, projectColorOf, projectColorVar, toast } from '@openatelier/frontend-ui-base'
+import { cardActions, type Stage } from './actions.ts'
+import { cameraInExtent } from './extent.ts'
+import { cameraFitting, nextZoomStep, wheelZoomedCamera, zoomAroundCenter } from './layout/camera.ts'
+import { cameraDestination, planFlight } from './layout/camera-flight.ts'
+import { placeNear } from './layout/placement.ts'
+import { type Camera, type WorldRect } from './layout/world.ts'
+import { addCard, cardAt, focus, geometry, inMode, patchCard, patchTab, tabAt } from './model.ts'
+import { overlays } from './overlays.ts'
+import { stageStyle } from './styles.ts'
+import { createViews } from './views.ts'
+import type { CanvasCommand, CanvasController, CanvasOptions, CanvasRecord } from './types.ts'
+import { bindings } from './links.ts'
+import { gestures } from './gestures.ts'
+
+/** Mount a canvas inside the shell's usable area. Dispose ends subscriptions, never agents. */
+export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasController {
+  const life = new AbortController()
+  const { signal } = life
+  const removeStyle = installStyle(stageStyle + cardStyle)
+  const world = element('div', 'world')
+  const dots = element('div','dots')
+  const stage = element('div','stage',dots,world)
+  const surface = element('div','oa-surface',stage)
+  root.append(surface)
+  const area = () => ({ width: Math.max(1,stage.clientWidth), height: Math.max(1,stage.clientHeight) })
+  let canvas = inMode(options.canvas,area())
+  let frame = 0
+  let flight = 0
+  let transient: Camera | undefined
+  let pinch: { zoom: number; until: number } | undefined
+  const geo = () => geometry(transient ? { ...canvas, camera: transient } : canvas, area())
+  const overlay = overlays(stage,reveal)
+  const views = createViews(world,options,{
+    action: (id,name,tab) => controls.action(id,name,tab),
+    change: (id,patch) => commit(patchTab(canvas,id,patch)),
+    open: (id,scene,patch,background) => links.open(id,scene,patch,background),
+    invalidate,
+  })
+  const owner: Stage = { element: stage, views, options, current: () => canvas, geo, commit, reveal }
+  const links = bindings(owner)
+  const controls = cardActions(owner,links.panel)
+  const drag = gestures(owner,overlay,preview,interrupt,links.pick,signal)
+  function draw() {
+    if (signal.aborted) return
+    const geometry = geo()
+    stage.dataset.oaCanvas = canvas.id
+    stage.style.setProperty('--oa-canvas-color', projectColorVar(projectColorOf(canvas.color)))
+    stage.toggleAttribute('data-oa-maximized',canvas.cards.some(c => c.maximized))
+    const { x, y, zoom } = geometry.camera
+    const gap = 20 * zoom
+    dots.style.cssText = 'inset:0;background-size:' + gap + 'px ' + gap + 'px;background-position:' + (-x*zoom) + 'px ' + (-y*zoom) + 'px'
+    views.render(canvas,geometry)
+    overlay.marks(canvas,geometry,area(),views.labels)
+    links.render()
+  }
+  function invalidate() {
+    if (frame || signal.aborted) return
+    frame = requestAnimationFrame(() => { frame = 0; draw() })
+  }
+  function preview(camera?: Camera) {
+    transient = camera
+    draw()
+  }
+  function interrupt() {
+    if (flight) cancelAnimationFrame(flight)
+    flight = 0
+    transient = undefined
+  }
+  function sync(next: CanvasRecord) {
+    if (signal.aborted || next === canvas) return
+    const changed = next.id !== canvas.id
+    if (changed || next.mode !== canvas.mode) {
+      interrupt()
+      drag.cancel()
+      links.close()
+      controls.dispose()
+      if (changed) views.dispose()
+    }
+    canvas = inMode(next,area())
+    draw()
+    if (canvas !== next) options.change(canvas)
+  }
+  function commit(next: CanvasRecord) {
+    if (signal.aborted || next === canvas) return
+    canvas = next
+    draw()
+    options.change(canvas)
+  }
+  function move(to: Camera, target?: WorldRect) {
+    const g = geo()
+    const from = g.camera
+    interrupt()
+    const camera = cameraInExtent(to,g.extent,g.box)
+    if (Math.abs(camera.x-from.x) + Math.abs(camera.y-from.y) < 0.01 && camera.zoom === from.zoom) return
+    if (isMotionReduced(window)) return commit({ ...canvas, camera })
+    const anchor = target ? { x: target.x + target.w/2, y: target.y + target.h/2 } :
+      { x: camera.x + g.box.w/2/camera.zoom, y: camera.y + g.box.h/2/camera.zoom }
+    const animation = planFlight({ from, to:camera, anchor, area:area(), toCard: !!target, panOnly:canvas.mode !== 'free' })
+    const start = performance.now()
+    function step(now: number) {
+      const progress = Math.min(1,Math.max(0,(now-start)/animation.durationMs))
+      if (progress >= 1) {
+        interrupt()
+        commit({ ...canvas,camera })
+        return
+      }
+      preview(animation.at(progress))
+      flight = requestAnimationFrame(step)
+    }
+    flight = requestAnimationFrame(step)
+  }
+
+  function reveal(id: string, tab?: string, aim = false) {
+    const card = cardAt(canvas,id)
+    if (!card) return
+    commit(focus(canvas,id,tab))
+    if (card.pinned || card.maximized) return
+    const g = geo()
+    const rect = g.world(card)
+    const goal = cameraDestination(g.camera,rect,area(),aim ? 'aim' : 'switch')
+    move(goal.to,rect)
+  }
+
+  function open(initial: Partial<TabRecord> = {}) {
+    if (initial.id) {
+      const match = tabAt(canvas,initial.id)
+      if (match?.tab.kind === 'oa:grid') {
+        commit(patchTab(canvas,initial.id,{ ...initial, kind:'oa:chat' }))
+        return reveal(match.card.id,initial.id)
+      }
+    }
+    const tab = newTab({ kind:'oa:chat',...initial })
+    const active = cardAt(canvas)
+    if (active?.maximized) return commit(patchCard(canvas,active.id,withTabs(active,[tab],tab.id)))
+    const next = addCard(canvas,geo(),tab,active)
+    commit(next)
+    if (next.focus) reveal(next.focus)
+  }
+  function arrange() {
+    const g = geo()
+    const placed: WorldRect[] = []
+    const cards = canvas.cards.map((card) => {
+      if (card.pinned) return card
+      const { w,h } = g.world(card)
+      const rect = placeNear({ w,h },{ x:g.camera.x+12,y:g.camera.y+12 },placed,g.extent.bounds)
+      placed.push(rect)
+      return { ...card,...g.store(rect) }
+    })
+    commit({ ...canvas,cards })
+  }
+  function zoomTo(zoom: number) {
+    if (canvas.mode !== 'free' || !Number.isFinite(zoom) || canvas.cards.some(card => card.maximized)) return
+    move(zoomAroundCenter(geo().camera,area(),zoom))
+  }
+  function command(name: CanvasCommand) {
+    const card = cardAt(canvas)
+    switch (name) {
+      case 'escape':
+        if (drag.cancel() || links.close()) return
+        if (card?.maximized) controls.action(card.id,'maximize')
+        else commit(focus(canvas))
+        return
+      case 'reopenCard': controls.undo(); return
+      case 'newCard': open({ kind:'oa:grid' }); return
+      case 'minimap': overlay.show(canvas,geo()); return
+      case 'arrange': arrange(); return
+      case 'zoomIn': case 'zoomOut':
+        zoomTo(nextZoomStep(geo().camera.zoom,name === 'zoomIn' ? 1 : -1)); return
+      case 'actualSize': zoomTo(1); return
+      case 'fitAll': {
+        if (card?.maximized) return
+        const g = geo()
+        const destination = cameraFitting(canvas.cards.filter(c => !c.pinned).map(g.world),area())
+        if (destination) move(destination)
+        return
+      }
+      case 'panUp': case 'panRight': case 'panLeft': case 'panDown': {
+        if (card?.maximized) return
+        if (canvas.mode === 'fixed') { toast('固定一屏不能平移'); return }
+        const g = geo()
+        const step = 120 / g.camera.zoom
+        const x = g.camera.x + (name === 'panRight' ? step : 0) - (name === 'panLeft' ? step : 0)
+        const y = g.camera.y + (name === 'panDown' ? step : 0) - (name === 'panUp' ? step : 0)
+        move({ x,y,zoom:g.camera.zoom })
+        overlay.show(canvas,g)
+        return
+      }
+      case 'revealFocused': if (card) reveal(card.id,undefined,true); return
+      case 'newTab': case 'closeCard': case 'closeTab': case 'pin': case 'maximize':
+        if (card) controls.action(card.id,name)
+        return
+      case 'previousTab': case 'nextTab':
+        if (card) {
+          const index = card.tabs.findIndex(tab => tab.id === card.selected)
+          const count = card.tabs.length
+          const offset = name === 'nextTab' ? 1 : -1
+          controls.action(card.id,'select',card.tabs[(index+count+offset)%count]!.id)
+        }
+    }
+  }
+  function wheel(event: WheelEvent) {
+    if (!(event.ctrlKey || (event.metaKey && event.shiftKey))) return
+    event.preventDefault()
+    if (canvas.mode !== 'free' || canvas.cards.some(card => card.maximized)) return
+    const camera = geo().camera
+    interrupt()
+    const rect = stage.getBoundingClientRect()
+    const anchor = { x: event.clientX-rect.left, y:event.clientY-rect.top }
+    const handZoom = pinch && pinch.until > performance.now() ? pinch.zoom : camera.zoom
+    const result = wheelZoomedCamera(camera,event,anchor,handZoom)
+    pinch = { zoom: result.handZoom, until:performance.now()+200 }
+    commit({ ...canvas,camera:{ ...result.camera } })
+  }
+  stage.addEventListener('wheel', wheel, { capture:true, passive:false, signal })
+  stage.addEventListener('contextmenu', controls.context, { signal })
+  const observer = new ResizeObserver(invalidate)
+  observer.observe(stage)
+  draw()
+  if (canvas !== options.canvas) options.change(canvas)
+  return { sync, open, command, reveal, zoomTo, status:views.status, dispose() {
+    if (signal.aborted) return
+    life.abort()
+    observer.disconnect()
+    drag.cancel()
+    interrupt()
+    cancelAnimationFrame(frame)
+    links.close()
+    controls.dispose()
+    overlay.dispose()
+    views.dispose()
+    surface.remove()
+    removeStyle()
+  } }
+}

@@ -1,0 +1,164 @@
+import { GRID_SIZE, MIN_SIZE, withTabs, withoutTab, type CardRecord, type TabRecord } from '@openatelier/frontend-card'
+import { baseFor, cameraInExtent, extentOf } from './extent.ts'
+import { fitScaleOf, shownRectOf, storedFieldsOf } from './layout/fit-scale.ts'
+import { clampIntoBounds, placeBeside, placeHeadAt, placeInViewCentre, planFitInto } from './layout/placement.ts'
+import { viewportOf, type AreaSize, type Point, type WorldRect } from './layout/world.ts'
+import type { CanvasRecord } from './types.ts'
+
+/** World and screen transforms share the usable area inside the bars. */
+export function geometry(canvas: CanvasRecord, area: AreaSize) {
+  const box = { x: 0, y: 0, w: area.width, h: area.height }
+  const extent = extentOf(canvas.extent, box)
+  const scale = fitScaleOf(extent.base, extent.bounds)
+  const camera = cameraInExtent(canvas.camera, extent, box)
+  function world(card: CardRecord): WorldRect {
+    return clampIntoBounds(shownRectOf(card, scale, MIN_SIZE), extent.bounds)
+  }
+  function screen(card: CardRecord) {
+    if (card.maximized) return { ...box, zoom: 1 }
+    if (card.pinned) return { ...card.pinned, zoom: card.pinned.scale }
+    const { x, y, w, h } = world(card)
+    const { zoom } = camera
+    return { x: (x - camera.x) * zoom, y: (y - camera.y) * zoom, w: w * zoom, h: h * zoom, zoom }
+  }
+  function store(rect: WorldRect) {
+    return { ...rect, ...storedFieldsOf(rect, scale) }
+  }
+  return { box, extent, camera, world, screen, store, view: viewportOf(camera, area) }
+}
+
+export type Geometry = ReturnType<typeof geometry>
+
+/** Compute the new range once on mode changes. Ordinary resizes only project the stored geometry. */
+export function inMode(canvas: CanvasRecord, area: AreaSize) {
+  const { camera, cards, mode } = canvas
+  if ((canvas.extent?.mode ?? 'free') === mode) return canvas
+  if (mode === 'free') return { ...canvas, extent: undefined }
+  const box = { x: 0, y: 0, w: area.width, h: area.height }
+  const normalized = { ...camera, zoom: 1 }
+  const free = cards.filter(card => !card.pinned)
+  const base = baseFor(mode, normalized, box, free)
+  const extent = { mode, base }
+  const moves = planFitInto(free.map(card => ({ id: card.id, rect: card })), base)
+  let z = nextZ(canvas)
+  return {
+    ...canvas, extent, camera: cameraInExtent(normalized, extentOf(extent, box), box),
+    cards: cards.map((card) => {
+      const move = moves.find(item => item.id === card.id)
+      if (!move) return card
+      const { x, y, w, h } = move.rect
+      return { ...card, x, y, w, h, z: move.isOnTop ? z++ : card.z }
+    }),
+  }
+}
+
+export function nextZ(canvas: CanvasRecord) {
+  return 1 + canvas.cards.reduce((z, card) => Math.max(z, card.z), 0)
+}
+
+export function cardAt(canvas: CanvasRecord, id = canvas.focus) {
+  return canvas.cards.find(card => card.id === id)
+}
+
+export function tabAt(canvas: CanvasRecord, id: string) {
+  const card = canvas.cards.find(item => item.tabs.some(tab => tab.id === id))
+  const tab = card?.tabs.find(item => item.id === id)
+  if (card && tab) return { card, tab }
+}
+
+export function patchCard(canvas: CanvasRecord, id: string, fields: Partial<CardRecord>): CanvasRecord {
+  return { ...canvas, cards: canvas.cards.map(card => card.id === id ? { ...card, ...fields } : card) }
+}
+
+export function patchTab(canvas: CanvasRecord, id: string, fields: Partial<TabRecord>): CanvasRecord {
+  const pair = tabAt(canvas, id)
+  if (!pair) return canvas
+  const tabs = pair.card.tabs.map(tab => tab.id === id ? { ...tab, ...fields, id } : tab)
+  return patchCard(canvas, pair.card.id, { tabs })
+}
+
+/** Focus and stacking change together. A maximized card relinquishes its place only on explicit navigation. */
+export function focus(canvas: CanvasRecord, id?: string, tab?: string) {
+  const current = cardAt(canvas, id)
+  if (!id || !current) return { ...canvas, focus: undefined }
+  const z = nextZ(canvas)
+  const selected = current.tabs.find(item => item.id === tab)?.id ?? current.selected
+  if (id === canvas.focus && current.z === z - 1 && current.selected === selected) return canvas
+  return {
+    ...canvas, focus: id,
+    cards: canvas.cards.map((card) => {
+      if (card.id === id) return { ...card, z, selected }
+      return card.maximized ? { ...card, maximized: false } : card
+    }),
+  }
+}
+
+export function addCard(canvas: CanvasRecord, geo: Geometry, tab: TabRecord, source?: CardRecord,
+  point?: Point, background = false, group?: string) {
+  const size = tab.kind === 'oa:grid' ? GRID_SIZE : { w: 440, h: 360 }
+  const fields = geo.extent.bounds
+  let rect = placeInViewCentre(size, geo.view, fields)
+  if (point) rect = placeHeadAt(size, point, fields)
+  else if (source) rect = placeBeside(size, geo.world(source), canvas.cards.filter(c => !c.pinned).map(geo.world), fields)
+  const card: CardRecord = {
+    id: crypto.randomUUID(), ...geo.store(rect), z: nextZ(canvas), selected: tab.id, tabs: [tab],
+    linkGroups: group ? [group] : undefined,
+  }
+  const next = { ...canvas, cards: [...canvas.cards, card] }
+  return background ? next : focus(next, card.id)
+}
+
+/** Closing does not stop the underlying process. Undo restores exactly the same tab identities. */
+export function closeCard(canvas: CanvasRecord, card: CardRecord): CanvasRecord {
+  const cards = canvas.cards.filter(item => item.id !== card.id)
+  const next = canvas.focus === card.id ? cards.toSorted((a,b) => b.z - a.z)[0]?.id : canvas.focus
+  return { ...canvas, focus: next, cards, closed: [...canvas.closed, { ...card, maximized: false }] }
+}
+
+export function reopen(canvas: CanvasRecord, id = canvas.closed.at(-1)?.id) {
+  const card = canvas.closed.find(item => item.id === id)
+  if (!card) return canvas
+  const closed = canvas.closed.filter(item => item !== card)
+  return focus({ ...canvas, closed, cards: [...canvas.cards, card] }, card.id)
+}
+
+/** A drop resolves against live records, never stale drag snapshots which might omit a newly arrived target. */
+export function transfer(canvas: CanvasRecord, from: string, to: string, tabId?: string, before?: string): CanvasRecord {
+  const source = cardAt(canvas, from)
+  const target = cardAt(canvas, to)
+  if (!source || !target || (!tabId && (from === to || source.pinned))) return canvas
+  const moving = source.tabs.filter(tab => !tabId || tab.id === tabId)
+  if (!moving.length || moving.some(tab => tab.id === before)) return canvas
+  const updated = withTabs(target, moving, tabId ?? source.selected, before)
+  const left = tabId ? withoutTab(source, tabId) : undefined
+  const cards = canvas.cards.flatMap((card) => {
+    if (card.id === to) return [updated]
+    if (card.id !== from) return [card]
+    return left ? [left] : []
+  })
+  return focus({ ...canvas, cards }, to, updated.selected)
+}
+
+/** A detached tab keeps its source's dimensions, drafts and native target. */
+export function detach(canvas: CanvasRecord, geo: Geometry, id: string, at?: Point) {
+  const pair = tabAt(canvas, id)
+  if (!pair) return canvas
+  const { card, tab } = pair
+  const left = withoutTab(card, id)
+  if (!left) return canvas
+  const size = geo.world(card)
+  const rect = at ? placeHeadAt({ w: size.w, h: size.h }, at, geo.extent.bounds)
+    : placeBeside({ w: size.w, h: size.h }, size, canvas.cards.map(geo.world), geo.extent.bounds)
+  const created: CardRecord = { id: crypto.randomUUID(), ...geo.store(rect), z: nextZ(canvas), tabs: [tab], selected: id }
+  const next = patchCard(canvas, card.id, left)
+  return focus({ ...next, cards: [...next.cards, created] }, created.id)
+}
+
+/** Pinning freezes the current screen size. Unpinning restores the card at the same screen position. */
+export function pin(canvas: CanvasRecord, geo: Geometry, card: CardRecord) {
+  const { x, y, w, h, zoom } = geo.screen(card)
+  if (!card.pinned) return patchCard(canvas, card.id, { pinned: { x, y, w, h, scale: zoom } })
+  const camera = geo.camera
+  const rect = { x: camera.x + x / camera.zoom, y: camera.y + y / camera.zoom, w: w / zoom, h: h / zoom }
+  return patchCard(canvas, card.id, { pinned: undefined, ...geo.store(clampIntoBounds(rect, geo.extent.bounds)) })
+}

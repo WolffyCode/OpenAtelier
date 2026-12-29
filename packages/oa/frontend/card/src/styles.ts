@@ -1,5 +1,35 @@
 /** Screen geometry and theme tokens from the original OpenAtelier canvas at 02b04ff145. */
 export const cardStyle = `
+@property --oa-fade-top {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --oa-fade-bottom {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --oa-flow-tail {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+@property --oa-flow-middle {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+@property --oa-flow-body {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+@property --oa-flow-head {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
 @scope (.oa-surface) to ([data-oa-content]) {
 [hidden] { display: none !important; }
 .metrics {
@@ -965,7 +995,6 @@ html[data-fullscreen] .windowRow {
     opacity: 0;
   }
 
-
   .card:not([data-maximized]):not([data-focused]):not(:hover):not(:focus-within)
   .head:not([data-menu-open]) .headActions
   .headButton:not([data-oa-card-close]):not([aria-pressed='true']):not([data-linked]) {
@@ -1046,7 +1075,6 @@ html[data-fullscreen] .windowRow {
     }
   }
 
-
   .head[data-title-line] > [data-oa-add-tab] {
     z-index: 3;
   }
@@ -1116,18 +1144,6 @@ html[data-fullscreen] .windowRow {
   overflow: hidden;
 
   clip-path: inset(calc(-1 * var(--oa-radius-island)) 0 0 round var(--oa-radius-island));
-}
-
-@property --oa-fade-top {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
-
-@property --oa-fade-bottom {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
 }
 
 @keyframes fadeTop {
@@ -1422,30 +1438,6 @@ html[data-fullscreen] .windowRow {
 .card[data-oa-status-light='quiet'] .titleTab .title,
 .card[data-oa-status='creating'] .titleTab .title {
   color: var(--oa-alias-label-secondary);
-}
-
-@property --oa-flow-tail {
-  syntax: '<color>';
-  inherits: false;
-  initial-value: transparent;
-}
-
-@property --oa-flow-middle {
-  syntax: '<color>';
-  inherits: false;
-  initial-value: transparent;
-}
-
-@property --oa-flow-body {
-  syntax: '<color>';
-  inherits: false;
-  initial-value: transparent;
-}
-
-@property --oa-flow-head {
-  syntax: '<color>';
-  inherits: false;
-  initial-value: transparent;
 }
 
 @keyframes statusFlow {

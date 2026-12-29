@@ -3,11 +3,11 @@ export interface TabRecord {
   id: string
   kind: 'oa:grid' | 'oa:chat'
   name?: string
-  target?: { instanceId: string; workspaceId: string; agentId: string }
-  draft?: string
-  provider?: string
-  pendingMessageId?: string
-  scroll?: number
+  target?: { instanceId: string; workspaceId: string; agentId: string } | undefined
+  draft?: string | undefined
+  provider?: string | undefined
+  pendingMessageId?: string | undefined
+  scroll?: number | undefined
   links?: Record<string, LinkRule>
   hostId?: string
   projectDir?: string
@@ -62,4 +62,23 @@ export function withTabs(card: CardRecord, incoming: TabRecord[], selected: stri
   const index = tabs.findIndex(tab => tab.id === before)
   tabs.splice(index === -1 ? tabs.length : index, 0, ...incoming)
   return { ...card, tabs, selected }
+}
+
+/** Card chrome and off-screen notices share severity. Ties keep tab order. */
+const priority = new Map([
+  ['出错',4], ['失败',4], ['等你批准',3], ['回了话',2], ['执行中',1], ['正在开',1], ['打不开',0], ['不在线',0], ['已归档',-1],
+])
+
+export function mostUrgent<T extends { status: string }>(labels: Array<T | undefined>): T | undefined {
+  let selected: T | undefined
+  let rank = -2
+  for (const tab of labels) {
+    if (!tab) continue
+    const value = priority.get(tab.status) ?? -2
+    if (value > rank) {
+      selected = tab
+      rank = value
+    }
+  }
+  return selected
 }

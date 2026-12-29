@@ -143,7 +143,8 @@ function flyingCopyOf(element: HTMLElement): Flight {
     height: `${String(height)}px`, margin: '0', translate: 'none', scale: 'none', transformOrigin: '0 0',
     transform: String(over(from).transform), zIndex: '2147483647', pointerEvents: 'none',
   })
-  element.ownerDocument.body.append(copy)
+  const surface = element.closest('.oa-surface') ?? element.ownerDocument.body
+  surface.append(copy)
   return { copy, over }
 }
 

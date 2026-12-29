@@ -1,0 +1,67 @@
+import type { CardRecord, TabRecord } from '@openatelier/frontend-card'
+import type { MenuItem } from '@openatelier/frontend-ui-base'
+import type { CanvasBounds, CanvasMode } from './extent.ts'
+import type { WorldRect } from './layout/world.ts'
+
+export type ScreenRect = WorldRect
+export type StoredExtent = { mode: Exclude<CanvasMode, 'free'>; base: CanvasBounds }
+
+/** A single workspace canvas. No transcript or provider credentials belong in this document. */
+export interface CanvasRecord {
+  id: string
+  name: string
+  color: string
+  mode: CanvasMode
+  camera: { x: number; y: number; zoom: number }
+  focus?: string
+  cards: CardRecord[]
+  closed: CardRecord[]
+  extent?: StoredExtent
+}
+
+export type CanvasCommand = 'newCard' | 'newTab' | 'closeCard' | 'closeTab' | 'reopenCard' | 'maximize'
+  | 'pin' | 'nextTab' | 'previousTab' | 'zoomIn' | 'zoomOut' | 'actualSize' | 'fitAll' | 'revealFocused'
+  | 'panUp' | 'panRight' | 'panLeft' | 'panDown' | 'minimap' | 'arrange' | 'escape'
+
+export interface ComponentEvents {
+  status(title: string, status: string): void
+  update(patch: Partial<TabRecord>): void
+  open(scene: string, initial: Partial<TabRecord>, background?: boolean): void
+}
+
+export interface ComponentView {
+  dispose(): void
+  focus?(): void
+  onShow?(): void
+  drop?(files: File[]): void
+}
+
+export interface LinkItem {
+  rule?: 'new' | 'pin'
+  id: string
+  label: string
+  icon: string
+  color: string
+  accepts: (target: TabRecord) => boolean
+}
+
+export interface CanvasOptions {
+  canvas: CanvasRecord
+  tiles?: Array<{ kind: 'oa:chat'; label: string; glyph: string; color: string }>
+  change(next: CanvasRecord): void
+  mount(body: HTMLElement, tab: TabRecord, events: ComponentEvents): ComponentView
+  history(tab?: TabRecord): void
+  extraMenu?(): (MenuItem | null)[]
+  barsHidden?(): boolean
+  links?(tab: TabRecord): LinkItem[]
+}
+
+export interface CanvasController {
+  sync(next: CanvasRecord): void
+  dispose(): void
+  open(tab?: Partial<TabRecord>): void
+  command(name: CanvasCommand): void
+  reveal(cardId: string, tabId?: string): void
+  zoomTo(zoom: number): void
+  status(ids: ReadonlySet<string>, title: string, status: string): void
+}

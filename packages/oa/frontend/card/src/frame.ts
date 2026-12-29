@@ -2,7 +2,7 @@ import { element, icon, menu, paletteVar } from '@openatelier/frontend-ui-base'
 import { flowLightOf, FLOW_COLOR_PROPERTY } from './flow-light.ts'
 import { ICON_TAB_WIDTH, SELECTED_TAB_LEAST_WIDTH, stripFades, stripLayout, revealedScrollLeft, unseenTabCount } from './tab-strip.ts'
 import { DRAG_MS, isMotionReduced, openTab, slideTabs, tabPlacesIn } from './drag-motion.ts'
-import type { CardRecord, TabRecord } from './records.ts'
+import { mostUrgent, type CardRecord } from './records.ts'
 
 export type CardAction = 'select' | 'closeTab' | 'closeCard' | 'pin' | 'maximize' | 'newTab' | 'link' | 'collapse'
 export interface TabLabel { title: string; status: string; copies: number; glyph: string; color: string }
@@ -44,7 +44,7 @@ function statusMark(status: string, selected: boolean) {
 }
 
 /** Rebuild chrome only when a label or a control changes. Never detach a live editor to update the header. */
-export function createFrame(id: string, run: (name: CardAction, tab?: string) => void, pictures: Map<string, string>) {
+export function createFrame(id: string, run: (name: CardAction, tab?: string) => void, pictures: Map<string, HTMLCanvasElement>) {
   const head = element('div', 'head metrics cardHead')
   head.dataset.oaCardHead = ''
   head.tabIndex = -1
@@ -79,10 +79,11 @@ export function createFrame(id: string, run: (name: CardAction, tab?: string) =>
       const src = flowLightOf(flow, pictures)
       if (!src) return
       flow.replaceChildren(...['top','right','bottom','left'].map((part) => {
-        const image = element('img', 'flowLight')
-        image.src = src
-        image.draggable = false
-        image.alt = ''
+        const image = element('canvas', 'flowLight')
+        image.width = src.width
+        image.height = src.height
+        image.getContext('2d')?.drawImage(src,0,0)
+        image.ariaHidden = 'true'
         const side = element('span', 'flowPart', image)
         side.dataset.part = part
         return side
@@ -224,7 +225,7 @@ export function createFrame(id: string, run: (name: CardAction, tab?: string) =>
   function update({ card, focused, labels, tier, zoom, color }: FrameInput) {
     const chosen = labels.get(card.selected)!
     const face = tier === 'summary' || tier === 'block'
-    const status = chosen.status || card.tabs.map(tab => labels.get(tab.id)!.status).find(Boolean) || ''
+    const status = mostUrgent(card.tabs.map(tab => labels.get(tab.id)))?.status || ''
     const [kind, light] = states.get(status) ?? []
     frame.toggleAttribute('data-focused', focused)
     frame.toggleAttribute('data-pinned', !!card.pinned)
