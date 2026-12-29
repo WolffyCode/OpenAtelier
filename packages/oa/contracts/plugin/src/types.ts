@@ -1,0 +1,71 @@
+/** A plugin descriptor is data, never an executable object or a host-assigned identity. */
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
+export type Schema = {
+  type: 'string' | 'boolean' | 'integer' | 'number' | 'object' | 'array' | 'null'
+  enum?: (string | number | boolean | null)[]
+  properties?: Record<string, Schema>
+  required?: string[]
+  items?: Schema
+  description?: string
+  nullable?: boolean
+  format?: 'catalog'
+}
+export type ApiDeclaration = {
+  id: string
+  summary: string
+  permission: string
+  input: Schema
+  output: Schema
+  command?: string[]
+  stream?: boolean
+}
+export type Contribution = {
+  kind: 'action' | 'model' | 'view' | 'menu' | 'button' | 'shortcut' | 'tab' | 'panel' | 'tile' | 'slot'
+    | 'search' | 'notification' | 'link' | 'settings' | 'bar' | 'command'
+  id: string
+  point: string
+  label?: string
+  icon?: string
+  action?: string
+  priority?: number
+  key?: string
+  api?: string
+  text?: string
+  payload?: Json
+  when?: 'always' | 'active' | 'draft' | 'ready' | 'selection'
+}
+export type PointDeclaration = {
+  id: string
+  kind: 'action' | 'view' | 'model' | 'slot'
+  mode: 'first' | 'all' | 'sequence'
+  replaceable: boolean
+}
+export type PluginManifest = {
+  id: string
+  name: string
+  version: string
+  permissions: string[]
+  apis: ApiDeclaration[]
+  backend?: string
+  frontend?: string
+  contributes: Contribution[]
+  requires?: string[]
+  points?: PointDeclaration[]
+}
+export type PluginRecord = {
+  manifest: PluginManifest
+  kind: 'public' | 'official' | 'user'
+  state: 'available' | 'active' | 'disabled' | 'stopped' | 'failed'
+  enabled: boolean
+  priority: number
+  digest?: string
+  grants?: string[]
+  error?: string
+}
+export type PluginCatalog = {
+  revision: number
+  plugins: PluginRecord[]
+  apis: ApiDeclaration[]
+  preferences: Record<string,string>
+}
+export type ApiInput = { id:string; input:Json }

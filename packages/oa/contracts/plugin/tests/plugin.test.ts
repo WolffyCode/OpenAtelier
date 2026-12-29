@@ -1,0 +1,72 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  apiIds, checkApiNames, isOpenPoint, parseCatalog, parseManifest, parseUserManifest, points,
+  publicManifest, validateValue, type ApiDeclaration, type PluginManifest,
+} from '../src/index.ts'
+
+const action: ApiDeclaration = {
+  id:'oa:user.note.echo',summary:'回显内容',command:['note','echo'],permission:'oa:user.note.read',
+  input:{ type:'object',properties:{ text:{ type:'string' },count:{ type:'integer' } },required:['text'] },
+  output:{ type:'object',properties:{ received:{ type:'string' } },required:['received'] },
+}
+const plugin: PluginManifest = {
+  id:'oa:user.note', name:'笔记', version:'1.0.0', backend:'backend.mjs',
+  permissions:['oa:backend.run',action.permission,points.tabMenu],apis:[action],
+  contributes:[{ id:'oa:user.note.copy',kind:'menu',point:points.tabMenu,api:action.id }],
+}
+
+test('only the host assigns the deployment identity and an open point must be granted', () => {
+  assert.deepEqual(parseUserManifest(plugin),plugin)
+  for (const value of [
+    { kind:'public' }, { id:publicManifest.id }, { id:'legacy:note' }, { backend:'../backend.mjs' }, { frontend:'frontend.mjs' },
+    { permissions:[...plugin.permissions,'oa:plugins.manage'] }, { permissions:plugin.permissions.slice(1) },
+    { permissions:plugin.permissions.slice(0,2) }, { permissions:[...plugin.permissions,points.chatModel] },
+    { contributes:[{ ...plugin.contributes[0],point:points.chatModel }] }, { contributes:[{ ...plugin.contributes[0],mode:'all' }] },
+  ]) assert.throws(() => parseUserManifest({ ...plugin,...value }))
+})
+
+test('plugin-defined action point belongs to its declaring dependency', () => {
+  const owner = parseUserManifest({ ...plugin,points:[{ id:'oa:user.note.add',kind:'action',mode:'sequence',replaceable:true }] })
+  assert.ok(isOpenPoint('oa:user.note.add',[owner]))
+  assert.equal(isOpenPoint('oa:user.note.add'),false)
+  const other = { id:'oa:user.tool',name:'工具',version:'1.0.0',apis:[],permissions:['oa:user.note.add'],
+    contributes:[{ id:'oa:user.tool.extra',kind:'action',point:'oa:user.note.add' }] }
+  assert.throws(() => parseUserManifest(other))
+  assert.deepEqual(parseUserManifest({ ...other,requires:[plugin.id] }).requires,[plugin.id])
+  assert.throws(() => parseUserManifest({ ...plugin,points:[{ ...owner.points![0],id:points.newChat }] }))
+  assert.equal(isOpenPoint(points.chatModel,[owner]),false)
+})
+
+test('schemas reject invalid fields, ambiguous commands, duplicates and malformed subscriptions', () => {
+  for (const change of [
+    { id:apiIds.history }, { stream:true }, { command:['plugins','install'] }, { command:['note','--help'] },
+    { permission:'oa:plugins.manage' }, { input:{ type:'object',required:['unknown'] } }, { output:{ type:'array' } },
+    { input:{ type:'object',properties:{ constructor:{ type:'integer' } } } },
+  ]) assert.throws(() => parseUserManifest({ ...plugin,apis:[{ ...action,...change }] }))
+  assert.throws(() => checkApiNames([action,{ ...action,id:'oa:user.note.a',command:['note'] }]))
+  assert.throws(() => checkApiNames([action,{ ...action,id:'oa:user.note.b' }]))
+  assert.throws(() => checkApiNames([action,{ ...action,command:['note','more'] }]))
+})
+
+test('the same descriptor checks both request and result and retains user data verbatim', () => {
+  const text = ' dsh:demo  oa:demo\n'
+  assert.deepEqual(validateValue(action.input,{ text }),{ text })
+  assert.deepEqual(validateValue(action.output,{ received:text }),{ received:text })
+  for (const value of [{}, { text,count:0.5 }, { text,unknown:true }, { text,count:Infinity }, null, { text:undefined }]) {
+    assert.throws(() => validateValue(action.input,value))
+  }
+  assert.throws(() => validateValue(action.output,{ text }))
+  assert.throws(() => validateValue(action.input,JSON.parse('{"text":"x","__proto__":0}')))
+})
+
+test('management outputs and active catalogs have a single schema, origin and revision', () => {
+  const value = { revision:1,plugins:[{ kind:'user',state:'active',enabled:true,priority:5,manifest:plugin }],apis:[action],preferences:{} }
+  assert.deepEqual(parseCatalog(value),value)
+  const api = publicManifest.apis.find(a => a.id === apiIds.list)!
+  assert.deepEqual(validateValue(api.output,value),value)
+  assert.throws(() => validateValue(api.output,{ ...value,revision:'1' }))
+  assert.throws(() => parseCatalog({ ...value,plugins:[{ ...value.plugins[0],kind:'official' }] }))
+  assert.equal(parseManifest(publicManifest),publicManifest)
+  checkApiNames([...publicManifest.apis,...plugin.apis])
+})

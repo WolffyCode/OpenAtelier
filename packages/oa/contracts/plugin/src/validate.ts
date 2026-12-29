@@ -1,0 +1,245 @@
+import type { ApiDeclaration, Json, PluginCatalog, PluginManifest, Schema } from './types.ts'
+import { apiIds, isOpenPoint } from './points.ts'
+
+/** Errors identify the broken declaration rule, never the submitted value. */
+export class PluginContractError extends Error {
+  readonly code = 'oa:error.invalid'
+}
+
+function check(condition: unknown, reason = '插件声明无效'): asserts condition {
+  if (!condition) throw new PluginContractError(reason)
+}
+
+function text(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 4096 && !/\p{Cc}/u.test(value)
+}
+
+function identifier(value: unknown): value is string {
+  return text(value) && value.length <= 192 && /^oa:[a-zA-Z][\w-]*(?:\.[a-zA-Z0-9][\w-]*)*$/u.test(value)
+}
+function name(value: string) {
+  return /^[a-zA-Z][\w-]{0,63}$/u.test(value) && !['constructor','prototype','__proto__'].includes(value)
+}
+function unique(values: unknown[]) {
+  return new Set(values).size === values.length
+}
+function priority(value: unknown) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 10000
+}
+function record(value: unknown): value is Record<string,unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+function fields(value: unknown, allowed: string[]): asserts value is Record<string,unknown> {
+  check(record(value) && Object.keys(value).every(key => allowed.includes(key)), '声明含未知字段')
+}
+function list(value: unknown, limit = 256): asserts value is unknown[] {
+  check(Array.isArray(value) && value.length <= limit)
+}
+function ids(value: unknown): asserts value is string[] {
+  list(value)
+  check(value.every(identifier) && unique(value), '标识需要 oa: 前缀且不能重复')
+}
+
+function json(value: unknown, depth = 0): asserts value is Json {
+  check(depth < 48, '数据嵌套超限')
+  if (value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value)) return
+  if (Array.isArray(value)) {
+    for (const item of value) json(item,depth+1)
+    return
+  }
+  check(record(value),'数据不是 JSON')
+  for (const [key,item] of Object.entries(value)) {
+    check(!['constructor','prototype','__proto__'].includes(key),'数据含非法字段名')
+    json(item,depth+1)
+  }
+}
+
+function primitive(schema: Schema, value: unknown) {
+  if (value === null) return schema.type === 'null' || schema.nullable === true
+  if (schema.type === 'number') return Number.isFinite(value)
+  if (schema.type === 'integer') return Number.isSafeInteger(value)
+  return typeof value === schema.type
+}
+
+function schema(value: unknown, depth = 0): asserts value is Schema {
+  check(depth <= 16,'参数声明嵌套超限')
+  fields(value,['type','properties','required','items','description','enum','nullable','format'])
+  check(text(value.type) && ['array','object','string','integer','boolean','number','null'].includes(value.type))
+  if ('description' in value) check(text(value.description))
+  if ('nullable' in value) check(typeof value.nullable === 'boolean')
+  if ('format' in value) {
+    check(value.type === 'object' && value.format === 'catalog' && Object.keys(value).length === 2)
+    return
+  }
+  if ('properties' in value || 'required' in value) check(value.type === 'object')
+  if (value.type === 'object') {
+    const properties = value.properties ?? {}
+    check(record(properties) && Object.keys(properties).length <= 128)
+    for (const [key,child] of Object.entries(properties)) {
+      check(name(key),'非法参数名')
+      schema(child,depth+1)
+    }
+    if ('required' in value) {
+      list(value.required)
+      check(value.required.every(key => text(key) && Object.hasOwn(properties,key)) && unique(value.required))
+    }
+  }
+  if (value.type === 'array') schema(value.items,depth+1)
+  else check(!('items' in value))
+  if ('enum' in value) {
+    list(value.enum)
+    check(value.type !== 'array' && value.type !== 'object' && unique(value.enum) && value.enum.length > 0)
+    check(value.enum.every(item => primitive(value as Schema,item)))
+  }
+}
+
+function validate(type: Schema, value: unknown, path: string) {
+  if (type.format === 'catalog') return void parseCatalog(value)
+  if (type.nullable && value === null) return
+  if (type.type === 'object') {
+    check(record(value),path+' 应为对象')
+    const properties = type.properties ?? {}
+    for (const key of type.required ?? []) check(Object.hasOwn(value,key),path+' 缺少 '+key)
+    for (const [key,item] of Object.entries(value)) {
+      check(Object.hasOwn(properties,key),path+' 包含未声明的字段')
+      validate(properties[key]!,item,path+'.'+key)
+    }
+    return
+  }
+  if (type.type === 'array') {
+    check(Array.isArray(value),path+' 应为数组')
+    for (const item of value) validate(type.items!,item,path+'[]')
+    return
+  }
+  check(primitive(type,value) && (!type.enum || type.enum.some(option => option === value)),path+' 类型或取值错误')
+}
+
+/** Check both incoming arguments and outgoing results against the same descriptor. */
+export function validateValue(type: Schema, value: unknown): Json {
+  json(value)
+  validate(type,value,'数据')
+  return value
+}
+
+export function parseApi(value: unknown): ApiDeclaration {
+  fields(value,['id','summary','permission','input','output','command','stream'])
+  check(identifier(value.id) && identifier(value.permission) && text(value.summary))
+  schema(value.input)
+  schema(value.output)
+  check(value.input.type === 'object' && !value.input.nullable && !value.input.format,'参数必须是对象')
+  if ('stream' in value) check(typeof value.stream === 'boolean')
+  if ('command' in value) {
+    list(value.command,8)
+    check(!value.stream && value.command.length && value.command.every(word => text(word) && /^[a-z][a-z0-9-]{0,62}$/u.test(word)),
+      '命令路径无效，订阅不能注册为命令')
+  }
+  return value as ApiDeclaration
+}
+
+/** A command name cannot hide a subcommand or be hidden by one. */
+export function checkApiNames(apis: ApiDeclaration[]) {
+  check(unique(apis.map(item => item.id)), '接口名称冲突')
+  const paths = apis.flatMap(item => item.command ? [item.command.join(' ')] : [])
+  const names = new Set(paths)
+  check(names.size === paths.length && paths.every((path) => {
+    const words = path.split(' ')
+    return words.every((_,i) => i === 0 || !names.has(words.slice(0,i).join(' ')))
+  }), '命令路径冲突')
+}
+
+export function parseManifest(value: unknown): PluginManifest {
+  json(value)
+  fields(value,['id','name','version','permissions','apis','backend','frontend','contributes','requires','points'])
+  check(identifier(value.id) && text(value.name) && text(value.version))
+  ids(value.permissions)
+  if ('backend' in value) check(value.backend === 'backend.mjs')
+  if ('frontend' in value) check(value.frontend === 'frontend.mjs')
+  if ('requires' in value) {
+    ids(value.requires)
+    check(!value.requires.includes(value.id))
+  }
+  list(value.apis)
+  const apis = value.apis.map(parseApi)
+  checkApiNames(apis)
+  list(value.contributes)
+  const contributions = value.contributes.map((item) => {
+    fields(item,['id','point','kind','label','icon','action','priority','key','api','text','payload','when'])
+    check(identifier(item.id) && identifier(item.point))
+    check(text(item.kind) && ['action','model','view','menu','button','shortcut','tab','panel','tile','slot','search',
+      'notification','link','settings','bar','command'].includes(item.kind))
+    for (const key of ['label','icon','key','text']) if (key in item) check(text(item[key]))
+    for (const key of ['action','api']) if (key in item) check(identifier(item[key]))
+    if ('priority' in item) check(priority(item.priority))
+    if ('when' in item) check(text(item.when) && ['always','active','draft','ready','selection'].includes(item.when))
+    return item.id
+  })
+  check(unique(contributions),'插件贡献标识重复')
+  if ('points' in value) {
+    list(value.points)
+    const declared = value.points.map((point) => {
+      fields(point,['id','mode','kind','replaceable'])
+      check(identifier(point.id) && point.id.startsWith(value.id+'.') && typeof point.replaceable === 'boolean')
+      check(text(point.mode) && ['first','all','sequence'].includes(point.mode))
+      check(text(point.kind) && ['action','view','model','slot'].includes(point.kind))
+      return point.id
+    })
+    check(unique(declared),'扩展点标识重复')
+  }
+  return value as PluginManifest
+}
+
+export function parseUserManifest(value: unknown): PluginManifest {
+  const plugin = parseManifest(value)
+  const match = /^oa:user\.([a-z][a-z0-9-]{0,62})$/u.exec(plugin.id)
+  check(match && !['plugins','agents','status','help'].includes(match[1]!),'用户插件命名空间无效')
+  const own = (id:string) => id.startsWith(plugin.id+'.')
+  const depends = (id:string) => plugin.requires?.some(owner => owner.startsWith('oa:user.') && id.startsWith(owner+'.'))
+  const granted = (id:string) => plugin.permissions.includes(id)
+  for (const id of plugin.permissions) {
+    check(own(id) || depends(id) || isOpenPoint(id) || ['oa:agents.read','oa:app.read','oa:frontend.run','oa:backend.run'].includes(id),
+      '权限不可申请')
+  }
+  if (plugin.backend) check(granted('oa:backend.run'),'缺少后台执行权限声明')
+  if (plugin.frontend) check(granted('oa:frontend.run'),'缺少前端执行权限声明')
+  for (const api of plugin.apis) {
+    check(plugin.backend && own(api.id) && own(api.permission) && granted(api.permission),'接口归属或权限无效')
+    check(!api.command || api.command[0] === match[1],'命令需要使用插件自己的命名空间')
+  }
+  for (const item of plugin.contributes) {
+    check(own(item.id),'贡献标识不属于本插件')
+    for (const point of [item.point,item.action]) {
+      if (!point || own(point)) continue
+      check((isOpenPoint(point) || depends(point)) && granted(point),'扩展点尚未开放或没有声明权限')
+    }
+    if (item.api) check(own(item.api) || depends(item.api) || item.api === apiIds.history || item.api === apiIds.bootstrap,'接口不可引用')
+  }
+  return plugin
+}
+
+/** Validate authoritative snapshots without allowing users to provide installation origin. */
+export function parseCatalog(value: unknown): PluginCatalog {
+  json(value)
+  fields(value,['revision','plugins','apis','preferences'])
+  check(Number.isSafeInteger(value.revision) && Number(value.revision) >= 0 && record(value.preferences))
+  check(Object.entries(value.preferences).every(([key,id]) => identifier(key) && identifier(id)))
+  list(value.apis,4096)
+  checkApiNames(value.apis.map(parseApi))
+  list(value.plugins,1024)
+  const owners = value.plugins.map((entry) => {
+    fields(entry,['manifest','kind','state','enabled','priority','digest','grants','error'])
+    check(typeof entry.enabled === 'boolean' && priority(entry.priority))
+    check(text(entry.kind) && ['public','official','user'].includes(entry.kind))
+    check(text(entry.state) && ['available','active','disabled','stopped','failed'].includes(entry.state))
+    if ('grants' in entry) ids(entry.grants)
+    if ('digest' in entry) check(typeof entry.digest === 'string' && /^[0-9a-f]{64}$/u.test(entry.digest))
+    if ('error' in entry) check(text(entry.error))
+    const manifest = entry.kind === 'user' ? parseUserManifest(entry.manifest) : parseManifest(entry.manifest)
+    if (entry.kind === 'public') check(manifest.id === 'oa:core')
+    if (entry.kind === 'official') check(!manifest.id.startsWith('oa:user.') && manifest.id !== 'oa:core')
+    return manifest.id
+  })
+  check(unique(owners))
+  return value as PluginCatalog
+}
