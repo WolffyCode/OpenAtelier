@@ -107,7 +107,7 @@ test('declared dependencies authorize only opened extension points and revoke tr
     { id: closed, kind: 'action', mode: 'all', replaceable: false },
   ] })
   for (const [slug, point] of [['a', open], ['b', closed]] as const) {
-    stage(slug, { requires: [id], permissions: [point], contributes: [{ id: 'oa:user.' + slug + '.a', kind: 'action', point }] })
+    stage(slug, { requires: [id], permissions: [point], contributes: [{ id: 'oa:user.' + slug + '.a', kind: 'action', point, text: 'fixture' }] })
   }
   async function install(name: string) {
     const entry = service.catalog(true).plugins.find(item => item.manifest.id === name)!
@@ -117,6 +117,10 @@ test('declared dependencies authorize only opened extension points and revoke tr
   await install(id)
   await service.manage(apiIds.enable, { id })
   await assert.rejects(install('oa:user.b'), denied)
+  stage('wrong', { requires: [id], permissions: [open], contributes: [
+    { id: 'oa:user.wrong.view', kind: 'view', point: open, text: 'fixture' },
+  ] })
+  await assert.rejects(install('oa:user.wrong'), denied)
   await install('oa:user.a')
   await service.manage(apiIds.enable, { id: 'oa:user.a' })
   await service.manage(apiIds.prefer, { id: 'oa:user.a', slot: open })

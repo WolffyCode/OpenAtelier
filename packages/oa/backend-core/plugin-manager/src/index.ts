@@ -1,6 +1,6 @@
 /** The trusted composition root chooses built-ins. A package cannot grant itself a role or permission. */
 import {
-  apiIds, checkApiNames, isOpenPoint, parseCatalog, publicManifest, type Json,
+  acceptsPoint, apiIds, checkApiNames, isOpenPoint, parseCatalog, publicManifest, validateValue, type Json,
   type PluginCatalog, type PluginManifest, type PluginRecord,
 } from '@openatelier/contracts-plugin'
 import { BackendError, PluginFeed, type PluginProcess } from '@openatelier/contracts-backend'
@@ -39,20 +39,18 @@ function checkDependencies(manifest: PluginManifest, others: PluginManifest[]) {
   const declarations = providers.flatMap(plugin => plugin.apis)
   checkApiNames(declarations)
   for (const item of manifest.contributes) {
-    for (const id of [item.point, item.action]) {
-      if (!id) continue
-      const own = id.startsWith(manifest.id + '.')
-      const point = providers.flatMap(plugin => plugin.points ?? []).find(point => point.id === id)
-      if (!own) {
-        requireAccess(isOpenPoint(id, others) && manifest.permissions.includes(id))
-        if (id.startsWith('oa:user.')) requireAccess(requires.some(plugin => id.startsWith(plugin + '.')))
-      }
-      if (point) requireAccess(point.kind === (id === item.point ? item.kind : 'action'))
-      if (own && !point && id === item.point) throw new BackendError('oa:error.invalid', '未声明的扩展点')
+    for (const [id, kind] of [[item.point, item.kind], [item.action, 'action']] as const) {
+      if (!id || id.startsWith(manifest.id + '.')) continue
+      requireAccess(acceptsPoint(id, kind, others) && manifest.permissions.includes(id))
+      if (id.startsWith('oa:user.')) requireAccess(requires.some(plugin => id.startsWith(plugin + '.')))
     }
     if (item.api) {
       const api = declarations.find(entry => entry.id === item.api)
       requireAccess(api && manifest.permissions.includes(api.permission))
+      if (!!api.stream !== (item.kind === 'notification')) {
+        throw new BackendError('oa:error.invalid', '声明的接口与调用方式不匹配')
+      }
+      if (item.payload !== undefined) validateValue(api.input, item.payload)
     }
   }
 }
