@@ -604,7 +604,7 @@ async function competingBackend(context: TestContext) {
   return { root, close, path, original, message }
 }
 
-test.concurrent('resume can take the lock three seconds later but fresh never waits for release', async (context) => {
+test.concurrent('guarded starts can take the lock three seconds later but direct starts never wait for release', async (context) => {
   const { root, close, message } = await competingBackend(context)
   const start = performance.now()
   await expect(lockBackend(root)).rejects.toMatchObject({ code: 'oa:runtime.occupied', message })
@@ -619,7 +619,7 @@ test.concurrent('resume can take the lock three seconds later but fresh never wa
   } finally { clearTimeout(timer) }
 }, 16_000)
 
-test.concurrent('resume times out after ten seconds with the same owner diagnostic and no writes', async (context) => {
+test.concurrent('a guarded start times out after ten seconds with the same owner diagnostic and no writes', async (context) => {
   const { root, path, original, message } = await competingBackend(context)
   const previous = lstatSync(path)
   const start = performance.now()

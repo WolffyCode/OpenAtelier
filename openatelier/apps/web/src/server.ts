@@ -1,7 +1,7 @@
 /** Local application composition. Credentials and provider configuration stay off the static routes. */
 import { constants, closeSync, fstatSync, openSync, readFileSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
-import { startPaseoBridge, type LocalConfiguration, type StartupMode } from '@openatelier/backend-core-paseo-bridge'
+import { startPaseoBridge, type LocalConfiguration } from '@openatelier/backend-core-paseo-bridge'
 import { startGateway, type Binding } from '@openatelier/backend-service-gateway'
 import { BackendError } from '@openatelier/contracts-backend'
 import type { PluginManifest } from '@openatelier/contracts-plugin'
@@ -35,11 +35,11 @@ function readPrivateFile(file: string): LocalConfiguration {
  * @returns The only handle allowed to issue browser launches or stop this application.
  */
 export async function startWeb(file: string, additional: {
-  official?: PluginManifest[]; capabilities?: Binding[]; guard?: string; mode?: StartupMode
+  official?: PluginManifest[]; capabilities?: Binding[]; guard?: string
 } = {}) {
   const settings = readPrivateFile(file)
   const serve = staticFiles()
-  const bridge = await startPaseoBridge(settings, additional.mode)
+  const bridge = await startPaseoBridge(settings, Boolean(additional.guard))
   async function listen() {
     let assembled: ReturnType<typeof capabilities> | undefined
     try {

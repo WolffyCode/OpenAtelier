@@ -16,7 +16,7 @@ Treat the configured commands and the local application account as trusted. Each
 
 Paseo keeps its identity, workspace records, conversations and caches under `paseo/` in the data root. The runtime stages the published server files with an empty built-in plugin directory. File logging, relay, usage reporting, web UI and external plugin loading are disabled. Paseo uses ephemeral loopback ports for internal services.
 
-Call `await lockBackend(dataRoot)` after validating the directory and before preparing the private home. Keep the release function until the gateway, other domains and runtime have shut down, even when Paseo fails to start. In resume mode `await lockBackend(dataRoot, true)` retries lock contention for up to ten seconds. A competing backend receives `oa:runtime.occupied` with the directory, PID and start time. The owner record is diagnostic only.
+Call `await lockBackend(dataRoot)` after validating the directory and before preparing the private home. Keep the release function until the gateway, other domains and runtime have shut down, even when Paseo fails to start. For guarded starts `await lockBackend(dataRoot, true)` retries lock contention for up to ten seconds. A competing backend receives `oa:runtime.occupied` with the directory, PID and start time. The owner record is diagnostic only.
 
 On macOS the backend and daemon use separate kernel locks, `backend.lock` and `paseo.lock`. Both files persist. Never unlink, replace or rename them. The launcher opens the daemon lock before preparing the stage, passes the open descriptor to the worker and closes its own copy. The worker retains it until process exit. If the old worker is still stopping, a new runtime waits within its startup deadline; a later connection can try again.
 

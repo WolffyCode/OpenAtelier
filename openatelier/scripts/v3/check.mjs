@@ -117,8 +117,7 @@ const packages = {
   'backend-core/paseo-bridge': {
     name: bridge,
     dependencies: { [contract]: 'workspace:*', [configuration]: 'workspace:*', [runtime]: 'workspace:*' },
-    devDependencies: { [guard]: 'workspace:*', [layout]: 'workspace:*' },
-    types: [guard],
+    devDependencies: { [layout]: 'workspace:*' },
     imports: [contract, runtime, configuration],
     tests: [...nodeTests, ...files, 'node:readline', contract, runtime, configuration, layout],
     fixtures: ['tests/provider.mjs'],
