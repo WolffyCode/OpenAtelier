@@ -10,7 +10,7 @@ export type { TerminalModel }
 export type TerminalCommands = Pick<TerminalModel, 'getSnapshot' | 'subscribe' | 'attach' | 'commands'>
 
 /** The canvas state shared by every component that waits for the user. Its dot is orange. */
-const attentionStatus = '等你批准'
+const attentionStatus = '要你看'
 
 interface TabEvents {
   close(ids: ReadonlySet<string>): void

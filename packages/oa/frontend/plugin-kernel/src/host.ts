@@ -230,7 +230,7 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     const running = all().some(entry => entry.contribution.point === points.tiles && tileKind(entry) === tab.kind)
     if (running) return modelEntry(tab)?.models?.unfinished?.(structuredClone(tab)) ?? []
     if (tab.state === undefined) return []
-    return ['这个页签的插件没在运行，关掉会丢掉它存的内容。']
+    return ['这个页签的插件没在运行，关闭会丢掉它存的内容。']
   }
   function reconcile(records: TabRecord[]) {
     tabs = records
@@ -411,7 +411,7 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
   function menus(point: string, tab?: TabRecord): MenuItem[] {
     return at(point, tab).map(entry => ({
       label: entry.contribution.label ?? entry.plugin.record.manifest.name,
-      icon: entry.contribution.icon,
+      icon: entry.contribution.icon ?? pluginIcon(entry.plugin.record.manifest).glyph,
       run: () => invoke(entry, { tab }),
     }))
   }

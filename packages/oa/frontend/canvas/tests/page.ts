@@ -12,13 +12,15 @@ interface Scene {
   shows: string[]
   /** How often the content of each tab was laid out at another size. */
   layouts: Record<string, number>
+  /** Let the tabs of the kind `oa:late` show their content. */
+  arrive(): void
   sync(change: Partial<CanvasRecord>): void
   maximize(id: string, isMaximized: boolean): void
 }
 declare global {
   interface Window {
     scene: Scene
-    openScene(isMinimapFollowing?: boolean): void
+    openScene(isMinimapFollowing?: boolean, focus?: string): void
     openFieldMenu(): void
     openCovered(cover: 'menu' | 'dialog'): void
     openChoices(): void
@@ -52,7 +54,7 @@ function content(id: string) {
   return box
 }
 
-window.openScene = (isMinimapFollowing = false) => {
+window.openScene = (isMinimapFollowing = false, focus) => {
   installStyle(theme)
   const root = document.createElement('div')
   document.body.append(root)
@@ -68,20 +70,40 @@ window.openScene = (isMinimapFollowing = false) => {
       layouts[id] = (layouts[id] ?? 0) + 1
     }
   })
+  const waiting: (() => void)[] = []
+  const opened = focus ? { ...board, focus } : board
   const controller = mountCanvas(root, {
     minimapFollows: () => isMinimapFollowing,
-    canvas: board, tiles: [], history() { /* No history here. */ }, unfinished: () => [],
+    canvas: opened, tiles: [{ kind: 'oa:sample', label: '样品', glyph: 'g-chat', color: 'sky' }], history() { /* No history here. */ }, unfinished: () => [],
     change(next) { scene.saved = next; controller.sync(next) },
-    mount(host, record) {
+    mount(host, record, events) {
       const box = content(record.id)
       host.append(box)
       sizes.observe(box)
       const note = (event: string) => () => { notices.push(event + ' ' + record.id + ' ' + String(Math.round(host.getBoundingClientRect().width))) }
+      if (record.kind === 'oa:late') {
+        events.unavailable?.({ kind: 'failed' })
+        waiting.push(() => { events.unavailable?.() })
+      }
+      // One kind keeps nothing while it is hidden, and draws nothing new during a drag, as the terminal.
+      const isThrifty = record.kind === 'oa:thrifty'
+      const text = box.querySelector('textarea')!
+      let isShown = false
+      let isDragged = false
+      const drawThrifty = () => {
+        if (!isThrifty || isDragged) return
+        if (!isShown) text.remove()
+        else if (!text.isConnected) box.prepend(text)
+      }
       return {
-        onShow: () => { shows.push(record.id + ' show') },
-        onHide: () => { shows.push(record.id + ' hide') },
+        // One kind of tab has nothing that takes the caret.
+        ...(record.kind !== 'oa:still' && { focus: () => { text.focus({ preventScroll: true }) } }),
+        onShow: () => { shows.push(record.id + ' show'); isShown = true; drawThrifty() },
+        onHide: () => { shows.push(record.id + ' hide'); isShown = false; drawThrifty() },
         onZoom: (zoom) => { shows.push(record.id + ' ' + String(zoom)) },
-        onDragStart: note('start'), onDragEnd: note('end'), dispose: () => { notices.push('dispose ' + record.id) },
+        onDragStart: () => { note('start')(); isDragged = true },
+        onDragEnd: () => { note('end')(); isDragged = false; drawThrifty() },
+        dispose: () => { notices.push('dispose ' + record.id) },
       }
     },
   })
@@ -90,7 +112,8 @@ window.openScene = (isMinimapFollowing = false) => {
   keys.register({ id: 'oa:card.maximize', key: { code: 'Enter', shift: true }, run: () => { controller.command('maximize') } })
   keys.listen()
   const scene: Scene = {
-    controller, saved: board, notices, shows, layouts,
+    controller, saved: opened, notices, shows, layouts,
+    arrive() { for (const show of waiting.splice(0)) show() },
     sync(change) { scene.saved = { ...scene.saved, ...change }; controller.sync(scene.saved) },
     maximize(id, isMaximized) {
       place(isMaximized)

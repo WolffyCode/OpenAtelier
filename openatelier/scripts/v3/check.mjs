@@ -26,6 +26,9 @@ const runtime = '@openatelier/paseo-service-runtime'
 const configuration = '@openatelier/backend-core-configuration'
 const backendClient = '@openatelier/frontend-backend-client'
 const test = 'node --test --test-concurrency=2 tests/*.test.ts'
+/** Views are tested in the headless Chromium of playwright-core. */
+const browserTests = { esbuild: '0.25.12', 'playwright-core': '1.65.2' }
+const viewTest = 'node --test --test-concurrency=1 tests/views/*.test.ts'
 const chat = '@openatelier/plugin-chat'
 const model = chat + '/model'
 const views = chat + '/views'
@@ -58,7 +61,6 @@ function frontend(name, local, vitest = false, external = {}) {
   }
 }
 
-const browserTests = { esbuild: '0.25.12', 'playwright-core': '1.65.2' }
 const entry = { '.': { types: './lib/index.d.ts', default: './lib/index.js' } }
 const packages = {
   'contracts/plugin': frontend(plugin, []),
@@ -164,15 +166,20 @@ const packages = {
   'frontend/canvas': {
     ...frontend(canvas, [contract, ui, card], true),
     devDependencies: browserTests,
-    tests: [contract, ui, card, ...nodeTests, 'vitest', 'esbuild', 'playwright-core'],
-    test: 'vitest run --maxWorkers=2 && node --test --test-concurrency=1 tests/views/*.test.ts',
+    tests: [contract, ui, card, ...nodeTests, 'vitest', ...Object.keys(browserTests)],
+    test: 'vitest run --maxWorkers=2 && ' + viewTest,
   },
   'frontend/plugin-kernel': {
     ...frontend(kernel, [contract, plugin, ui, canvas]),
     imports: [contract, plugin, ui],
     types: [canvas],
   },
-  'frontend/shell': frontend(shell, [contract, plugin, ui, canvas, kernel], false, { fuzzysort: '4.0.2', 'pinyin-pro': '3.29.5' }),
+  'frontend/shell': {
+    ...frontend(shell, [contract, plugin, ui, canvas, kernel], false, { fuzzysort: '4.0.2', 'pinyin-pro': '3.29.5' }),
+    devDependencies: browserTests,
+    tests: [contract, plugin, ui, canvas, kernel, ...nodeTests, ...Object.keys(browserTests)],
+    test: test + ' && ' + viewTest,
+  },
   'plugins/chat': {
     name: chat,
     dependencies: { [contract]: 'workspace:*', [plugin]: 'workspace:*', [kernel]: 'workspace:*', [canvas]: 'workspace:*' },
