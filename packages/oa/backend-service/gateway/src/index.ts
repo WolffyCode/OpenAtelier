@@ -1,9 +1,10 @@
 /** Loopback HTTP and authenticated WebSocket entry point. */
 import { randomBytes } from 'node:crypto'
-import { createServer, type IncomingMessage, type RequestListener } from 'node:http'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { WebSocketServer } from 'ws'
 import { BackendError, type Backend } from '@openatelier/contracts-backend'
 import type { PluginManifest } from '@openatelier/contracts-plugin'
+import { managementAccess } from './management.ts'
 import { pluginService } from './plugins.ts'
 import { Access } from './access.ts'
 import { servePeer } from './peer.ts'
@@ -26,13 +27,14 @@ const token = () => randomBytes(32).toString('base64url')
  */
 export async function startGateway(options: {
   backend: Backend
-  serve?: RequestListener
+  serve?: (req: IncomingMessage, res: ServerResponse, hostGrant?: string) => void
   port?: number
   dataRoot?: string
   official?: PluginManifest[]
 }): Promise<Gateway> {
   const access = new Access(options.backend)
   const tickets = new Map<string, number>()
+  const management = managementAccess()
   const sessions = new Map<string, number>()
   const peers = new Set<() => Promise<void>>()
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024, perMessageDeflate: false })
@@ -67,8 +69,9 @@ export async function startGateway(options: {
   function session(req: IncomingMessage) {
     const matches = req.headers.cookie?.split(/;\s*/).filter(part => part.startsWith(cookie))
     if (matches?.length !== 1) return
-    const expires = sessions.get(matches[0]!.slice(cookie.length))
-    if (expires && expires > Date.now()) return expires
+    const key = matches[0]!.slice(cookie.length)
+    const expires = sessions.get(key)
+    if (expires && expires > Date.now()) return { key, expires }
   }
 
   function issue(store: Map<string, number>, lifetime: number) {
@@ -85,6 +88,27 @@ export async function startGateway(options: {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
     if (!local(req, req.url === path)) return res.writeHead(403).end()
+    // Only the normal top-level application navigation may mint a document capability.
+    // Use the existing cookie path so no credential is exposed to other paths on loopback.
+    const route = req.url?.split('?', 1)[0]
+    const document = req.method === 'GET' && !req.headersDistinct.authorization &&
+      req.headers['sec-fetch-dest'] === 'document' && req.headers['sec-fetch-mode'] === 'navigate' &&
+      (req.headers['sec-fetch-site'] === 'same-origin' || req.headers['sec-fetch-site'] === 'none') &&
+      !req.headers['sec-purpose'] && !req.headers.purpose
+    const hostPath = path + '/host'
+    if (plugins && options.serve && document && route === '/') {
+      res.writeHead(307, { Location: hostPath + req.url!.slice(1) }).end()
+      return
+    }
+    if (plugins && options.serve && route === hostPath) {
+      if (!document) return res.writeHead(403).end()
+      const current = session(req)
+      req.url = '/'
+      try {
+        options.serve(req, res, current && management.issue(current))
+      } catch { res.destroy() }
+      return
+    }
     const modulePath = path + '/plugins/'
     if (plugins && req.url?.startsWith(modulePath)) {
       const name = req.url.slice(modulePath.length)
@@ -121,14 +145,15 @@ export async function startGateway(options: {
   })
 
   server.on('upgrade', (req, socket, head) => {
-    const expires = session(req)
-    if (!local(req, true) || !expires || req.url !== path
+    const current = session(req)
+    const controls = plugins && req.url === path + '/management'
+    if (!local(req, true) || !current || (req.url !== path && !controls)
       || req.headersDistinct['sec-websocket-protocol'] || req.headersDistinct.authorization || peers.size >= 64) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
       return
     }
     sockets.handleUpgrade(req, socket, head, (ws) => {
-      const stop = servePeer(ws, access, expires, plugins)
+      const stop = controls ? management.attach(ws, current, plugins) : servePeer(ws, access, current.expires, plugins)
       peers.add(stop)
       ws.once('close', () => {
         void stop().finally(() => peers.delete(stop))
@@ -137,6 +162,7 @@ export async function startGateway(options: {
   })
 
   async function stop() {
+    management.clear()
     tickets.clear()
     sessions.clear()
     const closed = new Promise<void>(resolve => server.close(() => resolve()))

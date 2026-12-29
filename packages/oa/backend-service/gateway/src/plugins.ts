@@ -9,7 +9,7 @@ import { createPluginManager } from '@openatelier/backend-core-plugin-manager'
 import { launchPlugin } from '@openatelier/backend-service-plugin-runtime'
 import { commandSocket } from './cli.ts'
 
-type Caller = 'cli' | 'web' | PluginRecord
+type Caller = 'cli' | 'web' | 'settings' | PluginRecord
 function boundary(error: unknown) {
   if (error instanceof BackendError) return error
   return new BackendError(error instanceof PluginContractError ? 'oa:error.invalid' : 'oa:error.unavailable')
@@ -26,7 +26,10 @@ export async function pluginService(root: string, official: PluginManifest[], ba
     if (closing) throw new BackendError('oa:error.offline')
     const { provider, api, process } = manager.lookup(id)
     if (stream !== !!api.stream) throw new BackendError('oa:error.unsupported')
-    if (api.permission === 'oa:plugins.manage' && id !== apiIds.list && caller !== 'cli') throw new BackendError('oa:error.forbidden')
+    if (api.permission === 'oa:plugins.manage' && id !== apiIds.list && caller !== 'cli' && caller !== 'settings') throw new BackendError('oa:error.forbidden')
+    if (caller === 'settings' && (provider.kind !== 'public' || api.permission !== 'oa:plugins.manage' || id === apiIds.list)) {
+      throw new BackendError('oa:error.forbidden')
+    }
     if (typeof caller !== 'string') {
       if (!manager.allowed(caller) || !caller.grants?.includes(api.permission) ||
           (provider.kind === 'user' && !caller.manifest.requires?.includes(provider.manifest.id))) {
@@ -38,7 +41,7 @@ export async function pluginService(root: string, official: PluginManifest[], ba
     return { provider, api, process, args }
   }
 
-  async function invoke(caller: Caller, id: string, input: unknown) {
+  async function invoke(caller: Caller, id: string, input: unknown, revisionSeen?: number) {
     try {
       const { provider, api, process, args } = resolve(caller, id, input, false)
       let value: unknown
@@ -46,7 +49,7 @@ export async function pluginService(root: string, official: PluginManifest[], ba
         if (id === apiIds.bootstrap) value = await backend[methods.bootstrap]()
         else if (id === apiIds.history) value = await backend[methods.history]()
         else if (id === apiIds.list) value = manager.catalog(caller === 'cli')
-        else value = await manager.manage(id, args as Parameters<typeof manager.manage>[1])
+        else value = await manager.manage(id, args as Parameters<typeof manager.manage>[1], revisionSeen)
       } else {
         if (!process) throw new BackendError('oa:error.unavailable')
         value = await process.invoke(id, args)
@@ -90,7 +93,18 @@ export async function pluginService(root: string, official: PluginManifest[], ba
     await manager.close()
     throw error
   }
+  function settingsCatalog() {
+    const snapshot = manager.catalog(true)
+    const plugins = snapshot.plugins.filter(entry => entry.kind !== 'public')
+    const apis = plugins.flatMap(entry => entry.enabled ? entry.manifest.apis : [])
+    return { ...snapshot, plugins, apis }
+  }
   return {
+    settingsCatalog,
+    async apply(id: string, input: unknown, revision: number) {
+      await invoke('settings', id, input, revision)
+      return settingsCatalog()
+    },
     list: () => invoke('web', apiIds.list, {}),
     changes: manager.changes,
     invoke: (id: string, input: unknown) => invoke('web', id, input),

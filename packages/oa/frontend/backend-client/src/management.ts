@@ -1,0 +1,149 @@
+/** The top-level host captures the channel before running any installed interface module. */
+import {
+  BackendError, managementWire as wire, PluginFeed, type ManagementFrame, type ManagementRequest, type PluginManagement,
+} from '@openatelier/contracts-backend'
+import { apiIds, parseCatalog, type PluginCatalog } from '@openatelier/contracts-plugin'
+
+type Pending = {
+  done: PromiseWithResolvers<PluginCatalog>
+  timer: ReturnType<typeof setTimeout>
+  write: boolean
+}
+
+/** The channel belongs only to the settings host and ends when the document leaves. */
+export function openManagement(grant: string | undefined) {
+  const Socket = WebSocket
+  const send = Socket.prototype.send
+  const listen = EventTarget.prototype.addEventListener
+  const path = Event.prototype.composedPath
+  const matches = Element.prototype.matches
+  const stringify = JSON.stringify
+  const parse = JSON.parse
+  const address = 'ws://' + location.host + '/oa:wire/' + location.port + '/management'
+  const readers = new Set<PluginFeed<PluginCatalog>>()
+  const pending = new Map<number, Pending>()
+  const used = new WeakSet<Event>()
+  let socket: WebSocket | undefined
+  let ticket = grant
+  let last: PluginCatalog | undefined
+  let key = 0
+  let retry = 0
+  let ready = false
+  let stopped: BackendError | undefined
+  let next: ReturnType<typeof setTimeout> | undefined
+
+  function interrupted(error: BackendError) {
+    for (const call of pending.values()) {
+      clearTimeout(call.timer)
+      call.done.reject(call.write ? new BackendError('oa:error.unconfirmed') : error)
+    }
+    pending.clear()
+    ready = false
+    last = undefined
+  }
+
+  function close(error = new BackendError('oa:error.offline')) {
+    if (stopped) return
+    stopped = error
+    ticket = undefined
+    clearTimeout(next)
+    interrupted(error)
+    for (const reader of readers) reader.end(error)
+    socket?.close(4001)
+  }
+
+  function receive(message: ManagementFrame) {
+    if (message.type === wire.ready) {
+      if (ready || !/^[\w-]{43}$/.test(message.resume)) throw new BackendError('oa:error.invalid')
+      ticket = message.resume
+      ready = true
+      retry = 0
+      return
+    }
+    if (!ready) throw new BackendError('oa:error.invalid')
+    if (message.type === wire.change) {
+      const value = parseCatalog(message.value)
+      if (last && value.revision < last.revision) return
+      last = value
+      for (const reader of readers) reader.push(value)
+      return
+    }
+    if (message.type !== wire.reply) throw new BackendError('oa:error.invalid')
+    const job = pending.get(message.key)
+    if (!job) return
+    if ('error' in message) job.done.reject(new BackendError(message.error.code))
+    else {
+      const value = parseCatalog(message.value)
+      if (!last || value.revision >= last.revision) last = value
+      job.done.resolve(last)
+    }
+    clearTimeout(job.timer)
+    pending.delete(message.key)
+  }
+
+  function connect() {
+    if (stopped) return
+    if (!ticket || !/^[\w-]{43}$/.test(ticket)) return close(new BackendError('oa:error.unauthorized'))
+    const peer = new Socket(address)
+    socket = peer
+    const timer = setTimeout(() => { if (socket === peer && !ready) peer.close() }, 5000)
+    listen.call(peer, 'open', () => {
+      if (stopped || socket !== peer || !ticket) return
+      send.call(peer, stringify({ type: wire.open, ticket }))
+    })
+    listen.call(peer, 'message', (event) => {
+      if (stopped || socket !== peer || !(event instanceof MessageEvent) || !event.isTrusted) return
+      try {
+        receive(parse(event.data))
+        clearTimeout(timer)
+      } catch { close(new BackendError('oa:error.invalid')) }
+    })
+    listen.call(peer, 'close', (event) => {
+      clearTimeout(timer)
+      if (stopped || socket !== peer) return
+      if (event instanceof CloseEvent && event.code === 1008) return close(new BackendError('oa:error.unauthorized'))
+      interrupted(new BackendError('oa:error.offline'))
+      const delay = [250, 500, 1000, 2000, 4000][retry++]
+      if (delay === undefined) return close()
+      next = setTimeout(connect, delay)
+    })
+  }
+
+  async function request(message: Exclude<ManagementRequest, { type: typeof wire.open }>) {
+    if (stopped) throw stopped
+    if (!socket || !ready || socket.readyState !== 1) throw new BackendError('oa:error.offline')
+    const done = Promise.withResolvers<PluginCatalog>()
+    const write = message.type === wire.apply
+    send.call(socket, stringify(message))
+    const timer = setTimeout(() => {
+      pending.delete(message.key)
+      done.reject(new BackendError(write ? 'oa:error.unconfirmed' : 'oa:error.timeout'))
+    }, 15_000)
+    pending.set(message.key, { done, timer, write })
+    return done.promise
+  }
+
+  const client: PluginManagement = {
+    catalog: () => request({ type: wire.list, key: ++key }),
+    changes() {
+      if (stopped) throw stopped
+      const feed = new PluginFeed<PluginCatalog>(() => readers.delete(feed))
+      readers.add(feed)
+      if (last) feed.push(last)
+      return feed
+    },
+    async apply(event, id, input, revision) {
+      const confirm = id === apiIds.install || id === apiIds.uninstall
+      const selector = confirm ? '[data-oa-plugin-confirm]' : '[data-oa-plugin-settings],[data-oa-plugin-confirm]'
+      const trusted = event instanceof Event && event.isTrusted && event.type === 'click' && !used.has(event) &&
+        navigator.userActivation.isActive &&
+        path.call(event).some(node => node instanceof Element && matches.call(node, selector))
+      if (!trusted) throw new BackendError('oa:error.forbidden')
+      used.add(event)
+      if (!last || last.revision !== revision) throw new BackendError('oa:error.conflict')
+      return request({ type: wire.apply, key: ++key, id, input, revision })
+    },
+  }
+  connect()
+  return { client: Object.freeze(client), close: () => close() }
+}

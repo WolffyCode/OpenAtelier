@@ -247,9 +247,10 @@ export function createPluginManager(root: string, official: PluginManifest[], la
     publish()
   }
 
-  async function manage(action: string, input: Change): Promise<Json> {
+  async function manage(action: string, input: Change, revisionSeen?: number): Promise<Json> {
     return serial(async () => {
       if (closed || blocked) throw unavailable()
+      if (revisionSeen !== undefined && revisionSeen !== revision) throw new BackendError('oa:error.conflict')
       const { id, priority, slot } = input
       if (action === apiIds.prefer) {
         requireAccess(slot && isOpenPoint(slot, manifests()))

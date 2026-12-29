@@ -25,3 +25,7 @@ A ready connection can list selectable conversations with `methods.history` and 
 ## Business APIs
 
 The authenticated connection also carries a plugin client. Catalog observation begins with a complete snapshot. Calls and observations identify the API and its arguments. The gateway supplies the caller identity, looks up the current declaration, and checks argument and result schemas. Releasing an observation ends that observation alone. A lost invocation receipt is unconfirmed and must never trigger an automatic replay.
+
+## Host-only changes
+
+The settings host holds its own `PluginManagement` interface. The application never adds it to the shared plugin client. Each apply request carries the reviewed revision, one management API identifier and its validated input. The private reply contains the updated settings catalog or a bounded public failure. Browser trust flags are not protocol fields.

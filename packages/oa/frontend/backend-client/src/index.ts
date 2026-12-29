@@ -234,3 +234,5 @@ export async function connectBackend(): Promise<BackendConnection> {
   if (response.status !== 204) throw new BackendError('oa:error.unavailable')
   return negotiate(new WebSocket('ws://' + host + path))
 }
+
+export { openManagement } from './management.ts'

@@ -20,8 +20,14 @@ The ready workspace grants access to its saved layout and authorized conversatio
 
 ## Plugins and local commands
 
-Pass the canonical private data root and trusted official declarations at server startup. Web clients share the authenticated WebSocket for catalog changes, business calls and subscriptions. The local command channel publishes a private discovery file under `run/backend.json` and accepts one authenticated request over its Unix socket. Only this local owner channel can change installation, enablement, grants and preferences. Never disclose the discovery file or tokens.
+Pass the canonical private data root and trusted official declarations at server startup. Web clients share the authenticated WebSocket for catalog changes, business calls and subscriptions. The local command channel publishes a private discovery file under `run/backend.json` and accepts one authenticated request over its Unix socket. The local owner can use this channel to change installation, enablement, grants and preferences. Never disclose the discovery file or tokens.
 
 A credentialed same-origin script request can fetch the exact approved frontend module by its active digest. Disabled, unknown and uninstalled modules are unavailable. Frontend modules execute with the user's trust in the same page. Backend modules reach the same API router through their own supervised process connection, with their grants and active dependencies checked on each invocation. No plugin gets the private command channel credentials.
 
 The package's integration tests verify input and output validation, shared CLI and browser handler state, lifecycle observations, cancellation, crash recovery and scoped cross-plugin calls. The [manager](../../backend-core/plugin-manager/README.md) owns approvals and the [runtime](../plugin-runtime/README.md) owns process lifetime.
+
+## Settings host
+
+The local CLI and the top-level settings host may request lifecycle changes. Ordinary browser calls and managed modules cannot obtain these privileges through their plugin clients. A document navigation under the existing session cookie path receives a single-use grant for that session. No grant is issued for ordinary HTTP reads, subframes or prefetches. The browser consumes it before loading installed code. A dedicated connection rotates the grant after admission. Initial and reconnect grants expire after 30 seconds, and none outlives its application session. Leaving the page retires its connection.
+
+Every settings change carries the revision reviewed by the user. The manager compares it inside the same serialized operation as the write. Installation checks the exact current package digest and permissions again. The settings channel never accepts business commands or a caller-supplied trust flag. Frontend code runs in the application page and must still be trusted.

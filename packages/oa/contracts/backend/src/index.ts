@@ -15,3 +15,4 @@ export type {
 } from '@getpaseo/protocol/agent-types'
 export { PluginFeed, pluginRequest, type PluginClient, type PluginStream, type PluginRequest, type PluginReply } from './plugins.ts'
 export type { PluginEndpoint, PluginLaunch, PluginLauncher, PluginProcess } from './host.ts'
+export { managementWire, type ManagementFrame, type ManagementRequest, type PluginManagement } from './management.ts'
