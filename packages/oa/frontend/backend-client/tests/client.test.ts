@@ -1,7 +1,6 @@
 /** Controlled browser callbacks for delivery order, handshakes and reader pressure. */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { setTimeout as delay } from 'node:timers/promises'
 import { methods, protocol, type ClientFrame, type TimelineItem } from '@openatelier/contracts-backend'
 import { connectBackend } from '../src/index.ts'
 
@@ -170,7 +169,7 @@ test('a slow duplex reader receives every item before the remote error', async (
   const reading = assert.rejects(async () => {
     for await (const value of port) {
       received.push(value)
-      await delay(20)
+      await new Promise(resolve => setTimeout(resolve, 20))
     }
   }, error)
   for (const item of [1, 2, 3]) socket.receive({ type: 'oa:stream.item', subscriptionId, item })
