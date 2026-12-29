@@ -207,6 +207,24 @@ test('a card shrinks to its chip only after it is held over another header, star
   assert.deepEqual(await canvas.box(CHIP), { x: over.x - 28, y: over.y - 18, width: 196, height: 36 })
 })
 
+test('a tab dragged straight into the header beside its own waits as long as a card does', async (t) => {
+  const canvas = await open(t, { hasManualClock: true })
+  await canvas.page.evaluate(() => {
+    window.scene.sync({ cards: window.scene.saved.cards.map(card => card.id === 'B' ? { ...card, x: 560, y: 80 } : card) })
+  })
+  const over = await canvas.headAt('B')
+  await canvas.page.mouse.move((await canvas.tabAt('a2')).x, over.y)
+  await canvas.page.mouse.down()
+  await canvas.page.mouse.move(over.x, over.y, { steps: 2 })
+  assert.equal(await canvas.count('.card'), 3)
+  await canvas.page.clock.runFor(DWELL_MS - 1)
+  assert.equal(await canvas.count(CHIP), 0)
+  await canvas.page.clock.runFor(1)
+  assert.equal(await canvas.count(CHIP), 1)
+  await canvas.page.mouse.up()
+  assert.deepEqual(places(await canvas.saved()).map(card => card.tabs), [['a1'], ['b1', 'a2']])
+})
+
 test('a card that only passes a header does not shrink', async (t) => {
   const canvas = await open(t, { hasManualClock: true })
   await canvas.drag(await canvas.headAt('B'), await canvas.headAt('A'))

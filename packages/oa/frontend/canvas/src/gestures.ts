@@ -162,18 +162,19 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
       clearTimeout(active.timer)
       if (to) active.timer = window.setTimeout(() => { active.held = true; move(event) },DRAG_MS.dwell)
     }
-    if (!to || !head || (!active.tab && !active.held)) return
+    // Within its own header a tab changes places at once. Over another it is torn off first, and that card waits like any other.
+    const isReady = active.tab ? to === source.id : active.held
+    if (!to || !head || !isReady) return
     active.target = to
     if (to !== source.id) frame(to)?.setAttribute('data-merge-target','')
     const nodes = [...head.querySelectorAll<HTMLElement>('[data-tab]')].filter(node => node.dataset.tab !== active.tab)
     const target = cardAt(current(),to)
     if (source.id !== to && target) {
-      const incoming = source.tabs.filter(tab => !active.tab || tab.id === active.tab)
-      const matches = incoming.map(tab => matchingTab(target.tabs,tab,owner.options.tiles)).filter(Boolean)
+      const matches = source.tabs.map(tab => matchingTab(target.tabs,tab,owner.options.tiles)).filter(Boolean)
       for (const match of matches) {
         nodes.find(node => node.dataset.tab === match?.id)?.setAttribute('data-oa-tab-merging','')
       }
-      if (matches.length === incoming.length) return
+      if (matches.length === source.tabs.length) return
     }
     const boxes = nodes.map(node => ({ id:node.dataset.tab!, ...screenBoxOf(node) }))
     active.before = insertionBefore(boxes,event.clientX) ?? undefined
@@ -276,7 +277,10 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
     stage.dataset.arranging = ''
     source.dataset.dragging = ''
     destination(active,event)
-    if (active.tab && !active.target) source = tearOff(active,at)
+    if (active.tab && !active.target) {
+      source = tearOff(active,at)
+      destination(active,event)
+    }
     const card = active.card
     if (!card || !source) return
     if (active.tab) {
