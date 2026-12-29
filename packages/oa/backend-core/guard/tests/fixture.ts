@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
-import { appendFileSync, existsSync } from 'node:fs'
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { barrier, trace } from './trace.ts'
 import { join } from 'node:path'
@@ -12,7 +12,8 @@ let directory: string
 let role: string
 let record: (event: string) => void
 
-export async function start({ args: [name], root, mode, input, onOpen, updateFailed }: Context) {
+export async function start({ args: [name], root, mode, input, onOpen, updateFailed, previousExit }: Context) {
+  writeFileSync(join(root, name + '.exit'), JSON.stringify(previousExit ?? null))
   directory = root
   role = name!
   await barrier(root, name + '-before-start')

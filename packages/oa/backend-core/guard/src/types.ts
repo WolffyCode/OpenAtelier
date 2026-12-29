@@ -20,7 +20,11 @@ export interface Opened { guard: Address; state: 'started' | 'focused' | 'cancel
 export type Opening = { type: 'focus' } | { type: 'update'; versions: Launch['versions'] }
 export type Decision = { stop: string[] } | null
 
+/** Observation time in Unix microseconds, tied to one particular predecessor. */
+export type ExitObservation = Identity & { observedAt: number }
+
 export interface Context {
+  previousExit: ExitObservation | null
   root: string
   guard: string
   mode: 'fresh' | 'resume'

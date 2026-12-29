@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { failure, GuardError } from './errors.ts'
 import { alive, type Identity } from './process.ts'
 import { Managed } from './managed.ts'
-import type { Address, Context, Decision, Launch, Opening, Program } from './types.ts'
+import type { Address, Context, Decision, ExitObservation, Launch, Opening, Program } from './types.ts'
 
 const crashWindowMs = 60_000
 const crashLimit = 3
@@ -21,6 +21,7 @@ export class Crashes {
 export class Supervisor {
   private readonly workers = new Map<string, Managed>()
   private readonly crashes = new Crashes()
+  private readonly exits = new Map<string, ExitObservation>()
   private readonly claims = new Map<string, Promise<void>>()
   private readonly config: Launch
   private readonly path: string
@@ -64,10 +65,11 @@ export class Supervisor {
       await current.ready
       const active = this.get(name)
       if (active) return active
-      await current.exited
+      await current.observed
       return this.start(name, spec, mode, updateFailed)
     }
-    const worker = Managed.start(this.config.root, this.path, spec, mode, updateFailed)
+    const previousExit = this.exits.get(name) ?? null
+    const worker = Managed.start(this.config.root, this.path, spec, { mode, updateFailed, previousExit })
     this.workers.set(name, worker)
     try {
       await worker.ready
@@ -77,15 +79,17 @@ export class Supervisor {
       throw new GuardError(`启动失败：${failure(error)}`)
     }
     if (worker.stopping) throw new GuardError('启动已取消')
+    this.exits.delete(name)
     this.monitor(name, worker)
     const { pid, started } = worker.address
     return { pid, started }
   }
 
   private monitor(name: string, worker: Managed) {
-    void worker.exited.then(async (reason) => {
+    void worker.observed.then(async ({ reason, observation }) => {
       if (this.workers.get(name) !== worker || worker.stopping) return
       this.workers.delete(name)
+      if (observation) this.exits.set(name, observation)
       this.log(`${name} 意外退出：${reason}`)
       rmSync(worker.address.path, { force: true })
       if (name === 'backend') await this.restart()
