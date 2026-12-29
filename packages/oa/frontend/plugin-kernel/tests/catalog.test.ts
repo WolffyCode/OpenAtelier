@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PluginFeed, type PluginClient } from '@openatelier/contracts-backend'
 import { points, type Contribution, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
-import { createPluginHost } from '../src/index.ts'
+import { createPluginHost, type Builtin } from '../src/index.ts'
 import { modelForView } from '../src/view.ts'
 
 function record(name: string, contributions: Contribution[], permissions: string[], priority = 0): PluginRecord {
@@ -12,9 +12,9 @@ function record(name: string, contributions: Contribution[], permissions: string
   }
 }
 
-function harness() {
+function harness(builtins: Builtin[] = []) {
   const messages: string[] = []
-  const host = createPluginHost({ add() { throw new Error('Unexpected model') }, reconnect() {} }, [], m => messages.push(m))
+  const host = createPluginHost({ add() { throw new Error('Unexpected model') }, reconnect() {} }, builtins, m => messages.push(m))
   host.attach({
     current: () => undefined, notify: text => messages.push(text),
     open(tab) { messages.push(tab.kind); return tab.id ?? crypto.randomUUID() }, dialog() {}, status() {}, patch() {},
@@ -188,4 +188,70 @@ test('nested command groups retain their receiver but cannot outlive their view'
   life.abort()
   assert.throws(increment, { code: 'oa:error.cancelled' })
   assert.equal(counter.value, 1)
+})
+
+test('a user view can change its snapshot copy without changing the model', () => {
+  const state = { nested: { value: 'original' } }
+  const view = modelForView({ getSnapshot: () => state }, ['getSnapshot'], new AbortController().signal, assert.fail, false)
+  const snapshot = view.getSnapshot!()
+  snapshot.nested.value = 'edited'
+  assert.deepEqual(state, { nested: { value: 'original' } })
+})
+
+test('a missing model warns about the saved contents without interpreting the plugin state', async () => {
+  const trial = harness()
+  const tab = { id: 'one', kind: 'oa:sample' } as const
+  const warning = ['这个页签的插件没在运行，关掉会丢掉它存的内容。']
+  assert.deepEqual(trial.host.unfinished(tab), [])
+  assert.deepEqual(trial.host.unfinished({ ...tab, draft: 'unfinished' }), warning)
+  for (const state of [false, 0, '', null, { saved: true }]) {
+    assert.deepEqual(trial.host.unfinished({ ...tab, state }), warning)
+  }
+  await trial.dispose()
+})
+
+test('an action needs the destination kind’s new grant even when the tile is installed', async () => {
+  const target = { id: 'oa:sample', name: 'Sample', version: '1', permissions: [], apis: [],
+    contributes: [{ kind: 'tile' as const, id: 'oa:sample.tile', point: points.tiles, label: 'Sample' }] }
+  const official: PluginRecord = { manifest: target, kind: 'official', state: 'active', enabled: true, priority: 0 }
+  for (const authorized of [false, true]) {
+    const trial = harness([{ manifest: target, activate() {} }])
+    const point = 'oa:user.owner.run'
+    const plugin = record('owner', [{ id: 'oa:user.owner.go', point, kind: 'action', text: 'open' }],
+      authorized ? ['oa:sample.new'] : [])
+    plugin.manifest.points = [{ id: point, kind: 'action', replaceable: true, mode: 'first' }]
+    await trial.send([official, plugin])
+    trial.host.at(point)[0]!.action = ({ open }) => open({ kind: target.id, id: 'sample-tab' })
+    if (authorized) assert.equal(await trial.host.dispatch(point), 'sample-tab')
+    else await assert.rejects(trial.host.dispatch(point), { code: 'oa:error.forbidden' })
+    assert.equal(trial.messages.filter(message => message === target.id).length, authorized ? 1 : 0)
+    await trial.dispose()
+  }
+})
+
+test('the mounted view can only close its own tab and loses the callback on disposal', (t) => {
+  const document = { createElement: () => ({ dataset: {}, style: {}, append() {}, remove() {} }) }
+  Object.defineProperty(globalThis, 'document', { value: document, configurable: true })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'document') })
+  const manifest = { id: 'oa:sample', name: 'Sample', version: '1', permissions: [], apis: [], contributes: [
+    { kind: 'tile' as const, id: 'oa:sample.tile', point: points.tiles },
+    { kind: 'view' as const, id: 'oa:sample.view', point: 'oa:sample.view' },
+  ] }
+  const close = new Map<string, () => void>()
+  const host = createPluginHost({ add: () => assert.fail(), reconnect: assert.fail }, [{ manifest, activate(context) {
+    context.view('oa:sample.view', (view) => { close.set(view.tab!.id, view.closeSelf) })
+  } }], assert.fail)
+  host.prepare({ revision: 1, apis: [], preferences: {}, plugins: [
+    { manifest, kind: 'official', priority: 0, state: 'active', enabled: true },
+  ] })
+  const closed: string[] = []
+  const views = ['first', 'second'].map(id => host.mount(document.createElement() as HTMLElement, { kind: 'oa:sample', id }, {
+    status() {}, update() {}, open() {}, closeSelf() { closed.push(id) },
+  }))
+  close.get('second')!()
+  assert.deepEqual(closed, ['second'])
+  views.forEach(view => view.dispose())
+  assert.throws(close.get('first')!, { code: 'oa:error.cancelled' })
+  assert.deepEqual(closed, ['second'])
+  host.dispose()
 })

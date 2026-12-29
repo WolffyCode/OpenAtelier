@@ -245,7 +245,13 @@ export function createPluginHost(connection: PluginConnection, builtins: Builtin
     return at(point, tab).find(entry => entry.models)
   }
   function unfinished(tab: TabRecord) {
-    return modelEntry(tab)?.models?.unfinished?.(structuredClone(tab)) ?? []
+    const models = modelEntry(tab)?.models
+    if (models) {
+      const record = structuredClone(tab)
+      if (models.model(record)) return models.unfinished?.(record) ?? []
+    }
+    if (tab.state === undefined && !tab.draft) return []
+    return ['这个页签的插件没在运行，关掉会丢掉它存的内容。']
   }
   function reconcile(records: TabRecord[]) {
     tabs = records

@@ -84,3 +84,15 @@ it('self-closing the last tab removes the card without a prompt or undo toast', 
   expect(confirm).not.toHaveBeenCalled()
   expect(toast).not.toHaveBeenCalled()
 })
+
+it('a visible tab leaving the retained area receives onHide once before disposal', () => {
+  const { stage, tab } = fixture()
+  const events: string[] = []
+  stage.views.views.set(tab.id, {
+    kind: tab.kind, shown: true, body: { remove() {} } as HTMLElement,
+    instance: { onHide() { events.push('hide') }, dispose() { events.push('dispose') } },
+  })
+  stage.views.render(stage.current(), stage.geo())
+  stage.views.render(stage.current(), stage.geo())
+  expect(events).toEqual(['hide', 'dispose'])
+})
