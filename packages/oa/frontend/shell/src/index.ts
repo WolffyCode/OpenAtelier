@@ -1,5 +1,5 @@
 import { points } from '@openatelier/contracts-plugin'
-import type { PluginHost, PluginWindow } from '@openatelier/frontend-plugin-kernel'
+import type { Business, PluginHost, PluginWindow } from '@openatelier/frontend-plugin-kernel'
 import { BackendError, openTabs, type PluginManagement } from '@openatelier/contracts-backend'
 import {
   mountCanvas, type CanvasController, type CanvasMode, type TabRecord,
@@ -25,6 +25,7 @@ type Options = {
   scope: Omit<NonNullable<TabRecord['target']>, 'agentId'>
   layout: Layout
   change(layout: Layout): void
+  api: Pick<Business, 'invoke' | 'subscribe'>
   management: PluginManagement
   plugins: PluginHost
   navigate(tab: TabRecord | undefined): void
