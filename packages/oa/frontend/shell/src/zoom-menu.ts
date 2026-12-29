@@ -63,12 +63,20 @@ function percentField(canvas: Pick<CanvasController, 'zoomTo'>, get: () => Canva
   return { field, show, apply }
 }
 
+type ZoomHost = {
+  canvas: Pick<CanvasController, 'command' | 'zoomTo'>
+  /** The canvas as it is now. */
+  get(): CanvasRecord
+  /** The keys of a command, as the search shows them. */
+  hint(id: `oa:${string}`): string | undefined
+  closed(): void
+}
+
 /**
  * The menu of the zoom button.
- * @param get - the canvas as it is now.
  * @returns Shows a zoom that changed while the menu is open.
  */
-export function zoomMenu(opener: HTMLElement, canvas: Pick<CanvasController, 'command' | 'zoomTo'>, get: () => CanvasRecord, closed: () => void) {
+export function zoomMenu(opener: HTMLElement, { canvas, get, hint, closed }: ZoomHost) {
   const { mode, focus } = get()
   const isLocked = mode !== 'free'
   const reason = isLocked ? '只有无限画布能缩放' : undefined
@@ -86,10 +94,10 @@ export function zoomMenu(opener: HTMLElement, canvas: Pick<CanvasController, 'co
     apply()
     closed()
   }, items: [
-    { label: '看全部', shortcut: '⇧⌘1', disabled: isLocked, note: reason, icon: 'image/fitContent', run: () => canvas.command('fitAll') },
-    { label: '对准焦点卡', shortcut: '⇧⌘2', disabled: !!cannotFocus, note: cannotFocus, icon: 'general/locate',
+    { label: '看全部', shortcut: hint('oa:canvas.fit'), disabled: isLocked, note: reason, icon: 'image/fitContent', run: () => canvas.command('fitAll') },
+    { label: '对准焦点卡', shortcut: hint('oa:canvas.focus'), disabled: !!cannotFocus, note: cannotFocus, icon: 'general/locate',
       run: () => canvas.command('revealFocused') },
-    { label: '回到 100%', shortcut: '⇧⌘0', disabled: isLocked, note: reason, icon: 'general/refresh',
+    { label: '回到 100%', shortcut: hint('oa:canvas.actual'), disabled: isLocked, note: reason, icon: 'general/refresh',
       run: () => canvas.command('actualSize') },
   ] })
   return show
