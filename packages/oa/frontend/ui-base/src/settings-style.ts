@@ -5,6 +5,13 @@ export const settingsStyle = `
   display:flex; align-items:center; gap:16px; padding:12px 16px; color:var(--oa-alias-label-primary);
   background:var(--oa-bg-group); font:14px/24px var(--oa-font-family-text); -webkit-font-smoothing:antialiased;
 }
+.oa-setting-group {
+  overflow:hidden; border-radius:12px; border:1px solid var(--oa-alias-border-l1); background:var(--oa-bg-group);
+}
+.oa-setting .oa-setting-action {
+  display:grid; place-items:center; min-width:96px; height:32px; padding:0 10px; border:1px solid var(--oa-border-field); border-radius:8px;
+}
+.oa-setting .oa-setting-action:enabled:hover {background:var(--oa-alias-interactive-bg-hover)}
 .oa-setting + .oa-setting {border-top:1px solid var(--oa-alias-border-l1)}
 .oa-setting-copy {flex:1; min-width:0; overflow-wrap:anywhere}
 .oa-setting-title {display:flex; align-items:center; gap:4px; font-weight:500}

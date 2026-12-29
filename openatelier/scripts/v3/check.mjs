@@ -40,6 +40,9 @@ const plugin = '@openatelier/contracts-plugin'
 const manager = '@openatelier/backend-core-plugin-manager'
 const pluginRuntime = '@openatelier/backend-service-plugin-runtime'
 const kernel = '@openatelier/frontend-plugin-kernel'
+const guard = '@openatelier/backend-core-guard'
+const terminal = '@openatelier/backend-core-terminal'
+const terminalPlugin = '@openatelier/plugin-terminal'
 const cliDir = '../../openatelier/apps/cli'
 const cli = '@openatelier/cli'
 const pluginTests = [...nodeTests, ...files, 'node:os', 'node:net', 'node:url', 'node:events', 'node:timers/promises', contract, plugin]
@@ -55,6 +58,7 @@ function frontend(name, local, vitest = false, external = {}) {
   }
 }
 
+const browserTests = { esbuild: '0.25.12', 'playwright-core': '1.65.2' }
 const entry = { '.': { types: './lib/index.d.ts', default: './lib/index.js' } }
 const packages = {
   'contracts/plugin': frontend(plugin, []),
@@ -150,11 +154,15 @@ const packages = {
     tests: [...nodeTests, contract, plugin],
     test,
   },
-  'frontend/ui-base': frontend(ui, [plugin]),
+  'frontend/ui-base': {
+    ...frontend(ui, [plugin]),
+    devDependencies: browserTests,
+    tests: [plugin, ...nodeTests, 'esbuild', 'playwright-core'],
+  },
   'frontend/card': frontend(card, [contract, ui], true),
   'frontend/canvas': {
     ...frontend(canvas, [contract, ui, card], true),
-    devDependencies: { esbuild: '0.25.12', 'playwright-core': '1.65.2' },
+    devDependencies: browserTests,
     tests: [contract, ui, card, ...nodeTests, 'vitest', 'esbuild', 'playwright-core'],
     test: 'vitest run --maxWorkers=2 && node --test --test-concurrency=1 tests/views/*.test.ts',
   },
@@ -184,27 +192,71 @@ const packages = {
       ...fonts.map(name => 'fonts/' + name),
     ].map(name => 'src/client/views/' + name),
   },
-  'backend-core/guard': { name: '@openatelier/backend-core-guard', empty: true },
-  'backend-core/terminal': { name: '@openatelier/backend-core-terminal', empty: true },
-  'plugins/terminal': { name: '@openatelier/plugin-terminal', empty: true },
+  'backend-core/guard': {
+    name: guard,
+    imports: [...files, 'node:child_process', 'node:events', 'node:net', 'node:stream', 'node:timers/promises', 'node:url'],
+    tests: [...nodeTests, ...files, 'node:async_hooks', 'node:child_process', 'node:diagnostics_channel', 'node:events',
+      'node:stream', 'node:timers/promises'],
+    // The trusted launcher names this program over a private pipe.
+    programs: { 'src/worker.ts': 'pathToFileURL(program).href' },
+    test,
+  },
+  'backend-core/terminal': {
+    name: terminal,
+    dependencies: { [contract]: 'workspace:*', [guard]: 'workspace:*', '@xterm/headless': '6.0.0', '@xterm/addon-serialize': '0.14.0', 'node-pty': '1.2.0-beta.15' },
+    devDependencies: { [configuration]: 'workspace:*' },
+    imports: [...files, 'node:child_process', 'node:events', 'node:fs/promises', 'node:net', 'node:timers/promises', 'node:util',
+      'node:os', 'node:url', contract, guard, '@xterm/headless', '@xterm/addon-serialize', 'node-pty'],
+    tests: [...nodeTests, ...files, 'node:child_process', 'node:events', 'node:module', 'node:net', 'node:os',
+      'node:timers/promises', 'node:url', contract, guard, configuration, '@xterm/headless'],
+    resolvers: [guard],
+    test,
+  },
+  'plugins/terminal': {
+    name: terminalPlugin,
+    dependencies: {
+      ...Object.fromEntries([contract, plugin, kernel, canvas, ui].map(name => [name, 'workspace:*'])),
+      '@xterm/addon-web-links': '0.12.0', '@xterm/addon-webgl': '0.19.0', '@xterm/xterm': '6.0.0',
+    },
+    devDependencies: { ...browserTests, '@types/pngjs': '6.0.5', pngjs: '7.0.0' },
+    imports: [contract, plugin, ui, '@xterm/addon-web-links', '@xterm/addon-webgl', '@xterm/xterm', '@xterm/xterm/css/xterm.css'],
+    types: [kernel, canvas],
+    tests: [...nodeTests, 'node:fs', 'node:http', 'node:module', 'node:os', 'node:path', 'node:url',
+      contract, plugin, ui, '@xterm/xterm', 'esbuild', 'playwright-core', 'pngjs'],
+    testTypes: [kernel, canvas],
+    // Tests serve the bundle through the web application's own static routes.
+    programs: { 'tests/browser.ts': 'pathToFileURL(entry).href' },
+    fixtures: ['claude-ask', 'claude-done', 'claude-work', 'dev', 'shell'].map(name => 'tests/fixtures/' + name + '.json'),
+    build: 'tsc -p tsconfig.json && node build.mjs',
+    test: 'node --test --test-concurrency=1 tests/model/*.test.ts tests/plugin/*.test.ts tests/views/*.test.ts',
+    exports: {
+      './manifest': { types: './lib/manifest.d.ts', default: './lib/manifest.js' },
+      './plugin': { types: './lib/client/plugin/index.d.ts', default: './lib/client/plugin/index.js' },
+    },
+  },
   [webDir]: {
     name: '@openatelier/web',
-    dependencies: Object.fromEntries([bridge, layout, gateway, contract, plugin, backendClient, ui, canvas, kernel, shell, chat].map(name => [name, 'workspace:*'])),
+    dependencies: Object.fromEntries([bridge, layout, gateway, contract, plugin, backendClient, ui, canvas, kernel, shell, chat,
+      configuration, guard, terminal, terminalPlugin].map(name => [name, 'workspace:*'])),
     devDependencies: { '@types/node': '24.13.3', esbuild: '0.25.12', typescript: '6.0.3' },
     build: 'tsc -p tsconfig.json && node lib/build.js',
     test,
     imports: [],
-    tests: [...nodeTests, 'node:fs', 'node:child_process', contract, model, shell, canvas, ui],
-    testTypes: [backendClient, bridge, kernel],
+    tests: [...nodeTests, 'node:fs', 'node:path', 'node:child_process', 'node:timers/promises', contract, model, shell, canvas, ui, guard, backendClient],
+    testTypes: [bridge, kernel],
     fileImports: {
-      'src/start.ts': ['node:child_process', 'node:readline', contract, './server.ts'],
+      'src/start.ts': ['node:child_process', contract, './application.ts'],
+      'src/application.ts': ['node:url', configuration + '/root', guard, './version.ts'],
+      'src/reports.ts': ['node:fs', 'node:path', 'node:util'],
+      'src/backend.ts': [guard, './reports.ts', './server.ts'],
+      'src/version.ts': ['node:fs'],
       'src/server.ts': ['node:fs', 'node:path', bridge, gateway, contract, plugin, './official/backend.ts', './capabilities.ts', './static.ts'],
-      'src/official/backend.ts': [chat + '/manifest'],
-      'src/capabilities.ts': [contract, bridge, layout, gateway],
+      'src/official/backend.ts': [chat + '/manifest', terminalPlugin + '/manifest'],
+      'src/capabilities.ts': [contract, plugin, bridge, layout, gateway, configuration, guard, terminal, './version.ts'],
       'src/static.ts': ['node:fs', './assets.ts'],
       'src/assets.ts': [],
       'src/build.ts': ['node:fs', 'node:url', 'esbuild', './assets.ts'],
-      'src/official/frontend.ts': [chat + '/plugin'],
+      'src/official/frontend.ts': [chat + '/plugin', terminalPlugin + '/plugin'],
       ...Object.fromEntries(browserEntries.filter(name => name !== 'official/frontend').map(name => [
         'src/' + name + '.ts',
         [contract, backendClient, ...(name === 'connection' ? [kernel] : []), ...(name === 'navigation' ? [model] : []),
@@ -236,34 +288,42 @@ function checkImports(dir, file, policy) {
   const types = test && policy.testTypes ? policy.testTypes : policy.types
   const resolvers = webSource && sourcePath === 'src/build.ts' ? [views] : policy.resolvers
   assert(!source.referencedFiles.length && !source.typeReferenceDirectives.length, 'Unexpected reference in ' + file)
+  function checkSpecifier(specifier, typeOnly) {
+    if (specifier.startsWith('.')) {
+      const target = realpathSync(resolve(root, dir, dirname(file), specifier))
+      const inside = area => target.startsWith(resolve(root, dir, area) + sep)
+      if (webSource) {
+        const local = file.startsWith('lib/') ? specifier.replace(/\.js$/, '.ts') : specifier
+        assert(allowed.includes(local), 'Unexpected web import: ' + specifier)
+      } else {
+        assert(inside('src') || (test && inside('tests')), 'Import outside package: ' + specifier)
+        if (dir === 'plugins/chat' && file === 'src/manifest.ts') assert.fail('Chat manifest can only import the shared plugin contract')
+        if (file.startsWith('src/client/model/')) assert(inside('src/client/model'), 'Model cannot import views')
+      }
+      return
+    }
+    if (dir === 'plugins/chat' && file === 'src/manifest.ts') assert.equal(specifier, plugin)
+    const httpType = webSource && sourcePath === 'src/static.ts' && specifier === 'node:http'
+    assert(allowed.includes(specifier) || (typeOnly && (httpType || types?.includes(specifier))),
+      'Unexpected import: ' + specifier)
+  }
+  function checkDynamicImport(node) {
+    const [target] = node.arguments
+    const program = policy.programs?.[sourcePath]
+    if (program) return assert.equal(target.getText(source), program, 'Unexpected program in ' + file)
+    // A test can load a module late, after installing its hooks. The same import rules apply.
+    if (test && ts.isStringLiteral(target)) return checkSpecifier(target.text)
+    assert(policy.name === kernel && sourcePath === 'src/module.ts' && !test && node.arguments.length === 1,
+      'Dynamic module loading in ' + file)
+    assert.equal(target.getText(source), "'/oa:wire/' + location.port + '/plugins/' + record.digest + '.mjs'")
+  }
   function visit(node) {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       const specifier = node.moduleSpecifier?.text
-      if (specifier?.startsWith('.')) {
-        const target = realpathSync(resolve(root, dir, dirname(file), specifier))
-        const inside = area => target.startsWith(resolve(root, dir, area) + sep)
-        if (webSource) {
-          const local = file.startsWith('lib/') ? specifier.replace(/\.js$/, '.ts') : specifier
-          assert(allowed.includes(local), 'Unexpected web import: ' + specifier)
-        } else {
-          assert(inside('src') || (test && inside('tests')), 'Import outside package: ' + specifier)
-          if (dir === 'plugins/chat' && file === 'src/manifest.ts') assert.fail('Chat manifest can only import the shared plugin contract')
-          if (file.startsWith('src/client/model/')) assert(inside('src/client/model'), 'Model cannot import views')
-        }
-      } else if (specifier) {
-        if (dir === 'plugins/chat' && file === 'src/manifest.ts') assert.equal(specifier, plugin)
-        const typeOnly = node.isTypeOnly || node.importClause?.isTypeOnly
-        const httpType = webSource && sourcePath === 'src/static.ts' && specifier === 'node:http'
-        assert(allowed.includes(specifier) || (typeOnly && (httpType || types?.includes(specifier))),
-          'Unexpected import: ' + specifier)
-      }
+      if (specifier) checkSpecifier(specifier, node.isTypeOnly || node.importClause?.isTypeOnly)
     }
     if (ts.isCallExpression(node)) {
-      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-        assert(policy.name === kernel && sourcePath === 'src/module.ts' && !test && node.arguments.length === 1,
-          'Dynamic module loading in ' + file)
-        assert.equal(node.arguments[0].getText(source), "'/oa:wire/' + location.port + '/plugins/' + record.digest + '.mjs'")
-      }
+      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) checkDynamicImport(node)
       assert(node.expression.text !== 'require', 'Dynamic module loading in ' + file)
     }
     if (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) {
