@@ -166,8 +166,11 @@ export class Shadow {
   private clear() {
     void this.enqueue(async () => {
       this.serialized = undefined
-      // Erase display and scrollback without resetting the program's palette or terminal modes.
-      await new Promise<void>(resolve => this.emulator.write('\x1b[2J\x1b[3J\x1b[H', resolve))
+      this.emulator.clear()
+      // xterm skips clear at row zero with no history. Erase below it without moving the line editor.
+      if (this.emulator.rows > 1) {
+        await new Promise<void>(resolve => this.emulator.write('\x1b7\x1b[m\x1b[r\x1b[2;1H\x1b[J\x1b8', resolve))
+      }
       ++this.sequence
       for (const watcher of this.watchers) this.snapshot(watcher)
     })

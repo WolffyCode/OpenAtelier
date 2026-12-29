@@ -61,7 +61,7 @@ if ($signal) {
     my ($start) = info($target);
     next unless $start && $start == $members{$pid};
     next unless syscall(310, $target) == $leader;
-    if (!kill($signal, $target)) { die 'signal' unless $!{ESRCH}; }
+    if (!kill($signal, $target)) { die 'signal' unless $!{ESRCH} || $!{EPERM}; }
   }
 }
 print scalar keys %members;
