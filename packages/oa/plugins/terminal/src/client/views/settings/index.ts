@@ -14,6 +14,12 @@ interface SettingsHost {
   save(settings: TerminalSettings): void
 }
 
+/** A saved choice that is no longer installed stays selected, and can be left for another. */
+function choices(installed: readonly string[], saved: string | null) {
+  const names = saved === null || installed.includes(saved) ? installed : [...installed, saved]
+  return names.map(value => ({ value, label: value }))
+}
+
 /**
  * @param root - Content region supplied by the settings host.
  * @param host - Current values, available fonts and shells, and commands owned by the caller.
@@ -43,12 +49,10 @@ export function mountTerminalSettings(root: HTMLElement, host: SettingsHost) {
   font()
   theme()
   contrast()
-  // A saved family that is no longer installed stays selected; the system draws its substitute.
-  const families = host.fonts.includes(values.font) ? host.fonts : [...host.fonts, values.font]
-  const fonts = families.map(value => ({ value, label: value }))
+  const fonts = choices(host.fonts, values.font)
   const shells = [
     { value: null, label: `电脑默认的（${host.defaultShell}）` },
-    ...host.shells.map(value => ({ value, label: value })),
+    ...choices(host.shells, values.shell),
   ]
   const rows = [
     settingRow({ label: '字体', defaultValue: terminalDefaults.font,
@@ -64,7 +68,7 @@ export function mountTerminalSettings(root: HTMLElement, host: SettingsHost) {
     settingRow({ label: '用哪个 shell', description: '只管以后新开的', defaultValue: terminalDefaults.shell,
       control: settingSelect({ ...bind('shell'), items: shells }) }),
     settingRow({ label: '往上能翻多少', defaultValue: terminalDefaults.history,
-      control: settingNumber({ ...bind('history'), ...terminalHistory, unit: '行' }) }),
+      control: settingNumber({ ...bind('history'), ...terminalHistory, jump: 1000, unit: '行' }) }),
     settingRow({ label: '选中就复制', defaultValue: terminalDefaults.copyOnSelect,
       control: settingSwitch(bind('copyOnSelect')) }),
   ]

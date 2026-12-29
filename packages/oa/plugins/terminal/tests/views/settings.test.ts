@@ -64,7 +64,7 @@ test('shell, scrollback and copy settings reset without changing the preview', a
   await page.getByRole('spinbutton', { name: '往上能翻多少' }).press('ArrowUp')
   await page.getByRole('switch', { name: '选中就复制' }).click()
   assert.deepEqual(await page.evaluate(() => [window.settings.shell, window.settings.history, window.settings.copyOnSelect]),
-    ['/bin/bash', 10001, false])
+    ['/bin/bash', 11000, false])
   assert.ok(before.equals(await preview.screenshot()))
   const reset = page.getByRole('button', { name: '恢复默认' })
   assert.equal(await reset.count(), 3)
@@ -80,16 +80,48 @@ test('shell, scrollback and copy settings reset without changing the preview', a
   assert.equal(await page.evaluate(() => document.adoptedStyleSheets.length), 0)
 })
 
-test('a saved font that is no longer installed keeps its name and can be left for an installed one', async (t) => {
-  const { page, choose } = await settings(t, { font: 'Gone Mono' })
-  const font = page.getByRole('button', { name: '字体', exact: true })
-  assert.equal(await font.textContent(), 'Gone Mono')
-  await font.click()
-  assert.deepEqual(await page.getByRole('menuitemradio').allTextContents(), ['Monaco', 'Menlo', 'PT Mono', 'Gone Mono'])
-  assert.equal(await page.getByRole('menuitemradio', { checked: true }).textContent(), 'Gone Mono')
-  await page.keyboard.press('Escape')
-  await choose('字体', 'PT Mono')
-  assert.equal(await page.evaluate(() => window.settings.font), 'PT Mono')
+for (const [label, saved, kept, installed] of [
+  ['字体', { font: 'Gone Mono' }, 'Gone Mono', 'PT Mono'],
+  ['用哪个 shell', { shell: '/gone/bash' }, '/gone/bash', '/bin/zsh'],
+] as const) {
+  test(`${label}: a saved choice that is no longer installed keeps its name and can be left`, async (t) => {
+    const { page, choose } = await settings(t, saved)
+    assert.equal(await page.locator('.oa-setting').count(), 7)
+    const field = page.getByRole('button', { name: label, exact: true })
+    assert.equal(await field.textContent(), kept)
+    await field.click()
+    assert.equal(await page.getByRole('menuitemradio').last().textContent(), kept)
+    assert.equal(await page.getByRole('menuitemradio', { checked: true }).textContent(), kept)
+    await page.keyboard.press('Escape')
+    await choose(label, installed)
+    assert.equal(await field.textContent(), installed)
+  })
+}
+
+test('scrollback moves by a thousand, keeps an exact number typed in and stops at its limits', async (t) => {
+  const { page } = await settings(t)
+  const field = page.getByRole('spinbutton', { name: '往上能翻多少' })
+  const saved = () => page.evaluate(() => window.settings.history)
+  await field.fill('12345')
+  await field.press('Enter')
+  assert.equal(await saved(), 12345)
+  await field.press('ArrowUp')
+  assert.equal(await saved(), 13345)
+  await page.locator('.oa-setting-number', { has: field }).getByRole('button', { name: '减少' }).click()
+  assert.equal(await saved(), 12345)
+  await field.fill('1500')
+  await field.press('ArrowDown')
+  assert.equal(await saved(), 1000)
+  await field.fill('49500')
+  await field.press('ArrowUp')
+  assert.equal(await saved(), 50000)
+})
+
+test('a page opened with dim text already brightened draws it so', async (t) => {
+  const { preview } = await settings(t, { brightenDimText: true })
+  const image = PNG.sync.read(await preview.screenshot())
+  assert.equal(count(image, '335e69', 0, 0, image.width, image.height), 0)
+  assert.ok(count(image, '859900', 0, 0, image.width, image.height) > 0)
 })
 
 test('the largest font in a narrow panel stays inside the page and shows every preview line', async (t) => {
