@@ -130,7 +130,9 @@ export function placeTab(canvas: CanvasRecord, area: AreaSize, tab: TabRecord, b
 export function closeCard(canvas: CanvasRecord, card: CardRecord): CanvasRecord {
   const cards = canvas.cards.filter(item => item.id !== card.id)
   const next = canvas.focus === card.id ? cards.toSorted((a,b) => b.z - a.z)[0]?.id : canvas.focus
-  return { ...canvas, focus: next, cards, closed: [...canvas.closed, { ...card, maximized: false }] }
+  const archived = { ...card }
+  delete archived.maximized
+  return { ...canvas, focus: next, cards, closed: [...canvas.closed, archived] }
 }
 
 export function reopen(canvas: CanvasRecord, id = canvas.closed.at(-1)?.id) {
@@ -178,17 +180,20 @@ export function transfer(canvas: CanvasRecord, from: string, to: string, tabId?:
   return focus({ ...canvas, cards }, to, updated.selected)
 }
 
-/** A detached tab keeps its source's dimensions, drafts and native target. */
-export function detach(canvas: CanvasRecord, geo: Geometry, id: string, at?: Point) {
+/**
+ * A detached tab keeps its source's dimensions, drafts and native target.
+ * @param at - The new card's id and corner. Without it the card goes beside its source.
+ */
+export function detach(canvas: CanvasRecord, geo: Geometry, id: string, at?: Point & { card: string }) {
   const pair = tabAt(canvas, id)
   if (!pair) return canvas
   const { card, tab } = pair
   const left = withoutTab(card, id)
   if (!left) return canvas
   const size = geo.world(card)
-  const rect = at ? placeHeadAt({ w: size.w, h: size.h }, at, geo.extent.bounds)
+  const rect = at ? clampIntoBounds({ x: at.x, y: at.y, w: size.w, h: size.h }, geo.extent.bounds)
     : placeBeside({ w: size.w, h: size.h }, size, canvas.cards.map(geo.world), geo.extent.bounds)
-  const created: CardRecord = { id: crypto.randomUUID(), ...geo.store(rect), z: nextZ(canvas), tabs: [tab], selected: id }
+  const created: CardRecord = { id: at?.card ?? crypto.randomUUID(), ...geo.store(rect), z: nextZ(canvas), tabs: [tab], selected: id }
   const next = patchCard(canvas, card.id, left)
   return focus({ ...next, cards: [...next.cards, created] }, created.id)
 }

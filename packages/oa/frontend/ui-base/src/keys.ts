@@ -4,6 +4,7 @@ export type Shortcut = {
   id: `oa:${string}`
   key: Key
   repeat?: boolean
+  reserve?: boolean
   editing?: boolean
   run: () => void
 }
@@ -36,25 +37,42 @@ export class Shortcuts {
     return () => { if (this.commands.get(binding.id) === binding) this.commands.delete(binding.id) }
   }
 
-  dispatch(event: KeyboardEvent, editing: boolean) {
-    if (event.isComposing || event.defaultPrevented || event.keyCode === 229) return
+  private find(event: KeyboardEvent) {
     for (const command of this.commands.values()) {
-      if (!matches(event, command.key, this.mac) || (editing && !command.editing)) continue
-      event.preventDefault()
-      if (!event.repeat || command.repeat) command.run()
-      return
+      if (matches(event, command.key, this.mac)) return command
     }
   }
 
+  dispatch(event: KeyboardEvent, editing: boolean, modal = false) {
+    const command = this.find(event)
+    if (command) this.run(command, event, editing, modal)
+  }
+
+  private run(command: Shortcut, event: KeyboardEvent, editing: boolean, modal: boolean) {
+    if (event.defaultPrevented) return
+    const blocked = modal || event.isComposing || event.keyCode === 229 || (editing && !command.editing)
+    if (blocked && !command.reserve) return
+    event.preventDefault()
+    if (!blocked && (!event.repeat || command.repeat)) command.run()
+  }
+
   listen() {
-    const handle = (event: KeyboardEvent) => {
-      if (document.querySelector('dialog[open], [data-oa-modal]')) return
+    // A reserved browser command must be cancelled even if an editor stops propagation.
+    const handle = (capture: boolean) => (event: KeyboardEvent) => {
+      const command = this.find(event)
+      if (!command || !!command.reserve !== capture) return
       const target = event.composedPath()[0]
       const editing = target instanceof HTMLElement &&
         (target.isContentEditable || target.matches('textarea,input,select,[role=textbox]'))
-      this.dispatch(event, editing)
+      this.run(command, event, editing, !!document.querySelector('dialog[open], [data-oa-modal]'))
     }
-    window.addEventListener('keydown', handle)
-    return () => window.removeEventListener('keydown', handle)
+    const reserved = handle(true)
+    const ordinary = handle(false)
+    window.addEventListener('keydown', reserved, { capture: true })
+    window.addEventListener('keydown', ordinary)
+    return () => {
+      window.removeEventListener('keydown', reserved, { capture: true })
+      window.removeEventListener('keydown', ordinary)
+    }
   }
 }

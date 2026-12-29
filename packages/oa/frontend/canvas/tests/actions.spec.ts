@@ -13,6 +13,7 @@ vi.mock('@openatelier/frontend-ui-base', async original => ({
 }))
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.clearAllMocks()
   vi.unstubAllGlobals()
 })
@@ -37,12 +38,11 @@ function fixture() {
   return { actions, stage, card, tab, unfinished }
 }
 
-it('the copy menu inserts a distinct selected tab with the same independent state', () => {
-  const { actions, stage, card, tab } = fixture()
+function itemsFor(actions: ReturnType<typeof cardActions>, cardId: string, tabId?: string) {
   class Target {
     closest(selector: string) {
-      if (selector === '[data-oa-card]') return { dataset: { oaCard: card.id } }
-      if (selector === '[data-tab]') return { dataset: { tab: tab.id } }
+      if (selector === '[data-oa-card]') return { dataset: { oaCard: cardId } }
+      if (selector === '[data-tab]') return { dataset: { tab: tabId } }
       return null
     }
   }
@@ -50,7 +50,12 @@ it('the copy menu inserts a distinct selected tab with the same independent stat
   const event = new Event('contextmenu')
   Object.defineProperty(event, 'target', { value: new Target() })
   actions.context(event as MouseEvent)
-  const items = vi.mocked(menu).mock.calls[0]![0].items
+  return vi.mocked(menu).mock.calls.at(-1)![0].items
+}
+
+it('the copy menu inserts a distinct selected tab with the same independent state', () => {
+  const { actions, stage, card, tab } = fixture()
+  const items = itemsFor(actions, card.id, tab.id)
   items.find(item => item?.label === '复制页签')!.run!()
   const current = stage.current().cards[0]!
   expect(current.tabs).toHaveLength(2)
@@ -97,6 +102,84 @@ it('a visible tab leaving the retained area receives onHide once before disposal
   expect(events).toEqual(['hide', 'dispose'])
 })
 
+function threeTabs() {
+  vi.useFakeTimers()
+  const trial = fixture()
+  const { stage, card, tab, unfinished } = trial
+  unfinished.mockReturnValue([])
+  const tabs = [tab, { ...tab, id: 'middle', state: { progress: 8 } }, { ...tab, id: 'last', state: { progress: 9 } }]
+  stage.commit({ ...stage.current(), cards: [{ ...card, tabs, selected: 'middle' }] })
+  return { ...trial, tabs }
+}
+
+it('three successive closes can be undone in reverse order with the original positions, ids and state', () => {
+  const { stage, actions, card, tabs } = threeTabs()
+  for (const left of [2, 1, 0]) {
+    actions.action(card.id, 'closeTab')
+    expect(stage.current().cards[0]?.tabs.length ?? 0).toBe(left)
+  }
+  expect(stage.current().cards).toEqual([])
+  const messages = vi.mocked(toast).mock.calls
+  expect(messages.map(call => [call[1]?.label, call[2]])).toEqual(Array(3).fill(['撤销', 6000]))
+  for (const [, action] of messages.toReversed()) action!.run()
+  expect(stage.current().cards[0]?.tabs).toEqual(tabs)
+  expect(stage.current().cards[0]?.selected).toBe('middle')
+  expect(isCanvas(stage.current())).toBe(true)
+})
+
+it('undo reveals an already reopened tab instead of duplicating it', () => {
+  const { stage, actions, card, tabs } = threeTabs()
+  actions.action(card.id, 'closeTab')
+  const next = addCard(stage.current(), stage.geo(), tabs[1]!)
+  stage.commit(next)
+  vi.mocked(toast).mock.calls[0]![1]!.run()
+  expect(stage.reveal).toHaveBeenCalledWith(next.focus, 'middle')
+  expect(stage.current().cards.flatMap(c => c.tabs).filter(t => t.id === 'middle')).toHaveLength(1)
+})
+
+it('undo creates a separate card when the original card was closed', () => {
+  const { stage, actions, card, tabs } = threeTabs()
+  actions.action(card.id, 'closeTab')
+  actions.action(card.id, 'closeCard')
+  vi.mocked(toast).mock.calls[0]![1]!.run()
+  expect(stage.current().cards.map(c => c.tabs)).toEqual([[tabs[1]]])
+  expect(stage.current().closed[0]?.tabs).toEqual([tabs[0], tabs[2]])
+  expect(isCanvas(stage.current())).toBe(true)
+})
+
+it('every menu item has an icon and none ends in its keys, whatever the card', () => {
+  const { stage, actions, card } = threeTabs()
+  const linked = cardActions(stage, vi.fn(), () => true)
+  const check = (tab?: string) => {
+    for (const item of [...itemsFor(actions, card.id, tab), ...itemsFor(linked, card.id, tab)]) {
+      if (!item || item.heading) continue
+      expect(item.icon, item.label).toBeTruthy()
+      expect(item.shortcut, item.label).toBeUndefined()
+    }
+  }
+  check()
+  check('middle')
+  actions.action(card.id, 'collapse')
+  check('middle')
+  for (const name of ['pin', 'pin', 'maximize'] as const) {
+    actions.action(card.id, name)
+    check()
+    check('middle')
+  }
+})
+
+it('rejecting a card close or tab close never offers undo for a change that was not saved', () => {
+  const { stage, card } = threeTabs()
+  const reject = vi.fn()
+  const actions = cardActions({ ...stage, commit: reject }, vi.fn(), () => false)
+  actions.action(card.id, 'closeCard')
+  actions.action(card.id, 'closeTab')
+  expect(reject).toHaveBeenCalledTimes(2)
+  expect(toast).not.toHaveBeenCalled()
+  expect(stage.current().cards[0]?.tabs).toHaveLength(3)
+  expect(stage.current().closed).toEqual([])
+})
+
 it('every drag ends once, and neither a late drop nor a closed tab ends the drag that follows', () => {
   const { stage: { views }, tab } = fixture()
   const events: string[] = []
@@ -120,4 +203,25 @@ it('every drag ends once, and neither a late drop nor a closed tab ends the drag
   views.views.delete('second')
   closed()
   expect(events).toHaveLength(7)
+})
+
+it('a stale undo reopens the newer closed card instead of duplicating its tab in the original card', () => {
+  vi.useFakeTimers()
+  const { actions, stage, card, tab, unfinished } = fixture()
+  unfinished.mockReturnValue([])
+  const term = { ...tab, id: 'term' }
+  stage.commit({ ...stage.current(), cards: [{ ...card, tabs: [tab, term], selected: term.id }] })
+  actions.action(card.id, 'closeTab')
+  const newer = { ...term, state: { progress: 19 } }
+  const next = addCard(stage.current(), stage.geo(), newer)
+  stage.commit(next)
+  actions.action(next.focus!, 'closeCard')
+  expect(vi.mocked(toast).mock.calls).toHaveLength(2)
+  vi.mocked(toast).mock.calls[0]![1]!.run()
+  const restored = JSON.parse(JSON.stringify(stage.current()))
+  expect(isCanvas(restored)).toBe(true)
+  expect(restored.closed).toEqual([])
+  expect(restored.cards.map((item: typeof card) => item.tabs)).toEqual([[tab], [newer]])
+  expect(restored.focus).toBe(next.focus)
+  expect(stage.reveal).toHaveBeenCalledWith(next.focus, term.id)
 })

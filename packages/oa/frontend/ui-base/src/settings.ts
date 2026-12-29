@@ -122,7 +122,8 @@ export function settingSelect<T>(options: Value<T> & { items: readonly SettingCh
   }, () => close?.())
   function open() {
     close = menu({
-      trigger: field,
+      button: field,
+      isChoice: true,
       items: options.items.map(item => ({ label: item.label, checked: item.value === binding.value,
         disabled: item.disabled, run: () => binding.commit(item.value) })),
       onClose() {

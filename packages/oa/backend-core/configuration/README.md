@@ -4,6 +4,14 @@ The startup object needs an existing `workspacePath` and a POSIX `executablePath
 
 `openDataRoot()` selects `~/.oa/alpha/` unless `OA_DATA_ROOT` supplies an absolute path. Use the same setting for the application and CLI. Tests must set it to a private test directory. A new or empty directory receives an `oa-root.json` marker. Existing data must have a format 2 marker for the alpha channel. On a mismatch, select a separate empty directory instead of changing the marker.
 
+## Login environment
+
+`await getLoginEnvironment()` returns one frozen environment per process. Concurrent callers share the first read and the result, including a fallback. Per-process overrides belong on a copy. The conversation launcher still uses its explicitly configured HOME and PATH.
+
+The login probe uses the inherited HOME, consulting the system account for a missing home or shell. A login file cannot redirect the returned HOME. Agent launches start from system variables only. Ordinary launches keep the inherited environment except the desktop runtime variables and `OA_DATA_ROOT`. Login scripts can supply secrets and tool settings; the result never includes `OA_DATA_ROOT`. Do not log or persist the result.
+
+The probe runs one interactive login in a private session. On failure or after 30 seconds it cleans up that session and returns the filtered environment with one warning. A successful login leaves background programs running.
+
 ## Provider selection
 
 Each entry in `providers` names the exact native `id`, its `family` and the public `model`. Select one or two entries with at most one per family. The supported families are `claude` and `codex`.

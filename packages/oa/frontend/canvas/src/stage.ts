@@ -1,5 +1,5 @@
 import {
-  cardStyle, isMotionReduced, newTab, type CardRecord,
+  cardStyle, isMotionReduced, newTab, resizeCard, screenBoxOf, type CardRecord, type ScreenBox,
 } from '@openatelier/frontend-card'
 import { element, installStyle, projectColorOf, projectColorVar, toast } from '@openatelier/frontend-ui-base'
 import { cardActions, type Stage } from './actions.ts'
@@ -44,9 +44,22 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
   let frame = 0
   let flight = 0
   let transient: Camera | undefined
+  /** An unsaved change shown while the hand still holds a card. It is applied again to every accepted change. */
+  let draft: { change(canvas: CanvasRecord): CanvasRecord; from?: CanvasRecord; result?: CanvasRecord } | undefined
+  /** Where the stage was at the last draw. The shell takes its bars away before it hands over a maximized card. */
+  let place: ScreenBox | undefined
+  let resizing: { still?: Point; stop?(): void } | undefined
   let pinch: { zoom: number; until: number } | undefined
-  const geo = () => geometry(transient ? { ...canvas, camera: transient } : canvas, area())
-  const overlay = overlays(stage,reveal)
+  function shown(): CanvasRecord {
+    if (!draft) return canvas
+    if (draft.from !== canvas || !draft.result) {
+      draft.result = draft.change(canvas)
+      draft.from = canvas
+    }
+    return draft.result
+  }
+  const geo = () => geometry(transient ? { ...shown(), camera: transient } : shown(), area())
+  const overlay = overlays(stage,reveal,() => options.minimapFollows?.() ?? false)
   const views = createViews(world,options,{
     closeSelf(id) {
       const match = tabAt(canvas, id)
@@ -61,17 +74,20 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
   const drops = fileDrops(owner, signal)
   const links = bindings(owner,signal)
   const controls = cardActions(owner,links.panel,links.linked)
-  const drag = gestures(owner,overlay,preview,interrupt,links.pick,signal)
+  // Only the gesture that makes the preview reads it. Anything else would save it with its own change.
+  const drag = gestures({ ...owner,current:shown },overlay,{ preview, propose, settle },land,links.pick,signal)
   function draw() {
     if (signal.aborted) return
+    const canvas = shown()
     const geometry = geo()
+    place = screenBoxOf(stage)
     stage.dataset.oaCanvas = canvas.id
     stage.style.setProperty('--oa-canvas-color', projectColorVar(projectColorOf(canvas.color)))
     stage.toggleAttribute('data-oa-maximized',canvas.cards.some(c => c.maximized))
     const { x, y, zoom } = geometry.camera
     const gap = 20 * zoom
     dots.style.cssText = 'inset:0;background-size:' + gap + 'px ' + gap + 'px;background-position:' + (-x*zoom) + 'px ' + (-y*zoom) + 'px'
-    views.render(canvas,geometry)
+    views.render(canvas,geometry,resizing?.still)
     overlay.marks(canvas,geometry,area(),views.labels)
     links.render()
   }
@@ -79,14 +95,64 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     if (frame || signal.aborted) return
     frame = requestAnimationFrame(() => { frame = 0; draw() })
   }
-  function preview(camera?: Camera) {
+  function preview(camera: Camera) {
     transient = camera
     draw()
+  }
+  function propose(change: (canvas: CanvasRecord) => CanvasRecord) {
+    draft = { change }
+    draw()
+  }
+  /**
+   * End what is previewed.
+   * @param next - what it led to, saved without undoing the preview on the screen first. Without it nothing changes.
+   */
+  function settle(next?: CanvasRecord) {
+    const saved = canvas
+    transient = undefined
+    draft = undefined
+    if (next) commit(next)
+    if (canvas === saved) draw()
   }
   function interrupt() {
     if (flight) cancelAnimationFrame(flight)
     flight = 0
     transient = undefined
+  }
+  /** @returns Whether the camera was still flying. It stays where it is now. */
+  function land() {
+    const camera = flight ? transient : undefined
+    interrupt()
+    if (camera) commit({ ...canvas,camera })
+    return !!camera
+  }
+  const maximizedIn = (record: CanvasRecord) => record.cards.find(card => card.maximized)?.id
+  function endResize() {
+    resizing?.stop?.()
+    resizing = undefined
+  }
+  /** Draw a card that was just maximized or restored, growing or shrinking from where it was. */
+  function resize(id: string, isGrowing: boolean) {
+    const now = screenBoxOf(stage)
+    const shift = place ? { x:place.left-now.left, y:place.top-now.top } : { x:0,y:0 }
+    const before = views.frames.get(id)?.frame
+    const box = before && screenBoxOf(before)
+    const radius = before ? getComputedStyle(before).borderRadius : ''
+    endResize()
+    if (!box || isMotionReduced(window)) return draw()
+    const run: NonNullable<typeof resizing> = { still:isGrowing ? shift : undefined }
+    resizing = run
+    draw()
+    const drawn = views.frames.get(id)
+    const motion = drawn && resizeCard(drawn.frame,drawn,{ ...box,left:box.left+shift.x,top:box.top+shift.y,radius })
+    const finish = () => {
+      if (resizing !== run) return
+      resizing = undefined
+      draw()
+    }
+    if (!motion) return finish()
+    run.stop = motion.stop
+    motion.animation.onfinish = finish
   }
   function sync(next: CanvasRecord) {
     if (signal.aborted || next === canvas) return
@@ -97,10 +163,15 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
       drops.close()
       links.close()
       controls.dispose()
+      endResize()
       if (changed) views.dispose()
     }
+    const full = maximizedIn(canvas)
+    const nextFull = maximizedIn(next)
+    const resized = full && nextFull ? undefined : full ?? nextFull
     canvas = inMode(next,area())
-    draw()
+    if (changed || full === nextFull || !resized) draw()
+    else resize(resized,!!nextFull)
     if (canvas !== next) options.change(canvas)
   }
   function commit(next: CanvasRecord) {
@@ -114,7 +185,10 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     interrupt()
     const camera = cameraInExtent(to,g.extent,g.box)
     if (Math.abs(camera.x-from.x) + Math.abs(camera.y-from.y) < 0.01 && camera.zoom === from.zoom) return
-    if (isMotionReduced(window)) return commit({ ...canvas, camera })
+    if (isMotionReduced(window) || drag.isPanning()) {
+      commit({ ...canvas, camera })
+      return drag.regrip()
+    }
     const anchor = target ? { x: target.x + target.w/2, y: target.y + target.h/2 } :
       { x: camera.x + g.box.w/2/camera.zoom, y: camera.y + g.box.h/2/camera.zoom }
     const animation = planFlight({ from, to:camera, anchor, area:area(), toCard: !!target, panOnly:canvas.mode !== 'free' })
@@ -193,7 +267,7 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
         const x = g.camera.x + (name === 'panRight' ? step : 0) - (name === 'panLeft' ? step : 0)
         const y = g.camera.y + (name === 'panDown' ? step : 0) - (name === 'panUp' ? step : 0)
         move({ x,y,zoom:g.camera.zoom })
-        overlay.show(canvas,g)
+        overlay.follow(canvas,g)
         return
       }
       case 'revealFocused': if (card && canvas.mode !== 'fixed') reveal(card.id,undefined,true); return
@@ -221,6 +295,7 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     const result = wheelZoomedCamera(camera,event,anchor,handZoom)
     pinch = { zoom: result.handZoom, until:performance.now()+200 }
     commit({ ...canvas,camera:{ ...result.camera } })
+    drag.regrip()
   }
   stage.addEventListener('wheel', wheel, { capture:true, passive:false, signal })
   stage.addEventListener('contextmenu', controls.context, { signal })
@@ -241,6 +316,7 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
     observer.disconnect()
     drag.cancel()
     interrupt()
+    endResize()
     cancelAnimationFrame(frame)
     links.close()
     controls.dispose()

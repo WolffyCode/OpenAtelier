@@ -39,3 +39,25 @@ test('platform modifiers are exact and editable text, IME and earlier handlers t
   keys.dispatch(event as KeyboardEvent, false)
   assert.equal(count, 1)
 })
+
+test('a reserved chord still prevents reload during composition or a modal without running the command', () => {
+  const keys = new Shortcuts(true)
+  let count = 0
+  keys.register({ id: 'oa:test.reopen', key: { code: 'KeyR', shift: true }, reserve: true, editing: true, run() { count++ } })
+  function press(input: Partial<KeyboardEvent>, modal = false) {
+    let prevented = false
+    const event = { code: 'KeyR', shiftKey: true, altKey: false, metaKey: true, ctrlKey: false,
+      preventDefault() { prevented = true }, ...input }
+    keys.dispatch(event as KeyboardEvent, true, modal)
+    return prevented
+  }
+  assert.equal(press({ isComposing: true }), true)
+  assert.equal(press({ keyCode: 229 }), true)
+  assert.equal(press({}, true), true)
+  assert.equal(press({ repeat: true }), true)
+  assert.equal(press({ shiftKey: false }, true), false)
+  assert.equal(press({ altKey: true }, true), false)
+  assert.equal(count, 0)
+  assert.equal(press({}), true)
+  assert.equal(count, 1)
+})

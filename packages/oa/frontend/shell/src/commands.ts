@@ -20,16 +20,20 @@ type Commands = {
   history(): void
   toggle(): void
   settings(): void
-  mode(next: CanvasMode): void
+}
+
+export function isClient() {
+  return navigator.userAgent.includes('OpenAtelierClient')
 }
 
 export function commands(host: Commands) {
+  const browser = !isClient()
   const registry = new Shortcuts(/Mac|iPhone|iPad/.test(navigator.platform))
   const actions: Action[] = []
   function bind(id: Action['id'], label: string, run: () => void, hint?: string, key?: Key, glyph?: string) {
     if (key) {
       const pan = key.code.startsWith('Arrow')
-      registry.register({ id, key, run, repeat: pan, editing: !pan && key.code !== 'Backspace' })
+      registry.register({ id, key, run, repeat: pan, editing: !pan && key.code !== 'Backspace', reserve: id === 'oa:card.reopen' })
     }
     actions.push({ id, label, run, hint, key, glyph })
   }
@@ -54,14 +58,13 @@ export function commands(host: Commands) {
   bind('oa:bars.toggle', '隐藏边栏 / 显示边栏', host.toggle, '⇧⌘\\', shift('Backslash'), 'general/hide')
   bind('oa:bars.editor', '画布设计…', host.settings)
   bind('oa:card.maximize', '放大 / 还原焦点卡', command('maximize'), '⇧⌘↩', shift('Enter'), 'max-arrows')
-  bind('oa:card.close', '关闭卡片', command('closeCard'), '⌥⇧⌘W', shift('KeyW', true), 'general/close')
-  bind('oa:card.reopen', '重开刚关的卡', command('reopenCard'), '⌥⇧⌘T', shift('KeyT', true), 'general/undo')
-  bind('oa:tab.close', '关闭页签', command('closeTab'), '⌥⌘W', { code: 'KeyW', alt: true })
-  bind('oa:tab.new', '新增页签', command('newTab'))
+  const tabPrefix = browser ? '⌥⇧⌘' : '⇧⌘'
+  bind('oa:card.reopen', '重开刚关的卡', command('reopenCard'), '⇧⌘R', shift('KeyR'), 'general/undo')
+  bind('oa:tab.close', '关闭页签', command('closeTab'), tabPrefix + 'W', shift('KeyW', browser), 'general/close')
+  bind('oa:tab.new', '新增页签', command('newTab'), tabPrefix + 'T', shift('KeyT', browser), 'general/add')
   bind('oa:card.pin', '固定 / 取消固定', command('pin'))
   bind(ids.minimap, '小地图', command('minimap'))
   bind('oa:canvas.arrange', '整理卡片', command('arrange'))
-  for (const item of modes) bind(item.id, item.label, () => host.mode(item.mode), undefined, undefined, item.glyph)
   registry.register({ id: 'oa:canvas.keypadIn', key: shift('NumpadAdd'), run: command('zoomIn'), editing: true })
   registry.register({ id: 'oa:canvas.keypadOut', key: shift('NumpadSubtract'), run: command('zoomOut'), editing: true })
   registry.register({ id: 'oa:canvas.escape', key: { code: 'Escape', primary: false }, run: command('escape') })

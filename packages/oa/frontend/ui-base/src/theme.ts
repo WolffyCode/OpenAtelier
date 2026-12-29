@@ -273,9 +273,6 @@ export const theme = `
   --oa-badge-bg: #3a404b;
   --oa-badge-fg: #c7ccd6;
   --oa-badge-bg-hover: #404754;
-  --oa-zoom-pill-bg: rgba(171, 178, 191, .08);
-  --oa-zoom-pill-bg-hover: rgba(171, 178, 191, .15);
-  --oa-zoom-pill-bg-open: rgba(171, 178, 191, .18);
   --oa-notice-tail: #282c34;
   --oa-notice-bg: color-mix(in srgb, var(--oa-tone-primary) 16%, var(--oa-notice-tail));
   --oa-notice-ring: color-mix(in srgb, var(--oa-tone-primary) 38%, transparent);

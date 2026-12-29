@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { numberValue } from '../src/settings.ts'
-import { menuPlacement } from '../src/popups.ts'
+import { menuPlacement } from '../src/dom.ts'
 
 test('numeric editing keeps a valid committed value, bounds steps and respects decimal precision', () => {
   const limits = { min: 0, max: 2, step: 0.1 }
