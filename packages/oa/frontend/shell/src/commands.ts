@@ -52,7 +52,7 @@ export function commands(host: Commands) {
   bind('oa:canvas.new', '新建画布', host.create, '⇧⌘E', shift('KeyE'), 'general/add')
   bind('oa:canvas.remove', '删除画布…', host.remove, '⌥⇧⌘⌫', shift('Backspace', true), 'general/delete')
   bind('oa:bars.toggle', '隐藏边栏 / 显示边栏', host.toggle, '⇧⌘\\', shift('Backslash'), 'general/hide')
-  bind('oa:bars.editor', '边栏图标设置…', host.settings)
+  bind('oa:bars.editor', '画布设计…', host.settings)
   bind('oa:card.maximize', '放大 / 还原焦点卡', command('maximize'), '⇧⌘↩', shift('Enter'), 'max-arrows')
   bind('oa:card.close', '关闭卡片', command('closeCard'), '⌥⇧⌘W', shift('KeyW', true), 'general/close')
   bind('oa:card.reopen', '重开刚关的卡', command('reopenCard'), '⌥⇧⌘T', shift('KeyT', true), 'general/undo')

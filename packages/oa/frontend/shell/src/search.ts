@@ -21,6 +21,7 @@ export type Candidate = SearchItem & {
 }
 export type SearchGroup = { label: string; items(): Candidate[] }
 type SearchHost = {
+  memory: { group: number; query: string }
   panels: Panels
   board(): Board
   history(): Promise<AgentHistory>
@@ -90,6 +91,7 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
     { label: '命令', items: commands },
   ]
   let group = first
+  if (!anchor && !destination) input.value = host.memory.query
   let cursor = 0
   let rows: HTMLElement[] = []
   let loading = '正在读取对话…'
@@ -100,6 +102,10 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
     rows[cursor]?.scrollIntoView({ block: 'nearest' })
   }
   function render() {
+    if (!anchor && !destination) {
+      host.memory.query = input.value
+      host.memory.group = group
+    }
     const source = groups[group]!
     const matches = matchItems(source.items(), input.value)
     results.replaceChildren()
@@ -132,7 +138,8 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
   input.oninput = render
   box.onkeydown = (event) => {
     if (event.isComposing) return
-    if (event.key === 'ArrowDown') select(cursor + 1)
+    if (event.code === 'KeyF' && event.shiftKey && (event.metaKey || event.ctrlKey)) panels.close()
+    else if (event.key === 'ArrowDown') select(cursor + 1)
     else if (event.key === 'ArrowUp') select(cursor - 1)
     else if (event.key === 'Enter') rows[cursor]?.click()
     else if (event.key === 'Tab' && !anchor) change(group + (event.shiftKey ? -1 : 1))
@@ -140,6 +147,7 @@ export function search(host: SearchHost, first = 0, destination?: TabRecord, anc
     event.preventDefault()
   }
   change(first)
+  input.select()
   void host.history().then(({ agents }) => {
     if (signal.aborted) return
     loading = agents.length ? '' : '还没有对话'

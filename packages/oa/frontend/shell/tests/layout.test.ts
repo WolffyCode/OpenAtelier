@@ -1,3 +1,4 @@
+import { appearance, arrange } from '../src/design.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { BackendError, methods, type Backend, type LayoutSnapshot, type LayoutWrite } from '@openatelier/contracts-backend'
@@ -110,4 +111,18 @@ test('a conflicting writer preserves local edits, stops automatic replay and ref
   assert.equal(writer.dirty, true)
   assert.throws(() => writer.resume(backend, { ...empty, revision: 2 }), conflict)
   assert.throws(() => writer.resume(backend, { ...empty, workspaceId: 'elsewhere' }), new BackendError('oa:error.forbidden'))
+})
+
+test('design followers receive new default bars and independent boards keep custom placements', () => {
+  const { doc, second } = fixture()
+  const custom = withButtonAt(DEFAULT_BAR_LAYOUT, BAR_BUTTON_IDS.search, { edge: 'left', segment: 'start', index: 0 })
+  const pinned = arrange(doc, second.canvas.id, custom)
+  const shared = withButtonAt(DEFAULT_BAR_LAYOUT, BAR_BUTTON_IDS.sessions, { edge: 'right', segment: 'end', index: 0 })
+  const next = arrange(pinned, undefined, shared)
+  assert.deepEqual(appearance(active(next), next), shared)
+  assert.deepEqual(appearance(next.boards[1]!, next), custom)
+  const restored = arrange(next, second.canvas.id, shared)
+  assert.equal(restored.boards[1]?.bars, undefined)
+  const saved = parseLayout({ ...empty, revision: 1, layout: JSON.stringify(restored) })
+  assert.deepEqual(appearance(saved.boards[1]!, saved), shared)
 })

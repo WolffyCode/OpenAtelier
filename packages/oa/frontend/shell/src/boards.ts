@@ -24,7 +24,9 @@ export function boardPicker({ get, set, tone, panels, selector, mark }: Options)
     selector.append(flash)
   }
   function create(board = freshBoard(get().boards)) {
-    finish({ ...get(), selected: board.canvas.id, boards: [...get().boards, board] })
+    const data = get()
+    const canvas = { ...board.canvas, mode: data.defaults?.mode ?? board.canvas.mode }
+    finish({ ...data, selected: canvas.id, boards: [...data.boards, { ...board, canvas }] })
   }
   function edit(item?: Board) {
     const board = item ?? freshBoard(get().boards)
@@ -158,7 +160,7 @@ export function boardPicker({ get, set, tone, panels, selector, mark }: Options)
           const primary = id === doc.primary
           menu({ x: rect.right, y: rect.top, items: [
             { label: '改名字和颜色…', icon: 'general/edit', run: () => edit(board) }, null,
-            { label: '删除画布…', disabled: primary, shortcut: primary ? '默认画布不能删' : '会先问',
+            { label: '删除画布…', disabled: primary, note: primary ? '默认画布不能删' : '会先问',
               icon: 'general/delete', danger: true, run: () => remove(board) },
           ] })
         }

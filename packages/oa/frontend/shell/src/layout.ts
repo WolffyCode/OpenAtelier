@@ -3,12 +3,15 @@ import { createCanvas, isCanvas, type CanvasRecord, type TabRecord } from '@open
 import { PROJECT_COLOR_NAMES } from '@openatelier/frontend-ui-base'
 import { DEFAULT_BAR_LAYOUT, layoutOf, type BarLayout } from './bar-layout.ts'
 
-export type Board = { canvas: CanvasRecord; bars: BarLayout; hidden: boolean }
+export type Board = { canvas: CanvasRecord; bars?: BarLayout; hidden: boolean }
+export type Design = { mode: CanvasRecord['mode']; bars: BarLayout }
+export const factory: Design = { mode: 'free', bars: DEFAULT_BAR_LAYOUT }
 export type Deleted = { board: Board; index: number; time: number }
 export type Layout = {
   version: 1
   selected: string
   primary: string
+  defaults?: Design
   boards: Board[]
   deleted: Deleted[]
   muted: boolean
@@ -19,7 +22,7 @@ export function freshBoard(boards: Board[], name?: string, color?: string): Boar
   while (used.has('画布 ' + index)) index++
   const next = PROJECT_COLOR_NAMES.find(hue => !boards.some(item => item.canvas.color === hue))
   const canvas = createCanvas(name ?? '画布 ' + index, color ?? next ?? 'purple')
-  return { canvas, bars: DEFAULT_BAR_LAYOUT, hidden: false }
+  return { canvas, hidden: false }
 }
 function initial(): Layout {
   const board = freshBoard([])
@@ -54,13 +57,15 @@ export function parseLayout(snapshot: LayoutSnapshot): Layout {
   let doc: Layout
   try { doc = JSON.parse(snapshot.layout) } catch { throw invalid() }
   if (doc?.version !== 1 || !Array.isArray(doc.boards) || !Array.isArray(doc.deleted) || typeof doc.muted !== 'boolean') throw invalid()
+  if (doc.defaults !== undefined && (!doc.defaults || !layoutOf(doc.defaults.bars) ||
+      !['free', 'right', 'down', 'fixed'].includes(doc.defaults.mode))) throw invalid()
   const ids = new Set<string>()
   function unique(id: string) {
     if (ids.has(id)) throw invalid()
     ids.add(id)
   }
   function check(board: Board) {
-    if (!isCanvas(board?.canvas) || !layoutOf(board.bars) || typeof board.hidden !== 'boolean') throw invalid()
+    if (!isCanvas(board?.canvas) || (board.bars !== undefined && !layoutOf(board.bars)) || typeof board.hidden !== 'boolean') throw invalid()
     unique(board.canvas.id)
     for (const card of [...board.canvas.cards, ...board.canvas.closed]) {
       unique(card.id)

@@ -54,8 +54,8 @@ export function panels(root: HTMLElement) {
           path.some(item => item instanceof HTMLElement && item.matches('.oa-menu,dialog'))) return
       dismiss()
     }, { signal, capture: true })
-    box.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && !document.querySelector('dialog[open]')) {
         event.preventDefault()
         event.stopPropagation()
         dismiss()

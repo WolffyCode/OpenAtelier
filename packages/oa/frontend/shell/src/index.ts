@@ -5,9 +5,10 @@ import {
 import { element as el, icon, menu, projectColorOf, projectColorVar, toast } from '@openatelier/frontend-ui-base'
 import { BAR_BUTTON_IDS as ids } from './bar-layout.ts'
 import { active, openTabs, patchTabs, updateBoard, type Layout } from './layout.ts'
-import { panels } from './panel.ts'
+import { button, panels } from './panel.ts'
 import { boardPicker } from './boards.ts'
 import { bars } from './bars.ts'
+import { changeMode } from './design.ts'
 import { search } from './search.ts'
 import { commands, modes } from './commands.ts'
 import { notices } from './notices.ts'
@@ -44,6 +45,8 @@ export function mountShell(root: HTMLElement, options: Options) {
   const get = () => doc
   const board = () => active(doc)
   let canvas: CanvasController
+  let zoomValue: HTMLElement | undefined
+  const memory = { group: 0, query: '' }
   function tone(color: string) {
     const value = projectColorVar(projectColorOf(color))
     document.documentElement.style.setProperty('--oa-canvas-tone', value)
@@ -69,6 +72,7 @@ export function mountShell(root: HTMLElement, options: Options) {
     }
     options.chat.reconcile(openTabs(doc))
     chrome.draw()
+    if (zoomValue) zoomValue.textContent = Math.round(current.camera.zoom * 100) + '%'
     canvas?.sync(current)
     options.navigate(focused())
   }
@@ -97,28 +101,41 @@ export function mountShell(root: HTMLElement, options: Options) {
   selector.onclick = select
   selector.oncontextmenu = (event) => { event.preventDefault(); event.stopPropagation(); select() }
   function mode(next: CanvasMode) {
-    const current = board().canvas
-    if (current.mode !== next) change({ canvas: { ...current, mode: next } })
+    void changeMode({ get, set, panels: layers }, doc.selected, next)
   }
   function zoom(anchor: HTMLElement) {
     const rect = anchor.getBoundingClientRect()
     const current = board().canvas
     const locked = current.mode !== 'free'
+    const reason = locked ? '只有无限画布能缩放' : undefined
+    const outside = current.mode === 'fixed' ? '卡都在这一屏上' : undefined
+    const noFocus = current.focus ? undefined : '没有焦点卡'
+    const decrease = button('缩小', () => canvas.command('zoomOut'), 'oi/general/zoomOut', 'oa-zoom-step')
+    const increase = button('放大', () => canvas.command('zoomIn'), 'oi/general/zoomIn', 'oa-zoom-step')
+    zoomValue = el('div', 'oa-zoom-value', Math.round(current.camera.zoom * 100) + '%')
+    const header = el('div', 'oa-zoom-bar', decrease, zoomValue, increase)
+    header.setAttribute('aria-disabled', String(locked))
+    decrease.disabled = increase.disabled = locked
+    const reach = { free: '', right: '上下到窗口为止', down: '左右到窗口为止', fixed: '画布就是这一屏' }
     anchor.setAttribute('aria-expanded', 'true')
-    menu({ x: rect.left, y: rect.bottom, onClose: () => anchor.setAttribute('aria-expanded', 'false'), items: [
-      { label: '放大', shortcut: '⇧⌘+', disabled: locked, icon: 'oi/general/zoomIn', run: () => canvas.command('zoomIn') },
-      { label: '缩小', shortcut: '⇧⌘−', disabled: locked, icon: 'oi/general/zoomOut', run: () => canvas.command('zoomOut') },
-      { label: '回到 100%', shortcut: '⇧⌘0', disabled: locked, run: () => canvas.command('actualSize') },
-      { label: '看全部', shortcut: '⇧⌘1', icon: 'image/fitContent', run: () => canvas.command('fitAll') },
-      { label: '对准焦点卡', shortcut: '⇧⌘2', icon: 'general/locate', run: () => canvas.command('revealFocused') },
-      null, ...modes.map(item => ({
+    menu({ x: rect.left, y: rect.bottom, minWidth: 248, header, onClose: () => {
+      anchor.setAttribute('aria-expanded', 'false')
+      zoomValue = undefined
+    }, items: [
+      { label: '看全部', shortcut: '⇧⌘1', disabled: locked, note: reason, icon: 'image/fitContent', run: () => canvas.command('fitAll') },
+      { label: '对准焦点卡', shortcut: '⇧⌘2', icon: 'general/locate', disabled: !!(outside ?? noFocus),
+        note: outside ?? noFocus, run: () => canvas.command('revealFocused') },
+      { label: '回到 100%', shortcut: '⇧⌘0', icon: 'general/refresh', disabled: locked, note: reason,
+        run: () => canvas.command('actualSize') },
+      null, { label: '画布模式', heading: true }, ...modes.map(item => ({
         label: item.label, icon: item.glyph, checked: current.mode === item.mode, run: () => mode(item.mode),
+        note: current.mode === item.mode ? undefined : reach[item.mode],
       })),
     ] })
   }
   function find(tab?: TabRecord, anchor?: HTMLElement) {
     search({
-      panels: layers, board, actions: keys.actions, history: options.chat.history,
+      panels: layers, memory, board, actions: keys.actions, history: options.chat.history,
       title: t => t.name || titles.get(t.id) || (t.kind === 'oa:chat' ? '新对话' : '新增页签'),
       reveal: (card, id) => canvas.reveal(card, id),
       open: (agent, target, separate) => {
@@ -126,10 +143,10 @@ export function mountShell(root: HTMLElement, options: Options) {
         if (!separate && !target && tab && options.chat.openChild(tab, agent)) return
         canvas.open({ id: target?.id, kind: 'oa:chat', target: { ...options.scope, agentId: agent.id } })
       },
-    }, 0, tab, anchor)
+    }, tab || anchor ? 0 : memory.group, tab, anchor)
   }
   const chrome = bars(frame, {
-    board, change, selector, panels: layers,
+    board, change, selector, get, set, panels: layers,
     mark: () => doc.boards.filter(b => b.canvas.id !== doc.selected).map(b => center.mark(b.canvas.id)).find(Boolean),
     unread: center.unread,
     invoke(id, anchor) {
@@ -161,7 +178,7 @@ export function mountShell(root: HTMLElement, options: Options) {
     links: options.chat.links,
     history: tab => find(tab),
     barsHidden: () => board().hidden,
-    extraMenu: chrome.extra,
+    extraMenu: () => [...chrome.extra()],
   })
   return {
     patch(ids: ReadonlySet<string>, patch: Partial<TabRecord>) { set(patchTabs(doc, ids, patch)) },

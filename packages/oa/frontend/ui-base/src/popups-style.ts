@@ -2,18 +2,24 @@
 export const popupStyle = `
 .oa-menu,.oa-dialog,.oa-toast { font:13px/1.4 var(--oa-font-family-text); color:var(--oa-alias-menu-label);
   border:0; background:var(--oa-menu-surface-fill); box-shadow:var(--oa-alias-menu-shadow); border-radius:8px; }
-.oa-menu {position:fixed; z-index:11000; padding:4px; min-width:min(208px,100vw - 16px);
+.oa-menu {position:fixed; z-index:11000; padding:5px; min-width:min(var(--oa-menu-width,200px),100vw - 16px);
   max-width:calc(100vw - 16px); max-height:calc(100dvh - 16px); overflow:auto; outline:none;}
-.oa-menu button,.oa-dialog button,.oa-toast button {display:flex; align-items:center; justify-content:center; gap:8px;
+.oa-menu > button,.oa-dialog button,.oa-toast button {display:flex; align-items:center; justify-content:center; gap:8px;
   padding:0 10px; height:28px; border-radius:5px; background:none; color:inherit; font:inherit; border:0; cursor:pointer;}
-.oa-menu button {width:100%;text-align:left;outline:none;justify-content:start;}
+@keyframes oa-menu-enter {from{opacity:0;transform:translateY(-3px)}}
+@media(prefers-reduced-motion:no-preference){.oa-menu {animation:oa-menu-enter 110ms var(--oa-ease)}}
+.oa-menu-heading {height:22px;display:flex;align-items:center;gap:8px;padding:0 8px;color:#969aa4;font-size:11px;font-weight:600}
+.oa-menu .oa-menu-heading svg {width:12px;color:#8e939d}
+.oa-menu > button {height:26px;padding:0 8px;width:100%;text-align:left;outline:none;justify-content:start;}
 .oa-menu button:is(:focus,:hover):enabled,.oa-dialog button:hover,.oa-toast button:hover {background:var(--oa-alias-menu-hover)}
 .oa-menu :is(i,svg){color:var(--oa-alias-menu-icon);flex:none;width:16px}
 .oa-menu span {flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.oa-menu small {color:#969aa4;font-size:12px;padding-left:12px}
-.oa-menu button:disabled {opacity:.4;cursor:default}
+.oa-menu small {color:#969aa4;font-size:11.5px;padding-left:8px}
+.oa-menu .oa-menu-key {padding-left:16px;font-family:var(--oa-font-family-keys)}
+.oa-menu button:disabled {opacity:1;color:#8e939d;cursor:default}
+.oa-menu button:disabled svg {opacity:.45}
 .oa-menu .danger {color:var(--oa-danger-soft-fg)}
-.oa-menu hr {border:0;border-top:1px solid var(--oa-alias-menu-separator);margin:4px}
+.oa-menu hr {border:0;border-top:1px solid var(--oa-alias-menu-separator);margin:4px 6px}
 .oa-dialog {width:min(400px,100vw - 32px);padding:20px;box-shadow:var(--oa-shadow-dialog);background:#282c34}
 .oa-dialog::backdrop {background:var(--oa-scrim)}
 .oa-dialog strong {font-size:15px;overflow-wrap:anywhere}

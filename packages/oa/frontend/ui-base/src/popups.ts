@@ -7,6 +7,9 @@ export type MenuItem = {
   disabled?: boolean
   checked?: boolean
   shortcut?: string
+  heading?: boolean
+  tip?: string
+  note?: string
   danger?: boolean
   children?: (MenuItem | null)[]
 }
@@ -21,7 +24,14 @@ export function nextIndex(available: boolean[], previous: number, direction: 1 |
 }
 
 /** A single popup tree owns dismissal, nested selection and keyboard focus. */
-export function menu(options: { x: number; y: number; items: (MenuItem | null)[]; onClose?(): void }) {
+export function menu(options: {
+  x: number
+  y: number
+  items: (MenuItem | null)[]
+  minWidth?: number
+  header?: HTMLElement
+  onClose?(): void
+}) {
   const prior = document.activeElement
   const lifetime = new AbortController()
   const { signal } = lifetime
@@ -44,6 +54,8 @@ export function menu(options: { x: number; y: number; items: (MenuItem | null)[]
     box.setAttribute('role', 'menu')
     box.dataset.oaModal = ''
     box.tabIndex = -1
+    if (!depth && options.minWidth) box.style.setProperty('--oa-menu-width', options.minWidth + 'px')
+    if (!depth && options.header) box.append(options.header)
     stack.push(box)
     const rows: HTMLButtonElement[] = []
     const available: boolean[] = []
@@ -53,9 +65,18 @@ export function menu(options: { x: number; y: number; items: (MenuItem | null)[]
         box.append(element('hr'))
         continue
       }
+      if (item.heading) {
+        const heading = element('div', 'oa-menu-heading', item.label)
+        if (item.icon) heading.prepend(icon(item.icon, 12))
+        if (item.tip) heading.title = item.tip
+        box.append(heading)
+        continue
+      }
       const image = item.checked ? 'actions/checked' : item.icon
       const row = element('button', item.danger ? 'danger' : '', image ? icon(image) : element('i'), element('span', '', item.label))
-      if (item.shortcut) row.append(element('small', '', item.shortcut))
+      if (item.tip) row.title = item.tip
+      if (item.note) row.append(element('small', '', item.note))
+      else if (item.shortcut && !item.disabled) row.append(element('small', 'oa-menu-key', item.shortcut))
       if (item.children) {
         row.setAttribute('aria-haspopup', 'menu')
         row.append(icon('general/chevronRight'))
