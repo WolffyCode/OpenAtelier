@@ -1,15 +1,23 @@
 import {
-  flyCardBack, insertionBefore, isMotionReduced, landChip, landingBox, openTabCard, screenBoxOf, shrinkIntoChip,
-  MIN_SIZE, type CardRecord,
+  flyCardBack, growChipInto, insertionBefore, isMotionReduced, landChip, landingBox, openTabCard, returnTabCard,
+  screenBoxOf, shrinkIntoChip, DRAG_MS, MERGE_CHIP, MIN_SIZE, type CardRecord, type ScreenBox,
 } from '@openatelier/frontend-card'
 import { element, toast } from '@openatelier/frontend-ui-base'
 import type { Stage } from './actions.ts'
 import { cameraInExtent } from './extent.ts'
 import { boundsHitsOf, clampIntoBounds, clampResizeIntoBounds } from './layout/placement.ts'
 import { snapMove, snapResize, type SnapGuide } from './layout/snap.ts'
-import { rectsOverlap, worldPointAt, type Camera, type Point, type WorldRect } from './layout/world.ts'
+import { rectsOverlap, type Camera, type Point, type WorldRect } from './layout/world.ts'
 import { cardAt, detach, focus, matchingTab, patchCard, transfer, type Geometry } from './model.ts'
 import { drawGuides, type overlays } from './overlays.ts'
+import type { CanvasRecord } from './types.ts'
+
+/** What a gesture shows before it is saved. */
+interface Previews {
+  preview(camera: Camera): void
+  propose(change: (canvas: CanvasRecord) => CanvasRecord): void
+  settle(next?: CanvasRecord): void
+}
 
 /** The opposite edge is stationary, including when the minimum dimension is reached. */
 export function resizedRect(start: WorldRect, edge: string, delta: Point, min = MIN_SIZE) {
@@ -26,15 +34,16 @@ function side(edge: string, near: string, far: string): 'near' | 'far' | undefin
 }
 
 /** Pointer movement previews geometry only. Releasing commits once using the live tab data. */
-export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, preview: (camera?: Camera) => void,
+export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { preview, propose, settle }: Previews,
   interrupt: () => void, pick: (card?: string) => boolean, signal: AbortSignal) {
   const { element:stage, current, views, commit } = owner
   const guides = element('div','guides')
   const chip = element('div','mergeChip')
-  chip.style.cssText = 'width:196px;height:36px'
+  chip.style.cssText = 'width:'+MERGE_CHIP.width+'px;height:'+MERGE_CHIP.height+'px'
   const badge = element('div','sizeBadge')
   const marker = element('div','tabInsert')
-  const ghost = element('div','ghost')
+  // Carries the cursor of a pan. Setting it on the cards instead restyles every element in them on the first move.
+  const shield = element('div','panShield')
   let blockClick = false
   let hints = 0
   let wheelHints = 0
@@ -47,8 +56,15 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     moved: boolean
     pan: boolean
     geo: Geometry
+    /** The other card's header under the pointer, and whether the pointer stayed there long enough to merge. */
+    over?: string
+    held?: boolean
+    timer?: number
     target?: string
     before?: string
+    /** Where the tab was in its strip before it became the card being dragged. */
+    home?: ScreenBox
+    opening?: Animation
     rect?: WorldRect
     camera?: Camera
     finish?: () => void
@@ -67,19 +83,30 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     marker.remove()
   }
   function cancel() {
-    const finish = drag?.finish
-    const cancelled = clear()
-    finish?.()
-    return cancelled
-  }
-  function clear() {
-    if (!drag) return false
     const active = drag
+    if (!active) return false
+    const source = frame(active.card?.id)
+    const flying = chip.isConnected ? chip : source
+    if (active.home && flying) returnTabCard(flying,active.home)
+    const old = source && screenBoxOf(source)
+    clear(active)
+    if (active.moved) {
+      settle()
+      if (source && old && active.card && !active.tab && !active.edge && !active.home && !isMotionReduced(window)) {
+        const box = stage.getBoundingClientRect()
+        flyCardBack(source,{ left:old.left-box.left, top:old.top-box.top })
+      }
+    }
+    active.finish?.()
+    return true
+  }
+  /** Take the gesture's marks off the page. What it previewed stays until it is settled. */
+  function clear(active: Drag) {
     clearTarget()
+    clearTimeout(active.timer)
     drag = undefined
     const source = frame(active.card?.id)
-    const old = source && screenBoxOf(source)
-    stage.removeAttribute('data-panning')
+    shield.remove()
     stage.removeAttribute('data-arranging')
     source?.removeAttribute('data-dragging')
     source?.removeAttribute('data-merge-source')
@@ -87,17 +114,8 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     chip.remove()
     badge.remove()
     guides.remove()
-    ghost.remove()
     if (stage.hasPointerCapture(active.id)) stage.releasePointerCapture(active.id)
-    if (active.moved) {
-      blockClick = true
-      preview()
-      if (source && old && active.card && !active.tab && !active.edge && !isMotionReduced(window)) {
-        const box = stage.getBoundingClientRect()
-        flyCardBack(source,{ left:old.left-box.left, top:old.top-box.top })
-      }
-    }
-    return true
+    if (active.moved) blockClick = true
   }
   function begin(event: PointerEvent) {
     if (event.button !== 0 || !event.isPrimary || !(event.target instanceof Element) || drag) return
@@ -120,18 +138,30 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     drag = { id:event.pointerId,start:point(event),card:pan ? undefined : card,tab,edge,pan,moved:false,geo:owner.geo() }
   }
 
+  /** @returns The card whose header is on top under the pointer, below the card being dragged. */
+  function headerUnder(active: Drag, event: PointerEvent): string | undefined {
+    for (const node of document.elementsFromPoint(event.clientX,event.clientY)) {
+      const id = node.closest<HTMLElement>('[data-oa-card]')?.dataset.oaCard
+      if (!id || (!active.tab && id === active.card?.id)) continue
+      return node.closest('[data-oa-card-head]') ? id : undefined
+    }
+  }
+
   function destination(active: Drag, event: PointerEvent) {
     clearTarget()
     active.target = undefined
     active.before = undefined
     const source = active.card
     if (!source || (source.pinned && !active.tab) || active.edge) return
-    const headers = document.elementsFromPoint(event.clientX,event.clientY)
-    const head = headers.find(node => node.hasAttribute('data-oa-card-head')
-      && (active.tab || node.closest<HTMLElement>('[data-oa-card]')?.dataset.oaCard !== source.id))
-    if (!(head instanceof HTMLElement)) return
-    const to = head.closest<HTMLElement>('[data-oa-card]')?.dataset.oaCard
-    if (!to) return
+    const to = headerUnder(active,event)
+    const head = views.frames.get(to ?? '')?.head
+    if (!active.tab && active.over !== to) {
+      active.over = to
+      active.held = false
+      clearTimeout(active.timer)
+      if (to) active.timer = window.setTimeout(() => { active.held = true; move(event) },DRAG_MS.dwell)
+    }
+    if (!to || !head || (!active.tab && !active.held)) return
     active.target = to
     if (to !== source.id) frame(to)?.setAttribute('data-merge-target','')
     const nodes = [...head.querySelectorAll<HTMLElement>('[data-tab]')].filter(node => node.dataset.tab !== active.tab)
@@ -159,14 +189,57 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     if (!chip.isConnected) {
       const label = views.labels.get(active.tab ?? active.card!.selected)
       chip.textContent = label?.title ?? ''
-      if (!active.tab) chip.append(element('span','mergeChipCount',String(active.card!.tabs.length)))
+      const others = active.card!.tabs.length - 1
+      if (!active.tab && others > 0) chip.append(element('span','mergeChipCount','+'+others))
       stage.append(chip)
     }
-    chip.style.transform = 'translate('+(at.x-28)+'px,'+(at.y-18)+'px)'
+    // The animations of the chip move it by transform. The two would override each other in one property.
+    chip.style.translate = (at.x-MERGE_CHIP.grabX)+'px '+(at.y-MERGE_CHIP.height/2)+'px'
     if (!active.tab && !source.hasAttribute('data-merge-source')) {
       shrinkIntoChip(chip,screenBoxOf(source))
       source.dataset.mergeSource = ''
     }
+  }
+
+  /**
+   * A tab out of its header becomes a card under the pointer, which keeps holding the same point of the tab. From then
+   * on the gesture moves that card. Nothing is saved before the release.
+   * @returns The new card's element; undefined for a tab that is already alone.
+   */
+  function tearOff(active: Drag, at: Point): HTMLElement | undefined {
+    const { geo:g, card, tab } = active
+    const source = frame(card?.id)
+    const node = [...source?.querySelectorAll<HTMLElement>('[data-tab]') ?? []].find(n => n.dataset.tab === tab)
+    const strip = node?.parentElement
+    if (!source || !tab || !node || !strip) return
+    const home = screenBoxOf(node)
+    const box = screenBoxOf(source)
+    const stageBox = screenBoxOf(stage)
+    const scale = box.width / source.offsetWidth
+    const zoom = g.camera.zoom
+    const grab = {
+      x:(active.start.x+stageBox.left-home.left + screenBoxOf(strip).left-box.left)/scale,
+      y:(active.start.y+stageBox.top-box.top)/scale,
+    }
+    const corner = { x:g.camera.x+at.x/zoom-grab.x, y:g.camera.y+at.y/zoom-grab.y }
+    const width = node.offsetWidth
+    const id = crypto.randomUUID()
+    source.removeAttribute('data-dragging')
+    clearTarget()
+    chip.remove()
+    propose(canvas => detach(canvas,g,tab,{ card:id,...corner }))
+    const made = cardAt(current(),id)
+    const drawn = views.frames.get(id)
+    if (!made || !drawn) return
+    const placed = g.world(made)
+    active.card = made
+    active.tab = undefined
+    active.home = home
+    // A corner beyond the canvas was moved inside it. The pointer still counts from the corner it asked for.
+    active.start = { x:at.x-(corner.x-placed.x)*zoom, y:at.y-(corner.y-placed.y)*zoom }
+    drawn.frame.dataset.dragging = ''
+    active.opening = openTabCard(drawn.frame,drawn.body,{ width,height:MERGE_CHIP.height })
+    return drawn.frame
   }
 
   function move(event: PointerEvent) {
@@ -185,20 +258,22 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     active.moved = true
     event.preventDefault()
     const g = active.geo
-    const card = active.card
     if (active.pan) {
       const { x,y,zoom } = g.camera
-      stage.dataset.panning = ''
+      if (!shield.isConnected) stage.append(shield)
       active.camera = cameraInExtent({ x:x-dx/zoom, y:y-dy/zoom, zoom },g.extent,g.box)
       preview(active.camera)
-      overlay.show(current(),owner.geo())
+      overlay.follow(current(),owner.geo())
       return
     }
-    const source = frame(card?.id)
-    if (!card || !source) return
+    let source = frame(active.card?.id)
+    if (!source) return
     stage.dataset.arranging = ''
     source.dataset.dragging = ''
     destination(active,event)
+    if (active.tab && !active.target) source = tearOff(active,at)
+    const card = active.card
+    if (!card || !source) return
     if (active.tab) {
       const node = [...source.querySelectorAll<HTMLElement>('[data-tab]')].find(n => n.dataset.tab === active.tab)
       if (node) node.dataset.dragged = ''
@@ -208,13 +283,11 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
       guides.remove()
       return
     }
-    chip.remove()
-    source.removeAttribute('data-merge-source')
     const start = card.pinned ?? g.world(card)
     const zoom = card.pinned ? 1 : g.camera.zoom
+    const delta = { x:(at.x-active.start.x)/zoom, y:(at.y-active.start.y)/zoom }
     const scale = card.pinned?.scale ?? 1
     const min = { w:MIN_SIZE.w*scale,h:MIN_SIZE.h*scale }
-    const delta = { x:dx/zoom, y:dy/zoom }
     const { x,y,w,h } = start
     const edge = active.edge
     let rect = edge ? resizedRect(start,edge,delta,min) : { x:x+delta.x,y:y+delta.y,w,h }
@@ -245,54 +318,44 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
     const top = (result.y - (card.pinned ? 0 : g.camera.y)) * zoom
     Object.assign(source.style, { transform:'translate('+left+'px,'+top+'px) scale('+(zoom*scale)+')',
       width:result.w/scale+'px', height:result.h/scale+'px' })
+    if (chip.isConnected) {
+      growChipInto(chip,screenBoxOf(source),DRAG_MS.shrink)
+      chip.remove()
+      source.removeAttribute('data-merge-source')
+    }
     if (edge) {
       badge.textContent = Math.round(result.w/scale)+' × '+Math.round(result.h/scale)
       source.append(badge)
-    } else if (!card.pinned) overlay.show(current(),g,{ id:card.id, rect:result })
+    } else if (!card.pinned) overlay.follow(current(),g,{ id:card.id, rect:result })
   }
 
   function end(event: PointerEvent) {
     const active = drag
     if (!active || active.id !== event.pointerId) return
-    const settling = settle(active,event)
-    if (!active.finish) return
-    if (settling) settling.onfinish = active.finish
-    else active.finish()
-  }
-
-  /** @returns The animation that still changes the dropped card's size. */
-  function settle(active: Drag, event: PointerEvent): Animation | undefined {
-    const { card,tab,target,rect,camera,geo } = active
+    const { card,target,opening,finish } = active
     if (active.moved && target && chip.isConnected) {
       const head = views.frames.get(target)?.head
       if (head) landChip(chip,landingBox(marker.isConnected ? marker : head,true))
     }
-    const moved = active.moved
-    active.moved = false
-    clear()
-    if (!moved) {
-      if (!active.pan && !card) commit(focus(current()))
-      return
-    }
-    blockClick = true
-    if (camera) { preview(); commit({ ...current(),camera }); return }
-    if (!card) return
+    clear(active)
+    if (active.moved) settle(outcome(active))
+    else if (!active.pan && !card) commit(focus(current()))
+    if (!finish) return
+    // A tab let go while its card still opens has its final size only when the card has.
+    if (!target && opening?.playState === 'running') {
+      opening.addEventListener('finish',finish)
+      opening.addEventListener('cancel',finish)
+    } else finish()
+  }
+
+  /** @returns The canvas a released drag leads to; undefined if it changes nothing. */
+  function outcome({ card,tab,target,before,rect,camera,geo }: Drag): CanvasRecord | undefined {
     const canvas = current()
-    const live = cardAt(canvas,card.id)
+    if (camera) return { ...canvas,camera }
+    const live = card && cardAt(canvas,card.id)
     if (!live) return
-    let settling: Animation | undefined
-    if (target) commit(transfer(canvas,card.id,target,tab,active.before,owner.options.tiles))
-    else if (tab) {
-      const next = detach(canvas,geo,tab,worldPointAt(geo.camera,point(event)))
-      commit(next)
-      const destination = frame(next.focus)
-      if (destination && next !== canvas) settling = openTabCard(destination,{ width:196,height:36 })
-    } else if (rect) {
-      const fields = live.pinned ? { pinned:{ ...live.pinned,...rect } } : geo.store(rect)
-      commit(patchCard(canvas,card.id,fields))
-    }
-    preview()
-    return settling
+    if (target) return transfer(canvas,live.id,target,tab,before,owner.options.tiles)
+    if (rect) return patchCard(canvas,live.id,live.pinned ? { pinned:{ ...live.pinned,...rect } } : geo.store(rect))
   }
 
   stage.addEventListener('pointerdown',begin,{ capture:true,signal })
@@ -301,10 +364,8 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
   window.addEventListener('pointercancel',cancel,{ signal })
   window.addEventListener('blur',cancel,{ signal })
   window.addEventListener('keyup',(event) => {
-    if (!event.shiftKey || !(event.metaKey || event.ctrlKey)) {
-      stage.removeAttribute('data-chord-held')
-      if (drag?.pan) endPan()
-    }
+    const isChordHeld = event.shiftKey && (event.metaKey || event.ctrlKey)
+    if (drag?.pan && !isChordHeld) endPan()
   },{ signal })
   function endPan() {
     const camera = drag?.camera
@@ -313,7 +374,6 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, pre
   }
   window.addEventListener('keydown',(event) => {
     if (event.key === 'Escape' && cancel()) { event.stopPropagation(); event.preventDefault() }
-    if (event.shiftKey && (event.metaKey || event.ctrlKey)) stage.dataset.chordHeld = ''
   },{ capture:true,signal })
   stage.addEventListener('click',(event) => {
     if (blockClick) { event.stopPropagation(); event.preventDefault(); blockClick = false }
