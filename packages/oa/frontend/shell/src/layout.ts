@@ -1,4 +1,4 @@
-import { BackendError, methods, validLayoutTabs, type Backend, type LayoutSnapshot } from '@openatelier/contracts-backend'
+import { BackendError, fitsLayout, methods, validLayoutTabs, type Backend, type LayoutSnapshot } from '@openatelier/contracts-backend'
 import { createCanvas, validCanvasAppearance, type CanvasRecord, type TabRecord } from '@openatelier/frontend-canvas'
 import { PROJECT_COLOR_NAMES } from '@openatelier/frontend-ui-base'
 import { DEFAULT_BAR_LAYOUT, layoutOf, type BarLayout } from './bar-layout.ts'
@@ -69,6 +69,12 @@ export function validateLayout(doc: Layout): Layout {
   for (const board of doc.boards) check(board)
   for (const item of doc.deleted) check(item.board)
   return doc
+}
+
+/** The size limit covers all boards and undo records, including the extra escaping on the wire. */
+export function layoutOverflow(doc: Layout) {
+  if (fitsLayout(JSON.stringify(doc))) return
+  return new BackendError('oa:error.overflow', '画布内容超过存档大小上限，未应用这次更改。')
 }
 
 export function patchTabs(doc: Layout, ids: ReadonlySet<string>, patch: Partial<TabRecord>): Layout {

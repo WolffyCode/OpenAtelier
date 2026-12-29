@@ -105,10 +105,8 @@ export function mountCanvas(root: HTMLElement, options: CanvasOptions): CanvasCo
   }
   function commit(next: CanvasRecord) {
     if (signal.aborted || next === canvas) return
-    canvas = next
-    // The shell must reconcile model pools before a newly copied or reopened view mounts.
-    options.change(canvas)
-    draw()
+    // Only sync accepted changes: a copy can exceed the space available in the full layout.
+    options.change(next)
   }
   function move(to: Camera, target?: WorldRect) {
     const g = geo()

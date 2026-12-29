@@ -1,13 +1,13 @@
 import { points } from '@openatelier/contracts-plugin'
 import type { PluginHost, PluginWindow } from '@openatelier/frontend-plugin-kernel'
-import { openTabs, type PluginManagement } from '@openatelier/contracts-backend'
+import { BackendError, openTabs, type PluginManagement } from '@openatelier/contracts-backend'
 import {
   mountCanvas, type CanvasController, type CanvasMode, type TabRecord,
 } from '@openatelier/frontend-canvas'
 import { element as el, icon, menu, projectColorOf, projectColorVar, toast } from '@openatelier/frontend-ui-base'
 import { BAR_BUTTON_IDS as ids } from './bar-layout.ts'
 import { openTab } from './open.ts'
-import { active, patchTabs, updateBoard, type Layout } from './layout.ts'
+import { active, layoutOverflow, patchTabs, updateBoard, type Layout } from './layout.ts'
 import { button, panels } from './panel.ts'
 import { boardPicker } from './boards.ts'
 import { bars } from './bars.ts'
@@ -58,7 +58,16 @@ export function mountShell(root: HTMLElement, options: Options) {
     const card = cards.find(item => item.id === focus)
     return card?.tabs.find(tab => tab.id === card.selected)
   }
-  function set(next: Layout, save = true) {
+  function set(next: Layout) {
+    if (doc === next) return
+    const error = layoutOverflow(next)
+    if (error) {
+      toast(error.message)
+      return
+    }
+    publish(next)
+  }
+  function publish(next: Layout, save = true) {
     if (doc === next) return
     const previousFocus = focused()
     const before = board().canvas
@@ -83,10 +92,16 @@ export function mountShell(root: HTMLElement, options: Options) {
     set(updateBoard(doc, doc.selected, item => ({ ...item, ...patch })))
   }
   function open(request: Parameters<typeof openTab>[1], destination?: string) {
-    const { layout, id } = openTab(doc, request, canvas.area(), destination)
-    set(layout)
-    reveal(id)
-    return id
+    let opened
+    try {
+      opened = openTab(doc, request, canvas.area(), destination)
+    } catch (error) {
+      if (error instanceof BackendError && error.code === 'oa:error.overflow') toast(error.message)
+      throw error
+    }
+    publish(opened.layout)
+    reveal(opened.id)
+    return opened.id
   }
   function reveal(tabId: string) {
     for (const item of doc.boards) {
@@ -255,7 +270,7 @@ export function mountShell(root: HTMLElement, options: Options) {
     extraMenu: () => [...plugins.menus(points.canvasMenu, focused()), ...chrome.extra()],
   })
   return {
-    restore(next: Layout) { set(next, false) },
+    restore(next: Layout) { publish(next, false) },
     navigate(tab: Partial<TabRecord>) {
       if (tab.target) {
         const target = tab.target

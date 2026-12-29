@@ -91,3 +91,49 @@ for (const owner of ['board', 'dest', 'closed', 'deleted-card', 'deleted-board',
     assert.deepEqual(reload(doc), saved)
   })
 }
+
+for (const id of ['anchor', 'closed-tab', 'deleted-tab', 'deleted-closed-tab']) {
+  test(`reject a different kind before revealing or extracting ${id}`, () => {
+    const doc = withHistory()
+    const saved = structuredClone(doc)
+    const kind = id === 'anchor' ? sample.kind : 'oa:other'
+    assert.throws(() => openTab(doc, { kind, id, beside: 'last' }, size), { code: 'oa:error.forbidden' })
+    assert.deepEqual(doc, saved)
+    assert.deepEqual(reload(doc), saved)
+  })
+}
+
+test('duplicate tab ids across live and deleted canvases are invalid', () => {
+  const doc = withHistory()
+  const card = doc.deleted[0]!.board.canvas.cards[0]!
+  card.selected = card.tabs[0]!.id = 'anchor'
+  assert.throws(() => reload(doc), { code: 'oa:error.invalid' })
+})
+
+function bytes(layout: Layout) {
+  return Buffer.byteLength(JSON.stringify(JSON.stringify(layout)))
+}
+
+for (const prefix of ['ASCII', '中文"\\\n']) {
+  test(`measure the escaped document up to the last byte: ${JSON.stringify(prefix)}`, () => {
+    const doc = fixture()
+    const add = (state: string) => openTab(doc, { ...sample, state, beside: 'anchor' }, size).layout
+    const limit = 7 * 1024 * 1024
+    const exact = prefix + 'x'.repeat(limit - bytes(add(prefix)))
+    assert.equal(bytes(add(exact)), limit)
+    assert.throws(() => add(exact + 'x'), { code: 'oa:error.overflow' })
+    assert.deepEqual(openTabs(doc).map(item => item.id), ['anchor', 'last'])
+    assert.equal(openTabs(reload(add('small')))[1]!.state, 'small')
+  })
+}
+
+test('state on other boards counts against a new tab, without blocking subsequent smaller changes', () => {
+  const doc = fixture()
+  const second = freshBoard(doc.boards)
+  doc.boards.push(second)
+  const state = 'a'.repeat(4 * 1024 * 1024)
+  second.canvas.cards.push(card('other', { ...sample, id: 'large', state }))
+  const add = (state: string) => openTab(doc, { ...sample, state, beside: 'anchor' }, size).layout
+  assert.throws(() => add(state), { code: 'oa:error.overflow' })
+  assert.deepEqual(openTabs(reload(add('ok'))).map(tab => tab.id), ['anchor', 'task', 'last', 'large'])
+})
