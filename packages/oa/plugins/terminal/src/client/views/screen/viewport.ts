@@ -27,8 +27,7 @@ export class TerminalViewport {
   onShow() {
     this.visible = true
     if (this.active || this.dragging) return
-    const screen = new TerminalScreen(this.host, { ...this.options, gpu: true })
-    screen.setScale(this.scale)
+    const screen = new TerminalScreen(this.host, { ...this.options, gpu: true }, this.scale)
     try {
       this.active = { screen, detach: this.options.attach(screen) }
     } catch (error) {
@@ -37,7 +36,7 @@ export class TerminalViewport {
     }
   }
 
-  setScale(scale: number) {
+  onZoom(scale: number) {
     this.scale = scale
     this.active?.screen.setScale(scale)
   }

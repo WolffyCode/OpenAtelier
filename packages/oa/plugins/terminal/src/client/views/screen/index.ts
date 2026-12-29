@@ -3,7 +3,8 @@ import { Terminal, type ITheme } from '@xterm/xterm'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { solarizedDark } from '../colors.ts'
 import { useDomColors } from './dom-colors.ts'
-import { alignColumns, measure, rasterFont } from './metrics.ts'
+import { alignColumns, fitRaster, measure, rasterFont } from './metrics.ts'
+import { useGridCoordinates } from './mouse.ts'
 import { silenceQueries } from './queries.ts'
 import { installStyles } from './styles.ts'
 
@@ -35,13 +36,13 @@ export class TerminalScreen {
   private measured?: { cols: number; rows: number }
   private disposed = false
 
-  constructor(parent: HTMLElement, options: ScreenOptions) {
+  constructor(parent: HTMLElement, options: ScreenOptions, scale = 1) {
+    this.scale = this.requestedScale = scale
     this.options = options
     this.element.className = 'oa-terminal-screen'
     parent.append(this.element)
-    const { fontFamily, fontSize, lineHeight } = this.cell
     const terminal = this.terminal = new Terminal({
-      fontFamily, fontSize, lineHeight, scrollback: 10000,
+      ...rasterFont(this.cell, scale), scrollback: 10000,
       cursorStyle: 'block', cursorInactiveStyle: 'outline', cursorBlink: false,
       drawBoldTextInBrightColors: false, allowProposedApi: true,
     })
@@ -52,9 +53,12 @@ export class TerminalScreen {
     coreService.isCursorInitialized = true
     terminal.open(this.element)
     useDomColors(terminal)
+    useGridCoordinates(terminal)
     this.removeStyles = installStyles(this.element.querySelector<HTMLElement>('.xterm-screen')!)
     this.columns = alignColumns(terminal, () => this.cell.width * this.scale)
     if (options.gpu) this.setGPU(true)
+    fitRaster(terminal, this.cell)
+    terminal.onResize(() => fitRaster(terminal, this.cell))
     terminal.onData(options.onText)
     this.observer = new ResizeObserver(() => this.reportSize())
     this.observer.observe(this.element)
@@ -130,11 +134,8 @@ export class TerminalScreen {
   }
 
   private renderFont() {
-    const surface = this.terminal.element!
-    surface.style.transformOrigin = 'top left'
-    surface.style.transform = `scale(${1 / this.scale})`
-    surface.style.width = `${100 * this.scale}%`
     this.terminal.options = rasterFont(this.cell, this.scale)
+    fitRaster(this.terminal, this.cell)
   }
 
   private reportSize() {

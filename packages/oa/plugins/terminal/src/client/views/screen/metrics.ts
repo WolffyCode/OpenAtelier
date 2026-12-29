@@ -31,7 +31,7 @@ function leading(glyph: TextMetrics, height: number) {
 export function rasterFont(cell: ReturnType<typeof measure>, scale: number) {
   const { fontFamily } = cell
   const fontSize = cell.fontSize * scale
-  const height = Math.floor(cell.height * scale * devicePixelRatio) / devicePixelRatio
+  const height = Math.round(cell.height * scale * devicePixelRatio) / devicePixelRatio
   const glyph = fontMetrics(fontFamily, fontSize)
   // At small scales a rasterized glyph can occupy more than the scaled line. xterm cannot use negative leading.
   const lineHeight = leading(glyph, Math.max(height, glyph.fontBoundingBoxAscent + glyph.fontBoundingBoxDescent))
@@ -48,9 +48,20 @@ export function alignColumns(terminal: Terminal, advance: () => number) {
     }
   })._core
   function align() {
-    glyph.width = Math.max(1, Math.floor(advance() * devicePixelRatio)) / devicePixelRatio
+    glyph.width = Math.max(1, Math.round(advance() * devicePixelRatio)) / devicePixelRatio
     renderer.handleCharSizeChanged()
   }
   align()
   return glyph.onCharSizeChange(align)
+}
+
+/** @param terminal - Open terminal. @param cell - Unscaled logical cell to retain after device-pixel rounding. */
+export function fitRaster(terminal: Terminal, cell: ReturnType<typeof measure>) {
+  const root = terminal.element!
+  const grid = root.querySelector<HTMLElement>('.xterm-screen')!
+  const x = cell.width * terminal.cols / grid.offsetWidth
+  const y = cell.height * terminal.rows / grid.offsetHeight
+  root.style.transformOrigin = 'top left'
+  root.style.width = `${100 / x}%`
+  root.style.transform = `scale(${x}, ${y})`
 }
