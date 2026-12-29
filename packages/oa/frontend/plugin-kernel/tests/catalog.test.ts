@@ -247,15 +247,16 @@ async function replaceable(t: TestContext, create: (name: string) => ComponentVi
     { manifest, kind: 'official', priority: 0, state: enabled ? 'active' : 'disabled', enabled },
   ])
   await send(true)
-  const view = trial.host.mount(document.createElement() as HTMLElement, { kind: 'oa:sample', id: 'tab' }, {
+  const mount = () => trial.host.mount(document.createElement() as HTMLElement, { kind: 'oa:sample', id: 'tab' }, {
     status() {}, update() {}, open() {}, closeSelf() {},
   })
+  const view = mount()
   t.after(async () => {
     view.dispose()
     await trial.dispose()
     Reflect.deleteProperty(globalThis, 'document')
   })
-  return { view, async replace() { await send(false); await send(true) } }
+  return { view, mount, messages: trial.messages, async replace() { await send(false); await send(true) } }
 }
 
 test('a view replaced while its tab is dragged learns of the drag, and the drag ends once', async (t) => {
@@ -285,6 +286,17 @@ test('a view replaced while it shows learns the present zoom before it is shown,
   view.onHide?.()
   await replace()
   assert.deepEqual(events, [])
+})
+
+test('a built-in view that fails on every frame is reported once, and again only after it was mounted anew', async (t) => {
+  const { view, mount, messages } = await replaceable(t, () => ({ onZoom() { throw new Error('broken') }, dispose() {} }))
+  for (let frame = 0; frame < 5; frame++) view.onZoom?.(1)
+  assert.deepEqual(messages, ['插件「Sample」已停止'])
+  view.dispose()
+  const next = mount()
+  t.after(() => next.dispose())
+  for (let frame = 0; frame < 5; frame++) next.onZoom?.(1)
+  assert.deepEqual(messages, ['插件「Sample」已停止', '插件「Sample」已停止'])
 })
 
 test('the mounted view can only close its own tab and loses the callback on disposal', (t) => {

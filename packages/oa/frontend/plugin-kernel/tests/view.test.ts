@@ -121,3 +121,21 @@ test('two views can share a function but its failure belongs to the view that ca
   await assert.rejects(two(), /failed/)
   assert.equal(second.failures(), 1)
 })
+
+test('one function subscribed twice keeps the second subscription when the first is given up', () => {
+  const listeners = new Set<() => void>()
+  const { view } = mount({ subscribe(listener: () => void) {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  } })
+  let updates = 0
+  const listener = () => { updates++ }
+  const first = view.subscribe!(listener)
+  const second = view.subscribe!(listener)
+  assert.equal(listeners.size, 2)
+  first()
+  for (const update of listeners) update()
+  assert.equal(updates, 1)
+  second()
+  assert.equal(listeners.size, 0)
+})

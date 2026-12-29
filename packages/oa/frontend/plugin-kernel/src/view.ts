@@ -56,7 +56,8 @@ export function modelForView<T extends object>(model: T, exposed: readonly strin
   const protect = viewArguments(signal, failure)
   function subscribe(method: (fn: () => void) => Dispose, listener: unknown) {
     if (typeof listener !== 'function') throw new BackendError('oa:error.invalid')
-    const unsubscribe = method(listener as () => void)
+    // A model keeps its listeners in a set. The same function subscribed twice still has two subscriptions.
+    const unsubscribe = method(() => { (listener as () => void)() })
     let active = true
     const off = () => {
       if (!active) return
@@ -123,6 +124,9 @@ export type ViewServices = {
   failure(entry: Entry): void
 }
 
+// A built-in plugin stays after a failure, and a broken view can fail on every frame. Mounting it again starts afresh.
+const reported = new WeakSet<Entry['plugin']>()
+
 /** Move rendering only. Disposing this handle doesn't cancel a command or release the owning model. */
 export function view(root: HTMLElement, item: Entry, services: ViewServices, models?: Models, events?: ComponentEvents) {
   const life = new AbortController()
@@ -133,7 +137,11 @@ export function view(root: HTMLElement, item: Entry, services: ViewServices, mod
   host.dataset.oaPlugin = item.owner
   host.dataset.oaView = item.contribution.id
   host.style.display = 'contents'
-  const fail = () => { if (!signal.aborted) services.failure(item) }
+  const fail = () => {
+    if (signal.aborted || reported.has(item.plugin)) return
+    reported.add(item.plugin)
+    services.failure(item)
+  }
   const base = services.context(item, signal)
   const model = base.tab && models?.model(base.tab)
   const context: ViewContext = {
@@ -170,6 +178,7 @@ export function view(root: HTMLElement, item: Entry, services: ViewServices, mod
     }
     if (typeof result === 'function') clean = { dispose: result }
     else if (result) clean = result
+    reported.delete(item.plugin)
     if (signal.aborted) dispose()
   } catch (error) {
     revoke()
