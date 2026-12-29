@@ -360,3 +360,53 @@ test('a reopened first delivery with no local receiver retries only on request u
   assert.equal(f.creates[0]?.initialPrompt, '原始内容')
   assert.equal(model.getSnapshot().composer.text, '保留')
 })
+
+for (const winner of [0, 1]) {
+  test(`two windows creating the same agent keep one subscription each when window ${winner} receives the reply first`, async (t) => {
+    const { fixture, flush, target } = await import('../model/fixtures.ts')
+    const { methods } = await import('@openatelier/contracts-backend')
+    const attempts: unknown[] = []
+    function open() {
+      const reply = Promise.withResolvers<typeof agent>()
+      const f = fixture({ [methods.create]: async (input) => { attempts.push(input); return reply.promise } })
+      const tab: import('@openatelier/frontend-canvas').TabRecord = { kind: 'oa:chat', id: 'draft', state: { text: '同一句', provider: 'codex' } }
+      let current = tab
+      const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
+        patch(_, patch) { current = { ...current, ...patch }; pool.reconcile([current]) }, status() {},
+      })
+      t.after(() => pool.dispose())
+      pool.reconcile([tab])
+      const model = pool.model(tab)!
+      return { pool, model, reply, f, tab: () => current }
+    }
+    const windows = [open(), open()]
+    const first = windows[winner]!
+    const second = windows[1 - winner]!
+    await Promise.all(windows.map(({ model, f }) => model.connect(f.backend)))
+    const both = windows.map(({ model }) => model.commands.composer.send())
+    assert.equal(attempts.length, 2)
+    assert.deepEqual(attempts[0], attempts[1])
+    first.reply.resolve(agent)
+    await both[winner]
+    const remote = structuredClone(first.tab())
+    assert.deepEqual(remote.target, target)
+    second.pool.reconcile([remote])
+    await flush()
+    assert.equal(second.f.feeds.length, 1)
+    second.reply.resolve(agent)
+    await Promise.all(both)
+    await flush()
+    for (const { pool, model, f } of windows) {
+      assert.equal(pool.model(remote), model)
+      assert.deepEqual(model.getSnapshot().session.target, target)
+      assert.equal(model.getSnapshot().composer.sending, false)
+      assert.equal(f.feeds.length, 1)
+      assert.equal(f.feeds[0]?.releases, 0)
+      assert.equal(f.sends.length, 0)
+      pool.reconcile([])
+      await flush()
+      assert.deepEqual(f.feeds.map(feed => feed.releases), [1])
+    }
+    assert.equal(attempts.length, 2)
+  })
+}

@@ -103,7 +103,9 @@ export function session(host: PartHost<SessionState>, parts: PartHandle<unknown>
   }
 
   function created(agent: AgentSnapshotPayload, accept: () => void) {
-    const { bootstrap } = read().session
+    const { bootstrap, target: attached } = read().session
+    // Another window can attach this draft while our identical creation is awaiting its reply.
+    if (attached?.agentId === agent.id) return accept()
     const owner = generation
     const { workspaceId } = agent
     const target = { instanceId: bootstrap!.instanceId, agentId: agent.id, ...(workspaceId !== undefined && { workspaceId }) }
