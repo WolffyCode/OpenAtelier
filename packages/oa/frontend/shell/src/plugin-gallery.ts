@@ -1,6 +1,7 @@
 import { pluginIcon, type PluginRecord } from '@openatelier/contracts-plugin'
-import { element as el, icon, toast } from '@openatelier/frontend-ui-base'
-import { category, description, filtered, visiblePlugins, verbs, type PluginTab } from './plugin-settings.ts'
+import { element as el, icon, menu, toast } from '@openatelier/frontend-ui-base'
+import { category, description, filtered, visiblePlugins, verbs, type PluginTab, type Selection } from './plugin-settings.ts'
+import { chooseFiles, collectFiles } from './plugin-import.ts'
 import { pluginConfirmation, pluginDetail } from './plugin-detail.ts'
 import { blocked, pluginButton, pluginTint, problem, retryButton, tile, toggle, type PluginControls } from './plugin-parts.ts'
 
@@ -63,6 +64,9 @@ export function gallery(host: Host, first: PluginTab) {
   let filter = ''
   let opened: string | undefined
   let expanded = false
+  let reading = false
+  let selection: (Selection & { source: string }) | undefined
+  let attempt = 0
   let overlay: HTMLElement | undefined
   let question: { job: 'install' | 'uninstall'; revision: number; digest?: string } | undefined
   let origin: HTMLElement | undefined
@@ -76,11 +80,39 @@ export function gallery(host: Host, first: PluginTab) {
   refresh.replaceChildren(icon('general/refresh'))
   refresh.title = '刷新本机插件目录'
   const add = pluginButton('添加', () => {
-    switchTab('market')
-    void model.refresh()
+    const rect = add.getBoundingClientRect()
+    add.setAttribute('aria-expanded', 'true')
+    menu({ x: rect.left, y: rect.bottom + 4, onClose: () => add.setAttribute('aria-expanded', 'false'), items: [
+      { label: '从文件安装…', run: () => choose(false) },
+      { label: '用开发中的文件夹…', run: () => choose(true) },
+    ] })
   }, 'oa-gallery-add')
   add.prepend(icon('general/add'))
-  add.title = '查找本机插件目录中的安装包'
+  add.title = '选择本机插件文件或文件夹'
+  add.setAttribute('aria-haspopup', 'menu')
+  function choose(folder: boolean) {
+    const ticket = ++attempt
+    chooseFiles(folder, signal, async (files) => {
+      if (signal.aborted || ticket !== attempt) return
+      reading = true
+      render()
+      try {
+        const { bundle, source } = await collectFiles(files, folder)
+        if (signal.aborted || ticket !== attempt) return
+        const review = await model.inspect(bundle)
+        if (signal.aborted || ticket !== attempt || blocked(controls)) return
+        origin = add
+        selection = { ...review, source }
+      } catch (error) {
+        if (!signal.aborted && ticket === attempt) toast(error instanceof Error ? error.message : '无法核对本机插件。')
+      } finally {
+        if (ticket === attempt) {
+          reading = false
+          render()
+        }
+      }
+    })
+  }
   const bar = el('div', 'oa-gallery-bar', tabs, checked, refresh, add)
   const input = el('input')
   input.type = 'search'
@@ -103,9 +135,14 @@ export function gallery(host: Host, first: PluginTab) {
   const controls: PluginControls = {
     ...host,
     submit(event, item, request) {
+      const local = selection
       question = undefined
-      void model.apply(event, item, request).then((ok) => {
+      const intent = local && request.job === 'install' ? { job: 'install' as const, selection: local } : request
+      const result = model.apply(event, item, intent)
+      if (local) close()
+      void result.then((ok) => {
         if (!ok || signal.aborted) return
+        if (local) switchTab('installed')
         if (request.job === 'uninstall') {
           close()
           toast('插件已卸载，本机来源已保留')
@@ -115,6 +152,9 @@ export function gallery(host: Host, first: PluginTab) {
   }
 
   function close() {
+    attempt++
+    reading = false
+    selection = undefined
     overlay?.remove()
     overlay = undefined
     panel.querySelectorAll<HTMLElement>(':scope > .oa-settings-main,:scope > .oa-settings-nav').forEach((n) => { n.inert = false })
@@ -128,11 +168,26 @@ export function gallery(host: Host, first: PluginTab) {
     drawDetail()
   }
   function drawDetail() {
+    if (selection) {
+      if (model.catalog?.revision !== selection.revision || !model.available) {
+        close()
+        toast('插件目录已改变，请重新核对本机文件')
+        return
+      }
+      if (overlay) return
+      for (const node of panel.querySelectorAll<HTMLElement>(':scope > .oa-settings-main,:scope > .oa-settings-nav')) node.inert = true
+      overlay = pluginConfirmation(selection.item, controls, 'install', close, selection.source)
+      panel.append(overlay)
+      overlay.querySelector('button')?.focus({ preventScroll: true })
+      return
+    }
     if (!opened || !model.catalog) return
     const item = model.catalog.plugins.find(record => record.manifest.id === opened && record.kind !== 'public')
     if (!item || (current === 'installed' && item.state === 'available')) return close()
     const previous = overlay?.querySelector('.oa-market-rest')?.scrollTop ?? 0
     const prior = document.activeElement
+    const draft = overlay?.querySelector<HTMLInputElement>('input[type=number]')
+    const preserve = draft && draft.defaultValue === String(item.priority) && !model.pending && !question
     const focus = prior instanceof HTMLElement ? prior.getAttribute('aria-label') : undefined
     overlay?.remove()
     if (question && (question.revision !== model.catalog.revision || question.digest !== item.digest)) {
@@ -148,6 +203,13 @@ export function gallery(host: Host, first: PluginTab) {
     panel.append(overlay)
     const rest = overlay.querySelector<HTMLElement>('.oa-market-rest')!
     rest.scrollTop = previous
+    if (preserve) {
+      const field = rest.querySelector<HTMLInputElement>('input[type=number]')
+      if (field) {
+        field.value = draft.value
+        field.dispatchEvent(new Event('input'))
+      }
+    }
     if (question) {
       overlay.querySelector<HTMLElement>('[role=dialog]')!.inert = true
       const confirm = pluginConfirmation(item, controls, question.job, cancel)
@@ -207,6 +269,7 @@ export function gallery(host: Host, first: PluginTab) {
       const root = el('div', 'oa-market-grid')
       for (const item of items) {
         function open() {
+          if (reading) return
           origin = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
           expanded = false
           opened = item.manifest.id
@@ -274,7 +337,8 @@ export function gallery(host: Host, first: PluginTab) {
 
   function checkedWords() {
     const minutes = Math.floor((Date.now() - (model.checkedAt ?? Date.now())) / 60_000)
-    if (model.checking) checked.textContent = '正在查…'
+    if (reading) checked.textContent = '正在核对…'
+    else if (model.checking) checked.textContent = '正在查…'
     else if (!model.checkedAt || !model.available) checked.textContent = ''
     else if (!minutes) checked.textContent = '刚刚查过'
     else checked.textContent = minutes < 60 ? minutes + ' 分钟前查过' : Math.floor(minutes / 60) + ' 小时前查过'
@@ -292,8 +356,8 @@ export function gallery(host: Host, first: PluginTab) {
     tabs.replaceChildren(installed, market)
     page.toggleAttribute('data-offline', !model.available)
     refresh.toggleAttribute('data-turning', model.checking)
-    refresh.disabled = model.checking || !!model.pending
-    add.disabled = current === 'market' && blocked(controls)
+    refresh.disabled = reading || model.checking || !!model.pending
+    add.disabled = reading || blocked(controls)
     message.textContent = model.error || (!model.catalog ? '正在读取本机插件目录…' : '')
     message.hidden = !message.textContent
     checkedWords()
@@ -313,8 +377,6 @@ export function gallery(host: Host, first: PluginTab) {
     input.setAttribute('aria-label', input.placeholder)
     order.hidden = tab === 'installed'
     foot.hidden = tab === 'installed'
-    if (tab === 'market') add.title = '重新查找本机插件目录中的安装包'
-    else add.title = '从本机插件目录添加'
     host.select(tab)
     limit = tab === 'installed' ? 24 : 12
     content.scrollTop = 0

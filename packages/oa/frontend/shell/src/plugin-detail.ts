@@ -1,6 +1,6 @@
 import { type PluginRecord } from '@openatelier/contracts-plugin'
 import { element as el, icon } from '@openatelier/frontend-ui-base'
-import { description, offeredModes, permissionLabel, verbs } from './plugin-settings.ts'
+import { affectedPlugins, description, offeredModes, permissionLabel, verbs } from './plugin-settings.ts'
 import { blocked, pluginButton, pluginTint, problem, retryButton, tile, toggle, type PluginControls } from './plugin-parts.ts'
 
 function list(title: string, values: string[]) {
@@ -56,7 +56,7 @@ function preferences(controls: PluginControls, item: PluginRecord) {
   const area = el('div', 'oa-market-options')
   if (item.kind === 'user' && item.state !== 'available') {
     const value = el('input', 'oa-name-field')
-    value.value = String(item.priority)
+    value.defaultValue = String(item.priority)
     value.type = 'number'
     value.min = '-10000'
     value.max = '10000'
@@ -156,20 +156,24 @@ export function pluginDetail(item: PluginRecord, controls: PluginControls, expan
   return host
 }
 
-export function pluginConfirmation(item: PluginRecord, controls: PluginControls, job: 'install' | 'uninstall', cancel: () => void) {
+export function pluginConfirmation(item: PluginRecord, controls: PluginControls, job: 'install' | 'uninstall',
+  cancel: () => void, source?: string) {
   const installing = job === 'install'
   const { manifest } = item
   const title = (installing ? '安装' : '卸载') + '「' + manifest.name + '」？'
-  const details = el('div', 'oa-market-review', identity(item), permissions(item))
+  const details = el('div', 'oa-market-review')
   if (installing) {
-    const warning = manifest.frontend
-      ? '启用后，前端代码与应用在同一页面运行，能读取页面内容并执行操作。只授权你信任的代码。'
-      : '请核对来源、版本和权限。安装后默认停用。'
-    details.prepend(el('p', '', warning))
+    details.append(el('p', '', source ?? '本机插件目录 · data/plugins/'), identity(item),
+      el('p', '', '只安装当前核对的版本，安装后默认停用。更换文件需要重新授权。'))
+    if (manifest.frontend) details.append(el('p', '', '启用后，前端代码与应用在同一页面运行，能读取页面内容并执行操作。只授权你信任的代码。'))
+    details.append(permissions(item))
   } else {
     const count = controls.count(manifest.id)
-    details.prepend(el('p', '', (count ? '画布上的 ' + count + ' 张卡会保留。' : '') +
-      '卸载将撤销这个插件的功能。本机来源和已保存的画布数据会保留。'))
+    const dependents = affectedPlugins(controls.model.catalog!, item)
+    details.append(el('b', '', manifest.id + ' · ' + manifest.version),
+      el('p', '', '卸载后将移除插件功能和指定偏好。原始文件和已保存的画布数据会保留。'))
+    if (count) details.append(el('p', '', '画布上的 ' + count + ' 张卡会保留，重新安装并启用后可继续使用。'))
+    if (dependents.length) details.append(el('p', '', '依赖此插件的功能将无法使用，涉及「' + dependents.join('」「') + '」。'))
   }
   const no = pluginButton('取消', cancel)
   const yes = pluginButton(installing ? '授权并安装' : '卸载', event => controls.submit(event, item, { job }))
@@ -180,7 +184,7 @@ export function pluginConfirmation(item: PluginRecord, controls: PluginControls,
   dialog.setAttribute('role', 'alertdialog')
   dialog.setAttribute('aria-modal', 'true')
   dialog.setAttribute('aria-label', title)
-  dialog.dataset.holds = 'lists'
+  if (installing) dialog.dataset.holds = 'lists'
   const shade = el('div', 'oa-parts-questionShade')
   shade.onclick = cancel
   const question = el('div', 'oa-parts-question', shade, dialog)

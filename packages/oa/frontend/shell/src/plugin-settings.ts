@@ -1,10 +1,16 @@
 import { publicError, type PluginManagement, type PluginStream } from '@openatelier/contracts-backend'
 import { apiIds, isOpenPoint, points, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
 
+export type Selection = {
+  item: PluginRecord
+  bundle: Record<string, string>
+  revision: number
+}
 export type PluginTab = 'installed' | 'market'
 export type Job = 'install' | 'uninstall' | 'enable' | 'disable' | 'priority' | 'prefer'
 export type Request =
-  | { job: 'install' | 'uninstall' | 'enable' | 'disable' }
+  | { job: 'install'; selection?: Selection }
+  | { job: 'uninstall' | 'enable' | 'disable' }
   | { job: 'priority'; value: number }
   | { job: 'prefer'; slot: string; select: boolean }
 
@@ -43,6 +49,20 @@ export function visiblePlugins(catalog: PluginCatalog, tab: PluginTab) {
     (tab === 'market' || plugin.state !== 'available')).sort((a, b) =>
     Number(a.kind === 'official') - Number(b.kind === 'official') ||
     Number(!!issue(b)) - Number(!!issue(a)) || Number(b.state === 'available') - Number(a.state === 'available'))
+}
+
+export function affectedPlugins(catalog: PluginCatalog, item: PluginRecord) {
+  const affected = new Set([item.manifest.id])
+  const names: string[] = []
+  for (const id of affected) {
+    for (const other of catalog.plugins) {
+      const manifest = other.manifest
+      if (other.kind !== 'user' || other.state === 'available' || affected.has(manifest.id) || !manifest.requires?.includes(id)) continue
+      affected.add(manifest.id)
+      names.push(manifest.name)
+    }
+  }
+  return names
 }
 
 export function offeredModes(catalog: PluginCatalog, item: PluginRecord) {
@@ -91,11 +111,14 @@ export function permissionLabel(permission: string) {
 }
 
 export function inputFor(catalog: PluginCatalog, item: PluginRecord, request: Request) {
-  if (!catalog.plugins.includes(item) || item.kind === 'public') return
+  const selection = request.job === 'install' && request.selection
+  if (selection) {
+    if (selection.item !== item || selection.revision !== catalog.revision) return
+  } else if (!catalog.plugins.includes(item) || item.kind === 'public') return
   const id = item.manifest.id
   if (request.job === 'install') {
     if (item.kind !== 'user' || item.state !== 'available' || !item.digest) return
-    return { id, digest: item.digest, grants: item.manifest.permissions.slice() }
+    return { id, digest: item.digest, grants: item.manifest.permissions.slice(), ...(selection && { bundle: selection.bundle }) }
   }
   if (item.state === 'available') return
   switch (request.job) {
@@ -198,6 +221,17 @@ export class PluginSettings {
       if (read === this.reads) this.reading = false
       this.changed()
     }
+  }
+
+  async inspect(bundle: Record<string, string>): Promise<Selection> {
+    const revision = this.source?.revision
+    if (!this.online || this.ended || revision === undefined) throw new Error('管理连接已断开，请刷新。')
+    let item
+    try { item = await this.service.inspect(bundle) }
+    catch (error) { throw new Error(failure(error)) }
+    if (this.ended || !this.online || this.source?.revision !== revision) throw new Error('插件目录已改变，请重新选择文件。')
+    if (item.kind !== 'user' || item.state !== 'available' || !item.digest) throw new Error('无法核对本机插件，请检查文件。')
+    return { item, bundle, revision }
   }
 
   async apply(event: Event, item: PluginRecord, request: Request) {

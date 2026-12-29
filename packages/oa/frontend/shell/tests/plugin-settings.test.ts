@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BackendError, PluginFeed, type PluginManagement } from '@openatelier/contracts-backend'
 import { apiIds, points, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
-import { PluginSettings, visiblePlugins, filtered, inputFor, offeredModes } from '../src/plugin-settings.ts'
+import { collectFiles } from '../src/plugin-import.ts'
+import { affectedPlugins, PluginSettings, visiblePlugins, filtered, inputFor, offeredModes } from '../src/plugin-settings.ts'
 
 function sample(kind: PluginRecord['kind'], id: string, state: PluginRecord['state']): PluginRecord {
   return {
@@ -56,7 +57,9 @@ test('command updates win over old asynchronous lists and stale confirmations ne
   let releases = 0
   const stream = new PluginFeed<PluginCatalog>(() => { releases++ })
   const later = Promise.withResolvers<PluginCatalog>()
-  const service: PluginManagement = { changes: () => stream, catalog: () => later.promise, apply() { throw new Error('unexpected') } }
+  const service: PluginManagement = {
+    changes: () => stream, catalog: () => later.promise, inspect: async () => candidate, apply() { throw new Error('unexpected') },
+  }
   const model = new PluginSettings(service)
   const running = model.follow()
   stream.push(catalog)
@@ -80,7 +83,7 @@ test('the event is forwarded synchronously once and a lost receipt is not retrie
   const wait = Promise.withResolvers<PluginCatalog>()
   const calls: unknown[][] = []
   const model = new PluginSettings({
-    changes: () => stream, catalog: async () => catalog,
+    changes: () => stream, catalog: async () => catalog, inspect: async () => candidate,
     apply(...args) { calls.push(args); return wait.promise },
   })
   await model.refresh()
@@ -91,6 +94,78 @@ test('the event is forwarded synchronously once and a lost receipt is not retrie
   wait.reject(new BackendError('oa:error.unconfirmed'))
   assert.equal(await running, false)
   assert.match(model.error, /核对结果/)
+  assert.equal(calls.length, 1)
+  model.dispose()
+})
+
+test('uninstall names direct and indirect dependents once, excluding uninstalled candidates', () => {
+  const b = sample('user', 'oa:user.b', 'active')
+  const c = sample('user', 'oa:user.c', 'active')
+  const d = sample('user', 'oa:user.d', 'available')
+  b.manifest.requires = [broken.manifest.id]
+  c.manifest.requires = [b.manifest.id]
+  d.manifest.requires = [c.manifest.id]
+  assert.deepEqual(affectedPlugins({ ...catalog, plugins: [broken, c, b, d, chat] }, broken), [b.manifest.name, c.manifest.name])
+})
+
+const contents = JSON.stringify({
+  ...candidate.manifest, frontend: 'frontend.mjs', permissions: [points.newChat, 'oa:frontend.run'],
+})
+function file(name: string, part: BlobPart, root = 'sample') {
+  const result = new File([part], name)
+  Object.defineProperty(result, 'webkitRelativePath', { value: root + '/' + name })
+  return result
+}
+
+test('collect only declared root files, preserving exact UTF-8 contents without reading unrelated files', async () => {
+  const extra = file('backend.mjs', 'private')
+  extra.arrayBuffer = () => { throw new Error('must not be opened') }
+  const descriptor = file('manifest.json', contents)
+  const source = '\ufeffexport const activate = () => {}\r\n'
+  const module = file('frontend.mjs', source)
+  const bundle = { 'manifest.json': contents, 'frontend.mjs': source }
+  const folder = await collectFiles([descriptor, file('frontend.mjs', 'other', 'sample/nested'), extra, module], true)
+  assert.equal(Object.isFrozen(folder.bundle), true)
+  assert.deepEqual(folder.bundle, bundle)
+  assert.deepEqual((await collectFiles([descriptor, module, extra], false)).bundle, bundle)
+  assert.match(folder.source, /sample/)
+  assert.doesNotMatch(folder.source, /backend/)
+})
+
+test('reject missing, nested, repeated, invalid UTF-8 and oversized files before inspection', async () => {
+  const descriptor = file('manifest.json', contents)
+  const module = file('frontend.mjs', 'ok')
+  await assert.rejects(collectFiles([descriptor, file('frontend.mjs', 'code', 'nested')], true), /缺少 frontend/)
+  await assert.rejects(collectFiles([descriptor, module, module], false), /多个/)
+  await assert.rejects(collectFiles([descriptor, file('frontend.mjs', new Uint8Array([255]))], false), /UTF-8/)
+  await assert.rejects(collectFiles([descriptor, file('frontend.mjs', 'x'.repeat(262145))], false), /256 KiB/)
+  await assert.rejects(collectFiles([file('manifest.json', 'x'.repeat(32769))], false), /32 KiB/)
+  const illegal = contents.replace('frontend.mjs', '../private.mjs')
+  await assert.rejects(collectFiles([file('manifest.json', illegal), module], false), /清单|声明/)
+})
+
+test('local installation requires the reviewed snapshot, item and current catalogue revision', async () => {
+  const calls: unknown[][] = []
+  const stream = new PluginFeed<PluginCatalog>(() => {})
+  const bundle = Object.freeze({ 'manifest.json': JSON.stringify(candidate.manifest) })
+  const current = { ...catalog, plugins: [chat] }
+  const model = new PluginSettings({
+    changes: () => stream, catalog: async () => current,
+    async inspect(files) { assert.equal(files, bundle); return candidate },
+    async apply(...args) { calls.push(args); return current },
+  })
+  await model.refresh()
+  const event = new Event('click')
+  const selection = await model.inspect(bundle)
+  assert.equal(calls.length, 0)
+  assert.equal(await model.apply(event, { ...candidate }, { job: 'install', selection }), false)
+  assert.equal(calls.length, 0)
+  assert.equal(await model.apply(event, candidate, { job: 'install', selection }), true)
+  assert.deepEqual(calls, [[event, apiIds.install, { id: candidate.manifest.id, digest: candidate.digest,
+    grants: candidate.manifest.permissions, bundle }, current.revision]])
+  stream.push({ ...current, revision: current.revision + 1 })
+  await tick()
+  assert.equal(await model.apply(event, candidate, { job: 'install', selection }), false)
   assert.equal(calls.length, 1)
   model.dispose()
 })
