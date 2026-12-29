@@ -53,7 +53,8 @@ export function composer(draft: Draft, created: (agent: AgentSnapshotPayload, ac
         if (delivery !== attempt) return
         try {
           if (!session.agent) {
-            const request = { ...choices.draft, workspaceId: session.bootstrap!.workspace!.id,
+            const { id: workspaceId, cwd } = session.bootstrap!.workspace!
+            const request = { ...choices.draft, workspaceId, cwd,
               initialPrompt: text, clientMessageId: draftId + ':initial-message' }
             const agent = await client[methods.create]({ ...request, idempotencyKey: draftCreationKey(draftId, request) })
             if (delivery !== attempt) return

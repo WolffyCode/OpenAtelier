@@ -38,7 +38,12 @@ test('two cards create independent agents only on first submit and trim only the
   assert.equal(first.initialPrompt, body.trim())
   assert.equal(first.provider, 'claude')
   assert.equal(second.provider, 'codex')
-  assert.equal(first.workspaceId, target.workspaceId)
+  for (const request of [first, second]) {
+    assert.equal(request.workspaceId, target.workspaceId)
+    assert.equal(request.cwd, bootstrap.workspace!.cwd)
+    assert.equal(Object.hasOwn(request, 'model'), false)
+    assert.equal(Object.hasOwn(request, 'modeId'), false)
+  }
   assert.deepEqual(a.getSnapshot().session.target, { ...target, agentId: firstId })
   assert.equal(f.sends.length, 0)
   assert.equal(f.reads.length, 0)

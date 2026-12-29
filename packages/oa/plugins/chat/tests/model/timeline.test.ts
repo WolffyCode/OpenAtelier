@@ -3,7 +3,7 @@ import { rows, type FetchOptions } from './fixtures.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BackendError, methods } from '@openatelier/contracts-backend'
-import type { FetchAgentTimelinePayload as Page, ToolCallTimelineItem } from '@openatelier/contracts-backend'
+import type { AgentMessageReceipt, FetchAgentTimelinePayload as Page, ToolCallTimelineItem } from '@openatelier/contracts-backend'
 import { createChatModel } from '../../src/client/model/index.ts'
 import { agent, answer, entry, fixture, flush, id, opened, page, prompt, target } from './fixtures.ts'
 
@@ -466,7 +466,7 @@ test('five hundred reverse-ordered events before the first page arrive without a
 
 test('catch-up failure only retries history while a send and a plan are in flight', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  const receipt = Promise.withResolvers<import('@openatelier/contracts-backend').AgentMessageReceipt>()
+  const receipt = Promise.withResolvers<AgentMessageReceipt>()
   const failure = { name: 'HistoryError', message: '原始错误', code: 'BUSY', information: { transient: true } }
   let reads = 0
   const sent: string[] = []

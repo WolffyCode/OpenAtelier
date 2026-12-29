@@ -2,12 +2,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PluginConnection } from '@openatelier/frontend-plugin-kernel'
 import { chatKey, Sessions } from '../../src/client/plugin/sessions.ts'
-import { agent } from '../model/entries.ts'
+import { agent, fixture, flush, target } from '../model/fixtures.ts'
+import { methods } from '@openatelier/contracts-backend'
+import type { TabRecord } from '@openatelier/frontend-canvas'
 
-const target = { instanceId: 'local', workspaceId: 'work', agentId: 'original' }
-const a = { kind: 'oa:chat', id: 'one', target } as const
+const originalTarget = { instanceId: 'local', workspaceId: 'work', agentId: 'original' }
+const a = { kind: 'oa:chat', id: 'one', target: originalTarget } as const
 const b = { ...a, id: 'two' }
-const c = { ...b, id: 'three', target: { ...target, agentId: 'other' } }
+const c = { ...b, id: 'three', target: { ...originalTarget, agentId: 'other' } }
 
 test('two tabs share a native model, draft and lifetime while another agent is independent', () => {
   let count = 0
@@ -34,8 +36,8 @@ test('two tabs share a native model, draft and lifetime while another agent is i
 })
 
 test('native identities survive workspace moves but never alias drafts or other instances', () => {
-  assert.notEqual(chatKey(a), chatKey({ ...a, target: { ...target, instanceId: 'other' } }))
-  assert.equal(chatKey(a), chatKey({ ...a, target: { ...target, workspaceId: 'other' } }))
+  assert.notEqual(chatKey(a), chatKey({ ...a, target: { ...originalTarget, instanceId: 'other' } }))
+  assert.equal(chatKey(a), chatKey({ ...a, target: { ...originalTarget, workspaceId: 'other' } }))
   assert.notEqual(chatKey(a), chatKey({ id: chatKey(a) }))
   assert.notEqual(chatKey({ id: 'one' }), chatKey({ id: 'two' }))
 })
@@ -94,7 +96,6 @@ test('a remote edit replaces a changed draft only, without echoing the state or 
 })
 
 test('a remote first send attaches the same draft model without sending, remounting or echoing', async (t) => {
-  const { fixture, target, flush } = await import('../model/fixtures.ts')
   const f = fixture()
   let attached = 0
   let patches = 0
@@ -140,9 +141,8 @@ test('a native child opens with its own workspace and matching parent address on
 })
 
 test('a local first send echoed through the layout never replaces its own agent or opens a second stream', async (t) => {
-  const { fixture, flush } = await import('../model/fixtures.ts')
   const f = fixture()
-  let tab: import('@openatelier/frontend-canvas').TabRecord = { id: 'draft', kind: 'oa:chat' }
+  let tab: TabRecord = { id: 'draft', kind: 'oa:chat' }
   const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
     close() {}, patch(_, patch) { tab = { ...tab, ...patch }; pool.reconcile([tab]) }, status() {},
   })
@@ -162,11 +162,9 @@ test('a local first send echoed through the layout never replaces its own agent 
 })
 
 test('an unsent message restores its text and error identity without persisting remote diagnostics or replaying', async (t) => {
-  const { fixture, target } = await import('../model/fixtures.ts')
-  const { methods } = await import('@openatelier/contracts-backend')
   const failure = { name: 'TestFailure', code: 'notSent', message: 'private diagnostic', extra: 'sensitive' }
   const f = fixture({ [methods.send]: async () => { throw failure } })
-  let saved: import('@openatelier/frontend-canvas').TabRecord = { id: 'sample', kind: 'oa:chat', target }
+  let saved: TabRecord = { id: 'sample', kind: 'oa:chat', target }
   function open() {
     const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
       close() {}, patch(_, patch) { saved = { ...saved, ...patch } }, status() {},
@@ -193,7 +191,6 @@ test('an unsent message restores its text and error identity without persisting 
 })
 
 test('the native workspace replaces missing or stale tab metadata on every shared tab without reattaching', async (t) => {
-  const { fixture, flush, target } = await import('../model/fixtures.ts')
   const f = fixture()
   const updates: unknown[] = []
   const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
@@ -223,8 +220,6 @@ test('the native workspace replaces missing or stale tab metadata on every share
 })
 
 test('a failed stop is shown locally and never persisted as a failed send', async (t) => {
-  const { fixture, target, flush } = await import('../model/fixtures.ts')
-  const { methods } = await import('@openatelier/contracts-backend')
   const failure = { name: 'CancelError', message: 'stop refused', code: 'NOT_STOPPED' }
   const f = fixture({ [methods.cancel]: async () => { throw failure } })
   const saved: unknown[] = []
@@ -250,7 +245,7 @@ for (const before of [true, false]) {
     test(`opening a second view keeps the shared draft across reload, typed first ${before}, keep ${kept.id}`, () => {
       const first = { ...a, scroll: 201 }
       const second = { ...b, scroll: 17 }
-      let records: import('@openatelier/frontend-canvas').TabRecord[] = [first]
+      let records: TabRecord[] = [first]
       function windowPool() {
         const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
           close() {}, patch(ids, patch) {
@@ -285,8 +280,6 @@ for (const before of [true, false]) {
 for (const timing of ['before', 'after'] as const) {
   for (const outcome of ['success', 'failure', 'disconnect'] as const) {
     test(`undo last tab: first delivery ${outcome} ${timing} undo preserves the next draft`, async (t) => {
-      const { fixture, flush, target } = await import('../model/fixtures.ts')
-      const { methods } = await import('@openatelier/contracts-backend')
       const pending = Promise.withResolvers<typeof agent>()
       const life = new AbortController()
       const attempts: unknown[] = []
@@ -305,7 +298,7 @@ for (const timing of ['before', 'after'] as const) {
         }, status() {},
       })
       t.after(() => pool.dispose())
-      let saved: import('@openatelier/frontend-canvas').TabRecord = { kind: 'oa:chat', id: 'first-tab' }
+      let saved: TabRecord = { kind: 'oa:chat', id: 'first-tab' }
       pool.reconcile([saved])
       await flush()
       const original = pool.model(saved)!
@@ -344,7 +337,6 @@ for (const timing of ['before', 'after'] as const) {
 }
 
 test('a reopened first delivery with no local receiver retries only on request using the original intent', async (t) => {
-  const { fixture } = await import('../model/fixtures.ts')
   const f = fixture()
   const pool = new Sessions({ add: () => () => {}, reconnect() {} }, { close() {}, patch() {}, status() {} })
   t.after(() => pool.dispose())
@@ -364,13 +356,11 @@ test('a reopened first delivery with no local receiver retries only on request u
 
 for (const winner of [0, 1]) {
   test(`two windows creating the same agent keep one subscription each when window ${winner} receives the reply first`, async (t) => {
-    const { fixture, flush, target } = await import('../model/fixtures.ts')
-    const { methods } = await import('@openatelier/contracts-backend')
     const attempts: unknown[] = []
     function open() {
       const reply = Promise.withResolvers<typeof agent>()
       const f = fixture({ [methods.create]: async (input) => { attempts.push(input); return reply.promise } })
-      const tab: import('@openatelier/frontend-canvas').TabRecord = { kind: 'oa:chat', id: 'draft', state: { text: '同一句', provider: 'codex' } }
+      const tab: TabRecord = { kind: 'oa:chat', id: 'draft', state: { text: '同一句', provider: 'codex' } }
       let current = tab
       const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
         close() {}, patch(_, patch) { current = { ...current, ...patch }; pool.reconcile([current]) }, status() {},
@@ -413,10 +403,9 @@ for (const winner of [0, 1]) {
 }
 
 test('undoing a second view after sending clears its stale draft even when only that view is reloaded', async (t) => {
-  const { fixture, target } = await import('../model/fixtures.ts')
   const first = { ...a, target, scroll: 20 }
   const second = { ...b, target, scroll: 71 }
-  let records: import('@openatelier/frontend-canvas').TabRecord[] = [first, second]
+  let records: TabRecord[] = [first, second]
   function open() {
     const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
       close() {}, patch(ids, patch) {
