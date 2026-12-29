@@ -9,7 +9,7 @@ test('the shipped plugin path opens a grid, registers a shortcut and owns warnin
   const host = createPluginHost({ add() { throw new Error() }, reconnect() {} }, [sample])
   const opened: string[] = []
   host.attach({
-    current: () => undefined, notify: assert.fail, dialog: assert.fail, patch() {}, status() {},
+    current: () => undefined, notify: assert.fail, dialog: assert.fail, close() {}, patch() {}, status() {},
     open(request, destination) {
       assert.equal(request.kind, manifest.id)
       const id = destination ?? 'shortcut'

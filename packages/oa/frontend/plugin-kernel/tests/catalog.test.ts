@@ -4,6 +4,7 @@ import { PluginFeed, type PluginClient } from '@openatelier/contracts-backend'
 import { points, type Contribution, type PluginCatalog, type PluginRecord } from '@openatelier/contracts-plugin'
 import type { ComponentView } from '@openatelier/frontend-canvas'
 import { createPluginHost, type Builtin } from '../src/index.ts'
+import { RegistrationScope } from '../src/registration.ts'
 import { modelForView } from '../src/view.ts'
 
 function record(name: string, contributions: Contribution[], permissions: string[], priority = 0): PluginRecord {
@@ -18,7 +19,7 @@ function harness(builtins: Builtin[] = []) {
   const host = createPluginHost({ add() { throw new Error('Unexpected model') }, reconnect() {} }, builtins, m => messages.push(m))
   host.attach({
     current: () => undefined, notify: text => messages.push(text),
-    open(tab) { messages.push(tab.kind); return tab.id ?? crypto.randomUUID() }, dialog() {}, status() {}, patch() {},
+    open(tab) { messages.push(tab.kind); return tab.id ?? crypto.randomUUID() }, dialog() {}, status() {}, patch() {}, close() {},
   }, () => {})
   const feed = new PluginFeed<PluginCatalog>(() => {})
   const client: PluginClient = {
@@ -326,3 +327,32 @@ test('a running view-only plugin needs no model to close, but disabling it prote
   assert.deepEqual(tab.state, { saved: true })
   await trial.dispose()
 })
+
+for (const kind of ['official', 'user'] as const) {
+  test(`only live official models can close tabs without a view: ${kind}`, () => {
+    const id = 'oa:user.sample.model'
+    const owner = record('sample', [{ id, point: id, kind: 'model' }], [])
+    const closed: string[] = []
+    const unexpected = () => assert.fail()
+    const scope = new RegistrationScope({ ...owner, kind }, {
+      client: unexpected, apis: unexpected, report: unexpected,
+      connection: { add: unexpected, reconnect: unexpected },
+      window: () => ({
+        open: unexpected, dialog: unexpected, notify: unexpected, current: unexpected,
+        patch: unexpected, status: unexpected, close: ids => closed.push(...ids),
+      }),
+    })
+    let close!: () => void
+    scope.activate(context => context.model(id, (_, events) => {
+      close = () => events.close(new Set(['first', 'second']))
+      return { exposed: [], reconcile() {}, model: () => undefined, dispose() {} }
+    }))
+    if (kind === 'user') assert.throws(close, { code: 'oa:error.forbidden' })
+    else {
+      close()
+      scope.dispose()
+      assert.throws(close, { code: 'oa:error.cancelled' })
+    }
+    assert.deepEqual(closed, kind === 'user' ? [] : ['first', 'second'])
+  })
+}
