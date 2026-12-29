@@ -5,6 +5,7 @@ export {
   openTabs, validLayoutTabs, validCanvasTabs, validTab, tabKind, layoutId, type OpenTabs, type TabRecord, type LinkRule,
 } from './layout.ts'
 export * from './capabilities/index.ts'
+export { fitsLayout } from './document.ts'
 export { methods, protocol } from './methods.ts'
 export { isWrite, parseAgentHistory, parseLayoutSnapshot, parseBootstrap, parseClientFrame, targetAgent } from './validation.ts'
 export { matchesProvider, supportsPermission, parseProviderSelections } from './providers.ts'
