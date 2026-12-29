@@ -106,6 +106,32 @@ test('typing or composing in another field is never interrupted', async (t) => {
   assert.equal(await canvas.page.locator('#other').inputValue(), '写拼')
 })
 
+for (const way of ['a click', 'a key'] as const) {
+  for (const input of ['typing', 'composing'] as const) {
+    test(`a tab opening by itself right after ${way} into a field does not interrupt ${input}`, async (t) => {
+      const canvas = await open(t)
+      const { page } = canvas
+      await page.evaluate(() => {
+        const field = document.createElement('input')
+        field.id = 'other'
+        field.style.cssText = 'position:fixed;top:0;left:0;z-index:9'
+        document.body.append(field)
+        // As the shell opens its search.
+        window.addEventListener('keydown', (event) => { if (event.metaKey && event.code === 'KeyF') field.focus() })
+      })
+      if (way === 'a click') await page.locator('#other').click()
+      else await page.keyboard.press('Meta+Shift+KeyF')
+      const session = await page.context().newCDPSession(page)
+      if (input === 'typing') await page.keyboard.press('x')
+      else await session.send('Input.imeSetComposition', { text: 'pin', selectionStart: 3, selectionEnd: 3 })
+      await canvas.reveal('A', 'a2')
+      assert.equal(await canvas.caret(), 'other')
+      await session.send('Input.insertText', { text: '拼' })
+      assert.equal(await page.locator('#other').inputValue(), input === 'typing' ? 'x拼' : '拼')
+    })
+  }
+}
+
 test('the arrow keys on the titles keep the focus there', async (t) => {
   const canvas = await open(t)
   await canvas.page.locator('[data-tab="a1"]').focus()

@@ -25,10 +25,20 @@ export function caret(signal: AbortSignal) {
   const forget = () => { wanted = undefined }
   const listen = <K extends keyof WindowEventMap>(type: K, run: (event: WindowEventMap[K]) => void) =>
     window.addEventListener(type, run, { capture: true, signal })
-  for (const type of ['pointerdown', 'beforeinput', 'compositionstart'] as const) listen(type, forget)
-  listen('pointerdown', () => { actedAt = performance.now() })
-  listen('click', () => { actedAt = performance.now() })
-  listen('keydown', (event) => { if (event.metaKey || event.ctrlKey) actedAt = performance.now() })
+  const act = () => { actedAt = performance.now() }
+  /** Whoever types stays where they are, however recent the click into the field or the key that opened it. */
+  const type = () => {
+    forget()
+    actedAt = Number.NEGATIVE_INFINITY
+  }
+  listen('pointerdown', () => { forget(); act() })
+  listen('click', act)
+  listen('keydown', (event) => {
+    if (event.metaKey || event.ctrlKey) act()
+    else type()
+  })
+  listen('beforeinput', type)
+  listen('compositionstart', type)
   return {
     /** The user went to this tab. A plugin may also open one by itself, which must not interrupt typing. */
     ask(tab: string | undefined) {
