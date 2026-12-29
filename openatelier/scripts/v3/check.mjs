@@ -95,6 +95,7 @@ const packages = {
       'src/codex.ts': ['node:child_process'], 'src/root.ts': ['node:os'],
       'src/environment.ts': ['node:child_process', 'node:os'], 'src/session.ts': ['node:child_process'],
       'tests/login-output.test.ts': ['node:child_process'],
+      'tests/root.test.ts': ['node:child_process', 'node:module'],
     },
     name: configuration,
     exports: { ...entry, './root': { types: './lib/root.d.ts', default: './lib/root.js' } },
