@@ -70,6 +70,30 @@ test('an edge without buttons names itself, and lights up under the pointer', as
   assert.deepEqual(await drawn('left'), [BELL])
 })
 
+test('the dashed frame encloses the entire slot at both ends of every empty bar', async (t) => {
+  const { page, carry, lift, box } = await open(t)
+  async function check(edge: BarEdge, end: [number, number]) {
+    const frame = `.oa-bar-dropFrame[data-oa-drop-frame="${edge}"][data-on]`
+    for (const point of [OVER[edge], end]) {
+      await page.mouse.move(...point)
+      const outer = await box(frame + ' > span')
+      const slot = await box(frame + ' .oa-bar-slot')
+      assert.ok(outer.x < slot.x && outer.y < slot.y &&
+        outer.x + outer.width > slot.x + slot.width && outer.y + outer.height > slot.y + slot.height,
+      `${edge} at ${point}: ${JSON.stringify({ outer, slot })}`)
+    }
+  }
+  await lift(CANVAS, OVER.left)
+  await check('left', [20, 700])
+  await page.mouse.up()
+  for (const id of [SETTINGS, BELL, ZOOM]) await carry(id, OVER.left)
+  await lift(CANVAS, OVER.right)
+  await check('right', [1262, 700])
+  await check('top', [1000, 20])
+  await check('bottom', [1000, 782])
+  await page.mouse.up()
+})
+
 test('letting go away from the bars, and Escape, leave everything where it was', async (t) => {
   const { page, carry, lift, drawn, slots } = await open(t)
   await carry(BELL, [600, 400])
@@ -352,6 +376,8 @@ for (const folded of [true, false]) {
       await carry(ZOOM, OVER.right)
     }
     await page.setViewportSize({ width: 1280, height: 176 })
+    // Resize rebuilds the bars before the next paint. Measure the new button, not the outgoing one.
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())))
     await lift(folded ? SETTINGS : ZOOM, OVER.right)
     const slot = await box('.oa-bar-slot')
     await page.mouse.up()

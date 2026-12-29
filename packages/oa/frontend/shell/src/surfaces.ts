@@ -57,7 +57,8 @@ html[data-fullscreen] .oa-bar-topRow { left: var(--bar-end); }
   width: calc(2 * var(--oa-bar-column));
   flex-direction: column;
   align-items: center;
-  padding-bottom: max(0px, var(--oa-bar-gap) - var(--oa-bar-bottom));
+  --bar-bottom-padding: max(0px, var(--oa-bar-gap) - var(--oa-bar-bottom));
+  padding-bottom: var(--bar-bottom-padding);
 }
 .oa-bar-left,
 .oa-bar-right {
@@ -186,10 +187,10 @@ html[data-fullscreen] .oa-bar-topRow { left: var(--bar-end); }
 }
 .oa-bar-slot > * { opacity: 0.75; }
 .oa-bar-slot:has(.oa-cv-name) { padding: 0 8px; }
-/* A frame labels a real bar; the slot uses the very same segments as the placed button. */
+/* Extend the frame 2px beyond both ends of the button track, not into the slots. */
 .oa-bar-dropFrame > span {
   position: absolute;
-  inset: 4px;
+  inset: 4px -2px;
   display: grid;
   place-items: center;
   box-sizing: border-box;
@@ -200,8 +201,10 @@ html[data-fullscreen] .oa-bar-topRow { left: var(--bar-end); }
   font-size: calc(11.5px + var(--oa-shell-font-delta));
   white-space: nowrap;
 }
-.oa-bar-dropFrame:is(.oa-bar-left, .oa-bar-right) > span { writing-mode: vertical-rl; }
-.oa-bar-dropFrame.oa-bar-topRow > span { left: 0; }
+.oa-bar-dropFrame:is(.oa-bar-left, .oa-bar-right) > span {
+  inset: -2px 2px calc(var(--bar-bottom-padding) - 2px);
+  writing-mode: vertical-rl;
+}
 .oa-bar-dropFrame[data-on] > span {
   border-color: var(--oa-tone-primary);
   background: color-mix(in srgb, var(--oa-tone-primary) 10%, transparent);
