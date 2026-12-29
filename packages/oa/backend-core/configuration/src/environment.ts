@@ -69,10 +69,13 @@ async function login(shell: string, env: Environment): Promise<Record<string, st
   const output = Promise.withResolvers<string>()
   const collect = capture(marker)
   child.stdout.setEncoding('utf8')
-  child.stdout.on('data', (chunk: string) => {
+  function read(chunk: string) {
     const data = collect(chunk)
-    if (data) output.resolve(data)
-  })
+    if (!data) return
+    child.stdout.off('data', read)
+    output.resolve(data)
+  }
+  child.stdout.on('data', read)
   child.stdout.once('error', output.reject)
   child.stdout.once('end', () => output.reject(new Error('Missing login environment')))
   const exited = new Promise<number | null>((resolve) => {
@@ -87,8 +90,13 @@ async function login(shell: string, env: Environment): Promise<Record<string, st
   try {
     // A successful login may leave an agent holding stdout open. Wait for the marker and exit, not EOF.
     const [data] = await Promise.race([Promise.all([output.promise, successful]), timeout.promise])
-    return JSON.parse(data)
+    const profile = JSON.parse(data)
+    // A background writer must neither get SIGPIPE nor keep the application alive.
+    child.stdout.resume()
+    process.unref(child.stdout)
+    return profile
   } catch (error) {
+    child.stdout.destroy()
     if (child.pid) {
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
       await exited
@@ -97,7 +105,6 @@ async function login(shell: string, env: Environment): Promise<Record<string, st
     throw error
   } finally {
     clearTimeout(timer)
-    child.stdout.destroy()
   }
 }
 
