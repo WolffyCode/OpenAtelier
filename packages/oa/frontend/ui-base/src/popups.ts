@@ -23,16 +23,26 @@ export function nextIndex(available: boolean[], previous: number, direction: 1 |
   return -1
 }
 
+/** Fit a choice menu on one side of its trigger without covering it. */
+export function menuPlacement(anchor: Pick<DOMRect, 'top' | 'bottom'>, height: number, viewport: number) {
+  const gap = 4
+  const margin = 8
+  const below = viewport - anchor.bottom - gap - margin
+  const above = anchor.top - gap - margin
+  const up = height > below && above > below
+  const maxHeight = Math.max(0, up ? above : below)
+  return { y: up ? anchor.top - gap - Math.min(height, maxHeight) : anchor.bottom + gap, maxHeight }
+}
+
 /** A single popup tree owns dismissal, nested selection and keyboard focus. */
-export function menu(options: {
-  x: number
-  y: number
+export function menu(options: ({ x: number; y: number } | { trigger: HTMLElement }) & {
   items: (MenuItem | null)[]
   minWidth?: number
   header?: HTMLElement
   onClose?(): void
 }) {
-  const prior = document.activeElement
+  const trigger = 'trigger' in options ? options.trigger : undefined
+  const prior = trigger ?? document.activeElement
   const lifetime = new AbortController()
   const { signal } = lifetime
   document.dispatchEvent(new Event('oa:menu.dismiss'))
@@ -54,6 +64,7 @@ export function menu(options: {
     box.setAttribute('role', 'menu')
     box.dataset.oaModal = ''
     box.tabIndex = -1
+    if (!depth && trigger) box.classList.add('oa-choice-menu')
     if (!depth && options.minWidth) box.style.setProperty('--oa-menu-width', options.minWidth + 'px')
     if (!depth && options.header) box.append(options.header)
     stack.push(box)
@@ -82,7 +93,7 @@ export function menu(options: {
         row.append(icon('general/chevronRight'))
       }
       if (item.checked !== undefined) row.setAttribute('aria-checked', String(item.checked))
-      row.setAttribute('role', item.checked === undefined ? 'menuitem' : 'menuitemcheckbox')
+      row.setAttribute('role', item.checked === undefined ? 'menuitem' : trigger ? 'menuitemradio' : 'menuitemcheckbox')
       row.disabled = !!item.disabled
       row.tabIndex = -1
       const branch = () => {
@@ -92,7 +103,9 @@ export function menu(options: {
         const rect = row.getBoundingClientRect()
         draw(item.children, rect.right, rect.top - 4, row)
       }
-      row.onpointerenter = () => {
+      // Scrolling a choice list under a still pointer must not move keyboard focus.
+      if (trigger) row.onpointermove = () => row.focus({ preventScroll: true })
+      else row.onpointerenter = () => {
         row.focus({ preventScroll: true })
         branch()
       }
@@ -127,16 +140,34 @@ export function menu(options: {
     }
     document.body.append(box)
     if (anchor && x + box.offsetWidth > window.innerWidth - 8) x = anchor.getBoundingClientRect().left - box.offsetWidth
+    if (trigger && !depth) {
+      const rect = trigger.getBoundingClientRect()
+      box.style.width = rect.width + 'px'
+      box.style.minWidth = '0'
+      const place = menuPlacement(rect, box.scrollHeight, window.innerHeight)
+      box.style.maxHeight = place.maxHeight + 'px'
+      y = place.y
+    }
     position(box, x, y)
-    ;(rows[nextIndex(available, -1, 1)] ?? box).focus({ preventScroll: true })
+    const checked = trigger && rows.find(row => !row.disabled && row.getAttribute('aria-checked') === 'true')
+    const initial = checked ?? rows[nextIndex(available, -1, 1)] ?? box
+    initial.focus({ preventScroll: true })
+    if (checked) checked.scrollIntoView({ block: 'nearest' })
   }
   document.addEventListener('oa:menu.dismiss', close, { signal })
   document.addEventListener('pointerdown', (event) => {
+    if (trigger && event.composedPath().includes(trigger)) return
     if (!stack.some(node => event.composedPath().includes(node))) close()
   }, { signal, capture: true })
   window.addEventListener('resize', close, { signal })
   window.addEventListener('blur', close, { signal })
-  draw(options.items, options.x, options.y)
+  if ('trigger' in options) {
+    const anchor = options.trigger
+    window.addEventListener('scroll', (event) => {
+      if (!stack.some(node => event.composedPath().includes(node))) close()
+    }, { capture: true, signal })
+    draw(options.items, anchor.getBoundingClientRect().left, 0)
+  } else draw(options.items, options.x, options.y)
   return close
 }
 
