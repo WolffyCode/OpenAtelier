@@ -53,7 +53,7 @@ test('a rejected layout write never hides the live draft from a close check', ()
     model.commands.composer.setText(text)
     assert.deepEqual(pool.unfinished(blank), ['新对话 · 没保存'])
     assert.equal(model.getSnapshot().composer.text, text)
-    assert.deepEqual(rejected.at(-1), { draftId: blank.id, text })
+    assert.deepEqual(rejected.at(-1), { text })
   }
   model.commands.composer.setText('')
   assert.deepEqual(pool.unfinished({ ...blank, state: { text: 'old' } }), [])
@@ -62,7 +62,7 @@ test('a rejected layout write never hides the live draft from a close check', ()
 
 test('a copied unsent tab retains the selection and text, not the creation identity', () => {
   const pool = new Sessions({ add: () => () => {}, reconnect() {} }, { patch() {}, status() {} })
-  const first = { kind: 'oa:chat' as const, id: 'first', state: { draftId: 'first', provider: 'demo', text: 'first draft' } }
+  const first = { kind: 'oa:chat' as const, id: 'first', state: { provider: 'demo', text: 'first draft' } }
   const copy = { ...first, id: 'copy' }
   pool.reconcile([first, copy])
   for (const tab of [first, copy]) {
@@ -77,7 +77,7 @@ test('a copied unsent tab retains the selection and text, not the creation ident
 test('a remote edit replaces a changed draft only, without echoing the state or overwriting a rejected local edit', () => {
   const patches: unknown[] = []
   const pool = new Sessions({ add: () => () => {}, reconnect() {} }, { patch(_, patch) { patches.push(patch.state) }, status() {} })
-  const tab = { id: 'draft', kind: 'oa:chat' as const, state: { draftId: 'draft', text: 'first', provider: 'example' } }
+  const tab = { id: 'draft', kind: 'oa:chat' as const, state: { text: 'first', provider: 'example' } }
   pool.reconcile([tab])
   const model = pool.model(tab)!
   model.commands.composer.setText('local')
@@ -99,7 +99,7 @@ test('a remote first send attaches the same draft model without sending, remount
   let patches = 0
   const pool = new Sessions({ add() { attached++; return () => {} }, reconnect() {} }, { patch() { patches++ }, status() {} })
   t.after(() => pool.dispose())
-  const tab = { id: 'draft', kind: 'oa:chat' as const, state: { draftId: 'draft', text: 'first', provider: 'codex' } }
+  const tab = { id: 'draft', kind: 'oa:chat' as const, state: { text: 'first', provider: 'codex' } }
   pool.reconcile([tab])
   const model = pool.model(tab)!
   await model.connect(f.backend)

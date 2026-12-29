@@ -32,11 +32,11 @@ function draft(tab: TabRecord) {
 }
 
 function savedDraft({ session, composer, choices }: ChatState) {
-  const { text, draftId, pending, unsent, error } = composer
+  const { text, pending, unsent, error } = composer
   if (session.target && !text && !pending && !unsent && !error) return undefined
   const provider = choices.draft.provider
   return {
-    ...(!session.target && { draftId, ...(provider && { provider }) }), text,
+    ...(!session.target && provider && { provider }), text,
     ...(pending && { pending }), ...(unsent && { unsent }),
     ...(error && { failure: { name: error.name, ...(error.code && { code: error.code }) } }),
   }
