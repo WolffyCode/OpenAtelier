@@ -41,6 +41,12 @@ async function open(t: TestContext, focus = '') {
   }
 }
 
+/** The middle of card B's right edge. */
+async function edgeOf(canvas: Awaited<ReturnType<typeof open>>) {
+  const { x, y, width, height } = await canvas.box('[data-oa-card="B"]')
+  return { x: x + width - 1, y: y + height / 2 }
+}
+
 test('a component chosen in an empty tab gets the caret', async (t) => {
   const canvas = await open(t)
   await canvas.page.locator('[data-oa-card="B"] [data-oa-add-tab]').click()
@@ -154,10 +160,6 @@ test('content that shows because of a drag, a zoom, a pan or another canvas does
   await canvas.drag(from, { x: from.x - 40, y: from.y + 60 })
   await page.mouse.up()
   assert.equal(await canvas.caret(), '')
-  const tab = await canvas.tabAt('a1')
-  await canvas.drag(tab, { x: tab.x + 40, y: tab.y + 330 })
-  await page.mouse.up()
-  assert.equal(await canvas.caret(), '')
   await page.evaluate(() => { window.scene.controller.zoomTo(0.2) })
   await page.waitForTimeout(500)
   await page.evaluate(() => { window.scene.controller.zoomTo(1) })
@@ -171,6 +173,62 @@ test('content that shows because of a drag, a zoom, a pan or another canvas does
     window.scene.sync({ id: 'other-canvas', focus: 'A', cards })
   })
   assert.equal(await canvas.caret(), '')
+})
+
+for (const way of ['its header', 'its edge', 'its header, then Escape'] as const) {
+  test(`a card dragged by ${way} gives the caret back to where it was`, async (t) => {
+    const canvas = await open(t)
+    const { page } = canvas
+    await page.locator('[data-sample="b1"] textarea').click()
+    await page.keyboard.type('写')
+    // A component may keep its field in a root of its own, and have several.
+    await page.evaluate(() => {
+      const host = document.createElement('div')
+      document.querySelector('[data-sample="b1"]')!.append(host)
+      const field = document.createElement('input')
+      host.attachShadow({ mode: 'open' }).append(field)
+      field.focus()
+    })
+    const from = way === 'its edge' ? await edgeOf(canvas) : await canvas.headAt('B')
+    await canvas.drag(from, { x: from.x + 40, y: from.y + 60 })
+    if (way === 'its header, then Escape') await page.keyboard.press('Escape')
+    await page.mouse.up()
+    const [before, after] = [{ x: 640, w: 420 }, (await canvas.saved()).cards.find(card => card.id === 'B')!]
+    assert.equal(after.x !== before.x || after.w !== before.w, way !== 'its header, then Escape')
+    await page.keyboard.type('on')
+    assert.equal(await page.evaluate(() => {
+      const host = document.querySelector('[data-sample="b1"]')!.lastElementChild!
+      return host.shadowRoot!.querySelector('input')!.value
+    }), 'on')
+  })
+}
+
+test('a card dragged while the user is in another gets no caret', async (t) => {
+  const canvas = await open(t)
+  await canvas.page.locator('[data-sample="a1"] textarea').click()
+  const from = await canvas.headAt('B')
+  await canvas.drag(from, { x: from.x + 40, y: from.y + 60 })
+  await canvas.page.mouse.up()
+  assert.equal(await canvas.caret(), '')
+})
+
+test('a tab dragged into another card, or out into its own, gets the caret', async (t) => {
+  const canvas = await open(t)
+  const { page } = canvas
+  const from = await canvas.tabAt('a2')
+  await canvas.drag(from, await canvas.headAt('B'))
+  // Longer than a card has to stay over a header to merge.
+  await page.waitForTimeout(260)
+  await page.mouse.up()
+  assert.equal((await canvas.saved()).cards.find(card => card.id === 'B')!.tabs.length, 2)
+  assert.equal(await canvas.caret(), 'a2')
+  await page.mouse.click(1200, 60)
+  assert.equal(await canvas.caret(), '')
+  const tab = await canvas.tabAt('a2')
+  await canvas.drag(tab, { x: tab.x + 40, y: tab.y + 330 })
+  await page.mouse.up()
+  assert.equal((await canvas.saved()).cards.length, 3)
+  assert.equal(await canvas.caret(), 'a2')
 })
 
 for (const elsewhere of ['nowhere', 'a click', 'typing'] as const) {
