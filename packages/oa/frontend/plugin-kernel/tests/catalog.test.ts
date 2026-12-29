@@ -356,3 +356,22 @@ for (const kind of ['official', 'user'] as const) {
     assert.deepEqual(closed, kind === 'user' ? [] : ['first', 'second'])
   })
 }
+
+test('clicking a declared button with no payload sends an empty object', async (t) => {
+  const button = { append() {}, onclick: () => assert.fail('missing click handler') }
+  const document = { createElement: (tag: string) => tag === 'button' ? button : { dataset: {}, style: {}, append() {}, remove() {} } }
+  Object.defineProperty(globalThis, 'document', { value: document, configurable: true })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'document') })
+  const trial = harness()
+  t.after(() => trial.dispose())
+  const api = 'oa:agents.history'
+  const plugin = record('notes', [{ kind: 'tab', id: 'oa:user.notes.page', point: points.tiles, api }], [points.tiles, 'oa:agents.read'])
+  await trial.send([plugin])
+  const item = trial.host.at(points.tiles)[0]!
+  const calls: unknown[][] = []
+  t.mock.method(item.plugin, 'api', () => ({ async invoke(...args: unknown[]) { calls.push(args) } }))
+  const mounted = trial.host.renderExtension(document.createElement('div') as HTMLElement, item)
+  button.onclick()
+  assert.deepEqual(calls, [[api, {}]])
+  mounted.dispose()
+})

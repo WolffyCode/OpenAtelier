@@ -104,8 +104,8 @@ function declared(item: Entry): Mount {
       invoke.onclick = () => {
         if (signal.aborted || invoke.disabled) return
         invoke.disabled = true
-        void api.invoke(id, c.payload).then((value) => {
-          if (!signal.aborted) result.textContent = typeof value === 'string' ? value : JSON.stringify(value) ?? ''
+        void api.invoke(id, c.payload ?? {}).then((value) => {
+          if (!signal.aborted) result.textContent = typeof value === 'string' ? value : JSON.stringify(value)
         }, () => {
           if (!signal.aborted) result.textContent = '调用未完成'
         }).finally(() => { invoke.disabled = false })
