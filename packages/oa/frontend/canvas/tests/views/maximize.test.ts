@@ -84,3 +84,21 @@ test('a card turned round half way goes on from where it is and leaves nothing b
   assert.deepEqual(await canvas.box(A), other)
   assert.equal(await canvas.count(leftovers), 0)
 })
+
+test('with a tab title focused, the window\'s keys reach the window and plain keys move between the tabs', async (t) => {
+  const { page, saved } = await open(t)
+  const card = async () => (await saved()).cards.find(item => item.id === 'A')!
+  await page.locator('[data-tab="a1"]').focus()
+  await page.keyboard.press('ArrowRight')
+  assert.equal((await card()).selected, 'a2')
+  await page.keyboard.press('ArrowLeft')
+  assert.equal((await card()).selected, 'a1')
+  for (const isMaximized of [true, false]) {
+    await page.locator('[data-tab="a1"]').focus()
+    await page.keyboard.press('Shift+Meta+Enter')
+    assert.equal((await card()).maximized, isMaximized)
+  }
+  await page.locator('[data-tab="a1"]').focus()
+  for (const modifier of ['Meta', 'Shift', 'Control', 'Alt']) await page.keyboard.press(modifier + '+ArrowRight')
+  assert.equal((await card()).selected, 'a1')
+})

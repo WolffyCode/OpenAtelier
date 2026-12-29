@@ -213,3 +213,36 @@ for (const mode of ['disable', 'uninstall', 'dependency']) {
     assert.equal(closed, 1)
   })
 }
+
+test('only the page can manage the application, even when a plugin was granted that permission', async (t) => {
+  const { root, stage, install, invoke } = fixture(t)
+  const permission = 'oa:app.manage'
+  const quit = 'oa:app.quit'
+  const update = 'oa:app.update'
+  const probe = 'oa:user.reader.probe'
+  const api = { ...action(quit), type: 'call', permission } as const
+  const reader = stage('reader', {
+    permissions: ['oa:backend.run', permission, probe], apis: [action(probe)],
+  }, `export default { '${probe}': async (_,ctx) => {
+    try { return await ctx.invoke('${quit}', {}) }
+    catch (error) { if (error.message === 'oa:error.forbidden') return 0; throw error }
+  } }`)
+  let calls = 0
+  const f = await setup(t, root, [
+    { api, kind: 'own', handle: () => ++calls },
+    { api: { ...action(update), type: 'subscribe', permission }, kind: 'feed',
+      handle: () => ({ getSnapshot: () => 42, subscribe: () => () => {} }) },
+  ])
+  await install(reader)
+  const { plugins } = await f.connect()
+  const denied = { code: 'oa:error.forbidden' }
+  await assert.rejects(plugins.invoke(quit, {}, reader), denied)
+  const blocked = plugins.subscribe(update, {}, reader)
+  await assert.rejects(blocked[Symbol.asyncIterator]().next(), denied)
+  assert.equal(await invoke(probe, {}), 0)
+  await assert.rejects(invoke(quit, {}), denied)
+  assert.equal(await plugins.invoke(quit, {}), 1)
+  const stream = plugins.subscribe(update, {})
+  assert.equal((await stream[Symbol.asyncIterator]().next()).value, 42)
+  await stream.release()
+})

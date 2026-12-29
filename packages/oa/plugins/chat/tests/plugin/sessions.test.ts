@@ -13,7 +13,7 @@ test('two tabs share a native model, draft and lifetime while another agent is i
   let count = 0
   const connection: PluginConnection = { add() { count++; return () => { count-- } }, reconnect() {} }
   const patches: string[][] = []
-  const pool = new Sessions(connection, { patch(ids) { patches.push([...ids]) }, status() {} })
+  const pool = new Sessions(connection, { close() {}, patch(ids) { patches.push([...ids]) }, status() {} })
   pool.reconcile([a, b, c])
   const original = pool.model(a)!
   assert.equal(pool.model(b), original)
@@ -43,7 +43,7 @@ test('native identities survive workspace moves but never alias drafts or other 
 test('a rejected layout write never hides the live draft from a close check', () => {
   const rejected: unknown[] = []
   const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
-    patch(_ids, patch) { rejected.push(patch.state) }, status() {},
+    close() {}, patch(_ids, patch) { rejected.push(patch.state) }, status() {},
   })
   const blank = { kind: 'oa:chat' as const, id: 'blank' }
   pool.reconcile([blank])
@@ -61,7 +61,7 @@ test('a rejected layout write never hides the live draft from a close check', ()
 })
 
 test('a copied unsent tab retains the selection and text, not the creation identity', () => {
-  const pool = new Sessions({ add: () => () => {}, reconnect() {} }, { patch() {}, status() {} })
+  const pool = new Sessions({ add: () => () => {}, reconnect() {} }, { close() {}, patch() {}, status() {} })
   const first = { kind: 'oa:chat' as const, id: 'first', state: { provider: 'demo', text: 'first draft' } }
   const copy = { ...first, id: 'copy' }
   pool.reconcile([first, copy])
@@ -76,7 +76,8 @@ test('a copied unsent tab retains the selection and text, not the creation ident
 
 test('a remote edit replaces a changed draft only, without echoing the state or overwriting a rejected local edit', () => {
   const patches: unknown[] = []
-  const pool = new Sessions({ add: () => () => {}, reconnect() {} }, { patch(_, patch) { patches.push(patch.state) }, status() {} })
+  const pool = new Sessions({ add: () => () => {}, reconnect() {} },
+    { close() {}, patch(_, patch) { patches.push(patch.state) }, status() {} })
   const tab = { id: 'draft', kind: 'oa:chat' as const, state: { text: 'first', provider: 'example' } }
   pool.reconcile([tab])
   const model = pool.model(tab)!
@@ -97,7 +98,7 @@ test('a remote first send attaches the same draft model without sending, remount
   const f = fixture()
   let attached = 0
   let patches = 0
-  const pool = new Sessions({ add() { attached++; return () => {} }, reconnect() {} }, { patch() { patches++ }, status() {} })
+  const pool = new Sessions({ add() { attached++; return () => {} }, reconnect() {} }, { close() {}, patch() { patches++ }, status() {} })
   t.after(() => pool.dispose())
   const tab = { id: 'draft', kind: 'oa:chat' as const, state: { text: 'first', provider: 'codex' } }
   pool.reconcile([tab])
@@ -120,7 +121,7 @@ test('a remote first send attaches the same draft model without sending, remount
 })
 
 test('a native child opens with its own workspace and matching parent address only', () => {
-  const pool = new Sessions({ add: () => () => {}, reconnect() {} }, { patch() {}, status() {} })
+  const pool = new Sessions({ add: () => () => {}, reconnect() {} }, { close() {}, patch() {}, status() {} })
   pool.reconcile([a])
   const events: unknown[] = []
   const stop = pool.observe(a, { closeSelf() {}, status() {}, update() {}, open(_, tab) { events.push(tab.target) } })
@@ -143,7 +144,7 @@ test('a local first send echoed through the layout never replaces its own agent 
   const f = fixture()
   let tab: import('@openatelier/frontend-canvas').TabRecord = { id: 'draft', kind: 'oa:chat' }
   const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
-    patch(_, patch) { tab = { ...tab, ...patch }; pool.reconcile([tab]) }, status() {},
+    close() {}, patch(_, patch) { tab = { ...tab, ...patch }; pool.reconcile([tab]) }, status() {},
   })
   t.after(() => pool.dispose())
   pool.reconcile([tab])
@@ -168,7 +169,7 @@ test('an unsent message restores its text and error identity without persisting 
   let saved: import('@openatelier/frontend-canvas').TabRecord = { id: 'sample', kind: 'oa:chat', target }
   function open() {
     const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
-      patch(_, patch) { saved = { ...saved, ...patch } }, status() {},
+      close() {}, patch(_, patch) { saved = { ...saved, ...patch } }, status() {},
     })
     t.after(() => pool.dispose())
     pool.reconcile([saved])
@@ -196,7 +197,7 @@ test('the native workspace replaces missing or stale tab metadata on every share
   const f = fixture()
   const updates: unknown[] = []
   const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
-    patch(ids, patch) { updates.push([[...ids], patch.target]) }, status() {},
+    close() {}, patch(ids, patch) { updates.push([[...ids], patch.target]) }, status() {},
   })
   t.after(() => pool.dispose())
   const { workspaceId, ...identity } = target
@@ -228,7 +229,7 @@ test('a failed stop is shown locally and never persisted as a failed send', asyn
   const f = fixture({ [methods.cancel]: async () => { throw failure } })
   const saved: unknown[] = []
   const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
-    patch(_, patch) { saved.push(patch.state) }, status() {},
+    close() {}, patch(_, patch) { saved.push(patch.state) }, status() {},
   })
   t.after(() => pool.dispose())
   const tab = { ...a, target }
@@ -252,7 +253,7 @@ for (const before of [true, false]) {
       let records: import('@openatelier/frontend-canvas').TabRecord[] = [first]
       function windowPool() {
         const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
-          patch(ids, patch) {
+          close() {}, patch(ids, patch) {
             records = records.map(tab => ids.has(tab.id) ? { ...tab, ...patch } : tab)
             pool.reconcile(records)
           }, status() {},
@@ -297,7 +298,7 @@ for (const timing of ['before', 'after'] as const) {
         void model.connect(f.backend, life.signal.aborted ? undefined : life.signal)
         return () => {}
       }, reconnect() {} }, {
-        patch(ids, patch) {
+        close() {}, patch(ids, patch) {
           if (!ids.has(saved.id)) return
           saved = { ...saved, ...patch }
           pool.reconcile([saved])
@@ -345,7 +346,7 @@ for (const timing of ['before', 'after'] as const) {
 test('a reopened first delivery with no local receiver retries only on request using the original intent', async (t) => {
   const { fixture } = await import('../model/fixtures.ts')
   const f = fixture()
-  const pool = new Sessions({ add: () => () => {}, reconnect() {} }, { patch() {}, status() {} })
+  const pool = new Sessions({ add: () => () => {}, reconnect() {} }, { close() {}, patch() {}, status() {} })
   t.after(() => pool.dispose())
   const tab = { id: 'opening', kind: 'oa:chat' as const, state: { pending: '原始内容', provider: 'codex', text: '' } }
   pool.reconcile([tab])
@@ -372,7 +373,7 @@ for (const winner of [0, 1]) {
       const tab: import('@openatelier/frontend-canvas').TabRecord = { kind: 'oa:chat', id: 'draft', state: { text: '同一句', provider: 'codex' } }
       let current = tab
       const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
-        patch(_, patch) { current = { ...current, ...patch }; pool.reconcile([current]) }, status() {},
+        close() {}, patch(_, patch) { current = { ...current, ...patch }; pool.reconcile([current]) }, status() {},
       })
       t.after(() => pool.dispose())
       pool.reconcile([tab])
@@ -418,7 +419,7 @@ test('undoing a second view after sending clears its stale draft even when only 
   let records: import('@openatelier/frontend-canvas').TabRecord[] = [first, second]
   function open() {
     const pool = new Sessions({ add: () => () => {}, reconnect() {} }, {
-      patch(ids, patch) {
+      close() {}, patch(ids, patch) {
         records = records.map(tab => ids.has(tab.id) ? { ...tab, ...patch } : tab)
         pool.reconcile(records)
       }, status() {},

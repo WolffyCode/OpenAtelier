@@ -6,3 +6,4 @@ export type { CanvasOptions, CanvasRecord, CanvasCommand, CanvasController, Comp
 export { createCanvas, isCanvas, validCanvasAppearance } from './records.ts'
 export { mountCanvas } from './stage.ts'
 export { inMode, placeTab, focus, tabAt, reopen } from './model.ts'
+export { closeCard, patchCard } from './model.ts'

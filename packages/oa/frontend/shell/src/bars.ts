@@ -255,7 +255,7 @@ export function bars(root: HTMLElement, host: BarHost) {
     window.addEventListener('pointercancel', finish, { signal })
   }
   let zoomButton: HTMLElement | undefined
-  /** The number changes many times in one zoom. Building the bars anew each time would also take away the button its menu opened from. */
+  /** The number changes many times in one zoom. The rest of the bars stays as it is. */
   function paintZoom() {
     if (!zoomButton) return
     const { canvas } = board()
@@ -266,18 +266,23 @@ export function bars(root: HTMLElement, host: BarHost) {
     zoomButton.setAttribute('aria-label', '缩放 ' + percent + '%')
     zoomButton.replaceChildren(el('span', 'oa-zoom-number', String(percent)))
   }
-  function control(id: string) {
+  function newControl(id: string) {
     const [name, glyph, color] = labels.get(id)!
     const node = button(name, () => host.invoke(id, node), glyph)
     if (color) node.style.color = color
     node.dataset.id = id
     node.dataset.oaBarIconButton = ''
+    node.oncontextmenu = e => context(e, id)
+    node.onpointerdown = e => move(e, node, id)
+    return node
+  }
+  /** @param opened - the button whose menu or panel is open. It outlives a rebuild, or pressing it again would not close them. */
+  function control(id: string, opened: HTMLElement | undefined) {
+    const node = opened?.dataset.id === id ? opened : newControl(id)
     if (id === ids.zoom) {
       zoomButton = node
       paintZoom()
     }
-    node.oncontextmenu = e => context(e, id)
-    node.onpointerdown = e => move(e, node, id)
     return node
   }
   let stamp = ''
@@ -294,6 +299,7 @@ export function bars(root: HTMLElement, host: BarHost) {
     if (!force && next === stamp) return paintZoom()
     stamp = next
     zoomButton = undefined
+    const opened = area.querySelector<HTMLElement>('[data-id][aria-expanded="true"]') ?? undefined
     area.replaceChildren()
     area.toggleAttribute('data-returning', wasMaximized && !max)
     wasMaximized = max
@@ -323,7 +329,7 @@ export function bars(root: HTMLElement, host: BarHost) {
         const group = el('div', 'oa-bar-segment oa-bar-' + segment)
         group.dataset.segment = segment
         if (edge === 'top' && segment === 'start' && row.start.length) group.append(el('span', 'oa-bar-divider'))
-        for (const id of row[segment]) if (!more.has(id)) group.append(control(id))
+        for (const id of row[segment]) if (!more.has(id)) group.append(control(id, opened))
         if (segment === 'end' && more.size) {
           const overflow = button('更多', () => {
             const rect = overflow.getBoundingClientRect()

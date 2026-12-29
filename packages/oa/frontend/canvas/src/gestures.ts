@@ -7,7 +7,7 @@ import type { Stage } from './actions.ts'
 import { cameraInExtent } from './extent.ts'
 import { boundsHitsOf, clampIntoBounds, clampResizeIntoBounds } from './layout/placement.ts'
 import { snapMove, snapResize, type SnapGuide } from './layout/snap.ts'
-import { rectsOverlap, type Camera, type Point, type WorldRect } from './layout/world.ts'
+import { rectsOverlap, worldPointAt, type Camera, type Point, type WorldRect } from './layout/world.ts'
 import { cardAt, detach, focus, matchingTab, patchCard, transfer, type Geometry } from './model.ts'
 import { drawGuides, type overlays } from './overlays.ts'
 import type { CanvasRecord } from './types.ts'
@@ -50,8 +50,8 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
   type Drag = {
     id: number
     start: Point
-    /** Where the pointer was last. */
-    at?: Point
+    /** The last move of the pointer. */
+    last?: PointerEvent
     card?: CardRecord
     tab?: string
     edge?: string
@@ -249,7 +249,7 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
     if (!active || active.id !== event.pointerId) return
     const at = point(event)
     if (!active.moved && Math.hypot(at.x-active.start.x,at.y-active.start.y) < 4) return
-    active.at = at
+    active.last = event
     if (!active.moved) {
       if (land()) active.start = at
       // A flight may also have arrived since the press.
@@ -375,12 +375,23 @@ export function gestures(owner: Stage, overlay: ReturnType<typeof overlays>, { p
     const isChordHeld = event.shiftKey && (event.metaKey || event.ctrlKey)
     if (drag?.pan && !isChordHeld) endPan()
   },{ signal })
-  /** The camera was moved or zoomed by something else during a pan. The hand goes on from there. */
+  /** Something else moved or zoomed the camera during a drag. The hand keeps what it holds and goes on from there. */
   function regrip() {
-    if (!drag?.pan) return
-    drag.start = drag.at ?? drag.start
-    drag.geo = owner.geo()
-    drag.camera = undefined
+    const active = drag
+    if (!active?.moved || !active.last) return
+    const before = active.geo.camera
+    active.geo = owner.geo()
+    if (active.pan) {
+      active.start = point(active.last)
+      active.camera = undefined
+      return
+    }
+    // A pinned card does not move with the camera.
+    if (!active.card || (active.card.pinned && !active.tab)) return
+    const { x,y,zoom } = active.geo.camera
+    const pressed = worldPointAt(before,active.start)
+    active.start = { x:(pressed.x-x)*zoom, y:(pressed.y-y)*zoom }
+    move(active.last)
   }
   function endPan() {
     const camera = drag?.camera

@@ -4,7 +4,7 @@ import { test, type TestContext } from 'node:test'
 import { BackendError, methods, type Open } from '@openatelier/contracts-backend'
 import { publicManifest, type Json } from '@openatelier/contracts-plugin'
 import type { Binding } from '../src/index.ts'
-import { WebSocket } from 'ws'
+import { WebSocket, WebSocketServer } from 'ws'
 import { startGateway } from '../src/index.ts'
 import { a, fake, setup } from './fixture.ts'
 
@@ -220,3 +220,29 @@ for (const mode of ['cancel', 'disconnect']) {
     assert.equal(state.cancelled, 1)
   })
 }
+
+test('a paste just under 8 MiB survives JSON escaping on the shared 101 MiB socket', async (t) => {
+  const upgrade = t.mock.method(WebSocketServer.prototype, 'handleUpgrade')
+  const root = realpathSync(mkdtempSync('/tmp/oa-paste-'))
+  t.after(() => rmSync(root, { force: true, recursive: true }))
+  const f = await setup(t, root, [{
+    api: { ...schema, id: duplex, type: 'duplex' }, kind: 'duplex',
+    handle: (_, out) => ({ receive(value) { out.send(typeof value === 'string' ? value.length : 0) }, closed() {} }),
+  }])
+  const client = await f.connect()
+  const socket = f.sockets[0]!
+  let subscriptionId: string | undefined
+  socket.once('message', (raw) => { subscriptionId = JSON.parse(raw.toString()).subscriptionId })
+  const port = client.plugins.connect(duplex)
+  await port.opened
+  assert.ok(subscriptionId)
+  const value = '\n'.repeat(8 * 1024 * 1024 - 1)
+  // Exercise the gateway independently of the browser's outbound limit.
+  socket.send(JSON.stringify({ type: 'oa:stream.send', subscriptionId, value }))
+  assert.equal((await port[Symbol.asyncIterator]().next()).value, value.length)
+  assert.deepEqual(await client.backend[methods.bootstrap](), f.summary)
+  const server = upgrade.mock.calls[0]!.this
+  assert.ok(server instanceof WebSocketServer)
+  assert.equal(server.options.maxPayload, 101 * 1024 * 1024)
+  await port.release()
+})

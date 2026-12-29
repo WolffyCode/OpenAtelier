@@ -13,6 +13,7 @@ export interface PluginConnection {
   reconnect(): void
 }
 export interface ModelEvents {
+  close(ids: ReadonlySet<string>): void
   patch(ids: ReadonlySet<string>, patch: Partial<TabRecord>): void
   status(ids: ReadonlySet<string>, title: string, status: string): void
 }
