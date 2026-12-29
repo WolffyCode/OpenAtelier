@@ -35,6 +35,7 @@ html[data-fullscreen] .oa-bar-windowDrag {
   align-items: center;
   transition: left 160ms var(--oa-ease);
 }
+html[data-fullscreen] .oa-bar-topRow { left: var(--bar-end); }
 @media (prefers-reduced-motion: reduce) {
   .oa-bar-topRow { transition: none; }
 }
@@ -53,6 +54,10 @@ html[data-fullscreen] .oa-bar-windowDrag {
   flex-direction: column;
   align-items: center;
   padding-bottom: max(0px, var(--oa-bar-gap) - var(--oa-bar-bottom));
+}
+.oa-bar-left,
+.oa-bar-right {
+  --oa-bar-button: var(--oa-bar-side-button);
 }
 .oa-bar-bar.oa-bar-left { left: 0; }
 .oa-bar-bar.oa-bar-right { right: 0; }
@@ -1802,7 +1807,7 @@ html[data-fullscreen] .oa-bar-windowDrag {
   --light: calc(14px * var(--bar-editor-scale));
   position: absolute;
   top: calc(var(--oa-bar-row) - var(--light) / 2);
-  left: calc(var(--oa-bar-column) - var(--light) / 2);
+  left: calc(22px * var(--bar-editor-scale) - var(--light) / 2);
   display: flex;
   gap: calc(23px * var(--bar-editor-scale) - var(--light));
 }

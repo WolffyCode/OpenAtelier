@@ -3,7 +3,7 @@ import {
   BAR_BUTTON_IDS as ids, BAR_EDGES, BAR_SEGMENTS, idsOn, spotOf, withButtonAt, withoutButton,
   type BarEdge, type BarSpot,
 } from './bar-layout.ts'
-import { barGridVariables } from './bar-grid.ts'
+import { barGridVariables, COLUMN_MIDDLE_PX, CROSS_CUT_PX, SIDE_CUT_PX } from './bar-grid.ts'
 import { button, square } from './panel.ts'
 import type { Board, Layout } from './layout.ts'
 import type { SettingsHost } from './settings-nav.ts'
@@ -240,7 +240,7 @@ export function bars(root: HTMLElement, host: BarHost) {
       marker.style.position = 'fixed'
       marker.style.zIndex = '9981'
       marker.dataset.edge = side ? 'side' : 'cross'
-      marker.style.left = (side ? edge === 'left' ? 22 : innerWidth - 22 : x) + 'px'
+      marker.style.left = (side ? edge === 'left' ? COLUMN_MIDDLE_PX : innerWidth - COLUMN_MIDDLE_PX : x) + 'px'
       marker.style.top = (side ? y : edge === 'top' ? 20 : innerHeight - 20) + 'px'
     }, { signal })
     window.addEventListener('pointerup', (e) => {
@@ -303,7 +303,7 @@ export function bars(root: HTMLElement, host: BarHost) {
       const side = edge === 'left' || edge === 'right'
       const row = { start: visible(bars[edge].start), end: visible(bars[edge].end) }
       const displayed = !max && (edge === 'top' || (!hidden && idsOn(row).length > 0))
-      css.setProperty('--oa-clip-' + edge, (displayed ? side ? 40 : 38 : 0) + 'px')
+      css.setProperty('--oa-clip-' + edge, (displayed ? side ? SIDE_CUT_PX : CROSS_CUT_PX : 0) + 'px')
       if (edge === 'bottom') css.setProperty('--oa-bar-bottom', displayed ? '40px' : '0px')
       if (!displayed) continue
       const bar = el('div', edge === 'top' ? 'oa-bar-topRow' : 'oa-bar-bar oa-bar-' + edge)
