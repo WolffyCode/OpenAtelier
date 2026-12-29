@@ -17,14 +17,14 @@ export interface PluginClient {
   catalog(): Promise<PluginCatalog>
   /** Each subscription starts with a complete snapshot and follows changes in revision order. */
   changes(): PluginStream<PluginCatalog>
-  invoke(id: string, input: unknown): Promise<Json>
-  subscribe(id: string, input?: unknown): PluginStream<Json>
-  connect(id: string, input?: unknown): PluginDuplex<Json, Json>
+  invoke(id: string, input: unknown, pluginId?: string): Promise<Json>
+  subscribe(id: string, input?: unknown, pluginId?: string): PluginStream<Json>
+  connect(id: string, input?: unknown, pluginId?: string): PluginDuplex<Json, Json>
 }
 
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,96}$/)
 const id = z.string().min(4).max(256).startsWith('oa:')
-const endpoint = { key, id, input: z.unknown().refine(value => value !== undefined) }
+const endpoint = { key, id, pluginId: id.optional(), input: z.unknown().refine(value => value !== undefined) }
 const request = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal(apiWire.list), key }),
   z.strictObject({ type: z.literal(apiWire.changes), key }),

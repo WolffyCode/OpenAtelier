@@ -98,13 +98,20 @@ export type CallFrame<Name extends CallMethod = CallMethod> = {
   [M in Name]: { type: 'oa:call'; requestId: string; method: M; args: Args<M> }
 }[Name]
 /** A subscription ID belongs only to the connection that opened it. */
-export type OpenFrame<Name extends string = typeof methods.watch, Arguments = Args<typeof methods.watch>> = { type: 'oa:stream.open'; subscriptionId: string; method: Name; args: Arguments }
+export type OpenFrame<Name extends string = typeof methods.watch, Arguments = Args<typeof methods.watch>> = {
+  type: 'oa:stream.open'
+  subscriptionId: string
+  method: Name
+  args: Arguments
+  pluginId?: string
+}
 /** Releases one subscription without cancelling the agent. */
 export type CloseFrame = { type: 'oa:stream.close'; subscriptionId: string }
-/** Accepted browser traffic. */
+export type AckFrame = { type: 'oa:stream.ack'; subscriptionId: string }
 export type SendFrame = { type: 'oa:stream.send'; subscriptionId: string; value: unknown }
 export type OpenedFrame = { type: 'oa:stream.opened'; subscriptionId: string }
-export type ClientFrame = HelloFrame | CallFrame | OpenFrame | CloseFrame | SendFrame
+/** Accepted browser traffic. */
+export type ClientFrame = HelloFrame | CallFrame | OpenFrame | CloseFrame | SendFrame | AckFrame
 /** A successful void return uses JSON null. */
 export type ResultFrame = { type: 'oa:result'; requestId: string } & (
   | { ok: true; value: Exclude<Result<CallMethod>, void> | null }

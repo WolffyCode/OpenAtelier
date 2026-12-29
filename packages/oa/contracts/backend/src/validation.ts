@@ -30,7 +30,10 @@ const history = z.strictObject({
 const frames = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('oa:hello'), protocol: z.literal(protocol) }),
   z.strictObject({ type: z.literal('oa:call'), requestId: id, method: id, args: z.unknown() }),
-  z.strictObject({ type: z.literal('oa:stream.open'), subscriptionId: id, method: id, args: z.unknown() }),
+  z.strictObject({
+    type: z.literal('oa:stream.open'), subscriptionId: id, method: id, args: z.unknown(), pluginId: id.startsWith('oa:').optional(),
+  }),
+  z.strictObject({ type: z.literal('oa:stream.ack'), subscriptionId: id }),
   z.strictObject({ type: z.literal('oa:stream.close'), subscriptionId: id }),
   z.strictObject({ type: z.literal('oa:stream.send'), subscriptionId: id, value: z.unknown() }),
 ])

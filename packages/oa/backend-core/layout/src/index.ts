@@ -6,7 +6,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import {
-  BackendError, methods, openTabs, parseLayoutSnapshot,
+  BackendError, methods, openTabs, validLayoutTabs, parseLayoutSnapshot,
   type LayoutSnapshot, type LayoutWrite, type OpenTabs, type Source,
 } from '@openatelier/contracts-backend'
 
@@ -40,18 +40,17 @@ function tabState() {
   function publish(next: OpenTabs | null) {
     if (next?.revision === current?.revision) return
     current = next
-    for (const changed of listeners) changed()
+    for (const changed of listeners) {
+      try { changed() } catch {
+        // The commit is already durable; a listener must not cause a retry or expose document contents.
+        console.error('OpenAtelier: 画布页签监听器执行失败')
+      }
+    }
   }
   function update({ revision, layout }: LayoutSnapshot) {
     if (layout === null) return publish({ revision, tabs: [] })
     const doc = JSON.parse(layout)
-    if (!Array.isArray(doc.boards)) return publish(null)
-    let tabs
-    try { tabs = openTabs(doc) } catch (error) {
-      if (!(error instanceof TypeError)) throw error
-      return publish(null)
-    }
-    publish(tabs.every(tab => tab?.id && tab.kind) ? { revision, tabs } : null)
+    publish(validLayoutTabs(doc) ? { revision, tabs: openTabs(doc) } : null)
   }
   return { source, publish, update }
 }

@@ -159,3 +159,11 @@ test('malformed nested subscription data always produces a public validation fai
     invalid({ ...open, args: [bad, { cursors: { [agentId]: cursor } }] })
   }
 })
+
+test('a feed acknowledgement carries only the connection-local stream identifier', () => {
+  const ack = { type: 'oa:stream.ack', subscriptionId: 'f1' }
+  assert.deepEqual(parseClientFrame(ack), ack)
+  for (const extra of [{ subscriptionId: '' }, { pluginId: 'oa:sample' }, { item: 1 }]) invalid({ ...ack, ...extra })
+  const tagged = { ...open, pluginId: 'oa:sample', method: 'oa:sample.feed', args: [] }
+  assert.deepEqual(parseClientFrame(tagged), tagged)
+})
