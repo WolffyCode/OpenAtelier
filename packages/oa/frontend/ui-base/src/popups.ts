@@ -1,4 +1,4 @@
-import { element, icon, position } from './dom.ts'
+import { element, icon, position, positionBy } from './dom.ts'
 
 export type MenuItem = {
   label: string
@@ -23,10 +23,11 @@ export function nextIndex(available: boolean[], previous: number, direction: 1 |
   return -1
 }
 
-/** A single popup tree owns dismissal, nested selection and keyboard focus. */
-export function menu(options: {
-  x: number
-  y: number
+/**
+ * A single popup tree owns dismissal, nested selection and keyboard focus.
+ * @param options.button - opens the menu beside this button instead of at a point. Pressing it again is left to its owner.
+ */
+export function menu(options: ({ x: number; y: number } | { button: HTMLElement }) & {
   items: (MenuItem | null)[]
   minWidth?: number
   header?: HTMLElement
@@ -48,7 +49,7 @@ export function menu(options: {
     if (restore && prior instanceof HTMLElement) prior.focus({ preventScroll: true })
     options.onClose?.()
   }
-  function draw(items: (MenuItem | null)[], x: number, y: number, anchor?: HTMLElement) {
+  function draw(items: (MenuItem | null)[], place: (box: HTMLElement) => void, anchor?: HTMLElement) {
     const depth = stack.length
     const box = element('div', 'oa-menu')
     box.setAttribute('role', 'menu')
@@ -90,7 +91,10 @@ export function menu(options: {
         pop(depth + 1)
         if (!item.children) return
         const rect = row.getBoundingClientRect()
-        draw(item.children, rect.right, rect.top - 4, row)
+        draw(item.children, (box) => {
+          const hasRoom = rect.right + box.offsetWidth <= window.innerWidth - 8
+          position(box, hasRoom ? rect.right : rect.left - box.offsetWidth, rect.top - 4)
+        }, row)
       }
       row.onpointerenter = () => {
         row.focus({ preventScroll: true })
@@ -126,17 +130,20 @@ export function menu(options: {
       event.stopPropagation()
     }
     document.body.append(box)
-    if (anchor && x + box.offsetWidth > window.innerWidth - 8) x = anchor.getBoundingClientRect().left - box.offsetWidth
-    position(box, x, y)
+    place(box)
     ;(rows[nextIndex(available, -1, 1)] ?? box).focus({ preventScroll: true })
   }
   document.addEventListener('oa:menu.dismiss', close, { signal })
   document.addEventListener('pointerdown', (event) => {
-    if (!stack.some(node => event.composedPath().includes(node))) close()
+    const inside = 'button' in options ? [...stack, options.button] : stack
+    if (!inside.some(node => event.composedPath().includes(node))) close()
   }, { signal, capture: true })
   window.addEventListener('resize', close, { signal })
   window.addEventListener('blur', close, { signal })
-  draw(options.items, options.x, options.y)
+  draw(options.items, (box) => {
+    if ('button' in options) positionBy(box, options.button)
+    else position(box, options.x, options.y)
+  })
   return close
 }
 

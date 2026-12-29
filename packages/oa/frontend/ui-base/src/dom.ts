@@ -34,11 +34,22 @@ export function icon(name: string, size = 16): SVGSVGElement {
   return node
 }
 
+const POPUP_GAP = 6
+
 /** Fit a popup to the visible window, preserving its requested position where possible. */
 export function position(node: HTMLElement, x: number, y: number) {
   const { width, height } = node.getBoundingClientRect()
   node.style.left = Math.max(8, Math.min(x, window.innerWidth - width - 8)) + 'px'
   node.style.top = Math.max(8, Math.min(y, window.innerHeight - height - 8)) + 'px'
+}
+
+/** Open a popup from a button towards the middle of the window: above a button in the lower half, below any other. */
+export function positionBy(node: HTMLElement, button: HTMLElement) {
+  const at = button.getBoundingClientRect()
+  const { width, height } = node.getBoundingClientRect()
+  const isLow = at.top > window.innerHeight / 2
+  const isRight = at.left > window.innerWidth / 2
+  position(node, isRight ? at.right - width : at.left, isLow ? at.top - POPUP_GAP - height : at.bottom + POPUP_GAP)
 }
 
 /** Each mounting owner removes only its own stylesheet. */

@@ -15,7 +15,7 @@ for (const client of [false, true]) {
     const invoked: string[] = []
     const keys = commands({
       invoke: name => invoked.push(name), create() {}, remove() {}, select() {}, search() {}, newChat() {},
-      history() {}, toggle() {}, settings() {}, mode() {},
+      history() {}, toggle() {}, settings() {},
     })
     function press(code: string, shiftKey: boolean, altKey: boolean, isComposing = false) {
       const event = Object.assign(new Event('keydown', { cancelable: true }), {
@@ -25,6 +25,8 @@ for (const client of [false, true]) {
       return event.defaultPrevented
     }
     assert.equal(keys.actions.some(item => item.id === 'oa:card.close'), false)
+    // The canvas mode is changed in the settings only.
+    assert.deepEqual(keys.actions.filter(item => ['无限画布', '向右扩展', '向下扩展', '固定一屏'].includes(item.label)), [])
     for (const [id, letter, name, alt] of [
       ['oa:tab.close', 'W', 'closeTab', !client], ['oa:tab.new', 'T', 'newTab', !client],
       ['oa:card.reopen', 'R', 'reopenCard', false], ['oa:card.new', 'D', 'newCard', false],

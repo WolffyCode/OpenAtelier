@@ -64,7 +64,7 @@ test('bar placements are unique, relative to remaining peers and narrow windows 
   const place = { edge: 'right', segment: 'start', index: 1 } as const
   const moved = withButtonAt(DEFAULT_BAR_LAYOUT, BAR_BUTTON_IDS.settings, place)
   assert.deepEqual(spotOf(moved, BAR_BUTTON_IDS.settings), place)
-  assert.deepEqual([...folded([BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom, BAR_BUTTON_IDS.notifications], 64, true)],
+  assert.deepEqual([...folded([BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom, BAR_BUTTON_IDS.notifications], 64)],
     [BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.notifications])
   assert.notEqual(layoutOf(moved), undefined)
 })
