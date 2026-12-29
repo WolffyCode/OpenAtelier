@@ -8,6 +8,9 @@ import type { Records } from './records.ts'
 
 function quote(value: string) { return `'${value.replaceAll("'", "'\\''")}'` }
 
+// Clears the title a finished program left behind. Printed in-band, so a title set later by the user's own prompt wins.
+const clearTitle = "builtin printf '\\e]2;\\a'"
+
 function zsh(pipe: string, dots?: string) {
   return [
     dots === undefined ? 'unset ZDOTDIR' : `ZDOTDIR=${quote(dots)}`,
@@ -18,7 +21,11 @@ function zsh(pipe: string, dots?: string) {
     `  [[ ! -p ${pipe} ]] || builtin printf '%s:%s\\0' "$1" "$2" 1<> ${pipe}`,
     '  return 0',
     '}',
-    '__oa_directory() { __oa_report cwd "$PWD" }',
+    '__oa_directory() {',
+    // A plain precmd function has already run at this point and may have set the title.
+    `  (( $+functions[precmd] )) || ${clearTitle}`,
+    '  __oa_report cwd "$PWD"',
+    '}',
     '__oa_command() { __oa_report command "${1:-$2}" }',
     'autoload -Uz add-zsh-hook',
     'add-zsh-hook precmd __oa_directory',
@@ -27,18 +34,31 @@ function zsh(pipe: string, dots?: string) {
   ].join('\n')
 }
 
+/** Bash ignores --rcfile in a login shell, so this file reads what a login shell would. */
 function bash(pipe: string) {
   return [
-    '[[ ! -r ~/.bashrc ]] || builtin source ~/.bashrc',
+    '[[ ! -r /etc/profile ]] || builtin source /etc/profile',
+    'for __oa_profile in ~/.bash_profile ~/.bash_login ~/.profile; do',
+    '  [[ ! -r $__oa_profile ]] || { builtin source "$__oa_profile"; break; }',
+    'done',
+    'unset __oa_profile',
     'if (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4) )); then',
     '  __oa_directory() {',
     '    local result=$?',
+    `    ${clearTitle}`,
     `    [[ ! -p ${pipe} ]] || builtin printf 'cwd:%s\\0' "$PWD" 1<> ${pipe}`,
     '    return "$result"',
     '  }',
-    '  if [[ $(declare -p PROMPT_COMMAND 2>/dev/null) == "declare -a "* ]]; then PROMPT_COMMAND+=(__oa_directory)',
-    '  else PROMPT_COMMAND="${PROMPT_COMMAND}"$\'\\n\'"__oa_directory"; fi',
-    `  PS0+=${quote(`$([[ ! -p ${pipe} ]] || builtin printf 'command:%s\\0' "$(builtin fc -ln -1)" 1<> ${pipe})`)}`,
+    '  if [[ $(declare -p PROMPT_COMMAND 2>/dev/null) == "declare -a "* ]]; then',
+    '    PROMPT_COMMAND=(__oa_directory "${PROMPT_COMMAND[@]}")',
+    '  else PROMPT_COMMAND="__oa_directory"$\'\\n\'"$PROMPT_COMMAND"; fi',
+    // In PS0 `fc -1` skips the command being started, taking it for fc itself. `history 1` returns it, after its number.
+    '  __oa_command() {',
+    `    [[ -p ${pipe} ]] || return 0`,
+    '    local entry=$(HISTTIMEFORMAT= builtin history 1)',
+    `    builtin printf 'command:%s\\0' "\${entry#*[0-9][* ] }" 1<> ${pipe}`,
+    '  }',
+    "  PS0+='$(__oa_command)'",
     'fi',
     '',
   ].join('\n')

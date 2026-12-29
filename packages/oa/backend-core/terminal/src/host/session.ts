@@ -41,7 +41,7 @@ export class Session {
       attention: false, startedAt: new Date().toISOString(),
     }
     try {
-      if (full) throw new Error('已经开了 64 个，关掉几个再开；还在跑的在 设置 → 终端 里')
+      if (full) throw new Error('已经开了 64 个，关掉几个再开')
       this.shell = openShell(records, { id, cwd, cols, rows, shell, env: host.env })
     } catch (error) {
       this.info.state = 'failed'
