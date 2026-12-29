@@ -5,11 +5,13 @@ import { createContext, runInContext, SourceTextModule } from 'node:vm'
 const context = createContext(Object.create(null), { codeGeneration: { strings: false, wasm: false } })
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity })
 const maximum = 1024 * 1024
+let queuedBytes = 0
 function post(line: string, control: boolean) {
   if (typeof line !== 'string') process.exit(1)
-  const bytes = Buffer.byteLength(line) + 1
-  if (bytes > maximum || !control && process.stdout.writableLength + bytes > 4 * maximum) return false
-  process.stdout.write(line + '\n')
+  const packet = Buffer.from(line + '\n')
+  if (packet.length > maximum || !control && queuedBytes + packet.length > 4 * maximum) return false
+  queuedBytes += packet.length
+  process.stdout.write(packet, () => { queuedBytes -= packet.length })
   return true
 }
 

@@ -7,7 +7,6 @@ import {
 import type { Json } from '@openatelier/contracts-plugin'
 
 type Task = {
-  waiting: number
   watching?: boolean
   timer?: ReturnType<typeof setTimeout>
   job?: PromiseWithResolvers<Json | undefined>
@@ -30,7 +29,8 @@ export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess
   const exited = Promise.withResolvers<void>()
   const tasks = new Map<string, Task>()
   const nested = new Map<string, { owner: string; stream: PluginStream<Json>; reader: AsyncIterator<Json> }>()
-  const active = new Set<string>()
+  const active = new Map<string, string>()
+  let queuedBytes = 0
   let next = 0
   let started = false
   let closing = false
@@ -51,6 +51,7 @@ export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess
     const task = tasks.get(key)
     if (!task) return
     tasks.delete(key)
+    for (const [request, owner] of active) if (owner === key) active.delete(request)
     clearTimeout(task.timer)
     for (const [childKey, sub] of nested) if (sub.owner === key) release(childKey)
     if (error) task.job?.reject(error)
@@ -75,17 +76,21 @@ export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess
     child.kill('SIGKILL')
   }
 
-  // Cancellation, heartbeat and the small overflow reply must still get through a full data queue.
-  function control(payload: object) {
-    if (!closing) child.stdin.write(JSON.stringify(payload) + '\n')
+  function write(payload: object, control = false) {
+    const line = Buffer.from(JSON.stringify(payload) + '\n')
+    if (line.length > maximum || !control && queuedBytes + line.length > 4 * maximum) return false
+    queuedBytes += line.length
+    child.stdin.write(line, () => { queuedBytes -= line.length })
+    return true
   }
 
-  function write(payload: object) {
-    const line = JSON.stringify(payload) + '\n'
-    const size = Buffer.byteLength(line)
-    if (size > maximum || child.stdin.writableLength + size > 4 * maximum) return false
-    child.stdin.write(line)
-    return true
+  // Heartbeats, cancellation and overflow replies must get through a full data queue.
+  function control(payload: object) {
+    if (!closing) write(payload, true)
+  }
+
+  function overflow(key: string) {
+    control({ op: 'result', key, error: remoteError(new BackendError('oa:error.overflow')) })
   }
 
   function start(key: string, task: Task, payload: object) {
@@ -97,9 +102,9 @@ export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess
   async function callback(op: string, key: string, owner: string, id: string, input?: Json) {
     const task = tasks.get(owner)
     if (!task) return
-    if (active.has(key) || active.size >= 64 || nested.size >= 64 && op === 'subscribe') return fail('invalid')
-    active.add(key)
-    task.waiting++
+    if (active.has(key)) return fail('invalid')
+    if (active.size >= 64 || nested.size >= 64 && op === 'subscribe') return overflow(key)
+    active.set(key, owner)
     clearTimeout(task.timer)
     try {
       let result: object
@@ -110,14 +115,13 @@ export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess
       } catch (error) {
         result = { op: 'result', key, error: remoteError(error) }
       }
-      if (tasks.has(owner) && !write(result)) {
+      if (active.get(key) === owner && !write(result)) {
         release(key)
-        control({ op: 'result', key, error: remoteError(new BackendError('oa:error.overflow')) })
+        overflow(key)
       }
     } finally {
-      active.delete(key)
-      task.waiting--
-      if (tasks.has(owner) && !task.watching && !task.waiting) {
+      if (active.get(key) === owner) active.delete(key)
+      if (tasks.has(owner) && !task.watching && !Array.from(active.values()).includes(owner)) {
         task.timer = setTimeout(() => fail('timeout'), deadline)
       }
     }
@@ -210,7 +214,7 @@ export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess
     async invoke(id, input) {
       const key = allocate()
       const job = Promise.withResolvers<Json | undefined>()
-      start(key, { job, waiting: 0 }, { op: 'invoke', key, id, input })
+      start(key, { job }, { op: 'invoke', key, id, input })
       return job.promise
     },
     subscribe(id, input) {
@@ -220,7 +224,7 @@ export async function launchPlugin(options: PluginLaunch): Promise<PluginProcess
         finish(key)
         control({ op: 'cancel', key })
       })
-      start(key, { feed, waiting: 0 }, { op: 'subscribe', key, id, input })
+      start(key, { feed }, { op: 'subscribe', key, id, input })
       return feed
     },
     async close() {

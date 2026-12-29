@@ -173,3 +173,209 @@ test('startup, heartbeats and unresponsive handlers retain their own five-second
     } finally { await worker.close() }
   })])
 })
+
+const mib = 1024 * 1024
+
+// Fill the complete line, including JSON escaping, framing and the final newline.
+function fill(unit: string, size: number, frame: object) {
+  const bytes = size - Buffer.byteLength(JSON.stringify(frame)) - 1
+  const width = Buffer.byteLength(JSON.stringify(unit)) - 2
+  return unit.repeat(Math.floor(bytes / width)) + 'x'.repeat(bytes % width)
+}
+
+for (const direction of ['request', 'reply']) {
+  test(`${direction} limits use UTF-8 bytes at the exact line and queue boundaries`, async () => {
+    for (const unit of ['a', '字', '"\\\n\0']) {
+      for (const sizes of [
+        [mib + 1], [mib, mib, mib, mib - 100, 100], [mib, mib, mib, mib - 100, 101], Array<number>(6).fill(900 * 1024),
+      ]) {
+        const sent = direction === 'request'
+        const envelope = sent ? { op: 'invoke', key: '1', owner: '1', id: 'read', input: [''] }
+          : { op: 'result', key: '1', value: '' }
+        const header = Buffer.byteLength(JSON.stringify(envelope)) + 1
+        const width = Buffer.byteLength(JSON.stringify(unit)) - 2
+        const config = fixture(`async (sizes,ctx) => {
+          if (!sizes) return ++calls
+          return Promise.all(sizes.map(size => {
+            const bytes = size - ${header}
+            const body = ${JSON.stringify(unit)}.repeat(Math.floor(bytes / ${width})) + 'x'.repeat(bytes % ${width})
+            return ctx.invoke('read', [${sent ? 'body' : 'size'}]).then(value => value.length, error => error.code)
+          }))
+        }`)
+        let received = 0
+        const gate = Promise.withResolvers<void>()
+        config.service.invoke = async (_, input) => {
+          received++
+          if (sent) return 'ok'
+          if (received === sizes.length) gate.resolve()
+          await gate.promise
+          return fill(unit, (input as number[])[0]!, envelope)
+        }
+        const worker = await launchPlugin(config)
+        try {
+          let queued = 0
+          const expected = sizes.map((size) => {
+            if (size > mib || size + queued > 4 * mib) return overflow
+            queued += size
+            return sent ? 2 : fill(unit, size, envelope).length
+          })
+          assert.deepEqual(await worker.invoke(id, sizes), expected, `${direction}: ${JSON.stringify(unit)} ${sizes}`)
+          assert.equal(received, sent ? expected.filter(value => value !== overflow).length : sizes.length)
+          assert.equal(await worker.invoke(id, null), 1)
+        } finally { await worker.close() }
+      }
+    }
+  })
+}
+
+test('nested error stacks never cross the boundary, while ordinary stack data survives', async () => {
+  const marker = crypto.randomUUID()
+  const business = { stack: ['first', 'second'], nested: { stack: 'native data' } }
+  const nested = Object.assign(new TypeError('inner'), { code: 'INNER' })
+  Object.defineProperty(nested, 'stack', { enumerable: true, value: marker })
+  const cause = { code: 'WRAPPER', stack: marker, cause: nested }
+  const failure = Object.assign(new Error('failure', { cause }), {
+    stack: marker, diagnostics: [{ message: 'record', stack: marker, code: 'DETAIL' }, { child: nested }], business,
+  })
+  const config = fixture(`async (mode,ctx) => {
+    if (mode === 'success') return ctx.invoke('success')
+    try {
+      if (mode.startsWith('call')) await ctx.invoke('fail')
+      else for await (const item of ctx.subscribe('fail')) return item
+    } catch (error) {
+      if (mode.endsWith('throw')) throw error
+      return [error.message, error.cause, error.diagnostics, error.business]
+    }
+  }`)
+  config.service.invoke = async (name) => {
+    if (name === 'success') return { ...business, message: 'successful data', stack: marker }
+    throw failure
+  }
+  config.service.subscribe = () => {
+    const source = new PluginFeed<Json>(() => {})
+    source.end(failure)
+    return source
+  }
+  const inner = { name: 'TypeError', message: 'inner', code: 'INNER' }
+  const expected = ['failure', { code: 'WRAPPER', cause: inner }, [{ message: 'record', code: 'DETAIL' }, { child: inner }], business]
+  const worker = await launchPlugin(config)
+  try {
+    for (const mode of ['call', 'stream']) {
+      const result = await worker.invoke(id, mode)
+      assert.equal(JSON.stringify(result).includes(marker), false)
+      assert.deepEqual(result, expected)
+      await assert.rejects(worker.invoke(id, mode + '-throw'), (error) => {
+        assert.ok(error instanceof Error)
+        assert.equal(JSON.stringify(error).includes(marker), false)
+        assert.deepEqual([error.message, error.cause, Reflect.get(error, 'diagnostics'), Reflect.get(error, 'business')], expected)
+        return true
+      })
+    }
+    assert.deepEqual(await worker.invoke(id, 'success'), { ...business, message: 'successful data', stack: marker })
+  } finally { await worker.close() }
+})
+
+test('cancelled owners retire pending host calls and late replies cannot reach a live sibling', async () => {
+  const config = fixture(`(mode,ctx) => {
+    if (mode === 'probe') return ctx.invoke('probe')
+    if (mode === 'slow') return ctx.invoke('slow')
+    if (mode === 'live') return ctx.subscribe('live')
+    return (async function* () { yield await ctx.invoke('held') })()
+  }`)
+  const held = Promise.withResolvers<string>()
+  const slow = Promise.withResolvers<string>()
+  const live = new PluginFeed<Json>(() => { releases++ })
+  let releases = 0
+  let entered = Promise.withResolvers<void>()
+  let waiting = 0
+  config.service.subscribe = () => live
+  config.service.invoke = async (name) => {
+    if (name === 'probe') return 'fresh'
+    if (name === 'slow') return slow.promise
+    entered.resolve()
+    waiting++
+    return held.promise
+  }
+  const worker = await launchPlugin(config)
+  try {
+    for (let i = 0; i < 64; i++) {
+      entered = Promise.withResolvers<void>()
+      const stream = worker.subscribe(id, 'hold')
+      const next = stream[Symbol.asyncIterator]().next()
+      await entered.promise
+      await stream.release()
+      assert.deepEqual(await next, { done: true, value: undefined })
+    }
+    assert.equal(waiting, 64)
+    assert.equal(await worker.invoke(id, 'probe'), 'fresh')
+    const sibling = worker.invoke(id, 'slow')
+    const stream = worker.subscribe(id, 'live')
+    const reader = stream[Symbol.asyncIterator]()
+    live.push('before')
+    assert.deepEqual(await reader.next(), { done: false, value: 'before' })
+    held.resolve('obsolete')
+    assert.equal(await worker.invoke(id, 'probe'), 'fresh')
+    live.push('after')
+    assert.deepEqual(await reader.next(), { done: false, value: 'after' })
+    slow.resolve('original')
+    assert.equal(await sibling, 'original')
+    await stream.release()
+    assert.equal(releases, 1)
+  } finally {
+    held.resolve('obsolete')
+    slow.resolve('original')
+    await worker.close()
+  }
+})
+
+test('64 genuinely pending host operations reject only the next request', async () => {
+  const config = fixture(`(mode,ctx) => {
+    if (mode === 'probe') return ctx.invoke('probe')
+    return (async function* () {
+      const pending = Array.from({length:64}, (_,i) => ctx.invoke('read',[i]))
+      yield await ctx.invoke('excess').catch(e => e.code)
+      yield await Promise.all(pending)
+    })()
+  }`)
+  const gate = Promise.withResolvers<void>()
+  let count = 0
+  config.service.invoke = async (name, input) => {
+    if (name !== 'read') return name
+    count++
+    await gate.promise
+    return (input as number[])[0]!
+  }
+  const worker = await launchPlugin(config)
+  try {
+    const reader = worker.subscribe(id, 'burst')[Symbol.asyncIterator]()
+    assert.deepEqual(await reader.next(), { done: false, value: overflow })
+    assert.equal(count, 64)
+    gate.resolve()
+    assert.deepEqual(await reader.next(), { done: false, value: Array.from({ length: 64 }, (_, index) => index) })
+    assert.deepEqual(await reader.next(), { done: true, value: undefined })
+    assert.equal(await worker.invoke(id, 'probe'), 'probe')
+  } finally { gate.resolve(); await worker.close() }
+})
+
+test('a full set of nested subscriptions rejects only the excess stream', async () => {
+  const config = fixture(`async (_,ctx) => {
+    const subscriptions = Array.from({length:64}, () => ctx.subscribe('feed'))
+    const items = await Promise.all(subscriptions.map(stream => stream.next()))
+    const excess = await ctx.subscribe('feed').next().catch(error => error.code)
+    await Promise.all(subscriptions.map(stream => stream.return()))
+    return [items.map(item => item.value), excess, await ctx.invoke('probe')]
+  }`)
+  let released = 0
+  let opened = 0
+  config.service.subscribe = () => {
+    const stream = new PluginFeed<Json>(() => { released++ })
+    stream.push(++opened)
+    return stream
+  }
+  const worker = await launchPlugin(config)
+  try {
+    assert.deepEqual(await worker.invoke(id, {}), [Array.from({ length: 64 }, (_, i) => i + 1), overflow, 'ok'])
+    assert.equal(opened, 64)
+    assert.equal(released, 64)
+  } finally { await worker.close() }
+})
