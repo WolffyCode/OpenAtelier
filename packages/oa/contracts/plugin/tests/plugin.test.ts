@@ -120,3 +120,14 @@ test('display information has one icon and remains optional for approved bundles
     { icon:null }, { author:' ' }, { category:123 }, { description:'a\nb' },
   ]) assert.throws(() => parseUserManifest({ ...plugin,...invalid }))
 })
+
+test('new labels have visible text and cannot change direction or inject a second line', () => {
+  for (const field of ['description','author','category']) {
+    for (const value of ['A\u202eB','\u200b','\u200e','\u2066x\u2069','one\u2028two','\u2029',' \u200d\ufe0f ']) {
+      assert.throws(() => parseUserManifest({ ...plugin,[field]:value }))
+    }
+  }
+  const valid = { ...plugin,author:'مرحبا',description:'👩‍💻 工具',category:'文字' }
+  assert.deepEqual(parseUserManifest(valid),valid)
+  assert.equal(validateValue({ type:'string' },'A\u202eB'),'A\u202eB')
+})

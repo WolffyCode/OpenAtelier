@@ -157,7 +157,10 @@ export function parseManifest(value: unknown): PluginManifest {
     'icon','description','author','category'])
   check(identifier(value.id) && text(value.name) && text(value.version))
   for (const key of ['description','author','category']) {
-    if (key in value) check(text(value[key]) && value[key].trim().length > 0, '插件介绍仅接受可显示文本')
+    if (!(key in value)) continue
+    const label = value[key]
+    check(text(label) && !/[\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(label) &&
+      /[^\p{Default_Ignorable_Code_Point}\p{Z}\p{M}\p{Cf}]/u.test(label), '插件介绍仅接受可显示文本')
   }
   if ('icon' in value) {
     const icon = value.icon
