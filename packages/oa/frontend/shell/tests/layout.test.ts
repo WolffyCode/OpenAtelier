@@ -171,3 +171,25 @@ test('notice retention never persists actionable requests or evicts an unread it
   assert.equal(result.some(n => n.attention), false)
   assert.deepEqual(retained([{ ...base, time: 0 }], now), [])
 })
+
+test('an unreadable edit stays dirty and never replaces the last saved layout', async () => {
+  const { doc } = fixture()
+  const saved = { revision: 1, layout: JSON.stringify(doc) }
+  const pending = parseLayout(saved)
+  pending.boards[1]!.canvas.cards[0]!.tabs[0]!.id = pending.primary
+  pending.boards[1]!.canvas.cards[0]!.selected = pending.primary
+  const errors: unknown[] = []
+  const calls: LayoutWrite[] = []
+  const writer = new LayoutWriter(saved, {
+    async [methods.saveLayout](input) {
+      calls.push(input)
+      return { ...input, revision: input.revision + 1 }
+    },
+  }, error => errors.push(error))
+  writer.enqueue(pending)
+  await writer.flush()
+  assert.deepEqual(calls, [])
+  assert.deepEqual(errors, [new BackendError('oa:error.invalid')])
+  assert.equal(writer.dirty, true)
+  assert.deepEqual(parseLayout(saved), doc)
+})

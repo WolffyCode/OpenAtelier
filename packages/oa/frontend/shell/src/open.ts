@@ -1,7 +1,7 @@
 import { BackendError, type TabRecord } from '@openatelier/contracts-backend'
 import { focus, placeTab, tabAt, validTab, withoutTab, type AreaSize, type CanvasRecord } from '@openatelier/frontend-canvas'
 import type { OpenRequest } from '@openatelier/frontend-plugin-kernel'
-import { updateBoard, type Layout } from './layout.ts'
+import { updateBoard, validateLayout, type Layout } from './layout.ts'
 
 function take(canvas: CanvasRecord, key: 'cards' | 'closed', id: string) {
   const card = canvas[key].find(item => item.tabs.some(tab => tab.id === id))
@@ -67,5 +67,6 @@ export function openTab(doc: Layout, request: Request, area: AreaSize, destinati
   const layout = updateBoard(archived?.layout ?? doc, selected, board => ({
     ...board, canvas: placeTab(board.canvas, area, structuredClone(tab), beside, destination),
   }))
-  return { id, layout: { ...layout, selected } }
+  // Only the complete layout knows which ids are already owned by cards and boards, including undo history.
+  return { id, layout: validateLayout({ ...layout, selected }) }
 }

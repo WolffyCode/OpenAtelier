@@ -70,3 +70,24 @@ test('a grid activation delivered twice cannot create two copies of its tab id',
   assert.equal(again.id, 'anchor')
   assert.deepEqual(openTabs(reload(again.layout)), [{ ...sample, id: 'anchor' }, { id: 'last', kind: 'oa:grid' }])
 })
+
+function withHistory() {
+  const doc = fixture()
+  active(doc).canvas.closed.push(card('closed', { ...sample, id: 'closed-tab' }))
+  const board = freshBoard(doc.boards)
+  board.canvas.cards.push(card('deleted-card', { ...sample, id: 'deleted-tab' }))
+  board.canvas.closed.push(card('deleted-closed', { ...sample, id: 'deleted-closed-tab' }))
+  doc.boards.push(board)
+  return removeBoard(doc, board.canvas.id)
+}
+
+for (const owner of ['board', 'dest', 'closed', 'deleted-card', 'deleted-board', 'deleted-closed']) {
+  test(`a tab cannot take the id of ${owner} and the original layout stays readable`, () => {
+    const doc = withHistory()
+    const saved = structuredClone(doc)
+    const id = owner === 'board' ? doc.primary : owner === 'deleted-board' ? doc.deleted[0]!.board.canvas.id : owner
+    assert.throws(() => openTab(doc, { ...sample, id, beside: 'anchor' }, size), { code: 'oa:error.invalid' })
+    assert.deepEqual(doc, saved)
+    assert.deepEqual(reload(doc), saved)
+  })
+}

@@ -53,9 +53,13 @@ export function restoreBoard(doc: Layout, id: string): Layout {
 /** Do not attach a tab before validating the entire stored document. */
 export function parseLayout(snapshot: LayoutSnapshot): Layout {
   if (snapshot.layout === null) return initial()
-  const invalid = () => new BackendError('oa:error.invalid')
   let doc: Layout
-  try { doc = JSON.parse(snapshot.layout) } catch { throw invalid() }
+  try { doc = JSON.parse(snapshot.layout) } catch { throw new BackendError('oa:error.invalid') }
+  return validateLayout(doc)
+}
+
+export function validateLayout(doc: Layout): Layout {
+  const invalid = () => new BackendError('oa:error.invalid')
   if (doc?.version !== 1 || !Array.isArray(doc.boards) || !Array.isArray(doc.deleted) || typeof doc.muted !== 'boolean') throw invalid()
   if (doc.defaults !== undefined && (!doc.defaults || !layoutOf(doc.defaults.bars) ||
       !['free', 'right', 'down', 'fixed'].includes(doc.defaults.mode))) throw invalid()
@@ -165,8 +169,11 @@ export class LayoutWriter {
         const backend = this.backend
         const layout = JSON.stringify(doc)
         if (layout !== this.current.layout) {
-          this.attempt = { layout, revision: this.current.revision }
-          const saved = await backend[methods.saveLayout]({ ...this.current, layout })
+          const request = { revision: this.current.revision, layout }
+          // Validate exactly the bytes another window will read, before replacing the last good revision.
+          parseLayout(request)
+          this.attempt = request
+          const saved = await backend[methods.saveLayout](request)
           if (generation !== this.generation) return
           if (saved.layout !== layout || saved.revision !== this.current.revision + 1) throw new BackendError('oa:error.conflict')
           this.current = saved
