@@ -133,7 +133,10 @@ test('最后一次命令中新起的 nohup 也由新宿主清理，不碰已经�
   await exited
   await until(() => !alive(shell))
   assert.ok(alive(late) && alive(server))
-  const next = await Records.open(app.root)
+  // Simulate the final three seconds without waiting on the real clock.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  t.mock.timers.tick(3000)
+  const next = await Records.open(app.root, undefined, { ...host, observedAt: Date.now() * 1000 })
   next.dispose()
   assert.deepEqual([alive(late), alive(server)], [false, true])
   assert.ok(!existsSync(message.path) && !existsSync(message.directory))

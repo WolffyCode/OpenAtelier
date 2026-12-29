@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
-import { alive, readProcesses, type Identity } from '@openatelier/backend-core-guard'
+import { alive, readProcesses, sessionLeaders, type ExitObservation, type Identity, type SessionLeader } from '@openatelier/backend-core-guard'
 import { terminate } from './cleanup.ts'
 
 export interface TerminalEndpoint {
@@ -13,7 +13,8 @@ export interface TerminalEndpoint {
   version: string
 }
 
-interface ShellRecord extends Identity { id: string }
+const confirmEveryMs = 10_000
+interface ShellRecord extends SessionLeader { id: string }
 interface RecordFile extends Identity, Partial<TerminalEndpoint> { shells: ShellRecord[] }
 
 function validId(id: string) {
@@ -83,15 +84,19 @@ async function bootTime() {
   return Number(match[1]) * 1000
 }
 
-async function cleanShell(root: string, shell: ShellRecord, currentBoot: boolean) {
-  if (!validIdentity(shell) || !validId(shell.id)) return log(root, '跳过损坏的 shell 登记')
+async function cleanShell(root: string, shell: ShellRecord, currentBoot: boolean, observedAt: number) {
+  if (!shell || !validId(shell.id) || !Number.isSafeInteger(shell.started) || !Number.isSafeInteger(shell.pid)) {
+    return log(root, '跳过损坏的 shell 登记')
+  }
+  const recorded = Number.isSafeInteger(shell.confirmedAt) ? shell.confirmedAt : 0
+  const confirmedAt = Math.max(recorded, observedAt)
   try {
-    if (currentBoot && !await terminate(shell)) log(root, '遗留终端会话未能结束')
+    if (currentBoot && !await terminate({ ...shell, confirmedAt }, true)) log(root, '遗留终端会话未能结束')
   } catch { log(root, '遗留终端会话清理失败') }
   remove(root, helpers(root, shell.id))
 }
 
-async function recoverFile(root: string, file: string, boot: number) {
+async function recoverFile(root: string, file: string, boot: number, previous: ExitObservation | null) {
   let record: RecordFile
   try {
     record = parse(file)
@@ -102,13 +107,14 @@ async function recoverFile(root: string, file: string, boot: number) {
   }
   const currentBoot = statSync(file).mtimeMs >= boot && Date.parse(record.started + ' UTC') >= boot
   if (currentBoot && alive(record, await readProcesses(record.pid))) return
-  await Promise.all(record.shells.map(shell => cleanShell(root, shell, currentBoot)))
+  const observedAt = previous?.pid === record.pid && previous.started === record.started ? previous.observedAt : 0
+  await Promise.all(record.shells.map(shell => cleanShell(root, shell, currentBoot, observedAt)))
   const endpoint = endpointOf(file, record)
   if (endpoint) remove(root, endpoint.path)
   remove(root, file)
 }
 
-export async function recover(root: string) {
+export async function recover(root: string, previous: ExitObservation | null = null) {
   const entries = files(root)
   if (!entries.length) return
   const boot = await bootTime().catch(() => {
@@ -119,7 +125,7 @@ export async function recover(root: string) {
   for (const file of entries) {
     try {
       if (file.endsWith('.pending') && existsSync(file.slice(0, -8))) continue
-      await recoverFile(root, file, boot)
+      await recoverFile(root, file, boot, previous)
     } catch { log(root, '终端登记恢复失败') }
   }
 }
@@ -130,8 +136,12 @@ export class Records {
   private readonly owner: Identity & Partial<TerminalEndpoint>
   private readonly shells = new Map<string, ShellRecord>()
 
-  static async open(root: string, endpoint?: TerminalEndpoint) {
-    await recover(root)
+  private readonly timer: NodeJS.Timeout
+  private disposed = false
+  private dirty = false
+
+  static async open(root: string, endpoint?: TerminalEndpoint, previous: ExitObservation | null = null) {
+    await recover(root, previous)
     const row = (await readProcesses(process.pid)).get(process.pid)!
     return new Records(root, { pid: row.pid, started: row.started, ...endpoint })
   }
@@ -143,13 +153,38 @@ export class Records {
     if (owner.path && (dirname(owner.path) !== run || !/\/[a-f0-9]{8}\.sock$/.test(owner.path))) throw new Error('终端连接地址无效')
     this.path = owner.path?.replace(/\.sock$/, '.json') ?? join(run, `${randomUUID().slice(0, 8)}.json`)
     this.save()
+    this.timer = setInterval(() => {
+      void this.confirm([...this.shells.values()]).catch(() => this.log('无法确认终端会话'))
+    }, confirmEveryMs).unref()
+  }
+
+  private async confirm(entries: ShellRecord[]) {
+    if (!entries.length && !this.dirty) return
+    const leaders = await sessionLeaders(entries.map(entry => entry.pid))
+    if (this.disposed) return
+    for (const entry of entries) {
+      const live = leaders.get(entry.pid)
+      if (this.shells.get(entry.id) !== entry || live?.started !== entry.started) continue
+      entry.confirmedAt = Math.max(entry.confirmedAt, live.confirmedAt)
+    }
+    this.save()
+  }
+
+  async beginClose(id: string) {
+    const entry = this.shells.get(id)
+    if (!entry) return
+    const live = (await sessionLeaders([entry.pid])).get(entry.pid)
+    if (this.shells.get(id) !== entry || live?.started !== entry.started) return
+    entry.confirmedAt = live.confirmedAt
+    this.save()
+    return live
   }
 
   directory(id: string) { return helpers(this.root, id) }
   log(reason: string) { log(this.root, reason) }
 
-  add(id: string, shell: Identity) {
-    this.shells.set(id, { id, pid: shell.pid, started: shell.started })
+  add(id: string, shell: SessionLeader) {
+    this.shells.set(id, { id, ...shell })
     this.save()
   }
 
@@ -164,10 +199,16 @@ export class Records {
       mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 })
       writeFileSync(this.path + '.pending', JSON.stringify(record), { mode: 0o600 })
       renameSync(this.path + '.pending', this.path)
-    } catch { this.log('终端登记写入失败') }
+    } catch {
+      this.dirty = true
+      return this.log('终端登记写入失败')
+    }
+    this.dirty = false
   }
 
   dispose() {
+    clearInterval(this.timer)
+    this.disposed = true
     remove(this.root, this.path + '.pending')
     remove(this.root, this.path)
   }

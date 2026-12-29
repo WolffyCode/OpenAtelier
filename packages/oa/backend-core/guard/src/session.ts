@@ -1,54 +1,99 @@
 import { execFile } from 'node:child_process'
-import type { Identity } from './process.ts'
 import { GuardError } from './errors.ts'
 
-// Darwin's ps omits the session ID. SYS_getsid (310) stays authoritative after reparenting or tty reuse.
+/** Unix microseconds, not the second-resolution timestamps printed by ps. */
+export interface SessionLeader {
+  pid: number
+  started: number
+  confirmedAt: number
+}
+export type SessionSignal = 'HUP' | 'TERM' | 'KILL'
+
+// Darwin SYS_proc_info / PROC_INFO_CALL_PIDINFO / PROC_PIDTBSDINFO, and SYS_getsid.
+// proc_bsdinfo has a 136-byte layout on macOS arm64. Never act on a short or mismatched reply.
 const inspect = String.raw`
 use strict;
 use warnings;
-my ($sid, $expected, $signal) = @ARGV;
-$ENV{TZ} = 'UTC';
-$ENV{LC_ALL} = 'C';
-sub table {
-  my (@selection) = @_;
-  open my $ps, '-|', '/bin/ps', @selection, '-o', 'pid=,stat=,lstart=' or die 'ps';
-  my %rows;
-  while (<$ps>) {
-    my ($pid, $state, @started) = split;
-    next if $state =~ /^Z/;
-    $rows{$pid} = join ' ', @started;
+use Time::HiRes qw(gettimeofday);
+sub info {
+  my ($pid) = @_;
+  my $bytes = "\0" x 136;
+  return unless syscall(336, 2, $pid, 3, 0, $bytes, 136) == 136;
+  my ($status, $id, $parent, $sec, $usec) = unpack('x4Lx4LLx100QQ', $bytes);
+  return if $id != $pid || $status == 5;
+  return ($sec * 1000000 + $usec, $parent);
+}
+sub now {
+  my ($sec, $usec) = gettimeofday();
+  return $sec * 1000000 + $usec;
+}
+my ($mode, @params) = @ARGV;
+if ($mode eq 'leaders') {
+  for my $pid (@params) {
+    my $p = int($pid);
+    my $at = now();
+    my ($start, $parent) = info($p);
+    next unless $start && syscall(310, $p) == $p;
+    print "$p $start $at $parent\n";
   }
-  my $ok = close $ps;
-  die 'ps' unless $ok || (@selection == 2 && !%rows && $? == 256);
-  return %rows;
+  exit;
 }
-my %rows = table('-ax');
-if (exists $rows{$sid} && $rows{$sid} ne $expected) { print 0; exit; }
-my $count = 0;
-for my $pid (keys %rows) {
-  my $target = int($pid);
-  next unless $target > 1 && syscall(310, $target) == $sid;
-  ++$count;
-  next unless $signal;
-  my %verified = table('-p', $pid);
-  next unless exists $verified{$pid} && $verified{$pid} eq $rows{$pid};
-  next unless syscall(310, $target) == $sid;
-  if (!kill($signal, $target)) { die 'signal' unless $!{ESRCH}; }
+my ($sid, $expected, $confirmed, $signal) = @params;
+my $leader = int($sid);
+my ($birth) = info($leader);
+if (defined $birth && ($birth != $expected || syscall(310, $leader) != $leader)) { print 0; exit; }
+open my $ps, '-|', '/bin/ps', '-axo', 'pid=' or die 'ps';
+my %members;
+my $witness = defined $birth;
+while (<$ps>) {
+  my $pid = int($_);
+  next unless $pid > 1 && syscall(310, $pid) == $leader;
+  my ($start) = info($pid);
+  next unless $start;
+  $members{$pid} = $start;
+  $witness = 1 if $start <= $confirmed;
 }
-print $count;
+close $ps or die 'ps';
+if ($mode eq 'recover' && !$witness) { print 0; exit; }
+if ($signal) {
+  for my $pid (keys %members) {
+    my $target = int($pid);
+    my ($start) = info($target);
+    next unless $start && $start == $members{$pid};
+    next unless syscall(310, $target) == $leader;
+    if (!kill($signal, $target)) { die 'signal' unless $!{ESRCH}; }
+  }
+}
+print scalar keys %members;
 `
 
-export type SessionSignal = 'HUP' | 'TERM' | 'KILL'
-
-/** Scan one shell's session, optionally signalling each freshly verified member individually. */
-export function sessionSize(shell: Identity, signal?: SessionSignal): Promise<number> {
-  if (!Number.isSafeInteger(shell.pid) || shell.pid <= 1 || !shell.started) throw new GuardError('无效的会话身份')
+function run(params: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = execFile('/usr/bin/perl', ['-', String(shell.pid), shell.started, signal ?? ''], { env: {} }, (error, stdout) => {
-      if (error || !/^\d+$/.test(stdout)) reject(new GuardError('无法检查终端会话'))
-      else resolve(Number(stdout))
+    const child = execFile('/usr/bin/perl', ['-', ...params], { env: {} }, (error, stdout) => {
+      if (error) reject(new GuardError('无法检查终端会话'))
+      else resolve(stdout)
     })
     child.stdin!.on('error', reject)
     child.stdin!.end(inspect)
   })
+}
+
+/** Verify all locally spawned leaders in one asynchronous kernel probe. */
+export async function sessionLeaders(pids: number[]) {
+  const verified = new Map<number, SessionLeader>()
+  if (!pids.length) return verified
+  const result = await run(['leaders', ...pids.map(String)])
+  for (const line of result.trim().split('\n')) {
+    const [pid, started, confirmedAt, parent] = line.split(' ').map(Number)
+    if (pid && started && confirmedAt && parent === process.pid) verified.set(pid, { pid, started, confirmedAt })
+  }
+  return verified
+}
+
+/** Require evidence of session continuity before the first recovery signal, not for later children born during teardown. */
+export async function sessionSize(shell: SessionLeader, signal?: SessionSignal, recover = false) {
+  if (!Number.isSafeInteger(shell.pid) || shell.pid <= 1 || !Number.isSafeInteger(shell.started)) throw new GuardError('无效的会话身份')
+  const result = await run([recover ? 'recover' : 'scan', String(shell.pid), String(shell.started), String(shell.confirmedAt), signal ?? ''])
+  if (!/^\d+$/.test(result)) throw new GuardError('无法读取会话进程数')
+  return Number(result)
 }

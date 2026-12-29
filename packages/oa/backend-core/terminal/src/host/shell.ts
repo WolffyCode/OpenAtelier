@@ -2,7 +2,7 @@
 // packages/subprocess/subprocess-local/src/terminal.ts and packages/api/terminal-controller/src/terminal.ts.
 import { accessSync, constants, statSync } from 'node:fs'
 import { basename } from 'node:path'
-import { readProcesses, type Identity } from '@openatelier/backend-core-guard'
+import { sessionLeaders, type SessionLeader } from '@openatelier/backend-core-guard'
 import pty from 'node-pty'
 import { terminate } from './cleanup.ts'
 import type { Records } from './records.ts'
@@ -54,7 +54,8 @@ export function openShell(records: Records, options: ShellOptions) {
   const registered = register(records, id, terminal.pid)
   async function shutdown() {
     terminal.resume()
-    const target = await registered
+    await registered
+    const target = await records.beginClose(id)
     if (target && !await terminate(target)) records.log('终端会话强制结束后仍有程序在运行')
     records.remove(id)
   }
@@ -75,10 +76,9 @@ export function openShell(records: Records, options: ShellOptions) {
   return { terminal, registered, done, close }
 }
 
-async function register(records: Records, id: string, pid: number): Promise<Identity | undefined> {
-  const row = (await readProcesses(pid)).get(pid)
-  if (row?.parent !== process.pid) return
-  const shell = { pid, started: row.started }
+async function register(records: Records, id: string, pid: number): Promise<SessionLeader | undefined> {
+  const shell = (await sessionLeaders([pid])).get(pid)
+  if (!shell) return
   records.add(id, shell)
   return shell
 }

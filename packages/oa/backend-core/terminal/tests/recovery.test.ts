@@ -15,13 +15,14 @@ for (const previousBoot of [true, false]) {
     const target = await shell.registered
     assert.ok(target)
     const old = join(app.root, 'run', 'terminal', 'eeeeeeee.json')
-    const earlier = 'Tue Jan 01 00:00:00 2019'
+    const original = identity(target.pid)
     const record = { ...identity(process.pid), started: new Date(Date.now() - 10_000).toUTCString().replace(' GMT', '') }
-    writeFileSync(old, JSON.stringify({ ...record, shells: [{ id: 'prior', pid: target.pid, started: previousBoot ? target.started : earlier }] }))
+    const stale = { ...target, id: 'prior', started: previousBoot ? target.started : target.started - 1 }
+    writeFileSync(old, JSON.stringify({ ...record, shells: [stale] }))
     if (previousBoot) utimesSync(old, 0, 0)
     await recover(app.root)
     assert.equal(existsSync(old), false)
-    assert.ok(alive(target))
+    assert.ok(alive(original))
     assert.ok(existsSync(app.records.path))
   })
 }
