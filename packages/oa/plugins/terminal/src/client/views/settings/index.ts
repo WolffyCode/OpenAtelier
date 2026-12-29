@@ -27,8 +27,8 @@ function choices(installed: readonly string[], saved: string | null) {
  */
 export function mountTerminalSettings(root: HTMLElement, host: SettingsHost) {
   const removeStyle = installStyle(settingsStyle + terminalSettingsStyle)
-  const appearance = element('section')
-  const behavior = element('section')
+  const appearance = element('section', 'oa-setting-group')
+  const behavior = element('section', 'oa-setting-group')
   const page = element('div', 'oa-terminal-settings', appearance, behavior)
   root.append(page)
   const preview = mountPreview(appearance)
