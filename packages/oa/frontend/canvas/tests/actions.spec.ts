@@ -172,3 +172,28 @@ it('rejecting a card close or tab close never offers undo for a change that was 
   expect(stage.current().cards[0]?.tabs).toHaveLength(3)
   expect(stage.current().closed).toEqual([])
 })
+
+it('every drag ends once, and neither a late drop nor a closed tab ends the drag that follows', () => {
+  const { stage: { views }, tab } = fixture()
+  const events: string[] = []
+  function show(id: string) {
+    views.views.set(id, {
+      kind: tab.kind, shown: true, body: { remove() {} } as HTMLElement,
+      instance: { onDragStart() { events.push(id + ' start') }, onDragEnd() { events.push(id + ' end') }, dispose() {} },
+    })
+  }
+  show('first')
+  show('second')
+  const first = views.startDrag('first')
+  first()
+  first()
+  const settling = views.startDrag('first')
+  const second = views.startDrag('second')
+  settling()
+  second()
+  expect(events).toEqual(['first start', 'first end', 'first start', 'first end', 'second start', 'second end'])
+  const closed = views.startDrag('second')
+  views.views.delete('second')
+  closed()
+  expect(events).toHaveLength(7)
+})
